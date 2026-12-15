@@ -50,6 +50,8 @@ use crate::frb_generated::StreamSink;
 pub struct LibraryError {
     /// Stable code (CORE-009, ADR-0121): `not_found`, `invalid`, `denied`,
     /// `io`, `unreachable`, `database`, `database_version`,
+    /// `database_corrupt` (a damaged page: call
+    /// [`CoreLibrary::check_integrity`] with `force`, BUG-076),
     /// `foreign_database`, `sync`, `provider`, `secrets`, `internal`; file
     /// operations add `exists`, `full`, `cancelled`, `unavailable`,
     /// `read_only`, `other`. The app shows text by the code.
@@ -420,6 +422,84 @@ pub fn is_legacy_v0_library(path: String) -> Result<bool> {
     Ok(c::is_legacy_v0(path)?)
 }
 
+/// What a repair of the library database did (BUG-076, BUG-078).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreRepairSummary {
+    /// Where the damaged (or replaced) file is kept, untouched.
+    pub kept_path: String,
+    /// What `quick_check` found (a few lines; empty for a rollback).
+    pub problems: Vec<String>,
+    /// Tables that could not be read whole: some of their rows are lost
+    /// until the next scan recomputes them.
+    pub damaged_tables: Vec<String>,
+    /// Rows dropped because their parent row was lost.
+    pub orphans_dropped: u64,
+}
+
+impl From<pa_library::RepairReport> for CoreRepairSummary {
+    fn from(r: pa_library::RepairReport) -> Self {
+        Self {
+            kept_path: r.kept.to_string_lossy().into_owned(),
+            problems: r.problems,
+            damaged_tables: r
+                .tables
+                .into_iter()
+                .filter(|t| t.damaged)
+                .map(|t| t.name)
+                .collect(),
+            orphans_dropped: signed_u64(r.orphans_dropped),
+        }
+    }
+}
+
+fn signed_u64(v: usize) -> u64 {
+    u64::try_from(v).unwrap_or(u64::MAX)
+}
+
+/// How «Восстановить» repairs a library that could not be opened (BUG-078).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreRepairMode {
+    /// Rebuild the database from what is readable (also when the check
+    /// finds no damage); the damaged file is kept aside.
+    Rebuild,
+    /// Put back the copy made before the last migrations; the current file
+    /// is kept aside.
+    PreMigrationCopy,
+}
+
+/// `true` if a readable copy of the database at `path` from before the
+/// last migrations is there (BUG-078: «Восстановить» can offer it).
+pub fn library_has_pre_migration_copy(path: String) -> bool {
+    pa_library::pre_migration_copy(std::path::Path::new(&path)).is_some()
+}
+
+/// «Восстановить» on «Не удалось открыть медиатеку» (BUG-078): repairs the
+/// database at `path`, which must not be open. Nothing is deleted: the old
+/// file stays next to the database. Open the library again afterwards; the
+/// next scan recomputes what the repair lost.
+pub fn repair_library_file(path: String, mode: CoreRepairMode) -> Result<CoreRepairSummary> {
+    let path = std::path::Path::new(&path);
+    // The app writes the outcome to its diagnostics log.
+    Ok(match mode {
+        CoreRepairMode::Rebuild => pa_library::repair_file(path, true)
+            .map_err(|e| LibraryError::new("database", e))?
+            .ok_or_else(|| {
+                LibraryError::new("not_found", "no library database to repair at this path")
+            })?
+            .into(),
+        CoreRepairMode::PreMigrationCopy => {
+            let kept = pa_library::restore_pre_migration(path)
+                .map_err(|e| LibraryError::new("not_found", e))?;
+            CoreRepairSummary {
+                kept_path: kept.to_string_lossy().into_owned(),
+                problems: Vec::new(),
+                damaged_tables: Vec::new(),
+                orphans_dropped: 0,
+            }
+        }
+    })
+}
+
 /// Settings of a metadata run. `Debug` never shows keys or the AniDB
 /// password.
 #[derive(Clone, PartialEq, Eq)]
@@ -453,9 +533,10 @@ pub struct CoreMetadataSettings {
     /// Ask again at once for works whose last fetch failed (the network
     /// came back, LIB-024) instead of waiting for their retry time.
     pub retry_failed: bool,
-    /// «Распознавать аниме по кадрам» (META-031): the user agreed that
-    /// frames of anime the run could not recognise go to trace.moe. Off by
-    /// default; off: no frame is read or sent.
+    /// «Распознавать аниме по кадрам» (META-031): frames of anime the run
+    /// could not recognise go to trace.moe. On by default in the app since
+    /// META-042, which passes it only after the user was told once
+    /// ([`CoreLibrary::frames_to_send`]); off: no frame is read or sent.
     pub anime_frame_search: bool,
     /// The user's AniDB account (META-011), from Settings on a desktop:
     /// files with an ed2k hash are recognised through AniDB's UDP API
@@ -464,6 +545,21 @@ pub struct CoreMetadataSettings {
     pub anidb_username: Option<String>,
     /// Password of [`anidb_username`](Self::anidb_username).
     pub anidb_password: Option<String>,
+    /// The opt-in LLM fallback of recognition (META-020): `off` (the
+    /// default), `local` (an OpenAI-compatible endpoint on the user's
+    /// machine or network: llama.cpp, Ollama, LM Studio) or `own_key` (an
+    /// OpenAI-compatible API with the user's key, https only).
+    pub ai_mode: String,
+    /// Base URL of the endpoint up to the API version
+    /// (`http://localhost:11434/v1`).
+    pub ai_endpoint: Option<String>,
+    /// Model name as the endpoint knows it.
+    pub ai_model: Option<String>,
+    /// The user's key for `own_key` (optional for `local`). Never logged.
+    pub ai_api_key: Option<String>,
+    /// The user agreed that file names with at most two folders go to the
+    /// model. Without it the fallback sends nothing.
+    pub ai_share_names: bool,
 }
 
 impl std::fmt::Debug for CoreMetadataSettings {
@@ -482,6 +578,11 @@ impl std::fmt::Debug for CoreMetadataSettings {
             .field("anime_frame_search", &self.anime_frame_search)
             .field("anidb_username", &self.anidb_username)
             .field("anidb_password", &set(&self.anidb_password))
+            .field("ai_mode", &self.ai_mode)
+            .field("ai_endpoint", &self.ai_endpoint)
+            .field("ai_model", &self.ai_model)
+            .field("ai_api_key", &set(&self.ai_api_key))
+            .field("ai_share_names", &self.ai_share_names)
             .finish()
     }
 }
@@ -562,14 +663,56 @@ pub(crate) fn live_providers(
     fn key(k: &Option<String>) -> Option<&str> {
         k.as_deref().map(str::trim).filter(|k| !k.is_empty())
     }
-    c::MetadataProviders::live_with(
+    let mut providers = c::MetadataProviders::live_with(
         cache,
         key(&settings.tmdb_api_key),
         key(&settings.tvdb_api_key),
         key(&settings.tvdb_pin),
         key(&settings.fanart_api_key),
         &settings.language,
-    )
+    );
+    providers.ai = ai_fallback(settings);
+    providers
+}
+
+/// The user's AI settings ([`CoreMetadataSettings::ai_mode`] and the
+/// rest) as `pa-ai` settings; anything unknown or incomplete is off.
+pub(crate) fn ai_settings(settings: &CoreMetadataSettings) -> c::pa_ai::AiSettings {
+    use c::pa_ai::AiSettings;
+    let field = |v: &Option<String>| {
+        v.as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned)
+    };
+    let (Some(endpoint), Some(model)) = (field(&settings.ai_endpoint), field(&settings.ai_model))
+    else {
+        return AiSettings::off();
+    };
+    let on = match settings.ai_mode.as_str() {
+        "local" => AiSettings::local(&endpoint, &model),
+        "own_key" => AiSettings::own_key(&endpoint, &model),
+        _ => return AiSettings::off(),
+    };
+    on.with_names(settings.ai_share_names)
+}
+
+/// The LLM fallback of a metadata run (META-020): `None` unless the user
+/// turned a model on and agreed to send file names. Our AI service
+/// (SUB-015) is not offered here.
+fn ai_fallback(settings: &CoreMetadataSettings) -> Option<c::metadata::AiFallback> {
+    use c::pa_metadata::http::UreqTransport;
+    let ai = ai_settings(settings);
+    if !ai.is_on() || !ai.share_names {
+        return None;
+    }
+    let transport = Arc::new(UreqTransport::with_timeout(
+        c::pa_metadata::USER_AGENT,
+        std::time::Duration::from_secs(60),
+    ));
+    let gate =
+        c::pa_ai::AiGate::local_free(ai, transport).with_user_key(settings.ai_api_key.as_deref());
+    Some(c::metadata::AiFallback::gate(gate))
 }
 
 /// The Anime-Lists list for the AniDB episode order (META-029): asked from
@@ -726,6 +869,8 @@ impl CoreLibrary {
         self.catalog.set_source_secrets(Arc::clone(&opened.store));
         let manager = pa_sources::SourceManager::open(self.catalog.path(), opened.store)
             .map_err(|e| LibraryError::new("database", e))?;
+        // SRV-013: the tunnel to the own server from outside the home.
+        super::remote_access::install();
         self.catalog
             .set_connector(Arc::new(c::SourcesConnector::new(Arc::new(manager))));
         self.opener.reset();
@@ -975,6 +1120,16 @@ impl CoreLibrary {
         if let Some(w) = old {
             w.stop();
         }
+    }
+
+    /// Checks the database for damage and repairs it in place if it is
+    /// damaged (BUG-076). Without `force` only when the last check is a day
+    /// old: call it as often as you like (on start, on a timer). With
+    /// `force` — after a call failed with `database_corrupt` — now, but a
+    /// repair is not repeated within ten minutes. Returns what a repair
+    /// did; rescan the sources afterwards to recompute what it lost.
+    pub fn check_integrity(&self, force: bool) -> Result<Option<CoreRepairSummary>> {
+        Ok(self.catalog.check_integrity(force)?.map(Into::into))
     }
 
     /// Stops the running scan (it keeps what it wrote).
@@ -1354,6 +1509,13 @@ impl CoreLibrary {
     /// Marks notices as seen; an empty list marks all.
     pub fn mark_match_notices_seen(&self, ids: Vec<i64>) -> Result<u32> {
         Ok(u32::try_from(self.catalog.mark_match_notices_seen(&ids)?).unwrap_or(u32::MAX))
+    }
+
+    /// Works whose frames the next run would send to trace.moe (META-042):
+    /// the app tells the user once, before the first frames leave the
+    /// device. Reads nothing from the files and sends nothing.
+    pub fn frames_to_send(&self) -> Result<u32> {
+        Ok(count(self.catalog.frames_to_send()?))
     }
 
     /// The frame stage of [`fetch_metadata`](Self::fetch_metadata): reported
@@ -2230,6 +2392,54 @@ impl CoreLibrary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn metadata_settings() -> CoreMetadataSettings {
+        CoreMetadataSettings {
+            tmdb_api_key: None,
+            tvdb_api_key: None,
+            tvdb_pin: None,
+            fanart_api_key: None,
+            language: "ru-RU".into(),
+            cache_dir: String::new(),
+            anime_db_bundled: None,
+            anime_data_updates: false,
+            retry_failed: false,
+            anime_frame_search: false,
+            anidb_username: None,
+            anidb_password: None,
+            ai_mode: "off".into(),
+            ai_endpoint: None,
+            ai_model: None,
+            ai_api_key: None,
+            ai_share_names: false,
+        }
+    }
+
+    /// META-020: the fallback exists only with a model turned on and the
+    /// consent to send names; the key is never in the debug output.
+    #[test]
+    fn ai_fallback_only_with_a_model_and_consent() {
+        let mut s = metadata_settings();
+        assert!(ai_fallback(&s).is_none());
+        s.ai_mode = "local".into();
+        s.ai_endpoint = Some("http://localhost:11434/v1".into());
+        s.ai_model = Some(" qwen ".into());
+        assert!(ai_settings(&s).is_on());
+        assert!(ai_fallback(&s).is_none(), "no consent to send names");
+        s.ai_share_names = true;
+        assert!(ai_fallback(&s).is_some_and(|ai| ai.is_on()));
+        s.ai_model = Some("  ".into());
+        assert!(!ai_settings(&s).is_on(), "no model: off");
+        s.ai_model = Some("m".into());
+        s.ai_mode = "service".into();
+        assert!(ai_fallback(&s).is_none(), "our service is not offered");
+        s.ai_mode = "own_key".into();
+        s.ai_endpoint = Some("https://api.invalid/v1".into());
+        s.ai_api_key = Some("sk-test-not-a-real-key-0000".into()); // gitleaks:allow
+        assert!(ai_fallback(&s).is_some_and(|ai| ai.is_on()));
+        assert!(!format!("{s:?}").contains("sk-test"));
+        assert!(!format!("{:?}", ai_fallback(&s)).contains("sk-test"));
+    }
 
     #[test]
     fn opens_and_lists_an_empty_library() {

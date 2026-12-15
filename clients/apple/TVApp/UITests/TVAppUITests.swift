@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // TV-001: the app launches in the tvOS simulator, shows Home with the core
 // version, and the Siri Remote moves through the top tab bar.
+// TV-007: Home rows, the Movies grid and Detail with season tabs, on the
+// Siri Remote, over the made-up library (`-fixture-library`).
 import XCTest
 
 final class TVAppUITests: XCTestCase {
@@ -10,15 +12,25 @@ final class TVAppUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testHomeShowsCoreVersionAndTabBar() {
+    /// The app on the made-up library of FixtureLibrary (TV-007), so the
+    /// tests do not depend on what the simulator's library holds.
+    private func launch(_ arguments: [String] = ["-fixture-library"]) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments += arguments
         app.launch()
+        return app
+    }
+
+    // BUG-101: Home shows what is watched, no service line; the core
+    // version is in Settings → About.
+    func testHomeHasNoServiceLineAndTabBar() {
+        let app = launch()
 
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
-        let version = app.staticTexts["core-version"]
-        XCTAssertTrue(version.waitForExistence(timeout: 5))
-        XCTAssertTrue(version.label.hasPrefix("Core "), version.label)
-        XCTAssertTrue(version.label.hasSuffix("· store"), version.label)
+        XCTAssertFalse(app.staticTexts["core-version"].exists)
+        XCTAssertFalse(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "· store")).firstMatch.exists
+        )
 
         for title in tabs {
             XCTAssertTrue(app.tabBars.buttons[title].exists, "tab \(title) is missing")
@@ -31,8 +43,7 @@ final class TVAppUITests: XCTestCase {
     }
 
     func testRemoteMovesFocusToTheNextTab() {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launch()
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
 
         let remote = XCUIRemote.shared
@@ -46,11 +57,9 @@ final class TVAppUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Movies"].hasFocus)
     }
 
-    // TV-006: Settings → Storage shows the library database and the image
-    // cache; the storage opens at launch and ends up Ready.
-    func testSettingsShowsStorage() {
-        let app = XCUIApplication()
-        app.launch()
+    // BUG-101: the core version moved from Home to Settings → About.
+    func testSettingsShowsCoreVersion() {
+        let app = launch()
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
 
         let remote = XCUIRemote.shared
@@ -59,7 +68,31 @@ final class TVAppUITests: XCTestCase {
         for _ in 0 ..< tabs.count - 1 { remote.press(.right) }
         XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
 
+        let version = app.buttons["settings-core-version"]
+        XCTAssertTrue(version.waitForExistence(timeout: 10))
+        XCTAssertTrue(version.label.contains("Core version"), version.label)
+        XCTAssertTrue(app.buttons["settings-flavor"].label.contains("store"))
+    }
+
+    // TV-006: Settings → Storage shows the library database and the image
+    // cache; the storage opens at launch and ends up Ready.
+    func testSettingsShowsStorage() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        remote.press(.up)
+        for _ in 0 ..< tabs.count - 1 { remote.press(.right) }
+        XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
+
+        // TV-011: Storage is below Profile, About, Sounds and Kinolune+;
+        // the remote scrolls the list down to it.
         let clear = app.buttons["settings-clear-cache"]
+        XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
+        for _ in 0 ..< 20 where !clear.hasFocus {
+            remote.press(.down)
+        }
         XCTAssertTrue(clear.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["settings-library-items"].exists)
         XCTAssertTrue(app.buttons["settings-cache-size"].exists)
@@ -68,5 +101,169 @@ final class TVAppUITests: XCTestCase {
         let ready = NSPredicate(format: "label CONTAINS 'Ready'")
         expectation(for: ready, evaluatedWith: status)
         waitForExpectations(timeout: 15)
+    }
+
+    // TV-007: Home shows Continue Watching and the recently added rows; Select
+    // on the focused card opens Detail, Menu returns to Home.
+    func testHomeRowsOpenDetail() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["row-continue"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["row-recent-movies"].exists)
+        XCTAssertTrue(app.staticTexts["row-recent-shows"].exists)
+        // At launch the tab bar has the focus (tvOS); down reaches the first
+        // card of Continue Watching.
+        XCTAssertTrue(app.buttons["card-m3"].waitForExistence(timeout: 5))
+        XCUIRemote.shared.press(.down)
+        XCTAssertTrue(app.buttons["card-m3"].hasFocus)
+
+        XCUIRemote.shared.press(.select)
+        let title = app.staticTexts["detail-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.label, "Sample Movie 3")
+        XCTAssertTrue(app.buttons["detail-play"].exists)
+        attachScreenshot("detail-movie")
+
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.staticTexts["row-continue"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["detail-title"].exists)
+    }
+
+    // TV-007: Movies is a poster grid of the whole library; the remote moves
+    // through it and Select opens the movie.
+    func testMoviesGridOpensDetail() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        remote.press(.up)
+        remote.press(.right)
+        XCTAssertTrue(app.staticTexts["screen-movies"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["grid-count"].label, "14")
+
+        remote.press(.down)
+        XCTAssertTrue(app.buttons["card-m1"].waitForExistence(timeout: 5))
+        // Down from the tab bar lands on the card under the tab; left goes
+        // to the start of the first row.
+        XCTAssertTrue(moveLeft(to: app.buttons["card-m1"]))
+        remote.press(.right)
+        XCTAssertTrue(app.buttons["card-m2"].hasFocus)
+        // Seven cards a row would not fit: the card below the first is the 7th.
+        remote.press(.left)
+        remote.press(.down)
+        XCTAssertTrue(app.buttons["card-m7"].hasFocus)
+        attachScreenshot("movies-grid")
+
+        remote.press(.select)
+        let title = app.staticTexts["detail-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.label, "Sample Movie 7")
+    }
+
+    // TV-007: a show's Detail has season tabs; moving to another tab shows
+    // its episodes, Select on an episode opens the episode.
+    func testShowDetailSwitchesSeasons() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        remote.press(.up)
+        remote.press(.right)
+        remote.press(.right)
+        XCTAssertTrue(app.staticTexts["screen-tv-shows"].waitForExistence(timeout: 10))
+        remote.press(.down)
+        XCTAssertTrue(app.buttons["card-s1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(moveLeft(to: app.buttons["card-s1"]))
+        remote.press(.select)
+
+        XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["detail-title"].label, "Sample Show 1")
+        XCTAssertTrue(app.buttons["season-tab-1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["season-tab-2"].exists)
+        XCTAssertTrue(app.buttons["season-tab-0"].exists)
+        let episodes = app.staticTexts["season-episodes"]
+        XCTAssertTrue(episodes.label.hasPrefix("Season 1"), episodes.label)
+
+        remote.press(.down)
+        XCTAssertTrue(app.buttons["season-tab-1"].hasFocus)
+        remote.press(.right)
+        XCTAssertTrue(app.buttons["season-tab-2"].hasFocus)
+        let season2 = NSPredicate(format: "label BEGINSWITH 'Season 2'")
+        expectation(for: season2, evaluatedWith: episodes)
+        waitForExpectations(timeout: 5)
+        attachScreenshot("detail-show-season-2")
+
+        remote.press(.down)
+        remote.press(.select)
+        let title = app.staticTexts["detail-title"]
+        let episode = NSPredicate(format: "label == 'Episode 1'")
+        expectation(for: episode, evaluatedWith: title)
+        waitForExpectations(timeout: 10)
+        XCTAssertTrue(app.buttons["detail-go-to-show"].exists)
+    }
+
+    // BUG-099: back from an episode of season 2, season 2 is still selected
+    // and the focus is on the episode that was opened, not on Play.
+    func testBackFromEpisodeKeepsSeasonAndFocus() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        remote.press(.up)
+        remote.press(.right)
+        remote.press(.right)
+        XCTAssertTrue(app.staticTexts["screen-tv-shows"].waitForExistence(timeout: 10))
+        remote.press(.down)
+        XCTAssertTrue(app.buttons["card-s1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(moveLeft(to: app.buttons["card-s1"]))
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["season-tab-2"].waitForExistence(timeout: 10))
+
+        remote.press(.down)
+        remote.press(.right)
+        XCTAssertTrue(app.buttons["season-tab-2"].hasFocus)
+        remote.press(.down)
+        remote.press(.right)
+        let opened = app.buttons["card-e122"]
+        XCTAssertTrue(opened.waitForExistence(timeout: 5))
+        XCTAssertTrue(opened.hasFocus)
+        remote.press(.select)
+        let title = app.staticTexts["detail-title"]
+        expectation(for: NSPredicate(format: "label == 'Episode 2'"), evaluatedWith: title)
+        waitForExpectations(timeout: 10)
+
+        remote.press(.menu)
+        expectation(for: NSPredicate(format: "label == 'Sample Show 1'"), evaluatedWith: title)
+        waitForExpectations(timeout: 10)
+        let selected = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'season-tab-' AND isSelected == true")
+        )
+        XCTAssertEqual(selected.firstMatch.identifier, "season-tab-2")
+        expectation(for: NSPredicate(format: "hasFocus == true"), evaluatedWith: app.buttons["card-e122"])
+        waitForExpectations(timeout: 5)
+        XCTAssertFalse(app.buttons["detail-play"].hasFocus)
+        attachScreenshot("detail-show-back-from-episode")
+    }
+
+    // TV-007: an empty library says so on Home instead of showing empty rows.
+    func testEmptyLibraryHome() {
+        let app = launch(["-fixture-library-empty"])
+        XCTAssertTrue(app.staticTexts["home-empty"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.staticTexts["row-continue"].exists)
+    }
+
+    /// Presses left until `element` has the focus (at most a row of six).
+    private func moveLeft(to element: XCUIElement) -> Bool {
+        for _ in 0 ..< 6 {
+            if element.hasFocus { return true }
+            XCUIRemote.shared.press(.left)
+        }
+        return element.hasFocus
+    }
+
+    private func attachScreenshot(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 }

@@ -26,7 +26,7 @@
 use pa_anime_mappings::MappingIndex;
 use pa_library::rusqlite::{OptionalExtension, Transaction, params};
 use pa_metadata::tmdb::Details;
-use pa_recognition::numbering::{Projections, Series};
+use pa_recognition::numbering::{Placement, Projections, Series};
 use pa_recognition::parse::parse;
 use pa_recognition::title::TitleKey;
 
@@ -57,6 +57,22 @@ pub struct Renumbered {
     pub file_id: i64,
     /// One per episode of the file, in file order; each has a TMDB position.
     pub episodes: Vec<Projections>,
+    /// The season the name was read in as written (`S02E05`, a sequel
+    /// number, `Season 2/`), `None` when the episodes were counted from an
+    /// AniDB entry or as a running count (`Series::written_season`).
+    pub read_season: Option<u32>,
+}
+
+/// A file whose season the renumbering read differently from the scan
+/// (BUG-075): it keeps the scan's episodes and goes to the review inbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeasonConflict {
+    /// `matches.id`.
+    pub match_id: i64,
+    /// The season the scan gave the file (`matches.features_json`).
+    pub scan: u32,
+    /// The season the renumbering read in its name.
+    pub name: u32,
 }
 
 /// The layout of TMDB TV series `tmdb`: season sizes `(season, regular
@@ -152,23 +168,136 @@ pub fn renumber_with(
     files
         .iter()
         .filter_map(|(id, path)| {
-            let parsed = parse(path).best().parsed.clone();
+            let mut parsed = parse(path).best().parsed.clone();
+            // BUG-075: the sequel number is the season, as the scan reads it
+            // (`Title 2 - S01E05` is season 2, META-032); without this the
+            // written `S01` folded sequels into season 1. Only over a written
+            // season 1: `… 2nd Season Part 2 - S02E02` names its season and
+            // part already, its last `2` is no sequel number.
+            if parsed.season == Some(1)
+                && let Some(title) = parsed.title.clone()
+                && let Some((base, season)) = crate::recognize::sequel_season(&title, &parsed)
+            {
+                parsed.title = Some(base);
+                parsed.season = Some(season);
+            }
             let key = parsed.title.as_deref().map(TitleKey::new);
             let own = parsed.title.as_deref().and_then(|t| series.entry_named(t));
             // A title with its own season or part (`Haikyu!! Season 2`) is
             // not the entry another title of the work names (`Haikyu!!`).
             let qualified = key.is_some_and(|k| k.season.is_some() || k.part.is_some());
-            let episodes = series.read_parsed(&parsed, own.or(hint.filter(|_| !qualified)));
+            let used = own.or(hint.filter(|_| !qualified));
+            let episodes = series.read_parsed(&parsed, used);
+            let read_season = series.written_season(&parsed, used);
+            // Season 0 only for an entry TMDB files as specials (an OVA
+            // known by its AniDB entry, ADR-0227); a guessed special is not.
+            let specials = used
+                .and_then(|e| series.entries.get(e))
+                .is_some_and(|e| matches!(e.tmdb, Some(Placement::Season { season: 0, .. })));
             let placed = !episodes.is_empty()
-                && episodes
-                    .iter()
-                    .all(|p| p.tmdb.is_some_and(|t| t.season >= 1 && t.episode >= 1));
+                && episodes.iter().all(|p| {
+                    p.tmdb
+                        .is_some_and(|t| (t.season >= 1 || specials) && t.episode >= 1)
+                });
             placed.then_some(Renumbered {
                 file_id: *id,
                 episodes,
+                read_season,
             })
         })
         .collect()
+}
+
+/// Splits the renumbered files of `work` into the ones to move and the
+/// ones whose name the renumbering read in another season than the scan
+/// gave the file (BUG-075: the scan said S2 — a sequel number, a `season`
+/// folder, the numbering of the folder — and the renumbering S1). Those
+/// are not moved silently: they keep the scan's episodes and
+/// [`flag_conflicts`] sends them to the review inbox. Only files whose
+/// scan season is known (recorded since BUG-075) and whose name the
+/// renumbering read in a season as written are compared: an entry offset
+/// or a running count placing a file in another TMDB season is the layout,
+/// not a conflict.
+pub(crate) fn season_conflicts(
+    tx: &Transaction<'_>,
+    work: i64,
+    renumbered: &[Renumbered],
+) -> Result<(Vec<Renumbered>, Vec<SeasonConflict>), Error> {
+    let mut keep = Vec::with_capacity(renumbered.len());
+    let mut conflicts = Vec::new();
+    for r in renumbered {
+        let mut conflict = None;
+        if let Some(name) = r.read_season {
+            let found: Option<(i64, Option<i64>)> = tx
+                .query_row(
+                    concat!(
+                        "SELECT m.id, CASE WHEN json_valid(m.features_json)
+                                THEN json_extract(m.features_json, '$.scan_season') END
+                         FROM matches m WHERE m.file_id = ?1 AND m.work_id = ?2 AND ",
+                        recomputable!(),
+                        " ORDER BY m.id DESC LIMIT 1"
+                    ),
+                    params![r.file_id, work],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()?;
+            if let Some((match_id, Some(scan))) = found
+                && let Ok(scan) = u32::try_from(scan)
+                && scan != name
+            {
+                conflict = Some(SeasonConflict {
+                    match_id,
+                    scan,
+                    name,
+                });
+            }
+        }
+        match conflict {
+            Some(c) => conflicts.push(c),
+            None => keep.push(r.clone()),
+        }
+    }
+    Ok((keep, conflicts))
+}
+
+/// Marks the matches of [`season_conflicts`] `auto_review` with both
+/// seasons in their explanation (`signals.scan_season`, `signals.name_season`): the reason
+/// the inbox shows. Runs after the scorer wrote its decision, which would
+/// otherwise overwrite it. Returns the number of matches flagged.
+pub(crate) fn flag_conflicts(
+    tx: &Transaction<'_>,
+    conflicts: &[SeasonConflict],
+    now: i64,
+) -> Result<usize, Error> {
+    let mut n = 0;
+    for c in conflicts {
+        n += tx.execute(
+            concat!(
+                "UPDATE matches AS m SET state = 'auto_review',
+                     explanation_json = json_set(
+                         CASE WHEN json_valid(m.explanation_json) THEN m.explanation_json
+                              ELSE '{}' END,
+                         '$.signals', json_patch(
+                             CASE WHEN json_valid(m.explanation_json)
+                                   AND json_type(m.explanation_json, '$.signals') = 'object'
+                                  THEN json_extract(m.explanation_json, '$.signals')
+                                  ELSE '{}' END,
+                             json_object('scan_season', ?2, 'name_season', ?3))),
+                     updated_at_ms = ?4
+                 WHERE m.id = ?1 AND ",
+                recomputable!()
+            ),
+            params![c.match_id, c.scan, c.name, now],
+        )?;
+    }
+    if n > 0 {
+        tracing::info!(
+            target: "pa_catalog::metadata",
+            files = n,
+            "scan and renumbering read different seasons: sent to review"
+        );
+    }
+    Ok(n)
 }
 
 /// TMDB seasons the renumbered episodes fall into.
@@ -256,6 +385,27 @@ pub(crate) fn apply(
             stmt.query_map([m], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
                 .collect::<Result<_, _>>()?
         };
+        // A file the scan took for a film (an OVA, a special) that the found
+        // record makes an episode of the series gets its episodes here
+        // (BUG-086, ADR-0227).
+        if current.is_empty() {
+            for (position, p) in r.episodes.iter().enumerate() {
+                let Some(t) = p.tmdb else { continue };
+                let new = episode_row(
+                    tx,
+                    work,
+                    i64::from(t.season),
+                    i64::from(t.episode),
+                    p.tvdb_absolute.map(i64::from),
+                )?;
+                moved += tx.execute(
+                    "INSERT OR IGNORE INTO match_episodes (match_id, position, episode_id)
+                     VALUES (?1, ?2, ?3)",
+                    params![m, i64::try_from(position).unwrap_or(i64::MAX), new],
+                )?;
+            }
+            continue;
+        }
         if current.len() != r.episodes.len() || current.iter().any(|(_, _, t)| t != "regular") {
             continue;
         }
@@ -316,6 +466,28 @@ mod tests {
             .enumerate()
             .map(|(i, p)| (i64::try_from(i).unwrap(), (*p).to_owned()))
             .collect()
+    }
+
+    /// BUG-086, ADR-0227: an OVA known by its AniDB entry (Shikimori →
+    /// MAL → AniDB) lands in TMDB season 0 at the entry's offset.
+    #[test]
+    fn ova_of_a_known_entry_lands_in_season_zero() {
+        const OVA: &str = r#"<anime-list>
+  <anime anidbid="100" tvdbid="1" defaulttvdbseason="1" tmdbtv="7" tmdbseason="1"><name>Test Show</name></anime>
+  <anime anidbid="101" tvdbid="1" defaulttvdbseason="0" episodeoffset="2" tmdbtv="7" tmdbseason="0" tmdboffset="2"><name>Test Show OVA</name></anime>
+</anime-list>"#;
+        let mut index = MappingIndex::new();
+        index.add_anime_lists(pa_anime_mappings::anime_lists::parse(OVA).unwrap());
+        let mut s = series(7, [(0, 5), (1, 12)], Some(&index));
+        // anime-offline-database gives the OVA its one episode on the device.
+        s.fill(101, Some(1), std::iter::empty::<&String>());
+        let r = renumber_with(
+            &s,
+            &files(&["Anime/Test Show Some Subtitle (Dub Studio).mp4"]),
+            &["Test Show Some Subtitle".to_owned()],
+            Some(101),
+        );
+        assert_eq!(tmdb(&r), [SeasonEpisode::new(0, 3)], "{r:?}");
     }
 
     #[test]

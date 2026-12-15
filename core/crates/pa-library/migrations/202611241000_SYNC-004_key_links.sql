@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MPL-2.0
 --
--- SYNC-004: matching the same media across devices (ADR-0079).
+-- SYNC-004: matching the same media across devices (ADR-NNNN).
 -- Expand-only.
 --
 -- sync_key_links  keys another device says belong to one item: an op or a

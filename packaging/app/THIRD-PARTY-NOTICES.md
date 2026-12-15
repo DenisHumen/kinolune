@@ -82,7 +82,7 @@ SMB network sources use [libsmb2](https://github.com/sahlberg/libsmb2)
 loads it at run time when an SMB source is opened.
 
 - **Android** (APK): `lib/<abi>/libsmb2.so`.
-- **Linux** (tar.gz, AppImage): `lib/libsmb2.so.1`; its licence texts
+- **Linux** (tar.gz, AppImage): `lib/libsmb2.so.7`; its licence texts
   (`libsmb2-COPYING`, `libsmb2-LICENCE-LGPL-2.1.txt`) and build record are in
   `licenses/libsmb2/`.
 - **Windows** (zip): `libsmb2.dll` next to `Kinolune.exe`; licences in

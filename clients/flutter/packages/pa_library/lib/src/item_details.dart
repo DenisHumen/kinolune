@@ -163,6 +163,18 @@ class TechInfo {
   };
 }
 
+/// The poster and backdrop of one season of a show (UI-066). What a
+/// season lacks the show card takes from a still of one of its episodes,
+/// then from the show's own art.
+class SeasonArt {
+  /// Season number; 0 = specials.
+  final int season;
+  final String? posterUrl;
+  final String? backdropUrl;
+
+  const SeasonArt({required this.season, this.posterUrl, this.backdropUrl});
+}
+
 /// Details of a movie or show for the Detail screen.
 class ItemDetails {
   final List<String> genres;
@@ -173,6 +185,9 @@ class ItemDetails {
 
   /// Fanart.tv clear art of the work (META-012), if one was fetched.
   final String? clearartUrl;
+
+  /// Poster and backdrop of each season that has its own (UI-066).
+  final List<SeasonArt> seasonArt;
   final List<ExternalRating> ratings;
   final List<ExternalId> externalIds;
 
@@ -186,23 +201,37 @@ class ItemDetails {
   final List<MediaExtra> extras;
   final TechInfo? tech;
 
+  /// Recognised by its frames through trace.moe (META-042): the card says
+  /// «Распознано по кадрам (trace.moe)».
+  final bool recognizedByFrames;
+
   const ItemDetails({
     this.genres = const [],
     this.runtimeMs,
     this.logoUrl,
     this.clearartUrl,
+    this.seasonArt = const [],
     this.ratings = const [],
     this.externalIds = const [],
     this.credits = const [],
     this.trailerUrl,
     this.extras = const [],
     this.tech,
+    this.recognizedByFrames = false,
   });
 
   static const empty = ItemDetails();
 
   Iterable<CreditPerson> get cast => credits.where((c) => !c.crew);
   Iterable<CreditPerson> get crew => credits.where((c) => c.crew);
+
+  /// The art of [season], if it has any of its own (UI-066).
+  SeasonArt? artOfSeason(int season) {
+    for (final a in seasonArt) {
+      if (a.season == season) return a;
+    }
+    return null;
+  }
 }
 
 /// A library that knows the details of its items (UI-009).

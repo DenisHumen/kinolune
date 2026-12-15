@@ -16,11 +16,19 @@ export 'package:pa_library/pa_library.dart'
         resumePositionMs,
         showContinueTarget,
         OpenedLibrary,
+        LibraryOpenFailure,
+        LibraryRepairMode,
+        canRestorePreMigrationCopy,
         coreDbFileName,
         openAppLibrary,
+        repairAppLibrary,
         RustArtworkCache,
         RustLibrary,
         ScanProgress,
+        // META-020 opt-in LLM fallback of recognition
+        AiFallbackMode,
+        AiFallbackSettings,
+        LibraryAiFallback,
         // UI-025 personal media
         MediaCategory,
         MediaTag,
@@ -49,6 +57,14 @@ export 'package:pa_library/pa_library.dart'
         ReviewInbox,
         ReviewState,
         RustReviewInbox,
+        // LIB-029 delete media with its files
+        DeleteEntry,
+        DeleteReason,
+        DeleteReport,
+        LibraryMediaDelete,
+        MediaDeleteError,
+        MediaDeleteException,
+        mediaDeleteOf,
         // UI-035 files of writable sources
         RustSourceFiles,
         SourceFiles,
@@ -107,6 +123,7 @@ export 'package:pa_library/pa_library.dart'
         ItemDetails,
         LibraryDetails,
         LibraryOriginalLanguage,
+        SeasonArt,
         // UI-036 trailers
         LibraryTrailers,
         Trailer,
@@ -162,6 +179,9 @@ export 'package:pa_library/pa_library.dart'
         DiscTitle,
         LibraryDisc,
         discUri,
+        // SRV-013 the own server outside the home
+        LibraryRemoteAccess,
+        RelayPlay,
         // UI-006 file browser
         FolderEntry,
         MediaType,
@@ -174,6 +194,8 @@ export 'package:pa_library/pa_library.dart'
         AnimeDbStatus,
         TrickplayPreview,
         TrickplayPreviews,
+        // DSN-037 stills of the hover preview
+        LibraryPreviewFrames,
         // PLAY-011 skip intro and credits
         LibrarySkipSegments,
         MediaSkipKind,

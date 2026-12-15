@@ -355,7 +355,7 @@ class _BigCard extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     stops: [.35, 1],
-                    colors: [Colors.transparent, Color(0xD9000000)],
+                    colors: [Colors.transparent, KColors.scrimStrong],
                   ),
                 ),
               ),
@@ -376,7 +376,7 @@ class _BigCard extends StatelessWidget {
                                   ? theme.textTheme.titleLarge
                                   : theme.textTheme.headlineSmall)
                               ?.copyWith(
-                                color: Colors.white,
+                                color: KColors.onArt,
                                 fontWeight: FontWeight.w700,
                                 shadows: shadow,
                               ),
@@ -387,7 +387,7 @@ class _BigCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          color: Colors.white,
+                          color: KColors.onArt,
                           shadows: shadow,
                         ),
                       ),

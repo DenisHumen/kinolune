@@ -17,6 +17,7 @@ import '../widgets/cards.dart';
 import 'files_controller.dart';
 import 'file_size.dart';
 import 'files_dialogs.dart';
+import '../widgets/k_overlays.dart';
 
 class FilesTrashScreen extends StatefulWidget {
   const FilesTrashScreen({
@@ -89,7 +90,7 @@ class _FilesTrashScreenState extends State<FilesTrashScreen> {
   }
 
   Future<bool> _confirm(String text, String action) async =>
-      await showDialog<bool>(
+      await showKDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
           key: const ValueKey('files-confirm'),
@@ -237,9 +238,7 @@ class _FilesTrashScreenState extends State<FilesTrashScreen> {
     }
     return Scaffold(
       key: const ValueKey('files-trash-page'),
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         title: Text(
           l.filesTrashOf(widget.sourceName),
           style: Theme.of(context).textTheme.titleLarge,

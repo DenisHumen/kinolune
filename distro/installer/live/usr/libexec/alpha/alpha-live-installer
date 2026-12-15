@@ -195,6 +195,17 @@ payload_check() {
     [[ -n "$(podman images -q 2>/dev/null)" ]] || say payload
 }
 
+# BUG-033: the Cyrillic console font before the first screen. The graphics driver
+# takes the console over a moment after boot and systemd-vconsole-setup runs again
+# then; wait for udev and apply the font to this VT ourselves (the full-screen
+# installer also repaints itself a few times after the start).
+case "$(tty 2>/dev/null)" in
+    /dev/tty[0-9]*)
+        udevadm settle --timeout=5 >/dev/null 2>&1 || true
+        /usr/lib/systemd/systemd-vconsole-setup "$(tty)" >/dev/null 2>&1 \
+            || setfont LatArCyrHeb-16 >/dev/null 2>&1 || true ;;
+esac
+
 run_tui || true
 choose_language
 while true; do

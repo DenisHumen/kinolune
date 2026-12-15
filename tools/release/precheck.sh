@@ -269,9 +269,9 @@ stage_linux() {
     ldd "$dir/lib/libmedia_kit_video_plugin.so" | grep -F "libmpv.so.2 => $dir/lib/libmpv.so.2" \
         || { echo "ОШИБКА: media_kit_video грузит не нашу libmpv"; return 1; }
     [ -f "$dir/licenses/libmpv/BUILDINFO.txt" ] || { echo "ОШИБКА: нет лицензий libmpv"; return 1; }
-    [ -f "$dir/lib/libsmb2.so.1" ] || { echo "ОШИБКА: нет libsmb2.so.1 в бандле"; return 1; }
-    python3 -I -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]).smb2_init_context' "$dir/lib/libsmb2.so.1" \
-        || { echo "ОШИБКА: libsmb2.so.1 из бандла не загружается"; return 1; }
+    [ -f "$dir/lib/libsmb2.so.7" ] || { echo "ОШИБКА: нет libsmb2.so.7 в бандле"; return 1; }
+    python3 -I -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]).smb2_init_context' "$dir/lib/libsmb2.so.7" \
+        || { echo "ОШИБКА: libsmb2.so.7 из бандла не загружается"; return 1; }
     [ -f "$dir/licenses/libsmb2/BUILDINFO.txt" ] && [ -f "$dir/licenses/libsmb2/libsmb2-COPYING" ] \
         || { echo "ОШИБКА: нет лицензий libsmb2"; return 1; }
     if nm -D --defined-only "$dir/lib/libpa_frb.so" | grep ' smb2_'; then

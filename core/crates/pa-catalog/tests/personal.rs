@@ -92,6 +92,7 @@ fn tmdb(rec: &Arc<Recorder>) -> MetadataProviders {
         anime_mappings: None,
         anime_titles: None,
         extra: Default::default(),
+        ai: None,
     }
 }
 
@@ -138,6 +139,7 @@ impl Lib {
             kind,
             filter: LibraryFilter::default(),
             sort: LibrarySort::default(),
+            watched_last: false,
         };
         let mut t: Vec<String> = self
             .cat

@@ -59,7 +59,12 @@ impl Lib {
     }
 
     fn titles(&self, kind: ItemKind, filter: LibraryFilter, sort: LibrarySort) -> Vec<String> {
-        let q = LibraryQuery { kind, filter, sort };
+        let q = LibraryQuery {
+            kind,
+            filter,
+            sort,
+            watched_last: false,
+        };
         self.cat
             .query(&q, 0, 100)
             .unwrap()
@@ -445,6 +450,7 @@ fn queries_filter_and_sort_by_category_tag_and_rating() {
             ..filter()
         },
         sort: title,
+        watched_last: false,
     };
     assert_eq!(LibraryQuery::from_json(&q.to_json()).unwrap(), q);
     let shelf = lib.cat.create_shelf("Best", &q, true).unwrap();
@@ -601,6 +607,7 @@ fn hidden_items_do_not_leak_through_labels() {
                     field: SortField::UserRating,
                     descending: true,
                 },
+                watched_last: false,
             },
             0,
             50,

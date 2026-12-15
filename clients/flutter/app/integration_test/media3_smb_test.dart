@@ -16,9 +16,13 @@
 //     --dart-define=PA_E2E_TITLE=<word of the file name>
 //
 // Lines starting with `E2E ` are for the runner.
+//
+// A clean install needs no taps: the test turns off the app's «Allow
+// notifications?» prompt (AppConfig.askNotifications, BUG-062).
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:kinolune/config.dart';
 import 'package:kinolune/integration/android_player.dart';
 import 'package:kinolune/integration/library.dart' show Progress;
 import 'package:kinolune/main.dart' as app;
@@ -43,6 +47,9 @@ void main() {
     // wants its builder back at the end.
     final errorBuilder = ErrorWidget.builder;
     addTearDown(() => ErrorWidget.builder = errorBuilder);
+    // BUG-062: no «Allow notifications?» dialog over the app; it holds
+    // back PlayerActivity's result and the test waits forever.
+    AppConfig.askNotifications = false;
     await app.main(const []);
     // The first run shows the setup; Services are above it.
     final root = find.byType(Navigator);

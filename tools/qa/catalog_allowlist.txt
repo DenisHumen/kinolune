@@ -15,6 +15,7 @@ audiobooks-screen  # audiobooks page scroll view
 availability-dot-*  # UI-053: status dot of a source (decoration), cited as SRC-156
 availability-row-*  # UI-053: status line container; its button is availability-fix-*
 availability-sync-paused-*  # UI-053: line of the sync plate, cited as SRC-158
+book-backdrop  # blurred cover under the audiobook player (DSN-030), not interactive
 book-chapter-list  # chapter sheet list view container
 book-chapter-title  # current chapter title text
 book-left  # "time left" status text
@@ -31,7 +32,10 @@ connection-status-outbox  # UI-053: LAN outbox count text, cited as SRC-158
 connection-status-page  # UI-053: «Состояние подключений» scaffold, cited as SRC-160
 connection-status-sync  # UI-053: section container
 connection-status-targets  # UI-053: section container
+detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
+detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
 downloads-page  # page scaffold of the Downloads screen
+downloads-unavailable  # empty-state text of Downloads without offline support (DSN-030)
 files-crumbs  # breadcrumb container; crumbs cited as files-crumb-*
 files-list  # list view container of the file view
 files-page  # file view scaffold
@@ -45,29 +49,46 @@ folder-rule-*  # folder rule text line; cited as REV-28
 folder-rules  # container of the «Тип и нумерация» section
 found-server-*  # dynamic prefix; card of a Kinolune server found on the LAN; its buttons are cited as SRC-170, SRC-177
 handoff-*  # FutureBuilder container of the Home handoff banner; cited as handoff-banner
+handoff-banner-glass  # glass panel of the handoff banner (DSN-030); its buttons are cited
 health-list  # list of the health screen (UI-044)
+hero-art-extended  # DSN-040: hero art narrower than the hero, continued in its edge colours (decoration)
+hero-art-picture  # BUG-083, DSN-040: the picture with feathered sides over its extension (decoration)
+home-hero  # DSN-030: container of the Home hero (its buttons are cited as home-hero-play / home-hero-details in HOME-03, HOME-04)
+home-list  # Home page scroll view
 home-live  # container of the «Сейчас в эфире» row on Home (TWI-046), the row is cited as home-live-shelf in TWI-710
 home-live-frame-*  # dynamic prefix; live frame image of a Home live card, cited as TWI-711
 home-live-leaving-*  # dynamic prefix; fading copy of a Home live card that went offline, not focusable (TWI-711)
 home-live-uptime-*  # dynamic prefix; time-on-air text of a Home live card (TWI-710)
 home-live-viewers-*  # dynamic prefix; viewer count of a Home live card (TWI-710)
+home-shelves-recent  # DSN-030: container of the «Недавно добавленные» row (the row is cited as home-shelf-recent in HOME-26)
+home-top-fade  # DSN-030: phone fade mask under the floating top buttons on Home (decoration)
+in-app-notice-glass  # glass panel of an in-app notice (DSN-030); its buttons are cited
+k-dialog-blur  # blur behind a v2 dialog (DSN-030, k_overlays.dart)
+k-sheet-glass  # glass panel of a v2 sheet (DSN-030, k_overlays.dart)
+k-sheet-tv  # a sheet opened as a centred window on TV (DSN-030, k_overlays.dart)
 kinolune-plus-badge  # SUB-002: «Kinolune+» label (decoration), hidden until M13
 knowledge  # container of the «Сохранить в файлах» section (LIB-014)
 knowledge-error  # error text under «Сохранить в файлах»; cited as REV-34
 knowledge-replace-dialog  # «Заменить NFO?» dialog container; cited as REV-32
+liquid-bubble  # DSN-039: painted selection bubble of the liquid tab pills, not interactive (CARD-62)
 live-frame-incoming  # the new live frame fading in over the old one (TWI-711)
 live-frame-shown  # the live frame on screen under a fading new one (TWI-711)
 live-upload-detail-*  # bytes, speed and time left inside a grey card (LIB-028, OFF-39)
 live-upload-guess-text  # text of the guess snack bar (LIB-028); the snack bar is cited as OFF-37
 live-upload-status-*  # status line inside a grey card (LIB-028); the card is cited as OFF-39
+long-press-menu-section-*  # DSN-038: grey section title of the «•••» menu (text), cited in CARD-60
+media-delete-size  # LIB-029: total size line in the delete confirmation (text, not interactive)
 music-header-details  # album/artist header text line (MusicBrainz details)
+nav-sidebar-panel  # DSN-035: focus group of the sidebar panel (container); tests tell its scroll view from the page
 network-icon-*  # the icon glyph inside the network button (HOME-15)
 network-message  # outcome text of the network panel
 network-panel  # container of the Wi-Fi and network panel (DIST-032); its controls cited as HOME-15 – HOME-24
 network-status  # status text of the network panel (Wi-Fi name, address)
 network-wired  # cable status text of the network panel
+notice-media-page-*  # DSN-032: switcher child of one page of the banner, the page is cited as NAV-33
 np-history  # history list view container
 np-queue  # queue list scroll view container
+osd-bar  # DSN-030: glass container of the player controls; controls cited as PLAY rows
 osd-panel  # container of the OSD panel (side, bottom sheet or TV top panel); its controls cited as PLAY-83 – PLAY-90
 osd-panels  # layout row of the OSD panel buttons on a narrow screen
 osd-transport  # layout row of the OSD transport buttons on a narrow screen
@@ -82,10 +103,14 @@ personal-library-page-*  # personal library scaffold
 personal-page  # personal media section scaffold
 personal-videos  # scroll view of a personal library
 pin-dots  # PIN pad dots showing how many digits are typed (status)
+player-cursor  # BUG-085: mouse region of the player that hides the cursor with the OSD, not interactive
+poster-plaque-*  # DSN-030: content of the TV poster plaque per title (crossfade key), cited as LIB-66
 profile-section-parental  # section container in the profile editor
 profile-section-pin  # section container in the profile editor
 review-sample-path  # file path text on the review page
 rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
+scrubber-knob  # DSN-030: knob drawn on the seek bar (decoration of the scrubber)
+season-tabs  # DSN-030: glass capsule around the season chips (show-season-*, CARD-34)
 server-chosen-*  # dynamic prefix; row of a chosen folder (SRV-021); its remove button is cited as SRC-173
 server-chosen-none  # «Папки ещё не выбраны» text (SRV-021)
 server-compat-advice  # «Обновите приложение/сервер» text on the server screens, not interactive (PKG-001)
@@ -103,7 +128,9 @@ server-setup  # page of the own-server setup (SRV-021); its steps are cited as S
 server-setup-error  # error text of the server setup (SRV-021, SRC-172)
 server-setup-name  # server name text on the owner step (SRV-021)
 server-setup-step  # «Шаг N из 3» text of the server setup (SRV-021)
-settings-advanced-header  # «Расширенные» heading above the advanced sections (UI-041)
+settings-content  # DSN-029: the scrolling content of a settings group (right pane or group page)
+settings-group-title  # DSN-029: heading of the open group in the right pane
+settings-groups  # DSN-029: the glass list of settings groups (rows are settings-group-*, SET-784)
 settings-search-empty  # «nothing found» text of the settings search, cited as SET-98
 settings-section-about  # settings section container
 settings-section-connections  # UI-053: settings section container
@@ -139,6 +166,7 @@ source-smb-folder  # status text: chosen SMB share/folder in the edit form
 subsearch-*  # subtitle search panel view keyed by the file uri
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
+tv-focus-ring  # BUG-063: focus ring decoration over a sheet row on TV, not interactive
 twitch-archive-calendar-dialog  # day picker dialog container, opened by twitch-archive-calendar (TWI-189)
 twitch-archive-library-empty  # empty-state text of the archive library (TWI-186)
 twitch-archive-no-matches  # «Ничего не нашлось» status text of the archive search (TWI-187)

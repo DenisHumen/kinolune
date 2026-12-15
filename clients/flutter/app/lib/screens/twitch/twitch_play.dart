@@ -33,6 +33,11 @@ import '../../widgets/qr_code.dart';
 import '../playback.dart' show ProgressWriter;
 import 'twitch_archive_library_view.dart' show playArchiveFile;
 import 'twitch_widgets.dart';
+import '../../widgets/k_overlays.dart';
+
+/// How long a stream opened right after start waits for the player
+/// registrations (BUG-061); then the route is decided with what is there.
+const twitchPlayersWait = Duration(seconds: 5);
 
 Future<void> playTwitch(BuildContext context, TwitchPlayTarget asked) async {
   var target = asked;
@@ -59,6 +64,16 @@ Future<void> playTwitch(BuildContext context, TwitchPlayTarget asked) async {
         startAt: Duration(milliseconds: plan.startMs),
       );
     }
+  }
+  // BUG-061: a link of the cold start (a `kinolune://twitch/…` argument, a
+  // "live now" notification) comes before the embed has checked its
+  // runtime: the route is decided once that check is over.
+  if (!twitch.playersSettled) {
+    await twitch.whenPlayersSettled.timeout(
+      twitchPlayersWait,
+      onTimeout: () => debugPrint('Twitch players not ready in time'),
+    );
+    if (!context.mounted) return;
   }
   final l = context.l10n;
   switch (twitch.playRoute) {
@@ -169,7 +184,8 @@ Future<void> playTwitchVideo(
   TwitchVideo video, {
   String? gameId,
 }) {
-  final route = Services.read(context).twitch.routeFor(subOnly: video.subOnly);
+  final twitch = Services.read(context).twitch;
+  final route = twitch.routeFor(subOnly: video.subOnly);
   if (video.subOnly && route == TwitchPlayRoute.openOnTwitch) {
     return showOpenOnTwitch(
       context,
@@ -177,6 +193,8 @@ Future<void> playTwitchVideo(
       message: context.l10n.twitchSubOnlyMessage,
     );
   }
+  // DSN-033: Home's Continue card keeps its title, channel and thumbnail.
+  unawaited(twitch.rememberVod(video));
   return playTwitch(
     context,
     TwitchPlayTarget.vod(
@@ -201,7 +219,7 @@ Future<TwitchAccount?> showTwitchSignIn(
   BuildContext context, {
   bool chat = false,
   bool clips = false,
-}) => showDialog<TwitchAccount>(
+}) => showKDialog<TwitchAccount>(
   context: context,
   builder: (_) => _SignInDialog(chat: chat, clips: clips),
 );

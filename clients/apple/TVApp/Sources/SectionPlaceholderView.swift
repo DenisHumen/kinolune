@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // TV-001: empty screen for a section that has no implementation yet.
+// DSN-030 (v2): a glass plaque over the ambient background.
 import SwiftUI
 
 struct SectionPlaceholderView: View {
@@ -9,18 +10,21 @@ struct SectionPlaceholderView: View {
         VStack(spacing: 28) {
             tab.icon.image()
                 .resizable()
-                .frame(width: 120, height: 120)
-                .foregroundStyle(Theme.Color.textTertiary)
+                .frame(width: 110, height: 110)
+                .foregroundStyle(V2.palette.accent2)
             Text(tab.title)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Theme.Color.textPrimary)
+                .font(.system(size: 52, weight: .bold))
+                .foregroundStyle(V2.palette.text)
                 .accessibilityIdentifier(tab.screenID)
             Text("Coming soon")
                 .font(.body)
-                .foregroundStyle(Theme.Color.textSecondary)
+                .foregroundStyle(V2.palette.textMuted)
         }
+        .padding(.horizontal, 120)
+        .padding(.vertical, 70)
+        .glass(.regular, cornerRadius: V2.panelRadius)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.Color.bgBase.ignoresSafeArea())
+        .v2Background()
     }
 }
 

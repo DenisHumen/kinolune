@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Liquid-glass material (DSN-024, docs/design/palette-v2.md «Требование 2»):
-// a translucent panel over blurred, slightly saturated content, with a 1 px
-// edge highlight, a sheen along the top edge and a soft shadow outside. Every
+// Liquid-glass material (DSN-024, docs/design/palette-v2.md «Требование 2»;
+// recipe DSN-034): the content beneath blurred and made more saturated, a
+// thin veil of the page colour over it, a sheen along the top edge, a 1 px
+// rim that is brightest at the top and a soft shadow outside. Every
 // value comes from the `glass.<level>.*` tokens (PaGlassScheme, generated);
 // in a palette they are derived from the palette roles by the generator.
 //
@@ -154,56 +155,48 @@ class PaGlass extends StatelessWidget {
     ];
   }
 
+  /// What the glass does to the content beneath it: a Gaussian blur of
+  /// [PaGlassTokens.blur], then saturation scaled by
+  /// [PaGlassTokens.saturation] (the blur greys colours out; the boost
+  /// brings them back, the «vibrant» look). Mirrored edges, so a panel at
+  /// the edge of the window does not smear or darken there.
+  static ImageFilter backdropFilterOf(PaGlassTokens t) {
+    final sigma = sigmaOf(t.blur);
+    return ImageFilter.compose(
+      outer: ColorFilter.matrix(saturationMatrix(t.saturation)),
+      inner: ImageFilter.blur(
+        sigmaX: sigma,
+        sigmaY: sigma,
+        tileMode: TileMode.mirror,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = PaGlassSettings.schemeOf(context).level(level);
     final opaque =
         (mode ?? PaGlassSettings.modeOf(context)) == PaGlassMode.opaque;
 
-    Widget panel = DecoratedBox(
-      decoration: BoxDecoration(
-        color: opaque ? t.fallback : t.tint,
-        borderRadius: borderRadius,
+    // DSN-034 recipe, back to front: soft shadow outside; the blurred,
+    // saturated content beneath; a thin veil of the page colour (no warm
+    // surface tint, so the content keeps its own colours); a sheen along
+    // the top edge; a 1 px rim that is brightest at the top, fades along
+    // the sides and catches a little light again at the bottom.
+    Widget panel = CustomPaint(
+      painter: _GlassPainter(
+        fill: opaque ? t.fallback : t.tint,
+        sheen: t.sheen,
+        radius: borderRadius,
       ),
-      child: DecoratedBox(
-        // Sheen: light along the top edge, gone by a third of the height.
-        decoration: BoxDecoration(
-          borderRadius: borderRadius,
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[t.sheen, t.sheen.withAlpha(0)],
-            stops: const <double>[0, 0.35],
-          ),
-        ),
-        position: DecorationPosition.background,
-        child: DecoratedBox(
-          // 1 px edge on top of the content, like the rim of the glass.
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            borderRadius: borderRadius,
-            border: Border.all(color: t.highlight),
-          ),
-          child: Padding(padding: padding, child: child),
-        ),
-      ),
+      foregroundPainter: _RimPainter(t.highlight, borderRadius),
+      child: Padding(padding: padding, child: child),
     );
 
     if (!opaque) {
-      final sigma = sigmaOf(t.blur);
       panel = ClipRRect(
         borderRadius: borderRadius,
-        child: BackdropFilter(
-          filter: ImageFilter.compose(
-            outer: ImageFilter.blur(
-              sigmaX: sigma,
-              sigmaY: sigma,
-              tileMode: TileMode.clamp,
-            ),
-            inner: ColorFilter.matrix(saturationMatrix(t.saturation)),
-          ),
-          child: panel,
-        ),
+        child: BackdropFilter(filter: backdropFilterOf(t), child: panel),
       );
     }
 
@@ -212,6 +205,82 @@ class PaGlass extends StatelessWidget {
       child: panel,
     );
   }
+}
+
+/// Fill and sheen of the glass (behind the content).
+class _GlassPainter extends CustomPainter {
+  const _GlassPainter({
+    required this.fill,
+    required this.sheen,
+    required this.radius,
+  });
+
+  final Color fill;
+  final Color sheen;
+  final BorderRadius radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect = radius.toRRect(rect);
+    canvas.drawRRect(rrect, Paint()..color = fill);
+    // Sheen: light along the top edge, eased out by ~45 % of the height.
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            sheen,
+            sheen.withValues(alpha: sheen.a * 0.35),
+            sheen.withAlpha(0),
+          ],
+          stops: const <double>[0, 0.18, 0.45],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlassPainter old) =>
+      old.fill != fill || old.sheen != sheen || old.radius != radius;
+}
+
+/// The 1 px rim on top of the content: full [color] along the top edge,
+/// a quarter of it on the sides, half again at the bottom, like light
+/// caught by the edge of a pane.
+class _RimPainter extends CustomPainter {
+  const _RimPainter(this.color, this.radius);
+
+  final Color color;
+  final BorderRadius radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final a = color.a;
+    canvas.drawRRect(
+      radius.toRRect(rect.deflate(0.5)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            color,
+            color.withValues(alpha: a * 0.25),
+            color.withValues(alpha: a * 0.25),
+            color.withValues(alpha: a * 0.5),
+          ],
+          stops: const <double>[0, 0.3, 0.75, 1],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RimPainter old) =>
+      old.color != color || old.radius != radius;
 }
 
 /// Paints a box shadow only outside the rounded rect, so it does not darken

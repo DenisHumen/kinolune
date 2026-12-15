@@ -16,12 +16,15 @@ import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import 'sources_screen.dart';
+import '../widgets/focusable.dart';
 import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/video_frame_image.dart';
 import '../personal/personal_screen.dart' show moveFolderToPersonal;
 import 'playback.dart' show offerMusicResume;
+import '../widgets/k_overlays.dart';
 
 /// The content kinds of the app's library, if it has them (the Rust core).
 LibraryContentKinds? contentKindsOf(BuildContext context) =>
@@ -160,7 +163,7 @@ Future<void> _ownVideoMenu(BuildContext context, OwnVideo video) async {
   final folder = _folderOf(video);
   if (folder.isEmpty || Services.read(context).personal == null) return;
   final l = context.l10n;
-  final hide = await showModalBottomSheet<bool>(
+  final hide = await showKSheet<bool>(
     context: context,
     builder: (context) => SafeArea(
       child: ListTile(
@@ -267,9 +270,7 @@ class OwnVideosScreen extends StatelessWidget {
     final l = context.l10n;
     return Scaffold(
       key: const ValueKey('own-videos-page'),
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         title: Text(
           l.homeOwnVideosTitle,
           style: Theme.of(context).textTheme.titleLarge,
@@ -286,8 +287,21 @@ class OwnVideosScreen extends StatelessWidget {
                 if (videos.isEmpty) {
                   return EmptyState(
                     icon: Icons.videocam_outlined,
+                    art: EmptyArt.library,
                     title: l.homeOwnVideosEmptyTitle,
                     message: l.homeOwnVideosEmptyMessage,
+                    // DSN-028 №4: the one button that fixes it.
+                    action: KButton(
+                      key: const ValueKey('own-videos-empty-sources'),
+                      primary: true,
+                      icon: Icons.folder_open_outlined,
+                      label: l.sourcesManage,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SourcesScreen(),
+                        ),
+                      ),
+                    ),
                   );
                 }
                 return GridView.builder(

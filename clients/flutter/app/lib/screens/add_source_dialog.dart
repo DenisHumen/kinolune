@@ -29,12 +29,15 @@ import '../sources/discovery.dart';
 import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
+import '../theme/kinolune_theme.dart';
+import '../widgets/tv_form_focus.dart';
 import 'cloud_source_form.dart';
 import 'jellyfin_source_form.dart';
 import 'kinolune_source_form.dart';
 import 'nextcloud_source_form.dart';
 import 'plex_source_form.dart';
 import 'smb_setup.dart';
+import '../widgets/k_overlays.dart';
 
 /// Opens the add flow. With [type] the kind chooser is skipped; with
 /// [discovered] (a share from [SourceKindList]) the form is prefilled.
@@ -47,7 +50,7 @@ Future<MediaSource?> showAddSourceDialog(
   DiscoveredSource? discovered,
 }) async {
   final services = Services.read(context);
-  final added = await showDialog<ManagedSource>(
+  final added = await showKDialog<ManagedSource>(
     context: context,
     builder: (_) => AddSourceDialog(
       initialType: type ?? discovered?.type,
@@ -155,7 +158,7 @@ Future<void> _checkQuietly(AppServices services, String id) async {
 Future<ManagedSource?> showEditSourceDialog(
   BuildContext context,
   ManagedSource source,
-) => showDialog<ManagedSource>(
+) => showKDialog<ManagedSource>(
   context: context,
   builder: (_) => _FormDialog(
     child: source.type.mediaServer
@@ -182,7 +185,7 @@ Future<MediaSource?> addFoundKinoluneServer(
   String? password,
 }) async {
   final services = Services.read(context);
-  final added = await showDialog<ManagedSource>(
+  final added = await showKDialog<ManagedSource>(
     context: context,
     builder: (_) => _FormDialog(
       child: KinoluneSourceForm(
@@ -205,7 +208,8 @@ class _FormDialog extends StatelessWidget {
   Widget build(BuildContext context) => Dialog(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520),
-      child: child,
+      // BUG-063: on TV the first field takes focus, focus is clearly seen.
+      child: TvFormFocus(child: child),
     ),
   );
 }
@@ -267,7 +271,10 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
           // UI-028: SMB step by step (server, sign in, pick the folder).
           : type == SourceType.smb &&
                 Services.read(context).sourceManager.canBrowseSmb
-          ? SmbSetupFlow(discovered: _found, onBack: back)
+          // It focuses the server found on the network itself (BUG-063).
+          ? TvFormFocusOptOut(
+              child: SmbSetupFlow(discovered: _found, onBack: back),
+            )
           : SourceForm(type: type, discovered: _found, onBack: back),
     );
   }
@@ -402,15 +409,17 @@ class _SourceKindListState extends State<SourceKindList> {
                       Builder(
                         builder: (context) {
                           final b = badge(d.type);
-                          return ListTile(
-                            enabled: b == null,
-                            leading: SourceTypeIcon(d.type),
-                            title: Text(d.name),
-                            subtitle: Text(
-                              '${sourceTypeLabel(l, d.type)} · ${d.host}',
+                          return TvFocusRing(
+                            child: ListTile(
+                              enabled: b == null,
+                              leading: SourceTypeIcon(d.type),
+                              title: Text(d.name),
+                              subtitle: Text(
+                                '${sourceTypeLabel(l, d.type)} · ${d.host}',
+                              ),
+                              trailing: b == null ? null : SourceBadge(b),
+                              onTap: b == null ? () => onPick(d.type, d) : null,
                             ),
-                            trailing: b == null ? null : SourceBadge(b),
-                            onTap: b == null ? () => onPick(d.type, d) : null,
                           );
                         },
                       ),
@@ -426,14 +435,20 @@ class _SourceKindListState extends State<SourceKindList> {
             Builder(
               builder: (context) {
                 final b = badge(t);
-                return ListTile(
-                  enabled: b == null,
-                  leading: SourceTypeIcon(t),
-                  title: Text(sourceTypeLabel(l, t)),
-                  trailing: b == null
-                      ? const Icon(Icons.chevron_right)
-                      : SourceBadge(b),
-                  onTap: b == null ? () => onPick(t) : null,
+                // BUG-063: the row in focus has the TV focus ring.
+                return TvFocusRing(
+                  child: ListTile(
+                    enabled: b == null,
+                    leading: SourceTypeIcon(t),
+                    title: Text(sourceTypeLabel(l, t)),
+                    // DSN-030: why it is unavailable under the name, so a
+                    // long name keeps its width on a phone.
+                    subtitle: b == null ? null : Text(b),
+                    trailing: b == null
+                        ? const Icon(Icons.chevron_right)
+                        : null,
+                    onTap: b == null ? () => onPick(t) : null,
+                  ),
                 );
               },
             ),
@@ -494,8 +509,8 @@ class SourceBadge extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: theme.colorScheme.outline),
+          borderRadius: BorderRadius.circular(999),
+          color: KColors.overlay(.08),
         ),
         child: Text(
           text,

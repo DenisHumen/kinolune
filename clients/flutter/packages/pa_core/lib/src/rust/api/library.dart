@@ -22,19 +22,38 @@ import 'music.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'personal_media.dart';
 import 'profiles.dart';
+import 'remote_access.dart';
 import 'review.dart';
 import 'subtitle_search.dart';
 import 'subtitles.dart';
 import 'trailers.dart';
 import 'twitch_sources.dart';
+import 'ui_settings.dart';
 import 'watch_marks.dart';
 
-// These functions are ignored because they are not marked as `pub`: `anidb_account`, `anime_lists`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed`, `small`, `twitch_vod_key`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `ai_fallback`, `ai_settings`, `anidb_account`, `anime_lists`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// `true` if `path` is a database of the Dart `pa_library` v0.
 Future<bool> isLegacyV0Library({required String path}) =>
     RustLib.instance.api.crateApiLibraryIsLegacyV0Library(path: path);
+
+/// `true` if a readable copy of the database at `path` from before the
+/// last migrations is there (BUG-078: «Восстановить» can offer it).
+Future<bool> libraryHasPreMigrationCopy({required String path}) =>
+    RustLib.instance.api.crateApiLibraryLibraryHasPreMigrationCopy(path: path);
+
+/// «Восстановить» on «Не удалось открыть медиатеку» (BUG-078): repairs the
+/// database at `path`, which must not be open. Nothing is deleted: the old
+/// file stays next to the database. Open the library again afterwards; the
+/// next scan recomputes what the repair lost.
+Future<CoreRepairSummary> repairLibraryFile({
+  required String path,
+  required CoreRepairMode mode,
+}) => RustLib.instance.api.crateApiLibraryRepairLibraryFile(
+  path: path,
+  mode: mode,
+);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreLibrary>>
 abstract class CoreLibrary implements RustOpaqueInterface {
@@ -125,6 +144,14 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// Content ratings of a movie or show, the parent's own first.
   Future<List<CoreCertification>> certifications({required String itemId});
+
+  /// Checks the database for damage and repairs it in place if it is
+  /// damaged (BUG-076). Without `force` only when the last check is a day
+  /// old: call it as often as you like (on start, on a timer). With
+  /// `force` — after a call failed with `database_corrupt` — now, but a
+  /// repair is not repeated within ten minutes. Returns what a repair
+  /// did; rescan the sources afterwards to recompute what it lost.
+  Future<CoreRepairSummary?> checkIntegrity({required bool force});
 
   /// Scans the followed sources not scanned in the last `min_age_secs`
   /// (and those a killed scan left unfinished) right away: the app came
@@ -397,6 +424,11 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// how many went.
   Future<int> forgetFolderRules({required String itemId});
 
+  /// Works whose frames the next run would send to trace.moe (META-042):
+  /// the app tells the user once, before the first frames leave the
+  /// device. Reads nothing from the files and sends nothing.
+  Future<int> framesToSend();
+
   /// Genres of a movie or show item.
   Future<List<String>> genres({required String itemId});
 
@@ -422,9 +454,38 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// Tags of an item, by name.
   Future<List<String>> itemTags({required String itemId});
 
+  /// The device changed networks (Wi-Fi, mobile data, none): servers
+  /// with remote access choose their route again on the next read.
+  Future<void> kinoluneNetworkChanged();
+
+  /// For file `rel_path` of source `source_id`: whether the own server
+  /// is reached through a relay now and, if so, the path of its copy at
+  /// the relay cap (SRV-013). Nothing for other sources. Never fails:
+  /// the original plays when anything goes wrong.
+  Future<CoreRelayPlay> kinoluneRelayPlay({
+    required PlatformInt64 sourceId,
+    required String relPath,
+  });
+
   /// What «Записать NFO» and «Добавить ID в имя папки» would do for an
   /// item's work (an episode: its show). Probes the sources for writes.
   Future<CoreKnowledgePlan> knowledgePlan({required String itemId});
+
+  /// Deletes what [`library_delete_plan`](Self::library_delete_plan)
+  /// shows: to the trash of each source (30 days), or for good with
+  /// `permanent`; the library forgets the items. Fails with `read_only`
+  /// before anything goes when a source cannot be written.
+  Future<CoreDeleteReport> libraryDelete({
+    required List<String> itemIds,
+    required bool permanent,
+  });
+
+  /// What «Удалить» on the items `item_ids` (movies, episodes, shows,
+  /// tracks) takes, for the confirmation: media files, their satellites
+  /// and the folders they leave empty. Reads the sources, writes nothing.
+  Future<List<CoreDeleteEntry>> libraryDeletePlan({
+    required List<String> itemIds,
+  });
 
   /// The uploads to show cards for: those on their way and those that
   /// ended in the last day.
@@ -658,6 +719,15 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// Counts a play of a track (it started in the player); returns the new
   /// count, 0 if the track is not hashed yet.
   Future<PlatformInt64> recordTrackPlay({required String itemId});
+
+  /// Records a change of the interface setting `key` of `profile`
+  /// (`profiles.sync_id`); `value` `None` is the default. `false` while
+  /// the device has no family; an error for a key that does not sync.
+  Future<bool> recordUiSetting({
+    required String profile,
+    required String key,
+    String? value,
+  });
 
   /// Records a step of an upload of this device and sends it to the
   /// family at once while sync is on.
@@ -1122,6 +1192,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required PlatformInt64 nowMs,
   });
 
+  /// The family's values of the interface settings of `profile` (only
+  /// settings changed somewhere while sync was on).
+  Future<List<CoreUiSetting>> uiSettings({required String profile});
+
   /// Unlocks a library with its PIN or password (shared wrong-PIN
   /// backoff).
   Future<CorePinVerdict> unlockPersonalLibrary({
@@ -1496,9 +1570,10 @@ class CoreMetadataSettings {
   /// came back, LIB-024) instead of waiting for their retry time.
   final bool retryFailed;
 
-  /// «Распознавать аниме по кадрам» (META-031): the user agreed that
-  /// frames of anime the run could not recognise go to trace.moe. Off by
-  /// default; off: no frame is read or sent.
+  /// «Распознавать аниме по кадрам» (META-031): frames of anime the run
+  /// could not recognise go to trace.moe. On by default in the app since
+  /// META-042, which passes it only after the user was told once
+  /// ([`CoreLibrary::frames_to_send`]); off: no frame is read or sent.
   final bool animeFrameSearch;
 
   /// The user's AniDB account (META-011), from Settings on a desktop:
@@ -1509,6 +1584,26 @@ class CoreMetadataSettings {
 
   /// Password of [`anidb_username`](Self::anidb_username).
   final String? anidbPassword;
+
+  /// The opt-in LLM fallback of recognition (META-020): `off` (the
+  /// default), `local` (an OpenAI-compatible endpoint on the user's
+  /// machine or network: llama.cpp, Ollama, LM Studio) or `own_key` (an
+  /// OpenAI-compatible API with the user's key, https only).
+  final String aiMode;
+
+  /// Base URL of the endpoint up to the API version
+  /// (`http://localhost:11434/v1`).
+  final String? aiEndpoint;
+
+  /// Model name as the endpoint knows it.
+  final String? aiModel;
+
+  /// The user's key for `own_key` (optional for `local`). Never logged.
+  final String? aiApiKey;
+
+  /// The user agreed that file names with at most two folders go to the
+  /// model. Without it the fallback sends nothing.
+  final bool aiShareNames;
 
   const CoreMetadataSettings({
     this.tmdbApiKey,
@@ -1523,6 +1618,11 @@ class CoreMetadataSettings {
     required this.animeFrameSearch,
     this.anidbUsername,
     this.anidbPassword,
+    required this.aiMode,
+    this.aiEndpoint,
+    this.aiModel,
+    this.aiApiKey,
+    required this.aiShareNames,
   });
 
   @override
@@ -1538,7 +1638,12 @@ class CoreMetadataSettings {
       retryFailed.hashCode ^
       animeFrameSearch.hashCode ^
       anidbUsername.hashCode ^
-      anidbPassword.hashCode;
+      anidbPassword.hashCode ^
+      aiMode.hashCode ^
+      aiEndpoint.hashCode ^
+      aiModel.hashCode ^
+      aiApiKey.hashCode ^
+      aiShareNames.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1556,7 +1661,12 @@ class CoreMetadataSettings {
           retryFailed == other.retryFailed &&
           animeFrameSearch == other.animeFrameSearch &&
           anidbUsername == other.anidbUsername &&
-          anidbPassword == other.anidbPassword;
+          anidbPassword == other.anidbPassword &&
+          aiMode == other.aiMode &&
+          aiEndpoint == other.aiEndpoint &&
+          aiModel == other.aiModel &&
+          aiApiKey == other.aiApiKey &&
+          aiShareNames == other.aiShareNames;
 }
 
 /// Stage of a metadata run (LIB-023).
@@ -1759,6 +1869,57 @@ class CoreProviderWait {
           provider == other.provider &&
           seconds == other.seconds &&
           providerAsked == other.providerAsked;
+}
+
+/// How «Восстановить» repairs a library that could not be opened (BUG-078).
+enum CoreRepairMode {
+  /// Rebuild the database from what is readable (also when the check
+  /// finds no damage); the damaged file is kept aside.
+  rebuild,
+
+  /// Put back the copy made before the last migrations; the current file
+  /// is kept aside.
+  preMigrationCopy,
+}
+
+/// What a repair of the library database did (BUG-076, BUG-078).
+class CoreRepairSummary {
+  /// Where the damaged (or replaced) file is kept, untouched.
+  final String keptPath;
+
+  /// What `quick_check` found (a few lines; empty for a rollback).
+  final List<String> problems;
+
+  /// Tables that could not be read whole: some of their rows are lost
+  /// until the next scan recomputes them.
+  final List<String> damagedTables;
+
+  /// Rows dropped because their parent row was lost.
+  final BigInt orphansDropped;
+
+  const CoreRepairSummary({
+    required this.keptPath,
+    required this.problems,
+    required this.damagedTables,
+    required this.orphansDropped,
+  });
+
+  @override
+  int get hashCode =>
+      keptPath.hashCode ^
+      problems.hashCode ^
+      damagedTables.hashCode ^
+      orphansDropped.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreRepairSummary &&
+          runtimeType == other.runtimeType &&
+          keptPath == other.keptPath &&
+          problems == other.problems &&
+          damagedTables == other.damagedTables &&
+          orphansDropped == other.orphansDropped;
 }
 
 /// Stage of a scan.
@@ -2035,6 +2196,8 @@ class CoreWatchSettings {
 class LibraryError implements FrbException {
   /// Stable code (CORE-009, ADR-0121): `not_found`, `invalid`, `denied`,
   /// `io`, `unreachable`, `database`, `database_version`,
+  /// `database_corrupt` (a damaged page: call
+  /// [`CoreLibrary::check_integrity`] with `force`, BUG-076),
   /// `foreign_database`, `sync`, `provider`, `secrets`, `internal`; file
   /// operations add `exists`, `full`, `cancelled`, `unavailable`,
   /// `read_only`, `other`. The app shows text by the code.

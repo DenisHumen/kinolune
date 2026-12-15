@@ -4,7 +4,7 @@
 
 Kinolune+ — подписка на функции нашего бэкенда (ADR-0136, решение владельца 2026-12-01). В store-сборках (App Store, Google Play) она покупается только через биллинг стора (ADR-0208); объединитель прав — RevenueCat (`purchases_flutter`, MIT). Решение и раскладка пакетов — [ADR-0220](../adr/0220-store-purchases-revenuecat.md).
 
-**Сейчас всё в тестовом режиме и скрыто:** `kKinolunePlusLaunched = false` (`clients/flutter/app/lib/widgets/kinolune_plus.dart`), ключей RevenueCat в репозитории нет, реальных товаров и данных продавца нет. Данные продавца, банк и налоги владелец вводит только в кабинетах App Store Connect, Google Play Console и RevenueCat.
+**Когда видно и в каком режиме** (SUB-035, ADR-0233): Kinolune+ продаётся, только если у сборки есть адрес бэкенда для её режима (`KINOLUNE_ACCOUNT_URL`, `KINOLUNE_PLUS_MODE=sandbox|live`, по умолчанию `sandbox`) и удалённый конфиг включил `plus.enabled` (`clients/flutter/app/lib/plus/plus_availability.dart`). Живая сборка с ключом Test Store RevenueCat (`test_…`) Kinolune+ не показывает. Ключей RevenueCat в репозитории нет. Чек-лист включения — [kinolune-plus-go-live.md](kinolune-plus-go-live.md). Данные продавца, банк и налоги владелец вводит только в кабинетах App Store Connect, Google Play Console и RevenueCat.
 
 ## Как устроено
 
@@ -22,8 +22,8 @@ Kinolune+ — подписка на функции нашего бэкенда (
 
 | Товар | ID продукта | Период | Пробный период | Цена |
 |---|---|---|---|---|
-| Kinolune+ на месяц | `app.kinolune.plus.monthly` | 1 месяц | 1 месяц бесплатно | $1.99 (решение владельца 2026-12-03, будет пересмотрено) |
-| Kinolune+ на год | `app.kinolune.plus.annual` | 1 год | 1 месяц бесплатно | не решено; в тестах и StoreKit-файле $19.99 |
+| Kinolune+ на месяц | `app.kinolune.plus.monthly` | 1 месяц | 1 месяц бесплатно | $1.99 (ADR-0233) |
+| Kinolune+ на год | `app.kinolune.plus.annual` | 1 год | 1 месяц бесплатно | $19.99 (ADR-0233) |
 
 Оба в одной группе подписок «Kinolune+». В RevenueCat: entitlement `plus`, offering `default` с пакетами `$rc_monthly` и `$rc_annual`. Цена в приложении всегда берётся из стора.
 

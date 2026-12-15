@@ -48,6 +48,7 @@
 | **AniList** | Распознавание аниме | Название, ID |
 | **YouTube** (`youtube-nocookie.com`), **Vimeo** | Трейлер на странице фильма или сериала, если своего файла трейлера нет; **только когда вы открыли страницу**, выключается в «Настройки → Трейлеры» | ID ролика из TMDB, язык интерфейса. Ролик играет официальный встроенный плеер сервиса; приложение его не скачивает |
 | **Shikimori** | Распознавание аниме, русские названия | Название, ID |
+| **Kitsu** (kitsu.app) | Распознавание аниме, которое AniList не нашёл уверенно по названию, записанному кириллицей (META-041); без ключа | Название (латиницей, транслитерация названия из имени файла или папки) |
 | **AniDB** | Аниме, если вы ввели свой аккаунт AniDB | ed2k-хэш файла и размер, ID; ваш логин AniDB |
 | **TVmaze** (tvmaze.com) | Эпизоды ежедневных шоу по дате эфира, если в имени файла дата вместо номера (META-012); без ключа | Название шоу или его ID TheTVDB/IMDb и дата эфира |
 | **TheTVDB** (thetvdb.com) | **Только если вы ввели свой ключ** в «Настройки → Метаданные»: эпизоды ежедневных шоу, которых нет в TMDB и TVmaze (META-012) | Название шоу или его ID и дата эфира; ваш ключ и PIN (только при входе) |
@@ -56,7 +57,7 @@
 | **SubDL** (второй источник субтитров, PLAY-016) | Поиск и загрузка субтитров по нажатию «Найти субтитры» | ID фильма или сериала (IMDb/TMDB), сезон и серия, языки; без ID — название и год. Хэш файла, имя и путь не передаются. Ключ API — приложения (или ваш, если вы его указали) |
 | **MusicBrainz**, **Cover Art Archive** | Метаданные музыки и обложки | Исполнитель, альбом, трек, ID MusicBrainz из тегов |
 | **AcoustID** | **Только если вы включили** распознавание музыки по звуку | Акустический отпечаток трека и длительность |
-| **trace.moe** | **Только если вы включили** «Распознавать аниме по кадрам», и только для аниме, которое не узнано по названию | До 10 кадров одной серии (JPEG 640 пикселей в ширину, по одному запросу на кадр); имя файла и другие данные не передаются. По условиям trace.moe кадры не хранятся и удаляются сразу после поиска |
+| **trace.moe** | **Включено по умолчанию** (с 2026-12-10, META-042), только для аниме, которое не узнано по названию (в том числе для сериала или фильма, который похож на аниме: аниме-озвучка в имени, японская дорожка, аниме в соседних папках) | До 10 кадров одной серии (JPEG 640 пикселей в ширину, по одному запросу на кадр); имя файла и другие данные не передаются. По условиям trace.moe кадры не хранятся и удаляются сразу после поиска. **Перед первой отправкой** приложение один раз показывает уведомление о том, что кадры уходят на trace.moe, и кадры уходят только после «Понятно»; кнопка «Выключить» в нём и переключатель «Настройки → Медиатека и источники → Метаданные → Распознавать аниме по кадрам» останавливают любую отправку кадров |
 | **Open Library** (openlibrary.org) | Описание и сведения об аудиокниге (MUS-019) | Название и автор книги из тегов или имени папки; больше ничего, без ключа |
 | **LRCLIB** | Синхронизированные тексты песен | Исполнитель, трек, альбом, длительность |
 | **Twitch** (API Helix, видео, чат) и сервисы эмодзи **7TV**, **BTTV**, **FFZ** | Раздел Twitch | Ваш токен Twitch после входа по коду устройства (пароль Twitch приложение не видит), ID каналов и VOD, сообщения чата, которые вы отправляете |
@@ -68,7 +69,7 @@
 | **Хостинг загрузок** (например, Cloudflare R2) | Скачивание ISO и обновлений NAS-ОС | Обычный HTTP-запрос файла |
 | **Провайдер LLM** (только ваш ключ API) | **Только если вы включили** помощь LLM в распознавании с собственным ключом | Имена файлов и папок, которые нужно распознать. По умолчанию используется локальная модель или функция выключена |
 
-**Проверка обновлений** (только сборки с GitHub, не из магазинов): раз в сутки и по кнопке «Проверить обновления» приложение запрашивает список релизов у `api.github.com` напрямую с устройства. Запрос содержит только User-Agent `Kinolune` — без аккаунта, токена, cookie, версии приложения и идентификаторов устройства; файл обновления скачивается с GitHub так же. Ежедневную проверку можно выключить: «Настройки → О программе → Обновления → Проверять обновления раз в день».
+**Проверка обновлений** (только сборки с GitHub, не из магазинов): раз в сутки и по кнопке «Проверить обновления» приложение напрямую с устройства читает подписанный список выпусков своего канала на сайте проекта (GitHub Pages, `…github.io/kinolune/updates/`), а описание найденного выпуска — у `api.github.com` (пока на сайте нет списка канала — и сам список выпусков). Запросы содержат только User-Agent `Kinolune` — без аккаунта, токена, cookie, версии приложения и идентификаторов устройства; файл обновления скачивается с GitHub так же. Ежедневную проверку можно выключить: «Настройки → О программе → Обновления → Проверять обновления раз в день».
 
 Синхронизация между **вашими** устройствами идёт напрямую по локальной сети (обнаружение через mDNS), через вашу сетевую папку (служебные файлы `.project_alpha/state/`) или через ваш собственный сервер. Проект при этом ничего не получает.
 
@@ -155,6 +156,7 @@ Requests go **from your device or your own server straight to the service**, nev
 | **AniList** | Anime matching | Title, IDs |
 | **YouTube** (`youtube-nocookie.com`), **Vimeo** | The trailer of a movie or show page when there is no trailer file of your own; **only once you open the page**; can be turned off in Settings → Trailers | The video ID from TMDB, the UI language. The service's official embedded player plays it; the app never downloads it |
 | **Shikimori** | Anime matching, Russian titles | Title, IDs |
+| **Kitsu** (kitsu.app) | Anime that AniList did not match confidently by a title written in Cyrillic (META-041); no key | Title (in Latin script, a transliteration of the file or folder name) |
 | **AniDB** | Anime, if you add your AniDB account | ed2k file hash and size, IDs; your AniDB login |
 | **TVmaze** (tvmaze.com) | Episodes of daily shows by air date, when a file name has a date instead of a number (META-012); no key | Show title or its TheTVDB/IMDb ID and the air date |
 | **TheTVDB** (thetvdb.com) | **Only if you entered your own key** in «Settings → Metadata»: daily-show episodes that TMDB and TVmaze do not have (META-012) | Show title or its ID and the air date; your key and PIN (at sign-in only) |
@@ -163,7 +165,7 @@ Requests go **from your device or your own server straight to the service**, nev
 | **SubDL** (second subtitle source, PLAY-016) | Subtitle search and download when you press "Find subtitles" | Movie or show IDs (IMDb/TMDB), season and episode, languages; without IDs the title and year. No file hash, name or path. The API key is the app's (or yours, if you set one) |
 | **MusicBrainz**, **Cover Art Archive** | Music metadata and covers | Artist, album, track, MusicBrainz IDs from tags |
 | **AcoustID** | **Only if you enable** audio fingerprinting | Audio fingerprint and duration |
-| **trace.moe** | **Only if you enable** «Recognise anime by its frames», and only for anime not recognised by its name | Up to 10 frames of one episode (JPEG, 640 pixels wide, one request per frame); no file name or other data. Under trace.moe's terms the frames are not kept and are deleted right after the search |
+| **trace.moe** | **On by default** (since 2026-12-10, META-042), only for anime not recognised by its name (including a show or a film that looks like anime: an anime dubbing team in the name, a Japanese audio track, anime in the folders next to it) | Up to 10 frames of one episode (JPEG, 640 pixels wide, one request per frame); no file name or other data. Under trace.moe's terms the frames are not kept and are deleted right after the search. **Before the first upload** the app shows a one-time notice that frames go to trace.moe, and frames are sent only after «Got it»; its «Turn off» button and the switch Settings → Library & sources → Metadata → «Recognise anime by its frames» stop every frame upload |
 | **Open Library** (openlibrary.org) | Audiobook description and details (MUS-019) | Book title and author from tags or the folder name; nothing else, no key |
 | **LRCLIB** | Synced lyrics | Artist, track, album, duration |
 | **Twitch** (Helix API, video, chat) and emote services **7TV**, **BTTV**, **FFZ** | Twitch section | Your Twitch token after device-code sign-in (the app never sees your Twitch password), channel and VOD IDs, chat messages you send |
@@ -175,7 +177,7 @@ Requests go **from your device or your own server straight to the service**, nev
 | **Download hosting** (e.g. Cloudflare R2) | Downloading the NAS OS ISO and updates | Plain HTTP file request |
 | **LLM provider** (your own API key only) | **Only if you enable** LLM-assisted matching with your own key | File and folder names to be matched. By default a local model is used or the feature is off |
 
-**Update checks** (GitHub builds only, not store builds): once a day and when you press "Check for updates" the app asks `api.github.com` for the list of releases, straight from your device. The request carries only the User-Agent `Kinolune` — no account, token, cookie, app version or device identifier; an update file is downloaded from GitHub the same way. You can turn the daily check off: Settings → About → Updates → "Check for updates once a day".
+**Update checks** (GitHub builds only, not store builds): once a day and when you press "Check for updates" the app reads the signed release list of its channel from the project site (GitHub Pages, `…github.io/kinolune/updates/`) and the notes of a found release from `api.github.com` (and, while the site has no list for the channel yet, the list itself), straight from your device. The requests carry only the User-Agent `Kinolune` — no account, token, cookie, app version or device identifier; an update file is downloaded from GitHub the same way. You can turn the daily check off: Settings → About → Updates → "Check for updates once a day".
 
 Sync between **your own** devices goes directly over your local network (mDNS discovery), through your network share (`.project_alpha/state/` files) or through your own server. The project receives nothing.
 

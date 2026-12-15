@@ -10,6 +10,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Where the update manifests live (ADR-0226).
+pa-endpoints = { path = "../pa-endpoints" }
 # TrustedKey: the same minisign check as the remote config (prehashed, file name in the trusted comment).
 pa-remote-config = { path = "../pa-remote-config", default-features = false }
 # Release manifests (SITE-004): releases.json.

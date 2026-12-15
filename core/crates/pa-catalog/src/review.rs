@@ -292,9 +292,14 @@ fn load_item(conn: &Connection, work: i64) -> Result<Option<ReviewItem>, Error> 
                                 AND m.state = 'auto_review'),
                         (SELECT max(m.confidence) FROM matches m WHERE m.work_id = w.id
                                 AND m.state = 'auto_review'),
+                        -- BUG-075: a season the scan and the renumbering
+                        -- read differently is the reason to show first.
                         (SELECT m.explanation_json FROM matches m WHERE m.work_id = w.id
                                 AND m.state = 'auto_review' AND m.explanation_json IS NOT NULL
-                                ORDER BY m.id LIMIT 1),
+                                ORDER BY json_valid(m.explanation_json)
+                                    AND json_extract(m.explanation_json,
+                                                     '$.signals.scan_season') IS NOT NULL DESC,
+                                    m.id LIMIT 1),
                         (SELECT count(DISTINCT m.file_id) FROM matches m
                                 JOIN files f ON f.id = m.file_id
                                 WHERE m.work_id = w.id AND m.state <> 'rejected'
@@ -465,6 +470,8 @@ pub(crate) fn clear_provider_data(tx: &Transaction<'_>, work: i64, now: i64) -> 
            AND provider IN ('tmdb', 'anilist', 'shikimori', 'fanart')",
         "DELETE FROM artwork WHERE provider = 'tmdb'
            AND episode_id IN (SELECT id FROM episodes WHERE work_id = ?1)",
+        "DELETE FROM season_artwork WHERE work_id = ?1
+           AND provider IN ('tmdb', 'anilist', 'shikimori')",
         "DELETE FROM work_credits WHERE work_id = ?1 AND provider = 'tmdb'",
         "DELETE FROM work_ratings WHERE work_id = ?1 AND provider = 'tmdb'",
         "DELETE FROM episode_mappings WHERE scheme = 'tvdb_aired' AND source = 'tvdb'
@@ -634,9 +641,10 @@ impl Catalog {
 
     /// Another result for `work`: a stored candidate or one of
     /// [`review_search`](Self::review_search) (`provider` `tmdb`,
-    /// `ext_kind` `movie` or `tv` as the work's kind), or for an anime an
-    /// AniList entry its frames named (`provider` `anilist`, `ext_kind`
-    /// `''`, META-031). The old result's
+    /// `ext_kind` `movie` or `tv` as the work's kind), or an AniList entry
+    /// its frames named (`provider` `anilist`, `ext_kind` `''`, META-031;
+    /// any entry for an anime, for a show or a film only one of its frame
+    /// candidates, META-042). The old result's
     /// provider data goes; the next metadata run reads the chosen one by
     /// its id. A work that already carries that id absorbs this one.
     /// Returns the work that carries the id now.
@@ -659,12 +667,21 @@ impl Catalog {
             .query_row("SELECT kind FROM works WHERE id = ?1", [work], |r| r.get(0))
             .optional()?
             .ok_or_else(|| Error::NotFound(format!("work {work}")))?;
-        // An AniList entry (a frame candidate, META-031) is for anime.
+        // An AniList entry (a frame candidate, META-031) is for anime, and
+        // for a show or a film that looked like anime when its frames named
+        // that entry (META-042).
         let want = match (provider, kind.as_str()) {
             ("anilist", "anime") => "",
+            ("anilist", _)
+                if crate::frame_search::work_candidates(&tx, work)?
+                    .iter()
+                    .any(|c| c.anilist.to_string() == ext_id) =>
+            {
+                ""
+            }
             ("anilist", _) => {
                 return Err(Error::Invalid(format!(
-                    "a {kind} cannot be matched to an AniList entry"
+                    "a {kind} cannot be matched to an AniList entry its frames did not name"
                 )));
             }
             (_, "movie") => "movie",

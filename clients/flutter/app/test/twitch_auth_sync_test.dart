@@ -16,6 +16,8 @@ import 'support/test_app.dart';
 final _en = lookupAppLocalizations(const Locale('en'));
 
 Future<void> _openDevices(WidgetTester t) async {
+  // DSN-029: in the «devices» group of Settings.
+  await openSettingsGroup(t, 'devices');
   await t.ensureVisible(find.text(_en.devicesTitle).last);
   await settle(t, 4);
   await t.tap(find.text(_en.devicesTitle).last);

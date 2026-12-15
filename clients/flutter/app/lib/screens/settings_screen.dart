@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Settings (UI-016, UI-041): one scrolling page. A fresh install shows only
-// the basic sections — Profiles, Library, Language, Devices, Downloads,
-// Updates and about; «Показать расширенные настройки» at their bottom
-// (remembered) adds Playback, Shows, Trailers, Music, Metadata, Network,
-// Twitch, Personal storage, Storage, Privacy and Diagnostics. The search
-// field on top finds basic and advanced sections alike. Every row is
-// focusable for the TV remote.
+// Settings v2 (DSN-029; before: UI-016, UI-041). The top level is a short
+// list of groups — Library & sources, Playback, Language & interface,
+// Profile, Devices & sync, Twitch, About. Each group shows its simple
+// sections first; the rare ones wait behind «Дополнительно» at the bottom of
+// the group (each group remembers its own switch, ADR-0232; the old single
+// «Показать расширенные настройки» opens every group). Nothing was removed: every section of the old
+// long page lives in exactly one group. A desktop or a wide tablet shows the
+// groups and the chosen group side by side; a phone, a TV and a narrow
+// window push a group page. The search field above the groups finds every
+// section, simple or rare, in any group. Every row is focusable for the TV
+// remote.
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaMotion;
 import 'package:pa_player/pa_player.dart'
     show ReplayGainMode, SkipMode, kSkipStepsSeconds;
 
@@ -47,7 +52,9 @@ import '../widgets/scan_status.dart';
 import 'about_screen.dart';
 import 'add_source_dialog.dart';
 import 'connection_status_screen.dart';
+import 'ai_fallback_settings.dart';
 import 'anime_db_settings.dart';
+import 'appearance_settings.dart';
 import 'devices_screen.dart';
 import 'audio_output_settings.dart';
 import 'playback_media3.dart';
@@ -56,6 +63,7 @@ import 'downloads_screen.dart';
 import 'haptics_settings.dart';
 import 'home_live_shelf.dart' show HomeLiveRefresh, homeLiveRefreshOptions;
 import 'onboarding_screen.dart';
+import 'recommendations_settings.dart';
 import 'show_detail_screen.dart' show orderLabel;
 import 'sources_screen.dart';
 import 'subtitle_settings_screen.dart';
@@ -64,20 +72,77 @@ import 'server_manage_screen.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_play.dart' show showTwitchSignIn;
 import 'twitch/twitch_widgets.dart' show TwitchAccountAvatar;
+import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
+import '../services/settings_group.dart';
+import '../widgets/k_overlays.dart';
 
-/// One section of the page: what it is called and contains for the search,
-/// and whether it waits for «Показать расширенные настройки».
+export '../services/settings_group.dart' show SettingsGroup;
+
+extension SettingsGroupText on SettingsGroup {
+  IconData get icon => switch (this) {
+    SettingsGroup.profile => Icons.person_outline,
+    SettingsGroup.library => Icons.video_library_outlined,
+    SettingsGroup.playback => Icons.play_circle_outline,
+    SettingsGroup.interface => Icons.translate,
+    SettingsGroup.devices => Icons.devices_other_outlined,
+    SettingsGroup.twitch => Icons.live_tv_outlined,
+    SettingsGroup.about => Icons.info_outline,
+  };
+
+  String title(AppLocalizations l) => switch (this) {
+    SettingsGroup.profile => l.settingsGroupProfile,
+    SettingsGroup.library => l.settingsGroupLibrary,
+    SettingsGroup.playback => l.settingsGroupPlayback,
+    SettingsGroup.interface => l.settingsGroupInterface,
+    SettingsGroup.devices => l.settingsGroupDevices,
+    SettingsGroup.twitch => l.settingsTwitchTitle,
+    SettingsGroup.about => l.settingsGroupAbout,
+  };
+
+  String subtitle(AppLocalizations l) => switch (this) {
+    SettingsGroup.profile => l.settingsGroupProfileSubtitle,
+    SettingsGroup.library => l.settingsGroupLibrarySubtitle,
+    SettingsGroup.playback => l.settingsGroupPlaybackSubtitle,
+    SettingsGroup.interface => l.settingsGroupInterfaceSubtitle,
+    SettingsGroup.devices => l.settingsGroupDevicesSubtitle,
+    SettingsGroup.twitch => l.settingsGroupTwitchSubtitle,
+    SettingsGroup.about => l.settingsGroupAboutSubtitle,
+  };
+}
+
+/// One section: its group, what it is called and contains for the search,
+/// and whether it waits behind «Дополнительно» in its group.
 class _Entry {
-  const _Entry(this.child, {required this.terms, this.advanced = false});
+  const _Entry(
+    this.group,
+    this.child, {
+    required this.terms,
+    this.advanced = false,
+    this.advancedParts = const [],
+  });
 
+  final SettingsGroup group;
   final Widget child;
+
+  /// Rows of a simple section that wait behind «Дополнительно» (Trakt: the
+  /// user's own Trakt app); the group then shows the switch too.
+  final List<String> advancedParts;
+
+  /// The section title first, then its rows.
   final List<String> terms;
   final bool advanced;
 
-  bool matches(String query) =>
-      terms.any((t) => t.toLowerCase().contains(query));
+  bool matches(String query, AppLocalizations l) =>
+      terms.any((t) => t.toLowerCase().contains(query)) ||
+      group.title(l).toLowerCase().contains(query);
 }
+
+/// The groups that have at least one section on this device.
+List<SettingsGroup> _groupsOf(List<_Entry> entries) => [
+  for (final g in SettingsGroup.values)
+    if (entries.any((e) => e.group == g)) g,
+];
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -89,6 +154,9 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _query = TextEditingController();
   final _field = FocusNode(debugLabel: 'settings-search');
+
+  /// The group shown next to the list (two panes); the first one at start.
+  SettingsGroup? _selected;
 
   @override
   void dispose() {
@@ -117,288 +185,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return KeyEventResult.ignored;
   }
 
-  /// The sections in page order, basic first. Search terms are the visible
-  /// titles of each section and its rows.
-  List<_Entry> _entries(BuildContext context) {
-    final services = Services.of(context);
-    final l = context.l10n;
-    final offline = services.offline;
-    final reducedSources = services.sourceManager.reduced;
-    return [
-      // ---------------------------------------------------------- basic
-      if (services.profileControl.available)
-        _Entry(
-          const _ProfilesSection(),
-          terms: [
-            l.profilesTitle,
-            l.profilesSectionSubtitle,
-            l.profilesSwitch,
-            l.profilesManage,
-            l.profilesPickerOnStart,
-            l.profilesAppLock,
-            l.profilesSearchLock,
-          ],
-        ),
-      _Entry(
-        const _LibrarySection(),
-        terms: [
-          l.settingsLibrarySourcesTitle,
-          l.sourcesManage,
-          l.addSourceTitle,
-          l.settingsScanNow,
-          for (final s in services.sources) s.name,
-        ],
-      ),
-      // SRV-021: the own Kinolune server — folders, scans, status.
-      if (services.serverSetup != null || services.serverFamily != null)
-        _Entry(
-          const ServerSettingsSection(),
-          terms: [
-            l.settingsServerTitle,
-            l.settingsServerSubtitle,
-            'Kinolune',
-            l.serverManageAddFolder,
-            l.serverManageRescanAll,
-            l.settingsServerFamily,
-            for (final s in services.managedSources)
-              if (s.type.ownServer) s.name,
-          ],
-        ),
-      _Entry(
-        const _LanguageSection(),
-        terms: [
-          l.settingsLanguageTitle,
-          l.settingsLanguageBasicSubtitle,
-          l.settingsLanguagesSound,
-          l.tracksAudioLanguage,
-          l.tracksSubtitleLanguage,
-        ],
-      ),
-      // UI-062: haptic feedback, phones only.
-      if (FormFactorScope.of(context) == FormFactor.phone)
-        _Entry(
-          const HapticsSettingsSection(),
-          terms: [
-            l.settingsHapticsTitle,
-            l.settingsHapticsSubtitle,
-            l.settingsHapticsIntensity,
-          ],
-        ),
-      _Entry(
-        const _DevicesSection(),
-        terms: [
-          l.settingsDevicesTitle,
-          l.settingsDevicesSubtitle,
-          l.devicesTitle,
-        ],
-      ),
-      // NET-019: offline downloads.
-      if (offline != null)
-        _Entry(
-          ListenableBuilder(
-            listenable: offline,
-            builder: (context, _) =>
-                OfflineSettingsSection(offline: offline, showOpen: true),
-          ),
-          terms: [
-            l.offlineSettingsTitle,
-            l.offlineSettingsSubtitle,
-            l.offlineSettingsFolder,
-            l.offlineSettingsWifiOnly,
-            l.offlineSettingsDeleteWatched,
-          ],
-        ),
-      _Entry(
-        const _AboutSection(),
-        terms: [
-          l.settingsUpdatesAboutTitle,
-          l.settingsAboutTitle,
-          l.settingsAboutApp(kAppName),
-          l.settingsOnboarding,
-          l.healthSettingsTile,
-          l.healthSettingsTileSubtitle,
-        ],
-      ),
-      // ------------------------------------------------------- advanced
-      _Entry(
-        const _PlaybackSection(),
-        advanced: true,
-        terms: [
-          l.settingsPlaybackTitle,
-          l.subtitlesStyleTitle,
-          l.subtitlesOnlineTitle,
-          'OpenSubtitles',
-          l.settingsContinuousPlayback,
-          l.settingsSkipInterval,
-          l.settingsSkipSegments,
-          l.settingsTrickplay,
-          l.settingsTakeoverPause,
-          l.settingsFrameRateMatch,
-          l.settingsResolutionMatch,
-        ],
-      ),
-      _Entry(
-        const _ShowsSection(),
-        advanced: true,
-        terms: [
-          l.settingsShowsTitle,
-          l.settingsHideSpoilers,
-          l.settingsEpisodeOrder,
-        ],
-      ),
-      // UI-036: trailer autoplay and internet trailers.
-      _Entry(
-        const TrailerSettingsSection(),
-        advanced: true,
-        terms: [
-          l.settingsTrailersTitle,
-          l.settingsTrailersAutoplay,
-          l.settingsTrailersInternet,
-        ],
-      ),
-      _Entry(
-        const _MusicSection(),
-        advanced: true,
-        terms: [
-          l.settingsMusicTitle,
-          l.settingsMusicGapless,
-          l.settingsMusicReplayGain,
-          l.eqTitle,
-          l.settingsMusicLyricsOnline,
-        ],
-      ),
-      // MUS-015: Last.fm and ListenBrainz.
-      _Entry(
-        const ScrobbleSettingsSection(),
-        advanced: true,
-        terms: [l.scrobbleTitle, 'Last.fm', 'ListenBrainz'],
-      ),
-      _Entry(
-        const _MetadataSection(),
-        advanced: true,
-        terms: [
-          l.settingsMetadataTitle,
-          'TMDB',
-          'TheTVDB',
-          'Fanart.tv',
-          l.settingsTmdbKeyLabel,
-          l.settingsMetadataLanguage,
-          l.settingsAnimeDbTitle,
-          l.settingsAnimeFrameSearch,
-          l.settingsExtraProvidersTitle,
-        ],
-      ),
-      // NET-006: RSA keys of SFTP sources (RUSTSEC-2023-0071).
-      if (!reducedSources)
-        _Entry(
-          const _NetworkSection(),
-          advanced: true,
-          terms: [
-            l.settingsNetworkTitle,
-            l.settingsNetworkSubtitle,
-            l.settingsSshRsaKeys,
-            'SFTP',
-          ],
-        ),
-      // UI-053: servers that are not sources and «Состояние подключений».
-      _Entry(
-        const ConnectionSettingsSection(),
-        advanced: true,
-        terms: [
-          l.availabilitySettingsTitle,
-          l.availabilitySettingsTile,
-          l.availabilitySettingsTileSubtitle,
-        ],
-      ),
-      // SYNC-011: Trakt sign-in, sync, the user's own Trakt app.
-      if (services.trakt != null)
-        _Entry(
-          const TraktSettingsSection(),
-          terms: [
-            'Trakt',
-            l.traktSignIn,
-            l.traktSyncNow,
-            l.traktOwnClientTitle,
-            'scrobble',
-          ],
-        ),
-      _Entry(
-        const _TwitchSection(),
-        advanced: true,
-        terms: [
-          l.settingsTwitchTitle,
-          'Twitch',
-          l.settingsShowTwitch,
-          l.settingsTwitchLiveNotifications,
-          l.twitchArchiveSettings,
-          l.twitchChatPauseAnimations,
-        ],
-      ),
-      // UI-035: where uploads to «Личное» go.
-      if (services.filesControl != null)
-        _Entry(
-          const PersonalStorageSettingsSection(),
-          advanced: true,
-          terms: [l.filesStorageTitle, l.filesStorageHint],
-        ),
-      _Entry(
-        const _StorageSection(),
-        advanced: true,
-        terms: [
-          l.settingsStorageTitle,
-          l.settingsStorageSubtitle,
-          l.settingsImageCache,
-          l.settingsImageCacheLimit,
-          l.settingsImageCacheClear,
-        ],
-      ),
-      _Entry(
-        const _PrivacySection(),
-        advanced: true,
-        terms: [
-          l.settingsPrivacyTitle,
-          l.settingsPrivacySecrets,
-          l.settingsPrivacyClearSearch,
-          l.settingsPrivacyPolicy,
-        ],
-      ),
-      // CORE-008: opt-in logs, crash reports, the diagnostic report.
-      if (Diagnostics.instance.available)
-        _Entry(
-          const DiagnosticsSettingsSection(),
-          advanced: true,
-          terms: [
-            l.settingsDiagnosticsTitle,
-            l.settingsDiagnosticsSubtitle,
-            l.settingsDiagnosticsKeep,
-            l.statusSettingsTile,
-            l.settingsDiagnosticsExport,
-            l.settingsDiagnosticsClear,
-          ],
-        ),
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final services = Services.of(context);
-    final entries = _entries(context);
-
-    Widget column(Widget child) => Padding(
-      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: child,
-        ),
-      ),
-    );
+    final entries = _settingsEntries(context);
+    final groups = _groupsOf(entries);
 
     final search = Padding(
-      padding: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.only(bottom: 16),
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
@@ -428,81 +223,856 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
 
-    // Not lazy: a few panels only, and every row stays reachable by focus
-    // traversal (TV remote) and by `ensureVisible`.
-    return SingleChildScrollView(
-      padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 90),
-      child: ListenableBuilder(
-        listenable: Listenable.merge([_query, services.showAdvancedSettings]),
-        builder: (context, _) {
-          final query = _query.text.trim().toLowerCase();
-          final advanced = services.showAdvancedSettings.value;
-          final List<Widget> body;
-          if (query.isNotEmpty) {
-            final found = [
-              for (final (i, e) in entries.indexed)
-                if (e.matches(query))
-                  KeyedSubtree(key: ValueKey(i), child: e.child),
-            ];
-            body = found.isNotEmpty
-                ? found
-                : [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Text(
-                        l.settingsSearchEmpty(_query.text.trim()),
-                        key: const ValueKey('settings-search-empty'),
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ),
-                  ];
-          } else {
-            body = [
-              for (final (i, e) in entries.indexed)
-                if (!e.advanced) KeyedSubtree(key: ValueKey(i), child: e.child),
-              Padding(
-                padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
-                child: SettingsSwitchTile(
-                  key: const ValueKey('settings-advanced'),
-                  icon: Icons.tune,
-                  title: l.settingsAdvancedShow,
-                  subtitle: l.settingsAdvancedShowSubtitle,
-                  value: advanced,
-                  onChanged: services.setShowAdvancedSettings,
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Two panes where there is room for both and a pointer or touch to
+        // pick a group; the TV remote and a phone get one list and a page
+        // per group (DSN-029).
+        // The right pane gets at least as much room as a phone (DSN-029
+        // review: a portrait tablet of 768 squeezed it to ~290 px).
+        final rightPane =
+            box.maxWidth -
+            (360 + d.pageInsets.left) -
+            d.gap * 1.5 -
+            d.pageInsets.right;
+        final twoPanes = !d.isTv && !d.isPhone && rightPane >= 440;
+        return ListenableBuilder(
+          listenable: _query,
+          builder: (context, _) {
+            final query = _query.text.trim().toLowerCase();
+            final found = query.isEmpty
+                ? null
+                : _SearchResults(
+                    entries: entries,
+                    query: query,
+                    shown: _query.text.trim(),
+                  );
+            if (twoPanes) {
+              final selected = groups.contains(_selected)
+                  ? _selected!
+                  : groups.first;
+              return _twoPanes(
+                context,
+                search: search,
+                groups: groups,
+                selected: selected,
+                content:
+                    found ??
+                    _GroupBody(group: selected, entries: entries, header: true),
+              );
+            }
+            Widget column(Widget child) => Padding(
+              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: child,
                 ),
               ),
-              if (advanced) ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      l.settingsAdvancedHeader,
-                      key: const ValueKey('settings-advanced-header'),
-                      style: Theme.of(context).textTheme.headlineSmall,
+            );
+            // Not lazy: a few panels only, and every row stays reachable by
+            // focus traversal (TV remote) and by `ensureVisible`.
+            return SingleChildScrollView(
+              padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 90),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PageTitle(l.navSettings),
+                  // SUB-002: the account place, hidden until M13.
+                  column(const KinolunePlusAccountSlot()),
+                  column(search),
+                  // First run: the main action stays on the first screen
+                  // (it lives in the Library group otherwise).
+                  if (query.isEmpty && Services.of(context).sources.isEmpty)
+                    column(const _FirstSourceButton()),
+                  column(
+                    found ??
+                        _GroupList(
+                          groups: groups,
+                          onOpen: (g) =>
+                              _push(context, SettingsGroupScreen(group: g)),
+                        ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// The groups on the left, the chosen group (or the search results) on
+  /// the right; each pane scrolls by itself.
+  Widget _twoPanes(
+    BuildContext context, {
+    required Widget search,
+    required List<SettingsGroup> groups,
+    required SettingsGroup selected,
+    required Widget content,
+  }) {
+    final d = KDensity.of(context);
+    final l = context.l10n;
+    final bottom = d.pageInsets.bottom + 90;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 360 + d.pageInsets.left,
+          child: FocusTraversalGroup(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.only(bottom: bottom),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PageTitle(l.navSettings),
+                  Padding(
+                    padding: EdgeInsets.only(left: d.pageInsets.left),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // SUB-002: the account place, hidden until M13.
+                        const KinolunePlusAccountSlot(),
+                        search,
+                        _GroupList(
+                          groups: groups,
+                          selected: selected,
+                          onOpen: (g) {
+                            if (_query.text.isNotEmpty) _query.clear();
+                            setState(() => _selected = g);
+                          },
+                        ),
+                      ],
                     ),
                   ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SizedBox(width: d.gap * 1.5),
+        Expanded(
+          child: FocusTraversalGroup(
+            // A new group or the search starts at the top.
+            child: KeyedSubtree(
+              key: ValueKey<Object>(_query.text.isEmpty ? selected : 0),
+              child: SingleChildScrollView(
+                key: const ValueKey('settings-content'),
+                padding: EdgeInsets.fromLTRB(
+                  0,
+                  d.safeTop(context) + 6,
+                  d.pageInsets.right,
+                  bottom,
                 ),
-                for (final (i, e) in entries.indexed)
-                  if (e.advanced)
-                    KeyedSubtree(key: ValueKey(i), child: e.child),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: content,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A group on its own page: phones, TV, narrow windows (DSN-029).
+class SettingsGroupScreen extends StatelessWidget {
+  const SettingsGroupScreen({super.key, required this.group});
+
+  final SettingsGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final l = context.l10n;
+    return Scaffold(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          key: const ValueKey('settings-content'),
+          padding: EdgeInsets.fromLTRB(
+            d.pageInsets.left,
+            d.pageInsets.top,
+            d.pageInsets.right,
+            d.pageInsets.bottom + 90,
+          ),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      if (!d.isTv) ...[
+                        IconButton(
+                          tooltip: l.commonBack,
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          icon: const Icon(Icons.arrow_back),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            group.title(l),
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: d.isTv ? 12 : 16),
+                  _GroupBody(
+                    group: group,
+                    entries: _settingsEntries(context),
+                    header: false,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// «Add source» above the groups while there is no source yet.
+class _FirstSourceButton extends StatelessWidget {
+  const _FirstSourceButton();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: KButton(
+        key: const ValueKey('settings-add-first-source'),
+        label: context.l10n.addSourceTitle,
+        icon: Icons.add,
+        primary: true,
+        onPressed: () => showAddSourceDialog(context),
+      ),
+    ),
+  );
+}
+
+/// The glass list of groups: an icon, the name and what is inside.
+class _GroupList extends StatelessWidget {
+  const _GroupList({required this.groups, required this.onOpen, this.selected});
+
+  final List<SettingsGroup> groups;
+  final ValueChanged<SettingsGroup> onOpen;
+
+  /// The group shown in the other pane; null on a single pane.
+  final SettingsGroup? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    return FocusTraversalGroup(
+      child: PaGlass(
+        key: const ValueKey('settings-groups'),
+        borderRadius: BorderRadius.circular(d.panelRadius * .75),
+        padding: const EdgeInsets.all(6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final g in groups)
+              _GroupTile(
+                group: g,
+                selected: selected == null ? null : g == selected,
+                onTap: () => onOpen(g),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupTile extends StatelessWidget {
+  const _GroupTile({
+    required this.group,
+    required this.onTap,
+    required this.selected,
+  });
+
+  final SettingsGroup group;
+  final VoidCallback onTap;
+  final bool? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final theme = Theme.of(context);
+    final l = context.l10n;
+    final badge = d.isTv ? 40.0 : 34.0;
+    return Semantics(
+      selected: selected,
+      child: KFocusable(
+        key: ValueKey('settings-group-${group.name}'),
+        onActivate: onTap,
+        // A flat plaque inside the glass list: no lift and no shadow, the
+        // glass would clip them (DSN-029 review).
+        focusScale: 1.0,
+        light: false,
+        shadow: false,
+        radius: d.controlRadius,
+        semanticLabel: group.title(l),
+        builder: (context, focused) {
+          // TV: the focused row is the light plaque of the remote; pointer
+          // and keyboard: a soft highlight; the chosen group keeps a tint.
+          final plaque = focused && d.isTv;
+          final ink = plaque ? KColors.focusLabel : null;
+          return AnimatedContainer(
+            duration: PaMotion.of(context).duration(KMotion.focus),
+            padding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: d.isTv ? 12 : 10,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(d.controlRadius),
+              color: plaque
+                  ? KColors.focusFill
+                  : focused
+                  ? KColors.overlay(.09)
+                  : selected == true
+                  ? KColors.accent.withValues(alpha: .18)
+                  : KColors.overlay(0),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: badge,
+                  height: badge,
+                  decoration: BoxDecoration(
+                    color: KColors.accent.withValues(alpha: .22),
+                    borderRadius: BorderRadius.circular(d.controlRadius),
+                  ),
+                  child: Icon(
+                    group.icon,
+                    size: badge * .58,
+                    color: plaque ? KColors.focusLabel : KColors.accentSoft,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Text(
+                          group.title(l),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        group.subtitle(l),
+                        style: theme.textTheme.labelSmall?.copyWith(color: ink),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                if (selected == null)
+                  Icon(Icons.chevron_right, color: ink ?? KColors.textTertiary),
               ],
-            ];
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              PageTitle(l.navSettings),
-              // SUB-002: the account place, hidden until M13.
-              const KinolunePlusAccountSlot(),
-              column(search),
-              for (final s in body) KeyedSubtree(key: s.key, child: column(s)),
-            ],
+            ),
           );
         },
       ),
     );
   }
+}
+
+/// The sections of one group: the simple ones, then «Дополнительно» and,
+/// when it is on, the rare ones. A group with rare sections only (none on
+/// this device is simple) shows them straight away.
+class _GroupBody extends StatelessWidget {
+  const _GroupBody({
+    required this.group,
+    required this.entries,
+    required this.header,
+  });
+
+  final SettingsGroup group;
+  final List<_Entry> entries;
+
+  /// Title and summary of the group on top (the right pane).
+  final bool header;
+
+  @override
+  Widget build(BuildContext context) {
+    final services = Services.of(context);
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final d = KDensity.of(context);
+    final mine = [
+      for (final (i, e) in entries.indexed)
+        if (e.group == group) (i, e),
+    ];
+    var basic = [
+      for (final x in mine)
+        if (!x.$2.advanced) x,
+    ];
+    var rare = [
+      for (final x in mine)
+        if (x.$2.advanced) x,
+    ];
+    if (basic.isEmpty) (basic, rare) = (rare, const []);
+    // What «Дополнительно» opens here: rare sections and rare rows of the
+    // simple ones.
+    final hidden = [
+      for (final x in rare) x.$2.terms.first,
+      for (final x in basic) ...x.$2.advancedParts,
+    ];
+    return ValueListenableBuilder<Set<SettingsGroup>>(
+      valueListenable: services.advancedSettingsGroups,
+      builder: (context, open, _) {
+        // Each group has its own «Дополнительно» (ADR-0232); a group with
+        // rare sections only shows them straight away.
+        final more = hidden.isEmpty || open.contains(group);
+        return SettingsPageTitle(
+          title: group.title(l),
+          child: SettingsAdvancedScope(
+            open: more,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (header) ...[
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      group.title(l),
+                      key: const ValueKey('settings-group-title'),
+                      style: theme.textTheme.headlineMedium,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(group.subtitle(l), style: theme.textTheme.bodyMedium),
+                  SizedBox(height: d.isTv ? 14 : 18),
+                ],
+                for (final (i, e) in basic)
+                  KeyedSubtree(key: ValueKey(i), child: e.child),
+                if (hidden.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
+                    child: PaGlass(
+                      borderRadius: BorderRadius.circular(d.panelRadius * .75),
+                      padding: const EdgeInsets.all(6),
+                      child: SettingsSwitchTile(
+                        key: const ValueKey('settings-advanced'),
+                        icon: Icons.tune,
+                        title: l.settingsGroupMore,
+                        subtitle: l.settingsGroupMoreSubtitle(
+                          hidden.join(', '),
+                        ),
+                        value: more,
+                        onChanged: (v) =>
+                            services.setAdvancedSettings(group, v),
+                      ),
+                    ),
+                  ),
+                if (more)
+                  for (final (i, e) in rare)
+                    KeyedSubtree(key: ValueKey(i), child: e.child),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Every section that matches the search, in any group and simple or rare.
+class _SearchResults extends StatelessWidget {
+  const _SearchResults({
+    required this.entries,
+    required this.query,
+    required this.shown,
+  });
+
+  final List<_Entry> entries;
+
+  /// Lower-case query.
+  final String query;
+
+  /// The query as typed, for the empty message.
+  final String shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final found = [
+      for (final (i, e) in entries.indexed)
+        if (e.matches(query, l)) KeyedSubtree(key: ValueKey(i), child: e.child),
+    ];
+    if (found.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Text(
+          l.settingsSearchEmpty(shown),
+          key: const ValueKey('settings-search-empty'),
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      );
+    }
+    // The search finds every setting: rare rows of a section included.
+    return SettingsAdvancedScope(
+      open: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: found,
+      ),
+    );
+  }
+}
+
+/// Every section, each in its group (DSN-029). Search terms are the visible
+/// titles of each section and its rows.
+List<_Entry> _settingsEntries(BuildContext context) {
+  final services = Services.of(context);
+  final l = context.l10n;
+  final offline = services.offline;
+  final reducedSources = services.sourceManager.reduced;
+  return [
+    // ---------------------------------------------------------- basic
+    if (services.profileControl.available)
+      _Entry(
+        SettingsGroup.profile,
+        const _ProfilesSection(),
+        terms: [
+          l.profilesTitle,
+          l.profilesSectionSubtitle,
+          l.profilesSwitch,
+          l.profilesManage,
+          l.profilesPickerOnStart,
+          l.profilesAppLock,
+          l.profilesSearchLock,
+        ],
+      ),
+    _Entry(
+      SettingsGroup.library,
+      const _LibrarySection(),
+      terms: [
+        l.settingsLibrarySourcesTitle,
+        l.sourcesManage,
+        l.addSourceTitle,
+        l.settingsScanNow,
+        for (final s in services.sources) s.name,
+      ],
+    ),
+    // SRV-021: the own Kinolune server — folders, scans, status.
+    if (services.serverSetup != null || services.serverFamily != null)
+      _Entry(
+        SettingsGroup.library,
+        const ServerSettingsSection(),
+        terms: [
+          l.settingsServerTitle,
+          l.settingsServerSubtitle,
+          'Kinolune',
+          l.serverManageAddFolder,
+          l.serverManageRescanAll,
+          l.settingsServerFamily,
+          for (final s in services.managedSources)
+            if (s.type.ownServer) s.name,
+        ],
+      ),
+    _Entry(
+      SettingsGroup.interface,
+      const _LanguageSection(),
+      terms: [
+        l.settingsLanguageTitle,
+        l.settingsLanguageBasicSubtitle,
+        l.settingsLanguagesSound,
+        l.tracksAudioLanguage,
+        l.tracksSubtitleLanguage,
+      ],
+    ),
+    // DSN-030: «Уменьшить прозрачность» for the v2 glass.
+    _Entry(
+      SettingsGroup.interface,
+      const AppearanceSettingsSection(),
+      terms: [
+        l.settingsAppearanceTitle,
+        l.settingsReduceTransparency,
+        l.settingsReduceTransparencySubtitle,
+        // UI-068.
+        l.settingsDimWatched,
+        l.settingsDimWatchedSubtitle,
+      ],
+    ),
+    // UI-062: haptic feedback, phones only.
+    if (FormFactorScope.of(context) == FormFactor.phone)
+      _Entry(
+        SettingsGroup.interface,
+        const HapticsSettingsSection(),
+        terms: [
+          l.settingsHapticsTitle,
+          l.settingsHapticsSubtitle,
+          l.settingsHapticsIntensity,
+        ],
+      ),
+    // UI-065: interface sounds where the device plays them (Android).
+    if (services.uiSounds.supported)
+      _Entry(
+        SettingsGroup.interface,
+        const UiSoundsSettingsSection(),
+        terms: [
+          l.settingsUiSoundsTitle,
+          l.settingsUiSoundsSubtitle,
+          l.settingsUiSoundsSwitchSubtitle,
+        ],
+      ),
+    _Entry(
+      SettingsGroup.devices,
+      const _DevicesSection(),
+      terms: [
+        l.settingsDevicesTitle,
+        l.settingsDevicesSubtitle,
+        l.devicesTitle,
+      ],
+    ),
+    // NET-019: offline downloads.
+    if (offline != null)
+      _Entry(
+        SettingsGroup.devices,
+        ListenableBuilder(
+          listenable: offline,
+          builder: (context, _) =>
+              OfflineSettingsSection(offline: offline, showOpen: true),
+        ),
+        terms: [
+          l.offlineSettingsTitle,
+          l.offlineSettingsSubtitle,
+          l.offlineSettingsFolder,
+          l.offlineSettingsWifiOnly,
+          l.offlineSettingsDeleteWatched,
+        ],
+      ),
+    _Entry(
+      SettingsGroup.about,
+      const _AboutSection(),
+      terms: [
+        l.settingsUpdatesAboutTitle,
+        l.settingsAboutTitle,
+        l.settingsAboutApp(kAppName),
+        l.settingsOnboarding,
+        l.healthSettingsTile,
+        l.healthSettingsTileSubtitle,
+      ],
+    ),
+    // ------------------------------------------------------- advanced
+    _Entry(
+      SettingsGroup.playback,
+      const _PlaybackSection(),
+      terms: [
+        l.settingsPlaybackTitle,
+        l.subtitlesStyleTitle,
+        l.subtitlesOnlineTitle,
+        'OpenSubtitles',
+        l.settingsContinuousPlayback,
+        l.settingsSkipInterval,
+        l.settingsSkipSegments,
+        l.settingsTrickplay,
+        l.settingsTakeoverPause,
+        l.settingsFrameRateMatch,
+        l.settingsResolutionMatch,
+        l.settingsDynamicRangeMatch,
+        // BUG-064: PLAY-AND-004 sound output and PLAY-AND-003 player.
+        l.settingsAudioOutput,
+        l.settingsAudioOutputAuto,
+        l.settingsAudioOutputDecode,
+        'passthrough',
+        'Dolby',
+        'DTS',
+        l.settingsAndroidPlayer,
+        l.settingsAndroidPlayerStandard,
+        l.settingsAndroidPlayerMedia3,
+        'Media3',
+        'ExoPlayer',
+      ],
+    ),
+    _Entry(
+      SettingsGroup.playback,
+      const _ShowsSection(),
+      advanced: true,
+      terms: [
+        l.settingsShowsTitle,
+        l.settingsHideSpoilers,
+        l.settingsEpisodeOrder,
+      ],
+    ),
+    // UI-036: trailer autoplay and internet trailers.
+    _Entry(
+      SettingsGroup.playback,
+      const TrailerSettingsSection(),
+      advanced: true,
+      terms: [
+        l.settingsTrailersTitle,
+        l.settingsTrailersAutoplay,
+        l.settingsTrailersInternet,
+      ],
+    ),
+    _Entry(
+      SettingsGroup.playback,
+      const _MusicSection(),
+      advanced: true,
+      terms: [
+        l.settingsMusicTitle,
+        l.settingsMusicGapless,
+        l.settingsMusicReplayGain,
+        l.eqTitle,
+        l.settingsMusicLyricsOnline,
+      ],
+    ),
+    // MUS-015: Last.fm and ListenBrainz.
+    _Entry(
+      SettingsGroup.playback,
+      const ScrobbleSettingsSection(),
+      advanced: true,
+      terms: [l.scrobbleTitle, 'Last.fm', 'ListenBrainz'],
+    ),
+    _Entry(
+      SettingsGroup.library,
+      const _MetadataSection(),
+      advanced: true,
+      terms: [
+        l.settingsMetadataTitle,
+        'TMDB',
+        'TheTVDB',
+        'Fanart.tv',
+        l.settingsTmdbKeyLabel,
+        l.settingsMetadataLanguage,
+        l.settingsAnimeDbTitle,
+        l.settingsAnimeFrameSearch,
+        l.settingsExtraProvidersTitle,
+        l.settingsAiTitle,
+        'LLM',
+        'Ollama',
+      ],
+    ),
+    // NET-006: RSA keys of SFTP sources (RUSTSEC-2023-0071).
+    if (!reducedSources)
+      _Entry(
+        SettingsGroup.library,
+        const _NetworkSection(),
+        advanced: true,
+        terms: [
+          l.settingsNetworkTitle,
+          l.settingsNetworkSubtitle,
+          l.settingsSshRsaKeys,
+          'SFTP',
+        ],
+      ),
+    // UI-053: servers that are not sources and «Состояние подключений».
+    _Entry(
+      SettingsGroup.library,
+      const ConnectionSettingsSection(),
+      advanced: true,
+      terms: [
+        l.availabilitySettingsTitle,
+        l.availabilitySettingsTile,
+        l.availabilitySettingsTileSubtitle,
+      ],
+    ),
+    // SYNC-011: Trakt sign-in, sync, the user's own Trakt app.
+    if (services.trakt != null)
+      _Entry(
+        SettingsGroup.devices,
+        const TraktSettingsSection(),
+        advancedParts: [l.traktOwnClientTitle],
+        terms: [
+          'Trakt',
+          l.traktSignIn,
+          l.traktSyncNow,
+          l.traktOwnClientTitle,
+          'scrobble',
+        ],
+      ),
+    _Entry(
+      SettingsGroup.twitch,
+      const _TwitchSection(),
+      terms: [
+        l.settingsTwitchTitle,
+        'Twitch',
+        l.settingsShowTwitch,
+        l.settingsTwitchLiveNotifications,
+        l.twitchArchiveSettings,
+        l.twitchChatPauseAnimations,
+      ],
+    ),
+    // UI-035: where uploads to «Личное» go.
+    if (services.filesControl != null)
+      _Entry(
+        SettingsGroup.library,
+        const PersonalStorageSettingsSection(),
+        advanced: true,
+        terms: [l.filesStorageTitle, l.filesStorageHint],
+      ),
+    _Entry(
+      SettingsGroup.about,
+      const _StorageSection(),
+      advanced: true,
+      terms: [
+        l.settingsStorageTitle,
+        l.settingsStorageSubtitle,
+        l.settingsImageCache,
+        l.settingsImageCacheLimit,
+        l.settingsImageCacheClear,
+      ],
+    ),
+    // LIB-032: on-device personal picks.
+    _Entry(
+      SettingsGroup.profile,
+      const RecommendationsSettingsSection(),
+      terms: [
+        l.settingsRecommendationsTitle,
+        l.settingsRecommendationsSubtitle,
+        l.settingsRecommendationsSwitch,
+        l.settingsRecommendationsSwitchSubtitle,
+      ],
+    ),
+    _Entry(
+      SettingsGroup.profile,
+      const _PrivacySection(),
+      advanced: true,
+      terms: [
+        l.settingsPrivacyTitle,
+        l.settingsPrivacySecrets,
+        l.settingsPrivacyClearSearch,
+        l.settingsPrivacyPolicy,
+      ],
+    ),
+    // CORE-008: opt-in logs, crash reports, the diagnostic report.
+    if (Diagnostics.instance.available)
+      _Entry(
+        SettingsGroup.about,
+        const DiagnosticsSettingsSection(),
+        advanced: true,
+        terms: [
+          l.settingsDiagnosticsTitle,
+          l.settingsDiagnosticsSubtitle,
+          l.settingsDiagnosticsKeep,
+          l.statusSettingsTile,
+          l.settingsDiagnosticsExport,
+          l.settingsDiagnosticsClear,
+        ],
+      ),
+  ];
 }
 
 void _push(BuildContext context, Widget screen) =>
@@ -711,7 +1281,7 @@ class _SourceTile extends StatelessWidget {
           IconButton(
             tooltip: l.settingsRemoveSource,
             onPressed: () async {
-              final ok = await showDialog<bool>(
+              final ok = await showKDialog<bool>(
                 context: context,
                 builder: (c) => AlertDialog(
                   title: Text(l.settingsRemoveSourceTitle),
@@ -1237,6 +1807,8 @@ class _MetadataSectionState extends State<_MetadataSection> {
         const _ExtraProviderKeys(),
         // META-011: the optional AniDB account, desktops only.
         if (AppServices.anidbAvailable) const _AnidbAccount(),
+        // META-020: the opt-in LLM fallback of recognition.
+        const AiFallbackSettingsForm(),
       ],
     );
   }

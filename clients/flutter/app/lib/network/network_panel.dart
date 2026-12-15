@@ -20,6 +20,8 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'network_backend.dart';
 import 'network_controller.dart';
+import 'uplink_probe.dart';
+import '../widgets/k_overlays.dart';
 
 /// The icon and its label for [s].
 ({IconData icon, String label}) networkStatus(
@@ -50,6 +52,23 @@ import 'network_controller.dart';
   if (s.wired.connected) {
     return (icon: Icons.settings_ethernet_rounded, label: l.networkStatusWired);
   }
+  // BUG-070: online through a link NetworkManager does not manage.
+  if (s.otherLink case final o?) {
+    return switch (o.kind) {
+      UplinkKind.ethernet => (
+        icon: Icons.settings_ethernet_rounded,
+        label: l.networkStatusWired,
+      ),
+      UplinkKind.wireless => (
+        icon: Icons.wifi_rounded,
+        label: l.networkStatusOther(o.name),
+      ),
+      UplinkKind.other => (
+        icon: Icons.lan_rounded,
+        label: l.networkStatusOther(o.name),
+      ),
+    };
+  }
   return (icon: Icons.wifi_off_rounded, label: l.networkStatusNone);
 }
 
@@ -78,7 +97,7 @@ class NetworkStatusButton extends StatelessWidget {
         final warn =
             net.snapshot.connectivity == NetConnectivity.portal ||
             net.snapshot.connectivity == NetConnectivity.limited ||
-            (net.snapshot.active == null && !net.snapshot.wired.connected);
+            !net.snapshot.online;
         return Tooltip(
           message: st.label,
           child: KFocusable(
@@ -95,7 +114,7 @@ class NetworkStatusButton extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: focused
                     ? KColors.focusFill
-                    : Colors.black.withValues(alpha: .35),
+                    : KColors.sunken.withValues(alpha: .35),
               ),
               child: Icon(
                 st.icon,
@@ -103,7 +122,7 @@ class NetworkStatusButton extends StatelessWidget {
                 size: size,
                 color: focused
                     ? KColors.focusLabel
-                    : (warn ? KColors.statusWarning : Colors.white),
+                    : (warn ? KColors.statusWarning : KColors.onArt),
               ),
             ),
           ),
@@ -121,29 +140,23 @@ Future<void> showNetworkPanel(BuildContext context, NetworkController net) {
   net.panelOpened();
   final Future<void> f;
   if (d.isPhone || narrow) {
-    f = showModalBottomSheet<void>(
+    f = showKSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: KColors.bgElevated,
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * .88,
       ),
       builder: (_) => NetworkPanel(controller: net),
     );
   } else {
-    f = showDialog<void>(
+    f = showKDialog<void>(
       context: context,
       builder: (_) => Dialog(
         alignment: d.isTv ? Alignment.center : Alignment.topRight,
         insetPadding: d.isTv
             ? const EdgeInsets.all(48)
             : const EdgeInsets.fromLTRB(24, 64, 24, 24),
-        backgroundColor: KColors.bgElevated,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(d.panelRadius * .75),
-          side: BorderSide(color: KColors.stroke),
-        ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: d.isTv ? 620 : 440,
@@ -216,13 +229,13 @@ class _NetworkPanelState extends State<NetworkPanel> {
   }
 
   Future<String?> _askPassword(String ssid, {bool wrong = false}) =>
-      showDialog<String>(
+      showKDialog<String>(
         context: context,
         builder: (_) => _PasswordDialog(ssid: ssid, wrong: wrong),
       );
 
   Future<void> _hidden() async {
-    final r = await showDialog<_HiddenRequest>(
+    final r = await showKDialog<_HiddenRequest>(
       context: context,
       builder: (_) => const _HiddenDialog(),
     );
@@ -236,7 +249,7 @@ class _NetworkPanelState extends State<NetworkPanel> {
   }
 
   Future<void> _details(WifiNetwork n) async {
-    final forget = await showDialog<bool>(
+    final forget = await showKDialog<bool>(
       context: context,
       builder: (_) => _DetailsDialog(net: net, ssid: n.ssid),
     );
@@ -494,9 +507,7 @@ class _Row extends StatelessWidget {
         builder: (context, focused) => AnimatedContainer(
           duration: KMotion.focus,
           decoration: BoxDecoration(
-            color: focused
-                ? Colors.white.withValues(alpha: .09)
-                : Colors.transparent,
+            color: focused ? KColors.overlay(.09) : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           child: body,

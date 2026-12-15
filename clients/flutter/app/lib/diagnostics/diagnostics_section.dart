@@ -16,6 +16,7 @@ import '../services/external_links.dart';
 import '../widgets/settings_tiles.dart';
 import 'diagnostics.dart';
 import 'status_screen.dart';
+import '../widgets/k_overlays.dart';
 
 class DiagnosticsSettingsSection extends StatelessWidget {
   const DiagnosticsSettingsSection({super.key, this.diagnostics});
@@ -184,7 +185,7 @@ DiagnosticsReveal diagnosticsRevealFor(DiagnosticsExport report) {
 Future<void> showDiagnosticsSaved(
   BuildContext context,
   DiagnosticsExport report,
-) => showDialog<void>(
+) => showKDialog<void>(
   context: context,
   builder: (c) {
     final l = c.l10n;

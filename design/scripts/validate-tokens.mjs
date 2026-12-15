@@ -10,7 +10,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { contrast, flatten, hexToRgb, over, resolve, validateSet } from './lib/dtcg.mjs';
 import { DESIGN_DIR } from './lib/icons.mjs';
-import { RECIPE_FILE, derive, loadRecipe } from './lib/derive.mjs';
+import { RECIPE_FILE, loadRecipe, paletteSets } from './lib/derive.mjs';
 
 const TOKENS_DIR = path.join(DESIGN_DIR, 'tokens');
 
@@ -59,9 +59,17 @@ export async function validate({ report = false, dir = TOKENS_DIR } = {}) {
       if (tok.type !== 'color') errors.push(`palettes/${f}: ${p}: palettes may only override colours`);
       else if (recipe.has(p)) errors.push(`palettes/${f}: ${p} is derived by ${RECIPE_FILE}; remove it from the palette`);
     }
-    const base = new Map([...primitive, ...semantic, ...pal]);
-    const derived = derive(recipe, base, errors, `palettes/${f}`);
-    themes[`palette:${f.replace('.tokens.json', '')}`] = new Map([...themes.dark, ...pal, ...derived]);
+    // Dark variant on top of the default theme, light variant (DSN-030) on top of themes/light.
+    const name = f.replace('.tokens.json', '');
+    const darkBase = new Map([...primitive, ...semantic]);
+    const lightBase = new Map([...primitive, ...semantic, ...(themes.light ?? new Map())]);
+    const before = errors.length;
+    const { dark, light } = paletteSets(recipe, darkBase, lightBase, pal, errors, `palettes/${f}`);
+    if (errors.length > before) continue;
+    // Only semantic roles go into the theme layer (the sets also hold primitives).
+    const roles = (set) => new Map([...set].filter(([p]) => semantic.has(p)));
+    themes[`palette:${name}`] = roles(dark);
+    if (light) themes[`palette:${name}-light`] = roles(light);
   }
 
   // Layer rules.

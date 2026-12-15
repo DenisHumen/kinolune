@@ -450,6 +450,17 @@ const VIDEO_EXTENSIONS: &[&str] = &[
     "flv", "3gp", "vob",
 ];
 
+/// Whether the file plays an anime (its live match is to a work of kind
+/// `anime`): the player then says "opening" and "ending" (BUG-084).
+pub fn is_anime(conn: &Connection, file_id: i64) -> Result<bool, Error> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM matches m JOIN works w ON w.id = m.work_id
+                        WHERE m.file_id = ?1 AND m.state <> 'rejected' AND w.kind = 'anime')",
+        [file_id],
+        |r| r.get(0),
+    )?)
+}
+
 fn is_video(path: &str) -> bool {
     path.rsplit_once('.')
         .is_some_and(|(_, ext)| VIDEO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
@@ -821,5 +832,18 @@ mod tests {
             .collect();
         assert_eq!(ids, [2, 1]);
         assert_eq!(file_id(&conn, 1, "c/z.mkv").unwrap(), Some(3));
+        assert!(!is_anime(&conn, 1).unwrap());
+        conn.execute("UPDATE works SET kind = 'anime' WHERE id = 1", [])
+            .unwrap();
+        assert!(is_anime(&conn, 1).unwrap());
+        conn.execute(
+            "UPDATE matches SET state = 'rejected' WHERE file_id = 1",
+            [],
+        )
+        .unwrap();
+        assert!(!is_anime(&conn, 1).unwrap());
+        // A file without a match is not.
+        add_file(&conn, 4, "d/w.mkv");
+        assert!(!is_anime(&conn, 4).unwrap());
     }
 }

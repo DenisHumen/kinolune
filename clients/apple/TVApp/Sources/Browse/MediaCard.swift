@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: MPL-2.0
+// TV-007: cards of the TV screens on the system focus engine. `.card`
+// button style gives the focus lift, shadow and the parallax tilt of the
+// Siri Remote touch surface; posters 2:3, Continue Watching cards 16:9 with
+// a progress bar.
+// DSN-030 (v2): placeholder art in the palette instead of an icon, captions
+// that light up with the focus, cards report their focus (the selection
+// plaque) and lose some colour while a neighbour keeps the focus (FocusDwell).
+import SwiftUI
+
+/// Poster or backdrop of an item, with a neutral placeholder while it
+/// loads or when there is no image.
+struct ArtworkImage: View {
+    let url: URL?
+    let placeholderIcon: PaIcon
+    /// Title set on the placeholder art (cards); nil shows the icon.
+    var title: String?
+    var tint: Color = V2.palette.accent
+
+    var body: some View {
+        // The placeholder takes the size it is given; the image only fills
+        // it (as an overlay a filled image cannot grow the frame).
+        PlaceholderArt(title: title, tint: tint, icon: placeholderIcon)
+            .overlay {
+                if let url {
+                    AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill()
+                        }
+                    }
+                }
+            }
+            .clipped()
+    }
+}
+
+extension TVItem {
+    var placeholderIcon: PaIcon {
+        switch kind {
+        case .movie: .movie
+        case .show, .episode: .tvShow
+        case .track: .music
+        }
+    }
+}
+
+/// What a row or a grid tells its cards: focus reports and the dim state.
+struct CardFocus {
+    var changed: @MainActor (TVItem, Bool) -> Void = { _, _ in }
+    var dimmed: @MainActor (String) -> Bool = { _ in false }
+
+    @MainActor
+    static func from(_ dwell: FocusDwell) -> CardFocus {
+        CardFocus(changed: { dwell.changed($0, focused: $1) }, dimmed: { dwell.isDimmed($0) })
+    }
+}
+
+/// A 2:3 poster card with the title under it.
+struct PosterCard: View {
+    static let width: CGFloat = 240
+
+    let item: TVItem
+    var focus = CardFocus()
+    let action: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            Button(action: action) {
+                ArtworkImage(url: item.posterURL, placeholderIcon: item.placeholderIcon,
+                             title: item.cardTitle, tint: item.paletteTint)
+                    .frame(width: Self.width, height: Self.width * 1.5)
+                    .overlay(alignment: .bottom) { ProgressBar(progress: item.progress) }
+            }
+            .buttonStyle(.card)
+            .focused($focused)
+            .accessibilityIdentifier("card-" + item.id)
+            .accessibilityLabel(item.cardTitle)
+            CardCaption(title: item.cardTitle, subtitle: item.cardSubtitle, focused: focused)
+        }
+        .frame(width: Self.width)
+        .dimmed(focus.dimmed(item.id))
+        .onChange(of: focused) { _, now in focus.changed(item, now) }
+    }
+}
+
+/// A 16:9 card for Continue Watching (episode still or backdrop).
+struct WideCard: View {
+    static let width: CGFloat = 420
+
+    let item: TVItem
+    /// Inside a show's Detail the show is known: the caption is the
+    /// episode's own title.
+    var inShow = false
+    var focus = CardFocus()
+    /// Turning true takes the focus (BUG-099: back from this episode).
+    var refocus = false
+    let action: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            wide
+            CardCaption(
+                title: inShow ? item.title : item.cardTitle,
+                subtitle: inShow ? item.episodeLabel : item.cardSubtitle,
+                focused: focused
+            )
+        }
+        .frame(width: Self.width)
+        .dimmed(focus.dimmed(item.id))
+        .onChange(of: focused) { _, now in focus.changed(item, now) }
+        .onChange(of: refocus, initial: true) { _, now in
+            guard now else { return }
+            // After the page is back on screen and laid out.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focused = true }
+        }
+    }
+
+    private var wide: some View {
+        Button(action: action) {
+            ArtworkImage(url: item.backdropURL ?? item.posterURL, placeholderIcon: item.placeholderIcon,
+                         title: inShow ? item.episodeLabel : item.cardTitle, tint: item.paletteTint)
+                .frame(width: Self.width, height: Self.width * 9 / 16)
+                .overlay(alignment: .bottom) { ProgressBar(progress: item.progress) }
+                .overlay(alignment: .topLeading) {
+                    if item.upNext {
+                        Text("Up Next")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(V2.palette.text)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 6)
+                            .glass(.thin, cornerRadius: 999)
+                            .padding(14)
+                    }
+                }
+        }
+        .buttonStyle(.card)
+        .focused($focused)
+        .accessibilityIdentifier("card-" + item.id)
+        .accessibilityLabel(item.cardTitle)
+    }
+}
+
+struct CardCaption: View {
+    let title: String
+    let subtitle: String?
+    var focused = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(focused ? V2.palette.text : V2.palette.text.opacity(0.78))
+                .lineLimit(1)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(focused ? V2.palette.accent2 : V2.palette.textMuted)
+                    .lineLimit(1)
+            }
+        }
+        // The focused card grows: its caption follows it down a little.
+        .offset(y: focused ? 12 : 0)
+        .animation(.easeOut(duration: 0.2), value: focused)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Thin watched-part bar at the bottom of a card (`poster.progress-*`).
+struct ProgressBar: View {
+    let progress: Double?
+
+    var body: some View {
+        if let progress, progress > 0 {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(V2.palette.progressTrack)
+                    Rectangle()
+                        .fill(V2.palette.accent)
+                        .frame(width: geo.size.width * min(1, progress))
+                }
+            }
+            .frame(height: 8)
+        }
+    }
+}
+
+/// A titled horizontal row of cards.
+struct CardRow<Card: View>: View {
+    let title: String
+    let id: String
+    let items: [TVItem]
+    let card: (TVItem) -> Card
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(V2.palette.text.opacity(0.9))
+                .accessibilityIdentifier(id)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: Theme.rowSpacing) {
+                    ForEach(items) { card($0) }
+                }
+                // Room for the focus lift and shadow of the card style.
+                .padding(.vertical, 30)
+                .padding(.horizontal, Theme.safeHorizontal)
+            }
+            .scrollClipDisabled()
+            .padding(.horizontal, -Theme.safeHorizontal)
+        }
+    }
+}

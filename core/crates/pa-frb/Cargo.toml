@@ -39,6 +39,8 @@ pa-model = { path = "../pa-model" }
 pa-offline = { path = "../pa-offline" }
 # SUB-016: offline check of Kinolune+ entitlement tokens (ADR-0219).
 pa-plus-token = { path = "../pa-plus-token" }
+# SRV-013: the tunnel to the own server from outside the home (ADR-0225).
+pa-iroh = { path = "../pa-iroh", features = ["tunnel"] }
 pa-proxy = { path = "../pa-proxy" }
 pa-recognition = { path = "../pa-recognition" }
 # SRV-021: setting up the own server from the app.
@@ -71,6 +73,8 @@ pa-twitch-chat = { path = "../pa-twitch-chat" }
 # TWI-009: "X is live" (EventSub + polling), timelines in the library.
 pa-twitch-live = { path = "../pa-twitch-live", features = ["library"] }
 pa-vfs = { path = "../pa-vfs" }
+# BUG-065: clip MP4 files over HTTPS behind the loopback proxy (our FFmpeg has no TLS).
+pa-vfs-http = { path = "../pa-vfs-http" }
 serde_json.workspace = true
 tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "time"] }
 # NET-024: endpoint addresses of the availability monitor.

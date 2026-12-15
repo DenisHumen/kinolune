@@ -31,8 +31,8 @@ pub const MANIFEST_SCHEMA: u32 = 1;
 /// Largest manifest accepted (a release lists a few dozen assets).
 pub const MAX_MANIFEST_BYTES: usize = 256 * 1024;
 
-/// Root of the project's GitHub Pages.
-pub const PAGES_BASE: &str = "https://denishumen.github.io/kinolune";
+/// Root of the project's GitHub Pages (`pa-endpoints`, ADR-0226).
+pub use pa_endpoints::PAGES_BASE;
 
 /// Update channel of a client.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -54,11 +54,13 @@ impl Channel {
     }
 }
 
-/// Where the manifest of `channel` lives on Pages; the signature is the same
-/// URL plus `.minisig`.
+/// Where the manifest of `channel` lives (`pa_endpoints::UPDATES_BASE`:
+/// Pages today, `pa_endpoints::planned::UPDATE` once its DNS is live); the signature is
+/// the same URL plus `.minisig`.
 pub fn manifest_url(channel: Channel) -> String {
     format!(
-        "{PAGES_BASE}/updates/app/{}/{MANIFEST_FILE}",
+        "{}/app/{}/{MANIFEST_FILE}",
+        pa_endpoints::UPDATES_BASE,
         channel.as_str()
     )
 }

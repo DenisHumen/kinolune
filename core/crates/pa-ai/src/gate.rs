@@ -101,6 +101,12 @@ impl AiGate {
             .flatten()
     }
 
+    /// The assistant that ranks recognition candidates through this gate
+    /// with the user's consent to send names (META-020).
+    pub fn rank_assistant(&self) -> crate::rank::RankAssistant<'_> {
+        crate::rank::RankAssistant::new(self, &self.settings)
+    }
+
     /// The key to send, chosen by [`ApiKeySource`]: the user's (a build
     /// never has an AI key).
     fn user_key(&self) -> Option<ApiKey> {

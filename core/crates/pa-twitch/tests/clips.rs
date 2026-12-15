@@ -196,7 +196,9 @@ async fn without_the_scope_nothing_is_sent_and_a_new_sign_in_adds_it() {
     h.api.auth().complete_device_login(device).await.unwrap();
     let body = String::from_utf8(h.id.requests()[0].body.clone().unwrap()).unwrap();
     assert!(
-        body.contains("scopes=user%3Aread%3Afollows%20user%3Aread%3Achat%20clips%3Aedit"),
+        body.contains(
+            "scopes=user%3Aread%3Afollows%20user%3Aread%3Achat%20user%3Awrite%3Achat%20clips%3Aedit"
+        ),
         "{body}"
     );
     assert!(h.api.can_make_clips());

@@ -1,10 +1,15 @@
 ---
 // SPDX-License-Identifier: MPL-2.0
 // GitHub Pages serves this for any missing path of the site. /apt and /rpm
-// are real directories of the same Pages artifact and never reach it.
+// are real directories of the same Pages artifact and never reach it. A
+// visitor goes on to kinolune.com, the original site (SITE-009); the page
+// stays noindex and has no canonical (the two must not be combined).
 import '../generated/tokens.css';
 import '../styles/site.css';
 import { locales, strings, href } from '../i18n/strings.mjs';
+import { originalUrl } from '../lib/original.mjs';
+
+const root = originalUrl();
 ---
 <!doctype html>
 <html lang="en" data-theme="dark">
@@ -13,6 +18,7 @@ import { locales, strings, href } from '../i18n/strings.mjs';
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>404 — Kinolune</title>
     <meta name="robots" content="noindex" />
+    <meta http-equiv="refresh" content={`0; url=${root}`} />
     <link rel="icon" href={href('favicon.svg')} type="image/svg+xml" />
   </head>
   <body>

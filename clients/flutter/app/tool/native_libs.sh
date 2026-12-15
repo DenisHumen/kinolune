@@ -203,7 +203,10 @@ cmd_env() {
     local mpv="$cache/libmpv-linux-x86_64" smb="$cache/libsmb2-linux-x86_64"
     [ -d "$mpv" ] && printf 'export PKG_CONFIG_PATH=%q\nexport LIBMPV_LIBRARY_PATH=%q\n' \
         "$mpv/lib/pkgconfig" "$mpv/lib/libmpv.so.2"
-    [ -d "$smb" ] && printf 'export PA_SMB2_LIB=%q\n' "$smb/lib/libsmb2.so.1"
+    local so
+    for so in "$smb/lib/libsmb2.so.7" "$smb/lib/libsmb2.so.1"; do
+        [ -f "$so" ] && { printf 'export PA_SMB2_LIB=%q\n' "$so"; break; }
+    done
     return 0
 }
 

@@ -1384,6 +1384,10 @@
   "@commonUndo": {
     "description": "Snack bar action that brings back what was just removed."
   },
+  "detailActionFailed": "That didn't work. Try again.",
+  "@detailActionFailed": {
+    "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."
+  },
   "detailCastCrew": "Cast & Crew",
   "detailCollection": "Part of {name}",
   "@detailCollection": {
@@ -1431,6 +1435,10 @@
       }
     }
   },
+  "detailMenuMore": "More actions",
+  "detailMenuSectionEpisodes": "Episodes",
+  "detailMenuSectionLibrary": "Library",
+  "detailMenuSectionWatch": "Watch",
   "detailRatingVotes": "{count, plural, one{{count} vote} other{{count} votes}}",
   "@detailRatingVotes": {
     "placeholders": {
@@ -1438,6 +1446,10 @@
         "type": "int"
       }
     }
+  },
+  "detailRecognizedByFrames": "Recognised by its frames (trace.moe)",
+  "@detailRecognizedByFrames": {
+    "description": "Detail page: the title was recognised by its frames through trace.moe (META-042)."
   },
   "detailResumeAt": "Resume {time}",
   "@detailResumeAt": {
@@ -1555,6 +1567,10 @@
   "detailTranscodeTitle": "Transcode on the server",
   "@detailTranscodeTitle": {
     "description": "Long press on Play for an item of a media server (NET-013): title of the quality choice."
+  },
+  "detailWatched": "Watched",
+  "@detailWatched": {
+    "description": "DSN-038: label of the round watched button of a movie that is watched and cannot be unmarked."
   },
   "devicesAddBody": "Show a code here, then scan it or type it on the other device. Both must be on the same network.",
   "devicesAddTitle": "Add a device",
@@ -2163,6 +2179,14 @@
       }
     }
   },
+  "familyJoinOfferLater": "Not now",
+  "@familyJoinOfferLater": {
+    "description": "BUG-072: on the Home banner; hides the offer for a week."
+  },
+  "familyJoinOfferSameSource": "The same media source is added there: join to share progress and the library instead of keeping them apart.",
+  "@familyJoinOfferSameSource": {
+    "description": "BUG-072: under the join offer when a nearby lone device has the same network source as this one."
+  },
   "familyJoinOfferTitle": "Join your devices?",
   "@familyJoinOfferTitle": {
     "description": "SYNC-015: a new device sees the user's devices on the LAN."
@@ -2228,6 +2252,27 @@
   "familyNotInFamily": "Not in a family",
   "@familyNotInFamily": {
     "description": "State of a server outside a family."
+  },
+  "familyNoticeBody": "Join it so progress and the library are shared.",
+  "@familyNoticeBody": {
+    "description": "BUG-072: system notification body; a tap opens Home with the join offer."
+  },
+  "familyNoticeBodySameSource": "It has the same media source. Join it so progress and the library are shared.",
+  "@familyNoticeBodySameSource": {
+    "description": "BUG-072: system notification body when that device has the same network source."
+  },
+  "familyNoticeChannel": "Your devices",
+  "@familyNoticeChannel": {
+    "description": "BUG-072: Android notification channel name for these notices."
+  },
+  "familyNoticeTitle": "Found your device \u201c{device}\u201d",
+  "@familyNoticeTitle": {
+    "description": "BUG-072: system notification title; another Kinolune device of the user, not joined yet, appeared on the LAN.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
   },
   "familyOffline": "Switched off or out of reach",
   "@familyOffline": {
@@ -2717,6 +2762,26 @@
       }
     }
   },
+  "frameSearchNoticeBody": "To recognise anime that was not found by its name, Kinolune will send a few frames of the file (up to 10 per episode) to trace.moe, a third-party service. No file name or other data is sent, and trace.moe does not keep the frames.",
+  "@frameSearchNoticeBody": {
+    "description": "Home card: what is sent to trace.moe to recognise anime (META-042)."
+  },
+  "frameSearchNoticeOk": "Got it",
+  "@frameSearchNoticeOk": {
+    "description": "Home card button: accept, frames may be sent (META-042)."
+  },
+  "frameSearchNoticeTitle": "Recognising anime by its frames",
+  "@frameSearchNoticeTitle": {
+    "description": "Home card title: one-time notice before the first frames go to trace.moe (META-042)."
+  },
+  "frameSearchNoticeTurnOff": "Turn off",
+  "@frameSearchNoticeTurnOff": {
+    "description": "Home card button: turn frame recognition off (META-042)."
+  },
+  "frameSearchNoticeWhere": "You can turn it off at any time: Settings → Library & sources → Metadata → «Recognise anime by its frames».",
+  "@frameSearchNoticeWhere": {
+    "description": "Home card: where the switch is in Settings (META-042)."
+  },
   "healthAddSource": "Add",
   "@healthAddSource": {
     "description": "Health screen: button that opens the sources."
@@ -2938,6 +3003,10 @@
   "@healthUpdatesStore": {
     "description": "Health screen: store builds."
   },
+  "homeAddSource": "Add a source",
+  "@homeAddSource": {
+    "description": "Empty Home: the main button that opens the add-source dialog."
+  },
   "homeBadgeEpisode": "Episode",
   "@homeBadgeEpisode": {
     "description": "Type badge on a Continue Watching or Up Next card."
@@ -2952,7 +3021,7 @@
   },
   "homeContinueWatching": "Continue Watching",
   "homeDetails": "Details",
-  "homeEmptyMessage": "Add a folder or a network share in Settings, then run a scan.",
+  "homeEmptyMessage": "Add a folder with movies and shows — on this device, on the network or on a server. The app does the rest.",
   "homeEmptyTitle": "Your library is empty",
   "homeEpisodes": "Episodes",
   "homeFavorites": "Favorites",
@@ -3006,8 +3075,14 @@
     "description": "Home row and screen title: clips from phones and cameras, never recognized (LIB-025)"
   },
   "homeOwnVideosToPersonal": "Hide the folder in Personal",
-  "homeRecentMovies": "Recently Added Movies",
-  "homeRecentShows": "Recently Added TV Shows",
+  "homeRecentlyAdded": "Recently Added",
+  "@homeRecentlyAdded": {
+    "description": "Home row: recently added movies and shows together, newest first."
+  },
+  "homeResume": "Resume",
+  "@homeResume": {
+    "description": "Home hero: the main button that plays the title from where the user stopped."
+  },
   "homeSources": "Sources",
   "@homeSources": {
     "description": "Home row with the library sources (folders, network shares)."
@@ -3126,6 +3201,10 @@
   "@libraryBadgeNew": {
     "description": "Label on the poster of a title added in the last two weeks."
   },
+  "libraryContinueHidden": "Hidden from Continue Watching",
+  "@libraryContinueHidden": {
+    "description": "Snack bar after hiding a card from Continue Watching, with Undo."
+  },
   "libraryDecade": "{decade}s",
   "@libraryDecade": {
     "description": "Filter by decade, e.g. 1990s.",
@@ -3134,6 +3213,98 @@
         "type": "int"
       }
     }
+  },
+  "libraryDeleteAction": "Delete",
+  "@libraryDeleteAction": {
+    "description": "LIB-029: the menu entry and detail button that deletes media files from the source."
+  },
+  "libraryDeleteAlbum": "Delete album",
+  "@libraryDeleteAlbum": {
+    "description": "LIB-029: delete every track of the album on the album page."
+  },
+  "libraryDeleteDenied": "The source refused access: check the sign-in details in the source settings.",
+  "@libraryDeleteDenied": {
+    "description": "LIB-029: the source refused the sign-in or the access."
+  },
+  "libraryDeleteDone": "Deleted",
+  "@libraryDeleteDone": {
+    "description": "LIB-029: snackbar after a permanent delete."
+  },
+  "libraryDeleteFailed": "Couldn't delete. Check that the source is reachable.",
+  "@libraryDeleteFailed": {
+    "description": "LIB-029: the delete failed."
+  },
+  "libraryDeleteFolders": "Folders left empty",
+  "@libraryDeleteFolders": {
+    "description": "LIB-029: group of the folders deleted because they are left empty."
+  },
+  "libraryDeleteMedia": "Media files",
+  "@libraryDeleteMedia": {
+    "description": "LIB-029: group of the media files in the delete confirmation."
+  },
+  "libraryDeleteMore": "and {count} more",
+  "@libraryDeleteMore": {
+    "description": "LIB-029: a collapsed tail of a long list of files.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryDeleteNothing": "No files to delete were found.",
+  "@libraryDeleteNothing": {
+    "description": "LIB-029: an empty delete plan."
+  },
+  "libraryDeletePermanent": "Delete permanently",
+  "@libraryDeletePermanent": {
+    "description": "LIB-029: the delete without trash."
+  },
+  "libraryDeleteReadOnly": "The source is read-only, nothing can be deleted there",
+  "@libraryDeleteReadOnly": {
+    "description": "LIB-029: the source cannot be written."
+  },
+  "libraryDeleteReadOnlyNote": "read-only",
+  "@libraryDeleteReadOnlyNote": {
+    "description": "Mark after a greyed-out «Delete» in a menu: the source of the item cannot be written (LIB-029)."
+  },
+  "libraryDeleteSatellites": "Subtitles, posters and other files next to them",
+  "@libraryDeleteSatellites": {
+    "description": "LIB-029: group of the satellite files in the delete confirmation."
+  },
+  "libraryDeleteSeason": "Delete season",
+  "@libraryDeleteSeason": {
+    "description": "LIB-029: delete the episodes of the season tab on the show page."
+  },
+  "libraryDeleteSize": "Frees {size}",
+  "@libraryDeleteSize": {
+    "description": "LIB-029: the space a delete frees, under the list of files in the confirmation.",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "4.2 GB"
+      }
+    }
+  },
+  "libraryDeleteTitle": "Delete “{title}”?",
+  "@libraryDeleteTitle": {
+    "description": "LIB-029: title of the delete confirmation.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryDeleteToTrash": "Move to trash",
+  "@libraryDeleteToTrash": {
+    "description": "LIB-029: the default delete button."
+  },
+  "libraryDeleteTrashNote": "“Move to trash” keeps the files in the source's trash for 30 days. “Delete permanently” skips the trash and cannot be undone.",
+  "@libraryDeleteTrashNote": {
+    "description": "LIB-029: what the two delete buttons do."
+  },
+  "libraryDeleteTrashed": "Moved to the source's trash",
+  "@libraryDeleteTrashed": {
+    "description": "LIB-029: snackbar after a delete to the trash."
   },
   "libraryEmptyHint": "Add a source in Settings and scan your library.",
   "libraryFavoriteAdded": "Added to favorites",
@@ -3155,13 +3326,58 @@
   "libraryMenuDownload": "Download",
   "libraryMenuEditMetadata": "Edit metadata",
   "libraryMenuFavorite": "Add to favorites",
+  "libraryMenuFileInfo": "File info",
+  "@libraryMenuFileInfo": {
+    "description": "Long-press menu: shows the container, codecs, HDR, size and path of the file."
+  },
+  "libraryMenuGoToShow": "Go to show",
+  "@libraryMenuGoToShow": {
+    "description": "Long-press menu of an episode: open the page of its show."
+  },
+  "libraryMenuHideContinue": "Hide from Continue Watching",
+  "@libraryMenuHideContinue": {
+    "description": "Long-press menu of a Continue Watching or Up Next card: hides it until played again."
+  },
   "libraryMenuLinkCopied": "Link copied",
   "libraryMenuMarkUnwatched": "Mark as unwatched",
   "libraryMenuMarkWatched": "Mark as watched",
+  "libraryMenuNoTrailer": "No trailer found",
+  "@libraryMenuNoTrailer": {
+    "description": "Long-press menu: snack bar when «Trailer» finds none."
+  },
   "libraryMenuPlaylist": "Add to playlist",
+  "libraryMenuRate": "Rate",
+  "@libraryMenuRate": {
+    "description": "Long-press menu: opens the 1–5 star rating of the item (LIB-022)."
+  },
+  "libraryMenuRated": "Your rating: {stars} of 5",
+  "@libraryMenuRated": {
+    "description": "Long-press menu: the rating entry when the item is rated.",
+    "placeholders": {
+      "stars": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryMenuResume": "Resume",
+  "@libraryMenuResume": {
+    "description": "Long-press menu: quick button that resumes a started movie or episode."
+  },
+  "libraryMenuShare": "Share",
+  "@libraryMenuShare": {
+    "description": "Long-press menu: quick button that opens the system share menu with the kinolune:// link."
+  },
   "libraryMenuSoon": "soon",
   "@libraryMenuSoon": {
     "description": "Mark of a context menu entry that is not available yet."
+  },
+  "libraryMenuTrailer": "Trailer",
+  "@libraryMenuTrailer": {
+    "description": "Long-press menu: quick button that plays the trailer full screen."
+  },
+  "libraryMenuTrailerSearching": "Looking for the trailer…",
+  "@libraryMenuTrailerSearching": {
+    "description": "Long-press menu: snack bar while «Trailer» looks for one."
   },
   "libraryMenuUnfavorite": "Remove from favorites",
   "libraryMovieCount": "{count, plural, one{{count} title} other{{count} titles}}",
@@ -3175,6 +3391,14 @@
   "libraryNoMatches": "Nothing matches this filter",
   "libraryNoMovies": "No movies yet",
   "libraryNoShows": "No TV shows yet",
+  "libraryOpenFailedText": "Your library is safe on this device, but the app couldn't open it. Close other Kinolune windows and try again; if it keeps happening, send a report from the error details.",
+  "@libraryOpenFailedText": {
+    "description": "BUG-078: what happened and what to do, under the title; the data is not lost."
+  },
+  "libraryOpenFailedTitle": "Couldn't open the library",
+  "@libraryOpenFailedTitle": {
+    "description": "BUG-078: title of the screen shown when the core library database exists but cannot be opened."
+  },
   "libraryPlaylistAdded": "Added to “{name}”",
   "@libraryPlaylistAdded": {
     "placeholders": {
@@ -3203,6 +3427,46 @@
   "libraryPlaylistEmpty": "No playlists yet",
   "libraryPlaylistName": "Playlist name",
   "libraryPlaylistNew": "New playlist",
+  "libraryRateClear": "Clear rating",
+  "@libraryRateClear": {
+    "description": "Rating dialog: removes the rating."
+  },
+  "libraryRateStar": "{stars} of 5",
+  "@libraryRateStar": {
+    "description": "Rating dialog: tooltip and screen reader label of a star.",
+    "placeholders": {
+      "stars": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryRepair": "Repair",
+  "@libraryRepair": {
+    "description": "BUG-078: button on «Couldn't open the library» that repairs the library database."
+  },
+  "libraryRepairFailed": "Couldn't repair the library. Try again or send a report from the error details.",
+  "@libraryRepairFailed": {
+    "description": "BUG-078: shown under the buttons when the repair failed."
+  },
+  "libraryRepairRollback": "Restore pre-update copy",
+  "@libraryRepairRollback": {
+    "description": "BUG-078: confirmation button that puts back the copy made before the last update."
+  },
+  "libraryRepairRollbackText": "If the trouble began after an app update, you can put back the copy of the library made before it: changes since the update (progress, ratings) are lost.",
+  "@libraryRepairRollbackText": {
+    "description": "BUG-078: second paragraph of the confirmation, only when a copy from before the last update exists."
+  },
+  "libraryRepairText": "Kinolune checks the library file and rebuilds it from everything it can read. Profiles, sources, progress, ratings and collections are kept; the next scan refreshes the file list and recognition. The old file stays next to it — nothing is deleted.",
+  "@libraryRepairText": {
+    "description": "BUG-078: what the repair does, in the confirmation."
+  },
+  "libraryRepairTitle": "Repair the library?",
+  "@libraryRepairTitle": {
+    "description": "BUG-078: title of the confirmation before the repair."
+  },
+  "librarySearchClear": "Clear search",
+  "librarySearchMovies": "Search movies",
+  "librarySearchShows": "Search TV shows",
   "libraryShowCount": "{count, plural, one{{count} title} other{{count} titles}}",
   "@libraryShowCount": {
     "placeholders": {
@@ -3605,6 +3869,10 @@
   "@musicGenreLabel": {
     "description": "Overline above the genre name (all caps)."
   },
+  "musicGoToArtist": "Go to artist",
+  "@musicGoToArtist": {
+    "description": "LIB-029: album menu (UI-063) entry that opens the album artist."
+  },
   "musicHandoffContinueOn": "Continue on {name}",
   "@musicHandoffContinueOn": {
     "description": "MUS-015: music handoff, equalizer, scrobbling.",
@@ -3900,11 +4168,27 @@
     "description": "Tooltip of the avatar button on the phone Home screen."
   },
   "navSearch": "Search",
+  "navSectionLibrary": "Library",
+  "@navSectionLibrary": {
+    "description": "Small grey section header in the desktop sidebar above Movies, TV Shows, Music, Books and Personal."
+  },
+  "navSectionOnline": "Online",
+  "@navSectionOnline": {
+    "description": "Small grey section header in the desktop sidebar above Streams (Twitch)."
+  },
   "navSettings": "Settings",
   "navShows": "TV Shows",
   "navShowsShort": "Shows",
   "@navShowsShort": {
     "description": "TV Shows in the narrow phone tab bar."
+  },
+  "navSidebarCollapse": "Collapse sidebar",
+  "@navSidebarCollapse": {
+    "description": "Tooltip of the button that shrinks the desktop sidebar to icons."
+  },
+  "navSidebarExpand": "Expand sidebar",
+  "@navSidebarExpand": {
+    "description": "Tooltip of the button that widens the icon-only desktop sidebar back."
   },
   "navTwitch": "Streams",
   "@navTwitch": {
@@ -4126,6 +4410,15 @@
   "networkStatusNone": "No network",
   "@networkStatusNone": {
     "description": "DIST-032: Wi-Fi and network panel from Home."
+  },
+  "networkStatusOther": "Connected via {iface}",
+  "@networkStatusOther": {
+    "description": "BUG-070: the network icon when the system is online through a link NetworkManager does not manage; iface is the Linux interface name, e.g. wlan0 or br0.",
+    "placeholders": {
+      "iface": {
+        "type": "String"
+      }
+    }
   },
   "networkStatusPortal": "Sign-in to the network needed",
   "@networkStatusPortal": {
@@ -4384,6 +4677,26 @@
       }
     }
   },
+  "noticeMediaNext": "Next title",
+  "@noticeMediaNext": {
+    "description": "DSN-032: tooltip of the arrow to the next title of the «New in the library» banner."
+  },
+  "noticeMediaPosition": "{index} of {count}",
+  "@noticeMediaPosition": {
+    "description": "DSN-032: which title of the «New in the library» banner is shown, e.g. «2 of 5».",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeMediaPrevious": "Previous title",
+  "@noticeMediaPrevious": {
+    "description": "DSN-032: tooltip of the arrow to the previous title of the «New in the library» banner."
+  },
   "noticeMore": "{count, plural, one{1 more notice} other{{count} more notices}}",
   "@noticeMore": {
     "description": "UI-026: under the text of a notice card when more cards wait.",
@@ -4581,7 +4894,7 @@
   "offlineStateWaitingSpace": "Not enough space",
   "offlineStateWaitingWifi": "Waiting for Wi-Fi",
   "offlineStateWatched": "Watched",
-  "offlineUnavailable": "Downloads need the Rust core of the library",
+  "offlineUnavailable": "Downloads to this device are not available in this version of the app",
   "offlineUsage": "{used} used · {free} free",
   "@offlineUsage": {
     "placeholders": {
@@ -4933,6 +5246,7 @@
       }
     }
   },
+  "plusSandboxNote": "Test mode: no money is charged.",
   "profilesActive": "Current",
   "@profilesActive": {
     "description": "Badge of the active profile in the list."
@@ -5639,6 +5953,18 @@
       }
     }
   },
+  "reviewWhySeasonConflict": "season unclear: {scan} by the file layout, {name} by the file name",
+  "@reviewWhySeasonConflict": {
+    "description": "Review reason (BUG-075): the scan (folders, sequel number) and the episode renumbering read a different season for a file of the work.",
+    "placeholders": {
+      "scan": {
+        "type": "int"
+      },
+      "name": {
+        "type": "int"
+      }
+    }
+  },
   "reviewWhySeries": "series",
   "reviewWhyTied": "another title scores the same",
   "reviewWhyTitle": "title matches by {percent}%",
@@ -5962,6 +6288,119 @@
   "@serverManageStatusScanning": {
     "description": "Server status: a scan runs."
   },
+  "serverRemoteCheck": "Check",
+  "@serverRemoteCheck": {
+    "description": "Button: check remote access to the server now (SRV-013)."
+  },
+  "serverRemoteChecking": "Checking…",
+  "@serverRemoteChecking": {
+    "description": "Shown while remote access is checked."
+  },
+  "serverRemoteDirect": "Server address outside home (optional)",
+  "@serverRemoteDirect": {
+    "description": "Field: the server's address for outside the home."
+  },
+  "serverRemoteDirectHint": "Port forward, DDNS or a reverse proxy",
+  "@serverRemoteDirectHint": {
+    "description": "Hint of the outside address field."
+  },
+  "serverRemoteInvalid": "Check the address: it must start with https:// or http://",
+  "@serverRemoteInvalid": {
+    "description": "Error: a relay or server address cannot be used."
+  },
+  "serverRemoteProblemNoPath": "Without a relay the server needs an address outside home: a port forward or DDNS",
+  "@serverRemoteProblemNoPath": {
+    "description": "Remote access status: no relay and no outside address."
+  },
+  "serverRemoteProblemNoServerRelay": "The server has no such relay: turn on its built-in relay or enter your own",
+  "@serverRemoteProblemNoServerRelay": {
+    "description": "Remote access status: the chosen relay is not set up on the server."
+  },
+  "serverRemoteProblemNoTunnel": "This build of the app cannot connect through a relay",
+  "@serverRemoteProblemNoTunnel": {
+    "description": "Remote access status: no tunnel in this build."
+  },
+  "serverRemoteProblemNotLearned": "Open this screen at home, on the server's network: the app remembers how to find it outside",
+  "@serverRemoteProblemNotLearned": {
+    "description": "Remote access status: the app has not seen the server at home yet."
+  },
+  "serverRemoteProblemPlus": "The Kinolune+ relay works with the subscription",
+  "@serverRemoteProblemPlus": {
+    "description": "Remote access status: our relay needs Kinolune+."
+  },
+  "serverRemoteProblemServerOff": "Remote access is off on the server: turn it on in the server settings ([remote])",
+  "@serverRemoteProblemServerOff": {
+    "description": "Remote access status: the server's owner has not turned remote access on."
+  },
+  "serverRemoteProblemUnreachable": "The server cannot be reached: it did not answer at home or the chosen way",
+  "@serverRemoteProblemUnreachable": {
+    "description": "Remote access status: every way was tried and failed."
+  },
+  "serverRemoteRelay": "How to connect outside home",
+  "@serverRemoteRelay": {
+    "description": "Choice: which relay the app uses outside the home."
+  },
+  "serverRemoteRelayBuiltin": "The server's relay (built-in)",
+  "@serverRemoteRelayBuiltin": {
+    "description": "Relay choice: the relay built into the server."
+  },
+  "serverRemoteRelayCustom": "Your own relay",
+  "@serverRemoteRelayCustom": {
+    "description": "Relay choice: the user's own relay."
+  },
+  "serverRemoteRelayHint": "A relay passes already encrypted data on when a direct connection is impossible, for example behind a mobile carrier's CGNAT. The built-in and your own relay are free.",
+  "@serverRemoteRelayHint": {
+    "description": "Hint under the relay choices."
+  },
+  "serverRemoteRelayNone": "No relay — direct address only",
+  "@serverRemoteRelayNone": {
+    "description": "Relay choice: no relay."
+  },
+  "serverRemoteRelayPlus": "Kinolune+ relay",
+  "@serverRemoteRelayPlus": {
+    "description": "Relay choice: our relay (Kinolune+)."
+  },
+  "serverRemoteRelayUrl": "Your relay's address",
+  "@serverRemoteRelayUrl": {
+    "description": "Field: the user's own relay URL."
+  },
+  "serverRemoteStatusDirect": "Outside home: directly at the server's address",
+  "@serverRemoteStatusDirect": {
+    "description": "Remote access status: reached at the direct address."
+  },
+  "serverRemoteStatusLan": "At home: directly over the home network",
+  "@serverRemoteStatusLan": {
+    "description": "Remote access status: reached on the home network."
+  },
+  "serverRemoteStatusOff": "Off: the server is reachable at home only",
+  "@serverRemoteStatusOff": {
+    "description": "Remote access status: switch off."
+  },
+  "serverRemoteStatusOn": "On: outside home the app connects by itself",
+  "@serverRemoteStatusOn": {
+    "description": "Remote access status: on, not used yet in this run."
+  },
+  "serverRemoteStatusPunched": "Outside home: directly, without the relay",
+  "@serverRemoteStatusPunched": {
+    "description": "Remote access status: the tunnel found a direct path."
+  },
+  "serverRemoteStatusRelay": "Via relay: quality up to {mbps} Mbit/s",
+  "@serverRemoteStatusRelay": {
+    "description": "Remote access status: through a relay, with the bit rate cap.",
+    "placeholders": {
+      "mbps": {
+        "type": "int"
+      }
+    }
+  },
+  "serverRemoteSubtitle": "Watch this server outside home: over mobile data or someone else's Wi-Fi",
+  "@serverRemoteSubtitle": {
+    "description": "Subtitle of the remote access switch."
+  },
+  "serverRemoteTitle": "Remote access",
+  "@serverRemoteTitle": {
+    "description": "Settings switch and section: reach the own server outside the home (SRV-013)."
+  },
   "serverSetupAddServer": "Add this server",
   "@serverSetupAddServer": {
     "description": "Button for a Kinolune server that is set up but not added yet."
@@ -6053,7 +6492,7 @@
   "@serverSetupFoldersAddThis": {
     "description": "Adds the open folder as a library."
   },
-  "serverSetupFoldersBody": "Pick the folders on the server with your movies, shows, anime and music. Kinolune sees nothing outside the folders the server allows.",
+  "serverSetupFoldersBody": "Pick the folders on the server with your media — anything, mixed, is fine: the app sorts movies, shows, anime, music and your own videos by itself. Kinolune sees nothing outside the folders the server allows.",
   "@serverSetupFoldersBody": {
     "description": "Explains the folder step."
   },
@@ -6105,6 +6544,14 @@
   "serverSetupKindAnime": "Anime",
   "@serverSetupKindAnime": {
     "description": "Folder type."
+  },
+  "serverSetupKindAuto": "Sort automatically",
+  "@serverSetupKindAuto": {
+    "description": "LIB-031: the default folder type — the app sorts mixed content by itself."
+  },
+  "serverSetupKindChange": "Tell what is in the folder",
+  "@serverSetupKindChange": {
+    "description": "LIB-031: tooltip of the optional button that tells a chosen folder's type."
   },
   "serverSetupKindMovies": "Movies",
   "@serverSetupKindMovies": {
@@ -6225,9 +6672,23 @@
     }
   },
   "settingsAboutTitle": "About",
-  "settingsAdvancedHeader": "Advanced",
-  "settingsAdvancedShow": "Show advanced settings",
-  "settingsAdvancedShowSubtitle": "Metadata and keys, player, network, cache, Twitch, diagnostics. Everything works without them.",
+  "settingsAiEndpointKeyHint": "https only, for example https://api.example.com/v1",
+  "settingsAiEndpointLabel": "OpenAI-compatible address",
+  "settingsAiEndpointLocalHint": "For example http://localhost:11434/v1 (Ollama) or http://localhost:8080/v1 (llama.cpp)",
+  "settingsAiHint": "When no database recognises a title, your own model picks one of the works the search found. Its answer is only a hint: such matches are always marked «Check». Off by default.",
+  "settingsAiIncomplete": "Enter the address and the model name",
+  "settingsAiKeyHint": "Kept in the secure storage; sent only over https or to this computer. A local model usually needs none.",
+  "settingsAiKeyLabel": "API key",
+  "settingsAiMode": "Model",
+  "settingsAiModeLocal": "Local model (llama.cpp, Ollama, LM Studio)",
+  "settingsAiModeOff": "Off",
+  "settingsAiModeOwnKey": "Your own API key",
+  "settingsAiModelHint": "As the server knows it, for example qwen2.5:7b",
+  "settingsAiModelLabel": "Model name",
+  "settingsAiSaved": "AI settings saved",
+  "settingsAiShareNames": "Send file names to the model",
+  "settingsAiShareNamesSubtitle": "The file name and at most two folders above it, never the full path. Without this the helper sends nothing.",
+  "settingsAiTitle": "AI recognition helper",
   "settingsAndroidPlayer": "Player",
   "@settingsAndroidPlayer": {
     "description": "Playback settings on Android: which player plays videos (PLAY-AND-003), a choice of two."
@@ -6319,6 +6780,14 @@
   "settingsAnimeDbUpdatesSubtitle": "Once a day, straight from GitHub, without identifiers.",
   "settingsAnimeFrameSearch": "Recognise anime by its frames",
   "settingsAnimeFrameSearchSubtitle": "Up to 10 frames of an unrecognised episode go to trace.moe",
+  "settingsAppearanceSubtitle": "How panels and the background look",
+  "@settingsAppearanceSubtitle": {
+    "description": "Subtitle of the appearance section."
+  },
+  "settingsAppearanceTitle": "Appearance",
+  "@settingsAppearanceTitle": {
+    "description": "Settings \u2192 Interface: title of the appearance section (DSN-030)."
+  },
   "settingsAudioOutput": "Sound",
   "@settingsAudioOutput": {
     "description": "Playback settings on Android: passthrough of Dolby/DTS to a receiver or always decode (PLAY-AND-004), a choice of two."
@@ -6433,6 +6902,14 @@
   "settingsDiagnosticsShareFailed": "Couldn't open sharing",
   "settingsDiagnosticsSubtitle": "For bug reports. Nothing is sent: you attach the report to a GitHub issue yourself.",
   "settingsDiagnosticsTitle": "Diagnostics",
+  "settingsDimWatched": "Dim watched",
+  "@settingsDimWatched": {
+    "description": "Switch (UI-068): cards of fully watched movies, shows and episodes are a little greyer until focused."
+  },
+  "settingsDimWatchedSubtitle": "Watched movies, shows and episodes look a little greyer, so it's easy to see what's left. In full colour when selected.",
+  "@settingsDimWatchedSubtitle": {
+    "description": "Explanation under the \u00abDim watched\u00bb switch."
+  },
   "settingsDynamicRangeMatch": "Match dynamic range",
   "@settingsDynamicRangeMatch": {
     "description": "Playback settings on TV: send Dolby Vision and HDR to the TV as they are (PLAY-AND-005)."
@@ -6479,6 +6956,29 @@
   "@settingsFrameRateOff": {
     "description": "Frame rate choice: never switch the TV (PLAY-AND-005)."
   },
+  "settingsGroupAbout": "About",
+  "settingsGroupAboutSubtitle": "Version, updates, health check, storage and diagnostics",
+  "settingsGroupDevices": "Devices & sync",
+  "settingsGroupDevicesSubtitle": "Other screens, downloads, Trakt",
+  "settingsGroupInterface": "Language & interface",
+  "settingsGroupInterfaceSubtitle": "App language, audio and subtitle languages",
+  "settingsGroupLibrary": "Library & sources",
+  "settingsGroupLibrarySubtitle": "Folders and servers, scanning, recognition",
+  "settingsGroupMore": "More options",
+  "settingsGroupMoreSubtitle": "{sections}. Rarely needed: everything works without them.",
+  "@settingsGroupMoreSubtitle": {
+    "description": "DSN-029: the «More options» switch at the bottom of a settings group; {sections} lists the rare sections of the group it shows.",
+    "placeholders": {
+      "sections": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsGroupPlayback": "Playback",
+  "settingsGroupPlaybackSubtitle": "Player, subtitles, skipping, shows, trailers, music",
+  "settingsGroupProfile": "Profile",
+  "settingsGroupProfileSubtitle": "Who is watching, parental controls, privacy",
+  "settingsGroupTwitchSubtitle": "Streams, chat, notifications, archive",
   "settingsHapticsIntensity": "Strength",
   "@settingsHapticsIntensity": {
     "description": "UI-062: how strong the haptic feedback is."
@@ -6587,6 +7087,31 @@
   "settingsNoSources": "No sources yet.",
   "settingsOnboarding": "Setup assistant",
   "settingsOnboardingSubtitle": "Language, sources on the network and device pairing",
+  "settingsPalette": "Palette (comparison)",
+  "@settingsPalette": {
+    "description": "DSN-036: hidden row in Settings \u2192 Appearance (advanced settings on) that switches the colour palette of the whole app to compare palettes."
+  },
+  "settingsPaletteBordeauxGraphite": "Bordeaux and graphite",
+  "@settingsPaletteBordeauxGraphite": {
+    "description": "DSN-036: name of palette \u211612 (burgundy and graphite), the current default."
+  },
+  "settingsPaletteDefault": "{name} (default)",
+  "@settingsPaletteDefault": {
+    "description": "DSN-036: the default palette in the palette list; {name} is the palette name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsPaletteGraphiteSilver": "Graphite and silver",
+  "@settingsPaletteGraphiteSilver": {
+    "description": "DSN-036: name of the neutral grey-black-silver palette."
+  },
+  "settingsPaletteHint": "A trial: the colours of the whole app change at once so palettes can be compared. To go back, pick the default palette.",
+  "@settingsPaletteHint": {
+    "description": "DSN-036: hint under the palette options."
+  },
   "settingsPlaybackSubtitle": "Subtitles, the next episode and watching across your devices.",
   "settingsPlaybackTitle": "Playback",
   "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others).",
@@ -6638,6 +7163,42 @@
         "type": "int"
       }
     }
+  },
+  "settingsRecommendationsSubtitle": "Picks follow what and when you watch",
+  "@settingsRecommendationsSubtitle": {
+    "description": "LIB-032: Settings section and switch for on-device personal picks."
+  },
+  "settingsRecommendationsSwitch": "Use my viewing",
+  "@settingsRecommendationsSwitch": {
+    "description": "LIB-032: Settings section and switch for on-device personal picks."
+  },
+  "settingsRecommendationsSwitchSubtitle": "History and taste stay on this device and are never sent anywhere. Off: picks ignore what you watch.",
+  "@settingsRecommendationsSwitchSubtitle": {
+    "description": "LIB-032: Settings section and switch for on-device personal picks."
+  },
+  "settingsRecommendationsTitle": "Personal picks",
+  "@settingsRecommendationsTitle": {
+    "description": "LIB-032: Settings section and switch for on-device personal picks."
+  },
+  "settingsReduceTransparency": "Reduce transparency",
+  "@settingsReduceTransparency": {
+    "description": "Setting: make liquid-glass panels opaque (no blur, no drifting background light)."
+  },
+  "settingsReduceTransparencyOff": "Off",
+  "@settingsReduceTransparencyOff": {
+    "description": "«Reduce transparency» choice: always off (liquid glass)."
+  },
+  "settingsReduceTransparencyOn": "On",
+  "@settingsReduceTransparencyOn": {
+    "description": "«Reduce transparency» choice: always on (opaque panels)."
+  },
+  "settingsReduceTransparencySubtitle": "Panels become solid, without blur or background light — easier to read and lighter on slow devices.",
+  "@settingsReduceTransparencySubtitle": {
+    "description": "Explanation in the \u00abReduce transparency\u00bb choice dialog."
+  },
+  "settingsReduceTransparencySystem": "As in the system",
+  "@settingsReduceTransparencySystem": {
+    "description": "«Reduce transparency» choice (DSN-031): follow the system accessibility setting (iOS, macOS, Windows); off where the system has none."
   },
   "settingsRemove": "Remove",
   "settingsRemoveSource": "Remove source",
@@ -7019,7 +7580,22 @@
   },
   "settingsTwitchSubtitle": "Sign-in, followed channels and chat arrive in a later version.",
   "settingsTwitchTitle": "Twitch streams",
+  "settingsUiSoundsSubtitle": "Soft, quiet sounds when you move around and press OK with the remote.",
+  "settingsUiSoundsSwitch": "Interface sounds",
+  "settingsUiSoundsSwitchSubtitle": "Never during a video. Off in the system sound settings means off here too.",
+  "settingsUiSoundsTitle": "Interface sounds",
+  "@settingsUiSoundsTitle": {
+    "description": "UI-065: Settings section about soft interface sounds on TV."
+  },
   "settingsUpdatesAboutTitle": "Updates and about",
+  "settingsWatchedLast": "Watched at the end",
+  "@settingsWatchedLast": {
+    "description": "Settings \u2192 Appearance switch: list fully watched movies and shows last (UI-069)."
+  },
+  "settingsWatchedLastSubtitle": "In Movies, Shows and smart shelves, fully watched titles come after the rest, whatever the sort order. Continue Watching and search stay as they are.",
+  "@settingsWatchedLastSubtitle": {
+    "description": "Explanation under the \u00abWatched at the end\u00bb switch."
+  },
   "shellScanningLibrary": "Scanning library…",
   "showAllEpisodes": "Episodes",
   "@showAllEpisodes": {
@@ -7168,10 +7744,6 @@
         "type": "int"
       }
     }
-  },
-  "showMore": "More",
-  "@showMore": {
-    "description": "UI-049: button on the show page that opens the menu of the show (watched marks)."
   },
   "showOrderAbsolute": "Absolute order",
   "@showOrderAbsolute": {
@@ -8638,6 +9210,10 @@
   "@twitchAttribution": {
     "description": "Attribution line at the bottom of the Streams section and channel pages."
   },
+  "twitchAwaitingSync": "Your Twitch sign-in was renewed on another of your devices — waiting for it to arrive here. If you would rather not wait, sign in again.",
+  "@twitchAwaitingSync": {
+    "description": "BUG-108: another family device refreshed the shared Twitch sign-in and its new pair has not reached this device yet; not a network error."
+  },
   "twitchBrowseEmpty": "No categories right now",
   "@twitchBrowseEmpty": {
     "description": "TWI-034: the top list came back empty."
@@ -9128,6 +9704,22 @@
       }
     }
   },
+  "twitchChatUpgradeAllow": "Allow",
+  "@twitchChatUpgradeAllow": {
+    "description": "BUG-108: confirms the chat upgrade sign-in."
+  },
+  "twitchChatUpgradeBody": "One Twitch sign-in now covers chat too. Yours was made earlier: confirm it once and you can chat on all your devices. This question will not come up again.",
+  "@twitchChatUpgradeBody": {
+    "description": "BUG-108: body of the one-time chat upgrade offer."
+  },
+  "twitchChatUpgradeLater": "Not now",
+  "@twitchChatUpgradeLater": {
+    "description": "BUG-108: dismisses the chat upgrade offer for good."
+  },
+  "twitchChatUpgradeTitle": "Allow chatting?",
+  "@twitchChatUpgradeTitle": {
+    "description": "BUG-108: one-time offer for accounts signed in before one sign-in covered chat."
+  },
   "twitchChatUxBadgeBroadcaster": "Streamer",
   "@twitchChatUxBadgeBroadcaster": {
     "description": "Viewer card: role badge."
@@ -9270,6 +9862,10 @@
       }
     }
   },
+  "twitchClipCodecBody": "This system has no H.264 decoder for GStreamer, which the built-in browser uses to show Twitch videos. Install the packages with this command and restart Kinolune:",
+  "twitchClipCodecBodyNoCommand": "This system has no H.264 video decoder for the built-in browser. Install the GStreamer libav (FFmpeg) and plugins-bad plugins with your package manager and restart Kinolune.",
+  "twitchClipCodecCopy": "Copy command",
+  "twitchClipCodecTitle": "This clip cannot play in the built-in player",
   "twitchClipEditHint": "On Twitch you can trim the clip and give it a title.",
   "@twitchClipEditHint": {
     "description": "Hint under the clip card's «Open on Twitch» (TWI-040)."
@@ -9290,6 +9886,7 @@
   "@twitchClipOffline": {
     "description": "Clip failed: channel offline (TWI-040)."
   },
+  "twitchClipPlayFailed": "The clip did not load. Check your connection or open it on Twitch.",
   "twitchClipRateLimited": "Too many clips in a row. Try again in {seconds} s.",
   "@twitchClipRateLimited": {
     "description": "Clip refused: rate limit, with the wait (TWI-040).",
@@ -9394,6 +9991,10 @@
   "@twitchEmbedOpenNative": {
     "description": "Closes the embedded Twitch player and opens the stream in the app's own player (BUG-029)."
   },
+  "twitchEmbedRecovered": "The stream froze, so the Twitch player was restarted",
+  "@twitchEmbedRecovered": {
+    "description": "Line above the embedded Twitch player after the app reloaded it because the live stream stood on one frame, e.g. after an ad break (BUG-029)."
+  },
   "twitchEmbedReload": "Reload the player",
   "@twitchEmbedReload": {
     "description": "Recreates the embedded Twitch player after a player error (BUG-029)."
@@ -9401,6 +10002,10 @@
   "twitchEmbedRetry": "Try again",
   "@twitchEmbedRetry": {
     "description": "Reloads the embedded Twitch player."
+  },
+  "twitchEmbedStalled": "The stream froze and does not go on.",
+  "@twitchEmbedStalled": {
+    "description": "Line above the embedded Twitch player when the live stream keeps standing on one frame after automatic reloads; followed by the reload button (BUG-029)."
   },
   "twitchEmbedTitle": "Twitch player",
   "@twitchEmbedTitle": {
@@ -9468,11 +10073,11 @@
       }
     }
   },
-  "twitchLatencyAutoCatchUp": "Catch up automatically",
+  "twitchLatencyAutoCatchUp": "Catch up to live",
   "@twitchLatencyAutoCatchUp": {
     "description": "Switch in the live latency dialog: speed up slightly when behind the broadcast."
   },
-  "twitchLatencyAutoCatchUpHint": "Plays slightly faster (up to 1.1×) until back at the live edge. Never during ads.",
+  "twitchLatencyAutoCatchUpHint": "Gently speeds up (at most 1.05×) when the delay has grown and returns to 1× at the live edge. Never during ads.",
   "@twitchLatencyAutoCatchUpHint": {
     "description": "Hint under the auto catch-up switch."
   },
@@ -10140,6 +10745,10 @@
     "description": "TWI-034: recent searches of the Streams section (this device only)."
   },
   "twitchSignIn": "Sign in with Twitch",
+  "twitchSignInAgain": "Sign in again",
+  "@twitchSignInAgain": {
+    "description": "BUG-108: button next to twitchAwaitingSync; starts a new Twitch sign-in."
+  },
   "twitchSignInClipsNote": "Twitch will also ask to let Kinolune make clips.",
   "@twitchSignInClipsNote": {
     "description": "Line in the sign-in dialog opened by the clip button (TWI-040)."
@@ -10366,11 +10975,11 @@
   "@updatesAutoCheckEvery": {
     "description": "Switch of the scheduled update checks."
   },
-  "updatesAutoCheckEveryHint": "Five seconds after start, then every 6 hours: a plain request to api.github.com from this device, without an account or device identifiers. Off: only with the button.",
+  "updatesAutoCheckEveryHint": "Five seconds after start, then every 6 hours: a plain request for the signed release list to GitHub Pages and GitHub from this device, without an account or device identifiers. Off: only with the button.",
   "@updatesAutoCheckEveryHint": {
     "description": "Subtitle of the scheduled checks switch."
   },
-  "updatesAutoCheckHint": "A plain request to api.github.com, straight from this device, with no account or device identifiers. Off: only when you press the button.",
+  "updatesAutoCheckHint": "A plain request for the signed release list to GitHub Pages and GitHub, straight from this device, with no account or device identifiers. Off: only when you press the button.",
   "updatesAvailable": "Version {version} is available",
   "@updatesAvailable": {
     "placeholders": {
@@ -10687,5 +11296,55 @@
   "watchedStarted": "Started",
   "@watchedStarted": {
     "description": "UI-037: read by screen readers for a started title whose position is unknown."
+  },
+  "webUploadMenu": "From a computer",
+  "@webUploadMenu": {
+    "description": "Upload sheet option: send files from a computer's browser."
+  },
+  "webUploadMenuHint": "Through a browser on the same network",
+  "@webUploadMenuHint": {
+    "description": "Subtitle of the option."
+  },
+  "webUploadNoNetwork": "No home network: connect to Wi-Fi and open this screen again.",
+  "@webUploadNoNetwork": {
+    "description": "When the device has no private network address."
+  },
+  "webUploadPageFailed": "not sent",
+  "@webUploadPageFailed": {
+    "description": "Status of a failed file on the page."
+  },
+  "webUploadPageHint": "Choose files: they go to Kinolune on your phone.",
+  "@webUploadPageHint": {
+    "description": "Hint on the page in the computer's browser."
+  },
+  "webUploadPageSent": "sent",
+  "@webUploadPageSent": {
+    "description": "Status of a file on the page."
+  },
+  "webUploadPageTitle": "Kinolune — {name}",
+  "@webUploadPageTitle": {
+    "description": "Title of the page in the computer's browser.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Personal"
+      }
+    }
+  },
+  "webUploadPrivacy": "The page works only while this screen is open and can only receive files.",
+  "@webUploadPrivacy": {
+    "description": "Privacy note under the address."
+  },
+  "webUploadReceived": "Received",
+  "@webUploadReceived": {
+    "description": "Header of the list of received files."
+  },
+  "webUploadSteps": "Open this address in a browser on a computer on the same network (or scan the QR code) and choose files. They will land here.",
+  "@webUploadSteps": {
+    "description": "Instructions on the web upload screen."
+  },
+  "webUploadTitle": "Upload from a computer",
+  "@webUploadTitle": {
+    "description": "Title of the web upload screen."
   }
 }

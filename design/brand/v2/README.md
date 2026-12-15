@@ -67,7 +67,7 @@ npm run brand:v2:check                            # CI: SVG-исходники �
 
 | Платформа | Что получается | Из каких слоёв |
 |---|---|---|
-| **iOS / iPadOS** (`apple/ios/AppIcon.appiconset`) | `AppIcon-1024.png`, `-dark`, `-tinted` + `Contents.json` (одна иконка 1024 с видами luminosity dark/tinted, Xcode 16+) | фон + стекло + глиф на полный квадрат; маску накладывает система |
+| **iOS / iPadOS** (`apple/ios/AppIcon.appiconset`) | `AppIcon-1024.png`, `-dark`, `-tinted` + `Contents.json` (одна иконка 1024 с видами luminosity dark/tinted, Xcode 16+) | фон + стекло + глиф на полный квадрат; маску накладывает система. PNG без альфа-канала (RGB, BUG-092): App Store Connect не принимает маркетинговую иконку с альфой (ITMS-90717) |
 | **Liquid Glass / Icon Composer** (`apple/icon-composer/<вид>/`) | `background`, `glass`, `glyph` в SVG и PNG 1024 для каждого вида | слои как есть. В Icon Composer: фон → Background, `glass` → группа со стеклом (Liquid Glass включён), `glyph` → верхняя группа. Файл `.icon` собирается на Mac в Icon Composer, без него — шаг ручной |
 | **macOS** (`apple/macos/AppIcon.iconset`) | 16…512 @1x/@2x; `iconutil -c icns AppIcon.iconset` на Mac | плитка 824 на холсте 1024 с тенью (сетка Apple); 16 и 32 px — из мастера 16–32 px |
 | **tvOS** (`apple/tvos/Assets.xcassets`) | каталог Xcode `App Icon & Top Shelf Image.brandassets`: layered `App Icon` 400×240 @1x/@2x и `App Icon - App Store` 1280×768, слои Back/Middle/Front, Top Shelf 1920×720 и Wide 2320×720 @1x/@2x | back = фон (на весь холст), middle = стекло, front = глиф — даёт параллакс при фокусе |

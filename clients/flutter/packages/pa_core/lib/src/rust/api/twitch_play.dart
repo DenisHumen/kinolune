@@ -8,11 +8,27 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'remote_config.dart';
 
 // These functions are ignored because they are not marked as `pub`: `new`, `store`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Parses a master playlist (`#EXT-X-STREAM-INF` variants).
 List<CoreTwitchVariant> twitchMasterVariants({required String text}) =>
     RustLib.instance.api.crateApiTwitchPlayTwitchMasterVariants(text: text);
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreClipProxy>>
+abstract class CoreClipProxy implements RustOpaqueInterface {
+  /// Starts the proxy on `127.0.0.1:<random port>` for `clip_url` (a
+  /// quality's `url` from [`CoreTwitchPlayback::resolve_clip`]). No
+  /// request to the clip CDN yet.
+  static CoreClipProxy start({required String clipUrl}) => RustLib.instance.api
+      .crateApiTwitchPlayCoreClipProxyStart(clipUrl: clipUrl);
+
+  /// Stops the server now (the player closed or took another quality).
+  void stop();
+
+  /// `http://127.0.0.1:<port>/<token>/clip.mp4`: what the player opens.
+  /// The token is a secret of this process: do not log the URL.
+  String url();
+}
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreLiveProxy>>
 abstract class CoreLiveProxy implements RustOpaqueInterface {
@@ -58,6 +74,11 @@ abstract class CoreTwitchPlayback implements RustOpaqueInterface {
       .instance
       .api
       .crateApiTwitchPlayCoreTwitchPlaybackOpen(config: config);
+
+  /// The MP4 qualities of the clip `slug`, best first (BUG-065). The
+  /// code `embed` when the config has no clip query hash or keeps GQL
+  /// off: the clip embed plays it then.
+  Future<CoreTwitchClipPlayback> resolveClip({required String slug});
 
   /// Variants of a live channel. `av1`/`hevc`: what the device decodes.
   Future<CoreTwitchVariants> resolveLive({
@@ -116,6 +137,55 @@ class CorePlaybackError implements FrbException {
           code == other.code &&
           message == other.message &&
           fallsBackToEmbed == other.fallsBackToEmbed;
+}
+
+/// One quality of a clip (BUG-065).
+class CoreTwitchClipFile {
+  /// Twitch's label (`1080`, `720`, …).
+  final String quality;
+  final int? height;
+  final double? frameRate;
+
+  /// Signed HTTPS URL of the MP4 file (open it through [`CoreClipProxy`]).
+  final String url;
+
+  const CoreTwitchClipFile({
+    required this.quality,
+    this.height,
+    this.frameRate,
+    required this.url,
+  });
+
+  @override
+  int get hashCode =>
+      quality.hashCode ^ height.hashCode ^ frameRate.hashCode ^ url.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreTwitchClipFile &&
+          runtimeType == other.runtimeType &&
+          quality == other.quality &&
+          height == other.height &&
+          frameRate == other.frameRate &&
+          url == other.url;
+}
+
+/// A resolved clip: its qualities, best first.
+class CoreTwitchClipPlayback {
+  final List<CoreTwitchClipFile> qualities;
+
+  const CoreTwitchClipPlayback({required this.qualities});
+
+  @override
+  int get hashCode => qualities.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreTwitchClipPlayback &&
+          runtimeType == other.runtimeType &&
+          qualities == other.qualities;
 }
 
 /// One rendition of the master playlist.

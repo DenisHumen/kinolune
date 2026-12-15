@@ -88,6 +88,15 @@ use serde_json::json;
 
 use crate::{Catalog, Error};
 
+#[path = "metadata_ai.rs"]
+mod ai;
+#[path = "metadata_cascade.rs"]
+mod cascade;
+pub use ai::{AI_CAP, AI_FLOOR, AI_MIN_CONFIDENCE, AI_WEIGHT, AiFallback, AiOutcome, ai_choose};
+pub use cascade::{
+    AnimeHit, AnimeSource, CascadeSources, Verdict as CascadeVerdict, mal_of_kitsu, title_cascade,
+    tmdb_of_mal,
+};
 #[path = "metadata_extra.rs"]
 mod extra;
 pub use extra::ExtraProviders;
@@ -125,8 +134,11 @@ pub const REVIEW: f64 = 0.70;
 ///   so decisions of builds before them stayed in the review inbox;
 /// - `scorer_v3` (BUG-011): a file named by the title before the subtitle
 ///   (`Агент 327 (2017)` → `Агент 327: Операция «Парикмахерская»`) matches
-///   it as a head title, decided alone with the same year.
-pub const MODEL_VERSION: &str = "scorer_v3";
+///   it as a head title, decided alone with the same year;
+/// - `scorer_v4` (META-041): title variants (without service words,
+///   transliterated) and the cascade of providers find Russian and
+///   Ukrainian titles the earlier versions left unfound.
+pub const MODEL_VERSION: &str = "scorer_v4";
 
 /// SQL (on `matches AS m`): a match of a `not_found` work that carries
 /// the version of the scorer that found nothing (BUG-009): an automatic
@@ -141,6 +153,10 @@ macro_rules! not_found_matches {
 
 /// Title queries tried per work.
 const MAX_QUERIES: usize = 3;
+
+/// Variants of the main title (META-041: without service words,
+/// transliterated) tried after the work's own titles.
+const MAX_VARIANTS: usize = 3;
 
 /// Network failures in a row that end a run (offline).
 const MAX_FAILURES_IN_A_ROW: usize = 5;
@@ -221,6 +237,10 @@ pub struct MetadataProviders {
     /// TVmaze, TheTVDB, Fanart.tv and the OpenSubtitles hash lookup
     /// (META-012, [`ExtraProviders`]).
     pub extra: ExtraProviders,
+    /// The opt-in LLM fallback (META-020, [`AiFallback`]): works the search
+    /// left undecided ask the user's model to pick among our candidates.
+    /// `None` (the default) or AI off: no request.
+    pub ai: Option<AiFallback>,
 }
 
 impl std::fmt::Debug for MetadataProviders {
@@ -232,6 +252,7 @@ impl std::fmt::Debug for MetadataProviders {
             .field("anime_mappings", &self.anime_mappings.is_some())
             .field("anime_titles", &self.anime_titles.as_ref().map(|t| t.len()))
             .field("extra", &self.extra)
+            .field("ai", &self.ai)
             .finish()
     }
 }
@@ -280,6 +301,7 @@ impl MetadataProviders {
             anime_mappings: None,
             anime_titles: None,
             extra: ExtraProviders::live(cache, tvdb_key, tvdb_pin, fanart_personal_key),
+            ai: None,
         }
     }
 
@@ -352,7 +374,8 @@ struct WorkInfo {
     /// What the work's files say (pair features of the ranking, META-014).
     evidence: WorkEvidence,
     /// `(file id, relative path)` of the numbered files of an anime work
-    /// (META-015 renumbering); empty for other kinds.
+    /// (META-015 renumbering) and of the files of a film (BUG-086: a film
+    /// found to be an OVA of a series); empty for other kinds.
     files: Vec<(i64, String)>,
     /// The work's TMDB id came from an older scorer and nothing but
     /// automatic, unconfirmed scorer matches speak for it: the current
@@ -366,6 +389,9 @@ struct WorkInfo {
     /// OSHashes of the work's files, for the OpenSubtitles lookup
     /// (META-012).
     hashes: Vec<String>,
+    /// Path of the work's largest file: the name the opt-in LLM fallback
+    /// sends, cut to the file name and two folders (META-020).
+    sample: Option<String>,
 }
 
 impl WorkInfo {
@@ -546,6 +572,20 @@ pub struct MatchSignals {
     /// The title the candidate was found by.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
+    /// The model of the opt-in LLM fallback picked this candidate with
+    /// this confidence (META-020): a feature of the score, the match stays
+    /// `auto_review` ([`AI_CAP`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai: Option<f64>,
+    /// BUG-075: the season the scan gave a file of the work (a sequel
+    /// number, a `season` folder, the numbering of the folder) where the
+    /// renumbering read its name in [`Self::name_season`]: the user says
+    /// which is right.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scan_season: Option<u32>,
+    /// BUG-075: the season the renumbering read in that file's name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_season: Option<u32>,
 }
 
 /// A ranked search result ([`search_ranked`]).
@@ -599,6 +639,9 @@ struct TmdbData {
 struct AnimeData {
     media: Media,
     russian: Option<RussianInfo>,
+    /// Covers of the seasons that are AniList entries of their own (UI-066):
+    /// `(TMDB season, cover URL)`.
+    season_covers: Vec<(u32, String)>,
 }
 
 /// The fetched metadata of one work.
@@ -628,6 +671,7 @@ enum Outcome {
 }
 
 /// A provider failure: transient (retry later) or fatal (stop the run).
+#[derive(Debug)]
 enum Failure {
     Transient(String),
     Fatal(String),
@@ -664,6 +708,9 @@ pub(crate) fn pending(
            AND NOT EXISTS (SELECT 1 FROM work_reviews wr WHERE wr.work_id = w.id)
            AND (wm.work_id IS NULL
                 OR wm.language <> ?1
+                -- BUG-075: a file of the work moved (`fetched_at_ms` set to
+                -- `REFETCH`): renumbered again from its new path.
+                OR (wm.outcome = 'matched' AND wm.fetched_at_ms = 0)
                 OR wm.anime_pending = 1
                 OR (wm.outcome = 'matched' AND wm.fetched_at_ms < ?2 - ?3)
                 OR (wm.outcome = 'not_found' AND wm.fetched_at_ms < ?2 - ?4)
@@ -775,15 +822,18 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
     }
     let evidence = load_evidence(conn, id, kind == "movie")?;
     let mut files = Vec::new();
-    if kind == "anime" {
+    if kind == "anime" || kind == "movie" {
+        // A film's files too: an OVA or a special the scan took for a film
+        // becomes an episode of its series when the found record says so
+        // (BUG-086, ADR-0227); the renumbering reads them only then.
         let mut stmt = conn.prepare(concat!(
             "SELECT DISTINCT f.id, f.path FROM matches m JOIN files f ON f.id = m.file_id
                  WHERE m.work_id = ?1 AND ",
             crate::numbering::recomputable!(),
-            " AND EXISTS (SELECT 1 FROM match_episodes me WHERE me.match_id = m.id)
+            " AND (?2 = 'movie' OR EXISTS (SELECT 1 FROM match_episodes me WHERE me.match_id = m.id))
                  ORDER BY f.id"
         ))?;
-        for row in stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))? {
+        for row in stmt.query_map(params![id, kind], |r| Ok((r.get(0)?, r.get(1)?)))? {
             files.push(row?);
         }
     }
@@ -825,6 +875,15 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
             hashes.push(h?);
         }
     }
+    let sample: Option<String> = conn
+        .query_row(
+            "SELECT f.path FROM matches m JOIN files f ON f.id = m.file_id
+             WHERE m.work_id = ?1 AND m.state <> 'rejected'
+             ORDER BY f.size_bytes DESC, f.id LIMIT 1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
     Ok(Some(WorkInfo {
         id,
         kind,
@@ -841,6 +900,7 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
         frames,
         dates,
         hashes,
+        sample,
     }))
 }
 
@@ -1108,6 +1168,9 @@ fn rank_all(work: &WorkQuery, records: &[TitleRecord]) -> Option<Ranked> {
                 )
                 .map(str::to_owned),
                 query: None,
+                ai: None,
+                scan_season: None,
+                name_season: None,
             }
         })
         .collect();
@@ -1306,6 +1369,8 @@ pub fn search_ranked<E>(
     details: &mut DetailsFn<'_, E>,
     titles: &mut TitlesFn<'_, E>,
 ) -> Result<SearchDecision, E> {
+    let (ranking, queries) = with_variants(work);
+    let work = &ranking;
     let kind = tmdb_kind(work);
     let year = work.year.and_then(|y| u32::try_from(y).ok());
     let mut results: Vec<SearchResult> = Vec::new();
@@ -1318,7 +1383,10 @@ pub fn search_ranked<E>(
     let mut last: Option<(Ranked, String)> = None;
     // The best ranking seen (score, query, top candidates) for the log.
     let mut seen_best: Option<(f64, String, String)> = None;
-    for query in work.titles.iter().take(MAX_QUERIES) {
+    // Every query sent, for the log: a rejection says what was looked for.
+    let mut tried: Vec<&str> = Vec::new();
+    for query in &queries {
+        tried.push(query);
         let mut years = vec![year];
         if year.is_some() {
             years.push(None);
@@ -1481,6 +1549,7 @@ pub fn search_ranked<E>(
         query = %chosen.map_or(best_query.as_str(), |m| m.query.as_str()),
         score = chosen.map_or(best_score, |m| m.score),
         candidates = %top,
+        queries = ?tried,
         alt_titles_for = other_titles.len(),
         "search decision: {decision}"
     );
@@ -1490,10 +1559,43 @@ pub fn search_ranked<E>(
     })
 }
 
+/// The work a search ranks results against and the queries it sends
+/// (META-041): the work's own titles (at most [`MAX_QUERIES`]), then at
+/// most [`MAX_VARIANTS`] variants of its main title
+/// ([`pa_recognition::title::variants::search_variants`]): without service
+/// words (`OVA`, `Спецвыпуски`, the dubbing team), which the ranking also
+/// compares, and transliterated into the other script, which it does not
+/// need (the title index folds both scripts into one).
+fn with_variants(work: &WorkQuery) -> (WorkQuery, Vec<String>) {
+    use pa_recognition::title::variants::{VariantKind, search_variants};
+    let mut queries: Vec<String> = work.titles.iter().take(MAX_QUERIES).cloned().collect();
+    let mut ranking = work.clone();
+    let Some(main) = work.titles.first() else {
+        return (ranking, queries);
+    };
+    let known =
+        |t: &str, list: &[String]| list.iter().any(|x| x.to_lowercase() == t.to_lowercase());
+    let mut added = 0;
+    for (variant, kind) in search_variants(main) {
+        if added == MAX_VARIANTS {
+            break;
+        }
+        if known(&variant, &work.titles) || known(&variant, &queries) {
+            continue;
+        }
+        if kind == VariantKind::Cleaned {
+            ranking.titles.push(variant.clone());
+        }
+        queries.push(variant);
+        added += 1;
+    }
+    (ranking, queries)
+}
+
 /// TMDB search for a work ([`match_search_with`] on the client).
-fn tmdb_search(client: &TmdbClient, work: &WorkInfo) -> Result<SearchDecision, Failure> {
+fn tmdb_search(client: &TmdbClient, work: &WorkQuery) -> Result<SearchDecision, Failure> {
     search_ranked(
-        &work.query(),
+        work,
         &mut |kind, query, year| {
             match kind {
                 MediaKind::Movie => client.search_movie(query, year),
@@ -1517,7 +1619,7 @@ fn search_into(
     work: &WorkInfo,
     candidates: &mut Vec<ScoredResult>,
 ) -> Result<Option<SearchMatch>, Failure> {
-    let decision = tmdb_search(client, work)?;
+    let decision = tmdb_search(client, &work.query())?;
     *candidates = decision.candidates;
     Ok(decision.chosen)
 }
@@ -1753,6 +1855,7 @@ fn fetch_anime(
     // The local database names the AniList entry: read it by id instead of
     // searching (META-030).
     let local = local.and_then(|l| l.anilist.map(|id| (id, l.score)));
+    let film = work.kind == "movie";
     let (media, confidence) = match (work.anilist_id, local) {
         (Some(id), _) => match anilist.media(id) {
             Ok(m) => (m, None),
@@ -1777,6 +1880,10 @@ fn fetch_anime(
             let mut best = None;
             for query in work.titles.iter().take(MAX_QUERIES) {
                 for m in anilist.search(query).map_err(fetch_failure)? {
+                    // A film is not the TV series of its franchise (BUG-087).
+                    if film && is_tv_format(&m) {
+                        continue;
+                    }
                     if !found.iter().any(|f| f.id == m.id) {
                         found.push(m);
                     }
@@ -1812,7 +1919,19 @@ fn fetch_anime(
         },
         _ => None,
     };
-    Ok(Some((AnimeData { media, russian }, confidence)))
+    Ok(Some((
+        AnimeData {
+            media,
+            russian,
+            season_covers: Vec::new(),
+        },
+        confidence,
+    )))
+}
+
+/// An AniList entry of a TV series (not a film, OVA or special).
+fn is_tv_format(m: &Media) -> bool {
+    matches!(m.format.as_deref(), Some("TV" | "TV_SHORT"))
 }
 
 /// A Japanese animated series or film on TMDB (genre 16 `Animation`).
@@ -1936,6 +2055,153 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             Err(Failure::Transient(e)) => part.error = Some(e),
         }
     }
+    // Russian titles TMDB does not know: Shikimori's MAL id and the
+    // Anime-Lists mapping name the TMDB work (BUG-086, ADR-0227).
+    if part.fetched.tmdb.is_none()
+        && part.error.is_none()
+        && part.fatal.is_none()
+        && undecided
+        && !work.frames
+        && part.local.is_none()
+        && let (Some(client), Some(shiki), Some(mappings)) = (
+            providers.tmdb(),
+            providers.shikimori.as_deref(),
+            providers.anime_mappings.as_deref(),
+        )
+        && let Some(title) = work
+            .titles
+            .first()
+            .filter(|t| crate::shikimori_fallback::is_cyrillic(t))
+        && let Ok(results) = shiki.search(title)
+        && let Some(found) = crate::shikimori_fallback::tmdb_by_russian(title, &results, mappings)
+            .or_else(|| {
+                // A special the mapping does not know: the series of its
+                // parent, for the user to confirm (ADR-0227).
+                let special =
+                    crate::shikimori_fallback::unmapped_special(title, &results, mappings)?;
+                let related = shiki.related(special.id).ok()?;
+                let tv = crate::shikimori_fallback::parent_series(&related, mappings)?;
+                Some(crate::shikimori_fallback::Found {
+                    kind: MediaKind::Tv,
+                    tmdb: Some(tv),
+                    imdb: None,
+                    mal: special.id,
+                    specials: None,
+                    exact: false,
+                })
+            })
+    {
+        let mal = found.mal;
+        let file_kind = tmdb_kind(&work.query());
+        // The record decides the kind (ADR-0227). A film whose record is a
+        // regular series (a long title cut short) has no episode to take:
+        // it is left for the user to confirm. TMDB specials and a film
+        // filed as episodes (an anthology) are decided by the record.
+        let regular_series_for_film = file_kind == MediaKind::Movie
+            && found.kind == MediaKind::Tv
+            && found.specials.is_none();
+        let confidence = if found.exact && !regular_series_for_film {
+            AUTO
+        } else {
+            ACCEPT
+        };
+        let mut by_id = work.clone();
+        by_id.tmdb_id = found.tmdb;
+        if found.imdb.is_some() {
+            by_id.imdb_id.clone_from(&found.imdb);
+        }
+        by_id.rescore = false;
+        if found.kind != file_kind {
+            by_id.kind = match found.kind {
+                MediaKind::Movie => "movie",
+                MediaKind::Tv => "show",
+            }
+            .to_owned();
+        }
+        // TMDB specials of a series: the file is an episode of the series,
+        // laid out by its AniDB entry (ADR-0227).
+        let specials = found.specials.map(|anidb| {
+            by_id.kind = "anime".to_owned();
+            LocalAnime {
+                anidb: Some(anidb),
+                anilist: None,
+                mal: u32::try_from(mal).ok(),
+                title: title.clone(),
+                score: confidence,
+                tmdb_tv: found.tmdb.and_then(|id| u32::try_from(id).ok()),
+            }
+        });
+        let mut ignored = json!({});
+        match fetch_tmdb(
+            client,
+            &by_id,
+            Some(mappings),
+            specials.as_ref(),
+            providers.anime_titles.as_deref(),
+            &mut ignored,
+            &mut Vec::new(),
+        ) {
+            Ok(Some((data, _))) => {
+                let ex = &mut part.fetched.explanation;
+                ex["tmdb"] = json!({
+                    "id": data.details.id,
+                    "kind": data.kind.as_str(),
+                    "via": "shikimori",
+                    "mal": mal,
+                });
+                if data.kind != file_kind {
+                    ex["tmdb"]["kind_from"] = json!("shikimori");
+                }
+                ex["signals"] = serde_json::to_value(MatchSignals {
+                    provider: "shikimori".to_owned(),
+                    title: confidence,
+                    tier: if found.exact { "exact" } else { "prefix" }.to_owned(),
+                    matched_title: data.details.title.clone(),
+                    file_year: work.year,
+                    year: data.details.year().map(i64::from),
+                    file_kind: work.kind.clone(),
+                    kind: data.kind.as_str().to_owned(),
+                    ..Default::default()
+                })
+                .unwrap_or_default();
+                part.fetched.tmdb = Some(data);
+                part.fetched.confidence = Some(confidence);
+            }
+            Ok(None) => {}
+            Err(Failure::Fatal(e)) => part.fatal = Some(e),
+            Err(Failure::Transient(e)) => part.error = Some(e),
+        }
+    }
+    // Russian and Ukrainian titles no database knows as written, and
+    // matches only one database vouches for: the cascade of META-041.
+    if undecided
+        && !work.frames
+        && part.error.is_none()
+        && part.fatal.is_none()
+        && part.local.is_none()
+        && part.fetched.confidence.is_none_or(|c| c < AUTO)
+        && (part.fetched.tmdb.is_none() || part.fetched.confidence.is_some())
+        && let Some(client) = providers.tmdb()
+    {
+        cascade_into(providers, client, work, &mut part);
+    }
+    // The opt-in LLM fallback (META-020): the last resort for a work
+    // nothing above decided. Its answer is a feature of the score and the
+    // match stays `auto_review`.
+    if undecided
+        && !work.frames
+        && part.fetched.tmdb.is_none()
+        && part.error.is_none()
+        && part.fatal.is_none()
+        && part.local.is_none()
+        && let (Some(ai), Some(client), Some(path)) = (
+            providers.ai.as_ref(),
+            providers.tmdb(),
+            work.sample.as_deref(),
+        )
+    {
+        ai_into(ai, client, providers, work, path, &mut part);
+    }
     // TVmaze, TheTVDB, Fanart.tv (META-012); never on a failed TMDB call.
     if part.error.is_none() && part.fatal.is_none() {
         let facts = part.fetched.tmdb.as_ref().and_then(|t| {
@@ -1962,16 +2228,183 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
     part
 }
 
+/// Asks the user's model ([`ai_choose`]) which of the search's candidates
+/// the undecided `work` is, by one of its files (`path`); a supported pick
+/// is read by its TMDB id and becomes an `auto_review` match.
+fn ai_into(
+    ai: &AiFallback,
+    client: &TmdbClient,
+    providers: &MetadataProviders,
+    work: &WorkInfo,
+    path: &str,
+    part: &mut TitlesPart,
+) {
+    let kind = tmdb_kind(&work.query());
+    let (chosen, outcome) = ai_choose(ai, path, kind, &mut part.fetched.candidates);
+    let ex = &mut part.fetched.explanation;
+    match &outcome {
+        AiOutcome::NotAsked => return,
+        AiOutcome::Chosen { pick, confidence } => {
+            ex["ai"] = json!({ "pick": pick, "confidence": round3(*confidence) });
+        }
+        AiOutcome::Ignored => ex["ai"] = json!({ "ignored": true }),
+        AiOutcome::Failed(e) => ex["ai"] = json!({ "error": e.to_string() }),
+    }
+    let Some(m) = chosen else {
+        return;
+    };
+    let mut by_id = work.clone();
+    by_id.tmdb_id = Some(m.result.id);
+    by_id.rescore = false;
+    let mut ignored = json!({});
+    match fetch_tmdb(
+        client,
+        &by_id,
+        providers.anime_mappings.as_deref(),
+        None,
+        providers.anime_titles.as_deref(),
+        &mut ignored,
+        &mut Vec::new(),
+    ) {
+        Ok(Some((data, _))) => {
+            let ex = &mut part.fetched.explanation;
+            ex["tmdb"] = json!({
+                "id": m.result.id,
+                "kind": kind.as_str(),
+                "via": "ai",
+                "query": m.query,
+                "score": round3(m.score),
+                "tier": m.tier,
+                "year": m.result.year(),
+            });
+            ex["signals"] = serde_json::to_value(&m.signals).unwrap_or_default();
+            part.fetched.tmdb = Some(data);
+            part.fetched.confidence = Some(m.score);
+        }
+        Ok(None) => {}
+        Err(Failure::Fatal(e)) => part.fatal = Some(e),
+        Err(Failure::Transient(e)) => part.error = Some(e),
+    }
+}
+
+/// Runs the cascade of META-041 ([`cascade::run`]) for `work` after the
+/// TMDB search by its titles: a match it confirms becomes `auto`, a work
+/// it finds gets that TMDB work. A failed request ends the cascade and
+/// leaves the work as the search left it.
+fn cascade_into(
+    providers: &MetadataProviders,
+    client: &TmdbClient,
+    work: &WorkInfo,
+    part: &mut TitlesPart,
+) {
+    let first = part
+        .fetched
+        .tmdb
+        .as_ref()
+        .zip(part.fetched.confidence)
+        .map(|(t, c)| (t.details.id, c));
+    let mut sources = cascade::Live {
+        tmdb: client,
+        shikimori: providers.shikimori.as_deref(),
+        anilist: providers.anilist.as_deref(),
+        kitsu: providers.extra.kitsu.as_deref(),
+        jikan: providers.extra.jikan.as_deref(),
+        mappings: providers.anime_mappings.as_deref(),
+    };
+    let mut trace = json!({});
+    let verdict = match cascade::run(&work.query(), first, &mut sources, &mut trace) {
+        Ok(v) => v,
+        Err(Failure::Fatal(e)) => {
+            part.fatal = Some(e);
+            return;
+        }
+        Err(Failure::Transient(e)) => {
+            tracing::debug!(
+                target: "pa_catalog::metadata",
+                work = work.id,
+                "title cascade stopped: {e}"
+            );
+            return;
+        }
+    };
+    if trace.as_object().is_some_and(|o| !o.is_empty()) {
+        part.fetched.explanation["cascade"] = trace;
+    }
+    let Some(v) = verdict else {
+        return;
+    };
+    if first.is_some_and(|(id, _)| id == v.tmdb) {
+        part.fetched.confidence = Some(v.confidence);
+        part.fetched.explanation["agreement"] = json!(v.agreed);
+        return;
+    }
+    let mut by_id = work.clone();
+    by_id.tmdb_id = Some(v.tmdb);
+    by_id.rescore = false;
+    let mut ignored = json!({});
+    match fetch_tmdb(
+        client,
+        &by_id,
+        providers.anime_mappings.as_deref(),
+        None,
+        providers.anime_titles.as_deref(),
+        &mut ignored,
+        &mut Vec::new(),
+    ) {
+        Ok(Some((data, _))) => {
+            let ex = &mut part.fetched.explanation;
+            ex["tmdb"] = json!({
+                "id": data.details.id,
+                "kind": data.kind.as_str(),
+                "via": "cascade",
+                "query": v.query,
+                "agreed": v.agreed,
+                "score": round3(v.confidence),
+            });
+            ex["signals"] = serde_json::to_value(MatchSignals {
+                provider: "cascade".to_owned(),
+                title: round3(v.confidence),
+                tier: "variant".to_owned(),
+                matched_title: data.details.title.clone(),
+                file_year: work.year,
+                year: data.details.year().map(i64::from),
+                file_kind: work.kind.clone(),
+                kind: data.kind.as_str().to_owned(),
+                query: Some(v.query.clone()),
+                ..Default::default()
+            })
+            .unwrap_or_default();
+            part.fetched.tmdb = Some(data);
+            part.fetched.confidence = Some(v.confidence);
+        }
+        Ok(None) => {}
+        Err(Failure::Fatal(e)) => part.fatal = Some(e),
+        Err(Failure::Transient(e)) => part.error = Some(e),
+    }
+}
+
 /// Whether `work` has an anime stage in this run, given its titles stage:
 /// anime, or a show that TMDB calls Japanese animation or, when TMDB found
 /// nothing, the local anime database knows (META-032).
 fn has_anime_stage(providers: &MetadataProviders, work: &WorkInfo, part: &TitlesPart) -> bool {
     let anime_like = work.kind == "anime"
+        // Its frames named the AniList entry (META-031): a show or a film
+        // that looked like anime (META-042) is read by that id.
+        || work.frames
         || (work.kind == "show"
             && match &part.fetched.tmdb {
                 Some(t) => is_anime(&t.details),
                 None => part.local.is_some(),
-            });
+            })
+        // A Japanese animated film TMDB found gets its anime ids and the
+        // Shikimori title too; it stays a film, `kind = movie` with no anime
+        // type (the schema keeps that for `anime` works), BUG-087.
+        || (work.kind == "movie"
+            && part
+                .fetched
+                .tmdb
+                .as_ref()
+                .is_some_and(|t| t.kind == MediaKind::Movie && is_anime(&t.details)));
     anime_like && providers.anilist.is_some()
 }
 
@@ -1985,10 +2418,10 @@ fn fetch_anime_part(
     let Some(anilist) = providers.anilist.as_deref() else {
         return Ok(());
     };
-    // A show TMDB named: AniList knows it by TMDB's English or original
-    // title, not by the Russian folder name (META-032).
+    // A show or a film TMDB named: AniList knows it by TMDB's English or
+    // original title, not by the Russian folder name (META-032, BUG-087).
     let anime_work = match &part.fetched.tmdb {
-        Some(t) if work.kind == "show" => {
+        Some(t) if work.kind == "show" || work.kind == "movie" => {
             let mut w = work.clone();
             let mut titles: Vec<String> = t
                 .titles
@@ -2013,12 +2446,67 @@ fn fetch_anime_part(
         part.local.as_ref(),
         &mut fetched.explanation,
     )? {
+        // A film is not a TV series of the same name (BUG-087).
+        if work.kind == "movie" && is_tv_format(&data.media) {
+            fetched.explanation["anilist"]["rejected"] = json!("a series, the work is a film");
+            return Ok(());
+        }
+        let mut data = data;
+        // UI-066: a season that is an AniList entry of its own (a sequel)
+        // shows that entry's cover.
+        if let (Some(t), Some(mappings)) = (&fetched.tmdb, providers.anime_mappings.as_deref())
+            && t.kind == MediaKind::Tv
+            && let Ok(tv) = u32::try_from(t.details.id)
+        {
+            let seasons: Vec<u32> = t.seasons.iter().map(|s| s.season_number).collect();
+            data.season_covers = season_covers(anilist, mappings, tv, &seasons, data.media.id);
+        }
         fetched.anime = Some(data);
         if fetched.tmdb.is_none() {
             fetched.confidence = confidence;
         }
     }
     Ok(())
+}
+
+/// Seasons asked for their own AniList cover, at most: AniList is slow.
+const MAX_SEASON_COVERS: usize = 12;
+
+/// Covers of the seasons of TMDB series `tmdb_tv` that are AniList entries
+/// of their own (UI-066), best effort: a failed request leaves the season
+/// without one (it falls back to its episodes' stills, then the work's art).
+fn season_covers(
+    anilist: &AniListClient,
+    mappings: &pa_anime_mappings::MappingIndex,
+    tmdb_tv: u32,
+    seasons: &[u32],
+    main: u64,
+) -> Vec<(u32, String)> {
+    let mut out = Vec::new();
+    for (season, id) in crate::season_art::sequel_entries(mappings, tmdb_tv, seasons, Some(main))
+        .into_iter()
+        .take(MAX_SEASON_COVERS)
+    {
+        match anilist.media(u64::from(id)) {
+            Ok(m) => {
+                if let Some(url) = m
+                    .cover_image
+                    .and_then(|c| c.large)
+                    .filter(|u| !u.is_empty())
+                {
+                    out.push((season, url));
+                }
+            }
+            Err(e) => tracing::debug!(
+                target: "pa_catalog::metadata",
+                tmdb_tv,
+                season,
+                anilist = id,
+                "season cover: {e}"
+            ),
+        }
+    }
+    out
 }
 
 /// One log line per written work: what was decided and why.
@@ -2540,11 +3028,16 @@ fn apply(
     }
 
     // Episode numbers of anime files in TMDB order (META-015), before the
-    // TMDB episode data below is written onto the rows.
+    // TMDB episode data below is written onto the rows. A file whose season
+    // the scan read otherwise stays and goes to review (BUG-075).
+    let mut season_conflicts = Vec::new();
     if let Some(t) = &fetched.tmdb
         && !t.renumbered.is_empty()
     {
-        crate::numbering::apply(tx, target, &t.renumbered)?;
+        let (renumbered, conflicts) =
+            crate::numbering::season_conflicts(tx, target, &t.renumbered)?;
+        crate::numbering::apply(tx, target, &renumbered)?;
+        season_conflicts = conflicts;
     }
 
     // Titles: provider rows are rewritten; local and user titles stay.
@@ -2732,6 +3225,47 @@ fn apply(
             now
         ],
     )?;
+    // The found record decides the kind (ADR-0227): a work filed as a film
+    // that is a TMDB series (an OVA in its specials) is a series.
+    if fetched
+        .tmdb
+        .as_ref()
+        .is_some_and(|t| t.kind == MediaKind::Tv)
+    {
+        tx.execute(
+            "UPDATE works SET kind = 'show' WHERE id = ?1 AND kind = 'movie'",
+            [target],
+        )?;
+    }
+    // ...and a series the scorer found to be a TMDB film (an anthology of
+    // shorts filed as `S01E01…`) is a film: its files are the film's, not
+    // episodes (BUG-086). Only for a decision of the scorer; a known id
+    // (the user's, an NFO's) keeps the work as it is.
+    if fetched.confidence.is_some()
+        && fetched
+            .tmdb
+            .as_ref()
+            .is_some_and(|t| t.kind == MediaKind::Movie)
+        && tx.execute(
+            "UPDATE works SET kind = 'movie' WHERE id = ?1 AND kind IN ('show', 'anime')",
+            [target],
+        )? > 0
+    {
+        tx.execute(
+            concat!(
+                "DELETE FROM match_episodes WHERE match_id IN (
+                     SELECT m.id FROM matches m WHERE m.work_id = ?1 AND ",
+                crate::numbering::recomputable!(),
+                ")"
+            ),
+            [target],
+        )?;
+        tx.execute(
+            "DELETE FROM episodes WHERE work_id = ?1
+               AND NOT EXISTS (SELECT 1 FROM match_episodes me WHERE me.episode_id = episodes.id)",
+            [target],
+        )?;
+    }
     // A show folder the anime providers recognised is anime (META-032).
     if anime.is_some() {
         tx.execute(
@@ -2752,6 +3286,8 @@ fn apply(
             _ => None,
         };
         tx.execute(
+            // An anime film stays a film (BUG-087): the schema keeps the
+            // anime type for `anime` works; its anime ids mark it.
             "UPDATE works SET anime_type = ?2 WHERE id = ?1 AND kind = 'anime'",
             params![target, anime_type],
         )?;
@@ -2828,6 +3364,35 @@ fn apply(
             20,
         )?;
     }
+    // The posters of the seasons (UI-066).
+    let mut season_images = Vec::new();
+    if let Some(t) = &fetched.tmdb {
+        for s in &t.seasons {
+            if let Some(p) = non_empty(s.poster_path.as_deref()) {
+                season_images.push(crate::season_art::SeasonImage {
+                    season: s.season_number,
+                    kind: "poster",
+                    provider: "tmdb",
+                    url: tmdb::image_url(POSTER_SIZE, p),
+                    lang: lang.to_owned(),
+                    priority: crate::season_art::TMDB_PRIORITY,
+                });
+            }
+        }
+    }
+    if let Some(a) = anime {
+        for (season, url) in &a.season_covers {
+            season_images.push(crate::season_art::SeasonImage {
+                season: *season,
+                kind: "poster",
+                provider: "anilist",
+                url: url.clone(),
+                lang: String::new(),
+                priority: crate::season_art::ANILIST_PRIORITY,
+            });
+        }
+    }
+    crate::season_art::write(tx, target, &season_images)?;
 
     // Episodes of the TMDB seasons; dated episodes (daily shows) first take
     // the numbers of TMDB's episode of their date (META-012).
@@ -2923,6 +3488,7 @@ fn apply(
             params![target, MODEL_VERSION, now],
         )?;
     }
+    crate::numbering::flag_conflicts(tx, &season_conflicts, now)?;
     record_state(tx, target, "matched", language, None, now)?;
     Ok(Some(target))
 }

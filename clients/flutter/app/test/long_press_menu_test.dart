@@ -359,7 +359,8 @@ void main() {
     await _openBy(t, _Device.phone, 'm-alpha');
     haptics.clear();
     final from = t.getCenter(_key('item-menu-markWatched'));
-    final to = t.getCenter(_key('item-menu-details'));
+    // «Trailer» sits in the quick row above (UI-063 layout).
+    final to = t.getCenter(_key('item-menu-trailer'));
     final g = await t.startGesture(from);
     await t.pump();
     await g.moveTo(Offset(from.dx, from.dy - 20));
@@ -372,8 +373,8 @@ void main() {
     expect(played.where((e) => e == HapticEvent.selection), isNotEmpty);
     expect(played, contains(HapticEvent.tap));
     expect(_menuOpen(), isFalse);
-    // «Details» was picked: the movie page is open.
-    expect(find.text('Alpha Station'), findsWidgets);
+    // «Trailer» was picked: this movie has none, the snack bar says so.
+    expect(find.text('No trailer found'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -624,6 +625,12 @@ void main() {
         final s = await _services(locale: const Locale('ru'));
         await _pump(t, s, d);
         await _openBy(t, d, 'm-alpha');
+        // The placeholder art loads on real time: let it, so the snapshot
+        // does not depend on how busy the machine is.
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 500)),
+        );
+        await settle(t, 4);
         await expectLater(
           find.byKey(screenshotKey),
           matchesGoldenFile('goldens/long_press_menu_${d.name}.png'),

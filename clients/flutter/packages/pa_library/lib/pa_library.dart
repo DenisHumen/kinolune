@@ -5,6 +5,7 @@
 /// See docs/dev/release-0.1-contract.md.
 library;
 
+export 'src/ai_fallback.dart';
 export 'src/airing.dart';
 export 'src/anime_db.dart';
 export 'src/audiobooks.dart';
@@ -35,13 +36,19 @@ export 'src/playback_session.dart'
 export 'src/open_library.dart'
     show
         OpenedLibrary,
+        LibraryOpenFailure,
+        LibraryRepairMode,
+        canRestorePreMigrationCopy,
+        defaultOpenRetryDelays,
         openAppLibrary,
+        repairAppLibrary,
         coreDbFileName,
         legacyV0DbFileName,
         freeLegacyV0BackupPath,
         newestLegacyV0Backup;
 export 'src/rust_library.dart' show RustLibrary;
 export 'src/personal_media.dart';
+export 'src/remote_access.dart';
 export 'src/source_files.dart';
 export 'src/review_inbox.dart';
 export 'src/music.dart';
@@ -59,6 +66,7 @@ export 'src/trailers.dart';
 export 'src/untitled_episode.dart';
 export 'src/trickplay.dart';
 export 'src/twitch_sources.dart';
+export 'src/media_delete.dart';
 export 'src/watch_marks.dart';
 export 'src/scanner.dart'
     show MediaType, ScannedFile, mediaTypeOf, isExtraFile, scanFolder;

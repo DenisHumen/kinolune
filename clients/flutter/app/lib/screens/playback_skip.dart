@@ -34,6 +34,24 @@ Future<List<SkipSegment>> skipSegmentsOf(
   }
 }
 
+/// What the player asks while an episode plays (BUG-084), until the
+/// opening and ending of [item] are found. With [analyzeFirst] (an
+/// episode reached through Up Next, whose request was built without
+/// queuing its season), the first call queues the season: the episode
+/// now really plays, so its season is analysed like one opened by hand.
+Future<List<SkipSegment>> Function() skipSegmentsRefresher(
+  Library library,
+  LibraryItem item, {
+  required bool analyzeFirst,
+}) {
+  var analyze = analyzeFirst;
+  return () {
+    final queue = analyze;
+    analyze = false;
+    return skipSegmentsOf(library, item, analyze: queue);
+  };
+}
+
 /// The library's segments as the player's.
 List<SkipSegment> playerSegments(List<MediaSkipSegment> segments) => [
   for (final s in segments)
@@ -43,6 +61,7 @@ List<SkipSegment> playerSegments(List<MediaSkipSegment> segments) => [
           kind: kind,
           start: Duration(milliseconds: s.startMs),
           end: Duration(milliseconds: s.endMs),
+          anime: s.anime,
         ),
 ];
 

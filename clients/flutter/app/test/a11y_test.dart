@@ -77,7 +77,13 @@ final _screens = <String, (Section, _Step?)>{
     },
   ),
   'settings': (Section.settings, null),
-  'sources': (Section.settings, (t, l) => _tap(t, find.text(l.sourcesManage))),
+  'sources': (
+    Section.settings,
+    (t, l) async {
+      await openSettingsGroup(t, 'library');
+      await _tap(t, find.text(l.sourcesManage));
+    },
+  ),
   'twitch': (Section.twitch, null),
   'twitch-channel': (
     Section.twitch,
@@ -99,6 +105,21 @@ const _surfaces = <String, (FormFactor, Size, double)>{
 const _contrastArtefacts = {
   // Onboarding, "Devices" step on desktop (bodySmall, 11 px).
   '2 paired devices',
+  // DSN-030, the same kind: the 11 px source rows of that step
+  // (KColors.textCaption, ≥ 8:1) and a 10 px quick action label of the card
+  // menu on glass over the blurred page (textPrimary, ≥ 12:1 on the glass).
+  'WebDAV · 192.168.1.20',
+  'SMB share (Windows, NAS) · 192.168.1.31',
+  'Add to favorites',
+  // DSN-030: on a phone its second line is cut by the bottom of the page
+  // above the glass tab bar; the guideline measures the node's whole box.
+  'Interface, audio and subtitles. By default the interface follows the '
+      'system.',
+  // DSN-035: the narrower sidebar brings this chip of the Shows filter row
+  // into the faded right edge (a ShaderMask that tells the row scrolls);
+  // the guideline measures the half-transparent glyphs. Scrolled into
+  // view, the chip has the colours of its neighbours.
+  'Sci-Fi',
 };
 
 /// Evaluates every guideline (not only up to the first failure) and fails
@@ -322,9 +343,14 @@ void main() {
         greaterThanOrEqualTo(4.5),
       );
     });
-    test('white label on the accent (primary buttons) is at least 4.5:1', () {
+    test('the label on the accent (primary buttons) is at least 4.5:1', () {
+      // DSN-030: the palette picks the label by contrast (dark on №12).
       expect(
-        _contrast(Colors.white, KColors.accent),
+        _contrast(KColors.onAccent, KColors.accent),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(KColors.textCaption, KColors.bgElevated2),
         greaterThanOrEqualTo(4.5),
       );
     });

@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MPL-2.0
 --
 -- LIB-015: progress of the pa_library v0 import that waits for its file's
--- fingerprint (ADR-0080). Expand-only.
+-- fingerprint (ADR-NNNN). Expand-only.
 --
 -- import_v0_progress  progress of an unrecognized v0 item whose file could
 --                     not be hashed during the import (an SMB share that was

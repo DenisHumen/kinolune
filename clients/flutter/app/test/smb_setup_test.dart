@@ -100,6 +100,8 @@ Future<void> _enter(WidgetTester t, String key, String text) async {
 }
 
 Future<void> _startSmb(WidgetTester t, AppLocalizations l) async {
+  // DSN-029: in the «library» group of Settings.
+  await openSettingsGroup(t, 'library');
   await t.ensureVisible(find.text(l.addSourceTitle).first);
   await t.tap(find.text(l.addSourceTitle).first);
   await settle(t, 6);
@@ -147,7 +149,7 @@ Future<void> _sourcesWithBroken(
   await t.scrollUntilVisible(
     find.byKey(ValueKey('source-card-$id')),
     300,
-    scrollable: find.byType(Scrollable).first,
+    scrollable: pageScrollables().first,
   );
   await settle(t, 2);
 }
@@ -317,7 +319,7 @@ void main() {
       await _tapKey(t, 'smb-next');
       await _signIn(t);
       expect(find.text(en.sourcesSmbErrorUnreachable), findsOneWidget);
-      await t.tap(find.byTooltip(en.commonBack));
+      await t.tap(find.byTooltip(en.commonBack).last);
       await settle(t, 4);
       await _enter(t, 'smb-server', '192.168.1.10');
       await _tapKey(t, 'smb-next');
@@ -332,7 +334,7 @@ void main() {
       _fake(services).smbServers = [
         FakeSmbServer(address: '192.168.1.10', guestShares: const {}),
       ];
-      await t.tap(find.byTooltip(en.commonBack));
+      await t.tap(find.byTooltip(en.commonBack).last);
       await settle(t, 4);
       await _tapKey(t, 'smb-guest');
       _fake(services).nextError = const SourceException(
@@ -580,7 +582,7 @@ void main() {
         expect(find.byKey(const ValueKey('smb-folder-films')), findsOne);
         expect(t.takeException(), isNull);
         _fake(services).smbServers = [hiding(owners)];
-        await t.tap(find.byTooltip(ru.commonBack));
+        await t.tap(find.byTooltip(ru.commonBack).last);
         await settle(t, 6);
         await _tapKey(t, 'smb-connect');
         await capture(t, 'ui-031/03-usual-name-found-$name');
@@ -607,11 +609,8 @@ void main() {
     testWidgets('edit form: "Choose folder" fixes the share', (t) async {
       final (services, m) = await broken(t);
       await _sourcesWithBroken(t, services, en, m.id);
-      final edit = find.descendant(
-        of: find.byKey(ValueKey('source-card-${m.id}')),
-        matching: find.text(en.sourcesEdit),
-      );
-      await t.ensureVisible(edit);
+      await openSourceMenu(t, m.id);
+      final edit = find.byKey(const ValueKey('source-menu-edit'));
       await t.tap(edit);
       await settle(t, 6);
       expect(
@@ -720,7 +719,7 @@ void main() {
           dpr: dpr,
         );
         Future<void> back() async {
-          await t.tap(find.byTooltip(en.commonBack));
+          await t.tap(find.byTooltip(en.commonBack).last);
           await settle(t, 6);
           expect(t.takeException(), isNull);
           expect(find.byType(ErrorWidget), findsNothing);

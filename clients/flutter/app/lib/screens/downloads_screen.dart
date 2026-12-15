@@ -17,6 +17,7 @@ import 'dart:io' show Platform;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../files/library_upload.dart';
 import '../l10n/l10n.dart';
@@ -29,6 +30,7 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/undo_snack.dart';
+import '../widgets/k_overlays.dart';
 
 /// Choices of "delete watched": never, right away, after N days.
 const offlineDeleteWatchedOptions = <int?>[null, 0, 1, 7, 30];
@@ -87,9 +89,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final files = services.filesControl;
     return Scaffold(
       key: const ValueKey('downloads-page'),
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         title: Text(
           l.offlineScreenTitle,
           style: Theme.of(context).textTheme.titleLarge,
@@ -103,9 +103,26 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           ? ListView(
               children: [
                 if (files != null) LibraryUploadsSection(files: files),
+                // DSN-030: an empty state in plain words, not a line of
+                // technical text.
                 Padding(
-                  padding: EdgeInsets.all(d.pageInsets.left),
-                  child: Text(l.offlineUnavailable),
+                  padding: EdgeInsets.all(d.pageInsets.left + 8),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.download_outlined,
+                        size: 56,
+                        color: KColors.textTertiary,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        l.offlineUnavailable,
+                        key: const ValueKey('downloads-unavailable'),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             )
@@ -362,14 +379,11 @@ class DownloadsSpaceCard extends StatelessWidget {
     final days = s.deleteWatchedAfterDays;
     final volume = total != null && free != null && total > 0;
     final other = volume ? (total - free - used).clamp(0, total) : 0;
-    return Container(
+    return PaGlass(
       key: const ValueKey('downloads-space'),
+      level: PaGlassLevel.regular,
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: KColors.bgElevated,
-        borderRadius: BorderRadius.circular(d.panelRadius * .75),
-        border: Border.all(color: KColors.stroke),
-      ),
+      borderRadius: BorderRadius.circular(d.panelRadius * .75),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -469,7 +483,7 @@ class DownloadsSpaceCard extends StatelessWidget {
       Localizations.localeOf(context),
       OfflineController.bytesOf(watched),
     );
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         key: const ValueKey('downloads-delete-watched-dialog'),
@@ -524,7 +538,7 @@ class _SpaceBar extends StatelessWidget {
             if (part(used) > 0)
               Expanded(
                 flex: part(used),
-                child: const ColoredBox(color: KColors.accent),
+                child: ColoredBox(color: KColors.accent),
               ),
             if (part(other) > 0)
               Expanded(

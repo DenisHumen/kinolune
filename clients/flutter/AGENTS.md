@@ -25,6 +25,24 @@ Golden-тесты: `flutter test --update-goldens` только осознанн
 
 Производительность (QA-006): `app/tool/perf_bench.sh linux|android` — сценарии в profile-режиме, холодный старт и сравнение с `app/perf/baseline/*.json` (регрессия больше 20 % помечается); Android — только эмулятор. Подробности и замеры — [docs/dev/performance.md](../../docs/dev/performance.md).
 
+### iOS и iPadOS (UI-038)
+
+Раннер — `app/ios` (bundle id `app.kinolune`, iPhone и iPad, iOS 15+). Ядро `pa_frb` собирает хук native assets; цели iOS перечислены в `core/crates/pa-frb/rust-toolchain.toml`.
+
+```bash
+node design/scripts/fonts-fetch.mjs                     # из корня: шрифты для pubspec (иначе «unable to locate asset entry»)
+cd clients/flutter/app
+CARGO_KINOLUNE_FLAVOR=full flutter build ios --simulator --debug --dart-define=KINOLUNE_FLAVOR=full
+CARGO_KINOLUNE_FLAVOR=full flutter build ios --debug --no-codesign --dart-define=KINOLUNE_FLAVOR=full   # как в CI
+xcrun simctl install booted build/ios/iphonesimulator/Runner.app && xcrun simctl launch booted app.kinolune
+xcrun simctl openurl booted "kinolune://search?q=test"
+```
+
+- Если репозиторий лежит в папке, которую синхронизирует iCloud (например, «Рабочий стол»), `codesign` падает с «resource fork, Finder information, or similar detritus not allowed»: iCloud ставит расширенные атрибуты на `build/`. Обход — сделать `app/build` ссылкой на папку вне iCloud (`ln -s /tmp/kinolune-ios-build build`).
+- Рабочую базу в симулятор — только копией: `sqlite3 <база> ".backup '<контейнер>/Library/Application Support/kinolune-core.db'"`, где контейнер — `xcrun simctl get_app_container booted app.kinolune data`.
+- libmpv для iOS ещё нет (BUG-094): медиатека открывается, воспроизведение недоступно. Секреты ядра на iOS хранятся в Keychain через канал `pa_platform_secrets` (`ios/Runner/KeychainSecrets.swift`).
+- Папка приложения появляется в «Файлах» (`UIFileSharingEnabled`), только когда в `Documents` что-то лежит (BUG-096).
+
 ### Нативные LGPL-библиотеки (libmpv, libsmb2) для локальных сборок
 
 APK без нашего `libmpv.so` в `jniLibs` закрывается при старте (плагин media_kit грузит его сразу), без `libsmb2.so` не работают SMB-источники. В git этих библиотек нет; релиз собирает их в CI (`release-app.yml`). Для локальной или отладочной сборки их кладёт `app/tool/native_libs.sh`:

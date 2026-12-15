@@ -3,7 +3,9 @@
 // BUG-006: the «Продолжить» card (LandscapeCard with progress) on phone,
 // desktop and TV, with and without focus, at several watched shares. No
 // line crosses the still at the watch position; the bar at the bottom is
-// the only position mark. Goldens use the default test font like
+// the only position mark. DSN-033: the still is sharp whole (no UI-037
+// blurred rest) and carries no «ещё N мин» chip — the time left is said
+// once, under the card. Goldens use the default test font like
 // test/home_golden_test.dart. Refresh deliberately:
 //   flutter test --update-goldens test/continue_card_golden_test.dart
 
@@ -98,7 +100,7 @@ Future<void> _expectNoSplitLine(WidgetTester t, int i) async {
   final still = t.getRect(
     find.descendant(
       of: find.byKey(ValueKey('card-$i')),
-      matching: find.byType(WatchedStill),
+      matching: find.byType(ProgressStill),
     ),
   );
   final shot = await t.runAsync(() async {
@@ -146,6 +148,9 @@ void main() {
         await settle(t, 6);
         // The bar stays: one per card.
         expect(find.byType(KProgressBar), findsNWidgets(_shares.length));
+        // DSN-033: no blurred half, no chip on the still.
+        expect(find.byKey(watchedBlurKey), findsNothing);
+        expect(find.byKey(const ValueKey('watched-left')), findsNothing);
         for (var i = 0; i < _shares.length; i++) {
           await _expectNoSplitLine(t, i);
         }

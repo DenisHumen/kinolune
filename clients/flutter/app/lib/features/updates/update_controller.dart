@@ -286,7 +286,8 @@ class UpdateController extends ChangeNotifier {
   /// The user may pick the channel: only after Kinolune+ launches (M13)
   /// and only with the `beta_channel` entitlement (SUB-008, ADR-0136 §2).
   /// Until then the switch is hidden and [buildChannel] applies.
-  bool get canChooseChannel => kinolunePlusLaunched && betaChannelEntitled();
+  // SUB-035: an entitled user keeps the choice while selling is stopped.
+  bool get canChooseChannel => kinolunePlusActive && betaChannelEntitled();
 
   /// The channel checks follow: the user's choice while it is open,
   /// otherwise [buildChannel] (a saved choice waits, it is not erased).
@@ -428,7 +429,9 @@ class UpdateController extends ChangeNotifier {
     try {
       final m = jsonDecode(raw) as Map<String, Object?>;
       version = AppVersion.tryParse('${m['version']}');
-      notes = '${m['notes'] ?? ''}';
+      // DSN-034: versions up to alpha.27 saved the «Скачать · Download»
+      // section too (they cut only at «## Downloads»).
+      notes = releaseChangelog('${m['notes'] ?? ''}');
     } on FormatException {
       version = null;
     } on TypeError {

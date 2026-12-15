@@ -521,11 +521,7 @@ void main() {
     await t.pumpWidget(testApp(s, section: Section.settings));
     await settle(t, 6);
     final tile = find.byKey(const ValueKey('settings-connection-status'));
-    await t.scrollUntilVisible(
-      tile,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await t.scrollUntilVisible(tile, 300, scrollable: pageScrollables().first);
     await settle(t, 2);
     // The own server, as a row of the section.
     expect(

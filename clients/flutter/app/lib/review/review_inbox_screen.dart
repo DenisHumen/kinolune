@@ -11,6 +11,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../errors/friendly_errors.dart';
 import '../integration/library.dart';
@@ -22,6 +23,7 @@ import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'folder_rules_section.dart';
 import 'knowledge_section.dart';
+import '../widgets/empty_art.dart';
 
 /// Sites an id can come from (UI-012); brand names, not translated.
 const reviewSourceNames = {
@@ -92,17 +94,30 @@ List<ReviewSignal> _titleSignals(AppLocalizations l, MatchSignals s) {
 /// The signals behind a candidate's score, strongest first: what
 /// «Почему?» lists.
 List<ReviewSignal> reviewSignals(AppLocalizations l, MatchSignals s) {
+  // BUG-075: the scan and the renumbering read another season for a file
+  // of the work: the strongest reason to check, so it comes first.
+  final (scan, name) = (s.scanSeason, s.nameSeason);
+  final out = <ReviewSignal>[
+    if (scan != null && name != null)
+      (text: l.reviewWhySeasonConflict(scan, name), good: false),
+  ];
   if (s.tier == 'id') {
-    return [(text: l.reviewWhyById(_sourceName(s.provider)), good: true)];
+    return [
+      ...out,
+      (text: l.reviewWhyById(_sourceName(s.provider)), good: true),
+    ];
   }
   if (s.provider == 'trace_moe') {
-    return [(text: l.reviewWhyFrames((s.title * 100).round()), good: true)];
+    return [
+      ...out,
+      (text: l.reviewWhyFrames((s.title * 100).round()), good: true),
+    ];
   }
   // META-012: the file's hash named the work at OpenSubtitles.
   if (s.provider == 'opensubtitles') {
-    return [(text: l.reviewWhyFileHash, good: true)];
+    return [...out, (text: l.reviewWhyFileHash, good: true)];
   }
-  final out = _titleSignals(l, s);
+  out.addAll(_titleSignals(l, s));
   if (s.episodesBad > 0) {
     out.add((text: l.reviewWhyEpisodesMissing(s.episodesBad), good: false));
   } else if (s.episodesOk > 0) {
@@ -154,16 +169,20 @@ String reviewReportText(AppLocalizations l, FixReport r) {
 
 /// The «почему» line of a candidate: its strongest signals.
 String reviewWhy(AppLocalizations l, MatchSignals s) {
-  if (s.tier == 'id') {
-    return l.reviewWhy(l.reviewWhyById(_sourceName(s.provider)));
-  }
+  // BUG-075: a season the scan and the renumbering read differently is
+  // what the user is asked about, whatever found the work.
+  final (scan, name) = (s.scanSeason, s.nameSeason);
+  final parts = <String>[
+    if (scan != null && name != null) l.reviewWhySeasonConflict(scan, name),
+  ];
+  String why(String part) => l.reviewWhy([...parts, part].join(' · '));
+  if (s.tier == 'id') return why(l.reviewWhyById(_sourceName(s.provider)));
   // META-031: an entry the frames named — the share of frames says it all.
   if (s.provider == 'trace_moe') {
-    return l.reviewWhy(l.reviewWhyFrames((s.title * 100).round()));
+    return why(l.reviewWhyFrames((s.title * 100).round()));
   }
   // META-012: the file's hash named the work at OpenSubtitles.
-  if (s.provider == 'opensubtitles') return l.reviewWhy(l.reviewWhyFileHash);
-  final parts = <String>[];
+  if (s.provider == 'opensubtitles') return why(l.reviewWhyFileHash);
   if (s.provider == 'anime_offline_database') parts.add(l.reviewWhyAnimeDb);
   parts.addAll(_titleSignals(l, s).map((x) => x.text));
   if (s.episodesBad > 0) {
@@ -308,9 +327,7 @@ class _ReviewInboxScreenState extends State<ReviewInboxScreen> {
     final l = context.l10n;
     final entries = _entries;
     return Scaffold(
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         title: Text(
           l.reviewInboxTitle,
           style: Theme.of(context).textTheme.titleLarge,
@@ -372,15 +389,14 @@ class _EntryRow extends StatelessWidget {
       onActivate: onTap,
       focusScale: 1.0,
       light: false,
-      radius: 12,
+      radius: KDensity.of(context).panelRadius * .75,
       semanticLabel: entry.title,
-      builder: (context, focused) => Container(
+      // DSN-030: a row of glass, the poster with the card radius.
+      builder: (context, focused) => PaGlass(
+        level: PaGlassLevel.thin,
         padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: focused
-              ? Colors.white.withValues(alpha: .09)
-              : KColors.bgElevated,
-          borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(
+          KDensity.of(context).panelRadius * .75,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -450,16 +466,18 @@ class _StateChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final color = check ? Colors.amber : KColors.textTertiary;
+    // DSN-030: a v2 capsule, tinted by the state.
+    final color = check ? KColors.statusWarning : KColors.textTertiary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        border: Border.all(color: color),
-        borderRadius: BorderRadius.circular(6),
+        color: color.withValues(alpha: .16),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         check ? l.reviewStateCheck : l.reviewStateManual,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: KColors.textPrimary),
       ),
     );
   }
@@ -473,18 +491,18 @@ class _Poster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final u = url;
-    final placeholder = Container(
-      width: width,
-      height: width * 1.5,
-      decoration: BoxDecoration(
-        color: KColors.stroke,
-        borderRadius: BorderRadius.circular(6),
+    final radius = BorderRadius.circular(KDensity.of(context).cardRadius / 2);
+    final placeholder = ClipRRect(
+      borderRadius: radius,
+      child: SizedBox(
+        width: width,
+        height: width * 1.5,
+        child: const EmptyArtImage(EmptyArt.library, height: 48),
       ),
-      child: Icon(Icons.movie_outlined, color: KColors.textTertiary),
     );
     if (u == null) return placeholder;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: radius,
       child: Image(
         image: artworkProvider(u, width: decodeWidth(context, width)),
         width: width,
@@ -637,11 +655,7 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
     final shown = _e.current;
     final found = _found;
     return Scaffold(
-      backgroundColor: KColors.bgBase,
-      appBar: AppBar(
-        backgroundColor: KColors.bgBase,
-        title: Text(_e.title, style: theme.textTheme.titleLarge),
-      ),
+      appBar: AppBar(title: Text(_e.title, style: theme.textTheme.titleLarge)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -895,8 +909,10 @@ class _CandidateCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: KColors.bgElevated,
-        borderRadius: BorderRadius.circular(12),
+        color: KColors.overlay(.05),
+        borderRadius: BorderRadius.circular(
+          KDensity.of(context).panelRadius * .75,
+        ),
         border: primary ? Border.all(color: theme.colorScheme.primary) : null,
       ),
       child: Row(
@@ -932,7 +948,7 @@ class _CandidateCard extends StatelessWidget {
                       l.reviewSwitchKind(_kindLabel(l, switchTo)),
                       key: ValueKey('review-switch-kind-${c.extId}'),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: Colors.amber,
+                        color: KColors.statusWarning,
                       ),
                     ),
                   ),
@@ -1018,8 +1034,8 @@ class _ActionsWithWhyState extends State<_ActionsWithWhy> {
                           },
                           size: 16,
                           color: switch (s.good) {
-                            true => Colors.lightGreen,
-                            false => Colors.amber,
+                            true => KColors.statusOk,
+                            false => KColors.statusWarning,
                             null => KColors.textTertiary,
                           },
                         ),
@@ -1149,9 +1165,11 @@ class _ReviewStripState extends State<ReviewStrip> {
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: KColors.bgElevated,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.amber.withValues(alpha: .6)),
+        color: KColors.overlay(.05),
+        borderRadius: BorderRadius.circular(
+          KDensity.of(context).panelRadius * .75,
+        ),
+        border: Border.all(color: KColors.statusWarning.withValues(alpha: .6)),
       ),
       child: FocusTraversalGroup(
         child: Column(
@@ -1159,7 +1177,11 @@ class _ReviewStripState extends State<ReviewStrip> {
           children: [
             Row(
               children: [
-                const Icon(Icons.help_outline, size: 18, color: Colors.amber),
+                Icon(
+                  Icons.help_outline,
+                  size: 18,
+                  color: KColors.statusWarning,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

@@ -15,6 +15,7 @@ import 'dart:async';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../../../l10n/l10n.dart';
 import '../../../services/app_services.dart';
@@ -25,7 +26,8 @@ import '../../../twitch/twitch_service.dart';
 import '../../../widgets/artwork.dart';
 import '../../../widgets/cards.dart';
 import '../../../widgets/focusable.dart';
-import '../../library_grid_screen.dart' show FilterPill;
+import '../../../widgets/glass_pill.dart' show FilterPill;
+import '../../../widgets/liquid_tabs.dart';
 import '../../twitch_screen.dart' show formatScheduleTime;
 import '../twitch_play.dart';
 import '../twitch_widgets.dart';
@@ -493,31 +495,39 @@ class ChannelVideosTab extends StatelessWidget {
         ChannelPills(
           bottom: 8,
           children: [
-            for (final (type, label) in [
-              (TwitchVideoType.archive, l.twitchChannelFilterArchive),
-              (TwitchVideoType.highlight, l.twitchTabHighlights),
-              (TwitchVideoType.upload, l.twitchChannelFilterUpload),
-            ])
-              FilterPill(
-                key: ValueKey('twitch-videos-type-${type.name}'),
-                label: label,
-                selected: data.videoType == type,
-                onTap: () => data.setVideoType(type),
-              ),
+            LiquidTabs(
+              children: [
+                for (final (type, label) in [
+                  (TwitchVideoType.archive, l.twitchChannelFilterArchive),
+                  (TwitchVideoType.highlight, l.twitchTabHighlights),
+                  (TwitchVideoType.upload, l.twitchChannelFilterUpload),
+                ])
+                  LiquidTab(
+                    key: ValueKey('twitch-videos-type-${type.name}'),
+                    label: label,
+                    selected: data.videoType == type,
+                    onTap: () => data.setVideoType(type),
+                  ),
+              ],
+            ),
           ],
         ),
         ChannelPills(
           children: [
-            for (final (sort, label) in [
-              (TwitchVideoSort.time, l.twitchChannelSortNew),
-              (TwitchVideoSort.views, l.twitchChannelSortPopular),
-            ])
-              FilterPill(
-                key: ValueKey('twitch-videos-sort-${sort.name}'),
-                label: label,
-                selected: data.videoSort == sort,
-                onTap: () => data.setVideoSort(sort),
-              ),
+            LiquidTabs(
+              children: [
+                for (final (sort, label) in [
+                  (TwitchVideoSort.time, l.twitchChannelSortNew),
+                  (TwitchVideoSort.views, l.twitchChannelSortPopular),
+                ])
+                  LiquidTab(
+                    key: ValueKey('twitch-videos-sort-${sort.name}'),
+                    label: label,
+                    selected: data.videoSort == sort,
+                    onTap: () => data.setVideoSort(sort),
+                  ),
+              ],
+            ),
             if (gameName != null)
               FilterPill(
                 key: const ValueKey('twitch-videos-game'),
@@ -580,13 +590,17 @@ class ChannelClipsTab extends StatelessWidget {
       children: [
         ChannelPills(
           children: [
-            for (final p in TwitchClipPeriod.values)
-              FilterPill(
-                key: ValueKey('twitch-clips-period-${p.name}'),
-                label: clipPeriodLabel(l, p),
-                selected: data.clipPeriod == p,
-                onTap: () => data.setClipPeriod(p),
-              ),
+            LiquidTabs(
+              children: [
+                for (final p in TwitchClipPeriod.values)
+                  LiquidTab(
+                    key: ValueKey('twitch-clips-period-${p.name}'),
+                    label: clipPeriodLabel(l, p),
+                    selected: data.clipPeriod == p,
+                    onTap: () => data.setClipPeriod(p),
+                  ),
+              ],
+            ),
           ],
         ),
         if (clips == null)
@@ -654,12 +668,10 @@ class ScheduleTile extends StatelessWidget {
       listenable: reminders,
       builder: (context, _) {
         final on = reminders.isSet(channel.login, s.id);
-        return Container(
+        return PaGlass(
+          level: PaGlassLevel.thin,
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: KColors.bgElevated,
-            borderRadius: BorderRadius.circular(12),
-          ),
+          borderRadius: BorderRadius.circular(12),
           child: Row(
             children: [
               Icon(Icons.event_outlined, color: KColors.textSecondary),

@@ -52,7 +52,7 @@
 mod classify;
 mod interpret;
 mod junk;
-mod lexicon;
+pub(crate) mod lexicon;
 mod token;
 mod types;
 
@@ -277,18 +277,7 @@ fn drop_type_tag(title: &str) -> String {
 /// `Season 2`, `S02`, `Сезон 2`, `2 сезон`, `Specials` → season number.
 fn season_folder(name: &str) -> Option<u32> {
     let lower = name.to_lowercase();
-    if matches!(
-        lower.as_str(),
-        "specials"
-            | "special"
-            | "sp"
-            | "sps"
-            | "спецвыпуски"
-            | "спешлы"
-            | "season 0"
-            | "s0"
-            | "s00"
-    ) {
+    if lexicon::is_specials_word(&lower) || matches!(lower.as_str(), "season 0" | "s0" | "s00") {
         return Some(0);
     }
     let words: Vec<&str> = lower
@@ -312,6 +301,26 @@ fn season_folder(name: &str) -> Option<u32> {
             .or_else(|| w.strip_prefix("season").and_then(num)),
         _ => None,
     }
+}
+
+/// `<Show> <tag> <specials word>` → `<Show>`: a title that ends in a
+/// specials word (see [`lexicon::is_specials_word`]), maybe after a short
+/// part tag of one or two letters or digits, names the specials of the show.
+fn strip_specials_suffix(title: &str) -> Option<String> {
+    let words: Vec<&str> = title.split_whitespace().collect();
+    let (last, head) = words.split_last()?;
+    if !lexicon::is_specials_word(&last.to_lowercase()) {
+        return None;
+    }
+    let mut head = head.to_vec();
+    if head.len() > 1
+        && head
+            .last()
+            .is_some_and(|w| w.chars().count() <= 2 && w.chars().all(|c| c.is_alphanumeric()))
+    {
+        head.pop();
+    }
+    (!head.is_empty()).then(|| head.join(" "))
 }
 
 fn part_folder(name: &str) -> Option<u32> {
@@ -430,6 +439,12 @@ fn norm(s: &str) -> String {
 
 fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, f: &FolderContext) {
     p.container = split.container.clone();
+    // `<Show> <tag> Specials - S01E01`: a specials pack of the show, season 0.
+    if let Some(show) = p.title.as_deref().and_then(strip_specials_suffix) {
+        p.title = Some(show);
+        p.season = Some(0);
+        reasons.push("season:specials_suffix".into());
+    }
     p.disc = p.disc.or(split.disc);
     let same_work = match (&p.title, &f.title) {
         (Some(a), Some(b)) => {
@@ -636,6 +651,129 @@ pub fn folder_work(dir: &str) -> FolderWork {
     }
 }
 
+/// The first anime dubbing team named in `text` (a path, a folder or a
+/// file name), as written there (META-042). Teams that also voice
+/// live-action series (`LostFilm`…) are not anime teams; fansub groups are
+/// asked of the parsed release group only ([`is_anime_release_group`]).
+/// Team names that are also ordinary words or other things' names
+/// (`Dreamcast`, `Studio Band`) count only inside `[brackets]`.
+///
+/// ```
+/// use pa_recognition::parse::anime_group_in;
+///
+/// assert_eq!(
+///     anime_group_in("Сериалы/Some Show/Some Show - 03 [AniLibria.TV].mkv").as_deref(),
+///     Some("AniLibria.TV")
+/// );
+/// assert_eq!(anime_group_in("Shows/Some Show/S01E03 [Shiza Project].mkv").as_deref(),
+///            Some("Shiza Project"));
+/// assert_eq!(anime_group_in("Shows/Some Show/S01E03 [Dream Cast].mkv").as_deref(),
+///            Some("Dream Cast"));
+/// assert_eq!(anime_group_in("Shows/Some Show/S01E03.LostFilm.mkv"), None);
+/// // A console's name in a folder is not a dubbing team.
+/// assert_eq!(anime_group_in("Видео/Sega Dreamcast/Some Show/S01E03.mkv"), None);
+/// assert_eq!(anime_group_in("Video/Studio Band Live/S01E03.mkv"), None);
+/// ```
+#[must_use]
+pub fn anime_group_in(text: &str) -> Option<String> {
+    // Inside `[brackets]` every team counts; elsewhere only the
+    // distinctive names.
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        let after = &rest[open + 1..];
+        let Some(close) = after.find(']') else {
+            break;
+        };
+        if let Some(found) = anime_team_in(&after[..close], true) {
+            return Some(found);
+        }
+        rest = &after[close + 1..];
+    }
+    anime_team_in(text, false)
+}
+
+/// The first anime dubbing team among the words of `text`; `ambiguous`:
+/// names that are also ordinary words count too.
+fn anime_team_in(text: &str, ambiguous: bool) -> Option<String> {
+    let words: Vec<&str> = text
+        .split(|c: char| !(c.is_alphanumeric() || c == '.' || c == '-' || c == '\''))
+        .flat_map(|w| {
+            // `Show.S01E03.AniLibria.TV.mkv`: dots join words, but `.tv`
+            // belongs to the group.
+            let w = w.trim_matches(['.', '-']);
+            let cut = w.len().saturating_sub(3);
+            let tv = w.get(cut..).is_some_and(|s| s.eq_ignore_ascii_case(".tv"))
+                && w.get(..cut)
+                    .is_some_and(|s| !s.is_empty() && !s.contains('.'));
+            if tv { vec![w] } else { w.split('.').collect() }
+        })
+        .filter(|w| !w.is_empty())
+        .collect();
+    let lower: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+    for i in 0..words.len() {
+        for (phrase, vague) in lexicon::ANIME_GROUP_PHRASES {
+            if (ambiguous || !vague)
+                && lower.len() >= i + phrase.len()
+                && phrase.iter().zip(&lower[i..]).all(|(p, w)| p == w)
+            {
+                return Some(words[i..i + phrase.len()].join(" "));
+            }
+        }
+        let team = if ambiguous {
+            lexicon::is_anime_dub(&lower[i])
+        } else {
+            lexicon::is_distinctive_anime_dub(&lower[i])
+        };
+        if team {
+            return Some(words[i].to_owned());
+        }
+    }
+    None
+}
+
+/// Whether a release group the parser found (`[Group]`,
+/// [`ParsedName::release_group`] or [`ParsedName::dub_studio`]) releases
+/// only anime: an anime dubbing team or a fansub or raw group (META-042).
+///
+/// ```
+/// use pa_recognition::parse::is_anime_release_group;
+///
+/// assert!(is_anime_release_group("SubsPlease"));
+/// assert!(is_anime_release_group("AniDUB"));
+/// assert!(!is_anime_release_group("LostFilm"));
+/// ```
+#[must_use]
+pub fn is_anime_release_group(name: &str) -> bool {
+    let lower = name.trim().to_lowercase();
+    lexicon::is_anime_group(&lower) || anime_group_in(name).is_some()
+}
+
+/// Whether `word` names the specials of a show (`Specials`,
+/// «Спецвыпуски»…) or an anime-only release kind (`OVA`, `OAD`, `ONA`), in
+/// any case (META-042: a specials folder next to anime is anime too).
+///
+/// ```
+/// use pa_recognition::parse::is_specials_or_ova_word;
+///
+/// assert!(is_specials_or_ova_word("Спецвыпуски"));
+/// assert!(is_specials_or_ova_word("OVA"));
+/// assert!(!is_specials_or_ova_word("Season"));
+/// ```
+#[must_use]
+pub fn is_specials_or_ova_word(word: &str) -> bool {
+    let lower = word.trim().to_lowercase();
+    lexicon::is_specials_word(&lower) || is_ova_word(&lower)
+}
+
+/// `OVA`, `OAD`, `ONA`, their plurals and the Russian «ОВА»: words used
+/// only for anime releases; `lower` is lower-case.
+pub(crate) fn is_ova_word(lower: &str) -> bool {
+    matches!(
+        lower,
+        "ova" | "ovas" | "oad" | "oads" | "ona" | "onas" | "ова"
+    )
+}
+
 /// Merges duplicates, normalizes weights, sorts, truncates.
 fn finish(hyps: Vec<Hypothesis>, max: usize) -> ParseResult {
     let total: f32 = hyps.iter().map(|h| h.weight).sum();
@@ -686,6 +824,24 @@ mod tests {
         // A bracket in the same script is not a title.
         let r = parse("12 Monkeys [Remastered Edition] (1995).mkv");
         assert!(r.best().parsed.alt_titles.is_empty());
+    }
+
+    /// BUG-086: `<Show> <tag> <specials word>/` holds the specials of `<Show>`.
+    #[test]
+    fn specials_folder_with_show_prefix() {
+        for (path, show) in [
+            ("Show/Show T Specials/Show T Specials - S01E01.mkv", "Show"),
+            (
+                "Тестовый сериал/Тестовый сериал 2 Спецвыпуски/\
+                 Тестовый сериал 2 Спецвыпуски - S01E01 (Озвучка Студия).mp4",
+                "Тестовый сериал",
+            ),
+        ] {
+            let r = parse(path);
+            let p = &r.best().parsed;
+            assert_eq!(p.title.as_deref(), Some(show), "{path}: {p:?}");
+            assert_eq!(p.season, Some(0), "{path}: {p:?}");
+        }
     }
 
     #[test]

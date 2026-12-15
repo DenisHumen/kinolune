@@ -15,7 +15,9 @@ use pa_sync::seal::SealKey;
 use pa_sync::twitch_auth::{self, Action};
 use pa_sync::{Op, OpBody, Replica, folder, outbox};
 use pa_twitch::testing::ManualClock;
-use pa_twitch::{AuthConfig, AuthError, ClientId, OldRefresh, SharedTokens, TokenSync, TwitchAuth};
+use pa_twitch::{
+    Adoption, AuthConfig, AuthError, ClientId, OldRefresh, SharedTokens, TokenSync, TwitchAuth,
+};
 use pa_twitch::{BoxFuture, HttpRequest, HttpResponse, Transport, TransportError};
 
 const PROFILE: &str = "default";
@@ -231,7 +233,7 @@ impl Family {
 }
 
 impl TokenSync for Family {
-    fn publish(&self, tokens: &SharedTokens) {
+    fn publish(&self, tokens: &SharedTokens) -> bool {
         let payload = tokens.to_payload().unwrap();
         let body = twitch_auth::set_op(
             &self.key(),
@@ -243,6 +245,7 @@ impl TokenSync for Family {
         .unwrap();
         self.record(body);
         self.mark_active();
+        true
     }
 
     fn latest(&self, user_id: &str) -> Option<SharedTokens> {
@@ -535,6 +538,152 @@ async fn a_spent_token_without_news_asks_to_sign_in_after_the_grace() {
         AuthError::ReauthRequired
     );
     assert!(t.b.auth.account().is_none());
+}
+
+// ----- BUG-108: the wait for the family, a refresh the family missed -----
+
+/// Another process over `device`'s secret store (the app after a restart,
+/// or Android's background live check), with or without the family hook.
+async fn process_of(device: &Device, t: &Two, hook: bool) -> Arc<TwitchAuth> {
+    let mut config = AuthConfig::new(ClientId::new("kinolunetest").unwrap());
+    config.id_base_url = "https://id.example.test/oauth2".to_owned();
+    let auth = Arc::new(TwitchAuth::with_clock(
+        config,
+        t.twitch.clone(),
+        t.clock.clone(),
+        device.store.clone(),
+    ));
+    if hook {
+        auth.set_token_sync(Some(device.family.clone()));
+    }
+    auth.restore(USER_ID).await.unwrap().expect("stored pair");
+    auth
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_wait_for_the_family_survives_a_restart() {
+    let (t, _) = signed_in_on_a().await;
+    t.clock.advance(Duration::from_secs(EXPIRES_IN - 60));
+    t.a.auth.access_token().await.unwrap();
+    assert_eq!(
+        t.b.auth.access_token().await.unwrap_err(),
+        AuthError::AwaitingSync
+    );
+    // B restarts 90 s later; A's pair still has not arrived.
+    t.clock.advance(Duration::from_secs(90));
+    let restarted = process_of(&t.b, &t, true).await;
+    assert_eq!(
+        restarted.access_token().await.unwrap_err(),
+        AuthError::AwaitingSync,
+        "still within the grace"
+    );
+    // The grace counts from the first wait, not from the restart.
+    t.clock.advance(Duration::from_secs(31));
+    let again = process_of(&t.b, &t, true).await;
+    assert_eq!(
+        again.access_token().await.unwrap_err(),
+        AuthError::ReauthRequired
+    );
+    assert!(again.account().is_none());
+    assert!(!t.b.stored(), "the spent pair is gone");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_the_family_missed_goes_out_and_is_never_undone() {
+    let (t, mut crossed) = signed_in_on_a().await;
+    // A refreshes while its family key is not there yet: nothing goes out.
+    t.a.auth.set_token_sync(None);
+    t.clock.advance(Duration::from_secs(EXPIRES_IN - 60));
+    let fresh = t.a.auth.access_token().await.unwrap();
+    t.a.auth.set_token_sync(Some(t.a.family.clone()));
+    assert_eq!(
+        t.b.auth.access_token().await.unwrap_err(),
+        AuthError::AwaitingSync
+    );
+    // The next round offers A the family's (spent) pair: A keeps its own
+    // and hands it out; the round after brings it to B.
+    crossed.extend(sync(&t.a, &t.b).await);
+    assert_eq!(
+        t.a.auth.access_token().await.unwrap(),
+        fresh,
+        "A not undone"
+    );
+    assert!(t.a.auth.export().is_some());
+    crossed.extend(sync(&t.a, &t.b).await);
+    assert_eq!(t.b.auth.access_token().await.unwrap(), fresh);
+    assert!(t.twitch.is_valid(fresh.secret()));
+    let mut traces = t.a.traces(&crossed);
+    traces.push_str(&t.b.traces(&crossed));
+    assert_no_token(&t, &traces);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn adopt_keeps_a_clearly_newer_local_pair() {
+    let (t, _) = signed_in_on_a().await;
+    let family_pair = t.b.auth.export().unwrap();
+    t.a.auth.set_token_sync(None);
+    t.clock.advance(Duration::from_secs(EXPIRES_IN - 60));
+    t.a.auth.access_token().await.unwrap();
+    t.a.auth.set_token_sync(Some(t.a.family.clone()));
+    assert_eq!(
+        t.a.auth.adopt(family_pair.clone()).await.unwrap(),
+        Adoption::KeptLocal
+    );
+    // B's copy is the family's pair: the same one changes nothing.
+    assert_eq!(t.b.auth.adopt(family_pair).await.unwrap(), Adoption::Same);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn background_work_does_not_spend_the_shared_pair() {
+    let (t, _) = signed_in_on_a().await;
+    let shared_refresh = t.a.refresh().unwrap();
+    // Android's live check: same store, no family hook, refresh held.
+    let background = process_of(&t.a, &t, false).await;
+    background.hold_refresh_without_sync(true);
+    t.clock.advance(Duration::from_secs(EXPIRES_IN - 60));
+    assert_eq!(
+        background.access_token().await.unwrap_err(),
+        AuthError::AwaitingSync
+    );
+    assert!(
+        t.twitch.refresh_valid(&shared_refresh),
+        "the family's refresh token is not spent"
+    );
+    // The app itself still refreshes and shares the new pair.
+    let fresh = t.a.auth.access_token().await.unwrap();
+    sync(&t.a, &t.b).await;
+    assert_eq!(t.b.auth.access_token().await.unwrap(), fresh);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pair_another_process_stored_is_picked_up_and_shared() {
+    let (t, _) = signed_in_on_a().await;
+    // A background process without the hold (an older app version)
+    // refreshes: the new pair is only in A's store.
+    let background = process_of(&t.a, &t, false).await;
+    t.clock.advance(Duration::from_secs(EXPIRES_IN - 60));
+    let fresh = background.access_token().await.unwrap();
+    // The app's next reconcile reads it and hands it to the family.
+    assert!(t.a.auth.reload_stored().await.unwrap());
+    assert!(t.a.auth.publish_pending());
+    assert!(!t.a.auth.publish_pending(), "once");
+    sync(&t.a, &t.b).await;
+    assert_eq!(t.b.auth.access_token().await.unwrap(), fresh);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_after_another_process_refreshed_takes_the_stored_pair() {
+    let (t, _) = signed_in_on_a().await;
+    let background = process_of(&t.a, &t, false).await;
+    t.clock.advance(Duration::from_secs(EXPIRES_IN - 60));
+    background.access_token().await.unwrap();
+    // The app's own refresh token is spent now; the store has the pair
+    // the other process made, and it is used and refreshed in one go.
+    t.clock.advance(Duration::from_secs(EXPIRES_IN - 60));
+    let token = t.a.auth.access_token().await.unwrap();
+    assert!(t.twitch.is_valid(token.secret()));
+    sync(&t.a, &t.b).await;
+    assert_eq!(t.b.auth.access_token().await.unwrap(), token);
 }
 
 #[tokio::test(flavor = "multi_thread")]

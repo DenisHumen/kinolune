@@ -6,6 +6,7 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_haptics/pa_haptics.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../diagnostics/status_screen.dart' show openStatusScreen;
 import '../l10n/l10n.dart';
@@ -17,6 +18,7 @@ import '../screens/sources_screen.dart';
 import '../services/app_services.dart';
 import '../shell/app_shell.dart';
 import '../sources/source_manager.dart';
+import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'friendly_errors.dart';
 
@@ -113,18 +115,50 @@ class FriendlyErrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context);
-    final style =
-        (compact ? theme.textTheme.bodySmall : theme.textTheme.bodyMedium)
-            ?.copyWith(color: theme.colorScheme.error);
+    // DSN-030: the full variant is calm — a small red mark, the words in
+    // the text colour and one accent button; the compact one inside
+    // cards stays a line of red text.
+    final style = compact
+        ? theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)
+        : theme.textTheme.bodyLarge?.copyWith(color: KColors.textPrimary);
     final d = details;
     final view = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(text, style: style),
+        if (compact)
+          Text(text, style: style)
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: KColors.statusProblem.withValues(alpha: .14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.priority_high_rounded,
+                    size: 20,
+                    color: KColors.statusProblem,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(text, style: style),
+                ),
+              ),
+            ],
+          ),
         if (onFix != null)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: EdgeInsets.only(top: compact ? 8 : 14),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Tooltip(
@@ -146,7 +180,13 @@ class FriendlyErrorView extends StatelessWidget {
     );
     // UI-062: a full error screen is felt once; small errors inside cards
     // (several sources at once) are not.
-    return compact ? view : HapticOnShow(event: HapticEvent.error, child: view);
+    // UI-065: the gentle error sound on TV, once, with the haptic.
+    return compact
+        ? view
+        : HapticOnShow(
+            event: HapticEvent.error,
+            child: UiSoundOnShow(sound: UiSound.error, child: view),
+          );
   }
 }
 

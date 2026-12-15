@@ -54,6 +54,8 @@ void main() {
       await settle(t);
 
       // The DLNA server is in «В этой сети» next to the SMB share.
+      // DSN-029: in the «library» group of Settings.
+      await openSettingsGroup(t, 'library');
       await t.tap(find.text(ru.addSourceTitle).first);
       await settle(t, 6);
       expect(find.text('Домашний NAS (DLNA)'), findsOneWidget);

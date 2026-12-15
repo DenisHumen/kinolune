@@ -11,9 +11,12 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
+
 import '../fakes/fake_home_catalog.dart';
 import '../fakes/fake_library.dart';
 import '../integration/library.dart';
+import '../library/continue_hidden.dart';
 
 /// What a card of the Continue row is; shown as a type badge.
 enum ContinueKind { movie, episode, twitchVod }
@@ -30,6 +33,10 @@ class ContinueEntry {
     this.show,
     this.imageUrl,
     this.subtitle,
+    this.channelName,
+    this.channelAvatarUrl,
+    this.category,
+    this.airedAt,
   });
 
   final ContinueKind kind;
@@ -48,6 +55,13 @@ class ContinueEntry {
 
   /// Caption of a non-library entry (e.g. channel · category).
   final String? subtitle;
+
+  /// A Twitch VOD (DSN-033): its channel's name and round avatar on the
+  /// still, the stream's category and air date under it.
+  final String? channelName;
+  final String? channelAvatarUrl;
+  final String? category;
+  final DateTime? airedAt;
 
   DateTime get updatedAt => progress.updatedAt;
 }
@@ -96,8 +110,12 @@ abstract interface class HomeCatalog {
   /// Movies and shows of [genre], recently added first.
   Future<List<LibraryItem>> genreItems(String genre, int limit);
 
-  /// Smart shelves pinned to Home with their first items.
-  Future<List<(SmartShelf, List<LibraryItem>)>> pinnedShelves(int limit);
+  /// Smart shelves pinned to Home with their first items; with
+  /// [watchedLast] the fully watched titles last (UI-069).
+  Future<List<(SmartShelf, List<LibraryItem>)>> pinnedShelves(
+    int limit, {
+    bool watchedLast = false,
+  });
 
   /// Recently added movies or shows.
   Future<List<LibraryItem>> recentlyAdded(ItemKind kind, int limit);
@@ -121,7 +139,17 @@ class HomeFeed {
     HomeCatalog? catalog,
     this.continueSources = const [],
     this.extraChanges,
+    this.watchedLast,
+    this.hidden,
   }) : catalog = catalog ?? homeCatalogFor(library);
+
+  /// Items hidden from «Продолжить просмотр» (UI-063): left out of the
+  /// Continue and Up Next rows until played again; the rows follow it.
+  final ContinueHidden? hidden;
+
+  /// «Просмотренное в конце списка» (UI-069) for the smart shelves; the
+  /// rows follow its changes.
+  final ValueListenable<bool>? watchedLast;
 
   /// Changes outside the library that the rows follow too (SRV-025: the
   /// user's servers).
@@ -141,13 +169,22 @@ class HomeFeed {
   Stream<void> _changes() {
     final library = this.library.continueWatching().map((_) {});
     final extra = extraChanges;
-    if (extra == null) return library;
+    final setting = watchedLast;
+    final hidden = this.hidden;
+    if (extra == null && setting == null && hidden == null) return library;
     return Stream.multi((c) {
+      void changed() => c.add(null);
+      setting?.addListener(changed);
+      hidden?.addListener(changed);
       final subs = [
         library.listen(c.add, onError: c.addError),
-        extra().listen(c.add, onError: c.addError),
+        if (extra != null) extra().listen(c.add, onError: c.addError),
       ];
-      c.onCancel = () => Future.wait([for (final s in subs) s.cancel()]);
+      c.onCancel = () async {
+        setting?.removeListener(changed);
+        hidden?.removeListener(changed);
+        await Future.wait([for (final s in subs) s.cancel()]);
+      };
     });
   }
 
@@ -156,11 +193,40 @@ class HomeFeed {
   /// subscribes again whenever Home builds it anew (QA-006: when the hero
   /// appears the row moves in the list; a single-subscription source then
   /// failed with "Stream has already been listened to").
-  Stream<List<ContinueEntry>> continueRow({List<ContinueSource>? extra}) =>
-      combineLatestLists([
-        library.continueWatching().asyncMap(_continueEntries),
-        ...(extra ?? continueSources),
-      ]).map((all) => all..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)));
+  Stream<List<ContinueEntry>> continueRow({List<ContinueSource>? extra}) {
+    final all = combineLatestLists([
+      library.continueWatching().asyncMap(_continueEntries),
+      ...(extra ?? continueSources),
+    ]).map((all) => all..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)));
+    final hidden = this.hidden;
+    if (hidden == null) return all;
+    // UI-063: hiding or showing an entry again filters the last list anew.
+    return Stream.multi((c) {
+      List<ContinueEntry>? last;
+      void emit() {
+        final rows = last;
+        if (rows == null) return;
+        c.add([
+          for (final e in rows)
+            if (e.item == null || !hidden.hides(e.item!, e.updatedAt)) e,
+        ]);
+      }
+
+      hidden.addListener(emit);
+      final sub = all.listen(
+        (v) {
+          last = v;
+          emit();
+        },
+        onError: c.addError,
+        onDone: c.close,
+      );
+      c.onCancel = () {
+        hidden.removeListener(emit);
+        return sub.cancel();
+      };
+    });
+  }
 
   Future<List<ContinueEntry>> _continueEntries(
     List<(LibraryItem, Progress)> rows,
@@ -199,7 +265,9 @@ class HomeFeed {
     );
     for (final show in shows) {
       final e = await _safe(() => _upNextOf(show), null);
-      if (e != null) out.add(e);
+      if (e != null && !(hidden?.hides(e.episode, e.after) ?? false)) {
+        out.add(e);
+      }
     }
     out.sort((a, b) => b.after.compareTo(a.after));
     return out;
@@ -258,7 +326,10 @@ class HomeFeed {
       if (items.isNotEmpty) out.add(HomeShelf(kind: shelf, items: items));
     }
     final pinned = await _safe(
-      () => catalog.pinnedShelves(rowLimit),
+      () => catalog.pinnedShelves(
+        rowLimit,
+        watchedLast: watchedLast?.value ?? false,
+      ),
       const <(SmartShelf, List<LibraryItem>)>[],
     );
     for (final (s, items) in pinned) {
@@ -402,10 +473,20 @@ class RustHomeCatalog implements HomeCatalog {
 
   @override
   Future<List<(SmartShelf, List<LibraryItem>)>> pinnedShelves(
-    int limit,
-  ) async => [
+    int limit, {
+    bool watchedLast = false,
+  }) async => [
     for (final s in await library.shelves(pinnedOnly: true))
-      (s, (await library.shelfItems(s.id, limit: limit)).items),
+      (
+        s,
+        (watchedLast
+                ? await library.query(
+                    s.query.withWatchedLast(true),
+                    limit: limit,
+                  )
+                : await library.shelfItems(s.id, limit: limit))
+            .items,
+      ),
   ];
 
   @override
@@ -443,8 +524,9 @@ class BasicHomeCatalog implements HomeCatalog {
 
   @override
   Future<List<(SmartShelf, List<LibraryItem>)>> pinnedShelves(
-    int limit,
-  ) async => const [];
+    int limit, {
+    bool watchedLast = false,
+  }) async => const [];
 
   @override
   Future<List<LibraryItem>> recentlyAdded(ItemKind kind, int limit) =>

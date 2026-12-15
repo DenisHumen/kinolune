@@ -5,6 +5,9 @@
 // and a track list (genre, composer, folder, mix, playlist). Albums and
 // playlists of network tracks can be downloaded for offline (NET-019);
 // playlists of a music server (MUS-012) are marked and not edited here.
+// An album and a track can be deleted from their source (LIB-029): the
+// album menu (album_menu.dart), «Удалить альбом» on the album page and
+// «Удалить» in the track menu.
 
 import 'package:material_ui/material_ui.dart';
 
@@ -16,9 +19,13 @@ import '../../theme/kinolune_theme.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
+import 'album_menu.dart';
 import 'music_play.dart';
 import 'playlist_io.dart';
 import 'music_widgets.dart';
+import '../../widgets/k_overlays.dart';
+import '../../widgets/long_press_menu.dart';
+import '../media_delete_ui.dart';
 
 void openAlbum(BuildContext context, MusicIndex index, MusicAlbum album) =>
     Navigator.of(context).push(
@@ -76,60 +83,122 @@ Widget musicTrackRow(
     subtitle: subtitle,
     badge: badge ? t.formatLabel : null,
     onTap: () => playMusic(context, list, index: i, source: source),
-    onContextMenu: (_) => showTrackMenu(context, music, t),
+    onContextMenu: (at) => showTrackMenu(context, music, t, position: at),
   );
 }
 
-/// The track menu: Play Next, Add to Queue and, when the library keeps
-/// playlists, Add to playlist.
+/// The track menu in the UI-063 style (long press, right click, the menu
+/// key or a held OK): the cover lifts into a preview (title, artists,
+/// album) with a quick row (Play, Play Next, Add to Queue), «Add to
+/// playlist» when the library keeps playlists and «Удалить» (LIB-029) in
+/// red at the bottom, not on a kid profile: greyed out with «только
+/// чтение» when the source of the track cannot be written. [position] is
+/// where the gesture was (global).
 Future<void> showTrackMenu(
   BuildContext context,
   LibraryMusic music,
-  MusicTrack track,
-) async {
+  MusicTrack track, {
+  Offset? position,
+}) async {
   final l = context.l10n;
-  final choice = await showDialog<String>(
-    context: context,
-    builder: (context) => SimpleDialog(
-      title: Text(track.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      children: [
-        SimpleDialogOption(
-          key: const ValueKey('track-menu-next'),
-          onPressed: () => Navigator.pop(context, 'next'),
-          child: ListTile(
-            leading: const Icon(Icons.playlist_play_rounded),
-            title: Text(l.musicPlayNext),
-          ),
-        ),
-        SimpleDialogOption(
-          key: const ValueKey('track-menu-queue'),
-          onPressed: () => Navigator.pop(context, 'queue'),
-          child: ListTile(
-            leading: const Icon(Icons.queue_music_rounded),
-            title: Text(l.musicAddToQueue),
-          ),
-        ),
+  final services = Services.read(context);
+  final delete = services.profileControl.restricted
+      ? MediaDeleteOffer.none
+      : await mediaDeleteOffer(services.library, [track.item]);
+  if (!context.mounted) return;
+  final readOnly = delete == MediaDeleteOffer.readOnly;
+  LongPressMenuAction<String> entry(
+    Key key,
+    String a,
+    IconData icon,
+    String label,
+  ) => LongPressMenuAction(
+    value: a,
+    key: key,
+    icon: icon,
+    label: label,
+    destructive: a == 'delete',
+    enabled: !(a == 'delete' && readOnly),
+    note: a == 'delete' && readOnly ? l.libraryDeleteReadOnlyNote : null,
+  );
+  final choice = await showLongPressMenu<String>(
+    context,
+    label: l.commonCardMenuLabel(track.title),
+    origin: position ?? centreOfScreen(context),
+    preview: LongPressMenuPreview(
+      aspectRatio: 1,
+      art: Artwork(
+        url: track.item.posterUrl ?? track.coverUrl,
+        seed: track.albumId ?? track.id,
+        style: ArtStyle.album,
+      ),
+      title: track.title,
+      subtitle: [
+        if (track.artists.isNotEmpty) track.artists.join(', '),
+        ?track.item.album,
+      ].join(' · '),
+    ),
+    quick: [
+      entry(
+        const ValueKey('track-menu-play'),
+        'play',
+        Icons.play_arrow_rounded,
+        l.musicPlay,
+      ),
+      entry(
+        const ValueKey('track-menu-next'),
+        'next',
+        Icons.playlist_play_rounded,
+        l.musicPlayNext,
+      ),
+      entry(
+        const ValueKey('track-menu-queue'),
+        'queue',
+        Icons.queue_music_rounded,
+        l.musicAddToQueue,
+      ),
+    ],
+    sections: [
+      [
         if (music.hasMusicPlaylists)
-          SimpleDialogOption(
-            key: const ValueKey('track-menu-playlist'),
-            onPressed: () => Navigator.pop(context, 'playlist'),
-            child: ListTile(
-              leading: const Icon(Icons.playlist_add_rounded),
-              title: Text(l.musicAddToPlaylist),
-            ),
+          entry(
+            const ValueKey('track-menu-playlist'),
+            'playlist',
+            Icons.playlist_add_rounded,
+            l.musicAddToPlaylist,
           ),
       ],
-    ),
+      [
+        if (delete != MediaDeleteOffer.none)
+          entry(
+            const ValueKey('track-menu-delete'),
+            'delete',
+            Icons.delete_forever_outlined,
+            l.libraryDeleteAction,
+          ),
+      ],
+    ],
   );
   if (!context.mounted) return;
   switch (choice) {
+    case 'play':
+      playMusic(context, [track], source: track.title);
     case 'next':
       await queueMusic(context, [track], next: true);
     case 'queue':
       await queueMusic(context, [track], next: false);
     case 'playlist':
       await showAddToMusicPlaylist(context, music, track);
+    case 'delete':
+      await confirmDeleteMedia(context, track.item);
   }
+}
+
+/// The middle of the screen, global: where a menu opened without a
+/// gesture position grows from.
+Offset centreOfScreen(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return Offset(size.width / 2, size.height / 2);
 }
 
 /// Picks an audio playlist (or makes a new one) and adds [track] to it.
@@ -142,7 +211,7 @@ Future<void> showAddToMusicPlaylist(
   if (!context.mounted) return;
   final l = context.l10n;
   final name = TextEditingController();
-  final chosen = await showDialog<Object>(
+  final chosen = await showKDialog<Object>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(l.musicAddToPlaylist),
@@ -312,6 +381,8 @@ class AlbumScreen extends StatelessWidget {
                   label: l.offlineDownloadAlbum,
                   items: [for (final t in tracks) t.item],
                 ),
+                // LIB-029: every track of the album, after a confirmation.
+                _AlbumDeleteButton(album: album),
               ],
             ),
           ),
@@ -326,7 +397,7 @@ class AlbumScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(10, 16, 10, 6),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.album_outlined,
                         size: 18,
                         color: KColors.accent,
@@ -370,6 +441,8 @@ class AlbumScreen extends StatelessWidget {
                 title: l.musicMoreBy(artist!.name),
                 albums: more,
                 onOpen: (a) => openAlbum(context, index, a),
+                onMenu: (a, at) =>
+                    showAlbumMenu(context, index, a, position: at),
               ),
             ),
           ),
@@ -460,6 +533,8 @@ class ArtistScreen extends StatelessWidget {
                 title: l.musicSectionAlbums,
                 albums: artist.albums,
                 onOpen: (a) => openAlbum(context, index, a),
+                onMenu: (a, at) =>
+                    showAlbumMenu(context, index, a, position: at),
               ),
             ),
           ),
@@ -471,6 +546,8 @@ class ArtistScreen extends StatelessWidget {
                 title: l.musicAppearsOn,
                 albums: artist.appearsOn,
                 onOpen: (a) => openAlbum(context, index, a),
+                onMenu: (a, at) =>
+                    showAlbumMenu(context, index, a, position: at),
               ),
             ),
           ),
@@ -598,6 +675,47 @@ class MusicPlaylistScreen extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// «Удалить альбом» on the album page (LIB-029): shown once the source of
+/// the tracks is known to be writable (not on a kid profile); after the
+/// delete the page closes.
+class _AlbumDeleteButton extends StatefulWidget {
+  const _AlbumDeleteButton({required this.album});
+
+  final MusicAlbum album;
+
+  @override
+  State<_AlbumDeleteButton> createState() => _AlbumDeleteButtonState();
+}
+
+class _AlbumDeleteButtonState extends State<_AlbumDeleteButton> {
+  bool _deletable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    canDeleteAlbum(context, widget.album).then((ok) {
+      if (mounted && ok) setState(() => _deletable = true);
+    });
+  }
+
+  Future<void> _delete() async {
+    if (await confirmDeleteAlbum(context, widget.album) && mounted) {
+      await Navigator.of(context).maybePop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_deletable) return const SizedBox.shrink();
+    return KButton(
+      key: albumDeleteKey,
+      icon: Icons.delete_forever_outlined,
+      label: context.l10n.libraryDeleteAlbum,
+      onPressed: _delete,
     );
   }
 }

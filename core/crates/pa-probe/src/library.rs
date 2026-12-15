@@ -71,6 +71,28 @@ pub fn file_name(name: &str, major: u32) -> String {
     }
 }
 
+/// Framework form of FFmpeg library `name` (`Avformat.framework/Avformat`):
+/// Apple clients bundle FFmpeg as frameworks in `Contents/Frameworks`, without
+/// the major in the name (BUG-088). `None` off Apple platforms.
+#[must_use]
+pub fn framework_name(name: &str) -> Option<String> {
+    if !cfg!(target_vendor = "apple") {
+        return None;
+    }
+    let mut chars = name.chars();
+    let first = chars.next()?.to_ascii_uppercase();
+    let framework: String = std::iter::once(first).chain(chars).collect();
+    Some(format!("{framework}.framework/{framework}"))
+}
+
+/// Names to try for library `name` with major `major`: the file name, then
+/// the framework form on Apple platforms.
+fn candidates(name: &str, major: u32) -> Vec<String> {
+    std::iter::once(file_name(name, major))
+        .chain(framework_name(name))
+        .collect()
+}
+
 /// Loaded FFmpeg libraries and the functions the prober uses. Cheap to
 /// share: [`Ffmpeg::shared`] hands out one `'static` instance per process;
 /// the libraries are never unloaded.
@@ -124,7 +146,14 @@ impl Ffmpeg {
     pub fn load_default() -> Result<Self, ProbeError> {
         match std::env::var_os(LIB_DIR_ENV).filter(|p| !p.is_empty()) {
             Some(dir) => Self::load_from_dir(PathBuf::from(dir)),
-            None => Self::load_with("system loader", |name: &str| PathBuf::from(name)),
+            // A framework is found through the app's run path list.
+            None => Self::load_with("system loader", |name: &str| {
+                if name.contains(".framework/") {
+                    PathBuf::from(format!("@rpath/{name}"))
+                } else {
+                    PathBuf::from(name)
+                }
+            }),
         }
     }
 
@@ -163,8 +192,11 @@ impl Ffmpeg {
         let mut errors = Vec::new();
         for family in FAMILIES {
             match Self::load_family(family, &path) {
-                Ok((libs, functions)) => {
-                    let swscale = path(&file_name("swscale", family.swscale));
+                Ok((libs, functions, framework)) => {
+                    let swscale = match framework.then(|| framework_name("swscale")).flatten() {
+                        Some(name) => path(&name),
+                        None => path(&file_name("swscale", family.swscale)),
+                    };
                     return Self::checked(libs, functions, origin.to_owned(), swscale);
                 }
                 Err(e) => errors.push(e),
@@ -182,7 +214,7 @@ impl Ffmpeg {
     fn load_family(
         family: Family,
         path: &impl Fn(&str) -> PathBuf,
-    ) -> Result<(Vec<libloading::Library>, Functions), String> {
+    ) -> Result<(Vec<libloading::Library>, Functions, bool), String> {
         // Dependencies first: when a library is opened by full path, its
         // DT_NEEDED entries are satisfied by the already loaded sonames.
         let order = [
@@ -192,16 +224,30 @@ impl Ffmpeg {
             ("avformat", family.avformat),
         ];
         let mut libs = Vec::with_capacity(order.len());
+        // Whether the libraries came as frameworks (for libswscale later).
+        let mut framework = false;
         for (name, major) in order {
-            let file = path(&file_name(name, major));
-            // SAFETY: loading runs FFmpeg's initialisers, which only set up
-            // its own static tables.
-            match unsafe { libloading::Library::new(&file) } {
-                Ok(lib) => libs.push(lib),
+            let mut errors = Vec::new();
+            let mut loaded = None;
+            for (i, candidate) in candidates(name, major).into_iter().enumerate() {
+                let file = path(&candidate);
+                // SAFETY: loading runs FFmpeg's initialisers, which only set
+                // up its own static tables.
+                match unsafe { libloading::Library::new(&file) } {
+                    Ok(lib) => {
+                        framework |= i > 0;
+                        loaded = Some(lib);
+                        break;
+                    }
+                    Err(e) => errors.push(format!("{}: {e}", file.display())),
+                }
+            }
+            match loaded {
+                Some(lib) => libs.push(lib),
                 // libswresample is only a dependency of libavcodec; a build
                 // without it is fine.
-                Err(_) if name == "swresample" => {}
-                Err(e) => return Err(format!("{}: {e}", file.display())),
+                None if name == "swresample" => {}
+                None => return Err(errors.join("; ")),
             }
         }
         let n = libs.len();
@@ -215,7 +261,7 @@ impl Ffmpeg {
             // a library that lacks a function is rejected here.
             unsafe { Functions::load(&set) }?
         };
-        Ok((libs, functions))
+        Ok((libs, functions, framework))
     }
 
     fn checked(
@@ -322,6 +368,35 @@ mod tests {
             assert_eq!(name, "libavformat.so.63");
         }
         assert!(name.contains("avformat"));
+    }
+
+    /// BUG-088: Apple clients bundle FFmpeg as frameworks
+    /// (`Avformat.framework/Avformat`), not as `libavformat.N.dylib`. Point
+    /// `PA_TEST_FFMPEG_FRAMEWORKS` at an app's `Contents/Frameworks` to run.
+    #[test]
+    fn loads_from_an_app_frameworks_directory() {
+        let Some(dir) = std::env::var_os("PA_TEST_FFMPEG_FRAMEWORKS") else {
+            return;
+        };
+        let ffmpeg = Ffmpeg::load_from_dir(&dir).expect("FFmpeg from frameworks");
+        assert!(ffmpeg.versions()[2] >> 16 >= 61, "{ffmpeg:?}");
+        // With a media file, probe it end to end (`PA_TEST_PROBE_FILE`).
+        if let Some(file) = std::env::var_os("PA_TEST_PROBE_FILE") {
+            use pa_vfs::Vfs as _;
+            let file = std::path::PathBuf::from(file);
+            let vfs = pa_vfs::LocalFs::new(file.parent().expect("parent")).expect("vfs");
+            let name = file.file_name().and_then(|n| n.to_str()).expect("name");
+            let source = vfs
+                .open(&pa_vfs::VfsPath::parse(name).expect("path"))
+                .expect("open");
+            let info = ffmpeg
+                .probe(
+                    std::sync::Arc::from(source),
+                    &crate::ProbeOptions::default(),
+                )
+                .expect("probe");
+            assert!(info.duration_ms.is_some_and(|d| d > 0), "{info:?}");
+        }
     }
 
     #[test]

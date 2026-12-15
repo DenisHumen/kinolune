@@ -255,7 +255,11 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "GET /api/v1/folders",
             vec![
                 call("GET", "/api/v1/folders?path=relative", 400),
-                call("GET", "/api/v1/folders?path=/", 403),
+                call(
+                    "GET",
+                    "/api/v1/folders?path=/no-such-folder-of-kinolune",
+                    404,
+                ),
             ],
         ),
         (

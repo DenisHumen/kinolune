@@ -104,6 +104,8 @@ void main() {
       );
       await settle(t);
       final style = find.text('Стиль субтитров').last;
+      // DSN-029: in the «playback» group of Settings.
+      await openSettingsGroup(t, 'playback');
       await t.ensureVisible(style);
       await settle(t, 4);
       await t.tap(style);

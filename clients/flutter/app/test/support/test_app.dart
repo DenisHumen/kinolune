@@ -19,7 +19,9 @@ import 'package:kinolune/network/network_controller.dart';
 import 'package:kinolune/notices/notifier.dart';
 import 'package:kinolune/offline/offline_downloads.dart' show OfflineController;
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/system_transparency.dart';
 import 'package:kinolune/screens/home_screen.dart';
+import 'package:kinolune/screens/settings_screen.dart' show SettingsGroup;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -154,6 +156,11 @@ Future<AppServices> demoServices({
   OfflineController? offline,
   // SUB-005: every notification, when a test records them.
   Notifier? notifier,
+  // BUG-096: the device folder and the app's folder in «Files» (iOS).
+  Future<String> Function()? deviceFolder,
+  bool filesAppFolder = false,
+  // DSN-031: the system «reduce transparency» flag, when a test fakes it.
+  SystemTransparency? systemTransparency,
 }) async {
   library ??= empty
       ? FakeLibrary(scanStepDelay: Duration.zero)
@@ -206,18 +213,79 @@ Future<AppServices> demoServices({
     reviewInbox: reviewInbox,
     // UI-035: files of writable sources, when a test gives them.
     files: files,
+    deviceFolder: deviceFolder,
+    filesAppFolder: filesAppFolder,
     network: network,
     liveNotifier: liveNotifier ?? const NoLiveNotifier(),
     liveUploadLink: liveUploadLink,
     offline: offline,
     notifier: notifier,
+    systemTransparency: systemTransparency,
   );
   await s.init();
   if (advancedSettings) await s.setShowAdvancedSettings(true);
   return s;
 }
 
-/// UI-041: turns «Показать расширенные настройки» on in the open Settings.
+/// DSN-029: opens a group of Settings v2 (`library`, `playback`,
+/// `interface`, `profile`, `devices`, `twitch`, `about`) — beside the list
+/// on a desktop, on its own page on a phone, a TV or in a narrow window.
+/// Does nothing while a group page already covers the list (phone, TV).
+Future<void> openSettingsGroup(WidgetTester tester, String group) async {
+  if (!SettingsGroup.values.any((g) => g.name == group)) {
+    fail('no settings group "$group"');
+  }
+  final tile = find.byKey(ValueKey('settings-group-$group'));
+  if (tile.evaluate().isEmpty) {
+    // A group page already covers the list (phone, TV); anything else is a
+    // missing group, not a page to skip.
+    final onPage =
+        find.byKey(const ValueKey('settings-content')).evaluate().isNotEmpty &&
+        find.byKey(const ValueKey('settings-groups')).evaluate().isEmpty;
+    if (onPage) return;
+    fail('settings group "$group" not found');
+  }
+  await tester.ensureVisible(tile);
+  await settle(tester, 3);
+  await tester.tap(tile);
+  await settle(tester, 8);
+}
+
+/// DSN-029: the scrolling content of the open Settings group (the right
+/// pane, or the group's own page).
+Finder settingsContent() => find
+    .descendant(
+      of: find.byKey(const ValueKey('settings-content')).last,
+      matching: find.byType(Scrollable),
+    )
+    .first;
+
+/// DSN-029: on two panes (desktop), opens group after group of Settings
+/// until [f] is built and scrolled into view; false when no group has it.
+Future<bool> revealInSettings(WidgetTester tester, Finder f) async {
+  if (f.evaluate().isNotEmpty) return true;
+  for (final g in SettingsGroup.values.map((g) => g.name)) {
+    if (find.byKey(ValueKey('settings-group-$g')).evaluate().isEmpty) {
+      continue;
+    }
+    await openSettingsGroup(tester, g);
+    try {
+      await tester.scrollUntilVisible(
+        f,
+        200,
+        scrollable: settingsContent(),
+        maxScrolls: 60,
+      );
+    } on StateError {
+      // Not in this group.
+    }
+    if (f.evaluate().isNotEmpty) return true;
+  }
+  return false;
+}
+
+/// UI-041, DSN-029: turns «Дополнительно» on in the open Settings group
+/// (remembered for every group).
 Future<void> openAdvancedSettings(WidgetTester tester) async {
   final toggle = find.byKey(const ValueKey('settings-advanced'));
   await tester.ensureVisible(toggle);
@@ -307,6 +375,49 @@ Future<void> settle(WidgetTester tester, [int frames = 12]) async {
   }
 }
 
+/// Empties Flutter's image cache, the pictures still loading included.
+///
+/// The cache lives through every test of a file, and a picture an earlier
+/// test started to load stays «loading» for good once that test's fake
+/// clock is gone: an image of the same key then never shows. Call it at the
+/// start of a golden, before the first pump, then [loadImages].
+void resetImageCache() {
+  PaintingBinding.instance.imageCache
+    ..clear()
+    ..clearLiveImages();
+}
+
+/// Waits until every [Image] on screen has its picture, then pumps.
+///
+/// Pictures (the brand placeholder assets, the blurred copies of
+/// `BlurredArtImage`) are read and decoded for real, outside the fake clock
+/// of a widget test, and Flutter's image cache lives through every test of
+/// a file. Without this a golden shows them or not depending on the tests
+/// that ran before it in the same file and on how busy the machine is
+/// (DSN-038: `detail_actions_test` failed in a CI shard and with `--name`).
+/// Call it before a golden of a screen with art, after [resetImageCache].
+Future<void> loadImages(
+  WidgetTester tester, {
+  Duration timeout = const Duration(seconds: 10),
+}) async {
+  bool pending() => find
+      .byType(Image)
+      .evaluate()
+      .any((e) => (e.findRenderObject() as RenderImage?)?.image == null);
+  final clock = Stopwatch()..start();
+  while (pending() && clock.elapsed < timeout) {
+    // Real time for the file reads and decoders; the pump then runs what
+    // they finished in the test's fake zone (a loaded picture may also lay
+    // out new images: an error builder, a second layer).
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+  }
+  if (pending()) fail('images still loading after $timeout');
+  await settle(tester, 4);
+}
+
 Future<void> pressKey(
   WidgetTester tester,
   LogicalKeyboardKey key, {
@@ -338,6 +449,22 @@ Future<void> capture(WidgetTester tester, String name) async {
   file.writeAsBytesSync(bytes!);
 }
 
+/// The scroll views of the page, without the one of the desktop sidebar
+/// (DSN-035: its sections scroll in short windows): `.first` is the page's
+/// own list where `find.byType(Scrollable).first` would be the sidebar.
+Finder pageScrollables() => find.byElementPredicate((e) {
+  if (e.widget is! Scrollable) return false;
+  var inSidebar = false;
+  e.visitAncestorElements((a) {
+    if (a.widget.key == const ValueKey('nav-sidebar-panel')) {
+      inSidebar = true;
+      return false;
+    }
+    return true;
+  });
+  return !inSidebar;
+}, description: 'Scrollable of the page');
+
 /// Scrolls Home down until [finder] is on screen (UI-007: rows below the
 /// Continue and Up Next rows start below the fold).
 Future<void> scrollHomeTo(WidgetTester tester, Finder finder) async {
@@ -352,4 +479,22 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder finder) async {
         .first,
   );
   await settle(tester, 2);
+}
+
+/// Opens the UI-063 menu of a source card («Ещё»): of source [id], or of
+/// the first card.
+Future<void> openSourceMenu(WidgetTester tester, [String? id]) async {
+  final more = id != null
+      ? find.byKey(ValueKey('source-more-$id'))
+      : find
+            .byWidgetPredicate(
+              (w) =>
+                  w.key is ValueKey<String> &&
+                  (w.key! as ValueKey<String>).value.startsWith('source-more-'),
+            )
+            .first;
+  await tester.ensureVisible(more);
+  await settle(tester, 2);
+  await tester.tap(more);
+  await settle(tester, 8);
 }

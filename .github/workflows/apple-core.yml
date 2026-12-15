@@ -19,25 +19,55 @@ name: Apple core (PACore)
 
 on:
   workflow_dispatch:
+  # CI-014: every job, every night (this workflow has no push trigger, and on
+  # a PR only the jobs whose inputs changed run, see the plan job).
+  schedule:
+    - cron: "40 2 * * *"
   pull_request:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, synchronize]
     # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
     # schedule and manual runs keep the full set.
     paths:
       # BEGIN crate:pa-ffi (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-ai/**"
+      - "core/crates/pa-anime-mappings/**"
+      - "core/crates/pa-catalog/**"
+      - "core/crates/pa-cloud/**"
       - "core/crates/pa-discovery/**"
+      - "core/crates/pa-dlna/**"
       - "core/crates/pa-ffi/**"
       - "core/crates/pa-flavor/**"
+      - "core/crates/pa-jellyfin/**"
+      - "core/crates/pa-jobs/**"
+      - "core/crates/pa-lan-probe/**"
+      - "core/crates/pa-library/**"
+      - "core/crates/pa-metadata/**"
       - "core/crates/pa-model/**"
+      - "core/crates/pa-nextcloud/**"
+      - "core/crates/pa-pairing/**"
       - "core/crates/pa-playback/**"
+      - "core/crates/pa-player-io/**"
+      - "core/crates/pa-plex/**"
+      - "core/crates/pa-probe/**"
       - "core/crates/pa-proxy/**"
+      - "core/crates/pa-recognition/**"
+      - "core/crates/pa-remote/**"
       - "core/crates/pa-runtime/**"
+      - "core/crates/pa-scanner/**"
       - "core/crates/pa-secrets/**"
       - "core/crates/pa-smb2/**"
+      - "core/crates/pa-sources/**"
+      - "core/crates/pa-subsonic/**"
+      - "core/crates/pa-sync/**"
+      - "core/crates/pa-trickplay/**"
       - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-ftp/**"
+      - "core/crates/pa-vfs-http/**"
+      - "core/crates/pa-vfs-sftp/**"
       - "core/crates/pa-vfs-smb/**"
+      - "core/crates/pa-vfs-webdav/**"
       # END crate:pa-ffi
       - "tools/bindings/**"
       - "tools/flavor/**"
@@ -69,8 +99,154 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  xcframework:
+  # CI-014: which jobs a PR needs (tools/ci/affected.py, docs/dev/ci-speed.md).
+  # A PR that changes TVApp alone no longer waits ~45 min for the player and
+  # the Flutter plugin on macOS. Outside PRs every flag is true; a failed step
+  # leaves its flag empty, and an empty flag runs the job (fail open).
+  plan:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    name: Plan Apple jobs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      core: ${{ github.event_name != 'pull_request' && 'true' || steps.core.outputs.run }}
+      tvapp: ${{ github.event_name != 'pull_request' && 'true' || steps.tvapp.outputs.run }}
+      mpv: ${{ github.event_name != 'pull_request' && 'true' || steps.mpv.outputs.run }}
+      player: ${{ github.event_name != 'pull_request' && 'true' || steps.player.outputs.run }}
+      audiokit: ${{ github.event_name != 'pull_request' && 'true' || steps.audiokit.outputs.run }}
+      plugin: ${{ github.event_name != 'pull_request' && 'true' || steps.plugin.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          # The merge commit and its first parent; Cargo.toml files for crate:.
+          fetch-depth: 2
+          filter: blob:none
+      - name: Rust core and xcframework inputs
+        id: core
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          PATTERNS: |
+            crate:pa-ffi
+            tools/bindings/**
+            tools/flavor/**
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .github/workflows/apple-core.yml
+            !**/*.md
+        run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD
+
+      - name: TVApp inputs
+        id: tvapp
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          PATTERNS: |
+            crate:pa-ffi
+            tools/bindings/**
+            tools/flavor/**
+            clients/apple/TVApp/**
+            design/icons/generated/apple/**
+            design/tokens/generated/apple/**
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .github/workflows/apple-core.yml
+            !**/*.md
+        run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD
+
+      - name: libmpv inputs
+        id: mpv
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          PATTERNS: |
+            tools/mpv/**
+            tools/ffmpeg/**
+            tools/ci/prebuilt.sh
+            .github/workflows/libmpv.yml
+            clients/apple/MPVLGPL/**
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .github/workflows/apple-core.yml
+            !**/*.md
+        run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD
+
+      - name: AlphaPlayerKit inputs
+        id: player
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          PATTERNS: |
+            core/crates/pa-ffi/**
+            core/crates/pa-playback/**
+            core/crates/pa-player-io/**
+            tools/bindings/**
+            clients/apple/AlphaPlayerKit/**
+            tools/qa/media/**
+            tools/mpv/**
+            tools/ffmpeg/**
+            tools/ci/prebuilt.sh
+            .github/workflows/libmpv.yml
+            clients/apple/MPVLGPL/**
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .github/workflows/apple-core.yml
+            !**/*.md
+        run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD
+
+      - name: AlphaAudioKit inputs
+        id: audiokit
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          PATTERNS: |
+            clients/apple/AudioKit/**
+            tools/qa/media/**
+            tools/mpv/**
+            tools/ffmpeg/**
+            tools/ci/prebuilt.sh
+            .github/workflows/libmpv.yml
+            clients/apple/MPVLGPL/**
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .github/workflows/apple-core.yml
+            !**/*.md
+        run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD
+
+      - name: pa_player_apple inputs
+        id: plugin
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          PATTERNS: |
+            core/crates/pa-ffi/**
+            tools/bindings/**
+            clients/apple/AlphaPlayerKit/**
+            clients/flutter/packages/pa_player_apple/**
+            tools/ci/flutter_drive_watchdog.py
+            tools/qa/media/**
+            tools/mpv/**
+            tools/ffmpeg/**
+            tools/ci/prebuilt.sh
+            .github/workflows/libmpv.yml
+            clients/apple/MPVLGPL/**
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .github/workflows/apple-core.yml
+            !**/*.md
+        run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD
+
+  xcframework:
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.core != 'false' || needs.plan.outputs.player != 'false' || needs.plan.outputs.plugin != 'false'))) }}
+    needs: plan
     name: xcframework and XCTest
     runs-on: macos-15
     timeout-minutes: 60
@@ -125,8 +301,11 @@ jobs:
   # (debug) to run in parallel with the xcframework job; XcodeGen generates the
   # Xcode project (ADR-0023); unit and UI tests; Home screenshot as an artifact.
   tvapp:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ !cancelled() && needs.mpv-xcframeworks.result == 'success' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.tvapp != 'false'))) }}
     name: TVApp build, tests and screenshot
+    # TV-009: the player links AlphaPlayerKit and our LGPL-2.1 libmpv
+    # (one `needs` list: a second `needs:` key made the file invalid).
+    needs: [plan, mpv-xcframeworks]
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -146,6 +325,12 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build PACoreFFI.xcframework (tvOS simulator slice)
         run: tools/bindings/build-xcframework.sh --debug tvos-sim
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: MPVLGPL-xcframeworks
+          path: ${{ runner.temp }}/mpvlgpl
+      - name: Install MPVLGPL xcframeworks (TV-009 player)
+        run: ditto -x -k "$RUNNER_TEMP/mpvlgpl/MPVLGPL-Frameworks.zip" clients/apple/MPVLGPL && ls clients/apple/MPVLGPL/Frameworks
       - name: Install XcodeGen
         run: |
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/xcodegen.zip" \
@@ -193,19 +378,42 @@ jobs:
           if grep -q "Test skipped" "$RUNNER_TEMP/testBReadAfterRestart.log"; then
             echo "::error::testBReadAfterRestart was skipped"; exit 1
           fi
-      - name: Screenshot of Home from the simulator
+      - name: Screenshots from the simulator
         if: ${{ !cancelled() }}
         run: |
           app="$DERIVED_DATA/Build/Products/Debug-appletvsimulator/TVApp.app"
-          [ -d "$app" ] || { echo "::warning::no TVApp.app, skipping screenshot"; exit 0; }
+          [ -d "$app" ] || { echo "::warning::no TVApp.app, skipping screenshots"; exit 0; }
           xcrun simctl boot "$SIM_UDID" 2>/dev/null || true
           xcrun simctl bootstatus "$SIM_UDID" -b
           xcrun simctl install "$SIM_UDID" "$app"
+          out="$RUNNER_TEMP/screenshots"
+          mkdir -p "$out"
+          # shot <file> <launch arguments...>: Home on the made-up library
+          # (FixtureLibrary), the profile picker, the empty Home.
+          shot() {
+            name=$1; shift
+            xcrun simctl terminate "$SIM_UDID" app.kinolune.tv 2>/dev/null || true
+            xcrun simctl launch "$SIM_UDID" app.kinolune.tv "$@"
+            sleep 10
+            xcrun simctl io "$SIM_UDID" screenshot "$out/$name.png"
+          }
+          shot tvos-home -fixture-library
+          shot tvos-profiles -fixture-library -fixture-profiles
+          shot tvos-home-empty -fixture-library-empty
           xcrun simctl terminate "$SIM_UDID" app.kinolune.tv 2>/dev/null || true
-          xcrun simctl launch "$SIM_UDID" app.kinolune.tv
-          sleep 10
-          mkdir -p "$RUNNER_TEMP/screenshots"
-          xcrun simctl io "$SIM_UDID" screenshot "$RUNNER_TEMP/screenshots/tvos-home.png"
+      - name: Walk every screen with the remote (DSN-030 screenshots)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          # TVWalkthroughUITests on the made-up library: one PNG per screen.
+          TEST_RUNNER_TV_WALKTHROUGH_DIR="$RUNNER_TEMP/screenshots/walk" \
+          TEST_RUNNER_TV_WALKTHROUGH_ARGS="-fixture-library" \
+          xcodebuild test \
+            -project clients/apple/TVApp/TVApp.xcodeproj -scheme TVApp \
+            -destination "id=$SIM_UDID" -derivedDataPath "$DERIVED_DATA" \
+            -skipPackagePluginValidation \
+            -only-testing:TVAppUITests/TVWalkthroughUITests | tail -40
+          ls -la "$RUNNER_TEMP/screenshots/walk" || true
       - name: Pack test results
         if: ${{ !cancelled() }}
         run: |
@@ -215,7 +423,7 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: tvos-home-screenshot
-          path: ${{ runner.temp }}/screenshots/tvos-home.png
+          path: ${{ runner.temp }}/screenshots/
           retention-days: 14
           if-no-files-found: warn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -229,15 +437,16 @@ jobs:
   # PLAY-APL-013: LGPL-2.1 libmpv + FFmpeg for macOS, iOS, tvOS and the
   # simulators (tools/mpv); prebuilt/cached by recipe hash (ADR-0119).
   libmpv:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.mpv != 'false' || needs.plan.outputs.tvapp != 'false' || needs.plan.outputs.player != 'false' || needs.plan.outputs.audiokit != 'false' || needs.plan.outputs.plugin != 'false'))) }}
+    needs: plan
     uses: ./.github/workflows/libmpv.yml
     with:
       apple_only: true
 
   mpv-xcframeworks:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ !cancelled() && needs.libmpv.result == 'success' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.mpv != 'false' || needs.plan.outputs.tvapp != 'false' || needs.plan.outputs.player != 'false' || needs.plan.outputs.audiokit != 'false' || needs.plan.outputs.plugin != 'false'))) }}
     name: MPVLGPL xcframeworks
-    needs: libmpv
+    needs: [plan, libmpv]
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -276,9 +485,9 @@ jobs:
           if-no-files-found: error
 
   player:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ !cancelled() && needs.xcframework.result == 'success' && needs.mpv-xcframeworks.result == 'success' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.player != 'false'))) }}
     name: AlphaPlayerKit (LGPL-2.1 libmpv) on iOS and tvOS simulators
-    needs: [xcframework, mpv-xcframeworks]
+    needs: [plan, xcframework, mpv-xcframeworks]
     runs-on: macos-15
     timeout-minutes: 90
     env:
@@ -349,9 +558,9 @@ jobs:
             "$PKG/scripts/test.sh" tvos "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
 
   audiokit:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ !cancelled() && needs.mpv-xcframeworks.result == 'success' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.audiokit != 'false'))) }}
     name: AlphaAudioKit (libmpv audio mode, gapless) on macOS
-    needs: mpv-xcframeworks
+    needs: [plan, mpv-xcframeworks]
     runs-on: macos-15
     timeout-minutes: 40
     env:
@@ -386,9 +595,9 @@ jobs:
         run: PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-audiokit" "$PKG/scripts/test.sh"
 
   flutter-plugin:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ !cancelled() && needs.xcframework.result == 'success' && needs.mpv-xcframeworks.result == 'success' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.plugin != 'false'))) }}
     name: pa_player_apple example on iOS simulator and macOS
-    needs: [xcframework, mpv-xcframeworks]
+    needs: [plan, xcframework, mpv-xcframeworks]
     runs-on: macos-15
     timeout-minutes: 90
     env:

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'endpoints.dart';
+
 /// Product name shown in the UI. Working name per ADR-0011 (DEC-004); change it
 /// here only. Native launch labels (AndroidManifest `android:label`, GTK window
 /// title in linux/runner/my_application.cc) must be kept in sync.
@@ -65,7 +67,7 @@ const kDonationLinks = <DonationLink>[
 /// Billing, full builds only. Read only by `billing/plus_checkout.dart`
 /// behind `StorePayments.externalPaymentLinks`, so store builds do not
 /// contain it (tools/flavor/full-only-patterns.txt has the path).
-const kPlusCheckoutSite = 'https://denishumen.github.io/kinolune';
+const kPlusCheckoutSite = KinoluneEndpoints.site;
 const kPlusCheckoutPath = 'plus/checkout/';
 
 /// Name of the paid subscription (ADR-0136, STRATEGY §12). Shown only by

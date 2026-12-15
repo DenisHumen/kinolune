@@ -80,8 +80,10 @@ GLSLANG_SHA256=9c09b901149c729df745057dafa815278aaa101b84d2b6e14f16a42de52f97f2
 GLSLANG_LICENSE="BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2"
 
 # MoltenVK (Vulkan on Metal), Apple targets only: the static library of the
-# official Khronos release (no private APIs), linked into libmpv. Fetched on
-# demand by Apple builds, not part of the LGPL corresponding-source bundle.
+# official Khronos release (no private APIs), linked into libmpv. Used by
+# Apple targets only, but the release tarball itself goes into the
+# corresponding-source bundle (`build.sh sources`) like every other input
+# recorded in BUILDINFO.txt, so a relink never depends on upstream hosting.
 MOLTENVK_VERSION=1.4.2
 MOLTENVK_URL="https://github.com/KhronosGroup/MoltenVK/releases/download/v${MOLTENVK_VERSION}/MoltenVK-all.tar"
 MOLTENVK_SHA256=562a15a29bc358446a56a4091c5f7e08f604184187c1d34f712148b61ef17276
@@ -113,5 +115,6 @@ CARGO_C_SHA256_AARCH64_DARWIN=6fe6bafcf55d357eed1afa7c2114a793d264993898f60d46e4
 
 # Packages added by this build (FFmpeg and its deps come from tools/ffmpeg).
 PA_MPV_PACKAGES="glad jinja markupsafe fast_float vulkan_headers glslang libdovi libplacebo libdisplay_info mpv mediakit_helper"
-# Binary inputs of Apple targets (not sources).
+# Binary inputs of Apple targets (not sources; still packed into the source
+# bundle, see MOLTENVK_* above).
 PA_MPV_APPLE_BINARIES="moltenvk"

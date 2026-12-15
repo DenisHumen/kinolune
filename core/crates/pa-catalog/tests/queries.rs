@@ -318,6 +318,7 @@ fn movies(filter: LibraryFilter) -> LibraryQuery {
         kind: ItemKind::Movie,
         filter,
         sort: LibrarySort::default(),
+        watched_last: false,
     }
 }
 
@@ -573,6 +574,7 @@ fn sorts_and_paging() {
             kind: ItemKind::Movie,
             filter: LibraryFilter::default(),
             sort: LibrarySort { field, descending },
+            watched_last: false,
         })
     };
     // Missing years last in both directions; ties by title A→Z.
@@ -687,6 +689,81 @@ fn alphabet_index_follows_title_order() {
     let idx = fx.cat.alphabet_index(&q).unwrap();
     let got: Vec<(&str, usize)> = idx.iter().map(|e| (e.letter.as_str(), e.offset)).collect();
     assert_eq!(got, [("Е", 0), ("А", 1), ("#", 2)]);
+}
+
+#[test]
+fn watched_last_keeps_the_sort_inside_both_groups() {
+    // UI-069. Watched: The Matrix and Ёлки; Inception is only started.
+    let fx = library();
+    fx.tmdb(4, "movie", 1_404);
+    fx.progress("tmdb:movie:1404", "movie", 6_000_000, true, 4_000);
+    let watched = ["The Matrix", "Ёлки"];
+    for field in SortField::ALL {
+        for descending in [false, true] {
+            let plain = LibraryQuery {
+                sort: LibrarySort { field, descending },
+                ..movies(LibraryFilter::default())
+            };
+            let last = LibraryQuery {
+                watched_last: true,
+                ..plain.clone()
+            };
+            let all = fx.titles(&plain);
+            let (seen, rest): (Vec<_>, Vec<_>) = all
+                .iter()
+                .cloned()
+                .partition(|t| watched.contains(&t.as_str()));
+            let want: Vec<String> = rest.into_iter().chain(seen).collect();
+            let got = fx.titles(&last);
+            assert_eq!(got, want, "{field:?} descending={descending}");
+            // Page by page: the same order, the same total.
+            let mut paged = Vec::new();
+            for offset in (0..got.len() + 2).step_by(2) {
+                let page = fx.cat.query(&last, offset, 2).unwrap();
+                assert_eq!(page.total, got.len());
+                paged.extend(page.items.into_iter().map(|i| i.title));
+            }
+            assert_eq!(paged, got, "paged {field:?} descending={descending}");
+        }
+    }
+    // Shows: Friends is watched, Dark only started.
+    let shows_desc = LibraryQuery {
+        sort: LibrarySort {
+            field: SortField::Title,
+            descending: true,
+        },
+        ..shows(LibraryFilter::default())
+    };
+    assert_eq!(fx.titles(&shows_desc), ["Friends", "Dark"]);
+    assert_eq!(
+        fx.titles(&LibraryQuery {
+            watched_last: true,
+            ..shows_desc
+        }),
+        ["Dark", "Friends"]
+    );
+    // A letter of the index jumps to its first title in the grouped list.
+    let idx = fx
+        .cat
+        .alphabet_index(&LibraryQuery {
+            watched_last: true,
+            ..movies(LibraryFilter::default())
+        })
+        .unwrap();
+    let got: Vec<(&str, usize)> = idx.iter().map(|e| (e.letter.as_str(), e.offset)).collect();
+    // Grouped: 12 стульев, alien, Dune, Inception, Амели | The Matrix, Ёлки.
+    assert_eq!(
+        got,
+        [
+            ("#", 0),
+            ("A", 1),
+            ("D", 2),
+            ("I", 3),
+            ("M", 5),
+            ("А", 4),
+            ("Е", 6)
+        ]
+    );
 }
 
 #[test]
@@ -876,6 +953,7 @@ fn smart_shelves_save_queries_and_pin_to_home() {
             field: SortField::Added,
             descending: true,
         },
+        watched_last: false,
     };
     let a = fx.cat.create_shelf("4K", &uhd, true).unwrap();
     let comedy = movies(LibraryFilter {

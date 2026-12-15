@@ -24,7 +24,7 @@ use pa_catalog::pa_sync::twitch_auth::{self, Action};
 use pa_twitch as tw;
 
 use super::library::CoreLibrary;
-use super::twitch::CoreTwitch;
+use super::twitch::{CoreTwitch, FAMILY_FILE};
 
 /// The profile whose sign-in is shared: Twitch in the app is per device,
 /// on the first profile (`CoreTwitch` uses profile row 1), whose sync id
@@ -48,7 +48,8 @@ const OLD_LIVE_FILE: &str = "twitch-old-refresh-live";
 /// Error of the family sign-in (no tokens in the message).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TwitchAuthSyncError {
-    /// `not_configured` (no Twitch client id), `network`, `twitch`,
+    /// `not_configured` (no Twitch client id), `network`, `awaiting_sync`
+    /// (another device's new pair has not arrived, BUG-108), `twitch`,
     /// `storage`, `sync`.
     pub code: String,
     pub message: String,
@@ -66,7 +67,8 @@ impl TwitchAuthSyncError {
 impl From<tw::AuthError> for TwitchAuthSyncError {
     fn from(e: tw::AuthError) -> Self {
         let code = match &e {
-            tw::AuthError::Transport(_) | tw::AuthError::AwaitingSync => "network",
+            tw::AuthError::Transport(_) => "network",
+            tw::AuthError::AwaitingSync => "awaiting_sync",
             tw::AuthError::Secrets(_) => "storage",
             _ => "twitch",
         };
@@ -108,6 +110,11 @@ pub struct CoreTwitchSharedState {
     /// the refresh token it knows (BUG-045): offer "Sign out on all
     /// devices", which revokes the shared sign-in everywhere.
     pub removed_device_may_sign_in: bool,
+    /// What the last [`CoreTwitchAuthSync::reconcile`] did, for the log
+    /// (BUG-108; ids only, never a token): `adopted`, `kept_newer_local`,
+    /// `republished`, `reloaded_stored`, `forgot`, `rotated`, `offered`,
+    /// `no_family_key`, `off_here`; `None` when nothing happened.
+    pub note: Option<String>,
 }
 
 /// The `pa_twitch::TokenSync` hook over the catalog.
@@ -145,20 +152,22 @@ impl Hook {
 }
 
 impl tw::TokenSync for Hook {
-    fn publish(&self, tokens: &tw::SharedTokens) {
+    fn publish(&self, tokens: &tw::SharedTokens) -> bool {
         // A pair made here means the user signed in here: lift "off".
         if let Some(dir) = &self.dir {
             let _ = std::fs::remove_file(dir.join(OFF_FILE));
             let _ = std::fs::write(dir.join(ACCOUNT_FILE), tokens.user_id());
         }
         let Some(catalog) = self.catalog.upgrade() else {
-            return;
+            return false;
         };
+        // No family key yet (sync still starting, not paired): the pair
+        // stays pending and goes out with the next reconcile (BUG-108).
         let Some(key) = catalog.with_twitch_auth(|_, k, _| k.cloned()).flatten() else {
-            return;
+            return false;
         };
         let Ok(payload) = tokens.to_payload() else {
-            return;
+            return false;
         };
         let Ok(body) = twitch_auth::set_op(
             &key,
@@ -167,11 +176,13 @@ impl tw::TokenSync for Hook {
             tokens.login(),
             payload.expose().as_bytes(),
         ) else {
-            return;
+            return false;
         };
-        if self.record(body) {
+        let sent = self.record(body);
+        if sent {
             self.mark_active();
         }
+        sent
     }
 
     fn latest(&self, user_id: &str) -> Option<tw::SharedTokens> {
@@ -265,48 +276,84 @@ impl CoreTwitchAuthSync {
         let Some(auth) = &self.auth else {
             return Ok(self.state());
         };
-        let has_local = auth.account().is_some();
+        // BUG-108: a pair another process of this device refreshed (the
+        // Android background live check) is in the store, not in memory.
+        let reloaded = self.rt.block_on(auth.reload_stored()).unwrap_or(false);
+        let mut notes: Vec<&str> = Vec::new();
+        if reloaded {
+            notes.push("reloaded_stored");
+        }
         if flag(self.dir.as_deref(), OFF_FILE) {
             // "Signed out here": the family's pair is not taken.
-            return Ok(self.state());
+            return Ok(self.noted(&["off_here"]));
         }
+        let has_local = auth.account().is_some();
         let planned = self.catalog.with_twitch_auth(|state, key, me| {
             let known = state.twitch_auth.contains_key(PROFILE);
             let action = key.map(|k| twitch_auth::plan(state, k, PROFILE, me, has_local));
             (known, action)
         });
+        // Background work on this device must not spend the shared pair
+        // while a family shares it (`CoreTwitch::hold_shared_refresh`).
+        let family = matches!(planned, Some((_, Some(_))));
+        self.set_flag(FAMILY_FILE, family);
         let Some((known, Some(action))) = planned else {
             // No family (or no key yet): local sign-in only.
-            return Ok(self.state());
+            if has_local {
+                notes.push("no_family_key");
+            }
+            return Ok(self.noted(&notes));
         };
         match action {
             Ok(Action::Adopt { tokens, .. }) => {
                 let shared = tw::SharedTokens::from_payload(&tokens)?;
                 let user = shared.user_id().to_owned();
-                self.rt.block_on(auth.adopt(shared))?;
+                match self.rt.block_on(auth.adopt(shared))? {
+                    tw::Adoption::Taken => notes.push("adopted"),
+                    // This device refreshed and the family missed it:
+                    // handed out again instead of taking the spent pair.
+                    tw::Adoption::KeptLocal => notes.push("kept_newer_local"),
+                    tw::Adoption::Same => {}
+                }
                 self.remember(Some(&user));
                 self.hook.mark_active();
             }
             Ok(Action::Forget { everywhere }) => {
                 self.rt.block_on(auth.forget_local())?;
                 self.remember(None);
+                notes.push("forgot");
                 if !everywhere {
                     // Signed out here from another device: stays out.
                     self.set_flag(OFF_FILE, true);
                 }
             }
-            Ok(Action::Rotate { epoch }) => self.rotate(has_local, epoch)?,
+            Ok(Action::Rotate { epoch }) => {
+                self.rotate(has_local, epoch)?;
+                notes.push("rotated");
+            }
             Ok(Action::Nothing) => {
                 // A sign-in made before TWI-045 goes out once.
                 if has_local && !known && !flag(self.dir.as_deref(), OFFERED_FILE) {
                     self.offer_local();
                     self.set_flag(OFFERED_FILE, true);
+                    notes.push("offered");
                 }
             }
             // Another family's or a tampered container: ignore it.
             Err(_) => {}
         }
-        Ok(self.state())
+        // A pair made here whose publish did not go out (no family key at
+        // that moment) goes out now (BUG-108).
+        if auth.publish_pending() {
+            notes.push("republished");
+        }
+        Ok(self.noted(&notes))
+    }
+
+    fn noted(&self, notes: &[&str]) -> CoreTwitchSharedState {
+        let mut state = self.state();
+        state.note = (!notes.is_empty()).then(|| notes.join(","));
+        state
     }
 
     /// A device was revoked (BUG-045): rotate the pair once for this key
@@ -406,6 +453,7 @@ impl CoreTwitchAuthSync {
             shared,
             devices,
             removed_device_may_sign_in: flag(self.dir.as_deref(), OLD_LIVE_FILE),
+            note: None,
         }
     }
 

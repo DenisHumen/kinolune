@@ -263,11 +263,9 @@ void main() {
     await t.pumpWidget(testApp(services, section: Section.settings));
     await settle(t);
     final tile = find.byKey(const ValueKey('settings-takeover-pause'));
-    await t.scrollUntilVisible(
-      tile,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    // DSN-029: in the «playback» group of Settings.
+    await openSettingsGroup(t, 'playback');
+    await t.scrollUntilVisible(tile, 200, scrollable: settingsContent());
     expect(find.text('Pause when another device takes over'), findsOneWidget);
     await t.tap(tile);
     await settle(t, 2);

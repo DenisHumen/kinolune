@@ -140,6 +140,8 @@ void main() {
     await services.setShowAdvancedSettings(true);
     await t.pumpWidget(testApp(services, section: Section.settings));
     await settle(t);
+    // DSN-029: in the «playback» group of Settings.
+    await openSettingsGroup(t, 'playback');
     await t.ensureVisible(find.text('Subtitle style').last);
     await settle(t, 4);
     await t.tap(find.text('Subtitle style').last);
@@ -154,6 +156,10 @@ void main() {
     await settle(t);
     expect(services.subtitleSettings.value.useSystemStyle, isFalse);
 
+    // DSN-035: the wider page makes the preview taller, the size row can
+    // start below the fold.
+    await t.ensureVisible(find.byKey(const ValueKey('subtitles-size-4')));
+    await settle(t, 4);
     await t.tap(find.byKey(const ValueKey('subtitles-size-4'))); // 150 %
     await settle(t);
     await t.ensureVisible(find.byKey(const ValueKey('subtitles-font-2')));
@@ -199,6 +205,8 @@ void main() {
     await services.setShowAdvancedSettings(true);
     await t.pumpWidget(testApp(services, section: Section.settings));
     await settle(t);
+    // DSN-029: in the «playback» group of Settings.
+    await openSettingsGroup(t, 'playback');
     await t.ensureVisible(find.text('Subtitle style').last);
     await settle(t, 4);
     await t.tap(find.text('Subtitle style').last);

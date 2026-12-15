@@ -475,7 +475,7 @@ class _SubtitleSearchViewState extends State<SubtitleSearchView> {
           padding: const EdgeInsets.all(24),
           child: Column(
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 28,
                 height: 28,
                 child: CircularProgressIndicator(
@@ -486,7 +486,7 @@ class _SubtitleSearchViewState extends State<SubtitleSearchView> {
               const SizedBox(height: 12),
               Text(
                 s.searching,
-                style: const TextStyle(color: PaTokens.textSecondary),
+                style: TextStyle(color: PaTokens.textSecondary),
               ),
             ],
           ),
@@ -538,7 +538,7 @@ class _SubtitleSearchViewState extends State<SubtitleSearchView> {
               o.hashMatch ? Icons.verified_rounded : Icons.subtitles_rounded,
             ),
             trailing: busy
-                ? const SizedBox(
+                ? SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
@@ -557,7 +557,7 @@ class _SubtitleSearchViewState extends State<SubtitleSearchView> {
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
         child: Text(
           s.poweredBy(r?.offers.map((o) => o.provider) ?? const []),
-          style: const TextStyle(color: PaTokens.textSecondary, fontSize: 12),
+          style: TextStyle(color: PaTokens.textSecondary, fontSize: 12),
         ),
       ),
     );

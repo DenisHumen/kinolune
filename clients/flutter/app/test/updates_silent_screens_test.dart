@@ -127,6 +127,8 @@ void main() {
       );
       await settle(t);
       expect(find.byKey(const ValueKey('update-banner')), findsNothing);
+      // DSN-029: in the «about» group of Settings.
+      await openSettingsGroup(t, 'about');
       final about = find.text(ru.settingsAboutApp(kAppName));
       await t.ensureVisible(about);
       await t.tap(about);

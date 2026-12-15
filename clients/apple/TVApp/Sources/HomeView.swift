@@ -1,83 +1,179 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-001: Home skeleton. Real rows (Up Next, recently added, hero backdrop)
-// come with TV-007; here: brand header, core status and focusable placeholder
-// rows to exercise the focus engine (`.card` button style).
+// TV-001: Home skeleton. TV-007: real rows from the core's library
+// (Continue Watching with Up Next, recently added movies and shows) under a
+// hero with the backdrop of the first item, darkened toward the rows.
+// DSN-030 (v2): ambient background, a glass plaque about the focused card
+// over its backdrop (poster wall + plaque), neighbours dim after 3 s.
 import SwiftUI
 
 struct HomeView: View {
+    @EnvironmentObject private var browse: BrowseModel
+    @EnvironmentObject private var router: AppRouter
+    @StateObject private var dwell = FocusDwell()
+
+    /// The item of the plaque and the backdrop: the focused card, else the hero.
+    private var shown: TVItem? { dwell.shown ?? browse.home.hero }
+
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 56) {
+            VStack(alignment: .leading, spacing: 36) {
                 header
-                PlaceholderRow(title: "Continue Watching", icon: .history, aspect: 16.0 / 9.0, width: 420)
-                PlaceholderRow(title: "Recently Added", icon: .movie, aspect: 2.0 / 3.0, width: 240)
+                content
             }
             .padding(.horizontal, Theme.safeHorizontal)
-            .padding(.vertical, Theme.safeVertical)
+            .padding(.bottom, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Theme.Color.bgBase.ignoresSafeArea())
+        .background(alignment: .top) {
+            ZStack {
+                HeroBackdrop(item: shown)
+                    .id(shown?.backdropURL)
+                    .transition(.opacity)
+            }
+            .animation(.easeInOut(duration: 0.6), value: shown?.backdropURL)
+        }
+        .background(ItemAmbientBackground(item: shown))
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Kinolune")
-                .font(.system(size: 76, weight: .bold))
-                .foregroundStyle(Theme.Color.textPrimary)
-                .accessibilityIdentifier(AppTab.home.screenID)
-            Text("Your library appears here after you add a source.")
-                .font(.title3)
-                .foregroundStyle(Theme.Color.textSecondary)
-            HStack(spacing: 12) {
-                PaIcon.info.image()
-                    .resizable()
-                    .frame(width: 28, height: 28)
-                    .foregroundStyle(Theme.Color.accentText)
-                Text(BuildInfo.summary)
-                    .font(.headline)
-                    .foregroundStyle(Theme.Color.accentText)
-                    .accessibilityIdentifier("core-version")
+    @ViewBuilder
+    private var content: some View {
+        switch browse.phase {
+        case .loading:
+            ProgressView().frame(maxWidth: .infinity, minHeight: 300)
+        case let .failed(message):
+            EmptyLibraryNote(
+                title: "The library could not be opened",
+                detail: message,
+                id: "home-error"
+            ) { reload() }
+        case .ready where browse.home.isEmpty:
+            EmptyLibraryNote(
+                title: "Your library is empty",
+                detail: "Movies and shows appear here after a source is scanned.",
+                id: "home-empty"
+            ) { reload() }
+        case .ready:
+            rows
+        }
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        let home = browse.home
+        let focus = CardFocus.from(dwell)
+        if !home.continueWatching.isEmpty {
+            CardRow(title: "Continue Watching", id: "row-continue", items: home.continueWatching) { item in
+                WideCard(item: item, focus: focus) { open(item) }
             }
+        }
+        if !home.recentMovies.isEmpty {
+            CardRow(title: "Recently Added Movies", id: "row-recent-movies", items: home.recentMovies) { item in
+                PosterCard(item: item, focus: focus) { open(item) }
+            }
+        }
+        if !home.recentShows.isEmpty {
+            CardRow(title: "Recently Added Shows", id: "row-recent-shows", items: home.recentShows) { item in
+                PosterCard(item: item, focus: focus) { open(item) }
+            }
+        }
+    }
+
+    private func reload() {
+        Task { await browse.load() }
+    }
+
+    private func open(_ item: TVItem) {
+        router.open(.item(id: item.id))
+    }
+
+    /// The wordmark and, under it, the plaque of the focused item (or of
+    /// what the user watches now). Not focusable: Down from the tab bar
+    /// goes straight to the first card. No service lines here (BUG-101):
+    /// the core version lives in Settings → About and Settings → Status.
+    private var header: some View {
+        ZStack(alignment: .topLeading) {
+            Text("Kinolune")
+                .font(.system(size: 44, weight: .bold))
+                .foregroundStyle(V2.palette.text)
+                .accessibilityIdentifier(AppTab.home.screenID)
+            ZStack(alignment: .bottomLeading) {
+                if let item = shown {
+                    SelectionPlaque(item: item)
+                        .id(item.id)
+                        .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            .animation(.easeInOut(duration: 0.25), value: shown?.id)
+        }
+        .padding(.top, Theme.safeVertical)
+        .frame(height: 470 + Theme.safeVertical, alignment: .topLeading)
+    }
+}
+
+/// Full-width backdrop behind the top of a screen, darkened toward the
+/// content so text and focused cards stay readable.
+struct HeroBackdrop: View {
+    let item: TVItem?
+    var height: CGFloat = 760
+
+    var body: some View {
+        if let url = item?.backdropURL {
+            ArtworkImage(url: url, placeholderIcon: item?.placeholderIcon ?? .movie)
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: Theme.Color.bgBase.opacity(0.35), location: 0),
+                            .init(color: Theme.Color.bgBase.opacity(0.75), location: 0.55),
+                            .init(color: Theme.Color.bgBase, location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+                .overlay {
+                    LinearGradient(
+                        colors: [Theme.Color.bgBase.opacity(0.8), .clear],
+                        startPoint: .leading, endPoint: .center
+                    )
+                }
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
         }
     }
 }
 
-/// A titled horizontal row of empty, focusable cards.
-struct PlaceholderRow: View {
+/// Message instead of rows (empty library, database error), on a glass plaque.
+struct EmptyLibraryNote: View {
     let title: String
-    let icon: PaIcon
-    let aspect: CGFloat
-    let width: CGFloat
+    let detail: String
+    let id: String
+    let refresh: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(.system(size: 40, weight: .semibold))
+                .foregroundStyle(Theme.Color.textPrimary)
+                .accessibilityIdentifier(id)
+            Text(detail)
+                .font(.body)
                 .foregroundStyle(Theme.Color.textSecondary)
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: Theme.rowSpacing) {
-                    ForEach(0 ..< 6, id: \.self) { _ in
-                        Button {} label: {
-                            ZStack {
-                                Theme.Color.bgElevated2
-                                icon.image()
-                                    .resizable()
-                                    .frame(width: 64, height: 64)
-                                    .foregroundStyle(Theme.Color.textTertiary)
-                            }
-                            .frame(width: width, height: width / aspect)
-                        }
-                        .buttonStyle(.card)
-                    }
-                }
-                // Room for the focus scale and shadow of the card style.
-                .padding(.vertical, 24)
-            }
-            .scrollClipDisabled()
+                .frame(maxWidth: 1000, alignment: .leading)
+            Button("Refresh", action: refresh)
+                .buttonStyle(PillButtonStyle(kind: .primary))
+                .accessibilityIdentifier(id + "-refresh")
+                .padding(.top, 8)
         }
+        .padding(48)
+        .glass(.regular, cornerRadius: V2.panelRadius)
+        .padding(.top, 40)
     }
 }
 
 #Preview {
     HomeView()
+        .environmentObject(BrowseModel { FixtureLibrary() })
+        .environmentObject(AppRouter())
 }

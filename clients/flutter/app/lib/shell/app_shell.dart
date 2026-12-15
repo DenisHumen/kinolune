@@ -6,7 +6,8 @@
 //   Search»; Library holds Movies and TV Shows, profile and settings sit
 //   behind the avatar on Home;
 // * medium (< 1024) — rail (narrow sidebar);
-// * expanded and large — full sidebar;
+// * expanded and large — compact Apple-like sidebar (DSN-035), can shrink
+//   to icons;
 // * Android TV — top menu, D-pad focus; moving focus along the menu switches
 //   the section (tvOS tab bar behaviour), Back goes up to the menu, then Home.
 // The Twitch section is hidden unless enabled in Settings, and for
@@ -15,14 +16,23 @@
 // Lock show a PIN pad instead of their pages (profile_locks.dart).
 // TWI-051: a minimized Twitch live stream floats over every section
 // (twitch_mini_player.dart); not on TV.
+//
+// Redesign v2 (DSN-030, docs/design/vision-v2.md): the chrome is minimal
+// liquid glass (PaGlass) floating over the page's ambient background — a
+// floating glass tab bar on phones, a slim floating glass sidebar or rail on
+// tablets and computers, a glass capsule of tabs on TV. The destinations
+// are the same as before: nothing moved deeper.
 
 import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
 import 'package:pa_haptics/pa_haptics.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../cast/cast_controller.dart';
 import '../cast/cast_ui.dart';
@@ -57,10 +67,12 @@ import '../twitch/twitch_mini_player.dart';
 import '../widgets/focusable.dart';
 import '../widgets/hidden_semantics.dart';
 import '../widgets/logo.dart';
+import '../widgets/popup_route_watch.dart';
 import '../widgets/scan_status.dart';
 import '../widgets/tv_focus.dart';
 import 'breakpoints.dart';
 import 'section_active.dart';
+import 'shell_bleed.dart';
 
 enum Section {
   home(Icons.home_outlined, Icons.home_rounded),
@@ -95,6 +107,11 @@ class AppShell extends StatefulWidget {
 
   final Section initialSection;
 
+  /// How far the sidebar or the rail reaches into the window from the
+  /// left (0: tabs, TV menu, no shell). Things floating over the pages
+  /// (the update banner, DSN-034) centre on the content beside it.
+  static final ValueNotifier<double> chromeLeft = ValueNotifier<double>(0);
+
   @override
   State<AppShell> createState() => AppShellState();
 }
@@ -104,6 +121,9 @@ class AppShellState extends State<AppShell> {
   final _navKeys = {
     for (final s in Section.values) s: GlobalKey<NavigatorState>(),
   };
+
+  /// DSN-040: the heroes' art drawn under the sidebar or rail.
+  final _bleedHost = ShellBleedHost();
   late final _observers = {
     // A push from a link can land after the shell is gone (UI-022).
     for (final s in Section.values)
@@ -111,6 +131,8 @@ class AppShellState extends State<AppShell> {
         if (mounted) setState(() {});
       }),
   };
+  // DSN-034: sheets and menus of a section count as open popups too.
+  final _popupWatch = {for (final s in Section.values) s: PopupRouteWatch()};
   final _menuFocus = {
     for (final s in Section.values) s: FocusNode(debugLabel: 'menu-${s.name}'),
   };
@@ -172,6 +194,9 @@ class AppShellState extends State<AppShell> {
       _services?.profileControl.relockSettings();
     }
     if (s == _section) _reselect(s);
+    // UI-065: another section is a page change (the TV menu selects on
+    // focus, so this one replaces the focus tick).
+    if (s != _section) UiSounds.play(UiSound.page);
     if (s == Section.movies || s == Section.shows) _lastLibrary = s;
     setState(() => _section = s);
   }
@@ -343,20 +368,29 @@ class AppShellState extends State<AppShell> {
     if (kIsWeb || !Platform.isAndroid) return;
     _tv = AndroidTvLauncher(
       services: services,
-      onLink: (link) => openAppLink(this, link),
+      onLink: (link) async => AppLinkQueue.instance.add(link),
     );
     _tv!.start().ignore();
   }
 
   /// UI-022: links and file arguments on the desktop — of the first start,
   /// of a second start (single instance) and URL opens on macOS.
+  ///
+  /// BUG-061: every link (Android's too) goes through [AppLinkQueue]; this
+  /// shell takes them while it is on screen, and one that comes while it
+  /// goes away waits for the next shell.
   void _startLinks() {
+    AppLinkQueue.instance.attach(_takeLink);
     _links?.dispose();
     _links = null;
     if (!launchLinksPlatform) return;
-    _links = LaunchLinks(onLink: (link) => openAppLink(this, link));
+    _links = LaunchLinks(
+      onLink: (link) async => AppLinkQueue.instance.add(link),
+    );
     _links!.start().ignore();
   }
+
+  Future<bool> _takeLink(AppLink link) => takeAppLink(this, link);
 
   /// UI-035, LIB-027: files shared to Kinolune go to the library (movies,
   /// shows, music, discs) or to «Личное» (photos, camera videos).
@@ -395,6 +429,14 @@ class AppShellState extends State<AppShell> {
     });
   }
 
+  /// Updates [AppShell.chromeLeft] after this frame, when it changed.
+  void _setChromeLeft(double left) {
+    if (AppShell.chromeLeft.value == left) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppShell.chromeLeft.value = left;
+    });
+  }
+
   @override
   void dispose() {
     _services?.twitchShown.removeListener(_onShowTwitch);
@@ -403,10 +445,13 @@ class AppShellState extends State<AppShell> {
     _tv?.dispose();
     _share?.dispose();
     _links?.dispose();
+    AppLinkQueue.instance.detach(_takeLink);
     twitchMini.dispose();
+    AppShell.chromeLeft.value = 0;
     AppMenuModel.instance.detach(this);
     HardwareKeyboard.instance.removeHandler(_searchKey);
     searchFocusRequests.dispose();
+    _bleedHost.dispose();
     for (final f in _menuFocus.values) {
       f.dispose();
     }
@@ -416,7 +461,13 @@ class AppShellState extends State<AppShell> {
   Widget _rootFor(Section s) => switch (s) {
     Section.home => HomeScreen(
       onOpenSection: (i) => select(
-        const [Section.home, Section.movies, Section.shows, Section.music][i],
+        const [
+          Section.home,
+          Section.movies,
+          Section.shows,
+          Section.music,
+          Section.audiobooks,
+        ][i],
       ),
       // TWI-013: started Twitch VODs join the shared Continue row while the
       // section is shown.
@@ -441,7 +492,7 @@ class AppShellState extends State<AppShell> {
     final nav = HeroControllerScope.none(
       child: Navigator(
         key: _navKeys[s],
-        observers: [_observers[s]!],
+        observers: [_observers[s]!, _popupWatch[s]!],
         routeDirectionalTraversalEdgeBehavior:
             TraversalEdgeBehavior.parentScope,
         onGenerateRoute: (_) =>
@@ -518,6 +569,8 @@ class AppShellState extends State<AppShell> {
   void back() => _handleBack();
 
   void _handleBack() {
+    // UI-065: every step back of the shell (a row, a page, the menu).
+    UiSounds.play(UiSound.back);
     final d = KDensity.of(context);
     // TV-002: in a row away from its start, Back first goes to the start
     // (not in the top menu, whose sections are a row too).
@@ -587,12 +640,17 @@ class AppShellState extends State<AppShell> {
         _section == Section.home &&
         !_nestedCanPop &&
         !(d.isTv && !_menuFocus[Section.home]!.hasFocus);
+    final sidebar = size == WindowSize.large ? 220.0 : 204.0;
+    // The sidebar reports its own edge: it can shrink to icons (DSN-035).
+    if (layout != NavLayout.sidebar) {
+      _setChromeLeft(layout == NavLayout.rail ? 10 + 84.0 : 0.0);
+    }
     final Widget body = switch (layout) {
       NavLayout.topMenu => _TvLayout(shell: this, content: content),
       NavLayout.sidebar => _SidebarLayout(
         shell: this,
         content: content,
-        width: size == WindowSize.large ? 264 : 232,
+        width: sidebar,
       ),
       NavLayout.rail => _RailLayout(shell: this, content: content),
       NavLayout.tabs => _PhoneLayout(shell: this, content: content),
@@ -734,6 +792,12 @@ class _MiniPlayer extends StatelessWidget {
                         controller: services.music,
                         style: style,
                         onOpen: () => openNowPlaying(context),
+                        // DSN-030: the mini player on the app's glass.
+                        surface: (child, radius) => PaGlass(
+                          level: PaGlassLevel.regular,
+                          borderRadius: radius,
+                          child: child,
+                        ),
                       ),
               ),
           ],
@@ -817,7 +881,7 @@ class _DownloadsEntry extends StatelessWidget {
         : l.downloadsNavCopies(offline.copies.length);
     final glyph = Icon(
       active > 0 ? Icons.downloading_rounded : Icons.download_done_rounded,
-      size: compact || phone ? 22 : 20,
+      size: compact || phone ? 22 : 17,
       color: active > 0 ? KColors.accentSoft : KColors.textSecondary,
     );
     final icon = active > 0
@@ -866,34 +930,36 @@ class _DownloadsEntry extends StatelessWidget {
         ),
       );
     }
+    // The compact sidebar row (DSN-035).
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: KFocusable(
         key: const ValueKey('nav-downloads'),
         onActivate: shell.openDownloads,
         focusScale: 1.0,
         light: false,
-        radius: 10,
+        radius: 8,
         semanticLabel: '$title, $subtitle',
         builder: (context, hovered) => AnimatedContainer(
           duration: KMotion.focus,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          color: hovered
-              ? Colors.white.withValues(alpha: .05)
-              : Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: hovered ? KColors.overlay(.06) : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
           child: Row(
             children: [
               icon,
-              const SizedBox(width: 14),
+              const SizedBox(width: 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
-                        color: KColors.textSecondary,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 13,
+                        color: KColors.textPrimary,
                       ),
                     ),
                     Text(
@@ -940,13 +1006,16 @@ class _ScanProgress extends StatelessWidget {
       );
     }
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             context.l10n.shellScanningLibrary,
-            style: Theme.of(context).textTheme.labelMedium,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: KColors.textCaption,
+            ),
           ),
           const SizedBox(height: 8),
           ScanStatusView(progress: p, dense: true),
@@ -956,12 +1025,104 @@ class _ScanProgress extends StatelessWidget {
   }
 }
 
+/// A row of the glass panel (first) and the page (second) that draws the
+/// page first and the panel over it (DSN-040): the page's art runs on
+/// under the glass. Taps reach the panel first. The children keep their
+/// order, so focus and screen readers go through the panel first as
+/// before.
+class _PanelRow extends Row {
+  const _PanelRow({required super.children});
+
+  @override
+  RenderFlex createRenderObject(BuildContext context) => _RenderPanelRow(
+    direction: direction,
+    mainAxisAlignment: mainAxisAlignment,
+    mainAxisSize: mainAxisSize,
+    crossAxisAlignment: crossAxisAlignment,
+    textDirection: getEffectiveTextDirection(context),
+    verticalDirection: verticalDirection,
+    textBaseline: textBaseline,
+    clipBehavior: clipBehavior,
+    spacing: spacing,
+  );
+}
+
+class _RenderPanelRow extends RenderFlex {
+  _RenderPanelRow({
+    super.direction,
+    super.mainAxisAlignment,
+    super.mainAxisSize,
+    super.crossAxisAlignment,
+    super.textDirection,
+    super.verticalDirection,
+    super.textBaseline,
+    super.clipBehavior,
+    super.spacing,
+  });
+
+  @override
+  void defaultPaint(PaintingContext context, Offset offset) {
+    var child = lastChild;
+    while (child != null) {
+      final data = child.parentData! as FlexParentData;
+      context.paintChild(child, data.offset + offset);
+      child = data.previousSibling;
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    var child = firstChild;
+    while (child != null) {
+      final data = child.parentData! as FlexParentData;
+      final hit = result.addWithPaintOffset(
+        offset: data.offset,
+        position: position,
+        hitTest: (result, transformed) =>
+            child!.hitTest(result, position: transformed),
+      );
+      if (hit) return true;
+      child = data.nextSibling;
+    }
+    return false;
+  }
+}
+
+/// Groups of the sidebar (DSN-035), as in the macOS and iPadOS sidebars:
+/// Home alone on top, the media under a small grey «Медиатека» header,
+/// Twitch under «Онлайн», then Search and Settings after a gap.
+enum _SidebarGroup { top, library, online, tools }
+
+_SidebarGroup _groupOf(Section s) => switch (s) {
+  Section.home => _SidebarGroup.top,
+  Section.movies ||
+  Section.shows ||
+  Section.music ||
+  Section.audiobooks ||
+  Section.personal => _SidebarGroup.library,
+  Section.twitch => _SidebarGroup.online,
+  Section.search || Section.settings => _SidebarGroup.tools,
+};
+
+/// Expanded and large windows (tablet in landscape, desktop): a compact
+/// Apple-like sidebar (DSN-035) — narrow (~210 px), rows of ~30 px with
+/// small accent-tinted icons and 13 px text, small grey section headers,
+/// the selected row on a rounded fill hugging the row. The button at the
+/// top shrinks it to icons (remembered on the device). Tablets keep the
+/// same look with taller rows for fingers.
 class _SidebarLayout extends StatelessWidget {
   const _SidebarLayout({
     required this.shell,
     required this.content,
-    this.width = 232,
+    this.width = 212,
   });
+
+  /// Width of the sidebar shrunk to icons.
+  static const collapsedWidth = 60.0;
+
+  /// Below this width the panel draws its icon-only content (also while
+  /// it animates between the two).
+  static const _iconOnlyBelow = 150.0;
 
   final AppShellState shell;
   final Widget content;
@@ -969,69 +1130,255 @@ class _SidebarLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final motion = PaMotion.of(context);
+    final collapsed = Services.of(context).sidebarCollapsed;
     return Scaffold(
       key: const ValueKey('nav-sidebar'),
-      body: Row(
+      // DSN-040: the page is drawn under the panel (see [_PanelRow]).
+      body: _PanelRow(
         children: [
-          Container(
-            width: width,
-            decoration: BoxDecoration(
-              color: KColors.bgElevated,
-              border: Border(right: BorderSide(color: KColors.stroke)),
-            ),
-            child: SafeArea(
-              right: false,
-              child: FocusTraversalGroup(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(20, 22, 20, 26),
-                      child: KinoluneLogo(size: 30),
-                    ),
-                    for (final s in shell.menuSections) ...[
-                      if (s == Section.search) const SizedBox(height: 18),
-                      _SidebarItem(
-                        section: s,
-                        selected: shell.section == s,
-                        onTap: () => shell.select(s),
+          // A floating glass panel over the page background (DSN-030).
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 0, 10),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: collapsed,
+              builder: (context, isCollapsed, _) {
+                shell._setChromeLeft(
+                  10 + (isCollapsed ? collapsedWidth : width),
+                );
+                return AnimatedContainer(
+                  duration: motion.normal,
+                  curve: motion.standard,
+                  width: isCollapsed ? collapsedWidth : width,
+                  child: PaGlass(
+                    level: PaGlassLevel.thin,
+                    borderRadius: BorderRadius.circular(d.panelRadius),
+                    child: SafeArea(
+                      right: false,
+                      child: ClipRect(
+                        child: LayoutBuilder(
+                          builder: (context, box) => _SidebarPanel(
+                            shell: shell,
+                            iconOnly:
+                                isCollapsed || box.maxWidth < _iconOnlyBelow,
+                            collapsed: isCollapsed,
+                          ),
+                        ),
                       ),
-                    ],
-                    const Spacer(),
-                    _DownloadsEntry(shell: shell),
-                    const _ScanProgress(),
-                  ],
-                ),
-              ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
           Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(child: content),
-                const _StatusBarScrim(),
-                // DIST-032: Wi-Fi and network, top right of Home.
-                if (shell.section == Section.home && !shell._nestedCanPop)
-                  Positioned(
-                    right: 20,
-                    top: MediaQuery.paddingOf(context).top + 14,
-                    child: const NetworkStatusButton(),
+            // The strip under the panel follows its width, also when it
+            // shrinks to icons (DSN-035).
+            child: ValueListenableBuilder<bool>(
+              valueListenable: collapsed,
+              builder: (context, isCollapsed, _) {
+                final start = 10 + (isCollapsed ? collapsedWidth : width);
+                return ShellBleed(
+                  start: start,
+                  host: shell._bleedHost,
+                  child: Stack(
+                    // The heroes' art under the panel lies past the page.
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(child: content),
+                      ShellBleedLayer(host: shell._bleedHost, start: start),
+                      const _StatusBarScrim(),
+                      // DIST-032: Wi-Fi and network, top right of Home.
+                      if (shell.section == Section.home && !shell._nestedCanPop)
+                        Positioned(
+                          right: 20,
+                          top: MediaQuery.paddingOf(context).top + 14,
+                          child: const NetworkStatusButton(),
+                        ),
+                      const Positioned(
+                        left: 24,
+                        right: 24,
+                        bottom: 20,
+                        child: Center(
+                          child: _MiniPlayer(
+                            maxWidth: 1040,
+                            style: MiniPlayerStyle.bar,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                const Positioned(
-                  left: 24,
-                  right: 24,
-                  bottom: 20,
-                  child: Center(
-                    child: _MiniPlayer(
-                      maxWidth: 1040,
-                      style: MiniPlayerStyle.bar,
-                    ),
-                  ),
-                ),
-              ],
+                );
+              },
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The content of the sidebar: the logo with the collapse button, the
+/// grouped sections, Downloads and the scan progress at the bottom.
+class _SidebarPanel extends StatelessWidget {
+  const _SidebarPanel({
+    required this.shell,
+    required this.iconOnly,
+    required this.collapsed,
+  });
+
+  final AppShellState shell;
+  final bool iconOnly;
+  final bool collapsed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final touch = !KDensity.of(context).isDesktop;
+    final items = <Widget>[];
+    _SidebarGroup? group;
+    // By group, in the menu order within each: Streams sit between Shows
+    // and Music in the menu, which split «Медиатека» in two.
+    final sections = [
+      for (final g in _SidebarGroup.values)
+        ...shell.menuSections.where((s) => _groupOf(s) == g),
+    ];
+    for (final s in sections) {
+      final g = _groupOf(s);
+      if (g != group && group != null) {
+        final header = switch (g) {
+          _SidebarGroup.library => l.navSectionLibrary,
+          _SidebarGroup.online => l.navSectionOnline,
+          _ => null,
+        };
+        items.add(
+          iconOnly || header == null
+              ? SizedBox(height: header == null ? 14 : 10)
+              : _SidebarHeader(label: header),
+        );
+      }
+      group = g;
+      items.add(
+        _SidebarItem(
+          section: s,
+          selected: shell.section == s,
+          iconOnly: iconOnly,
+          touch: touch,
+          onTap: () => shell.select(s),
+        ),
+      );
+    }
+    return FocusTraversalGroup(
+      key: const ValueKey('nav-sidebar-panel'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SidebarTop(iconOnly: iconOnly, collapsed: collapsed),
+          Expanded(
+            // Not the primary scroll view: on iOS and Android the status
+            // bar tap and PrimaryScrollController belong to the page.
+            child: SingleChildScrollView(
+              primary: false,
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: items,
+              ),
+            ),
+          ),
+          _DownloadsEntry(shell: shell, compact: iconOnly),
+          _ScanProgress(compact: iconOnly),
+          const SizedBox(height: 6),
+        ],
+      ),
+    );
+  }
+}
+
+/// The small logo and the button that shrinks the sidebar to icons and
+/// back; shrunk, the button sits under the logo mark.
+class _SidebarTop extends StatelessWidget {
+  const _SidebarTop({required this.iconOnly, required this.collapsed});
+
+  final bool iconOnly;
+  final bool collapsed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final services = Services.of(context);
+    final toggle = IconButton(
+      key: const ValueKey('nav-sidebar-toggle'),
+      tooltip: collapsed ? l.navSidebarExpand : l.navSidebarCollapse,
+      iconSize: 17,
+      visualDensity: VisualDensity.compact,
+      color: KColors.textSecondary,
+      onPressed: () => services.setSidebarCollapsed(!collapsed),
+      icon: Icon(
+        collapsed ? Icons.view_sidebar_outlined : Icons.view_sidebar_rounded,
+      ),
+    );
+    if (iconOnly) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(0, 14, 0, 6),
+        child: Column(
+          children: [
+            const KinoluneLogo(size: 22, showName: false),
+            const SizedBox(height: 6),
+            toggle,
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 6, 10),
+      child: Row(
+        children: [
+          // All the width the toggle leaves: the wordmark shrinks only when
+          // the panel is really too narrow (large text scale).
+          const Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: KinoluneLogo(size: 20),
+              ),
+            ),
+          ),
+          toggle,
+        ],
+      ),
+    );
+  }
+}
+
+/// A small grey section header («Медиатека», «Онлайн»): 11 px, so it takes
+/// [KColors.textCaption] — the tertiary grey falls under WCAG AA on the
+/// glass (a11y_test).
+class _SidebarHeader extends StatelessWidget {
+  const _SidebarHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 12, 4),
+      child: Semantics(
+        header: true,
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: .2,
+            color: KColors.textCaption,
+          ),
+        ),
       ),
     );
   }
@@ -1042,66 +1389,92 @@ class _SidebarItem extends StatelessWidget {
     required this.section,
     required this.selected,
     required this.onTap,
+    this.iconOnly = false,
+    this.touch = false,
   });
 
   final Section section;
   final bool selected;
   final VoidCallback onTap;
 
+  /// Only the icon, with the name in a tooltip (the shrunk sidebar).
+  final bool iconOnly;
+
+  /// Taller rows for fingers (tablets).
+  final bool touch;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      child: KFocusable(
-        onActivate: onTap,
-        focusScale: 1.0,
-        light: false,
-        radius: 10,
-        semanticLabel: section.label(context.l10n),
-        selected: selected,
-        builder: (context, hovered) => AnimatedContainer(
-          duration: KMotion.focus,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    final label = section.label(context.l10n);
+    final icon = Icon(
+      selected ? section.selectedIcon : section.icon,
+      size: 17,
+      color: KColors.accentSoft,
+    );
+    final item = KFocusable(
+      onActivate: onTap,
+      focusScale: 1.0,
+      light: false,
+      radius: 8,
+      semanticLabel: label,
+      selected: selected,
+      // The selected row on a subtle rounded fill hugging the row.
+      builder: (context, hovered) => AnimatedContainer(
+        duration: KMotion.focus,
+        constraints: BoxConstraints(minHeight: touch ? 40 : 30),
+        padding: EdgeInsets.symmetric(horizontal: iconOnly ? 0 : 8),
+        decoration: BoxDecoration(
           color: selected
-              ? Colors.white.withValues(alpha: .1)
+              ? KColors.overlay(.12)
               : hovered
-              ? Colors.white.withValues(alpha: .05)
+              ? KColors.overlay(.06)
               : Colors.transparent,
-          child: Row(
-            children: [
-              Icon(
-                selected ? section.selectedIcon : section.icon,
-                size: 20,
-                color: selected ? KColors.accentSoft : KColors.textSecondary,
-              ),
-              const SizedBox(width: 14),
-              // A long label («Налаштування» in Ukrainian) shrinks a little
-              // instead of running past the sidebar.
-              // The item is already named: screen readers said «Главная,
-              // Главная» (QA-009).
-              Flexible(
-                child: ExcludeSemantics(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      section.label(context.l10n),
-                      maxLines: 1,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: selected ? Colors.white : KColors.textSecondary,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        alignment: iconOnly
+            ? Alignment.center
+            : AlignmentDirectional.centerStart,
+        child: iconOnly
+            ? icon
+            : Row(
+                children: [
+                  icon,
+                  const SizedBox(width: 9),
+                  // The item is already named: screen readers said
+                  // «Главная, Главная» (QA-009). A long label ellipsizes
+                  // instead of running past the sidebar.
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 13,
+                            height: 1.25,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: KColors.textPrimary,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
-        ),
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      // The row already carries the label in its semantics: a tooltip node
+      // would make screen readers say the name twice (QA-009).
+      child: iconOnly
+          ? Tooltip(message: label, excludeFromSemantics: true, child: item)
+          : item,
     );
   }
 }
@@ -1118,73 +1491,87 @@ class _RailLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final d = KDensity.of(context);
     return Scaffold(
       key: const ValueKey('nav-rail'),
-      body: Row(
+      // DSN-040: the page is drawn under the rail (see [_PanelRow]).
+      body: _PanelRow(
         children: [
-          Container(
-            width: 88,
-            decoration: BoxDecoration(
-              color: KColors.bgElevated,
-              border: Border(right: BorderSide(color: KColors.stroke)),
-            ),
-            child: SafeArea(
-              right: false,
-              child: FocusTraversalGroup(
-                child: Column(
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(0, 20, 0, 18),
-                      child: KinoluneLogo(size: 32, showName: false),
-                    ),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            for (final s in shell.menuSections) ...[
-                              if (s == Section.search)
-                                const SizedBox(height: 14),
-                              _RailItem(
-                                section: s,
-                                selected: shell.section == s,
-                                onTap: () => shell.select(s),
-                              ),
-                            ],
-                          ],
+          // A slim floating glass rail (DSN-030).
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 0, 10),
+            child: SizedBox(
+              width: 84,
+              child: PaGlass(
+                level: PaGlassLevel.thin,
+                borderRadius: BorderRadius.circular(d.panelRadius),
+                child: SafeArea(
+                  right: false,
+                  child: FocusTraversalGroup(
+                    child: Column(
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(0, 18, 0, 16),
+                          child: KinoluneLogo(size: 30, showName: false),
                         ),
-                      ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              children: [
+                                for (final s in shell.menuSections) ...[
+                                  if (s == Section.search)
+                                    const SizedBox(height: 14),
+                                  _RailItem(
+                                    section: s,
+                                    selected: shell.section == s,
+                                    onTap: () => shell.select(s),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        _DownloadsEntry(shell: shell, compact: true),
+                        const _ScanProgress(compact: true),
+                        const SizedBox(height: 6),
+                      ],
                     ),
-                    _DownloadsEntry(shell: shell, compact: true),
-                    const _ScanProgress(compact: true),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
           Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(child: content),
-                const _StatusBarScrim(),
-                // DIST-032: Wi-Fi and network, top right of Home.
-                if (shell.section == Section.home && !shell._nestedCanPop)
-                  Positioned(
-                    right: 20,
-                    top: MediaQuery.paddingOf(context).top + 14,
-                    child: const NetworkStatusButton(),
-                  ),
-                const Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 16,
-                  child: Center(
-                    child: _MiniPlayer(
-                      maxWidth: 1040,
-                      style: MiniPlayerStyle.bar,
+            child: ShellBleed(
+              start: 84 + 10,
+              host: shell._bleedHost,
+              child: Stack(
+                // The heroes' art under the panel lies past the page.
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(child: content),
+                  ShellBleedLayer(host: shell._bleedHost, start: 84 + 10),
+                  const _StatusBarScrim(),
+                  // DIST-032: Wi-Fi and network, top right of Home.
+                  if (shell.section == Section.home && !shell._nestedCanPop)
+                    Positioned(
+                      right: 20,
+                      top: MediaQuery.paddingOf(context).top + 14,
+                      child: const NetworkStatusButton(),
+                    ),
+                  const Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 16,
+                    child: Center(
+                      child: _MiniPlayer(
+                        maxWidth: 1040,
+                        style: MiniPlayerStyle.bar,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -1228,9 +1615,9 @@ class _RailItem extends StatelessWidget {
                 height: 32,
                 decoration: BoxDecoration(
                   color: selected
-                      ? Colors.white.withValues(alpha: .14)
+                      ? KColors.accent.withValues(alpha: .22)
                       : hovered
-                      ? Colors.white.withValues(alpha: .06)
+                      ? KColors.overlay(.06)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -1250,7 +1637,9 @@ class _RailItem extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? Colors.white : KColors.textSecondary,
+                    color: selected
+                        ? KColors.textPrimary
+                        : KColors.textSecondary,
                   ),
                 ),
               ),
@@ -1294,6 +1683,10 @@ class _PhoneLayout extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final navTheme = NavigationBarTheme.of(context);
     Widget bar = NavigationBar(
+      // DSN-030: drawn on the floating glass pill below, not on a slab.
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      height: 58,
       selectedIndex: none ? 0 : idx,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       onDestinationSelected: (i) {
@@ -1381,7 +1774,24 @@ class _PhoneLayout extends StatelessWidget {
           const Positioned(left: 8, right: 8, bottom: 8, child: _MiniPlayer()),
         ],
       ),
-      bottomNavigationBar: bar,
+      // DSN-030: a floating glass tab bar, inset from the edges.
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 8),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          child: PaGlass(
+            key: const ValueKey('nav-tabs-glass'),
+            level: PaGlassLevel.thin,
+            borderRadius: BorderRadius.circular(29),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeBottom: true,
+              child: bar,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1412,22 +1822,33 @@ class _TvLayout extends StatelessWidget {
               child: Row(
                 children: [
                   const KinoluneLogo(size: 26),
-                  const SizedBox(width: 36),
+                  const SizedBox(width: 28),
                   // Scrolls when the labels do not fit (long translations,
                   // the Streams section, TWI-013); left-aligned otherwise.
+                  // DSN-030: the tabs sit in one glass capsule.
                   Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      clipBehavior: Clip.none,
-                      child: Row(
-                        children: [
-                          for (final s in shell.menuSections)
-                            if (s != Section.search &&
-                                s != Section.settings) ...[
-                              _TvTab(shell: shell, section: s),
-                              const SizedBox(width: 6),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: PaGlass(
+                        key: const ValueKey('nav-top-glass'),
+                        level: PaGlassLevel.thin,
+                        borderRadius: BorderRadius.circular(999),
+                        padding: const EdgeInsets.all(4),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          clipBehavior: Clip.none,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final s in shell.menuSections)
+                                if (s != Section.search &&
+                                    s != Section.settings) ...[
+                                  _TvTab(shell: shell, section: s),
+                                  const SizedBox(width: 4),
+                                ],
                             ],
-                        ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1495,12 +1916,13 @@ class _TvTab extends StatelessWidget {
       },
       radius: 999,
       light: false,
-      focusScale: 1.06,
+      // DSN-030: a large, clear focus state for the 10-foot UI.
+      focusScale: 1.1,
       semanticLabel: section.label(context.l10n),
       builder: (context, focused) {
         final fg = focused
             ? KColors.focusLabel
-            : (selected ? Colors.white : KColors.textSecondary);
+            : (selected ? KColors.textPrimary : KColors.textSecondary);
         return AnimatedContainer(
           duration: KMotion.focus,
           padding: EdgeInsets.symmetric(
@@ -1511,7 +1933,7 @@ class _TvTab extends StatelessWidget {
             color: focused
                 ? KColors.focusFill
                 : (selected
-                      ? Colors.white.withValues(alpha: .14)
+                      ? KColors.accent.withValues(alpha: .24)
                       : Colors.transparent),
             borderRadius: BorderRadius.circular(999),
           ),

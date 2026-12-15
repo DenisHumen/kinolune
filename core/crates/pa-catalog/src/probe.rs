@@ -133,9 +133,19 @@ pub(crate) fn run(
     if files.is_empty() {
         return Ok(None);
     }
-    let Ok(ffmpeg) = Ffmpeg::shared() else {
-        // No FFmpeg here (tests, a build without it): durations stay empty.
-        return Ok(None);
+    let ffmpeg = match Ffmpeg::shared() {
+        Ok(f) => f,
+        Err(e) => {
+            // No FFmpeg here (tests, a build without it): durations stay
+            // empty. Said in the log: a client that ships FFmpeg where the
+            // loader does not look loses every duration silently (BUG-088).
+            tracing::warn!(
+                target: "pa_catalog::probe",
+                pending = files.len(),
+                "probe skipped, FFmpeg not loaded: {e}"
+            );
+            return Ok(None);
+        }
     };
     let stop = Arc::new(AtomicBool::new(false));
     let options = ProbeOptions {

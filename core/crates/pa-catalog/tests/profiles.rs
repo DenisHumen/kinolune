@@ -266,6 +266,7 @@ fn kid_profile_sees_nothing_outside_its_filters_through_any_api() {
         kind: ItemKind::Movie,
         filter: LibraryFilter::default(),
         sort: LibrarySort::default(),
+        watched_last: false,
     };
     let page = cat.query(&q, 0, 50).unwrap();
     assert_eq!(page.total, 1);

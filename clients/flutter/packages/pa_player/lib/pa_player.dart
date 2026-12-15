@@ -10,7 +10,13 @@ export 'src/engine/adaptive_buffer.dart';
 export 'src/engine/audio_processing.dart';
 export 'src/engine/audio_profile.dart';
 export 'src/engine/media_kit_engine.dart'
-    show MediaKitEngine, ensurePaPlayerInitialized;
+    show
+        MediaKitEngine,
+        PlayerEngineUnavailable,
+        debugPaPlayerInitError,
+        ensurePaPlayerInitialized,
+        paPlayerAvailable,
+        paPlayerInitError;
 export 'src/engine/parts.dart'
     show partsUri, partsOf, edlScheme, partLengths, partSubtitlesUri;
 export 'src/engine/playback_activity.dart';
@@ -45,6 +51,7 @@ export 'src/system/pip.dart';
 export 'src/system/window_fullscreen.dart';
 export 'src/tracks/track_policy.dart';
 export 'src/trickplay.dart';
+export 'src/ui/focus_button.dart' show FocusIconButton;
 export 'src/ui/min_tap_target.dart';
 export 'src/ui/tokens.dart' show PaTokens, formatDuration;
 export 'src/video/osd_controller.dart';
@@ -54,6 +61,7 @@ export 'src/video/sleep_timer.dart';
 export 'src/video/sleep_timer_strings.dart';
 export 'src/video/sleep_timer_widgets.dart';
 export 'src/video/player_screen.dart';
+export 'src/video/player_unavailable.dart';
 export 'src/video/progress_reporter.dart';
 export 'src/video/track_panel_strings.dart';
 export 'src/video/up_next.dart';

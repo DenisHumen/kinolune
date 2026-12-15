@@ -5,11 +5,12 @@ import 'dart:io';
 import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary, Int64List;
+    show ExternalLibrary, Int64List, Uint64List;
 import 'package:pa_core/pa_core.dart';
 import 'package:pa_core/pa_core.dart' as bridge show subdlHasProjectKey;
 import 'package:path/path.dart' as p;
 
+import 'ai_fallback.dart';
 import 'airing.dart';
 import 'anime_db.dart';
 import 'audiobooks.dart';
@@ -30,6 +31,7 @@ import 'music_tags.dart';
 import 'online_subtitles.dart';
 import 'open_library.dart';
 import 'play_parts.dart';
+import 'remote_access.dart';
 import 'playback_session.dart';
 import 'search_groups.dart';
 import 'skip_segments.dart';
@@ -64,6 +66,7 @@ import 'untitled_episode.dart';
 class RustLibrary
     implements
         Library,
+        LibraryAiFallback,
         LibraryLists,
         LibraryLabels,
         LibrarySubtitles,
@@ -73,8 +76,10 @@ class RustLibrary
         LibraryMusic,
         LibraryParts,
         LibraryDisc,
+        LibraryRemoteAccess,
         LibraryEpisodes,
         LibraryTrickplay,
+        LibraryPreviewFrames,
         LibraryAnimeDb,
         LibraryProfiles,
         LibrarySkipSegments,
@@ -127,6 +132,67 @@ class RustLibrary
   bool _airingRefresh = false;
   Timer? _airingTimer;
 
+  /// BUG-076: asks the core every hour to check the database for damage;
+  /// the core checks at most once a day and repairs a damaged file in
+  /// place. [openAppLibrary] turns it on.
+  bool get integrityChecks => _integrityTimer != null;
+  set integrityChecks(bool on) {
+    _integrityTimer?.cancel();
+    _integrityTimer = null;
+    if (!on || _closed) return;
+    _integrityTimer = Timer.periodic(integrityCheckEvery, (_) {
+      unawaited(_checkIntegrity(force: false));
+    });
+  }
+
+  Timer? _integrityTimer;
+
+  /// How often the core is asked for its daily integrity check.
+  static const integrityCheckEvery = Duration(hours: 1);
+
+  /// The shortest time between two forced checks: a damage the repair
+  /// cannot fix must not turn every refresh of a view into a check.
+  static const _healPause = Duration(minutes: 10);
+  DateTime? _lastHeal;
+  Future<bool>? _healing;
+
+  /// A call failed on a damaged page (`database_corrupt`, BUG-076): the
+  /// core checks the database now and repairs it in place. True when it
+  /// was repaired (the call may be tried again). One check at a time, at
+  /// most one in [_healPause].
+  Future<bool> _heal() {
+    final running = _healing;
+    if (running != null) return running;
+    final last = _lastHeal;
+    if (last != null && DateTime.now().difference(last) < _healPause) {
+      return Future.value(false);
+    }
+    _lastHeal = DateTime.now();
+    return _healing = _checkIntegrity(force: true).whenComplete(() {
+      _healing = null;
+    });
+  }
+
+  Future<bool> _checkIntegrity({required bool force}) async {
+    if (_closed) return false;
+    try {
+      final repair = await _core.checkIntegrity(force: force);
+      if (repair == null || _closed) return false;
+      // The repair keeps what was readable; a scan recomputes the files,
+      // matches and content kinds it lost.
+      _images.clear();
+      _notify();
+      unawaited(scan().drain<void>());
+      return true;
+    } catch (_) {
+      // The core logged it; the next start repairs the file on open.
+      return false;
+    }
+  }
+
+  static bool _isCorrupt(Object e) =>
+      e is LibraryError && e.code == 'database_corrupt';
+
   /// How often the background refresh looks for shows that are due.
   static const airingRefreshEvery = Duration(hours: 6);
 
@@ -152,6 +218,10 @@ class RustLibrary
   String? _fanartKey;
   String? _anidbUser;
   String? _anidbPassword;
+
+  /// META-020: off unless the user turned a model on and agreed to send
+  /// file names; tests never ask a model.
+  AiFallbackSettings _aiFallback = AiFallbackSettings.off;
   String _language = defaultMetadataLanguage;
 
   /// Metadata language until [setMetadataLanguage] says otherwise.
@@ -330,6 +400,20 @@ class RustLibrary
     if (_tvdbKey != null && (old.$1, old.$2) != (_tvdbKey, _tvdbPin)) {
       await _core.resetMetadata(all: false);
     }
+    if (_watchSub != null) _queueFinish();
+  }
+
+  @override
+  AiFallbackSettings get aiFallback => _aiFallback;
+
+  /// The opt-in LLM fallback from Settings (META-020). Turning it on (or
+  /// changing the model) asks again for the works nothing recognised.
+  @override
+  Future<void> setAiFallback(AiFallbackSettings settings) async {
+    final old = _aiFallback;
+    _aiFallback = settings;
+    if (old == settings || !settings.active) return;
+    await _core.resetMetadata(all: false);
     if (_watchSub != null) _queueFinish();
   }
 
@@ -669,6 +753,11 @@ class RustLibrary
         animeFrameSearch: _animeFrameSearch,
         anidbUsername: _anidbUser,
         anidbPassword: _anidbPassword,
+        aiMode: _aiFallback.mode.coreName,
+        aiEndpoint: _aiFallback.endpoint.trim(),
+        aiModel: _aiFallback.model.trim(),
+        aiApiKey: _aiFallback.apiKey?.trim(),
+        aiShareNames: _aiFallback.shareNames,
       );
 
   /// Fetches the metadata of works waiting for it soon, after the scans
@@ -854,7 +943,15 @@ class RustLibrary
           if (_closed) return;
           final n = ++started;
           try {
-            final v = await query();
+            T v;
+            try {
+              v = await query();
+            } catch (e) {
+              // BUG-076: a damaged page is repaired, not reported again
+              // and again on every refresh.
+              if (!_isCorrupt(e) || !await _heal()) rethrow;
+              v = await query();
+            }
             if (n > shown && !c.isClosed) {
               shown = n;
               c.add(v);
@@ -1147,12 +1244,14 @@ class RustLibrary
     kind: _workKind(q.kind),
     filter: _coreFilter(q.filter),
     sort: _coreSort(q.sort),
+    watchedLast: q.watchedLast,
   );
 
   static LibraryQuery _query(CoreLibraryQuery q) => LibraryQuery(
     _kindOf(q.kind),
     filter: _filter(q.filter),
     sort: _sort(q.sort),
+    watchedLast: q.watchedLast,
   );
 
   LibraryPage _page(CoreItemPage p) => LibraryPage(
@@ -1444,6 +1543,14 @@ class RustLibrary
       runtimeMs: d.runtimeMs,
       logoUrl: logo != null ? _fileUri(logo, fileUri: true) : d.logoUrl,
       clearartUrl: d.clearartUrl,
+      seasonArt: [
+        for (final s in d.seasonArt)
+          SeasonArt(
+            season: s.season.toInt(),
+            posterUrl: s.posterUrl,
+            backdropUrl: s.backdropUrl,
+          ),
+      ],
       ratings: [
         for (final r in d.ratings)
           ExternalRating(source: r.provider, value: r.value, votes: r.votes),
@@ -1463,6 +1570,7 @@ class RustLibrary
             photoUrl: c.profileUrl,
           ),
       ],
+      recognizedByFrames: d.recognizedByFrames,
       extras: [for (final e in d.extras) ?_extra(e)],
       tech: t == null
           ? null
@@ -2224,7 +2332,8 @@ class RustLibrary
   /// ([openAppLibrary] follows the user's setting).
   bool _animeDataUpdates = false;
 
-  /// META-031: off unless the user turned it on; tests never send frames.
+  /// META-031: off until the app sets it (on by default since META-042,
+  /// after its one-time notice); tests never send frames.
   bool _animeFrameSearch = false;
 
   @override
@@ -2244,6 +2353,9 @@ class RustLibrary
 
   @override
   set animeFrameSearch(bool value) => _animeFrameSearch = value;
+
+  @override
+  Future<int> framesToSend() => _core.framesToSend();
 
   @override
   Future<AnimeDbStatus?> animeDbStatus() async {
@@ -2298,17 +2410,20 @@ class RustLibrary
     _trickplay?.setGenerate(generate: value);
   }
 
+  Future<CoreTrickplay> _trickplayService() async =>
+      _trickplay ??= await CoreTrickplay.open(
+        library_: _core,
+        cacheDir: p.join(p.dirname(_metadataCacheDir), 'trickplay'),
+        maxBytes: BigInt.from(trickplayCacheBytes),
+        generate: _trickplayGenerate,
+      );
+
   @override
   Future<TrickplayPreviews?> trickplay(LibraryItem item) async {
     final file = fileOf(item.playbackUri);
     if (file == null || _closed) return null;
     final (sourceId, relPath) = file;
-    final service = _trickplay ??= await CoreTrickplay.open(
-      library_: _core,
-      cacheDir: p.join(p.dirname(_metadataCacheDir), 'trickplay'),
-      maxBytes: BigInt.from(trickplayCacheBytes),
-      generate: _trickplayGenerate,
-    );
+    final service = await _trickplayService();
     final duration = item.durationMs;
     final session = await service.prepare(
       sourceId: sourceId,
@@ -2318,6 +2433,68 @@ class RustLibrary
           : BigInt.from(duration),
     );
     return _CoreTrickplayPreviews(session);
+  }
+
+  /// The latest glance asked for ([previewFrames]); older waiting ones
+  /// are dropped.
+  int _peekTicket = 0;
+
+  /// Done when the lookup in flight is: one at a time, so glances along a
+  /// poster wall never fill the core's thread pool.
+  Future<void> _peekTail = Future<void>.value();
+
+  @override
+  Future<List<TrickplayPreview>> previewFrames(
+    LibraryItem item,
+    List<int> positionsMs, {
+    Duration timeout = const Duration(seconds: 3),
+  }) {
+    final file = fileOf(item.playbackUri);
+    if (file == null || _closed || positionsMs.isEmpty) {
+      return Future.value(const []);
+    }
+    final ticket = ++_peekTicket;
+    final previous = _peekTail;
+    final done = Completer<void>();
+    _peekTail = done.future;
+    Future<List<TrickplayPreview>> run() async {
+      try {
+        await previous;
+        if (ticket != _peekTicket || _closed) {
+          throw TimeoutException('a newer preview was asked for');
+        }
+        final (sourceId, relPath) = file;
+        final service = await _trickplayService();
+        final duration = item.durationMs;
+        final frames = await service.peekFrames(
+          sourceId: sourceId,
+          relPath: relPath,
+          durationMs: duration == null || duration <= 0
+              ? null
+              : BigInt.from(duration),
+          positionsMs: Uint64List.fromList([
+            for (final p in positionsMs) p < 0 ? 0 : p,
+          ]),
+        );
+        return [
+          for (final f in frames)
+            TrickplayPreview(
+              jpeg: f.jpeg,
+              imageId: f.imageId.toInt(),
+              positionMs: f.positionMs.toInt(),
+              cropX: f.cropX,
+              cropY: f.cropY,
+              cropWidth: f.cropWidth,
+              cropHeight: f.cropHeight,
+            ),
+        ];
+      } finally {
+        done.complete();
+      }
+    }
+
+    // The lookup goes on after a timeout and keeps the next one waiting.
+    return run().timeout(timeout);
   }
 
   // -------------------------------------------------------------------------
@@ -2352,6 +2529,7 @@ class RustLibrary
           origin: s.origin,
           provider: s.provider,
           providerFile: s.providerFile,
+          anime: s.anime,
         ),
     ];
   }
@@ -2429,6 +2607,30 @@ class RustLibrary
     final pr = await _core.twitchResume(itemId: key);
     return pr == null ? null : _progress(pr);
   }
+
+  @override
+  Future<RelayPlay?> relayPlay(LibraryItem item) async {
+    final base = _streamBase;
+    final file = base == null ? null : parseStreamUrl(base, item.playbackUri);
+    if (file == null) return null;
+    final (sourceId, relPath) = file;
+    final p = await _core.kinoluneRelayPlay(
+      sourceId: sourceId,
+      relPath: relPath,
+    );
+    if (!p.relayed) return null;
+    return RelayPlay(
+      relayed: true,
+      maxBitrateKbps: p.maxBitrateKbps,
+      uri: switch (p.path) {
+        final path? => streamUrl(base!, sourceId, path),
+        null => null,
+      },
+    );
+  }
+
+  @override
+  Future<void> networkChanged() => _core.kinoluneNetworkChanged();
 
   @override
   Future<DiscPlayback?> discPlayback(LibraryItem item) async {
@@ -3059,6 +3261,7 @@ class RustLibrary
     await _musicChanges.close();
     await _bookChanges.close();
     _airingTimer?.cancel();
+    _integrityTimer?.cancel();
     await _airingChanges.close();
     _trickplay?.dispose();
     _skip?.dispose();

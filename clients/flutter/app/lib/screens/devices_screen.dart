@@ -25,6 +25,7 @@ import '../widgets/focusable.dart';
 import '../widgets/qr_code.dart';
 import 'new_device_screen.dart';
 import 'qr_scan_screen.dart';
+import '../widgets/k_overlays.dart';
 
 class DevicesScreen extends StatefulWidget {
   const DevicesScreen({super.key, this.scanQr, this.twitchAuth});
@@ -183,7 +184,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
 
   Future<void> _unpair(SyncDevice d) async {
     final l = context.l10n;
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(
@@ -538,7 +539,7 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
       for (final s in _sources) ('source:${s.id}', s.name, null),
       ('off', l.devicesFolderOff, null),
     ];
-    final picked = await showDialog<String>(
+    final picked = await showKDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(
         title: Text(
@@ -647,7 +648,7 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.group_off_outlined, color: theme.colorScheme.tertiary),
+              Icon(Icons.group_off_outlined, color: KColors.accentSoft),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -765,7 +766,7 @@ class _TwitchSignInPanel extends StatelessWidget {
 
   Future<void> _signOutEverywhere(BuildContext context) async {
     final l = context.l10n;
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(l.devicesTwitchSignOutAllTitle),
@@ -1020,7 +1021,7 @@ class _DeviceTile extends StatelessWidget {
                         color: device.clockDiverged
                             ? KColors.statusWarning
                             : device.online || device.thisDevice
-                            ? const Color(0xFF3FB950)
+                            ? KColors.statusOk
                             : KColors.textTertiary,
                       ),
                     ),

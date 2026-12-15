@@ -99,7 +99,7 @@ class OsdFeedbackPill extends StatelessWidget {
                         key: const ValueKey('osd-feedback-label'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: PaTokens.text,
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
@@ -148,7 +148,7 @@ class HoldSpeedBadge extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.fast_forward_rounded,
                           color: PaTokens.text,
                           size: 20,
@@ -156,7 +156,7 @@ class HoldSpeedBadge extends StatelessWidget {
                         const SizedBox(width: 8),
                         Text(
                           l.holdSpeed,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: PaTokens.text,
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -173,12 +173,14 @@ class HoldSpeedBadge extends StatelessWidget {
   }
 }
 
-/// Label of the skip button for [kind].
-String skipLabel(SkipKind kind, PaPlayerStrings l) => switch (kind) {
-  SkipKind.intro => l.skipIntro,
-  SkipKind.recap => l.skipRecap,
-  SkipKind.credits => l.skipCredits,
-};
+/// Label of the skip button for [kind]; an [anime]'s intro and credits are
+/// its opening and ending (BUG-084).
+String skipLabel(SkipKind kind, PaPlayerStrings l, {bool anime = false}) =>
+    switch (kind) {
+      SkipKind.intro => anime ? l.skipOpening : l.skipIntro,
+      SkipKind.recap => l.skipRecap,
+      SkipKind.credits => anime ? l.skipEnding : l.skipCredits,
+    };
 
 /// "Skip Intro" / "Skip Credits" at the bottom right while the playhead is
 /// in a [SkipSegment] (the segments come from PLAY-011 through
@@ -232,8 +234,9 @@ class SkipSegmentButton extends StatelessWidget {
           icon: const Icon(Icons.skip_next_rounded),
           label: Text(
             countdown == null
-                ? skipLabel(segment.kind, l)
-                : '${skipLabel(segment.kind, l)} ($countdown)',
+                ? skipLabel(segment.kind, l, anime: segment.anime)
+                : '${skipLabel(segment.kind, l, anime: segment.anime)} '
+                      '($countdown)',
           ),
         ),
       ),
@@ -320,7 +323,7 @@ class StatsOverlay extends StatelessWidget {
                       children: [
                         TextSpan(
                           text: '$k  ',
-                          style: const TextStyle(color: PaTokens.textSecondary),
+                          style: TextStyle(color: PaTokens.textSecondary),
                         ),
                         TextSpan(
                           text: v,
@@ -349,7 +352,7 @@ class StatsOverlay extends StatelessWidget {
                     children: [
                       Text(
                         l.statistics,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: PaTokens.text,
                           fontSize: 14,
                           fontWeight: FontWeight.w700,

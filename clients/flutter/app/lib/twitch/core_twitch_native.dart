@@ -4,7 +4,8 @@
 // `CoreTwitchPlayback` resolves through GQL and usher, `CoreLiveProxy` is
 // the loopback live proxy of TWI-006. [LabTwitchNativeSource] reads the
 // master playlists of the player lab (`pa-twitch` example `player_lab`)
-// instead of usher, for the manual checks without Twitch.
+// instead of usher, for the manual checks without Twitch. BUG-065: the
+// core source also resolves clips ([TwitchClipSource]).
 
 import 'dart:convert';
 import 'dart:io';
@@ -12,6 +13,7 @@ import 'dart:io';
 import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_player/pa_player.dart';
 
+import 'twitch_clip_native.dart';
 import 'twitch_native.dart';
 import 'twitch_service.dart';
 
@@ -72,8 +74,23 @@ TwitchLiveSession _startLive(String url, LiveLatencyMode mode) {
   }
 }
 
+class _CoreClipSession implements TwitchClipSession {
+  _CoreClipSession(this._proxy);
+
+  final core.CoreClipProxy _proxy;
+
+  @override
+  late final String url = _proxy.url();
+
+  @override
+  void close() {
+    _proxy.stop();
+    _proxy.dispose();
+  }
+}
+
 /// GQL + usher through the core; only where the signed config allows.
-class CoreTwitchNativeSource implements TwitchNativeSource {
+class CoreTwitchNativeSource implements TwitchNativeSource, TwitchClipSource {
   CoreTwitchNativeSource(this._playback);
 
   final core.CoreTwitchPlayback _playback;
@@ -117,6 +134,33 @@ class CoreTwitchNativeSource implements TwitchNativeSource {
   @override
   TwitchLiveSession openVod(String url) =>
       _startLive(url, LiveLatencyMode.stable);
+
+  @override
+  Future<TwitchNativeStream> resolveClip(String slug) async {
+    try {
+      final c = await _playback.resolveClip(slug: slug);
+      return twitchClipStream([
+        for (final q in c.qualities)
+          TwitchClipFile(
+            quality: q.quality,
+            url: q.url,
+            height: q.height,
+            frameRate: q.frameRate,
+          ),
+      ]);
+    } on core.CorePlaybackError catch (e) {
+      throw _error(e);
+    }
+  }
+
+  @override
+  TwitchClipSession openClip(String url) {
+    try {
+      return _CoreClipSession(core.CoreClipProxy.start(clipUrl: url));
+    } on core.CorePlaybackError catch (e) {
+      throw _error(e);
+    }
+  }
 }
 
 /// The player lab: `<lab>/live/<login>/master.m3u8` and

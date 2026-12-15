@@ -90,6 +90,20 @@ pub(crate) fn insert(
     Ok(conn.last_insert_rowid())
 }
 
+/// A source and what its last scan left (NET-011 columns), for a status
+/// screen (TV-011 «Состояние»). Errors have their secrets masked already.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceScan {
+    pub source: Source,
+    /// Start of the last scan (Unix ms); `None` if it was never scanned.
+    pub started_at_ms: Option<i64>,
+    /// End of the last scan; `None` while it runs or was cut short.
+    pub finished_at_ms: Option<i64>,
+    /// The last connection or scan error and when it happened.
+    pub last_error: Option<String>,
+    pub last_error_at_ms: Option<i64>,
+}
+
 impl Catalog {
     /// Every source, whatever the active profile (the watcher, scans).
     pub(crate) fn all_sources(&self) -> Result<Vec<Source>, Error> {
@@ -123,6 +137,32 @@ impl Catalog {
             all = kept;
         }
         Ok(all)
+    }
+
+    /// The sources the active profile sees ([`Catalog::sources`]) with the
+    /// state of their last scan. Only reads.
+    pub fn source_scans(&self) -> Result<Vec<SourceScan>, Error> {
+        let sources = self.sources()?;
+        let conn = self.lock();
+        let mut stmt = conn.prepare_cached(
+            "SELECT last_scan_started_at_ms, last_scan_finished_at_ms, last_error, last_error_at_ms
+               FROM sources WHERE id = ?1",
+        )?;
+        let mut out = Vec::with_capacity(sources.len());
+        for source in sources {
+            let (started_at_ms, finished_at_ms, last_error, last_error_at_ms) = stmt
+                .query_row([source.id], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                })?;
+            out.push(SourceScan {
+                source,
+                started_at_ms,
+                finished_at_ms,
+                last_error,
+                last_error_at_ms,
+            });
+        }
+        Ok(out)
     }
 
     /// Adds a source, or updates source `id` if given. `kind` is `local`

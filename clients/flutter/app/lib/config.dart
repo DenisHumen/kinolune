@@ -16,10 +16,11 @@ abstract final class AppConfig {
     defaultValue: true,
   );
 
-  /// Base URL of our account backend (SUB-010, SUB-024), e.g.
-  /// `https://accounts.example.org/`. Empty (every build until the
-  /// Kinolune+ launch, M13) = no cloud accounts; HTTPS only, plain HTTP
-  /// only on loopback for a local test backend.
+  /// Base URL of our account backend (SUB-010, SUB-024); at the Kinolune+
+  /// launch (M13) release builds pass `KinoluneEndpoints.api`
+  /// (`lib/endpoints.dart`, ADR-0226). Empty (every build until then) = no
+  /// cloud accounts and no request to our backend at all; HTTPS only, plain
+  /// HTTP only on loopback for a local test backend.
   static const accountBackendUrl = String.fromEnvironment(
     'KINOLUNE_ACCOUNT_URL',
   );
@@ -47,6 +48,15 @@ abstract final class AppConfig {
   /// for a loopback URL (`twitchLabOrigin`); a release build ignores it and
   /// keeps the remote config's permission.
   static const twitchLab = String.fromEnvironment('KINOLUNE_TWITCH_LAB');
+
+  /// Whether the app may ask Android 13+ for notifications at start
+  /// (BUG-062). `--dart-define=KINOLUNE_NO_NOTIFICATION_PROMPT=true` turns
+  /// the prompt off; integration tests also set it to `false` before
+  /// `app.main`: the system dialog stays over the app and holds back the
+  /// result of activities opened on top of it (Media3 `PlayerActivity`).
+  static bool askNotifications = !bool.fromEnvironment(
+    'KINOLUNE_NO_NOTIFICATION_PROMPT',
+  );
 
   /// `tv`, `phone` or `desktop`; empty = auto-detect.
   static const _formFactor = String.fromEnvironment('KINOLUNE_FORM_FACTOR');

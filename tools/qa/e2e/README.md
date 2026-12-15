@@ -59,6 +59,16 @@ tools/qa/e2e/run.sh --profile --soak 200   # память в profile-сборк�
 tools/qa/e2e/run.sh --wayland --profile --smb-real --env CARGO_TARGET_DIR=$HOME/pa-build/<ID>/target
 ```
 
+**Звук и часы плеера (BUG-002).** Звуковой карты в контейнере нет: PulseAudio с нулевым выходом (null sink). Без потоков он работает блоками до 2 с, и новый поток mpv (буфер 100 мс) ждал до 2 с, прежде чем звук пойдёт; видео синхронизировано со звуком, поэтому часы фильма стояли на первом кадре («остановка ≥ 1 с при первом просмотре»). `run.sh` и `player_soak.sh` держат тихий поток `pacat --latency-msec=20` (`e2e-clock`) — нулевой выход идёт блоками по 20 мс, как настоящий звуковой сервер. Разбор остановки:
+
+```bash
+tools/qa/e2e/run.sh --wayland --profile --env PA_E2E_MPV_LOG=1                          # mpv-film.log первого просмотра
+tools/qa/e2e/run.sh --wayland --profile --env PA_E2E_MPV_LOG=1 --env PA_E2E_MPV_OPTS=ao=null  # тот же просмотр без звука
+python3 -I tools/qa/e2e/mpv_clock_probe.py <файл> 3 [ao=null]   # голый libmpv в образе раннера, без приложения и сети
+```
+
+Остановки в отчёте подписаны строкой `E2E NOTE stall at +…ms: clock held at …ms for …ms`; рядом — медленные кадры Flutter (`slow frame`) и блокировки цикла событий (`event loop blocked`), чтобы отличить источник, интерфейс и плеер.
+
 **Правило владельца:** живые прогоны — только по будням с 10:00 до 18:00 по Киеву (Europe/Kyiv). Вне окна `run.sh` отказывается (код 75), пока не передан `--force`.
 
 **Шрифты Inter (BUG-017).** В git их нет (`design/fonts/README.md`), а без них приложение не собирается (`unable to locate asset entry in pubspec.yaml: "fonts/InterVariable.ttf"`). В свежем клоне `run.sh` сам скачивает их `node design/scripts/fonts-fetch.mjs` (закреплённый релиз, проверка SHA-256) — для этого на машине прогона нужен Node.js 18+. Нет Node.js или сети — `run.sh` сразу останавливается и пишет, что сделать (без сети: `node design/scripts/fonts-fetch.mjs --archive <архив Inter>`).

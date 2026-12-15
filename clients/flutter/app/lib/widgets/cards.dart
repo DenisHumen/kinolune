@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaCardHover;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../l10n/l10n.dart';
 import '../library/show_airing.dart' show AiringPosterLabel;
 import '../integration/library.dart';
 import '../review/review_marks.dart';
+import '../screens/playback.dart' show playVideo;
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
+import 'card_preview.dart';
 import 'empty_art.dart';
 import 'focusable.dart';
 import 'watched_art.dart';
+import 'watched_dim.dart';
 
 export 'empty_art.dart' show EmptyArt;
 
@@ -29,10 +34,27 @@ class PosterCard extends StatelessWidget {
     this.overlay,
     this.onContextMenu,
     this.reviewMark = true,
+    this.preview = true,
+    this.onPlay,
+    this.watched,
   });
 
   final LibraryItem item;
   final double width;
+
+  /// Fully watched (UI-068): the poster is muted until focused or hovered
+  /// and the screen reader says «просмотрено». Null — a movie or a show
+  /// asks [AppServices.watchedTitles].
+  final bool? watched;
+
+  /// The glass preview after 3 s under the pointer or the remote's focus
+  /// (redesign v2, DSN-030); off where the card is not a title.
+  final bool preview;
+
+  /// «Смотреть» in the preview; null plays a movie or an episode from the
+  /// start (resume points are offered by the player) and hides the button
+  /// for a show.
+  final VoidCallback? onPlay;
   final VoidCallback? onTap;
   final ValueChanged<bool>? onFocus;
   final String? caption;
@@ -49,64 +71,96 @@ class PosterCard extends StatelessWidget {
   final bool reviewMark;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => switch (watched) {
+    final w? => _card(context, w),
+    null when item.kind == ItemKind.movie || item.kind == ItemKind.show =>
+      WatchedTitleBuilder(id: item.id, builder: _card),
+    null => _card(context, false),
+  };
+
+  Widget _card(BuildContext context, bool watched) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final review = reviewMark ? ReviewTileMark(itemId: item.id) : null;
-    return SizedBox(
-      width: width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          KFocusable(
-            haptic: HapticEvent.cardTap,
-            autofocus: autofocus,
-            onActivate: onTap,
-            onFocusChange: onFocus,
-            onContextMenu: onContextMenu,
-            focusScale: d.focusScalePoster,
-            semanticLabel: item.title,
-            builder: (context, _) {
-              final art = Artwork(
-                url: item.posterUrl,
-                seed: item.id,
-                style: ArtStyle.poster,
-                title: item.title,
-                subtitle: item.year?.toString(),
-              );
-              // UI-057: «Новая серия в чт» / «Сериал завершён».
-              final airing = item.kind == ItemKind.show
-                  ? AiringPosterLabel(item: item)
-                  : null;
-              return AspectRatio(
-                aspectRatio: 2 / 3,
-                child: overlay == null && review == null && airing == null
-                    ? art
-                    : Stack(
-                        fit: StackFit.expand,
-                        children: [art, ?overlay, ?review, ?airing],
-                      ),
-              );
-            },
-          ),
-          SizedBox(height: d.isTv ? 10 : 8),
-          _Caption(
-            onTap: onTap,
-            children: [
-              Text(
-                item.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall,
-              ),
-              Text(
-                caption ?? (item.year?.toString() ?? ''),
-                maxLines: 1,
-                style: theme.textTheme.labelSmall,
-              ),
-            ],
-          ),
-        ],
+    final play =
+        onPlay ??
+        (item.kind == ItemKind.movie || item.kind == ItemKind.episode
+            ? () => playVideo(context, item)
+            : null);
+    return KHoverCard(
+      preview: preview && onTap != null
+          ? (context) => KItemPreview(
+              item: item,
+              subtitle: caption,
+              onPlay: play,
+              onDetails: onTap,
+            )
+          : null,
+      builder: (onHighlight) => SizedBox(
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            KFocusable(
+              haptic: HapticEvent.cardTap,
+              autofocus: autofocus,
+              onActivate: onTap,
+              onFocusChange: onFocus,
+              onContextMenu: onContextMenu,
+              focusScale: d.focusScalePoster,
+              lift: true,
+              onHighlightChange: onHighlight,
+              // UI-068: «просмотрено» not only by colour; an [overlay]
+              // with watch marks says it itself.
+              semanticLabel: watched && overlay == null
+                  ? '${item.title}, ${context.l10n.watchedDone}'
+                  : item.title,
+              builder: (context, active) {
+                final art = WatchedDim(
+                  watched: watched,
+                  highlighted: active,
+                  child: Artwork(
+                    url: item.posterUrl,
+                    seed: item.id,
+                    style: ArtStyle.poster,
+                    title: item.title,
+                    subtitle: item.year?.toString(),
+                  ),
+                );
+                // UI-057: «Новая серия в чт» / «Сериал завершён».
+                final airing = item.kind == ItemKind.show
+                    ? AiringPosterLabel(item: item)
+                    : null;
+                return AspectRatio(
+                  aspectRatio: 2 / 3,
+                  child: overlay == null && review == null && airing == null
+                      ? art
+                      : Stack(
+                          fit: StackFit.expand,
+                          children: [art, ?overlay, ?review, ?airing],
+                        ),
+                );
+              },
+            ),
+            SizedBox(height: d.isTv ? 10 : 8),
+            _Caption(
+              onTap: onTap,
+              children: [
+                Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
+                ),
+                Text(
+                  caption ?? (item.year?.toString() ?? ''),
+                  maxLines: 1,
+                  style: theme.textTheme.labelSmall,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -129,7 +183,27 @@ class LandscapeCard extends StatelessWidget {
     this.remaining,
     this.art,
     this.onContextMenu,
+    this.previewItem,
+    this.onDetails,
+    this.badgeLeading,
+    this.watched = false,
   });
+
+  /// Drawn before [badge] (DSN-033: a Twitch VOD's round channel avatar).
+  final Widget? badgeLeading;
+
+  /// Fully watched (UI-068): the still is muted until focused or hovered
+  /// and the screen reader says «просмотрено».
+  final bool watched;
+
+  /// The title of the card for its glass preview after 3 s under the
+  /// pointer or the remote's focus (redesign v2, DSN-030); null — no
+  /// preview (a channel, a folder). Its «Смотреть» is [onTap] (these
+  /// cards play: Continue watching, Up next).
+  final LibraryItem? previewItem;
+
+  /// «Подробнее» in the preview; null hides the button.
+  final VoidCallback? onDetails;
 
   final String seed;
   final String title;
@@ -143,11 +217,13 @@ class LandscapeCard extends StatelessWidget {
   /// Drawn instead of [imageUrl] (UI-032: a frame of the file itself).
   final Widget? art;
 
-  /// Watched share of a started item: the still is sharp on it and
-  /// blurred on the rest (UI-037), with a bar.
+  /// Watched share of a started item: a bar along the bottom of the
+  /// still. The still stays sharp whole (DSN-033: the UI-037 sharp and
+  /// blurred halves read as a broken picture in a row of cards).
   final double? progress;
 
-  /// «ещё N мин» on the still of a started item.
+  /// «ещё N мин» of a started item for the screen reader; the card shows
+  /// the time left once, in [subtitle] (DSN-033).
   final String? remaining;
   final VoidCallback? onTap;
   final ValueChanged<bool>? onFocus;
@@ -158,85 +234,225 @@ class LandscapeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
-    return SizedBox(
-      width: width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          KFocusable(
-            haptic: HapticEvent.cardTap,
-            autofocus: autofocus,
-            onActivate: onTap,
-            onFocusChange: onFocus,
-            onContextMenu: onContextMenu,
-            semanticLabel: title,
-            builder: (context, focused) => AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (progress case final p?)
-                    WatchedStill(
-                      url: imageUrl,
-                      seed: seed,
-                      state: WatchArt.started,
-                      fraction: p,
-                      remaining: remaining,
-                      dot: false,
-                    )
-                  else if (art case final a?)
-                    a
-                  else
-                    Artwork(
-                      url: imageUrl,
-                      seed: seed,
-                      style: ArtStyle.backdrop,
-                    ),
-                  if (badge != null)
-                    Positioned(
-                      left: 10,
-                      top: 8,
-                      child: Text(
-                        badge!,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: KColors.onArt,
-                          fontWeight: FontWeight.w700,
-                          shadows: [
-                            Shadow(
-                              blurRadius: 6,
-                              color: KColors.sunken.withValues(alpha: .54),
+    final item = previewItem;
+    return KHoverCard(
+      preview: item != null && onTap != null
+          ? (context) => KItemPreview(
+              item: item,
+              subtitle: subtitle,
+              progress: progress,
+              onPlay: onTap,
+              onDetails: onDetails,
+            )
+          : null,
+      builder: (onHighlight) => SizedBox(
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            KFocusable(
+              haptic: HapticEvent.cardTap,
+              autofocus: autofocus,
+              onActivate: onTap,
+              onFocusChange: onFocus,
+              onContextMenu: onContextMenu,
+              lift: true,
+              onHighlightChange: onHighlight,
+              semanticLabel: watched
+                  ? '$title, ${context.l10n.watchedDone}'
+                  : title,
+              builder: (context, focused) => AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (progress case final p?)
+                      ProgressStill(
+                        fraction: p,
+                        remaining: remaining,
+                        child:
+                            art ??
+                            Artwork(
+                              url: imageUrl,
+                              seed: seed,
+                              style: ArtStyle.backdrop,
+                            ),
+                      )
+                    else
+                      WatchedDim(
+                        watched: watched,
+                        highlighted: focused,
+                        child:
+                            art ??
+                            Artwork(
+                              url: imageUrl,
+                              seed: seed,
+                              style: ArtStyle.backdrop,
+                            ),
+                      ),
+                    if (badge != null)
+                      Positioned(
+                        left: badgeLeading == null ? 10 : 8,
+                        top: 8,
+                        right: 8,
+                        child: Row(
+                          children: [
+                            if (badgeLeading case final b?) ...[
+                              b,
+                              const SizedBox(width: 6),
+                            ],
+                            Flexible(
+                              child: Text(
+                                badge!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: KColors.onArt,
+                                  fontWeight: FontWeight.w700,
+                                  shadows: [
+                                    Shadow(
+                                      blurRadius: 6,
+                                      color: KColors.sunken.withValues(
+                                        alpha: .54,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          SizedBox(height: d.isTv ? 10 : 8),
-          _Caption(
-            onTap: onTap,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall,
-              ),
-              if (subtitle != null)
+            SizedBox(height: d.isTv ? 10 : 8),
+            _Caption(
+              onTap: onTap,
+              children: [
                 Text(
-                  subtitle!,
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall,
+                  style: theme.textTheme.titleSmall,
                 ),
-            ],
-          ),
-        ],
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall,
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+/// The still of a started item in a row (DSN-033): sharp whole, a soft
+/// shade at the bottom and the watched share as a bar; the screen reader
+/// says «просмотрено 40 %, ещё 23 мин». (UI-037's sharp and blurred halves
+/// stay on a show's episode list, where the split reads as progress.)
+class ProgressStill extends StatelessWidget {
+  const ProgressStill({
+    super.key,
+    required this.fraction,
+    required this.child,
+    this.remaining,
+  });
+
+  final double fraction;
+  final String? remaining;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = fraction.clamp(0.0, 1.0);
+    return Semantics(
+      label: watchedSemantics(
+        context.l10n,
+        WatchArt.started,
+        fraction: f,
+        remaining: remaining,
+      ),
+      child: ExcludeSemantics(
+        child: Stack(
+          key: const ValueKey('progress-still'),
+          fit: StackFit.expand,
+          children: [
+            child,
+            // The bar reads on any still: a shade under it, not a box.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 28,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      KColors.sunken.withValues(alpha: 0),
+                      KColors.sunken.withValues(alpha: .45),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: 7,
+              child: KProgressBar(value: f, height: 3),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A card of redesign v2 (DSN-030) around its [KFocusable]: lifted under
+/// the pointer or the remote's focus, a glass [preview] after 3 s, greyed
+/// out while another card of the page shows its preview (PaCardHover).
+/// [builder] wires the card's highlight into it.
+class KHoverCard extends StatefulWidget {
+  const KHoverCard({super.key, required this.builder, this.preview});
+
+  /// The card; pass the callback to [KFocusable.onHighlightChange].
+  final Widget Function(ValueChanged<bool> onHighlight) builder;
+
+  /// Content of the preview popup; null — no popup.
+  final WidgetBuilder? preview;
+
+  @override
+  State<KHoverCard> createState() => _KHoverCardState();
+}
+
+class _KHoverCardState extends State<KHoverCard> {
+  bool _active = false;
+
+  void _onHighlight(bool h) {
+    if (h == _active || !mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _onHighlight(h));
+      return;
+    }
+    setState(() => _active = h);
+  }
+
+  @override
+  Widget build(BuildContext context) => PaCardHover(
+    active: _active,
+    previewBuilder: widget.preview,
+    child: widget.builder(_onHighlight),
+  );
 }
 
 /// 1:1 album tile.
@@ -249,6 +465,7 @@ class AlbumCard extends StatelessWidget {
     required this.width,
     this.onTap,
     this.artUrl,
+    this.onContextMenu,
   });
 
   final String seed;
@@ -257,6 +474,10 @@ class AlbumCard extends StatelessWidget {
   final String subtitle;
   final double width;
   final VoidCallback? onTap;
+
+  /// Long press, right click, the menu key or a held OK: the card menu
+  /// (an album's, LIB-029), at this global position.
+  final ValueChanged<Offset>? onContextMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -270,7 +491,9 @@ class AlbumCard extends StatelessWidget {
           KFocusable(
             haptic: HapticEvent.cardTap,
             onActivate: onTap,
+            onContextMenu: onContextMenu,
             focusScale: d.focusScalePoster,
+            lift: true,
             semanticLabel: title,
             builder: (context, _) => AspectRatio(
               aspectRatio: 1,

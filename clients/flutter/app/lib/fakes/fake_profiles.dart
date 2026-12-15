@@ -155,7 +155,8 @@ class FakeProfiles implements LibraryProfiles {
     if (id != _activeId && !_isParent(target) && _guarded && !_elevated) {
       return null;
     }
-    final want = _pins[id];
+    // A kid profile is entered without its PIN (BUG-082), as in the core.
+    final want = target.isKid ? null : _pins[id];
     if (want != null) {
       final r = await _check(() => (ok: want == pin, parent: false));
       if (!r.ok) return null;

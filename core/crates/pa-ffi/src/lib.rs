@@ -12,7 +12,10 @@ uniffi::setup_scaffolding!();
 
 mod discovery;
 mod events;
+mod library;
+mod media;
 mod playback;
+mod profiles;
 mod runtime;
 mod secrets;
 mod streams;
@@ -20,7 +23,10 @@ mod version;
 
 pub use discovery::*;
 pub use events::*;
+pub use library::*;
+pub use media::*;
 pub use playback::*;
+pub use profiles::*;
 pub use runtime::*;
 pub use secrets::*;
 pub use streams::*;

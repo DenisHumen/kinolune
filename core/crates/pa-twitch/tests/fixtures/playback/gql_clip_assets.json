@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "headers": { "Content-Type": "application/json" },
+  "body": {
+    "data": {
+      "clip": {
+        "id": "2222222222",
+        "playbackAccessToken": { "signature": "ffff", "value": "{}" },
+        "videoQualities": [],
+        "assets": [
+          { "videoQualities": [
+            { "frameRate": 30, "quality": "480", "sourceURL": "https://production.assets.clips.twitchcdn.net/made-up/a480.mp4" }
+          ] }
+        ]
+      }
+    }
+  }
+}

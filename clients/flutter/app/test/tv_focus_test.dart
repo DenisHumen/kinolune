@@ -372,10 +372,13 @@ void main() {
       final services = await _services();
       await t.pumpWidget(testApp(services, formFactor: FormFactor.tv));
       await settle(t, 10);
+      // DSN-030: the hero's main action first, the first row under it.
+      await _key(t, LogicalKeyboardKey.arrowDown);
+      expect(_focused(), 'home-main-action');
       await _key(t, LogicalKeyboardKey.arrowDown);
       final first = FocusManager.instance.primaryFocus!;
       final row = TvFocus.rowOf(first.context!);
-      expect(row, isNotNull, reason: 'Home starts with a row');
+      expect(row, isNotNull, reason: 'a row under the hero');
       // Far enough for the row to scroll.
       await _key(t, LogicalKeyboardKey.arrowRight, times: 8);
       final moved = FocusManager.instance.primaryFocus!;

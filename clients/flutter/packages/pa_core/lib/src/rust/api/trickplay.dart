@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `err_as`, `err`
+// These functions are ignored because they are not marked as `pub`: `core_frame`, `err_as`, `err`, `frame_of`, `media`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreTrickplay>>
@@ -30,6 +30,21 @@ abstract class CoreTrickplay implements RustOpaqueInterface {
     maxBytes: maxBytes,
     generate: generate,
   );
+
+  /// Up to one preview per position of `positions_ms` (equal frames once)
+  /// from the previews already on hand for the file — a sidecar BIF or
+  /// Jellyfin folder, or our cache — read only as far as needed (of a
+  /// BIF its index and those images). Never generates, never waits for
+  /// a background job and joins no session of the player: the stills of
+  /// a card's hover preview (DSN-037). A sheet shared by several tiles is
+  /// sent once: a frame whose `image_id` came earlier in the list has an
+  /// empty `jpeg`. Empty if the file has no previews.
+  Future<List<CoreTrickplayFrame>> peekFrames({
+    required PlatformInt64 sourceId,
+    required String relPath,
+    BigInt? durationMs,
+    required Uint64List positionsMs,
+  });
 
   /// Starts the previews of the file `rel_path` of source `source_id` (as
   /// in `CoreItem`); `duration_ms` from the library helps with Jellyfin

@@ -16,6 +16,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart';
 
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -40,13 +41,11 @@ class _Card extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: KColors.bgElevated.withValues(alpha: .92),
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: KColors.stroke),
-    ),
-    child: Padding(padding: const EdgeInsets.all(18), child: child),
+  Widget build(BuildContext context) => PaGlass(
+    level: PaGlassLevel.regular,
+    borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
+    padding: EdgeInsets.all(KDensity.of(context).isTv ? 22 : 18),
+    child: child,
   );
 }
 
@@ -569,10 +568,12 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
             d.pageInsets.bottom + 24,
           ),
           children: [
+            // DSN-030: a centred glass card on a computer and a TV, not a
+            // small card in the corner of an empty page.
             Align(
-              alignment: Alignment.topLeft,
+              alignment: d.isPhone ? Alignment.topLeft : Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
+                constraints: BoxConstraints(maxWidth: d.isTv ? 620 : 560),
                 child: _Card(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

@@ -6,6 +6,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:kinolune/features/updates/releases.dart';
+
 /// One release the host lists.
 class FakeRelease {
   FakeRelease(
@@ -76,6 +78,17 @@ class FakeReleaseHost {
       await res.close();
       return;
     }
+    if (segments.length == 3 &&
+        segments[0] == 'releases' &&
+        segments[1] == 'tags') {
+      for (final r in releases) {
+        if ('app-v${r.version}' != segments[2] || r.draft) continue;
+        res.headers.contentType = ContentType.json;
+        res.write(jsonEncode(_json(r)));
+        await res.close();
+        return;
+      }
+    }
     if (segments.length == 3 && segments.first == 'download') {
       final tag = segments[1], name = segments[2];
       for (final r in releases) {
@@ -90,6 +103,34 @@ class FakeReleaseHost {
     }
     res.statusCode = HttpStatus.notFound;
     await res.close();
+  }
+
+  /// What the core would hand over for [r]'s signed `releases.json`
+  /// (SITE-004): every asset but the checksum files, served by this host.
+  VerifiedManifest manifest(FakeRelease r) {
+    final tag = 'app-v${r.version}';
+    return VerifiedManifest(
+      version: r.version,
+      tag: tag,
+      prerelease: r.prerelease ?? r.version.contains('-'),
+      page: Uri.parse(
+        'https://github.com/DenisHumen/kinolune/releases/tag/$tag',
+      ),
+      issuedAt: DateTime.utc(2026, 12, 3, 12),
+      assets: [
+        for (final e in r.assets.entries)
+          if (!e.key.startsWith('SHA256SUMS'))
+            ManifestAsset(
+              name: e.key,
+              url: Uri.parse(
+                'http://127.0.0.1:${_server.port}/download/$tag/${e.key}',
+              ),
+              size: e.value.length,
+              // The app checks downloads against SHA256SUMS, not this.
+              sha256: '0' * 64,
+            ),
+      ],
+    );
   }
 
   Map<String, Object?> _json(FakeRelease r) {

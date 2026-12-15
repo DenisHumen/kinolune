@@ -240,13 +240,18 @@ static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(
 
 /// Serialises `smb2_init_context` and `smb2_destroy_context` (BUG-060).
 ///
-/// libsmb2 links every context into one process-wide list without a lock,
-/// and its removal walks the list by moving the global head and restoring
-/// it afterwards. Two threads creating or destroying contexts at the same
-/// time corrupt the list, and a later `smb2_destroy_context` crashes
-/// (seen as SIGSEGV when a refused logon dropped its context while other
-/// connections opened in parallel). Nothing else in the client part of
-/// libsmb2 reads that list, so guarding these two calls is enough.
+/// libsmb2 6.x links every context into one process-wide list without a
+/// lock, and its removal walks the list by moving the global head and
+/// restoring it afterwards. Two threads creating or destroying contexts at
+/// the same time corrupt the list, and a later `smb2_destroy_context`
+/// crashes (seen as SIGSEGV when a refused logon dropped its context while
+/// other connections opened in parallel). Nothing else in the client part
+/// of libsmb2 reads that list, so guarding these two calls is enough.
+///
+/// The bundled libsmb2 7.x no longer puts client contexts on that list
+/// (upstream 565460d), but keep the lock for good: on Linux the app may
+/// load a system 6.x (`default_names`), and it costs one uncontended lock
+/// per connection.
 static LIFECYCLE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn lifecycle_lock() -> std::sync::MutexGuard<'static, ()> {
@@ -425,14 +430,14 @@ impl Context {
     /// Metadata of `path`.
     pub fn stat(&mut self, path: &str) -> Result<Stat, Error> {
         let p = cstring(Op::Stat, path)?;
-        let mut st = sys::smb2_stat_64::default();
+        let mut st = sys::smb2_stat_64_v7::default();
         self.clear_error();
-        // SAFETY: valid context, path and out-pointer.
+        // SAFETY: valid context, path and out-pointer (sized for 7.x).
         let rc = unsafe { (self.f().stat)(self.raw(), p.as_ptr(), &mut st) };
         if rc < 0 {
             return Err(self.error(Op::Stat, rc));
         }
-        Ok(st.into())
+        Ok(st.st.into())
     }
 
     /// Children of the directory `path`, without `.` and `..`. Names that
@@ -506,14 +511,14 @@ impl Context {
     /// Metadata of an open file.
     pub fn fstat(&mut self, file: FileId) -> Result<Stat, Error> {
         let fh = self.handle(Op::Fstat, file)?;
-        let mut st = sys::smb2_stat_64::default();
+        let mut st = sys::smb2_stat_64_v7::default();
         self.clear_error();
-        // SAFETY: open handle of this context, valid out-pointer.
+        // SAFETY: open handle of this context, valid out-pointer (sized for 7.x).
         let rc = unsafe { (self.f().fstat)(self.raw(), fh.as_ptr(), &mut st) };
         if rc < 0 {
             return Err(self.error(Op::Fstat, rc));
         }
-        Ok(st.into())
+        Ok(st.st.into())
     }
 
     /// Reads up to `buf.len()` bytes at `offset` (at most
@@ -729,9 +734,14 @@ impl Context {
         if data.is_null() {
             return Ok(Vec::new());
         }
-        // SAFETY: on success `data` is a `srvsvc_NetrShareEnum_rep` decoded
-        // by libsmb2, valid until `smb2_free_data`.
-        let shares = unsafe { read_shares(&*data.cast::<sys::srvsvc_NetrShareEnum_rep>()) };
+        // SAFETY: on success `data` is the reply of the loaded version,
+        // decoded by libsmb2, valid until `smb2_free_data`.
+        let shares = unsafe {
+            match self.f().abi {
+                sys::Abi::V7 => read_shares_v7(&*data.cast::<sys::smb2_share_enum_reply>()),
+                sys::Abi::V6 => read_shares(&*data.cast::<sys::srvsvc_NetrShareEnum_rep>()),
+            }
+        };
         // SAFETY: as above, freed once.
         unsafe { (self.f().free_data)(self.raw(), data) };
         Ok(shares)
@@ -798,11 +808,63 @@ impl Drop for Context {
     }
 }
 
-/// Copies the level-1 entries of a share enumeration reply.
+/// Maps a share type to its kind and the hidden flag.
+fn share_kind(share_type: u32) -> (ShareType, bool) {
+    let kind = match share_type & 3 {
+        sys::SHARE_TYPE_DISKTREE => ShareType::Disk,
+        sys::SHARE_TYPE_PRINTQ => ShareType::Printer,
+        sys::SHARE_TYPE_DEVICE => ShareType::Device,
+        _ => ShareType::Ipc,
+    };
+    (kind, share_type & sys::SHARE_TYPE_HIDDEN != 0)
+}
+
+/// Copies a NUL-terminated UTF-8 string from libsmb2 (empty if null).
 ///
 /// # Safety
 ///
-/// `rep` must be a reply decoded by libsmb2 (pointers valid or null).
+/// `p` must be null or a valid NUL-terminated string.
+unsafe fn c_text(p: *const c_char) -> String {
+    if p.is_null() {
+        return String::new();
+    }
+    // SAFETY: forwarded to the caller.
+    unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+}
+
+/// Copies the level-1 entries of a libsmb2 7.x share enumeration reply.
+///
+/// # Safety
+///
+/// `rep` must be a reply decoded by libsmb2 7.x (pointers valid or null).
+unsafe fn read_shares_v7(rep: &sys::smb2_share_enum_reply) -> Vec<ShareInfo> {
+    let arr = rep.share_info.cast::<sys::smb2_share_info_1>();
+    if rep.level != 1 || arr.is_null() {
+        return Vec::new();
+    }
+    (0..rep.entries_read as usize)
+        .map(|i| {
+            // SAFETY: `i < entries_read` level-1 entries were decoded.
+            let e = unsafe { &*arr.add(i) };
+            // SAFETY: the decoder's strings are NUL-terminated UTF-8 or null.
+            let (name, comment) = unsafe { (c_text(e.netname), c_text(e.remark)) };
+            let (kind, hidden) = share_kind(e.share_type);
+            ShareInfo {
+                name,
+                kind,
+                hidden,
+                comment,
+            }
+        })
+        .filter(|s| !s.name.is_empty())
+        .collect()
+}
+
+/// Copies the level-1 entries of a libsmb2 6.x share enumeration reply.
+///
+/// # Safety
+///
+/// `rep` must be a reply decoded by libsmb2 6.x (pointers valid or null).
 unsafe fn read_shares(rep: &sys::srvsvc_NetrShareEnum_rep) -> Vec<ShareInfo> {
     let c = &rep.ses.share_info.level1;
     if rep.ses.share_info.level != 1 || c.buffer.is_null() {
@@ -814,28 +876,17 @@ unsafe fn read_shares(rep: &sys::srvsvc_NetrShareEnum_rep) -> Vec<ShareInfo> {
         return Vec::new();
     }
     let n = c.entries_read.min(arr.max_count) as usize;
-    let text = |s: &sys::dcerpc_utf16| -> String {
-        if s.utf8.is_null() {
-            return String::new();
-        }
-        // SAFETY: NUL-terminated UTF-8 made by the decoder.
-        unsafe { CStr::from_ptr(s.utf8.cast::<c_char>()) }
-            .to_string_lossy()
-            .into_owned()
-    };
+    // SAFETY: NUL-terminated UTF-8 made by the decoder, or null.
+    let text = |s: &sys::dcerpc_utf16| -> String { unsafe { c_text(s.utf8) } };
     (0..n)
         .map(|i| {
             // SAFETY: `i < n <= max_count` entries were decoded.
             let e = unsafe { &*arr.share_info_1.add(i) };
+            let (kind, hidden) = share_kind(e.share_type);
             ShareInfo {
                 name: text(&e.netname),
-                kind: match e.share_type & 3 {
-                    sys::SHARE_TYPE_DISKTREE => ShareType::Disk,
-                    sys::SHARE_TYPE_PRINTQ => ShareType::Printer,
-                    sys::SHARE_TYPE_DEVICE => ShareType::Device,
-                    _ => ShareType::Ipc,
-                },
-                hidden: e.share_type & sys::SHARE_TYPE_HIDDEN != 0,
+                kind,
+                hidden,
                 comment: text(&e.remark),
             }
         })

@@ -36,6 +36,19 @@ fn not_libsmb2_is_rejected() {
     assert!(err.message().contains("smb2_init_context"), "{err}");
 }
 
+/// NET-026: the bundled 7.x and a system 6.x (soname 1) are told apart by
+/// their exports, not by the file name.
+#[test]
+fn abi_is_detected() {
+    let Some(lib) = lib() else { return };
+    let expected = match std::env::var("PA_SMB2_EXPECT_ABI").as_deref() {
+        Ok("6") => pa_smb2::sys::Abi::V6,
+        Ok("7") => pa_smb2::sys::Abi::V7,
+        _ => return,
+    };
+    assert_eq!(lib.abi(), expected, "{lib:?}");
+}
+
 #[test]
 fn loads_and_configures_a_context() {
     let Some(lib) = lib() else { return };

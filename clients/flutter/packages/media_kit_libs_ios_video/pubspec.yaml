@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Our own iOS counterpart of media_kit_libs_ios_video (BUG-094). The app
+# depends on it by path. media_kit_video's podspec looks for a package with
+# exactly this name in pubspec.lock and then links `-framework Mpv` from
+# ios/Frameworks/.symlinks/mpv/ios(-simulator); this package provides that
+# framework and the FFmpeg frameworks from our LGPL-2.1 libmpv build
+# (tools/mpv, PLAY-APL-013) instead of the prebuilt libmpv-darwin-build
+# archive upstream downloads. Frameworks are not in git: fill them with
+# packaging/app/ios/mpv-frameworks.sh (see packaging/app/ios/README.md).
+name: media_kit_libs_ios_video
+description: "Kinolune: media_kit iOS native libraries from our own LGPL-2.1 libmpv build (tools/mpv)."
+version: 1.1.4
+publish_to: 'none'
+
+environment:
+  sdk: ">=2.17.0 <4.0.0"
+  flutter: ">=3.3.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: MediaKitLibsIosVideoPlugin

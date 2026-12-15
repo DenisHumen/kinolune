@@ -17,7 +17,9 @@
 //! (ed2k bookkeeping and moved files; LIB-004) and [`key_links`] (keys
 //! other devices say are one item; SYNC-004) and [`labels`] (the user's
 //! own categories, tags and star ratings; LIB-022) and [`personal`]
-//! (personal media libraries with locks, never recognized; UI-025).
+//! (personal media libraries with locks, never recognized; UI-025) and
+//! [`taste`] (on-device watch journal, taste and the `Recommender` seam;
+//! LIB-032).
 //!
 //! ```
 //! let conn = pa_library::open_in_memory().unwrap();
@@ -27,6 +29,7 @@
 //! assert_eq!(profiles, 1); // the default profile
 //! ```
 
+pub mod backups;
 pub mod fingerprints;
 pub mod genre;
 pub mod groups;
@@ -38,8 +41,10 @@ pub mod music;
 pub mod personal;
 pub mod profiles;
 pub mod progress;
+pub mod repair;
 pub mod search;
 pub mod skip;
+pub mod taste;
 pub mod twitch;
 pub mod views;
 
@@ -48,9 +53,34 @@ use std::path::Path;
 use std::time::Duration;
 
 pub use migrations::{MIGRATIONS, MigrationFile};
+pub use repair::{
+    RepairReport, Restored, file_problems, open_repairing, pre_migration_copy, quick_check,
+    repair_file, repair_open, restore_pre_migration,
+};
 pub use rusqlite;
 
 use rusqlite::{Connection, OpenFlags};
+
+/// Checksums of seven released migrations whose comments were edited on
+/// main for a few hours (2026-12-04, ADR numbers in place of `ADR-NNNN`,
+/// shipped in 0.1.0-alpha.25). The SQL is the same, so a database that
+/// applied the edited text is accepted and its checksum is set back to the
+/// canonical one; any other mismatch still refuses to open.
+const COMMENT_ONLY_EDITS: [(i64, &str); 7] = [
+    (202611201000, "78004d0d0b45594b"),
+    (202611231000, "576a637d51f4cc6c"),
+    (202611241000, "09a19665050815a8"),
+    (202611241001, "f4b6748b824e4942"),
+    (202611300000, "ea864433839c449d"),
+    (202612030000, "89233cf2e66450bd"),
+    (202701200000, "6d1a596ddb91ca04"),
+];
+
+fn comment_only_edit(version: i64, checksum: &str) -> bool {
+    COMMENT_ONLY_EDITS
+        .iter()
+        .any(|(v, c)| *v == version && *c == checksum)
+}
 
 /// Name of the migration history table (version, name, applied_on, checksum).
 pub const HISTORY_TABLE: &str = "pa_schema_history";
@@ -92,6 +122,9 @@ pub enum Error {
     OutOfOrder {
         version: i64,
     },
+    /// A file operation around the database failed (the repair of a
+    /// damaged file, BUG-076).
+    Io(String),
 }
 
 impl fmt::Display for Error {
@@ -118,6 +151,7 @@ impl fmt::Display for Error {
             Self::OutOfOrder { version } => {
                 write!(f, "migration {version} is older than the applied schema")
             }
+            Self::Io(e) => write!(f, "file: {e}"),
         }
     }
 }
@@ -222,6 +256,12 @@ pub fn is_legacy_v0(conn: &Connection) -> Result<bool, Error> {
 /// and inconsistent histories. A database migrated by a newer build is left
 /// as is and reported in [`MigrationReport::db_is_newer`].
 pub fn migrate(conn: &mut Connection) -> Result<MigrationReport, Error> {
+    migrate_until(conn, None)
+}
+
+/// [`migrate`], applying only migrations up to `until` (the repair of a
+/// damaged file rebuilds it at the schema version it had, BUG-076).
+pub fn migrate_until(conn: &mut Connection, until: Option<i64>) -> Result<MigrationReport, Error> {
     let tables = user_tables(conn)?;
     if !tables.is_empty() && !tables.iter().any(|t| t == HISTORY_TABLE) {
         return Err(Error::ForeignDatabase {
@@ -244,6 +284,13 @@ pub fn migrate(conn: &mut Connection) -> Result<MigrationReport, Error> {
     let db_latest = applied.iter().map(|(v, _)| *v).max();
     for (v, checksum) in &applied {
         match known.iter().find(|m| m.version == *v) {
+            Some(m) if m.checksum() != *checksum && comment_only_edit(*v, checksum) => {
+                // Same schema, only a comment differed: store the canonical one.
+                conn.execute(
+                    &format!("UPDATE {HISTORY_TABLE} SET checksum = ?1 WHERE version = ?2"),
+                    rusqlite::params![m.checksum(), v],
+                )?;
+            }
             Some(m) if m.checksum() != *checksum => {
                 return Err(Error::ChecksumMismatch { version: *v });
             }
@@ -272,7 +319,10 @@ pub fn migrate(conn: &mut Connection) -> Result<MigrationReport, Error> {
         ) STRICT"
     ))?;
     let mut applied_now = Vec::new();
-    for m in known.iter().filter(|m| !is_applied(m.version)) {
+    for m in known
+        .iter()
+        .filter(|m| !is_applied(m.version) && until.is_none_or(|u| m.version <= u))
+    {
         tx.execute_batch(m.sql)?;
         tx.execute(
             &format!(

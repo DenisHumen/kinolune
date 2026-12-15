@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MPL-2.0
 --
--- LIB-023: fast recognition of large network libraries (ADR-0095).
+-- LIB-023: fast recognition of large network libraries (ADR-NNNN).
 -- Expand-only.
 --
 -- work_metadata.anime_pending  the metadata run fetches titles and posters

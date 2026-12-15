@@ -10,10 +10,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' show CoreChatOptions;
 
+import '../../../l10n/l10n.dart';
 import '../../../platform/form_factor.dart';
 import '../../../screens/twitch/twitch_play.dart' show showTwitchSignIn;
 import '../../../services/app_services.dart';
+import '../../../services/preferences.dart';
 import '../../../twitch/core_twitch_backend.dart';
+import '../../../widgets/k_overlays.dart';
 import 'chat_model.dart';
 import 'chat_panel.dart';
 import 'chat_settings.dart';
@@ -74,6 +77,55 @@ class _TwitchAppChatPanelState extends State<TwitchAppChatPanel> {
     if (_started) return;
     _started = true;
     unawaited(_load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_offerChatUpgrade());
+    });
+  }
+
+  /// BUG-108: one sign-in now covers chat. An account signed in before
+  /// (without `user:write:chat`) is offered the upgrade once per device;
+  /// after any answer only the quiet "Allow sending" in the input stays.
+  /// Not on a TV (no input there).
+  Future<void> _offerChatUpgrade() async {
+    final feed = widget.feed;
+    final services = Services.read(context);
+    final tv = FormFactorScope.of(context) == FormFactor.tv;
+    if (feed.ownLogin == null ||
+        feed.canSend ||
+        tv ||
+        !widget.showInput ||
+        widget.onReopen == null ||
+        !services.twitch.backend.canSignIn) {
+      return;
+    }
+    final prefs = services.preferences;
+    if (await prefs.read(Preferences.twitchChatUpgradeOffered) == 'true') {
+      return;
+    }
+    await prefs.write(Preferences.twitchChatUpgradeOffered, 'true');
+    if (!mounted) return;
+    final l = context.l10n;
+    final allow = await showKDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('twitch-chat-upgrade-dialog'),
+        title: Text(l.twitchChatUpgradeTitle),
+        content: Text(l.twitchChatUpgradeBody),
+        actions: [
+          TextButton(
+            key: const ValueKey('twitch-chat-upgrade-later'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l.twitchChatUpgradeLater),
+          ),
+          FilledButton(
+            key: const ValueKey('twitch-chat-upgrade-allow'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l.twitchChatUpgradeAllow),
+          ),
+        ],
+      ),
+    );
+    if (allow == true && mounted) await _signIn(chat: true);
   }
 
   ChatSettingsStore? _store;

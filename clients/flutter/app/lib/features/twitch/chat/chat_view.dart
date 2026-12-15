@@ -27,7 +27,6 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
@@ -49,7 +48,7 @@ class ChatStyle {
 
   factory ChatStyle.of(BuildContext context) {
     final d = KDensity.of(context);
-    final c = PaColorScheme.dark;
+    final c = KColors.palette.dark;
     final font = d.type.body;
     return ChatStyle(
       fontSize: font,
@@ -579,7 +578,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
         color: Color(mark.$1),
         borderRadius: BorderRadius.circular(size * .2),
       ),
-      child: Icon(mark.$2, size: size * .75, color: const Color(0xFFFFFFFF)),
+      child: Icon(mark.$2, size: size * .75, color: KColors.onArt),
     );
   }
 }
@@ -687,13 +686,13 @@ class _NewMessages extends StatelessWidget {
             Icon(
               paused ? Icons.pause_rounded : Icons.arrow_downward_rounded,
               size: style.fontSize * 1.1,
-              color: PaTokens.textOnAccent,
+              color: KColors.onAccent,
             ),
             SizedBox(width: style.fontSize * .4),
             Text(
               text,
               style: style.body.copyWith(
-                color: PaTokens.textOnAccent,
+                color: KColors.onAccent,
                 fontWeight: FontWeight.w600,
               ),
             ),

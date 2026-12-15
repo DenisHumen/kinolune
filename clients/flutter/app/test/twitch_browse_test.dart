@@ -466,6 +466,41 @@ void main() {
       await _close(t);
     });
 
+    // BUG-108: another device renewed the shared sign-in; its pair has
+    // not arrived. Not «no connection»: says so, offers «Sign in again».
+    for (final (name, size, ff) in [
+      ('phone', _phone, FormFactor.phone),
+      ('desktop', _desktop, FormFactor.desktop),
+      ('TV', _tv, FormFactor.tv),
+    ]) {
+      testWidgets('awaiting the family sign-in ($name)', (t) async {
+        final (_, helix) = await _open(
+          t,
+          size: size,
+          ff: ff,
+          edit: (h) => h.discoveryError = const TwitchUnavailable(
+            TwitchUnavailableReason.awaitingSync,
+          ),
+        );
+        expect(
+          find.byKey(const ValueKey('twitch-list-awaiting-sync')),
+          findsOne,
+        );
+        expect(find.byKey(const ValueKey('twitch-list-error')), findsNothing);
+        expect(find.textContaining('No connection to Twitch'), findsNothing);
+        expect(find.textContaining('another of your devices'), findsOne);
+        expect(
+          find.byKey(const ValueKey('twitch-list-sign-in-again')),
+          findsOne,
+        );
+        await _tap(t, find.byKey(const ValueKey('twitch-list-sign-in-again')));
+        // The Device Code sign-in opens with its code.
+        expect(find.textContaining('KTWQ'), findsWidgets);
+        helix.discoveryError = null;
+        await _close(t);
+      });
+    }
+
     testWidgets('empty top list', (t) async {
       setSurface(t, _desktop);
       final helix = FakeTwitchBackend(now: demoNow, top: const []);

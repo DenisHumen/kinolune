@@ -240,6 +240,8 @@ void main() {
         'serverSetup',
         'serverManage',
         'serverCompat',
+        // SRV-013: reaching the own server outside the home.
+        'serverRemote',
         // PLAY-012: Google Cast and AirPlay.
         'cast',
         // LIB-027: uploading files into the library.
@@ -271,6 +273,10 @@ void main() {
         'plusCheckout',
         // SUB-010: the Kinolune+ cloud account.
         'account',
+        // META-042: the one-time notice about trace.moe frame search.
+        'frameSearch',
+        // UI-039: uploading from a computer's browser into «Личное».
+        'webUpload',
       ];
       for (final k in _keys(en)) {
         expect(

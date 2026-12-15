@@ -114,6 +114,13 @@ abstract class CoreTwitch implements RustOpaqueInterface {
   /// Channels the signed-in user follows, with profiles.
   Future<List<CoreTwitchUser>> followed();
 
+  /// Background work (the Android live check, BUG-108): when this device
+  /// shares the Twitch sign-in with its family, do not spend the shared
+  /// refresh token here, where no family hook can hand the new pair to
+  /// the other devices; a call that would need a refresh answers
+  /// `awaiting_sync`. Returns whether the refresh is held.
+  bool holdSharedRefresh();
+
   /// The live monitor of the running app (EventSub + polling, TWI-009);
   /// start it with `events`. Needs a sign-in.
   ///
@@ -945,7 +952,7 @@ class TwitchApiError implements FrbException {
   final TwitchErrorKind kind;
 
   /// `kind` as a stable code (CORE-009): `not_configured`, `signed_out`,
-  /// `reauth_required`, `login_denied`, `login_expired`, `network`,
+  /// `reauth_required`, `awaiting_sync`, `login_denied`, `login_expired`, `network`,
   /// `rate_limited`, `twitch`, `database`, `invalid`, `restricted`.
   final String code;
   final String message;
@@ -979,6 +986,12 @@ enum TwitchErrorKind {
 
   /// The sign-in expired: sign in again.
   reauthRequired,
+
+  /// Another of the user's devices refreshed the shared sign-in and its
+  /// new pair has not arrived yet (TWI-045): not a network error; the app
+  /// says so and offers to sign in again. After the grace the call
+  /// answers [`TwitchErrorKind::ReauthRequired`] (BUG-108).
+  awaitingSync,
 
   /// The user declined on twitch.tv/activate.
   loginDenied,

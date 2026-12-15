@@ -9,6 +9,7 @@ machine without a virtualenv. Task format: docs/ROADMAP.md §0.1.
     python3 tools/roadmap/roadmap.py next [WORKSTREAM ...] [--offline] [--json]
     python3 tools/roadmap/roadmap.py progress [--platforms] [--deep]
     python3 tools/roadmap/roadmap.py page --out DIR [--prs FILE]
+    python3 tools/roadmap/roadmap.py claim ID [--slug S] [--dry-run]
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from assemble import read_roadmap
 
 DEFAULT_FILE = Path(__file__).resolve().parents[2] / "docs" / "ROADMAP.md"
 
@@ -336,8 +339,17 @@ def open_pr_ids() -> set[str] | None:
     return ids
 
 
+def cmd_build(args: argparse.Namespace) -> int:
+    """REPO-018: write the assembled ROADMAP (plan + task files) to a file."""
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(read_roadmap(Path(args.file)), encoding="utf-8")
+    print(f"roadmap build: {out}")
+    return 0
+
+
 def cmd_lint(args: argparse.Namespace) -> int:
-    tasks, report = lint(Path(args.file).read_text(encoding="utf-8"))
+    tasks, report = lint(read_roadmap(Path(args.file)))
     for w in report.warnings:
         print(f"warning: {w}", file=sys.stderr)
     for e in report.errors:
@@ -351,7 +363,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
 
 
 def cmd_next(args: argparse.Namespace) -> int:
-    tasks, report = lint(Path(args.file).read_text(encoding="utf-8"))
+    tasks, report = lint(read_roadmap(Path(args.file)))
     if report.errors:
         print("roadmap has lint errors; run `just roadmap lint`", file=sys.stderr)
         return 1
@@ -392,9 +404,10 @@ def cmd_next(args: argparse.Namespace) -> int:
 
 #: Milestones of experimental work (owner, 2026-11-17): Apple Watch and
 #: visionOS (M11), the distro TV shell (M12), AI experiments (M17, owner
-#: 2026-12-03: apps first, AI not started yet goes here). They are counted in their
-#: own bar so the main bar shows when the system itself is done.
-EXPERIMENTAL_MILESTONES = frozenset({11, 12, 17})
+#: 2026-12-03: apps first, AI not started yet goes here), the Samsung Tizen
+#: client (M18, owner 2026-12-06: last, after the selling platforms). They are
+#: counted in their own bar so the main bar shows when the system itself is done.
+EXPERIMENTAL_MILESTONES = frozenset({11, 12, 17, 18})
 
 #: The Kinolune+ subscription launch (M13, owner 2026-11-19, ADR-0136): only
 #: after the main plan is done and there is an audience, so it has its own
@@ -657,7 +670,7 @@ def tree_lines(
             str(len(owner)),
             ", ".join(t.id for t in owner[:6]) + (" …" if len(owner) > 6 else ""),
         ))
-    node("├─ ", "Эксперименты", exp, "M11, M12, M17")
+    node("├─ ", "Эксперименты", exp, "M11, M12, M17, M18")
     node("├─ ", "Подписка", sub, "M13")
     cd, ct = weighted(cloud)
     node("├─ ", CLOUD_LABEL, cloud,
@@ -699,7 +712,7 @@ def progress_lines(tasks: list[Task], detail: bool = True) -> list[str]:
 
 
 def cmd_progress(args: argparse.Namespace) -> int:
-    tasks, report = lint(Path(args.file).read_text(encoding="utf-8"))
+    tasks, report = lint(read_roadmap(Path(args.file)))
     if report.errors:
         print("roadmap has lint errors; run `just roadmap lint`", file=sys.stderr)
         return 1
@@ -734,7 +747,7 @@ def cmd_page(args: argparse.Namespace) -> int:
     import progress_page
 
     path = Path(args.file).resolve()
-    tasks, report = lint(path.read_text(encoding="utf-8"))
+    tasks, report = lint(read_roadmap(path))
     if report.errors:
         print("roadmap has lint errors; run `just roadmap lint`", file=sys.stderr)
         return 1
@@ -770,12 +783,22 @@ def cmd_issues_sync(args: argparse.Namespace) -> int:
     return issue_sync.cmd_sync(args)
 
 
+def cmd_claim(args: argparse.Namespace) -> int:
+    """Take a task: worktree, branch, claim commit and draft PR (REPO-016)."""
+    import claim
+
+    return claim.cmd_claim(args)
+
+
 def main(argv: list[str] | None = None) -> int:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--file", default=str(DEFAULT_FILE), help="path to ROADMAP.md")
     parser = argparse.ArgumentParser(prog="roadmap", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
+    p_build = sub.add_parser("build", parents=[common], help="assemble the ROADMAP from the task files")
+    p_build.add_argument("--out", default="build/ROADMAP.md")
+    p_build.set_defaults(func=cmd_build)
     p_lint = sub.add_parser("lint", parents=[common], help="validate the task list")
     p_lint.set_defaults(func=cmd_lint)
 
@@ -833,6 +856,24 @@ def main(argv: list[str] | None = None) -> int:
         help="create at most N issues in one run (default 20)",
     )
     p_sync.set_defaults(func=cmd_issues_sync)
+
+    p_claim = sub.add_parser(
+        "claim", help="take a task now: worktree, branch, claim commit, draft PR"
+    )
+    p_claim.add_argument("id", help="task ID, e.g. CORE-012")
+    p_claim.add_argument("--slug", help="branch slug (default: ASCII words of the title)")
+    p_claim.add_argument("--type", choices=["feat", "fix", "docs", "ci", "build", "chore",
+                                            "test", "refactor", "perf"],
+                         help="branch and PR type (default feat, fix for BUG-*)")
+    p_claim.add_argument("--scope", help="PR title scope (default: the workstream)")
+    p_claim.add_argument("--summary", help="PR title text before [ID] (default: the slug)")
+    p_claim.add_argument("--worktree", help="worktree path (default .claude/worktrees/ID)")
+    p_claim.add_argument("--trailer", action="append", metavar="LINE",
+                         help="extra trailer of the claim commit, e.g. Co-Authored-By: …")
+    p_claim.add_argument("--file", help="read ROADMAP from this file instead of origin/main")
+    p_claim.add_argument("--dry-run", action="store_true",
+                         help="check and print the commands, change nothing")
+    p_claim.set_defaults(func=cmd_claim)
 
     args = parser.parse_args(argv)
     return args.func(args)

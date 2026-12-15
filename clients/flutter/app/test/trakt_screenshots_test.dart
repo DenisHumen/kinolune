@@ -35,6 +35,8 @@ void main() {
       );
       await settle(t);
       final signIn = find.byKey(const ValueKey('settings-trakt-sign-in'));
+      // DSN-029: in the «devices» group of Settings.
+      await openSettingsGroup(t, 'devices');
       await t.ensureVisible(signIn);
       await settle(t, 4);
       expect(find.text(ru.traktSignIn), findsWidgets);

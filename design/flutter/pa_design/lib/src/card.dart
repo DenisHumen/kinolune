@@ -946,3 +946,260 @@ class _PreviewLayout extends SingleChildLayoutDelegate {
       gap != old.gap ||
       margin != old.margin;
 }
+
+/// The redesign-v2 hover behaviour of [PaCard] (steps 2 and 3 of the file
+/// comment) for a card that keeps its own focus, gestures and lift (the
+/// app's poster and landscape cards, which also carry context menus, TV
+/// sounds and haptics): while [active] (a pointer over it or a visible
+/// focus) it is the lifted card of its [PaCardGroupScope]; held for
+/// `motion.preview.delay` it opens [previewBuilder] on glass beside itself
+/// and the group's other cards grey out; it greys out itself while another
+/// card of the group shows its preview.
+///
+/// Touch never makes a card [active], so a phone keeps the long-press menu
+/// (UI-063) instead of the preview.
+class PaCardHover extends StatefulWidget {
+  /// Hover behaviour around [child].
+  const PaCardHover({
+    super.key,
+    required this.active,
+    required this.child,
+    this.previewBuilder,
+    this.style,
+  });
+
+  /// Pointer over the card or its focus shown.
+  final bool active;
+
+  /// The card.
+  final Widget child;
+
+  /// Content of the preview popup (on glass); null — no popup, the card
+  /// only takes part in the grey-out.
+  final WidgetBuilder? previewBuilder;
+
+  /// Popup geometry and the lift the popup keeps clear of; null takes
+  /// [PaCardTheme.of].
+  final PaCardStyle? style;
+
+  @override
+  State<PaCardHover> createState() => _PaCardHoverState();
+}
+
+class _PaCardHoverState extends State<PaCardHover>
+    with TickerProviderStateMixin {
+  final OverlayPortalController _portal = OverlayPortalController();
+  late final AnimationController _preview = AnimationController(vsync: this)
+    ..addStatusListener(_onPreviewStatus);
+  late final AnimationController _dim = AnimationController(vsync: this);
+  final GlobalKey _cardKey = GlobalKey();
+
+  bool _overPopup = false;
+  Timer? _open;
+  Timer? _close;
+  PaCardGroup? _group;
+  PaMotion _motion = const PaMotion();
+
+  bool get _wantsPreview =>
+      widget.previewBuilder != null && (widget.active || _overPopup);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _motion = PaMotion.of(context);
+    final group = PaCardGroupScope.maybeOf(context);
+    if (!identical(group, _group)) {
+      _group?.removeListener(_onGroup);
+      _leaveGroup(_group);
+      _group = group?..addListener(_onGroup);
+      _onGroup();
+    }
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(PaCardHover old) {
+    super.didUpdateWidget(old);
+    if (old.active != widget.active ||
+        old.previewBuilder != widget.previewBuilder) {
+      _sync();
+    }
+  }
+
+  @override
+  void dispose() {
+    _open?.cancel();
+    _close?.cancel();
+    _group?.removeListener(_onGroup);
+    _leaveGroup(_group);
+    _preview.dispose();
+    _dim.dispose();
+    super.dispose();
+  }
+
+  void _leaveGroup(PaCardGroup? g) {
+    g?.setLifted(this, false);
+    g?.setPreviewing(this, false);
+  }
+
+  void _onGroup() {
+    final dimmed = _group?.dims(this) ?? false;
+    final t = _motion.dim;
+    if (dimmed && _dim.status != AnimationStatus.forward && _dim.value < 1) {
+      _dim.animateTo(1, duration: t.duration, curve: t.curve);
+    } else if (!dimmed &&
+        _dim.status != AnimationStatus.reverse &&
+        _dim.value > 0) {
+      _dim.animateBack(0, duration: t.duration, curve: t.curve);
+    }
+  }
+
+  void _sync() {
+    if (_wantsPreview) {
+      _close?.cancel();
+      _close = null;
+      if (_portal.isShowing && _preview.status != AnimationStatus.reverse) {
+        // Already open (or opening).
+      } else if (_portal.isShowing) {
+        _showPreview();
+      } else {
+        _open ??= Timer(_motion.previewDelay, () {
+          _open = null;
+          if (mounted && _wantsPreview) _showPreview();
+        });
+      }
+    } else {
+      _open?.cancel();
+      _open = null;
+      if (_portal.isShowing &&
+          _close == null &&
+          _preview.status != AnimationStatus.reverse) {
+        _close = Timer(_motion.tokens.durationFast, () {
+          _close = null;
+          if (mounted && !_wantsPreview) _hidePreview();
+        });
+      }
+    }
+    _group?.setLifted(this, widget.active);
+  }
+
+  void _showPreview() {
+    if (!_portal.isShowing) _portal.show();
+    final t = _motion.previewIn;
+    _preview.animateTo(1, duration: t.duration, curve: t.curve);
+    _group?.setPreviewing(this, true);
+    if (mounted) setState(() {});
+  }
+
+  void _hidePreview() {
+    final t = _motion.previewOut;
+    _group?.setPreviewing(this, false);
+    if (_preview.value == 0 || t.duration == Duration.zero) {
+      _preview.value = 0;
+      _portal.hide();
+      if (mounted) setState(() {});
+      return;
+    }
+    _preview.animateBack(0, duration: t.duration, curve: t.curve);
+  }
+
+  void _onPreviewStatus(AnimationStatus s) {
+    if (s == AnimationStatus.dismissed && _portal.isShowing) {
+      _portal.hide();
+      if (mounted) setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = widget.style ?? PaCardTheme.of(context);
+    final card = AnimatedBuilder(
+      animation: _dim,
+      child: KeyedSubtree(key: _cardKey, child: widget.child),
+      builder: (context, child) => PaDim(
+        amount: _dim.value,
+        saturation: _motion.dimSaturation,
+        brightness: _motion.dimBrightness,
+        child: child!,
+      ),
+    );
+    return OverlayPortal(
+      controller: _portal,
+      overlayChildBuilder: (context) => _buildPopup(context, style),
+      child: card,
+    );
+  }
+
+  Widget _buildPopup(BuildContext context, PaCardStyle style) {
+    final box = _cardKey.currentContext?.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (box == null ||
+        overlay == null ||
+        !box.hasSize ||
+        widget.previewBuilder == null) {
+      return const SizedBox.shrink();
+    }
+    final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final rest = topLeft & box.size;
+    final s = _motion.scale(style.liftScale);
+    final anchor = Rect.fromCenter(
+      center: rest.center,
+      width: rest.width * s,
+      height: rest.height * s,
+    );
+    final side = paCardPreviewSide(
+      anchor,
+      Offset.zero & overlay.size,
+      Directionality.maybeOf(context) ?? TextDirection.ltr,
+    );
+    Widget popup = PaGlass(
+      level: style.previewLevel,
+      borderRadius: BorderRadius.circular(style.previewRadius),
+      child: widget.previewBuilder!(context),
+    );
+    popup = MouseRegion(
+      onEnter: (_) {
+        _overPopup = true;
+        _sync();
+      },
+      onExit: (_) {
+        _overPopup = false;
+        _sync();
+      },
+      child: popup,
+    );
+    // The popup never takes remote focus: D-pad keeps moving between cards.
+    popup = ExcludeFocus(child: popup);
+    popup = AnimatedBuilder(
+      animation: _preview,
+      child: popup,
+      builder: (context, child) {
+        final t = _preview.value;
+        return Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          child: Transform.scale(
+            scale: 0.96 + 0.04 * t,
+            alignment: side == PaCardPreviewSide.right
+                ? Alignment.centerLeft
+                : Alignment.centerRight,
+            child: child,
+          ),
+        );
+      },
+    );
+    return CustomSingleChildLayout(
+      delegate: _PreviewLayout(
+        anchor: anchor,
+        side: side,
+        width: style.previewWidth,
+        gap: style.previewGap,
+        margin: style.previewMargin,
+      ),
+      child: KeyedSubtree(
+        key: ValueKey<String>('pa-card-preview-${side.name}'),
+        child: popup,
+      ),
+    );
+  }
+}

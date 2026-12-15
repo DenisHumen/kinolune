@@ -26,12 +26,17 @@
 // when the caret has nowhere to go; Flutter's move at the edge of a page
 // never lands on a page under it; gamepad B closes dialogs. The initial focus on Play (detail screens) and the long OK /
 // Select for the context menu are in the screens and [KFocusable].
+//
+// UI-065: a D-pad move that changed focus ticks softly and OK / Select on
+// an element plays the select sound ([UiSounds] decides whether to play).
 
 import 'dart:async';
 
 import 'package:flutter/rendering.dart' show SliverMultiBoxAdaptorParentData;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 /// Turns the TV focus engine on for everything below (the app on TV).
 class TvFocusEngine extends StatefulWidget {
@@ -51,12 +56,48 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_remember);
+    HardwareKeyboard.instance.addHandler(_keySound);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_remember);
+    HardwareKeyboard.instance.removeHandler(_keySound);
     super.dispose();
+  }
+
+  static final _selectKeys = {
+    LogicalKeyboardKey.select,
+    LogicalKeyboardKey.enter,
+    LogicalKeyboardKey.numpadEnter,
+    LogicalKeyboardKey.gameButtonA,
+  };
+
+  static final _backKeys = {
+    LogicalKeyboardKey.goBack,
+    LogicalKeyboardKey.escape,
+    LogicalKeyboardKey.gameButtonB,
+  };
+
+  /// UI-065: Back plays the back sound (dialogs and pages alike) and OK /
+  /// Select on an element (not in a text field) the select sound; the key
+  /// itself goes on as before.
+  bool _keySound(KeyEvent e) {
+    if (!widget.enabled || e is! KeyDownEvent) return false;
+    if (_backKeys.contains(e.logicalKey)) {
+      UiSounds.play(UiSound.back);
+      return false;
+    }
+    if (!_selectKeys.contains(e.logicalKey)) return false;
+    final node = FocusManager.instance.primaryFocus;
+    final ctx = node?.context;
+    if (node == null || node is FocusScopeNode || ctx == null) return false;
+    if (ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null) {
+      return false;
+    }
+    UiSounds.play(UiSound.select);
+    return false;
   }
 
   void _remember() {
@@ -187,6 +228,7 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       final first = TvFocus.firstIn(from);
       if (first != null) {
         FocusTraversalPolicy.defaultTraversalRequestFocusCallback(first);
+        UiSounds.play(UiSound.focus);
         return;
       }
     }
@@ -230,6 +272,7 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
         return;
       }
       _moved = now;
+      UiSounds.play(UiSound.focus);
       _keepInView(now, 2);
     });
     WidgetsBinding.instance.scheduleFrame();

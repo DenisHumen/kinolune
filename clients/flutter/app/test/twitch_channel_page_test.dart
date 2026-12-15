@@ -466,7 +466,7 @@ void main() {
           await t.scrollUntilVisible(
             _key('twitch-channel-tab-home'),
             -200,
-            scrollable: find.byType(Scrollable).first,
+            scrollable: pageScrollables().first,
           );
           await capture(t, 'twi036-$name-home');
         }

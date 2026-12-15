@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 /// A person of the cast (`character`) or crew (`job`).
 class CoreCredit {
@@ -158,6 +158,9 @@ class CoreItemDetails {
   /// Fanart.tv clear art (https), if one was fetched (META-012).
   final String? clearartUrl;
 
+  /// Poster and backdrop of each season that has its own (UI-066).
+  final List<CoreSeasonArt> seasonArt;
+
   /// Local clearlogo next to the files.
   final CoreFileRef? localLogo;
   final List<CoreRating> ratings;
@@ -172,17 +175,23 @@ class CoreItemDetails {
   /// Probe data of the version the item plays.
   final CoreTechInfo? tech;
 
+  /// Recognised by its frames through trace.moe (META-042): the card
+  /// says «Распознано по кадрам (trace.moe)».
+  final bool recognizedByFrames;
+
   const CoreItemDetails({
     required this.genres,
     this.runtimeMs,
     this.logoUrl,
     this.clearartUrl,
+    required this.seasonArt,
     this.localLogo,
     required this.ratings,
     required this.externalIds,
     required this.credits,
     required this.extras,
     this.tech,
+    required this.recognizedByFrames,
   });
 
   @override
@@ -191,12 +200,14 @@ class CoreItemDetails {
       runtimeMs.hashCode ^
       logoUrl.hashCode ^
       clearartUrl.hashCode ^
+      seasonArt.hashCode ^
       localLogo.hashCode ^
       ratings.hashCode ^
       externalIds.hashCode ^
       credits.hashCode ^
       extras.hashCode ^
-      tech.hashCode;
+      tech.hashCode ^
+      recognizedByFrames.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -207,12 +218,14 @@ class CoreItemDetails {
           runtimeMs == other.runtimeMs &&
           logoUrl == other.logoUrl &&
           clearartUrl == other.clearartUrl &&
+          seasonArt == other.seasonArt &&
           localLogo == other.localLogo &&
           ratings == other.ratings &&
           externalIds == other.externalIds &&
           credits == other.credits &&
           extras == other.extras &&
-          tech == other.tech;
+          tech == other.tech &&
+          recognizedByFrames == other.recognizedByFrames;
 }
 
 /// An average user rating, 0–10.
@@ -235,6 +248,30 @@ class CoreRating {
           provider == other.provider &&
           value == other.value &&
           votes == other.votes;
+}
+
+/// The art of one season of a show (UI-066): what a season lacks the
+/// card takes from an episode's still, then from the show.
+class CoreSeasonArt {
+  /// Season number; 0 = specials.
+  final PlatformInt64 season;
+  final String? posterUrl;
+  final String? backdropUrl;
+
+  const CoreSeasonArt({required this.season, this.posterUrl, this.backdropUrl});
+
+  @override
+  int get hashCode =>
+      season.hashCode ^ posterUrl.hashCode ^ backdropUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreSeasonArt &&
+          runtimeType == other.runtimeType &&
+          season == other.season &&
+          posterUrl == other.posterUrl &&
+          backdropUrl == other.backdropUrl;
 }
 
 /// What the probe found in a file.

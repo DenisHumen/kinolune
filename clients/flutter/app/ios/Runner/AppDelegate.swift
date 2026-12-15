@@ -1,0 +1,134 @@
+import Flutter
+import UIKit
+
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // UI-038: kinolune:// links and files from «Files» for Dart.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinoluneLaunchLinks") {
+      LaunchLinks.shared.attach(registrar.messenger())
+    }
+    // UI-038: the core's passwords and tokens in the Keychain.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinoluneKeychainSecrets") {
+      KeychainSecrets.shared.attach(registrar.messenger())
+    }
+    // DSN-031: the system «Reduce Transparency» flag for the glass.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinoluneTransparency") {
+      SystemTransparency.shared.attach(registrar.messenger())
+    }
+  }
+}
+
+/// DSN-031 (ADR-0232 №5): Settings → Accessibility → Display & Text Size →
+/// «Reduce Transparency» on the channel `app.kinolune/transparency`
+/// (lib/platform/system_transparency.dart): `get` answers the flag,
+/// `changed` sends a new one while the app runs.
+final class SystemTransparency: NSObject {
+  static let shared = SystemTransparency()
+
+  private var channel: FlutterMethodChannel?
+  private var observer: NSObjectProtocol?
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "app.kinolune/transparency", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "get" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(UIAccessibility.isReduceTransparencyEnabled)
+    }
+    self.channel = channel
+    if observer == nil {
+      observer = NotificationCenter.default.addObserver(
+        forName: UIAccessibility.reduceTransparencyStatusDidChangeNotification,
+        object: nil, queue: .main
+      ) { [weak self] _ in
+        self?.channel?.invokeMethod(
+          "changed", arguments: UIAccessibility.isReduceTransparencyEnabled)
+      }
+    }
+  }
+}
+
+/// UI-038 (ADR-0117): `kinolune://` links (Info.plist `CFBundleURLTypes`)
+/// and files opened with Kinolune from «Files» or the share sheet
+/// (`CFBundleDocumentTypes`) go to Dart on the channel `app.kinolune/links`
+/// (lib/platform/app_links.dart), as on macOS: `open` with the links while
+/// Dart listens, `take` for those that came before.
+///
+/// BUG-097: a link that starts the app comes with the scene's connection,
+/// while the engine may not run Dart yet; a message sent then is dropped
+/// without an answer. So nothing is sent before Dart's first `take` (its
+/// handler is set by then): links wait in `pending` until it asks.
+final class LaunchLinks: NSObject {
+  static let shared = LaunchLinks()
+
+  private var channel: FlutterMethodChannel?
+  private var pending: [String] = []
+  /// Dart has asked for `take`: it listens, and `open` reaches it (or the
+  /// channel buffer while one shell gives way to the next).
+  private var dartListens = false
+  /// Files opened in place stay readable while the app runs.
+  private var scoped: [URL] = []
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    // A new engine runs a new isolate: it does not listen until its own
+    // first `take`, so links wait in `pending` again (kept as they are).
+    dartListens = false
+    let channel = FlutterMethodChannel(
+      name: "app.kinolune/links", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "take", let self = self else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self.dartListens = true
+      result(self.pending)
+      self.pending.removeAll()
+    }
+    self.channel = channel
+  }
+
+  /// URLs of a scene: links as they are, files as `file://` URIs. A file
+  /// opened in place (LSSupportsOpeningDocumentsInPlace) is outside the
+  /// sandbox: its security scope stays open for the player.
+  func open(_ contexts: Set<UIOpenURLContext>) {
+    var args: [String] = []
+    for context in contexts {
+      let url = context.url
+      if url.isFileURL {
+        if context.options.openInPlace, url.startAccessingSecurityScopedResource() {
+          scoped.append(url)
+        }
+        args.append(url.absoluteString)
+      } else {
+        args.append(url.absoluteString)
+      }
+    }
+    open(args)
+  }
+
+  func open(_ args: [String]) {
+    guard !args.isEmpty else { return }
+    guard let channel = channel, dartListens else {
+      pending.append(contentsOf: args)
+      return
+    }
+    // Dart answers true once it took them; otherwise they wait for `take`.
+    channel.invokeMethod("open", arguments: args) { [weak self] result in
+      if (result as? Bool) != true {
+        self?.pending.append(contentsOf: args)
+      }
+    }
+  }
+}

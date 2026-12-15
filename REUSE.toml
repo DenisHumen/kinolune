@@ -127,7 +127,14 @@ SPDX-License-Identifier = "BSD-3-Clause AND MPL-2.0"
 
 # Screenshots and generated images in docs and design (project-authored).
 [[annotations]]
-path = ["docs/screenshots/**", "docs/qa/live/**/*.png", "design/**/*.png", "design/**/*.webp", "**/assets/**/*.png", "**/test/goldens/**/*.png"]
+path = ["docs/screenshots/**", "docs/qa/live/**/*.png", "docs/qa/live/**/*.jpg", "docs/qa/live/**/*.txt", "docs/qa/redesign-*/**/*.png", "docs/qa/redesign-*/**/*.webp", "design/**/*.png", "design/**/*.webp", "**/assets/**/*.png", "**/test/goldens/**/*.png"]
+precedence = "closest"
+SPDX-FileCopyrightText = "project_alpha contributors"
+SPDX-License-Identifier = "MPL-2.0"
+
+# UI-065: interface sounds synthesised by design/sounds/generate.py (ours).
+[[annotations]]
+path = ["design/sounds/generated/*.wav", "clients/flutter/packages/pa_ui_sounds/assets/sounds/*.wav"]
 precedence = "closest"
 SPDX-FileCopyrightText = "project_alpha contributors"
 SPDX-License-Identifier = "MPL-2.0"
@@ -224,3 +231,8 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2021 Hitesh Kumar Saini"
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["docs/tasks/**/*.md", "docs/roadmap/plan.md"]
+SPDX-FileCopyrightText = "Kinolune contributors"
+SPDX-License-Identifier = "MPL-2.0"

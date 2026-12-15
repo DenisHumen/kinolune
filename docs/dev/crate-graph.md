@@ -19,10 +19,12 @@ flowchart LR
     pa_cloud["pa-cloud"]
     pa_discovery["pa-discovery"]
     pa_dlna["pa-dlna"]
+    pa_endpoints["pa-endpoints"]
     pa_ffi["pa-ffi"]
     pa_flavor["pa-flavor"]
     pa_frb["pa-frb"]
     pa_imagecache["pa-imagecache"]
+    pa_iroh["pa-iroh"]
     pa_jellyfin["pa-jellyfin"]
     pa_jobs["pa-jobs"]
     pa_lan_probe["pa-lan-probe"]
@@ -107,12 +109,17 @@ flowchart LR
   pa_eval --> pa_recognition
   pa_eval --> pa_recognition_eval
   pa_eval --> pa_scanner
+  pa_ffi --> pa_catalog
   pa_ffi --> pa_discovery
   pa_ffi --> pa_flavor
+  pa_ffi --> pa_library
   pa_ffi --> pa_playback
   pa_ffi --> pa_proxy
   pa_ffi --> pa_runtime
+  pa_ffi -. dev .-> pa_scanner
   pa_ffi --> pa_secrets
+  pa_ffi --> pa_sources
+  pa_ffi --> pa_trickplay
   pa_ffi --> pa_vfs
   pa_ffi --> pa_vfs_smb
   pa_frb --> pa_catalog
@@ -121,6 +128,7 @@ flowchart LR
   pa_frb -. build .-> pa_flavor
   pa_frb --> pa_flavor
   pa_frb --> pa_imagecache
+  pa_frb --> pa_iroh
   pa_frb --> pa_jobs
   pa_frb --> pa_library
   pa_frb --> pa_log
@@ -151,6 +159,8 @@ flowchart LR
   pa_frb --> pa_twitch_live
   pa_frb --> pa_update
   pa_frb --> pa_vfs
+  pa_frb --> pa_vfs_http
+  pa_iroh --> pa_remote
   pa_jellyfin -. dev .-> pa_trickplay
   pa_jellyfin --> pa_vfs
   pa_jobs --> pa_library
@@ -182,6 +192,7 @@ flowchart LR
   pa_remote --> pa_discovery
   pa_remote --> pa_runtime
   pa_remote --> pa_vfs
+  pa_remote_config --> pa_endpoints
   pa_scanner --> pa_library
   pa_scanner -. dev .-> pa_model
   pa_scanner --> pa_vfs
@@ -189,6 +200,8 @@ flowchart LR
   pa_server --> pa_discovery
   pa_server --> pa_flavor
   pa_server --> pa_imagecache
+  pa_server -. dev .-> pa_iroh
+  pa_server --> pa_iroh
   pa_server --> pa_jobs
   pa_server --> pa_library
   pa_server -. dev .-> pa_metadata
@@ -288,6 +301,7 @@ flowchart LR
   pa_twitch_live --> pa_twitch
   pa_twitch_live --> pa_twitch_chat
   pa_twitch_live -. dev .-> pa_twitch_live
+  pa_update --> pa_endpoints
   pa_update --> pa_remote_config
   pa_vfs_ftp --> pa_discovery
   pa_vfs_ftp --> pa_vfs
@@ -308,11 +322,13 @@ flowchart LR
 | `pa-cloud` | `core/crates/pa-cloud` | 12 | Cloud storages as pa-vfs sources (NET-017): MEGA (own client of the JSON API, end-to-end decryption with AES-CTR at any offset, public links), Google Drive, OneDrive and Dropbox (OAuth 2.0 with PKCE as a public client, loopback redirect, read-only scopes) |
 | `pa-discovery` | `core/crates/pa-discovery` | 4 | LAN discovery over mDNS/DNS-SD: own servers, sync peers, SMB, WebDAV and NFS shares; platform browser hook (NET-009) |
 | `pa-dlna` | `core/crates/pa-dlna` | 4 | UPnP/DLNA media servers (NET-018): SSDP search on the LAN, device descriptions, ContentDirectory browse, and a server's folders as a read-only pa-vfs tree played through byte-range HTTP |
+| `pa-endpoints` | `core/crates/pa-endpoints` | 2 | Addresses of the project's own services in one place: our domain's subdomains, the discovery document of the API and the static hosting in use today (ADR-0226, SUB-034) |
 | `pa-eval` | `tools/crates/pa-eval` | 2 | Offline eval runner for the recognition corpus: metrics, reports, regression check (META-003) |
 | `pa-ffi` | `core/crates/pa-ffi` | 3 | UniFFI facade of the project_alpha core: one API for Kotlin and Swift |
 | `pa-flavor` | `core/crates/pa-flavor` | 0 | Build flavors store and full (ADR-0007, CORE-013): cargo features, the workspace-wide Rust cfg and the runtime flavor query |
 | `pa-frb` | `core/crates/pa-frb` | 5 | flutter_rust_bridge facade of the project_alpha core for the Dart package pa_core |
 | `pa-imagecache` | `core/crates/pa-imagecache` | 3 | Disk LRU cache of provider artwork (posters, backdrops, stills) with provider size variants and offline use (LIB-013) |
+| `pa-iroh` | `core/crates/pa-iroh` | 5 | Remote access to the user's own Kinolune server over iroh (SRV-013): the server's endpoint (node id = public key) that hands out HTTPS byte streams over QUIC, the app's tunnel for pa-remote's RemoteAccess (no relay by default, the server's built-in relay or the user's own; never third-party relays or DNS) and the optional built-in relay |
 | `pa-jellyfin` | `core/crates/pa-jellyfin` | 4 | Jellyfin and Emby client (NET-014, NET-015): sign-in (password, Quick Connect on Jellyfin), users, libraries, Continue Watching, favorites, secondary addresses, playback reports, DirectPlay/DirectStream/HLS transcode, trickplay or BIF previews, and the server's libraries as a read-only pa-vfs tree |
 | `pa-jobs` | `core/crates/pa-jobs` | 2 | Persistent job queue of the core: priorities, per-type concurrency limits, retries with backoff, pause and cancel, progress events, survives restart (CORE-011) |
 | `pa-lan-probe` | `core/crates/pa-lan-probe` | 5 | LAN discovery beyond mDNS and SSDP (NET-010): Windows shares over WS-Discovery and NetBIOS name service, Plex over GDM and Jellyfin/Emby over their UDP auto-discovery |

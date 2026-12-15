@@ -209,7 +209,9 @@ func runTUI(args []string, stdin io.Reader, stdout, stderr io.Writer, e env) err
 		t.logPath = filepath.Join(os.TempDir(), "alpha-installer-install.log")
 	}
 
-	opt := tui.Options{Version: version, DryRun: t.dryRun, Lang: *lang, LogPath: t.logPath, Tick: time.Second}
+	opt := tui.Options{Version: version, DryRun: t.dryRun, Lang: *lang, LogPath: t.logPath, Tick: time.Second,
+		// The console font may settle after the first frame (BUG-033).
+		Repaint: []time.Duration{time.Second, 3 * time.Second, 8 * time.Second}}
 	if *langFile != "" && opt.Lang == "" {
 		if b, err := os.ReadFile(*langFile); err == nil {
 			opt.Lang = string(bytes.TrimSpace(b))

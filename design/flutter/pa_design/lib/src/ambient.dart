@@ -11,9 +11,16 @@
 // * still — the same spots without drift: Reduce Motion (OS or app,
 //   PaMotion) or a reduced performance profile (TV boxes, power saving);
 // * off — nothing drawn: «Reduce transparency» or high contrast.
+//
+// Cost (DSN-030, the light sits behind every screen): the drift moves a few
+// pixels a second, so it is redrawn at [PaAmbientLight.frameInterval]
+// (10 fps) by a timer instead of every display frame, and the content above
+// is a separate layer that is not repainted with the light.
 
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'glass.dart';
@@ -64,10 +71,29 @@ class PaAmbientLight extends StatefulWidget {
   /// How far a spot drifts, as a share of the size.
   static const double drift = 0.04;
 
+  /// How often a drifting light is redrawn.
+  static const Duration frameInterval = Duration(milliseconds: 100);
+
+  /// Global switch of the drift: false makes every light still (widget
+  /// tests that wait for the screen to settle, screenshots).
+  static bool driftEnabled = true;
+
+  /// Global override of [modeOf] for every light without its own [mode]:
+  /// app widget tests turn the light off (contrast audits sample the
+  /// background), screenshots keep it still. Null in the app.
+  static PaAmbientMode? forceMode;
+
   /// The mode in effect for [context]: off under «Reduce transparency» or
   /// high contrast, still under Reduce Motion or a reduced performance
   /// profile, animated otherwise.
   static PaAmbientMode modeOf(BuildContext context) {
+    final mode = forceMode ?? _modeOf(context);
+    return mode == PaAmbientMode.animated && !driftEnabled
+        ? PaAmbientMode.still
+        : mode;
+  }
+
+  static PaAmbientMode _modeOf(BuildContext context) {
     final glass = PaGlassSettings.maybeOf(context);
     if ((glass?.reduceTransparency ?? false) ||
         (MediaQuery.maybeHighContrastOf(context) ?? false)) {
@@ -81,17 +107,19 @@ class PaAmbientLight extends StatefulWidget {
   }
 
   @override
-  State<PaAmbientLight> createState() => _PaAmbientLightState();
+  State<PaAmbientLight> createState() => PaAmbientLightState();
 }
 
-class _PaAmbientLightState extends State<PaAmbientLight>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _drift = AnimationController(
-    vsync: this,
-    duration: PaAmbientLight.period,
-  );
+/// State of a [PaAmbientLight]; [drifting] tells whether the light moves.
+class PaAmbientLightState extends State<PaAmbientLight> {
+  final ValueNotifier<double> _phase = ValueNotifier<double>(0);
+  final Stopwatch _clock = Stopwatch();
+  Timer? _tick;
 
   late PaAmbientMode _mode;
+
+  /// Whether the light is drifting now.
+  bool get drifting => _tick != null;
 
   @override
   void didChangeDependencies() {
@@ -105,19 +133,29 @@ class _PaAmbientLightState extends State<PaAmbientLight>
     if (old.mode != widget.mode) _sync();
   }
 
-  /// Runs the drift only in [PaAmbientMode.animated].
+  /// Runs the drift only in [PaAmbientMode.animated] and while tickers are
+  /// on (not on a covered route or a hidden section).
   void _sync() {
     _mode = widget.mode ?? PaAmbientLight.modeOf(context);
-    if (_mode == PaAmbientMode.animated) {
-      if (!_drift.isAnimating) _drift.repeat();
-    } else if (_drift.isAnimating) {
-      _drift.stop();
+    final run =
+        _mode == PaAmbientMode.animated && TickerMode.valuesOf(context).enabled;
+    if (run && _tick == null) {
+      _clock.start();
+      _tick = Timer.periodic(PaAmbientLight.frameInterval, (_) {
+        final period = PaAmbientLight.period.inMicroseconds;
+        _phase.value = (_clock.elapsedMicroseconds % period) / period;
+      });
+    } else if (!run && _tick != null) {
+      _clock.stop();
+      _tick!.cancel();
+      _tick = null;
     }
   }
 
   @override
   void dispose() {
-    _drift.dispose();
+    _tick?.cancel();
+    _phase.dispose();
     super.dispose();
   }
 
@@ -131,9 +169,10 @@ class _PaAmbientLightState extends State<PaAmbientLight>
         colour: widget.colour,
         secondary: widget.secondary ?? widget.colour,
         intensity: widget.intensity,
-        phase: mode == PaAmbientMode.animated ? _drift : null,
+        phase: mode == PaAmbientMode.animated ? _phase : null,
       ),
-      child: child,
+      // The content is not repainted with the light.
+      child: RepaintBoundary(child: child),
     );
   }
 }
@@ -151,7 +190,7 @@ class _AmbientPainter extends CustomPainter {
   final double intensity;
 
   /// 0…1 over one drift cycle; null — still.
-  final Animation<double>? phase;
+  final ValueListenable<double>? phase;
 
   @override
   void paint(Canvas canvas, Size size) {

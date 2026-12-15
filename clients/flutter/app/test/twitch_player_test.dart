@@ -689,9 +689,12 @@ void main() {
       h.source.telemetry.next = _report(latency: 14);
       await settle(t, 8);
       expect(find.text('Ad · 0:15'), findsNothing);
-      // TWI-048: «Догонять автоматически» (on by default) speeds up.
-      expect(find.text('Delay 14.0 s · 1.10×'), findsOneWidget);
-      expect(h.engines.last.state.value.rate, 1.1);
+      // TWI-048, BUG-069: «Догонять прямой эфир» (on by default) speeds up
+      // only after the delay has stayed high for a while; on this test's
+      // fixed clock no time passes, so still 1× (the ramp itself is in
+      // twitch_catch_up_governor_test.dart).
+      expect(find.text('Delay 14.0 s'), findsOneWidget);
+      expect(h.engines.last.state.value.rate, 1.0);
       await _tap(t, find.byKey(const ValueKey('twitch-go-live')));
       expect(h.source.telemetry.resets, 1);
       expect(
@@ -703,7 +706,7 @@ void main() {
       h.source.telemetry.next = _report();
       await _tap(t, find.byKey(const ValueKey('twitch-latency-mode')));
       expect(find.text('Low latency'), findsOneWidget);
-      // TWI-048: «Догонять автоматически» in the same dialog, remembered.
+      // TWI-048: «Догонять прямой эфир» in the same dialog, remembered.
       await _tap(t, find.byKey(const ValueKey('twitch-auto-catch-up')));
       expect(_state(t).latency!.autoCatchUp.value, isFalse);
       expect(

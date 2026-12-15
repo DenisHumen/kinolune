@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MPL-2.0
 --
 -- LIB-022: the user's own categories, tags and star ratings of items.
--- Expand-only. All three are per profile (ADR-0086): one person's labels
+-- Expand-only. All three are per profile (ADR-NNNN): one person's labels
 -- and opinions are not another's, and a supervised profile never sees the
 -- names another profile gave to items it may not see.
 --

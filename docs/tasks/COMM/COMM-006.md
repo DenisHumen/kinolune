@@ -1,0 +1,5 @@
+- [ ] **COMM-006** Переводы силами сообщества
+  - Что: Weblate (libre-план для open source) или Crowdin OSS: подключение ARB-файлов, документации и строк tvOS; правила ревью переводов.
+  - deps: UI-020 · size: S · parallel: yes · веха: M10 · ref: —
+  - done when: изменения из Weblate приходят PR-ами и проходят CI.
+  - Сделано частично 2026-12-03: выбран Hosted Weblate (ADR-0215), процесс, правила строк и ревью, настройка компонента — `docs/dev/translations.md`; проверка переводов без Flutter `tools/l10n/check_arb.py` (hygiene); DCO принимает PR бота `weblate` с его заголовком, задача `weblate-scope` ограничивает их переведёнными ARB. Осталось для галочки: владелец подключает проект на hosted.weblate.org (Libre-план, webhook) и первый PR от Weblate проходит CI. Дальше: скрывать в приложении языки с покрытием < 90 %; компоненты для `docs/user` и строк tvOS, когда они понадобятся.

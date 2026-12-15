@@ -32,7 +32,7 @@ macOS спросит разрешение на поиск устройств в 
 | Приложение Flutter (флейвор `full`) | `clients/flutter/app`, `flutter build macos --release` | `Contents/MacOS/Kinolune` |
 | Rust-ядро `pa_frb` | Native Assets (`pa_core`), обе архитектуры | `Contents/Frameworks/pa_frb.framework` |
 | libmpv (mpv `-Dgpl=false`) и FFmpeg (LGPL 2.1+) | наша сборка [`tools/mpv`](../../../tools/mpv/README.md), артефакты `libmpv-macos-arm64` и `libmpv-macos-x86_64` | `Contents/Frameworks/{Mpv,Avcodec,Avfilter,Avformat,Avutil,Swresample,Swscale}.framework` |
-| libsmb2 (LGPL 2.1+) | [`tools/libsmb2`](../../../tools/libsmb2/README.md), артефакт `libsmb2-apple` | `Contents/Frameworks/libsmb2.1.dylib` |
+| libsmb2 (LGPL 2.1+) | [`tools/libsmb2`](../../../tools/libsmb2/README.md), артефакт `libsmb2-apple` | `Contents/Frameworks/libsmb2.7.dylib` |
 | Лицензии | `LICENSE`, `THIRD-PARTY-NOTICES.md`, тексты libmpv/FFmpeg/libsmb2 | `Contents/Resources/licenses/` |
 
 Готовые библиотеки media_kit для macOS (`media_kit_libs_macos_video`, архив libmpv-darwin-build) **не

@@ -11,6 +11,9 @@
 //!   Dart `LivePlaybackController` polls `stats_url` and calls `reset_url`.
 //! - [`twitch_master_variants`]: parses a master playlist (the player lab
 //!   and tests).
+//! - [`CoreTwitchPlayback::resolve_clip`] and [`CoreClipProxy`] (BUG-065):
+//!   the MP4 qualities of a clip through GQL `VideoAccessToken_Clip` and a
+//!   loopback proxy in front of one of them (the clip CDN is HTTPS only).
 //!
 //! The API is the same in every flavor so the generated bindings are too.
 //! Store builds have no GQL, usher or proxy code (`cfg(pa_twitch_native)`,
@@ -89,6 +92,23 @@ pub struct CoreTwitchVariants {
     pub variants: Vec<CoreTwitchVariant>,
 }
 
+/// One quality of a clip (BUG-065).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CoreTwitchClipFile {
+    /// Twitch's label (`1080`, `720`, …).
+    pub quality: String,
+    pub height: Option<u32>,
+    pub frame_rate: Option<f32>,
+    /// Signed HTTPS URL of the MP4 file (open it through [`CoreClipProxy`]).
+    pub url: String,
+}
+
+/// A resolved clip: its qualities, best first.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CoreTwitchClipPlayback {
+    pub qualities: Vec<CoreTwitchClipFile>,
+}
+
 /// Live latency mode (`pa_twitch::playback::live::LiveMode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CoreLiveMode {
@@ -148,10 +168,13 @@ impl CoreTwitchPlayback {
             use std::sync::Arc;
             use std::time::Duration;
 
-            use pa_twitch::playback::{PlayerChoice, TwitchFeatures, TwitchPlayback};
+            use pa_twitch::playback::{
+                PlayerChoice, TwitchFeatures, TwitchPlayback, clip_query_hash,
+            };
 
             let (cfg, ctx) = config.config_and_context();
             let features = TwitchFeatures::resolve(&cfg, &ctx);
+            let clip_hash = clip_query_hash(&cfg, &ctx);
             let embed_reason = match &features.player {
                 PlayerChoice::Embed(reason) => Some(format!("{reason:?}")),
                 PlayerChoice::Native(_) => None,
@@ -163,7 +186,8 @@ impl CoreTwitchPlayback {
                 .build()
                 .map_err(|e| CorePlaybackError::new("io", e, false))?;
             Ok(Self {
-                inner: TwitchPlayback::new(features, Arc::new(transport)),
+                inner: TwitchPlayback::new(features, Arc::new(transport))
+                    .with_clip_query_hash(clip_hash),
                 rt,
                 embed_reason,
             })
@@ -223,6 +247,39 @@ impl CoreTwitchPlayback {
         #[cfg(not(pa_twitch_native))]
         {
             let _ = (video_id, av1, hevc);
+            Err(CorePlaybackError::store())
+        }
+    }
+
+    /// The MP4 qualities of the clip `slug`, best first (BUG-065). The
+    /// code `embed` when the config has no clip query hash or keeps GQL
+    /// off: the clip embed plays it then.
+    pub fn resolve_clip(&self, slug: String) -> Result<CoreTwitchClipPlayback, CorePlaybackError> {
+        #[cfg(pa_twitch_native)]
+        {
+            use pa_twitch::playback::ClipDecision;
+
+            match self.rt.block_on(self.inner.resolve_clip(&slug))? {
+                ClipDecision::Native(c) => Ok(CoreTwitchClipPlayback {
+                    qualities: c
+                        .qualities
+                        .into_iter()
+                        .map(|q| CoreTwitchClipFile {
+                            quality: q.quality,
+                            height: q.height,
+                            frame_rate: q.frame_rate,
+                            url: q.url,
+                        })
+                        .collect(),
+                }),
+                ClipDecision::Embed(reason) => {
+                    Err(CorePlaybackError::new("embed", format!("{reason:?}"), true))
+                }
+            }
+        }
+        #[cfg(not(pa_twitch_native))]
+        {
+            let _ = slug;
             Err(CorePlaybackError::store())
         }
     }
@@ -353,6 +410,110 @@ impl CoreLiveProxy {
     }
 }
 
+/// A loopback HTTP Range server in front of one clip file (BUG-065): the
+/// player opens [`Self::url`], the proxy reads the signed HTTPS URL. The
+/// file is probed on the first request, not here. Dropping it (or
+/// [`Self::stop`]) stops the server.
+#[frb(opaque)]
+pub struct CoreClipProxy {
+    #[cfg(pa_twitch_native)]
+    inner: std::sync::Mutex<Option<pa_proxy::Proxy>>,
+    url: String,
+}
+
+#[cfg(pa_twitch_native)]
+mod clip_proxy {
+    use std::sync::{Arc, Mutex};
+
+    use pa_vfs::{ByteSource, ErrorKind, VfsError};
+    use pa_vfs_http::{HttpClient, LinkPolicy, Zone};
+
+    /// The one resource the proxy serves.
+    pub(super) const RESOURCE: &str = "clip.mp4";
+
+    /// Opens the clip file once (a `HEAD` for its size) and keeps it.
+    pub(super) struct ClipOpener {
+        client: Arc<HttpClient>,
+        url: url::Url,
+        file: Mutex<Option<Arc<dyn ByteSource>>>,
+    }
+
+    impl ClipOpener {
+        pub(super) fn new(url: url::Url) -> Self {
+            Self {
+                // Clip files are on the Internet: never this device or the LAN.
+                client: Arc::new(HttpClient::new(LinkPolicy::from(Zone::Public))),
+                url,
+                file: Mutex::new(None),
+            }
+        }
+    }
+
+    impl pa_proxy::Opener for ClipOpener {
+        fn open(&self, resource: &str) -> pa_vfs::Result<Arc<dyn ByteSource>> {
+            if resource != RESOURCE {
+                return Err(VfsError::new(ErrorKind::NotFound, resource));
+            }
+            let mut file = self.file.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(f) = file.as_ref() {
+                return Ok(Arc::clone(f));
+            }
+            let size = self.client.probe(&self.url)?.size.ok_or_else(|| {
+                VfsError::new(ErrorKind::Unsupported, "the clip file has no length")
+            })?;
+            let opened: Arc<dyn ByteSource> = Arc::new(self.client.open(self.url.clone(), size)?);
+            *file = Some(Arc::clone(&opened));
+            Ok(opened)
+        }
+    }
+}
+
+impl CoreClipProxy {
+    /// Starts the proxy on `127.0.0.1:<random port>` for `clip_url` (a
+    /// quality's `url` from [`CoreTwitchPlayback::resolve_clip`]). No
+    /// request to the clip CDN yet.
+    #[frb(sync)]
+    pub fn start(clip_url: String) -> Result<CoreClipProxy, CorePlaybackError> {
+        #[cfg(pa_twitch_native)]
+        {
+            use std::sync::Arc;
+
+            let parsed = url::Url::parse(&clip_url)
+                .ok()
+                .filter(|u| u.scheme() == "https")
+                .ok_or_else(|| {
+                    CorePlaybackError::new("invalid_target", "not an https URL", false)
+                })?;
+            let opener = Arc::new(clip_proxy::ClipOpener::new(parsed));
+            let proxy = pa_proxy::Proxy::start(opener, pa_proxy::ProxyOptions::default())
+                .map_err(|e| CorePlaybackError::new("io", e, false))?;
+            Ok(Self {
+                url: proxy.url(clip_proxy::RESOURCE),
+                inner: std::sync::Mutex::new(Some(proxy)),
+            })
+        }
+        #[cfg(not(pa_twitch_native))]
+        {
+            let _ = clip_url;
+            Err(CorePlaybackError::store())
+        }
+    }
+
+    /// `http://127.0.0.1:<port>/<token>/clip.mp4`: what the player opens.
+    /// The token is a secret of this process: do not log the URL.
+    #[frb(sync)]
+    pub fn url(&self) -> String {
+        self.url.clone()
+    }
+
+    /// Stops the server now (the player closed or took another quality).
+    #[frb(sync)]
+    pub fn stop(&self) {
+        #[cfg(pa_twitch_native)]
+        drop(self.inner.lock().unwrap_or_else(|e| e.into_inner()).take());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,6 +572,32 @@ mod tests {
         assert_eq!(v[1].url, "https://example.invalid/audio.m3u8");
         let e = twitch_master_variants("nope".into()).unwrap_err();
         assert_eq!(e.code, "decode");
+    }
+
+    #[test]
+    fn built_in_config_plays_clips_in_the_embed() {
+        let dir = tempfile::tempdir().unwrap();
+        let playback = CoreTwitchPlayback::open(&config(&dir)).unwrap();
+        let e = playback.resolve_clip("SomeClip-abc".into()).unwrap_err();
+        assert!(e.falls_back_to_embed);
+        assert!(e.code == "embed" || e.code == "store_build", "{}", e.code);
+    }
+
+    #[cfg(pa_twitch_native)]
+    #[test]
+    fn clip_proxy_takes_only_https_and_stops() {
+        assert_eq!(
+            CoreClipProxy::start("http://a.twitchcdn.net/v.mp4".into())
+                .err()
+                .unwrap()
+                .code,
+            "invalid_target"
+        );
+        let proxy = CoreClipProxy::start("https://a.twitchcdn.net/v.mp4?sig=x".into()).unwrap();
+        assert!(proxy.url().starts_with("http://127.0.0.1:"));
+        assert!(proxy.url().ends_with("/clip.mp4"));
+        proxy.stop();
+        proxy.stop();
     }
 
     #[cfg(pa_twitch_native)]

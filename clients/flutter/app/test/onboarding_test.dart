@@ -202,8 +202,8 @@ void main() {
     expect(find.byType(AppShell), findsOneWidget);
     expect(prefs.values[Preferences.onboardingDone], 'true');
     expect(find.text(en.homeEmptyTitle), findsNothing);
-    await scrollHomeTo(tester, find.text('Recently Added Movies'));
-    expect(find.text('Recently Added Movies'), findsOneWidget);
+    await scrollHomeTo(tester, find.text('Recently Added'));
+    expect(find.text('Recently Added'), findsOneWidget);
   });
 
   testWidgets('SMB with a guest folder is added in one tap', (tester) async {
@@ -455,6 +455,8 @@ void main() {
     await tester.pumpWidget(testApp(services, section: Section.settings));
     await settle(tester);
     final tile = find.byKey(const ValueKey('settings-onboarding'));
+    // DSN-029: in the «about» group of Settings.
+    await openSettingsGroup(tester, 'about');
     await tester.ensureVisible(tile);
     await settle(tester, 4);
     await tester.tap(tile);

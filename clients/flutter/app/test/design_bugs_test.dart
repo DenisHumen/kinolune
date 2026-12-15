@@ -76,6 +76,8 @@ void main() {
     );
     await settle(t);
     final l = lookupAppLocalizations(const Locale('en'));
+    // DSN-029: in the «about» group of Settings.
+    await openSettingsGroup(t, 'about');
     await t.ensureVisible(find.text(l.settingsAboutApp('Kinolune')));
     await settle(t, 4);
     await t.tap(find.text(l.settingsAboutApp('Kinolune')));
@@ -97,7 +99,7 @@ void main() {
       'TMDB',
       'anime-offline-database',
     ]) {
-      final list = find.byType(Scrollable).first;
+      final list = pageScrollables().first;
       await t.drag(list, const Offset(0, 10000)); // back to the top
       await settle(t, 2);
       for (var i = 0; i < 40 && find.text(package).evaluate().isEmpty; i++) {

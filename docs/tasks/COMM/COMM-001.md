@@ -1,0 +1,4 @@
+- [ ] **COMM-001** (owner) FUNDING.yml и площадки донатов
+  - Что: аккаунты GitHub Sponsors, Open Collective (по возможности с фискальным хостом), Liberapay, Ko-fi; `.github/FUNDING.yml` (без российских площадок, ADR-0142).
+  - deps: — · size: S · parallel: yes · веха: M0 · ref: S §4, §7
+  - done when: кнопка Sponsor в репозитории ведёт на все площадки.

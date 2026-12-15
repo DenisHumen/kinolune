@@ -17,9 +17,12 @@ export 'package:pa_player/pa_player.dart'
         SleepTimer,
         NowPlayingBar,
         NowPlayingScreen,
+        // DSN-030: the round focus buttons of the player (book player)
+        FocusIconButton,
         // MUS-005 Now Playing and the mini player
         AudioFormat,
         MiniPlayerStyle,
+        MiniPlayerSurface,
         // MUS-003 queue and playlists
         QueueSource,
         SaveQueueCallback,

@@ -8,6 +8,10 @@
 # Fork-safe: `pull_request` only (never `pull_request_target`), read-only
 # token, no secrets; the PR title is passed through an env var, never
 # interpolated into the script.
+#
+# Cheap (seconds), so both jobs run on draft PRs too (CI-015): every push
+# (`synchronize`) and every title edit (`edited`) of a draft gets a verdict;
+# the per-PR concurrency group cancels the superseded run.
 name: DCO
 
 on:
@@ -27,7 +31,7 @@ concurrency:
 jobs:
   signoff:
     name: DCO sign-off
-    if: ${{ (github.event_name == 'pull_request') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -59,7 +63,7 @@ jobs:
 
   pr-title:
     name: PR title
-    if: ${{ (github.event_name == 'pull_request') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

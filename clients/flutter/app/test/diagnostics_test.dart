@@ -98,6 +98,8 @@ Finder _page() => find
 
 Future<void> _reveal(WidgetTester t, Finder f) async {
   if (f.evaluate().isEmpty) {
+    // DSN-029: in the «about» group of Settings.
+    await openSettingsGroup(t, 'about');
     await t.scrollUntilVisible(f, 200, scrollable: _page());
   }
   await t.ensureVisible(f);
@@ -120,6 +122,8 @@ void main() {
     final services = await demoServices(advancedSettings: true);
     await t.pumpWidget(testApp(services, section: Section.settings));
     await settle(t, 8);
+    // DSN-029: in the «about» group of Settings.
+    await openSettingsGroup(t, 'about');
     await t.scrollUntilVisible(
       find.byKey(const ValueKey('settings-section-about')),
       300,

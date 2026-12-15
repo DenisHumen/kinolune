@@ -16,7 +16,6 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:pa_library/pa_library.dart'
     show LibraryProfile, LibraryProfiles;
 import 'package:kinolune/l10n/l10n.dart';
-import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/live_notifications.dart';
@@ -333,12 +332,9 @@ void main() {
       final tile = find.byKey(
         const ValueKey('settings-twitch-live-notifications'),
       );
-      final page = find
-          .descendant(
-            of: find.byType(SettingsScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first;
+      final page = settingsContent();
+      // DSN-029: in the «twitch» group of Settings.
+      await openSettingsGroup(t, 'twitch');
       await t.scrollUntilVisible(tile, 200, scrollable: page);
       await settle(t, 3);
       expect(

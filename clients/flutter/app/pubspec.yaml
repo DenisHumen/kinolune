@@ -36,6 +36,9 @@ dependencies:
     path: ../packages/pa_purchases
   pa_store_billing:
     path: ../packages/pa_store_billing
+  # UI-065: soft interface sounds on TV.
+  pa_ui_sounds:
+    path: ../packages/pa_ui_sounds
   pa_design:
     path: ../../../design/flutter/pa_design
   # NET-019: Wi-Fi or mobile data for "Wi-Fi only" downloads (BSD-3-Clause).
@@ -58,6 +61,9 @@ dependencies:
   # PKG-019: macOS frameworks of our LGPL-2.1 libmpv (tools/mpv) for media_kit.
   media_kit_libs_macos_video:
     path: ../packages/media_kit_libs_macos_video
+  # BUG-094: iOS xcframeworks of our LGPL-2.1 libmpv (tools/mpv) for media_kit.
+  media_kit_libs_ios_video:
+    path: ../packages/media_kit_libs_ios_video
   # PKG-020: our LGPL-2.1 libmpv (tools/mpv) and ANGLE for media_kit on Windows.
   media_kit_libs_windows_video:
     path: ../packages/media_kit_libs_windows_video

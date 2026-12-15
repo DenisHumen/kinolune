@@ -34,6 +34,7 @@ import '../../../widgets/focusable.dart';
 import '../../../widgets/qr_code.dart';
 import '../../../widgets/settings_tiles.dart' show copyLink;
 import '../twitch_widgets.dart' show showOpenOnTwitch;
+import '../../../widgets/k_overlays.dart';
 
 /// A link the app may open: http(s), a host with a dot, no user info.
 @immutable
@@ -315,7 +316,7 @@ Future<void> openChannelLink(BuildContext context, ChannelLink link) async {
 /// The QR dialog of [link] (TV, or nothing could open it).
 Future<void> showChannelLinkQr(BuildContext context, ChannelLink link) {
   final l = context.l10n;
-  return showDialog<void>(
+  return showKDialog<void>(
     context: context,
     builder: (context) {
       final theme = Theme.of(context);
@@ -509,7 +510,7 @@ class ChannelLinkButton extends StatelessWidget {
               color: focused
                   ? KColors.focusFill
                   : theme.colorScheme.onSurface.withValues(alpha: .08),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(999),
             ),
             child: ExcludeSemantics(
               child: Row(
@@ -568,14 +569,16 @@ class ChannelPanelCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: theme.colorScheme.onSurface.withValues(alpha: .05),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (image != null) ...[
             ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(
+                KDensity.of(context).cardRadius,
+              ),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 200),
                 child: Image(

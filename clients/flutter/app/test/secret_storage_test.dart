@@ -151,11 +151,9 @@ void main() {
     await tester.pumpWidget(testApp(s, section: Section.settings));
     await settle(tester);
     final tile = find.byKey(const ValueKey('settings-secret-storage'));
-    await tester.scrollUntilVisible(
-      tile,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    // DSN-029: in the «profile» group of Settings.
+    await openSettingsGroup(tester, 'profile');
+    await tester.scrollUntilVisible(tile, 300, scrollable: settingsContent());
     await settle(tester, 2);
     expect(find.text(en.settingsPrivacySecrets), findsOneWidget);
     expect(find.text(secretStorageText(en, _fallback)), findsOneWidget);

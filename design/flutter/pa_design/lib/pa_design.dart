@@ -5,7 +5,7 @@
 /// `PaSourceBadge`), the liquid-glass material (`PaGlass`, `PaGlassScheme`),
 /// motion (`PaMotion`, `PaMotionTokens`, `PaAnimatedSwap`, `PaSpringScale`,
 /// `PaHero`), the card with hover preview (`PaCard`, `PaCardRow`,
-/// `PaCardStyle`, `PaDim`), the dynamic accent (`PaAccent`, `PaContrast`,
+/// `PaCardStyle`, `PaDim`, `PaCardHover`), the dynamic accent (`PaAccent`, `PaContrast`,
 /// `PaDynamicAccent`, `PaArtAccent`), ambient light (`PaAmbientLight`), the
 /// device performance profile (`PaDeviceFacts`) and the bundled Inter
 /// Variable font.

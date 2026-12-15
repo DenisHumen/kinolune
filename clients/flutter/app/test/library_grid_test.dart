@@ -151,6 +151,48 @@ Finder _poster(String id) => find.descendant(
 void main() {
   setUpAll(loadAppFonts);
 
+  group('UI-070: search on the tab', () {
+    for (final ff in [FormFactor.desktop, FormFactor.phone]) {
+      testWidgets('${ff.name}: the field finds this tab\'s titles; clear '
+          'brings the grid back', (t) async {
+        await _pump(t, await _services(_items), ff: ff);
+        await t.enterText(
+          find.byKey(const ValueKey('library-tab-search')),
+          'bra',
+        );
+        await settle(t, 6);
+        expect(_order(t, _titles), ['Bravo Run']);
+        await _tapKey(t, 'library-tab-search-clear');
+        expect(_order(t, _titles), contains('Alpha Station'));
+        expect(_order(t, _titles).length, greaterThan(1));
+      });
+    }
+
+    testWidgets('desktop: typing on the grid starts the search', (t) async {
+      await _pump(t, await _services(_items));
+      await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await settle(t, 6);
+      final field = t.widget<TextField>(
+        find.byKey(const ValueKey('library-tab-search')),
+      );
+      expect(field.controller!.text, 'z');
+      expect(_order(t, _titles), ['Zulu Dawn']);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t, 6);
+      expect(_order(t, _titles).length, greaterThan(1));
+    });
+
+    testWidgets('nothing found says so', (t) async {
+      await _pump(t, await _services(_items));
+      await t.enterText(
+        find.byKey(const ValueKey('library-tab-search')),
+        'qqq',
+      );
+      await settle(t, 6);
+      expect(_order(t, _titles), isEmpty);
+    });
+  });
+
   group('filter chips', () {
     testWidgets('combine: OR inside a group, AND between groups', (t) async {
       await _pump(t, await _services(_items, progress: _progress));
@@ -286,10 +328,7 @@ void main() {
       expect(_title('E title 0'), findsOneWidget);
 
       // List mode jumps too (the toolbar is at the top).
-      t
-          .state<ScrollableState>(find.byType(Scrollable).first)
-          .position
-          .jumpTo(0);
+      t.state<ScrollableState>(pageScrollables().first).position.jumpTo(0);
       await settle(t, 2);
       await _tapKey(t, 'layout-list');
       await t.tap(find.byKey(const ValueKey('alpha-W')));
@@ -538,6 +577,53 @@ void main() {
     });
   });
 
+  group('TV poster plaque (DSN-030)', () {
+    Future<void> focusPoster(WidgetTester t, String id) async {
+      final inside = find
+          .descendant(
+            of: find
+                .descendant(of: _poster(id), matching: find.byType(Focus))
+                .first,
+            matching: find.byWidgetPredicate((_) => true),
+          )
+          .first;
+      Focus.of(t.element(inside)).requestFocus();
+      await settle(t, 6);
+    }
+
+    Finder plaqueOf(String id) => find.byKey(ValueKey('poster-plaque-$id'));
+
+    testWidgets('a filter without the focused title moves the plaque', (
+      t,
+    ) async {
+      setSurface(t, const Size(960, 540), dpr: 2);
+      await t.pumpWidget(
+        testApp(
+          await _services(_items, progress: _progress),
+          formFactor: FormFactor.tv,
+          section: Section.movies,
+        ),
+      );
+      await settle(t, 8);
+      // The first title until a poster is focused.
+      expect(plaqueOf('m-alpha'), findsOneWidget);
+      await focusPoster(t, 'm-alpha');
+      expect(plaqueOf('m-alpha'), findsOneWidget);
+      // «Unwatched» drops the watched Alpha Station.
+      await _tapKey(t, 'filter-watch-unwatched');
+      // The plaque crossfades (debounced) to the new first title.
+      await settle(t, 20);
+      expect(_title('Alpha Station'), findsNothing);
+      expect(plaqueOf('m-alpha'), findsNothing);
+      expect(plaqueOf('m-charlie'), findsOneWidget);
+      // The filter chips keep the whole width above the plaque.
+      final bar = t.getRect(find.byKey(const ValueKey('filter-clear')));
+      final plaque = t.getRect(find.byKey(const ValueKey('poster-plaque')));
+      expect(plaque.top, greaterThan(bar.bottom));
+      expect(t.takeException(), isNull);
+    });
+  });
+
   testWidgets('10 000 titles: lazy pages and builders (smoke)', (t) async {
     final items = [
       for (var i = 0; i < 10000; i++)
@@ -575,7 +661,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('alpha-Z')));
     await settle(t, 4);
     expect(_title('Z movie 00025'), findsOneWidget);
-    final scrollable = t.state<ScrollableState>(find.byType(Scrollable).first);
+    final scrollable = t.state<ScrollableState>(pageScrollables().first);
     scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
     await settle(t, 4);
     expect(_title('Z movie 09983'), findsOneWidget);
@@ -633,4 +719,7 @@ class _CountingQueries implements LibraryQueries {
 
   @override
   Stream<Map<String, ItemBadge>> badges(ItemKind kind) => inner.badges(kind);
+
+  @override
+  Stream<Set<String>> watchedIds(ItemKind kind) => inner.watchedIds(kind);
 }

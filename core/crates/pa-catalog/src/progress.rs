@@ -174,6 +174,29 @@ fn item_progress(
     })
 }
 
+/// The keys an item's progress may be stored under and the alias texts of
+/// its ops ([`progress_keys`]).
+pub(crate) type ProgressKeys = (Vec<MediaKey>, Vec<String>);
+
+/// Every key the progress of `item` may be stored under (its own keys and
+/// the keys other devices linked to them, SYNC-004) and the aliases that go
+/// with its ops; `None` when it has no key (a show, a file not
+/// fingerprinted yet).
+pub(crate) fn progress_keys(
+    conn: &Connection,
+    item: ItemRef,
+) -> Result<Option<ProgressKeys>, Error> {
+    let own = crate::matching::own_keys(conn, item)?;
+    if own.is_empty() {
+        return Ok(None);
+    }
+    let keys = pa_library::key_links::equivalent(conn, &own)?;
+    let aliases = crate::matching::item_keys(conn, item)?
+        .map(|k| k.alias_texts())
+        .unwrap_or_default();
+    Ok(Some((keys, aliases)))
+}
+
 impl Catalog {
     /// Stored progress of an item: the newest change under any of its keys
     /// or the keys other devices linked to them (SYNC-004), with a position
@@ -388,14 +411,23 @@ impl Catalog {
         item: ItemRef,
         updated_at_ms: i64,
     ) -> Result<bool, Error> {
-        let own = crate::matching::own_keys(conn, item)?;
-        if own.is_empty() {
+        let Some((keys, aliases)) = progress_keys(conn, item)? else {
             return Ok(false);
-        }
-        let keys = pa_library::key_links::equivalent(conn, &own)?;
-        let aliases = crate::matching::item_keys(conn, item)?
-            .map(|k| k.alias_texts())
-            .unwrap_or_default();
+        };
+        self.clear_progress(conn, &keys, aliases, updated_at_ms)
+    }
+
+    /// Clears "watched" and the position under `keys` (an item's
+    /// [`progress_keys`]), through sync with `aliases` like
+    /// [`Catalog::mark_unwatched`]: on the other devices of the profile the
+    /// item is no longer watched nor started. True if something was cleared.
+    pub(crate) fn clear_progress(
+        &self,
+        conn: &mut Connection,
+        keys: &[MediaKey],
+        aliases: Vec<String>,
+        updated_at_ms: i64,
+    ) -> Result<bool, Error> {
         let profile_id = profile(conn)?;
         let mut local = LocalOnly::new(LOCAL_DEVICE_ID);
         let mut replica = self.sync_lock();
@@ -411,7 +443,7 @@ impl Catalog {
             None => &mut local,
         };
         let mut cleared = false;
-        for key in &keys {
+        for key in keys {
             cleared |= progress::mark_unwatched(conn, sink, profile_id, key, updated_at_ms)?;
         }
         Ok(cleared)

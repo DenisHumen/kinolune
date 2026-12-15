@@ -33,7 +33,7 @@ Color? parseHexColor(String? hex) {
   final s = hex.startsWith('#') ? hex.substring(1) : hex;
   if (s.length != 6) return null;
   final v = int.tryParse(s, radix: 16);
-  return v == null ? null : Color(0xFF000000 | v);
+  return v == null ? null : Color(0xFF000000 | v); // color-ignore: data
 }
 
 /// Name colours for one background, cached per input.
@@ -79,5 +79,7 @@ Color readable(
     final c = hsl.toColor();
     if (contrastRatio(c, background) >= minContrast) return c;
   }
-  return darkBg ? const Color(0xFFFFFFFF) : const Color(0xFF000000);
+  // White or black is the last resort for a name colour (data, not palette).
+  if (darkBg) return const Color(0xFFFFFFFF); // color-ignore
+  return const Color(0xFF000000); // color-ignore
 }

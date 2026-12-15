@@ -8,11 +8,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'cast_controller.dart';
 import 'cast_plan.dart';
 import 'cast_platform.dart';
+import '../widgets/k_overlays.dart';
 
 /// Runs discovery while [child] is on screen and rebuilds it with the
 /// controller.
@@ -71,7 +71,7 @@ Future<CastDevice?> pickCastDevice(
   CastController controller,
 ) {
   final l = context.l10n;
-  return showDialog<CastDevice>(
+  return showKDialog<CastDevice>(
     context: context,
     builder: (context) => ListenableBuilder(
       listenable: controller,
@@ -128,7 +128,7 @@ class CastButton extends StatelessWidget {
   const CastButton({
     super.key,
     required this.onPick,
-    this.color = Colors.white,
+    this.color = KColors.onArt,
     this.controller,
   });
 
@@ -169,34 +169,6 @@ class CastButton extends StatelessWidget {
   }
 }
 
-/// The «На экран» button of a detail page: shown while a device is found.
-class CastActionButton extends StatelessWidget {
-  const CastActionButton({super.key, required this.onPick});
-
-  final Future<void> Function(CastDevice device, Rect? anchor) onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = CastController.instance;
-    return Builder(
-      builder: (context) => KButton(
-        key: const ValueKey('detail-cast'),
-        icon: c.session != null
-            ? Icons.cast_connected_rounded
-            : Icons.cast_rounded,
-        label: context.l10n.castDetailButton,
-        onPressed: () async {
-          final anchor = anchorOf(context);
-          final device = c.session == null && c.devices.length == 1
-              ? c.devices.single
-              : await pickCastDevice(context, c);
-          if (device != null) await onPick(device, anchor);
-        },
-      ),
-    );
-  }
-}
-
 /// The reason [problem] for the «can't play» dialog.
 String castProblemText(AppLocalizations l, CastUnsupported u) {
   final what = u.detail ?? '';
@@ -219,7 +191,7 @@ Future<bool> showCastUnsupported(
   CastUnsupported u,
 ) async {
   final l = context.l10n;
-  final tryIt = await showDialog<bool>(
+  final tryIt = await showKDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('cast-unsupported'),
@@ -340,7 +312,7 @@ class CastMiniBar extends StatelessWidget {
 
 /// Full controls of the cast session: seek bar, ±10 s, play/pause, stop.
 Future<void> showCastControls(BuildContext context, CastController c) {
-  return showModalBottomSheet<void>(
+  return showKSheet<void>(
     context: context,
     builder: (context) => ListenableBuilder(
       listenable: c,

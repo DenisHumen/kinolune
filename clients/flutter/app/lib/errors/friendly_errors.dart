@@ -70,6 +70,7 @@ const _aliases = <String, String>{
   'timed_out': 'network', // l10n-ignore
   'read_only': 'denied', // l10n-ignore
   'database_version': 'database', // l10n-ignore
+  'database_corrupt': 'database', // l10n-ignore
   'foreign_database': 'database', // l10n-ignore
   'other': 'internal', // l10n-ignore
 };

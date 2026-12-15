@@ -4,10 +4,12 @@ import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerDownEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
+import 'package:pa_design/pa_design.dart'
+    show PaGlass, PaGlassLevel, PaGlassSettings, PaPerformanceProfile;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../engine/audio_processing.dart';
@@ -30,6 +32,7 @@ import 'osd_controller.dart';
 import 'osd_model.dart';
 import 'osd_overlays.dart';
 import 'osd_panels.dart';
+import 'player_unavailable.dart';
 import 'progress_reporter.dart';
 import 'screen_brightness.dart';
 import 'sleep_timer.dart';
@@ -120,6 +123,7 @@ class PlayerScreen extends StatefulWidget {
     this.upNextCountdown = const Duration(seconds: 10),
     this.skipMode = SkipMode.button,
     this.autoSkipDelay = const Duration(seconds: 3),
+    this.skipSegmentsRefresh = const Duration(seconds: 15),
     this.subtitleSettings,
     this.subtitleLanguages = const [],
     this.captionStyleLoader,
@@ -178,6 +182,10 @@ class PlayerScreen extends StatefulWidget {
   /// that run to the end plays the Up Next item.
   final SkipMode skipMode;
   final Duration autoSkipDelay;
+
+  /// How often the player asks [PlayRequest.refreshSkipSegments] for
+  /// segments found while the item plays (BUG-084).
+  final Duration skipSegmentsRefresh;
 
   /// Subtitle style settings; null: the defaults (system style).
   final ValueListenable<SubtitleSettings>? subtitleSettings;
@@ -323,6 +331,10 @@ class PlayerScreenState extends State<PlayerScreen>
   final FocusNode _scrubberFocus = FocusNode(debugLabel: 'player-scrubber');
   final FocusNode _playFocus = FocusNode(debugLabel: 'player-play');
   bool _finished = false;
+
+  /// BUG-112: the current item was reported watched when it was left from
+  /// its ending.
+  bool _watchedFromCredits = false;
   bool _subtitlesLoaded = false;
 
   /// Auto-selection of the subtitle track runs once per file, after its
@@ -392,6 +404,18 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The credits segment the Up Next card was offered for.
   SkipSegment? _creditsOffered;
 
+  /// The credits the Up Next card is shown for, if it is (BUG-084: its
+  /// button says «Следующая серия» and it offers to skip only the credits
+  /// when something follows them).
+  SkipSegment? get creditsOffered => upNext.visible ? _creditsOffered : null;
+
+  /// Asks [PlayRequest.refreshSkipSegments] while the season is analysed
+  /// in the background (BUG-084).
+  Timer? _segmentsTimer;
+
+  /// Most refreshes per item (with the default period, ten minutes).
+  static const _maxSegmentRefreshes = 40;
+
   /// The segment an automatic skip counts down in and the position the
   /// count started at; segments already skipped automatically are not
   /// skipped again (the user went back into them).
@@ -414,11 +438,23 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Volume before another app's sound ducked the video.
   double? _duckedFrom;
 
+  /// BUG-094: the engine factory threw [PlayerEngineUnavailable] (this
+  /// build has no libmpv, see [paPlayerAvailable]); the screen only says so
+  /// and lets the user go back. Nothing else is set up.
+  bool get engineUnavailable => _engineUnavailable;
+  bool _engineUnavailable = false;
+
   @override
   void initState() {
     super.initState();
     final factory = widget.engineFactory ?? MediaKitEngine.create;
-    engine = factory(video: true);
+    try {
+      engine = factory(video: true);
+    } on PlayerEngineUnavailable catch (e) {
+      debugPrint('PlayerScreen: $e');
+      _engineUnavailable = true;
+      return;
+    }
     request = widget.request;
     _onProgress = widget.onProgress;
     _sessionClaim = (widget.mediaSession ?? SystemMediaSession.instance).claim(
@@ -431,6 +467,7 @@ class PlayerScreenState extends State<PlayerScreen>
       if (mounted && v != pipSupported) setState(() => pipSupported = v);
     });
     _loadNext = widget.loadNext;
+    _watchSkipSegments();
     upNext = UpNextController(
       onPlay: playNext,
       onAutoPlay: (next) => playNext(next, auto: true),
@@ -553,6 +590,9 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Enters PiP now (the OSD button).
   Future<void> enterPip() async {
+    // BUG-094: no engine and none of the late fields; callers may still
+    // reach these through a GlobalKey (the Twitch screens do).
+    if (_engineUnavailable) return;
     final s = engine.state.value;
     final w = s.videoWidth ?? 0;
     final h = s.videoHeight ?? 0;
@@ -712,6 +752,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The user picked an audio track in the panel: remembered for the
   /// series.
   Future<void> selectAudio(MediaTrack track) async {
+    if (_engineUnavailable) return;
     _audioSelectPending = false;
     await engine.setAudioTrack(track);
     _remember(
@@ -724,6 +765,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The user picked a video stream in the video tab (UI-014). Not
   /// remembered: streams differ from file to file.
   Future<void> selectVideo(MediaTrack track) async {
+    if (_engineUnavailable) return;
     final e = engine;
     if (e is! VideoTrackEngine) return;
     await (e as VideoTrackEngine).setVideoTrack(track);
@@ -733,6 +775,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// (PLAY-017): the title reopens at the same position with that
   /// angle's files.
   Future<void> selectAngle(String uri) async {
+    if (_engineUnavailable) return;
     if (uri == request.uri || !request.angles.contains(uri)) return;
     final at = engine.state.value.position;
     setState(() {
@@ -752,6 +795,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Shifts the sound; positive: later. Limited to
   /// ±[TrackMemory.maxAudioDelayMs]; remembered for the series.
   Future<void> setAudioDelay(Duration delay) async {
+    if (_engineUnavailable) return;
     final e = engine;
     if (e is! AudioProcessingEngine) return;
     final ms = delay.inMilliseconds.clamp(
@@ -767,6 +811,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// The audio panel's quick toggles changed the sound processing.
   void changeAudioProcessing(AudioProcessing processing) {
+    if (_engineUnavailable) return;
     final report = widget.onAudioProcessing;
     if (report != null) {
       report(processing);
@@ -837,6 +882,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// The user picked a subtitle track (or off) in the panel.
   Future<void> selectSubtitle(MediaTrack track) async {
+    if (_engineUnavailable) return;
     _autoSelectPending = false;
     _autoSelectTimer?.cancel();
     await engine.setSubtitleTrack(track);
@@ -849,6 +895,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// The user loaded a subtitle file from the panel.
   Future<void> addSubtitleFile(String path) async {
+    if (_engineUnavailable) return;
     _autoSelectPending = false;
     _autoSelectTimer?.cancel();
     await engine.addExternalSubtitle(path);
@@ -857,6 +904,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// A subtitle downloaded by «Найти субтитры» (PLAY-008): loaded,
   /// selected and remembered for the series like a pick from the list.
   Future<void> addDownloadedSubtitle(ExternalSubtitle subtitle) async {
+    if (_engineUnavailable) return;
     _autoSelectPending = false;
     _autoSelectTimer?.cancel();
     await engine.addSubtitle(subtitle, select: true);
@@ -873,6 +921,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Shifts subtitles; positive: later. Limited to
   /// ±[TrackMemory.maxDelayMs].
   Future<void> setSubtitleDelay(Duration delay) async {
+    if (_engineUnavailable) return;
     final ms = delay.inMilliseconds.clamp(
       -TrackMemory.maxDelayMs,
       TrackMemory.maxDelayMs,
@@ -980,6 +1029,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// save, no Up Next.
   @override
   void sleepPause() {
+    if (_engineUnavailable) return;
     if (!mounted || _closing) return;
     upNext.hide();
     if (engine.state.value.completed) _sleepHeldEnd = true;
@@ -991,6 +1041,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The fade before the pause: [factor] of the user's volume.
   @override
   void sleepFade(double factor) {
+    if (_engineUnavailable) return;
     if (!mounted || _closing) return;
     if (factor >= 1.0) {
       final v = _sleepVolume;
@@ -1004,6 +1055,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// «Пауза» in «Вы ещё смотрите?».
   void stillWatchingPause() {
+    if (_engineUnavailable) return;
     engine.pause();
     _progress?.report();
     osd.show();
@@ -1077,8 +1129,10 @@ class PlayerScreenState extends State<PlayerScreen>
   /// [auto]: Up Next went on by itself (PLAY-022 counts these for «Вы ещё
   /// смотрите?»).
   void playNext(UpNextItem next, {bool auto = false}) {
+    if (_engineUnavailable) return;
     if (_closing || !mounted) return;
     if (auto) sleepTimer.autoAdvanced();
+    _markWatchedFromCredits();
     _progress?.close();
     _progress = null;
     final old = request.trickplay;
@@ -1088,12 +1142,14 @@ class PlayerScreenState extends State<PlayerScreen>
       _onProgress = next.onProgress;
       _loadNext = next.loadNext;
       _finished = false;
+      _watchedFromCredits = false;
       _endHandled = false;
       _sleepHeldEnd = false;
       _creditsOffered = null;
       _autoSegment = null;
       _autoSkipped.clear();
     });
+    _watchSkipSegments();
     pinchScale.value = 1.0;
     final generation = ++_nextGeneration;
     _openCurrent().then((_) {
@@ -1136,6 +1192,10 @@ class PlayerScreenState extends State<PlayerScreen>
   void _onOsd() {
     if (!mounted) return;
     final primary = FocusManager.instance.primaryFocus;
+    // BUG-066: the OSD showing or hiding moves focus only inside the player.
+    // Focus elsewhere on the screen (the Twitch chat input beside the video)
+    // stays where the user put it.
+    if (!_focusIsOurs(primary)) return;
     if (!osd.visible) {
       // Never keep focus on invisible buttons.
       if (primary != _rootFocus) _rootFocus.requestFocus();
@@ -1145,8 +1205,53 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// [primary] is the player's or nobody's: the player itself, a node
+  /// inside it, nothing, or a scope above it with no focused child.
+  bool _focusIsOurs(FocusNode? primary) {
+    if (primary == null || _rootFocus.hasFocus) return true;
+    return primary is FocusScopeNode && _rootFocus.ancestors.contains(primary);
+  }
+
+  /// Keyboard focus is in a text field (inside the player, as a search
+  /// box in a panel): its keys are text, not player shortcuts (BUG-066).
+  static bool _typing() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    return ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  /// A click or a tap on the player takes keyboard focus back from a
+  /// field beside it (the Twitch chat input), so the player's keys work
+  /// again (BUG-066).
+  void _onPointerDown(PointerDownEvent _) {
+    sleepTimer.userInput();
+    if (!_rootFocus.hasFocus) _rootFocus.requestFocus();
+  }
+
+  /// [dispose] of a screen that never set up playback (BUG-094).
+  void _disposeUnavailable() {
+    zoom.dispose();
+    pinchScale.dispose();
+    statsVisible.dispose();
+    brightness.dispose();
+    feedback.dispose();
+    holding.dispose();
+    now.dispose();
+    _skipFocus.dispose();
+    osd.dispose();
+    _rootFocus.dispose();
+    _scrubberFocus.dispose();
+    _playFocus.dispose();
+    super.dispose();
+  }
+
   @override
   void dispose() {
+    if (_engineUnavailable) {
+      _disposeUnavailable();
+      return;
+    }
     _route?.removeStatusListener(_onRouteStatus);
     if (_counted) PlayerScreen._countOpen(-1);
     WidgetsBinding.instance.removeObserver(this);
@@ -1163,6 +1268,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _feedbackTimer?.cancel();
     _tapSeekTimer?.cancel();
     _clockTimer?.cancel();
+    _segmentsTimer?.cancel();
     final e = engine;
     if (statsVisible.value && e is StatsEngine) {
       (e as StatsEngine).setStatsActive(false);
@@ -1194,6 +1300,7 @@ class PlayerScreenState extends State<PlayerScreen>
   // ---- actions -------------------------------------------------------------
 
   void togglePlay() {
+    if (_engineUnavailable) return;
     // UI-062: play rises into a click, pause clicks and falls away.
     if (engine.state.value.playing) {
       Haptics.play(HapticEvent.pause);
@@ -1213,6 +1320,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// after the last episode, it does nothing. Only a video without a chain
   /// (a movie, a loose file) plays again from the start.
   void resume() {
+    if (_engineUnavailable) return;
     if (engine.state.value.completed) {
       if (upNext.visible) {
         upNext.playNow();
@@ -1230,6 +1338,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void seekBy(Duration delta) {
+    if (_engineUnavailable) return;
     final liveSeek = widget.onLiveSeek;
     if (_live && liveSeek != null) {
       if (widget.canSeek?.call() != false) liveSeek(delta);
@@ -1244,6 +1353,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void seekTo(Duration target) {
+    if (_engineUnavailable) return;
     if (widget.canSeek?.call() == false) {
       osd.show();
       return;
@@ -1255,19 +1365,93 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Seeks past the skip segment at the playhead (Skip Intro).
   void skipSegment() {
+    if (_engineUnavailable) return;
     final seg = skipSegmentOf(engine.state.value);
     if (seg == null) return;
+    if (seg.kind == SkipKind.credits) _markWatchedFromCredits();
     seekTo(seg.end);
+  }
+
+  /// BUG-112: leaving an episode from its ending (skipping the credits, Up
+  /// Next or «Следующая серия» during or after them) means it was watched,
+  /// even below the watched threshold: its progress is reported as the end
+  /// before it closes or seeks on.
+  void _markWatchedFromCredits() {
+    if (_finished || _watchedFromCredits) return;
+    final s = engine.state.value;
+    if (s.duration <= Duration.zero) return;
+    final inCredits = request.skipSegments.any(
+      (seg) =>
+          seg.kind == SkipKind.credits &&
+          s.position >= seg.start - const Duration(seconds: 1),
+    );
+    if (!inCredits && _creditsOffered == null) return;
+    _watchedFromCredits = true;
+    _progress?.report(position: s.duration);
+  }
+
+  /// «Пропустить эндинг» on the Up Next card: past the credits it was
+  /// offered for, to what follows them (an anime's preview, a scene after
+  /// the credits); the card goes.
+  void skipOfferedCredits() {
+    if (_engineUnavailable) return;
+    final seg = _creditsOffered;
+    if (seg == null) return;
+    upNext.hide();
+    _markWatchedFromCredits();
+    seekTo(seg.end);
+  }
+
+  /// Polls [PlayRequest.refreshSkipSegments] of the current request every
+  /// [PlayerScreen.skipSegmentsRefresh] (BUG-084): the season of an
+  /// episode is analysed while it plays, and the first episodes of a
+  /// season would never get their opening otherwise. Stops once the
+  /// segments it got stay the same twice, after
+  /// [_maxSegmentRefreshes], or when another item plays.
+  void _watchSkipSegments() {
+    _segmentsTimer?.cancel();
+    _segmentsTimer = null;
+    final refresh = request.refreshSkipSegments;
+    if (refresh == null || widget.skipMode == SkipMode.off) return;
+    var polls = 0;
+    var same = 0;
+    var busy = false;
+    late final Timer timer;
+    timer = Timer.periodic(widget.skipSegmentsRefresh, (_) async {
+      if (busy) return;
+      busy = true;
+      polls++;
+      List<SkipSegment> found;
+      try {
+        found = await refresh();
+      } catch (e) {
+        debugPrint('PlayerScreen: skip segments not refreshed: $e');
+        found = const [];
+      } finally {
+        busy = false;
+      }
+      if (!mounted || _closing || _segmentsTimer != timer) return;
+      if (listEquals(found, request.skipSegments)) {
+        if (found.isNotEmpty && ++same >= 2) timer.cancel();
+      } else if (found.isNotEmpty) {
+        same = 0;
+        setState(() => request = request.withSkipSegments(found));
+      }
+      if (polls >= _maxSegmentRefreshes) timer.cancel();
+    });
+    _segmentsTimer = timer;
   }
 
   /// Previous chapter (or the start of this one after a few seconds).
   void previousChapter() {
+    if (_engineUnavailable) return;
     final s = engine.state.value;
     final target = previousChapterStart(chaptersOf(s), s.position);
     if (target != null) _seekChapter(target);
   }
 
   void nextChapter() {
+    if (_engineUnavailable) return;
     final s = engine.state.value;
     final target = nextChapterStart(chaptersOf(s), s.position);
     if (target != null) _seekChapter(target);
@@ -1295,6 +1479,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void setZoom(VideoZoom z) {
+    if (_engineUnavailable) return;
     zoom.value = z;
     pinchScale.value = 1.0;
     showFeedback(
@@ -1309,6 +1494,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Speed one step slower / faster along [PlayerScreen.speeds].
   void stepSpeed(int direction) {
+    if (_engineUnavailable) return;
     final rate = engine.state.value.rate;
     final speeds = widget.speeds;
     var i = speeds.indexWhere((r) => (r - rate).abs() < 0.001);
@@ -1329,6 +1515,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// «Сохранить отчёт» (PLAY-010): one fresh reading of the stats, then
   /// the report files to [PlayerScreen.statsExporter].
   Future<void> exportStats() async {
+    if (_engineUnavailable) return;
     final export = PlayerScreen.statsExporter;
     if (export == null) return;
     final e = engine;
@@ -1366,6 +1553,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void setVolume(double v) {
+    if (_engineUnavailable) return;
     final value = v.clamp(0.0, 100.0);
     // While the sleep timer fades, the new level is the user's; the fade
     // goes on from it.
@@ -1390,6 +1578,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void setBrightness(double v) {
+    if (_engineUnavailable) return;
     final value = v.clamp(0.0, 1.0);
     _brightnessChanged = true;
     brightness.value = value;
@@ -1406,6 +1595,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Long press on the video: 2× until released.
   void startHold() {
+    if (_engineUnavailable) return;
     final s = engine.state.value;
     if (!s.playing || holding.value) return;
     _rateBeforeHold = s.rate;
@@ -1415,6 +1605,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void endHold() {
+    if (_engineUnavailable) return;
     if (!holding.value) return;
     holding.value = false;
     engine.setRate(_rateBeforeHold ?? 1.0);
@@ -1424,6 +1615,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// A double tap on a side: seek by [PlayerScreen.seekStep], adding up
   /// quick repeats in the feedback ("+30 s").
   void tapSeek(int direction) {
+    if (_engineUnavailable) return;
     final step = direction < 0 ? -widget.seekStep : widget.seekStep;
     if (_tapSeekTotal != Duration.zero &&
         _tapSeekTotal.isNegative != step.isNegative) {
@@ -1483,6 +1675,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Opens the current item again after a playback error (BUG-003), from
   /// where it stopped if it had played.
   Future<void> retry() {
+    if (_engineUnavailable) return Future.value();
     final at = engine.state.value.position;
     final start = Duration(milliseconds: request.startPositionMs);
     final opened = _openCurrent();
@@ -1493,6 +1686,10 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void exit() {
+    if (_engineUnavailable) {
+      Navigator.maybeOf(context)?.maybePop();
+      return;
+    }
     if (_closing) return;
     _closing = true;
     upNext.hide();
@@ -1516,6 +1713,10 @@ class PlayerScreenState extends State<PlayerScreen>
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
+    // BUG-066: a text field's keys are text; Esc still closes and goes back.
+    if (_typing() && e.logicalKey != LogicalKeyboardKey.escape) {
+      return KeyEventResult.ignored;
+    }
     final k = e.logicalKey;
     final wasVisible = osd.visible;
     final repeat = e is KeyRepeatEvent;
@@ -1739,6 +1940,7 @@ class PlayerScreenState extends State<PlayerScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_engineUnavailable) return;
     // UI-021: with TalkBack, VoiceOver, Narrator or Orca on, the OSD stays.
     osd.holdVisible = MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
     // BUG-016: the player counts as open once its route has come in, so
@@ -1769,93 +1971,119 @@ class PlayerScreenState extends State<PlayerScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_engineUnavailable) {
+      return PlayerUnavailableView(
+        title: widget.request.title,
+        onBack: () => Navigator.of(context).maybePop(),
+      );
+    }
+    // DSN-030: the player is always dark, so its glass is the dark glass of
+    // the palette even under a light app; blur and transparency settings
+    // come from the app's PaGlassSettings.
+    final glass = PaGlassSettings.maybeOf(context);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) handleBack();
       },
-      child: Theme(
-        data: ThemeData.dark(useMaterial3: true),
-        child: Focus(
-          focusNode: _rootFocus,
-          autofocus: true,
-          onKeyEvent: _onKey,
-          child: Scaffold(
-            backgroundColor: const Color(0xFF000000),
-            body: Listener(
-              // PLAY-022: a click or a tap counts as someone watching.
-              onPointerDown: (_) => sleepTimer.userInput(),
-              child: MouseRegion(
-                onHover: (_) => osd.show(),
-                cursor: SystemMouseCursors.basic,
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: pip.active,
-                  builder: (context, inPip, _) => Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Semantics(
-                        label: PaPlayerStrings.of(context).toggleControls,
-                        onTap: osd.toggle,
-                        child: GestureDetector(
-                          key: const ValueKey('osd-video'),
-                          excludeFromSemantics: true,
-                          behavior: HitTestBehavior.opaque,
+      child: PaGlassSettings(
+        scheme: PaTokens.glassScheme,
+        performance: glass?.performance ?? PaPerformanceProfile.full,
+        reduceTransparency: glass?.reduceTransparency ?? false,
+        child: Theme(
+          data: ThemeData.dark(useMaterial3: true),
+          child: Focus(
+            focusNode: _rootFocus,
+            autofocus: true,
+            onKeyEvent: _onKey,
+            child: Scaffold(
+              backgroundColor: const Color(0xFF000000),
+              body: Listener(
+                // PLAY-022: a click or a tap counts as someone watching.
+                // BUG-066: and takes focus back to the player.
+                onPointerDown: _onPointerDown,
+                // BUG-085: the mouse cursor hides with the OSD and comes back
+                // with it when the mouse moves.
+                child: ListenableBuilder(
+                  listenable: osd,
+                  builder: (context, child) => MouseRegion(
+                    key: const ValueKey('player-cursor'),
+                    onHover: (_) => osd.show(),
+                    cursor: osd.visible
+                        ? SystemMouseCursors.basic
+                        : SystemMouseCursors.none,
+                    child: child,
+                  ),
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: pip.active,
+                    builder: (context, inPip, _) => Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Semantics(
+                          label: PaPlayerStrings.of(context).toggleControls,
                           onTap: osd.toggle,
-                          onDoubleTapDown: (d) =>
-                              _doubleTapAt = d.localPosition,
-                          onDoubleTap: _onDoubleTap,
-                          onLongPressStart: (_) => startHold(),
-                          onLongPressEnd: (_) => endHold(),
-                          onLongPressCancel: endHold,
-                          onScaleStart: _onScaleStart,
-                          onScaleUpdate: _onScaleUpdate,
-                          onScaleEnd: _onScaleEnd,
-                          child: _ZoomedVideo(state: this),
-                        ),
-                      ),
-                      _DimLayer(state: this),
-                      ValueListenableBuilder<EngineState>(
-                        valueListenable: engine.state,
-                        builder: (context, s, _) => SubtitleOverlay(
-                          // Styled ASS and bitmaps are in the video (PLAY-006).
-                          lines:
-                              s.subtitleTrack?.isOff == true ||
-                                  s.subtitleRenderer == SubtitleRenderer.engine
-                              ? const []
-                              : s.subtitleLines,
-                          appearance: subtitleAppearance,
-                        ),
-                      ),
-                      _BufferingIndicator(engine: engine),
-                      // In a PiP window: the picture and subtitles only.
-                      if (!inPip) ...[
-                        ValueListenableBuilder<bool>(
-                          valueListenable: statsVisible,
-                          builder: (context, on, _) => on
-                              ? StatsOverlay(engine: engine, zoom: zoom)
-                              : const SizedBox.shrink(),
-                        ),
-                        OsdFeedbackPill(feedback: feedback),
-                        HoldSpeedBadge(holding: holding),
-                        ListenableBuilder(
-                          listenable: osd,
-                          builder: (context, _) => _Osd(
-                            state: this,
-                            visible: osd.visible,
-                            panel: osd.panel,
+                          child: GestureDetector(
+                            key: const ValueKey('osd-video'),
+                            excludeFromSemantics: true,
+                            behavior: HitTestBehavior.opaque,
+                            onTap: osd.toggle,
+                            onDoubleTapDown: (d) =>
+                                _doubleTapAt = d.localPosition,
+                            onDoubleTap: _onDoubleTap,
+                            onLongPressStart: (_) => startHold(),
+                            onLongPressEnd: (_) => endHold(),
+                            onLongPressCancel: endHold,
+                            onScaleStart: _onScaleStart,
+                            onScaleUpdate: _onScaleUpdate,
+                            onScaleEnd: _onScaleEnd,
+                            child: _ZoomedVideo(state: this),
                           ),
                         ),
-                        _SkipButtonLayer(state: this),
-                        ListenableBuilder(
-                          listenable: upNext,
-                          builder: (context, _) => upNext.visible
-                              ? _UpNextCard(controller: upNext)
-                              : const SizedBox.shrink(),
+                        _DimLayer(state: this),
+                        ValueListenableBuilder<EngineState>(
+                          valueListenable: engine.state,
+                          builder: (context, s, _) => SubtitleOverlay(
+                            // Styled ASS and bitmaps are in the video (PLAY-006).
+                            lines:
+                                s.subtitleTrack?.isOff == true ||
+                                    s.subtitleRenderer ==
+                                        SubtitleRenderer.engine
+                                ? const []
+                                : s.subtitleLines,
+                            appearance: subtitleAppearance,
+                          ),
                         ),
-                        _SleepTimerLayer(state: this),
-                        _PlaybackErrorLayer(state: this),
+                        _BufferingIndicator(engine: engine),
+                        // In a PiP window: the picture and subtitles only.
+                        if (!inPip) ...[
+                          ValueListenableBuilder<bool>(
+                            valueListenable: statsVisible,
+                            builder: (context, on, _) => on
+                                ? StatsOverlay(engine: engine, zoom: zoom)
+                                : const SizedBox.shrink(),
+                          ),
+                          OsdFeedbackPill(feedback: feedback),
+                          HoldSpeedBadge(holding: holding),
+                          ListenableBuilder(
+                            listenable: osd,
+                            builder: (context, _) => _Osd(
+                              state: this,
+                              visible: osd.visible,
+                              panel: osd.panel,
+                            ),
+                          ),
+                          _SkipButtonLayer(state: this),
+                          ListenableBuilder(
+                            listenable: upNext,
+                            builder: (context, _) => upNext.visible
+                                ? _UpNextCard(state: this)
+                                : const SizedBox.shrink(),
+                          ),
+                          _SleepTimerLayer(state: this),
+                          _PlaybackErrorLayer(state: this),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -2065,13 +2293,22 @@ class _SkipButtonLayer extends StatelessWidget {
 
 /// The Up Next card, bottom right above the OSD bar.
 class _UpNextCard extends StatelessWidget {
-  const _UpNextCard({required this.controller});
-  final UpNextController controller;
+  const _UpNextCard({required this.state});
+  final PlayerScreenState state;
 
   @override
   Widget build(BuildContext context) {
     final l = PaPlayerStrings.of(context);
+    final controller = state.upNext;
     final item = controller.item;
+    // BUG-084: offered in the credits (an anime's ending) — «Следующая
+    // серия», and «Пропустить эндинг» when something follows them.
+    final credits = state.creditsOffered;
+    final duration = state.engine.state.value.duration;
+    final afterCredits =
+        credits != null &&
+        duration > Duration.zero &&
+        duration - credits.end > const Duration(seconds: 5);
     if (item == null) return const SizedBox.shrink();
     final width = MediaQuery.sizeOf(context).width;
     final compact = _isCompactOsd(width);
@@ -2080,67 +2317,73 @@ class _UpNextCard extends StatelessWidget {
       right: compact ? 16 : 48,
       bottom: compact ? 168 : 132,
       child: SafeArea(
-        child: Container(
+        child: SizedBox(
           key: const ValueKey('up-next'),
           width: (width - 32).clamp(0.0, 360.0),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: PaTokens.glassStrong,
-            borderRadius: BorderRadius.circular(PaTokens.radius),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l.upNext,
-                style: const TextStyle(
-                  color: PaTokens.textSecondary,
-                  fontSize: 13,
+          // DSN-030: on glass, like the other OSD panels.
+          child: PaGlass(
+            level: PaGlassLevel.regular,
+            borderRadius: BorderRadius.circular(PaTokens.panelRadius),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l.upNext,
+                  style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                item.request.title,
-                key: const ValueKey('up-next-title'),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: PaTokens.text,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (controller.phase == UpNextPhase.countdown) ...[
                 const SizedBox(height: 4),
                 Text(
-                  l.upNextIn(seconds),
-                  key: const ValueKey('up-next-countdown'),
-                  style: const TextStyle(
-                    color: PaTokens.textSecondary,
-                    fontSize: 13,
+                  item.request.title,
+                  key: const ValueKey('up-next-title'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: PaTokens.text,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ],
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    key: const ValueKey('up-next-play'),
-                    onPressed: controller.playNow,
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: Text(l.playNow),
-                  ),
-                  TextButton(
-                    key: const ValueKey('up-next-cancel'),
-                    onPressed: controller.hide,
-                    child: Text(l.cancel),
+                if (controller.phase == UpNextPhase.countdown) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l.upNextIn(seconds),
+                    key: const ValueKey('up-next-countdown'),
+                    style: TextStyle(
+                      color: PaTokens.textSecondary,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
-              ),
-            ],
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      key: const ValueKey('up-next-play'),
+                      onPressed: controller.playNow,
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: Text(credits == null ? l.playNow : l.nextEpisode),
+                    ),
+                    if (afterCredits)
+                      TextButton(
+                        key: const ValueKey('up-next-skip-credits'),
+                        onPressed: state.skipOfferedCredits,
+                        child: Text(
+                          skipLabel(SkipKind.credits, l, anime: credits.anime),
+                        ),
+                      ),
+                    TextButton(
+                      key: const ValueKey('up-next-cancel'),
+                      onPressed: controller.hide,
+                      child: Text(l.cancel),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -2210,7 +2453,7 @@ class _PlaybackErrorLayer extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.error_outline_rounded,
                           size: 48,
                           color: PaTokens.text,
@@ -2328,7 +2571,7 @@ class _BufferingIndicator extends StatelessWidget {
       child: ValueListenableBuilder<EngineState>(
         valueListenable: engine.state,
         builder: (context, s, _) => s.buffering
-            ? const Center(
+            ? Center(
                 child: SizedBox(
                   width: 56,
                   height: 56,
@@ -2378,7 +2621,7 @@ class _Osd extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   // scrims
-                  const Positioned(
+                  Positioned(
                     left: 0,
                     right: 0,
                     top: 0,
@@ -2388,12 +2631,17 @@ class _Osd extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Color(0xAA000000), Color(0x00000000)],
+                          // DSN-030: a calm veil of the palette's
+                          // deepest tone (`bg.sunken`) behind the title.
+                          colors: [
+                            PaTokens.sunken.withValues(alpha: .6),
+                            PaTokens.sunken.withValues(alpha: 0),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  const Positioned(
+                  Positioned(
                     left: 0,
                     right: 0,
                     bottom: 0,
@@ -2403,7 +2651,10 @@ class _Osd extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.bottomCenter,
                           end: Alignment.topCenter,
-                          colors: [Color(0xCC000000), Color(0x00000000)],
+                          colors: [
+                            PaTokens.sunken.withValues(alpha: .55),
+                            PaTokens.sunken.withValues(alpha: 0),
+                          ],
                         ),
                       ),
                     ),
@@ -2435,10 +2686,11 @@ class _Osd extends StatelessWidget {
                                     key: const ValueKey('osd-title'),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       color: PaTokens.text,
-                                      fontSize: 24,
+                                      fontSize: 22,
                                       fontWeight: FontWeight.w600,
+                                      letterSpacing: -.2,
                                     ),
                                   ),
                                   _ChapterLine(state: state),
@@ -2457,11 +2709,42 @@ class _Osd extends StatelessWidget {
                     child: SafeArea(
                       top: false,
                       child: Padding(
-                        padding: EdgeInsets.fromLTRB(side, 0, side, 28),
-                        child: _BottomBar(
-                          state: state,
-                          engine: engine,
-                          compact: compact,
+                        padding: EdgeInsets.fromLTRB(
+                          compact ? 8 : side - 16,
+                          0,
+                          compact ? 8 : side - 16,
+                          compact ? 12 : 20,
+                        ),
+                        // DSN-030: the controls on one bar of liquid glass.
+                        // The glass is a background, not a wrapper: in the
+                        // blur mode PaGlass clips its child, and the
+                        // scrubber's preview bubble rises above the bar.
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Positioned.fill(
+                              child: PaGlass(
+                                key: const ValueKey('osd-bar'),
+                                level: PaGlassLevel.thin,
+                                borderRadius: BorderRadius.circular(
+                                  PaTokens.panelRadius,
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                compact ? 12 : 20,
+                                compact ? 10 : 14,
+                                compact ? 12 : 20,
+                                compact ? 6 : 10,
+                              ),
+                              child: _BottomBar(
+                                state: state,
+                                engine: engine,
+                                compact: compact,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -2768,7 +3051,7 @@ class _ChapterLine extends StatelessWidget {
           key: const ValueKey('osd-chapter'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: PaTokens.textSecondary, fontSize: 15),
+          style: TextStyle(color: PaTokens.textSecondary, fontSize: 15),
         );
       },
     );

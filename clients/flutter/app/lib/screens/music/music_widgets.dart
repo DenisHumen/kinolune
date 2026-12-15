@@ -70,9 +70,12 @@ class TrackTile extends StatelessWidget {
           builder: (context, focused) => AnimatedContainer(
             duration: KMotion.focus,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            color: focused
-                ? Colors.white.withValues(alpha: .09)
-                : Colors.transparent,
+            decoration: BoxDecoration(
+              color: focused ? KColors.hover : Colors.transparent,
+              borderRadius: BorderRadius.circular(
+                KDensity.of(context).controlRadius,
+              ),
+            ),
             child: Row(
               children: [
                 SizedBox(
@@ -90,11 +93,7 @@ class TrackTile extends StatelessWidget {
                           ),
                         )
                       : playing
-                      ? const Icon(
-                          Icons.graphic_eq,
-                          color: KColors.accent,
-                          size: 18,
-                        )
+                      ? Icon(Icons.graphic_eq, color: KColors.accent, size: 18)
                       : Text(
                           '${number ?? track.trackNumber ?? ''}',
                           style: theme.textTheme.labelMedium,
@@ -209,6 +208,7 @@ class ArtistCard extends StatelessWidget {
             onActivate: onTap,
             focusScale: d.focusScalePoster,
             radius: 999,
+            lift: true,
             semanticLabel: artist.name,
             builder: (context, _) => ClipOval(
               child: AspectRatio(
@@ -243,6 +243,9 @@ class ArtistCard extends StatelessWidget {
   }
 }
 
+/// Opens the menu of an album at a global position (LIB-029).
+typedef AlbumMenuCallback = void Function(MusicAlbum album, Offset position);
+
 /// Height of a [MediaRow] of square cards.
 double albumRowHeight(KDensity d, TextScaler scaler) =>
     d.albumWidth + cardCaptionHeight(d, scaler) + (d.isTv ? 12 : 6);
@@ -254,11 +257,15 @@ class AlbumRow extends StatelessWidget {
     required this.title,
     required this.albums,
     required this.onOpen,
+    this.onMenu,
   });
 
   final String title;
   final List<MusicAlbum> albums;
   final ValueChanged<MusicAlbum> onOpen;
+
+  /// The album menu (LIB-029) at a global position.
+  final AlbumMenuCallback? onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -275,6 +282,7 @@ class AlbumRow extends StatelessWidget {
         title: albumTitle(l, albums[i]),
         subtitle: albumArtist(l, albums[i]),
         onTap: () => onOpen(albums[i]),
+        onContextMenu: onMenu == null ? null : (at) => onMenu!(albums[i], at),
       ),
     );
   }
@@ -282,10 +290,18 @@ class AlbumRow extends StatelessWidget {
 
 /// A grid of albums as a sliver.
 class AlbumGrid extends StatelessWidget {
-  const AlbumGrid({super.key, required this.albums, required this.onOpen});
+  const AlbumGrid({
+    super.key,
+    required this.albums,
+    required this.onOpen,
+    this.onMenu,
+  });
 
   final List<MusicAlbum> albums;
   final ValueChanged<MusicAlbum> onOpen;
+
+  /// The album menu (LIB-029) at a global position.
+  final AlbumMenuCallback? onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -311,6 +327,9 @@ class AlbumGrid extends StatelessWidget {
               if (albums[i].year != null) '${albums[i].year}',
             ].join(' · '),
             onTap: () => onOpen(albums[i]),
+            onContextMenu: onMenu == null
+                ? null
+                : (at) => onMenu!(albums[i], at),
           ),
         ),
         childCount: albums.length,

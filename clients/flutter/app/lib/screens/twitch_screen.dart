@@ -22,6 +22,7 @@ import 'dart:async';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../flavor.dart';
@@ -34,7 +35,8 @@ import '../twitch/twitch_models.dart';
 import '../twitch/twitch_service.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
-import 'library_grid_screen.dart' show FilterPill;
+import '../widgets/glass_pill.dart' show FilterPill;
+import '../widgets/liquid_tabs.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_browse.dart';
 import 'twitch/twitch_channel_screen.dart';
@@ -316,25 +318,29 @@ class _TwitchScreenState extends State<TwitchScreen> {
         SliverToBoxAdapter(
           child: _Pills(
             children: [
-              for (final (tab, label) in [
-                (TwitchTab.home, l.twitchTabHome),
-                if (railTab)
-                  (
-                    TwitchTab.followed,
-                    twitch.followedChannels?.isNotEmpty ?? false
-                        ? l.twitchFollowing
-                        : l.twitchFavorites,
-                  ),
-                (TwitchTab.browse, l.twitchTabBrowse),
-                (TwitchTab.channels, l.twitchTabChannels),
-                (TwitchTab.search, l.twitchTabSearch),
-              ])
-                FilterPill(
-                  key: ValueKey('twitch-tab-${tab.name}'),
-                  label: label,
-                  selected: shown == tab,
-                  onTap: () => _select(tab),
-                ),
+              LiquidTabs(
+                children: [
+                  for (final (tab, label) in [
+                    (TwitchTab.home, l.twitchTabHome),
+                    if (railTab)
+                      (
+                        TwitchTab.followed,
+                        twitch.followedChannels?.isNotEmpty ?? false
+                            ? l.twitchFollowing
+                            : l.twitchFavorites,
+                      ),
+                    (TwitchTab.browse, l.twitchTabBrowse),
+                    (TwitchTab.channels, l.twitchTabChannels),
+                    (TwitchTab.search, l.twitchTabSearch),
+                  ])
+                    LiquidTab(
+                      key: ValueKey('twitch-tab-${tab.name}'),
+                      label: label,
+                      selected: shown == tab,
+                      onTap: () => _select(tab),
+                    ),
+                ],
+              ),
             ],
           ),
         ),
@@ -395,21 +401,24 @@ class _Pills extends StatelessWidget {
     final d = KDensity.of(context);
     return Padding(
       padding: EdgeInsets.only(bottom: d.isTv ? 12 : 16),
-      child: FocusTraversalGroup(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          padding: EdgeInsets.only(
-            left: d.pageInsets.left,
-            right: d.pageInsets.right,
-          ),
-          child: Row(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                children[i],
+      // One backdrop capture for the whole row of frosted chips.
+      child: BackdropGroup(
+        child: FocusTraversalGroup(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: EdgeInsets.only(
+              left: d.pageInsets.left,
+              right: d.pageInsets.right,
+            ),
+            child: Row(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  children[i],
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -837,12 +846,10 @@ class _UpcomingCard extends StatelessWidget {
         light: false,
         radius: 12,
         semanticLabel: upcoming.channel.displayName,
-        builder: (context, focused) => Container(
+        builder: (context, focused) => PaGlass(
+          level: PaGlassLevel.thin,
           padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: KColors.bgElevated,
-            borderRadius: BorderRadius.circular(12),
-          ),
+          borderRadius: BorderRadius.circular(12),
           child: Row(
             children: [
               TwitchAvatar(channel: upcoming.channel, size: 44),
@@ -916,45 +923,52 @@ class _ChannelsTabState extends State<_ChannelsTab> {
       children: [
         _Pills(
           children: [
-            FilterPill(
-              key: const ValueKey('twitch-channels-favorites'),
-              label: l.twitchFavorites,
-              icon: Icons.star_outline,
-              selected: !following,
-              onTap: () => setState(() => _following = false),
+            LiquidTabs(
+              children: [
+                LiquidTab(
+                  key: const ValueKey('twitch-channels-favorites'),
+                  label: l.twitchFavorites,
+                  icon: Icons.star_outline,
+                  selected: !following,
+                  onTap: () => setState(() => _following = false),
+                ),
+                if (signedIn || twitch.canSignIn)
+                  LiquidTab(
+                    key: const ValueKey('twitch-channels-following'),
+                    label: l.twitchFollowing,
+                    icon: Icons.people_outline,
+                    selected: following,
+                    onTap: () async {
+                      if (!signedIn) {
+                        await showTwitchSignIn(context);
+                        if (twitch.account == null) return;
+                      }
+                      setState(() {
+                        _following = true;
+                        _loadFollowing();
+                      });
+                    },
+                  ),
+              ],
             ),
-            if (signedIn || twitch.canSignIn)
-              FilterPill(
-                key: const ValueKey('twitch-channels-following'),
-                label: l.twitchFollowing,
-                icon: Icons.people_outline,
-                selected: following,
-                onTap: () async {
-                  if (!signedIn) {
-                    await showTwitchSignIn(context);
-                    if (twitch.account == null) return;
-                  }
-                  setState(() {
-                    _following = true;
-                    _loadFollowing();
-                  });
-                },
-              ),
-            const SizedBox(width: 8),
-            for (final (f, label) in [
-              (TwitchFavoriteFilter.all, l.twitchFilterAll),
-              (TwitchFavoriteFilter.live, l.twitchFilterLive),
-              (TwitchFavoriteFilter.offline, l.twitchFilterOffline),
-            ])
-              FilterPill(
-                key: ValueKey('twitch-filter-${f.name}'),
-                label: label,
-                selected: twitch.filter == f,
-                onTap: () async {
-                  await twitch.setFilter(f);
-                  if (following) setState(_loadFollowing);
-                },
-              ),
+            LiquidTabs(
+              children: [
+                for (final (f, label) in [
+                  (TwitchFavoriteFilter.all, l.twitchFilterAll),
+                  (TwitchFavoriteFilter.live, l.twitchFilterLive),
+                  (TwitchFavoriteFilter.offline, l.twitchFilterOffline),
+                ])
+                  LiquidTab(
+                    key: ValueKey('twitch-filter-${f.name}'),
+                    label: label,
+                    selected: twitch.filter == f,
+                    onTap: () async {
+                      await twitch.setFilter(f);
+                      if (following) setState(_loadFollowing);
+                    },
+                  ),
+              ],
+            ),
             PopupMenuButton<TwitchFavoriteSort>(
               key: const ValueKey('twitch-sort'),
               tooltip: l.twitchSort,

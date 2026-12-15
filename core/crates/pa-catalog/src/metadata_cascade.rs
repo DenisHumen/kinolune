@@ -1,0 +1,1063 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The title cascade of META-041: Russian and Ukrainian titles that no
+//! database knows as written.
+//!
+//! The TMDB search by the work's titles and their variants (cleaned of
+//! service words, transliterated — [`super::with_variants`]) runs first.
+//! When it finds nothing, or a match below [`AUTO`], the cascade asks the
+//! databases that know the title in the file's language:
+//!
+//! 1. Shikimori by the Russian title without service words (Russian
+//!    titles; ADR-0142 allows Shikimori): the result whose Russian title
+//!    is that title gives the MAL id and the romaji name;
+//! 2. AniList: by that MAL id, or — an anime work Shikimori does not know —
+//!    by the transliterated title, ranked against the work's titles; then,
+//!    while no database is sure, Kitsu and MyAnimeList (through Jikan) by
+//!    the same title: a second database naming the same entry (MAL id, or a
+//!    shared title) makes the cascade sure, one naming another entry ends it;
+//! 3. TMDB by the names those databases give — English, romaji and the
+//!    Japanese title, then synonyms (at most [`MAX_NAMES`]) — ranked
+//!    against them.
+//!
+//! The decision: the file's own title found in one database and the same
+//! work named by a second one is **agreement**, an automatic decision
+//! ([`AUTO`]). A match TMDB found by the title itself (below [`AUTO`]) is
+//! confirmed when the Anime-Lists mapping of the MAL id, or the TMDB search
+//! by the other database's names, names the same TMDB work. A work TMDB did
+//! not find gets the TMDB work found by the other database's names: `auto`
+//! when the Russian title is Shikimori's whole title (or AniList ranked the
+//! transliteration [`AUTO`]) and TMDB ranks those names [`AUTO`], otherwise
+//! `auto_review` with what was found. Databases that disagree confirm
+//! nothing: the work stays as the first search left it.
+//!
+//! Only works with a Cyrillic title, or anime, enter the cascade: a Latin
+//! film or series sends no request here. Every request goes through the
+//! provider clients, which keep their rate limits and caches; a failed
+//! request ends the cascade, and the work stays as it was (offline the
+//! TMDB search fails first and the cascade does not run at all).
+
+use pa_anime_mappings::{IdRef, MappingIndex};
+use pa_metadata::anilist::{AniListClient, Media};
+use pa_metadata::fetch::FetchError;
+use pa_metadata::jikan::{self, JikanClient};
+use pa_metadata::kitsu::{self, KitsuClient};
+use pa_metadata::shikimori::{AnimeShort, ShikimoriClient};
+use pa_metadata::tmdb::{MediaKind, TmdbClient};
+use pa_recognition::title::variants::{VariantKind, clean_query, is_cyrillic, search_variants};
+use serde_json::json;
+
+use super::{
+    ACCEPT, AUTO, Failure, SearchDecision, TitleRecord, WorkKind, WorkQuery, fetch_failure, rank,
+    round3, tmdb_kind,
+};
+
+/// Confidence of a work found through one database's names that a second
+/// database does not confirm: below [`AUTO`], so it is `auto_review`.
+const CHAIN: f64 = 0.9;
+
+/// What the cascade asks the providers.
+pub(super) trait Sources {
+    /// TMDB search and ranking of `work` (its titles are the queries).
+    fn tmdb(&mut self, work: &WorkQuery) -> Result<SearchDecision, Failure>;
+    /// Shikimori search; no client: no results.
+    fn shikimori(&mut self, query: &str) -> Result<Vec<AnimeShort>, Failure>;
+    /// AniList entry by MAL id; no client or no entry: `None`.
+    fn anilist_by_mal(&mut self, mal: u64) -> Result<Option<AnimeHit>, Failure>;
+    /// Search of an anime database; no client: no results.
+    fn anime_search(&mut self, db: AnimeSource, query: &str) -> Result<Vec<AnimeHit>, Failure>;
+    /// The TMDB work the Anime-Lists mapping gives a MAL id, if any.
+    fn tmdb_of_mal(&self, mal: u64) -> Option<(MediaKind, u64)>;
+    /// The MAL id the mapping gives a Kitsu id, if any.
+    fn mal_of_kitsu(&self, kitsu: u64) -> Option<u64>;
+}
+
+/// An anime database the cascade searches by a transliterated title, in
+/// the order asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AnimeSource {
+    /// AniList.
+    AniList,
+    /// Kitsu.
+    Kitsu,
+    /// MyAnimeList through Jikan.
+    Jikan,
+}
+
+impl AnimeSource {
+    /// Every database, in the order asked.
+    pub const ALL: [AnimeSource; 3] =
+        [AnimeSource::AniList, AnimeSource::Kitsu, AnimeSource::Jikan];
+
+    /// Provider id (`anilist`, `kitsu`, `jikan`).
+    pub fn name(self) -> &'static str {
+        match self {
+            AnimeSource::AniList => "anilist",
+            AnimeSource::Kitsu => "kitsu",
+            AnimeSource::Jikan => "jikan",
+        }
+    }
+}
+
+/// An anime entry of any of the [`AnimeSource`]s, as the cascade needs it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AnimeHit {
+    /// Id in its own database.
+    pub id: u64,
+    /// MyAnimeList id, if known.
+    pub mal: Option<u64>,
+    /// Kitsu id, if known.
+    pub kitsu: Option<u64>,
+    /// A film.
+    pub movie: bool,
+    /// A TV series (`TV`, `TV_SHORT`).
+    pub tv: bool,
+    /// Year of the first air date.
+    pub year: Option<u32>,
+    /// English, romaji, Japanese, then other names; each once.
+    pub titles: Vec<String>,
+}
+
+impl AnimeHit {
+    fn record(&self) -> TitleRecord {
+        TitleRecord {
+            kind: if self.movie {
+                WorkKind::Movie
+            } else {
+                WorkKind::Series
+            },
+            anime: true,
+            year: self.year.and_then(|y| u16::try_from(y).ok()),
+            titles: self.titles.clone(),
+            ..Default::default()
+        }
+    }
+
+    /// The same entry: the same MAL id, or (without both ids) a shared
+    /// title.
+    fn same(&self, other: &AnimeHit) -> bool {
+        if let (Some(a), Some(b)) = (self.mal, other.mal) {
+            return a == b;
+        }
+        let key = |t: &String| t.trim().to_lowercase();
+        self.titles
+            .iter()
+            .any(|a| other.titles.iter().any(|b| key(a) == key(b)))
+    }
+}
+
+/// Titles best first, each once, empty ones dropped.
+fn titles<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in names {
+        let t = t.trim();
+        if !t.is_empty() && !out.iter().any(|o| o == t) {
+            out.push(t.to_owned());
+        }
+    }
+    out
+}
+
+impl From<&Media> for AnimeHit {
+    fn from(m: &Media) -> Self {
+        let t = &m.title;
+        let main = [&t.english, &t.romaji, &t.native].into_iter().flatten();
+        AnimeHit {
+            id: m.id,
+            mal: m.id_mal,
+            kitsu: None,
+            movie: m.is_movie(),
+            tv: super::is_tv_format(m),
+            year: m.year(),
+            titles: titles(main.chain(m.synonyms.iter()).map(String::as_str)),
+        }
+    }
+}
+
+impl From<&kitsu::Anime> for AnimeHit {
+    fn from(a: &kitsu::Anime) -> Self {
+        let id = a.kitsu_id().unwrap_or_default();
+        AnimeHit {
+            id,
+            mal: None,
+            kitsu: Some(id),
+            movie: a.is_movie(),
+            tv: a.attributes.subtype.as_deref() == Some("TV"),
+            year: a.year(),
+            titles: titles(a.all_titles()),
+        }
+    }
+}
+
+impl From<&jikan::Anime> for AnimeHit {
+    fn from(a: &jikan::Anime) -> Self {
+        AnimeHit {
+            id: a.mal_id,
+            mal: Some(a.mal_id),
+            kitsu: None,
+            movie: a.is_movie(),
+            tv: a.kind.as_deref() == Some("TV"),
+            year: a.first_year(),
+            titles: titles(a.all_titles()),
+        }
+    }
+}
+
+/// The provider clients of a metadata run.
+pub(super) struct Live<'a> {
+    pub tmdb: &'a TmdbClient,
+    pub shikimori: Option<&'a ShikimoriClient>,
+    pub anilist: Option<&'a AniListClient>,
+    pub kitsu: Option<&'a KitsuClient>,
+    pub jikan: Option<&'a JikanClient>,
+    pub mappings: Option<&'a MappingIndex>,
+}
+
+impl Sources for Live<'_> {
+    fn tmdb(&mut self, work: &WorkQuery) -> Result<SearchDecision, Failure> {
+        super::tmdb_search(self.tmdb, work)
+    }
+
+    fn shikimori(&mut self, query: &str) -> Result<Vec<AnimeShort>, Failure> {
+        match self.shikimori {
+            Some(s) => s.search(query).map_err(fetch_failure),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    fn anilist_by_mal(&mut self, mal: u64) -> Result<Option<AnimeHit>, Failure> {
+        match self.anilist.map(|a| a.media_by_mal(mal)) {
+            None | Some(Err(FetchError::NotFound { .. })) => Ok(None),
+            Some(Ok(m)) => Ok(Some(AnimeHit::from(&m))),
+            Some(Err(e)) => Err(fetch_failure(e)),
+        }
+    }
+
+    fn anime_search(&mut self, db: AnimeSource, query: &str) -> Result<Vec<AnimeHit>, Failure> {
+        fn hits<T>(found: Vec<T>) -> Vec<AnimeHit>
+        where
+            for<'x> AnimeHit: From<&'x T>,
+        {
+            found.iter().map(AnimeHit::from).collect()
+        }
+        let found = match db {
+            AnimeSource::AniList => self.anilist.map(|a| a.search(query).map(hits)),
+            AnimeSource::Kitsu => self.kitsu.map(|k| k.search(query).map(hits)),
+            AnimeSource::Jikan => self.jikan.map(|j| j.search(query).map(hits)),
+        };
+        found.unwrap_or(Ok(Vec::new())).map_err(fetch_failure)
+    }
+
+    fn tmdb_of_mal(&self, mal: u64) -> Option<(MediaKind, u64)> {
+        tmdb_of_mal(self.mappings?, mal)
+    }
+
+    fn mal_of_kitsu(&self, kitsu: u64) -> Option<u64> {
+        mal_of_kitsu(self.mappings?, kitsu)
+    }
+}
+
+/// The TMDB work the Anime-Lists mapping gives a MAL id, if any.
+pub fn tmdb_of_mal(mappings: &MappingIndex, mal: u64) -> Option<(MediaKind, u64)> {
+    let record = mappings.find(IdRef::Mal(u32::try_from(mal).ok()?))?;
+    crate::shikimori_fallback::tmdb_of(record)
+}
+
+/// The MAL id the mapping gives a Kitsu id, if any.
+pub fn mal_of_kitsu(mappings: &MappingIndex, kitsu: u64) -> Option<u64> {
+    let record = mappings.find(IdRef::Kitsu(u32::try_from(kitsu).ok()?))?;
+    record.ids.mal.map(u64::from)
+}
+
+/// What the cascade decided.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Verdict {
+    /// TMDB id of the work (of the work's TMDB kind).
+    pub tmdb: u64,
+    /// Match confidence: [`AUTO`] and above when two databases agree.
+    pub confidence: f64,
+    /// Databases that named the work, in the order asked.
+    pub agreed: Vec<&'static str>,
+    /// The query that found the TMDB work.
+    pub query: String,
+}
+
+/// What the cascade asks, for runs outside the library (`pa-eval` on
+/// recorded or synthetic answers): no failures — a missing answer is
+/// "nothing found".
+pub trait CascadeSources {
+    /// TMDB search and ranking of `work` (its titles are the queries).
+    fn tmdb(&mut self, work: &WorkQuery) -> SearchDecision;
+    /// Shikimori search.
+    fn shikimori(&mut self, query: &str) -> Vec<AnimeShort>;
+    /// AniList entry by MAL id.
+    fn anilist_by_mal(&mut self, mal: u64) -> Option<AnimeHit>;
+    /// Search of an anime database.
+    fn anime_search(&mut self, db: AnimeSource, query: &str) -> Vec<AnimeHit>;
+    /// The TMDB work the Anime-Lists mapping gives a MAL id.
+    fn tmdb_of_mal(&self, mal: u64) -> Option<(MediaKind, u64)>;
+    /// The MAL id the mapping gives a Kitsu id.
+    fn mal_of_kitsu(&self, kitsu: u64) -> Option<u64>;
+}
+
+struct Infallible<'a>(&'a mut dyn CascadeSources);
+
+impl Sources for Infallible<'_> {
+    fn tmdb(&mut self, work: &WorkQuery) -> Result<SearchDecision, Failure> {
+        Ok(self.0.tmdb(work))
+    }
+    fn shikimori(&mut self, query: &str) -> Result<Vec<AnimeShort>, Failure> {
+        Ok(self.0.shikimori(query))
+    }
+    fn anilist_by_mal(&mut self, mal: u64) -> Result<Option<AnimeHit>, Failure> {
+        Ok(self.0.anilist_by_mal(mal))
+    }
+    fn anime_search(&mut self, db: AnimeSource, query: &str) -> Result<Vec<AnimeHit>, Failure> {
+        Ok(self.0.anime_search(db, query))
+    }
+    fn tmdb_of_mal(&self, mal: u64) -> Option<(MediaKind, u64)> {
+        self.0.tmdb_of_mal(mal)
+    }
+    fn mal_of_kitsu(&self, kitsu: u64) -> Option<u64> {
+        self.0.mal_of_kitsu(kitsu)
+    }
+}
+
+/// The title cascade of the metadata run (META-041) on
+/// `sources`: for `work`, whose TMDB search by its own titles gave `first`
+/// (TMDB id and score, below [`AUTO`]) or nothing.
+pub fn title_cascade(
+    work: &WorkQuery,
+    first: Option<(u64, f64)>,
+    sources: &mut dyn CascadeSources,
+    trace: &mut serde_json::Value,
+) -> Option<Verdict> {
+    run(work, first, &mut Infallible(sources), trace)
+        .ok()
+        .flatten()
+}
+
+/// The cascade for `work`, whose TMDB search by its own titles gave
+/// `first` (TMDB id and score, below [`AUTO`]) or nothing. `trace` gets
+/// what was asked and found, for the match explanation.
+pub(super) fn run(
+    work: &WorkQuery,
+    first: Option<(u64, f64)>,
+    src: &mut dyn Sources,
+    trace: &mut serde_json::Value,
+) -> Result<Option<Verdict>, Failure> {
+    let Some(main) = work.titles.first() else {
+        return Ok(None);
+    };
+    let clean = clean_query(main);
+    let cyrillic = is_cyrillic(&clean.title);
+    if !cyrillic && work.kind != "anime" {
+        return Ok(None);
+    }
+    let kind = tmdb_kind(work);
+    let film = work.kind == "movie";
+    // Databases that found the file's own title, and how sure they are.
+    let mut found_by: Vec<&'static str> = Vec::new();
+    let mut sure = false;
+    let mut mal: Option<u64> = None;
+    let mut names: Vec<String> = Vec::new();
+
+    // 1. Shikimori by the Russian title (and without its part tag).
+    if cyrillic {
+        let mut queries = vec![clean.title.clone()];
+        if let Some(head) = clean
+            .features
+            .marker
+            .as_deref()
+            .and_then(|m| clean.title.strip_suffix(m))
+        {
+            queries.push(head.trim().to_owned());
+        }
+        for q in queries {
+            let results = src.shikimori(&q)?;
+            let Some((r, exact)) = crate::shikimori_fallback::pick_exact(&q, &results) else {
+                continue;
+            };
+            // A film is not the TV series of its franchise (BUG-087).
+            if film && r.kind.as_deref() == Some("tv") {
+                continue;
+            }
+            trace["shikimori"] = json!({"query": q, "mal": r.id, "name": r.name, "exact": exact});
+            mal = Some(r.id);
+            sure = exact;
+            names.push(r.name.clone());
+            found_by.push("shikimori");
+            break;
+        }
+    }
+
+    // 2. AniList by the MAL id; or an anime by its transliterated title in
+    //    AniList, then Kitsu and Jikan while no database is sure.
+    let mut media: Option<AnimeHit> = None;
+    if let Some(m) = mal {
+        media = src.anilist_by_mal(m)?;
+    } else if work.kind == "anime" {
+        let variants: Vec<String> = search_variants(main)
+            .into_iter()
+            .filter(|(v, k)| *k == VariantKind::Transliterated && !is_cyrillic(v))
+            .map(|(v, _)| v)
+            .collect();
+        for db in AnimeSource::ALL {
+            if sure {
+                break;
+            }
+            for variant in &variants {
+                let found = src.anime_search(db, variant)?;
+                let mut q = work.clone();
+                q.titles.push(variant.clone());
+                let records = found.iter().map(AnimeHit::record).collect();
+                let Some((i, score, _)) = rank(&q, records) else {
+                    continue;
+                };
+                let mut hit = found[i].clone();
+                if hit.mal.is_none() {
+                    hit.mal = hit.kitsu.and_then(|k| src.mal_of_kitsu(k));
+                }
+                trace[db.name()] = json!({
+                    "query": variant, "id": hit.id, "mal": hit.mal, "score": round3(score),
+                });
+                match media.as_mut() {
+                    None => {
+                        mal = hit.mal;
+                        sure = score >= AUTO;
+                        found_by.push(db.name());
+                        media = Some(hit);
+                    }
+                    Some(first) if first.same(&hit) => {
+                        // A second database names the same entry.
+                        sure = true;
+                        found_by.push(db.name());
+                        mal = mal.or(hit.mal);
+                        for t in hit.titles {
+                            if !first.titles.contains(&t) {
+                                first.titles.push(t);
+                            }
+                        }
+                    }
+                    Some(_) => {
+                        // Two databases name different entries: their names
+                        // decide nothing.
+                        trace["anime_conflict"] = json!([found_by, db.name()]);
+                        return Ok(None);
+                    }
+                }
+                break;
+            }
+        }
+    }
+    // A film is not the TV series of its franchise (BUG-087).
+    if let Some(m) = media.as_ref().filter(|m| !(film && m.tv)) {
+        names.extend(m.titles.iter().cloned());
+        if !found_by
+            .iter()
+            .any(|d| AnimeSource::ALL.iter().any(|a| a.name() == *d))
+        {
+            trace["anilist"] = json!({"id": m.id, "via": "mal"});
+        }
+    }
+    if found_by.is_empty() {
+        return Ok(None);
+    }
+    let mut seen = std::collections::HashSet::new();
+    names.retain(|n| {
+        let k = n.trim().to_lowercase();
+        !k.is_empty() && !work.titles.iter().any(|t| t.to_lowercase() == k) && seen.insert(k)
+    });
+    let mapped = mal
+        .and_then(|m| src.tmdb_of_mal(m))
+        .filter(|(k, _)| *k == kind)
+        .map(|(_, id)| id);
+    if let Some(id) = mapped {
+        trace["mapping"] = json!({"mal": mal, "tmdb": id});
+    }
+
+    // A match TMDB found by the title itself: confirmed or left alone.
+    if let Some((id, score)) = first {
+        let confirmed =
+            mapped == Some(id) || by_names(work, &names, src)?.is_some_and(|m| m.result.id == id);
+        trace["confirmed"] = json!(confirmed);
+        if !confirmed {
+            return Ok(None);
+        }
+        let mut agreed = vec!["tmdb"];
+        agreed.extend(found_by);
+        return Ok(Some(Verdict {
+            tmdb: id,
+            confidence: score.max(AUTO),
+            agreed,
+            query: main.clone(),
+        }));
+    }
+
+    // TMDB did not find the title: the other database's names.
+    let chosen = by_names(work, &names, src)?;
+    let verdict = match (chosen, mapped) {
+        (Some(m), mapped) => {
+            let id = m.result.id;
+            if mapped.is_some_and(|x| x != id) {
+                // The mapping names another work: the user decides.
+                trace["conflict"] = json!({"search": id, "mapping": mapped});
+                Verdict {
+                    tmdb: id,
+                    confidence: super::REVIEW,
+                    agreed: vec![],
+                    query: m.query,
+                }
+            } else {
+                let agree = m.score >= AUTO && (sure || mapped == Some(id));
+                let mut agreed = found_by.clone();
+                agreed.push("tmdb");
+                Verdict {
+                    tmdb: id,
+                    confidence: if agree {
+                        AUTO.max(m.score)
+                    } else {
+                        m.score.min(CHAIN)
+                    },
+                    agreed: if agree { agreed } else { vec![] },
+                    query: m.query,
+                }
+            }
+        }
+        // TMDB does not know the names either; the mapping does.
+        (None, Some(id)) => Verdict {
+            tmdb: id,
+            confidence: if sure { AUTO } else { CHAIN },
+            agreed: if sure {
+                let mut a = found_by.clone();
+                a.push("anime_lists");
+                a
+            } else {
+                vec![]
+            },
+            query: clean.title.clone(),
+        },
+        (None, None) => return Ok(None),
+    };
+    trace["decision"] = json!({
+        "tmdb": verdict.tmdb,
+        "confidence": round3(verdict.confidence),
+        "agreed": verdict.agreed,
+    });
+    Ok(Some(verdict))
+}
+
+/// Names of the work in other databases tried on TMDB: Shikimori's romaji
+/// name, then English, romaji, Japanese and other names.
+const MAX_NAMES: usize = 4;
+
+/// The TMDB work found by another database's names of the work: each name
+/// is searched and ranked as the work's own title (at most [`MAX_NAMES`]),
+/// the best result from [`ACCEPT`] on wins, [`AUTO`] stops the search.
+fn by_names(
+    work: &WorkQuery,
+    names: &[String],
+    src: &mut dyn Sources,
+) -> Result<Option<super::SearchMatch>, Failure> {
+    let mut best: Option<super::SearchMatch> = None;
+    for name in names.iter().take(MAX_NAMES) {
+        let query = WorkQuery {
+            kind: work.kind.clone(),
+            year: work.year,
+            titles: vec![name.clone()],
+            evidence: work.evidence.clone(),
+        };
+        let Some(m) = src.tmdb(&query)?.chosen.filter(|m| m.score >= ACCEPT) else {
+            continue;
+        };
+        let done = m.score >= AUTO;
+        if best.as_ref().is_none_or(|b| b.score < m.score) {
+            best = Some(m);
+        }
+        if done {
+            break;
+        }
+    }
+    Ok(best)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use pa_metadata::tmdb::SearchResult;
+
+    use super::super::{WorkEvidence, search_ranked};
+    use super::*;
+
+    /// Recorded answers: TMDB search pages by query, Shikimori and AniList
+    /// answers, the mapping; every request is counted.
+    #[derive(Default)]
+    struct Fake {
+        tmdb: HashMap<String, Vec<SearchResult>>,
+        shikimori: HashMap<String, Vec<AnimeShort>>,
+        anilist_mal: HashMap<u64, Media>,
+        anilist: HashMap<String, Vec<Media>>,
+        kitsu: HashMap<String, Vec<kitsu::Anime>>,
+        jikan: HashMap<String, Vec<jikan::Anime>>,
+        mapping: HashMap<u64, (MediaKind, u64)>,
+        kitsu_mal: HashMap<u64, u64>,
+        offline: bool,
+        requests: Vec<String>,
+    }
+
+    impl Sources for Fake {
+        fn tmdb(&mut self, work: &WorkQuery) -> Result<SearchDecision, Failure> {
+            let pages = self.tmdb.clone();
+            let offline = self.offline;
+            let requests = &mut self.requests;
+            search_ranked(
+                work,
+                &mut |_, q, _| {
+                    requests.push(format!("tmdb {q}"));
+                    if offline {
+                        return Err(Failure::Transient("offline".into()));
+                    }
+                    Ok(pages.get(q).cloned().unwrap_or_default())
+                },
+                &mut |_, _| Ok(None),
+                &mut |_, _| Ok(Vec::new()),
+            )
+        }
+
+        fn shikimori(&mut self, query: &str) -> Result<Vec<AnimeShort>, Failure> {
+            self.requests.push(format!("shikimori {query}"));
+            if self.offline {
+                return Err(Failure::Transient("offline".into()));
+            }
+            Ok(self.shikimori.get(query).cloned().unwrap_or_default())
+        }
+
+        fn anilist_by_mal(&mut self, mal: u64) -> Result<Option<AnimeHit>, Failure> {
+            self.requests.push(format!("anilist mal {mal}"));
+            Ok(self.anilist_mal.get(&mal).map(AnimeHit::from))
+        }
+
+        fn anime_search(&mut self, db: AnimeSource, query: &str) -> Result<Vec<AnimeHit>, Failure> {
+            self.requests.push(format!("{} {query}", db.name()));
+            Ok(match db {
+                AnimeSource::AniList => self
+                    .anilist
+                    .get(query)
+                    .map(|v| v.iter().map(AnimeHit::from).collect()),
+                AnimeSource::Kitsu => self
+                    .kitsu
+                    .get(query)
+                    .map(|v| v.iter().map(AnimeHit::from).collect()),
+                AnimeSource::Jikan => self
+                    .jikan
+                    .get(query)
+                    .map(|v| v.iter().map(AnimeHit::from).collect()),
+            }
+            .unwrap_or_default())
+        }
+
+        fn tmdb_of_mal(&self, mal: u64) -> Option<(MediaKind, u64)> {
+            self.mapping.get(&mal).copied()
+        }
+
+        fn mal_of_kitsu(&self, kitsu: u64) -> Option<u64> {
+            self.kitsu_mal.get(&kitsu).copied()
+        }
+    }
+
+    fn tv(id: u64, name: &str, original: &str, date: &str) -> SearchResult {
+        serde_json::from_value(json!({
+            "id": id, "name": name, "original_name": original,
+            "first_air_date": date, "original_language": "ja",
+        }))
+        .expect("tv result")
+    }
+
+    fn shiki(id: u64, name: &str, russian: &str, kind: &str) -> AnimeShort {
+        serde_json::from_value(json!({
+            "id": id, "name": name, "russian": russian, "kind": kind,
+        }))
+        .expect("shikimori result")
+    }
+
+    fn media(id: u64, mal: u64, romaji: &str, english: &str, year: u32) -> Media {
+        serde_json::from_value(json!({
+            "id": id, "idMal": mal, "format": "TV",
+            "title": {"romaji": romaji, "english": english},
+            "startDate": {"year": year},
+        }))
+        .expect("AniList media")
+    }
+
+    fn work(kind: &str, title: &str, year: Option<i64>) -> WorkQuery {
+        WorkQuery {
+            kind: kind.to_owned(),
+            year,
+            titles: vec![title.to_owned()],
+            evidence: WorkEvidence::default(),
+        }
+    }
+
+    /// A Russian specials folder of a series TMDB knows only in English:
+    /// Shikimori knows the Russian title, AniList the English one, TMDB
+    /// finds it by that.
+    fn railgun() -> Fake {
+        let mut f = Fake::default();
+        f.shikimori.insert(
+            "Тестовый научный Рельсотрон".into(),
+            vec![
+                shiki(
+                    900,
+                    "Toaru Test no Railgun",
+                    "Тестовый научный Рельсотрон",
+                    "tv",
+                ),
+                shiki(
+                    901,
+                    "Toaru Test no Railgun S",
+                    "Тестовый научный Рельсотрон 2",
+                    "tv",
+                ),
+            ],
+        );
+        f.anilist_mal.insert(
+            900,
+            media(
+                7900,
+                900,
+                "Toaru Test no Railgun",
+                "A Certain Test Railgun",
+                2009,
+            ),
+        );
+        f.tmdb.insert(
+            "A Certain Test Railgun".into(),
+            vec![tv(
+                777,
+                "A Certain Test Railgun",
+                "とある試験の超電磁砲",
+                "2009-10-03",
+            )],
+        );
+        f
+    }
+
+    #[test]
+    fn a_russian_title_is_found_by_the_names_of_another_database() {
+        let mut f = railgun();
+        let w = work(
+            "anime",
+            "Тестовый научный Рельсотрон T Спецвыпуски",
+            Some(2009),
+        );
+        let mut trace = json!({});
+        let v = run(&w, None, &mut f, &mut trace).unwrap().expect("found");
+        assert_eq!(v.tmdb, 777);
+        assert!(v.confidence >= AUTO, "{v:?}");
+        assert_eq!(v.agreed, ["shikimori", "tmdb"]);
+        assert_eq!(v.query, "A Certain Test Railgun");
+        // The part tag was searched with the title first, then without it.
+        assert_eq!(
+            &f.requests[..2],
+            [
+                "shikimori Тестовый научный Рельсотрон T",
+                "shikimori Тестовый научный Рельсотрон"
+            ]
+        );
+        assert_eq!(trace["shikimori"]["mal"], 900);
+    }
+
+    #[test]
+    fn a_short_title_is_not_taken_for_a_cut_one() {
+        let mut f = railgun();
+        f.shikimori.insert(
+            "Тестовый научный".into(),
+            vec![shiki(
+                900,
+                "Toaru Test no Railgun",
+                "Тестовый научный Рельсотрон",
+                "tv",
+            )],
+        );
+        let w = work("anime", "Тестовый научный", Some(2009));
+        let v = run(&w, None, &mut f, &mut json!({})).unwrap();
+        // Only a long title is taken for a cut one (BUG-086).
+        assert_eq!(v, None);
+    }
+
+    #[test]
+    fn two_databases_confirm_a_match_tmdb_found_alone() {
+        let mut f = railgun();
+        f.mapping.insert(900, (MediaKind::Tv, 777));
+        let w = work("anime", "Тестовый научный Рельсотрон", Some(2009));
+        let v = run(&w, Some((777, 0.8)), &mut f, &mut json!({}))
+            .unwrap()
+            .expect("confirmed");
+        assert_eq!(v.tmdb, 777);
+        assert!((v.confidence - AUTO).abs() < 1e-9);
+        assert_eq!(v.agreed, ["tmdb", "shikimori"]);
+        // The mapping confirmed it: no second TMDB search.
+        assert!(
+            !f.requests.iter().any(|r| r.starts_with("tmdb")),
+            "{:?}",
+            f.requests
+        );
+
+        // Without the mapping, the TMDB search by the other names confirms.
+        let mut f = railgun();
+        let v = run(&w, Some((777, 0.8)), &mut f, &mut json!({}))
+            .unwrap()
+            .expect("confirmed by names");
+        assert_eq!(v.agreed, ["tmdb", "shikimori"]);
+    }
+
+    #[test]
+    fn disagreeing_databases_confirm_nothing() {
+        let mut f = railgun();
+        let w = work("anime", "Тестовый научный Рельсотрон", Some(2009));
+        let mut trace = json!({});
+        assert_eq!(run(&w, Some((555, 0.8)), &mut f, &mut trace).unwrap(), None);
+        assert_eq!(trace["confirmed"], false);
+
+        // The mapping names another work than the search by names.
+        let mut f = railgun();
+        f.mapping.insert(900, (MediaKind::Tv, 123));
+        let v = run(&w, None, &mut f, &mut json!({}))
+            .unwrap()
+            .expect("found");
+        assert_eq!(v.tmdb, 777);
+        assert!(v.confidence < AUTO, "conflict goes to review: {v:?}");
+        assert!(v.agreed.is_empty());
+    }
+
+    #[test]
+    fn an_anime_is_found_on_anilist_by_its_transliteration() {
+        let mut f = Fake::default();
+        f.anilist.insert(
+            "Naruko".into(),
+            vec![media(8100, 8000, "Naruko", "Naruko Story", 2015)],
+        );
+        f.tmdb.insert(
+            "Naruko Story".into(),
+            vec![tv(888, "Naruko Story", "ナルコ", "2015-04-01")],
+        );
+        let w = work("anime", "Наруко", Some(2015));
+        let v = run(&w, None, &mut f, &mut json!({}))
+            .unwrap()
+            .expect("found");
+        assert_eq!(v.tmdb, 888);
+        assert!(v.confidence >= AUTO, "{v:?}");
+        assert_eq!(v.agreed, ["anilist", "tmdb"]);
+    }
+
+    #[test]
+    fn one_database_alone_is_for_review() {
+        // Shikimori knows the title, TMDB knows the romaji only roughly.
+        let mut f = Fake::default();
+        f.shikimori.insert(
+            "Тихий тестовый город".into(),
+            vec![shiki(
+                910,
+                "Shizuka na Test Machi",
+                "Тихий тестовый город",
+                "tv",
+            )],
+        );
+        f.tmdb.insert(
+            "Shizuka na Test Machi".into(),
+            vec![tv(
+                999,
+                "Shizuka na Test Machi Gaiden",
+                "静かな町外伝",
+                "2012-01-01",
+            )],
+        );
+        let w = work("show", "Тихий тестовый город", None);
+        if let Some(v) = run(&w, None, &mut f, &mut json!({})).unwrap() {
+            assert!(v.confidence < AUTO, "{v:?}");
+            assert!(v.agreed.is_empty());
+        }
+    }
+
+    #[test]
+    fn latin_titles_of_films_and_series_send_nothing() {
+        let mut f = railgun();
+        for kind in ["movie", "show"] {
+            let w = work(kind, "The Test Matrix", Some(1999));
+            assert_eq!(run(&w, None, &mut f, &mut json!({})).unwrap(), None);
+        }
+        assert!(f.requests.is_empty(), "{:?}", f.requests);
+    }
+
+    #[test]
+    fn a_failed_request_ends_the_cascade() {
+        let mut f = railgun();
+        f.offline = true;
+        let w = work("anime", "Тестовый научный Рельсотрон", Some(2009));
+        assert!(run(&w, None, &mut f, &mut json!({})).is_err());
+    }
+
+    #[test]
+    fn a_film_is_not_the_series_of_its_franchise() {
+        let mut f = railgun();
+        let w = work("movie", "Тестовый научный Рельсотрон", Some(2009));
+        assert_eq!(run(&w, None, &mut f, &mut json!({})).unwrap(), None);
+    }
+
+    fn kitsu_anime(id: u64, en: &str, romaji: &str, native: &str, date: &str) -> kitsu::Anime {
+        serde_json::from_value(json!({
+            "id": id.to_string(),
+            "attributes": {
+                "canonicalTitle": romaji,
+                "titles": {"en": en, "en_jp": romaji, "ja_jp": native},
+                "startDate": date, "subtype": "TV",
+            }
+        }))
+        .expect("Kitsu anime")
+    }
+
+    fn jikan_anime(mal: u64, en: &str, romaji: &str, native: &str, year: u32) -> jikan::Anime {
+        serde_json::from_value(json!({
+            "mal_id": mal, "title": romaji, "title_english": en,
+            "title_japanese": native, "type": "TV", "year": year,
+        }))
+        .expect("Jikan anime")
+    }
+
+    #[test]
+    fn the_japanese_title_of_another_database_finds_the_work() {
+        // TMDB knows neither the romaji nor the English name, only the
+        // Japanese one (its original title).
+        let mut f = railgun();
+        f.tmdb.clear();
+        let mut m = media(
+            7900,
+            900,
+            "Toaru Test no Railgun",
+            "A Certain Test Railgun",
+            2009,
+        );
+        m.title.native = Some("とある試験の超電磁砲".into());
+        f.anilist_mal.insert(900, m);
+        // A TMDB search page: the Russian name and the Japanese original.
+        let found: SearchResult = serde_json::from_value(json!({
+            "id": 777, "media_type": "tv", "name": "Другое имя",
+            "original_name": "とある試験の超電磁砲",
+            "first_air_date": "2009-10-03", "original_language": "ja",
+        }))
+        .expect("tv result");
+        f.tmdb.insert("とある試験の超電磁砲".into(), vec![found]);
+        let w = work("anime", "Тестовый научный Рельсотрон", Some(2009));
+        let mut trace = json!({});
+        let v = run(&w, None, &mut f, &mut trace).unwrap();
+        let v = v.unwrap_or_else(|| panic!("{trace} {:?}", f.requests));
+        assert_eq!(
+            f.requests.last().map(String::as_str),
+            Some("tmdb とある試験の超電磁砲")
+        );
+        assert_eq!(v.tmdb, 777);
+        assert_eq!(v.query, "とある試験の超電磁砲");
+        assert!(v.confidence >= AUTO, "{v:?}");
+    }
+
+    #[test]
+    fn kitsu_and_jikan_find_what_anilist_does_not() {
+        let mut f = Fake::default();
+        f.kitsu.insert(
+            "Naruko".into(),
+            vec![kitsu_anime(
+                55,
+                "Naruko Story",
+                "Naruko",
+                "ナルコ",
+                "2015-04-01",
+            )],
+        );
+        f.kitsu_mal.insert(55, 8000);
+        f.mapping.insert(8000, (MediaKind::Tv, 888));
+        f.tmdb.insert(
+            "Naruko Story".into(),
+            vec![tv(888, "Naruko Story", "ナルコ", "2015-04-01")],
+        );
+        let w = work("anime", "Наруко", Some(2015));
+        let mut trace = json!({});
+        let v = run(&w, None, &mut f, &mut trace).unwrap().expect("found");
+        assert_eq!(v.tmdb, 888);
+        assert!(v.confidence >= AUTO, "{v:?}");
+        assert_eq!(v.agreed, ["kitsu", "tmdb"]);
+        assert_eq!(trace["kitsu"]["mal"], 8000);
+        // Kitsu was sure: Jikan was not asked.
+        assert!(
+            !f.requests.iter().any(|r| r.starts_with("jikan")),
+            "{:?}",
+            f.requests
+        );
+
+        // Only Jikan knows it.
+        let mut f = Fake::default();
+        f.jikan.insert(
+            "Naruko".into(),
+            vec![jikan_anime(8000, "Naruko Story", "Naruko", "ナルコ", 2015)],
+        );
+        f.tmdb.insert(
+            "Naruko Story".into(),
+            vec![tv(888, "Naruko Story", "ナルコ", "2015-04-01")],
+        );
+        let v = run(&w, None, &mut f, &mut json!({}))
+            .unwrap()
+            .expect("found by Jikan");
+        assert_eq!(v.tmdb, 888);
+        assert_eq!(v.agreed, ["jikan", "tmdb"]);
+    }
+
+    /// AniList knows the name, but as a film of other years, so it ranks it
+    /// below [`AUTO`]; Kitsu and Jikan are asked to confirm.
+    fn loose() -> (Fake, WorkQuery) {
+        let mut f = Fake::default();
+        let mut m = media(8100, 8000, "Naruko", "Naruko Side Story", 2001);
+        m.format = Some("MOVIE".into());
+        f.anilist.insert("Naruko".into(), vec![m]);
+        f.tmdb.insert(
+            "Naruko Side Story".into(),
+            vec![tv(888, "Naruko Side Story", "ナルコ外伝", "2015-04-01")],
+        );
+        (f, work("anime", "Наруко", Some(2015)))
+    }
+
+    #[test]
+    fn a_second_anime_database_confirms_the_first() {
+        let (mut f, w) = loose();
+        f.jikan.insert(
+            "Naruko".into(),
+            vec![jikan_anime(
+                8000,
+                "Naruko Side Story",
+                "Naruko",
+                "ナルコ外伝",
+                2015,
+            )],
+        );
+        let mut trace = json!({});
+        let v = run(&w, None, &mut f, &mut trace).unwrap().expect("found");
+        let anilist = trace["anilist"]["score"].as_f64().unwrap();
+        assert!(
+            anilist < AUTO,
+            "the fixture needs a loose AniList match: {trace}"
+        );
+        assert_eq!(v.tmdb, 888);
+        assert_eq!(v.agreed, ["anilist", "jikan", "tmdb"], "{trace}");
+        assert!(v.confidence >= AUTO, "{v:?}");
+    }
+
+    #[test]
+    fn anime_databases_that_disagree_decide_nothing() {
+        let (mut f, w) = loose();
+        f.jikan.insert(
+            "Naruko".into(),
+            vec![jikan_anime(9999, "Naruko", "Naruko", "鳴子", 2015)],
+        );
+        let mut trace = json!({});
+        assert_eq!(run(&w, None, &mut f, &mut trace).unwrap(), None);
+        assert!(trace.get("anime_conflict").is_some(), "{trace}");
+    }
+}

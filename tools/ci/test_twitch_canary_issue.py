@@ -28,7 +28,11 @@ CONFIG = {
     "kill_switches": [],
     "twitch": {
         "gql_client_id": "public",
-        "persisted_queries": {"PlaybackAccessToken": "a" * 64, "VideoMetadata": "b" * 64},
+        "persisted_queries": {
+            "PlaybackAccessToken": "a" * 64,
+            "VideoMetadata": "b" * 64,
+            "VideoAccessToken_Clip": "c" * 64,
+        },
         "player": "native",
     },
 }
@@ -80,6 +84,13 @@ class DraftTest(unittest.TestCase):
         draft = tci.draft_config(CONFIG, failed, NOW)
         self.assertNotIn("VideoMetadata", draft["twitch"]["persisted_queries"])
         self.assertTrue(draft["flags"]["twitch.gql_playback"])
+
+    def test_clip_hash_is_dropped_and_playback_stays_native(self):
+        failed = [check("clip", "VideoAccessToken_Clip", "fail", "gql_hash_invalid")]
+        draft = tci.draft_config(CONFIG, failed, NOW)
+        self.assertNotIn("VideoAccessToken_Clip", draft["twitch"]["persisted_queries"])
+        self.assertIn("PlaybackAccessToken", draft["twitch"]["persisted_queries"])
+        self.assertEqual(draft["twitch"]["player"], "native")
 
     def test_nothing_to_switch(self):
         failed = [

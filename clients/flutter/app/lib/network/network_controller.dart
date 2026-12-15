@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'network_backend.dart';
+import 'uplink_probe.dart';
 
 class NetworkController extends ChangeNotifier {
   NetworkController(
@@ -17,6 +18,8 @@ class NetworkController extends ChangeNotifier {
     this.poll = const Duration(seconds: 20),
     this.panelPoll = const Duration(seconds: 4),
     this.scanSettle = const Duration(milliseconds: 1500),
+    this.uplink,
+    this.uplinkPoll = const Duration(seconds: 5),
   });
 
   final NetworkBackend backend;
@@ -27,6 +30,15 @@ class NetworkController extends ChangeNotifier {
 
   /// How long scan results take to come in.
   final Duration scanSettle;
+
+  /// BUG-070: finds a link NetworkManager does not manage (the routing
+  /// table); null: NetworkManager's word is final (tests, demo).
+  final Uplink? Function()? uplink;
+
+  /// How often [uplink] is read again while NetworkManager has no
+  /// connection: NetworkManager signals nothing about links it does not
+  /// manage, and a pulled cable should show within seconds.
+  final Duration uplinkPoll;
 
   NetworkSnapshot _snapshot = NetworkSnapshot.unavailable;
   NetworkSnapshot get snapshot => _snapshot;
@@ -49,6 +61,8 @@ class NetworkController extends ChangeNotifier {
   StreamSubscription<void>? _changes;
   Timer? _timer;
   Timer? _debounce;
+  Timer? _uplinkTimer;
+  NetworkSnapshot _nm = NetworkSnapshot.unavailable;
   int _panels = 0;
   bool _disposed = false;
   bool _started = false;
@@ -83,6 +97,45 @@ class NetworkController extends ChangeNotifier {
   Future<void> refresh() async {
     final s = await backend.read();
     if (_disposed) return;
+    _nm = s;
+    _snapshot = _withUplink(s);
+    _followUplink();
+    notifyListeners();
+  }
+
+  /// [s] with the other link when NetworkManager has no connection.
+  NetworkSnapshot _withUplink(NetworkSnapshot s) {
+    final find = uplink;
+    if (find == null || !s.available || s.online || s.connecting != null) {
+      return s;
+    }
+    try {
+      return s.withOtherLink(find());
+    } catch (_) {
+      return s;
+    }
+  }
+
+  void _followUplink() {
+    final want =
+        uplink != null &&
+        uplinkPoll > Duration.zero &&
+        _nm.available &&
+        !_nm.online;
+    if (!want) {
+      _uplinkTimer?.cancel();
+      _uplinkTimer = null;
+      return;
+    }
+    _uplinkTimer ??= Timer.periodic(uplinkPoll, (_) => checkUplink());
+  }
+
+  /// Re-reads the other link only (cheap: a few system files).
+  @visibleForTesting
+  void checkUplink() {
+    if (_disposed) return;
+    final s = _withUplink(_nm);
+    if (s.otherLink == _snapshot.otherLink) return;
     _snapshot = s;
     notifyListeners();
   }
@@ -167,6 +220,10 @@ class NetworkController extends ChangeNotifier {
     try {
       final c = await backend.checkInternet();
       await refresh();
+      // BUG-070: NetworkManager cannot see a link it does not manage.
+      if (c == NetConnectivity.none && _snapshot.otherLink != null) {
+        return NetConnectivity.unknown;
+      }
       return c;
     } finally {
       _checking = false;
@@ -183,6 +240,7 @@ class NetworkController extends ChangeNotifier {
     _disposed = true;
     _timer?.cancel();
     _debounce?.cancel();
+    _uplinkTimer?.cancel();
     unawaited(_changes?.cancel());
     unawaited(backend.close());
     super.dispose();

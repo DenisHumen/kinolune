@@ -14,7 +14,14 @@
 //
 // UI-049: an episode, the episodes before it, a season or the whole show
 // are marked watched or not from the menus of episode_marks.dart (long
-// press, right click, a held OK, the «⋯» of a card, a season tab, «Ещё»).
+// press, right click, a held OK, the «⋯» of a card, a season tab) and from
+// the page's round «Просмотрено» and «•••» (DSN-038).
+//
+// DSN-038: the buttons are one row (detail_actions.dart): «Смотреть» /
+// «Продолжить», «Трейлер», round «В избранное», «Просмотрено» and «•••»
+// with «С начала», «Серии» (episode order, «Скачать сезон»), «Медиатека»
+// (season and show watched marks, «Исправить распознавание») and the red
+// «Удалить сезон» / «Удалить» last.
 //
 // UI-055: the episodes of the season tab are one horizontal row
 // (episode_row.dart); «Все серии» opens them as the grid (list on phones)
@@ -34,7 +41,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../review/frame_search_notice.dart';
 import '../review/review_inbox_screen.dart';
+import '../offline/offline_downloads.dart' show OfflineState;
 import '../offline/offline_ui.dart';
 import '../library/library_queries.dart' show combineLatest2;
 import '../library/show_airing.dart';
@@ -46,13 +55,19 @@ import '../trailers/trailer_controller.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/liquid_tabs.dart';
 import '../widgets/watched_art.dart';
+import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
 import 'detail_sections.dart';
 import 'episode_marks.dart';
 import 'episode_row.dart';
+import 'season_art.dart';
 import 'fix_match_dialog.dart';
+import 'library_lists_ui.dart';
+import 'media_delete_ui.dart';
 import 'playback.dart';
+import '../widgets/k_overlays.dart';
 
 /// Key of the Resume/Play button (tests: initial focus).
 const showPlayKey = ValueKey('show-play');
@@ -111,6 +126,16 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
   /// The selected season tab: ↑ from the episode row comes back to it.
   final _seasonNode = FocusNode(debugLabel: 'season-tab');
 
+  /// UI-066: the season art the hero shows, and the one it waits for.
+  DetailArt? _art;
+  DetailArt? _artWanted;
+
+  /// LIB-029: «Удалить» is offered (writable source, not a kid profile).
+  bool _deletable = false;
+
+  /// DSN-038: the round «В избранное»; null until read (or no lists).
+  bool? _favorite;
+
   /// UI-057: when the next episode airs; null without data.
   ShowAiring? _airing;
 
@@ -126,6 +151,8 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     _season = widget.initialSeason;
     _seasonFromRoute = widget.initialSeason != null;
     unawaited(_loadDetails());
+    unawaited(_loadDeletable());
+    unawaited(_loadFavorite());
     unawaited(_trailer.load(context));
     unawaited(_loadAiring(refresh: true));
   }
@@ -211,6 +238,50 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     );
   }
 
+  Future<void> _loadDeletable() async {
+    final services = Services.read(context);
+    if (services.profileControl.restricted) return;
+    final ok = await canDeleteMedia(services.library, _show);
+    if (ok && mounted) setState(() => _deletable = true);
+  }
+
+  Future<void> _loadFavorite() async {
+    final lists = libraryListsOf(context);
+    if (lists == null) return;
+    try {
+      final on = await lists.isFavorite(_show.id);
+      if (mounted) setState(() => _favorite = on);
+    } catch (e) {
+      debugPrint('Favorite of ${_show.id} not read: $e');
+    }
+  }
+
+  Future<void> _toggleFavorite(LibraryLists lists) async {
+    final on = !(_favorite ?? false);
+    final ok = await runDetailAction(
+      context,
+      'Favorite of ${_show.id}', // l10n-ignore
+      () => setFavorite(context, lists, _show, on),
+    );
+    if (ok && mounted) setState(() => _favorite = on);
+  }
+
+  /// LIB-029: the whole show, or the episodes of one season ([season]).
+  /// The page closes when the show is gone.
+  Future<void> _delete({List<LibraryItem>? season, String? title}) async {
+    final deleted = await confirmDeleteMedia(
+      context,
+      _show,
+      items: season,
+      title: title,
+    );
+    if (!deleted || !mounted) return;
+    final left = season == null
+        ? null
+        : await Services.read(context).library.item(_show.id);
+    if (left == null && mounted) await Navigator.of(context).maybePop();
+  }
+
   Future<void> _loadDetails() async {
     final library = Services.read(context).library;
     if (library case final LibraryDetails d) {
@@ -261,7 +332,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
 
   Future<void> _pickOrder(ShowEpisodes eps) async {
     final l = context.l10n;
-    final picked = await showDialog<EpisodeOrder>(
+    final picked = await showKDialog<EpisodeOrder>(
       context: context,
       builder: (context) => SimpleDialog(
         title: Text(l.showEpisodeOrder),
@@ -313,6 +384,25 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     return t == null ? null : _Target(t.episode, resume: t.resume);
   }
 
+  /// UI-066: the art for the hero once [want] is ready. The first one
+  /// shows at once; a later one only after its images are loaded, so the
+  /// hero never shows a blank frame, and only the last wish counts
+  /// (switching seasons quickly loads nothing in vain on screen).
+  DetailArt? _heroArt(DetailArt? want) {
+    if (want == null || _art == null) return _art = _artWanted = want;
+    if (want != _artWanted) {
+      _artWanted = want;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || _artWanted != want) return;
+        await precacheDetailArt(context, want);
+        if (mounted && _artWanted == want && _art != want) {
+          setState(() => _art = want);
+        }
+      });
+    }
+    return _art;
+  }
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<ShowEpisodes>(
@@ -355,6 +445,19 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     if (!seasons.contains(season) && seasons.isNotEmpty) season = seasons.first;
     final inSeason = eps.inSeason(season);
     final tab = season;
+    // UI-066: the selected season's poster and backdrop (one season: the
+    // show's own, there is nothing to switch between).
+    final heroArt = _heroArt(
+      seasons.length > 1
+          ? seasonArt(
+              show: show,
+              details: details,
+              episodes: eps,
+              season: season,
+              hideSpoilers: hideSpoilers,
+            )
+          : null,
+    );
 
     final regularSeasons = seasons.where((s) => s >= 1).length;
     final runtime = eps.runtime;
@@ -366,7 +469,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
       // UI-056: «всего 21 ч 40 мин · осталось 12 ч 5 мин».
       formatShowRuntime(l, runtime.show),
       if (details.genres.isNotEmpty) details.genres.take(3).join(', '),
-    ].where((s) => s.isNotEmpty).join('  ·  ');
+    ].where((s) => s.isNotEmpty).toList();
     // UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч 30 мин» of the tab.
     final seasonLine = formatSeasonRuntime(l, runtime.season(season));
     final badges = techBadges(_targetTech, null);
@@ -387,70 +490,164 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
 
     final t = target;
     final tp = t?.episode.progress;
-    final actions = <Widget>[
-      if (t != null)
-        KButton(
-          key: showPlayKey,
-          autofocus: !d.isPhone,
-          primary: true,
-          icon: Icons.play_arrow_rounded,
-          label: t.resume
-              ? l.showResumeEpisode(_code(l, eps.order, t.episode.item))
-              : l.showPlayEpisode(_code(l, eps.order, t.episode.item)),
-          onPressed: () => playVideo(
+    final lists = libraryListsOf(context);
+    final allWatched =
+        eps.episodes.isNotEmpty && eps.episodes.every((e) => e.watched);
+    final seasonItems = [for (final e in inSeason) e.item];
+    final allItems = [for (final e in eps.episodes) e.item];
+    DetailMenuEntry mark(EpisodeMarkAction a, List<LibraryItem> items) =>
+        DetailMenuEntry(
+          key: ValueKey('mark-menu-${a.name}'),
+          icon: markActionIcon(a),
+          label: markActionLabel(l, a),
+          onPick: () => setEpisodesWatched(
             context,
-            t.episode.item,
-            startPositionMs: t.resume ? resumePositionMs(tp) : 0,
+            items,
+            watched:
+                a == EpisodeMarkAction.seasonWatched ||
+                a == EpisodeMarkAction.showWatched,
           ),
-          // NET-013: a server item can be transcoded on the server.
-          onLongPress: () => playWithServerTranscode(
-            context,
-            t.episode.item,
-            startPositionMs: t.resume ? resumePositionMs(tp) : 0,
-          ),
-        ),
-      if (t != null && t.resume)
-        KButton(
-          key: const ValueKey('show-start-over'),
-          icon: Icons.replay,
-          label: l.detailFromBeginning,
-          onPressed: () => playVideo(context, t.episode.item, fromStart: true),
-        ),
-      ?trailerButton(context, _trailer),
-      if (eps.available.length > 1)
-        KButton(
-          key: showOrderKey,
-          icon: Icons.format_list_numbered,
-          label: orderLabel(l, eps.order),
-          onPressed: () => _pickOrder(eps),
-        ),
-      // NET-019: the episodes of the season tab on the device.
-      ?offlineListButton(
-        context,
-        key: const ValueKey('show-season-download'),
-        label: l.offlineDownloadSeason,
-        items: [for (final e in inSeason) e.item],
-      ),
-      // UI-049: the season of the tab or the whole show watched or not.
-      if (canMark && eps.episodes.isNotEmpty)
-        Builder(
-          builder: (context) => KButton(
-            key: showMoreKey,
-            icon: Icons.more_horiz,
-            label: l.showMore,
-            onPressed: () => showShowMarkMenu(
-              context,
-              inSeason,
-              eps.episodes,
-              position: centreOf(context),
+        );
+    // DSN-038: the «•••» menu, read when it opens.
+    List<DetailMenuSection> menu() {
+      final offline = Services.read(context).offline;
+      final network = [
+        for (final i in seasonItems)
+          if (offlineCapable(i)) i.id,
+      ];
+      return [
+        DetailMenuSection(title: l.detailMenuSectionWatch, [
+          if (t != null && t.resume)
+            DetailMenuEntry(
+              key: const ValueKey('show-start-over'),
+              icon: Icons.replay,
+              label: l.detailFromBeginning,
+              onPick: () => playVideo(context, t.episode.item, fromStart: true),
             ),
+        ]),
+        DetailMenuSection(title: l.detailMenuSectionEpisodes, [
+          if (eps.available.length > 1)
+            DetailMenuEntry(
+              key: showOrderKey,
+              icon: Icons.format_list_numbered,
+              label: l.showEpisodeOrder,
+              note: orderLabel(l, eps.order),
+              onPick: () => _pickOrder(eps),
+            ),
+          // NET-019: the episodes of the season tab on the device.
+          if (offline != null && network.isNotEmpty)
+            () {
+              final done = network.every(
+                (id) => offline.stateOf(id)?.state == OfflineState.done,
+              );
+              final busy = network.any(
+                (id) => offline.stateOf(id)?.state.isActive ?? false,
+              );
+              return DetailMenuEntry(
+                key: const ValueKey('show-season-download'),
+                icon: done
+                    ? Icons.download_done_rounded
+                    : (busy
+                          ? Icons.downloading_rounded
+                          : Icons.download_outlined),
+                label: done ? l.offlineDownloaded : l.offlineDownloadSeason,
+                enabled: !done,
+                onPick: () => runOfflineDownload(
+                  context,
+                  (o) => o.downloadItems(network),
+                ),
+              );
+            }(),
+        ]),
+        DetailMenuSection(title: l.detailMenuSectionLibrary, [
+          DetailMenuEntry(
+            key: detailFixMatchKey,
+            icon: Icons.manage_search,
+            label: l.commonFixMatch,
+            onPick: () => showFixMatchDialog(context, show),
           ),
+          // UI-049: the season of the tab or the whole show watched or not.
+          if (canMark) ...[
+            if (inSeason.any((e) => !e.watched))
+              mark(EpisodeMarkAction.seasonWatched, seasonItems),
+            if (inSeason.any((e) => !e.unseen))
+              mark(EpisodeMarkAction.seasonUnwatched, seasonItems),
+            if (eps.episodes.any((e) => !e.watched))
+              mark(EpisodeMarkAction.showWatched, allItems),
+            if (eps.episodes.any((e) => !e.unseen))
+              mark(EpisodeMarkAction.showUnwatched, allItems),
+          ],
+        ]),
+        // LIB-029: a season (when there are several) and the whole show.
+        DetailMenuSection([
+          if (_deletable && seasons.length > 1 && inSeason.isNotEmpty)
+            DetailMenuEntry(
+              key: showSeasonDeleteKey,
+              icon: Icons.delete_outline_rounded,
+              label: l.libraryDeleteSeason,
+              destructive: true,
+              onPick: () => _delete(
+                season: seasonItems,
+                title: '${show.title} · ${_seasonLabel(l, eps.order, tab)}',
+              ),
+            ),
+          if (_deletable)
+            DetailMenuEntry(
+              key: detailDeleteKey,
+              icon: Icons.delete_forever_outlined,
+              label: l.libraryDeleteAction,
+              destructive: true,
+              onPick: _delete,
+            ),
+        ]),
+      ];
+    }
+
+    final play = t == null
+        ? null
+        : KButton(
+            key: showPlayKey,
+            autofocus: !d.isPhone,
+            primary: true,
+            expand: d.isPhone,
+            icon: Icons.play_arrow_rounded,
+            label: t.resume
+                ? l.showResumeEpisode(_code(l, eps.order, t.episode.item))
+                : l.showPlayEpisode(_code(l, eps.order, t.episode.item)),
+            onPressed: () => playVideo(
+              context,
+              t.episode.item,
+              startPositionMs: t.resume ? resumePositionMs(tp) : 0,
+            ),
+            // NET-013: a server item can be transcoded on the server.
+            onLongPress: () => playWithServerTranscode(
+              context,
+              t.episode.item,
+              startPositionMs: t.resume ? resumePositionMs(tp) : 0,
+            ),
+          );
+    final round = <Widget>[
+      if (lists != null && _favorite != null)
+        DetailRoundButton(
+          key: detailFavoriteKey,
+          icon: Icons.favorite_border_rounded,
+          selectedIcon: Icons.favorite_rounded,
+          selected: _favorite,
+          label: _favorite! ? l.detailFavoriteOn : l.detailFavorite,
+          onPressed: () => _toggleFavorite(lists),
         ),
-      KButton(
-        icon: Icons.manage_search,
-        label: l.commonFixMatch,
-        onPressed: () => showFixMatchDialog(context, show),
-      ),
+      // UI-049: the whole show watched or not, with «Отменить».
+      if (canMark && eps.episodes.isNotEmpty)
+        DetailRoundButton(
+          key: detailWatchedKey,
+          icon: Icons.check_circle_outline_rounded,
+          selectedIcon: Icons.check_circle_rounded,
+          selected: allWatched,
+          label: allWatched ? l.showMarkShowUnwatched : l.showMarkShowWatched,
+          onPressed: () =>
+              setEpisodesWatched(context, allItems, watched: !allWatched),
+        ),
+      DetailMoreButton(title: show.title, sections: menu),
     ];
 
     final resumeLine = (t == null || !t.resume || tp == null)
@@ -474,17 +671,20 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
         children: [
           DetailTitle(item: show, logoUrl: details.logoUrl),
           SizedBox(height: d.isTv ? 10 : 12),
-          if (meta.isNotEmpty)
-            Text(
-              meta,
-              key: const ValueKey('show-meta'),
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontSize: d.type.caption + 1,
-                color: KColors.textSecondaryOnArt,
-              ),
-            ),
+          // DSN-030: year, seasons, episodes, runtime, genres as chips.
+          DetailFacts(
+            factsKey: const ValueKey('show-meta'),
+            facts: meta,
+            badges: badges,
+            ratings: details.ratings,
+          ),
+          // META-042: how a title nothing else knew was recognised.
+          if (details.recognizedByFrames) ...[
+            const SizedBox(height: 10),
+            const RecognizedByFramesLine(),
+          ],
           if (airingText != null) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -510,28 +710,17 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
               ],
             ),
           ],
-          if (badges.isNotEmpty || details.ratings.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final b in badges) TechBadge(b),
-                if (details.ratings.isNotEmpty) ...[
-                  if (badges.isNotEmpty) const SizedBox(width: 6),
-                  RatingsRow(ratings: details.ratings),
-                ],
-              ],
-            ),
-          ],
           SizedBox(height: d.isTv ? 18 : 20),
           // UI-036: «вверх» from the top row opens the trailer (TV).
           TrailerUpKey(
             trailer: _trailer,
             enabled: d.isTv,
             child: FocusTraversalGroup(
-              child: Wrap(spacing: 12, runSpacing: 12, children: actions),
+              child: DetailActionRow(
+                primary: play,
+                secondary: [?trailerButton(context, _trailer)],
+                round: round,
+              ),
             ),
           ),
           if (resumeLine != null) ...[
@@ -563,31 +752,38 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
 
     final cast = details.credits;
     final techItem = t?.episode.item;
-    return Scaffold(
-      backgroundColor: KColors.bgBase,
-      body: CustomScrollView(
-        // BUG-019: a screen of episodes ahead is built before it scrolls
-        // in, so a wheel flick or the D-pad never meets an empty row.
-        scrollCacheExtent: const ScrollCacheExtent.viewport(1),
-        slivers: [
-          SliverToBoxAdapter(
-            child: DetailHero(item: show, trailer: _trailer, child: info),
-          ),
-          if (seasons.isNotEmpty)
+    // DSN-030: the page's ambient light takes the poster's colour; the
+    // scaffold is clear, the backdrop of the route shows through.
+    return DetailArtTint(
+      item: show,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: CustomScrollView(
+          // BUG-019: a screen of episodes ahead is built before it scrolls
+          // in, so a wheel flick or the D-pad never meets an empty row.
+          scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+          slivers: [
             SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: d.pageInsets.left,
-                  right: d.pageInsets.right,
-                  top: d.isTv ? 12 : 16,
-                ),
-                child: FocusTraversalGroup(
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
+              child: DetailHero(
+                item: show,
+                trailer: _trailer,
+                art: heroArt,
+                child: info,
+              ),
+            ),
+            if (seasons.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: d.pageInsets.left,
+                    right: d.pageInsets.right,
+                    top: d.isTv ? 12 : 16,
+                  ),
+                  // DSN-030: the seasons as tabs on one glass capsule.
+                  child: SeasonTabs(
                     children: [
                       for (final s in seasons)
-                        ShowChip(
+                        LiquidTab(
                           key: ValueKey('show-season-$s'),
                           focusNode: s == season ? _seasonNode : null,
                           label: _seasonLabel(l, eps.order, s),
@@ -608,80 +804,82 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                   ),
                 ),
               ),
-            ),
-          // UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч 30 мин»; UI-055:
-          // «Все серии» opens the season as a grid.
-          if (inSeason.isNotEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: d.pageInsets.left,
-                  right: d.pageInsets.right,
-                  top: d.isTv ? 10 : 12,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        seasonLine,
-                        key: const ValueKey('show-runtime-season'),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          fontSize: d.type.caption + 1,
-                          color: KColors.textSecondary,
+            // UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч 30 мин»; UI-055:
+            // «Все серии» opens the season as a grid.
+            if (inSeason.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: d.pageInsets.left,
+                    right: d.pageInsets.right,
+                    top: d.isTv ? 10 : 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          seasonLine,
+                          key: const ValueKey('show-runtime-season'),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontSize: d.type.caption + 1,
+                            color: KColors.textSecondary,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    KButton(
-                      key: showAllEpisodesKey,
-                      icon: Icons.grid_view_rounded,
-                      label: l.showEpisodesAll,
-                      onPressed: () => _openAll(eps, tab),
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      KButton(
+                        key: showAllEpisodesKey,
+                        icon: Icons.grid_view_rounded,
+                        label: l.showEpisodesAll,
+                        onPressed: () => _openAll(eps, tab),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          // UI-055: one lazy row of the season's episodes (BUG-019: a
-          // thousand of them as fast as ten).
-          if (inSeason.isNotEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.only(top: d.isTv ? 4 : 6),
-                child: _SeasonRow(
-                  // A new row per order and season: it opens on «Далее».
-                  key: ValueKey('episodes-${eps.order.name}-$season'),
-                  episodes: inSeason,
-                  order: eps.order,
-                  hideSpoilers: hideSpoilers,
-                  nextId: _nextId(eps),
-                  all: eps.episodes,
-                  canMark: canMark,
-                  onUp: () => _seasonNode.requestFocus(),
-                  upcoming: upcoming,
+            // UI-055: one lazy row of the season's episodes (BUG-019: a
+            // thousand of them as fast as ten).
+            if (inSeason.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(top: d.isTv ? 4 : 6),
+                  child: _SeasonRow(
+                    // A new row per order and season: it opens on «Далее».
+                    key: ValueKey('episodes-${eps.order.name}-$season'),
+                    episodes: inSeason,
+                    order: eps.order,
+                    hideSpoilers: hideSpoilers,
+                    nextId: _nextId(eps),
+                    all: eps.episodes,
+                    canMark: canMark,
+                    onUp: () => _seasonNode.requestFocus(),
+                    upcoming: upcoming,
+                  ),
                 ),
               ),
-            ),
-          if (cast.isNotEmpty)
-            SliverToBoxAdapter(
-              child: DetailSection(
-                title: l.detailCastCrew,
-                child: CreditsRow(credits: cast),
-              ),
-            ),
-          if (techItem != null && (_targetTech != null || _probes))
-            SliverToBoxAdapter(
-              child: DetailSection(
-                title: l.detailTechInfo,
-                child: TechInfoSection(
-                  item: techItem,
-                  tech: _targetTech,
-                  notProbedHint: _probes && _targetTech == null,
+            if (cast.isNotEmpty)
+              SliverToBoxAdapter(
+                child: DetailSection(
+                  title: l.detailCastCrew,
+                  child: CreditsRow(credits: cast),
                 ),
               ),
+            if (techItem != null && (_targetTech != null || _probes))
+              SliverToBoxAdapter(
+                child: DetailSection(
+                  title: l.detailTechInfo,
+                  child: TechInfoSection(
+                    item: techItem,
+                    tech: _targetTech,
+                    notProbedHint: _probes && _targetTech == null,
+                  ),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: SizedBox(height: d.pageInsets.bottom + 24),
             ),
-          SliverToBoxAdapter(child: SizedBox(height: d.pageInsets.bottom + 24)),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -882,8 +1080,11 @@ class _SeasonEpisodesScreenState extends State<SeasonEpisodesScreen> {
     final d = KDensity.of(context);
     final canMark = canMarkEpisodes(context);
     return Scaffold(
-      backgroundColor: KColors.bgBase,
-      appBar: AppBar(title: Text(widget.title)),
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        title: Text(widget.title),
+        backgroundColor: Colors.transparent,
+      ),
       body: StreamBuilder<ShowEpisodes>(
         stream: _episodes,
         initialData: widget.initial,
@@ -1081,12 +1282,13 @@ class _EpisodeCard extends StatelessWidget {
               next: next && !hidden,
               hiddenLabel: hidden ? code : null,
               radius: radius,
+              highlighted: focused,
             ),
             if (!hidden)
               Center(
                 child: Icon(
                   Icons.play_circle_outline,
-                  color: Colors.white.withValues(alpha: focused ? .95 : .6),
+                  color: KColors.onArt.withValues(alpha: focused ? .95 : .6),
                   size: 30,
                 ),
               ),
@@ -1164,7 +1366,7 @@ class _EpisodeCard extends StatelessWidget {
                   duration: KMotion.focus,
                   padding: const EdgeInsets.all(6),
                   color: focused
-                      ? Colors.white.withValues(alpha: .08)
+                      ? KColors.onArt.withValues(alpha: .08)
                       : Colors.transparent,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1218,12 +1420,12 @@ class _EpisodeMoreButton extends StatelessWidget {
         // (Android asks for 48, iOS for 44).
         visualDensity: VisualDensity.standard,
         iconSize: 20,
-        color: Colors.white,
+        color: KColors.onArt,
         style: IconButton.styleFrom(
           minimumSize: const Size.square(32),
           padding: const EdgeInsets.all(6),
           tapTargetSize: MaterialTapTargetSize.padded,
-          backgroundColor: onArt ? Colors.black.withValues(alpha: .45) : null,
+          backgroundColor: onArt ? KColors.sunken.withValues(alpha: .45) : null,
         ),
         icon: const Icon(Icons.more_horiz),
         onPressed: () => onMenu(centreOf(context)),

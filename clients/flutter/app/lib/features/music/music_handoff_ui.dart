@@ -11,6 +11,7 @@ import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
 import '../../sync/device_sync.dart';
 import 'music_handoff.dart';
+import '../../widgets/k_overlays.dart';
 
 IconData _icon(SyncDeviceKind k) => switch (k) {
   SyncDeviceKind.phone => Icons.smartphone,
@@ -23,7 +24,7 @@ IconData _icon(SyncDeviceKind k) => switch (k) {
 /// Opens the sheet of [MusicHandoffController] devices.
 Future<void> showMusicHandoffSheet(BuildContext context) {
   final handoff = Services.read(context).musicHandoff;
-  return showModalBottomSheet<void>(
+  return showKSheet<void>(
     context: context,
     useRootNavigator: true,
     showDragHandle: true,

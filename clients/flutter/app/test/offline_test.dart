@@ -15,6 +15,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/offline/network_watch.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_actions.dart' show DetailRoundButton;
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -101,6 +102,17 @@ Future<void> _close(WidgetTester t) async {
   await settle(t, 2);
 }
 
+/// DSN-038: the movie page's «Скачать» is a round button; its label (the
+/// tooltip, screen readers) follows the copy.
+String _offlineLabel(WidgetTester t) => t
+    .widget<DetailRoundButton>(
+      find.descendant(
+        of: find.byKey(const ValueKey('offline-button')),
+        matching: find.byType(DetailRoundButton),
+      ),
+    )
+    .label;
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -111,10 +123,7 @@ void main() {
     await _openMovie(t, s, 'Arrival');
     final button = find.byKey(const ValueKey('offline-button'));
     expect(button, findsOneWidget);
-    expect(
-      find.descendant(of: button, matching: find.text('Download')),
-      findsOneWidget,
-    );
+    expect(_offlineLabel(t), 'Download');
     await t.tap(button);
     await settle(t, 4);
     expect(find.byKey(const ValueKey('offline-version-dialog')), findsOne);
@@ -127,16 +136,10 @@ void main() {
 
     backend.advance(.45);
     await settle(t, 4);
-    expect(
-      find.descendant(of: button, matching: find.textContaining('45')),
-      findsOneWidget,
-    );
+    expect(_offlineLabel(t), contains('45'));
     backend.advance(1);
     await settle(t, 4);
-    expect(
-      find.descendant(of: button, matching: find.text('Downloaded')),
-      findsOneWidget,
-    );
+    expect(_offlineLabel(t), 'Downloaded');
 
     // Downloaded: the button deletes after a confirmation.
     await t.tap(button);
@@ -144,10 +147,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('offline-delete-confirm')));
     await settle(t, 6);
     expect(backend.items, isEmpty);
-    expect(
-      find.descendant(of: button, matching: find.text('Download')),
-      findsOneWidget,
-    );
+    expect(_offlineLabel(t), 'Download');
     await _close(t);
   });
 

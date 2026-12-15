@@ -14,7 +14,8 @@ import { emitKotlin } from '../lib/emit-kotlin.mjs';
 import { emitCss } from '../lib/emit-css.mjs';
 import { emitDart } from '../lib/emit-dart.mjs';
 import { derive, parseRecipe } from '../lib/derive.mjs';
-import { flatten } from '../lib/dtcg.mjs';
+import { flatten, hexToRgb } from '../lib/dtcg.mjs';
+import { toOklch } from '../lib/oklch.mjs';
 
 /** Copies design/tokens to a temp dir, lets `edit` change one JSON file, runs `fn(dir)`. */
 async function withTokens(file, edit, fn) {
@@ -131,8 +132,9 @@ test('glass is derived from each palette: swapping one palette file changes it (
   const dir = await mkdtemp(path.join(tmpdir(), 'pa-tokens-'));
   try {
     await cp(TOKENS_DIR, dir, { recursive: true });
-    // A second palette that differs from bordeaux-graphite only in surface and text.
+    // A second palette that differs from bordeaux-graphite only in page, surface and text.
     const src = JSON.parse(await readFile(path.join(dir, 'palettes/bordeaux-graphite.tokens.json'), 'utf8'));
+    src.bg.base.$value = srgb('#0c1016');
     src.bg.elevated.$value = srgb('#121820');
     src.text.primary.$value = srgb('#e6eef7');
     await writeFile(path.join(dir, 'palettes/test-blue.tokens.json'), JSON.stringify(src));
@@ -142,33 +144,105 @@ test('glass is derived from each palette: swapping one palette file changes it (
     const glass = (name) => Object.fromEntries(m.palettes.find((x) => x.name === name).entries.filter((e) => e.p.startsWith('glass.')).map((e) => [e.p, e.value]));
     const red = glass('bordeaux-graphite');
     const blue = glass('test-blue');
-    // tint and fallback = surface @ opacity / @ 85–95 %, edge and sheen = text @ 12–18 %.
-    assert.equal(red['glass.thin.tint'].hex, '#251c1f');
-    assert.equal(blue['glass.thin.tint'].hex, '#121820');
-    assert.equal(blue['glass.thin.tint'].alpha, 0.45);
-    assert.equal(blue['glass.regular.tint'].alpha, 0.5);
+    // tint = page bg @ opacity (DSN-034), fallback = surface @ 85–95 %, rim and sheen = text.
+    assert.equal(red['glass.thin.tint'].hex, '#161214');
+    assert.equal(blue['glass.thin.tint'].hex, '#0c1016');
+    assert.equal(blue['glass.thin.tint'].alpha, 0.38);
+    assert.equal(blue['glass.regular.tint'].alpha, 0.46);
     assert.equal(blue['glass.thick.fallback'].hex, '#121820');
     assert.equal(blue['glass.thick.fallback'].alpha, 0.95);
     assert.equal(red['glass.regular.highlight'].hex, '#efe6e6');
     assert.equal(blue['glass.regular.highlight'].hex, '#e6eef7');
     assert.equal(blue['glass.regular.sheen'].hex, '#e6eef7');
-    // The shadow (a composite) follows its derived colour.
-    assert.equal(red['glass.thick.shadow'].color.hex, '#0e0c0d');
-    // Everything not derived from surface/text is the same in both palettes.
+    // The shadow (a composite) follows its derived colour (bg.sunken, from the page bg).
+    assert.equal(red['glass.thick.shadow'].color.hex, '#0e0b0d');
+    assert.notEqual(blue['glass.thick.shadow'].color.hex, '#0e0b0d');
+    // Everything not derived from page/surface/text is the same in both palettes.
     for (const p of Object.keys(red)) {
-      if (/\.(tint|fallback|highlight|sheen)$/.test(p)) assert.notDeepEqual(red[p], blue[p], p);
+      if (/\.(tint|fallback|highlight|sheen|shadow-color|shadow)$/.test(p)) assert.notDeepEqual(red[p], blue[p], p);
       else assert.deepEqual(red[p], blue[p], p);
     }
 
     const dart = emitDart(m);
-    assert.match(dart, /static const bordeauxGraphite = PaGlassScheme\._\(\n {4}thin: PaGlassTokens\([^)]*tint: Color\(0x73251C1F\)/);
-    assert.match(dart, /static const testBlue = PaGlassScheme\._\(\n {4}thin: PaGlassTokens\([^)]*tint: Color\(0x73121820\)/);
-    assert.match(dart, /'bordeaux-graphite': bordeauxGraphite, 'test-blue': testBlue/);
+    assert.match(dart, /static const bordeauxGraphite = PaGlassScheme\._\(\n {4}thin: PaGlassTokens\([^)]*tint: Color\(0x61161214\)/);
+    assert.match(dart, /static const testBlue = PaGlassScheme\._\(\n {4}thin: PaGlassTokens\([^)]*tint: Color\(0x610C1016\)/);
+    // Other palettes of the repo (graphite-silver, DSN-036) may sit between them.
+    assert.match(dart, /'bordeaux-graphite': bordeauxGraphite, 'bordeaux-graphite-light': bordeauxGraphiteLight, [^}]*'test-blue': testBlue, 'test-blue-light': testBlueLight/);
     const css = emitCss(m);
-    assert.match(css, /\[data-palette="test-blue"\] \{[^}]*--pa-glass-thin-tint: #12182073;/);
+    assert.match(css, /\[data-palette="test-blue"\] \{[^}]*--pa-glass-thin-tint: #0c101661;/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('every palette is a full colour scheme with a light variant, derived in OKLab/OKLCH (DSN-030)', async () => {
+  const m = await buildModel();
+  const dark = m.palettes.find((x) => x.name === 'bordeaux-graphite');
+  const light = m.palettes.find((x) => x.name === 'bordeaux-graphite-light');
+  assert.equal(dark.brightness, 'dark');
+  assert.equal(light.brightness, 'light');
+  assert.equal(light.of, 'bordeaux-graphite');
+  const val = (pl, p) => pl.entries.find((e) => e.p === p)?.value;
+  // Base roles come from the file; the rest is derived.
+  assert.equal(val(dark, 'bg.base').hex, '#161214');
+  assert.equal(val(dark, 'accent.default').hex, '#c27580');
+  assert.equal(val(dark, 'text.on-accent').hex, '#161214', 'the dark label reads better on the bordeaux accent');
+  assert.equal(val(dark, 'focus.ring').hex, '#c27580');
+  assert.equal(val(dark, 'button.primary.bg').hex, '#c27580', 'component tokens follow the palette');
+  // The light variant keeps the hues: a warm off-white, dark text, a deeper accent.
+  const L = (hex) => toOklch(hexToRgb(hex))[0];
+  assert.ok(L(val(light, 'bg.base').hex) > 0.95);
+  assert.ok(L(val(light, 'text.primary').hex) < 0.3);
+  assert.ok(L(val(light, 'accent.default').hex) < L('#c27580'));
+  assert.ok(Math.abs(toOklch(hexToRgb(val(light, 'accent.default').hex))[2] - toOklch(hexToRgb('#c27580'))[2]) < 6, 'accent hue kept');
+  assert.equal(val(light, 'bg.sunken').hex, val(dark, 'bg.sunken').hex, 'behind video stays dark');
+  // Both variants are contrast-checked.
+  const { errors, pairs } = await validate();
+  assert.deepEqual(errors, []);
+  assert.ok(pairs > 100);
+  const dart = emitDart(m);
+  assert.match(dart, /static const bordeauxGraphiteLight = PaColorScheme\._\(\n {4}brightness: Brightness\.light,/);
+  assert.match(dart, /final class PaPalette \{/);
+  assert.match(dart, /dark: PaColorScheme\.bordeauxGraphite,\n {4}light: PaColorScheme\.bordeauxGraphiteLight,/);
+  assert.match(dart, /\n  final Color accentDefault;/, 'palette-dependent constants are scheme fields too');
+  await withTokens('palettes/bordeaux-graphite.tokens.json', (j) => { j.accent.default.$value = srgb('#5a3036'); }, async (dir) => {
+    const { errors: e } = await validate({ dir });
+    assert.ok(e.some((x) => /contrast palette:bordeaux-graphite: (focus\.ring|state\.watched|text\.on-accent)/.test(x)), e.join('\n'));
+  });
+});
+
+test('«Графит и серебро» is neutral: no burgundy in surfaces, glass, buttons (DSN-036)', async () => {
+  const m = await buildModel();
+  const dark = m.palettes.find((x) => x.name === 'graphite-silver');
+  const light = m.palettes.find((x) => x.name === 'graphite-silver-light');
+  assert.ok(dark && light, 'palettes/graphite-silver.tokens.json gives a dark and a light variant');
+  const val = (pl, p) => pl.entries.find((e) => e.p === p)?.value;
+  const chroma = (hex) => toOklch(hexToRgb(hex))[1];
+  // Surfaces, text, glass and the primary button stay grey (OKLCH chroma ≤ 0.02).
+  for (const pl of [dark, light]) {
+    for (const p of ['bg.base', 'bg.elevated', 'bg.elevated-2', 'text.primary', 'text.secondary', 'accent.default', 'accent.subtle', 'button.primary.bg', 'button.primary.label', 'glass.thin.tint', 'glass.regular.tint', 'glass.thick.tint', 'glass.regular.fallback']) {
+      assert.ok(chroma(val(pl, p).hex) <= 0.02, `${pl.name} ${p} ${val(pl, p).hex} is neutral`);
+    }
+  }
+  // Silver primary button with a graphite label (Apple TV style).
+  assert.equal(val(dark, 'button.primary.bg').hex, '#c9ced6');
+  assert.equal(val(dark, 'button.primary.label').hex, '#111214');
+});
+
+test('recipe forms: mix in OKLab and the best-contrast pick', () => {
+  const errors = [];
+  const recipe = parseRecipe({
+    m: { $derive: { mix: ['{a}', '#000000', 0.5] } },
+    c: { $derive: { contrast: ['{a}', '{b}'], on: '{a}' } },
+    bad: { $derive: { mix: ['{a}', 'red', 2] } },
+    bad2: { $derive: { contrast: ['{a}'], on: '{a}' } },
+  }, errors);
+  assert.match(errors.join('\n'), /bad: \$derive\.mix must be/);
+  assert.match(errors.join('\n'), /bad2: \$derive\.contrast must be/);
+  const set = flatten({ a: { $type: 'color', $value: srgb('#ffffff') }, b: { $type: 'color', $value: srgb('#000000') }, m: { $type: 'color', $value: srgb('#123456') }, c: { $type: 'color', $value: srgb('#123456') } }, 't', []);
+  const out = derive(recipe, set);
+  assert.equal(out.get('m').value.hex, '#636363', 'OKLab midpoint of white and black');
+  assert.equal(out.get('c').value.hex, '#000000', 'black reads best on white');
 });
 
 test('the recipe owns derived roles: a palette may not set them, the opacity token drives the tint', async () => {

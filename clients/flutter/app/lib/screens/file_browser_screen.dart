@@ -38,7 +38,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'detail_sections.dart' show formatSize;
-import 'library_grid_screen.dart' show FilterPill;
+import '../widgets/glass_pill.dart' show FilterPill;
 import 'own_videos.dart' show contentKindsOf;
 import 'playback.dart' show playLooseFile, playTracks, showUnplayable;
 import 'routes.dart';
@@ -623,10 +623,10 @@ class _Header extends StatelessWidget {
                 children: [
                   for (final (i, (name, path)) in crumbs.indexed) ...[
                     if (i > 0)
-                      const Icon(
+                      Icon(
                         Icons.chevron_right,
                         size: 18,
-                        color: Colors.white54,
+                        color: KColors.textTertiary,
                       ),
                     _Crumb(
                       key: ValueKey('browser-crumb-$path'),
@@ -674,7 +674,7 @@ class _Crumb extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         constraints: const BoxConstraints(maxWidth: 260),
         decoration: BoxDecoration(
-          color: focused ? Colors.white : null,
+          color: focused ? KColors.onArt : null,
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
@@ -684,7 +684,7 @@ class _Crumb extends StatelessWidget {
               SourceTypeIcon(
                 type,
                 size: 16,
-                color: focused ? Colors.black : KColors.textSecondary,
+                color: focused ? KColors.sunken : KColors.textSecondary,
               ),
               const SizedBox(width: 6),
             ],
@@ -696,9 +696,9 @@ class _Crumb extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: focused
-                        ? Colors.black
+                        ? KColors.sunken
                         : current
-                        ? Colors.white
+                        ? KColors.onArt
                         : KColors.textSecondary,
                   ),
                 ),
@@ -846,7 +846,7 @@ class _Notice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.cloud_off_outlined, color: Colors.white70),
+          Icon(Icons.cloud_off_outlined, color: KColors.textSecondary),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -967,8 +967,8 @@ class _EntryRow extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: focused
-                ? Colors.white.withValues(alpha: .14)
-                : Colors.white.withValues(alpha: .03),
+                ? KColors.onArt.withValues(alpha: .14)
+                : KColors.onArt.withValues(alpha: .03),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
@@ -1006,9 +1006,9 @@ class _EntryRow extends StatelessWidget {
                 IconButton(
                   key: ValueKey('browser-folder-not-this-${e.relPath}'),
                   tooltip: l.browserNotThis,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.swap_horiz_rounded,
-                    color: Colors.white70,
+                    color: KColors.textSecondary,
                   ),
                   onPressed: action,
                 ),
@@ -1024,12 +1024,12 @@ class _EntryRow extends StatelessWidget {
                       : l.browserFolderToPersonal,
                   icon: Icon(
                     personal ? Icons.undo_rounded : Icons.lock_outline,
-                    color: Colors.white70,
+                    color: KColors.textSecondary,
                   ),
                   onPressed: action,
                 ),
               if (e.isFolder)
-                const Icon(Icons.chevron_right, color: Colors.white38),
+                Icon(Icons.chevron_right, color: KColors.textTertiary),
             ],
           ),
         ),

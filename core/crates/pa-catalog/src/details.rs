@@ -26,6 +26,9 @@ pub struct ItemDetails {
     pub logo_url: Option<String>,
     /// Fanart.tv clear art (`https://…`) of the work (META-012), if any.
     pub clearart_url: Option<String>,
+    /// Poster and backdrop of each season of a show that has its own
+    /// (UI-066), by season number.
+    pub season_art: Vec<crate::SeasonArt>,
     /// Local clearlogo next to the files, relative to the source root.
     pub local_logo: Option<FileRef>,
     pub ratings: Vec<Rating>,
@@ -36,6 +39,10 @@ pub struct ItemDetails {
     pub extras: Vec<Extra>,
     /// Probe data of the version the item plays (movies).
     pub tech: Option<TechInfo>,
+    /// The work was recognised by its frames through trace.moe (META-031,
+    /// META-042): the frames agreed on its AniList entry, or the user chose
+    /// it among the entries they named. The card says so.
+    pub recognized_by_frames: bool,
 }
 
 /// A file of a source.
@@ -313,6 +320,7 @@ fn work_details(conn: &Connection, work: i64, out: &mut ItemDetails) -> Result<(
             |r| r.get(0),
         )
         .optional()?;
+    out.season_art = crate::season_art::read(conn, work)?;
     let mut stmt = conn.prepare_cached(
         "SELECT provider, value, votes FROM work_ratings WHERE work_id = ?1 ORDER BY provider",
     )?;
@@ -368,7 +376,10 @@ impl Catalog {
         crate::profiles::require_visible(&conn, item)?;
         let mut out = ItemDetails::default();
         match item {
-            ItemRef::Movie(w) | ItemRef::Show(w) => work_details(&conn, w, &mut out)?,
+            ItemRef::Movie(w) | ItemRef::Show(w) => {
+                work_details(&conn, w, &mut out)?;
+                out.recognized_by_frames = crate::frame_search::decided_by_frames(&conn, w)?;
+            }
             ItemRef::Episode(_) | ItemRef::Track(_) => {}
         }
         if matches!(item, ItemRef::Movie(_) | ItemRef::Episode(_)) {
@@ -386,6 +397,7 @@ impl Catalog {
             out.logo_url = None;
             out.clearart_url = None;
             out.local_logo = None;
+            out.season_art.clear();
         }
         Ok(out)
     }

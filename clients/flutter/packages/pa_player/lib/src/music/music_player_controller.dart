@@ -392,6 +392,10 @@ class MusicPlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The user closed the mini player (BUG-071): the music stops and the
+  /// queue is emptied, as when nothing has been played yet.
+  Future<void> close() => stop();
+
   /// Stops and empties the queue (e.g. another profile became active).
   Future<void> stop() async {
     _interrupted = false;

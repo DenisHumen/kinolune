@@ -50,10 +50,10 @@ class _FocusIconButtonState extends State<FocusIconButton> {
         : widget.filled
         ? PaTokens.text
         : hi
-        ? const Color(0x33FFFFFF)
+        ? PaTokens.text.withValues(alpha: .16)
         : const Color(0x00000000);
     final fg = (_focused || widget.filled)
-        ? PaTokens.bg
+        ? PaTokens.focusLabel
         : widget.active
         ? PaTokens.accent
         : PaTokens.text;
@@ -141,7 +141,7 @@ class _FocusListRowState extends State<FocusListRow> {
 
   @override
   Widget build(BuildContext context) {
-    final fg = _focused ? PaTokens.bg : PaTokens.text;
+    final fg = _focused ? PaTokens.focusLabel : PaTokens.text;
     return FocusableActionDetector(
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
@@ -175,7 +175,7 @@ class _FocusListRowState extends State<FocusListRow> {
             color: _focused
                 ? PaTokens.focusRing
                 : _hovered
-                ? const Color(0x1FFFFFFF)
+                ? PaTokens.text.withValues(alpha: .12)
                 : const Color(0x00000000),
             borderRadius: BorderRadius.circular(10),
           ),
@@ -214,7 +214,7 @@ class _FocusListRowState extends State<FocusListRow> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: _focused
-                              ? const Color(0xFF3F3F46)
+                              ? PaTokens.focusLabel.withValues(alpha: .7)
                               : PaTokens.textSecondary,
                           fontSize: 13,
                         ),
@@ -230,7 +230,7 @@ class _FocusListRowState extends State<FocusListRow> {
               else if (widget.selected)
                 Icon(
                   Icons.check_rounded,
-                  color: _focused ? PaTokens.bg : PaTokens.accent,
+                  color: _focused ? PaTokens.focusLabel : PaTokens.accent,
                   size: 20,
                 ),
             ],

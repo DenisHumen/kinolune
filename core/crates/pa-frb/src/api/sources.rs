@@ -168,6 +168,9 @@ impl TryFrom<CoreSourceOptions> for s::SourceOptions {
             cloud: None,
             // Set by `CoreNextcloud` sign-ins and kept on update.
             nextcloud: None,
+            // Remote access (SRV-013) has its own calls and is kept on
+            // update.
+            remote: None,
             lan_name: o
                 .lan_name
                 .map(|n| n.trim().to_owned())
@@ -387,9 +390,9 @@ fn key_of(input: &CoreSourceInput) -> Option<String> {
 pub struct CoreSources {
     pub(crate) inner: s::SourceManager,
     /// The library database, to tell its sync service about changes.
-    db_path: std::path::PathBuf,
-    backend: String,
-    fallback_reason: Option<String>,
+    pub(crate) db_path: std::path::PathBuf,
+    pub(crate) backend: String,
+    pub(crate) fallback_reason: Option<String>,
 }
 
 impl CoreSources {
@@ -400,6 +403,7 @@ impl CoreSources {
     pub fn open(db_path: String, data_dir: String) -> SourcesResult<CoreSources> {
         let opened =
             crate::shared::secret_store(std::path::Path::new(&data_dir)).map_err(s::Error::from)?;
+        super::remote_access::install();
         Ok(Self {
             backend: opened.backend().as_str().into(),
             fallback_reason: opened.fallback_reason,
@@ -482,6 +486,7 @@ impl CoreSources {
         // Nor the own OAuth client of a cloud (NET-017).
         options.cloud = stored.cloud;
         options.nextcloud = stored.nextcloud;
+        options.remote = stored.remote;
         // The LAN name comes from discovery, not the form (BUG-004).
         if options.lan_name.is_none() {
             options.lan_name = stored.lan_name;

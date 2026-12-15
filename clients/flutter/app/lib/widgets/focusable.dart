@@ -20,6 +20,7 @@ import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../theme/kinolune_theme.dart';
+import 'tv_idle.dart';
 
 class KFocusable extends StatefulWidget {
   const KFocusable({
@@ -37,9 +38,25 @@ class KFocusable extends StatefulWidget {
     this.selected,
     this.focusable = true,
     this.haptic = HapticEvent.tap,
+    this.lift = false,
+    this.onHighlightChange,
+    this.shadow = true,
   });
 
   final Widget Function(BuildContext context, bool focused) builder;
+
+  /// A card of redesign v2 (DSN-030, palette-v2 «Поведение карточек»): the
+  /// mouse pointer lifts it as fully as the remote's focus (scale and
+  /// shadow), not half-way.
+  final bool lift;
+
+  /// The card is highlighted or no longer: a mouse pointer over it, or its
+  /// focus shown by a remote or keyboard (not by a tap or click).
+  final ValueChanged<bool>? onHighlightChange;
+
+  /// Cast the focus shadow and glow; off for flat rows inside a glass panel
+  /// (settings), where the panel clips them into a dark band (DSN-029).
+  final bool shadow;
   final VoidCallback? onActivate;
 
   /// Long press, right click or the menu key (UI-008), or holding OK /
@@ -80,6 +97,18 @@ class _KFocusableState extends State<KFocusable>
   bool _focused = false;
   bool _hovered = false;
   bool _pressed = false;
+  bool _highlighted = false;
+
+  /// Tells [KFocusable.onHighlightChange] about a change of the highlight.
+  void _syncHighlight() {
+    final keyboard =
+        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    final h = _hovered || (_focused && keyboard);
+    if (h == _highlighted) return;
+    _highlighted = h;
+    widget.onHighlightChange?.call(h);
+  }
+
   Offset _pointer = _stillLight;
 
   /// Held OK / Select (QA-015): a short press activates on release, a long
@@ -92,7 +121,19 @@ class _KFocusableState extends State<KFocusable>
   );
 
   @override
+  void initState() {
+    super.initState();
+    TvIdle.idle.addListener(_onIdle);
+  }
+
+  /// TV-003: the idle dim changes the look of TV elements only.
+  void _onIdle() {
+    if (mounted && KDensity.of(context).isTv) setState(() {});
+  }
+
+  @override
   void dispose() {
+    TvIdle.idle.removeListener(_onIdle);
     _hold?.cancel();
     _breath.dispose();
     super.dispose();
@@ -142,6 +183,7 @@ class _KFocusableState extends State<KFocusable>
     }
     setState(() => _focused = f);
     widget.onFocusChange?.call(f);
+    _syncHighlight();
     final d = KDensity.of(context);
     if (f && d.isTv && !_reduceMotion) {
       _breath.repeat(reverse: true);
@@ -174,16 +216,25 @@ class _KFocusableState extends State<KFocusable>
     final motion = PaMotion.of(context);
     final still = motion.reduceMotion;
     final active = _focused || _hovered;
+    final lifted = _focused || (widget.lift && _hovered);
     final rawScale = _pressed
         ? .97
-        : _focused
+        : lifted
         ? (widget.focusScale ?? d.focusScaleCard)
         : _hovered
         ? 1 + ((widget.focusScale ?? d.focusScaleCard) - 1) * .5
         : 1.0;
-    final scale = motion.scale(rawScale);
+    // TV-003: idle on a TV — the focused element grows 2 % more, the rest
+    // fades (below).
+    final idle = d.isTv && TvIdle.idle.value;
+    final scale = motion.scale(
+      idle && _focused ? rawScale * tvIdleFocusBoost : rawScale,
+    );
     final radius = BorderRadius.circular(widget.radius ?? d.cardRadius);
-    final showGlow = _focused && (d.isTv || d.isDesktop);
+    final showGlow = widget.shadow && _focused && (d.isTv || d.isDesktop);
+    // DSN-030: a lifted card casts the token shadow (`card.focus.shadow`).
+    final showShadow =
+        showGlow || (widget.shadow && widget.lift && _hovered && !d.isPhone);
 
     final content = AnimatedBuilder(
       animation: _breath,
@@ -212,10 +263,10 @@ class _KFocusableState extends State<KFocusable>
                           center: Alignment(light.dx * 2 - 1, light.dy * 2 - 1),
                           radius: 1.1,
                           colors: [
-                            Colors.white.withValues(
+                            KColors.onArt.withValues(
                               alpha: _focused ? .22 : .12,
                             ),
-                            Colors.white.withValues(alpha: 0),
+                            KColors.onArt.withValues(alpha: 0),
                           ],
                         ),
                       ),
@@ -249,7 +300,10 @@ class _KFocusableState extends State<KFocusable>
             enabled: widget.focusable,
             onShowFocusHighlight: (_) {},
             onFocusChange: _setFocus,
-            onShowHoverHighlight: (h) => setState(() => _hovered = h),
+            onShowHoverHighlight: (h) {
+              setState(() => _hovered = h);
+              _syncHighlight();
+            },
             mouseCursor: widget.onActivate != null
                 ? SystemMouseCursors.click
                 : MouseCursor.defer,
@@ -309,25 +363,26 @@ class _KFocusableState extends State<KFocusable>
                 child: AnimatedScale(
                   scale: scale,
                   duration: motion.duration(
-                    _focused ? KMotion.focus : KMotion.focusOut,
+                    lifted ? KMotion.focus : KMotion.focusOut,
                   ),
-                  curve: _focused ? KMotion.focusCurve : Curves.easeOut,
+                  curve: lifted ? KMotion.focusCurve : Curves.easeOut,
                   child: AnimatedContainer(
                     duration: motion.duration(KMotion.focus),
                     decoration: BoxDecoration(
                       borderRadius: radius,
-                      boxShadow: showGlow
+                      boxShadow: showShadow
                           ? [
                               const BoxShadow(
                                 color: Color(0x73000000),
                                 blurRadius: 24,
                                 offset: Offset(0, 10),
                               ),
-                              BoxShadow(
-                                color: KColors.focusGlow,
-                                blurRadius: 22,
-                                spreadRadius: 1,
-                              ),
+                              if (showGlow)
+                                BoxShadow(
+                                  color: KColors.focusGlow,
+                                  blurRadius: 22,
+                                  spreadRadius: 1,
+                                ),
                             ]
                           : const [],
                     ),
@@ -339,12 +394,26 @@ class _KFocusableState extends State<KFocusable>
                       borderRadius: radius,
                       border: Border.all(
                         color: _focused && !d.isPhone
-                            ? Colors.white.withValues(alpha: .85)
+                            ? KColors.onArt.withValues(alpha: .85)
                             : Colors.transparent,
                         width: d.isTv ? 2 : 1.5,
                       ),
                     ),
-                    child: ClipRRect(borderRadius: radius, child: content),
+                    child: ClipRRect(
+                      borderRadius: radius,
+                      // Always in the tree (opacity 1 most of the time), so
+                      // the dim never re-creates focus nodes inside; at 1 it
+                      // paints straight through (no layer), so phones and
+                      // computers look exactly as before.
+                      child: TvIdleDim(
+                        key: const ValueKey('k-focusable-idle-dim'),
+                        opacity: idle && !_focused ? tvIdleDimOpacity : 1,
+                        duration: motion.duration(
+                          idle ? KMotion.focusOut * 3 : KMotion.focus,
+                        ),
+                        child: content,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -627,11 +696,16 @@ class KButton extends StatefulWidget {
     this.primary = false,
     this.autofocus = false,
     this.focusNode,
+    this.expand = false,
   });
 
   final String label;
   final IconData? icon;
   final VoidCallback? onPressed;
+
+  /// Takes the width it is given, the label in the middle (DSN-038: the
+  /// main button of a phone's detail page).
+  final bool expand;
 
   /// Long press, right click, the menu key or holding OK on a remote
   /// (NET-013: more ways to play).
@@ -668,10 +742,11 @@ class _KButtonState extends State<KButton> {
           fg = KColors.focusLabel;
         } else if (widget.primary) {
           bg = KColors.accent;
-          fg = Colors.white;
+          // DSN-030: the palette's label on the accent (dark on №12).
+          fg = KColors.onAccent;
         } else {
-          bg = Colors.white.withValues(alpha: .12);
-          fg = Colors.white;
+          bg = KColors.onArt.withValues(alpha: .12);
+          fg = KColors.onArt;
         }
         final vPad = d.isTv ? 10.0 : 11.0;
         return AnimatedContainer(
@@ -688,7 +763,10 @@ class _KButtonState extends State<KButton> {
           // TalkBack read "Play, Play").
           child: ExcludeSemantics(
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: widget.expand
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.start,
               children: [
                 if (widget.icon != null) ...[
                   Icon(widget.icon, color: fg, size: d.type.callout + 6),

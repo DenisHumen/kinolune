@@ -14,6 +14,7 @@ import '../widgets/focusable.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/settings_tiles.dart';
 import 'trakt_link.dart';
+import '../widgets/k_overlays.dart';
 
 /// The Trakt section of the settings; nothing without the Rust core.
 class TraktSettingsSection extends StatefulWidget {
@@ -124,12 +125,9 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
             );
           },
         ),
-        ValueListenableBuilder<bool>(
-          valueListenable: services.showAdvancedSettings,
-          builder: (context, advanced, _) => advanced
-              ? _OwnClient(trakt: trakt, onSaved: () => setState(() {}))
-              : const SizedBox.shrink(),
-        ),
+        // Rare: behind «Дополнительно» of its group (or found by search).
+        if (SettingsAdvancedScope.of(context))
+          _OwnClient(trakt: trakt, onSaved: () => setState(() {})),
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(
@@ -253,8 +251,10 @@ class _OwnClientState extends State<_OwnClient> {
 /// Device code sign-in: the code, a QR code of the activation page with
 /// the code filled in, polling until the user confirms. Returns the user
 /// name ('' if unknown) or null.
-Future<String?> showTraktSignIn(BuildContext context) =>
-    showDialog<String>(context: context, builder: (_) => const _SignInDialog());
+Future<String?> showTraktSignIn(BuildContext context) => showKDialog<String>(
+  context: context,
+  builder: (_) => const _SignInDialog(),
+);
 
 class _SignInDialog extends StatefulWidget {
   const _SignInDialog();

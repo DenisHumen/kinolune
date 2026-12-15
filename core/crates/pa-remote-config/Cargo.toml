@@ -16,6 +16,8 @@ default = ["http"]
 http = ["dep:ureq"]
 
 [dependencies]
+# Mirrors of the config (ADR-0226).
+pa-endpoints = { path = "../pa-endpoints" }
 minisign-verify.workspace = true
 serde.workspace = true
 serde_json.workspace = true

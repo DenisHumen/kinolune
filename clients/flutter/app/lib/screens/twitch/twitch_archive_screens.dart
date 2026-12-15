@@ -22,8 +22,11 @@ import '../../twitch/twitch_downloads.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/settings_tiles.dart';
 import '../../widgets/undo_snack.dart';
-import '../library_grid_screen.dart' show FilterPill;
+import '../../widgets/glass_pill.dart' show FilterPill;
+import '../../widgets/liquid_tabs.dart';
 import 'twitch_archive_library_view.dart';
+import 'twitch_saved_menu.dart';
+import '../../widgets/k_overlays.dart';
 
 String archiveSize(int bytes) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB']; // l10n-ignore
@@ -153,7 +156,6 @@ class _TwitchArchiveScreenState extends State<TwitchArchiveScreen> {
     final pad = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
     return Scaffold(
       key: const ValueKey('twitch-archive-page'),
-      backgroundColor: KColors.bgBase,
       body: ListView(
         padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
         children: [
@@ -183,28 +185,31 @@ class _TwitchArchiveScreenState extends State<TwitchArchiveScreen> {
           ),
           Padding(
             padding: pad,
-            child: Wrap(
-              spacing: 8,
-              children: [
-                FilterPill(
-                  key: const ValueKey('twitch-archive-tab-library'),
-                  label: l.twitchArchiveLibrary,
-                  selected: _tab == _Tab.library,
-                  onTap: () => setState(() => _tab = _Tab.library),
-                ),
-                FilterPill(
-                  key: const ValueKey('twitch-archive-tab-recordings'),
-                  label: l.twitchArchiveRecordings,
-                  selected: _tab == _Tab.recordings,
-                  onTap: () => setState(() => _tab = _Tab.recordings),
-                ),
-                FilterPill(
-                  key: const ValueKey('twitch-archive-tab-downloads'),
-                  label: l.twitchArchiveDownloads,
-                  selected: _tab == _Tab.downloads,
-                  onTap: () => setState(() => _tab = _Tab.downloads),
-                ),
-              ],
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LiquidTabs(
+                wrap: true,
+                children: [
+                  LiquidTab(
+                    key: const ValueKey('twitch-archive-tab-library'),
+                    label: l.twitchArchiveLibrary,
+                    selected: _tab == _Tab.library,
+                    onTap: () => setState(() => _tab = _Tab.library),
+                  ),
+                  LiquidTab(
+                    key: const ValueKey('twitch-archive-tab-recordings'),
+                    label: l.twitchArchiveRecordings,
+                    selected: _tab == _Tab.recordings,
+                    onTap: () => setState(() => _tab = _Tab.recordings),
+                  ),
+                  LiquidTab(
+                    key: const ValueKey('twitch-archive-tab-downloads'),
+                    label: l.twitchArchiveDownloads,
+                    selected: _tab == _Tab.downloads,
+                    onTap: () => setState(() => _tab = _Tab.downloads),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -438,10 +443,16 @@ class _SavedTile extends StatelessWidget {
       if (file.sizeBytes > 0) archiveSize(file.sizeBytes),
       origin,
     ].join(' · ');
+    void play() => unawaited(playArchiveFile(context, file));
+    void menu(Offset at) =>
+        unawaited(showSavedFileMenu(context, file, position: at, onPlay: play));
     return InkWell(
       key: ValueKey('twitch-saved-${file.assetId}'),
       // TWI-028: plays offline with its chat, chapters and cover.
-      onTap: () => unawaited(playArchiveFile(context, file)),
+      onTap: play,
+      // UI-063: the menu of the file.
+      onLongPress: () => menu(_centreOf(context)),
+      onSecondaryTapUp: (e) => menu(e.globalPosition),
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           d.pageInsets.left,
@@ -522,6 +533,13 @@ class _SavedTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The centre of [context]'s box, global.
+Offset _centreOf(BuildContext context) {
+  final box = context.findRenderObject() as RenderBox?;
+  if (box == null || !box.hasSize) return Offset.zero;
+  return box.localToGlobal(box.size.center(Offset.zero));
 }
 
 /// Asks for a folder and copies [file] there for TwitchDownloader: the
@@ -619,7 +637,7 @@ Future<bool> confirmRecordWarning(BuildContext context) async {
   }
   if (!context.mounted) return false;
   final l = context.l10n;
-  final ok = await showDialog<bool>(
+  final ok = await showKDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('twitch-record-warning'),
@@ -725,7 +743,7 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
   }
 
   Future<int?> _askNumber(String title, int? current) async {
-    final result = await showDialog<(int?,)>(
+    final result = await showKDialog<(int?,)>(
       context: context,
       builder: (context) => _NumberDialog(title: title, current: current),
     );
@@ -745,7 +763,6 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
     final rule = _rule;
     return Scaffold(
       key: ValueKey('twitch-rule-page-${widget.userId}'),
-      backgroundColor: KColors.bgBase,
       body: ListView(
         padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
         children: [
@@ -1013,7 +1030,7 @@ class _TwitchArchiveSettingsScreenState
     const gb = 1024 * 1024 * 1024;
     final current = recordings ? s.recordingsQuotaBytes : s.downloadsQuotaBytes;
     const options = [0, 50, 100, 250, 500, 1000, 2000];
-    final picked = await showDialog<int>(
+    final picked = await showKDialog<int>(
       context: context,
       builder: (context) => SimpleDialog(
         title: Text(l.twitchArchiveQuota),
@@ -1072,7 +1089,6 @@ class _TwitchArchiveSettingsScreenState
     final pad = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
     return Scaffold(
       key: const ValueKey('twitch-archive-settings-page'),
-      backgroundColor: KColors.bgBase,
       body: ListView(
         padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
         children: [

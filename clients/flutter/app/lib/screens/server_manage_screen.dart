@@ -22,7 +22,9 @@ import '../widgets/settings_tiles.dart';
 import 'server_anidb_section.dart';
 import 'server_compat_notice.dart';
 import 'server_family_screen.dart';
+import 'server_remote_section.dart';
 import 'server_setup_screen.dart';
+import '../widgets/k_overlays.dart';
 
 /// The «Сервер» section of the settings: one row per own server.
 class ServerSettingsSection extends StatelessWidget {
@@ -269,25 +271,46 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
       for (final lib in _status?.libraries ?? const <ServerLibrary>[])
         ?lib.path,
     };
-    final picked = await showDialog<ChosenFolder>(
+    // LIB-031: the app sorts what a folder holds, so nothing is asked; the
+    // type (music, own videos…) can still be told as an optional hint.
+    var tell = false;
+    final picked = await showKDialog<ChosenFolder>(
       context: context,
       builder: (dialog) => Dialog(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 600, maxHeight: 640),
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
-            child: ServerFolderPicker(
-              session: s,
-              taken: taken,
-              onPick: (folder) async {
-                final kind = await askServerFolderKind(dialog, folder.name);
-                if (kind != null && dialog.mounted) {
-                  Navigator.pop(
-                    dialog,
-                    ChosenFolder(folder: folder, kind: kind),
-                  );
-                }
-              },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                StatefulBuilder(
+                  builder: (context, setTell) => SwitchListTile(
+                    key: const ValueKey('server-add-kind-hint'),
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.tune),
+                    title: Text(context.l10n.serverSetupKindChange),
+                    value: tell,
+                    onChanged: (v) => setTell(() => tell = v),
+                  ),
+                ),
+                ServerFolderPicker(
+                  session: s,
+                  taken: taken,
+                  onPick: (folder) async {
+                    final kind = tell
+                        ? await askServerFolderKind(dialog, folder.name)
+                        : ServerFolderKind.auto;
+                    if (kind != null && dialog.mounted) {
+                      Navigator.pop(
+                        dialog,
+                        ChosenFolder(folder: folder, kind: kind),
+                      );
+                    }
+                  },
+                ),
+              ],
             ),
           ),
         ),
@@ -298,8 +321,11 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     final existing = [
       for (final lib in _status?.libraries ?? const <ServerLibrary>[]) lib.name,
     ];
-    var name = serverFolderKindLabel(l, picked.kind);
-    if (existing.contains(name)) name = '$name — ${picked.folder.name}';
+    final name = uniqueLibraryName(
+      chosenLibraryName(l, picked, [picked]),
+      picked.folder,
+      existing,
+    );
     await _act(
       (s) =>
           s.addLibrary(name: name, path: picked.folder.path, kind: picked.kind),
@@ -308,7 +334,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
 
   Future<void> _remove(ServerLibrary lib) async {
     final l = context.l10n;
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         content: Text(l.serverManageRemoveConfirm(lib.name)),
@@ -469,6 +495,11 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
         // UI-064: the server's AniDB account (SRV-024).
         ServerAnidbSection(session: session, revision: _revision),
       ]);
+    }
+    // SRV-013: this device reaching the server outside the home; no owner
+    // sign-in needed.
+    if (Services.of(context).remoteAccess case final link?) {
+      children.add(ServerRemoteSection(link: link, sourceId: widget.source.id));
     }
     if (_error case final e?) {
       children.add(

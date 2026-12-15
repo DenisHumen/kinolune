@@ -15,8 +15,16 @@
 // Referer, and the page passes it to Paddle as `custom_data`; the backend
 // maps Paddle's webhook back to the account by it (the ADR describes the
 // mapping).
+//
+// SUB-035 (ADR-0233): the fragment also carries the build's payment mode
+// (`mode=sandbox|live`). The site is published in one mode only; the page
+// refuses to open Paddle when the app's mode differs, so a sandbox build
+// (dev, CI, an old test release) never reaches live payments on a live
+// site with a link token its test backend issued, and a live build never
+// pays on a sandbox page.
 
 import '../branding.dart';
+import '../plus/plus_availability.dart';
 import '../store_payments.dart';
 
 /// The plan the checkout page preselects; the user can switch it there.
@@ -51,6 +59,7 @@ Uri? plusCheckoutUri({
   required String linkToken,
   required String languageCode,
   PlusPlan plan = PlusPlan.annual,
+  PlusMode? mode,
 }) {
   if (!StorePayments.externalPaymentLinks) return null;
   if (!plusWebCheckoutAllowed || !_linkToken.hasMatch(linkToken)) return null;
@@ -58,7 +67,12 @@ Uri? plusCheckoutUri({
       ? languageCode
       : 'en';
   return Uri.parse('$kPlusCheckoutSite/$lang/$kPlusCheckoutPath').replace(
-    fragment: Uri(queryParameters: {'plan': plan.name, 'link': linkToken})
-        .query,
+    fragment: Uri(
+      queryParameters: {
+        'plan': plan.name,
+        'mode': (mode ?? plusModeOf(kPlusModeDefine)).name,
+        'link': linkToken,
+      },
+    ).query,
   );
 }

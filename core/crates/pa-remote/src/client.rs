@@ -389,6 +389,9 @@ pub struct Client {
     /// The pinned certificate over HTTPS: the setup code is sent only
     /// after the server proved it for this certificate (BUG-046).
     pinned: Option<Fingerprint>,
+    /// Keeps the tunnel of a relayed route open while the client lives
+    /// (SRV-013, [`with_route`](Self::with_route)).
+    route: Option<crate::access::Route>,
 }
 
 impl fmt::Debug for Client {
@@ -456,7 +459,24 @@ impl Client {
             session: Mutex::new(Session::default()),
             sink: None,
             pinned,
+            route: None,
         })
+    }
+
+    /// Keeps `route` (and the tunnel behind it, SRV-013) alive as long as
+    /// this client: a tree or a player that still holds the client keeps
+    /// reading after the app has moved on to another route.
+    #[must_use]
+    pub fn with_route(self, route: &crate::access::Route) -> Self {
+        Self {
+            route: Some(route.clone()),
+            ..self
+        }
+    }
+
+    /// The route the client was made for, if any ([`with_route`](Self::with_route)).
+    pub fn route(&self) -> Option<&crate::access::Route> {
+        self.route.as_ref()
     }
 
     /// Resumes a session with a stored refresh token; `sink` gets every

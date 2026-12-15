@@ -23,6 +23,7 @@ import '../l10n/l10n.dart';
 import '../notices/in_app_notices.dart';
 import '../notices/notifier.dart';
 import 'device_sync.dart';
+import '../widgets/k_overlays.dart';
 
 /// Id of the TV's notice card.
 const remoteInputNoticeId = 'remote-input';
@@ -270,7 +271,8 @@ class TvRemoteInput {
   );
 }
 
-/// Shows "Type from your phone" while the app is in the background.
+/// Shows "Type from your phone" while the app is in the background: the
+/// platform side, called only by [LocalNotifier] (SUB-005).
 abstract class RemoteInputNotifier {
   /// Asks for the permission to notify (when the user is looking).
   Future<void> ensurePermission();
@@ -285,7 +287,9 @@ class PhoneRemoteInput extends ChangeNotifier {
   PhoneRemoteInput({required this.sync, this.notifier, required this.l10n});
 
   final DeviceSync sync;
-  final RemoteInputNotifier? notifier;
+
+  /// Where the system notice goes (SUB-005); null shows none.
+  final Notifier? notifier;
 
   /// Strings for the notification in the current UI language.
   final AppLocalizations Function() l10n;
@@ -309,7 +313,7 @@ class PhoneRemoteInput extends ChangeNotifier {
   void dispose() {
     unawaited(_sub?.cancel());
     _sub = null;
-    if (_notified) unawaited(notifier?.cancel());
+    if (_notified) unawaited(notifier?.cancel(InAppNoticeKind.remoteInput));
     super.dispose();
   }
 
@@ -319,7 +323,7 @@ class PhoneRemoteInput extends ChangeNotifier {
     _foreground = value;
     if (value && _notified) {
       _notified = false;
-      unawaited(notifier?.cancel());
+      unawaited(notifier?.cancel(InAppNoticeKind.remoteInput));
     }
     if (value && _request != null) notifyListeners();
   }
@@ -352,10 +356,13 @@ class PhoneRemoteInput extends ChangeNotifier {
     final l = l10n();
     _notified = true;
     await n.show(
-      title: l.remoteInputNotificationTitle,
-      body: l.remoteInputNotificationBody(
-        f.deviceName ?? l.remoteInputUnknownDevice,
-        f.label ?? remoteInputFieldName(l, f.field),
+      SystemNotice(
+        kind: InAppNoticeKind.remoteInput,
+        title: l.remoteInputNotificationTitle,
+        body: l.remoteInputNotificationBody(
+          f.deviceName ?? l.remoteInputUnknownDevice,
+          f.label ?? remoteInputFieldName(l, f.field),
+        ),
       ),
     );
   }
@@ -365,7 +372,7 @@ class PhoneRemoteInput extends ChangeNotifier {
     _latest = null;
     if (_notified) {
       _notified = false;
-      unawaited(notifier?.cancel());
+      unawaited(notifier?.cancel(InAppNoticeKind.remoteInput));
     }
     notifyListeners();
   }
@@ -375,7 +382,7 @@ class PhoneRemoteInput extends ChangeNotifier {
     final r = _request;
     if (r == null) return;
     await _send(r, RemoteInputAction.open);
-    unawaited(notifier?.ensurePermission());
+    unawaited(notifier?.prepare(InAppNoticeKind.remoteInput));
   }
 
   /// The text so far; sent in order, only the latest while one is on its
@@ -607,13 +614,17 @@ class RemoteInputHost extends StatefulWidget {
   final DeviceSync sync;
   final InAppNotices notices;
 
-  /// Where the TV's card goes (SUB-005); banners into [notices] when null.
+  /// Where the TV's card and the phone's system notice go (SUB-005);
+  /// when null, banners into [notices] and the phone's notice through
+  /// [notifier].
   final Notifier? appNotifier;
 
   /// The app's navigator: the phone's sheet opens on it.
   final GlobalKey<NavigatorState> navigatorKey;
   final bool tv;
   final bool phone;
+
+  /// The platform notifier of the phone, used only without [appNotifier].
   final RemoteInputNotifier? notifier;
   final Widget child;
 
@@ -664,9 +675,17 @@ class _RemoteInputHostState extends State<RemoteInputHost>
         notifier: widget.appNotifier,
       )..start();
     } else if (widget.phone) {
+      final platform = widget.notifier;
       final phone = PhoneRemoteInput(
         sync: widget.sync,
-        notifier: widget.notifier,
+        notifier:
+            widget.appNotifier ??
+            (platform == null
+                ? null
+                : LocalNotifier(
+                    banners: widget.notices,
+                    remoteInput: () => platform,
+                  )),
         l10n: () => lookupAppLocalizations(
           Localizations.maybeLocaleOf(
                 widget.navigatorKey.currentContext ?? context,
@@ -719,7 +738,7 @@ class _RemoteInputHostState extends State<RemoteInputHost>
     if (ctx == null) return;
     _shown = r.session;
     unawaited(
-      showModalBottomSheet<void>(
+      showKSheet<void>(
         context: ctx,
         isScrollControlled: true,
         useSafeArea: true,

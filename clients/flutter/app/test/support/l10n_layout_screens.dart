@@ -33,6 +33,7 @@ Future<void> _tap(WidgetTester t, String text) async {
 
 /// Settings → Manage sources → Browse files of the demo source (UI-006).
 Future<void> _openFileBrowser(WidgetTester t, AppLocalizations l) async {
+  await openSettingsGroup(t, 'library');
   await t.ensureVisible(find.text(l.sourcesManage));
   await settle(t, 4);
   await _tap(t, l.sourcesManage);
@@ -102,8 +103,11 @@ final _flows = <String, (Section, _Step?)>{
     Section.shows,
     (t, _) async {
       await _tap(t, 'The Archive');
-      await t.ensureVisible(find.byKey(const ValueKey('show-order')));
+      // DSN-038: the order is an entry of the page's «•••» menu.
+      await t.ensureVisible(find.byKey(const ValueKey('detail-more')));
       await settle(t, 4);
+      await t.tap(find.byKey(const ValueKey('detail-more')));
+      await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('show-order')));
       await settle(t, 6);
     },
@@ -112,8 +116,11 @@ final _flows = <String, (Section, _Step?)>{
     Section.shows,
     (t, _) async {
       await _tap(t, 'The Archive');
-      await t.ensureVisible(find.byKey(const ValueKey('show-order')));
+      // DSN-038: the order is an entry of the page's «•••» menu.
+      await t.ensureVisible(find.byKey(const ValueKey('detail-more')));
       await settle(t, 4);
+      await t.tap(find.byKey(const ValueKey('detail-more')));
+      await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('show-order')));
       await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('show-order-anidb')));
@@ -234,11 +241,18 @@ final _flows = <String, (Section, _Step?)>{
     },
   ),
   'settings': (Section.settings, null),
-  'add-source': (Section.settings, (t, l) => _tap(t, l.addSourceTitle)),
+  'add-source': (
+    Section.settings,
+    (t, l) async {
+      await openSettingsGroup(t, 'library');
+      await _tap(t, l.addSourceTitle);
+    },
+  ),
   // UI-005: the SMB form and the Sources screen.
   'add-source-smb': (
     Section.settings,
     (t, l) async {
+      await openSettingsGroup(t, 'library');
       await _tap(t, l.addSourceTitle);
       await _tap(t, l.sourcesTypeSmb);
     },
@@ -246,6 +260,7 @@ final _flows = <String, (Section, _Step?)>{
   'sources': (
     Section.settings,
     (t, l) async {
+      await openSettingsGroup(t, 'library');
       await t.ensureVisible(find.text(l.sourcesManage));
       await settle(t, 4);
       await _tap(t, l.sourcesManage);
@@ -281,6 +296,7 @@ final _flows = <String, (Section, _Step?)>{
   'devices': (
     Section.settings,
     (t, l) async {
+      await openSettingsGroup(t, 'devices');
       await t.ensureVisible(find.text(l.devicesTitle).last);
       await settle(t, 4);
       await t.tap(find.text(l.devicesTitle).last);
@@ -292,7 +308,7 @@ final _flows = <String, (Section, _Step?)>{
   'subtitles': (
     Section.settings,
     (t, l) async {
-      await openAdvancedSettings(t);
+      await openSettingsGroup(t, 'playback');
       await t.ensureVisible(find.text(l.subtitlesStyleTitle).last);
       await settle(t, 4);
       await t.tap(find.text(l.subtitlesStyleTitle).last);
@@ -305,6 +321,7 @@ final _flows = <String, (Section, _Step?)>{
   'about': (
     Section.settings,
     (t, l) async {
+      await openSettingsGroup(t, 'about');
       await t.ensureVisible(find.text(l.settingsAboutApp('Kinolune')));
       await settle(t, 4);
       await _tap(t, l.settingsAboutApp('Kinolune'));
@@ -315,6 +332,7 @@ final _flows = <String, (Section, _Step?)>{
   'settings-storage': (
     Section.settings,
     (t, l) async {
+      await openSettingsGroup(t, 'about');
       await openAdvancedSettings(t);
       await t.ensureVisible(find.text(l.settingsStorageTitle));
       await settle(t, 4);
@@ -323,6 +341,7 @@ final _flows = <String, (Section, _Step?)>{
   'about-licences': (
     Section.settings,
     (t, l) async {
+      await openSettingsGroup(t, 'about');
       await t.ensureVisible(find.text(l.settingsAboutApp('Kinolune')));
       await settle(t, 4);
       await _tap(t, l.settingsAboutApp('Kinolune'));

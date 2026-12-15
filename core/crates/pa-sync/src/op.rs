@@ -538,6 +538,7 @@ impl OpBody {
                 if is_secret_setting(key) {
                     return Err(Error::Invalid("secret setting"));
                 }
+                crate::ui_settings::validate(key, value.as_deref())?;
                 value
                     .as_deref()
                     .map_or(Ok(()), |v| check_json(v, "setting value"))

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_platform_secrets/pa_platform_secrets.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
@@ -38,7 +39,9 @@ import 'platform/notice_agent.dart';
 import 'platform/form_factor.dart';
 import 'platform/libmpv_check.dart';
 import 'platform/performance_profile.dart';
+import 'plus/plus_availability.dart';
 import 'plus/plus_store.dart';
+import 'screens/library_open_error.dart';
 import 'screens/twitch/twitch_embed_screen.dart';
 import 'screens/twitch/twitch_multiview_screen.dart';
 import 'screens/twitch/twitch_player_screen.dart';
@@ -59,6 +62,7 @@ import 'sources/core_server_admin.dart';
 import 'sources/core_server_family.dart';
 import 'sources/server_family.dart';
 import 'sources/kinolune_link.dart';
+import 'sources/remote_access.dart';
 import 'sources/server_admin.dart';
 import 'sources/cloud_link.dart';
 import 'sources/nextcloud_link.dart';
@@ -67,8 +71,13 @@ import 'sources/subsonic_link.dart';
 import 'sources/source_manager.dart';
 import 'sync/device_info.dart';
 import 'sync/device_sync.dart';
+import 'sync/family_notice.dart';
+import 'sync/remote_input_platform.dart';
 import 'sync/sync_pace.dart';
 import 'trakt/trakt_link.dart';
+import 'screens/twitch/channel/channel_links.dart' show channelPanelsLoader;
+import 'trailers/trailer_platform.dart' show registerDesktopTrailerEmbed;
+import 'twitch/core_channel_panels.dart';
 import 'twitch/core_chat_replay.dart';
 import 'twitch/core_live_source.dart';
 import 'twitch/core_twitch_backend.dart';
@@ -79,9 +88,11 @@ import 'twitch/remote_config_refresh.dart';
 import 'twitch/twitch_archive.dart';
 import 'twitch/twitch_auth_sync.dart';
 import 'twitch/twitch_backend.dart';
+import 'twitch/twitch_clip_native.dart';
 import 'twitch/twitch_downloads.dart';
 import 'twitch/twitch_native.dart';
 import 'twitch/twitch_service.dart';
+import 'twitch/webkit_codecs.dart';
 import 'widgets/artwork_image.dart';
 import 'widgets/error_boundary.dart';
 import 'widgets/kinolune_plus.dart';
@@ -90,7 +101,14 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // UI-022: `kinolune://` links and files of the command line (desktop).
   LaunchLinks.initial = args;
-  ensurePaPlayerInitialized();
+  try {
+    ensurePaPlayerInitialized();
+  } on Exception catch (e) {
+    // BUG-094: a build without libmpv (iOS without Mpv.framework) still
+    // opens the library; PlayerScreen says playback is unavailable and
+    // goes back (paPlayerAvailable) instead of the red error screen.
+    debugPrint('Player unavailable: $e');
+  }
   registerAppLicenses();
   // BUG-026: a screen that fails to build inside an ErrorBoundary shows an
   // error with «Повторить» / «Назад», not a gray window.
@@ -101,6 +119,12 @@ Future<void> main(List<String> args) async {
   final performance = await detectPerformanceProfile();
   // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
   Haptics.instance.supported = formFactor == FormFactor.phone;
+  // UI-065: soft interface sounds, on by default on TV only (Android plays
+  // them; elsewhere the backend is silent); never over a video.
+  UiSounds.instance
+    ..onByDefault = formFactor == FormFactor.tv
+    ..quiet = (() => PlayerScreen.anyOpen.value)
+    ..supported = true;
   final dir = await getApplicationSupportDirectory();
   // CORE-008: opt-in logs and crash reports (nothing is written without it).
   if (!AppConfig.demo) await startDiagnostics(dir.path);
@@ -111,6 +135,7 @@ Future<void> main(List<String> args) async {
   NextcloudLink? nextcloud;
   SubsonicLink? subsonic;
   KinoluneLink? kinolune;
+  RemoteAccessLink? remoteAccess;
   ServerSetupLink? serverSetup;
   ServerFamily? serverFamily;
   TraktLink? trakt;
@@ -144,7 +169,8 @@ Future<void> main(List<String> args) async {
   } else {
     // Rust core by default (UI-024); the v0 database is imported on the first
     // start and kept as kinolune.db.v0.bak. v0 is the fallback.
-    final opened = await openAppLibrary(dir.path, rustCore: AppConfig.rustCore);
+    // BUG-078: never an empty library in place of the user's one.
+    final opened = await _openLibrary(dir.path, formFactor);
     library = opened.library;
     rescan = opened.importedV0;
     v0SourceIds = opened.v0SourceIds;
@@ -220,6 +246,19 @@ Future<void> main(List<String> args) async {
           dataDir: dir.path,
         );
         kinolune = own;
+        // SRV-013: the own server outside the home; the way is chosen
+        // again when the device changes networks.
+        remoteAccess = CoreRemoteAccessLink(own.core);
+        if (library case final LibraryRemoteAccess remote) {
+          listenConnectivity(
+            (_) => unawaited(
+              remote.networkChanged().catchError(
+                (Object e) => debugPrint('Network change not handled: $e'),
+              ),
+            ),
+            what: 'remote access',
+          );
+        }
         // SRV-021: setting the own server up from the app.
         serverSetup = const CoreServerSetupLink();
         // SRV-025: one library of all the user's servers, read again
@@ -330,6 +369,10 @@ Future<void> main(List<String> args) async {
         );
         twitchNativeSource = source;
         if (config != null) twitchReplay = coreTwitchReplay(config);
+        // TWI-037: «О канале» panels from GQL when the config allows.
+        if (config != null) {
+          channelPanelsLoader = coreChannelPanelsLoader(config);
+        }
         twitchConfig = config;
         // TWI-042: VOD chapters from GQL when the config allows.
         if (twitchBackend case final CoreTwitchBackend backend) {
@@ -396,6 +439,11 @@ Future<void> main(List<String> args) async {
   // TWI-009: "X is live" — the core's watcher for the signed-in account
   // (EventSub + polling), or its made-up Twitch in demo mode.
   late final AppServices services;
+  final pluginNotifier = PluginLiveNotifier(
+    l10n: () => lookupAppLocalizations(
+      services.locale.value ?? services.systemLocale(),
+    ),
+  );
   final preferences = FilePreferences('${dir.path}/preferences.json');
   LiveEventSource? Function(TwitchService)? liveSources;
   if (AppConfig.demo) {
@@ -426,6 +474,7 @@ Future<void> main(List<String> args) async {
     nextcloud: nextcloud,
     subsonic: subsonic,
     kinolune: kinolune,
+    remoteAccess: remoteAccess,
     serverSetup: serverSetup,
     serverFamily: serverFamily,
     // SRV-023: «Найден новый сервер» with the app closed (desktop agent on
@@ -436,7 +485,10 @@ Future<void> main(List<String> args) async {
             seen: ServerNoticeSeen.inDir(dir.path),
             preferences: preferences,
             background: noticeBackgroundFor(dir.path),
-            askPermission: Platform.isAndroid && formFactor != FormFactor.tv
+            askPermission:
+                Platform.isAndroid &&
+                    formFactor != FormFactor.tv &&
+                    AppConfig.askNotifications
                 ? requestNotificationPermission
                 : null,
           ),
@@ -476,8 +528,10 @@ Future<void> main(List<String> args) async {
         : CoreScrobbleBackend.open('${dir.path}/scrobble'),
     // DIST-032: Wi-Fi and network from Home, Linux with NetworkManager only.
     network: openNetwork(demo: AppConfig.demo),
-    liveNotifier: PluginLiveNotifier(
-      l10n: () => lookupAppLocalizations(
+    liveNotifier: pluginNotifier,
+    // UI-027: "Type from your phone" while a phone app is in the background.
+    remoteInputNotifier: platformRemoteInputNotifier(
+      () => lookupAppLocalizations(
         services.locale.value ?? services.systemLocale(),
       ),
     ),
@@ -492,6 +546,30 @@ Future<void> main(List<String> args) async {
   );
   _watchLiveNotifications(services);
   unawaited(services.serverNotices?.start());
+  // BUG-072: «Найдено ваше устройство» while the app runs; not on a TV
+  // (the banner on Home is enough there) and not with demo data.
+  if (!AppConfig.demo && formFactor != FormFactor.tv) {
+    FamilyNotices(
+      sync: services.sync,
+      preferences: services.preferences,
+      sourceAddresses: () => networkSourceAddresses(services.sourceManager),
+      show: (notice) {
+        final l = lookupAppLocalizations(
+          services.locale.value ?? services.systemLocale(),
+        );
+        return pluginNotifier.showAppNotice(
+          id: kFamilyNoticeId,
+          title: l.familyNoticeTitle(notice.device),
+          body: notice.sameSource
+              ? l.familyNoticeBodySameSource
+              : l.familyNoticeBody,
+          payload: kFamilyNoticeLink,
+          channelId: kFamilyNoticeChannelId,
+          channelName: l.familyNoticeChannel,
+        );
+      },
+    ).start();
+  }
   // LIB-024: sources are checked when the app comes back and when the
   // network returns; no manual rescan.
   if (!AppConfig.demo) LibraryAutoCheck.attach(services.checkLibraryNow);
@@ -514,12 +592,34 @@ Future<void> main(List<String> args) async {
     );
     // TWI-022: the multiview's native tiles use the same source.
     registerTwitchMultiview(services.twitch, twitchNativeSource);
+    // BUG-065: clips play natively too (the core source resolves them).
+    final Object clips = twitchNativeSource;
+    if (clips is TwitchClipSource) services.twitch.clipSource = clips;
   }
   // BUG-030: the signed config is checked soon after start (not on the
   // first-frame path) and then periodically; a newer one changes the
   // Twitch route without a restart.
+  // SUB-035: Kinolune+ is on sale only while the signed config's
+  // `plus.enabled` is on; builds without a backend never read it.
+  core.CoreRemoteConfig? plusConfig;
+  if (plusAvailability.active && !AppConfig.demo) {
+    plusConfig = twitchConfig ?? await _openRemoteConfig(dir.path);
+    if (plusConfig != null) _applyPlusConfig(plusConfig);
+  }
   if (twitchConfig != null) {
-    _refreshRemoteConfig(twitchConfig, services.twitch, twitchReplay);
+    _refreshRemoteConfig(
+      twitchConfig,
+      services.twitch,
+      twitchReplay,
+      plus: plusConfig != null,
+    );
+  } else if (plusConfig != null) {
+    final config = plusConfig;
+    RemoteConfigRefresher(
+      check: () async =>
+          await config.refreshIfDue() == core.RemoteConfigRefresh.updated,
+      onUpdated: () => _applyPlusConfig(config),
+    ).start();
   }
   if (AppConfig.demo) {
     await seedDemoTwitchFavorites(services.twitch);
@@ -528,13 +628,21 @@ Future<void> main(List<String> args) async {
     // demo's channels are made up: it keeps "Open on Twitch"). Windows and
     // Linux check their runtime first; startup does not wait for it.
     unawaited(registerTwitchEmbed(services.twitch));
+    // UI-054: online trailers play in the same web view on Windows and
+    // Linux once its runtime is found.
+    unawaited(registerDesktopTrailerEmbed());
+    // BUG-065: whether WebKitGTK can decode H.264 (a directory listing,
+    // looked up once) is known before the first clip.
+    warmUpWebKitCodecs();
   }
   // Music tags and network-share items of an imported v0 library come with
   // a scan.
   if (rescan) unawaited(services.scan());
-  // SUB-016: Kinolune+ status from the store's billing (store builds, after
-  // the launch only; the SDK is not touched before it).
-  if (kinolunePlusLaunched && !AppConfig.demo) {
+  // SUB-016: Kinolune+ status from the store's billing (store builds with
+  // a backend only; the SDK is not touched otherwise). SUB-035: not tied to
+  // the remote flag `plus.enabled`, so stopping sales never ends a
+  // subscription that was paid for.
+  if (kinolunePlusActive && !AppConfig.demo) {
     unawaited(startPlusStoreSync());
   }
   // QA-006: cold-start timing, only with KINOLUNE_STARTUP_PROBE set.
@@ -577,6 +685,50 @@ void _watchLiveNotifications(AppServices services) {
 
 /// CORE-013: the Dart and Rust halves must be the same flavor. A mismatch
 /// is a packaging error: fatal in debug builds, logged in release builds.
+/// Opens the library; while the core database is there but cannot be
+/// opened ([LibraryOpenFailure], BUG-078), shows «Не удалось открыть
+/// медиатеку» and tries again on «Повторить».
+Future<OpenedLibrary> _openLibrary(String dir, FormFactor formFactor) async {
+  for (var attempt = 1; ; attempt++) {
+    try {
+      return await openAppLibrary(dir, rustCore: AppConfig.rustCore);
+    } on LibraryOpenFailure catch (e) {
+      // Goes to the diagnostics log (CORE-008) with the cause.
+      debugPrint('Library not opened: $e');
+      final retry = Completer<void>();
+      final rollback =
+          AppConfig.rustCore && await canRestorePreMigrationCopy(dir);
+      runApp(
+        LibraryOpenErrorApp(
+          // A new screen each time: «Повторить» is pressable again.
+          key: ValueKey(attempt),
+          formFactor: formFactor,
+          reason: e.cause,
+          onRetry: retry.complete,
+          // BUG-078 «Восстановить»: the self-healing of BUG-076 on demand.
+          onRepair: AppConfig.rustCore
+              ? (mode) async {
+                  try {
+                    final kept = await repairAppLibrary(dir, mode);
+                    // The file name only: no user folders in the log.
+                    final name = kept.split(RegExp(r'[/\\]')).last;
+                    debugPrint(
+                      'Library repaired (${mode.name}); old file kept: $name',
+                    );
+                  } catch (err) {
+                    debugPrint('Library repair (${mode.name}) failed: $err');
+                    rethrow;
+                  }
+                }
+              : null,
+          canRestorePreMigrationCopy: rollback,
+        ),
+      );
+      await retry.future;
+    }
+  }
+}
+
 void _checkCoreFlavor() {
   final problem = checkCoreFlavor(core.buildFlavor());
   if (problem == null) return;
@@ -598,8 +750,9 @@ BuildInfo _coreBuildInfo() {
   }
 }
 
-/// Opens the core's secret store: the platform store on Android, else the
-/// OS keychain with the encrypted-file fallback (CORE-007). The core bounds
+/// Opens the core's secret store: the platform store on Android and iOS
+/// (UI-038), else the OS keychain with the encrypted-file fallback
+/// (CORE-007). The core bounds
 /// the keychain with deadlines, so a locked or silent keyring costs a few
 /// seconds at most and never hangs the start.
 Future<SecretStorageInfo> _openCoreSecrets(String dataDir) async {
@@ -659,8 +812,9 @@ Future<CoreTwitchDownloadsSource?> _twitchDownloads(
 void _refreshRemoteConfig(
   core.CoreRemoteConfig config,
   TwitchService twitch,
-  TwitchReplayFactory? replay,
-) {
+  TwitchReplayFactory? replay, {
+  bool plus = false,
+}) {
   RemoteConfigRefresher(
     check: () async {
       final result = await config.refreshIfDue();
@@ -674,6 +828,7 @@ void _refreshRemoteConfig(
       return result == core.RemoteConfigRefresh.updated;
     },
     onUpdated: () {
+      if (plus) _applyPlusConfig(config);
       final killed =
           config.isKilled(feature: 'twitch.gql_playback') ||
           config.isKilled(feature: 'twitch.native_player');
@@ -681,11 +836,36 @@ void _refreshRemoteConfig(
       if (source != null) {
         registerTwitchNativePlayer(twitch, source, replay: replay);
         registerTwitchMultiview(twitch, source);
+        twitch.clipSource = source;
       }
       twitch.applyNativeConfig(allowed: source != null, killed: killed);
       debugPrint('Remote config: native Twitch ${source != null}');
     },
   ).start();
+}
+
+/// SUB-035: the signed remote config for Kinolune+ alone (store builds and
+/// full builds without the native Twitch route); cached or built-in copy, no
+/// network. Null when it cannot be opened: Kinolune+ then stays off sale.
+Future<core.CoreRemoteConfig?> _openRemoteConfig(String dataDir) async {
+  try {
+    return core.CoreRemoteConfig.open(
+      cacheDir: '$dataDir/remote-config',
+      appVersion: (await runningVersion()).text,
+      platform: Platform.operatingSystem,
+    );
+  } catch (e) {
+    debugPrint('Remote config unavailable: $e');
+    return null;
+  }
+}
+
+/// SUB-035: `plus.enabled` (minus kill-switches) decides whether Kinolune+
+/// is on sale. Turning it off hides purchases only; entitlements stay.
+void _applyPlusConfig(core.CoreRemoteConfig config) {
+  final on = config.isEnabled(feature: kPlusEnabledFlag);
+  plusAvailability.remoteEnabled = on;
+  debugPrint('Plus ${on ? 'on sale' : 'not on sale'} (remote config)');
 }
 
 /// TWI-004/TWI-014: the native playback path when the signed remote

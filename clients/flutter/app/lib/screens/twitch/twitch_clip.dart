@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
+import '../../platform/share_text.dart';
 import '../../services/app_services.dart';
 import '../../services/external_links.dart';
 import '../../twitch/twitch_models.dart';
@@ -28,6 +29,8 @@ import 'channel/clip_player.dart' show playTwitchClip;
 import 'twitch_embed_desktop.dart' show twitchEmbedCovered;
 import 'twitch_play.dart' show showTwitchSignIn;
 import 'twitch_widgets.dart' show formatLength, showOpenOnTwitch;
+import '../../theme/kinolune_theme.dart';
+import '../../widgets/k_overlays.dart';
 
 /// Alt+X: a clip on a computer, as on twitch.tv.
 bool isTwitchClipShortcut(KeyEvent event) =>
@@ -35,19 +38,8 @@ bool isTwitchClipShortcut(KeyEvent event) =>
     event.logicalKey == LogicalKeyboardKey.keyX &&
     HardwareKeyboard.instance.isAltPressed;
 
-/// The share channel of the Android shell (ShareBridge.kt).
-const _shareChannel = MethodChannel('app.kinolune/share');
-
 /// Hands [url] to the system share menu; false where there is none.
-Future<bool> shareTwitchLink(String url) async {
-  try {
-    return await _shareChannel.invokeMethod<bool>('shareText', url) ?? false;
-  } on MissingPluginException {
-    return false;
-  } on PlatformException {
-    return false;
-  }
-}
+Future<bool> shareTwitchLink(String url) => shareText(url);
 
 /// Runs a dialog over the embed screen: a desktop's native web view lies
 /// over Flutter and hides meanwhile (TWI-029, BUG-028).
@@ -154,7 +146,7 @@ class TwitchClipButton extends StatelessWidget {
                 dimension: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white,
+                  color: KColors.onArt,
                 ),
               ),
             ),
@@ -174,8 +166,8 @@ class TwitchClipButton extends StatelessWidget {
         if (compact) {
           return IconButton(
             key: const ValueKey('twitch-clip'),
-            color: Colors.white,
-            disabledColor: Colors.white38,
+            color: KColors.onArt,
+            disabledColor: KColors.onArt.withValues(alpha: .38),
             tooltip: tooltip,
             onPressed: onPressed,
             icon: icon,
@@ -186,8 +178,8 @@ class TwitchClipButton extends StatelessWidget {
           child: TextButton.icon(
             key: const ValueKey('twitch-clip'),
             style: TextButton.styleFrom(
-              foregroundColor: Colors.white,
-              disabledForegroundColor: Colors.white38,
+              foregroundColor: KColors.onArt,
+              disabledForegroundColor: KColors.onArt.withValues(alpha: .38),
             ),
             onPressed: onPressed,
             icon: icon,
@@ -201,7 +193,7 @@ class TwitchClipButton extends StatelessWidget {
 
 /// The «Клип готов» card: phone, computer and TV.
 Future<void> showTwitchClipReady(BuildContext context, TwitchNewClip clip) =>
-    showDialog<void>(
+    showKDialog<void>(
       context: context,
       builder: (_) => TwitchClipReadyCard(clip: clip),
     );

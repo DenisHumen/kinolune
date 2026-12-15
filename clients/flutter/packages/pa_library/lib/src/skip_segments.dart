@@ -15,6 +15,7 @@ class MediaSkipSegment {
     this.origin = '',
     this.provider,
     this.providerFile,
+    this.anime = false,
   });
 
   final MediaSkipKind kind;
@@ -32,6 +33,10 @@ class MediaSkipSegment {
   /// read from (its name), `null` when the app handed them over.
   final String? providerFile;
 
+  /// The file plays an anime (BUG-084): its intro is the opening and its
+  /// credits the ending.
+  final bool anime;
+
   @override
   bool operator ==(Object other) =>
       other is MediaSkipSegment &&
@@ -40,16 +45,17 @@ class MediaSkipSegment {
       other.endMs == endMs &&
       other.origin == origin &&
       other.provider == provider &&
-      other.providerFile == providerFile;
+      other.providerFile == providerFile &&
+      other.anime == anime;
 
   @override
   int get hashCode =>
-      Object.hash(kind, startMs, endMs, origin, provider, providerFile);
+      Object.hash(kind, startMs, endMs, origin, provider, providerFile, anime);
 
   @override
   String toString() =>
       'MediaSkipSegment(${kind.name}, $startMs–$endMs, $origin'
-      '${provider == null ? '' : ' $provider'})';
+      '${provider == null ? '' : ' $provider'}${anime ? ', anime' : ''})';
 }
 
 /// A library that knows intros and credits of its files (PLAY-011): chapter

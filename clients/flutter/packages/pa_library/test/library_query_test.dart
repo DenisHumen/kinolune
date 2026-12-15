@@ -164,6 +164,14 @@ void main() {
       ),
       ['The Matrix'],
     );
+    // UI-069: the watched title last, the others still by title.
+    expect(await titles(movies.withWatchedLast(true)), [
+      'Alien',
+      'Amelie',
+      'Inception',
+      'Ёлки',
+      'The Matrix',
+    ]);
     expect(
       await titles(
         const LibraryQuery(

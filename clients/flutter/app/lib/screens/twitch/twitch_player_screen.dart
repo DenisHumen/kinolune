@@ -59,6 +59,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_library/pa_library.dart' show RustLibrary;
 import 'package:pa_player/pa_player.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../../config.dart';
 import '../../flavor.dart';
@@ -81,10 +82,13 @@ import '../../twitch/twitch_native.dart';
 import '../../twitch/twitch_service.dart';
 import '../../twitch/twitch_skip_chatting.dart';
 import '../../widgets/error_boundary.dart';
+import 'channel/channel_links.dart' show ChannelLinksData, loadChannelPanels;
+import 'twitch_chat_links.dart';
 import 'twitch_clip.dart';
 import 'twitch_follow.dart';
 import 'twitch_record_live.dart';
 import 'twitch_widgets.dart';
+import '../../widgets/k_overlays.dart';
 
 /// Creates the player engine: [live] is the latency mode of a live stream,
 /// null for a VOD.
@@ -387,6 +391,8 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
   var _checkingCatchUp = false;
 
   ChatFeed? _chat;
+  // TWI-037: «Ссылки канала» beside the side chat; null: nothing to show.
+  ChannelLinksData? _links;
 
   /// The chat of the VOD (TWI-016), fed by the engine's position.
   ReplayChatFeed? _replay;
@@ -434,6 +440,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       widget.onMinimize != null &&
       FormFactorScope.of(context) != FormFactor.tv;
 
+  // UI-065: no interface sounds while this video plays.
+  final _quietSounds = UiSounds.instance.holdQuiet();
+
   @override
   void initState() {
     super.initState();
@@ -451,6 +460,23 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     _chapters = widget.target.chapters;
     if (isLive) _latency = TwitchLatencyController(clock: _services.clock);
     unawaited(_start());
+    unawaited(_loadLinks());
+  }
+
+  /// TWI-037: the channel's panels (GQL, full builds) and the links of its
+  /// description, for the «Ссылки канала» tab of the side chat.
+  Future<void> _loadLinks() async {
+    final login = widget.target.login;
+    if (login == null || login.isEmpty) return;
+    try {
+      final channel = _services.twitch.channelOf(login);
+      final panels = await loadChannelPanels(channel.userId);
+      if (!mounted) return;
+      final data = ChannelLinksData.of(channel.description, panels);
+      if (TwitchChatWithLinks.hasLinks(data)) setState(() => _links = data);
+    } catch (e) {
+      debugPrint('Twitch channel links of $login: $e');
+    }
   }
 
   /// TWI-042: a VOD without chapters (or with only the "≈" one) gets them
@@ -633,6 +659,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
 
   @override
   void dispose() {
+    _quietSounds();
     _services.sleepTimer.cancel();
     _unfollowEngine();
     _replay?.close();
@@ -794,6 +821,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         return;
       }
       final (vod, started) = found;
+      // DSN-033: Home's Continue card of this VOD keeps its title,
+      // channel and thumbnail.
+      unawaited(_services.twitch.rememberVod(vod));
       final stream = await widget.source.resolve(
         TwitchPlayTarget.vod(vod.id, login: login),
       );
@@ -996,7 +1026,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     }
     return Scaffold(
       key: const ValueKey('twitch-player'),
-      backgroundColor: Colors.black,
+      backgroundColor: KColors.sunken,
       body: body,
     );
   }
@@ -1172,7 +1202,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
               ),
               child: TextButton.icon(
                 key: const ValueKey('twitch-skip-chatting'),
-                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                style: TextButton.styleFrom(foregroundColor: KColors.onArt),
                 onPressed: skipChatting,
                 icon: const Icon(Icons.sports_esports_rounded),
                 label: Text(l.twitchSkipChatting),
@@ -1183,7 +1213,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       if (q != null && compact)
         IconButton(
           key: const ValueKey('twitch-quality'),
-          color: Colors.white,
+          color: KColors.onArt,
           tooltip: '${l.twitchPlayerQuality}: ${qualityLabel(l, q)}',
           onPressed: () => _chooseQuality(context),
           icon: Icon(
@@ -1193,7 +1223,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       else if (q != null)
         TextButton.icon(
           key: const ValueKey('twitch-quality'),
-          style: TextButton.styleFrom(foregroundColor: Colors.white),
+          style: TextButton.styleFrom(foregroundColor: KColors.onArt),
           onPressed: () => _chooseQuality(context),
           icon: Icon(
             q.audioOnly ? Icons.headphones_rounded : Icons.high_quality_rounded,
@@ -1203,7 +1233,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       if (playingLive)
         IconButton(
           key: const ValueKey('twitch-latency-mode'),
-          color: Colors.white,
+          color: KColors.onArt,
           tooltip: l.twitchPlayerLatencyMode,
           icon: Icon(
             _mode == LiveLatencyMode.lowLatency
@@ -1218,7 +1248,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
           _services.twitchDownloads != null)
         IconButton(
           key: const ValueKey('twitch-download'),
-          color: Colors.white,
+          color: KColors.onArt,
           tooltip: l.twitchDownload,
           icon: const Icon(Icons.download_rounded),
           onPressed: () => unawaited(_download(context)),
@@ -1247,7 +1277,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         if (wide && (_chatOn ?? true))
           IconButton(
             key: const ValueKey('twitch-theater'),
-            color: Colors.white,
+            color: KColors.onArt,
             tooltip: l.twitchPlayerTheater,
             isSelected: _theater,
             icon: const Icon(Icons.crop_7_5_rounded),
@@ -1255,7 +1285,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
           ),
         IconButton(
           key: const ValueKey('twitch-chat-toggle'),
-          color: Colors.white,
+          color: KColors.onArt,
           tooltip: (_chatOn ?? true)
               ? l.twitchPlayerHideChat
               : l.twitchPlayerShowChat,
@@ -1283,7 +1313,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     // null: the whole VOD.
     TwitchChapter? part;
     if (chapters.length > 1) {
-      final choice = await showDialog<(TwitchChapter?,)>(
+      final choice = await showKDialog<(TwitchChapter?,)>(
         context: context,
         builder: (context) => SimpleDialog(
           title: Text(l.twitchDownload),
@@ -1330,7 +1360,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     final stream = _stream;
     if (stream == null) return;
     final l = context.l10n;
-    final picked = await showDialog<TwitchQuality>(
+    final picked = await showKDialog<TwitchQuality>(
       context: context,
       builder: (context) => SimpleDialog(
         key: const ValueKey('twitch-quality-dialog'),
@@ -1361,7 +1391,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
 
   Future<void> _chooseMode(BuildContext context) async {
     final l = context.l10n;
-    final picked = await showDialog<LiveLatencyMode>(
+    final picked = await showKDialog<LiveLatencyMode>(
       context: context,
       builder: (context) => SimpleDialog(
         key: const ValueKey('twitch-mode-dialog'),
@@ -1510,7 +1540,18 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                     width: width,
                     child: ColoredBox(
                       color: KColorsChat.bg,
-                      child: SafeArea(left: false, child: chat),
+                      child: SafeArea(
+                        left: false,
+                        // TWI-037: «Чат | Ссылки канала» on a computer.
+                        child: tv
+                            ? chat
+                            : TwitchChatWithLinks(
+                                chat: chat,
+                                links: _links,
+                                channelUrl:
+                                    'https://www.twitch.tv/${widget.target.login ?? ''}', // l10n-ignore
+                              ),
+                      ),
                     ),
                   ),
                 ],
@@ -1580,7 +1621,7 @@ class TwitchChatResizeHandle extends StatelessWidget {
         onHorizontalDragUpdate: (d) => onDrag(d.delta.dx),
         onHorizontalDragEnd: (_) => onEnd(),
         // The full height of the row: a Row gives its children no height.
-        child: const SizedBox(
+        child: SizedBox(
           width: kTwitchChatHandleWidth,
           height: double.infinity,
           child: ColoredBox(color: KColorsChat.bg),
@@ -1590,12 +1631,14 @@ class TwitchChatResizeHandle extends StatelessWidget {
   );
 }
 
-/// Chat backgrounds of the player.
+/// Chat backgrounds of the player (DSN-030: the palette's sunken
+/// background, as the video player's panels).
 abstract final class KColorsChat {
-  static const bg = Color(0xFF0E0E10);
+  static Color get bg =>
+      Color.alphaBlend(KColors.bgBase.withValues(alpha: .55), KColors.sunken);
 
   /// Over the video: the picture shows through.
-  static const overlay = Color(0xB30E0E10);
+  static Color get overlay => bg.withValues(alpha: .7);
 }
 
 /// `1080p60 (source)`, `720p60`, `Audio only`.
@@ -1638,13 +1681,13 @@ class _LiveBadge extends StatelessWidget {
     final badge = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: atEdge ? KColors.live : Colors.white24,
-        borderRadius: BorderRadius.circular(4),
+        color: atEdge ? KColors.live : KColors.onArt.withValues(alpha: .24),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         context.l10n.twitchPlayerLive,
         style: const TextStyle(
-          color: Colors.white,
+          color: KColors.onArt,
           fontSize: 13,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.5,
@@ -1654,7 +1697,7 @@ class _LiveBadge extends StatelessWidget {
     if (atEdge || onGoLive == null) return badge;
     return InkWell(
       key: const ValueKey('twitch-live-badge'),
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(999),
       onTap: onGoLive,
       child: badge,
     );
@@ -1769,7 +1812,9 @@ class TwitchCatchUpOffer extends StatelessWidget {
               child: Material(
                 key: const ValueKey('twitch-catch-up-offer'),
                 color: KColors.sunken.withValues(alpha: .85),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(
+                  KDensity.of(context).panelRadius,
+                ),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
                   child: Row(
@@ -1874,7 +1919,7 @@ class TwitchLiveBar extends StatelessWidget {
                     key: const ValueKey('twitch-behind'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 15),
+                    style: const TextStyle(color: KColors.onArt, fontSize: 15),
                   ),
                 )
               else if (latency != null)
@@ -1884,7 +1929,7 @@ class TwitchLiveBar extends StatelessWidget {
               if (onFromStart != null)
                 IconButton(
                   key: const ValueKey('twitch-from-start'),
-                  color: Colors.white,
+                  color: KColors.onArt,
                   tooltip: l.twitchPlayerFromStartTooltip,
                   onPressed: fromStartBusy || !s.seekAllowed
                       ? null
@@ -1951,10 +1996,10 @@ class _DvrSeekBarState extends State<_DvrSeekBar> {
       ),
       child: SliderTheme(
         data: SliderTheme.of(context).copyWith(
-          activeTrackColor: Colors.white,
-          inactiveTrackColor: Colors.white24,
-          thumbColor: Colors.white,
-          overlayColor: Colors.white24,
+          activeTrackColor: KColors.onArt,
+          inactiveTrackColor: KColors.onArt.withValues(alpha: .24),
+          thumbColor: KColors.onArt,
+          overlayColor: KColors.onArt.withValues(alpha: .24),
           trackHeight: 3,
         ),
         child: Slider(
@@ -2017,7 +2062,7 @@ class TwitchFromStartBar extends StatelessWidget {
                   key: const ValueKey('twitch-from-start-position'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  style: const TextStyle(color: KColors.onArt, fontSize: 15),
                 ),
               ),
               FilledButton.icon(
@@ -2103,15 +2148,15 @@ class _AdBadgeLayer extends StatelessWidget {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xE6FFC400),
-                  borderRadius: BorderRadius.circular(4),
+                  color: KColors.statusWarning.withValues(alpha: .9),
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   left == null
                       ? l.twitchPlayerAdBadge
                       : l.twitchPlayerAd(_clock(left)),
-                  style: const TextStyle(
-                    color: Colors.black,
+                  style: TextStyle(
+                    color: KColors.sunken,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
@@ -2136,9 +2181,9 @@ class _AudioOnlyNote extends StatelessWidget {
           key: const ValueKey('twitch-audio-only'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.headphones_rounded,
-              color: Colors.white54,
+              color: KColors.onArt.withValues(alpha: .54),
               size: 64,
             ),
             const SizedBox(height: 12),
@@ -2147,7 +2192,8 @@ class _AudioOnlyNote extends StatelessWidget {
               child: Text(
                 context.l10n.twitchPlayerAudioOnlyNote,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, fontSize: 15),
+                style: Theme.of(context).textTheme.bodyLarge
+                    ?.copyWith(color: KColors.onArt.withValues(alpha: .8)),
               ),
             ),
           ],
@@ -2184,7 +2230,7 @@ class _Failed extends StatelessWidget {
           Align(
             alignment: Alignment.topLeft,
             child: IconButton(
-              color: Colors.white,
+              color: KColors.onArt,
               tooltip: MaterialLocalizations.of(context).backButtonTooltip,
               icon: const Icon(Icons.arrow_back_rounded),
               onPressed: () => Navigator.of(context).maybePop(),
@@ -2204,7 +2250,7 @@ class _Failed extends StatelessWidget {
                           )
                         : l.twitchPlayerFailed,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 17),
+                    style: const TextStyle(color: KColors.onArt, fontSize: 17),
                   ),
                   const SizedBox(height: 16),
                   Wrap(

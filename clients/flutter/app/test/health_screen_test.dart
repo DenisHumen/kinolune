@@ -456,6 +456,8 @@ void main() {
     await t.pumpWidget(testApp(s, section: Section.settings));
     await settle(t, 8);
     final tile = _key('settings-health');
+    // DSN-029: in the «about» group of Settings.
+    await openSettingsGroup(t, 'about');
     await t.scrollUntilVisible(
       tile,
       300,

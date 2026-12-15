@@ -20,8 +20,11 @@ use crate::fingerprint::Fingerprint;
 pub const JOB_KIND: &str = "skip_segments";
 
 /// Version of the analysis stored in `skip_analysis`; raising it makes
-/// every file be analysed again.
-pub const ANALYSIS_VERSION: i64 = 1;
+/// every file be analysed again. 2 (BUG-084): anime chapter names
+/// (NCOP/NCED, Opening/Ending Song, Japanese and Ukrainian titles) — the
+/// chapter segments are stored only when a file is read, so files read
+/// before would never get them.
+pub const ANALYSIS_VERSION: i64 = 2;
 
 /// A failed analysis is retried after this long (a network source that
 /// was away).
@@ -131,9 +134,27 @@ fn restored(a: &SkipAnalysis) -> FileAnalysis {
     }
 }
 
+/// Files read before the first segments are stored: the requested file
+/// and its nearest neighbours. The episode being watched gets its intro
+/// after these few files (two are enough to match), not after the whole
+/// season was read over the network (BUG-084); the rest refine it.
+pub const FIRST_BATCH: usize = 4;
+
+/// Order in which the files of a season are read: the file at `at`
+/// first, then by distance from it, the following episode before the
+/// preceding one (it is the one played next).
+#[must_use]
+pub fn read_order(len: usize, at: usize) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..len).collect();
+    order.sort_by_key(|&i| (i.abs_diff(at), i < at));
+    order
+}
+
 /// Analyses the season (or folder) of `file_id`: reads the files without
-/// a current analysis, matches all of them and replaces their `audio`
-/// and `video` segments (and the `chapter` segments of the files read).
+/// a current analysis — `file_id` and its neighbours first, storing the
+/// segments once [`FIRST_BATCH`] files were read and again at the end —
+/// matches all of them and replaces their `audio` and `video` segments
+/// (and the `chapter` segments of the files read).
 ///
 /// # Errors
 ///
@@ -151,18 +172,29 @@ pub fn analyze_season(
         files: files.len(),
         ..SeasonReport::default()
     };
-    let mut analyses: Vec<FileAnalysis> = Vec::with_capacity(files.len());
-    for file in &files {
+    let mut analyses: Vec<Option<FileAnalysis>> = vec![None; files.len()];
+    let mut to_read: Vec<usize> = Vec::new();
+    // What is stored already, without reading any file.
+    for (i, file) in files.iter().enumerate() {
         let now = now_ms();
-        if let Some(a) = skip::analysis(conn, file.file_id)?
-            && is_current(&a, file, now)
-        {
-            if a.error.is_some() {
-                report.failed += 1;
+        match skip::analysis(conn, file.file_id)? {
+            Some(a) if is_current(&a, file, now) => {
+                if a.error.is_some() {
+                    report.failed += 1;
+                }
+                analyses[i] = Some(restored(&a));
             }
-            analyses.push(restored(&a));
-            continue;
+            _ => to_read.push(i),
         }
+    }
+    let at = files.iter().position(|f| f.file_id == file_id).unwrap_or(0);
+    let order: Vec<usize> = read_order(files.len(), at)
+        .into_iter()
+        .filter(|i| to_read.contains(i))
+        .collect();
+    for (n, &i) in order.iter().enumerate() {
+        let file = &files[i];
+        let now = now_ms();
         let result = opener
             .open(file.source_id, &file.path)
             .map_err(|e| (ProbeErrorKind::Source, e))
@@ -186,7 +218,7 @@ pub fn analyze_season(
                     &chapter_segments,
                     now,
                 )?;
-                analyses.push(FileAnalysis {
+                analyses[i] = Some(FileAnalysis {
                     chapters: Vec::<ChapterMark>::new(),
                     ..f
                 });
@@ -206,22 +238,45 @@ pub fn analyze_season(
                         ..SkipAnalysis::default()
                     },
                 )?;
-                analyses.push(FileAnalysis::default());
+                analyses[i] = Some(FileAnalysis::default());
             }
         }
+        if n + 1 == FIRST_BATCH && n + 1 < order.len() {
+            // The nearest episodes are in: store what they give now.
+            store(conn, &files, &analyses)?;
+        }
     }
-    let refs: Vec<&FileAnalysis> = analyses.iter().collect();
+    let (intros, credits) = store(conn, &files, &analyses)?;
+    report.intros = intros;
+    report.credits = credits;
+    Ok(report)
+}
+
+/// Matches the files with an analysis (in season order) and replaces
+/// their `audio` and `video` segments; how many have an intro and how
+/// many credits.
+fn store(
+    conn: &Connection,
+    files: &[SeasonFile],
+    analyses: &[Option<FileAnalysis>],
+) -> Result<(usize, usize), Error> {
+    let (files, refs): (Vec<&SeasonFile>, Vec<&FileAnalysis>) = files
+        .iter()
+        .zip(analyses)
+        .filter_map(|(f, a)| a.as_ref().map(|a| (f, a)))
+        .unzip();
     let found = season_segments(&refs);
     let now = now_ms();
-    for (file, segs) in files.iter().zip(found) {
+    let (mut intros, mut credits) = (0, 0);
+    for (file, segs) in files.into_iter().zip(found) {
         // Chapters are stored when read; here only what the season gives.
         let segs: Vec<SkipSegment> = segs
             .into_iter()
             .filter(|s| s.origin != SkipOrigin::Chapter)
             .map(|s| SkipSegment::new(s.kind, s.origin, s.start_ms, s.end_ms, s.confidence))
             .collect();
-        report.intros += usize::from(segs.iter().any(|s| s.kind == skip::SkipKind::Intro));
-        report.credits += usize::from(segs.iter().any(|s| s.kind == skip::SkipKind::Credits));
+        intros += usize::from(segs.iter().any(|s| s.kind == skip::SkipKind::Intro));
+        credits += usize::from(segs.iter().any(|s| s.kind == skip::SkipKind::Credits));
         skip::replace_segments(
             conn,
             file.file_id,
@@ -230,12 +285,20 @@ pub fn analyze_season(
             now,
         )?;
     }
-    Ok(report)
+    Ok((intros, credits))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requested_episode_and_neighbours_first() {
+        assert_eq!(read_order(6, 2), [2, 3, 1, 4, 0, 5]);
+        assert_eq!(read_order(4, 0), [0, 1, 2, 3]);
+        assert_eq!(read_order(4, 3), [3, 2, 1, 0]);
+        assert_eq!(read_order(0, 0), Vec::<usize>::new());
+    }
 
     #[test]
     fn stored_analysis_round_trips() {

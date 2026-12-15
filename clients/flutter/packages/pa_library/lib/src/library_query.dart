@@ -159,24 +159,37 @@ class LibraryQuery {
   final LibraryFilter filter;
   final LibrarySort sort;
 
+  /// Fully watched titles (a movie watched, a show with every episode
+  /// watched) after the others, each group in [sort] order (UI-069).
+  final bool watchedLast;
+
   const LibraryQuery(
     this.kind, {
     this.filter = const LibraryFilter(),
     this.sort = const LibrarySort(),
+    this.watchedLast = false,
   });
+
+  /// This query with [watchedLast] set to [value].
+  LibraryQuery withWatchedLast(bool value) => value == watchedLast
+      ? this
+      : LibraryQuery(kind, filter: filter, sort: sort, watchedLast: value);
 
   @override
   bool operator ==(Object other) =>
       other is LibraryQuery &&
       other.kind == kind &&
       other.filter == filter &&
-      other.sort == sort;
+      other.sort == sort &&
+      other.watchedLast == watchedLast;
 
   @override
-  int get hashCode => Object.hash(kind, filter, sort);
+  int get hashCode => Object.hash(kind, filter, sort, watchedLast);
 
   @override
-  String toString() => 'LibraryQuery(${kind.name}, $filter, $sort)';
+  String toString() =>
+      'LibraryQuery(${kind.name}, $filter, $sort'
+      '${watchedLast ? ', watched last' : ''})';
 }
 
 /// One page of a query.

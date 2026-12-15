@@ -119,8 +119,18 @@ Future<(AppServices, FakeLibrary)> _services(Locale locale) async {
   return (s, lib);
 }
 
-String _text(WidgetTester t, String key) =>
-    t.widget<Text>(find.byKey(ValueKey(key))).data!;
+/// The text under [key]: a Text, or the texts of its chips (DSN-030: the
+/// facts of a Detail page are chips) joined as the meta line was.
+String _text(WidgetTester t, String key) => t
+    .widgetList<Text>(
+      find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(Text),
+        matchRoot: true,
+      ),
+    )
+    .map((w) => w.data!)
+    .join('  ·  ');
 
 /// Expected lines per locale: (show meta part, season 2, season 1 watched,
 /// movie).

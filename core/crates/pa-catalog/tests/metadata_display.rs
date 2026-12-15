@@ -133,6 +133,7 @@ fn providers(language: &str) -> MetadataProviders {
         anime_mappings: None,
         anime_titles: None,
         extra: Default::default(),
+        ai: None,
     }
 }
 

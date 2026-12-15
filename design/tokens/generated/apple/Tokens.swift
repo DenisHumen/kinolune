@@ -140,21 +140,21 @@ public enum PaTokens {
     /// `glass.thin.blur`
     public static let glassThinBlur: CGFloat = 30
     /// `glass.thin.saturation`
-    public static let glassThinSaturation: Double = 1.2
+    public static let glassThinSaturation: Double = 1.6
     /// `glass.thin.opacity`
-    public static let glassThinOpacity: Double = 0.45
+    public static let glassThinOpacity: Double = 0.38
     /// `glass.regular.blur`
     public static let glassRegularBlur: CGFloat = 45
     /// `glass.regular.saturation`
-    public static let glassRegularSaturation: Double = 1.3
+    public static let glassRegularSaturation: Double = 1.7
     /// `glass.regular.opacity`
-    public static let glassRegularOpacity: Double = 0.5
+    public static let glassRegularOpacity: Double = 0.46
     /// `glass.thick.blur`
     public static let glassThickBlur: CGFloat = 60
     /// `glass.thick.saturation`
-    public static let glassThickSaturation: Double = 1.4
+    public static let glassThickSaturation: Double = 1.8
     /// `glass.thick.opacity`
-    public static let glassThickOpacity: Double = 0.55
+    public static let glassThickOpacity: Double = 0.54
     /// `motion.duration.instant`
     public static let motionDurationInstant: TimeInterval = 0.1
     /// `motion.duration.fast`

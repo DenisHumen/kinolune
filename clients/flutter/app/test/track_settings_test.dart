@@ -45,6 +45,8 @@ class _OriginalLibrary extends FakeLibrary implements LibraryOriginalLanguage {
 }
 
 Future<void> _openTrackSettings(WidgetTester t) async {
+  // DSN-029: the languages live in «Язык и интерфейс».
+  await openSettingsGroup(t, 'interface');
   final tile = find.byKey(const ValueKey('settings-languages-sound'));
   await t.ensureVisible(tile);
   await settle(t, 4);

@@ -235,7 +235,7 @@ macOS (PKG-019): media_kit ищет `Mpv.framework/Mpv`. [`packaging/app/macos/m
 ## Исходники для соответствия LGPL
 
 `tools/mpv/build.sh sources` собирает `out/project_alpha-libmpv-sources-<версия mpv>.tar.xz`:
-оригинальные архивы всех компонентов (FFmpeg и его зависимостей тоже) с `SHA256SUMS`, оба рецепта
+оригинальные архивы всех компонентов (FFmpeg и его зависимостей тоже, а также закреплённый релиз MoltenVK для Apple-целей) с `SHA256SUMS`, оба рецепта
 (`tools/ffmpeg`, `tools/mpv`) с патчами — всё, чтобы пересобрать библиотеки и перелинковать
 приложение. CI выкладывает архив артефактом `libmpv-sources`; к релизам его прикладывает CI-011.
 

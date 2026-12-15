@@ -154,47 +154,60 @@ Future<void> _pumpWithoutErrors(WidgetTester t, Widget app) async {
 void main() {
   tearDown(() => KColors.use(Brightness.dark));
 
-  test('dark is the default and keeps the colours from before UI-003', () {
+  test('palette №12 «Бордо и графит», dark, is the default (DSN-030)', () {
     expect(KColors.brightness, Brightness.dark);
-    final c = PaColorScheme.dark;
-    expect(KColors.bgBase, c.bgBase);
-    expect(KColors.textPrimary, c.textPrimary);
-    // UI-021 adjustments, now derived from the tokens.
-    expect(KColors.textTertiary.toARGB32(), 0x78FFFFFF);
-    expect(KColors.textSecondaryOnArt.toARGB32(), 0xFFA7A7A8);
+    expect(KColors.palette, PaPalette.bordeauxGraphite);
+    final c = PaColorScheme.bordeauxGraphite;
+    expect(KColors.scheme, c);
+    expect(KColors.bgBase, const Color(0xFF161214));
+    expect(KColors.textPrimary, const Color(0xFFEFE6E6));
+    expect(KColors.accent, const Color(0xFFC27580));
+    expect(KColors.accentSoft, const Color(0xFFC8B6A6));
+    // The label on the accent is chosen by contrast: dark on №12.
+    expect(KColors.onAccent, c.bgBase);
+    // Tertiary text: the palette's opaque one (≥ 4.3:1, UI-021).
+    expect(KColors.textTertiary, c.textTertiary);
+    expect(KColors.textTertiary.a, 1);
     final theme = buildKinoluneTheme(FormFactor.desktop);
     expect(theme.brightness, Brightness.dark);
-    expect(theme.scaffoldBackgroundColor, c.bgBase);
-    expect(theme.colorScheme.primary, PaTokens.accentDefault);
-    expect(theme.focusColor.toARGB32(), 0x1FFFFFFF);
-    expect(theme.hoverColor.toARGB32(), 0x0FFFFFFF);
-    expect(theme.chipTheme.selectedColor, const Color(0xFFFFFFFF));
-    expect(
-      theme.progressIndicatorTheme.linearTrackColor?.toARGB32(),
-      0x33FFFFFF,
-    );
+    // Pages draw the palette background themselves (KBackdrop).
+    expect(theme.scaffoldBackgroundColor, Colors.transparent);
+    expect(theme.canvasColor, c.bgBase);
+    expect(theme.colorScheme.primary, c.accentDefault);
+    expect(theme.colorScheme.onPrimary, c.textOnAccent);
+    expect(theme.chipTheme.selectedColor, c.focusFill);
+    expect(KColors.glass, PaGlassScheme.bordeauxGraphite);
   });
 
-  test('the light theme takes the light tokens', () {
-    final c = PaColorScheme.light;
+  test('the light theme is derived from the same palette', () {
+    final c = PaColorScheme.bordeauxGraphiteLight;
     final theme = buildKinoluneTheme(
       FormFactor.phone,
       brightness: Brightness.light,
     );
     expect(theme.brightness, Brightness.light);
     expect(theme.colorScheme.brightness, Brightness.light);
-    expect(theme.scaffoldBackgroundColor, c.bgBase);
+    expect(theme.canvasColor, c.bgBase);
     expect(theme.colorScheme.onSurface, c.textPrimary);
     expect(theme.textTheme.bodyMedium?.color, c.textPrimary);
-    expect(theme.textTheme.bodySmall?.color, c.textSecondary);
+    expect(theme.textTheme.bodySmall?.color, KColors.captionOf(c));
     KColors.use(Brightness.light);
     expect(KColors.bgBase, c.bgBase);
     expect(KColors.textPrimary, c.textPrimary);
     expect(KColors.focusFill, c.focusFill);
-    // Tertiary text is never fainter than 47 % (UI-021).
-    expect(KColors.textTertiary.a, greaterThanOrEqualTo(0x78 / 0xFF - 1e-6));
+    expect(KColors.accent, c.accentDefault);
+    expect(KColors.glass, PaGlassScheme.bordeauxGraphiteLight);
     // Over artwork it stays white in both themes.
     expect(KColors.onArt, PaTokens.textOnScrim);
+  });
+
+  test('another palette is one assignment', () {
+    addTearDown(() => KColors.palette = KColors.defaultPalette);
+    // The only palette today; swapping keeps the brightness.
+    KColors.use(Brightness.light);
+    KColors.palette = PaPalette.bordeauxGraphite;
+    expect(KColors.brightness, Brightness.light);
+    expect(KColors.scheme, PaColorScheme.bordeauxGraphiteLight);
   });
 
   test('every theme uses the Inter font from pa_design', () {

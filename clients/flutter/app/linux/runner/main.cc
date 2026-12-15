@@ -9,6 +9,7 @@
 
 #include <string>
 
+#include "linux_gpu.h"
 #include "my_application.h"
 
 // SRV-023: `kinolune --notice-agent --data-dir <dir>` is the light agent
@@ -71,6 +72,9 @@ int main(int argc, char** argv) {
   // grew with each open and close. Set before any thread starts.
   mallopt(M_ARENA_MAX, 2);
   raise_open_files_limit();
+  // BUG-068: GPU driver workarounds (NVIDIA), before any thread and view.
+  linux_gpu_prepare_environment();
+  linux_gpu_install_compositor_fix();
   g_autoptr(MyApplication) app = my_application_new();
   return g_application_run(G_APPLICATION(app), argc, argv);
 }

@@ -189,7 +189,7 @@ fn open_store(
     Ok(pa_secrets::open(options)?)
 }
 
-fn store() -> Result<Arc<dyn pa_secrets::SecretStore>, SecretStoreError> {
+pub(crate) fn store() -> Result<Arc<dyn pa_secrets::SecretStore>, SecretStoreError> {
     if let Some(opened) = STORE
         .read()
         .unwrap_or_else(PoisonError::into_inner)

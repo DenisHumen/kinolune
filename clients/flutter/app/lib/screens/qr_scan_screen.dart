@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
+import '../theme/kinolune_theme.dart';
 
 /// Whether this device can scan a pairing QR code with its camera: phones
 /// and tablets on Android and iOS. Desktops and TVs type the code (UI-019).
@@ -36,10 +37,10 @@ class _QrScanScreenState extends State<QrScanScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: KColors.sunken,
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
+        backgroundColor: KColors.sunken,
+        foregroundColor: KColors.onArt,
         title: Text(l.devicesScanTitle),
       ),
       body: Stack(
@@ -59,7 +60,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
             child: Text(
               l.devicesScanHint,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 16),
+              style: const TextStyle(color: KColors.onArt, fontSize: 16),
             ),
           ),
         ],

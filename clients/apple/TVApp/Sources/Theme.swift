@@ -2,6 +2,7 @@
 // The TV app's view of the design tokens. Values come from the generated
 // design/tokens/generated/apple/Tokens.swift (DSN-003, `just design tokens`);
 // nothing is copied by hand here. TV is always dark and uses the tv density.
+// DSN-030: colour roles come from the v2 palette (RedesignPalette).
 import SwiftUI
 
 enum Theme {
@@ -10,16 +11,19 @@ enum Theme {
     /// Typography, grid and sizes of the 10-foot UI.
     static let density = PaDensity.tv
 
+    /// Colour roles of the screens: the v2 palette (DSN-030, palette-v2.md,
+    /// one file read by RedesignPalette), falling back to the dark theme.
     enum Color {
-        static let bgBase = Theme.colors.bgBase
-        static let bgElevated = Theme.colors.bgElevated
-        static let bgElevated2 = Theme.colors.bgElevated2
-        static let textPrimary = Theme.colors.textPrimary
-        static let textSecondary = Theme.colors.textSecondary
-        static let textTertiary = Theme.colors.textTertiary
-        static let accent = PaTokens.accentDefault
-        static let accentText = Theme.colors.textLink
-        static let accentSubtle = Theme.colors.accentSubtle
+        private static let p = RedesignPalette.current
+        static let bgBase = p.bg
+        static let bgElevated = p.surface
+        static let bgElevated2 = p.surfaceRaised
+        static let textPrimary = p.text
+        static let textSecondary = p.textMuted
+        static let textTertiary = p.textFaint
+        static let accent = p.accent
+        static let accentText = p.accent2
+        static let accentSubtle = p.accent.opacity(0.24)
     }
 
     /// TV safe area (`layout.safe-side`, `layout.safe-top`: 80 / 60 pt).

@@ -40,6 +40,12 @@ check_config() {
         if grep -Eq "^$v:BOOL=(OFF|0|FALSE|NO)$" "$c"; then ok "$v=OFF"
         else bad "$v is not OFF"; fi
     done
+    # Optional dependencies of 7.x (QUIC, SMB Direct, OpenSSL): the first two
+    # exist only on Linux, so an absent option is fine; ON never is.
+    for v in ENABLE_LIBQUIC ENABLE_RDMA ENABLE_OPENSSL; do
+        if grep -Eq "^$v:BOOL=(ON|1|TRUE|YES)$" "$c"; then bad "$v is ON"
+        else ok "$v off"; fi
+    done
 }
 
 magic() { od -An -tx1 -N4 "$1" | tr -d ' \n'; }

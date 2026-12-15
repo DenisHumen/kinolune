@@ -20,6 +20,8 @@ import 'package:material_ui/material_ui.dart';
 import 'support/test_app.dart';
 
 Future<void> _openDevices(WidgetTester t, AppLocalizations l) async {
+  // DSN-029: in the «devices» group of Settings.
+  await openSettingsGroup(t, 'devices');
   await t.ensureVisible(find.text(l.devicesTitle).last);
   await settle(t, 4);
   await t.tap(find.text(l.devicesTitle).last);

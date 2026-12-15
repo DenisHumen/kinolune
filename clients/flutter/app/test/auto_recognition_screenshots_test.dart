@@ -12,7 +12,6 @@ import 'package:kinolune/integration/library.dart'
     show RecognitionStatus, ScanPhase, ScanProgress, ScanStep;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
-import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,18 +35,11 @@ void main() {
         testApp(services, formFactor: ff, section: Section.settings),
       );
       await settle(t);
+      // DSN-029: in the «library» group of Settings.
+      await openSettingsGroup(t, 'library');
       final status = find.byKey(const ValueKey('settings-recognition-status'));
       if (status.evaluate().isEmpty) {
-        await t.scrollUntilVisible(
-          status,
-          200,
-          scrollable: find
-              .descendant(
-                of: find.byType(SettingsScreen),
-                matching: find.byType(Scrollable),
-              )
-              .first,
-        );
+        await t.scrollUntilVisible(status, 200, scrollable: settingsContent());
       }
       await settle(t, 2);
 

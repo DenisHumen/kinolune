@@ -14,6 +14,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../features/music/music_handoff_ui.dart';
 import '../features/music/smart_playlists.dart';
@@ -23,13 +24,16 @@ import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
-import 'library_grid_screen.dart' show FilterPill;
+import '../widgets/glass_pill.dart' show FilterPill;
+import '../widgets/liquid_tabs.dart';
 import 'library_lists_ui.dart' show libraryListsOf;
+import 'music/album_menu.dart';
 import 'music/music_pages.dart';
 import 'music/music_play.dart';
 import 'music/music_widgets.dart';
 import 'music/playlist_io.dart';
 import 'music/smart_playlist_pages.dart';
+import '../widgets/k_overlays.dart';
 
 export 'music/music_widgets.dart' show TrackTile;
 
@@ -149,17 +153,21 @@ class _MusicScreenState extends State<MusicScreen> {
               SliverToBoxAdapter(
                 child: _PillRow(
                   children: [
-                    FilterPill(
-                      key: const ValueKey('music-tab-home'),
-                      label: l.musicTabHome,
-                      selected: !_library,
-                      onTap: () => setState(() => _library = false),
-                    ),
-                    FilterPill(
-                      key: const ValueKey('music-tab-library'),
-                      label: l.musicTabLibrary,
-                      selected: _library,
-                      onTap: () => setState(() => _library = true),
+                    LiquidTabs(
+                      children: [
+                        LiquidTab(
+                          key: const ValueKey('music-tab-home'),
+                          label: l.musicTabHome,
+                          selected: !_library,
+                          onTap: () => setState(() => _library = false),
+                        ),
+                        LiquidTab(
+                          key: const ValueKey('music-tab-library'),
+                          label: l.musicTabLibrary,
+                          selected: _library,
+                          onTap: () => setState(() => _library = true),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -220,6 +228,8 @@ class _MusicScreenState extends State<MusicScreen> {
                 title: l.musicRecentlyPlayed,
                 albums: recent,
                 onOpen: (a) => openAlbum(context, index, a),
+                onMenu: (a, at) =>
+                    showAlbumMenu(context, index, a, position: at),
               ),
             ),
           if (frequent.isNotEmpty)
@@ -287,6 +297,8 @@ class _MusicScreenState extends State<MusicScreen> {
                 title: l.musicRecentlyAdded,
                 albums: added,
                 onOpen: (a) => openAlbum(context, index, a),
+                onMenu: (a, at) =>
+                    showAlbumMenu(context, index, a, position: at),
               ),
             ),
           if (artists.isNotEmpty)
@@ -332,13 +344,17 @@ class _MusicScreenState extends State<MusicScreen> {
       child: _PillRow(
         scroll: true,
         children: [
-          for (final s in MusicSection.values)
-            FilterPill(
-              key: ValueKey('music-section-${s.name}'),
-              label: _sectionLabel(l, s),
-              selected: _section == s,
-              onTap: () => setState(() => _section = s),
-            ),
+          LiquidTabs(
+            children: [
+              for (final s in MusicSection.values)
+                LiquidTab(
+                  key: ValueKey('music-section-${s.name}'),
+                  label: _sectionLabel(l, s),
+                  selected: _section == s,
+                  onTap: () => setState(() => _section = s),
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -386,6 +402,7 @@ class _MusicScreenState extends State<MusicScreen> {
       MusicSection.albums => AlbumGrid(
         albums: index.albums,
         onOpen: (a) => openAlbum(context, all, a),
+        onMenu: (a, at) => showAlbumMenu(context, all, a, position: at),
       ),
       MusicSection.artists => SliverGrid(
         gridDelegate: CardGridDelegate(
@@ -581,7 +598,7 @@ class _MusicScreenState extends State<MusicScreen> {
   Future<void> _newPlaylist(BuildContext context, LibraryMusic music) async {
     final l = context.l10n;
     final name = TextEditingController();
-    final chosen = await showDialog<String>(
+    final chosen = await showKDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l.libraryPlaylistNew),
@@ -631,18 +648,21 @@ class _PillRow extends StatelessWidget {
     );
     return Padding(
       padding: EdgeInsets.only(bottom: d.isTv ? 12 : 16),
-      child: FocusTraversalGroup(
-        child: scroll
-            ? SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                padding: musicPagePadding(d),
-                child: row,
-              )
-            : Padding(
-                padding: musicPagePadding(d),
-                child: Align(alignment: Alignment.centerLeft, child: row),
-              ),
+      // One backdrop capture for the whole row of frosted chips.
+      child: BackdropGroup(
+        child: FocusTraversalGroup(
+          child: scroll
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  padding: musicPagePadding(d),
+                  child: row,
+                )
+              : Padding(
+                  padding: musicPagePadding(d),
+                  child: Align(alignment: Alignment.centerLeft, child: row),
+                ),
+        ),
       ),
     );
   }
@@ -671,18 +691,24 @@ class _TrackColumns extends StatelessWidget {
             ].join(' · '),
           )
         : const SizedBox.shrink();
-    return Column(
-      children: [
-        for (var r = 0; r < rows; r++)
-          Row(
-            children: [
-              for (var c = 0; c < columns; c++) ...[
-                if (c > 0) const SizedBox(width: 16),
-                Expanded(child: cell(c * rows + r)),
+    // DSN-030: the most played tracks sit on a glass panel.
+    return PaGlass(
+      level: PaGlassLevel.thin,
+      borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
+      padding: const EdgeInsets.all(6),
+      child: Column(
+        children: [
+          for (var r = 0; r < rows; r++)
+            Row(
+              children: [
+                for (var c = 0; c < columns; c++) ...[
+                  if (c > 0) const SizedBox(width: 12),
+                  Expanded(child: cell(c * rows + r)),
+                ],
               ],
-            ],
-          ),
-      ],
+            ),
+        ],
+      ),
     );
   }
 }
@@ -713,16 +739,19 @@ class _ListRow extends StatelessWidget {
       builder: (context, focused) => AnimatedContainer(
         duration: KMotion.focus,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        color: focused
-            ? Colors.white.withValues(alpha: .09)
-            : Colors.transparent,
+        decoration: BoxDecoration(
+          color: focused ? KColors.hover : Colors.transparent,
+          borderRadius: BorderRadius.circular(
+            KDensity.of(context).controlRadius,
+          ),
+        ),
         child: Row(
           children: [
             Container(
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .08),
+                color: KColors.onArt.withValues(alpha: .08),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Icon(icon, size: 20, color: KColors.textSecondary),

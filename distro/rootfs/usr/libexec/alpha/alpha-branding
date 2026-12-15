@@ -57,10 +57,13 @@ printf '%s release %s\n' "${NAME}" "${VERSION}" > /usr/lib/kinolune-release
 ln -sfn ../usr/lib/kinolune-release /etc/system-release
 # The rpm macro file of fedora-release-common keeps %fedora / %dist: build tooling.
 
-# Console login banner (agetty expands \S to PRETTY_NAME in ANSI_COLOR) and the
-# network one (no escapes there).
+# Console login banner (agetty expands \S to PRETTY_NAME in ANSI_COLOR and \n to
+# the host name) and the network one (no escapes there). The address of the admin
+# UI is what a person at the console needs (BUG-034). English: the VGA console of
+# the installed system has no Cyrillic font for sure (BUG-033).
 cat > /usr/lib/issue <<'EOF'
 \S
+Control panel: https://\n.local
 Kernel \r on \m (\l)
 
 EOF
@@ -74,6 +77,27 @@ cat > /usr/lib/motd.d/10-kinolune-os <<EOF
   Docs: ${URL}/tree/main/distro
 
 EOF
+
+# After login (ssh or console) the same address: tmpfiles writes it at every boot
+# with the host name of that boot (%l: the short host name).
+mkdir -p /usr/lib/tmpfiles.d
+cat > /usr/lib/tmpfiles.d/kinolune-motd.conf <<'EOF'
+# Kinolune OS: the admin UI address in the motd (BUG-034, alpha-branding).
+d /run/motd.d 0755 root root -
+f+ /run/motd.d/20-kinolune-panel 0644 root root - \x20\x20Control panel: https://%l.local\n\n
+EOF
+
+# Cockpit (shipped off, 05 §5.1) links its own banners into /etc/motd.d and
+# /etc/issue.d: "Activate the web console with: systemctl enable --now
+# cockpit.socket" is the Fedora hint, our UI is the admin panel above (BUG-034).
+# The links are made by its tmpfiles at every boot, so an /etc copy without
+# the banner lines overrides the vendor file; the rest of it (runtime dirs) stays.
+if [[ -f /usr/lib/tmpfiles.d/cockpit-ws.conf ]]; then
+    mkdir -p /etc/tmpfiles.d
+    grep -v -E '/etc/(motd|issue)\.d/' /usr/lib/tmpfiles.d/cockpit-ws.conf \
+        > /etc/tmpfiles.d/cockpit-ws.conf || true
+fi
+rm -f /etc/motd.d/cockpit /etc/issue.d/cockpit.issue
 
 # Logos: the base has no fedora-logos; if a package ever pulls it in, the build
 # must swap it (dnf swap fedora-logos generic-logos) - distro/tests/branding.sh fails.

@@ -467,6 +467,10 @@ class FakeTwitchBackend implements TwitchBackend {
   /// every Helix call asks to sign in again.
   bool expired = false;
 
+  /// Another device renewed the shared sign-in and its pair has not
+  /// arrived (BUG-108): every Helix call says so.
+  bool awaitingSync = false;
+
   void _helix(String name) {
     calls.add(name);
     if (!canSignIn) {
@@ -477,6 +481,9 @@ class FakeTwitchBackend implements TwitchBackend {
     }
     if (expired) {
       throw const TwitchUnavailable(TwitchUnavailableReason.signIn);
+    }
+    if (awaitingSync) {
+      throw const TwitchUnavailable(TwitchUnavailableReason.awaitingSync);
     }
   }
 

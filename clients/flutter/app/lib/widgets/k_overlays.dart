@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Dialogs and sheets of redesign v2 (DSN-030, docs/design/design-system-v2.md
+// §1 «Стекло»): one path for every window that opens over a screen, so the
+// call sites keep plain AlertDialog / Dialog / sheet content and get the
+// liquid glass of the long-press menu (UI-063) from here.
+//
+// - [showKDialog] is [showDialog] with the screen behind blurred and dimmed
+//   and the dialog panel in thick glass (translucent over the blur). With
+//   «Уменьшить прозрачность», on a weak device or in high contrast
+//   ([PaGlassSettings.modeOf] is opaque) nothing is blurred and the panel
+//   takes the opaque fallback colour of the glass.
+// - [showKSheet] is [showModalBottomSheet] whose sheet is a [PaGlass] panel
+//   with rounded top corners and a drag handle; on a TV, where nothing
+//   slides up from the bottom of the screen, it opens as a centred glass
+//   window instead.
+//
+// The theme (kinolune_theme.dart) gives plain dialogs, sheets, menus and
+// snack bars the opaque glass look as well, so a call site that still uses
+// showDialog looks the same apart from the blur.
+
+import 'dart:ui' show ImageFilter;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart';
+
+import '../theme/kinolune_theme.dart';
+
+/// The fill of a dialog panel over the blurred screen: the glass tint over
+/// a translucent raised surface (the bare tint alone is too thin for text
+/// over a busy picture).
+Color kDialogGlassFill(BuildContext context) {
+  final g = PaGlassSettings.schemeOf(context).thick;
+  if (PaGlassSettings.modeOf(context) == PaGlassMode.opaque) {
+    return g.fallback;
+  }
+  final dark = KColors.brightness == Brightness.dark;
+  return Color.alphaBlend(
+    g.tint,
+    KColors.bgElevated.withValues(alpha: dark ? .66 : .86),
+  );
+}
+
+/// Shows a dialog in the v2 glass style. Same arguments as [showDialog].
+Future<T?> showKDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+  Color? barrierColor,
+  String? barrierLabel,
+  bool useSafeArea = true,
+  bool useRootNavigator = true,
+  RouteSettings? routeSettings,
+  Offset? anchorPoint,
+  TraversalEdgeBehavior? traversalEdgeBehavior,
+}) => showDialog<T>(
+  context: context,
+  barrierDismissible: barrierDismissible,
+  barrierColor: barrierColor,
+  barrierLabel: barrierLabel,
+  useSafeArea: useSafeArea,
+  useRootNavigator: useRootNavigator,
+  routeSettings: routeSettings,
+  anchorPoint: anchorPoint,
+  traversalEdgeBehavior: traversalEdgeBehavior,
+  builder: (context) => KGlassDialogScope(child: Builder(builder: builder)),
+);
+
+/// Gives the dialogs below the v2 glass: blurs the screen behind (unless
+/// the glass is opaque) and paints the dialog panels with
+/// [kDialogGlassFill]. [showKDialog] puts it around its builder; a custom
+/// route may use it directly.
+class KGlassDialogScope extends StatelessWidget {
+  const KGlassDialogScope({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final opaque = PaGlassSettings.modeOf(context) == PaGlassMode.opaque;
+    Widget result = Theme(
+      data: theme.copyWith(
+        dialogTheme: theme.dialogTheme.copyWith(
+          backgroundColor: kDialogGlassFill(context),
+        ),
+      ),
+      child: child,
+    );
+    if (!opaque) {
+      // No clip: the filter takes in the whole screen behind the dialog,
+      // so the panel on top reads as frosted glass.
+      final sigma = PaGlass.sigmaOf(
+        PaGlassSettings.schemeOf(context).thin.blur,
+      );
+      result = BackdropFilter(
+        key: const ValueKey('k-dialog-blur'),
+        filter: ImageFilter.blur(
+          sigmaX: sigma,
+          sigmaY: sigma,
+          tileMode: TileMode.clamp,
+        ),
+        child: result,
+      );
+    }
+    return result;
+  }
+}
+
+/// Shows a modal sheet in the v2 glass style. Same arguments as
+/// [showModalBottomSheet]; `backgroundColor` and `shape` of the call site
+/// are not needed (the glass draws them). On a TV the content opens as a
+/// centred glass window.
+Future<T?> showKSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = false,
+  bool useSafeArea = false,
+  bool useRootNavigator = false,
+  bool isDismissible = true,
+  bool enableDrag = true,
+  bool? showDragHandle,
+  BoxConstraints? constraints,
+  Color? barrierColor,
+  RouteSettings? routeSettings,
+}) {
+  final d = KDensity.of(context);
+  if (d.isTv) {
+    return showKDialog<T>(
+      context: context,
+      barrierDismissible: isDismissible,
+      barrierColor: barrierColor,
+      useRootNavigator: useRootNavigator,
+      routeSettings: routeSettings,
+      builder: (context) => Dialog(
+        key: const ValueKey('k-sheet-tv'),
+        insetPadding: const EdgeInsets.all(48),
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: constraints?.maxWidth ?? 620,
+            maxHeight: MediaQuery.sizeOf(context).height - 96,
+          ),
+          child: builder(context),
+        ),
+      ),
+    );
+  }
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: isScrollControlled,
+    useSafeArea: useSafeArea,
+    useRootNavigator: useRootNavigator,
+    isDismissible: isDismissible,
+    enableDrag: enableDrag,
+    showDragHandle: false,
+    constraints: constraints,
+    barrierColor: barrierColor,
+    routeSettings: routeSettings,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    builder: (context) => KGlassSheet(
+      showHandle: showDragHandle ?? enableDrag,
+      child: builder(context),
+    ),
+  );
+}
+
+/// The glass panel of a v2 sheet: thick [PaGlass] with the top corners of
+/// a panel and a drag handle above [child].
+class KGlassSheet extends StatelessWidget {
+  const KGlassSheet({super.key, required this.child, this.showHandle = true});
+
+  final Widget child;
+  final bool showHandle;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = Radius.circular(KDensity.of(context).panelRadius);
+    return PaGlass(
+      key: const ValueKey('k-sheet-glass'),
+      level: PaGlassLevel.thick,
+      borderRadius: BorderRadius.vertical(top: r),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showHandle)
+              Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 4),
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: KColors.overlay(.32),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            Flexible(child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A choice row of a v2 sheet or dialog (speed, sleep timer, quality,
+/// chapter): [controlRadius] shape, a check mark on the selected one.
+class KChoiceTile extends StatelessWidget {
+  const KChoiceTile({
+    super.key,
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.subtitle,
+    this.leading,
+    this.autofocus = false,
+  });
+
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? leading;
+  final bool selected;
+  final VoidCallback? onTap;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      child: ListTile(
+        autofocus: autofocus,
+        selected: selected,
+        selectedColor: KColors.textPrimary,
+        selectedTileColor: KColors.overlay(.08),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(d.controlRadius),
+        ),
+        leading: leading,
+        title: title,
+        subtitle: subtitle,
+        trailing: selected
+            ? Icon(Icons.check_rounded, color: KColors.accentSoft)
+            : null,
+        onTap: onTap,
+      ),
+    );
+  }
+}

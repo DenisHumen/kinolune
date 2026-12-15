@@ -185,6 +185,16 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/flutter/bin/flutter" --disable-analytics >/dev/null
           "$RUNNER_TEMP/flutter/bin/flutter" --version
+      # BUG-111: windows-2025 images since 2026-12-11 ship Git Bash without
+      # unzip, which flutter-action's setup.sh needs to unpack the SDK.
+      - name: unzip for flutter-action (BUG-111)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+          }
+          unzip -v | Select-Object -First 1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         if: runner.arch != 'ARM64'
         with:
@@ -240,6 +250,12 @@ jobs:
           # Public Twitch client id (TWI-013), owner-registered app; a secret
           # only so it stays out of git (DEC-006).
           KINOLUNE_TWITCH_CLIENT_ID: ${{ secrets.KINOLUNE_TWITCH_CLIENT_ID }}
+          # Kinolune+ (SUB-035, docs/dev/kinolune-plus-go-live.md): repository
+          # variables (public values: backend URL, mode, token public keys).
+          # Unset = no backend, Kinolune+ hidden, as in every build so far.
+          KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
+          KINOLUNE_PLUS_MODE: ${{ vars.KINOLUNE_PLUS_MODE }}
+          KINOLUNE_PLUS_TOKEN_KEYS: ${{ vars.KINOLUNE_PLUS_TOKEN_KEYS }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           # media_kit_video finds libmpv with pkg-config: ours, never the system one.
@@ -247,7 +263,7 @@ jobs:
           pkg-config --modversion mpv
           if [ -f pubspec.lock ]; then flutter pub get --enforce-lockfile; else flutter pub get; fi
           flutter build linux --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" \
-            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID"
+            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID" --dart-define=KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" --dart-define=KINOLUNE_PLUS_MODE="$KINOLUNE_PLUS_MODE" --dart-define=KINOLUNE_PLUS_TOKEN_KEYS="$KINOLUNE_PLUS_TOKEN_KEYS"
       - name: Package tar.gz and AppImage (with our libmpv and libsmb2)
         env:
           PA_LIBMPV_DIR: ${{ runner.temp }}/libmpv
@@ -271,11 +287,11 @@ jobs:
           ldd "$dir/lib/libmedia_kit_video_plugin.so" | grep -F "libmpv.so.2 => $dir/lib/libmpv.so.2" \
             || { echo "::error::media_kit_video does not load the bundled libmpv"; exit 1; }
           [ -f "$dir/licenses/libmpv/BUILDINFO.txt" ] || { echo "::error::libmpv licences missing"; exit 1; }
-          # SMB sources (LIB-019): pa-smb2 opens lib/libsmb2.so.1 next to the
+          # SMB sources (LIB-019): pa-smb2 opens lib/libsmb2.so.7 next to the
           # executable; it must load and export what pa-smb2 calls.
-          [ -f "$dir/lib/libsmb2.so.1" ] || { echo "::error::libsmb2.so.1 missing from the bundle"; exit 1; }
-          python3 -I -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]).smb2_init_context' "$dir/lib/libsmb2.so.1" \
-            || { echo "::error::bundled libsmb2.so.1 does not load"; exit 1; }
+          [ -f "$dir/lib/libsmb2.so.7" ] || { echo "::error::libsmb2.so.7 missing from the bundle"; exit 1; }
+          python3 -I -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]).smb2_init_context' "$dir/lib/libsmb2.so.7" \
+            || { echo "::error::bundled libsmb2.so.7 does not load"; exit 1; }
           [ -f "$dir/licenses/libsmb2/BUILDINFO.txt" ] && [ -f "$dir/licenses/libsmb2/libsmb2-COPYING" ] \
             || { echo "::error::libsmb2 licences missing"; exit 1; }
           if nm -D --defined-only "$dir/lib/libpa_frb.so" | grep -q ' smb2_'; then
@@ -357,6 +373,16 @@ jobs:
           # pa_player_android takes android/ffmpeg-ext as its default -PpaFfmpegExtDir.
           tools/media3-ffmpeg/build.sh merge clients/flutter/packages/pa_player_android/android/ffmpeg-ext \
             "$RUNNER_TEMP"/media3-ffmpeg/media3-ffmpeg-android-{arm64-v8a,armeabi-v7a,x86_64}
+      # BUG-111: windows-2025 images since 2026-12-11 ship Git Bash without
+      # unzip, which flutter-action's setup.sh needs to unpack the SDK.
+      - name: unzip for flutter-action (BUG-111)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+          }
+          unzip -v | Select-Object -First 1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -418,13 +444,19 @@ jobs:
           # Public Twitch client id (TWI-013), owner-registered app; a secret
           # only so it stays out of git (DEC-006).
           KINOLUNE_TWITCH_CLIENT_ID: ${{ secrets.KINOLUNE_TWITCH_CLIENT_ID }}
+          # Kinolune+ (SUB-035, docs/dev/kinolune-plus-go-live.md): repository
+          # variables (public values: backend URL, mode, token public keys).
+          # Unset = no backend, Kinolune+ hidden, as in every build so far.
+          KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
+          KINOLUNE_PLUS_MODE: ${{ vars.KINOLUNE_PLUS_MODE }}
+          KINOLUNE_PLUS_TOKEN_KEYS: ${{ vars.KINOLUNE_PLUS_TOKEN_KEYS }}
           # Monotonic versionCode; split APKs get +1000*ABI on top (Flutter).
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           if [ -f pubspec.lock ]; then flutter pub get --enforce-lockfile; else flutter pub get; fi
           common=(--release --target-platform "android-arm,android-arm64,android-x64"
                   --build-name "$VERSION" --build-number "$BUILD_NUMBER"
-                  --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID")
+                  --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID" --dart-define=KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" --dart-define=KINOLUNE_PLUS_MODE="$KINOLUNE_PLUS_MODE" --dart-define=KINOLUNE_PLUS_TOKEN_KEYS="$KINOLUNE_PLUS_TOKEN_KEYS")
           out="$GITHUB_WORKSPACE/dist"
           mkdir -p "$out"
           apks=build/app/outputs/flutter-apk
@@ -528,6 +560,16 @@ jobs:
           # stops the build without them.
           packaging/app/macos/mpv-frameworks.sh clients/flutter/packages/media_kit_libs_macos_video/macos/Frameworks \
             "$RUNNER_TEMP/libmpv/libmpv-macos-arm64" "$RUNNER_TEMP/libmpv/libmpv-macos-x86_64"
+      # BUG-111: windows-2025 images since 2026-12-11 ship Git Bash without
+      # unzip, which flutter-action's setup.sh needs to unpack the SDK.
+      - name: unzip for flutter-action (BUG-111)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+          }
+          unzip -v | Select-Object -First 1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -538,6 +580,12 @@ jobs:
         # aarch64-apple-darwin and x86_64-apple-darwin come from the crate's
         # rust-toolchain.toml; the hook builds both slices of the universal app.
         run: rustup toolchain install
+      - name: Bundled anime database (META-030, ODbL; BUG-077)
+        run: |
+          rustup toolchain install
+          tools/anime-mappings/build.sh "$RUNNER_TEMP/anime-db"
+          install -m 644 "$RUNNER_TEMP/anime-db/anime-offline-ids.jsonl.zst" \
+            "$RUNNER_TEMP/anime-db/LICENSE.anime-offline-database" "$APP_DIR/assets/anime-db/"
       - name: flutter build macos (universal)
         working-directory: ${{ env.APP_DIR }}
         env:
@@ -573,12 +621,18 @@ jobs:
           # Public Twitch client id (TWI-013), owner-registered app; a secret
           # only so it stays out of git (DEC-006).
           KINOLUNE_TWITCH_CLIENT_ID: ${{ secrets.KINOLUNE_TWITCH_CLIENT_ID }}
+          # Kinolune+ (SUB-035, docs/dev/kinolune-plus-go-live.md): repository
+          # variables (public values: backend URL, mode, token public keys).
+          # Unset = no backend, Kinolune+ hidden, as in every build so far.
+          KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
+          KINOLUNE_PLUS_MODE: ${{ vars.KINOLUNE_PLUS_MODE }}
+          KINOLUNE_PLUS_TOKEN_KEYS: ${{ vars.KINOLUNE_PLUS_TOKEN_KEYS }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           xcodebuild -version
           if [ -f pubspec.lock ]; then flutter pub get --enforce-lockfile; else flutter pub get; fi
           flutter build macos --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" \
-            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID"
+            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID" --dart-define=KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" --dart-define=KINOLUNE_PLUS_MODE="$KINOLUNE_PLUS_MODE" --dart-define=KINOLUNE_PLUS_TOKEN_KEYS="$KINOLUNE_PLUS_TOKEN_KEYS"
           # What CocoaPods and SwiftPM wrote into the runner project; commit it
           # when it changes (uploaded with the smoke results).
           mkdir -p "$RUNNER_TEMP/smoke"
@@ -597,6 +651,9 @@ jobs:
             grep -q 'xattr -dr com.apple.quarantine' "$mnt/Установка — Install.txt"
             test "$(lipo -archs "$mnt/Kinolune.app/Contents/MacOS/Kinolune")" = "$arch"
             tools/flavor/check-artifacts.sh full "$mnt/Kinolune.app"
+            # The bundled anime database and its licence (BUG-077).
+            db="$mnt/Kinolune.app/Contents/Frameworks/App.framework/Resources/flutter_assets/assets/anime-db"
+            test -s "$db/anime-offline-ids.jsonl.zst" && test -s "$db/LICENSE.anime-offline-database"
             hdiutil detach "$mnt"
           done
           ls -l dist
@@ -700,6 +757,15 @@ jobs:
           # Kinolune.exe; its CMake stops the build without them.
           packaging/app/windows/mpv-libs.sh clients/flutter/packages/media_kit_libs_windows_video/windows/libs \
             "$RUNNER_TEMP/libmpv-windows-x86_64"
+      # BUG-111: windows-2025 images since 2026-12-11 ship Git Bash without
+      # unzip, which flutter-action's setup.sh needs to unpack the SDK.
+      - name: unzip for flutter-action (BUG-111)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+          }
+          unzip -v | Select-Object -First 1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -709,6 +775,12 @@ jobs:
         working-directory: core/crates/pa-frb
         # x86_64-pc-windows-msvc comes from the crate's rust-toolchain.toml.
         run: rustup toolchain install
+      - name: Bundled anime database (META-030, ODbL; BUG-077)
+        run: |
+          rustup toolchain install
+          tools/anime-mappings/build.sh "$RUNNER_TEMP/anime-db"
+          install -m 644 "$RUNNER_TEMP/anime-db/anime-offline-ids.jsonl.zst" \
+            "$RUNNER_TEMP/anime-db/LICENSE.anime-offline-database" "$APP_DIR/assets/anime-db/"
       - name: flutter build windows
         working-directory: ${{ env.APP_DIR }}
         env:
@@ -744,12 +816,21 @@ jobs:
           # Public Twitch client id (TWI-013), owner-registered app; a secret
           # only so it stays out of git (DEC-006).
           KINOLUNE_TWITCH_CLIENT_ID: ${{ secrets.KINOLUNE_TWITCH_CLIENT_ID }}
+          # Kinolune+ (SUB-035, docs/dev/kinolune-plus-go-live.md): repository
+          # variables (public values: backend URL, mode, token public keys).
+          # Unset = no backend, Kinolune+ hidden, as in every build so far.
+          KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
+          KINOLUNE_PLUS_MODE: ${{ vars.KINOLUNE_PLUS_MODE }}
+          KINOLUNE_PLUS_TOKEN_KEYS: ${{ vars.KINOLUNE_PLUS_TOKEN_KEYS }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           if [ -f pubspec.lock ]; then flutter pub get --enforce-lockfile; else flutter pub get; fi
           flutter build windows --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" \
-            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID"
+            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID" --dart-define=KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" --dart-define=KINOLUNE_PLUS_MODE="$KINOLUNE_PLUS_MODE" --dart-define=KINOLUNE_PLUS_TOKEN_KEYS="$KINOLUNE_PLUS_TOKEN_KEYS"
           ls -l build/windows/x64/runner/Release
+          # The bundled anime database and its licence (BUG-077).
+          db=build/windows/x64/runner/Release/data/flutter_assets/assets/anime-db
+          test -s "$db/anime-offline-ids.jsonl.zst" && test -s "$db/LICENSE.anime-offline-database"
       - name: Package zip (with libsmb2, VC++ runtime and licences)
         run: |
           # App-local Visual C++ runtime (msvcp140, vcruntime140*) from the
@@ -925,6 +1006,16 @@ jobs:
         run: |
           packaging/app/windows/mpv-libs.sh clients/flutter/packages/media_kit_libs_windows_video/windows/libs \
             "$RUNNER_TEMP/libmpv-windows-x86_64"
+      # BUG-111: windows-2025 images since 2026-12-11 ship Git Bash without
+      # unzip, which flutter-action's setup.sh needs to unpack the SDK.
+      - name: unzip for flutter-action (BUG-111)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+          }
+          unzip -v | Select-Object -First 1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -1051,6 +1142,16 @@ jobs:
         run: |
           packaging/app/macos/mpv-frameworks.sh clients/flutter/packages/media_kit_libs_macos_video/macos/Frameworks \
             "$RUNNER_TEMP/libmpv/libmpv-macos-arm64" "$RUNNER_TEMP/libmpv/libmpv-macos-x86_64"
+      # BUG-111: windows-2025 images since 2026-12-11 ship Git Bash without
+      # unzip, which flutter-action's setup.sh needs to unpack the SDK.
+      - name: unzip for flutter-action (BUG-111)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+          }
+          unzip -v | Select-Object -First 1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -1191,6 +1292,16 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/flutter/bin/flutter" --disable-analytics >/dev/null
           "$RUNNER_TEMP/flutter/bin/flutter" --version
+      # BUG-111: windows-2025 images since 2026-12-11 ship Git Bash without
+      # unzip, which flutter-action's setup.sh needs to unpack the SDK.
+      - name: unzip for flutter-action (BUG-111)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+          }
+          unzip -v | Select-Object -First 1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         if: runner.arch != 'ARM64'
         with:
@@ -1334,7 +1445,7 @@ jobs:
       - name: SMB with the packaged libsmb2 against Samba (pa-vfs contract suite)
         env:
           # The library from the installed package, not a separate build.
-          PA_SMB2_LIB: /opt/kinolune/lib/libsmb2.so.1
+          PA_SMB2_LIB: /opt/kinolune/lib/libsmb2.so.7
           PA_SMB_COMPOSE_PROJECT: pa-smb-${{ matrix.arch }}
         # Throughput (netem, bench) is NET-021's business, not this job's.
         run: core/crates/pa-vfs-smb/tests/servers/run.sh -- --skip stream_bench --skip stream_wifi_netem_80_mbit

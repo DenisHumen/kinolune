@@ -27,7 +27,7 @@ pub struct BifError(&'static str);
 pub struct Bif {
     interval_ms: u64,
     /// Timestamp (interval units) and byte range of each image, sorted.
-    frames: Vec<(u32, Range<usize>)>,
+    frames: Images,
     data: Vec<u8>,
 }
 
@@ -48,39 +48,9 @@ impl Bif {
     ///
     /// [`BifError`] for a bad magic, version, index or image range.
     pub fn parse(data: Vec<u8>) -> Result<Self, BifError> {
-        if data.len() < HEADER || data[..8] != MAGIC {
-            return Err(BifError("magic"));
-        }
-        if u32_at(&data, 8) != 0 {
-            return Err(BifError("version"));
-        }
-        let count = u32_at(&data, 12) as usize;
-        let interval = match u32_at(&data, 16) {
-            0 => 1000,
-            ms => u64::from(ms),
-        };
-        let index_end = count
-            .checked_add(1)
-            .and_then(|n| n.checked_mul(8))
-            .and_then(|n| n.checked_add(HEADER))
-            .ok_or(BifError("count"))?;
-        if index_end > data.len() {
-            return Err(BifError("index"));
-        }
-        let mut frames = Vec::with_capacity(count);
-        for i in 0..count {
-            let at = HEADER + i * 8;
-            let ts = u32_at(&data, at);
-            let start = u32_at(&data, at + 4) as usize;
-            let end = u32_at(&data, at + 12) as usize;
-            if ts == END || start < index_end || start > end || end > data.len() {
-                return Err(BifError("image range"));
-            }
-            frames.push((ts, start..end));
-        }
-        frames.sort_by_key(|(ts, _)| *ts);
+        let (interval_ms, frames) = parse_index(&data, data.len())?;
         Ok(Self {
-            interval_ms: interval,
+            interval_ms,
             frames,
             data,
         })
@@ -115,14 +85,7 @@ impl Bif {
     /// before it (the first one before the first timestamp).
     #[must_use]
     pub fn index_at(&self, position_ms: u64) -> Option<usize> {
-        if self.frames.is_empty() {
-            return None;
-        }
-        let units = position_ms / self.interval_ms;
-        let i = self
-            .frames
-            .partition_point(|(ts, _)| u64::from(*ts) <= units);
-        Some(i.saturating_sub(1))
+        index_at(&self.frames, self.interval_ms, position_ms)
     }
 }
 
@@ -161,6 +124,123 @@ pub fn write(interval_ms: u32, frames: &[(u32, &[u8])]) -> Vec<u8> {
     out
 }
 
+/// Timestamp (interval units) and byte range of each image.
+type Images = Vec<(u32, Range<usize>)>;
+
+/// Bytes of the header and the index of a BIF of `count` images.
+fn index_len(count: usize) -> Option<usize> {
+    count
+        .checked_add(1)
+        .and_then(|n| n.checked_mul(8))
+        .and_then(|n| n.checked_add(HEADER))
+}
+
+/// The interval and the sorted images of a BIF from `head` — at least its
+/// header and index — of a file of `file_len` bytes.
+fn parse_index(head: &[u8], file_len: usize) -> Result<(u64, Images), BifError> {
+    if head.len() < HEADER || head[..8] != MAGIC {
+        return Err(BifError("magic"));
+    }
+    if u32_at(head, 8) != 0 {
+        return Err(BifError("version"));
+    }
+    let count = u32_at(head, 12) as usize;
+    let interval = match u32_at(head, 16) {
+        0 => 1000,
+        ms => u64::from(ms),
+    };
+    let index_end = index_len(count).ok_or(BifError("count"))?;
+    if index_end > head.len() || index_end > file_len {
+        return Err(BifError("index"));
+    }
+    let mut frames = Vec::with_capacity(count);
+    for i in 0..count {
+        let at = HEADER + i * 8;
+        let ts = u32_at(head, at);
+        let start = u32_at(head, at + 4) as usize;
+        let end = u32_at(head, at + 12) as usize;
+        if ts == END || start < index_end || start > end || end > file_len {
+            return Err(BifError("image range"));
+        }
+        frames.push((ts, start..end));
+    }
+    frames.sort_by_key(|(ts, _)| *ts);
+    Ok((interval, frames))
+}
+
+/// Index of the image shown at `position_ms` among `frames`.
+fn index_at(frames: &[(u32, Range<usize>)], interval_ms: u64, position_ms: u64) -> Option<usize> {
+    if frames.is_empty() {
+        return None;
+    }
+    let units = position_ms / interval_ms;
+    let i = frames.partition_point(|(ts, _)| u64::from(*ts) <= units);
+    Some(i.saturating_sub(1))
+}
+
+/// Largest index read by [`read_frames`] (a BIF of ~2.6 million images).
+const MAX_INDEX: usize = 20 << 20;
+
+/// One image of a BIF read by [`read_frames`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BifImage {
+    /// Its number in the file.
+    pub index: usize,
+    /// The JPEG.
+    pub jpeg: Vec<u8>,
+    /// Its time.
+    pub position_ms: u64,
+}
+
+/// The images shown at `positions_ms` (each once, in the order asked)
+/// read straight from a BIF of `file_len` bytes through `read_at`: its
+/// header, its index and those images only, not the whole file (DSN-037:
+/// a glance at a title must not pull megabytes over the network).
+///
+/// # Errors
+///
+/// What `read_at` returns, or a [`BifError`] as `E` for a damaged file.
+pub fn read_frames<E: From<BifError>>(
+    file_len: u64,
+    positions_ms: &[u64],
+    mut read_at: impl FnMut(u64, &mut [u8]) -> Result<(), E>,
+) -> Result<Vec<BifImage>, E> {
+    let file_len = usize::try_from(file_len).map_err(|_| BifError("size"))?;
+    let mut head = vec![0u8; HEADER];
+    if file_len < HEADER {
+        return Err(BifError("magic").into());
+    }
+    read_at(0, &mut head)?;
+    if head[..8] != MAGIC {
+        return Err(BifError("magic").into());
+    }
+    let count = u32_at(&head, 12) as usize;
+    let index_end = index_len(count)
+        .filter(|n| *n <= MAX_INDEX && *n <= file_len)
+        .ok_or(BifError("index"))?;
+    head.resize(index_end, 0);
+    read_at(HEADER as u64, &mut head[HEADER..])?;
+    let (interval_ms, frames) = parse_index(&head, file_len)?;
+    let mut out: Vec<BifImage> = Vec::new();
+    for &position in positions_ms {
+        let Some(i) = index_at(&frames, interval_ms, position) else {
+            continue;
+        };
+        if out.iter().any(|f| f.index == i) {
+            continue;
+        }
+        let (ts, range) = &frames[i];
+        let mut jpeg = vec![0u8; range.len()];
+        read_at(range.start as u64, &mut jpeg)?;
+        out.push(BifImage {
+            index: i,
+            jpeg,
+            position_ms: u64::from(*ts) * interval_ms,
+        });
+    }
+    Ok(out)
+}
+
 fn u32_at(data: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
 }
@@ -185,6 +265,41 @@ mod tests {
         // The gap at timestamp 2 shows the previous image.
         assert_eq!(bif.index_at(25_000), Some(1));
         assert_eq!(bif.index_at(99_000_000), Some(2));
+    }
+
+    #[test]
+    fn reads_only_the_frames_asked() {
+        let a = b"\xFF\xD8one".as_slice();
+        let b = b"\xFF\xD8second".as_slice();
+        let c = b"\xFF\xD8x".as_slice();
+        let bytes = write(10_000, &[(0, a), (1, b), (3, c)]);
+        let mut read = 0usize;
+        let frames = read_frames(bytes.len() as u64, &[15_000, 12_000, 99_000], |at, buf| {
+            let at = usize::try_from(at).unwrap();
+            buf.copy_from_slice(&bytes[at..at + buf.len()]);
+            read += buf.len();
+            Ok::<(), BifError>(())
+        })
+        .unwrap();
+        assert_eq!(
+            frames,
+            vec![
+                BifImage {
+                    index: 1,
+                    jpeg: b.to_vec(),
+                    position_ms: 10_000
+                },
+                BifImage {
+                    index: 2,
+                    jpeg: c.to_vec(),
+                    position_ms: 30_000
+                },
+            ]
+        );
+        // The header, the index and two images; not the first image.
+        assert_eq!(read, HEADER + 4 * 8 + b.len() + c.len());
+        let damaged = read_frames(10, &[0], |_, _| Ok::<(), BifError>(()));
+        assert_eq!(damaged.unwrap_err(), BifError("magic"));
     }
 
     #[test]

@@ -29,6 +29,7 @@ import 'package:kinolune/services/external_links.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_embed.dart';
+import 'package:kinolune/twitch/twitch_embed_watchdog.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show SleepTimerOption;
@@ -80,11 +81,13 @@ class FakeEmbedSurface implements TwitchEmbedSurface {
     return s;
   }
 
-  void post(String event, {num? position, num? duration}) => onMessage(
-    '{"event":"$event"'
-    '${position == null ? '' : ',"position":$position'}'
-    '${duration == null ? '' : ',"duration":$duration'}}',
-  );
+  void post(String event, {num? position, num? duration, bool? paused}) =>
+      onMessage(
+        '{"event":"$event"'
+        '${position == null ? '' : ',"position":$position'}'
+        '${duration == null ? '' : ',"duration":$duration'}'
+        '${paused == null ? '' : ',"paused":$paused'}}',
+      );
 
   @override
   Widget build(BuildContext context) =>
@@ -168,6 +171,39 @@ void main() {
   });
 
   group('position sync', () {
+    test('BUG-029: live ticks reach the watchdog; offline stands still', () {
+      final ticks = <(Duration, bool)>[];
+      final s = TwitchEmbedSession(
+        target: const TwitchPlayTarget.live('pixelheron'),
+        saveProgress: (_) async {},
+        onLiveTick: (at, {required paused}) => ticks.add((at, paused)),
+      );
+      expect(
+        twitchEmbedHtml(const TwitchPlayTarget.live('pixelheron')),
+        contains("event: 'tick'"),
+      );
+      s.handle('{"event":"play"}');
+      s.handle('{"event":"tick","position":12.5,"paused":false}');
+      s.handle('{"event":"tick","position":13,"paused":true}');
+      // No position (the page could not read it): nothing to judge.
+      s.handle('{"event":"tick","position":null,"paused":false}');
+      s.handle('{"event":"offline"}');
+      s.handle('{"event":"tick","position":14,"paused":false}');
+      expect(ticks, [
+        (const Duration(milliseconds: 12500), false),
+        (const Duration(seconds: 13), true),
+        (const Duration(seconds: 14), true),
+      ]);
+      // A VOD reports `time`, never ticks.
+      final vod = <Duration>[];
+      TwitchEmbedSession(
+        target: const TwitchPlayTarget.vod('9101'),
+        saveProgress: (_) async {},
+        onLiveTick: (at, {required paused}) => vod.add(at),
+      ).handle('{"event":"tick","position":5,"paused":false}');
+      expect(vod, isEmpty);
+    });
+
     test('VOD reports become progress under twitch:vod:<id>', () async {
       final saved = <Progress>[];
       final s = TwitchEmbedSession(
@@ -343,6 +379,81 @@ void main() {
       expect(opened.single.login, 'pixelheron');
       expect(opened.single.isLive, isTrue);
       expect(find.byType(TwitchEmbedScreen), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+
+    testWidgets('BUG-029: a live embed stuck on one frame reloads itself, '
+        'then only offers the reload', (t) async {
+      setSurface(t, _desktop);
+      final services = await twitchServices();
+      var now = DateTime(2026, 12, 4, 10, 27);
+      final watchdog = TwitchEmbedWatchdog(clock: () => now, maxReloads: 1);
+      services.twitch.embedPlayer = (context, target) => openTwitchEmbed(
+        context,
+        target,
+        surface: FakeEmbedSurface.factory,
+        engine: TwitchEmbedEngine.webKitGtk,
+        watchdog: watchdog,
+      );
+      await t.pumpWidget(testApp(services, section: Section.twitch));
+      await settle(t);
+      await _tap(t, find.byKey(const ValueKey('twitch-favorite-pixelheron')));
+      await _tap(t, find.byKey(const ValueKey('twitch-watch-live')));
+
+      /// The page plays up to [at] (unless [goOn]), then stands on it for
+      /// [seconds] seconds.
+      Future<void> standStill(int at, int seconds, {bool goOn = false}) async {
+        final page = FakeEmbedSurface.created.last;
+        if (!goOn) {
+          page.post('play');
+          for (var p = at - 10; p <= at; p += 5) {
+            now = now.add(const Duration(seconds: 5));
+            page.post('tick', position: p, paused: false);
+          }
+        }
+        for (var i = 0; i < seconds; i += 5) {
+          now = now.add(const Duration(seconds: 5));
+          page.post('tick', position: at, paused: false);
+        }
+        await settle(t, 4);
+      }
+
+      // 85 s on one frame (buffering that gets over by itself): no.
+      await standStill(100, 85);
+      expect(FakeEmbedSurface.created, hasLength(1));
+      expect(
+        find.byKey(const ValueKey('twitch-embed-recovered')),
+        findsNothing,
+      );
+      // Past 90 s: a new embed (live edge) and the line above it.
+      await standStill(100, 30, goOn: true);
+      expect(FakeEmbedSurface.created, hasLength(2));
+      expect(FakeEmbedSurface.created.first.disposed, isTrue);
+      expect(
+        find.byKey(const ValueKey('twitch-embed-recovered')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('fake-embed-webview')), findsOneWidget);
+      // The line goes away by itself.
+      await t.pump(const Duration(seconds: 11));
+      await settle(t, 2);
+      expect(
+        find.byKey(const ValueKey('twitch-embed-recovered')),
+        findsNothing,
+      );
+
+      // Stuck again within the half hour: no reload loop, the line offers
+      // the reload; it makes a new embed.
+      await standStill(400, 120);
+      expect(FakeEmbedSurface.created, hasLength(2));
+      expect(
+        find.byKey(const ValueKey('twitch-embed-stalled')),
+        findsOneWidget,
+      );
+      await _tap(t, find.byKey(const ValueKey('twitch-embed-stalled-reload')));
+      expect(FakeEmbedSurface.created, hasLength(3));
+      expect(find.byKey(const ValueKey('twitch-embed-stalled')), findsNothing);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });

@@ -8,22 +8,48 @@ on:
   pull_request:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, synchronize]
     # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
     # schedule and manual runs keep the full set.
     paths:
       # BEGIN crate:pa-ffi (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-ai/**"
+      - "core/crates/pa-anime-mappings/**"
+      - "core/crates/pa-catalog/**"
+      - "core/crates/pa-cloud/**"
       - "core/crates/pa-discovery/**"
+      - "core/crates/pa-dlna/**"
       - "core/crates/pa-ffi/**"
       - "core/crates/pa-flavor/**"
+      - "core/crates/pa-jellyfin/**"
+      - "core/crates/pa-jobs/**"
+      - "core/crates/pa-lan-probe/**"
+      - "core/crates/pa-library/**"
+      - "core/crates/pa-metadata/**"
       - "core/crates/pa-model/**"
+      - "core/crates/pa-nextcloud/**"
+      - "core/crates/pa-pairing/**"
       - "core/crates/pa-playback/**"
+      - "core/crates/pa-player-io/**"
+      - "core/crates/pa-plex/**"
+      - "core/crates/pa-probe/**"
       - "core/crates/pa-proxy/**"
+      - "core/crates/pa-recognition/**"
+      - "core/crates/pa-remote/**"
       - "core/crates/pa-runtime/**"
+      - "core/crates/pa-scanner/**"
       - "core/crates/pa-secrets/**"
       - "core/crates/pa-smb2/**"
+      - "core/crates/pa-sources/**"
+      - "core/crates/pa-subsonic/**"
+      - "core/crates/pa-sync/**"
+      - "core/crates/pa-trickplay/**"
       - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-ftp/**"
+      - "core/crates/pa-vfs-http/**"
+      - "core/crates/pa-vfs-sftp/**"
       - "core/crates/pa-vfs-smb/**"
+      - "core/crates/pa-vfs-webdav/**"
       # END crate:pa-ffi
       # pa-ffi's discovery.rs test reads it with include_str!
       - "clients/apple/TVApp/project.yml"

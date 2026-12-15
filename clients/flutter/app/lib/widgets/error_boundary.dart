@@ -13,6 +13,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../theme/kinolune_theme.dart';
 
 /// Routes ErrorWidgets inside an [ErrorBoundary] to it; elsewhere the
 /// [ErrorWidget.builder] that was set before. Idempotent.
@@ -112,7 +113,7 @@ class _BoundaryErrorWidget extends StatelessWidget {
     final scope = context.getInheritedWidgetOfExactType<_BoundaryScope>();
     if (scope == null) return fallback(details);
     scope.state._report(details);
-    return const ColoredBox(color: Colors.black);
+    return ColoredBox(color: KColors.sunken);
   }
 }
 
@@ -133,7 +134,7 @@ class ScreenErrorView extends StatelessWidget {
     final theme = Theme.of(context);
     return Material(
       key: const ValueKey('screen-error'),
-      color: Colors.black,
+      color: KColors.sunken,
       child: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -143,9 +144,9 @@ class ScreenErrorView extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.error_outline_rounded,
-                    color: Colors.white70,
+                    color: KColors.onArt.withValues(alpha: .7),
                     size: 48,
                   ),
                   const SizedBox(height: 16),
@@ -153,7 +154,7 @@ class ScreenErrorView extends StatelessWidget {
                     l.commonScreenErrorTitle,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.titleLarge?.copyWith(
-                      color: Colors.white,
+                      color: KColors.onArt,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -161,7 +162,7 @@ class ScreenErrorView extends StatelessWidget {
                     l.commonScreenErrorMessage,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: Colors.white70,
+                      color: KColors.onArt.withValues(alpha: .7),
                     ),
                   ),
                   const SizedBox(height: 24),

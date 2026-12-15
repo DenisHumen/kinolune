@@ -1,0 +1,4 @@
+- [ ] **PLAY-DSK-003** HDR на десктопе
+  - Что: Windows — d3d11, `target-colorspace-hint`, определение режима HDR; Linux — Wayland color-management (KDE Plasma 6, GNOME 48+); macOS — EDR; тон-маппинг libplacebo и libdovi для DV P5/P8 на SDR-экранах.
+  - deps: PLAY-DSK-002 · size: L · parallel: yes · веха: M1 · ref: 02 §2.3
+  - done when: HDR10-сэмпл выводится в HDR на Windows 11 с HDR-монитором и на KDE Plasma 6; DV P5 без зелёно-фиолетовых цветов.

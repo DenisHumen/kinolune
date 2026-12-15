@@ -15,9 +15,9 @@ name: Legal
 on:
   workflow_dispatch:
   pull_request:
-    # CI on PRs runs once when the PR is opened or marked ready (not on every
-    # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
-    types: [opened, reopened, ready_for_review]
+    # Cheap checks (seconds): they run on draft PRs too, on every push
+    # (CI-015); the per-PR concurrency group cancels the superseded run.
+    types: [opened, reopened, synchronize, ready_for_review]
     paths:
       - Cargo.lock
       - "**/Cargo.toml"
@@ -61,7 +61,6 @@ concurrency:
 jobs:
   audit:
     name: licence audit (crates, pub, SwiftPM, native, assets)
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -30,10 +30,13 @@ import '../../twitch/twitch_source_pick.dart' show twitchLinkedResume;
 import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../episode_row.dart';
-import '../library_grid_screen.dart' show FilterPill;
+import '../../widgets/glass_pill.dart' show FilterPill;
+import '../../widgets/liquid_tabs.dart';
 import '../playback.dart' show ProgressWriter;
 import 'twitch_archive_screens.dart' show archiveDuration;
+import 'twitch_saved_menu.dart';
 import 'twitch_saved_player.dart';
+import '../../widgets/k_overlays.dart';
 
 /// The title of a playthrough: «Прохождение X», «Прохождение X (2)».
 String playthroughTitle(AppLocalizations l, TwitchPlaythrough p) {
@@ -205,53 +208,64 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
                     () => _filter = _filter.copyWith(day: () => null),
                   ),
                 ),
-              if (lib.streamers.length > 1) ...[
-                FilterPill(
-                  key: const ValueKey('twitch-archive-streamer-all'),
-                  label: l.twitchArchiveAllStreamers,
-                  selected: f.userId == null,
-                  onTap: () => setState(
-                    () => _filter = _filter.copyWith(
-                      userId: () => null,
-                      gameId: () => null,
-                    ),
-                  ),
-                ),
-                for (final s in lib.streamers)
-                  FilterPill(
-                    key: ValueKey('twitch-archive-streamer-${s.userId}'),
-                    label: s.channel,
-                    selected: f.userId == s.userId,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        userId: () => s.userId,
-                        gameId: () => null,
+              // One streamer at a time: the liquid tabs (DSN-039); the day
+              // chip before them is a «remove» action, it stays a pill.
+              if (lib.streamers.length > 1)
+                LiquidTabs(
+                  wrap: true,
+                  children: [
+                    LiquidTab(
+                      key: const ValueKey('twitch-archive-streamer-all'),
+                      label: l.twitchArchiveAllStreamers,
+                      selected: f.userId == null,
+                      onTap: () => setState(
+                        () => _filter = _filter.copyWith(
+                          userId: () => null,
+                          gameId: () => null,
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                    for (final s in lib.streamers)
+                      LiquidTab(
+                        key: ValueKey('twitch-archive-streamer-${s.userId}'),
+                        label: s.channel,
+                        selected: f.userId == s.userId,
+                        onTap: () => setState(
+                          () => _filter = _filter.copyWith(
+                            userId: () => s.userId,
+                            gameId: () => null,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
             ],
           ),
         if (games.length > 1)
           _Pills(
             children: [
-              FilterPill(
-                key: const ValueKey('twitch-archive-game-all'),
-                label: l.twitchArchiveAllGames,
-                selected: f.gameId == null,
-                onTap: () => setState(
-                  () => _filter = _filter.copyWith(gameId: () => null),
-                ),
-              ),
-              for (final (id, name) in games)
-                FilterPill(
-                  key: ValueKey('twitch-archive-game-$id'),
-                  label: name ?? l.twitchArchiveUnknownGame(id),
-                  selected: f.gameId == id,
-                  onTap: () => setState(
-                    () => _filter = _filter.copyWith(gameId: () => id),
+              LiquidTabs(
+                wrap: true,
+                children: [
+                  LiquidTab(
+                    key: const ValueKey('twitch-archive-game-all'),
+                    label: l.twitchArchiveAllGames,
+                    selected: f.gameId == null,
+                    onTap: () => setState(
+                      () => _filter = _filter.copyWith(gameId: () => null),
+                    ),
                   ),
-                ),
+                  for (final (id, name) in games)
+                    LiquidTab(
+                      key: ValueKey('twitch-archive-game-$id'),
+                      label: name ?? l.twitchArchiveUnknownGame(id),
+                      selected: f.gameId == id,
+                      onTap: () => setState(
+                        () => _filter = _filter.copyWith(gameId: () => id),
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
         const SizedBox(height: 4),
@@ -300,15 +314,14 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
           progress: _progress[part.file.progressKey],
           art: run.boxArtUrl ?? twitchBoxArtTemplate(run.gameId),
           seed: 'category-${run.gameId}',
-          onTap: () async {
-            await playArchivePart(
-              context,
-              run,
-              run.parts.indexOf(part),
-              progress: _progress[part.file.progressKey],
-            );
-            await _loadProgress();
-          },
+          onTap: () => _playPart(run, part),
+          onMenu: (at) => showSavedFileMenu(
+            context,
+            part.file,
+            position: at,
+            progress: _progress[part.file.progressKey],
+            onPlay: () => _playPart(run, part),
+          ),
         ),
       for (final file in r.other) _otherTile(context, file),
     ];
@@ -326,15 +339,30 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
     // TWI-028: the cover saved beside the video (a local path).
     art: file.thumbnailPath,
     seed: 'stream-${file.assetId}',
-    onTap: () async {
-      await playArchiveFile(
-        context,
-        file,
-        progress: _progress[file.progressKey],
-      );
-      await _loadProgress();
-    },
+    onTap: () => _playOther(file),
+    onMenu: (at) => showSavedFileMenu(
+      context,
+      file,
+      position: at,
+      progress: _progress[file.progressKey],
+      onPlay: () => _playOther(file),
+    ),
   );
+
+  Future<void> _playPart(TwitchPlaythrough run, TwitchArchivePart part) async {
+    await playArchivePart(
+      context,
+      run,
+      run.parts.indexOf(part),
+      progress: _progress[part.file.progressKey],
+    );
+    await _loadProgress();
+  }
+
+  Future<void> _playOther(TwitchSavedFile file) async {
+    await playArchiveFile(context, file, progress: _progress[file.progressKey]);
+    await _loadProgress();
+  }
 
   List<Widget> _shelf(BuildContext context, TwitchArchiveStreamer s) {
     final d = KDensity.of(context);
@@ -495,6 +523,7 @@ class _PartTile extends StatelessWidget {
     required this.art,
     required this.seed,
     required this.onTap,
+    this.onMenu,
   });
 
   final String title;
@@ -504,6 +533,9 @@ class _PartTile extends StatelessWidget {
   final String seed;
   final VoidCallback onTap;
 
+  /// UI-063: the menu of the saved file, at the gesture (global).
+  final ValueChanged<Offset>? onMenu;
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
@@ -511,6 +543,7 @@ class _PartTile extends StatelessWidget {
     final p = progress;
     return KFocusable(
       onActivate: onTap,
+      onContextMenu: onMenu,
       radius: 8,
       light: false,
       semanticLabel: '$title, $subtitle',
@@ -583,11 +616,11 @@ class _ProgressBar extends StatelessWidget {
         ? 0.0
         : (p.positionMs / p.durationMs).clamp(0.0, 1.0);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(999),
       child: LinearProgressIndicator(
         value: v,
         minHeight: 3,
-        backgroundColor: Colors.white.withValues(alpha: .12),
+        backgroundColor: KColors.onArt.withValues(alpha: .12),
         color: KColors.accent,
       ),
     );
@@ -606,7 +639,7 @@ Future<DateTime?> showArchiveCalendar(
   final initial = selected != null && days.contains(selected)
       ? selected
       : sorted.last;
-  return showDialog<DateTime>(
+  return showKDialog<DateTime>(
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('twitch-archive-calendar-dialog'),
@@ -700,8 +733,7 @@ class _TwitchPlaythroughScreenState extends State<TwitchPlaythroughScreen> {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     return Scaffold(
       key: const ValueKey('twitch-playthrough-page'),
-      backgroundColor: KColors.bgBase,
-      appBar: AppBar(backgroundColor: KColors.bgBase),
+      appBar: AppBar(),
       body: ListView(
         padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
         children: [
@@ -787,6 +819,13 @@ class _TwitchPlaythroughScreenState extends State<TwitchPlaythroughScreen> {
               next: i == next && started,
               progress: progress[run.parts[i].file.progressKey],
               onTap: () => _play(i),
+              onMenu: (at) => showSavedFileMenu(
+                context,
+                run.parts[i].file,
+                position: at,
+                progress: progress[run.parts[i].file.progressKey],
+                onPlay: () => _play(i),
+              ),
             ),
           ),
         ],
@@ -805,6 +844,7 @@ class _PartCard extends StatelessWidget {
     required this.next,
     required this.progress,
     required this.onTap,
+    this.onMenu,
     this.focusNode,
   });
 
@@ -814,6 +854,9 @@ class _PartCard extends StatelessWidget {
   final bool next;
   final Progress? progress;
   final VoidCallback onTap;
+
+  /// UI-063: the menu of the part, at the gesture (global).
+  final ValueChanged<Offset>? onMenu;
   final FocusNode? focusNode;
 
   @override
@@ -831,12 +874,15 @@ class _PartCard extends StatelessWidget {
           KFocusable(
             focusNode: focusNode,
             onActivate: onTap,
+            onContextMenu: onMenu,
             semanticLabel: '$label, ${f.title}',
             builder: (context, focused) => AspectRatio(
               aspectRatio: 16 / 9,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(
+                    KDensity.of(context).cardRadius,
+                  ),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -856,7 +902,9 @@ class _PartCard extends StatelessWidget {
                       Positioned.fill(
                         key: ValueKey('twitch-part-cover-${f.assetId}'),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(
+                            KDensity.of(context).cardRadius,
+                          ),
                           child: Opacity(
                             opacity: .55,
                             child: Artwork(
@@ -871,7 +919,7 @@ class _PartCard extends StatelessWidget {
                       child: Text(
                         '${part.number}',
                         style: theme.textTheme.displayMedium?.copyWith(
-                          color: Colors.white.withValues(alpha: .9),
+                          color: KColors.onArt.withValues(alpha: .9),
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -882,7 +930,7 @@ class _PartCard extends StatelessWidget {
                         top: 8,
                         child: Icon(
                           Icons.check_circle_rounded,
-                          color: Colors.white,
+                          color: KColors.onArt,
                           size: 20,
                         ),
                       ),

@@ -232,9 +232,14 @@ impl Engine {
         let id = ClientId::new(client_id).map_err(|e| e.to_string())?;
         let dir = deps.data_dir.join("twitch");
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        // The server records and reads; it never sends chat messages, so
+        // it keeps the read-only scopes (the apps ask for chat too, BUG-108).
+        let mut config = AuthConfig::new(id.clone());
+        config.scopes = [pa_twitch::SCOPE_READ_FOLLOWS, pa_twitch::SCOPE_READ_CHAT]
+            .map(str::to_owned)
+            .to_vec();
         let auth = Arc::new(
-            TwitchAuth::with_default_transport(AuthConfig::new(id.clone()), deps.secrets)
-                .map_err(|e| e.to_string())?,
+            TwitchAuth::with_default_transport(config, deps.secrets).map_err(|e| e.to_string())?,
         );
         let helix =
             HelixClient::with_default_transport(HelixConfig::new(id)).map_err(|e| e.to_string())?;

@@ -64,8 +64,8 @@ SMB-источники работают через LGPL-2.1+ libsmb2 из [`tool
 - **Android.** `tools/libsmb2/bundle.sh android` кладёт `libsmb2.so` в те же `jniLibs`, что и libmpv;
   release-сборка без неё падает, гейт `check-native-licences.sh` требует `libsmb2.so` в каждом APK и ABI
   и проверяет, что никакая другая библиотека не определяет `smb2_*` (нет статической копии).
-- **Linux.** `package.sh` с `PA_LIBSMB2_DIR=<libsmb2-linux-x86_64>` кладёт `lib/libsmb2.so.1`, лицензии и
-  `BUILDINFO.txt` — в `licenses/libsmb2/`. `pa-smb2` ищет `lib/libsmb2.so.1` рядом с исполняемым файлом
+- **Linux.** `package.sh` с `PA_LIBSMB2_DIR=<libsmb2-linux-x86_64>` кладёт `lib/libsmb2.so.7`, лицензии и
+  `BUILDINFO.txt` — в `licenses/libsmb2/`. `pa-smb2` ищет `lib/libsmb2.so.7` рядом с исполняемым файлом
   раньше системной. Smoke-тест релиза загружает её и проверяет, что `libpa_frb.so` не содержит `smb2_*`.
 - **Исходники.** `libsmb2-sources.sh` сверяет архив `libsmb2-sources` того же запуска с `BUILDINFO.txt`
   и кладёт его в релиз как `kinolune-<v>-libsmb2-sources.tar.xz`; заметка — в заметках релиза и

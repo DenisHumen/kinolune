@@ -251,11 +251,7 @@ void main() {
       expect(find.byKey(const ValueKey('twitch-archive')), findsNothing);
       return;
     }
-    await t.scrollUntilVisible(
-      entry,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await t.scrollUntilVisible(entry, 300, scrollable: pageScrollables().first);
     expect(entry, findsOneWidget);
     final open = find.byKey(const ValueKey('twitch-archive-open'));
     await t.ensureVisible(open);

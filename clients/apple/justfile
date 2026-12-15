@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # `apple` module: Swift: AlphaPlayerKit, TVApp, AudioKit. Needs macOS with Xcode.
 
-root := justfile_directory() / ".." / ".."
+root := source_directory() / ".." / ".."
 kit := root / "clients/apple/AlphaPlayerKit"
 
 # List recipes

@@ -210,16 +210,22 @@ fn assert_all_denied_for_token(cat: &Catalog, token: &str) {
 fn the_token_expires_and_ends_on_request() {
     let h = home();
     let cat = &h.cat;
-    cat.set_parent_token_ttl(Duration::from_millis(300));
+    // The guard's clock is moved by hand, not slept on (BUG-098): the test
+    // does not depend on how fast the runner is.
+    const TTL: Duration = Duration::from_secs(5 * 60);
+    cat.set_parent_token_ttl(TTL);
     let token = cat.verify_parent_pin(PARENT_PIN).unwrap().token.unwrap();
     let t = Some(token.as_str());
-    // Each accepted call renews it.
-    std::thread::sleep(Duration::from_millis(200));
+    // Each accepted call renews it: 8 min in all, longer than one TTL.
+    cat.advance_parent_clock(Duration::from_secs(4 * 60));
     cat.reorder_profiles(&[], t).unwrap();
-    std::thread::sleep(Duration::from_millis(200));
+    cat.advance_parent_clock(Duration::from_secs(4 * 60));
+    cat.reorder_profiles(&[], t).unwrap();
+    // Just short of its time since the last use: still valid.
+    cat.advance_parent_clock(TTL - Duration::from_secs(60));
     cat.reorder_profiles(&[], t).unwrap();
     // Unused for longer than its time: gone.
-    std::thread::sleep(Duration::from_millis(400));
+    cat.advance_parent_clock(TTL + Duration::from_secs(60));
     denied(cat.reorder_profiles(&[], t), "expired token");
     assert_all_denied(&h, t);
 
@@ -298,4 +304,33 @@ fn wrong_pins_back_off_across_checks_and_restarts() {
     assert_eq!(a.locked_until_ms, Some(until));
     assert!(cat.verify_parent_pin(PARENT_PIN).unwrap().locked);
     assert_all_denied(&h, None);
+}
+
+/// BUG-082: a child gets into the kid profile on their own, even when it has
+/// a PIN of its own; only leaving it needs the parent PIN.
+#[test]
+fn a_kid_profile_is_entered_without_a_pin_and_left_only_with_the_parent_pin() {
+    let dir = tempfile::tempdir().unwrap();
+    let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+    cat.set_profile_pin(DEFAULT_PROFILE, Some(PARENT_PIN), None)
+        .unwrap();
+    let kid = cat.create_profile(&kid_settings(), None).unwrap();
+    cat.set_profile_pin(kid.id, Some("1357"), None).unwrap();
+
+    cat.switch_profile(kid.id, None, None)
+        .expect("a kid profile needs no PIN to enter");
+    assert_eq!(cat.active_profile().unwrap().id, kid.id);
+
+    denied(
+        cat.switch_profile(DEFAULT_PROFILE, None, None),
+        "leaving without the parent PIN",
+    );
+    denied(
+        cat.switch_profile(DEFAULT_PROFILE, Some("1357"), None),
+        "leaving with the kid's own PIN",
+    );
+    let token = cat.verify_parent_pin(PARENT_PIN).unwrap().token;
+    cat.switch_profile(DEFAULT_PROFILE, Some(PARENT_PIN), token.as_deref())
+        .unwrap();
+    assert_eq!(cat.active_profile().unwrap().id, DEFAULT_PROFILE);
 }

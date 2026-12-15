@@ -6,6 +6,7 @@ import '../integration/library.dart';
 import '../review/review_inbox_screen.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../widgets/k_overlays.dart';
 
 typedef _FixMatch = ({String? title, int? year, int? tmdbId});
 
@@ -16,7 +17,7 @@ typedef _FixMatch = ({String? title, int? year, int? tmdbId});
 /// фильм».
 Future<void> showFixMatchDialog(BuildContext context, LibraryItem item) async {
   if (await showReviewForItem(context, item) || !context.mounted) return;
-  final result = await showDialog<_FixMatch>(
+  final result = await showKDialog<_FixMatch>(
     context: context,
     builder: (_) => _FixMatchDialog(item: item),
   );

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -9,6 +11,16 @@ import '../ui/tokens.dart';
 import 'artwork.dart';
 import 'music_player_controller.dart';
 import 'now_playing_screen.dart';
+
+/// Paints the background of the mini player under [child], clipped to
+/// [radius] ([NowPlayingBar.surface]).
+typedef MiniPlayerSurface = Widget Function(Widget child, BorderRadius radius);
+
+/// [child] (an InkWell) on [surface], or on the player's opaque surface.
+Widget _onSurface(MiniPlayerSurface? surface, BorderRadius r, Widget child) =>
+    surface == null
+    ? Material(color: PaTokens.surface, child: child)
+    : surface(Material(type: MaterialType.transparency, child: child), r);
 
 /// How the mini player looks (MUS-005, research 01 §4.11).
 enum MiniPlayerStyle {
@@ -26,21 +38,87 @@ enum MiniPlayerStyle {
 /// The mini player at the bottom of the app (MUS-005). Hidden while the
 /// queue is empty. Tapping it (OK on a remote) opens [NowPlayingScreen]
 /// (or [onOpen]).
-class NowPlayingBar extends StatelessWidget {
+///
+/// BUG-071: it can be closed — a swipe down or aside on the phone, «×» on
+/// the desktop and TV — which stops the music and empties the queue; after
+/// [idleHide] on pause it hides by itself and comes
+/// back when the music plays again.
+class NowPlayingBar extends StatefulWidget {
   const NowPlayingBar({
     super.key,
     required this.controller,
     this.onOpen,
     this.style = MiniPlayerStyle.capsule,
+    this.idleHide = const Duration(minutes: 30),
+    this.surface,
   });
 
   final MusicPlayerController controller;
   final VoidCallback? onOpen;
   final MiniPlayerStyle style;
 
+  /// Draws the background of the bar around its content (the app's liquid
+  /// glass, DSN-030); null — the player's own opaque surface.
+  final MiniPlayerSurface? surface;
+
+  /// How long the music may stay paused before the mini player hides.
+  final Duration idleHide;
+
+  @override
+  State<NowPlayingBar> createState() => _NowPlayingBarState();
+}
+
+class _NowPlayingBarState extends State<NowPlayingBar> {
+  Timer? _idle;
+  bool _hidden = false;
+
+  MusicPlayerController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    controller.addListener(_watchIdle);
+    _watchIdle();
+  }
+
+  @override
+  void didUpdateWidget(NowPlayingBar old) {
+    super.didUpdateWidget(old);
+    if (old.controller != controller) {
+      old.controller.removeListener(_watchIdle);
+      controller.addListener(_watchIdle);
+      _idle?.cancel();
+      _idle = null;
+      _hidden = false;
+      _watchIdle();
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_watchIdle);
+    _idle?.cancel();
+    super.dispose();
+  }
+
+  /// Counts [NowPlayingBar.idleHide] down while paused; playing again (or
+  /// a new queue) shows the bar back.
+  void _watchIdle() {
+    if (controller.playing || controller.current == null) {
+      _idle?.cancel();
+      _idle = null;
+      if (_hidden) setState(() => _hidden = false);
+    } else {
+      _idle ??= Timer(widget.idleHide, () {
+        if (mounted) setState(() => _hidden = true);
+      });
+    }
+  }
+
   void _open(BuildContext context) {
+    final onOpen = widget.onOpen;
     if (onOpen != null) {
-      onOpen!();
+      onOpen();
       return;
     }
     Navigator.of(context).push(
@@ -56,20 +134,25 @@ class NowPlayingBar extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        if (controller.current == null) return const SizedBox.shrink();
+        if (controller.current == null || _hidden) {
+          return const SizedBox.shrink();
+        }
         return Semantics(
           container: true,
           label: PaPlayerStrings.of(context).miniPlayer,
-          child: switch (style) {
+          child: switch (widget.style) {
             MiniPlayerStyle.capsule => _Capsule(
+              surface: widget.surface,
               controller: controller,
               onOpen: () => _open(context),
             ),
             MiniPlayerStyle.bar => _DesktopBar(
+              surface: widget.surface,
               controller: controller,
               onOpen: () => _open(context),
             ),
             MiniPlayerStyle.tv => _TvPlate(
+              surface: widget.surface,
               controller: controller,
               onOpen: () => _open(context),
             ),
@@ -80,7 +163,7 @@ class NowPlayingBar extends StatelessWidget {
   }
 }
 
-const _timeStyle = TextStyle(
+TextStyle get _timeStyle => TextStyle(
   color: PaTokens.textSecondary,
   fontSize: 11,
   fontFeatures: [FontFeature.tabularFigures()],
@@ -112,7 +195,7 @@ class _Titles extends StatelessWidget {
             key: const ValueKey('bar-title'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               color: PaTokens.text,
               fontSize: 15,
               fontWeight: FontWeight.w600,
@@ -123,10 +206,7 @@ class _Titles extends StatelessWidget {
               t.artist!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: PaTokens.textSecondary,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
             ),
         ],
       ),
@@ -167,54 +247,92 @@ class _NextButton extends StatelessWidget {
   );
 }
 
+/// «×»: stops the music and hides the mini player (BUG-071).
+class _CloseButton extends StatelessWidget {
+  const _CloseButton({required this.controller, this.size = 40});
+  final MusicPlayerController controller;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => FocusIconButton(
+    key: const ValueKey('bar-close'),
+    icon: Icons.close_rounded,
+    tooltip: PaPlayerStrings.of(context).close,
+    size: size,
+    onPressed: controller.close,
+  );
+}
+
+/// A fling faster than this (logical px/s) closes the capsule (BUG-071).
+const _closeFling = 300.0;
+
 /// Phone: a capsule above the tab bar with the progress along its bottom.
+/// A swipe down or aside closes it (BUG-071).
 class _Capsule extends StatelessWidget {
-  const _Capsule({required this.controller, required this.onOpen});
+  const _Capsule({
+    required this.controller,
+    required this.onOpen,
+    this.surface,
+  });
   final MusicPlayerController controller;
   final VoidCallback onOpen;
+  final MiniPlayerSurface? surface;
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      key: const ValueKey('mini-player-capsule'),
-      borderRadius: BorderRadius.circular(32),
-      child: Material(
-        color: PaTokens.surface,
-        child: InkWell(
-          key: const ValueKey('now-playing-bar'),
-          onTap: onOpen,
-          child: SizedBox(
-            height: 64,
-            child: Stack(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 6, 0),
-                  child: Row(
-                    children: [
-                      Artwork(
-                        request: controller.current,
-                        size: 48,
-                        radius: 24,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(child: _Titles(controller: controller)),
-                      _PlayButton(controller: controller),
-                      _NextButton(controller: controller),
-                    ],
+    void fling(double? v) {
+      if (v != null && v.abs() >= _closeFling) controller.close();
+    }
+
+    return GestureDetector(
+      key: const ValueKey('mini-player-swipe'),
+      onVerticalDragEnd: (d) {
+        final v = d.primaryVelocity;
+        if (v != null && v > 0) fling(v);
+      },
+      onHorizontalDragEnd: (d) => fling(d.primaryVelocity),
+      child: ClipRRect(
+        key: const ValueKey('mini-player-capsule'),
+        borderRadius: BorderRadius.circular(32),
+        child: _onSurface(
+          surface,
+          BorderRadius.circular(32),
+          InkWell(
+            key: const ValueKey('now-playing-bar'),
+            onTap: onOpen,
+            child: SizedBox(
+              height: 64,
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 6, 0),
+                    child: Row(
+                      children: [
+                        Artwork(
+                          request: controller.current,
+                          size: 48,
+                          radius: 24,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(child: _Titles(controller: controller)),
+                        _PlayButton(controller: controller),
+                        _NextButton(controller: controller),
+                      ],
+                    ),
                   ),
-                ),
-                Positioned(
-                  left: 24,
-                  right: 24,
-                  bottom: 0,
-                  child: LinearProgressIndicator(
-                    value: _fraction(controller),
-                    minHeight: 2,
-                    backgroundColor: PaTokens.track,
-                    color: PaTokens.text,
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    bottom: 0,
+                    child: LinearProgressIndicator(
+                      value: _fraction(controller),
+                      minHeight: 2,
+                      backgroundColor: PaTokens.track,
+                      color: PaTokens.text,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -226,9 +344,14 @@ class _Capsule extends StatelessWidget {
 /// Desktop: artwork and titles, the transport over a seek bar with its
 /// times, and the format of the stream.
 class _DesktopBar extends StatelessWidget {
-  const _DesktopBar({required this.controller, required this.onOpen});
+  const _DesktopBar({
+    required this.controller,
+    required this.onOpen,
+    this.surface,
+  });
   final MusicPlayerController controller;
   final VoidCallback onOpen;
+  final MiniPlayerSurface? surface;
 
   @override
   Widget build(BuildContext context) {
@@ -237,9 +360,10 @@ class _DesktopBar extends StatelessWidget {
     return ClipRRect(
       key: const ValueKey('mini-player-bar'),
       borderRadius: BorderRadius.circular(14),
-      child: Material(
-        color: PaTokens.surface,
-        child: InkWell(
+      child: _onSurface(
+        surface,
+        BorderRadius.circular(14),
+        InkWell(
           key: const ValueKey('now-playing-bar'),
           onTap: onOpen,
           child: SizedBox(
@@ -342,6 +466,7 @@ class _DesktopBar extends StatelessWidget {
                         size: 40,
                         onPressed: onOpen,
                       ),
+                      _CloseButton(controller: controller),
                     ],
                   );
                 },
@@ -358,9 +483,14 @@ class _DesktopBar extends StatelessWidget {
 /// slight zoom, tvOS style); OK opens Now Playing, play/pause on the
 /// remote plays and pauses.
 class _TvPlate extends StatefulWidget {
-  const _TvPlate({required this.controller, required this.onOpen});
+  const _TvPlate({
+    required this.controller,
+    required this.onOpen,
+    this.surface,
+  });
   final MusicPlayerController controller;
   final VoidCallback onOpen;
+  final MiniPlayerSurface? surface;
 
   @override
   State<_TvPlate> createState() => _TvPlateState();
@@ -397,6 +527,18 @@ class _TvPlateState extends State<_TvPlate> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     final l = PaPlayerStrings.of(context);
+    // «×» beside the plate: D-pad right reaches it (BUG-071).
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: _plate(c, l)),
+        const SizedBox(width: 8),
+        _CloseButton(controller: c, size: 44),
+      ],
+    );
+  }
+
+  Widget _plate(MusicPlayerController c, PaPlayerStrings l) {
     return Focus(
       onKeyEvent: _onKey,
       skipTraversal: true,
@@ -420,31 +562,39 @@ class _TvPlateState extends State<_TvPlate> {
             child: AnimatedScale(
               scale: _focused ? 1.06 : 1.0,
               duration: const Duration(milliseconds: 150),
-              child: AnimatedContainer(
-                key: const ValueKey('mini-player-tv'),
-                duration: const Duration(milliseconds: 150),
-                // Taller with the TV's large font size (QA-009).
-                constraints: const BoxConstraints(minHeight: 72),
-                padding: const EdgeInsets.fromLTRB(10, 10, 16, 10),
-                decoration: BoxDecoration(
-                  color: _focused ? PaTokens.focusRing : PaTokens.glassStrong,
-                  borderRadius: BorderRadius.circular(PaTokens.radius),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Artwork(request: c.current, size: 52, radius: 8),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: _TvTitles(controller: c, focused: _focused),
-                    ),
-                    const SizedBox(width: 12),
-                    Icon(
-                      c.playing ? Icons.equalizer_rounded : Icons.pause_rounded,
-                      key: const ValueKey('tv-state'),
-                      color: _focused ? PaTokens.bg : PaTokens.textSecondary,
-                    ),
-                  ],
+              child: _tvSurface(
+                AnimatedContainer(
+                  key: const ValueKey('mini-player-tv'),
+                  duration: const Duration(milliseconds: 150),
+                  // Taller with the TV's large font size (QA-009).
+                  constraints: const BoxConstraints(minHeight: 72),
+                  padding: const EdgeInsets.fromLTRB(10, 10, 16, 10),
+                  decoration: BoxDecoration(
+                    color: _focused
+                        ? PaTokens.focusRing
+                        : (widget.surface == null
+                              ? PaTokens.glassStrong
+                              : Colors.transparent),
+                    borderRadius: BorderRadius.circular(PaTokens.radius),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Artwork(request: c.current, size: 52, radius: 8),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: _TvTitles(controller: c, focused: _focused),
+                      ),
+                      const SizedBox(width: 12),
+                      Icon(
+                        c.playing
+                            ? Icons.equalizer_rounded
+                            : Icons.pause_rounded,
+                        key: const ValueKey('tv-state'),
+                        color: _focused ? PaTokens.bg : PaTokens.textSecondary,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -452,6 +602,14 @@ class _TvPlateState extends State<_TvPlate> {
         ),
       ),
     );
+  }
+
+  /// The plate on the app's surface (glass), when it gives one.
+  Widget _tvSurface(Widget plate) {
+    final surface = widget.surface;
+    return surface == null
+        ? plate
+        : surface(plate, BorderRadius.circular(PaTokens.radius));
   }
 }
 

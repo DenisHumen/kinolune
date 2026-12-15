@@ -17,6 +17,8 @@ class MainFlutterWindow: NSWindow {
     LaunchLinks.shared.attach(messenger, window: self)
     // PLAY-012: AirPlay for the cast button.
     AirPlayBridge.shared.attach(messenger, view: flutterViewController.view)
+    // DSN-031: the system «Reduce transparency» flag for the glass.
+    SystemTransparency.shared.attach(messenger)
     let windowChannel = FlutterMethodChannel(
       name: "app.kinolune/window", binaryMessenger: messenger)
     windowChannel.setMethodCallHandler { [weak self] call, result in
@@ -30,6 +32,43 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+  }
+}
+
+/// DSN-031 (ADR-0232 №5): System Settings → Accessibility → Display →
+/// «Reduce transparency» on the channel `app.kinolune/transparency`
+/// (lib/platform/system_transparency.dart): `get` answers the flag,
+/// `changed` sends a new one while the app runs.
+final class SystemTransparency: NSObject {
+  static let shared = SystemTransparency()
+
+  private var channel: FlutterMethodChannel?
+  private var observer: NSObjectProtocol?
+
+  private static var reduce: Bool {
+    NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+  }
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "app.kinolune/transparency", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "get" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(Self.reduce)
+    }
+    self.channel = channel
+    if observer == nil {
+      // Posted to the workspace's own notification center.
+      observer = NSWorkspace.shared.notificationCenter.addObserver(
+        forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+        object: nil, queue: .main
+      ) { [weak self] _ in
+        self?.channel?.invokeMethod("changed", arguments: Self.reduce)
+      }
+    }
   }
 }
 

@@ -82,6 +82,17 @@ jobs:
         working-directory: docs/site
         env:
           ASTRO_TELEMETRY_DISABLED: "1"
+          # Kinolune+ checkout (SUB-010, SUB-035, docs/dev/kinolune-plus-go-live.md):
+          # repository variables the owner sets; unset = no checkout pages.
+          # The client-side token and price ids are public by design (they
+          # end up in the page); secrets never go here.
+          SITE_PLUS: ${{ vars.SITE_PLUS }}
+          SITE_PLUS_MODE: ${{ vars.SITE_PLUS_MODE }}
+          PADDLE_CLIENT_TOKEN: ${{ vars.PADDLE_CLIENT_TOKEN }}
+          PADDLE_PRICE_ANNUAL: ${{ vars.PADDLE_PRICE_ANNUAL }}
+          PADDLE_PRICE_MONTHLY: ${{ vars.PADDLE_PRICE_MONTHLY }}
+          PLUS_PRICE_ANNUAL: ${{ vars.PLUS_PRICE_ANNUAL }}
+          PLUS_PRICE_MONTHLY: ${{ vars.PLUS_PRICE_MONTHLY }}
         run: |
           npm ci --ignore-scripts --no-fund --no-audit
           npm run build

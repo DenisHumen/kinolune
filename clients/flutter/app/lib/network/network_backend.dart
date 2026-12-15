@@ -11,6 +11,8 @@
 
 import 'dart:async';
 
+import 'uplink_probe.dart';
+
 /// What the system's connectivity check says (NetworkManager's
 /// `NMConnectivityState`).
 enum NetConnectivity {
@@ -138,6 +140,7 @@ class NetworkSnapshot {
     this.checkAvailable = false,
     this.portalUrl,
     this.connecting,
+    this.otherLink,
   });
 
   /// No NetworkManager or no Wi-Fi adapter: nothing is shown.
@@ -166,6 +169,28 @@ class NetworkSnapshot {
 
   /// The SSID the system joins right now, if any.
   final String? connecting;
+
+  /// BUG-070: a link NetworkManager does not manage (systemd-networkd,
+  /// ifupdown, Docker, a VPN) that carries the default route; set only
+  /// when NetworkManager itself has no connection.
+  final Uplink? otherLink;
+
+  /// Connected at all: through NetworkManager or another manager.
+  bool get online => active != null || wired.connected || otherLink != null;
+
+  /// This snapshot with [link] as [otherLink].
+  NetworkSnapshot withOtherLink(Uplink? link) => NetworkSnapshot(
+    available: available,
+    wifiEnabled: wifiEnabled,
+    networks: networks,
+    wired: wired,
+    wifiAddress: wifiAddress,
+    connectivity: connectivity,
+    checkAvailable: checkAvailable,
+    portalUrl: portalUrl,
+    connecting: connecting,
+    otherLink: link,
+  );
 
   WifiNetwork? get active {
     for (final n in networks) {

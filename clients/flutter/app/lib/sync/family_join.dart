@@ -17,10 +17,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../services/preferences.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/stable_semantics_slot.dart';
 import 'device_sync.dart';
+import 'family_notice.dart';
+import '../widgets/k_overlays.dart';
 
 /// The kind of a device in a sentence.
 String familyJoinKindName(AppLocalizations l, SyncDeviceKind kind) =>
@@ -129,7 +132,7 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
     _shown = request.id;
     _seen.add(request.id);
     unawaited(
-      showDialog<void>(
+      showKDialog<void>(
         context: ctx,
         builder: (_) => FamilyJoinDialog(
           request: request,
@@ -292,6 +295,7 @@ class FamilyJoinOffer extends StatefulWidget {
     super.key,
     this.gapAfter = 0,
     this.onJoined,
+    this.onLater,
     this.poll = const Duration(seconds: 3),
   });
 
@@ -300,6 +304,10 @@ class FamilyJoinOffer extends StatefulWidget {
 
   /// After joining.
   final VoidCallback? onJoined;
+
+  /// «Не сейчас» next to «Присоединиться» (BUG-072, the Home banner); no
+  /// button without it.
+  final VoidCallback? onLater;
 
   /// How often it looks for families.
   final Duration poll;
@@ -347,6 +355,10 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
   Future<void> _look() async {
     final sync = _sync;
     if (sync == null || _stage != _Stage.offer) return;
+    // BUG-072: hashed marks of this device's sources, for «тот же источник».
+    final manager = Services.read(context).sourceManager;
+    await shareSourceMarks(sync, () => networkSourceAddresses(manager));
+    if (_disposed || _stage != _Stage.offer) return;
     List<NearbyFamily> list;
     try {
       list = await sync.familiesNearby();
@@ -358,8 +370,9 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
       _timer?.cancel();
       list = const [];
     }
-    String key(List<NearbyFamily> l) =>
-        l.map((f) => '${f.familyId}:${f.devices.join(',')}').join(';');
+    String key(List<NearbyFamily> l) => l
+        .map((f) => '${f.familyId}:${f.devices.join(',')}:${f.sharedSources}')
+        .join(';');
     if (key(list) == key(_families)) return;
     setState(() => _families = list);
   }
@@ -469,13 +482,43 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
               color: KColors.textSecondary,
             ),
           ),
+          if (f.sharedSources > 0) ...[
+            const SizedBox(height: 6),
+            Row(
+              key: ValueKey('family-join-same-source-${f.familyId}'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.folder_shared, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l.familyJoinOfferSameSource,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
-          KButton(
-            key: ValueKey('family-join-${f.familyId}'),
-            label: l.familyJoinOfferAction,
-            icon: Icons.group_add,
-            primary: true,
-            onPressed: () => unawaited(_join(f)),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              KButton(
+                key: ValueKey('family-join-${f.familyId}'),
+                label: l.familyJoinOfferAction,
+                icon: Icons.group_add,
+                primary: true,
+                onPressed: () => unawaited(_join(f)),
+              ),
+              if (widget.onLater case final later? when f == _families.last)
+                KButton(
+                  key: const ValueKey('family-join-later'),
+                  label: l.familyJoinOfferLater,
+                  icon: Icons.close,
+                  onPressed: later,
+                ),
+            ],
           ),
         ],
       ],
@@ -562,6 +605,68 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
           ),
         ),
       ],
+    );
+  }
+}
+
+// ------------------------------------------------------------ home banner
+
+/// BUG-072: the offer to join the user's other devices on Home, so merging
+/// is not something to look for in the settings. Shows while this device is
+/// not in a family and sees one on the LAN; «Не сейчас» hides it for a week.
+class HomeFamilyBanner extends StatefulWidget {
+  const HomeFamilyBanner({super.key});
+
+  /// How long «Не сейчас» keeps it hidden.
+  static const snooze = Duration(days: 7);
+
+  @override
+  State<HomeFamilyBanner> createState() => _HomeFamilyBannerState();
+}
+
+class _HomeFamilyBannerState extends State<HomeFamilyBanner> {
+  /// Null until the snooze was read.
+  bool? _hidden;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_hidden != null) return;
+    _hidden = true;
+    final services = Services.read(context);
+    final sync = services.sync;
+    if (!sync.available || sync.paired) return;
+    unawaited(() async {
+      final until = int.tryParse(
+        await services.preferences.read(Preferences.familyOfferSnoozedUntil) ??
+            '',
+      );
+      final now = services.clock().millisecondsSinceEpoch;
+      if (!mounted) return;
+      if (until == null || until <= now) setState(() => _hidden = false);
+    }());
+  }
+
+  void _later() {
+    final services = Services.read(context);
+    final until = services.clock().add(HomeFamilyBanner.snooze);
+    unawaited(
+      services.preferences.write(
+        Preferences.familyOfferSnoozedUntil,
+        '${until.millisecondsSinceEpoch}',
+      ),
+    );
+    setState(() => _hidden = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_hidden ?? true) return const SizedBox.shrink();
+    final d = KDensity.of(context);
+    return Padding(
+      key: const ValueKey('home-family-banner'),
+      padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 8),
+      child: FamilyJoinOffer(onLater: _later),
     );
   }
 }

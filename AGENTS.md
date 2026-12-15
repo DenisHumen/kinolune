@@ -29,21 +29,23 @@
 
 ## Как взять задачу
 
-1. `git fetch origin`. Найдите в [docs/ROADMAP.md](docs/ROADMAP.md) задачу, у которой все `deps` отмечены `[x]` в `main` и нет открытого PR:
+1. `git fetch origin`. Найдите задачу (`just roadmap next`; файлы задач — `docs/tasks/<направление>/<ID>.md`, план — [docs/roadmap/plan.md](docs/roadmap/plan.md), см. [docs/ROADMAP.md](docs/ROADMAP.md)), у которой все `deps` отмечены `[x]` в `main` и нет открытого PR:
    ```bash
    gh pr list --search "[CORE-012] in:title" --state open
    ```
    Задачи `(owner)` и `(blocked: DEC-…)` не брать.
 2. Прочитайте «Что», «done when» и `ref:` задачи, ADR по теме и правила §0.3–0.5 ROADMAP.
-3. Отдельный worktree и ветка от свежего `main`:
+3. Займите задачу одной командой — она сразу создаёт worktree, ветку от свежего `origin/main`, пустой подписанный коммит-заявку, push и draft PR (открытый draft PR с `[ID]` в заголовке и есть отметка «в работе»):
    ```bash
-   git worktree add ../pa-CORE-012 -b feat/CORE-012-hlc-clock origin/main
+   just roadmap claim CORE-012 --slug hlc-clock --summary "add HLC clock and LWW merge" \
+     --trailer "Co-Authored-By: <агент> <email>"
+   # то же без just: python3 tools/roadmap/roadmap.py claim CORE-012 …; сначала можно --dry-run
    ```
-   Ветка `<type>/<ID>-<slug>`, type ∈ `feat|fix|docs|ci|build|chore|test|refactor|perf`. Несколько задач в одном PR — ветка по первому ID, все ID в заголовке.
-4. Сразу откройте draft PR (он «занимает» задачу): заголовок `<type>(<scope>): <summary> [<ID>]`, тело — по [шаблону](.github/pull_request_template.md).
+   `claim` читает ROADMAP из `origin/main` и отказывает (код 1), если задача сделана, `(owner)`, `(blocked: …)`, у неё открыты `deps`, уже есть открытый PR с `[ID]` (кроме черновика, не обновлявшегося 3 дня — такая задача считается брошенной и её можно забрать, REPO-018) или удалённая ветка `*/<ID>-*`. Код 3 — две заявки разошлись на секунды и первая чужая: закройте свой PR и возьмите другую задачу. Если заявка упала после push (ветка есть, PR нет) — повторите ту же команду: она продолжит заявку и откроет PR (или удалите ветку `git push origin --delete <ветка>`). Worktree по умолчанию — `.claude/worktrees/<ID>` в основном клоне (`--worktree` меняет путь). Ветка `<type>/<ID>-<slug>`, type ∈ `feat|fix|docs|ci|build|chore|test|refactor|perf` (по умолчанию `feat`, для `BUG-*` — `fix`, и scope нужно указать `--scope`). Несколько задач в одном PR — заявка по первому ID, остальные ID допишите в заголовок.
+4. Сразу после заявки работайте в созданном worktree; тело draft PR дополните по [шаблону](.github/pull_request_template.md) (`gh pr edit`). Без `claim` (нет `gh`) — вручную: `git worktree add … -b <ветка> origin/main`, пустой коммит `git commit -s --allow-empty -m "chore: claim [<ID>]"`, push, `gh pr create --draft` с заголовком `<type>(<scope>): <summary> [<ID>]`.
 5. Меняйте только каталоги своего workstream (ROADMAP §0.4). Горячие файлы (§0.5: корневые `Cargo.toml`, `.justfile`, `pubspec.yaml`, роутер, `.arb`, `ROADMAP.md`) — только минимальные добавляющие правки по правилам таблицы. Новые записи в `.arb` и `tools/qa/catalog_allowlist.txt` вставляйте на их место по сортировке, не в конец: `tools/dev/sort-shared-files --fix` (CI проверяет, подробно — [docs/dev/shared-files.md](docs/dev/shared-files.md)). Нужна правка в чужом каталоге — минимальная и с пометкой в PR.
-6. В том же PR отметьте `[x]` только у своей задачи. Новая работа — новая задача в конце своего раздела отдельным коммитом `docs(roadmap): add <ID>`.
-7. Перед готовностью: rebase на `origin/main`, все проверки ниже зелёные, в описании PR честно указано, что проверено и на каких платформах, а что нет.
+6. **Одна задача — один файл** (REPO-018): в том же PR поставьте `[x]` в файле своей задачи и перенесите его в `docs/tasks/done/<направление>/` (`git mv`); заметки о ходе — в `docs/roadmap/notes/<ID>.md`; проверки на другой системе — `docs/checks/<система>/<ID>.md`. Общие файлы (план, этот файл) в PR задачи не правьте. Новая задача — новый файл `docs/tasks/<направление>/<ID>.md` (формат — §0.1 плана) отдельным коммитом `docs(roadmap): add <ID>`.
+7. Перед готовностью: rebase на `origin/main`; локально зелёные тесты изменённых файлов и формат/линтер затронутых крейтов и пакетов (см. «Тесты и CI без лишних токенов» ниже); в описании PR честно указано, что проверено и на каких платформах, а что нет. Полный набор из таблицы «Команды проверки» прогоняет CI, его зелёный статус проверяет координатор при слиянии, не агент.
 
 ## Коммиты
 
@@ -60,13 +62,23 @@
 |---|---|
 | Список рецептов всех областей | `just --list --list-submodules` |
 | Rust: формат | `cargo fmt --all --check` |
-| Rust: линтер | `cargo clippy --workspace --all-targets -- -D warnings` |
-| Rust: тесты | `cargo nextest run --workspace` (нет nextest — `cargo test --workspace`) |
+| Rust: линтер | агенту — `cargo clippy -p <крейт> --all-targets -- -D warnings`; весь workspace (`--workspace`) — CI |
+| Rust: тесты | агенту — `cargo nextest run -p <крейт> --test <имя>` (тесты изменённых файлов); весь workspace (`cargo nextest run --workspace`) — CI и люди |
 | Лицензии и SPDX | `reuse lint` |
 | Зависимости Rust: лицензии (ADR-0005), дубликаты, источники, уязвимости | `cargo deny check` (+ `cargo audit`), конфиг — `.cargo/deny.toml` |
 | Секреты и SPDX в изменённых файлах | `pre-commit run --all-files` |
 
 На общей машине ограничивайте параллелизм: `nice cargo … -j4`.
+
+### Тесты и CI без лишних токенов
+
+Подробно и с замерами — [docs/dev/ci-speed.md](docs/dev/ci-speed.md).
+
+- Локально запускайте **только тесты изменённых файлов** (одно правило с [docs/dev/agent-test-loop.md](docs/dev/agent-test-loop.md)): один `flutter test test/<файл>_test.dart`, один `cargo nextest run -p <крейт> --test <имя>`. Полные наборы (`cargo test --workspace`, `flutter test` всего пакета, `tools/dev/test-affected.sh --full`) не запускайте: затронутое на PR и всё после слияния прогоняет CI.
+- Вывод держите коротким: `| tail -20`, `| grep`; логи целиком не читайте.
+- На draft-PR GitHub запускает только дешёвые проверки (DCO, заголовок PR, Roadmap, Hygiene, Legal; CI-015); тяжёлый CI на черновиках не идёт.
+- **Готово = PR не черновик** (CI-016): когда работа закончена и локальные проверки прошли, подтяните свежий `origin/main` в ветку (merge, без force-push), выполните `gh pr ready` и поставьте метку `train`. С этого момента полный CI идёт на каждый push в PR; автопосадка сливает PR в main сама, как только его CI зелёный (обычно в пределах получаса). Красный CI — чините в том же PR, пока контекст свежий. PR поверх другого PR (цепочкой) не делайте.
+- CI после `git push` не опрашивайте: никаких `gh pr checks --watch`, `gh run watch` и циклов `sleep`. Падения CI разбирает тот, кто сливает PR, и возвращает задачу с номером job.
 
 ## Обязательно
 
@@ -75,6 +87,7 @@
 - Документация — на русском (пользовательская — на русском и английском); код, идентификаторы, коммиты и заголовки PR — на английском.
 - Подписка Kinolune+ в будущем ([ADR-0136](docs/adr/0136-subscription-ready-architecture.md)): код доступа вне дома, синхронизации, уведомлений, ключей провайдеров и ИИ пишется через швы `RemoteAccess`, `SyncBackend`, `Notifier`, `ApiKeySource`, `AiProvider` с бесплатной локальной реализацией по умолчанию; доступность решает только `Entitlements`; никаких платных кнопок, меток и проверок «платности» в коде функций; воспроизведение, источники, медиатека и всё из списка «бесплатно навсегда» не закрываются.
 - Новые зависимости — только с совместимой лицензией: MIT, Apache-2.0, BSD, ISC, MPL-2.0, LGPL (только динамическая линковка).
+- **Новые экраны и функции — только в стиле редизайна v2** (решение владельца 2026-12-08, DSN-030): роли `KColors` палитры, фон `KBackdrop` (ставится сам), стекло `PaGlass`, карточки `PosterCard`/`LandscapeCard`/`PaCard`, движение `PaMotion`, типографика и скругления темы. Каждый экран проходит чек-лист интуитивности DSN-028 — [docs/design/design-system-v2.md](docs/design/design-system-v2.md); экран в старом стиле — причина вернуть PR.
 
 ## Запрещено (ROADMAP §0.3 п.10)
 

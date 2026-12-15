@@ -1,0 +1,4 @@
+- [x] **LEGAL-003** Лицензии данных маппингов аниме
+  - Что: Anime-Lists и Fribb — лицензия не указана: открыть issue с запросом; anime-offline-database (ODbL, share-alike) — условия встраивания в бандл.
+  - deps: — · size: S · parallel: yes · веха: M1 · ref: 03 §3.2, §4.7
+  - done when: решение по каждому источнику записано; META-008 опирается на него.

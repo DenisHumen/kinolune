@@ -14,8 +14,8 @@
 /// ```
 ///
 /// Desktop does not need this: the core uses the OS keychain there.
-/// iOS will use the Keychain the same way once the app has an iOS runner;
-/// the Swift store already exists in `PACore` (`KeychainSecretStore`).
+/// On iOS and iPadOS the app's runner answers the same channel from the
+/// Keychain (`clients/flutter/app/ios/Runner/KeychainSecrets.swift`, UI-038).
 library;
 
 import 'package:flutter/foundation.dart';
@@ -25,9 +25,12 @@ import 'package:pa_core/pa_core.dart';
 /// Channel of the Kotlin side (`PaPlatformSecretsPlugin`).
 const platformSecretsChannel = MethodChannel('pa_platform_secrets');
 
-/// Whether this platform has a store in this package.
+/// Whether this platform has a store on [platformSecretsChannel]: the
+/// Kotlin plugin of this package on Android, the app's runner on iOS.
 bool get platformSecretsSupported =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
 
 /// Opens the platform store as the secret store of the core
 /// (`secretsOpenPlatform`). Returns null where the platform has none

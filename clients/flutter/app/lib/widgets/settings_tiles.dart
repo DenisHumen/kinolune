@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // Building blocks of Settings and About (UI-016): a titled section panel and
-// focusable rows that work with touch, mouse and the TV remote.
+// focusable rows that work with touch, mouse and the TV remote. Redesign v2
+// (DSN-029): the panel is liquid glass (PaGlass, opaque on weak devices and
+// with «Reduce transparency»), a focused row on TV is the light plaque.
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaMotion;
 import 'package:pa_haptics/pa_haptics.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
+import 'k_overlays.dart';
 
 /// A titled panel of settings rows.
 class SettingsSection extends StatelessWidget {
@@ -30,35 +35,35 @@ class SettingsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final d = KDensity.of(context);
+    // The page already says it: a section named like its group drops its
+    // own title (DSN-029 review, «Воспроизведение» twice).
+    final headless = SettingsPageTitle.of(context) == title;
     return Padding(
       padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
       child: FocusTraversalGroup(
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: KColors.bgElevated,
-            borderRadius: BorderRadius.circular(d.panelRadius * .75),
-            border: Border.all(color: KColors.stroke),
-          ),
+        child: PaGlass(
+          padding: EdgeInsets.all(d.isTv ? 16 : 18),
+          borderRadius: BorderRadius.circular(d.panelRadius * .75),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Semantics(
-                header: true,
-                child: Row(
-                  children: [
-                    if (icon != null) ...[
-                      Icon(icon, size: 22, color: KColors.accentSoft),
-                      const SizedBox(width: 10),
+              if (!headless)
+                Semantics(
+                  header: true,
+                  child: Row(
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon, size: 22, color: KColors.accentSoft),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: Text(title, style: theme.textTheme.titleLarge),
+                      ),
                     ],
-                    Expanded(
-                      child: Text(title, style: theme.textTheme.titleLarge),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
               if (subtitle != null) ...[
-                const SizedBox(height: 2),
+                if (!headless) const SizedBox(height: 2),
                 Text(subtitle!, style: theme.textTheme.bodySmall),
               ],
               const SizedBox(height: 12),
@@ -69,6 +74,24 @@ class SettingsSection extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The title the settings page shows above its sections (a group); a
+/// [SettingsSection] with the same title leaves its own out.
+class SettingsPageTitle extends InheritedWidget {
+  const SettingsPageTitle({
+    super.key,
+    required this.title,
+    required super.child,
+  });
+
+  final String title;
+
+  static String? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsPageTitle>()?.title;
+
+  @override
+  bool updateShouldNotify(SettingsPageTitle old) => old.title != title;
 }
 
 /// A focusable row: icon, title, optional subtitle and trailing widget.
@@ -84,9 +107,13 @@ class SettingsTile extends StatelessWidget {
     this.selected,
     this.toggled,
     this.haptic = HapticEvent.tap,
+    this.leading,
   });
 
   final IconData icon;
+
+  /// Drawn instead of [icon] (an avatar in the list of profiles).
+  final Widget? leading;
   final String title;
   final String? subtitle;
   final int subtitleLines;
@@ -105,6 +132,7 @@ class SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final d = KDensity.of(context);
     return Semantics(
       selected: selected,
       toggled: toggled,
@@ -116,43 +144,68 @@ class SettingsTile extends StatelessWidget {
         focusable: onTap != null || trailing == null,
         focusScale: 1.0,
         light: false,
-        radius: 12,
+        shadow: false,
+        radius: d.controlRadius,
         semanticLabel: title,
         haptic: haptic,
-        builder: (context, focused) => AnimatedContainer(
-          duration: KMotion.focus,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          color: focused
-              ? Colors.white.withValues(alpha: .09)
-              : Colors.transparent,
-          child: Row(
-            children: [
-              Icon(icon, color: KColors.textSecondary),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ExcludeSemantics(
-                      child: Text(title, style: theme.textTheme.titleMedium),
-                    ),
-                    if (subtitle != null)
-                      Text(
-                        subtitle!,
-                        style: theme.textTheme.labelSmall,
-                        maxLines: subtitleLines,
-                        overflow: TextOverflow.ellipsis,
+        builder: (context, focused) {
+          // DSN-029: the remote's focus is the light plaque on TV; a pointer
+          // or keyboard focus elsewhere is a soft highlight on the glass.
+          final plaque = focused && d.isTv;
+          final ink = plaque ? KColors.focusLabel : null;
+          return AnimatedContainer(
+            duration: PaMotion.of(context).duration(KMotion.focus),
+            padding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: d.isTv ? 12 : 10,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(d.controlRadius),
+              color: plaque
+                  ? KColors.focusFill
+                  : focused
+                  ? KColors.overlay(.09)
+                  : KColors.overlay(0),
+            ),
+            child: Row(
+              children: [
+                leading ?? Icon(icon, color: ink ?? KColors.textSecondary),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Text(
+                          title,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: ink,
+                          ),
+                        ),
                       ),
-                  ],
+                      if (subtitle != null)
+                        Text(
+                          subtitle!,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: ink,
+                          ),
+                          maxLines: subtitleLines,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              trailing ??
-                  (onTap != null
-                      ? Icon(Icons.chevron_right, color: KColors.textTertiary)
-                      : const SizedBox.shrink()),
-            ],
-          ),
-        ),
+                trailing ??
+                    (onTap != null
+                        ? Icon(
+                            Icons.chevron_right,
+                            color: ink ?? KColors.textTertiary,
+                          )
+                        : const SizedBox.shrink()),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -175,9 +228,11 @@ class SettingsSwitchTile extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
 
-  /// UI-062: a firm click on, a lighter tick off.
+  /// UI-062: a firm click on, a lighter tick off; UI-065: the sound of a
+  /// switch on TV.
   void _toggle(bool on) {
     Haptics.play(on ? HapticEvent.toggleOn : HapticEvent.toggleOff);
+    UiSounds.play(on ? UiSound.toggleOn : UiSound.toggleOff);
     onChanged(on);
   }
 
@@ -190,13 +245,31 @@ class SettingsSwitchTile extends StatelessWidget {
     onTap: () => _toggle(!value),
     trailing: ExcludeFocus(
       child: ExcludeSemantics(
-        child: Switch(value: value, onChanged: _toggle),
+        child: Switch(
+          value: value,
+          onChanged: _toggle,
+          // DSN-029 review: the off state stays readable on the glass
+          // (WCAG 1.4.11): a lighter thumb and outline; on is the theme's.
+          thumbColor: _offOnly(KColors.textSecondary),
+          trackOutlineColor: _offOnly(KColors.textTertiary),
+          trackColor: _offOnly(KColors.overlay(.06)),
+        ),
       ),
     ),
     toggled: value,
     haptic: null,
   );
 }
+
+/// [color] for a switch that is off and enabled; the theme otherwise.
+WidgetStateProperty<Color?> _offOnly(Color color) =>
+    WidgetStateProperty.resolveWith(
+      (states) =>
+          states.contains(WidgetState.selected) ||
+              states.contains(WidgetState.disabled)
+          ? null
+          : color,
+    );
 
 /// A row that shows the current choice and opens a dialog to pick another.
 /// Options get the keys `<key>-<index>` when the tile has a [ValueKey].
@@ -225,7 +298,7 @@ class SettingsChoiceTile<T> extends StatelessWidget {
   Future<void> _pick(BuildContext context) async {
     final k = key;
     final prefix = k is ValueKey<String> ? k.value : null;
-    final picked = await showDialog<(T,)>(
+    final picked = await showKDialog<(T,)>(
       context: context,
       builder: (context) => SimpleDialog(
         title: Text(title),
@@ -318,4 +391,28 @@ Future<void> copyLink(BuildContext context, String url) async {
   await Clipboard.setData(ClipboardData(text: url));
   Haptics.play(HapticEvent.success);
   messenger?.showSnackBar(SnackBar(content: Text(copied)));
+}
+
+/// Whether the rare rows of a Settings section are on screen (DSN-029,
+/// ADR-0232): inside a group, when that group's «Дополнительно» is open;
+/// in the search results, always — the search finds every setting. A
+/// section with rare rows of its own (the own Trakt app) asks this instead
+/// of the stored switch. Outside Settings: off.
+class SettingsAdvancedScope extends InheritedWidget {
+  const SettingsAdvancedScope({
+    super.key,
+    required this.open,
+    required super.child,
+  });
+
+  final bool open;
+
+  static bool of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<SettingsAdvancedScope>()
+          ?.open ??
+      false;
+
+  @override
+  bool updateShouldNotify(SettingsAdvancedScope old) => open != old.open;
 }

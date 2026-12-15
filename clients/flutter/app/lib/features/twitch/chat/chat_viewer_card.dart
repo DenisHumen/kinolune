@@ -14,6 +14,7 @@ import 'chat_controller.dart';
 import 'chat_model.dart';
 import 'chat_view.dart';
 import 'name_color.dart';
+import '../../../widgets/k_overlays.dart';
 
 /// What the viewer picked on the card.
 enum ChatViewerAction { reply, mention, hide }
@@ -28,10 +29,9 @@ Future<ChatViewerAction?> showChatViewerCard(
   required ChatLine line,
   required bool canSend,
   ChatAvatarLookup? avatar,
-}) => showModalBottomSheet<ChatViewerAction>(
+}) => showKSheet<ChatViewerAction>(
   context: context,
   isScrollControlled: true,
-  backgroundColor: KColors.bgElevated,
   builder: (context) => ChatViewerCard(
     controller: controller,
     line: line,

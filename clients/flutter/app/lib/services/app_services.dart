@@ -15,6 +15,7 @@ import 'package:pa_player/pa_player.dart'
         ReplayGainMode,
         SleepTimerController,
         kSkipStepsSeconds;
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../build_info.dart';
 import '../errors/friendly_errors.dart' show errorDetailOf;
@@ -32,7 +33,10 @@ import '../integration/library.dart';
 import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
+import '../library/continue_hidden.dart';
 import '../library/library_queries.dart';
+import '../library/watched_episodes.dart';
+import '../library/watched_titles.dart';
 import '../library/live_uploads.dart';
 import '../network/network_controller.dart';
 import '../notices/in_app_notices.dart';
@@ -45,6 +49,7 @@ import '../sources/cloud_link.dart';
 import '../sources/discovery.dart';
 import '../sources/jellyfin_link.dart';
 import '../sources/kinolune_link.dart';
+import '../sources/remote_access.dart';
 import '../sources/server_family.dart';
 import '../sources/server_admin.dart';
 import '../sources/nextcloud_link.dart';
@@ -54,7 +59,9 @@ import '../sources/library_source_manager.dart';
 import '../sources/source_manager.dart';
 import '../sync/device_sync.dart';
 import '../sync/handoff.dart';
+import '../sync/ui_settings_sync.dart';
 import '../trakt/trakt_link.dart';
+import '../sync/remote_input.dart' show RemoteInputNotifier;
 import '../twitch/live_notifications.dart';
 import '../twitch/twitch_archive.dart';
 import '../twitch/twitch_backend.dart';
@@ -62,6 +69,8 @@ import '../twitch/twitch_downloads.dart';
 import '../twitch/twitch_models.dart' show TwitchAccountProfile;
 import '../twitch/twitch_service.dart';
 import '../platform/notice_agent.dart';
+import '../platform/system_transparency.dart';
+import 'settings_group.dart';
 import 'anime_db_asset.dart';
 import 'image_cache_control.dart';
 import 'local_profile.dart';
@@ -85,6 +94,7 @@ class AppServices extends ChangeNotifier {
     this.nextcloud,
     this.subsonic,
     this.kinolune,
+    this.remoteAccess,
     this.serverSetup,
     this.serverNotices,
     this.serverFamily,
@@ -109,18 +119,32 @@ class AppServices extends ChangeNotifier {
     this.profileStore,
     LiveEventSource? Function(TwitchService twitch)? liveSources,
     LiveNotifier liveNotifier = const NoLiveNotifier(),
+    this.remoteInputNotifier,
     this.updates,
     PersonalMedia? personal,
     ReviewInbox? reviewInbox,
     SourceFiles? files,
     this.deviceFolder,
+    bool? filesAppFolder,
     this.scrobbleBackend,
     this.network,
     this.liveUploadLink,
     Haptics? haptics,
+    UiSounds? uiSounds,
     Notifier? notifier,
+    SystemTransparency? systemTransparency,
+    UiSettingsReplica? uiSettings,
   }) : haptics = haptics ?? Haptics.instance,
+       // SYNC-021: interface settings on the profile's other devices.
+       uiSettings =
+           uiSettings ??
+           (library is RustLibrary
+               ? CoreUiSettingsReplica(library.core, sync.events)
+               : const NoUiSettingsReplica()),
+       systemTransparency = systemTransparency ?? SystemTransparency(),
+       uiSounds = uiSounds ?? UiSounds.instance,
        _notifierOverride = notifier,
+       _filesAppFolderOverride = filesAppFolder,
        personal =
            personal ??
            (library is RustLibrary ? RustPersonalMedia(library) : null),
@@ -145,6 +169,9 @@ class AppServices extends ChangeNotifier {
        systemLocale = systemLocale ?? _platformLocale,
        music =
            music ?? MusicPlayerController(engineFactory: playerEngineFactory) {
+    // DSN-031: the choice or the system flag reaches the glass at once.
+    reduceTransparencyMode.addListener(_applyReduceTransparency);
+    this.systemTransparency.reduce.addListener(_applyReduceTransparency);
     twitch = TwitchService(
       backend: twitchBackend ?? const LocalTwitchBackend(),
       preferences: this.preferences,
@@ -162,6 +189,8 @@ class AppServices extends ChangeNotifier {
       twitch: twitch,
       preferences: this.preferences,
       notifier: liveNotifier,
+      // SUB-005: the notices go through the app's notifier.
+      appNotifier: () => this.notifier,
       // ADR-0097: the watcher also feeds the household's record rules, so
       // it is not tied to the profile; only its alerts are.
       sourceFor: () => liveSources?.call(twitch),
@@ -241,6 +270,14 @@ class AppServices extends ChangeNotifier {
   /// be written (UI-035); null: the app documents folder.
   final Future<String> Function()? deviceFolder;
 
+  /// BUG-096: the app's folder in «Files» (iOS: `Documents`, with
+  /// `UIFileSharingEnabled`) is the device folder, and «Личное» gets its
+  /// folder there at start, so the folder shows in «Files» and what is put
+  /// into it shows up in «Личное». Elsewhere the device folder is made only
+  /// for an upload, as before.
+  bool get filesAppFolder => _filesAppFolderOverride ?? Platform.isIOS;
+  final bool? _filesAppFolderOverride;
+
   /// The file view's state (UI-035): uploads, personal storage, trash
   /// purge; null without [files].
   late final FilesController? filesControl = switch (files) {
@@ -292,7 +329,11 @@ class AppServices extends ChangeNotifier {
     final dir =
         await (deviceFolder?.call() ??
             getApplicationDocumentsDirectory().then(
-              (d) => '${d.path}${Platform.pathSeparator}Kinolune',
+              // iOS: «Files» shows `Documents` as the app's folder, already
+              // called Kinolune.
+              (d) => filesAppFolder
+                  ? d.path
+                  : '${d.path}${Platform.pathSeparator}Kinolune',
             ));
     await Directory(dir).create(recursive: true);
     final added = await createSource(
@@ -306,18 +347,45 @@ class AppServices extends ChangeNotifier {
     return int.parse(added.id);
   }
 
+  /// BUG-096: «Личное» of the active profile (made if there is none) gets
+  /// its folder in the app's folder in «Files»; when another profile's
+  /// «Личное» has that folder, it is `Личное (<profile>)`. Skipped when
+  /// every personal library is locked.
+  Future<void> linkFilesAppFolder() async {
+    final files = filesControl;
+    if (files == null || personal == null) return;
+    try {
+      final l = lookupAppLocalizations(locale.value ?? systemLocale());
+      final lib = await files.defaultLibrary(l.filesPersonalName);
+      if (lib == null) return;
+      final owner = profile.value?.name;
+      await files.linkDeviceFolder(lib, owner: owner);
+      await refreshSources();
+    } catch (e) {
+      debugPrint('The folder in «Files» is not set up: $e');
+    }
+  }
+
   /// In-app notice banners (UI-026): the queue; lib/notices/ feeds it
   /// through [notifier].
   final InAppNotices notices = InAppNotices();
 
   final Notifier? _notifierOverride;
 
+  /// The phone's "type on the TV" platform notifier (UI-027); null where
+  /// phones do not run the app. Only [notifier] calls it.
+  final RemoteInputNotifier? remoteInputNotifier;
+
   /// Every notification of the app goes through here (SUB-005): banners
   /// into [notices], system notifications through the platform notifier of
-  /// [liveNotifications]. Tests pass their own.
+  /// [liveNotifications] and [remoteInputNotifier]. Tests pass their own.
   late final Notifier notifier =
       _notifierOverride ??
-      LocalNotifier(banners: notices, system: () => liveNotifications.notifier);
+      LocalNotifier(
+        banners: notices,
+        system: () => liveNotifications.notifier,
+        remoteInput: () => remoteInputNotifier,
+      );
 
   /// "Wi-Fi only" of offline downloads, kept in [preferences].
   Future<void> setOfflineWifiOnly(bool on) async {
@@ -509,6 +577,10 @@ class AppServices extends ChangeNotifier {
   /// without the Rust core.
   final KinoluneLink? kinolune;
 
+  /// Reaching the own servers outside the home (SRV-013): the switch and
+  /// relay of each; null without the Rust core.
+  final RemoteAccessLink? remoteAccess;
+
   /// Setting up the own server from the app (SRV-021): owner, folders,
   /// scans; null without the Rust core.
   final ServerSetupLink? serverSetup;
@@ -697,13 +769,119 @@ class AppServices extends ChangeNotifier {
   Future<String?> _activeSyncId() async =>
       (await profiles?.activeProfile())?.syncId;
 
+  /// The family's values of the interface settings of the active profile
+  /// (SYNC-021): a change here goes to the profile's other devices, theirs
+  /// are applied here without a restart.
+  final UiSettingsReplica uiSettings;
+  StreamSubscription<void>? _uiSettingsSub;
+
+  /// Profile whose interface settings sync (`profiles.sync_id`).
+  Future<String> _uiSettingsProfile() async =>
+      await _activeSyncId() ?? 'default';
+
+  /// Sends a change of an interface setting ([uiSyncedSettingKeys]) to the
+  /// profile's other devices; [value] is the stored preference text.
+  void _recordUiSetting(String key, String? value) {
+    unawaited(() async {
+      try {
+        await uiSettings.record(await _uiSettingsProfile(), key, value);
+      } catch (e) {
+        debugPrint('Interface setting not synced: $e');
+      }
+    }());
+  }
+
+  /// Applies the family's values of the active profile's interface
+  /// settings that differ from this device's (SYNC-021): after a sync
+  /// round, on a profile switch. The views follow the notifiers at once.
+  Future<void> applySyncedSettings() async {
+    final Map<String, String?> values;
+    try {
+      values = await uiSettings.read(await _uiSettingsProfile());
+    } catch (e) {
+      debugPrint('Interface settings of the family not read: $e');
+      return;
+    }
+    for (final MapEntry(:key, :value) in values.entries) {
+      if (!uiSyncedSettingKeys.contains(key)) continue;
+      if (await preferences.read(key) == value) continue;
+      await preferences.write(key, value);
+      await _applyUiSetting(key, value);
+    }
+  }
+
+  Future<void> _applyUiSetting(String key, String? value) async {
+    switch (key) {
+      case Preferences.locale:
+        locale.value = parseLocaleTag(value);
+        await _syncMetadataLanguage();
+      case Preferences.metadataLanguage:
+        metadataLanguage.value = _metadataLanguage(value);
+        await _syncMetadataLanguage();
+      case Preferences.hideSpoilers:
+        hideSpoilers.value = value == 'true';
+      case Preferences.dimWatched:
+        dimWatched.value = value != 'false';
+      case Preferences.watchedLast:
+        watchedLast.value = value == 'true';
+      case Preferences.showTwitch:
+        showTwitch.value = value == 'true';
+      case Preferences.twitchChatPauseAnimations:
+        twitchChatPauseAnimations.value = value == 'true';
+      case Preferences.continuousPlayback:
+        continuousPlayback.value = value != 'false';
+      case Preferences.takeoverPause:
+        handoff.pauseOnTakeover.value = value != 'false';
+    }
+  }
+
   /// Hide Spoilers (UI-010): the Show page blurs overviews and stills of
   /// episodes not started yet. Off by default; toggled in Settings.
   final ValueNotifier<bool> hideSpoilers = ValueNotifier(false);
 
-  /// «Показать расширенные настройки» (UI-041): Settings show only the
-  /// basic sections until this is switched on; remembered.
-  final ValueNotifier<bool> showAdvancedSettings = ValueNotifier(false);
+  /// The desktop and tablet sidebar shrunk to icons (DSN-035); remembered
+  /// on this device.
+  final ValueNotifier<bool> sidebarCollapsed = ValueNotifier(false);
+
+  /// «Приглушать просмотренное» (UI-068): cards of watched movies, shows
+  /// and episodes are a little greyer until focused or hovered. On by
+  /// default; toggled in Settings → Interface → «Оформление».
+  final ValueNotifier<bool> dimWatched = ValueNotifier(true);
+
+  /// «Просмотренное в конце списка» (UI-069): the sections and smart
+  /// shelves list fully watched movies and shows last, each group in its
+  /// sort order (the core sorts: `LibraryQuery.watchedLast`). Off by
+  /// default; toggled in Settings → Interface → «Оформление».
+  final ValueNotifier<bool> watchedLast = ValueNotifier(false);
+
+  /// Items hidden from «Продолжить просмотр» on Home (UI-063), per
+  /// profile; they come back when played again.
+  late final ContinueHidden continueHidden = ContinueHidden(
+    preferences,
+    profile: () => profileControl.active?.syncId ?? 'default', // l10n-ignore
+  );
+
+  /// Ids of the fully watched movies and shows (UI-068), for the cards of
+  /// every grid and row; the queries start with the first card.
+  late final WatchedTitles watchedTitles = WatchedTitles(queries.watchedIds);
+
+  /// Watched state of the episode cards outside the Show page (search,
+  /// UI-068): one shared lookup, read again after every library change.
+  late final WatchedEpisodes watchedEpisodes = WatchedEpisodes(
+    library.progress,
+    () => switch (library) {
+      final RustLibrary lib => lib.dataChanges,
+      // Other libraries: "Continue watching" is read again on every
+      // change; its first value is the current state, not a change.
+      final lib => lib.continueWatching().skip(1),
+    },
+  );
+
+  /// Settings groups whose «Дополнительно» is open (DSN-029, ADR-0232):
+  /// a group shows only its simple sections until its own switch is on;
+  /// switching it in one group does not open the others; remembered.
+  final ValueNotifier<Set<SettingsGroup>> advancedSettingsGroups =
+      ValueNotifier(const {});
 
   /// Continuous playback (UI-016): Up Next offers the next episode at the
   /// end of one. On by default.
@@ -714,9 +892,36 @@ class AppServices extends ChangeNotifier {
   /// can be turned off in Settings.
   final ValueNotifier<bool> sshRsaKeys = ValueNotifier(true);
 
+  /// «Уменьшить прозрачность» in effect (DSN-030, DSN-031): the choice
+  /// ([reduceTransparencyMode]) or, «as in the system», the system flag.
+  /// Read by `PaGlassSettings` over every screen in `app.dart`; set it
+  /// through [setReduceTransparencyMode].
+  final ValueNotifier<bool> reduceTransparency = ValueNotifier(false);
+
+  /// Palette picked to compare palettes (DSN-036): a file name of
+  /// `design/tokens/palettes`, null = the app's default palette. `app.dart`
+  /// applies it to every screen at once; the default is not changed by it.
+  final ValueNotifier<String?> designPalette = ValueNotifier(null);
+
+  /// The «Уменьшить прозрачность» choice (DSN-031): as in the system by
+  /// default.
+  final ValueNotifier<ReduceTransparencyMode> reduceTransparencyMode =
+      ValueNotifier(ReduceTransparencyMode.system);
+
+  /// The system «reduce transparency» flag (iOS, iPadOS, macOS, Windows).
+  final SystemTransparency systemTransparency;
+
+  void _applyReduceTransparency() => reduceTransparency.value =
+      reduceTransparencyMode.value.effective(systemTransparency.reduce.value);
+
   /// Lyrics not found with the track are looked up on LRCLIB (MUS-006).
   /// On by default; off keeps lyrics lookups on the device (privacy).
   final ValueNotifier<bool> lyricsOnline = ValueNotifier(true);
+
+  /// «Персональные подборки» (LIB-032): the on-device watch journal and
+  /// taste may shape the picks. On by default; everything stays on the
+  /// device (ADR-NNNN).
+  final ValueNotifier<bool> recommendationsEnabled = ValueNotifier(true);
 
   /// Lyrics for Now Playing (MUS-006): the file's tags and `.lrc` through
   /// the core, then LRCLIB while [lyricsOnline] is on, cached on disk.
@@ -742,6 +947,9 @@ class AppServices extends ChangeNotifier {
   /// Haptic feedback on phones (UI-062): «Тактильная отдача» and «Сила
   /// отдачи» are [Haptics.enabled] and [Haptics.intensity].
   final Haptics haptics;
+
+  /// Interface sounds (UI-065): «Звуки интерфейса» is [UiSounds.enabled].
+  final UiSounds uiSounds;
 
   /// Skip interval of the player (UI-013), seconds; one of
   /// [kSkipStepsSeconds]. 10 by default.
@@ -790,10 +998,22 @@ class AppServices extends ChangeNotifier {
   /// anime-offline-database release and the Anime-Lists list. On by default.
   final ValueNotifier<bool> animeDataUpdates = ValueNotifier(true);
 
-  /// Anime recognised by its frames through trace.moe (META-031): frames of
-  /// the user's files leave the device, so only with consent. Off by
-  /// default.
-  final ValueNotifier<bool> animeFrameSearch = ValueNotifier(false);
+  /// Anime recognised by its frames through trace.moe (META-031): the
+  /// switch in Settings. On by default since META-042 (ADR-0105); frames
+  /// leave the device only once [frameSearchNoticeSeen] is true as well.
+  final ValueNotifier<bool> animeFrameSearch = ValueNotifier(true);
+
+  /// The user was told once that frames go to trace.moe (META-042): the
+  /// home notice was answered, or the switch was changed. Until then no
+  /// frame is sent.
+  final ValueNotifier<bool> frameSearchNoticeSeen = ValueNotifier(false);
+
+  /// The opt-in LLM fallback of recognition (META-020): the user's own
+  /// model picks among the candidates of works nothing recognised. Off by
+  /// default; file names leave the device only with consent.
+  final ValueNotifier<AiFallbackSettings> aiFallback = ValueNotifier(
+    AiFallbackSettings.off,
+  );
 
   /// The anime database in use (META-030); null before it is known or
   /// without one.
@@ -980,8 +1200,14 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.twitchChatPauseAnimations) == 'true';
     hideSpoilers.value =
         await preferences.read(Preferences.hideSpoilers) == 'true';
-    showAdvancedSettings.value =
-        await preferences.read(Preferences.settingsAdvanced) == 'true';
+    sidebarCollapsed.value =
+        await preferences.read(Preferences.sidebarCollapsed) == 'true';
+    dimWatched.value =
+        await preferences.read(Preferences.dimWatched) != 'false';
+    watchedLast.value =
+        await preferences.read(Preferences.watchedLast) == 'true';
+    await continueHidden.load();
+    await _loadAdvancedSettingsGroups();
     handoff.pauseOnTakeover.value =
         await preferences.read(Preferences.takeoverPause) != 'false';
     continuousPlayback.value =
@@ -991,11 +1217,22 @@ class AppServices extends ChangeNotifier {
     sourceManager.setSshRsaAllowed(sshRsaKeys.value);
     lyricsOnline.value =
         await preferences.read(Preferences.lyricsOnline) != 'false';
+    recommendationsEnabled.value =
+        await preferences.read(Preferences.recommendationsEnabled) != 'false';
+    reduceTransparencyMode.value = ReduceTransparencyMode.fromPreference(
+      await preferences.read(Preferences.reduceTransparency),
+    );
+    await systemTransparency.start();
+    designPalette.value = await preferences.read(Preferences.designPalette);
     haptics.enabled.value =
         await preferences.read(Preferences.hapticsEnabled) != 'false';
     haptics.intensity.value = HapticIntensity.fromName(
       await preferences.read(Preferences.hapticsIntensity),
     );
+    final sounds = await preferences.read(Preferences.uiSounds);
+    uiSounds.enabled.value = sounds == null
+        ? uiSounds.onByDefault
+        : sounds == 'true';
     final skip = int.tryParse(
       await preferences.read(Preferences.skipSeconds) ?? '',
     );
@@ -1026,9 +1263,14 @@ class AppServices extends ChangeNotifier {
     await _initAnimeDb(
       await preferences.read(Preferences.animeDataUpdates) != 'false',
     );
-    _applyAnimeFrameSearch(
-      await preferences.read(Preferences.animeFrameSearch) == 'true',
-    );
+    // META-042: on unless the user turned it off; an old explicit 'true'
+    // already saw what the switch does.
+    final frames = await preferences.read(Preferences.animeFrameSearch);
+    frameSearchNoticeSeen.value =
+        frames == 'true' ||
+        await preferences.read(Preferences.animeFrameSearchNotice) == 'seen';
+    _applyAnimeFrameSearch(frames != 'false');
+    await _applyAiFallback(await _loadAiFallback());
     final order = await preferences.read(Preferences.defaultEpisodeOrder);
     defaultEpisodeOrder.value = EpisodeOrder.values.firstWhere(
       (o) => o.name == order,
@@ -1072,6 +1314,10 @@ class AppServices extends ChangeNotifier {
     } catch (e) {
       debugPrint('Profiles not loaded: $e');
     }
+    // SYNC-021: the profile's interface settings changed on another device.
+    _uiSettingsSub ??= uiSettings.changes.listen(
+      (_) => unawaited(applySyncedSettings()),
+    );
     profileControl
       ..onSwitched = _onProfileSwitched
       ..addListener(notifyListeners)
@@ -1131,6 +1377,11 @@ class AppServices extends ChangeNotifier {
     unawaited(startSync());
     // UI-035: unfinished uploads go on; old trash is purged.
     unawaited(filesControl?.start());
+    // BUG-096: after the first-run setup (a source made now would skip it
+    // on the next start).
+    if (filesAppFolder && !_onboardingPending) {
+      unawaited(linkFilesAppFolder());
+    }
     // LIB-028: cards of uploads of this and the other devices.
     unawaited(liveUploads.start());
   }
@@ -1486,15 +1737,15 @@ class AppServices extends ChangeNotifier {
       Preferences.metadataLanguage,
       metadataLanguage.value,
     );
+    _recordUiSetting(Preferences.metadataLanguage, metadataLanguage.value);
   }
 
   Future<void> setLocale(Locale? value) async {
     locale.value = value;
     await _syncMetadataLanguage();
-    await preferences.write(
-      Preferences.locale,
-      value == null ? null : localeTag(value),
-    );
+    final tag = value == null ? null : localeTag(value);
+    await preferences.write(Preferences.locale, tag);
+    _recordUiSetting(Preferences.locale, tag);
   }
 
   Future<void> setSubtitleSettings(SubtitleSettings value) async {
@@ -1533,11 +1784,13 @@ class AppServices extends ChangeNotifier {
   Future<void> setPauseOnTakeover(bool value) async {
     handoff.pauseOnTakeover.value = value;
     await preferences.write(Preferences.takeoverPause, value ? null : 'false');
+    _recordUiSetting(Preferences.takeoverPause, value ? null : 'false');
   }
 
   Future<void> setShowTwitch(bool value) async {
     showTwitch.value = value;
     await preferences.write(Preferences.showTwitch, value ? 'true' : null);
+    _recordUiSetting(Preferences.showTwitch, value ? 'true' : null);
   }
 
   Future<void> setTwitchChatPauseAnimations(bool value) async {
@@ -1546,12 +1799,63 @@ class AppServices extends ChangeNotifier {
       Preferences.twitchChatPauseAnimations,
       value ? 'true' : null,
     );
+    _recordUiSetting(
+      Preferences.twitchChatPauseAnimations,
+      value ? 'true' : null,
+    );
   }
 
+  /// Reads the open «Дополнительно» groups. The old single switch
+  /// (UI-041) moves over once: 'true' opens every group, so nothing the
+  /// user saw disappears; 'false' or absent opens none (ADR-0232). Runs on
+  /// every start, so a value a phone of an older build hands over with the
+  /// new-device setup is moved too.
+  Future<void> _loadAdvancedSettingsGroups() async {
+    final names = SettingsGroup.values.asNameMap();
+    final stored = await preferences.read(Preferences.settingsAdvancedGroups);
+    var open = {for (final n in (stored ?? '').split(',')) ?names[n.trim()]};
+    final legacy = await preferences.read(Preferences.settingsAdvanced);
+    if (legacy != null) {
+      if (legacy == 'true') open = SettingsGroup.values.toSet();
+      await preferences.write(Preferences.settingsAdvanced, null);
+      await _writeAdvancedSettingsGroups(open);
+    }
+    advancedSettingsGroups.value = Set.unmodifiable(open);
+  }
+
+  Future<void> _writeAdvancedSettingsGroups(Set<SettingsGroup> open) =>
+      preferences.write(
+        Preferences.settingsAdvancedGroups,
+        open.isEmpty
+            ? null
+            : [
+                for (final g in SettingsGroup.values)
+                  if (open.contains(g)) g.name,
+              ].join(','),
+      );
+
+  /// Opens or closes «Дополнительно» of one Settings group; the others
+  /// stay as they are (ADR-0232).
+  Future<void> setAdvancedSettings(SettingsGroup group, bool open) async {
+    final next = {...advancedSettingsGroups.value};
+    open ? next.add(group) : next.remove(group);
+    advancedSettingsGroups.value = Set.unmodifiable(next);
+    await _writeAdvancedSettingsGroups(next);
+  }
+
+  /// Opens or closes «Дополнительно» in every group at once (what the old
+  /// single switch did): for tests and the developer paths that need every
+  /// rare section on screen.
   Future<void> setShowAdvancedSettings(bool value) async {
-    showAdvancedSettings.value = value;
+    final next = value ? SettingsGroup.values.toSet() : <SettingsGroup>{};
+    advancedSettingsGroups.value = Set.unmodifiable(next);
+    await _writeAdvancedSettingsGroups(next);
+  }
+
+  Future<void> setSidebarCollapsed(bool value) async {
+    sidebarCollapsed.value = value;
     await preferences.write(
-      Preferences.settingsAdvanced,
+      Preferences.sidebarCollapsed,
       value ? 'true' : null,
     );
   }
@@ -1559,6 +1863,21 @@ class AppServices extends ChangeNotifier {
   Future<void> setHideSpoilers(bool value) async {
     hideSpoilers.value = value;
     await preferences.write(Preferences.hideSpoilers, value ? 'true' : null);
+    _recordUiSetting(Preferences.hideSpoilers, value ? 'true' : null);
+  }
+
+  /// «Приглушать просмотренное» (UI-068); the cards change at once.
+  Future<void> setDimWatched(bool value) async {
+    dimWatched.value = value;
+    await preferences.write(Preferences.dimWatched, value ? null : 'false');
+    _recordUiSetting(Preferences.dimWatched, value ? null : 'false');
+  }
+
+  /// «Просмотренное в конце списка» (UI-069); open lists re-sort at once.
+  Future<void> setWatchedLast(bool value) async {
+    watchedLast.value = value;
+    await preferences.write(Preferences.watchedLast, value ? 'true' : null);
+    _recordUiSetting(Preferences.watchedLast, value ? 'true' : null);
   }
 
   Future<void> setSshRsaKeys(bool value) async {
@@ -1572,12 +1891,36 @@ class AppServices extends ChangeNotifier {
     await preferences.write(Preferences.lyricsOnline, value ? null : 'false');
   }
 
+  /// «Персональные подборки» (LIB-032).
+  Future<void> setRecommendationsEnabled(bool value) async {
+    recommendationsEnabled.value = value;
+    await preferences.write(
+      Preferences.recommendationsEnabled,
+      value ? null : 'false',
+    );
+  }
+
+  /// Palette for comparison (DSN-036); null = the default palette. Every
+  /// screen is redrawn with it at once.
+  Future<void> setDesignPalette(String? name) async {
+    designPalette.value = name;
+    await preferences.write(Preferences.designPalette, name);
+  }
+
+  /// «Уменьшить прозрачность» (DSN-030, DSN-031); the glass changes at
+  /// once.
+  Future<void> setReduceTransparencyMode(ReduceTransparencyMode mode) async {
+    reduceTransparencyMode.value = mode;
+    await preferences.write(Preferences.reduceTransparency, mode.preference);
+  }
+
   Future<void> setContinuousPlayback(bool value) async {
     continuousPlayback.value = value;
     await preferences.write(
       Preferences.continuousPlayback,
       value ? null : 'false',
     );
+    _recordUiSetting(Preferences.continuousPlayback, value ? null : 'false');
   }
 
   /// «Тактильная отдача» (UI-062). The switch row plays its own click
@@ -1587,6 +1930,18 @@ class AppServices extends ChangeNotifier {
     haptics.enabled.value = value;
     if (value) haptics.fire(HapticEvent.toggleOn);
     await preferences.write(Preferences.hapticsEnabled, value ? null : 'false');
+  }
+
+  /// «Звуки интерфейса» (UI-065). Turning them on plays the «on» sound, so
+  /// the user hears what they turned on; a choice equal to the default of
+  /// the device is not stored.
+  Future<void> setUiSoundsEnabled(bool value) async {
+    uiSounds.enabled.value = value;
+    if (value) uiSounds.preview(UiSound.toggleOn);
+    await preferences.write(
+      Preferences.uiSounds,
+      value == uiSounds.onByDefault ? null : '$value',
+    );
   }
 
   /// «Сила отдачи» (UI-062); the new strength is felt at once.
@@ -1728,18 +2083,105 @@ class AppServices extends ChangeNotifier {
 
   /// «Распознавать аниме по кадрам» (META-031): the next metadata runs
   /// send frames of unrecognised anime to trace.moe only while it is on.
+  /// Changing it counts as having seen the notice (META-042): the switch
+  /// says the same.
   Future<void> setAnimeFrameSearch(bool value) async {
+    await _markFrameSearchNoticeSeen();
     _applyAnimeFrameSearch(value);
     await preferences.write(
       Preferences.animeFrameSearch,
-      value ? 'true' : null,
+      value ? 'true' : 'false',
     );
+  }
+
+  Future<AiFallbackSettings> _loadAiFallback() async {
+    final mode = AiFallbackMode.fromName(
+      await preferences.read(Preferences.aiMode),
+    );
+    if (mode == AiFallbackMode.off) return AiFallbackSettings.off;
+    return AiFallbackSettings(
+      mode: mode,
+      endpoint: await preferences.read(Preferences.aiEndpoint) ?? '',
+      model: await preferences.read(Preferences.aiModel) ?? '',
+      apiKey: await secureStore.read(SecureStore.aiKey),
+      shareNames: await preferences.read(Preferences.aiShareNames) == 'true',
+    );
+  }
+
+  /// «ИИ-помощник распознавания» (META-020): stores the choice (the key in
+  /// the secure store) and hands it to the library; off clears everything.
+  Future<void> setAiFallback(AiFallbackSettings settings) async {
+    final off = settings.mode == AiFallbackMode.off;
+    String? clean(String? v) {
+      final t = v?.trim();
+      return (off || t == null || t.isEmpty) ? null : t;
+    }
+
+    final stored = off
+        ? AiFallbackSettings.off
+        : AiFallbackSettings(
+            mode: settings.mode,
+            endpoint: clean(settings.endpoint) ?? '',
+            model: clean(settings.model) ?? '',
+            apiKey: clean(settings.apiKey),
+            shareNames: settings.shareNames,
+          );
+    await preferences.write(Preferences.aiMode, off ? null : stored.mode.name);
+    await preferences.write(Preferences.aiEndpoint, clean(stored.endpoint));
+    await preferences.write(Preferences.aiModel, clean(stored.model));
+    await preferences.write(
+      Preferences.aiShareNames,
+      stored.shareNames ? 'true' : null,
+    );
+    await secureStore.write(SecureStore.aiKey, stored.apiKey);
+    await _applyAiFallback(stored);
+  }
+
+  Future<void> _applyAiFallback(AiFallbackSettings settings) async {
+    aiFallback.value = settings;
+    final lib = library;
+    if (lib is LibraryAiFallback) {
+      await (lib as LibraryAiFallback).setAiFallback(settings);
+    }
+  }
+
+  /// «Понятно» in the one-time notice (META-042): frames may go now, and
+  /// the run starts at once instead of waiting for the next scan.
+  Future<void> acknowledgeFrameSearchNotice() async {
+    await _markFrameSearchNoticeSeen();
+    _applyAnimeFrameSearch(animeFrameSearch.value);
+    final lib = library;
+    if (animeFrameSearch.value && lib is RustLibrary) {
+      lib.fetchPendingMetadata();
+    }
+  }
+
+  /// Works whose frames would go to trace.moe now and the user has not
+  /// been told yet (META-042): the home notice shows while it is above 0.
+  Future<int> framesAwaitingNotice() async {
+    if (!animeFrameSearch.value || frameSearchNoticeSeen.value) return 0;
+    final lib = library;
+    if (lib is! LibraryAnimeDb) return 0;
+    try {
+      return await (lib as LibraryAnimeDb).framesToSend();
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Future<void> _markFrameSearchNoticeSeen() async {
+    if (frameSearchNoticeSeen.value) return;
+    frameSearchNoticeSeen.value = true;
+    await preferences.write(Preferences.animeFrameSearchNotice, 'seen');
   }
 
   void _applyAnimeFrameSearch(bool value) {
     animeFrameSearch.value = value;
     final lib = library;
-    if (lib is LibraryAnimeDb) (lib as LibraryAnimeDb).animeFrameSearch = value;
+    if (lib is LibraryAnimeDb) {
+      (lib as LibraryAnimeDb).animeFrameSearch =
+          value && frameSearchNoticeSeen.value;
+    }
   }
 
   void _applyTrickplay(bool value) {
@@ -1821,6 +2263,7 @@ class AppServices extends ChangeNotifier {
     if (!_onboardingPending) return;
     _onboardingPending = false;
     notifyListeners();
+    if (filesAppFolder) unawaited(linkFilesAppFolder());
   }
 
   /// The active profile's name and avatar. A profile the UI-004 setup kept
@@ -1884,6 +2327,8 @@ class AppServices extends ChangeNotifier {
   /// avatar, and the sources it sees (a folder white list hides others).
   Future<void> _onProfileSwitched(LibraryProfile active) async {
     profile.value = LocalProfile.fromCore(active);
+    // SYNC-021: the interface settings the new profile has in the family.
+    await applySyncedSettings();
     try {
       await refreshSources();
     } catch (e) {
@@ -1922,6 +2367,10 @@ class AppServices extends ChangeNotifier {
     } catch (e) {
       debugPrint('Live notifications not refreshed for the profile: $e');
     }
+    // BUG-096: the new profile's «Личное» gets its folder in «Files».
+    if (filesAppFolder && !_onboardingPending) {
+      unawaited(linkFilesAppFolder());
+    }
   }
 
   Future<void> setAppMode(AppMode value) async {
@@ -1937,6 +2386,7 @@ class AppServices extends ChangeNotifier {
   void dispose() {
     serverFamily?.dispose();
     unawaited(_syncSub?.cancel());
+    unawaited(_uiSettingsSub?.cancel());
     unawaited(_recognitionSub?.cancel());
     recognitionStatus.dispose();
     handoff.dispose();
@@ -1944,6 +2394,11 @@ class AppServices extends ChangeNotifier {
     network?.dispose();
     unawaited(library.stopWatching());
     locale.dispose();
+    reduceTransparencyMode.removeListener(_applyReduceTransparency);
+    systemTransparency.reduce.removeListener(_applyReduceTransparency);
+    systemTransparency.dispose();
+    reduceTransparencyMode.dispose();
+    reduceTransparency.dispose();
     showTwitch.dispose();
     liveNotifications.dispose();
     twitch.dispose();
@@ -1953,10 +2408,18 @@ class AppServices extends ChangeNotifier {
     scrobbling.dispose();
     smartPlaylists.dispose();
     hideSpoilers.dispose();
-    showAdvancedSettings.dispose();
+    sidebarCollapsed.dispose();
+    dimWatched.dispose();
+    watchedLast.dispose();
+    continueHidden.dispose();
+    watchedTitles.dispose();
+    watchedEpisodes.dispose();
+    advancedSettingsGroups.dispose();
+    designPalette.dispose();
     continuousPlayback.dispose();
     sshRsaKeys.dispose();
     lyricsOnline.dispose();
+    recommendationsEnabled.dispose();
     skipSeconds.dispose();
     skipMode.dispose();
     sleepTimer.dispose();
@@ -1968,6 +2431,8 @@ class AppServices extends ChangeNotifier {
     androidPlayer.dispose();
     animeDataUpdates.dispose();
     animeFrameSearch.dispose();
+    aiFallback.dispose();
+    frameSearchNoticeSeen.dispose();
     animeDbStatus.dispose();
     animeDbChecking.dispose();
     defaultEpisodeOrder.dispose();

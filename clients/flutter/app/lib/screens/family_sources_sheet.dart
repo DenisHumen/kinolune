@@ -13,6 +13,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/server_family.dart';
 import 'playback.dart' show playLooseFile;
+import '../widgets/k_overlays.dart';
 
 /// Opens [item], a card of the united catalog.
 Future<void> openFamilyTitle(BuildContext context, LibraryItem item) async {
@@ -22,7 +23,7 @@ Future<void> openFamilyTitle(BuildContext context, LibraryItem item) async {
   if (title.kind == ItemKind.movie && title.sources.length == 1) {
     return playFamilySource(context, title, title.sources.single);
   }
-  final picked = await showDialog<FamilySource>(
+  final picked = await showKDialog<FamilySource>(
     context: context,
     builder: (_) => FamilySourcesDialog(title: title),
   );

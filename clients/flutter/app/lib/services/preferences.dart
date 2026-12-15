@@ -18,11 +18,25 @@ abstract class Preferences {
   /// (SYNC-003); absent = pause.
   static const takeoverPause = 'sync_takeover_pause';
 
+  /// BUG-072: milliseconds since the epoch until which the Home banner
+  /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).
+  static const familyOfferSnoozedUntil = 'family_offer_snoozed_until';
+
+  /// BUG-072: JSON list of the nearby devices already notified about
+  /// («Найдено ваше устройство»), `<family>/<name>` (`…/src` once for the
+  /// same source), the newest last.
+  static const familyNoticeSeen = 'family_notice_seen';
+
   /// 'true' shows the Twitch section in the navigation (UI-002).
   static const showTwitch = 'nav_show_twitch';
 
   /// 'true' stops animated emotes in the Twitch chat (TWI-012).
   static const twitchChatPauseAnimations = 'twitch_chat_pause_animations';
+
+  /// 'true' once the chat offered an account signed in without the chat
+  /// permission to allow it (BUG-108): the offer comes once per device,
+  /// whatever the answer.
+  static const twitchChatUpgradeOffered = 'twitch_chat_upgrade_offered';
 
   /// Chat filters and highlights of a profile (TWI-024), JSON of
   /// `ChatSettings`; [profile] is the profile's `syncId` (`default` for the first one).
@@ -43,9 +57,32 @@ abstract class Preferences {
   /// Spoilers); absent = off.
   static const hideSpoilers = 'library_hide_spoilers';
 
-  /// 'true' shows the advanced sections of Settings (UI-041); absent =
-  /// only the basic ones.
+  /// 'false' stops muting the cards of watched movies, shows and episodes
+  /// (UI-068, «Приглушать просмотренное»); absent = on.
+  static const dimWatched = 'library_dim_watched';
+
+  /// 'true' lists fully watched movies and shows after the others in the
+  /// sections and smart shelves (UI-069, «Просмотренное в конце списка»);
+  /// absent = off.
+  static const watchedLast = 'library_watched_last';
+
+  /// Items hidden from «Продолжить просмотр» (UI-063): JSON map of
+  /// `<profile>/<item or show id>` → the progress time (ms) they were
+  /// hidden at; absent = none. Kept on this device, not synced.
+  static const continueHidden = 'home_continue_hidden';
+
+  /// Legacy (UI-041 … DSN-029 first cut): 'true' showed the advanced
+  /// sections of every Settings group. Read once and moved to
+  /// [settingsAdvancedGroups] (ADR-0232): 'true' opens every group.
   static const settingsAdvanced = 'settings_advanced';
+
+  /// 'true' shrinks the desktop and tablet sidebar to icons (DSN-035);
+  /// absent = the full sidebar. Kept per device, not synced.
+  static const sidebarCollapsed = 'sidebar_collapsed';
+
+  /// Settings groups whose «Дополнительно» is open (ADR-0232): their
+  /// `SettingsGroup` names, comma-separated; absent = none.
+  static const settingsAdvancedGroups = 'settings_advanced_groups';
 
   /// Recent search queries (UI-011), a JSON list, newest first.
   static const searchHistory = 'search_history';
@@ -69,12 +106,31 @@ abstract class Preferences {
   /// (UI-016); absent = on.
   static const continuousPlayback = 'playback_continuous';
 
+  /// 'true': «Уменьшить прозрачность» (DSN-030) — liquid glass becomes
+  /// opaque panels without blur and the drifting light under pages goes
+  /// out; absent = off (the system high-contrast flag still applies).
+  static const reduceTransparency = 'reduce_transparency';
+
+  /// Name of the colour palette (`design/tokens/palettes/<name>`) picked
+  /// in the hidden comparison row of «Оформление» (DSN-036); absent = the
+  /// app's default palette (`KColors.defaultPalette`).
+  static const designPalette = 'design_palette';
+
+  /// 'false' turns off «Персональные подборки» (LIB-032, ADR-NNNN): no
+  /// watch journal is kept and picks keep their plain order; absent = on.
+  /// The journal and the taste never leave the device either way.
+  static const recommendationsEnabled = 'recommendations_enabled';
+
   /// 'false' turns off haptic feedback on phones (UI-062); absent = on.
   static const hapticsEnabled = 'haptics_enabled';
 
   /// Strength of the haptic feedback (UI-062), a `HapticIntensity` name;
   /// absent = medium.
   static const hapticsIntensity = 'haptics_intensity';
+
+  /// 'true' / 'false': «Звуки интерфейса» (UI-065); absent = on for TV,
+  /// off elsewhere (`UiSounds.onByDefault`).
+  static const uiSounds = 'ui_sounds';
 
   /// Seconds the player's skip buttons, arrow keys and double tap jump
   /// (UI-013); absent = 10.
@@ -109,9 +165,27 @@ abstract class Preferences {
   /// (META-030); absent = on.
   static const animeDataUpdates = 'metadata_anime_data_updates';
 
-  /// 'true' once the user agreed that frames of unrecognised anime go to
-  /// trace.moe (META-031); absent = off.
+  /// Frames of unrecognised anime go to trace.moe (META-031): 'false' =
+  /// the user turned it off, 'true' = turned on; absent = on (the default
+  /// since META-042, ADR-0105). Before META-042 turning it off removed the
+  /// value, so absent may also be an old «off»: nothing is sent before
+  /// [animeFrameSearchNotice].
   static const animeFrameSearch = 'metadata_anime_frame_search';
+
+  /// The opt-in LLM fallback of recognition (META-020): the mode
+  /// (`AiFallbackMode` name; absent = off), the endpoint and model, and
+  /// 'true' once the user agreed that file names go to the model. The key
+  /// lives in the secure store (`SecureStore.aiKey`).
+  static const aiMode = 'metadata_ai_mode';
+  static const aiEndpoint = 'metadata_ai_endpoint';
+  static const aiModel = 'metadata_ai_model';
+  static const aiShareNames = 'metadata_ai_share_names';
+
+  /// 'seen' once the user was told that frames go to trace.moe (META-042:
+  /// the one-time home notice, or any change of the switch); absent = not
+  /// yet, and no frame is sent. A stored 'true' of [animeFrameSearch] (an
+  /// explicit consent before META-042) counts as seen.
+  static const animeFrameSearchNotice = 'metadata_anime_frame_search_notice';
 
   /// Episode order of shows the user has not set one for (UI-016),
   /// an `EpisodeOrder` name; absent = TMDB.
@@ -186,6 +260,13 @@ abstract class Preferences {
   static const twitchBrowseLanguage = 'twitch_browse_language';
   static const twitchRecentSearches = 'twitch_recent_searches';
 
+  /// DSN-033: what Home's «Продолжить просмотр» shows of a played VOD —
+  /// title, channel, avatar, thumbnail, category, air date (JSON map by
+  /// video id, the most recent 40, this device only). The core cache
+  /// knows only VODs Helix listed; one played without a sign-in or by a
+  /// link would show an empty card otherwise.
+  static const twitchVodMeta = 'twitch_vod_meta';
+
   /// Offline downloads (NET-019): Wi-Fi only (`false` = also over mobile
   /// data; on by default).
   static const offlineWifiOnly = 'offline_wifi_only';
@@ -216,7 +297,7 @@ abstract class Preferences {
   static const twitchQuality = 'twitch_quality';
   static const twitchLatencyMode = 'twitch_latency_mode';
 
-  /// «Догонять автоматически» in the native live player (TWI-048): `on`
+  /// «Догонять прямой эфир» in the native live player (TWI-048): `on`
   /// (default) or `off`.
   static const twitchAutoCatchUp = 'twitch_auto_catch_up';
 
