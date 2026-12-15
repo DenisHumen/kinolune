@@ -33,7 +33,11 @@ lists, never a shell; the PR body goes through stdin.
 from __future__ import annotations
 
 import argparse
+import io
 import json
+import tarfile
+import tempfile
+from datetime import datetime, timedelta, timezone
 import re
 import subprocess
 import sys
@@ -42,6 +46,7 @@ from pathlib import Path
 from typing import Callable
 
 import roadmap
+from assemble import assemble, available, read_roadmap
 
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 ROADMAP_PATH = "docs/ROADMAP.md"
@@ -209,9 +214,44 @@ def make_plan(task: roadmap.Task, args: argparse.Namespace, main_checkout: Path)
 # --- the command ------------------------------------------------------------
 
 
+#: REPO-018: a draft claim PR untouched for this long may be taken over by
+#: another agent (owner 2026-12-15: «прошло 3 дня — другой агент может забрать»).
+STALE_DAYS = 3
+
+
+def stale(pr: dict, now: datetime | None = None) -> bool:
+    """A draft claim PR not updated for [STALE_DAYS]: the task is free again."""
+    if not pr.get("isDraft"):
+        return False
+    updated = pr.get("updatedAt")
+    if not updated:
+        return False
+    at = datetime.fromisoformat(str(updated).replace("Z", "+00:00"))
+    return (now or datetime.now(timezone.utc)) - at > timedelta(days=STALE_DAYS)
+
+
+def base_roadmap(run: Runner) -> str:
+    """The ROADMAP of BASE: assembled from its plan and task files
+    (REPO-018), else its docs/ROADMAP.md."""
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            data = subprocess.run(
+                ["git", "archive", BASE, "docs/roadmap", "docs/tasks"],
+                check=True, capture_output=True,
+            ).stdout
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            return run(["git", "show", f"{BASE}:{ROADMAP_PATH}"])
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            tar.extractall(tmp, filter="data")
+        root = Path(tmp)
+        if not available(root):
+            return run(["git", "show", f"{BASE}:{ROADMAP_PATH}"])
+        return assemble(root)
+
+
 def open_prs(run: Runner) -> list[dict]:
     out = run(["gh", "pr", "list", "--state", "open", "--limit", "500",
-               "--json", "number,title,headRefName,url"])
+               "--json", "number,title,headRefName,url,isDraft,updatedAt"])
     return json.loads(out or "[]")
 
 
@@ -231,9 +271,9 @@ def claim(args: argparse.Namespace, run: Runner = subprocess_run, out=sys.stdout
         main_checkout = Path(common_dir.strip()).parent
         run(["git", "fetch", "-q", "origin"])
         if args.file:
-            text = Path(args.file).read_text(encoding="utf-8")
+            text = read_roadmap(Path(args.file))
         else:
-            text = run(["git", "show", f"{BASE}:{ROADMAP_PATH}"])
+            text = base_roadmap(run)
         tasks, report = roadmap.lint(text)
         if report.errors:
             return refuse(f"{ROADMAP_PATH} on {BASE} has lint errors")
@@ -242,7 +282,7 @@ def claim(args: argparse.Namespace, run: Runner = subprocess_run, out=sys.stdout
             return refuse(why)
         task = next(t for t in tasks if t.id == task_id)
 
-        taken = claiming_prs(open_prs(run), task_id)
+        taken = [p for p in claiming_prs(open_prs(run), task_id) if not stale(p)]
         if taken:
             pr = taken[0]
             return refuse(f"{task_id} is already in work: PR #{pr.get('number')} {pr.get('url', '')}")

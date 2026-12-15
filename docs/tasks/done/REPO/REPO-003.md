@@ -1,0 +1,4 @@
+- [x] **REPO-003** CONTRIBUTING, CODE_OF_CONDUCT, SECURITY
+  - Что: CONTRIBUTING (DCO, Conventional Commits, worktree-процесс, ссылка на §0.3); Contributor Covenant 2.1; SECURITY.md с GitHub Private Vulnerability Reporting и сроками ответа.
+  - deps: REPO-001 · size: S · parallel: yes · веха: M0 · ref: S §7
+  - done when: файлы есть, GitHub показывает их во вкладке Community Standards.

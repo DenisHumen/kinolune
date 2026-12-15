@@ -1,0 +1,4 @@
+- [x] **REPO-004** DCO-проверка и линт заголовка PR
+  - Что: DCO GitHub App или workflow, который проверяет `Signed-off-by` у каждого коммита; `amannn/action-semantic-pull-request` со списком scope из §0.3; проверка `[ID]` в заголовке.
+  - deps: REPO-003, CI-001 · size: S · parallel: yes · веха: M0 · ref: S §5, 04 §4.2
+  - done when: PR без sign-off или с неверным заголовком красный; тестовый PR из форка проходит проверку.
