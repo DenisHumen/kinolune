@@ -70,6 +70,15 @@ class _Backend implements AccountBackend {
   Future<CloudAccount> account(String token) async => _account;
 
   @override
+  Future<void> pushTarget(
+    String token, {
+    required String platform,
+    required String pushToken,
+    required RequestProver prove,
+    bool remove = false,
+  }) async {}
+
+  @override
   Future<int> redeemGift(String token, String code) async {
     calls.add('gift $code');
     return switch (gifts[code]) {

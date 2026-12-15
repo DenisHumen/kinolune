@@ -608,6 +608,14 @@ abstract class DeviceSync {
   /// (UI-053). Folder sync counts its own in [FolderSyncState.pending].
   Future<int> outboxPending();
 
+  /// SUB-013: [content] sealed with the family key for a push, null
+  /// without a family (then nothing is pushed).
+  String? sealPush(String content);
+
+  /// SUB-013: the content of a received push, null when it does not open
+  /// with this family's key.
+  String? openPush(String sealed);
+
   /// Sync through our cloud (SUB-012); [CloudSyncState.off] where it
   /// cannot run.
   Future<CloudSyncState> cloudSync();
@@ -798,6 +806,10 @@ class NoDeviceSync implements DeviceSync {
   Future<FolderSyncState> setFolderSyncAuto() async => throw _off;
   @override
   Future<FolderSyncState> folderSyncNow() async => FolderSyncState.none;
+  @override
+  String? sealPush(String content) => null;
+  @override
+  String? openPush(String sealed) => null;
   @override
   Future<CloudSyncState> cloudSync() async => CloudSyncState.off;
   @override
@@ -1113,6 +1125,12 @@ class CoreDeviceSync implements DeviceSync {
     readOnly: s.readOnly,
     pending: s.pending.toInt(),
   );
+
+  @override
+  String? sealPush(String content) => _core.sealPush(content: content);
+
+  @override
+  String? openPush(String sealed) => _core.openPush(sealed: sealed);
 
   @override
   Future<CloudSyncState> cloudSync() =>

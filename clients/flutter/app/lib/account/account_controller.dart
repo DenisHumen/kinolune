@@ -438,6 +438,29 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  /// SUB-013: registers (or with [remove] drops) this device's push
+  /// address. Throws [AccountException] (`not_configured` without an
+  /// account or device key, `push_not_configured` on the backend).
+  Future<void> pushTarget(
+    String platform,
+    String pushToken, {
+    bool remove = false,
+  }) async {
+    final backend = _backend;
+    final token = _token;
+    final prove = _prover;
+    if (backend == null || token == null || prove == null) {
+      throw const AccountException('not_configured', 'no registered device');
+    }
+    await backend.pushTarget(
+      token,
+      platform: platform,
+      pushToken: pushToken,
+      prove: prove,
+      remove: remove,
+    );
+  }
+
   /// Redeems a gift code (SUB-028) and refreshes the subscription. Returns
   /// the end of Kinolune+ by gift; throws [AccountException] with the
   /// backend's code (`gift_code_used`, …).

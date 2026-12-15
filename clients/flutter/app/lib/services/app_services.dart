@@ -78,6 +78,9 @@ import 'local_profile.dart';
 import 'preferences.dart';
 import 'secret_storage.dart';
 import 'secure_store.dart';
+import '../account/account_controller.dart' show sharedAccountController;
+import '../config.dart';
+import '../notices/push_relay.dart';
 
 /// App-wide services, provided to the tree by [Services].
 class AppServices extends ChangeNotifier {
@@ -380,13 +383,40 @@ class AppServices extends ChangeNotifier {
   /// Every notification of the app goes through here (SUB-005): banners
   /// into [notices], system notifications through the platform notifier of
   /// [liveNotifications] and [remoteInputNotifier]. Tests pass their own.
+  ///
+  /// SUB-013: with an account backend in the build, a ready download also
+  /// goes (sealed with the family key) to the account's other devices while
+  /// Kinolune+ includes push.
   late final Notifier notifier =
       _notifierOverride ??
-      LocalNotifier(
-        banners: notices,
-        system: () => liveNotifications.notifier,
-        remoteInput: () => remoteInputNotifier,
+      _withPush(
+        LocalNotifier(
+          banners: notices,
+          system: () => liveNotifications.notifier,
+          remoteInput: () => remoteInputNotifier,
+        ),
       );
+
+  Notifier _withPush(Notifier local) {
+    if (AppConfig.accountBackendUrl.isEmpty || AppConfig.demo) return local;
+    final account = sharedAccountController(secureStore);
+    return PushRelay(
+      local,
+      seal: sync.sealPush,
+      allowed: () =>
+          account.account != null && account.allowedFeatures.contains('push'),
+      send: (sealed, collapse) async {
+        await account.paidRequest(
+          'push',
+          method: 'POST',
+          path: 'v1/push/send',
+          body: utf8.encode(
+            jsonEncode({'sealed': sealed, 'collapse': ?collapse}),
+          ),
+        );
+      },
+    );
+  }
 
   /// "Wi-Fi only" of offline downloads, kept in [preferences].
   Future<void> setOfflineWifiOnly(bool on) async {

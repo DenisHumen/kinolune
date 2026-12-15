@@ -1012,6 +1012,22 @@ impl CoreSync {
             .into())
     }
 
+    /// SUB-013: `content` (the app's notice as JSON) sealed with the family
+    /// key for a push; `None` without a family (no push then).
+    #[frb(sync)]
+    pub fn seal_push(&self, content: String) -> Option<String> {
+        self.catalog.seal_push(content.as_bytes())
+    }
+
+    /// SUB-013: the content of a received push, or `None` when it does not
+    /// open with this family's key.
+    #[frb(sync)]
+    pub fn open_push(&self, sealed: String) -> Option<String> {
+        self.catalog
+            .open_push(&sealed)
+            .and_then(|b| String::from_utf8(b).ok())
+    }
+
     /// Sync through our cloud (SUB-012): on or off and how the last round
     /// went.
     pub fn cloud_sync(&self) -> SyncResult<CoreCloudSync> {

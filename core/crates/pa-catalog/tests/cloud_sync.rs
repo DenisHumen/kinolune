@@ -87,3 +87,30 @@ fn a_change_reaches_the_other_device_through_sealed_journals() {
     phone.catalog.create_profile(&named("Kid2"), None).unwrap();
     assert_eq!(phone.catalog.cloud_sync_status().unwrap().pending, 0);
 }
+
+/// SUB-013: a push sealed by one device opens on another of the family,
+/// not with another family key, not without a family.
+#[test]
+fn pushes_open_only_in_the_family() {
+    let phone = device("phone");
+    let tv = device("tv");
+    let key = SealKey::new("fam", 1, &[5; 32]);
+    assert!(
+        phone.catalog.seal_push(b"x").is_none(),
+        "no family: no push"
+    );
+    phone.catalog.set_seal_key(Some(key.clone())).unwrap();
+    tv.catalog.set_seal_key(Some(key)).unwrap();
+    let sealed = phone.catalog.seal_push(br#"{"title":"Ready"}"#).unwrap();
+    assert!(sealed.starts_with("sb1.") && !sealed.contains("Ready"));
+    assert_eq!(
+        tv.catalog.open_push(&sealed).unwrap(),
+        br#"{"title":"Ready"}"#
+    );
+    let other = device("tv");
+    other
+        .catalog
+        .set_seal_key(Some(SealKey::new("fam", 2, &[6; 32])))
+        .unwrap();
+    assert!(other.catalog.open_push(&sealed).is_none());
+}

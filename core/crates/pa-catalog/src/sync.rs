@@ -46,6 +46,10 @@ fn is_source_op(body: &OpBody) -> bool {
     )
 }
 
+/// Context of sealed pushes (SUB-013): a container moved from another
+/// use (a source password, a journal line) does not open as a push.
+const PUSH_CONTEXT: &str = "push";
+
 impl Catalog {
     pub(crate) fn sync_lock(&self) -> MutexGuard<'_, Option<Replica>> {
         self.sync.lock().unwrap_or_else(|e| e.into_inner())
@@ -90,6 +94,23 @@ impl Catalog {
             self.sync_profiles()?;
         }
         Ok(())
+    }
+
+    /// SUB-013: `content` sealed with the family key for a push through our
+    /// backend (which never opens it); `None` without a family.
+    pub fn seal_push(&self, content: &[u8]) -> Option<String> {
+        let key = self.seal_key()?;
+        pa_sync::seal::seal(&key, PUSH_CONTEXT, content).ok()
+    }
+
+    /// SUB-013: the content of a push sealed by a device of this family;
+    /// `None` when it does not open (another family, an old family key,
+    /// damage, no family here).
+    pub fn open_push(&self, sealed: &str) -> Option<Vec<u8>> {
+        let key = self.seal_key()?;
+        pa_sync::seal::open(&key, PUSH_CONTEXT, sealed)
+            .ok()
+            .map(|p| p.to_vec())
     }
 
     /// The family's sealing key, if the device has a family (TWI-045 seals
