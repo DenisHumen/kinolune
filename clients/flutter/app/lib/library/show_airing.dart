@@ -194,6 +194,11 @@ class AiringPosterLabel extends StatelessWidget {
             : airingBadge(context.l10n, _tag(context), a, now);
         if (text == null) return const SizedBox.shrink();
         final ended = a!.status == AiringStatus.ended;
+        // UI-072: on a phone's small poster «Сериал завершён» covers the
+        // title of nearly every show; its page says it.
+        if (ended && KDensity.of(context).isCompact(context)) {
+          return const SizedBox.shrink();
+        }
         return Positioned(
           left: 6,
           right: 6,
