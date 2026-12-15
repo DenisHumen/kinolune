@@ -53,9 +53,7 @@ class PlatformPushTokens implements PushTokens {
       await _channel.invokeMethod<Object?>('register', {
         'fcm': ?AppConfig.fcmOptions,
       });
-      final known = await _channel.invokeMapMethod<String, String>(
-        'addresses',
-      );
+      final known = await _channel.invokeMapMethod<String, String>('addresses');
       for (final e in (known ?? const <String, String>{}).entries) {
         _addresses.add((platform: e.key, token: e.value));
       }

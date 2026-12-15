@@ -387,8 +387,7 @@ class AppServices extends ChangeNotifier {
   /// SUB-013: with an account backend in the build, a ready download also
   /// goes (sealed with the family key) to the account's other devices while
   /// Kinolune+ includes push.
-  late final Notifier notifier =
-      _notifierOverride ?? _withPush(localNotifier);
+  late final Notifier notifier = _notifierOverride ?? _withPush(localNotifier);
 
   /// The notifier of this device only: received pushes are shown through
   /// it, so they never go out again as pushes (SUB-013).
