@@ -41,8 +41,10 @@ fn decode(s: &str) -> String {
     String::from_utf8(out).unwrap()
 }
 
+type Files = Arc<Mutex<BTreeMap<String, Vec<u8>>>>;
+
 /// Serves the sync API from memory; returns the base URL.
-fn fake() -> (String, Arc<Mutex<BTreeMap<String, Vec<u8>>>>) {
+fn fake() -> (String, Files) {
     let files = Arc::new(Mutex::new(BTreeMap::<String, Vec<u8>>::new()));
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", l.local_addr().unwrap());
