@@ -444,6 +444,18 @@ abstract class AccountBackend {
     required RequestProver prove,
   });
 
+  /// SUB-013: this device gets pushes at [pushToken] of [platform]
+  /// (`apns`, `fcm`, `unifiedpush`); [remove] stops it. Signed with the
+  /// device key. Throws `push_not_configured` where the backend has no
+  /// keys for that platform.
+  Future<void> pushTarget(
+    String token, {
+    required String platform,
+    required String pushToken,
+    required RequestProver prove,
+    bool remove = false,
+  });
+
   /// Redeems a gift code (`POST v1/gift/redeem`, SUB-028): returns the end
   /// of Kinolune+ by gift. Throws `gift_code_invalid`, `gift_code_unknown`,
   /// `gift_code_used`, `gift_code_expired` or `rate_limited`.
@@ -571,6 +583,7 @@ class HttpAccountBackend implements AccountBackend {
     'gift_code_unknown',
     'gift_code_used',
     'gift_code_expired',
+    'push_not_configured',
   };
 
   static Never _fail(int status, [Uint8List? body]) {
@@ -709,6 +722,23 @@ class HttpAccountBackend implements AccountBackend {
   @override
   Future<CloudAccount> account(String token) async =>
       CloudAccount.fromWire(await _call('GET', 'v1/account', token: token));
+
+  @override
+  Future<void> pushTarget(
+    String token, {
+    required String platform,
+    required String pushToken,
+    required RequestProver prove,
+    bool remove = false,
+  }) async {
+    await _call(
+      remove ? 'DELETE' : 'POST',
+      'v1/push/targets',
+      token: token,
+      body: {'platform': platform, 'token': pushToken},
+      prove: prove,
+    );
+  }
 
   @override
   Future<int> redeemGift(String token, String code) async {

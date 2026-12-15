@@ -9,6 +9,7 @@
 // [receiveHeartbeat] / [receiveTakeover].
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import '../sync/device_sync.dart';
@@ -152,6 +153,22 @@ class FakeDeviceSync implements DeviceSync {
   @override
   void setAppState({required bool foreground, required bool metered}) =>
       appState = (foreground: foreground, metered: metered);
+
+  /// SUB-013: a reversible stand-in for sealing (base64 behind `sb1.`),
+  /// only while paired.
+  @override
+  String? sealPush(String content) =>
+      paired ? 'sb1.fake.${base64Url.encode(utf8.encode(content))}' : null;
+
+  @override
+  String? openPush(String sealed) {
+    if (!paired || !sealed.startsWith('sb1.fake.')) return null;
+    try {
+      return utf8.decode(base64Url.decode(sealed.substring(9)));
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<CloudSyncState> cloudSync() async => cloud;
