@@ -182,7 +182,11 @@ pub fn renumber_with(
                 parsed.season = Some(season);
             }
             let key = parsed.title.as_deref().map(TitleKey::new);
-            let own = parsed.title.as_deref().and_then(|t| series.entry_named(t));
+            let own = parsed.title.as_deref().and_then(|t| {
+                series
+                    .entry_named(t)
+                    .or_else(|| series.entry_suffixed(t, titles))
+            });
             // A title with its own season or part (`Haikyu!! Season 2`) is
             // not the entry another title of the work names (`Haikyu!!`).
             let qualified = key.is_some_and(|k| k.season.is_some() || k.part.is_some());
