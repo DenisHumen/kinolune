@@ -1,0 +1,4 @@
+- [x] **CORE-006** `pa-runtime`: жизненный цикл и конфигурация
+  - Что: tokio-runtime в ядре, init/shutdown/foreground/background, каталоги данных по платформам (на tvOS — Application Support и Caches), колбэк-интерфейсы платформы, настройки (KV в SQLite, миграции, экспорт и импорт).
+  - deps: CORE-001, CORE-005 · size: M · parallel: no · веха: M0 · ref: 02 §4, 04 §1.4 п.5
+  - done when: тесты жизненного цикла; повторный init после shutdown работает; настройки переживают перезапуск.
