@@ -27,6 +27,7 @@ import '../plus/plus_store_button.dart';
 import '../services/app_services.dart';
 import '../services/external_links.dart';
 import 'settings_tiles.dart';
+import '../sync/cloud_sync_controller.dart';
 
 /// Test override of Kinolune+ being on sale ([PlusAvailability.selling]
 /// and [PlusAvailability.active] both); null — the build and remote config.
@@ -142,11 +143,17 @@ class KinolunePlusAccountSlot extends StatelessWidget {
             trailing: const KinolunePlusBadge(),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => AccountScreen(
-                  controller: sharedAccountController(
-                    Services.read(context).secureStore,
-                  ),
-                ),
+                builder: (_) {
+                  final services = Services.read(context);
+                  final account = sharedAccountController(services.secureStore);
+                  return AccountScreen(
+                    controller: account,
+                    cloudSync: sharedCloudSyncController(
+                      services.sync,
+                      account,
+                    ),
+                  );
+                },
               ),
             ),
           ),

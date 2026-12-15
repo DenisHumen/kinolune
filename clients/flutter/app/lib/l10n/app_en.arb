@@ -154,6 +154,15 @@
   "accountBannedTitle": "Account blocked",
   "accountBannedUntil": "Until {date}. Cloud features are off; everything local works.",
   "@accountBannedUntil": {"placeholders": {"date": {"type": "String"}}},
+  "accountCloudSync": "Sync through the cloud",
+  "accountCloudSyncBusy": "Syncing…",
+  "accountCloudSyncDone": "{count, plural, =0{Synced} =1{Synced with 1 device} other{Synced with {count} devices}}",
+  "@accountCloudSyncDone": {"placeholders": {"count": {"type": "int"}}},
+  "accountCloudSyncFailed": "Could not reach the cloud; we will try again",
+  "accountCloudSyncHint": "Progress, marks and settings on all your devices, also away from home. Encrypted with your device family's key: we only see ciphertext.",
+  "accountCloudSyncNeedsPlus": "Needs Kinolune+",
+  "accountCloudSyncReadOnly": "The subscription ended: the cloud copy is read-only",
+  "accountCloudSyncUnpaired": "Link your devices in Devices first: there is no key to encrypt with yet",
   "accountDelete": "Delete account",
   "@accountDelete": {
     "description": "Button: delete the cloud account."

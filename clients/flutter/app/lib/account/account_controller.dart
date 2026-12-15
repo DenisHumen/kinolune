@@ -205,6 +205,13 @@ class AccountController extends ChangeNotifier {
 
   AccountPhase get phase => _phase;
   CloudAccount? get account => _account;
+
+  /// The backend's base URL (cloud sync talks to it from the core), null
+  /// without a backend in this build.
+  Uri? get backendUrl => switch (_backend) {
+    final HttpAccountBackend b => b.baseUrl,
+    _ => null,
+  };
   AccountSubscription get subscription => _subscription;
 
   /// The sign-in page while [phase] is [AccountPhase.waitingForBrowser]
