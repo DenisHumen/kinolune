@@ -115,6 +115,7 @@ impl PlusRelay for ConfiguredPlusRelay {
 #[cfg(test)]
 pub(crate) struct NoPlusRelay;
 
+#[cfg(test)]
 impl PlusRelay for NoPlusRelay {
     fn relay_url(&self) -> Result<String, &'static str> {
         Err(UNAVAILABLE_PLUS)
