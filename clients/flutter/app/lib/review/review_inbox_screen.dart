@@ -805,10 +805,7 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: CalmErrorText(
-                _error!,
-                style: theme.textTheme.bodySmall,
-              ),
+              child: CalmErrorText(_error!, style: theme.textTheme.bodySmall),
             ),
           if (found != null) ...[
             const SizedBox(height: 8),

@@ -30,15 +30,10 @@ void main() {
     expect(bad, isEmpty, reason: 'use CalmErrorText or KColors.status*');
   });
 
-  testWidgets('CalmErrorText: the words in the text colour, a mark', (
-    t,
-  ) async {
+  testWidgets('CalmErrorText: the words in the text colour, a mark', (t) async {
     await t.pumpWidget(
       const MaterialApp(
-        home: CalmErrorText(
-          'Could not connect',
-          textKey: ValueKey('e'),
-        ),
+        home: CalmErrorText('Could not connect', textKey: ValueKey('e')),
       ),
     );
     final text = t.widget<Text>(find.byKey(const ValueKey('e')));
