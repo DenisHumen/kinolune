@@ -1,0 +1,5 @@
+- [ ] **PLAY-APL-004** Flutter-плагин `pa_player_apple` (iOS, iPadOS, macOS)
+  - Что: UIViewController или NSViewController поверх Flutter; PiP (AVPictureInPictureController с AVSampleBufferDisplayLayer), AirPlay, Now Playing и MPRemoteCommandCenter, AVAudioSession для фона.
+  - deps: PLAY-APL-001, UI-001 · size: M · parallel: yes · веха: M5 · ref: 02 §2.8, §5.3
+  - done when: на iPhone и Mac воспроизведение, PiP и управление с экрана блокировки работают.
+  - Сделано частично 2026-12-01 (#471, ADR-0180): плагин `pa_player_apple` (SwiftPM, iOS и macOS) — нативный контроллер плеера, Flutter-OSD второго движка, в AlphaPlayerKit — вывод libmpv в `AVSampleBufferDisplayLayer`, PiP, Now Playing с командами экрана блокировки, `AVAudioSession`; пример с `flutter drive`-смоуком и CI-задача на симуляторе iOS и macOS. Осталось для галочки: воспроизведение, PiP и экран блокировки на настоящих iPhone и Mac.

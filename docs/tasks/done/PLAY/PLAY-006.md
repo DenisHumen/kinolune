@@ -1,0 +1,4 @@
+- [x] **PLAY-006** Рендер субтитров в ядре: libass, PGS, VobSub
+  - Что: libass → RGBA-оверлей (шрифты из вложений MKV, fallback-шрифты с кириллицей и CJK); PGS и VobSub через битмап-декодеры FFmpeg; композиция с учётом PQ в HDR (яркость 200–300 нит, настраивается).
+  - deps: PLAY-001 · size: L · parallel: yes · веха: M1 · ref: 02 §2.6
+  - done when: golden-тесты кадров для ASS (стили, караоке), PGS и VobSub.

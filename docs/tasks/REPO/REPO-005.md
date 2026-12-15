@@ -1,0 +1,4 @@
+- [ ] **REPO-005** (owner) CODEOWNERS, rulesets и окружения
+  - Что: CODEOWNERS по таблице §0.4; ruleset для `main` (только PR, squash, обязательные проверки, запрет force-push, linear history); окружения `release` и `store` с required reviewer.
+  - deps: REPO-004, CI-001 · size: S · parallel: yes · веха: M0 · ref: 04 §4.5
+  - done when: прямой push в `main` отклоняется; релизный job ждёт подтверждения.
