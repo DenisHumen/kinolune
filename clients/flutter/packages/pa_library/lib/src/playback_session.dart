@@ -64,7 +64,9 @@ typedef ShowContinueTarget = ({ShowEpisode episode, bool resume});
 /// «Продолжить» of a show (PLAY-005): the latest played episode decides.
 /// Finished (watched or past 95 %): the next episode ([nextEpisodeIn]),
 /// from its own position if it has one. Started: that episode from its
-/// position. Nothing played: the first regular episode.
+/// position; opened for a moment only (BUG-130): that episode from the
+/// start, never back to the first one. Nothing played, or the last episode
+/// finished: the first regular episode.
 ///
 /// BUG-020: a watched episode is finished even if a later report saved a
 /// small position over it (a replay started by accident at the end), as in
@@ -92,9 +94,8 @@ ShowContinueTarget? showContinueTarget(List<ShowEpisode> episodes) {
         return (episode: e, resume: resumePositionMs(e.progress) > 0);
       }
     }
-    if (resumePositionMs(latest.progress) > 0) {
-      return (episode: latest, resume: true);
-    }
+    final resume = resumePositionMs(latest.progress) > 0;
+    if (resume || !finished) return (episode: latest, resume: resume);
   }
   final first = episodes.firstWhere(
     (e) => (e.item.season ?? 1) >= 1,
