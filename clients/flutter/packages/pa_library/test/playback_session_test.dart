@@ -99,6 +99,28 @@ void main() {
       expect(t!.resume, isTrue);
     });
 
+    // BUG-130: the next episode opened for a second sent the button back to
+    // the first episode of the show.
+    test('an episode opened for a moment plays from the start', () {
+      final t = showContinueTarget(
+        show({
+          'e1': at('e1', 120000, 1, watched: true),
+          'e2': at('e2', 120000, 2, watched: true),
+          'e3': at('e3', 100, 3),
+        }),
+      );
+      expect(id(t), 'e3');
+      expect(t!.resume, isFalse);
+    });
+
+    test('the whole show watched: the first episode again', () {
+      final t = showContinueTarget(
+        show({'e4': at('e4', 120000, 4, watched: true)}),
+      );
+      expect(id(t), 'e1');
+      expect(t!.resume, isFalse);
+    });
+
     test('the last episode watched and started again resumes', () {
       final t = showContinueTarget(
         show({'e4': at('e4', 30000, 4, watched: true)}),

@@ -76,8 +76,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   /// library: re-read whenever [_cw] fires, set at once by its button.
   bool? _watched;
 
-  /// LIB-029: «Удалить» is offered (writable source, not a kid profile).
-  bool _deletable = false;
+  /// LIB-029: how «Удалить» is offered; a read-only source greys it out
+  /// with the reason, like in the card menu (BUG-129).
+  MediaDeleteOffer _deleteOffer = MediaDeleteOffer.none;
   (MediaCollection, List<LibraryItem>)? _collection;
 
   /// The library knows details (not v0) and they were read.
@@ -102,6 +103,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       return progress;
     });
     unawaited(_load());
+    unawaited(_loadDeleteOffer());
     unawaited(_trailer.load(context));
   }
 
@@ -116,6 +118,16 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   void dispose() {
     _trailer.dispose();
     super.dispose();
+  }
+
+  /// On its own: the other lookups may be slow, and the menu must not miss
+  /// the entry meanwhile (BUG-129).
+  Future<void> _loadDeleteOffer() async {
+    final services = Services.read(context);
+    if (services.profileControl.restricted) return;
+    _deleteOffer = mediaDeleteGuess(services.library);
+    final offer = await mediaDeleteOffer(services.library, [_item]);
+    if (mounted) setState(() => _deleteOffer = offer);
   }
 
   Future<void> _load() async {
@@ -150,16 +162,11 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     // PLAY-017: the other playlists of a disc are extras of the film.
     final disc = await discOf(library, _item);
     if (!mounted) return;
-    final deletable =
-        !Services.read(context).profileControl.restricted &&
-        await canDeleteMedia(library, _item);
-    if (!mounted) return;
     setState(() {
       _details = details;
       _discExtras = disc?.extraCards ?? const [];
       _versions = versions;
       _favorite = favorite;
-      _deletable = deletable;
       _collection = collection;
       _probes = library is LibraryDetails;
     });
@@ -306,14 +313,14 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           ),
       ]),
       DetailMenuSection([
-        if (_deletable)
-          DetailMenuEntry(
-            key: detailDeleteKey,
-            icon: Icons.delete_forever_outlined,
-            label: l.libraryDeleteAction,
-            destructive: true,
-            onPick: _delete,
-          ),
+        ?deleteMenuEntry(
+          l,
+          _deleteOffer,
+          key: detailDeleteKey,
+          icon: Icons.delete_forever_outlined,
+          label: l.libraryDeleteAction,
+          onPick: _delete,
+        ),
       ]),
     ];
 
@@ -336,14 +343,16 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       ),
     );
     List<Widget> round({Widget? cast}) => [
-      if (lists != null && _favorite != null)
+      // Both toggles keep their place while they are read: a button that
+      // appears later would push the rest under the pointer (BUG-129).
+      if (lists != null)
         DetailRoundButton(
           key: detailFavoriteKey,
           icon: Icons.favorite_border_rounded,
           selectedIcon: Icons.favorite_rounded,
-          selected: _favorite,
-          label: _favorite! ? l.detailFavoriteOn : l.detailFavorite,
-          onPressed: () => _toggleFavorite(lists),
+          selected: _favorite ?? false,
+          label: (_favorite ?? false) ? l.detailFavoriteOn : l.detailFavorite,
+          onPressed: _favorite == null ? null : () => _toggleFavorite(lists),
         ),
       // Stays in the row once watched even where marks can't be cleared
       // (v0): a TV remote's focus is never left on a button that is gone.
@@ -413,7 +422,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             const SizedBox(height: 10),
             const RecognizedByFramesLine(),
           ],
-          SizedBox(height: d.isTv ? 18 : 20),
+          SizedBox(height: d.isTv ? 18 : (d.isCompact(context) ? 14 : 20)),
           // UI-036: «вверх» from the top row opens the trailer (TV).
           TrailerUpKey(
             trailer: _trailer,
@@ -453,10 +462,12 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           // META-034: fix an unsure recognition right here.
           ReviewStrip(itemId: item.id),
           if (item.overview != null) ...[
-            SizedBox(height: d.isTv ? 14 : 18),
+            SizedBox(height: d.isTv || d.isCompact(context) ? 14 : 18),
             ExpandableText(
               item.overview!,
-              maxLines: d.isTv ? 3 : (d.isPhone ? 6 : 4),
+              maxLines: d.isTv || d.isCompact(context)
+                  ? 3
+                  : (d.isPhone ? 6 : 4),
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: KColors.textSecondary,
               ),

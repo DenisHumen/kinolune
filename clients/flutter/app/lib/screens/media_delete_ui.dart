@@ -67,6 +67,14 @@ Future<MediaDeleteOffer> mediaDeleteOffer(
   }
 }
 
+/// What a page shows for «Удалить» before [mediaDeleteOffer] answered
+/// (BUG-129): offered, since the source is asked over the network and a
+/// delete of a read-only one fails with the reason anyway.
+MediaDeleteOffer mediaDeleteGuess(Library library) =>
+    mediaDeleteOf(library) == null
+    ? MediaDeleteOffer.none
+    : MediaDeleteOffer.offered;
+
 /// Whether «Удалить» is offered for [item]: the library deletes media and
 /// the source of [item] can be written.
 Future<bool> canDeleteMedia(Library library, LibraryItem item) async =>

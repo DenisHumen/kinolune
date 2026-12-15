@@ -37,7 +37,8 @@ import '../screens/twitch/twitch_embed_screen.dart'
         TwitchEmbedSurfaceFactory,
         twitchEmbedEngine,
         twitchEmbedRuntimeAvailable,
-        twitchEmbedSurfaceFor;
+        twitchEmbedSurfaceFor,
+        webViewBackgroundSupported;
 import '../offline/network_watch.dart' show offlineNetworkOf;
 import '../offline/offline_downloads.dart' show OfflineNetwork;
 import '../services/external_links.dart';
@@ -337,7 +338,10 @@ class WebTrailerSurface implements TrailerSurface {
     }
     final base = trailerEmbedBaseUrl().toString();
     unawaited(_controller.setJavaScriptMode(JavaScriptMode.unrestricted));
-    unawaited(_controller.setBackgroundColor(KColors.sunken));
+    // BUG-129: WKWebView on macOS throws from this call itself.
+    if (webViewBackgroundSupported(defaultTargetPlatform)) {
+      unawaited(_controller.setBackgroundColor(KColors.sunken));
+    }
     unawaited(
       _controller.addJavaScriptChannel(
         trailerEmbedChannel,

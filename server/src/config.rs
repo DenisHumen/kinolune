@@ -61,7 +61,7 @@
 //! relay = "none"            # "none" (direct paths only), "builtin", the
 //!                           # URL of your own relay, or "kinolune-plus"
 //!                           # (our relay, needs Kinolune+)
-//! plus_relay_url = "https://relay.kinolune.com"  # our relay (the default)
+//! plus_relay_url = "https://…"  # our relay; default: `pa_endpoints`
 //! port = 0                  # UDP port of direct paths; 0: any
 //!
 //! [remote.relay_server]     # optional relay built into the server
@@ -236,7 +236,7 @@ impl Default for RemoteConfig {
 
 /// Our relay (SUB-011, Kinolune+), the default of
 /// [`RemoteConfig::plus_relay_url`].
-pub const DEFAULT_PLUS_RELAY_URL: &str = "https://relay.kinolune.com";
+pub const DEFAULT_PLUS_RELAY_URL: &str = pa_endpoints::RELAY_DEFAULTS[0];
 
 /// `[remote.relay_server]`: the relay built into the server.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
