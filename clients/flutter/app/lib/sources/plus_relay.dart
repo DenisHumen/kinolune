@@ -54,12 +54,11 @@ class PlusRelayException implements Exception {
 }
 
 /// Sends one grant (the core); throws [PlusRelayException].
-typedef PlusRelayGrantCall =
-    Future<PlusRelayGrant> Function({
-      required Uri baseUrl,
-      required String accountId,
-      required String serviceToken,
-    });
+typedef PlusRelayGrantCall = Future<PlusRelayGrant> Function({
+  required Uri baseUrl,
+  required String accountId,
+  required String serviceToken,
+});
 
 class PlusRelayController extends ChangeNotifier {
   PlusRelayController({
