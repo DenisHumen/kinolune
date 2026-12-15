@@ -466,7 +466,12 @@ Future<void> _precacheImages(WidgetTester tester) async {
     if (pending.isEmpty) return;
     await tester.runAsync(() async {
       for (final (image, e) in pending) {
-        await precacheImage(image, e, onError: (_, _) {});
+        // An image that never loads (a network URL) must not hang the shot.
+        await precacheImage(
+          image,
+          e,
+          onError: (_, _) {},
+        ).timeout(const Duration(seconds: 3), onTimeout: () {});
       }
     });
     await tester.pump();
