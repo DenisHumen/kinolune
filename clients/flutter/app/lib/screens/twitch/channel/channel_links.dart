@@ -315,7 +315,7 @@ Future<void> openChannelLink(BuildContext context, ChannelLink link) async {
 
 /// Sends a link to the family's phones (TWI-038); false: sync does not
 /// run. Set by the app; null hides «Отправить на телефон».
-typedef ChannelLinkToPhone = Future<bool> Function(String url);
+typedef ChannelLinkToPhone = Future<bool> Function(String url, {String? kind});
 
 /// The app's [ChannelLinkToPhone].
 ChannelLinkToPhone? channelLinkToPhone;
