@@ -194,3 +194,33 @@ fn nothing_reaches_third_party_relays_or_dns() {
         }
     }
 }
+
+#[test]
+fn a_fixed_node_reaches_several_servers_through_one_relay() {
+    // SUB-011: the app is always the same node (our relay admits it by
+    // id), and its tunnels through one relay share one endpoint.
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (url, node) = start_server(&runtime, false);
+    let key = NodeKey::derive(b"device key of the account", "kinolune relay endpoint v1");
+    let expected = key.node_id();
+    let tunnel = IrohTunnel::with_key(
+        Options {
+            relays: Relays::Disabled,
+            direct: false,
+            bind: None,
+        },
+        key,
+    )
+    .unwrap();
+    assert_eq!(tunnel.node_id().as_deref(), Some(expected.as_str()));
+    let relay = Relay::Url(url);
+    let first = tunnel.open(&node, &relay).unwrap();
+    let second = tunnel.open(&node, &relay).unwrap();
+    assert_eq!(ping(&first.address, "a"), "pong a");
+    assert_eq!(ping(&second.address, "b"), "pong b");
+    drop(first);
+    // The shared endpoint outlives one tunnel.
+    assert_eq!(ping(&second.address, "c"), "pong c");
+    let third = tunnel.open(&node, &relay).unwrap();
+    assert_eq!(ping(&third.address, "d"), "pong d");
+}

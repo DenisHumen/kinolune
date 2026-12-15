@@ -342,3 +342,46 @@ mod tests {
         assert_eq!(encode(rel(&p)), ".kinolune%2Fstate%2Fk1.jsonl");
     }
 }
+
+/// Our relay's grant for this app and its home servers (SUB-011).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct RelayGrant {
+    /// The relay's URL.
+    pub url: String,
+    /// When the grant runs out (ms since the epoch); the app renews it
+    /// well before.
+    pub expires_ms: i64,
+    /// The endpoints granted: this app's first.
+    pub endpoints: Vec<String>,
+}
+
+/// Grants this app's iroh node `device` and the node ids of its home
+/// servers `servers` the use of our relay (`POST /v1/relay/session`, a
+/// Kinolune+ service token `aud = relay` and a proof by this device's key).
+/// `base`: the backend's origin.
+///
+/// # Errors
+///
+/// [`ErrorKind::PermissionDenied`] without Kinolune+, others as the
+/// backend answers.
+pub fn relay_session(
+    base: &str,
+    auth: &dyn SyncAuth,
+    device: &str,
+    servers: &[String],
+) -> pa_vfs::Result<RelayGrant> {
+    const PATH: &str = "/v1/relay/session";
+    let body = serde_json::json!({"device": device, "servers": servers});
+    let token = auth.token()?;
+    let bytes = body.to_string().into_bytes();
+    let proof = auth.proof("POST", PATH, &bytes, &token)?;
+    let req = Request::post(format!("{}{PATH}", base.trim_end_matches('/')))
+        .bearer(&token)
+        .header("kinolune-proof", proof)
+        .json(&body);
+    let r = Http::default().send(req)?;
+    if r.ok() {
+        return r.json("Kinolune+ relay grant");
+    }
+    Err(status_error("Kinolune+ relay", r.status))
+}

@@ -18,7 +18,7 @@
 //!
 //! Calls block on the network unless said otherwise.
 
-use std::sync::{Arc, Once, OnceLock};
+use std::sync::{Arc, Mutex, Once, OnceLock, PoisonError};
 
 use pa_remote::access::{Opened, OurRelay, Relay, RemoteAccess, Tunnel};
 use pa_runtime::{Entitlements, Feature};
@@ -54,12 +54,53 @@ impl Tunnel for LazyIroh {
     }
 }
 
+/// Our relay's tunnel (SUB-011): always this device's relay node (derived
+/// from the account's device key), so our relay admits it by the grant
+/// [`CoreSources::kinolune_plus_relay_grant`] got. Set by the first grant
+/// of an account, replaced when the node changes (another account, a
+/// rotated key).
+static PLUS_TUNNEL: Mutex<Option<Arc<pa_iroh::IrohTunnel>>> = Mutex::new(None);
+
+fn plus_tunnel() -> Option<Arc<pa_iroh::IrohTunnel>> {
+    PLUS_TUNNEL
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+/// The keyed tunnel for `key`, made once per node.
+fn plus_tunnel_for(key: pa_iroh::NodeKey) -> Result<Arc<pa_iroh::IrohTunnel>, String> {
+    let mut slot = PLUS_TUNNEL.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(t) = slot.as_ref()
+        && t.node_id().as_deref() == Some(key.node_id().as_str())
+    {
+        return Ok(Arc::clone(t));
+    }
+    let t = Arc::new(
+        pa_iroh::IrohTunnel::with_key(pa_iroh::Options::default(), key)
+            .map_err(|e| e.to_string())?,
+    );
+    *slot = Some(Arc::clone(&t));
+    Ok(t)
+}
+
+/// Opens tunnels through our relay as this device's relay node.
+struct PlusTunnel;
+
+impl Tunnel for PlusTunnel {
+    fn open(&self, node: &str, relay: &Relay) -> Result<Opened, String> {
+        plus_tunnel()
+            .ok_or("our relay has not admitted this device yet (needs a Kinolune+ account)")?
+            .open(node, relay)
+    }
+}
+
 /// Plugs the tunnel and our relay into the source managers; once.
 pub(crate) fn install() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let tunnel: Arc<dyn Tunnel> = Arc::new(LazyIroh(OnceLock::new()));
-        let ours = Arc::clone(&tunnel);
+        let ours: Arc<dyn Tunnel> = Arc::new(PlusTunnel);
         r::set_remote_hooks(r::RemoteHooks {
             tunnel: Some(tunnel),
             our_relay: Some(Arc::new(move |url| {
@@ -169,6 +210,86 @@ impl CoreSources {
     pub fn kinolune_check_remote(&self, id: i64) -> SourcesResult<CoreKinoluneRemote> {
         Ok(self.inner.check_kinolune_remote(id)?.into())
     }
+
+    /// Our relay (SUB-011, Kinolune+): grants this device's relay node and
+    /// the own servers that use our relay (`relay = "kinolune-plus"`,
+    /// learned at home) for about a week, with a `relay` service token of
+    /// `account_id` from `base_url` (the account backend). Without such a
+    /// server nothing is sent. The app calls it at start, on coming to the
+    /// front at most twice a day and after a server was checked; the
+    /// server gets online at our relay within a minute of the grant.
+    pub fn kinolune_plus_relay_grant(
+        &self,
+        base_url: String,
+        account_id: String,
+        service_token: String,
+    ) -> SourcesResult<CorePlusRelayGrant> {
+        let invalid = |m: &str| SourcesError {
+            code: "invalid".into(),
+            message: m.into(),
+        };
+        if !(base_url.starts_with("https://") || base_url.starts_with("http://127.0.0.1")) {
+            return Err(invalid("the backend must be https"));
+        }
+        let servers = self.inner.plus_relay_nodes()?;
+        let store = crate::api::secrets::store().map_err(|e| SourcesError {
+            code: "secrets".into(),
+            message: e.message,
+        })?;
+        let key = crate::api::cloud_device::relay_node_key_in(store.as_ref(), &account_id)
+            .map_err(|e| SourcesError {
+                code: "secrets".into(),
+                message: e.message,
+            })?
+            .ok_or_else(|| invalid("no device key of this account yet"))?;
+        let tunnel = plus_tunnel_for(key).map_err(|e| SourcesError {
+            code: "other".into(),
+            message: e,
+        })?;
+        let device = tunnel.node_id().unwrap_or_default();
+        if servers.is_empty() {
+            return Ok(CorePlusRelayGrant {
+                device,
+                servers: 0,
+                url: None,
+                expires_ms: None,
+            });
+        }
+        let auth = super::sync::CloudAuth {
+            account_id,
+            token: service_token,
+        };
+        let grant =
+            pa_sources::pa_cloud::kinolune::relay_session(&base_url, &auth, &device, &servers)
+                .map_err(|e| SourcesError {
+                    code: match e.kind() {
+                        pa_vfs::ErrorKind::PermissionDenied => "plus_required",
+                        pa_vfs::ErrorKind::AuthenticationFailed => "unauthorized",
+                        _ => "unreachable",
+                    }
+                    .into(),
+                    message: e.to_string(),
+                })?;
+        Ok(CorePlusRelayGrant {
+            device,
+            servers: u32::try_from(servers.len()).unwrap_or(u32::MAX),
+            url: Some(grant.url),
+            expires_ms: Some(grant.expires_ms),
+        })
+    }
+}
+
+/// What [`CoreSources::kinolune_plus_relay_grant`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CorePlusRelayGrant {
+    /// This device's node at our relay.
+    pub device: String,
+    /// Own servers granted (0: none uses our relay, nothing was sent).
+    pub servers: u32,
+    /// Our relay's URL, when granted.
+    pub url: Option<String>,
+    /// When the grant runs out, ms.
+    pub expires_ms: Option<i64>,
 }
 
 /// How the player plays a file of the own server.

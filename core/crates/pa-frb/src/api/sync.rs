@@ -252,9 +252,9 @@ impl From<pa_catalog::CloudSyncStatus> for CoreCloudSync {
 /// The credentials of one cloud round: the service token from the app and
 /// proofs by this device's key (kept in the secret store, never in Dart).
 #[derive(Debug)]
-struct CloudAuth {
-    account_id: String,
-    token: String,
+pub(crate) struct CloudAuth {
+    pub(crate) account_id: String,
+    pub(crate) token: String,
 }
 
 impl pa_sources::pa_cloud::kinolune::SyncAuth for CloudAuth {

@@ -355,6 +355,18 @@ fn learning_reach(slot: Arc<Mutex<Option<Option<ServerRemote>>>>) -> Reach {
     })
 }
 
+/// The node ids of servers on our relay among `remotes`, sorted, once each.
+fn plus_nodes<'a>(remotes: impl Iterator<Item = &'a RemoteOptions>) -> Vec<String> {
+    let mut nodes: Vec<String> = remotes
+        .filter_map(|o| o.server.as_ref())
+        .filter(|s| s.relay_mode == MODE_PLUS)
+        .map(|s| s.node_id.clone())
+        .collect();
+    nodes.sort();
+    nodes.dedup();
+    nodes
+}
+
 /// The relay URL of `choice` for this server, if there is one.
 fn relay_url(options: &RemoteOptions, choice: RelayChoice) -> Option<String> {
     let server = options.server.as_ref();
@@ -507,6 +519,23 @@ impl SourceManager {
                 ..SourceUpdate::default()
             },
         );
+    }
+
+    /// Node ids of the own servers that use our relay (their `/health`
+    /// said `relay_mode = kinolune-plus`): the app grants them our relay
+    /// together with its own node (SUB-011). No network.
+    ///
+    /// # Errors
+    ///
+    /// If the sources cannot be read.
+    pub fn plus_relay_nodes(&self) -> Result<Vec<String>> {
+        let sources = self.list()?;
+        Ok(plus_nodes(
+            sources
+                .iter()
+                .filter(|s| s.kind == SourceKind::Kinolune)
+                .filter_map(|s| s.options.remote.as_ref()),
+        ))
     }
 
     fn remote_of(&self, id: i64) -> Result<(crate::Source, RemoteOptions)> {
@@ -780,6 +809,22 @@ mod tests {
             ..o
         };
         assert_eq!(problem(&o, &hooks), Some(RemoteProblem::PlusInactive));
+    }
+
+    #[test]
+    fn servers_on_our_relay_are_granted() {
+        let mut a = learned(MODE_PLUS, Some("https://relay.plus.example"));
+        a.server.as_mut().unwrap().node_id = "b-node".into();
+        let mut b = learned(MODE_PLUS, None);
+        b.server.as_mut().unwrap().node_id = "a-node".into();
+        // The user's own relay and a server not seen at home yet: nothing.
+        let c = learned("custom", Some("https://relay.mine.example"));
+        let d = RemoteOptions::default();
+        let same = a.clone();
+        assert_eq!(
+            plus_nodes([&a, &b, &c, &d, &same].into_iter()),
+            ["a-node", "b-node"]
+        );
     }
 
     #[test]

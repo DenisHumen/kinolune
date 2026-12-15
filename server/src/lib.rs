@@ -406,12 +406,12 @@ impl Server {
             activity.clone(),
         );
         optimizer.register(&jobs);
-        // SRV-013: remote access over iroh, when the owner turned it on.
-        // Our relay (`relay = "kinolune-plus"`) is not in this build.
+        // SRV-013: remote access over iroh, when the owner turned it on;
+        // our relay (`relay = "kinolune-plus"`) at its configured address.
         let remote = remote::Remote::start(
             &config.remote,
             hub.pairing().secrets(),
-            &remote::NoPlusRelay,
+            &remote::ConfiguredPlusRelay(config.remote.plus_relay_url.clone()),
         )
         .await;
         let remote_info = remote

@@ -6,6 +6,7 @@
 //! to the server. The usual `pa_remote::Client` then talks HTTPS to the
 //! loopback address and checks the server's pinned certificate as at home.
 
+use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 
@@ -16,13 +17,21 @@ use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
 
-use crate::{ALPN, CONNECT_TIMEOUT, Error, Options, Relays, bind, parse_node, parse_relay};
+use crate::{
+    ALPN, CONNECT_TIMEOUT, Error, NodeKey, Options, Relays, bind, parse_node, parse_relay,
+};
 
 /// Opens tunnels to servers by node id. Blocking (ADR-0013): it runs its
 /// own small runtime.
 pub struct IrohTunnel {
     options: Options,
     runtime: Arc<Rt>,
+    /// A fixed node key ([`Self::with_key`]); `None`: a new random node
+    /// per tunnel.
+    key: Option<NodeKey>,
+    /// With a fixed key: one endpoint per relay, shared by its tunnels (a
+    /// relay keeps one connection per node).
+    endpoints: Mutex<HashMap<String, Endpoint>>,
 }
 
 /// The runtime, shut down without waiting when the last user goes (a
@@ -61,7 +70,56 @@ impl IrohTunnel {
         Ok(Self {
             options,
             runtime: Arc::new(Rt(Some(runtime))),
+            key: None,
+            endpoints: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Like [`Self::new`], but this app is always the node of `key`: a
+    /// relay that admits nodes by id (our relay, SUB-011) knows it in
+    /// advance. Its tunnels through one relay share one endpoint.
+    ///
+    /// # Errors
+    ///
+    /// If the runtime cannot start.
+    pub fn with_key(options: Options, key: NodeKey) -> std::io::Result<Self> {
+        let mut tunnel = Self::new(options)?;
+        tunnel.key = Some(key);
+        Ok(tunnel)
+    }
+
+    /// The node id of this app, with a fixed key.
+    #[must_use]
+    pub fn node_id(&self) -> Option<String> {
+        self.key.as_ref().map(NodeKey::node_id)
+    }
+
+    /// The endpoint for tunnels through `relay`: a fresh random one, or
+    /// with a fixed key the shared one (made again once closed).
+    async fn endpoint(&self, relay: &str, options: &Options) -> Result<Endpoint, Error> {
+        let Some(key) = &self.key else {
+            return bind(None, Vec::new(), options).await;
+        };
+        if let Some(e) = self
+            .endpoints
+            .lock()
+            .expect("not poisoned")
+            .get(relay)
+            .filter(|e| !e.is_closed())
+        {
+            return Ok(e.clone());
+        }
+        let endpoint = bind(Some(key.0.clone()), Vec::new(), options).await?;
+        // Two tunnels may have bound at once: keep the first, close ours.
+        let mut endpoints = self.endpoints.lock().expect("not poisoned");
+        if let Some(e) = endpoints.get(relay).filter(|e| !e.is_closed()) {
+            let kept = e.clone();
+            drop(endpoints);
+            endpoint.close().await;
+            return Ok(kept);
+        }
+        endpoints.insert(relay.to_owned(), endpoint.clone());
+        Ok(endpoint)
     }
 
     async fn connect(&self, node: &str, relay: &Relay) -> Result<Shared, Error> {
@@ -83,7 +141,11 @@ impl IrohTunnel {
                 ));
             }
         }
-        let endpoint = bind(None, Vec::new(), &options).await?;
+        let relay_key = match relay {
+            Relay::Url(url) => url.clone(),
+            _ => String::new(),
+        };
+        let endpoint = self.endpoint(&relay_key, &options).await?;
         let connection = dial(&endpoint, &addr).await?;
         Ok(Shared {
             endpoint,

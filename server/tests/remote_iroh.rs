@@ -178,7 +178,7 @@ async fn remote_access_is_off_by_default() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn kinolune_plus_without_a_subscription_runs_direct_only() {
+async fn kinolune_plus_without_our_relay_runs_direct_only() {
     let tmp = tempfile::tempdir().unwrap();
     let config = Config {
         listen: "127.0.0.1:0".parse().unwrap(),
@@ -189,6 +189,8 @@ async fn kinolune_plus_without_a_subscription_runs_direct_only() {
         remote: RemoteConfig {
             enabled: true,
             relay: "kinolune-plus".into(),
+            // No address of our relay (the tests never reach the internet).
+            plus_relay_url: String::new(),
             port: 0,
             ..RemoteConfig::default()
         },

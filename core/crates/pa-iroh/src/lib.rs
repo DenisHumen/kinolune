@@ -156,6 +156,19 @@ impl std::fmt::Debug for NodeKey {
 }
 
 impl NodeKey {
+    /// A key derived from 32 secret bytes kept elsewhere (the app derives
+    /// its relay endpoint from its account device key, SUB-011): the same
+    /// bytes and `context` give the same node, different contexts unrelated
+    /// ones.
+    #[must_use]
+    pub fn derive(secret: &[u8], context: &str) -> Self {
+        let mut out = [0u8; 32];
+        hkdf::Hkdf::<sha2::Sha256>::new(None, secret)
+            .expand(context.as_bytes(), &mut out)
+            .expect("32 bytes fit HKDF-SHA256");
+        Self::from_bytes(&out)
+    }
+
     /// A new random key.
     #[must_use]
     pub fn generate() -> Self {
@@ -295,5 +308,25 @@ async fn accept_loop(endpoint: Endpoint, tx: mpsc::Sender<Stream>) {
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NodeKey;
+
+    #[test]
+    fn a_derived_key_is_stable_and_bound_to_its_context() {
+        let a = NodeKey::derive(b"secret", "kinolune relay endpoint v1");
+        let b = NodeKey::derive(b"secret", "kinolune relay endpoint v1");
+        assert_eq!(a.node_id(), b.node_id());
+        assert_ne!(
+            a.node_id(),
+            NodeKey::derive(b"secret", "something else").node_id()
+        );
+        assert_ne!(
+            a.node_id(),
+            NodeKey::derive(b"other", "kinolune relay endpoint v1").node_id()
+        );
     }
 }

@@ -61,6 +61,7 @@
 //! relay = "none"            # "none" (direct paths only), "builtin", the
 //!                           # URL of your own relay, or "kinolune-plus"
 //!                           # (our relay, needs Kinolune+)
+//! plus_relay_url = "https://relay.kinolune.com"  # our relay (the default)
 //! port = 0                  # UDP port of direct paths; 0: any
 //!
 //! [remote.relay_server]     # optional relay built into the server
@@ -204,10 +205,14 @@ pub struct RemoteConfig {
     pub enabled: bool,
     /// `none` (the default: direct paths only), `builtin`
     /// ([`Self::relay_server`]), the URL of the owner's own relay, or
-    /// `kinolune-plus` (our relay; without an active Kinolune+ it runs as
-    /// `none`). No third party's public relays and no third-party address
+    /// `kinolune-plus` (our relay, [`Self::plus_relay_url`]: it lets this
+    /// server in while a Kinolune+ subscriber's app has granted its node
+    /// id). No third party's public relays and no third-party address
     /// lookup (ADR-NNNN).
     pub relay: String,
+    /// Our relay's address for `relay = "kinolune-plus"` (SUB-011); empty:
+    /// none known, `kinolune-plus` runs as `none`.
+    pub plus_relay_url: String,
     /// Direct UDP paths (hole punching). Off: relay only.
     pub direct: bool,
     /// UDP port of direct paths; 0: any free port.
@@ -221,12 +226,17 @@ impl Default for RemoteConfig {
         Self {
             enabled: false,
             relay: "none".to_owned(),
+            plus_relay_url: DEFAULT_PLUS_RELAY_URL.to_owned(),
             direct: true,
             port: 0,
             relay_server: None,
         }
     }
 }
+
+/// Our relay (SUB-011, Kinolune+), the default of
+/// [`RemoteConfig::plus_relay_url`].
+pub const DEFAULT_PLUS_RELAY_URL: &str = "https://relay.kinolune.com";
 
 /// `[remote.relay_server]`: the relay built into the server.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

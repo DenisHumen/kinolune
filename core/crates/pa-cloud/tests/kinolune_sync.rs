@@ -190,3 +190,68 @@ fn the_folder_operations_work_over_the_sync_api() {
     w.remove_file(&j).unwrap();
     assert!(fs.stat(&j).is_err());
 }
+
+#[test]
+fn the_relay_grant_is_asked_with_the_token_and_a_proof() {
+    // SUB-011: one POST with the app's node and its servers; the proof
+    // covers the exact JSON body sent.
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    let seen = Arc::new(Mutex::new(String::new()));
+    let saw = Arc::clone(&seen);
+    std::thread::spawn(move || {
+        for (i, s) in l.incoming().enumerate() {
+            let mut s = s.unwrap();
+            let mut r = BufReader::new(s.try_clone().unwrap());
+            let mut line = String::new();
+            r.read_line(&mut line).unwrap();
+            let (mut len, mut auth, mut proof) = (0usize, String::new(), String::new());
+            loop {
+                let mut h = String::new();
+                r.read_line(&mut h).unwrap();
+                let h = h.trim_end();
+                if h.is_empty() {
+                    break;
+                }
+                let (k, v) = h.split_once(':').unwrap();
+                match k.to_ascii_lowercase().as_str() {
+                    "content-length" => len = v.trim().parse().unwrap(),
+                    "authorization" => auth = v.trim().to_owned(),
+                    "kinolune-proof" => proof = v.trim().to_owned(),
+                    _ => {}
+                }
+            }
+            let mut body = vec![0; len];
+            r.read_exact(&mut body).unwrap();
+            let body = String::from_utf8(body).unwrap();
+            let ok = line.starts_with("POST /v1/relay/session ")
+                && auth == "Bearer tok"
+                && proof == format!("POST /v1/relay/session {} tok", body.len());
+            *saw.lock().unwrap() = body;
+            let (status, out) = if i == 0 && ok {
+                (
+                    200,
+                    "{\"url\":\"https://relay.example.test\",\"expires_ms\":42,\"endpoints\":[\"aa\",\"bb\"]}",
+                )
+            } else {
+                (403, "{\"error\":\"plus_required\"}")
+            };
+            let head = format!(
+                "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                out.len()
+            );
+            s.write_all(head.as_bytes()).unwrap();
+            s.write_all(out.as_bytes()).unwrap();
+        }
+    });
+    let grant =
+        pa_cloud::kinolune::relay_session(&base, &Auth, "aa", &["bb".to_owned()]).unwrap();
+    assert_eq!(grant.url, "https://relay.example.test");
+    assert_eq!(grant.expires_ms, 42);
+    assert_eq!(grant.endpoints, ["aa", "bb"]);
+    let sent: serde_json::Value = serde_json::from_str(&seen.lock().unwrap()).unwrap();
+    assert_eq!(sent, serde_json::json!({"device": "aa", "servers": ["bb"]}));
+    // Without Kinolune+ the backend says no.
+    let e = pa_cloud::kinolune::relay_session(&base, &Auth, "aa", &[]).unwrap_err();
+    assert_eq!(e.kind(), pa_vfs::ErrorKind::PermissionDenied);
+}
