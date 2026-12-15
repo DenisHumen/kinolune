@@ -45,15 +45,16 @@ SystemNotice? noticeOfPush(String content, {DateTime? now}) {
     return null;
   }
   if (j is! Map<String, Object?> || j['v'] != 1) return null;
+  final Map<String, Object?> m = j;
   final kind = InAppNoticeKind.values
-      .where((k) => k.name == j['kind'])
+      .where((k) => k.name == m['kind'])
       .firstOrNull;
-  final title = j['title'];
+  final title = m['title'];
   if (kind == null || !pushedKinds.contains(kind) || title is! String) {
     return null;
   }
   final at = now ?? DateTime.now();
-  final t = j['target'];
+  final t = m['target'];
   final target = t is Map<String, Object?>
       ? LiveAlertInfo(
           userId: '${t['userId'] ?? ''}',
@@ -77,7 +78,7 @@ SystemNotice? noticeOfPush(String content, {DateTime? now}) {
     kind: kind,
     target: target,
     title: title,
-    body: j['body'] as String?,
+    body: m['body'] as String?,
   );
 }
 
