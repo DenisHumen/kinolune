@@ -79,7 +79,7 @@ EXTRA_INPUTS: dict[str, tuple[str, ...]] = {
     "tools/ci/prebuilt.sh": ("pa-player-io",),
 }
 # Crates rust.yml also tests on Windows and macOS (job test-os).
-OS_CRATES = ("pa-vfs", "pa-secrets", "pa-log")
+OS_CRATES = ("pa-vfs", "pa-secrets", "pa-log", "pa-library")
 # Files that never feed a workspace test: docs, and the cargo-fuzz crate
 # (outside the workspace, built by fuzz.yml).
 IGNORED = re.compile(r"(\.md|LICENSE[^/]*|\.gitignore)\Z|\Acore/fuzz/")

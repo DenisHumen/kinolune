@@ -162,6 +162,15 @@ fn io(e: std::io::Error) -> Error {
     Error::Io(e.to_string())
 }
 
+/// Flushes the finished file at `path` to the disk. Opened for writing:
+/// Windows refuses to flush a read-only handle (access denied, BUG-118).
+fn sync_file(path: &Path) -> std::io::Result<()> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)?
+        .sync_all()
+}
+
 /// Makes a copy of the database `conn` has open (the file at `db`) and
 /// drops the oldest copies of that kind beyond what is kept. Returns the
 /// path of the new copy; a copy that fails `quick_check` is deleted and an
@@ -182,9 +191,7 @@ pub fn make_copy(conn: &Connection, db: &Path, kind: CopyKind) -> Result<PathBuf
     let _ = std::fs::remove_file(&tmp);
     let written = (|| {
         conn.execute("VACUUM INTO ?1", [tmp.to_string_lossy()])?;
-        std::fs::File::open(&tmp)
-            .and_then(|f| f.sync_all())
-            .map_err(io)?;
+        sync_file(&tmp).map_err(io)?;
         if !is_intact(&tmp) {
             return Err(Error::Io(
                 "the copy of the library failed its check".to_owned(),
@@ -258,7 +265,7 @@ pub fn newest_intact(db: &Path) -> Option<DbCopy> {
 pub fn restore(db: &Path, copy: &Path) -> Result<(), Error> {
     let staged = sibling(db, &format!(".restoring-{}", unix_ms()));
     let staged_ok = std::fs::copy(copy, &staged)
-        .and_then(|_| std::fs::File::open(&staged)?.sync_all())
+        .and_then(|_| sync_file(&staged))
         .map_err(io);
     if let Err(e) = staged_ok {
         let _ = std::fs::remove_file(&staged);
@@ -297,6 +304,22 @@ pub fn user_data_lost(rebuilt: &Path, tables: &[TableRepair]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// BUG-118: making a copy and putting it back failed on Windows with
+    /// "access denied"; CI runs this crate there.
+    #[test]
+    fn a_copy_is_made_and_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        let conn = crate::open(&db).unwrap();
+        let copy = make_copy(&conn, &db, CopyKind::PreMigration).unwrap();
+        assert!(is_intact(&copy));
+        drop(conn);
+        std::fs::write(&db, b"damaged").unwrap();
+        restore(&db, &copy).unwrap();
+        assert!(is_intact(&db));
+        assert!(copy.exists());
+    }
 
     #[test]
     fn user_tables_exist() {
