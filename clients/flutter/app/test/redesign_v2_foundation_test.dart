@@ -31,9 +31,7 @@ double _dimOf(WidgetTester t, Finder card) {
 void main() {
   setUpAll(loadAppFonts);
 
-  testWidgets('every page has the even palette backdrop', (
-    t,
-  ) async {
+  testWidgets('every page has the even palette backdrop', (t) async {
     setSurface(t, const Size(1280, 800));
     await t.pumpWidget(testApp(await demoServices()));
     await settle(t);

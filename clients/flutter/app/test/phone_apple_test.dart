@@ -46,9 +46,7 @@ void main() {
     await settle(t, 2);
   });
 
-  testWidgets('settings are flat groups', (
-    t,
-  ) async {
+  testWidgets('settings are flat groups', (t) async {
     for (final (name, ff, size) in [
       ('phone', FormFactor.phone, _phone),
       ('desktop', FormFactor.desktop, const Size(1280, 800)),
@@ -77,34 +75,30 @@ void main() {
     }
   });
 
-  testWidgets(
-    'iOS: a swipe from the edge goes back',
-    (t) async {
-      setSurface(t, _phone);
-      await t.pumpWidget(
-        testApp(
-          await demoServices(),
-          formFactor: FormFactor.phone,
-          section: Section.shows,
-        ),
-      );
-      await settle(t, 12);
-      await t.tap(find.byType(PosterCard).first);
-      await settle(t, 20);
-      expect(find.byType(ShowDetailScreen), findsOneWidget);
-      final g = await t.startGesture(const Offset(4, 420));
-      for (var i = 0; i < 10; i++) {
-        await g.moveBy(const Offset(30, 0));
-        await t.pump(const Duration(milliseconds: 16));
-      }
-      await g.up();
-      await settle(t, 20);
-      expect(find.byType(ShowDetailScreen), findsNothing);
-      await t.pumpWidget(const SizedBox());
-      await settle(t, 2);
-    },
-    variant: const TargetPlatformVariant({TargetPlatform.iOS}),
-  );
+  testWidgets('iOS: a swipe from the edge goes back', (t) async {
+    setSurface(t, _phone);
+    await t.pumpWidget(
+      testApp(
+        await demoServices(),
+        formFactor: FormFactor.phone,
+        section: Section.shows,
+      ),
+    );
+    await settle(t, 12);
+    await t.tap(find.byType(PosterCard).first);
+    await settle(t, 20);
+    expect(find.byType(ShowDetailScreen), findsOneWidget);
+    final g = await t.startGesture(const Offset(4, 420));
+    for (var i = 0; i < 10; i++) {
+      await g.moveBy(const Offset(30, 0));
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    await g.up();
+    await settle(t, 20);
+    expect(find.byType(ShowDetailScreen), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 
   testWidgets(
     'iOS: the system typeface on the phone, Inter elsewhere',
