@@ -345,15 +345,11 @@ final class TVAppUITests: XCTestCase {
         attachScreenshot("movies-watched-focused")
 
         // Settings → Appearance: no dimming, watched last.
-        remote.press(.menu)
-        waitForFocus(app.tabBars.buttons["Movies"])
-        for _ in 0 ..< tabs.count - 2 { remote.press(.right) }
+        openTab("Settings", .right, in: app)
         toggle("settings-dim-watched", in: app)
         toggle("settings-watched-last", in: app)
         attachScreenshot("settings-appearance")
-        remote.press(.menu)
-        waitForFocus(app.tabBars.buttons["Settings"])
-        for _ in 0 ..< tabs.count - 2 { remote.press(.left) }
+        openTab("Movies", .left, in: app)
         XCTAssertTrue(app.staticTexts["screen-movies"].waitForExistence(timeout: 10))
 
         // m2 is gone from the second place: m1, m3, m4…
@@ -413,6 +409,19 @@ final class TVAppUITests: XCTestCase {
 
     /// Focus and dim animations are over.
     private func settle() { Thread.sleep(forTimeInterval: 1) }
+
+    /// Back to the tab bar with Menu and along it to a tab. One press at a
+    /// time: presses during the move of the focus are lost.
+    private func openTab(_ title: String, _ direction: XCUIRemote.Button, in app: XCUIApplication) {
+        XCUIRemote.shared.press(.menu)
+        settle()
+        let tab = app.tabBars.buttons[title]
+        for _ in 0 ..< tabs.count where !tab.hasFocus {
+            XCUIRemote.shared.press(direction)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertTrue(tab.hasFocus, title)
+    }
 
     /// Down the Settings list to a switch, and Select on it.
     private func toggle(_ id: String, in app: XCUIApplication) {
