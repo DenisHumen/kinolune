@@ -11,7 +11,6 @@
 // closed for a few days.
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../account/account_backend.dart';
