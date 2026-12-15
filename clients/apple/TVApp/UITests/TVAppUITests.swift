@@ -357,13 +357,16 @@ final class TVAppUITests: XCTestCase {
         XCTAssertEqual(app.buttons["card-m3"].frame.minY, first.minY, accuracy: 2)
         XCTAssertLessThan(app.buttons["card-m3"].frame.minX, first.maxX + first.width)
         remote.press(.down)
-        for _ in 0 ..< 2 { remote.press(.down) }
-        XCTAssertTrue(watched.waitForExistence(timeout: 5))
-        XCTAssertGreaterThan(watched.frame.minY, app.buttons["card-m8"].frame.minY)
         settle()
-        if !watched.hasFocus {
-            XCTAssertGreaterThan(brightness(of: watched), dimmed * 1.15, "not dimmed with the setting off")
-        }
+        remote.press(.down)
+        settle()
+        // The second row ends with the last unwatched movie and then m2.
+        XCTAssertTrue(watched.waitForExistence(timeout: 5))
+        let lastUnwatched = app.buttons["card-m14"].frame
+        XCTAssertEqual(watched.frame.minY, lastUnwatched.minY, accuracy: 2)
+        XCTAssertGreaterThan(watched.frame.minX, lastUnwatched.maxX)
+        XCTAssertFalse(watched.hasFocus)
+        XCTAssertGreaterThan(brightness(of: watched), dimmed * 1.15, "not dimmed with the setting off")
         attachScreenshot("movies-watched-last")
     }
 
