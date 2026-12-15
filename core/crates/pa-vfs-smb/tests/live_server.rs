@@ -13,7 +13,10 @@
 //! - `PA_SMB_LIVE_USER`, `PA_SMB_LIVE_PASS`: an account of that server;
 //! - `PA_SMB_LIVE_SHARE`: a share whose root holds `hello.txt` with the
 //!   text `kinolune-smb-ok` and a folder `Фильмы` with `sample.bin`, the
-//!   bytes 0, 1, …, 255 repeated 4096 times (1 MiB).
+//!   bytes 0, 1, …, 255 repeated 4096 times (1 MiB);
+//! - `PA_SMB_LIVE_WRITE_SHARE` (optional): a share the account may change:
+//!   the whole write contract runs there (upload, move, trash, delete and
+//!   «Удалить» of media, LIB-029), through one server address.
 
 use std::time::Duration;
 
@@ -155,4 +158,22 @@ fn plain_errors() {
     .expect_err("missing folder");
     eprintln!("missing folder: {e}");
     assert_eq!(e.kind(), ErrorKind::NotFound, "{e}");
+}
+
+/// Writes, the trash and deleting media as the app does them, on this
+/// platform's build of libsmb2 (BUG-126: on Windows only reads were tested).
+#[test]
+fn writes_trash_and_delete() {
+    let Some(live) = live() else { return };
+    let Some(share) = std::env::var("PA_SMB_LIVE_WRITE_SHARE")
+        .ok()
+        .filter(|v| !v.is_empty())
+    else {
+        eprintln!("PA_SMB_LIVE_WRITE_SHARE is not set: skipping");
+        return;
+    };
+    let server = &live.servers[0];
+    let fs = SmbFs::new(live.config(server, &share, &live.pass)).expect("connect");
+    assert!(pa_vfs::files::writability(&fs).expect("writability"));
+    pa_vfs::write_contract::run_all(&fs, &VfsPath::root(), true);
 }

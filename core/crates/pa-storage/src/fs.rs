@@ -157,7 +157,14 @@ pub(crate) fn move_with(
                 PARTIAL.fetch_add(1, Ordering::Relaxed)
             ));
             let copied = fs::copy(src, &partial)
-                .and_then(|_| fs::File::open(&partial)?.sync_all())
+                // Opened for writing: Windows refuses to flush a read-only
+                // handle (access denied, BUG-118).
+                .and_then(|_| {
+                    fs::OpenOptions::new()
+                        .write(true)
+                        .open(&partial)?
+                        .sync_all()
+                })
                 .and_then(|()| fs::rename(&partial, dst));
             if let Err(e) = copied {
                 let _ = fs::remove_file(&partial);

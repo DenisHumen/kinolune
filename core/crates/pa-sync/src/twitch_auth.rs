@@ -19,7 +19,8 @@
 //! the validator refuses a `secret` that is not a container and ids that do
 //! not have the form of Twitch ids, and `Debug` of [`SharedAccount`] does
 //! not print the container. Shared folders (SYNC-007) never get the `set`
-//! op at all ([`crate::folder::for_folder`]).
+//! op at all ([`crate::folder::for_folder`]); the cloud journal, sealed as a
+//! whole with the family key, does ([`crate::folder::for_sealed`]).
 //!
 //! What a device does after a sync round is [`plan`]: take the pair, delete
 //! its copy, rotate it after a device was revoked (BUG-045), or nothing. The token handling itself (refresh, the race of the

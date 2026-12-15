@@ -259,10 +259,16 @@ void main() {
     await settle(t, 6);
     await _push(t, MovieDetailScreen(item: _movie));
     expect(find.byKey(detailPlayKey), findsOneWidget);
-    // DSN-038: «Удалить» would be the last entry of «•••».
+    // DSN-038, BUG-129: «Удалить» stays the last entry of «•••», greyed
+    // out with the reason; picking it does nothing.
     await _openDetailMenu(t);
     expect(find.byKey(detailFixMatchKey), findsOneWidget);
-    expect(find.byKey(detailDeleteKey), findsNothing);
+    expect(find.byKey(detailDeleteKey), findsOneWidget);
+    expect(find.textContaining(l.libraryDeleteReadOnlyNote), findsOneWidget);
+    await t.tap(find.byKey(detailDeleteKey), warnIfMissed: false);
+    await settle(t, 6);
+    expect(find.byKey(mediaDeleteDialogKey), findsNothing);
+    expect(lib.deleteCalls, isEmpty);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(t, 6);
     await t.pumpWidget(const SizedBox());
