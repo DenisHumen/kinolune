@@ -125,7 +125,8 @@ fn the_same_file_found_again_has_its_progress_back() {
     let ep = episodes(&a)[0];
     a.save_progress(ep, 0, 3_000_000, 1_000, true).unwrap();
     a.delete_items(&[matrix, ep], true).unwrap();
-    assert!(a.continue_watching(10).unwrap().is_empty());
+    // The deleted film leaves "Continue watching" (episode 2 may be next).
+    assert!(!in_continue(&a, matrix));
 
     // Years later: the same files again, another folder.
     let root = d.path().join("media");
