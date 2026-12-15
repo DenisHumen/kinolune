@@ -245,6 +245,12 @@ jobs:
           [IO.File]::WriteAllBytes((Join-Path $films 'sample.bin'), $b)
           icacls $dir /grant 'kinotest:(OI)(CI)R' | Out-Null
           New-SmbShare -Name kinotest -Path $dir -ReadAccess kinotest | Out-Null
+          # BUG-126: a second share the account may change, for the write
+          # contract (upload, move, trash, delete of media).
+          $rw = Join-Path $env:RUNNER_TEMP 'smbwrite'
+          New-Item -ItemType Directory -Force -Path $rw | Out-Null
+          icacls $rw /grant 'kinotest:(OI)(CI)M' | Out-Null
+          New-SmbShare -Name kinowrite -Path $rw -ChangeAccess kinotest | Out-Null
           Get-Service LanmanServer | Format-Table Name, Status
           Get-SmbServerConfiguration | Format-List EnableSMB2Protocol, RequireSecuritySignature, EncryptData, RejectUnencryptedAccess
           Get-SmbShare | Format-Table Name, Path
@@ -257,4 +263,5 @@ jobs:
           PA_SMB2_LIB: ${{ runner.temp }}\libsmb2\bin\libsmb2.dll
           PA_SMB_LIVE_USER: kinotest
           PA_SMB_LIVE_SHARE: kinotest
+          PA_SMB_LIVE_WRITE_SHARE: kinowrite
         run: cargo test --locked -p pa-smb2 -p pa-vfs-smb --tests -- --nocapture --test-threads 1
