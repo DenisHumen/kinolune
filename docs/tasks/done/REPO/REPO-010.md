@@ -1,0 +1,5 @@
+- [x] **REPO-010** release-please (manifest mode)
+  - Что: компоненты `core`, `server`, `app`, `tvos`, `distro`; теги `app-vX.Y.Z`, `server-vX.Y.Z` и т. д.; build number для сторов — `github.run_number`; changelog по Conventional Commits.
+  - deps: CI-001 · size: S · parallel: yes · веха: M0 · ref: S §7, 04 §4.2
+  - done when: тестовый merge `feat:` создаёт release PR с корректным changelog.
+  - Сделано частично: `.github/release-please-config.json`, `.github/release-please-manifest.json` (alpha-серия от `app-v0.1.0-alpha.21`, без тегов и GitHub Release — выпуск по-прежнему вручную, `docs/dev/release.md`), `.github/workflows/release-please.yml`; dry run release-please 17.6.0 на реальной истории main даёт корректные release PR (`chore(release): release app 0.1.0-alpha.21` от alpha.20 с разделами feat/fix). Галочка (2026-12-03): workflow на main открывает release PR по компонентам с changelog (#416 core, #421 app, #423 distro, #447/#502 server; #447 слит).

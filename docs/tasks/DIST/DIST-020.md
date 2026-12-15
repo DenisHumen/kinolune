@@ -1,0 +1,4 @@
+- [ ] **DIST-020** Вариант образа с NVIDIA [фаза 2]
+  - Что: `Containerfile.nvidia` со стадией akmods, подпись kmod своим ключом (KMS), MOK-флоу в установщике и UI; CI не публикует образ, если kmod не собрался под новое ядро.
+  - deps: DIST-019 · size: L · parallel: yes · веха: M8 · ref: 05 §4.3
+  - done when: NVENC работает на реальной карте с Secure Boot после регистрации MOK.

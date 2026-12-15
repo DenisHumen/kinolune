@@ -2,6 +2,8 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <thread>
+
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -19,6 +21,9 @@ namespace {
 constexpr wchar_t kInstanceMutex[] = L"Local\\app.kinolune.Kinolune";
 constexpr wchar_t kWindowClass[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 constexpr wchar_t kWindowTitle[] = L"Kinolune";
+
+// BUG-115: how long a closed app may take to shut down before it is ended.
+constexpr DWORD kExitGraceMs = 3000;
 
 // Relative file arguments are made absolute here: the running copy has
 // another working directory.
@@ -83,9 +88,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   HANDLE instance_mutex = ::CreateMutex(nullptr, TRUE, kInstanceMutex);
   if (instance_mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
-    ActivateRunningInstance(command_line_arguments);
-    ::CloseHandle(instance_mutex);
-    return EXIT_SUCCESS;
+    if (ActivateRunningInstance(command_line_arguments)) {
+      ::CloseHandle(instance_mutex);
+      return EXIT_SUCCESS;
+    }
+    // BUG-115: a copy without a window is still shutting down and holds the
+    // library database; wait for it (it ends itself within kExitGraceMs)
+    // instead of quitting silently, then start as the only copy.
+    const DWORD waited = ::WaitForSingleObject(instance_mutex, 10000);
+    if (waited != WAIT_OBJECT_0 && waited != WAIT_ABANDONED) {
+      ::CloseHandle(instance_mutex);
+      return EXIT_FAILURE;
+    }
   }
 
   // Attach to console when present (e.g., 'flutter run') or create a
@@ -103,19 +117,30 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(
       AbsoluteArguments(std::move(command_line_arguments)));
 
-  FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
-  if (!window.Create(kWindowTitle, origin, size)) {
-    return EXIT_FAILURE;
-  }
-  window.SetQuitOnClose(true);
+  {
+    FlutterWindow window(project);
+    Win32Window::Point origin(10, 10);
+    Win32Window::Size size(1280, 720);
+    if (!window.Create(kWindowTitle, origin, size)) {
+      return EXIT_FAILURE;
+    }
+    window.SetQuitOnClose(true);
 
-  ::MSG msg;
-  while (::GetMessage(&msg, nullptr, 0, 0)) {
-    ::TranslateMessage(&msg);
-    ::DispatchMessage(&msg);
-  }
+    ::MSG msg;
+    while (::GetMessage(&msg, nullptr, 0, 0)) {
+      ::TranslateMessage(&msg);
+      ::DispatchMessage(&msg);
+    }
+
+    // BUG-115: the window is closed. If shutting the engine and the core
+    // down hangs (a sync or network call that does not return), the
+    // process without a window would keep the library database and the
+    // single-instance mutex; end it after a grace period.
+    std::thread([] {
+      ::Sleep(kExitGraceMs);
+      ::TerminateProcess(::GetCurrentProcess(), EXIT_SUCCESS);
+    }).detach();
+  }  // The engine shuts down here, before the mutex is released.
 
   ::CoUninitialize();
   if (instance_mutex != nullptr) {

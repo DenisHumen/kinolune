@@ -1,0 +1,4 @@
+- [x] **PLAY-AND-008** MediaSession, фон и PiP
+  - Что: MediaSessionService, уведомление, фоновое аудио, Bluetooth-кнопки, `enterPictureInPictureMode` и автоматический PiP при уходе с экрана.
+  - deps: PLAY-AND-002 · size: M · parallel: yes · веха: M1 · ref: 02 §5.3, 06 §6.4
+  - done when: управление с гарнитуры и из уведомления работает; PiP переживает поворот экрана.

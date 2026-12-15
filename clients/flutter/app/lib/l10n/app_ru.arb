@@ -804,6 +804,9 @@
   "libraryRepairRollbackText": "Если сбой начался после обновления приложения, можно вернуть копию медиатеки, сделанную перед ним: изменения после обновления (прогресс, оценки) пропадут.",
   "libraryRepairText": "Kinolune проверит файл медиатеки и соберёт его заново из всего, что читается. Профили, источники, прогресс, оценки и коллекции сохранятся; список файлов и распознавание обновит следующее сканирование. Старый файл останется рядом — ничего не удаляется.",
   "libraryRepairTitle": "Восстановить медиатеку?",
+  "librarySearchClear": "Очистить поиск",
+  "librarySearchMovies": "Поиск в фильмах",
+  "librarySearchShows": "Поиск в сериалах",
   "libraryShowCount": "{count, plural, one{{count} сериал} few{{count} сериала} many{{count} сериалов} other{{count} сериала}}",
   "librarySort": "Сортировка: {order}",
   "librarySortAdded": "недавно добавленные",
@@ -3050,5 +3053,16 @@
   "watchedNotYet": "Не просмотрено",
   "watchedPercent": "просмотрено {percent} %",
   "watchedSpoilerHidden": "{episode}: кадр скрыт от спойлеров",
-  "watchedStarted": "Начато"
+  "watchedStarted": "Начато",
+  "webUploadMenu": "С компьютера",
+  "webUploadMenuHint": "Через браузер в той же сети",
+  "webUploadNoNetwork": "Нет домашней сети: подключитесь к Wi-Fi и откройте экран снова.",
+  "webUploadPageFailed": "не отправлено",
+  "webUploadPageHint": "Выберите файлы — они отправятся в Kinolune на телефоне.",
+  "webUploadPageSent": "отправлено",
+  "webUploadPageTitle": "Kinolune — {name}",
+  "webUploadPrivacy": "Страница работает, только пока открыт этот экран, и умеет лишь принимать файлы.",
+  "webUploadReceived": "Получено",
+  "webUploadSteps": "Откройте этот адрес в браузере на компьютере в той же сети (или наведите камеру на QR-код) и выберите файлы. Они попадут сюда.",
+  "webUploadTitle": "Загрузить с компьютера"
 }
