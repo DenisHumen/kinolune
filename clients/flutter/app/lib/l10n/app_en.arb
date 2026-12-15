@@ -146,6 +146,12 @@
       }
     }
   },
+  "accountBannedForever": "Cloud features are off; everything local works. If this is a mistake, write to us.",
+  "accountBannedReason": "Reason: {reason}",
+  "@accountBannedReason": {"placeholders": {"reason": {"type": "String"}}},
+  "accountBannedTitle": "Account blocked",
+  "accountBannedUntil": "Until {date}. Cloud features are off; everything local works.",
+  "@accountBannedUntil": {"placeholders": {"date": {"type": "String"}}},
   "accountDelete": "Delete account",
   "@accountDelete": {
     "description": "Button: delete the cloud account."
@@ -247,6 +253,17 @@
   "@accountFreeWithout": {
     "description": "Reassurance on the account screen."
   },
+  "accountGiftActivate": "Redeem",
+  "accountGiftDone": "Kinolune+ is on until {date}",
+  "@accountGiftDone": {"placeholders": {"date": {"type": "String"}}},
+  "accountGiftExpired": "This code has expired",
+  "accountGiftField": "Code",
+  "accountGiftHint": "A code from a giveaway or a gift — Kinolune+ for 1–3 months",
+  "accountGiftInvalid": "A code is 16 letters and digits, like ABCD-EFGH-JKLM-NPQR",
+  "accountGiftRedeem": "Redeem a gift code",
+  "accountGiftTooMany": "Too many tries — try again in an hour",
+  "accountGiftUnknown": "No such code — check the letters",
+  "accountGiftUsed": "This code has already been redeemed",
   "accountOffline": "No connection to the account service: showing the last known status.",
   "@accountOffline": {
     "description": "The status could not be refreshed."

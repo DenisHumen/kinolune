@@ -80,6 +80,70 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
+  /// The gift code field (the dialog's closing animation still reads it,
+  /// so it lives as long as the screen).
+  final _giftField = TextEditingController();
+
+  @override
+  void dispose() {
+    _giftField.dispose();
+    super.dispose();
+  }
+
+  String _date(int ms) =>
+      MaterialLocalizations.of(context)
+          .formatMediumDate(DateTime.fromMillisecondsSinceEpoch(ms));
+
+  /// SUB-028: asks for a gift code and redeems it.
+  Future<void> _redeemGift() async {
+    final l = context.l10n;
+    final field = _giftField..clear();
+    final code = await showKDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('account-gift-dialog'),
+        title: Text(l.accountGiftRedeem),
+        content: TextField(
+          key: const ValueKey('account-gift-field'),
+          controller: field,
+          autofocus: true,
+          textCapitalization: TextCapitalization.characters,
+          decoration: InputDecoration(
+            labelText: l.accountGiftField,
+            hintText: 'XXXX-XXXX-XXXX-XXXX', // l10n-ignore
+          ),
+          onSubmitted: (v) => Navigator.of(context).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l.commonCancel),
+          ),
+          TextButton(
+            key: const ValueKey('account-gift-activate'),
+            onPressed: () => Navigator.of(context).pop(field.text),
+            child: Text(l.accountGiftActivate),
+          ),
+        ],
+      ),
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    try {
+      final until = await _c.redeemGift(code);
+      if (mounted) _say(l.accountGiftDone(_date(until)));
+    } on AccountException catch (e) {
+      if (!mounted) return;
+      _say(switch (e.code) {
+        'gift_code_invalid' => l.accountGiftInvalid,
+        'gift_code_unknown' => l.accountGiftUnknown,
+        'gift_code_used' => l.accountGiftUsed,
+        'gift_code_expired' => l.accountGiftExpired,
+        'rate_limited' => l.accountGiftTooMany,
+        _ => accountErrorText(l, e.code),
+      });
+    }
+  }
+
   Future<void> _export() async {
     final l = context.l10n;
     final bytes = await _c.exportData();
@@ -258,9 +322,30 @@ class _AccountScreenState extends State<AccountScreen> {
     final account = _c.account;
     final sub = _c.subscription;
     final features = _c.allowedFeatures;
+    final ban = account?.ban;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // SUB-027: why the cloud features stopped, and until when.
+        if (ban != null)
+          SettingsSection(
+            key: const ValueKey('account-ban'),
+            icon: Icons.block_outlined,
+            title: l.accountBannedTitle,
+            subtitle: switch (ban.untilMs) {
+              final u? => l.accountBannedUntil(_date(u)),
+              null => l.accountBannedForever,
+            },
+            children: [
+              if (ban.reason.isNotEmpty)
+                SettingsTile(
+                  key: const ValueKey('account-ban-reason'),
+                  icon: Icons.info_outline,
+                  title: l.accountBannedReason(ban.reason),
+                  subtitleLines: 3,
+                ),
+            ],
+          ),
         SettingsSection(
           key: const ValueKey('account-signed-in'),
           icon: Icons.account_circle_outlined,
@@ -300,6 +385,15 @@ class _AccountScreenState extends State<AccountScreen> {
                 icon: Icons.shopping_bag_outlined,
                 title: l.accountSubscribe,
                 onTap: widget.subscribe,
+              ),
+            if (ban == null)
+              SettingsTile(
+                key: const ValueKey('account-gift'),
+                icon: Icons.redeem_outlined,
+                title: l.accountGiftRedeem,
+                subtitle: l.accountGiftHint,
+                subtitleLines: 2,
+                onTap: _c.busy ? null : () => unawaited(_redeemGift()),
               ),
             SettingsTile(
               key: const ValueKey('account-refresh'),

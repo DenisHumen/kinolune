@@ -431,6 +431,20 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  /// Redeems a gift code (SUB-028) and refreshes the subscription. Returns
+  /// the end of Kinolune+ by gift; throws [AccountException] with the
+  /// backend's code (`gift_code_used`, …).
+  Future<int> redeemGift(String code) async {
+    final backend = _backend;
+    final token = _token;
+    if (backend == null || token == null) {
+      throw const AccountException('unauthorized');
+    }
+    final until = await backend.redeemGift(token, code.trim());
+    await refresh();
+    return until;
+  }
+
   /// Signs out on this device. The backend session ends too when the
   /// backend is reachable; local data stays.
   Future<void> signOut() async {
