@@ -19,7 +19,7 @@ struct Device {
 
 fn device(id: &'static str) -> Device {
     let dir = tempfile::tempdir().unwrap();
-    let catalog = Catalog::open(&dir.path().join("library.db")).unwrap();
+    let catalog = Catalog::open(dir.path().join("library.db")).unwrap();
     let st = catalog.set_cloud_sync(true, id).unwrap();
     assert!(st.enabled);
     Device { id, catalog, _dir: dir }
