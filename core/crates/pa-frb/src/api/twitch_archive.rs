@@ -524,6 +524,15 @@ impl CoreTwitchDownloads {
         })
     }
 
+    /// UI-063: deletes a saved file from disk (video, chat, thumbnail) and
+    /// from the library.
+    pub fn delete(&self, asset_id: i64) -> Result<(), CoreDownloadError> {
+        full_only!(self.inner.delete(asset_id), {
+            let _ = asset_id;
+            store_build()
+        })
+    }
+
     /// Removes a saved file from the library (the file stays on disk).
     pub fn forget(&self, asset_id: i64) -> Result<(), CoreDownloadError> {
         full_only!(self.inner.forget(asset_id), {
@@ -1332,6 +1341,11 @@ mod imp {
                 comments: u32::try_from(r.comments).unwrap_or(u32::MAX),
                 chapters: u32::try_from(r.chapters).unwrap_or(u32::MAX),
             })
+        }
+
+        pub(super) fn delete(&self, asset_id: i64) -> Result<(), CoreDownloadError> {
+            alib::delete(&self.conn()?, asset_id).map_err(lib_err)?;
+            Ok(())
         }
 
         pub(super) fn forget(&self, asset_id: i64) -> Result<(), CoreDownloadError> {

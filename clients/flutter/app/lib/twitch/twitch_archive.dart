@@ -405,6 +405,10 @@ abstract interface class TwitchArchive {
   );
   Future<void> forget(int assetId);
 
+  /// UI-063: deletes [assetId]'s files from disk (video, chat, thumbnail)
+  /// and the entry from the library.
+  Future<void> delete(int assetId);
+
   Future<TwitchArchiveSettings> settings();
   Future<void> setSettings(TwitchArchiveSettings settings);
   Future<List<TwitchArchiveUsage>> usage();
@@ -617,6 +621,9 @@ class CoreTwitchArchive implements TwitchArchive {
 
   @override
   Future<void> forget(int assetId) => _core.forget(assetId: assetId);
+
+  @override
+  Future<void> delete(int assetId) => _core.delete(assetId: assetId);
 
   @override
   Future<TwitchArchiveSettings> settings() async {

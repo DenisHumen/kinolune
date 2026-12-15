@@ -773,6 +773,32 @@ pub fn entries(conn: &Connection, kind: Option<AssetKind>) -> Result<Vec<Entry>,
     Ok(out)
 }
 
+/// UI-063: deletes a saved file from disk — the video, its chat log and
+/// its thumbnail — and then from the library. A file already gone from
+/// disk is only forgotten. Returns whether the library had it.
+pub fn delete(conn: &Connection, asset_id: i64) -> Result<bool, LibraryError> {
+    if let Some(e) = entries(conn, None)?
+        .into_iter()
+        .find(|e| e.asset_id == asset_id)
+    {
+        for p in [
+            Some(e.path.clone()),
+            e.chat_path.clone(),
+            e.thumbnail_path.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            match std::fs::remove_file(&p) {
+                Ok(()) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => return Err(LibraryError::Invalid(format!("{}: {err}", p.display()))),
+            }
+        }
+    }
+    forget(conn, asset_id)
+}
+
 /// Removes a saved file from the library (not from disk).
 pub fn forget(conn: &Connection, asset_id: i64) -> Result<bool, LibraryError> {
     Ok(conn.execute(

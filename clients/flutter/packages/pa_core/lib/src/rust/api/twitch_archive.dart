@@ -41,6 +41,10 @@ abstract class CoreTwitchDownloads implements RustOpaqueInterface {
   /// it and keeps what was recorded; a paused one is resumed to finalise.
   Future<void> control({required PlatformInt64 jobId, required String action});
 
+  /// UI-063: deletes a saved file from disk (video, chat, thumbnail) and
+  /// from the library.
+  Future<void> delete({required PlatformInt64 assetId});
+
   /// Deletes a rule; the parent token as for
   /// [`set_record_rule`](Self::set_record_rule).
   Future<void> deleteRecordRule({

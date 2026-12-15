@@ -401,6 +401,27 @@ void main() {
     await settle(t, 6);
     expect(copied, 'https://www.twitch.tv/pixelheron');
     expect(find.text(l.twitchLinkCopied), findsOneWidget);
+
+    // «Удалить запись»: a confirmation, then the files go. The «copied»
+    // snack bar leaves first (snack bars queue).
+    ScaffoldMessenger.of(t.element(row)).clearSnackBars();
+    await settle(t, 2);
+    await t.tap(row, buttons: kSecondaryButton);
+    await settle(t, 6);
+    await t.tap(_key('twitch-saved-menu-delete'));
+    await settle(t, 6);
+    expect(_key('long-press-menu-confirm'), findsOneWidget);
+    await t.tap(_key('long-press-menu-confirm-cancel'));
+    await settle(t, 6);
+    expect(archive.deleted, isEmpty);
+    await t.tap(row, buttons: kSecondaryButton);
+    await settle(t, 6);
+    await t.tap(_key('twitch-saved-menu-delete'));
+    await settle(t, 6);
+    await t.tap(_key('long-press-menu-confirm-ok'));
+    await settle(t, 6);
+    expect(archive.deleted, [3]);
+    expect(find.text(l.twitchArchiveDeleted), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 }

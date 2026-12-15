@@ -9018,6 +9018,13 @@
       }
     }
   },
+  "twitchArchiveDelete": "Delete recording",
+  "twitchArchiveDeleteError": "Could not delete: {error}",
+  "@twitchArchiveDeleteError": {"placeholders": {"error": {"type": "String"}}},
+  "twitchArchiveDeleteMessage": "The video, chat and cover are deleted from disk. This cannot be undone.",
+  "twitchArchiveDeleteTitle": "Delete “{title}”?",
+  "@twitchArchiveDeleteTitle": {"placeholders": {"title": {"type": "String"}}},
+  "twitchArchiveDeleted": "Recording deleted",
   "twitchArchiveDownloads": "Downloads",
   "twitchArchiveDownloadsFolder": "Downloads folder",
   "twitchArchiveEmptyLibrary": "Saved streams will be here: streamer → game → parts. Record a stream, download a VOD or import a folder.",
