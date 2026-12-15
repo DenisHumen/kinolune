@@ -233,6 +233,12 @@ def stale(pr: dict, now: datetime | None = None) -> bool:
 def base_roadmap(run: Runner) -> str:
     """The ROADMAP of BASE: assembled from its plan and task files
     (REPO-018), else its docs/ROADMAP.md."""
+    try:
+        has_plan = bool(run(["git", "cat-file", "-p", f"{BASE}:docs/roadmap/plan.md"]).strip())
+    except Exception:  # noqa: BLE001 - an old base or a test runner: the ROADMAP file
+        has_plan = False
+    if not has_plan:
+        return run(["git", "show", f"{BASE}:{ROADMAP_PATH}"])
     with tempfile.TemporaryDirectory() as tmp:
         try:
             data = subprocess.run(
