@@ -1,0 +1,4 @@
+- [x] **PLAY-015** Импорт маркеров интро и титров Plex и Jellyfin [P2]
+  - Что: маркеры Plex (`intro`/`credits` у эпизода) и Jellyfin (Media Segments API, intro-skipper) для файлов с этих серверов, EDL рядом с файлом; источник `import` в `skip_segments` (ADR-0174), приоритет выше аудио-отпечатка.
+  - deps: PLAY-011 · size: M · parallel: yes · веха: M4 · ref: 01 §1.4 (Playback), ADR-0174
+  - done when: маркеры тестовых серверов Plex и Jellyfin попадают в `PlayRequest.skipSegments` с точностью ±0,5 с.
