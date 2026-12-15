@@ -278,7 +278,12 @@ impl pa_sources::pa_cloud::kinolune::SyncAuth for CloudAuth {
             body,
             token: Some(token),
         };
-        crate::api::cloud_device::prove_in(store.as_ref(), &self.account_id, &request, system_ms())
+        crate::api::cloud_device::prove_in(
+            store.as_ref(),
+            &self.account_id,
+            &request,
+            i64::try_from(system_ms()).unwrap_or(i64::MAX),
+        )
             .map_err(|_| {
                 pa_vfs::VfsError::new(pa_vfs::ErrorKind::AuthenticationFailed, "no device key")
             })
