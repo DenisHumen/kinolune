@@ -1552,6 +1552,7 @@ impl LiveUpstream for ReqwestUpstream {
 /// BUG-116: rustls deprecated its ring provider (no post-quantum key
 /// exchange); kept on purpose until aws-lc-rs builds on every platform
 /// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[cfg(feature = "reqwest")]
 #[allow(deprecated)]
 fn ring_provider() -> rustls::crypto::CryptoProvider {
     rustls::crypto::ring::default_provider()
