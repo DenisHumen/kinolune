@@ -345,13 +345,14 @@ final class TVAppUITests: XCTestCase {
         attachScreenshot("movies-watched-focused")
 
         // Settings → Appearance: no dimming, watched last.
-        remote.press(.up)
-        for _ in 0 ..< 4 where !app.tabBars.buttons["Movies"].hasFocus { remote.press(.up) }
+        remote.press(.menu)
+        waitForFocus(app.tabBars.buttons["Movies"])
         for _ in 0 ..< tabs.count - 2 { remote.press(.right) }
         toggle("settings-dim-watched", in: app)
         toggle("settings-watched-last", in: app)
         attachScreenshot("settings-appearance")
-        for _ in 0 ..< 20 where !app.tabBars.buttons["Settings"].hasFocus { remote.press(.up) }
+        remote.press(.menu)
+        waitForFocus(app.tabBars.buttons["Settings"])
         for _ in 0 ..< tabs.count - 2 { remote.press(.left) }
         XCTAssertTrue(app.staticTexts["screen-movies"].waitForExistence(timeout: 10))
 
