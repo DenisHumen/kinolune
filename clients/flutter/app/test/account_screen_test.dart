@@ -407,7 +407,7 @@ void main() {
     backend._account = const CloudAccount(
       id: 'acc-1',
       provider: AccountProvider.apple,
-      ban: AccountBan(reason: 'chargeback fraud'),
+      ban: AccountBan(reason: 'chargeback fraud', cancelInStore: ['app_store']),
     );
     await t.pumpWidget(screen());
     await t.tap(find.byKey(const ValueKey('account-sign-in-apple')));
@@ -416,6 +416,7 @@ void main() {
     expect(find.text('Account blocked'), findsOneWidget);
     expect(find.text('Reason: chargeback fraud'), findsOneWidget);
     expect(find.byKey(const ValueKey('account-gift')), findsNothing);
+    expect(find.text('Cancel the App Store subscription'), findsOneWidget);
   });
 
   test('the ban survives a restart (saved form)', () {
@@ -430,7 +431,10 @@ void main() {
       'account_id': 'x',
       'identities': <Object>[],
       'ban': {'reason': 'r', 'since_ms': 1, 'until_ms': null},
+      'cancel_in_store': ['app_store'],
     });
     expect((w.ban?.reason, w.ban?.untilMs), ('r', null));
+    expect(w.ban?.cancelInStore, ['app_store']);
+    expect(CloudAccount.fromJson(w.toJson()).ban?.cancelInStore, ['app_store']);
   });
 }

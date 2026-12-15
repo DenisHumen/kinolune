@@ -43,10 +43,18 @@ enum AccountProvider {
 /// A ban of the account (SUB-027): why, and until when (null = until
 /// lifted). Cloud features stop; everything local keeps working.
 class AccountBan {
-  const AccountBan({required this.reason, this.untilMs});
+  const AccountBan({
+    required this.reason,
+    this.untilMs,
+    this.cancelInStore = const [],
+  });
 
   final String reason;
   final int? untilMs;
+
+  /// Subscriptions only the user can stop (`app_store`, `store`): the
+  /// backend cancelled the others itself (SUB-027).
+  final List<String> cancelInStore;
 
   static AccountBan? fromWire(Object? j) => switch (j) {
     {'reason': final String reason} => AccountBan(
@@ -55,11 +63,28 @@ class AccountBan {
         final num u => u.toInt(),
         _ => null,
       },
+      cancelInStore: switch (j['cancel_in_store']) {
+        final List<Object?> l => [...l.whereType<String>()],
+        _ => const [],
+      },
     ),
     _ => null,
   };
 
-  Map<String, Object?> toJson() => {'reason': reason, 'until_ms': ?untilMs};
+  AccountBan withCancelInStore(Object? wire) => AccountBan(
+    reason: reason,
+    untilMs: untilMs,
+    cancelInStore: switch (wire) {
+      final List<Object?> l => [...l.whereType<String>()],
+      _ => cancelInStore,
+    },
+  );
+
+  Map<String, Object?> toJson() => {
+    'reason': reason,
+    'until_ms': ?untilMs,
+    if (cancelInStore.isNotEmpty) 'cancel_in_store': cancelInStore,
+  };
 }
 
 /// The signed-in cloud account.
@@ -128,7 +153,9 @@ class CloudAccount {
         final String r when r.isNotEmpty => r,
         _ => null,
       },
-      ban: AccountBan.fromWire(j['ban']),
+      ban: AccountBan.fromWire(
+        j['ban'],
+      )?.withCancelInStore(j['cancel_in_store']),
     );
   }
 

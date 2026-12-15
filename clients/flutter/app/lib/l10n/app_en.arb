@@ -149,6 +149,8 @@
   "accountBannedForever": "Cloud features are off; everything local works. If this is a mistake, write to us.",
   "accountBannedReason": "Reason: {reason}",
   "@accountBannedReason": {"placeholders": {"reason": {"type": "String"}}},
+  "accountBannedStoreHow": "We cannot stop it for you. iPhone, iPad: Settings → your name → Subscriptions → Kinolune+ → Cancel. Mac: App Store → your name → Account Settings → Subscriptions.",
+  "accountBannedStoreTitle": "Cancel the App Store subscription",
   "accountBannedTitle": "Account blocked",
   "accountBannedUntil": "Until {date}. Cloud features are off; everything local works.",
   "@accountBannedUntil": {"placeholders": {"date": {"type": "String"}}},

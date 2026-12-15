@@ -52,6 +52,8 @@
   "aboutVersion": "Версія {version}",
   "accountBannedForever": "Хмарні функції вимкнено, усе локальне працює. Якщо це помилка — напишіть нам.",
   "accountBannedReason": "Причина: {reason}",
+  "accountBannedStoreHow": "Ми не можемо зупинити її за вас. iPhone, iPad: Параметри → ваше імʼя → Підписки → Kinolune+ → Скасувати. Mac: App Store → ваше імʼя → Параметри облікового запису → Підписки.",
+  "accountBannedStoreTitle": "Скасуйте підписку в App Store",
   "accountBannedTitle": "Акаунт заблоковано",
   "accountBannedUntil": "До {date}. Хмарні функції вимкнено, усе локальне працює.",
   "accountDelete": "Видалити обліковий запис",

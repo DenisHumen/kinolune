@@ -344,6 +344,16 @@ class _AccountScreenState extends State<AccountScreen> {
                   title: l.accountBannedReason(ban.reason),
                   subtitleLines: 3,
                 ),
+              // SUB-027: Apple does not let us stop an App Store
+              // subscription; the user does it in the system settings.
+              if (ban.cancelInStore.isNotEmpty)
+                SettingsTile(
+                  key: const ValueKey('account-ban-store'),
+                  icon: Icons.credit_card_off_outlined,
+                  title: l.accountBannedStoreTitle,
+                  subtitle: l.accountBannedStoreHow,
+                  subtitleLines: 4,
+                ),
             ],
           ),
         SettingsSection(

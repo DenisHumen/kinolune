@@ -52,6 +52,8 @@
   "aboutVersion": "Версия {version}",
   "accountBannedForever": "Облачные функции выключены, всё локальное работает. Если это ошибка — напишите нам.",
   "accountBannedReason": "Причина: {reason}",
+  "accountBannedStoreHow": "Мы не можем остановить её за вас. iPhone, iPad: Настройки → ваше имя → Подписки → Kinolune+ → Отменить. Mac: App Store → ваше имя → Настройки аккаунта → Подписки.",
+  "accountBannedStoreTitle": "Отмените подписку в App Store",
   "accountBannedTitle": "Аккаунт заблокирован",
   "accountBannedUntil": "До {date}. Облачные функции выключены, всё локальное работает.",
   "accountDelete": "Удалить аккаунт",
