@@ -66,7 +66,9 @@
   </tr>
 </table>
 
-<sub>Taken with a demo library; the artwork is drawn in code. Phone and Apple TV screenshots are coming.</sub>
+<p align="center"><img alt="Movies" src="docs/screenshots/readme/desktop-movies.png" width="860"></p>
+
+<sub>Taken with the demo library: Blender Foundation open films (Sintel, Spring, Cosmos Laundromat, Tears of Steel, Big Buck Bunny, Coffee Run, Caminandes); posters and stills © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), via Wikimedia Commons; the rest is drawn in code. Phone and Apple TV screenshots are coming.</sub>
 
 ## 🔒 Privacy
 

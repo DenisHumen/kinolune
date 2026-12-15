@@ -147,20 +147,26 @@ final _desktopShots = <_Shot>[
   }),
   _Shot('movie-detail', Section.movies, (t, _) => _tapText(t, 'Sintel')),
   // UI-009: the sections below the hero of the Detail screen.
-  _Shot('movie-detail-sections', Section.movies, (t, _) async {
-    await _tapText(t, 'Harbor Lights');
-    await t.scrollUntilVisible(
-      find.byKey(const ValueKey('detail-collection')),
-      300,
-      scrollable: find
-          .descendant(
-            of: find.byType(MovieDetailScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await settle(t, 4);
-  }, false, false),
+  _Shot(
+    'movie-detail-sections',
+    Section.movies,
+    (t, _) async {
+      await _tapText(t, 'Harbor Lights');
+      await t.scrollUntilVisible(
+        find.byKey(const ValueKey('detail-collection')),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byType(MovieDetailScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await settle(t, 4);
+    },
+    false,
+    false,
+  ),
   _Shot('shows', Section.shows),
   _Shot('show-detail', Section.shows, (t, _) => _tapText(t, 'Caminandes')),
   // UI-010: AniDB episode order and Hide Spoilers on an anime-like show.
