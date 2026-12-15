@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-006: where the tvOS app keeps its data (ADR-NNNN, research 04 §1.4 p.5).
+// TV-006: where the tvOS app keeps its data (ADR-0223, research 04 §1.4 p.5).
+//
+// BUG-090: the library is the core's database; the app's own
+// tv-library.sqlite3 of TV-006 is gone and removed at launch.
 //
 // tvOS has no Documents directory and may purge Library/Caches when the
-// device runs low on space. So everything that must survive (the library
-// database with watch progress) lives in Library/Application Support, and
+// device runs low on space. So everything that must survive (the core's
+// library with watch progress) lives in Library/Application Support, and
 // only what can be rebuilt (poster and backdrop images) lives in
 // Library/Caches. The directory names match the core's defaults
 // (`PlatformDirs::apple_container` in pa-runtime): `<container>/Library/
@@ -15,7 +18,7 @@ enum CacheState: Equatable {
     /// The cache marker is in place: images cached earlier are still there.
     case intact
     /// No marker: first launch, or the system purged Caches. The library
-    /// has to rebuild what lived there (``LibraryStorage/recoverIfNeeded(images:refresher:force:)``).
+    /// has to rebuild what lived there (``LibraryStorage/recoverIfNeeded(images:library:rowLimit:force:)``).
     case missing
 }
 
@@ -24,8 +27,9 @@ struct StorageLayout: Equatable {
     /// Name of the app directory inside Application Support and Caches
     /// (the same as the core's `app_dir_name`).
     static let appDirectoryName = "Kinolune"
-    /// Library database (items, watch progress). Persistent.
-    static let databaseFileName = "tv-library.sqlite3"
+    /// The app's own database of TV-006. Nothing wrote to it once the
+    /// screens read the core's library (TV-007): removed at launch.
+    static let legacyDatabaseFileName = "tv-library.sqlite3"
     /// Marker written after the cache is complete; its absence means Caches
     /// was purged.
     static let cacheMarkerFileName = "cache-ready"
@@ -35,7 +39,9 @@ struct StorageLayout: Equatable {
     /// `Library/Caches/Kinolune`: disposable data.
     let cacheDirectory: URL
 
-    var databaseURL: URL { dataDirectory.appendingPathComponent(Self.databaseFileName) }
+    /// The core's library (items, watch progress, profiles). Persistent.
+    var databaseURL: URL { dataDirectory.appendingPathComponent(CoreLibrary.databaseFileName) }
+    var legacyDatabaseURL: URL { dataDirectory.appendingPathComponent(Self.legacyDatabaseFileName) }
     var imagesDirectory: URL { cacheDirectory.appendingPathComponent("images", isDirectory: true) }
     var cacheMarkerURL: URL { cacheDirectory.appendingPathComponent(Self.cacheMarkerFileName) }
 
@@ -67,7 +73,28 @@ struct StorageLayout: Equatable {
         return state
     }
 
-    /// Records that the cache is complete again (after ``LibraryStorage/recoverIfNeeded(images:refresher:force:)``).
+    /// Deletes the app's own database of TV-006 with its SQLite side files.
+    func removeLegacyDatabase(fileManager: FileManager = .default) {
+        for file in Self.databaseFiles(legacyDatabaseURL) where fileManager.fileExists(atPath: file.path) {
+            try? fileManager.removeItem(at: file)
+        }
+    }
+
+    /// Bytes of the core's library, with its write-ahead log.
+    var databaseSize: Int64 {
+        Self.databaseFiles(databaseURL).reduce(0) { total, file in
+            total + Int64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        }
+    }
+
+    /// A SQLite database and the files SQLite keeps next to it.
+    private static func databaseFiles(_ database: URL) -> [URL] {
+        ["", "-wal", "-shm", "-journal"].map { suffix in
+            database.deletingLastPathComponent().appendingPathComponent(database.lastPathComponent + suffix)
+        }
+    }
+
+    /// Records that the cache is complete again (after ``LibraryStorage/recoverIfNeeded(images:library:rowLimit:force:)``).
     func markCacheReady(at date: Date = Date()) throws {
         try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         let stamp = String(Int(date.timeIntervalSince1970))

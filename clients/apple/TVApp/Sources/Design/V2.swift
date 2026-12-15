@@ -129,7 +129,7 @@ actor ArtworkTint {
         if url.isFileURL {
             data = try? Data(contentsOf: url)
         } else {
-            data = try? await URLSession.shared.data(from: url).0
+            data = await CachedImageLoader.shared.data(url)
         }
         guard let data, let rgb = average(data) else { return nil }
         cache[url] = rgb
