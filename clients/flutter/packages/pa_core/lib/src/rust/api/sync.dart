@@ -8,13 +8,28 @@ import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `app_item_id`, `catalog_error`, `folder_loop`, `folder_round`, `io`, `key`, `ms`, `name_of`, `of`, `of`, `others`, `parts`, `quick_pull`, `remote`, `setup_sources`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CatalogSync`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `ack`, `apply`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `disable`, `drop`, `enable`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `pending`, `set_seal_key`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CatalogSync`, `CloudAuth`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `ack`, `apply`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `disable`, `drop`, `enable`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `pending`, `proof`, `set_seal_key`, `token`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSync>>
 abstract class CoreSync implements RustOpaqueInterface {
   /// Closes the open invitation.
   Future<void> cancelInvite();
+
+  /// Sync through our cloud (SUB-012): on or off and how the last round
+  /// went.
+  Future<CoreCloudSync> cloudSync();
+
+  /// One round of cloud sync against `base_url` (the account backend)
+  /// with a Kinolune+ service token for `sync` the app got for
+  /// `account_id`; every request is signed by this device's key. The app
+  /// calls it when it comes to the front, after local changes, and every
+  /// few minutes (SUB-012).
+  Future<CoreCloudSync> cloudSyncNow({
+    required String baseUrl,
+    required String accountId,
+    required String serviceToken,
+  });
 
   /// This device's id.
   String deviceId();
@@ -178,6 +193,12 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// background and on a metered network (SYNC-014). No setting.
   void setAppState({required bool foreground, required bool metered});
 
+  /// Turns cloud sync on or off (Kinolune+). On: library sync turns on
+  /// and the changes not sent anywhere yet are queued for the cloud; the
+  /// app runs [`Self::cloud_sync_now`] next. Off: the cloud copy stays
+  /// until the account is deleted.
+  Future<CoreCloudSync> setCloudSync({required bool on_});
+
   /// The user picks the source whose folder syncs this library with
   /// the other devices (`None` turns it off) and a first round runs at
   /// once. The choice stays until [`Self::set_folder_sync_auto`]. Works
@@ -271,6 +292,59 @@ abstract class CoreSync implements RustOpaqueInterface {
 
   /// Live progress of the other devices' uploads now.
   List<CoreUploadTick> uploads();
+}
+
+/// Sync through our cloud (SUB-012, Kinolune+): journals sealed with the
+/// family key in the account's sync storage.
+class CoreCloudSync {
+  final bool enabled;
+
+  /// End of the last round that reached the cloud (Unix ms).
+  final PlatformInt64? lastSyncMs;
+
+  /// Why the last round failed: `unpaired` (no family keys), `denied`
+  /// (no Kinolune+ or the token was refused), `unavailable`, `full`,
+  /// `other`.
+  final String? lastError;
+
+  /// Other family devices with a journal in the cloud.
+  final int devices;
+
+  /// The subscription ended: the cloud is only read.
+  final bool readOnly;
+
+  /// Own changes not in the cloud yet.
+  final PlatformInt64 pending;
+
+  const CoreCloudSync({
+    required this.enabled,
+    this.lastSyncMs,
+    this.lastError,
+    required this.devices,
+    required this.readOnly,
+    required this.pending,
+  });
+
+  @override
+  int get hashCode =>
+      enabled.hashCode ^
+      lastSyncMs.hashCode ^
+      lastError.hashCode ^
+      devices.hashCode ^
+      readOnly.hashCode ^
+      pending.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreCloudSync &&
+          runtimeType == other.runtimeType &&
+          enabled == other.enabled &&
+          lastSyncMs == other.lastSyncMs &&
+          lastError == other.lastError &&
+          devices == other.devices &&
+          readOnly == other.readOnly &&
+          pending == other.pending;
 }
 
 /// What kind of device this app runs on (orders the hub election: desktop,

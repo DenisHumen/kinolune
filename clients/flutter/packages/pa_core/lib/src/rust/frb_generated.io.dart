@@ -1209,6 +1209,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreCloudProvider dco_decode_core_cloud_provider(dynamic raw);
 
   @protected
+  CoreCloudSync dco_decode_core_cloud_sync(dynamic raw);
+
+  @protected
   CoreCollection dco_decode_core_collection(dynamic raw);
 
   @protected
@@ -4048,6 +4051,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreCloudProvider sse_decode_core_cloud_provider(
     SseDeserializer deserializer,
   );
+
+  @protected
+  CoreCloudSync sse_decode_core_cloud_sync(SseDeserializer deserializer);
 
   @protected
   CoreCollection sse_decode_core_collection(SseDeserializer deserializer);
@@ -7701,6 +7707,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CoreCloudProvider self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_core_cloud_sync(CoreCloudSync self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_collection(
