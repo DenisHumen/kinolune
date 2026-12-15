@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MPL-2.0 -->
 # project_alpha — дорожная карта и чек-лист разработки
 
 > Версия 1 · 2026-11-13. Источник решений — [`docs/STRATEGY.md`](STRATEGY.md) v2. Если исследование в `docs/research/` расходится со STRATEGY, прав STRATEGY.
