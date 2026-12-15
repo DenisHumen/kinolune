@@ -495,6 +495,7 @@ impl Series {
                 [Scheme::Tmdb, Scheme::TvdbAired]
                     .into_iter()
                     .find_map(|s| self.at_season(s, p))
+                    .or_else(|| self.part_as_entry(p))
             }
             Written::Entry { entry, number } => {
                 let e = self.entries.get(entry)?;
@@ -521,6 +522,25 @@ impl Series {
                 })
             }
         }
+    }
+
+    /// BUG-079: `Season 2 - 05` of a series whose TMDB entry has no season
+    /// 2 (one TMDB season holds both parts, «Врата» 63663): the second
+    /// part is the second entry of the chain, numbered from its own start;
+    /// its `tmdboffset` then places it in the one TMDB season. Only when
+    /// TMDB's seasons are known and lack `p.season`.
+    fn part_as_entry(&self, p: SeasonEpisode) -> Option<Canonical> {
+        if p.season < 2
+            || self.tmdb_seasons.is_empty()
+            || self.tmdb_seasons.contains_key(&p.season)
+        {
+            return None;
+        }
+        let entry = self.chain().nth(usize::try_from(p.season - 1).ok()?)?;
+        self.resolve(Written::Entry {
+            entry,
+            number: p.episode,
+        })
     }
 
     /// AniDB episode at `p` of `scheme`: explicit pairs first, then the
@@ -1413,5 +1433,43 @@ mod tests {
         assert_eq!(anidb(&p), (9007, 12));
         assert_eq!(p.tvdb_absolute, Some(512));
         assert_eq!(long.entry_named("long runner final arc"), Some(1));
+    }
+
+    #[test]
+    fn second_part_in_one_tmdb_season() {
+        // BUG-079: «Врата» — TMDB 63663 has one season of 24; the second
+        // part (AniDB 11602) is tmdbseason=1, tmdboffset=12. A file of the
+        // second part written `Season 2 - 05` lands in S1E17.
+        let xml = r#"<anime-list>
+  <anime anidbid="7729" tvdbid="244061" defaulttvdbseason="1" episodeoffset="" tmdbtv="63663" tmdbseason="1" tmdboffset="">
+    <name>Gate</name>
+  </anime>
+  <anime anidbid="11602" tvdbid="244061" defaulttvdbseason="1" episodeoffset="12" tmdbtv="63663" tmdbseason="1" tmdboffset="12">
+    <name>Gate (2016)</name>
+  </anime>
+</anime-list>"#;
+        let mut index = pa_anime_mappings::MappingIndex::new();
+        index.add_anime_lists(pa_anime_mappings::anime_lists::parse(xml).unwrap());
+        let book = SeriesBook::from_mappings(&index);
+        let mut s = book.of_anidb(11602).unwrap().clone();
+        s.entries[0].episodes = Some(12);
+        s.entries[1].episodes = Some(12);
+        s.tmdb_seasons = [(1, 24)].into();
+        let p = s.project(
+            s.resolve(Written::Season(SeasonEpisode::new(2, 5)))
+                .unwrap(),
+        );
+        assert_eq!(anidb(&p), (11602, 5));
+        assert_eq!(p.tmdb, Some(SeasonEpisode::new(1, 17)));
+        // A TMDB season 2 that exists keeps its own numbering.
+        s.tmdb_seasons = [(1, 12), (2, 12)].into();
+        assert_ne!(
+            s.resolve(Written::Season(SeasonEpisode::new(2, 5))),
+            Some(Canonical::Anidb {
+                anidb: 11602,
+                kind: AnidbType::Regular,
+                number: 5
+            })
+        );
     }
 }
