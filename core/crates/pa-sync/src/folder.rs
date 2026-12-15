@@ -479,6 +479,17 @@ pub fn for_folder(op: &Op) -> Option<Op> {
     Some(op)
 }
 
+/// The op as it may go into a journal whose every line is sealed with the
+/// family key (the cloud, [`Folder::with_seal`]): like [`for_folder`], but
+/// the family's Twitch sign-in goes too (BUG-128). Only the user's own
+/// devices can open the line, and the token pair inside is sealed once more.
+pub fn for_sealed(op: &Op) -> Option<Op> {
+    match &op.body {
+        OpBody::TwitchAuthSet { .. } => Some(op.clone()),
+        _ => for_folder(op),
+    }
+}
+
 /// Whether an own journal of `size` bytes whose last snapshot had
 /// `snapshot_size` bytes should be compacted now.
 pub fn should_compact(size: u64, snapshot_size: u64) -> bool {
@@ -797,7 +808,8 @@ impl<'a> Folder<'a> {
         Ok(last)
     }
 
-    /// Appends `ops` (those [`for_folder`] lets through) to the journal of
+    /// Appends `ops` (those [`for_folder`], or [`for_sealed`] with a seal,
+    /// lets through) to the journal of
     /// `device`, creating the folder and the journal if needed; an empty
     /// `ops` still creates the journal, so the others see this device.
     /// `now_ms` names the generation of a new journal. On a read-only
@@ -811,7 +823,12 @@ impl<'a> Folder<'a> {
         let path = Self::journal(device)?;
         let signer = self.signer(device);
         let mut bodies = Vec::new();
-        for op in ops.iter().filter_map(for_folder) {
+        let allowed = if self.seal.is_some() {
+            for_sealed
+        } else {
+            for_folder
+        };
+        for op in ops.iter().filter_map(allowed) {
             let signer = signer.ok_or(FolderError::Unsigned)?;
             bodies.push((op.op_id, signed_payload(signer, &op)?));
         }

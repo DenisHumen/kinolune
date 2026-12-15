@@ -88,6 +88,42 @@ fn a_change_reaches_the_other_device_through_sealed_journals() {
     assert_eq!(phone.catalog.cloud_sync_status().unwrap().pending, 0);
 }
 
+/// BUG-128: signed in to Twitch on one device, the others of the account
+/// are signed in through the cloud, without ever being on one network; the
+/// storage sees neither the tokens nor the login. A later refresh wins.
+#[test]
+fn the_twitch_sign_in_reaches_the_other_device_through_the_cloud() {
+    use pa_catalog::pa_sync::twitch_auth::{self, Action};
+    let cloud_dir = tempfile::tempdir().unwrap();
+    let cloud = LocalFs::new(cloud_dir.path()).unwrap();
+    let key = SealKey::new("fam", 1, &[3; 32]);
+    let (phone, tv) = (device("phone"), device("tv"));
+    let taken = || {
+        tv.catalog
+            .with_twitch_auth(|state, key, me| {
+                match twitch_auth::plan(state, key.unwrap(), "default", me, false).unwrap() {
+                    Action::Adopt { login, tokens, .. } => (login, tokens.to_vec()),
+                    other => panic!("{other:?}"),
+                }
+            })
+            .unwrap()
+    };
+    for pair in [b"pair-one".as_slice(), b"pair-two"] {
+        let op = twitch_auth::set_op(&key, "default", "141981764", "streamfan", pair).unwrap();
+        assert!(phone.catalog.record_twitch_auth(op).unwrap());
+        phone.round(&cloud, &key);
+        tv.round(&cloud, &key);
+        assert_eq!(taken(), ("streamfan".to_owned(), pair.to_vec()));
+    }
+    for e in std::fs::read_dir(cloud_dir.path().join(".kinolune/state")).unwrap() {
+        let text = std::fs::read_to_string(e.unwrap().path()).unwrap();
+        assert!(
+            !text.contains("pair-") && !text.contains("streamfan") && !text.contains("twitch"),
+            "{text}"
+        );
+    }
+}
+
 /// SUB-013: a push sealed by one device opens on another of the family,
 /// not with another family key, not without a family.
 #[test]

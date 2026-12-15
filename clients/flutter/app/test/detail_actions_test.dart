@@ -10,6 +10,8 @@
 // in the middle on a TV), the remote moves through it and focus comes back
 // to «•••» when it closes. Goldens of the row and the open menu.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -25,7 +27,10 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/theme/kinolune_theme.dart' show KColors;
+import 'package:kinolune/trailers/trailer_controller.dart';
+import 'package:kinolune/trailers/trailer_platform.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show PlayerEngineFactory;
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
@@ -408,15 +413,52 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('a read-only source: no delete entries, the rest stays', (
+  testWidgets('a trailer player that cannot start: a message, «Back» works', (
+    t,
+  ) async {
+    final (s, _) = await _services();
+    const trailer = Trailer(
+      source: TrailerSource.youtube,
+      url: 'https://www.youtube.com/watch?v=abcdefghijk',
+      videoKey: 'abcdefghijk',
+      name: 'Trailer',
+      language: 'en',
+    );
+    await _open(
+      t,
+      s,
+      _Device.desktop,
+      TrailerFullScreen(item: _movie, trailer: trailer, platform: _NoPlayer()),
+    );
+    expect(t.takeException(), isNull);
+    expect(find.text(l.detailTrailerUnavailable), findsOneWidget);
+    expect(find.byKey(const ValueKey('trailer-full-screen')), findsOneWidget);
+  });
+
+  testWidgets('a slow write probe: «Delete» is there from the start', (
+    t,
+  ) async {
+    final (s, lib) = await _services();
+    lib.deleteProbe = Completer<void>().future;
+    await _open(t, s, _Device.desktop, MovieDetailScreen(item: _movie));
+    await _openMore(t);
+    expect(find.byKey(detailDeleteKey), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('a read-only source: delete greyed out with the reason', (
     t,
   ) async {
     final (s, lib) = await _services();
     lib.readOnlyItems.addAll([_show.id, 'e-cosmos-1-1', 'e-cosmos-1-2']);
     await _open(t, s, _Device.desktop, ShowDetailScreen(show: _show));
     await _openMore(t);
-    expect(find.byKey(detailDeleteKey), findsNothing);
-    expect(find.byKey(showSeasonDeleteKey), findsNothing);
+    expect(find.byKey(detailDeleteKey), findsOneWidget);
+    expect(find.byKey(showSeasonDeleteKey), findsOneWidget);
+    expect(find.text(l.libraryDeleteReadOnlyNote), findsNWidgets(2));
+    await t.tap(find.byKey(detailDeleteKey), warnIfMissed: false);
+    await settle(t);
+    expect(find.byKey(mediaDeletePermanentKey), findsNothing);
     expect(find.byKey(detailFixMatchKey), findsOneWidget);
     expect(find.byKey(showOrderKey), findsOneWidget);
     await _close(t);
@@ -489,4 +531,16 @@ void main() {
       await _close(t);
     });
   }
+}
+
+/// WKWebView on macOS before BUG-129: the call throws at once.
+class _NoPlayer extends TrailerPlatform {
+  @override
+  TrailerSurface? surface(
+    Trailer trailer, {
+    required bool muted,
+    required bool loop,
+    required PlayerEngineFactory engines,
+    String language = 'en',
+  }) => throw UnimplementedError('opaque is not implemented on macOS');
 }
