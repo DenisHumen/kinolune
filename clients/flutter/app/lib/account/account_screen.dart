@@ -80,14 +80,24 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
-  String _date(int ms) => MaterialLocalizations.of(
-    context,
-  ).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(ms));
+  /// The gift code field (the dialog's closing animation still reads it,
+  /// so it lives as long as the screen).
+  final _giftField = TextEditingController();
+
+  @override
+  void dispose() {
+    _giftField.dispose();
+    super.dispose();
+  }
+
+  String _date(int ms) =>
+      MaterialLocalizations.of(context)
+          .formatMediumDate(DateTime.fromMillisecondsSinceEpoch(ms));
 
   /// SUB-028: asks for a gift code and redeems it.
   Future<void> _redeemGift() async {
     final l = context.l10n;
-    final field = TextEditingController();
+    final field = _giftField..clear();
     final code = await showKDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -117,7 +127,6 @@ class _AccountScreenState extends State<AccountScreen> {
         ],
       ),
     );
-    field.dispose();
     if (code == null || code.trim().isEmpty || !mounted) return;
     try {
       final until = await _c.redeemGift(code);

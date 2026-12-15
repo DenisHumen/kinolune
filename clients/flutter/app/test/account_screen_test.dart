@@ -375,9 +375,7 @@ void main() {
     expect(find.text('Kinolune+ account'), findsOneWidget);
   });
 
-  testWidgets('a gift code turns Kinolune+ on; wrong codes say why', (
-    t,
-  ) async {
+  testWidgets('a gift code turns Kinolune+ on; wrong codes say why', (t) async {
     backend.gifts['ABCD-EFGH-JKLM-NPQR'] = DateTime(
       2099,
       3,
@@ -397,9 +395,8 @@ void main() {
 
     await redeem('USED-USED-USED-USED');
     expect(find.text('This code has already been redeemed'), findsOneWidget);
-    ScaffoldMessenger.of(
-      t.element(find.byKey(const ValueKey('account-gift'))),
-    ).clearSnackBars();
+    ScaffoldMessenger.of(t.element(find.byKey(const ValueKey('account-gift'))))
+        .clearSnackBars();
     await t.pumpAndSettle();
     await redeem('ABCD-EFGH-JKLM-NPQR');
     expect(find.textContaining('Kinolune+ is on until'), findsOneWidget);
