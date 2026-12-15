@@ -274,6 +274,7 @@ def lint(text: str) -> tuple[list[Task], Report]:
 
     _check_summary(text, tasks, report)
 
+
     for cycle in find_cycles(by_id):
         report.error(by_id[cycle[0]].line, "dependency cycle: " + " -> ".join(cycle))
 
@@ -297,6 +298,19 @@ def _check_summary(text: str, tasks: list[Task], report: Report) -> None:
                 report.warn(
                     lineno, f"summary says {ws} has {n} tasks, found {counts.get(ws, 0)}"
                 )
+
+
+def _check_notes(roadmap: Path, tasks: list[Task], report: Report) -> None:
+    """REPO-017: every file in docs/roadmap/notes/ is named after a task."""
+    notes = roadmap.parent / "roadmap" / "notes"
+    if not notes.is_dir():
+        return
+    ids = {t.id for t in tasks}
+    for f in sorted(notes.glob("*.md")):
+        if f.stem == "README":
+            continue
+        if f.stem not in ids:
+            report.error(0, f"docs/roadmap/notes/{f.name}: no task {f.stem} in the ROADMAP")
 
 
 def ready_tasks(
@@ -339,6 +353,7 @@ def open_pr_ids() -> set[str] | None:
 
 def cmd_lint(args: argparse.Namespace) -> int:
     tasks, report = lint(Path(args.file).read_text(encoding="utf-8"))
+    _check_notes(Path(args.file), tasks, report)
     for w in report.warnings:
         print(f"warning: {w}", file=sys.stderr)
     for e in report.errors:
