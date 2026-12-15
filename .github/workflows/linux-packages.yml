@@ -12,15 +12,10 @@
 name: Linux packages
 
 on:
-  pull_request:
-    types: [opened, reopened, ready_for_review, synchronize]
-    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
-    # schedule and manual runs keep the full set.
-    paths:
-      - "packaging/linux/**"
-      - "packaging/app/linux/**"
-      - ".github/workflows/linux-packages.yml"
+  # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
   workflow_dispatch:
+  schedule:
+    - cron: "15 1 * * 0"
 
 permissions:
   contents: read

@@ -10,15 +10,7 @@
 name: distro
 
 on:
-  pull_request:
-    # CI on PRs runs once when the PR is opened or marked ready (not on every
-    # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
-    types: [opened, reopened, ready_for_review, synchronize]
-    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
-    # schedule and manual runs keep the full set.
-    paths:
-      - "distro/**"
-      - ".github/workflows/distro.yml"
+  # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
   push:
     # main publishes :<ver> and moves :nightly (BUG-031: without this trigger nothing was
     # published after the first manual run, and installed systems had no updates).
@@ -39,6 +31,8 @@ on:
         description: "Version to promote, e.g. 45.20261113.12"
         type: string
         default: ""
+  schedule:
+    - cron: "15 1 * * *"
 
 permissions:
   contents: read

@@ -12,22 +12,7 @@
 name: libmpv (LGPL)
 
 on:
-  pull_request:
-    # CI on PRs runs once when the PR is opened or marked ready (not on every
-    # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
-    types: [opened, reopened, ready_for_review, synchronize]
-    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
-    # schedule and manual runs keep the full set.
-    paths:
-      - "tools/mpv/**"
-      - "tools/ffmpeg/**"
-      # PLAY-AND-004: the Media3 FFmpeg audio extension is built on the Android FFmpeg of this workflow.
-      - "tools/media3-ffmpeg/**"
-      # Inputs of the subtitle golden frames (tools/mpv/tests/subtitles).
-      - "tools/qa/media/pgs.py"
-      - "tools/qa/media/texts.py"
-      - "tools/ci/prebuilt.sh"
-      - ".github/workflows/libmpv.yml"
+  # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
   workflow_dispatch:
   # release-app.yml (PLAY-013): the app bundles these artifacts. `release`
   # builds only what the app ships (Linux x86_64, Windows x86_64, Android
@@ -60,6 +45,8 @@ on:
       ios_only:
         type: boolean
         default: false
+  schedule:
+    - cron: "15 1 * * 0"
 
 permissions:
   contents: read

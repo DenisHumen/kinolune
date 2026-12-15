@@ -13,26 +13,7 @@
 name: Fuzz
 
 on:
-  pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
-    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
-    # schedule and manual runs keep the full set.
-    paths:
-      - "core/fuzz/**"
-      - "core/crates/pa-recognition/src/**"
-      - "core/crates/pa-vfs-http/src/**"
-      - "core/crates/pa-twitch/src/playback/**"
-      - "core/crates/pa-sync/src/proto.rs"
-      - "core/crates/pa-vfs-webdav/src/**"
-      - "core/crates/pa-skip/src/import.rs"
-      - "core/crates/pa-lyrics/src/**"
-      - "server/src/fuzzing.rs"
-      - "server/src/media.rs"
-      - "server/src/stream.rs"
-      - "server/src/transcode/hls.rs"
-      - "server/src/transcode/keyframes.rs"
-      - "server/src/transcode/probe.rs"
-      - ".github/workflows/fuzz.yml"
+  # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
   schedule:
     - cron: "41 1 * * *" # nightly, 30 minutes per target
   workflow_dispatch:

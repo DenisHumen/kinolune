@@ -9,21 +9,15 @@
 name: distro-iso
 
 on:
-  pull_request:
-    # CI on PRs runs once when the PR is opened or marked ready (not on every
-    # push to a draft). Re-run manually: gh workflow run distro-iso.yml --ref <branch>.
-    types: [opened, reopened, ready_for_review, synchronize]
-    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
-    # schedule and manual runs keep the full set.
-    paths:
-      - "distro/**"
-      - ".github/workflows/distro-iso.yml"
+  # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
   push:
     branches: [main]
     paths:
       - "distro/**"
       - ".github/workflows/distro-iso.yml"
   workflow_dispatch:
+  schedule:
+    - cron: "15 1 * * *"
 
 permissions:
   contents: read
