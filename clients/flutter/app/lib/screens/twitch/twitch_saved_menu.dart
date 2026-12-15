@@ -145,7 +145,9 @@ Future<void> showSavedFileMenu(
       if (!ok) return;
       try {
         await archive?.delete(file.assetId);
-        messenger?.showSnackBar(SnackBar(content: Text(l.twitchArchiveDeleted)));
+        messenger?.showSnackBar(
+          SnackBar(content: Text(l.twitchArchiveDeleted)),
+        );
       } catch (e) {
         messenger?.showSnackBar(
           SnackBar(content: Text(l.twitchArchiveDeleteError('$e'))),

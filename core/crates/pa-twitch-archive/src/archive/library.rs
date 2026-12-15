@@ -777,10 +777,17 @@ pub fn entries(conn: &Connection, kind: Option<AssetKind>) -> Result<Vec<Entry>,
 /// its thumbnail — and then from the library. A file already gone from
 /// disk is only forgotten. Returns whether the library had it.
 pub fn delete(conn: &Connection, asset_id: i64) -> Result<bool, LibraryError> {
-    if let Some(e) = entries(conn, None)?.into_iter().find(|e| e.asset_id == asset_id) {
-        for p in [Some(e.path.clone()), e.chat_path.clone(), e.thumbnail_path.clone()]
-            .into_iter()
-            .flatten()
+    if let Some(e) = entries(conn, None)?
+        .into_iter()
+        .find(|e| e.asset_id == asset_id)
+    {
+        for p in [
+            Some(e.path.clone()),
+            e.chat_path.clone(),
+            e.thumbnail_path.clone(),
+        ]
+        .into_iter()
+        .flatten()
         {
             match std::fs::remove_file(&p) {
                 Ok(()) => {}

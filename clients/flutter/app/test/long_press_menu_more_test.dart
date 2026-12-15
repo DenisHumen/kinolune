@@ -402,7 +402,10 @@ void main() {
     expect(copied, 'https://www.twitch.tv/pixelheron');
     expect(find.text(l.twitchLinkCopied), findsOneWidget);
 
-    // «Удалить запись»: a confirmation, then the files go.
+    // «Удалить запись»: a confirmation, then the files go. The «copied»
+    // snack bar leaves first (snack bars queue).
+    ScaffoldMessenger.of(t.element(row)).clearSnackBars();
+    await settle(t, 2);
     await t.tap(row, buttons: kSecondaryButton);
     await settle(t, 6);
     await t.tap(_key('twitch-saved-menu-delete'));
