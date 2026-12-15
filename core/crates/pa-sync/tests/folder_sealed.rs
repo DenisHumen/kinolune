@@ -28,7 +28,9 @@ fn outbox_db() -> Connection {
 fn watched(i: u32) -> OpBody {
     OpBody::Watched {
         profile: "default".into(),
-        key: format!("tmdb:movie:{}", 700 + i).parse::<MediaKey>().unwrap(),
+        key: format!("tmdb:movie:{}", 700 + i)
+            .parse::<MediaKey>()
+            .unwrap(),
     }
 }
 
@@ -57,15 +59,28 @@ fn members_read_sealed_journals_and_the_storage_sees_no_plain_op() {
     let id = phone.device_id().to_owned();
     let mut replica = Replica::new(&id).unwrap();
     let ops: Vec<Op> = (0..3)
-        .map(|i| replica.record(&outbox_db(), watched(i), i64::try_from(NOW).unwrap()).unwrap())
+        .map(|i| {
+            replica
+                .record(&outbox_db(), watched(i), i64::try_from(NOW).unwrap())
+                .unwrap()
+        })
         .collect();
     Folder::with_trust(&vfs, &phone)
         .with_seal(&key)
         .write(&id, &ops, NOW)
         .unwrap();
-    let raw = std::fs::read_to_string(dir.path().join(format!(".kinolune/state/{id}.jsonl"))).unwrap();
-    assert!(!raw.contains("tmdb:movie"), "plain op in the cloud journal: {raw}");
-    assert!(raw.lines().skip(1).all(|l| l.starts_with("{\"sealed\":\"sb1.")), "{raw}");
+    let raw =
+        std::fs::read_to_string(dir.path().join(format!(".kinolune/state/{id}.jsonl"))).unwrap();
+    assert!(
+        !raw.contains("tmdb:movie"),
+        "plain op in the cloud journal: {raw}"
+    );
+    assert!(
+        raw.lines()
+            .skip(1)
+            .all(|l| l.starts_with("{\"sealed\":\"sb1.")),
+        "{raw}"
+    );
 
     let tv = keys["tv"].clone();
     let tv_id = tv.device_id().to_owned();

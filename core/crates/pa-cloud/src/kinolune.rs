@@ -31,8 +31,13 @@ pub trait SyncAuth: Send + Sync + fmt::Debug {
     fn token(&self) -> Result<String, VfsError>;
     /// The `Kinolune-Proof` header of a request: `path_query` exactly as
     /// sent (starting with `/`), the raw body and the token it carries.
-    fn proof(&self, method: &str, path_query: &str, body: &[u8], token: &str)
-    -> Result<String, VfsError>;
+    fn proof(
+        &self,
+        method: &str,
+        path_query: &str,
+        body: &[u8],
+        token: &str,
+    ) -> Result<String, VfsError>;
 }
 
 /// The sync storage of the signed-in account.
@@ -91,7 +96,12 @@ impl KinoluneSyncFs {
     /// One authenticated request; non-2xx answers become errors (storage
     /// full: [`ErrorKind::StorageFull`]; read-only after the subscription:
     /// [`ErrorKind::PermissionDenied`]).
-    fn call(&self, method: &'static str, path_query: &str, body: Vec<u8>) -> pa_vfs::Result<crate::http::Response> {
+    fn call(
+        &self,
+        method: &'static str,
+        path_query: &str,
+        body: Vec<u8>,
+    ) -> pa_vfs::Result<crate::http::Response> {
         let token = self.auth.token()?;
         let proof = self.auth.proof(method, path_query, &body, &token)?;
         let mut req = Request::get(format!("{}{path_query}", self.base))
@@ -115,16 +125,15 @@ impl KinoluneSyncFs {
     }
 
     fn known_dir(&self, path: &str) -> bool {
-        path.is_empty()
-            || self
-                .dirs
-                .lock()
-                .map(|d| d.contains(path))
-                .unwrap_or(false)
+        path.is_empty() || self.dirs.lock().map(|d| d.contains(path)).unwrap_or(false)
     }
 
     fn list_rel(&self, dir: &str) -> pa_vfs::Result<Vec<FileInfo>> {
-        let r = self.call("GET", &format!("/v1/sync/files?dir={}", encode(dir)), Vec::new())?;
+        let r = self.call(
+            "GET",
+            &format!("/v1/sync/files?dir={}", encode(dir)),
+            Vec::new(),
+        )?;
         Ok(r.json::<Listing>("Kinolune+ cloud listing")?.files)
     }
 }
@@ -133,7 +142,10 @@ impl Vfs for KinoluneSyncFs {
     fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
         let files = self.list_rel(rel(dir))?;
         if files.is_empty() && !self.known_dir(rel(dir)) {
-            return Err(VfsError::new(ErrorKind::NotFound, "no such folder in the cloud"));
+            return Err(VfsError::new(
+                ErrorKind::NotFound,
+                "no such folder in the cloud",
+            ));
         }
         files
             .into_iter()
@@ -153,7 +165,11 @@ impl Vfs for KinoluneSyncFs {
         if p.is_empty() {
             return Ok(dir_meta());
         }
-        match self.call("GET", &format!("/v1/sync/stat?path={}", encode(p)), Vec::new()) {
+        match self.call(
+            "GET",
+            &format!("/v1/sync/stat?path={}", encode(p)),
+            Vec::new(),
+        ) {
             Ok(r) => {
                 let f: FileInfo = r.json("Kinolune+ cloud stat")?;
                 Ok(file_meta(f.size, f.updated_ms))
@@ -172,7 +188,10 @@ impl Vfs for KinoluneSyncFs {
     fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
         let meta = self.stat(path)?;
         if meta.is_dir() {
-            return Err(VfsError::new(ErrorKind::IsADirectory, "a folder, not a file"));
+            return Err(VfsError::new(
+                ErrorKind::IsADirectory,
+                "a folder, not a file",
+            ));
         }
         Ok(Box::new(CloudFile {
             fs: self.clone_handle(),
@@ -200,7 +219,11 @@ impl KinoluneSyncFs {
 impl VfsWrite for KinoluneSyncFs {
     fn create_dir(&self, path: &VfsPath) -> pa_vfs::Result<()> {
         let p = rel(path).to_owned();
-        self.call("POST", &format!("/v1/sync/dir?path={}", encode(&p)), Vec::new())?;
+        self.call(
+            "POST",
+            &format!("/v1/sync/dir?path={}", encode(&p)),
+            Vec::new(),
+        )?;
         if let Ok(mut d) = self.dirs.lock() {
             d.insert(p);
         }
@@ -219,7 +242,11 @@ impl VfsWrite for KinoluneSyncFs {
         let mut buf = vec![0u8; CHUNK];
         // Offset 0 creates or truncates (an empty file too).
         if len == 0 {
-            self.call("PUT", &format!("/v1/sync/file?path={p}&offset={offset}"), Vec::new())?;
+            self.call(
+                "PUT",
+                &format!("/v1/sync/file?path={p}&offset={offset}"),
+                Vec::new(),
+            )?;
             return Ok(0);
         }
         while written < len {
@@ -249,7 +276,10 @@ impl VfsWrite for KinoluneSyncFs {
     }
 
     fn rename(&self, _: &VfsPath, _: &VfsPath) -> pa_vfs::Result<()> {
-        Err(VfsError::new(ErrorKind::Unsupported, "the cloud does not rename"))
+        Err(VfsError::new(
+            ErrorKind::Unsupported,
+            "the cloud does not rename",
+        ))
     }
 
     fn remove_file(&self, path: &VfsPath) -> pa_vfs::Result<()> {

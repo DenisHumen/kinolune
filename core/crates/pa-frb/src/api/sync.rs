@@ -284,9 +284,9 @@ impl pa_sources::pa_cloud::kinolune::SyncAuth for CloudAuth {
             &request,
             i64::try_from(system_ms()).unwrap_or(i64::MAX),
         )
-            .map_err(|_| {
-                pa_vfs::VfsError::new(pa_vfs::ErrorKind::AuthenticationFailed, "no device key")
-            })
+        .map_err(|_| {
+            pa_vfs::VfsError::new(pa_vfs::ErrorKind::AuthenticationFailed, "no device key")
+        })
     }
 }
 
@@ -1015,7 +1015,11 @@ impl CoreSync {
     /// Sync through our cloud (SUB-012): on or off and how the last round
     /// went.
     pub fn cloud_sync(&self) -> SyncResult<CoreCloudSync> {
-        Ok(self.catalog.cloud_sync_status().map_err(catalog_error)?.into())
+        Ok(self
+            .catalog
+            .cloud_sync_status()
+            .map_err(catalog_error)?
+            .into())
     }
 
     /// Turns cloud sync on or off (Kinolune+). On: library sync turns on
@@ -1041,8 +1045,7 @@ impl CoreSync {
         account_id: String,
         service_token: String,
     ) -> SyncResult<CoreCloudSync> {
-        if !(base_url.starts_with("https://") || base_url.starts_with("http://127.0.0.1"))
-        {
+        if !(base_url.starts_with("https://") || base_url.starts_with("http://127.0.0.1")) {
             return Err(CoreSyncError {
                 code: "invalid".into(),
                 message: "the backend must be https".into(),

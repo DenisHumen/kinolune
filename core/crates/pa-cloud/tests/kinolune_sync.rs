@@ -56,7 +56,10 @@ fn fake() -> (String, Files) {
             let mut line = String::new();
             r.read_line(&mut line).unwrap();
             let mut parts = line.split_whitespace();
-            let (method, target) = (parts.next().unwrap().to_owned(), parts.next().unwrap().to_owned());
+            let (method, target) = (
+                parts.next().unwrap().to_owned(),
+                parts.next().unwrap().to_owned(),
+            );
             let (mut len, mut auth, mut proof) = (0usize, String::new(), String::new());
             loop {
                 let mut h = String::new();
@@ -94,12 +97,24 @@ fn fake() -> (String, Files) {
                         let list: Vec<String> = f
                             .iter()
                             .filter(|(k, _)| k.starts_with(&dir) && !k[dir.len()..].contains('/'))
-                            .map(|(k, v)| format!("{{\"path\":\"{k}\",\"size\":{},\"updated_ms\":1}}", v.len()))
+                            .map(|(k, v)| {
+                                format!(
+                                    "{{\"path\":\"{k}\",\"size\":{},\"updated_ms\":1}}",
+                                    v.len()
+                                )
+                            })
                             .collect();
-                        (200, format!("{{\"files\":[{}]}}", list.join(",")).into_bytes())
+                        (
+                            200,
+                            format!("{{\"files\":[{}]}}", list.join(",")).into_bytes(),
+                        )
                     }
                     ("GET", "/v1/sync/stat") => match f.get(&p) {
-                        Some(v) => (200, format!("{{\"path\":\"{p}\",\"size\":{},\"updated_ms\":1}}", v.len()).into_bytes()),
+                        Some(v) => (
+                            200,
+                            format!("{{\"path\":\"{p}\",\"size\":{},\"updated_ms\":1}}", v.len())
+                                .into_bytes(),
+                        ),
                         None => (404, b"{\"error\":\"not_found\"}".to_vec()),
                     },
                     ("GET", "/v1/sync/file") => {
@@ -122,12 +137,17 @@ fn fake() -> (String, Files) {
                             (200, format!("{{\"size\":{}}}", e.len()).into_bytes())
                         }
                     }
-                    ("DELETE", "/v1/sync/file") => (if f.remove(&p).is_some() { 204 } else { 404 }, Vec::new()),
+                    ("DELETE", "/v1/sync/file") => {
+                        (if f.remove(&p).is_some() { 204 } else { 404 }, Vec::new())
+                    }
                     ("POST", "/v1/sync/dir") => (204, Vec::new()),
                     _ => (404, Vec::new()),
                 }
             };
-            let head = format!("HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", out.len());
+            let head = format!(
+                "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                out.len()
+            );
             s.write_all(head.as_bytes()).unwrap();
             s.write_all(&out).unwrap();
         }
@@ -148,10 +168,15 @@ fn the_folder_operations_work_over_the_sync_api() {
     assert!(fs.stat(&state).unwrap().is_dir());
     let j = state.join("k1.jsonl").unwrap();
     let big = vec![b'x'; 300 * 1024];
-    assert_eq!(w.write_file(&j, 0, &mut &big[..], big.len() as u64).unwrap(), big.len() as u64);
+    assert_eq!(
+        w.write_file(&j, 0, &mut &big[..], big.len() as u64)
+            .unwrap(),
+        big.len() as u64
+    );
     assert_eq!(fs.stat(&j).unwrap().size, big.len() as u64);
     // Append, then read back across the boundary.
-    w.write_file(&j, big.len() as u64, &mut &b"END\n"[..], 4).unwrap();
+    w.write_file(&j, big.len() as u64, &mut &b"END\n"[..], 4)
+        .unwrap();
     let src = fs.open(&j).unwrap();
     let mut tail = [0u8; 6];
     src.read_exact_at(src.size() - 6, &mut tail).unwrap();

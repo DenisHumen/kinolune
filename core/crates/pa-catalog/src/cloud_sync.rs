@@ -110,10 +110,12 @@ impl Catalog {
                 },
             )
             .optional()?;
-        Ok(row.map_or_else(CloudSyncStatus::default, |s| CloudSyncStatus {
-            pending: pending.unsigned_abs(),
-            ..s
-        }))
+        Ok(
+            row.map_or_else(CloudSyncStatus::default, |s| CloudSyncStatus {
+                pending: pending.unsigned_abs(),
+                ..s
+            }),
+        )
     }
 
     fn cloud_failed(&self, code: &str) -> Result<CloudSyncRun, Error> {

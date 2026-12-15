@@ -22,7 +22,11 @@ fn device(id: &'static str) -> Device {
     let catalog = Catalog::open(dir.path().join("library.db")).unwrap();
     let st = catalog.set_cloud_sync(true, id).unwrap();
     assert!(st.enabled);
-    Device { id, catalog, _dir: dir }
+    Device {
+        id,
+        catalog,
+        _dir: dir,
+    }
 }
 
 fn named(name: &str) -> ProfileSettings {
@@ -41,7 +45,11 @@ impl Device {
     }
 
     fn has(&self, name: &str) -> bool {
-        self.catalog.profiles().unwrap().iter().any(|p| p.name == name)
+        self.catalog
+            .profiles()
+            .unwrap()
+            .iter()
+            .any(|p| p.name == name)
     }
 }
 

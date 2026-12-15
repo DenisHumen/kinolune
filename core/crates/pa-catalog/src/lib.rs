@@ -115,6 +115,7 @@ pub mod anime_signals;
 mod audiobooks;
 pub mod book_metadata;
 mod book_names;
+mod cloud_sync;
 mod connect;
 mod content_kind;
 mod delete;
@@ -129,7 +130,6 @@ mod fix;
 mod folder_auto;
 mod folder_probe;
 pub mod folder_rules;
-mod cloud_sync;
 mod folder_sync;
 pub mod frame_search;
 mod guard;
@@ -188,6 +188,7 @@ pub use anime_db::{AnimeDb, AnimeDbInfo, AnimeDbOrigin, AnimeTitles, LoadedAnime
 pub use anime_order::AnimeLists;
 pub use audiobooks::{Audiobook, BookChapter, BookProgress};
 pub use book_metadata::{BookMetadataOptions, BookMetadataReport, BookProviders};
+pub use cloud_sync::{CloudSyncRun, CloudSyncStatus};
 pub use connect::{Connector, LocalConnector, SourceOpener, SourcesConnector};
 pub use content_kind::{FolderKind, OwnVideo};
 pub use delete::{DeleteReport, SourceDeletion};
@@ -200,7 +201,6 @@ pub use error::Error;
 pub use external_titles::{ExternalTitle, TitleKind};
 pub use folder_probe::FolderJournal;
 pub use folder_rules::{FolderRuleInfo, ReleaseTemplate};
-pub use cloud_sync::{CloudSyncRun, CloudSyncStatus};
 pub use folder_sync::{FOLDER_UNPAIRED, FolderSyncMode, FolderSyncRun, FolderSyncStatus};
 pub use frame_search::{
     FfmpegFrames, FrameReader, FrameSearchOptions, FrameSearchProgress, FrameSearchReport,

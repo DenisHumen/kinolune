@@ -293,7 +293,11 @@ fn seal_line(seal: Option<&SealKey>, device: &str, text: String) -> Result<Strin
 /// The plain text of a line: a sealed line opened with `seal` (`None` if
 /// it cannot be: no key, another family or journal, damage), any other
 /// line as it is.
-fn unseal_line<'b>(seal: Option<&SealKey>, device: &str, line: &'b [u8]) -> Option<std::borrow::Cow<'b, [u8]>> {
+fn unseal_line<'b>(
+    seal: Option<&SealKey>,
+    device: &str,
+    line: &'b [u8],
+) -> Option<std::borrow::Cow<'b, [u8]>> {
     let trimmed = line.trim_ascii();
     let Some(rest) = trimmed.strip_prefix(PREFIX_SEALED.as_bytes()) else {
         return Some(line.into());
@@ -827,7 +831,9 @@ impl<'a> Folder<'a> {
                     },
                 };
                 let hash = entry.hash();
-                out.extend_from_slice(seal_line(self.seal, device, log_line(&entry, &hash))?.as_bytes());
+                out.extend_from_slice(
+                    seal_line(self.seal, device, log_line(&entry, &hash))?.as_bytes(),
+                );
                 out.push(b'\n');
                 last = Chain {
                     seq: entry.seq,
@@ -997,10 +1003,12 @@ impl<'a> Folder<'a> {
         let mut chain = Chain::start();
         let mut ops: Vec<Op> = bytes[body..]
             .split(|b| *b == b'\n')
-            .filter_map(|line| match classify_sealed(self.seal, device, line, &mut chain) {
-                Line::Entry(e) => verified(signer, device, &e).ok(),
-                _ => None,
-            })
+            .filter_map(
+                |line| match classify_sealed(self.seal, device, line, &mut chain) {
+                    Line::Entry(e) => verified(signer, device, &e).ok(),
+                    _ => None,
+                },
+            )
             .filter_map(|text| outbox::decode(&text).ok())
             .filter(|op| op.hlc.device == device)
             .collect();
