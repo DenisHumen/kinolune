@@ -535,7 +535,7 @@ jobs:
             [ "$try" = 3 ] && exit 1
             echo "::warning::flutter build failed, retry $try"; sleep 30
           done
-      # BUG-131: Xcode prints only «linking with `cc` failed»; the reason is
+      # BUG-127: Xcode prints only «linking with `cc` failed»; the reason is
       # in the build hook's own output.
       - name: The Rust core's linker output
         if: ${{ failure() }}
