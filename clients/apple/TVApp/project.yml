@@ -181,7 +181,9 @@ targets:
   # Apple TV home screen. Reads the snapshot of the app, links neither the
   # core nor the player.
   TopShelf:
-    type: tv-app-extension
+    # Not tv-app-extension: its entry point (_TVExtensionMain) is for the old
+    # TVTopShelfProvider API and exits at once with TVTopShelfContentProvider.
+    type: app-extension
     platform: tvOS
     sources:
       - path: TopShelf
