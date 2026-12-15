@@ -7,39 +7,91 @@
   </picture>
 </p>
 
-<p align="center"><b>A free media player for your home: movies, TV shows, anime, music and Twitch on all your devices — no cloud, no accounts.</b></p>
+<h3 align="center">A free media player for your home</h3>
+
+<p align="center">Movies, shows, anime, music and Twitch — on your computer, phone and TV.<br>Your library stays yours: everything essential runs locally and for free.</p>
 
 <p align="center">
-  <a href="https://kinolune.com"><img alt="Website kinolune.com" src="https://img.shields.io/badge/site-kinolune.com-8b2942"></a>
-  <a href="LICENSE"><img alt="License: MPL-2.0" src="https://img.shields.io/badge/license-MPL--2.0-blue.svg"></a>
+  <a href="https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true"><img alt="Latest release" src="https://img.shields.io/github/v/release/DenisHumen/kinolune?include_prereleases&amp;label=release&amp;color=8b2942"></a>
+  <a href="LICENSE"><img alt="License MPL-2.0" src="https://img.shields.io/badge/license-MPL--2.0-blue.svg"></a>
   <a href="https://github.com/DenisHumen/kinolune/actions/workflows/rust.yml"><img alt="Rust" src="https://github.com/DenisHumen/kinolune/actions/workflows/rust.yml/badge.svg"></a>
   <a href="https://github.com/DenisHumen/kinolune/actions/workflows/flutter.yml"><img alt="Flutter" src="https://github.com/DenisHumen/kinolune/actions/workflows/flutter.yml/badge.svg"></a>
   <a href="https://github.com/DenisHumen/kinolune/actions/workflows/hygiene.yml"><img alt="Hygiene" src="https://github.com/DenisHumen/kinolune/actions/workflows/hygiene.yml/badge.svg"></a>
-  <a href="https://github.com/DenisHumen/kinolune/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/DenisHumen/kinolune?include_prereleases&amp;label=release"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-informational">
+  <a href="https://reuse.software/"><img alt="REUSE" src="https://img.shields.io/badge/REUSE-compliant-green"></a>
 </p>
 
-<p align="center">Website: <a href="https://kinolune.com"><b>kinolune.com</b></a></p>
+<p align="center">
+  <a href="https://kinolune.com"><b>kinolune.com</b></a> ·
+  <a href="https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true">Download</a> ·
+  <a href="docs/user/README.md">User guide</a> ·
+  <a href="https://github.com/DenisHumen/kinolune/discussions">Discussions</a>
+</p>
 
 <p align="center"><a href="README.md">Русский</a> · <b>English</b></p>
 
-## Features
+<p align="center">
+  <img alt="Kinolune home screen" src="docs/screenshots/readme/desktop-home.png" width="860">
+</p>
 
-- a library of movies, TV shows and anime with accurate recognition from file and folder names;
-- playback of almost any format, HDR/Dolby Vision, audio passthrough;
-- sources: local folders, SMB, NFS, WebDAV, cloud drives, Plex/Jellyfin/Emby, our own media server;
-- a music player (mp3, flac, alac, opus, dsd…), gapless playback, lyrics;
-- a comfortable Twitch client: live streams with chat, VODs, favourite streamers;
-- continue watching on any device, with no cloud: everything stays local;
-- our own NAS Linux distribution with a simple installer and RAID.
+## ✨ Features
 
-The project runs no servers and has no accounts: the app runs on your devices, requests to TMDB and other services go directly from your device, and there is no telemetry. The product name is **Kinolune** (ADR-0011); the repository was called `project_alpha` until 2026-11-15, and GitHub redirects old links.
+| | |
+|---|---|
+| 🎬 **Library** | Movies, shows and anime are recognised on their own — from file and folder names, no manual tagging. Posters, plots, cast, seasons. |
+| ▶️ **Player** | Almost any format, 4K and HDR, audio passthrough, subtitles, skip intro and credits, “Next episode”. |
+| 📂 **Sources** | Local folders, SMB, NFS, WebDAV, cloud drives, Plex, Jellyfin, Emby and your own Kinolune server. Devices on your home network are found automatically. |
+| 🎵 **Music** | mp3, FLAC, ALAC, Opus, DSD; gapless playback, lyrics, mixes. |
+| 📺 **Twitch** | Live streams with chat, several streams at once, favourite channels, recordings and a stream archive. |
+| 🔄 **All your devices** | Continue watching on any of your devices: progress syncs over your home network. Profiles, kids mode, PIN. |
+| 🌍 **Languages** | Ukrainian, Russian and English interface. |
 
-## Status
+## 🖼 Screenshots
 
-🚧 **Early alpha builds** for Linux, Windows, macOS and Android. Current progress: [docs/STATUS.md](docs/STATUS.md); the full plan: [docs/ROADMAP.md](docs/ROADMAP.md); live per-task progress: [the `progress` branch](https://github.com/DenisHumen/kinolune/blob/progress/README.md) (documents are in Russian).
+<table>
+  <tr>
+    <td><img alt="Movie page" src="docs/screenshots/readme/desktop-movie-detail.png"></td>
+    <td><img alt="Show page" src="docs/screenshots/readme/desktop-show-detail.png"></td>
+  </tr>
+  <tr>
+    <td align="center">Movie page</td>
+    <td align="center">Show page</td>
+  </tr>
+  <tr>
+    <td><img alt="Music" src="docs/screenshots/readme/desktop-music.png"></td>
+    <td><img alt="Twitch" src="docs/screenshots/readme/desktop-twitch.png"></td>
+  </tr>
+  <tr>
+    <td align="center">Music</td>
+    <td align="center">Twitch</td>
+  </tr>
+</table>
 
-## Install the app
+<sub>Taken with a demo library; the artwork is drawn in code. Phone and Apple TV screenshots are coming.</sub>
+
+## 🔒 Privacy
+
+The app runs on your devices: the library, history and progress stay there, requests to TMDB and other services go straight from your device, and there are no ads or trackers. Details — in the [privacy policy](docs/legal/privacy-policy.md).
+
+**Kinolune+** is a paid subscription for what needs our backend: instant notifications, reaching your server away from home through our relay, cloud sync and accounts. Without it those features are off; everything local always works, for free.
+
+## 🧭 Platforms and status
+
+🚧 **Early alpha builds.** Expect bugs — please report them in [Issues](https://github.com/DenisHumen/kinolune/issues).
+
+| Platform | State |
+|---|---|
+| 🐧 Linux (x86_64, ARM64) | alpha: apt, dnf, AppImage, `.tar.gz` |
+| 🪟 Windows | alpha: installer |
+| 🍎 macOS (Apple Silicon, Intel) | alpha: `.dmg` |
+| 🤖 Android, Android TV | alpha: `.apk` |
+| 📱 iPhone, iPad | in development |
+| 📺 Apple TV | in development |
+| 🖥 Your own server (Docker, systemd) | alpha |
+| 💿 Kinolune OS (NAS distro) | planned |
+
+What is in progress — [docs/STATUS.md](docs/STATUS.md) (Russian); the plan — [docs/roadmap/plan.md](docs/roadmap/plan.md), tasks — [docs/tasks/](docs/tasks/); live progress — [the `progress` branch](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
+
+## 📦 Install
 
 All builds are on the [app releases page](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true) (the top one is the latest). These are alpha versions for now.
 
@@ -61,7 +113,7 @@ The commands are the same on x86_64 and ARM64. Other distributions: the AppImage
 
 **Windows** — the `kinolune-*-windows-x64-setup.exe` installer, **macOS** — `kinolune-*-macos-arm64.dmg` (Apple Silicon) or `macos-x86_64.dmg` (Intel), **Android and Android TV** — `kinolune-*-android-arm64-v8a.apk` (older devices: `armeabi-v7a`). All from the [latest release](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true). On Windows, macOS and Linux (AppImage, `.tar.gz`) the app updates itself.
 
-## Your own server (optional)
+## 🏠 Your own server (optional)
 
 The Kinolune server keeps the library on one computer or NAS and serves it to every device at home: shared progress, transcoding, «optimize for download». The app also works without it — with folders, SMB, NFS, WebDAV and clouds directly.
 
@@ -90,52 +142,55 @@ curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/
 
 The server port is 8487/tcp, discovery uses mDNS (5353/udp); by default the server is reachable from the home network only. More: [docs/user/en/13-server.md](docs/user/en/13-server.md).
 
-## How to use
+## 🚀 How to use
 
-1. Open Kinolune and add a source: **Settings → Sources → Add**. A Kinolune server, an SMB NAS and Plex/Jellyfin/Emby on the home network are found automatically.
-2. Your own server is set up right from the app: find → become the owner → pick folders → scan.
-3. The library is recognized automatically; movies, shows and anime appear on Home. Watch progress syncs between your devices without a cloud.
-4. Twitch is in **Streams**; sign in from the Twitch settings.
-5. Reaching your server away from home: **Settings → Server → Remote access** (off by default).
+1. Open Kinolune and add a source: **Settings → Sources → Add**. A Kinolune server, SMB shares and Plex/Jellyfin/Emby on your home network are found automatically.
+2. Your own server is set up right from the app: find it → become its owner → pick folders → scan.
+3. The library is recognised on its own; movies, shows and anime appear on Home. Watch progress syncs between your devices on your home network.
+4. Twitch lives under **Streams**; sign in from the Twitch settings or from your phone.
+5. Reaching your server away from home — **Settings → Server → Remote access** (off by default).
 
-Full user guide: [docs/user/](docs/user/README.md).
+Full guide — [docs/user/](docs/user/README.md).
 
-## Contributing
+## 🤝 Contributing
 
-Pull requests are welcome: see [CONTRIBUTING](.github/CONTRIBUTING.md) (English summary at the end) and the [Code of Conduct](.github/CODE_OF_CONDUCT.md). AI agents: see [AGENTS.md](AGENTS.md). Questions and ideas go to [Discussions](https://github.com/DenisHumen/kinolune/discussions). Report vulnerabilities privately only, see [SECURITY](.github/SECURITY.md).
+Pull requests are welcome — see [CONTRIBUTING](.github/CONTRIBUTING.md) and the [code of conduct](.github/CODE_OF_CONDUCT.md). AI agents — [AGENTS.md](AGENTS.md). Questions and ideas — in [Discussions](https://github.com/DenisHumen/kinolune/discussions). Vulnerabilities — privately only, see [SECURITY](.github/SECURITY.md).
 
-Where things live:
+How work is organised: one task is one file in [`docs/tasks/`](docs/tasks/) and one `feat/<ID>-…` branch; when you take a task, open a draft PR with `[<ID>]` in the title right away. Live device checks follow the files in [`docs/checks/`](docs/checks/README.md).
 
-| Directory | What's inside |
+<details>
+<summary><b>Repository layout</b></summary>
+
+| Directory | Contents |
 |---|---|
 | [`core/`](core/) | Rust core: sources, recognition, library, sync |
-| [`clients/`](clients/) | the Flutter app and native players (Android, Apple, desktop) |
-| [`server/`](server/) | the media server |
-| [`distro/`](distro/) | Kinolune OS, the NAS distribution |
+| [`clients/`](clients/) | Flutter app and native players (Android, Apple, desktop) |
+| [`server/`](server/) | media server |
+| [`distro/`](distro/) | Kinolune OS — the NAS distro |
 | [`packaging/`](packaging/) | packages and installers |
 | [`design/`](design/) | brand, tokens, icons |
-| [`config/`](config/) | the signed remote config |
+| [`config/`](config/) | signed remote config |
 | [`tools/`](tools/) | library builds, releases, QA and test media, roadmap |
-| [`docs/`](docs/) | documentation, ADRs, plans |
+| [`docs/`](docs/) | documentation, ADRs, plans, tasks |
 
-## Donate
+</details>
 
-Donation platforms are still being set up; once they are live, links will appear here and on the repository's **Sponsor** button. Bug reports, wrong-match examples and pull requests already help a lot.
+## 📚 Documentation
 
-## Documentation
+- [docs/user/](docs/user/README.md) — user guide: install, sources, recognition, player
+- [docs/STRATEGY.md](docs/STRATEGY.md) — strategy and key decisions
+- [docs/roadmap/plan.md](docs/roadmap/plan.md) and [docs/tasks/](docs/tasks/) — plan and tasks
+- [docs/adr/](docs/adr/) — architecture decision records
+- [docs/dev/architecture.md](docs/dev/architecture.md) — architecture for developers
+- [docs/research/](docs/research/) — research
+- [docs/legal/privacy-policy.md](docs/legal/privacy-policy.md) — privacy policy
 
-Most documentation is in Russian for now; the user guide is in Russian and English.
+## 💜 Support
 
-- [docs/user/](docs/user/README.md): user guide in Russian and English (installing, sources, recognition, playback)
-- [docs/STRATEGY.md](docs/STRATEGY.md): strategy and key decisions
-- [docs/ROADMAP.md](docs/ROADMAP.md): detailed plan and task checklist
-- [docs/adr/](docs/adr/): architecture decision records
-- [docs/dev/architecture.md](docs/dev/architecture.md): architecture for developers
-- [docs/research/](docs/research/): research notes
-- [docs/legal/privacy-policy.md](docs/legal/privacy-policy.md): privacy policy
+Donation platforms are still being set up; once they are, links will be here and on the **Sponsor** button. Bug reports, misrecognition examples and pull requests already help a lot — and a Kinolune+ subscription funds development and unlocks the cloud features.
 
-## License
+## ⚖️ License
 
-Code is licensed under [MPL-2.0](LICENSE). The repository follows the [REUSE](https://reuse.software/) specification: each file's licence is in its header or in [REUSE.toml](REUSE.toml), licence texts are in [LICENSES/](LICENSES/).
+Code — [MPL-2.0](LICENSE). The project follows the [REUSE](https://reuse.software/) specification: every file's licence is in its header or in [REUSE.toml](REUSE.toml), licence texts are in [LICENSES/](LICENSES/).
 
-Kinolune is not affiliated with Infuse/Firecore, Plex, Jellyfin, Emby, Twitch, TMDB or any other service mentioned; their names belong to their owners.
+Kinolune is not affiliated with Infuse/Firecore, Plex, Jellyfin, Emby, Twitch, TMDB or other services mentioned; their names belong to their owners.
