@@ -190,8 +190,13 @@ class TwitchWatchController extends ChangeNotifier {
 
   /// Sends [url] to open on [to] (a phone; null: every device). False
   /// when sync does not run.
-  Future<bool> sendLink(String url, {String? to}) =>
-      _send(TwitchWatchAction.link, jsonEncode({'v': 1, 'url': url}), to);
+  /// [kind] tells the phone what the link is for: `twitch-sign-in` — the
+  /// Twitch activation page of this TV's sign-in (TWI-021).
+  Future<bool> sendLink(String url, {String? to, String? kind}) => _send(
+    TwitchWatchAction.link,
+    jsonEncode({'v': 1, 'url': url, 'kind': ?kind}),
+    to,
+  );
 
   /// The phone posted [text] in the chat of [login] that [to] plays:
   /// the «Отправлено» bubble shows there too (TWI-039).
@@ -221,7 +226,7 @@ class TwitchWatchController extends ChangeNotifier {
   final _changes = StreamController<TwitchWatchChange>.broadcast();
   final _links =
       StreamController<
-        ({String deviceId, String? name, String url})
+        ({String deviceId, String? name, String url, String? kind})
       >.broadcast();
   final _started = StreamController<RemoteTwitchWatch>.broadcast();
   final _sent =
@@ -251,8 +256,8 @@ class TwitchWatchController extends ChangeNotifier {
   Stream<RemoteTwitchWatch> get started => _started.stream;
 
   /// Links sent here to open (TWI-037 «Открыть на телефоне»).
-  Stream<({String deviceId, String? name, String url})> get links =>
-      _links.stream;
+  Stream<({String deviceId, String? name, String url, String? kind})>
+  get links => _links.stream;
 
   /// Starts listening to the family.
   void start() {
@@ -281,7 +286,12 @@ class TwitchWatchController extends ChangeNotifier {
       case TwitchWatchAction.link:
         final url = _url(f.state);
         if (url != null) {
-          _links.add((deviceId: f.deviceId, name: f.deviceName, url: url));
+          _links.add((
+            deviceId: f.deviceId,
+            name: f.deviceName,
+            url: url,
+            kind: _field(f.state, 'kind', 32),
+          ));
         }
       case TwitchWatchAction.sent:
         final text = _text(f.state);
