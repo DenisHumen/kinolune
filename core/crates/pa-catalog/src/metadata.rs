@@ -3489,8 +3489,31 @@ fn apply(
         )?;
     }
     crate::numbering::flag_conflicts(tx, &season_conflicts, now)?;
+    crate::numbering::flag_season_collisions(tx, target, now)?;
     record_state(tx, target, "matched", language, None, now)?;
     Ok(Some(target))
+}
+
+impl Catalog {
+    /// META-038: the layout self-check over every series of the library —
+    /// files of different scan seasons on one episode go to review
+    /// ([`crate::numbering::flag_season_collisions`]). The metadata run
+    /// does the same for each work it matches. Returns the matches flagged.
+    pub fn check_layout(&self) -> Result<usize, Error> {
+        let now = crate::now_ms();
+        let mut conn = self.lock();
+        let works: Vec<i64> = conn
+            .prepare("SELECT id FROM works WHERE kind IN ('show', 'anime')")?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        let tx = conn.transaction()?;
+        let mut n = 0;
+        for w in works {
+            n += crate::numbering::flag_season_collisions(&tx, w, now)?;
+        }
+        tx.commit()?;
+        Ok(n)
+    }
 }
 
 /// Marks whether the anime stage of `work` is still to run.

@@ -300,6 +300,61 @@ pub(crate) fn flag_conflicts(
     Ok(n)
 }
 
+/// META-038, a layout self-check: files the scan placed in different
+/// seasons (`features_json.scan_season`) that landed on one episode of
+/// `work` are not versions of it — one of the seasons is laid out wrong.
+/// Their automatic matches go to review with `signals.season_collision`
+/// (the seasons the scan read) instead of standing as versions. Returns the
+/// number of matches flagged.
+pub(crate) fn flag_season_collisions(
+    tx: &Transaction<'_>,
+    work: i64,
+    now: i64,
+) -> Result<usize, Error> {
+    let n = tx.execute(
+        concat!(
+            "WITH scanned AS (
+                 SELECT me.episode_id, m.id AS match_id,
+                        CASE WHEN json_valid(m.features_json)
+                             THEN json_extract(m.features_json, '$.scan_season') END AS season
+                 FROM matches m JOIN match_episodes me ON me.match_id = m.id
+                 WHERE m.work_id = ?1 AND ",
+            recomputable!(),
+            "),
+             collided AS (
+                 SELECT episode_id, group_concat(DISTINCT season) AS seasons
+                 FROM scanned WHERE season IS NOT NULL
+                 GROUP BY episode_id HAVING count(DISTINCT season) > 1)
+             UPDATE matches AS m SET state = 'auto_review',
+                 explanation_json = json_set(
+                     CASE WHEN json_valid(m.explanation_json) THEN m.explanation_json
+                          ELSE '{}' END,
+                     '$.signals', json_patch(
+                         CASE WHEN json_valid(m.explanation_json)
+                               AND json_type(m.explanation_json, '$.signals') = 'object'
+                              THEN json_extract(m.explanation_json, '$.signals')
+                              ELSE '{}' END,
+                         json_object('season_collision',
+                             (SELECT c.seasons FROM scanned s
+                              JOIN collided c ON c.episode_id = s.episode_id
+                              WHERE s.match_id = m.id LIMIT 1)))),
+                 updated_at_ms = ?2
+             WHERE m.state = 'auto' AND m.id IN (
+                 SELECT s.match_id FROM scanned s JOIN collided c ON c.episode_id = s.episode_id)"
+        ),
+        params![work, now],
+    )?;
+    if n > 0 {
+        tracing::info!(
+            target: "pa_catalog::metadata",
+            work,
+            files = n,
+            "files of different seasons on one episode: sent to review"
+        );
+    }
+    Ok(n)
+}
+
 /// TMDB seasons the renumbered episodes fall into.
 #[must_use]
 pub fn seasons(renumbered: &[Renumbered]) -> Vec<u32> {
