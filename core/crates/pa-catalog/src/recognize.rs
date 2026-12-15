@@ -1233,7 +1233,10 @@ fn plan_changed(o: &Old, plan: Option<&FilePlan>) -> bool {
     seasons.sort_unstable();
     seasons.dedup();
     was_series != plan.work.is_series()
-        || (o.kind == "show" && plan.work.is_series() && seasons != o.seasons)
+        // META-037: anime too — a library folded before a fix (sequels
+        // in season 1) is planned again; the metadata run then renumbers
+        // the work from the new plan.
+        || ((o.kind == "show" || o.kind == "anime") && plan.work.is_series() && seasons != o.seasons)
         || (!o.provider_matched
             && TitleKey::new(&o.title).loose != TitleKey::new(&plan.work.title).loose)
 }
@@ -1281,10 +1284,13 @@ fn replan_outdated(
     if old.is_empty() {
         return Ok(());
     }
+    let reviewed = old.len();
+    let mut redone = 0usize;
     let tx = conn.transaction()?;
     for o in old {
         let changed = plan_changed(&o, planner.plan(&o.path).as_ref());
         if changed {
+            redone += 1;
             tx.execute("DELETE FROM matches WHERE id = ?1", [o.match_id])?;
         } else {
             tx.execute(
@@ -1294,6 +1300,14 @@ fn replan_outdated(
         }
     }
     tx.commit()?;
+    tracing::info!(
+        target: "pa_catalog::recognize",
+        source_id,
+        reviewed,
+        redone,
+        version = parse::PARSER_VERSION,
+        "recognition review (META-037): {reviewed} automatic decisions reviewed, {redone} recognised anew"
+    );
     Ok(())
 }
 
