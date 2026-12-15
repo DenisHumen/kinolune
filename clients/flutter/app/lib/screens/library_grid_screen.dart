@@ -183,7 +183,11 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _pendingSelected = null;
     _paged = PagedItems(_queries, _query)..addListener(_onPaged);
     _alphabet = const [];
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    // BUG-121: the saved view may arrive between the first build and the first
+    // layout; a position without dimensions throws on jumpTo.
+    if (_scroll.hasClients && _scroll.position.hasContentDimensions) {
+      _scroll.jumpTo(0);
+    }
     setState(() {});
   }
 

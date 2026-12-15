@@ -515,6 +515,16 @@ ThemeData buildKinoluneTheme(
       backgroundColor: c.bgElevated.withValues(alpha: .96),
       indicatorColor: KColors.accent.withValues(alpha: .22),
       surfaceTintColor: Colors.transparent,
+      // BUG-122: the pill is a faint accent tint, so the selected icon is
+      // light; Material's default (onSecondaryContainer) was dark on dark.
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          size: 24,
+          color: states.contains(WidgetState.selected)
+              ? c.textPrimary
+              : c.textSecondary,
+        ),
+      ),
       labelTextStyle: WidgetStatePropertyAll(textTheme.labelSmall),
       height: 64,
     ),
