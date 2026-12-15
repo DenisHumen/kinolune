@@ -530,9 +530,7 @@ impl Series {
     /// its `tmdboffset` then places it in the one TMDB season. Only when
     /// TMDB's seasons are known and lack `p.season`.
     fn part_as_entry(&self, p: SeasonEpisode) -> Option<Canonical> {
-        if p.season < 2
-            || self.tmdb_seasons.is_empty()
-            || self.tmdb_seasons.contains_key(&p.season)
+        if p.season < 2 || self.tmdb_seasons.is_empty() || self.tmdb_seasons.contains_key(&p.season)
         {
             return None;
         }
