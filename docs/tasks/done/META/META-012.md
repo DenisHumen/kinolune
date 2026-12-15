@@ -1,0 +1,4 @@
+- [x] **META-012** Дополнительные провайдеры [P1]
+  - Что: TVDB v4 (только ключ пользователя), TVmaze (daily-шоу, CC BY-SA), Fanart.tv (clearlogo и clearart, ключ проекта плюс личный ключ), OpenSubtitles moviehash → ID.
+  - deps: META-009 · size: M · parallel: yes · веха: M2 · ref: 03 §3.1
+  - done when: тесты на записанных ответах; daily-шоу (A11) матчатся по дате.

@@ -1,0 +1,4 @@
+- [ ] **LEGAL-006** (owner) Twitch: ToS, Developer Agreement, регистрация приложения
+  - Что: заключение по воспроизведению через GQL и загрузкам (только full), тексты предупреждений; регистрация приложения в dev-консоли Twitch (публичный client_id).
+  - deps: — · size: M · parallel: yes · веха: M7 · ref: 06 §1.5, §2.6
+  - done when: заключение в `docs/legal/`; client_id выдан.
