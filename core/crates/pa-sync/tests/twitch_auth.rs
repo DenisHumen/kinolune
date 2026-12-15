@@ -975,6 +975,7 @@ fn the_folder_journal_never_gets_the_sealed_pair() {
         )
         .unwrap();
     assert!(folder::for_folder(&set).is_none());
+    assert_eq!(folder::for_sealed(&set).as_ref(), Some(&set), "the cloud");
     let clear = r
         .record(&conn, twitch_auth::clear_op(PROFILE, USER_ID), 2)
         .unwrap();
