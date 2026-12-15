@@ -20,6 +20,8 @@ import '../widgets/qr_code.dart';
 import '../widgets/settings_tiles.dart';
 import 'account_backend.dart';
 import 'account_controller.dart';
+import '../sync/cloud_sync_controller.dart';
+import '../sync/device_sync.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/page_bar.dart';
 
@@ -43,12 +45,16 @@ class AccountScreen extends StatefulWidget {
   const AccountScreen({
     super.key,
     required this.controller,
+    this.cloudSync,
     this.openUrl,
     this.saveExport = _saveWithPicker,
     this.subscribe,
   });
 
   final AccountController controller;
+
+  /// SUB-012: cloud sync of this library (Kinolune+); hidden when null.
+  final CloudSyncController? cloudSync;
 
   /// Opens the sign-in page; default [openExternalLink].
   final AccountUrlOpener? openUrl;
@@ -405,6 +411,18 @@ class _AccountScreenState extends State<AccountScreen> {
                 subtitleLines: 2,
                 onTap: _c.busy ? null : () => unawaited(_redeemGift()),
               ),
+            if (widget.cloudSync case final cloud?)
+              ListenableBuilder(
+                listenable: cloud,
+                builder: (context, _) => SettingsSwitchTile(
+                  key: const ValueKey('account-cloud-sync'),
+                  icon: Icons.cloud_sync_outlined,
+                  title: l.accountCloudSync,
+                  subtitle: _cloudText(l, cloud),
+                  value: cloud.state.enabled,
+                  onChanged: (on) => unawaited(cloud.setEnabled(on)),
+                ),
+              ),
             SettingsTile(
               key: const ValueKey('account-refresh'),
               icon: Icons.refresh,
@@ -476,6 +494,21 @@ String featureName(AppLocalizations l, String feature) => switch (feature) {
 };
 
 /// An [AccountException.code] in words.
+/// The status line of cloud sync (SUB-012).
+String _cloudText(AppLocalizations l, CloudSyncController c) {
+  if (c.busy) return l.accountCloudSyncBusy;
+  if (c.blocked == 'plus_required') return l.accountCloudSyncNeedsPlus;
+  final s = c.state;
+  if (!s.enabled) return l.accountCloudSyncHint;
+  if (s.error == FolderSyncError.unpaired) return l.accountCloudSyncUnpaired;
+  if (s.error != null || c.blocked != null) return l.accountCloudSyncFailed;
+  if (s.readOnly) return l.accountCloudSyncReadOnly;
+  if (s.lastSync == null) return l.accountCloudSyncHint;
+  return s.devices == 0
+      ? l.accountCloudSyncDoneAlone
+      : l.accountCloudSyncDone(s.devices);
+}
+
 String accountErrorText(AppLocalizations l, String code) => switch (code) {
   'network' => l.accountErrorNetwork,
   'denied' => l.accountErrorDenied,

@@ -68,6 +68,7 @@ use crate::nodelog::{Entry, GENESIS, HASH_LEN, is_hash};
 use crate::op::{Op, OpBody, OpId, is_secret_setting};
 use crate::outbox;
 use crate::proto::{ENC_PLAIN, Payload};
+use crate::seal::SealKey;
 
 /// Folder of the journals, from the source root.
 pub const DIR: &str = "/.kinolune/state";
@@ -176,6 +177,9 @@ pub enum FolderError {
     /// keys are of another device.
     #[error("folder sync needs the family's keys")]
     Unsigned,
+    /// SUB-012: a line could not be sealed with the family key.
+    #[error("an op line could not be sealed")]
+    Sealing,
 }
 
 /// Where a reader stopped in another device's journal.
@@ -267,6 +271,50 @@ fn log_line(entry: &Entry, hash: &str) -> String {
         "{{\"seq\":{},\"prev\":\"{}\",\"hash\":\"{hash}\",{body}",
         entry.seq, entry.prev
     )
+}
+
+/// SUB-012: an op line sealed with the family key for the cloud, where
+/// the storage must not read the library: `{"sealed":"sb1.…"}`. The
+/// context binds it to the journal of `device`.
+const PREFIX_SEALED: &str = "{\"sealed\":\"";
+
+fn seal_context(device: &str) -> String {
+    format!("journal:{device}")
+}
+
+/// `text` sealed when a key is given, else as it is.
+fn seal_line(seal: Option<&SealKey>, device: &str, text: String) -> Result<String, FolderError> {
+    let Some(key) = seal else { return Ok(text) };
+    let sealed = crate::seal::seal(key, &seal_context(device), text.as_bytes())
+        .map_err(|_| FolderError::Sealing)?;
+    Ok(format!("{PREFIX_SEALED}{sealed}\"}}"))
+}
+
+/// The plain text of a line: a sealed line opened with `seal` (`None` if
+/// it cannot be: no key, another family or journal, damage), any other
+/// line as it is.
+fn unseal_line<'b>(
+    seal: Option<&SealKey>,
+    device: &str,
+    line: &'b [u8],
+) -> Option<std::borrow::Cow<'b, [u8]>> {
+    let trimmed = line.trim_ascii();
+    let Some(rest) = trimmed.strip_prefix(PREFIX_SEALED.as_bytes()) else {
+        return Some(line.into());
+    };
+    let inner = rest.strip_suffix(b"\"}")?;
+    let inner = std::str::from_utf8(inner).ok()?;
+    let plain = crate::seal::open(seal?, &seal_context(device), inner).ok()?;
+    Some(plain.to_vec().into())
+}
+
+/// [`classify`] of a line that may be sealed: one that does not open is
+/// [`Line::Broken`].
+fn classify_sealed(seal: Option<&SealKey>, device: &str, line: &[u8], last: &mut Chain) -> Line {
+    match unseal_line(seal, device, line) {
+        Some(plain) => classify(device, &plain, last),
+        None => Line::Broken,
+    }
 }
 
 fn peek_op_id(body: &str) -> Option<OpId> {
@@ -443,6 +491,8 @@ pub struct Folder<'a> {
     vfs: &'a dyn Vfs,
     /// The family's keys; without them nothing is read and no op written.
     trust: Option<&'a dyn FolderTrust>,
+    /// SUB-012: seals every op line (the cloud); `None` = plain lines.
+    seal: Option<&'a SealKey>,
     /// Whether the backend appended (`Some(true)`) or refused to
     /// (`Some(false)`) in this round's [`write`](Folder::write).
     appends: std::cell::Cell<Option<bool>>,
@@ -578,6 +628,7 @@ impl<'a> Folder<'a> {
         Self {
             vfs,
             trust: None,
+            seal: None,
             appends: std::cell::Cell::new(None),
         }
     }
@@ -589,6 +640,15 @@ impl<'a> Folder<'a> {
             trust: Some(trust),
             ..Self::new(vfs)
         }
+    }
+
+    /// SUB-012: op lines are sealed with `key` (the family key) when
+    /// written and must open with it when read: the cloud keeps only
+    /// ciphertext. Plain lines of the same journal are not read.
+    #[must_use]
+    pub fn with_seal(mut self, key: &'a SealKey) -> Self {
+        self.seal = Some(key);
+        self
     }
 
     /// Whether this folder holds the family's keys of `device`: only then
@@ -718,9 +778,10 @@ impl<'a> Folder<'a> {
             if let Some(nl) = buf.iter().position(|b| *b == b'\n') {
                 for line in buf[nl + 1..].split(|b| *b == b'\n').rev() {
                     let mut probe = Chain::start();
-                    match classify(device, line, &mut probe) {
+                    let plain = unseal_line(self.seal, device, line).unwrap_or_default();
+                    match classify(device, &plain, &mut probe) {
                         Line::Blank | Line::Broken => continue,
-                        Line::Entry(_) if split_line_has_place(line) => return Ok(probe),
+                        Line::Entry(_) if split_line_has_place(&plain) => return Ok(probe),
                         _ => break,
                     }
                 }
@@ -730,7 +791,7 @@ impl<'a> Folder<'a> {
         let mut last = Chain::start();
         if let Some((_, body)) = parse_header(&bytes) {
             for line in bytes[body..].split(|b| *b == b'\n') {
-                classify(device, line, &mut last);
+                classify_sealed(self.seal, device, line, &mut last);
             }
         }
         Ok(last)
@@ -756,7 +817,7 @@ impl<'a> Folder<'a> {
         }
         let count = bodies.len();
         // The op lines, each in the log after `last` (SYNC-017).
-        let lines = |mut last: Chain| -> Vec<u8> {
+        let lines = |mut last: Chain| -> Result<Vec<u8>, FolderError> {
             let mut out = Vec::new();
             for (op_id, body) in &bodies {
                 let entry = Entry {
@@ -770,14 +831,16 @@ impl<'a> Folder<'a> {
                     },
                 };
                 let hash = entry.hash();
-                out.extend_from_slice(log_line(&entry, &hash).as_bytes());
+                out.extend_from_slice(
+                    seal_line(self.seal, device, log_line(&entry, &hash))?.as_bytes(),
+                );
                 out.push(b'\n');
                 last = Chain {
                     seq: entry.seq,
                     hash,
                 };
             }
-            out
+            Ok(out)
         };
         let read_only = Written {
             read_only: true,
@@ -798,7 +861,7 @@ impl<'a> Folder<'a> {
         }
         let Some(meta) = stat_opt(self.vfs, &path)? else {
             let mut bytes = header_line(device, now_ms.max(1), 0, signer.is_some())?;
-            bytes.extend_from_slice(&lines(Chain::start()));
+            bytes.extend_from_slice(&lines(Chain::start())?);
             return match write_all(w, &path, 0, &bytes) {
                 Ok(()) => Ok(Written {
                     ops: count,
@@ -829,7 +892,7 @@ impl<'a> Folder<'a> {
             // what is there (readers see a hole, not a fork).
             Err(_) => Chain::start(),
         };
-        let lines = lines(last);
+        let lines = lines(last)?;
         // A line cut by a crash stays broken; ours starts on a new line.
         let mut data = Vec::with_capacity(lines.len() + 1);
         if meta.size > 0 {
@@ -940,10 +1003,12 @@ impl<'a> Folder<'a> {
         let mut chain = Chain::start();
         let mut ops: Vec<Op> = bytes[body..]
             .split(|b| *b == b'\n')
-            .filter_map(|line| match classify(device, line, &mut chain) {
-                Line::Entry(e) => verified(signer, device, &e).ok(),
-                _ => None,
-            })
+            .filter_map(
+                |line| match classify_sealed(self.seal, device, line, &mut chain) {
+                    Line::Entry(e) => verified(signer, device, &e).ok(),
+                    _ => None,
+                },
+            )
             .filter_map(|text| outbox::decode(&text).ok())
             .filter(|op| op.hlc.device == device)
             .collect();
@@ -1015,6 +1080,7 @@ impl<'a> Folder<'a> {
             let cursor = cursors.entry(device.clone()).or_default();
             let mut sink = Sink {
                 trust,
+                seal: self.seal,
                 apply,
                 entry,
                 report: &mut report,
@@ -1149,7 +1215,7 @@ impl<'a> Folder<'a> {
         let mut foreign: Vec<&[u8]> = Vec::new();
         let mut chain = Chain::start();
         for line in bytes[body..].split(|b| *b == b'\n') {
-            match classify(device, line, &mut chain) {
+            match classify_sealed(self.seal, device, line, &mut chain) {
                 Line::Entry(e) => match verified(signer, device, &e) {
                     // Unsigned or not ours: never signed after the fact.
                     Err(_) => {}
@@ -1185,7 +1251,7 @@ impl<'a> Folder<'a> {
             out.push(b'\n');
         }
         for e in &kept {
-            out.extend_from_slice(log_line(e, &e.hash()).as_bytes());
+            out.extend_from_slice(seal_line(self.seal, device, log_line(e, &e.hash()))?.as_bytes());
             out.push(b'\n');
         }
         match self.replace(w, device, &path, &out) {
@@ -1199,6 +1265,7 @@ impl<'a> Folder<'a> {
 /// Where the lines of a read go.
 struct Sink<'r> {
     trust: &'r dyn FolderTrust,
+    seal: Option<&'r SealKey>,
     apply: &'r mut dyn FnMut(&Op) -> Result<bool, String>,
     entry: &'r mut dyn FnMut(Entry, bool),
     report: &'r mut ReadReport,
@@ -1207,7 +1274,7 @@ struct Sink<'r> {
 impl Sink<'_> {
     fn take(&mut self, line: &[u8], device: &str, base: u64, chain: &mut Chain) {
         let before = chain.clone();
-        let entry = match classify(device, line, chain) {
+        let entry = match classify_sealed(self.seal, device, line, chain) {
             Line::Blank => return,
             Line::Broken => {
                 self.report.skipped += 1;

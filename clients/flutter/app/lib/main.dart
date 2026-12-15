@@ -96,6 +96,8 @@ import 'twitch/webkit_codecs.dart';
 import 'widgets/artwork_image.dart';
 import 'widgets/error_boundary.dart';
 import 'widgets/kinolune_plus.dart';
+import 'account/account_controller.dart' show sharedAccountController;
+import 'sync/cloud_sync_controller.dart' show watchCloudSync;
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -575,6 +577,13 @@ Future<void> main(List<String> args) async {
   if (!AppConfig.demo) LibraryAutoCheck.attach(services.checkLibraryNow);
   // SYNC-014: folder sync looks often in front, rarely in the background.
   if (!AppConfig.demo) watchSyncPace(services.sync);
+  // SUB-012: cloud sync rounds (only with an account backend).
+  if (!AppConfig.demo && AppConfig.accountBackendUrl.isNotEmpty) {
+    watchCloudSync(
+      services.sync,
+      sharedAccountController(services.secureStore),
+    );
+  }
   // NET-019 (ADR-0097): downloads go on in the background on Android (a
   // dataSync foreground service, WorkManager kicks); not for demo data.
   if (Platform.isAndroid && !AppConfig.demo && offline != null) {

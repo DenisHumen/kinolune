@@ -100,6 +100,10 @@ class FakeDeviceSync implements DeviceSync {
   /// pick found; tests and the demo set it directly.
   FolderSyncState folder = FolderSyncState.none;
 
+  /// SUB-012: cloud sync, and the tokens its rounds were given.
+  CloudSyncState cloud = CloudSyncState.off;
+  final cloudRounds = <(Uri, String, String)>[];
+
   /// What [outboxPending] returns (UI-053); tests set it.
   int outbox = 0;
 
@@ -148,6 +152,29 @@ class FakeDeviceSync implements DeviceSync {
   @override
   void setAppState({required bool foreground, required bool metered}) =>
       appState = (foreground: foreground, metered: metered);
+
+  @override
+  Future<CloudSyncState> cloudSync() async => cloud;
+
+  @override
+  Future<CloudSyncState> setCloudSync(bool on) async =>
+      cloud = CloudSyncState(enabled: on);
+
+  @override
+  Future<CloudSyncState> cloudSyncNow({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+  }) async {
+    if (!cloud.enabled) return cloud;
+    cloudRounds.add((baseUrl, accountId, serviceToken));
+    return cloud = CloudSyncState(
+      enabled: true,
+      lastSync: clock(),
+      error: paired ? null : FolderSyncError.unpaired,
+      devices: paired ? 1 : 0,
+    );
+  }
 
   @override
   Future<FolderSyncState> folderSyncNow() async {

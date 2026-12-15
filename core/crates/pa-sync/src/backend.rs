@@ -190,7 +190,7 @@ impl From<FolderError> for BackendError {
         match e {
             FolderError::Unsigned => Self::Unpaired,
             FolderError::Sync(e) => Self::Sync(e),
-            e @ FolderError::Vfs(_) => Self::Folder(e),
+            e @ (FolderError::Vfs(_) | FolderError::Sealing) => Self::Folder(e),
         }
     }
 }
@@ -212,7 +212,9 @@ impl BackendError {
                 _ => codes::OTHER,
             },
             Self::Folder(FolderError::Unsigned) => codes::UNPAIRED,
-            Self::Folder(FolderError::Sync(_)) | Self::Sync(_) => codes::OTHER,
+            Self::Folder(FolderError::Sync(_) | FolderError::Sealing) | Self::Sync(_) => {
+                codes::OTHER
+            }
         }
     }
 }

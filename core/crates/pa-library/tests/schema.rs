@@ -84,6 +84,8 @@ const TABLES: &[&str] = &[
     "storage_retention",
     "storage_targets",
     "sync_clock",
+    "sync_cloud",
+    "sync_cloud_outbox",
     "sync_folder",
     "sync_folder_choice",
     "sync_folder_outbox",
@@ -501,6 +503,8 @@ fn build_graph(conn: &Connection) -> Graph {
             VALUES (90, 'library_scan', 2, {now}, {now});
         -- SYNC-007: with a folder picked, a trigger copies ops to sync_folder_outbox.
         INSERT INTO sync_folder (id, source_id, enabled_at_ms) VALUES (1, 10, {now});
+        -- SUB-012: with cloud sync on, the trigger copies ops to sync_cloud_outbox.
+        INSERT INTO sync_cloud (id, enabled_at_ms) VALUES (1, {now});
         -- SYNC-015: the user's choice of the folder (automatic).
         INSERT INTO sync_folder_choice (id, mode, evaluated_ms, sources) VALUES (1, 'auto', {now}, '10');
         INSERT INTO sync_outbox (op_id, op, payload, hlc, next_attempt_at_ms, created_at_ms)

@@ -538,6 +538,40 @@ class FolderSyncState {
   bool get enabled => sourceId != null;
 }
 
+/// Sync through our cloud (SUB-012, Kinolune+): the same journals as a
+/// shared folder, every change sealed with the family key, so the cloud
+/// keeps only ciphertext. Needs a family (pairing) and Kinolune+; after
+/// the subscription ends the cloud copy can still be read.
+class CloudSyncState {
+  const CloudSyncState({
+    this.enabled = false,
+    this.lastSync,
+    this.error,
+    this.devices = 0,
+    this.readOnly = false,
+    this.pending = 0,
+  });
+
+  static const off = CloudSyncState();
+
+  final bool enabled;
+
+  /// When a round last reached the cloud.
+  final DateTime? lastSync;
+
+  /// Why the last round failed; null when it went through.
+  final FolderSyncError? error;
+
+  /// Other family devices with a journal in the cloud.
+  final int devices;
+
+  /// The subscription ended: this device only receives.
+  final bool readOnly;
+
+  /// Own changes not in the cloud yet.
+  final int pending;
+}
+
 /// Pairing and sync of this app.
 abstract class DeviceSync {
   /// False when sync cannot run here (no Rust core); the Devices screen
@@ -573,6 +607,22 @@ abstract class DeviceSync {
   /// «N изменений ждут на этом устройстве» while a sync channel is down
   /// (UI-053). Folder sync counts its own in [FolderSyncState.pending].
   Future<int> outboxPending();
+
+  /// Sync through our cloud (SUB-012); [CloudSyncState.off] where it
+  /// cannot run.
+  Future<CloudSyncState> cloudSync();
+
+  /// Turns cloud sync on or off.
+  Future<CloudSyncState> setCloudSync(bool on);
+
+  /// One round of cloud sync against [baseUrl] with a Kinolune+ service
+  /// token for `sync` of [accountId] (the core signs each request with
+  /// this device's key).
+  Future<CloudSyncState> cloudSyncNow({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+  });
 
   /// One round of folder sync now (rounds also run on their own: every
   /// second while a title plays, after a look every 1.5 s in front when
@@ -748,6 +798,16 @@ class NoDeviceSync implements DeviceSync {
   Future<FolderSyncState> setFolderSyncAuto() async => throw _off;
   @override
   Future<FolderSyncState> folderSyncNow() async => FolderSyncState.none;
+  @override
+  Future<CloudSyncState> cloudSync() async => CloudSyncState.off;
+  @override
+  Future<CloudSyncState> setCloudSync(bool on) async => throw _off;
+  @override
+  Future<CloudSyncState> cloudSyncNow({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+  }) async => CloudSyncState.off;
   @override
   Future<int> outboxPending() async => 0;
   @override
@@ -1032,6 +1092,50 @@ class CoreDeviceSync implements DeviceSync {
   @override
   Future<FolderSyncState> folderSyncNow() =>
       _call(() async => _folder(await _core.folderSyncNow()));
+
+  static FolderSyncError? _syncError(String? code) => switch (code) {
+    null => null,
+    'unavailable' => FolderSyncError.unavailable,
+    'denied' => FolderSyncError.denied,
+    'full' => FolderSyncError.full,
+    'unpaired' => FolderSyncError.unpaired,
+    _ => FolderSyncError.other,
+  };
+
+  static CloudSyncState _cloud(CoreCloudSync s) => CloudSyncState(
+    enabled: s.enabled,
+    lastSync: switch (s.lastSyncMs) {
+      final ms? => DateTime.fromMillisecondsSinceEpoch(ms.toInt()),
+      null => null,
+    },
+    error: _syncError(s.lastError),
+    devices: s.devices,
+    readOnly: s.readOnly,
+    pending: s.pending.toInt(),
+  );
+
+  @override
+  Future<CloudSyncState> cloudSync() =>
+      _call(() async => _cloud(await _core.cloudSync()));
+
+  @override
+  Future<CloudSyncState> setCloudSync(bool on) =>
+      _call(() async => _cloud(await _core.setCloudSync(on_: on)));
+
+  @override
+  Future<CloudSyncState> cloudSyncNow({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+  }) => _call(
+    () async => _cloud(
+      await _core.cloudSyncNow(
+        baseUrl: baseUrl.toString().replaceAll(RegExp(r'/+$'), ''),
+        accountId: accountId,
+        serviceToken: serviceToken,
+      ),
+    ),
+  );
 
   @override
   Future<int> outboxPending() =>
