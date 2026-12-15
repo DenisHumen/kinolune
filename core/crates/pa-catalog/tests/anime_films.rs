@@ -79,7 +79,7 @@ impl Fake {
                 r#"{"id":5101,"name":"Tsuki no Neko","russian":"Лунный кот: Фильм",
                 "kind":"movie","status":"released","aired_on":"2010-07-17","myanimelist_id":5101,
                 "image":{"original":"/system/animes/original/5101.jpg","preview":"/system/animes/preview/5101.jpg"},
-                "rating":"pg","english":["Moon Cat"],"japanese":[],"synonyms":[]}"#,
+                "rating":"pg","score":"8.15","english":["Moon Cat"],"japanese":[],"synonyms":[]}"#,
             ),
             "" | "/"
                 if body
@@ -95,7 +95,7 @@ impl Fake {
                 {"id":7100,"idMal":5100,"format":"TV","status":"FINISHED","episodes":12,"duration":24,
                  "title":{"romaji":"Tsuki no Neko","english":"Moon Cat","native":"月の猫"},
                  "synonyms":[],"startDate":{"year":2010,"month":1,"day":8},"coverImage":{"large":null}},
-                {"id":7101,"idMal":5101,"format":"MOVIE","status":"FINISHED","episodes":1,"duration":95,
+                {"id":7101,"idMal":5101,"averageScore":79,"format":"MOVIE","status":"FINISHED","episodes":1,"duration":95,
                  "title":{"romaji":"Tsuki no Neko Movie","english":"Moon Cat: The Movie","native":"月の猫 劇場版"},
                  "synonyms":["Moon Cat"],"startDate":{"year":2010,"month":7,"day":17},"coverImage":{"large":null}}
             ]}}}"#)
@@ -238,6 +238,27 @@ fn a_japanese_animated_film_gets_anime_ids_and_stays_a_film() {
         )
         .unwrap();
     assert_eq!(shiki_title, "Лунный кот: Фильм");
+    // TV-019: the averages of the anime services, on one 0–10 scale.
+    let film = cat
+        .movies()
+        .unwrap()
+        .into_iter()
+        .find(|m| m.title.starts_with("Лунный кот"))
+        .unwrap();
+    let ratings: Vec<_> = cat
+        .details(film.id)
+        .unwrap()
+        .ratings
+        .into_iter()
+        .map(|r| (r.provider, r.value, r.votes))
+        .collect();
+    assert_eq!(
+        ratings,
+        [
+            ("anilist".to_owned(), 7.9, None),
+            ("shikimori".to_owned(), 8.15, None)
+        ]
+    );
     assert_eq!(cat.movies().unwrap().len(), 2, "both are in Films");
 
     assert_eq!(work(&conn, 9201), ("movie".to_owned(), None));

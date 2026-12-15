@@ -481,6 +481,48 @@ impl Catalog {
         }
     }
 
+    /// The age rating to show on the page of a movie, show or episode (the
+    /// show's), as one badge (TV-019): the parent's own, else the one of the
+    /// active profile's rating country, of `region` (ISO 3166-1 alpha-2, the
+    /// device's), of the US, else the strictest known. Ratings the core does
+    /// not understand (`NR`) are left out; `None` if nothing is left.
+    pub fn age_rating(
+        &self,
+        item: ItemRef,
+        region: &str,
+    ) -> Result<Option<lib::Certification>, Error> {
+        let conn = self.lock();
+        require_visible(&conn, item)?;
+        let work: Option<i64> = match item {
+            ItemRef::Movie(w) | ItemRef::Show(w) => Some(w),
+            ItemRef::Episode(e) => conn
+                .query_row("SELECT work_id FROM episodes WHERE id = ?1", [e], |r| {
+                    r.get(0)
+                })
+                .optional()?,
+            ItemRef::Track(_) => None,
+        };
+        let Some(work) = work else { return Ok(None) };
+        let mut known = lib::certifications(&conn, work)?;
+        known.retain(|c| c.min_age.is_some());
+        let country = active(&conn)?.rating_country;
+        let best = known
+            .iter()
+            .position(|c| c.provider == "user")
+            .or_else(|| {
+                [country.as_str(), region, "US"]
+                    .into_iter()
+                    .filter(|c| !c.is_empty())
+                    .find_map(|want| {
+                        known
+                            .iter()
+                            .position(|c| c.country.eq_ignore_ascii_case(want))
+                    })
+            })
+            .or_else(|| (0..known.len()).max_by_key(|&i| known[i].min_age));
+        Ok(best.map(|i| known.swap_remove(i)))
+    }
+
     /// Sets the parent's own rating of a movie or show as a minimum age, or
     /// removes it (`None`); it wins over the providers' ratings. Needs the
     /// parent token while a supervised profile is active.

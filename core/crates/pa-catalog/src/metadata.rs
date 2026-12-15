@@ -3330,6 +3330,17 @@ fn apply(
             t.details.vote_count,
         )?;
     }
+    // The anime services' averages, already read with the titles (TV-019).
+    let anilist = anime.and_then(|a| a.media.average_score);
+    set_rating(
+        tx,
+        target,
+        "anilist",
+        anilist.map(|s| f64::from(s) / 10.0),
+        None,
+    )?;
+    let shikimori = anime.and_then(|a| a.russian.as_ref()?.score);
+    set_rating(tx, target, "shikimori", shikimori, None)?;
 
     // Artwork.
     tx.execute(

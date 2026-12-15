@@ -51,6 +51,12 @@ impl AnimeShort {
         self.aired_on.as_deref().and_then(year_of)
     }
 
+    /// Average score, 0–10; `None` without votes (Shikimori says `"0.0"`).
+    pub fn score_value(&self) -> Option<f64> {
+        let v: f64 = self.score.as_deref()?.trim().parse().ok()?;
+        (v > 0.0 && v <= 10.0).then_some(v)
+    }
+
     /// True for movies.
     pub fn is_movie(&self) -> bool {
         self.kind.as_deref() == Some("movie")
