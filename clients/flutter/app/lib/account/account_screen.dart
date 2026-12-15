@@ -503,8 +503,9 @@ String _cloudText(AppLocalizations l, CloudSyncController c) {
   if (s.error == FolderSyncError.unpaired) return l.accountCloudSyncUnpaired;
   if (s.error != null || c.blocked != null) return l.accountCloudSyncFailed;
   if (s.readOnly) return l.accountCloudSyncReadOnly;
-  return s.lastSync == null
-      ? l.accountCloudSyncHint
+  if (s.lastSync == null) return l.accountCloudSyncHint;
+  return s.devices == 0
+      ? l.accountCloudSyncDoneAlone
       : l.accountCloudSyncDone(s.devices);
 }
 
