@@ -236,3 +236,31 @@ SPDX-License-Identifier = "MIT"
 path = ["docs/tasks/**/*.md", "docs/roadmap/plan.md", "docs/checks/**/.gitkeep"]
 SPDX-FileCopyrightText = "Kinolune contributors"
 SPDX-License-Identifier = "MPL-2.0"
+
+# DOC-015: posters and stills of Blender Foundation open films for the demo
+# library, from Wikimedia Commons (resized and cropped). Authors and sources:
+# clients/flutter/app/lib/fakes/open_films.dart (kOpenFilmsNotice).
+[[annotations]]
+path = [
+  "clients/flutter/app/assets/demo-films/big-buck-bunny-*.jpg",
+  "clients/flutter/app/assets/demo-films/sintel-*.jpg",
+  "clients/flutter/app/assets/demo-films/tears-of-steel-*.jpg",
+  "clients/flutter/app/assets/demo-films/caminandes-poster.jpg",
+  "clients/flutter/app/assets/demo-films/caminandes-s1e1.jpg",
+  "clients/flutter/app/assets/demo-films/caminandes-s1e2.jpg",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Blender Foundation (peach.blender.org, durian.blender.org, mango.blender.org, Caminandes by Pablo Vazquez)"
+SPDX-License-Identifier = "CC-BY-3.0"
+
+[[annotations]]
+path = [
+  "clients/flutter/app/assets/demo-films/cosmos-laundromat-*.jpg",
+  "clients/flutter/app/assets/demo-films/spring-*.jpg",
+  "clients/flutter/app/assets/demo-films/coffee-run-*.jpg",
+  "clients/flutter/app/assets/demo-films/caminandes-backdrop.jpg",
+  "clients/flutter/app/assets/demo-films/caminandes-s1e3.jpg",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Blender Foundation (Cosmos Laundromat, Spring, Coffee Run, Caminandes: Llamigos; Andy Goralczyk)"
+SPDX-License-Identifier = "CC-BY-4.0"

@@ -160,7 +160,7 @@ Future<void> main(List<String> args) async {
   // BUG-030: the remote config the Twitch route reads, refreshed after start.
   core.CoreRemoteConfig? twitchConfig;
   if (AppConfig.demo) {
-    library = FakeLibrary.demo();
+    library = FakeLibrary.demo(openFilms: true);
     sourceManager = FakeSourceManager(library);
     sync = FakeDeviceSync.demo();
     imageCache = demoImageCache();

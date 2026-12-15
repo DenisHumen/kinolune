@@ -10,6 +10,14 @@ import 'fake_library.dart';
 
 /// Demo genres by title.
 const demoGenres = <String, List<String>>{
+  // DOC-015: the open films.
+  'Sintel': ['Animation', 'Fantasy'],
+  'Spring': ['Animation', 'Fantasy'],
+  'Cosmos Laundromat': ['Animation', 'Comedy'],
+  'Tears of Steel': ['Science Fiction'],
+  'Big Buck Bunny': ['Animation', 'Comedy'],
+  'Coffee Run': ['Animation'],
+  'Caminandes': ['Animation', 'Comedy'],
   'The Quiet Orbit': ['Science Fiction', 'Drama'],
   'Harbor Lights': ['Comedy'],
   'Northbound': ['Mystery', 'Adventure'],

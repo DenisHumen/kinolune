@@ -66,7 +66,9 @@
   </tr>
 </table>
 
-<sub>Снимки — с демо-медиатеки, картинки нарисованы кодом. Снимки с телефона и Apple TV появятся здесь позже.</sub>
+<p align="center"><img alt="Фильмы" src="docs/screenshots/readme/desktop-movies.png" width="860"></p>
+
+<sub>Снимки — с демо-медиатеки: открытые фильмы Blender Foundation (Sintel, Spring, Cosmos Laundromat, Tears of Steel, Big Buck Bunny, Coffee Run, Caminandes), постеры и кадры — © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) и [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), из Wikimedia Commons; остальное нарисовано кодом. Снимки с телефона и Apple TV появятся здесь позже.</sub>
 
 ## 🔒 Приватность
 

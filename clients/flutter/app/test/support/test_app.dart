@@ -434,6 +434,7 @@ Future<void> pressKey(
 Future<void> capture(WidgetTester tester, String name) async {
   final dir = Platform.environment['KINOLUNE_SCREENSHOTS_DIR'];
   if (dir == null || dir.isEmpty) return;
+  await _precacheImages(tester);
   final boundary =
       screenshotKey.currentContext!.findRenderObject()!
           as RenderRepaintBoundary;
@@ -447,6 +448,35 @@ Future<void> capture(WidgetTester tester, String name) async {
   final file = File('$dir/$name.png');
   file.parent.createSync(recursive: true);
   file.writeAsBytesSync(bytes!);
+}
+
+/// Loads every image on screen (DOC-015: bundled posters decode off the
+/// fake clock), twice for images that appear once others have loaded.
+Future<void> _precacheImages(WidgetTester tester) async {
+  for (var round = 0; round < 2; round++) {
+    final pending = <(ImageProvider, Element)>[
+      for (final e in find.byType(Image).evaluate())
+        ((e.widget as Image).image, e),
+      for (final e in find.byType(DecoratedBox).evaluate())
+        if ((e.widget as DecoratedBox).decoration case BoxDecoration(
+          image: DecorationImage(:final image),
+        ))
+          (image, e),
+    ];
+    if (pending.isEmpty) return;
+    await tester.runAsync(() async {
+      for (final (image, e) in pending) {
+        // An image that never loads (a network URL) must not hang the shot.
+        await precacheImage(
+          image,
+          e,
+          onError: (_, _) {},
+        ).timeout(const Duration(seconds: 3), onTimeout: () {});
+      }
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
 }
 
 /// The scroll views of the page, without the one of the desktop sidebar

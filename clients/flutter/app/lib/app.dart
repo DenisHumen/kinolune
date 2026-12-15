@@ -244,7 +244,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
 
   Future<void> _useDemo() async {
     final demo = AppServices(
-      library: FakeLibrary.demo(),
+      library: FakeLibrary.demo(openFilms: true),
       secureStore: _services.secureStore,
       preferences: _services.preferences,
       personal: FakePersonalMedia.demo(),

@@ -60,12 +60,18 @@ ImageProvider artworkSource(String url, {int? width, ArtworkCache? cache}) {
     base = CachedArtworkImage(c, url, width: width);
   } else if (remote) {
     base = NetworkImage(url);
+  } else if (url.startsWith(kAssetArtScheme)) {
+    base = AssetImage(url.substring(kAssetArtScheme.length));
   } else {
     final path = url.startsWith('file://') ? Uri.parse(url).toFilePath() : url;
     base = FileImage(File(path));
   }
   return base;
 }
+
+/// Prefix of art bundled with the app: `asset:<asset path>` (DOC-015, the
+/// open films of the demo library).
+const kAssetArtScheme = 'asset:';
 
 /// `true` for an `http://` URL on this device (the core's stream proxy).
 bool isLoopbackUrl(String url) {

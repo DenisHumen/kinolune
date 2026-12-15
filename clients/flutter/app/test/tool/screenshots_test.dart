@@ -9,6 +9,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
@@ -28,11 +29,20 @@ typedef _Setup = Future<void> Function(
 );
 
 class _Shot {
-  const _Shot(this.name, this.section, [this.setup, this.empty = false]);
+  const _Shot(
+    this.name,
+    this.section, [
+    this.setup,
+    this.empty = false,
+    this.openFilms = true,
+  ]);
   final String name;
   final Section section;
   final _Setup? setup;
   final bool empty;
+
+  /// DOC-015: the demo library with the open films (their real posters).
+  final bool openFilms;
 }
 
 Future<void> _tapText(WidgetTester tester, String text) async {
@@ -135,28 +145,30 @@ final _desktopShots = <_Shot>[
     );
     await settle(t, 6);
   }),
-  _Shot(
-    'movie-detail',
-    Section.movies,
-    (t, _) => _tapText(t, 'The Quiet Orbit'),
-  ),
+  _Shot('movie-detail', Section.movies, (t, _) => _tapText(t, 'Sintel')),
   // UI-009: the sections below the hero of the Detail screen.
-  _Shot('movie-detail-sections', Section.movies, (t, _) async {
-    await _tapText(t, 'Harbor Lights');
-    await t.scrollUntilVisible(
-      find.byKey(const ValueKey('detail-collection')),
-      300,
-      scrollable: find
-          .descendant(
-            of: find.byType(MovieDetailScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await settle(t, 4);
-  }),
+  _Shot(
+    'movie-detail-sections',
+    Section.movies,
+    (t, _) async {
+      await _tapText(t, 'Harbor Lights');
+      await t.scrollUntilVisible(
+        find.byKey(const ValueKey('detail-collection')),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byType(MovieDetailScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await settle(t, 4);
+    },
+    false,
+    false,
+  ),
   _Shot('shows', Section.shows),
-  _Shot('show-detail', Section.shows, (t, _) => _tapText(t, 'Moonlit Bureau')),
+  _Shot('show-detail', Section.shows, (t, _) => _tapText(t, 'Caminandes')),
   // UI-010: AniDB episode order and Hide Spoilers on an anime-like show.
   _Shot('show-detail-anidb', Section.shows, (t, s) async {
     await s.setHideSpoilers(true);
@@ -267,7 +279,7 @@ final _tvShots = <_Shot>[
     await pressKey(t, LogicalKeyboardKey.arrowDown, times: 2);
     await pressKey(t, LogicalKeyboardKey.arrowRight, times: 2);
   }),
-  _Shot('movie-detail', Section.movies, (t, _) => _tapText(t, 'Glass Horizon')),
+  _Shot('movie-detail', Section.movies, (t, _) => _tapText(t, 'Spring')),
   _Shot('show-detail', Section.shows, (t, _) async {
     await _tapText(t, 'The Archive');
   }),
@@ -299,7 +311,7 @@ final _phoneShots = <_Shot>[
     );
     await settle(t, 6);
   }),
-  _Shot('movie-detail', Section.movies, (t, _) => _tapText(t, 'Harbor Lights')),
+  _Shot('movie-detail', Section.movies, (t, _) => _tapText(t, 'Spring')),
   _Shot('show-detail', Section.shows, (t, s) async {
     await s.setHideSpoilers(true);
     await _tapText(t, 'Moonlit Bureau');
@@ -342,6 +354,10 @@ void main() {
         setSurface(tester, size, dpr: dpr);
         final services = await demoServices(
           empty: shot.empty,
+          // DOC-015: the open films with real posters.
+          library: shot.empty || !shot.openFilms
+              ? null
+              : FakeLibrary.demo(scanStepDelay: Duration.zero, openFilms: true),
           discovery: shot.empty ? demoDiscovery : const NoSourceDiscovery(),
         );
         await tester.pumpWidget(

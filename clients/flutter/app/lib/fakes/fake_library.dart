@@ -26,6 +26,7 @@ import '../integration/library.dart';
 import '../library/library_queries.dart';
 import '../sources/source_browser.dart' show LibraryLooseFiles;
 import 'demo_data.dart';
+import 'open_films.dart' show openFilmDetails;
 import 'fake_online_subtitles.dart';
 
 class FakeLibrary
@@ -74,7 +75,12 @@ class FakeLibrary
     _progress.value = {for (final p in progress) p.itemId: p};
   }
 
-  FakeLibrary.demo({this.scanStepDelay = const Duration(milliseconds: 60)}) {
+  /// The demo library; [openFilms] adds the open films (DOC-015).
+  FakeLibrary.demo({
+    this.scanStepDelay = const Duration(milliseconds: 60),
+    bool openFilms = false,
+  }) {
+    _openFilms = openFilms;
     _sources.add(
       const MediaSource(
         id: 'src-demo',
@@ -83,7 +89,7 @@ class FakeLibrary
         path: '/media',
       ),
     );
-    _load(buildDemoLibraryData());
+    _load(buildDemoLibraryData(openFilms: openFilms));
     _demoDetails = true;
     // UI-009: a collection for the Detail screen's collection row.
     _collections['col-demo-coast'] = (
@@ -103,12 +109,16 @@ class FakeLibrary
   /// The demo library makes up details for every movie ([demoDetails]).
   bool _demoDetails = false;
 
+  /// The demo library has the open films ([openFilmDetails]).
+  bool _openFilms = false;
+
   @override
   Future<ItemDetails> details(String itemId) async {
     final own = _details[itemId];
     if (own != null) return own;
     final item = _itemNow(itemId);
     if (_demoDetails && item != null) {
+      if (openFilmDetails(item) case final open?) return open;
       return switch (item.kind) {
         ItemKind.movie => demoDetails(item, genres: demoGenres(item)),
         ItemKind.show => demoShowDetails(item, genres: demoGenres(item)),
@@ -229,7 +239,7 @@ class FakeLibrary
       return;
     }
     yield ScanProgress(phase: ScanPhase.connecting, sourceId: sourceId);
-    final data = buildDemoLibraryData();
+    final data = buildDemoLibraryData(openFilms: _openFilms);
     final all = [...data.movies, ...data.episodes, ...data.tracks];
     final total = all.length;
     for (var i = 0; i < total; i += 7) {
