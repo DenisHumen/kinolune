@@ -100,6 +100,7 @@ import 'account/account_controller.dart' show sharedAccountController;
 import 'sync/cloud_sync_controller.dart' show watchCloudSync;
 import 'notices/platform_push.dart';
 import 'notices/push_relay.dart';
+import 'sources/plus_relay.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -583,6 +584,10 @@ Future<void> main(List<String> args) async {
   if (!AppConfig.demo && AppConfig.accountBackendUrl.isNotEmpty) {
     final account = sharedAccountController(services.secureStore);
     watchCloudSync(services.sync, account);
+    // SUB-011: our relay lets in this device and the own servers on it.
+    if (remoteAccess case final CoreRemoteAccessLink link) {
+      watchPlusRelay(link, account);
+    }
     // SUB-013: this device's push address goes to the backend; pushes
     // received while closed are opened and shown here (never re-pushed).
     if (PlatformPushTokens.supported) {

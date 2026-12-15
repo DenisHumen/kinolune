@@ -1574,6 +1574,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CorePlexUser dco_decode_core_plex_user(dynamic raw);
 
   @protected
+  CorePlusRelayGrant dco_decode_core_plus_relay_grant(dynamic raw);
+
+  @protected
   CoreProfile dco_decode_core_profile(dynamic raw);
 
   @protected
@@ -4494,6 +4497,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CorePlexUser sse_decode_core_plex_user(SseDeserializer deserializer);
+
+  @protected
+  CorePlusRelayGrant sse_decode_core_plus_relay_grant(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreProfile sse_decode_core_profile(SseDeserializer deserializer);
@@ -8325,6 +8333,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_core_plex_user(CorePlexUser self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_plus_relay_grant(
+    CorePlusRelayGrant self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_core_profile(CoreProfile self, SseSerializer serializer);

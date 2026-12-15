@@ -10,6 +10,7 @@
 
 import 'package:pa_core/pa_core.dart';
 
+import 'plus_relay.dart';
 import 'source_manager.dart';
 
 /// Which relay the app uses outside the home.
@@ -181,6 +182,33 @@ class CoreRemoteAccessLink implements RemoteAccessLink {
 
   final CoreSources _core;
 
+  /// Called when a check finds a server on our relay (SUB-011): it needs a
+  /// grant to get online there.
+  void Function()? onPlusServer;
+
+  /// Grants our relay to this device and the own servers on it (SUB-011).
+  Future<PlusRelayGrant> grantPlusRelay({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+  }) async {
+    try {
+      final g = await _core.kinolunePlusRelayGrant(
+        baseUrl: baseUrl.toString().replaceFirst(RegExp(r'/+$'), ''),
+        accountId: accountId,
+        serviceToken: serviceToken,
+      );
+      return PlusRelayGrant(
+        device: g.device,
+        servers: g.servers,
+        url: g.url,
+        expiresMs: g.expiresMs?.toInt(),
+      );
+    } on SourcesError catch (e) {
+      throw PlusRelayException(e.code, e.message);
+    }
+  }
+
   static Future<T> _guard<T>(Future<T> Function() call) async {
     try {
       return await call();
@@ -213,9 +241,11 @@ class CoreRemoteAccessLink implements RemoteAccessLink {
       );
 
   @override
-  Future<RemoteAccessState> check(String sourceId) => _guard(
-    () async => RemoteAccessState.fromCore(
+  Future<RemoteAccessState> check(String sourceId) => _guard(() async {
+    final state = RemoteAccessState.fromCore(
       await _core.kinoluneCheckRemote(id: int.parse(sourceId)),
-    ),
-  );
+    );
+    if (state.serverRelayMode == 'kinolune-plus') onPlusServer?.call();
+    return state;
+  });
 }

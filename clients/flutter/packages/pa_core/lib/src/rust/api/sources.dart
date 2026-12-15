@@ -48,6 +48,19 @@ abstract class CoreSources implements RustOpaqueInterface {
   /// at home (remembering its node id and relay), then tries the ways.
   Future<CoreKinoluneRemote> kinoluneCheckRemote({required PlatformInt64 id});
 
+  /// Our relay (SUB-011, Kinolune+): grants this device's relay node and
+  /// the own servers that use our relay (`relay = "kinolune-plus"`,
+  /// learned at home) for about a week, with a `relay` service token of
+  /// `account_id` from `base_url` (the account backend). Without such a
+  /// server nothing is sent. The app calls it at start, on coming to the
+  /// front at most twice a day and after a server was checked; the
+  /// server gets online at our relay within a minute of the grant.
+  Future<CorePlusRelayGrant> kinolunePlusRelayGrant({
+    required String baseUrl,
+    required String accountId,
+    required String serviceToken,
+  });
+
   /// Asks the own Kinolune server at `address` (`host`, `host:port` or a
   /// URL) who it is, sending nothing secret (SRV-006). The app shows
   /// [`CoreKinoluneServer::fingerprint`] for the user to trust (or
