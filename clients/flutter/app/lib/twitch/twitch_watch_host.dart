@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/twitch/chat/sent_bubble.dart';
 import '../notices/in_app_notices.dart';
+import '../notices/notifier.dart';
 import '../screens/twitch/channel/channel_links.dart';
 import '../screens/twitch/twitch_remote_chat_screen.dart';
 import 'twitch_watch_remote.dart';
@@ -18,12 +19,12 @@ import 'twitch_watch_remote.dart';
 /// The id of the «идёт эфир» card of [deviceId].
 String twitchWatchNoticeId(String deviceId) => 'twitch-watch-$deviceId';
 
-/// Posts the TWI-038 cards of [controller] into [notices].
+/// Posts the TWI-038 cards of [controller] through [notifier] (SUB-005).
 class TwitchWatchHost extends StatefulWidget {
   const TwitchWatchHost({
     super.key,
     required this.controller,
-    required this.notices,
+    required this.notifier,
     required this.navigatorKey,
     required this.phone,
     required this.tv,
@@ -31,7 +32,7 @@ class TwitchWatchHost extends StatefulWidget {
   });
 
   final TwitchWatchController controller;
-  final InAppNotices notices;
+  final Notifier notifier;
   final GlobalKey<NavigatorState> navigatorKey;
 
   /// The «идёт эфир» card is for phones.
@@ -65,7 +66,7 @@ class _TwitchWatchHostState extends State<TwitchWatchHost> {
   void _onStarted(RemoteTwitchWatch w) {
     final device = w.deviceName;
     final channel = w.state.name;
-    widget.notices.post(
+    widget.notifier.post(
       InAppNotice(
         id: twitchWatchNoticeId(w.deviceId),
         kind: InAppNoticeKind.twitchChat,
@@ -105,7 +106,7 @@ class _TwitchWatchHostState extends State<TwitchWatchHost> {
     final link = ChannelLink.parse(m.url);
     if (link == null) return;
     final device = m.name;
-    widget.notices.post(
+    widget.notifier.post(
       InAppNotice(
         id: 'twitch-link-${m.deviceId}-${link.url}',
         kind: InAppNoticeKind.twitchChat,

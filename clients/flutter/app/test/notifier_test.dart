@@ -415,6 +415,8 @@ void main() {
       InAppNoticeKind.live: 'lib/notices/notice_feeds.dart',
       InAppNoticeKind.remoteInput: 'lib/sync/remote_input.dart',
       InAppNoticeKind.availability: 'lib/notices/availability_notices.dart',
+      // TWI-038: the phone's «on “TV”» and link cards.
+      InAppNoticeKind.twitchChat: 'lib/twitch/twitch_watch_host.dart',
       // PKG-022 shows updates in its own strip; the kind stays for it.
       InAppNoticeKind.update: 'lib/notices/notice_host.dart',
     };

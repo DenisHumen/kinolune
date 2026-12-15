@@ -14,6 +14,7 @@ import 'package:kinolune/features/twitch/chat/chat_model.dart';
 import 'package:kinolune/features/twitch/chat/delayed_feed.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/notices/in_app_notices.dart';
+import 'package:kinolune/notices/notifier.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/screens/twitch/channel/channel_links.dart';
@@ -250,7 +251,7 @@ void main() {
         _app(
           TwitchWatchHost(
             controller: phone,
-            notices: notices,
+            notifier: LocalNotifier.banners(notices),
             navigatorKey: nav,
             phone: true,
             tv: false,
@@ -373,7 +374,7 @@ void main() {
         _app(
           TwitchWatchHost(
             controller: onTv,
-            notices: notices,
+            notifier: LocalNotifier.banners(notices),
             navigatorKey: GlobalKey<NavigatorState>(),
             phone: false,
             tv: true,
@@ -400,7 +401,7 @@ void main() {
         _app(
           TwitchWatchHost(
             controller: onTv,
-            notices: InAppNotices(),
+            notifier: LocalNotifier.banners(InAppNotices()),
             navigatorKey: GlobalKey<NavigatorState>(),
             phone: false,
             tv: true,

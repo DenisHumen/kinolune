@@ -310,7 +310,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
       // SYNC-015: «“TV” wants to join» on every trusted device.
       child: TwitchWatchHost(
         controller: _services.twitchWatch,
-        notices: _services.notices,
+        notifier: _services.notifier,
         navigatorKey: _navigatorKey,
         phone: widget.formFactor == FormFactor.phone,
         tv: widget.formFactor == FormFactor.tv,
