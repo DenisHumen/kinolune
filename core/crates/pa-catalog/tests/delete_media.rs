@@ -207,3 +207,86 @@ fn a_read_only_source_stops_the_delete_before_any_source_is_touched() {
         assert_eq!(movie_titles(&cat), ["Alpha Film", "Beta Film"]);
     }
 }
+
+/// A library of two films: (folder, catalog, root of the source, db file).
+fn two_films() -> (
+    tempfile::TempDir,
+    Catalog,
+    std::path::PathBuf,
+    std::path::PathBuf,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    media(&root, "Movies/Alpha Film (2001)/Alpha Film (2001).mkv", 1);
+    media(&root, "Movies/Beta Film 2002.mkv", 2);
+    let db = dir.path().join("library.db");
+    let cat = Catalog::open(&db).unwrap();
+    cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    (dir, cat, root, db)
+}
+
+fn film(cat: &Catalog, title: &str) -> ItemRef {
+    let all = cat.movies().unwrap();
+    id(all.iter().find(|m| m.title == title).unwrap())
+}
+
+/// BUG-126: the library is being written by others (sync from several
+/// devices, then one long write past the usual 5 s wait): the delete waits
+/// for its turn instead of failing with the files already gone.
+#[test]
+fn a_delete_waits_for_other_writers() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+    let (_dir, cat, root, db) = two_films();
+    let (alpha, beta) = (film(&cat, "Alpha Film"), film(&cat, "Beta Film"));
+    let stop = AtomicBool::new(false);
+    let writes = std::thread::scope(|s| {
+        let devices: Vec<_> = (0..3)
+            .map(|_| {
+                s.spawn(|| {
+                    let c = pa_library::rusqlite::Connection::open(&db).unwrap();
+                    c.busy_timeout(Duration::from_secs(5)).unwrap();
+                    let mut n = 0u32;
+                    while !stop.load(Ordering::Relaxed) {
+                        c.execute("UPDATE works SET title = title", []).unwrap();
+                        n += 1;
+                    }
+                    n
+                })
+            })
+            .collect();
+        cat.delete_items(&[alpha], true).unwrap();
+        stop.store(true, Ordering::Relaxed);
+        devices.into_iter().map(|d| d.join().unwrap()).sum::<u32>()
+    });
+    assert!(writes > 0);
+    assert_eq!(movie_titles(&cat), ["Beta Film"]);
+
+    let other = pa_library::rusqlite::Connection::open(&db).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    std::thread::scope(|s| {
+        let delete = s.spawn(|| cat.delete_items(&[beta], true));
+        std::thread::sleep(Duration::from_secs(6));
+        other.execute_batch("ROLLBACK").unwrap();
+        delete.join().unwrap().unwrap();
+    });
+    assert!(movie_titles(&cat).is_empty());
+    assert!(!root.join("Movies").exists());
+}
+
+/// BUG-126: the file is gone already (deleted from another device): the
+/// library forgets the item instead of failing.
+#[test]
+fn files_that_are_gone_already_are_forgotten() {
+    let (_dir, cat, root, _db) = two_films();
+    let (alpha, beta) = (film(&cat, "Alpha Film"), film(&cat, "Beta Film"));
+    std::fs::remove_dir_all(root.join("Movies/Alpha Film (2001)")).unwrap();
+    std::fs::remove_file(root.join("Movies/Beta Film 2002.mkv")).unwrap();
+    assert_eq!(cat.plan_delete(&[alpha]).unwrap()[0].plan.entries.len(), 0);
+    cat.delete_items(&[alpha], false).unwrap();
+    assert_eq!(movie_titles(&cat), ["Beta Film"]);
+    cat.delete_items(&[beta], true).unwrap();
+    assert!(movie_titles(&cat).is_empty());
+}
