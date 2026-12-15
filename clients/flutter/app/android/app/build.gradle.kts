@@ -107,7 +107,11 @@ dependencies {
         implementation("androidx.mediarouter:mediarouter:1.7.0")
     }
     // SUB-013: push without Google through a UnifiedPush distributor (Apache-2.0), in every build.
-    implementation("org.unifiedpush.android:connector:3.3.6")
+    // Its Tink (Web Push keys) as tink-android, the same artifact Firebase uses: one copy of the classes.
+    implementation("org.unifiedpush.android:connector:3.3.6") {
+        exclude(group = "com.google.crypto.tink", module = "tink")
+    }
+    implementation("com.google.crypto.tink:tink-android:1.24.0")
     // SUB-013: push through FCM (proprietary Google services; not in F-Droid builds).
     if (kinoluneFcm) {
         implementation("com.google.firebase:firebase-messaging:26.0.3")

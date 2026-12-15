@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package app.kinolune
 
+import app.kinolune.push.PushBridge
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.UiModeManager
@@ -119,7 +120,7 @@ object KinoluneEngine {
         // PLAY-012: Google Cast sender (a no-op stub in builds without the Cast SDK).
         CastBridge.attach(app, e)
         // SUB-013: push addresses and the pushes received while the app was closed.
-        app.kinolune.push.PushBridge.attach(app, e)
+        PushBridge.attach(app, e)
         // UI-035: «Поделиться → Kinolune».
         ShareBridge.attach(app, e)
         // UI-045: voice input for Search through the system recognizer.
@@ -245,7 +246,7 @@ object KinoluneEngine {
         TvBridge.detach()
         UpdateBridge.detach()
         CastBridge.detach()
-        app.kinolune.push.PushBridge.detach()
+        PushBridge.detach()
         MethodChannel(e.dartExecutor.binaryMessenger, DEVICE_CHANNEL).setMethodCallHandler(null)
         setMulticastLock(null, false)
         e.destroy()
