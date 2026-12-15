@@ -1,0 +1,5 @@
+- [ ] **META-004** Бейзлайны
+  - Что: guessit + наивный поиск TMDB, hunch + TMDB, Jellyfin в Docker (только TMDB, затем с AniDB-плагином) на дереве mkv-заглушек (ffmpeg генерирует нужные длительность и языки).
+  - deps: META-002, META-003 · size: M · parallel: yes · веха: M2 · ref: 03 §6.3
+  - done when: отчёт «где все проваливаются» по категориям лежит в eval-репо.
+  - Сделано частично 2026-12-03: guessit 4.5.5 + наивный поиск и hunch 2.0.4 + тот же поиск на записанных разборах путей корпуса (`external/baselines/record.sh`, оценка офлайн: `pa-eval run --recognizer search|recorded`), сравнение с медиатекой и скорером Kinolune по категориям A1–A17 — `tools/recognition-eval/baselines/v0/meta004.md` и `meta004-categories.md`; поиск — синтетический TMDB по каталогу корпуса. Осталось: прогон Jellyfin в Docker (только TMDB, затем с AniDB) — инструменты готовы (`jellyfin.py`: заглушки ffmpeg, скан через API, конвертер), нужен выход контейнера к TMDB; пересчёт на записанной плёнке TMDB вместе с META-028.

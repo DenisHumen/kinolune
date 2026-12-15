@@ -1,0 +1,4 @@
+- [ ] **PLAY-APL-006** Свой движок, шаг 2: HDR10, HLG, DV P5 и P8.1
+  - Что: CMFormatDescription с `dvcC`/`dvvC`, HDR-метаданные, EDR на iOS и macOS.
+  - deps: PLAY-APL-005 · size: L · parallel: no · веха: M5 · ref: 02 §2.3
+  - done when: Apple TV 4K переключает телевизор в DV для P5 и P8.1 из MKV.

@@ -1,0 +1,4 @@
+- [ ] **PLAY-APL-011** Логика Auto и stats overlay на Apple
+  - Что: выбор AVFoundation → свой движок → MPVKit по capability-матрице; заполнение модели PLAY-010 всеми тремя движками.
+  - deps: PLAY-APL-002, PLAY-APL-005, PLAY-010 · size: M · parallel: yes · веха: M5 · ref: 02 §2.8
+  - done when: регрессионная матрица файлов выбирает ожидаемый движок.

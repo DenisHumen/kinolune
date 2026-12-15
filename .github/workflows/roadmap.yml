@@ -12,6 +12,8 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
     paths:
       - docs/ROADMAP.md
+      - docs/roadmap/**
+      - docs/tasks/**
       - tools/roadmap/**
       - .github/workflows/roadmap.yml
       - docs/qa/test-catalog.md
@@ -25,6 +27,8 @@ on:
     branches: [main]
     paths:
       - docs/ROADMAP.md
+      - docs/roadmap/**
+      - docs/tasks/**
       - tools/roadmap/**
       - docs/qa/test-catalog.md
       - tools/qa/check_catalog.py
