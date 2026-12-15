@@ -9,7 +9,7 @@ mod family;
 
 use pa_library::rusqlite::Connection;
 use pa_model::MediaKey;
-use pa_sync::folder::{Cursors, Folder};
+use pa_sync::folder::{Cursors, Folder, FolderTrust as _};
 use pa_sync::seal::SealKey;
 use pa_sync::{Op, OpBody, Replica};
 use pa_vfs::LocalFs;
