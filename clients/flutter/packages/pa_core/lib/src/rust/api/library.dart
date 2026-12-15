@@ -28,9 +28,10 @@ import 'subtitle_search.dart';
 import 'subtitles.dart';
 import 'trailers.dart';
 import 'twitch_sources.dart';
+import 'ui_settings.dart';
 import 'watch_marks.dart';
 
-// These functions are ignored because they are not marked as `pub`: `anidb_account`, `anime_lists`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
+// These functions are ignored because they are not marked as `pub`: `ai_fallback`, `ai_settings`, `anidb_account`, `anime_lists`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// `true` if `path` is a database of the Dart `pa_library` v0.
@@ -423,6 +424,11 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// how many went.
   Future<int> forgetFolderRules({required String itemId});
 
+  /// Works whose frames the next run would send to trace.moe (META-042):
+  /// the app tells the user once, before the first frames leave the
+  /// device. Reads nothing from the files and sends nothing.
+  Future<int> framesToSend();
+
   /// Genres of a movie or show item.
   Future<List<String>> genres({required String itemId});
 
@@ -713,6 +719,15 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// Counts a play of a track (it started in the player); returns the new
   /// count, 0 if the track is not hashed yet.
   Future<PlatformInt64> recordTrackPlay({required String itemId});
+
+  /// Records a change of the interface setting `key` of `profile`
+  /// (`profiles.sync_id`); `value` `None` is the default. `false` while
+  /// the device has no family; an error for a key that does not sync.
+  Future<bool> recordUiSetting({
+    required String profile,
+    required String key,
+    String? value,
+  });
 
   /// Records a step of an upload of this device and sends it to the
   /// family at once while sync is on.
@@ -1177,6 +1192,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required PlatformInt64 nowMs,
   });
 
+  /// The family's values of the interface settings of `profile` (only
+  /// settings changed somewhere while sync was on).
+  Future<List<CoreUiSetting>> uiSettings({required String profile});
+
   /// Unlocks a library with its PIN or password (shared wrong-PIN
   /// backoff).
   Future<CorePinVerdict> unlockPersonalLibrary({
@@ -1551,9 +1570,10 @@ class CoreMetadataSettings {
   /// came back, LIB-024) instead of waiting for their retry time.
   final bool retryFailed;
 
-  /// «Распознавать аниме по кадрам» (META-031): the user agreed that
-  /// frames of anime the run could not recognise go to trace.moe. Off by
-  /// default; off: no frame is read or sent.
+  /// «Распознавать аниме по кадрам» (META-031): frames of anime the run
+  /// could not recognise go to trace.moe. On by default in the app since
+  /// META-042, which passes it only after the user was told once
+  /// ([`CoreLibrary::frames_to_send`]); off: no frame is read or sent.
   final bool animeFrameSearch;
 
   /// The user's AniDB account (META-011), from Settings on a desktop:
@@ -1564,6 +1584,26 @@ class CoreMetadataSettings {
 
   /// Password of [`anidb_username`](Self::anidb_username).
   final String? anidbPassword;
+
+  /// The opt-in LLM fallback of recognition (META-020): `off` (the
+  /// default), `local` (an OpenAI-compatible endpoint on the user's
+  /// machine or network: llama.cpp, Ollama, LM Studio) or `own_key` (an
+  /// OpenAI-compatible API with the user's key, https only).
+  final String aiMode;
+
+  /// Base URL of the endpoint up to the API version
+  /// (`http://localhost:11434/v1`).
+  final String? aiEndpoint;
+
+  /// Model name as the endpoint knows it.
+  final String? aiModel;
+
+  /// The user's key for `own_key` (optional for `local`). Never logged.
+  final String? aiApiKey;
+
+  /// The user agreed that file names with at most two folders go to the
+  /// model. Without it the fallback sends nothing.
+  final bool aiShareNames;
 
   const CoreMetadataSettings({
     this.tmdbApiKey,
@@ -1578,6 +1618,11 @@ class CoreMetadataSettings {
     required this.animeFrameSearch,
     this.anidbUsername,
     this.anidbPassword,
+    required this.aiMode,
+    this.aiEndpoint,
+    this.aiModel,
+    this.aiApiKey,
+    required this.aiShareNames,
   });
 
   @override
@@ -1593,7 +1638,12 @@ class CoreMetadataSettings {
       retryFailed.hashCode ^
       animeFrameSearch.hashCode ^
       anidbUsername.hashCode ^
-      anidbPassword.hashCode;
+      anidbPassword.hashCode ^
+      aiMode.hashCode ^
+      aiEndpoint.hashCode ^
+      aiModel.hashCode ^
+      aiApiKey.hashCode ^
+      aiShareNames.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1611,7 +1661,12 @@ class CoreMetadataSettings {
           retryFailed == other.retryFailed &&
           animeFrameSearch == other.animeFrameSearch &&
           anidbUsername == other.anidbUsername &&
-          anidbPassword == other.anidbPassword;
+          anidbPassword == other.anidbPassword &&
+          aiMode == other.aiMode &&
+          aiEndpoint == other.aiEndpoint &&
+          aiModel == other.aiModel &&
+          aiApiKey == other.aiApiKey &&
+          aiShareNames == other.aiShareNames;
 }
 
 /// Stage of a metadata run (LIB-023).

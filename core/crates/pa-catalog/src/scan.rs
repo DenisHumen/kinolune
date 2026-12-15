@@ -411,8 +411,10 @@ impl Catalog {
                     report_step(ScanStep::Fingerprinting, d, t);
                 })?;
                 // LIB-004: a moved or renamed file keeps its row (matches,
-                // offline copies, versions).
-                pa_library::fingerprints::follow_moves(&mut conn, src.id)?;
+                // offline copies, versions); BUG-075: its automatic match is
+                // planned again at the new path.
+                let moved = pa_library::fingerprints::follow_moves(&mut conn, src.id)?;
+                crate::recognize::replan_moved(&mut conn, src.id, &moved)?;
                 // LIB-015: v0 progress that waited for these fingerprints.
                 crate::import_v0::apply_pending(&conn)?;
                 // LIB-021: a disc whose main title moved keeps its match and
@@ -649,7 +651,8 @@ impl Catalog {
                 &mut |_, _| {},
             )?;
             crate::fingerprint::fill_missing(&mut conn, source_id, vfs, &mut |_, _| {})?;
-            pa_library::fingerprints::follow_moves(&mut conn, source_id)?;
+            let moved = pa_library::fingerprints::follow_moves(&mut conn, source_id)?;
+            crate::recognize::replan_moved(&mut conn, source_id, &moved)?;
             crate::import_v0::apply_pending(&conn)?;
             crate::main_title::follow(&mut conn, source_id)?;
             crate::content_kind::classify(&mut conn, source_id)?;

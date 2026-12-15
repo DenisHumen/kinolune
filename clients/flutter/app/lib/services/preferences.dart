@@ -22,6 +22,11 @@ abstract class Preferences {
   /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).
   static const familyOfferSnoozedUntil = 'family_offer_snoozed_until';
 
+  /// BUG-072: JSON list of the nearby devices already notified about
+  /// («Найдено ваше устройство»), `<family>/<name>` (`…/src` once for the
+  /// same source), the newest last.
+  static const familyNoticeSeen = 'family_notice_seen';
+
   /// 'true' shows the Twitch section in the navigation (UI-002).
   static const showTwitch = 'nav_show_twitch';
 
@@ -60,6 +65,11 @@ abstract class Preferences {
   /// sections and smart shelves (UI-069, «Просмотренное в конце списка»);
   /// absent = off.
   static const watchedLast = 'library_watched_last';
+
+  /// Items hidden from «Продолжить просмотр» (UI-063): JSON map of
+  /// `<profile>/<item or show id>` → the progress time (ms) they were
+  /// hidden at; absent = none. Kept on this device, not synced.
+  static const continueHidden = 'home_continue_hidden';
 
   /// Legacy (UI-041 … DSN-029 first cut): 'true' showed the advanced
   /// sections of every Settings group. Read once and moved to
@@ -106,6 +116,11 @@ abstract class Preferences {
   /// app's default palette (`KColors.defaultPalette`).
   static const designPalette = 'design_palette';
 
+  /// 'false' turns off «Персональные подборки» (LIB-032, ADR-NNNN): no
+  /// watch journal is kept and picks keep their plain order; absent = on.
+  /// The journal and the taste never leave the device either way.
+  static const recommendationsEnabled = 'recommendations_enabled';
+
   /// 'false' turns off haptic feedback on phones (UI-062); absent = on.
   static const hapticsEnabled = 'haptics_enabled';
 
@@ -150,9 +165,27 @@ abstract class Preferences {
   /// (META-030); absent = on.
   static const animeDataUpdates = 'metadata_anime_data_updates';
 
-  /// 'true' once the user agreed that frames of unrecognised anime go to
-  /// trace.moe (META-031); absent = off.
+  /// Frames of unrecognised anime go to trace.moe (META-031): 'false' =
+  /// the user turned it off, 'true' = turned on; absent = on (the default
+  /// since META-042, ADR-0105). Before META-042 turning it off removed the
+  /// value, so absent may also be an old «off»: nothing is sent before
+  /// [animeFrameSearchNotice].
   static const animeFrameSearch = 'metadata_anime_frame_search';
+
+  /// The opt-in LLM fallback of recognition (META-020): the mode
+  /// (`AiFallbackMode` name; absent = off), the endpoint and model, and
+  /// 'true' once the user agreed that file names go to the model. The key
+  /// lives in the secure store (`SecureStore.aiKey`).
+  static const aiMode = 'metadata_ai_mode';
+  static const aiEndpoint = 'metadata_ai_endpoint';
+  static const aiModel = 'metadata_ai_model';
+  static const aiShareNames = 'metadata_ai_share_names';
+
+  /// 'seen' once the user was told that frames go to trace.moe (META-042:
+  /// the one-time home notice, or any change of the switch); absent = not
+  /// yet, and no frame is sent. A stored 'true' of [animeFrameSearch] (an
+  /// explicit consent before META-042) counts as seen.
+  static const animeFrameSearchNotice = 'metadata_anime_frame_search_notice';
 
   /// Episode order of shows the user has not set one for (UI-016),
   /// an `EpisodeOrder` name; absent = TMDB.

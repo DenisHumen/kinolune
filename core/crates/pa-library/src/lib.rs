@@ -17,7 +17,9 @@
 //! (ed2k bookkeeping and moved files; LIB-004) and [`key_links`] (keys
 //! other devices say are one item; SYNC-004) and [`labels`] (the user's
 //! own categories, tags and star ratings; LIB-022) and [`personal`]
-//! (personal media libraries with locks, never recognized; UI-025).
+//! (personal media libraries with locks, never recognized; UI-025) and
+//! [`taste`] (on-device watch journal, taste and the `Recommender` seam;
+//! LIB-032).
 //!
 //! ```
 //! let conn = pa_library::open_in_memory().unwrap();
@@ -27,6 +29,7 @@
 //! assert_eq!(profiles, 1); // the default profile
 //! ```
 
+pub mod backups;
 pub mod fingerprints;
 pub mod genre;
 pub mod groups;
@@ -41,6 +44,7 @@ pub mod progress;
 pub mod repair;
 pub mod search;
 pub mod skip;
+pub mod taste;
 pub mod twitch;
 pub mod views;
 
@@ -50,8 +54,8 @@ use std::time::Duration;
 
 pub use migrations::{MIGRATIONS, MigrationFile};
 pub use repair::{
-    RepairReport, file_problems, open_repairing, pre_migration_copy, quick_check, repair_file,
-    repair_open, restore_pre_migration,
+    RepairReport, Restored, file_problems, open_repairing, pre_migration_copy, quick_check,
+    repair_file, repair_open, restore_pre_migration,
 };
 pub use rusqlite;
 

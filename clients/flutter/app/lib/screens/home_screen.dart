@@ -17,6 +17,7 @@ import 'package:pa_design/pa_design.dart' show PaAnimatedSwap, PaMotion;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../review/frame_search_notice.dart';
 import '../review/hash_notices.dart';
 import '../review/review_inbox_screen.dart';
 import '../services/app_services.dart';
@@ -110,12 +111,17 @@ class _HomeScreenState extends State<HomeScreen> {
       final family = services.serverFamily;
       // SRV-025: the servers' titles join the rows.
       _feed = family == null
-          ? HomeFeed(lib, watchedLast: services.watchedLast)
+          ? HomeFeed(
+              lib,
+              watchedLast: services.watchedLast,
+              hidden: services.continueHidden,
+            )
           : HomeFeed(
               lib,
               catalog: FamilyHomeCatalog(homeCatalogFor(lib), family),
               extraChanges: family.changes,
               watchedLast: services.watchedLast,
+              hidden: services.continueHidden,
             );
       _movies = lib.movies();
       _shows = lib.shows();
@@ -262,6 +268,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const HomeReviewBanner(),
         // META-011: names an AniDB hash overrode, said once.
         const HashNoticesBanner(),
+        // META-042: frames go to trace.moe — said once, before the first.
+        const FrameSearchNoticeBanner(),
         // SRV-021: a Kinolune server without an owner on the network.
         const ServerFoundBanner(),
         // BUG-072: another device of the user's is on the LAN.
@@ -705,6 +713,7 @@ class _ContinueRow extends StatelessWidget {
                     item,
                     position: p,
                     show: e.show,
+                    continueAt: e.updatedAt,
                   ),
             // TWI-013: Twitch VODs play by the TWI-004 decision.
             onTap: item == null
@@ -769,6 +778,7 @@ class _UpNextRow extends StatelessWidget {
               e.episode,
               position: p,
               show: e.show,
+              continueAt: e.after,
             ),
           );
         },

@@ -625,6 +625,12 @@ void main() {
         final s = await _services(locale: const Locale('ru'));
         await _pump(t, s, d);
         await _openBy(t, d, 'm-alpha');
+        // The placeholder art loads on real time: let it, so the snapshot
+        // does not depend on how busy the machine is.
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 500)),
+        );
+        await settle(t, 4);
         await expectLater(
           find.byKey(screenshotKey),
           matchesGoldenFile('goldens/long_press_menu_${d.name}.png'),

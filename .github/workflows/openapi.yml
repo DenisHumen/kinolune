@@ -14,7 +14,7 @@ name: OpenAPI
 on:
   pull_request:
     # Once when the PR is opened or marked ready, like rust.yml.
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, synchronize]
     paths:
       - 'docs/api/**'
       - '.github/workflows/openapi.yml'

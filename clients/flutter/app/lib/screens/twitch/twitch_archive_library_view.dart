@@ -34,6 +34,7 @@ import '../../widgets/glass_pill.dart' show FilterPill;
 import '../../widgets/liquid_tabs.dart';
 import '../playback.dart' show ProgressWriter;
 import 'twitch_archive_screens.dart' show archiveDuration;
+import 'twitch_saved_menu.dart';
 import 'twitch_saved_player.dart';
 import '../../widgets/k_overlays.dart';
 
@@ -313,15 +314,14 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
           progress: _progress[part.file.progressKey],
           art: run.boxArtUrl ?? twitchBoxArtTemplate(run.gameId),
           seed: 'category-${run.gameId}',
-          onTap: () async {
-            await playArchivePart(
-              context,
-              run,
-              run.parts.indexOf(part),
-              progress: _progress[part.file.progressKey],
-            );
-            await _loadProgress();
-          },
+          onTap: () => _playPart(run, part),
+          onMenu: (at) => showSavedFileMenu(
+            context,
+            part.file,
+            position: at,
+            progress: _progress[part.file.progressKey],
+            onPlay: () => _playPart(run, part),
+          ),
         ),
       for (final file in r.other) _otherTile(context, file),
     ];
@@ -339,15 +339,30 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
     // TWI-028: the cover saved beside the video (a local path).
     art: file.thumbnailPath,
     seed: 'stream-${file.assetId}',
-    onTap: () async {
-      await playArchiveFile(
-        context,
-        file,
-        progress: _progress[file.progressKey],
-      );
-      await _loadProgress();
-    },
+    onTap: () => _playOther(file),
+    onMenu: (at) => showSavedFileMenu(
+      context,
+      file,
+      position: at,
+      progress: _progress[file.progressKey],
+      onPlay: () => _playOther(file),
+    ),
   );
+
+  Future<void> _playPart(TwitchPlaythrough run, TwitchArchivePart part) async {
+    await playArchivePart(
+      context,
+      run,
+      run.parts.indexOf(part),
+      progress: _progress[part.file.progressKey],
+    );
+    await _loadProgress();
+  }
+
+  Future<void> _playOther(TwitchSavedFile file) async {
+    await playArchiveFile(context, file, progress: _progress[file.progressKey]);
+    await _loadProgress();
+  }
 
   List<Widget> _shelf(BuildContext context, TwitchArchiveStreamer s) {
     final d = KDensity.of(context);
@@ -508,6 +523,7 @@ class _PartTile extends StatelessWidget {
     required this.art,
     required this.seed,
     required this.onTap,
+    this.onMenu,
   });
 
   final String title;
@@ -517,6 +533,9 @@ class _PartTile extends StatelessWidget {
   final String seed;
   final VoidCallback onTap;
 
+  /// UI-063: the menu of the saved file, at the gesture (global).
+  final ValueChanged<Offset>? onMenu;
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
@@ -524,6 +543,7 @@ class _PartTile extends StatelessWidget {
     final p = progress;
     return KFocusable(
       onActivate: onTap,
+      onContextMenu: onMenu,
       radius: 8,
       light: false,
       semanticLabel: '$title, $subtitle',
@@ -799,6 +819,13 @@ class _TwitchPlaythroughScreenState extends State<TwitchPlaythroughScreen> {
               next: i == next && started,
               progress: progress[run.parts[i].file.progressKey],
               onTap: () => _play(i),
+              onMenu: (at) => showSavedFileMenu(
+                context,
+                run.parts[i].file,
+                position: at,
+                progress: progress[run.parts[i].file.progressKey],
+                onPlay: () => _play(i),
+              ),
             ),
           ),
         ],
@@ -817,6 +844,7 @@ class _PartCard extends StatelessWidget {
     required this.next,
     required this.progress,
     required this.onTap,
+    this.onMenu,
     this.focusNode,
   });
 
@@ -826,6 +854,9 @@ class _PartCard extends StatelessWidget {
   final bool next;
   final Progress? progress;
   final VoidCallback onTap;
+
+  /// UI-063: the menu of the part, at the gesture (global).
+  final ValueChanged<Offset>? onMenu;
   final FocusNode? focusNode;
 
   @override
@@ -843,6 +874,7 @@ class _PartCard extends StatelessWidget {
           KFocusable(
             focusNode: focusNode,
             onActivate: onTap,
+            onContextMenu: onMenu,
             semanticLabel: '$label, ${f.title}',
             builder: (context, focused) => AspectRatio(
               aspectRatio: 16 / 9,

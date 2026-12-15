@@ -10,6 +10,7 @@ import 'package:pa_core/pa_core.dart';
 import 'package:pa_core/pa_core.dart' as bridge show subdlHasProjectKey;
 import 'package:path/path.dart' as p;
 
+import 'ai_fallback.dart';
 import 'airing.dart';
 import 'anime_db.dart';
 import 'audiobooks.dart';
@@ -65,6 +66,7 @@ import 'untitled_episode.dart';
 class RustLibrary
     implements
         Library,
+        LibraryAiFallback,
         LibraryLists,
         LibraryLabels,
         LibrarySubtitles,
@@ -216,6 +218,10 @@ class RustLibrary
   String? _fanartKey;
   String? _anidbUser;
   String? _anidbPassword;
+
+  /// META-020: off unless the user turned a model on and agreed to send
+  /// file names; tests never ask a model.
+  AiFallbackSettings _aiFallback = AiFallbackSettings.off;
   String _language = defaultMetadataLanguage;
 
   /// Metadata language until [setMetadataLanguage] says otherwise.
@@ -394,6 +400,20 @@ class RustLibrary
     if (_tvdbKey != null && (old.$1, old.$2) != (_tvdbKey, _tvdbPin)) {
       await _core.resetMetadata(all: false);
     }
+    if (_watchSub != null) _queueFinish();
+  }
+
+  @override
+  AiFallbackSettings get aiFallback => _aiFallback;
+
+  /// The opt-in LLM fallback from Settings (META-020). Turning it on (or
+  /// changing the model) asks again for the works nothing recognised.
+  @override
+  Future<void> setAiFallback(AiFallbackSettings settings) async {
+    final old = _aiFallback;
+    _aiFallback = settings;
+    if (old == settings || !settings.active) return;
+    await _core.resetMetadata(all: false);
     if (_watchSub != null) _queueFinish();
   }
 
@@ -733,6 +753,11 @@ class RustLibrary
         animeFrameSearch: _animeFrameSearch,
         anidbUsername: _anidbUser,
         anidbPassword: _anidbPassword,
+        aiMode: _aiFallback.mode.coreName,
+        aiEndpoint: _aiFallback.endpoint.trim(),
+        aiModel: _aiFallback.model.trim(),
+        aiApiKey: _aiFallback.apiKey?.trim(),
+        aiShareNames: _aiFallback.shareNames,
       );
 
   /// Fetches the metadata of works waiting for it soon, after the scans
@@ -1545,6 +1570,7 @@ class RustLibrary
             photoUrl: c.profileUrl,
           ),
       ],
+      recognizedByFrames: d.recognizedByFrames,
       extras: [for (final e in d.extras) ?_extra(e)],
       tech: t == null
           ? null
@@ -2306,7 +2332,8 @@ class RustLibrary
   /// ([openAppLibrary] follows the user's setting).
   bool _animeDataUpdates = false;
 
-  /// META-031: off unless the user turned it on; tests never send frames.
+  /// META-031: off until the app sets it (on by default since META-042,
+  /// after its one-time notice); tests never send frames.
   bool _animeFrameSearch = false;
 
   @override
@@ -2326,6 +2353,9 @@ class RustLibrary
 
   @override
   set animeFrameSearch(bool value) => _animeFrameSearch = value;
+
+  @override
+  Future<int> framesToSend() => _core.framesToSend();
 
   @override
   Future<AnimeDbStatus?> animeDbStatus() async {

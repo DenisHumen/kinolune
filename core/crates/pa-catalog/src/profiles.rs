@@ -46,6 +46,10 @@ pub const PARENT_TOKEN_TTL: Duration = Duration::from_secs(5 * 60);
 pub(crate) struct ParentSession {
     token: Option<(String, Instant)>,
     ttl: Duration,
+    /// How far this session's clock runs ahead of the real one: zero in
+    /// production, moved forward only by tests (BUG-098), so a test checks
+    /// expiry without sleeping and without depending on the runner's speed.
+    clock_ahead: Duration,
 }
 
 impl Default for ParentSession {
@@ -53,6 +57,7 @@ impl Default for ParentSession {
         Self {
             token: None,
             ttl: PARENT_TOKEN_TTL,
+            clock_ahead: Duration::ZERO,
         }
     }
 }
@@ -68,17 +73,22 @@ impl std::fmt::Debug for ParentSession {
 }
 
 impl ParentSession {
+    /// The session's clock: the real one, plus whatever a test moved it.
+    fn now(&self) -> Instant {
+        Instant::now() + self.clock_ahead
+    }
+
     /// A new token, replacing the previous one.
     fn issue(&mut self) -> Result<String, Error> {
         let token = lib::random_token()?;
-        self.token = Some((token.clone(), Instant::now() + self.ttl));
+        self.token = Some((token.clone(), self.now() + self.ttl));
         Ok(token)
     }
 
     /// `true` if `token` is the current, unexpired token; its time starts
     /// over.
     fn accept(&mut self, token: Option<&str>) -> bool {
-        let now = Instant::now();
+        let now = self.now();
         let Some((current, expires)) = self.token.as_mut() else {
             return false;
         };
@@ -355,6 +365,14 @@ impl Catalog {
     /// default); for tests and embedders with their own policy.
     pub fn set_parent_token_ttl(&self, ttl: Duration) {
         self.parent().ttl = ttl;
+    }
+
+    /// Moves the parent guard's clock forward by `by`, as if that much time
+    /// had passed: tests check token expiry with it instead of sleeping
+    /// (BUG-098). Production never calls it; the clock then is the real one.
+    #[doc(hidden)]
+    pub fn advance_parent_clock(&self, by: Duration) {
+        self.parent().clock_ahead += by;
     }
 
     /// Creates a profile. Needs the parent token while a supervised profile

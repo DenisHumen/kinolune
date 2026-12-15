@@ -42,8 +42,8 @@ import 'services/smoke_play.dart';
 import 'shell/app_shell.dart';
 import 'sources/server_notice.dart' show serverIdOfSetupLink;
 import 'sync/family_join.dart';
+import 'sync/family_notice.dart' show isFamilyNoticeLink;
 import 'sync/remote_input.dart';
-import 'sync/remote_input_platform.dart';
 import 'theme/kinolune_theme.dart';
 import 'widgets/tv_focus.dart';
 import 'widgets/tv_idle.dart';
@@ -103,14 +103,6 @@ class _KinoluneAppState extends State<KinoluneApp> {
   final _popupWatch = PopupRouteWatch();
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
-  /// UI-027: "Type from your phone" while a phone app is in the background.
-  late final RemoteInputNotifier? _remoteInputNotifier =
-      platformRemoteInputNotifier(
-        () => lookupAppLocalizations(
-          _services.locale.value ?? _services.systemLocale(),
-        ),
-      );
-
   /// App Lock and Settings/Search locks follow the app to the background
   /// and back (UI-015).
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(
@@ -139,6 +131,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
     // TWI-050: "Watch", "Mute channel" and a group of live channels.
     if (LiveNotificationLink.parse(payload) case final live?) {
       _onLiveNotification(live, payload);
+      return;
+    }
+    // BUG-072: «Найдено ваше устройство» opens Home with the join offer.
+    if (isFamilyNoticeLink(payload)) {
+      _onFamilyNotice(payload);
       return;
     }
     final login = twitchChannelOfPayload(payload);
@@ -173,6 +170,22 @@ class _KinoluneAppState extends State<KinoluneApp> {
         ),
       ),
     );
+  }
+
+  /// «Найдено ваше устройство» (BUG-072): back to Home, where the banner
+  /// offers to join.
+  void _onFamilyNotice(String payload) {
+    if (!mounted) return;
+    final nav = _navigatorKey.currentState;
+    if (nav == null) {
+      // A tap that started the app comes before the first frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_navigatorKey.currentState != null) _onNotificationTap(payload);
+      });
+      return;
+    }
+    nav.popUntil((r) => r.isFirst);
+    _shellBelow(nav.context)?.select(Section.home);
   }
 
   /// A live notification (TWI-050): the stream in the player, the bell off,
@@ -298,7 +311,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
       navigatorKey: _navigatorKey,
       tv: widget.formFactor == FormFactor.tv,
       phone: widget.formFactor == FormFactor.phone,
-      notifier: _remoteInputNotifier,
+      // SUB-005: the TV's card and the phone's notice (UI-027).
       appNotifier: _services.notifier,
       // SYNC-015: «“TV” wants to join» on every trusted device.
       child: FamilyJoinHost(
@@ -615,7 +628,7 @@ class _TopBanner extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
         child: Row(
           children: [
-            Icon(icon, color: Colors.amber),
+            Icon(icon, color: KColors.statusWarning),
             const SizedBox(width: 12),
             Expanded(child: Text(text)),
             TextButton(onPressed: onAction, child: Text(action)),
