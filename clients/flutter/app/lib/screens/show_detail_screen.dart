@@ -710,7 +710,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
               ],
             ),
           ],
-          SizedBox(height: d.isTv ? 18 : 20),
+          SizedBox(height: d.isTv ? 18 : (d.isCompact(context) ? 14 : 20)),
           // UI-036: «вверх» from the top row opens the trailer (TV).
           TrailerUpKey(
             trailer: _trailer,
@@ -737,10 +737,12 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
           // META-034: fix an unsure recognition right here.
           ReviewStrip(itemId: show.id),
           if (show.overview != null) ...[
-            SizedBox(height: d.isTv ? 14 : 18),
+            SizedBox(height: d.isTv || d.isCompact(context) ? 14 : 18),
             ExpandableText(
               show.overview!,
-              maxLines: d.isTv ? 3 : (d.isPhone ? 6 : 4),
+              maxLines: d.isTv || d.isCompact(context)
+                  ? 3
+                  : (d.isPhone ? 6 : 4),
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: KColors.textSecondary,
               ),
@@ -771,7 +773,9 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                 child: info,
               ),
             ),
-            if (seasons.isNotEmpty)
+            // UI-072: one season needs no tab on a phone.
+            if (seasons.length > 1 ||
+                (seasons.isNotEmpty && !d.isCompact(context)))
               SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.only(
@@ -1006,7 +1010,17 @@ class _SeasonRow extends StatelessWidget {
     return EpisodeRow(
       count: episodes.length + (up == null ? 0 : 1),
       cardWidth: width,
-      cardHeight: width * 9 / 16 + 112 * textScale,
+      // UI-072: no empty band under episodes without an overview.
+      cardHeight:
+          width * 9 / 16 +
+          (!d.isCompact(context) ||
+                      episodes.any(
+                        (e) => e.item.overview?.isNotEmpty ?? false,
+                      ) ||
+                      up != null
+                  ? 112
+                  : 68) *
+              textScale,
       startIndex: next < 0 ? null : next,
       onUp: onUp,
       rangeLabel: (first, last) => (
@@ -1262,7 +1276,9 @@ class _EpisodeCard extends StatelessWidget {
             id: e.id,
             label: l.showEpisodeActions,
             onMenu: onMenu!,
-            onArt: !horizontal,
+            // UI-072: beside the caption on touch, where it hid the
+            // «просмотрено» mark; over the still for a mouse.
+            onArt: !horizontal && !d.isCompact(context),
           );
     Widget still(bool focused) => ClipRRect(
       borderRadius: BorderRadius.circular(radius),
@@ -1298,7 +1314,7 @@ class _EpisodeCard extends StatelessWidget {
               left: 6,
               child: OfflineBadge(itemId: e.id, size: 16),
             ),
-            if (more != null && !horizontal)
+            if (more != null && !horizontal && !d.isCompact(context))
               Positioned(top: 2, right: 2, child: more),
           ],
         ),
@@ -1382,8 +1398,17 @@ class _EpisodeCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     still(focused),
-                    const SizedBox(height: 10),
-                    text(),
+                    SizedBox(height: d.isCompact(context) ? 8 : 10),
+                    if (more != null && d.isCompact(context))
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: text()),
+                          more,
+                        ],
+                      )
+                    else
+                      text(),
                   ],
                 ),
         ),

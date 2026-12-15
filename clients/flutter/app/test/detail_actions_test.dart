@@ -250,7 +250,11 @@ void main() {
       expect(find.byKey(const ValueKey('show-order-absolute')), findsOne);
       await t.tap(find.byKey(const ValueKey('show-order-absolute')));
       await settle(t, 8);
-      expect(find.text(l.showAllEpisodes), findsWidgets);
+      // UI-072: one tab («Все серии») is no choice, a phone leaves it out.
+      expect(
+        find.text(l.showAllEpisodes),
+        d == _Device.phone ? findsNothing : findsWidgets,
+      );
       await _close(t);
     });
   }
