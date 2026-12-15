@@ -23,7 +23,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from assemble import read_roadmap
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from assemble import read_roadmap  # noqa: E402 - next to this file
 
 DEFAULT_FILE = Path(__file__).resolve().parents[2] / "docs" / "ROADMAP.md"
 
