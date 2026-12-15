@@ -262,7 +262,6 @@ impl axum::serve::Listener for TlsListener {
     }
 }
 
-
 /// BUG-116: rustls deprecated its ring provider (no post-quantum key
 /// exchange); kept on purpose until aws-lc-rs builds on every platform
 /// (ADR «TLS: ring до перехода на aws-lc-rs»).
