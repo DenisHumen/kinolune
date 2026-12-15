@@ -186,19 +186,21 @@ struct ProgressBar: View {
     }
 }
 
-/// A titled horizontal row of cards.
+/// A horizontal row of cards, titled unless what is above names it.
 struct CardRow<Card: View>: View {
-    let title: String
-    let id: String
+    var title: String?
+    var id = ""
     let items: [TVItem]
     let card: (TVItem) -> Card
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(V2.palette.text.opacity(0.9))
-                .accessibilityIdentifier(id)
+            if let title {
+                Text(title)
+                    .font(.system(size: 34, weight: .semibold))
+                    .foregroundStyle(V2.palette.text.opacity(0.9))
+                    .accessibilityIdentifier(id)
+            }
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Theme.rowSpacing) {
                     ForEach(items) { card($0) }

@@ -244,11 +244,107 @@ final class TVAppUITests: XCTestCase {
         attachScreenshot("detail-show-back-from-episode")
     }
 
+    // TV-019: a movie page has three lines of the overview; «More» above Play
+    // opens the whole text, Back closes it. The facts carry the ratings of the
+    // services and the age rating.
+    func testMovieDetailOverviewAndRatings() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["card-m3"].waitForExistence(timeout: 20))
+        let remote = XCUIRemote.shared
+        remote.press(.down)
+        XCTAssertTrue(app.buttons["card-m3"].hasFocus)
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
+        // The page opens on Play, not on the overview above it.
+        waitForFocus(app.buttons["detail-play"])
+
+        let facts = app.descendants(matching: .any)["detail-facts"].label
+        XCTAssertTrue(facts.contains("TMDB rating 7"), facts)
+        XCTAssertTrue(facts.contains("PG-13"), facts)
+
+        let overview = app.buttons["detail-overview"]
+        XCTAssertTrue(overview.exists)
+        // Three lines of the body font (about 35 pt each) and no more.
+        XCTAssertLessThan(overview.frame.height, 4 * 35)
+        XCTAssertGreaterThan(overview.frame.height, 2 * 35)
+        attachScreenshot("detail-movie-ratings")
+
+        remote.press(.up)
+        waitForFocus(overview)
+        remote.press(.select)
+        let full = app.buttons["overview-full"]
+        XCTAssertTrue(full.waitForExistence(timeout: 5))
+        XCTAssertTrue(full.label.contains("Sentence 9"), full.label)
+        attachScreenshot("detail-overview-full")
+        remote.press(.menu)
+        XCTAssertTrue(full.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["detail-title"].label, "Sample Movie 3")
+        waitForFocus(overview)
+    }
+
+    // TV-019: an overview that fits is plain text: nothing to focus above Play.
+    func testShortOverviewIsNotAButton() {
+        let app = launch()
+        openShow(2, in: app)
+        XCTAssertTrue(app.staticTexts["detail-overview"].exists)
+        XCTAssertFalse(app.buttons["detail-overview"].exists)
+    }
+
+    // TV-019: on a show page the season tabs and the first episode cards are
+    // whole on the first screen, before anything scrolls; also with a long
+    // title, an original title and a long overview (show 4).
+    func testShowDetailShowsEpisodesWithoutScrolling() {
+        for (show, episode) in [(1, "card-e111"), (4, "card-e411")] {
+            let app = launch()
+            openShow(show, in: app)
+            waitForFocus(app.buttons["detail-play"])
+            let screen = app.windows.firstMatch.frame
+            for id in ["season-tab-1", episode] {
+                let element = app.buttons[id]
+                XCTAssertTrue(element.waitForExistence(timeout: 5), id)
+                XCTAssertTrue(screen.contains(element.frame), "\(id) \(element.frame) not in \(screen)")
+            }
+            // Room for the caption under the card too.
+            XCTAssertLessThan(app.buttons[episode].frame.maxY, screen.maxY - 90)
+            attachScreenshot("detail-show-\(show)-first-screen")
+
+            // The remote: Play → the tabs → the first episode.
+            XCUIRemote.shared.press(.down)
+            XCTAssertTrue(app.buttons["season-tab-1"].hasFocus)
+            XCUIRemote.shared.press(.down)
+            waitForFocus(app.buttons[episode])
+            app.terminate()
+        }
+    }
+
     // TV-007: an empty library says so on Home instead of showing empty rows.
     func testEmptyLibraryHome() {
         let app = launch(["-fixture-library-empty"])
         XCTAssertTrue(app.staticTexts["home-empty"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["row-continue"].exists)
+    }
+
+    /// TV Shows → the poster of `Sample Show n` → its Detail.
+    private func openShow(_ n: Int, in app: XCUIApplication) {
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        remote.press(.up)
+        remote.press(.right)
+        remote.press(.right)
+        XCTAssertTrue(app.staticTexts["screen-tv-shows"].waitForExistence(timeout: 10))
+        remote.press(.down)
+        XCTAssertTrue(app.buttons["card-s1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(moveLeft(to: app.buttons["card-s1"]))
+        for _ in 1 ..< n { remote.press(.right) }
+        waitForFocus(app.buttons["card-s\(n)"])
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
+    }
+
+    private func waitForFocus(_ element: XCUIElement, timeout: TimeInterval = 5) {
+        expectation(for: NSPredicate(format: "hasFocus == true"), evaluatedWith: element)
+        waitForExpectations(timeout: timeout)
     }
 
     /// Presses left until `element` has the focus (at most a row of six).

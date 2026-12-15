@@ -5,6 +5,10 @@
 /* Detail */
 "Play" = "Смотреть";
 "Resume" = "Продолжить";
+"More" = "Ещё";
+"Opens the whole text" = "Открывает полный текст";
+"%@ rating %@ of 10" = "Оценка %1$@: %2$@ из 10";
+"Age rating %@" = "Возрастной рейтинг %@";
 "This library can't play here" = "Эта медиатека не воспроизводится здесь";
 
 /* Player OSD */
