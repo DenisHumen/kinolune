@@ -818,9 +818,12 @@ impl Connection {
             // UI-027: remote text input, sealed; MUS-015: a music queue
             // handed to another device, sealed; LIB-028: live upload
             // progress. Relayed unread, never stored.
-            Message::PbTakeover(_) | Message::Input(_) | Message::Music(_) | Message::Upload(_) => {
-                self.hub.publish(self.id, text)
-            }
+            // TWI-038: what the TV plays, sealed for the family; relayed unread.
+            Message::PbTakeover(_)
+            | Message::Input(_)
+            | Message::Music(_)
+            | Message::Upload(_)
+            | Message::TwitchWatch(_) => self.hub.publish(self.id, text),
             Message::Op(frame) => self.store(frame).await?,
             // SYNC-018: a device or a member measures its clock offset to
             // this server; answered point to point, never relayed.
