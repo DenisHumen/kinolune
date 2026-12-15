@@ -12,6 +12,8 @@ import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
+import 'support/test_app.dart';
+
 Widget _host(
   Widget child, {
   FormFactor formFactor = FormFactor.tv,
@@ -56,6 +58,32 @@ AlignmentGeometry _light(WidgetTester t) {
 }
 
 void main() {
+  // BUG-134: iOS reports «Reduce Motion» apart from `disableAnimations`,
+  // the only flag the screens, PaMotion and the player read.
+  for (final (name, features) in [
+    ('iOS Reduce Motion', const FakeAccessibilityFeatures(reduceMotion: true)),
+    (
+      'Android Remove animations',
+      const FakeAccessibilityFeatures(disableAnimations: true),
+    ),
+    ('neither', const FakeAccessibilityFeatures()),
+  ]) {
+    testWidgets('the app follows the system: $name', (t) async {
+      t.platformDispatcher.accessibilityFeaturesTestValue = features;
+      addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      setSurface(t, const Size(390, 844), dpr: 2);
+      await t.pumpWidget(
+        testApp(await demoServices(), formFactor: FormFactor.phone),
+      );
+      await settle(t);
+      final screen = t.element(find.byType(Scaffold).first);
+      expect(PaMotion.of(screen).reduceMotion, name != 'neither');
+      expect(MediaQuery.disableAnimationsOf(screen), name != 'neither');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+  }
+
   group('KFocusable', () {
     for (final (name, os, app) in [
       ('the OS flag', true, false),
