@@ -30,6 +30,7 @@ import 'package:kinolune/theme/kinolune_theme.dart' show KColors;
 import 'package:kinolune/trailers/trailer_controller.dart';
 import 'package:kinolune/trailers/trailer_platform.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show PlayerEngineFactory;
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
