@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 package app.kinolune
 
-import app.kinolune.push.PushBridge
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.UiModeManager
@@ -19,6 +18,7 @@ import android.view.WindowManager
 import app.kinolune.cast.CastBridge
 import app.kinolune.downloads.BackgroundDownloads
 import app.kinolune.player.media.MediaBridge
+import app.kinolune.push.PushBridge
 import app.kinolune.servers.ServerNoticeWorker
 import app.kinolune.tv.TvBridge
 import app.kinolune.updates.UpdateBridge
