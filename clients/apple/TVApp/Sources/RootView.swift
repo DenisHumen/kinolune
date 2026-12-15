@@ -30,6 +30,8 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: profiles.gate)
+        // TV-010: the Top Shelf of the home screen and its links.
+        .modifier(TopShelfSync(model: topShelf, browse: browse, profiles: profiles, router: router))
         // DSN-030: the v2 ambient light under every screen.
         .background(AmbientBackground())
         // UI-065: soft interface sounds (focus, Select, tabs, Back).
@@ -39,8 +41,6 @@ struct RootView: View {
         .environmentObject(library)
         .environmentObject(browse)
         .environmentObject(profiles)
-        // TV-010: the Top Shelf of the home screen and its links.
-        .modifier(TopShelfSync(model: topShelf, browse: browse, profiles: profiles, router: router))
         .task { await library.start() }
         .task {
             await browse.load()
