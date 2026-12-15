@@ -7,7 +7,7 @@
 // minutes while it is in front.
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../account/account_backend.dart';
 import '../account/account_controller.dart';
@@ -113,6 +113,15 @@ class CloudSyncController extends ChangeNotifier {
     _timer?.cancel();
     super.dispose();
   }
+}
+
+/// Starts cloud sync rounds with the app when this build has an account
+/// backend: a round at start (once the account is restored), on every
+/// return to the front and on the controller's timer.
+void watchCloudSync(DeviceSync sync, AccountController account) {
+  final c = sharedCloudSyncController(sync, account);
+  AppLifecycleListener(onResume: c.onResume);
+  unawaited(account.restored().then((_) => c.runNow()));
 }
 
 CloudSyncController? _shared;
