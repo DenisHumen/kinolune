@@ -33,12 +33,13 @@ on:
   pull_request:
     # Like the other workflows: once when opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run server.yml --ref <branch>.
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, synchronize]
     # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
     # schedule and manual runs keep the full set.
     paths:
       - "server/**"
       # BEGIN crate:pa-server (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-ai/**"
       - "core/crates/pa-anime-mappings/**"
       - "core/crates/pa-catalog/**"
       - "core/crates/pa-cloud/**"

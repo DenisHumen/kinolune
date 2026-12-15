@@ -72,6 +72,7 @@ import 'sources/source_manager.dart';
 import 'sync/device_info.dart';
 import 'sync/device_sync.dart';
 import 'sync/family_notice.dart';
+import 'sync/remote_input_platform.dart';
 import 'sync/sync_pace.dart';
 import 'trakt/trakt_link.dart';
 import 'screens/twitch/channel/channel_links.dart' show channelPanelsLoader;
@@ -528,6 +529,12 @@ Future<void> main(List<String> args) async {
     // DIST-032: Wi-Fi and network from Home, Linux with NetworkManager only.
     network: openNetwork(demo: AppConfig.demo),
     liveNotifier: pluginNotifier,
+    // UI-027: "Type from your phone" while a phone app is in the background.
+    remoteInputNotifier: platformRemoteInputNotifier(
+      () => lookupAppLocalizations(
+        services.locale.value ?? services.systemLocale(),
+      ),
+    ),
   );
   // Phones poll at the battery interval; desktops and TVs are on mains.
   services.liveNotifications.setPower(
