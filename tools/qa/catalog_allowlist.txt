@@ -195,3 +195,4 @@ twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is c
 twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
+library-phone-header  # phone header of the Library page (UI-072), not interactive; the switch in it is cited as LIB rows

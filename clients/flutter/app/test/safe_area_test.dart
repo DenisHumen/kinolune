@@ -45,8 +45,7 @@ double _headerTop(WidgetTester t, Section s) {
     of: find.byKey(const ValueKey('library-phone-header')),
     matching: find.byType(Text),
   );
-  if ((s == Section.movies || s == Section.shows) &&
-      t.any(switcher)) {
+  if ((s == Section.movies || s == Section.shows) && t.any(switcher)) {
     return t.getTopLeft(switcher.first).dy;
   }
   expect(title, findsWidgets, reason: '$s has a page title');
