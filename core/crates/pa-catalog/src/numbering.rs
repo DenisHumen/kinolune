@@ -355,6 +355,55 @@ pub(crate) fn flag_season_collisions(
     Ok(n)
 }
 
+/// META-038, a second layout self-check: a file of `work` whose episode the
+/// providers do not have (no `canonical_ref`, e.g. episode 25 of a 24-episode
+/// season, or a season 2 TMDB does not list) while the providers list other
+/// episodes of the work — the layout went past the provider's seasons. Its
+/// automatic match goes to review with `signals.beyond_provider` = `SxEy`.
+/// Returns the number of matches flagged.
+pub(crate) fn flag_beyond_provider(
+    tx: &Transaction<'_>,
+    work: i64,
+    now: i64,
+) -> Result<usize, Error> {
+    let n = tx.execute(
+        concat!(
+            "UPDATE matches AS m SET state = 'auto_review',
+                 explanation_json = json_set(
+                     CASE WHEN json_valid(m.explanation_json) THEN m.explanation_json
+                          ELSE '{}' END,
+                     '$.signals', json_patch(
+                         CASE WHEN json_valid(m.explanation_json)
+                               AND json_type(m.explanation_json, '$.signals') = 'object'
+                              THEN json_extract(m.explanation_json, '$.signals')
+                              ELSE '{}' END,
+                         json_object('beyond_provider',
+                             (SELECT 'S' || ifnull(e.season_number, '?') || 'E'
+                                     || ifnull(e.episode_number, '?')
+                              FROM match_episodes me JOIN episodes e ON e.id = me.episode_id
+                              WHERE me.match_id = m.id AND e.canonical_ref IS NULL LIMIT 1)))),
+                 updated_at_ms = ?2
+             WHERE m.work_id = ?1 AND m.state = 'auto' AND ",
+            recomputable!(),
+            " AND EXISTS (SELECT 1 FROM match_episodes me JOIN episodes e ON e.id = me.episode_id
+                          WHERE me.match_id = m.id AND e.canonical_ref IS NULL
+                            AND e.episode_type = 'regular')
+              AND EXISTS (SELECT 1 FROM episodes p WHERE p.work_id = ?1
+                          AND p.canonical_ref IS NOT NULL AND p.episode_type = 'regular')"
+        ),
+        params![work, now],
+    )?;
+    if n > 0 {
+        tracing::info!(
+            target: "pa_catalog::metadata",
+            work,
+            files = n,
+            "files past the provider's episodes: sent to review"
+        );
+    }
+    Ok(n)
+}
+
 /// TMDB seasons the renumbered episodes fall into.
 #[must_use]
 pub fn seasons(renumbered: &[Renumbered]) -> Vec<u32> {
