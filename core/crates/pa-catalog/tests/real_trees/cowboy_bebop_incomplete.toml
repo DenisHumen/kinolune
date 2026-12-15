@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MPL-2.0
+# «Ковбой Бибоп»: только серии 6–26, сквозные номера без сезона. Неполный
+# сезон не должен сдвигать нумерацию. TMDB 30991: S0 3, S1 26.
+title = "Ковбой Бибоп: неполный сезон (6–26)"
+source = "docs/research/10 §4"
+anime = true
+files = [
+  "Ковбой Бибоп/Ковбой Бибоп - {06..26}.mkv",
+]
+
+anime_lists = """
+<anime anidbid="23" tvdbid="76885" defaulttvdbseason="1" tmdbtv="30991" tmdbseason="1"><name>Cowboy Bebop</name></anime>
+<anime anidbid="219" tvdbid="76885" defaulttvdbseason="0" tmdbtv="30991" tmdbseason="0"><name>Cowboy Bebop: Tengoku no Tobira</name></anime>
+"""
+
+[[tmdb.tv]]
+id = 30991
+name = "Ковбой Бибоп"
+original = "カウボーイビバップ"
+year = 1998
+aka = ["Cowboy Bebop"]
+seasons = { 0 = 3, 1 = 26 }
+
+[[expect]]
+work = "tv:30991"
+seasons = { 1 = "6-26" }

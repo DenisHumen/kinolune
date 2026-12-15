@@ -104,8 +104,17 @@ struct GqlError {
 }
 
 /// Hosts clip files come from. Any other URL in the answer is dropped:
-/// the player never reads from a host the answer made up.
-const CLIP_HOST_SUFFIXES: [&str; 3] = [".twitchcdn.net", ".twitch.tv", ".ttvnw.net"];
+/// the player never reads from a host the answer made up. Since December
+/// 2026 Twitch serves clip files from its CloudFront distributions
+/// (`https://<id>.cloudfront.net/nauth/<uuid>/…/index.mp4`, still signed
+/// with `sig` and `token`); the answer itself comes from `gql.twitch.tv`
+/// over TLS, so the suffix check stays a second line of defence.
+const CLIP_HOST_SUFFIXES: [&str; 4] = [
+    ".twitchcdn.net",
+    ".twitch.tv",
+    ".ttvnw.net",
+    ".cloudfront.net",
+];
 
 fn clip_host_ok(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else {
@@ -264,6 +273,20 @@ mod tests {
         assert!(!url.contains('"'));
         let with_query = signed_clip_url("https://a.twitchcdn.net/v.mp4?x=1", &token()).unwrap();
         assert!(with_query.contains("v.mp4?x=1&sig=abc123&token="));
+    }
+
+    #[test]
+    fn signed_url_accepts_twitch_cloudfront_clips() {
+        let url = signed_clip_url(
+            "https://d1ndex63qxojbr.cloudfront.net/nauth/x/landscape/h264/1080/index.mp4",
+            &token(),
+        )
+        .unwrap();
+        assert!(url.starts_with(
+            "https://d1ndex63qxojbr.cloudfront.net/nauth/x/landscape/h264/1080/index.mp4?sig=abc123&token=%7B"
+        ));
+        assert!(signed_clip_url("https://cloudfront.net.evil.example/v.mp4", &token()).is_none());
+        assert!(signed_clip_url("http://d1.cloudfront.net/v.mp4", &token()).is_none());
     }
 
     #[test]

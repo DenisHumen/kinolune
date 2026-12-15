@@ -27,6 +27,8 @@ import 'package:workmanager/workmanager.dart';
 import '../config.dart';
 import '../integration/library.dart' show RustLibrary, coreDbFileName;
 import '../l10n/l10n.dart';
+import '../notices/in_app_notices.dart';
+import '../notices/notifier.dart';
 import '../services/notification_taps.dart';
 import '../services/preferences.dart';
 import 'core_twitch_backend.dart';
@@ -210,6 +212,41 @@ class PluginLiveNotifier implements RichLiveNotifier {
     // The frame file stays while the notification lives (the shade reads
     // it when expanded); the next frame of the same id overwrites it.
   }
+
+  /// A plain notice of the app itself (BUG-072 «Найдено ваше устройство»)
+  /// on its own Android channel; the same plugin, so a tap goes through
+  /// [NotificationTaps]. False when notifications are off or unavailable.
+  Future<bool> showAppNotice({
+    required int id,
+    required String title,
+    required String body,
+    required String payload,
+    required String channelId,
+    required String channelName,
+  }) async {
+    if (!await init()) return false;
+    try {
+      await _plugin.show(
+        id: id,
+        title: title,
+        body: body,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            channelId,
+            channelName,
+            category: AndroidNotificationCategory.recommendation,
+          ),
+          linux: const LinuxNotificationDetails(),
+          macOS: const DarwinNotificationDetails(),
+        ),
+        payload: payload,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('App notice not shown: $e');
+      return false;
+    }
+  }
 }
 
 /// The platform details of [notice] with its downloaded [frame] (a path).
@@ -374,7 +411,12 @@ Future<bool> runBackgroundLiveCheck() async {
         parseLocaleTag(await prefs.read(Preferences.locale)) ??
         const Locale('en');
     final l10n = lookupAppLocalizations(locale);
-    final notifier = PluginLiveNotifier(l10n: () => l10n);
+    // SUB-005: through the Notifier, as in the app.
+    final platform = PluginLiveNotifier(l10n: () => l10n);
+    final notifier = LocalNotifier(
+      banners: InAppNotices(),
+      system: () => platform,
+    );
     // TWI-050: one grouped notification for what this check found, only
     // channels with their bell on, silent in the quiet hours.
     final belled = {
@@ -391,7 +433,15 @@ Future<bool> runBackgroundLiveCheck() async {
       quietHours: LiveQuietHours.parse(await prefs.read(kLiveQuietHoursKey)),
     );
     for (final n in notices) {
-      await notifier.showNotice(n);
+      await notifier.show(
+        SystemNotice(
+          kind: InAppNoticeKind.live,
+          target: n.alerts.first,
+          title: n.title,
+          body: n.body,
+          live: n,
+        ),
+      );
     }
     return true;
   } catch (e) {

@@ -64,8 +64,9 @@ mod canary {
     use pa_twitch::chat_replay::{COMMENTS_OPERATION, ChatReplayGql, OnlineReplay};
     use pa_twitch::panels::{PANELS_OPERATION, PanelsClient, PanelsGql};
     use pa_twitch::playback::{
-        DeviceCodecs, Flavor, PLAYBACK_ACCESS_TOKEN_OPERATION, PlaybackDecision, PlaybackTarget,
-        TwitchFeatures, TwitchPlayback,
+        CLIP_ACCESS_TOKEN_OPERATION, ClipDecision, DeviceCodecs, Flavor,
+        PLAYBACK_ACCESS_TOKEN_OPERATION, PlaybackDecision, PlaybackTarget, TwitchFeatures,
+        TwitchPlayback, clip_query_hash,
     };
     use pa_twitch::{HttpRequest, Method, ReqwestTransport, Transport, Video};
     use serde_json::{Value, json};
@@ -243,6 +244,8 @@ mod canary {
         user_id: String,
         display_name: String,
         vod: Option<(String, String, u64)>, // id, createdAt, lengthSeconds
+        /// A clip of the last week (BUG-065: native clips).
+        clip: Option<String>,
     }
 
     async fn discover(
@@ -251,6 +254,7 @@ mod canary {
     ) -> Result<Vec<Candidate>, String> {
         let query = "query { streams(first: 10) { edges { node { broadcaster { id login displayName \
             videos(first: 1, type: ARCHIVE, sort: TIME) { edges { node { id createdAt lengthSeconds } } } \
+            clips(first: 1, criteria: { period: LAST_WEEK }) { edges { node { slug } } } \
             } } } } }";
         let body = json!({ "query": query });
         let response = transport
@@ -281,11 +285,15 @@ mod canary {
                         v.get("lengthSeconds")?.as_u64()?,
                     ))
                 });
+                let clip = b["clips"]["edges"][0]["node"]["slug"]
+                    .as_str()
+                    .map(str::to_owned);
                 Some(Candidate {
                     login: b["login"].as_str()?.to_owned(),
                     user_id: b["id"].as_str()?.to_owned(),
                     display_name: b["displayName"].as_str().unwrap_or_default().to_owned(),
                     vod,
+                    clip,
                 })
             })
             .collect())
@@ -598,6 +606,48 @@ mod canary {
                         }
                     },
                 )
+                .await;
+                checks.push(check);
+            }
+        }
+
+        // BUG-065: native clips (`VideoAccessToken_Clip` → signed MP4 URLs).
+        match clip_query_hash(&config, &ctx()) {
+            None => checks.push(Check::skip(
+                "clip",
+                CLIP_ACCESS_TOKEN_OPERATION,
+                "no hash in the config".into(),
+            )),
+            Some(hash) => {
+                let clips = Arc::new(
+                    TwitchPlayback::new(
+                        TwitchFeatures::resolve_for(&config, &ctx(), Flavor::Full),
+                        transport.clone(),
+                    )
+                    .with_clip_query_hash(Some(hash)),
+                );
+                let slugs: Vec<String> = candidates.iter().filter_map(|c| c.clip.clone()).collect();
+                let check = over_targets("clip", CLIP_ACCESS_TOKEN_OPERATION, &slugs, |slug| {
+                    let clips = clips.clone();
+                    async move {
+                        match clips
+                            .resolve_clip(&slug)
+                            .await
+                            .map_err(|e| (e.code().to_owned(), short(&e.to_string())))?
+                        {
+                            ClipDecision::Native(c) if !c.qualities.is_empty() => {
+                                Ok(format!("{} qualities", c.qualities.len()))
+                            }
+                            ClipDecision::Native(_) => {
+                                Err(("no_qualities".to_owned(), "clip without files".to_owned()))
+                            }
+                            ClipDecision::Embed(reason) => Err((
+                                "embed".to_owned(),
+                                short(&format!("fell back to the embed: {reason:?}")),
+                            )),
+                        }
+                    }
+                })
                 .await;
                 checks.push(check);
             }

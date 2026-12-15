@@ -171,6 +171,7 @@ mod subtitles;
 mod sync;
 mod twitch_auth;
 mod twitch_source;
+mod ui_settings;
 pub mod uri;
 pub mod video_frames;
 pub mod watch;
@@ -217,6 +218,7 @@ pub use music::MusicTrack;
 pub use music_metadata::{
     MusicArtistInfo, MusicMetadataOptions, MusicMetadataReport, MusicProviders,
 };
+pub use pa_ai;
 pub use pa_anime_mappings;
 pub use pa_library::RepairReport;
 pub use pa_library::fingerprints::Ed2kPolicy;
@@ -377,6 +379,10 @@ impl Catalog {
         let problems = pa_library::file_problems(&self.path);
         if problems.is_empty() {
             tracing::info!(target: "pa_catalog::repair", force, "library database checked: ok");
+            // LIB-030: the daily copy, of a database just found healthy.
+            if let Err(e) = pa_library::backups::daily_copy_if_due(&self.path) {
+                tracing::warn!(target: "pa_catalog::repair", "daily copy of the library failed: {e}");
+            }
             return Ok(None);
         }
         tracing::warn!(target: "pa_catalog::repair", ?problems, "library database is damaged");
@@ -450,6 +456,15 @@ fn log_repair(r: &RepairReport, when: &str) {
         orphans_dropped = r.orphans_dropped,
         "library database was damaged and is rebuilt; the damaged file is kept"
     );
+    if let Some(restored) = &r.restored {
+        tracing::warn!(
+            target: "pa_catalog::repair",
+            when,
+            copy = %restored.copy.display(),
+            made_at_ms = restored.made_at_ms,
+            "the rebuild lost user data: rolled back to the newest intact copy"
+        );
+    }
 }
 
 /// `true` if the file at `path` is a `pa_library` v0 database.

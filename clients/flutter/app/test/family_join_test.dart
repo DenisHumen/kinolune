@@ -22,6 +22,7 @@ import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/sources/discovery.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
@@ -265,6 +266,38 @@ void main() {
       expect(find.byKey(const ValueKey('family-join-done')), findsOneWidget);
     });
   }
+
+  // BUG-072 (2): the same media source on two devices not joined.
+  testWidgets('Home says when the device nearby has the same source', (
+    t,
+  ) async {
+    final (:tv, :phone) = _lan();
+    final services = await _services(tv);
+    await services.sourceManager.create(
+      const SourceDraft(
+        type: SourceType.smb,
+        name: 'NAS',
+        address: 'smb://nas/Movies',
+      ),
+    );
+    setSurface(t, const Size(1280, 900));
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    final hint = find.byKey(
+      ValueKey('family-join-same-source-${phone.offeredFamilyId}'),
+    );
+    expect(find.byKey(const ValueKey('home-family-banner')), findsOneWidget);
+    expect(hint, findsNothing);
+    // Only the network source went to the core for its mark.
+    expect(tv.sourceMarks, {'smb://nas/movies'});
+
+    await phone.setSourceMarks(['smb://NAS/Movies', '/sdcard/Movies']);
+    await t.pump(const Duration(seconds: 4));
+    await settle(t);
+    expect(hint, findsOneWidget);
+    expect(find.text(en.familyJoinOfferSameSource), findsOneWidget);
+    await capture(t, 'bug-072-home-banner-same-source');
+  });
 
   testWidgets('«Не сейчас» hides the Home offer for a week', (t) async {
     final (:tv, :phone) = _lan();

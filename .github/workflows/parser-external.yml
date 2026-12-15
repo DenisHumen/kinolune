@@ -12,7 +12,7 @@ on:
   pull_request:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, synchronize]
     paths:
       - core/crates/pa-recognition/**
       - tools/crates/pa-eval/**

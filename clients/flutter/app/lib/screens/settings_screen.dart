@@ -52,6 +52,7 @@ import '../widgets/scan_status.dart';
 import 'about_screen.dart';
 import 'add_source_dialog.dart';
 import 'connection_status_screen.dart';
+import 'ai_fallback_settings.dart';
 import 'anime_db_settings.dart';
 import 'appearance_settings.dart';
 import 'devices_screen.dart';
@@ -62,6 +63,7 @@ import 'downloads_screen.dart';
 import 'haptics_settings.dart';
 import 'home_live_shelf.dart' show HomeLiveRefresh, homeLiveRefreshOptions;
 import 'onboarding_screen.dart';
+import 'recommendations_settings.dart';
 import 'show_detail_screen.dart' show orderLabel;
 import 'sources_screen.dart';
 import 'subtitle_settings_screen.dart';
@@ -958,6 +960,9 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsAnimeDbTitle,
         l.settingsAnimeFrameSearch,
         l.settingsExtraProvidersTitle,
+        l.settingsAiTitle,
+        'LLM',
+        'Ollama',
       ],
     ),
     // NET-006: RSA keys of SFTP sources (RUSTSEC-2023-0071).
@@ -1028,6 +1033,17 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsImageCache,
         l.settingsImageCacheLimit,
         l.settingsImageCacheClear,
+      ],
+    ),
+    // LIB-032: on-device personal picks.
+    _Entry(
+      SettingsGroup.profile,
+      const RecommendationsSettingsSection(),
+      terms: [
+        l.settingsRecommendationsTitle,
+        l.settingsRecommendationsSubtitle,
+        l.settingsRecommendationsSwitch,
+        l.settingsRecommendationsSwitchSubtitle,
       ],
     ),
     _Entry(
@@ -1791,6 +1807,8 @@ class _MetadataSectionState extends State<_MetadataSection> {
         const _ExtraProviderKeys(),
         // META-011: the optional AniDB account, desktops only.
         if (AppServices.anidbAvailable) const _AnidbAccount(),
+        // META-020: the opt-in LLM fallback of recognition.
+        const AiFallbackSettingsForm(),
       ],
     );
   }

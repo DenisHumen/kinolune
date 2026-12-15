@@ -112,10 +112,14 @@ flowchart LR
   pa_ffi --> pa_catalog
   pa_ffi --> pa_discovery
   pa_ffi --> pa_flavor
+  pa_ffi --> pa_library
   pa_ffi --> pa_playback
   pa_ffi --> pa_proxy
   pa_ffi --> pa_runtime
+  pa_ffi -. dev .-> pa_scanner
   pa_ffi --> pa_secrets
+  pa_ffi --> pa_sources
+  pa_ffi --> pa_trickplay
   pa_ffi --> pa_vfs
   pa_ffi --> pa_vfs_smb
   pa_frb --> pa_catalog

@@ -81,9 +81,14 @@ final class BrowseModel: ObservableObject {
     }
 
     /// One item with its progress, nil if it is gone.
+    /// The item, or nil when it is gone. A card the user just opened that
+    /// is gone (removed by a rescan here or on another device) leaves the
+    /// rows at once (BUG-100): the lists are read again.
     func item(id: String) async -> TVItem? {
         guard let library else { return nil }
-        return await Task.detached { try? library.item(id: id) }.value
+        let found = await Task.detached { try? library.item(id: id) }.value
+        if found == nil { await load() }
+        return found
     }
 
     func genres(id: String) async -> [String] {

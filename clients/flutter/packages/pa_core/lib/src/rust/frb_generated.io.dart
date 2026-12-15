@@ -62,8 +62,10 @@ import 'api/twitch_auth_sync.dart';
 import 'api/twitch_chat.dart';
 import 'api/twitch_chat_replay.dart';
 import 'api/twitch_live.dart';
+import 'api/twitch_panels.dart';
 import 'api/twitch_play.dart';
 import 'api/twitch_sources.dart';
+import 'api/ui_settings.dart';
 import 'api/version.dart';
 import 'api/watch_marks.dart';
 import 'dart:async';
@@ -1044,6 +1046,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTwitchAccount dco_decode_box_autoadd_core_twitch_account(dynamic raw);
 
   @protected
+  CoreTwitchChannelPanels dco_decode_box_autoadd_core_twitch_channel_panels(
+    dynamic raw,
+  );
+
+  @protected
   CoreTwitchNewClip dco_decode_box_autoadd_core_twitch_new_clip(dynamic raw);
 
   @protected
@@ -1594,6 +1601,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreRelayPlay dco_decode_core_relay_play(dynamic raw);
 
   @protected
+  CoreReleaseAsset dco_decode_core_release_asset(dynamic raw);
+
+  @protected
+  CoreReleaseManifest dco_decode_core_release_manifest(dynamic raw);
+
+  @protected
   CoreRemoteInput dco_decode_core_remote_input(dynamic raw);
 
   @protected
@@ -1884,6 +1897,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTwitchCategoryPage dco_decode_core_twitch_category_page(dynamic raw);
 
   @protected
+  CoreTwitchChannelPanels dco_decode_core_twitch_channel_panels(dynamic raw);
+
+  @protected
   CoreTwitchChapter dco_decode_core_twitch_chapter(dynamic raw);
 
   @protected
@@ -1924,6 +1940,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTwitchNewClip dco_decode_core_twitch_new_clip(dynamic raw);
+
+  @protected
+  CoreTwitchPanel dco_decode_core_twitch_panel(dynamic raw);
+
+  @protected
+  CoreTwitchPanelBlock dco_decode_core_twitch_panel_block(dynamic raw);
+
+  @protected
+  CoreTwitchPanelRun dco_decode_core_twitch_panel_run(dynamic raw);
 
   @protected
   CoreTwitchProgress dco_decode_core_twitch_progress(dynamic raw);
@@ -1968,6 +1993,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTxtEntry dco_decode_core_txt_entry(dynamic raw);
+
+  @protected
+  CoreUiSetting dco_decode_core_ui_setting(dynamic raw);
 
   @protected
   CoreUploadGuess dco_decode_core_upload_guess(dynamic raw);
@@ -2273,6 +2301,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreRecordRule> dco_decode_list_core_record_rule(dynamic raw);
 
   @protected
+  List<CoreReleaseAsset> dco_decode_list_core_release_asset(dynamic raw);
+
+  @protected
   List<CoreRemotePlayback> dco_decode_list_core_remote_playback(dynamic raw);
 
   @protected
@@ -2412,6 +2443,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreTwitchFavorite> dco_decode_list_core_twitch_favorite(dynamic raw);
 
   @protected
+  List<CoreTwitchPanel> dco_decode_list_core_twitch_panel(dynamic raw);
+
+  @protected
+  List<CoreTwitchPanelBlock> dco_decode_list_core_twitch_panel_block(
+    dynamic raw,
+  );
+
+  @protected
+  List<CoreTwitchPanelRun> dco_decode_list_core_twitch_panel_run(dynamic raw);
+
+  @protected
   List<CoreTwitchProgress> dco_decode_list_core_twitch_progress(dynamic raw);
 
   @protected
@@ -2439,6 +2481,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreTxtEntry> dco_decode_list_core_txt_entry(dynamic raw);
+
+  @protected
+  List<CoreUiSetting> dco_decode_list_core_ui_setting(dynamic raw);
 
   @protected
   List<CoreUploadTick> dco_decode_list_core_upload_tick(dynamic raw);
@@ -2469,6 +2514,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<List<CorePlayPart>> dco_decode_list_list_core_play_part(dynamic raw);
+
+  @protected
+  List<List<CoreTwitchPanelRun>> dco_decode_list_list_core_twitch_panel_run(
+    dynamic raw,
+  );
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
@@ -2677,6 +2727,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreTwitchChannelPanels?
+  dco_decode_opt_box_autoadd_core_twitch_channel_panels(dynamic raw);
+
+  @protected
   CoreTwitchNewClip? dco_decode_opt_box_autoadd_core_twitch_new_clip(
     dynamic raw,
   );
@@ -2806,6 +2860,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UpdateManifestError dco_decode_update_manifest_error(dynamic raw);
 
   @protected
   UpdateVerified dco_decode_update_verified(dynamic raw);
@@ -3791,6 +3848,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreTwitchChannelPanels sse_decode_box_autoadd_core_twitch_channel_panels(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreTwitchNewClip sse_decode_box_autoadd_core_twitch_new_clip(
     SseDeserializer deserializer,
   );
@@ -4457,6 +4519,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreRelayPlay sse_decode_core_relay_play(SseDeserializer deserializer);
 
   @protected
+  CoreReleaseAsset sse_decode_core_release_asset(SseDeserializer deserializer);
+
+  @protected
+  CoreReleaseManifest sse_decode_core_release_manifest(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreRemoteInput sse_decode_core_remote_input(SseDeserializer deserializer);
 
   @protected
@@ -4821,6 +4891,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreTwitchChannelPanels sse_decode_core_twitch_channel_panels(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreTwitchChapter sse_decode_core_twitch_chapter(
     SseDeserializer deserializer,
   );
@@ -4887,6 +4962,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreTwitchPanel sse_decode_core_twitch_panel(SseDeserializer deserializer);
+
+  @protected
+  CoreTwitchPanelBlock sse_decode_core_twitch_panel_block(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreTwitchPanelRun sse_decode_core_twitch_panel_run(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreTwitchProgress sse_decode_core_twitch_progress(
     SseDeserializer deserializer,
   );
@@ -4941,6 +5029,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTxtEntry sse_decode_core_txt_entry(SseDeserializer deserializer);
+
+  @protected
+  CoreUiSetting sse_decode_core_ui_setting(SseDeserializer deserializer);
 
   @protected
   CoreUploadGuess sse_decode_core_upload_guess(SseDeserializer deserializer);
@@ -5372,6 +5463,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreReleaseAsset> sse_decode_list_core_release_asset(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreRemotePlayback> sse_decode_list_core_remote_playback(
     SseDeserializer deserializer,
   );
@@ -5591,6 +5687,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreTwitchPanel> sse_decode_list_core_twitch_panel(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreTwitchPanelBlock> sse_decode_list_core_twitch_panel_block(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreTwitchPanelRun> sse_decode_list_core_twitch_panel_run(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreTwitchProgress> sse_decode_list_core_twitch_progress(
     SseDeserializer deserializer,
   );
@@ -5632,6 +5743,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreTxtEntry> sse_decode_list_core_txt_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreUiSetting> sse_decode_list_core_ui_setting(
     SseDeserializer deserializer,
   );
 
@@ -5680,6 +5796,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<List<CorePlayPart>> sse_decode_list_list_core_play_part(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<List<CoreTwitchPanelRun>> sse_decode_list_list_core_twitch_panel_run(
     SseDeserializer deserializer,
   );
 
@@ -5952,6 +6073,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreTwitchChannelPanels?
+  sse_decode_opt_box_autoadd_core_twitch_channel_panels(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreTwitchNewClip? sse_decode_opt_box_autoadd_core_twitch_new_clip(
     SseDeserializer deserializer,
   );
@@ -6107,6 +6234,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UpdateManifestError sse_decode_update_manifest_error(
+    SseDeserializer deserializer,
+  );
 
   @protected
   UpdateVerified sse_decode_update_verified(SseDeserializer deserializer);
@@ -7293,6 +7425,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_twitch_channel_panels(
+    CoreTwitchChannelPanels self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_twitch_new_clip(
     CoreTwitchNewClip self,
     SseSerializer serializer,
@@ -8217,6 +8355,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_core_relay_play(CoreRelayPlay self, SseSerializer serializer);
 
   @protected
+  void sse_encode_core_release_asset(
+    CoreReleaseAsset self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_release_manifest(
+    CoreReleaseManifest self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_remote_input(
     CoreRemoteInput self,
     SseSerializer serializer,
@@ -8739,6 +8889,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_twitch_channel_panels(
+    CoreTwitchChannelPanels self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_twitch_chapter(
     CoreTwitchChapter self,
     SseSerializer serializer,
@@ -8823,6 +8979,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_twitch_panel(
+    CoreTwitchPanel self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_twitch_panel_block(
+    CoreTwitchPanelBlock self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_twitch_panel_run(
+    CoreTwitchPanelRun self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_twitch_progress(
     CoreTwitchProgress self,
     SseSerializer serializer,
@@ -8902,6 +9076,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_core_txt_entry(CoreTxtEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_ui_setting(CoreUiSetting self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_upload_guess(
@@ -9447,6 +9624,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_release_asset(
+    List<CoreReleaseAsset> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_remote_playback(
     List<CoreRemotePlayback> self,
     SseSerializer serializer,
@@ -9714,6 +9897,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_twitch_panel(
+    List<CoreTwitchPanel> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_twitch_panel_block(
+    List<CoreTwitchPanelBlock> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_twitch_panel_run(
+    List<CoreTwitchPanelRun> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_twitch_progress(
     List<CoreTwitchProgress> self,
     SseSerializer serializer,
@@ -9764,6 +9965,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_txt_entry(
     List<CoreTxtEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_ui_setting(
+    List<CoreUiSetting> self,
     SseSerializer serializer,
   );
 
@@ -9824,6 +10031,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_list_core_play_part(
     List<List<CorePlayPart>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_list_core_twitch_panel_run(
+    List<List<CoreTwitchPanelRun>> self,
     SseSerializer serializer,
   );
 
@@ -10158,6 +10371,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_core_twitch_channel_panels(
+    CoreTwitchChannelPanels? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_core_twitch_new_clip(
     CoreTwitchNewClip? self,
     SseSerializer serializer,
@@ -10351,6 +10570,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_manifest_error(
+    UpdateManifestError self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_update_verified(

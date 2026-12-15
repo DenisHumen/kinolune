@@ -53,6 +53,11 @@ pub struct CoreMatchSignals {
     pub tied: bool,
     /// A word of the file names (`ova`, `movie`) the candidate lacks.
     pub lost_marker: Option<String>,
+    /// BUG-075: the season the scan gave a file of the work where the
+    /// renumbering read its name in `name_season`.
+    pub scan_season: Option<u32>,
+    /// BUG-075: the season the renumbering read in that file's name.
+    pub name_season: Option<u32>,
 }
 
 fn year(y: Option<i64>) -> Option<i32> {
@@ -80,6 +85,8 @@ impl From<MatchSignals> for CoreMatchSignals {
             language: s.language,
             tied: s.tied,
             lost_marker: s.lost_marker,
+            scan_season: s.scan_season,
+            name_season: s.name_season,
         }
     }
 }
