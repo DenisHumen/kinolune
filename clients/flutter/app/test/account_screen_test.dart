@@ -31,11 +31,15 @@ class _Backend implements AccountBackend {
   /// The confirmation code the start answers with.
   String? userCode;
 
-  static const _account = CloudAccount(
+  static const _plain = CloudAccount(
     id: 'acc-1',
     provider: AccountProvider.apple,
     email: 'hidden@privaterelay.example',
   );
+  CloudAccount _account = _plain;
+
+  /// SUB-028: codes the backend knows, and what redeeming gave.
+  final gifts = <String, Object>{};
 
   @override
   Future<BrowserSignIn> startBrowserSignIn(AccountProvider p) async {
@@ -52,7 +56,7 @@ class _Backend implements AccountBackend {
   Future<AccountSession?> pollBrowserSignIn(BrowserSignIn r) async {
     if (deny) throw const AccountException('denied');
     if (pending) return null;
-    return const AccountSession(token: 't', account: _account);
+    return AccountSession(token: 't', account: _account);
   }
 
   @override
@@ -60,10 +64,20 @@ class _Backend implements AccountBackend {
     AccountProvider p,
     String idToken, {
     String? nonce,
-  }) async => const AccountSession(token: 't', account: _account);
+  }) async => AccountSession(token: 't', account: _account);
 
   @override
   Future<CloudAccount> account(String token) async => _account;
+
+  @override
+  Future<int> redeemGift(String token, String code) async {
+    calls.add('gift $code');
+    return switch (gifts[code]) {
+      final int until => until,
+      final String error => throw AccountException(error),
+      _ => throw const AccountException('gift_code_unknown'),
+    };
+  }
 
   @override
   Future<AccountSubscription> subscription(
@@ -359,5 +373,67 @@ void main() {
     await t.pump();
     expect(find.byKey(const ValueKey('kinolune-plus-account')), findsOneWidget);
     expect(find.text('Kinolune+ account'), findsOneWidget);
+  });
+
+  testWidgets('a gift code turns Kinolune+ on; wrong codes say why', (
+    t,
+  ) async {
+    backend.gifts['ABCD-EFGH-JKLM-NPQR'] = DateTime(
+      2099,
+      3,
+      1,
+    ).millisecondsSinceEpoch;
+    backend.gifts['USED-USED-USED-USED'] = 'gift_code_used';
+    await t.pumpWidget(screen());
+    await t.tap(find.byKey(const ValueKey('account-sign-in-apple')));
+    await t.pumpAndSettle();
+    Future<void> redeem(String code) async {
+      await t.tap(find.byKey(const ValueKey('account-gift')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const ValueKey('account-gift-field')), code);
+      await t.tap(find.byKey(const ValueKey('account-gift-activate')));
+      await t.pumpAndSettle();
+    }
+
+    await redeem('USED-USED-USED-USED');
+    expect(find.text('This code has already been redeemed'), findsOneWidget);
+    ScaffoldMessenger.of(
+      t.element(find.byKey(const ValueKey('account-gift'))),
+    ).clearSnackBars();
+    await t.pumpAndSettle();
+    await redeem('ABCD-EFGH-JKLM-NPQR');
+    expect(find.textContaining('Kinolune+ is on until'), findsOneWidget);
+    expect(backend.calls, contains('gift ABCD-EFGH-JKLM-NPQR'));
+  });
+
+  testWidgets('a banned account shows the reason and no gift code', (t) async {
+    backend._account = const CloudAccount(
+      id: 'acc-1',
+      provider: AccountProvider.apple,
+      ban: AccountBan(reason: 'chargeback fraud'),
+    );
+    await t.pumpWidget(screen());
+    await t.tap(find.byKey(const ValueKey('account-sign-in-apple')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('account-ban')), findsOneWidget);
+    expect(find.text('Account blocked'), findsOneWidget);
+    expect(find.text('Reason: chargeback fraud'), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-gift')), findsNothing);
+  });
+
+  test('the ban survives a restart (saved form)', () {
+    const a = CloudAccount(
+      id: 'x',
+      provider: AccountProvider.google,
+      ban: AccountBan(reason: 'spam', untilMs: 42),
+    );
+    final b = CloudAccount.fromJson(a.toJson());
+    expect((b.ban?.reason, b.ban?.untilMs), ('spam', 42));
+    final w = CloudAccount.fromWire({
+      'account_id': 'x',
+      'identities': <Object>[],
+      'ban': {'reason': 'r', 'since_ms': 1, 'until_ms': null},
+    });
+    expect((w.ban?.reason, w.ban?.untilMs), ('r', null));
   });
 }

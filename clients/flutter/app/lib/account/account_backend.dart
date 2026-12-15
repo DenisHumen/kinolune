@@ -40,6 +40,28 @@ enum AccountProvider {
       values.where((p) => p.wire == v).firstOrNull;
 }
 
+/// A ban of the account (SUB-027): why, and until when (null = until
+/// lifted). Cloud features stop; everything local keeps working.
+class AccountBan {
+  const AccountBan({required this.reason, this.untilMs});
+
+  final String reason;
+  final int? untilMs;
+
+  static AccountBan? fromWire(Object? j) => switch (j) {
+    {'reason': final String reason} => AccountBan(
+      reason: reason,
+      untilMs: switch (j['until_ms']) {
+        final num u => u.toInt(),
+        _ => null,
+      },
+    ),
+    _ => null,
+  };
+
+  Map<String, Object?> toJson() => {'reason': reason, 'until_ms': ?untilMs};
+}
+
 /// The signed-in cloud account.
 class CloudAccount {
   const CloudAccount({
@@ -48,7 +70,11 @@ class CloudAccount {
     this.email,
     this.name,
     this.purchaseRef,
+    this.ban,
   });
+
+  /// A ban in force, as the backend reported it (SUB-027).
+  final AccountBan? ban;
 
   /// Opaque account id of the backend.
   final String id;
@@ -75,6 +101,7 @@ class CloudAccount {
     email: j['email'] as String?,
     name: j['name'] as String?,
     purchaseRef: j['purchase_ref'] as String?,
+    ban: AccountBan.fromWire(j['ban']),
   );
 
   /// The backend's `GET v1/account`: `{account_id, identities: [{provider,
@@ -101,6 +128,7 @@ class CloudAccount {
         final String r when r.isNotEmpty => r,
         _ => null,
       },
+      ban: AccountBan.fromWire(j['ban']),
     );
   }
 
@@ -110,6 +138,7 @@ class CloudAccount {
     'email': ?email,
     'name': ?name,
     'purchase_ref': ?purchaseRef,
+    'ban': ?ban?.toJson(),
   };
 }
 
@@ -389,6 +418,11 @@ abstract class AccountBackend {
     required RequestProver prove,
   });
 
+  /// Redeems a gift code (`POST v1/gift/redeem`, SUB-028): returns the end
+  /// of Kinolune+ by gift. Throws `gift_code_invalid`, `gift_code_unknown`,
+  /// `gift_code_used`, `gift_code_expired` or `rate_limited`.
+  Future<int> redeemGift(String token, String code);
+
   /// Ends the session on the backend.
   Future<void> signOut(String token);
 
@@ -505,6 +539,12 @@ class HttpAccountBackend implements AccountBackend {
     // QA-024: the session already enrolled another device key (409 on
     // `POST v1/devices`, 403 on what that key alone may ask for).
     'session_device_bound',
+    // SUB-027/SUB-028.
+    'account_banned',
+    'gift_code_invalid',
+    'gift_code_unknown',
+    'gift_code_used',
+    'gift_code_expired',
   };
 
   static Never _fail(int status, [Uint8List? body]) {
@@ -643,6 +683,19 @@ class HttpAccountBackend implements AccountBackend {
   @override
   Future<CloudAccount> account(String token) async =>
       CloudAccount.fromWire(await _call('GET', 'v1/account', token: token));
+
+  @override
+  Future<int> redeemGift(String token, String code) async {
+    final j = await _call(
+      'POST',
+      'v1/gift/redeem',
+      token: token,
+      body: {'code': code},
+    );
+    final until = j['until_ms'];
+    if (until is! num) throw const AccountException('server', 'no until_ms');
+    return until.toInt();
+  }
 
   @override
   Future<AccountSubscription> subscription(
