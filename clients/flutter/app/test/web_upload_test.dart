@@ -62,6 +62,9 @@ void main() {
       tempDir: tmp.path,
       onFile: (path, name) => got.add((path, name)),
       pageTitle: 'Kinolune — Личное',
+      pageHint: 'hint',
+      pageSent: 'sent',
+      pageFailed: 'failed',
     );
     await s.start(address: InternetAddress.loopbackIPv4);
     expect(s.code, hasLength(10));
@@ -94,6 +97,10 @@ void main() {
       tempDir: tmp.path,
       onFile: (_, name) => got.add(name),
       maxBytes: 1000,
+      pageTitle: 'Kinolune',
+      pageHint: 'hint',
+      pageSent: 'sent',
+      pageFailed: 'failed',
     );
     await s.start(address: InternetAddress.loopbackIPv4);
     final (status, _) = await _send(
@@ -108,7 +115,14 @@ void main() {
   });
 
   test('too many wrong codes stop the server', () async {
-    final s = WebUploadServer(tempDir: tmp.path, onFile: (_, _) {});
+    final s = WebUploadServer(
+      tempDir: tmp.path,
+      onFile: (_, _) {},
+      pageTitle: 'Kinolune',
+      pageHint: 'hint',
+      pageSent: 'sent',
+      pageFailed: 'failed',
+    );
     await s.start(address: InternetAddress.loopbackIPv4);
     for (var i = 0; i < WebUploadServer.maxWrongCodes; i++) {
       await _send(s, '/u/guess$i', method: 'GET');

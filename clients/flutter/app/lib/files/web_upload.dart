@@ -22,10 +22,10 @@ class WebUploadServer {
     required this.tempDir,
     required this.onFile,
     this.maxBytes = 64 * 1024 * 1024 * 1024,
-    this.pageTitle = 'Kinolune',
-    this.pageHint = 'Choose files to send to Kinolune on your phone.',
-    this.pageSent = 'Sent',
-    this.pageFailed = 'Not sent',
+    required this.pageTitle,
+    required this.pageHint,
+    required this.pageSent,
+    required this.pageFailed,
     Random? random,
   }) : code = _newCode(random ?? Random.secure());
 
@@ -36,7 +36,7 @@ class WebUploadServer {
   /// The largest file taken (64 GiB by default: a whole film).
   final int maxBytes;
 
-  /// Texts of the page (the app's language).
+  /// Texts of the page, from the app's l10n (the app's language).
   final String pageTitle;
   final String pageHint;
   final String pageSent;
