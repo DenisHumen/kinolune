@@ -99,7 +99,7 @@ fn read_at<R: Read + Seek>(r: &mut R, pos: u64, len: u64) -> Option<Vec<u8>> {
 fn element_at<R: Read + Seek>(r: &mut R, pos: u64) -> Option<(u32, Option<u64>, u64)> {
     let buf = read_at(r, pos, 12)?;
     let (id, size, len) = header(&buf)?;
-    Some((id, size, pos + len as u64))
+    Some((id, size, pos.checked_add(len as u64)?))
 }
 
 /// Keyframe times of the first video track from the Matroska `Cues` of
@@ -110,11 +110,11 @@ pub fn matroska<R: Read + Seek>(r: &mut R, start_ms: u64) -> Option<Vec<u64>> {
     if id != EBML {
         return None;
     }
-    let (id, segment_size, segment) = element_at(r, data + size?)?;
+    let (id, segment_size, segment) = element_at(r, data.checked_add(size?)?)?;
     if id != SEGMENT {
         return None;
     }
-    let segment_end = segment_size.map(|s| segment + s);
+    let segment_end = segment_size.and_then(|s| segment.checked_add(s));
     let mut scale: u64 = 1_000_000;
     let mut video_track: Option<u64> = None;
     let mut cues_pos: Option<u64> = None;
@@ -147,7 +147,7 @@ pub fn matroska<R: Read + Seek>(r: &mut R, start_ms: u64) -> Option<Vec<u64>> {
                             _ => {}
                         }
                     }
-                    let at = at.map(|a| segment + a);
+                    let at = at.and_then(|a| segment.checked_add(a));
                     match target.and_then(|t| u32::try_from(t).ok()) {
                         Some(CUES) => cues_pos = cues_pos.or(at),
                         Some(TRACKS) => tracks_pos = tracks_pos.or(at),
@@ -161,8 +161,10 @@ pub fn matroska<R: Read + Seek>(r: &mut R, start_ms: u64) -> Option<Vec<u64>> {
             CUES => cues_pos = Some(pos),
             _ => {}
         }
-        let Some(size) = size else { break };
-        pos = data + size;
+        let Some(next) = size.and_then(|s| data.checked_add(s)) else {
+            break;
+        };
+        pos = next;
     }
     if let Some(at) = info_pos {
         let (id, size, data) = element_at(r, at)?;
@@ -326,6 +328,25 @@ mod tests {
         let mut file = el(EBML, &u(0x4282, 0x6D61));
         file.extend(el(SEGMENT, &segment));
         file
+    }
+
+    #[test]
+    fn a_seek_position_near_u64_max_is_no_panic() {
+        // BUG-117: fuzz input (server_matroska_cues) whose SeekPosition
+        // overflowed `segment + position`.
+        let file: &[u8] = &[
+            0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x53,
+            0x80, 0x67, 0x14, 0x4d, 0x80, 0x80, 0x11, 0x4d, 0x9b, 0x74, 0x6c, 0x1c, 0x4d, 0xbb,
+            0xa8, 0x80, 0x80, 0x80, 0x80, 0x53, 0xab, 0x88, 0x80, 0x80, 0x80, 0x80, 0x82, 0x87,
+            0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x53, 0xac, 0x88, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x80, 0x80, 0x80, 0x5b, 0x18, 0x5b,
+            0x4d, 0xbb, 0xa8, 0x80, 0x75, 0x80, 0x80, 0x9b, 0x74, 0x87, 0x00, 0x74
+        ];
+        let _ = matroska(&mut Cursor::new(file), 0);
     }
 
     #[test]
