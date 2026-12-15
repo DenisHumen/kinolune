@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MPL-2.0
+# «Врата» (BUG-079): на TMDB 63663 один сезон из 24 серий; вторая часть —
+# папка «season 2» с сериями 1–12. Anime-Lists: 7729 — первая часть,
+# 11602 — вторая, tmdbseason=1, tmdboffset=12. Ожидается один сезон 1–24.
+title = "Врата: вторая часть в папке season 2, на TMDB один сезон"
+source = "docs/research/10 §7, BUG-079"
+anime = true
+files = [
+  "Врата/season 1/Врата - S01E{01..12}.mkv",
+  "Врата/season 2/Врата - S02E{01..12}.mkv",
+]
+
+anime_lists = """
+<anime anidbid="7729" tvdbid="244061" defaulttvdbseason="1" tmdbtv="63663" tmdbseason="1"><name>Gate: Jieitai Kanochi nite, Kaku Tatakaeri</name></anime>
+<anime anidbid="11602" tvdbid="244061" defaulttvdbseason="1" episodeoffset="12" tmdbtv="63663" tmdbseason="1" tmdboffset="12"><name>Gate: Jieitai Kanochi nite, Kaku Tatakaeri (2016)</name></anime>
+"""
+
+[[tmdb.tv]]
+id = 63663
+name = "Врата: Там бьются наши воины"
+original = "ゲート 自衛隊 彼の地にて、斯く戦えり"
+year = 2015
+aka = ["Врата", "GATE"]
+seasons = { 1 = 24 }
+
+[[expect]]
+work = "tv:63663"
+seasons = { 1 = "1-24" }
