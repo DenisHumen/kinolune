@@ -130,8 +130,9 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
   DetailArt? _art;
   DetailArt? _artWanted;
 
-  /// LIB-029: «Удалить» is offered (writable source, not a kid profile).
-  bool _deletable = false;
+  /// LIB-029: how «Удалить» is offered; a read-only source greys it out
+  /// with the reason, like in the card menu (BUG-129).
+  MediaDeleteOffer _deleteOffer = MediaDeleteOffer.none;
 
   /// DSN-038: the round «В избранное»; null until read (or no lists).
   bool? _favorite;
@@ -151,7 +152,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     _season = widget.initialSeason;
     _seasonFromRoute = widget.initialSeason != null;
     unawaited(_loadDetails());
-    unawaited(_loadDeletable());
+    unawaited(_loadDeleteOffer());
     unawaited(_loadFavorite());
     unawaited(_trailer.load(context));
     unawaited(_loadAiring(refresh: true));
@@ -238,11 +239,12 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     );
   }
 
-  Future<void> _loadDeletable() async {
+  Future<void> _loadDeleteOffer() async {
     final services = Services.read(context);
     if (services.profileControl.restricted) return;
-    final ok = await canDeleteMedia(services.library, _show);
-    if (ok && mounted) setState(() => _deletable = true);
+    _deleteOffer = mediaDeleteGuess(services.library);
+    final offer = await mediaDeleteOffer(services.library, [_show]);
+    if (mounted) setState(() => _deleteOffer = offer);
   }
 
   Future<void> _loadFavorite() async {
@@ -580,25 +582,26 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
         ]),
         // LIB-029: a season (when there are several) and the whole show.
         DetailMenuSection([
-          if (_deletable && seasons.length > 1 && inSeason.isNotEmpty)
-            DetailMenuEntry(
+          if (seasons.length > 1 && inSeason.isNotEmpty)
+            ?deleteMenuEntry(
+              l,
+              _deleteOffer,
               key: showSeasonDeleteKey,
               icon: Icons.delete_outline_rounded,
               label: l.libraryDeleteSeason,
-              destructive: true,
               onPick: () => _delete(
                 season: seasonItems,
                 title: '${show.title} · ${_seasonLabel(l, eps.order, tab)}',
               ),
             ),
-          if (_deletable)
-            DetailMenuEntry(
-              key: detailDeleteKey,
-              icon: Icons.delete_forever_outlined,
-              label: l.libraryDeleteAction,
-              destructive: true,
-              onPick: _delete,
-            ),
+          ?deleteMenuEntry(
+            l,
+            _deleteOffer,
+            key: detailDeleteKey,
+            icon: Icons.delete_forever_outlined,
+            label: l.libraryDeleteAction,
+            onPick: _delete,
+          ),
         ]),
       ];
     }
@@ -627,14 +630,15 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
             ),
           );
     final round = <Widget>[
-      if (lists != null && _favorite != null)
+      // Keeps its place while it is read (BUG-129).
+      if (lists != null)
         DetailRoundButton(
           key: detailFavoriteKey,
           icon: Icons.favorite_border_rounded,
           selectedIcon: Icons.favorite_rounded,
-          selected: _favorite,
-          label: _favorite! ? l.detailFavoriteOn : l.detailFavorite,
-          onPressed: () => _toggleFavorite(lists),
+          selected: _favorite ?? false,
+          label: (_favorite ?? false) ? l.detailFavoriteOn : l.detailFavorite,
+          onPressed: _favorite == null ? null : () => _toggleFavorite(lists),
         ),
       // UI-049: the whole show watched or not, with «Отменить».
       if (canMark && eps.episodes.isNotEmpty)
@@ -710,7 +714,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
               ],
             ),
           ],
-          SizedBox(height: d.isTv ? 18 : 20),
+          SizedBox(height: d.isTv ? 18 : (d.isCompact(context) ? 14 : 20)),
           // UI-036: «вверх» from the top row opens the trailer (TV).
           TrailerUpKey(
             trailer: _trailer,
@@ -737,10 +741,12 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
           // META-034: fix an unsure recognition right here.
           ReviewStrip(itemId: show.id),
           if (show.overview != null) ...[
-            SizedBox(height: d.isTv ? 14 : 18),
+            SizedBox(height: d.isTv || d.isCompact(context) ? 14 : 18),
             ExpandableText(
               show.overview!,
-              maxLines: d.isTv ? 3 : (d.isPhone ? 6 : 4),
+              maxLines: d.isTv || d.isCompact(context)
+                  ? 3
+                  : (d.isPhone ? 6 : 4),
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: KColors.textSecondary,
               ),
@@ -771,7 +777,9 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                 child: info,
               ),
             ),
-            if (seasons.isNotEmpty)
+            // UI-072: one season needs no tab on a phone.
+            if (seasons.length > 1 ||
+                (seasons.isNotEmpty && !d.isCompact(context)))
               SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.only(
@@ -1006,7 +1014,17 @@ class _SeasonRow extends StatelessWidget {
     return EpisodeRow(
       count: episodes.length + (up == null ? 0 : 1),
       cardWidth: width,
-      cardHeight: width * 9 / 16 + 112 * textScale,
+      // UI-072: no empty band under episodes without an overview.
+      cardHeight:
+          width * 9 / 16 +
+          (!d.isCompact(context) ||
+                      episodes.any(
+                        (e) => e.item.overview?.isNotEmpty ?? false,
+                      ) ||
+                      up != null
+                  ? 112
+                  : 68) *
+              textScale,
       startIndex: next < 0 ? null : next,
       onUp: onUp,
       rangeLabel: (first, last) => (
@@ -1262,7 +1280,9 @@ class _EpisodeCard extends StatelessWidget {
             id: e.id,
             label: l.showEpisodeActions,
             onMenu: onMenu!,
-            onArt: !horizontal,
+            // UI-072: beside the caption on touch, where it hid the
+            // «просмотрено» mark; over the still for a mouse.
+            onArt: !horizontal && !d.isCompact(context),
           );
     Widget still(bool focused) => ClipRRect(
       borderRadius: BorderRadius.circular(radius),
@@ -1298,7 +1318,7 @@ class _EpisodeCard extends StatelessWidget {
               left: 6,
               child: OfflineBadge(itemId: e.id, size: 16),
             ),
-            if (more != null && !horizontal)
+            if (more != null && !horizontal && !d.isCompact(context))
               Positioned(top: 2, right: 2, child: more),
           ],
         ),
@@ -1382,8 +1402,17 @@ class _EpisodeCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     still(focused),
-                    const SizedBox(height: 10),
-                    text(),
+                    SizedBox(height: d.isCompact(context) ? 8 : 10),
+                    if (more != null && d.isCompact(context))
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: text()),
+                          more,
+                        ],
+                      )
+                    else
+                      text(),
                   ],
                 ),
         ),

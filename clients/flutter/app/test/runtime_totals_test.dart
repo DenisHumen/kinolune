@@ -129,7 +129,8 @@ String _text(WidgetTester t, String key) => t
         matchRoot: true,
       ),
     )
-    .map((w) => w.data!)
+    // UI-072: the phone's line keeps a fact together with hard spaces.
+    .map((w) => w.data!.replaceAll('\u00a0', ' '))
     .join('  ·  ');
 
 /// Expected lines per locale: (show meta part, season 2, season 1 watched,

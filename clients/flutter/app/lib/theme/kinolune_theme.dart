@@ -242,6 +242,11 @@ class KDensity {
 
   bool get isTv => formFactor == FormFactor.tv;
   bool get isPhone => formFactor == FormFactor.phone;
+
+  /// A phone in the hand, not a tablet ([isPhone] is every touch layout):
+  /// its pages save height (UI-072).
+  bool isCompact(BuildContext context) =>
+      isPhone && MediaQuery.sizeOf(context).shortestSide < 600;
   bool get isDesktop => formFactor == FormFactor.desktop;
 
   /// Top padding of a shell page: [pageInsets] plus the system inset above
