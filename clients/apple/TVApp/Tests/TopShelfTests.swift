@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: MPL-2.0
+// TV-010: what the app leaves for the Top Shelf extension, what it must
+// never leave there (locked profiles, App Lock, another profile), and the
+// links of the cards.
+@testable import TVApp
+import XCTest
+
+/// A library whose profile and rows the test sets.
+private final class ShelfLibrary: LibraryBrowsing, @unchecked Sendable {
+    let profiles: FixtureProfiles
+    var rows: HomeContent
+    /// Runs inside `home`, as if the profile changed during the read.
+    var duringRead: (() -> Void)?
+
+    init(profiles: FixtureProfiles = .single(), rows: HomeContent) {
+        self.profiles = profiles
+        self.rows = rows
+    }
+
+    var profileService: ProfileService? { profiles }
+    func home(rowLimit _: Int) throws -> HomeContent {
+        duringRead?()
+        return rows
+    }
+
+    func movies() throws -> [TVItem] { [] }
+    func shows() throws -> [TVItem] { [] }
+    func episodes(showID _: String) throws -> [TVItem] { [] }
+    func item(id: String) throws -> TVItem? {
+        (rows.continueWatching + rows.recentMovies + rows.recentShows).first { $0.id == id }
+    }
+
+    func genres(id _: String) throws -> [String] { [] }
+}
+
+/// Serves one picture for every URL, or fails.
+private final class OnePicture: ImageSource, @unchecked Sendable {
+    let data: Data?
+    /// Runs before an answer: something happens while a poster loads.
+    var beforeAnswer: (@Sendable () -> Void)?
+    init(_ data: Data?) { self.data = data }
+    func fetchImage(_: String) async throws -> Data {
+        beforeAnswer?()
+        guard let data else { throw ImageSourceError.status(503) }
+        return data
+    }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    var value: Int { lock.withLock { n } }
+    func add() { lock.withLock { n += 1 } }
+}
+
+final class TopShelfTests: XCTestCase {
+    private var root: URL!
+    private var store: TopShelfStore!
+    private let changes = Counter()
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("tv010-\(UUID().uuidString)")
+        store = TopShelfStore(directory: root.appendingPathComponent("shelf", isDirectory: true))
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
+
+    private static let picture = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 200)).pngData { context in
+        UIColor.systemTeal.setFill()
+        context.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
+    }
+
+    private func publisher(_ source: ImageSource = OnePicture(TopShelfTests.picture)) -> TopShelfPublisher {
+        let changes = changes
+        return TopShelfPublisher(
+            store: store, cache: ImageCache(directory: root.appendingPathComponent("images")),
+            source: source, changed: { changes.add() }
+        )
+    }
+
+    private func item(_ id: String, _ kind: TVItem.Kind = .movie, added: TimeInterval? = nil) -> TVItem {
+        var item = TVItem(id: id, kind: kind, title: "Sample \(id)")
+        item.posterURL = URL(string: "https://img.example/\(id).jpg")
+        item.addedAt = added.map(Date.init(timeIntervalSince1970:))
+        return item
+    }
+
+    private var rows: HomeContent {
+        var started = item("m1")
+        started.progress = 0.4
+        var next = item("e11", .episode)
+        (next.showID, next.showTitle, next.season, next.episode, next.upNext) = ("s1", "Sample Show", 1, 2, true)
+        return HomeContent(
+            continueWatching: [started, next],
+            recentMovies: [item("m3", added: 30), item("m1", added: 10)],
+            recentShows: [item("s1", .show, added: 40), item("s2", .show, added: 20)]
+        )
+    }
+
+    private var nothingIsShown: Bool {
+        store.read() == nil && !FileManager.default.fileExists(atPath: store.file.path)
+            && !FileManager.default.fileExists(atPath: store.images.path)
+    }
+
+    // MARK: content
+
+    func testContinueWatchingAndNewWithPosters() async throws {
+        await publisher().publish(library: ShelfLibrary(rows: rows), appLock: false)
+        let shelf = try XCTUnwrap(store.read())
+        XCTAssertEqual(shelf.continueWatching.map(\.id), ["m1", "e11"])
+        XCTAssertEqual(shelf.continueWatching.map(\.title), ["Sample m1", "Sample Show · S1 · E2"])
+        XCTAssertEqual(shelf.continueWatching.map(\.progress), [0.4, nil])
+        // The newest first, without what is being watched (m1, the show s1).
+        XCTAssertEqual(shelf.new.map(\.id), ["m3", "s2"])
+        XCTAssertEqual(shelf.new.map(\.playable), [true, false])
+        for card in shelf.items {
+            let file = store.images.appendingPathComponent(card.image)
+            let image = try XCTUnwrap(UIImage(data: Data(contentsOf: file)))
+            XCTAssertEqual(image.size.width / image.size.height, 404.0 / 608, accuracy: 0.01)
+        }
+        XCTAssertEqual(changes.value, 1)
+    }
+
+    func testWithoutAPosterTheCardHasPlaceholderArt() async throws {
+        var plain = item("m7")
+        plain.posterURL = nil
+        let library = ShelfLibrary(rows: HomeContent(recentMovies: [plain, item("m8")]))
+        await publisher(OnePicture(nil)).publish(library: library, appLock: false)
+        let shelf = try XCTUnwrap(store.read())
+        XCTAssertEqual(shelf.new.count, 2)
+        for card in shelf.new {
+            let data = try Data(contentsOf: store.images.appendingPathComponent(card.image))
+            XCTAssertEqual(UIImage(data: data)?.size, CGSize(width: 808, height: 1216))
+        }
+    }
+
+    func testTheSameRowsAreWrittenOnceAndOldPostersGo() async throws {
+        let library = ShelfLibrary(rows: rows)
+        let publisher = publisher()
+        await publisher.publish(library: library, appLock: false)
+        await publisher.publish(library: library, appLock: false)
+        XCTAssertEqual(changes.value, 1)
+
+        library.rows = HomeContent(recentMovies: [item("m9")])
+        await publisher.publish(library: library, appLock: false)
+        XCTAssertEqual(changes.value, 2)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: store.images.path),
+                       [try XCTUnwrap(store.read()).new[0].image])
+
+        library.rows = HomeContent()
+        await publisher.publish(library: library, appLock: false)
+        XCTAssertTrue(nothingIsShown, "an empty library shows the static image")
+    }
+
+    func testDatesOrderMoviesAndShowsTogether() {
+        let fresh = TopShelfPublisher.select(HomeContent(
+            recentMovies: [item("m1", added: 50), item("m2", added: 40), item("m3", added: 10)],
+            recentShows: [item("s1", .show, added: 45), item("s2", .show, added: 20)]
+        )).new
+        XCTAssertEqual(fresh.map(\.id), ["m1", "s1", "m2", "s2", "m3"])
+        // No dates: in turn.
+        let turns = TopShelfPublisher.select(HomeContent(
+            recentMovies: [item("m1"), item("m2"), item("m3")], recentShows: [item("s1", .show)]
+        )).new
+        XCTAssertEqual(turns.map(\.id), ["m1", "s1", "m2", "m3"])
+    }
+
+    // MARK: what must not be on the home screen
+
+    func testAppLockTakesEverythingOff() async {
+        let library = ShelfLibrary(rows: rows)
+        let publisher = publisher()
+        await publisher.publish(library: library, appLock: false)
+        XCTAssertFalse(nothingIsShown)
+        await publisher.publish(library: library, appLock: true)
+        XCTAssertTrue(nothingIsShown)
+        XCTAssertEqual(changes.value, 2)
+    }
+
+    func testAProfileWithAPinShowsNothing() async throws {
+        let profiles = FixtureProfiles.household()
+        let library = ShelfLibrary(profiles: profiles, rows: rows)
+        let publisher = publisher()
+        // The parent has a PIN.
+        await publisher.publish(library: library, appLock: false)
+        XCTAssertTrue(nothingIsShown)
+        // The guest has none.
+        _ = try profiles.switchProfile(id: FixtureProfiles.guestID, pin: nil, parentToken: nil)
+        await publisher.publish(library: library, appLock: false)
+        XCTAssertFalse(nothingIsShown)
+        // Back to the parent: what the guest watched is off too.
+        _ = try profiles.switchProfile(id: FixtureProfiles.parentID, pin: FixtureProfiles.parentPin, parentToken: nil)
+        await publisher.publish(library: library, appLock: false)
+        XCTAssertTrue(nothingIsShown)
+    }
+
+    /// A kid profile is entered without its PIN and shows its own, filtered
+    /// library.
+    func testAKidProfileShowsOnlyWhatItMaySee() async throws {
+        await publisher(OnePicture(nil)).publish(
+            library: FixtureLibrary(profiles: .household(kidActive: true)), appLock: false
+        )
+        let shelf = try XCTUnwrap(store.read())
+        let movies = shelf.items.filter { $0.id.hasPrefix("m") }.compactMap { Int($0.id.dropFirst()) }
+        let shows = shelf.items.filter { $0.id.hasPrefix("s") }.compactMap { Int($0.id.dropFirst()) }
+        XCTAssertFalse(movies.isEmpty)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(movies.max()), FixtureLibrary.kidMovieCount)
+        XCTAssertLessThanOrEqual(shows.max() ?? 0, FixtureLibrary.kidShowCount)
+    }
+
+    func testAProfileChangedDuringTheReadIsNotWritten() async throws {
+        let profiles = FixtureProfiles.household()
+        _ = try profiles.switchProfile(id: FixtureProfiles.guestID, pin: nil, parentToken: nil)
+        let library = ShelfLibrary(profiles: profiles, rows: rows)
+        library.duringRead = {
+            _ = try? profiles.switchProfile(id: FixtureProfiles.kidID, pin: nil, parentToken: nil)
+        }
+        await publisher().publish(library: library, appLock: false)
+        XCTAssertTrue(nothingIsShown)
+    }
+
+    func testAWithdrawalWhilePostersLoadWins() async {
+        let source = OnePicture(Self.picture)
+        let publisher = publisher(source)
+        source.beforeAnswer = { publisher.withdraw() }
+        await publisher.publish(library: ShelfLibrary(rows: rows), appLock: false)
+        XCTAssertTrue(nothingIsShown)
+    }
+
+    func testWhoMayBeShown() {
+        XCTAssertFalse(TopShelfPublisher.mayShow(nil, appLock: false))
+        XCTAssertTrue(TopShelfPublisher.mayShow(TVProfile(id: 1, name: ""), appLock: false))
+        XCTAssertFalse(TopShelfPublisher.mayShow(TVProfile(id: 1, name: ""), appLock: true))
+        XCTAssertFalse(TopShelfPublisher.mayShow(TVProfile(id: 1, name: "", hasPin: true), appLock: false))
+    }
+
+    // MARK: links
+
+    func testLinksRoundTripAndOnlyLibraryIDsPass() throws {
+        for link in [TopShelfLink.item("s12"), .play("m3"), .play("e45")] {
+            XCTAssertEqual(TopShelfLink(link.url), link)
+        }
+        for bad in ["kinolune-tv://item/", "kinolune-tv://item/m1/../x", "kinolune-tv://item/t1",
+                    "kinolune-tv://play/s1", "kinolune-tv://delete/m1", "https://item/m1",
+                    "kinolune-tv://item/m1?x=1", "kinolune-tv://item/m1%20"] {
+            XCTAssertNil(TopShelfLink(try XCTUnwrap(URL(string: bad))), bad)
+        }
+    }
+
+    @MainActor
+    func testALinkWaitsForTheGateAndOpensOnlyWhatIsVisible() async {
+        let browse = BrowseModel { FixtureLibrary(profiles: .household(kidActive: true)) }
+        await browse.load()
+        let router = AppRouter(selection: .movies, sound: { _ in })
+        let model = TopShelfModel(publisher: publisher())
+
+        model.received(TopShelfLink.item("m2").url)
+        await model.openPending(ready: { false }, browse: browse, router: router)
+        XCTAssertEqual(model.pending, .item("m2"), "a PIN pad is up: the link waits")
+        XCTAssertEqual(router.selection, .movies)
+
+        await model.openPending(ready: { true }, browse: browse, router: router)
+        XCTAssertNil(model.pending)
+        XCTAssertEqual(router.selection, .home)
+        XCTAssertEqual(router.stack(of: .home), [.item(id: "m2")])
+
+        // Above the kid's limit: Home, not the page.
+        model.received(TopShelfLink.item("m14").url)
+        await model.openPending(ready: { true }, browse: browse, router: router)
+        XCTAssertEqual(router.stack(of: .home), [])
+
+        model.received(TopShelfLink.play("m3").url)
+        await model.openPending(ready: { true }, browse: browse, router: router)
+        XCTAssertEqual(model.playing?.itemID, "m3")
+    }
+}

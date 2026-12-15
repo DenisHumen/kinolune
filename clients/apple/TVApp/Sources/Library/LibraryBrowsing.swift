@@ -36,6 +36,8 @@ struct TVItem: Identifiable, Hashable, Sendable {
     var watched = false
     /// Continue Watching: the next episode after a finished one.
     var upNext = false
+    /// When its file was found (TV-010: the order of «New» in the Top Shelf).
+    var addedAt: Date?
 
     /// "S1 · E3" for episodes, nil otherwise.
     var episodeLabel: String? {
@@ -212,6 +214,7 @@ extension TVItem {
             posterURL: TVItem.imageURL(item.posterUrl),
             backdropURL: TVItem.imageURL(item.backdropUrl)
         )
+        addedAt = Date(ms: item.addedAtMs)
     }
 
     /// Only http(s) images are shown: `file://` art of a Mac's local

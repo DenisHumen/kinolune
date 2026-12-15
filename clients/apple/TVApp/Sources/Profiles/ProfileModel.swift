@@ -63,6 +63,8 @@ final class ProfileModel: ObservableObject {
     @Published private(set) var active: TVProfile?
     @Published private(set) var hasParentPin = false
     @Published private(set) var gate: Gate?
+    /// The profiles are read and the launch gate, if any, is up (TV-010).
+    @Published private(set) var started = false
     /// The pad shown in Settings (locked Settings, turning App Lock off).
     @Published private(set) var settingsRequest: PinRequest?
     @Published private(set) var settingsUnlocked = false
@@ -127,6 +129,7 @@ final class ProfileModel: ObservableObject {
         self.service = service
         await refresh()
         gate = launchGate()
+        started = service != nil
         if gate == nil { launching = false }
     }
 
