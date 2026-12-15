@@ -110,6 +110,21 @@ fn load(store: &dyn SecretStore, account_id: &str) -> DeviceResult<Option<Device
     }
 }
 
+/// This device's node for our relay (SUB-011): derived from the account's
+/// device key, so it is known before any connection and changes with a
+/// rotation of the key. `None` before the key exists.
+pub(crate) fn relay_node_key_in(
+    store: &dyn SecretStore,
+    account_id: &str,
+) -> DeviceResult<Option<pa_iroh::NodeKey>> {
+    Ok(store
+        .get(&key_name(account_id)?)?
+        .map(|secret| pa_iroh::NodeKey::derive(secret.expose().as_bytes(), RELAY_NODE_CONTEXT)))
+}
+
+/// HKDF context of [`relay_node_key_in`].
+const RELAY_NODE_CONTEXT: &str = "kinolune relay endpoint v1";
+
 fn info(key: &DeviceKey, created: bool) -> CloudDeviceKeyInfo {
     CloudDeviceKeyInfo {
         public_key: B64.encode(key.public_key()),

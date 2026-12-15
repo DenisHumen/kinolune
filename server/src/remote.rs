@@ -19,8 +19,10 @@
 //! - `none` (the default): no relay, direct paths only;
 //! - `builtin`: the relay built into the server (`[remote.relay_server]`);
 //! - a URL: the owner's own relay;
-//! - `kinolune-plus`: our relay, resolved through [`PlusRelay`]; without an
-//!   active Kinolune+ it behaves like `none` and `/health` says why.
+//! - `kinolune-plus`: our relay (`plus_relay_url`, SUB-011), resolved
+//!   through [`PlusRelay`]. Our relay admits the node while a Kinolune+
+//!   subscriber's app has granted its node id; without an address it
+//!   behaves like `none` and `/health` says why.
 //!
 //! The first three are free forever. There is no "public relays of a third
 //! party" choice and no address lookup through third-party DNS: nothing
@@ -72,7 +74,7 @@ pub(crate) const MODE_BUILTIN: &str = "builtin";
 pub(crate) const MODE_CUSTOM: &str = "custom";
 pub(crate) const MODE_PLUS: &str = "kinolune-plus";
 
-/// `/health.remote.relay_unavailable`: Kinolune+ is not active here, so
+/// `/health.remote.relay_unavailable`: no address of our relay is set, so
 /// `relay = "kinolune-plus"` runs as `none`.
 pub(crate) const UNAVAILABLE_PLUS: &str = "kinolune_plus_inactive";
 
@@ -92,9 +94,28 @@ pub(crate) trait PlusRelay: Send + Sync {
     fn relay_url(&self) -> Result<String, &'static str>;
 }
 
-/// No Kinolune+ in this build: `kinolune-plus` runs as `none`.
+/// Our relay at the configured address (SUB-011). The server itself never
+/// checks a subscription: our relay admits this node while a Kinolune+
+/// subscriber's app has granted its node id (the app does it whenever it
+/// sees the server use our relay), and refuses it otherwise.
+pub(crate) struct ConfiguredPlusRelay(pub(crate) String);
+
+impl PlusRelay for ConfiguredPlusRelay {
+    fn relay_url(&self) -> Result<String, &'static str> {
+        let url = self.0.trim();
+        if url.is_empty() {
+            Err(UNAVAILABLE_PLUS)
+        } else {
+            Ok(url.to_owned())
+        }
+    }
+}
+
+/// No address of our relay: `kinolune-plus` runs as `none`.
+#[cfg(test)]
 pub(crate) struct NoPlusRelay;
 
+#[cfg(test)]
 impl PlusRelay for NoPlusRelay {
     fn relay_url(&self) -> Result<String, &'static str> {
         Err(UNAVAILABLE_PLUS)
@@ -236,7 +257,7 @@ impl Remote {
         if let Some(why) = unavailable {
             tracing::warn!(
                 why,
-                "relay = \"kinolune-plus\" needs an active Kinolune+: direct paths only"
+                "relay = \"kinolune-plus\" without plus_relay_url: direct paths only"
             );
         }
         let relay_url = match &options.relays {
@@ -430,6 +451,25 @@ mod tests {
         );
         config.relay = "ftp://nope".into();
         assert!(relays(&config, None).is_err());
+    }
+
+    #[test]
+    fn our_relay_comes_from_the_settings() {
+        let config = RemoteConfig {
+            relay: MODE_PLUS.into(),
+            ..RemoteConfig::default()
+        };
+        let ours = ConfiguredPlusRelay(config.plus_relay_url.clone());
+        let resolved = options(&config, None, &ours).unwrap();
+        assert_eq!(
+            resolved.options.relays,
+            pa_iroh::Relays::Url(crate::config::DEFAULT_PLUS_RELAY_URL.into())
+        );
+        assert_eq!(resolved.unavailable, None);
+        let none = ConfiguredPlusRelay("  ".into());
+        let resolved = options(&config, None, &none).unwrap();
+        assert_eq!(resolved.options.relays, pa_iroh::Relays::Disabled);
+        assert_eq!(resolved.unavailable, Some(UNAVAILABLE_PLUS));
     }
 
     #[test]

@@ -17,9 +17,11 @@ relay-server = ["dep:iroh-relay", "iroh-relay/server"]
 
 [dependencies]
 # MIT OR Apache-2.0; ring only (no aws-lc), no UPnP port mapping (ADR-NNNN).
+hkdf.workspace = true
 iroh.workspace = true
 iroh-relay = { workspace = true, optional = true }
 pa-remote = { path = "../pa-remote", optional = true }
+sha2.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tracing.workspace = true

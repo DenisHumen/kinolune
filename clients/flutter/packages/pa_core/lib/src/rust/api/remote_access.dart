@@ -6,9 +6,9 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `install`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AppEntitlements`, `LazyIroh`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `allows`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `open`
+// These functions are ignored because they are not marked as `pub`: `install`, `plus_tunnel_for`, `plus_tunnel`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AppEntitlements`, `LazyIroh`, `PlusTunnel`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `allows`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `open`, `open`
 
 /// Remote access of one own server, for the settings.
 class CoreKinoluneRemote {
@@ -138,6 +138,42 @@ class CoreKinoluneRemoteSettings {
           relay == other.relay &&
           relayUrl == other.relayUrl &&
           direct == other.direct;
+}
+
+/// What [`CoreSources::kinolune_plus_relay_grant`] did.
+class CorePlusRelayGrant {
+  /// This device's node at our relay.
+  final String device;
+
+  /// Own servers granted (0: none uses our relay, nothing was sent).
+  final int servers;
+
+  /// Our relay's URL, when granted.
+  final String? url;
+
+  /// When the grant runs out, ms.
+  final PlatformInt64? expiresMs;
+
+  const CorePlusRelayGrant({
+    required this.device,
+    required this.servers,
+    this.url,
+    this.expiresMs,
+  });
+
+  @override
+  int get hashCode =>
+      device.hashCode ^ servers.hashCode ^ url.hashCode ^ expiresMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CorePlusRelayGrant &&
+          runtimeType == other.runtimeType &&
+          device == other.device &&
+          servers == other.servers &&
+          url == other.url &&
+          expiresMs == other.expiresMs;
 }
 
 /// How the player plays a file of the own server.
