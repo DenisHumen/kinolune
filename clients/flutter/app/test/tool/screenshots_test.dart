@@ -9,6 +9,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
@@ -138,7 +139,7 @@ final _desktopShots = <_Shot>[
   _Shot(
     'movie-detail',
     Section.movies,
-    (t, _) => _tapText(t, 'The Quiet Orbit'),
+    (t, _) => _tapText(t, 'Sintel'),
   ),
   // UI-009: the sections below the hero of the Detail screen.
   _Shot('movie-detail-sections', Section.movies, (t, _) async {
@@ -156,7 +157,7 @@ final _desktopShots = <_Shot>[
     await settle(t, 4);
   }),
   _Shot('shows', Section.shows),
-  _Shot('show-detail', Section.shows, (t, _) => _tapText(t, 'Moonlit Bureau')),
+  _Shot('show-detail', Section.shows, (t, _) => _tapText(t, 'Caminandes')),
   // UI-010: AniDB episode order and Hide Spoilers on an anime-like show.
   _Shot('show-detail-anidb', Section.shows, (t, s) async {
     await s.setHideSpoilers(true);
@@ -267,7 +268,7 @@ final _tvShots = <_Shot>[
     await pressKey(t, LogicalKeyboardKey.arrowDown, times: 2);
     await pressKey(t, LogicalKeyboardKey.arrowRight, times: 2);
   }),
-  _Shot('movie-detail', Section.movies, (t, _) => _tapText(t, 'Glass Horizon')),
+  _Shot('movie-detail', Section.movies, (t, _) => _tapText(t, 'Spring')),
   _Shot('show-detail', Section.shows, (t, _) async {
     await _tapText(t, 'The Archive');
   }),
@@ -342,6 +343,10 @@ void main() {
         setSurface(tester, size, dpr: dpr);
         final services = await demoServices(
           empty: shot.empty,
+          // DOC-015: the open films with real posters.
+          library: shot.empty
+              ? null
+              : FakeLibrary.demo(scanStepDelay: Duration.zero, openFilms: true),
           discovery: shot.empty ? demoDiscovery : const NoSourceDiscovery(),
         );
         await tester.pumpWidget(

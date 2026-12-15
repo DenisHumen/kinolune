@@ -5,6 +5,7 @@
 
 import '../integration/library.dart';
 import '../widgets/artwork.dart' show kDemoArtScheme;
+import 'open_films.dart';
 
 class DemoLibraryData {
   DemoLibraryData({
@@ -225,9 +226,12 @@ const demoLooseFiles = [
   '/media/Home Videos/Old camcorder tapes.iso',
 ];
 
-DemoLibraryData buildDemoLibraryData({DateTime? now}) {
+/// The demo library; with [openFilms] (DOC-015) the open films and
+/// Caminandes come first, with real posters, and lead «Continue Watching».
+DemoLibraryData buildDemoLibraryData({DateTime? now, bool openFilms = false}) {
   final t0 = now ?? DateTime(2026, 11, 13, 20);
-  final movies = <LibraryItem>[];
+  final open = openFilms ? openFilmItems(t0) : null;
+  final movies = <LibraryItem>[...?open?.movies];
   for (var i = 0; i < _movies.length; i++) {
     final (title, year, minutes, overview) = _movies[i];
     final slug = _slug(title);
@@ -248,8 +252,8 @@ DemoLibraryData buildDemoLibraryData({DateTime? now}) {
     );
   }
 
-  final shows = <LibraryItem>[];
-  final episodes = <LibraryItem>[];
+  final shows = <LibraryItem>[if (open != null) open.show];
+  final episodes = <LibraryItem>[...?open?.episodes];
   for (var i = 0; i < _shows.length; i++) {
     final (title, year, seasons, perSeason, overview) = _shows[i];
     final showId = 'show-${_slug(title)}';
@@ -327,6 +331,19 @@ DemoLibraryData buildDemoLibraryData({DateTime? now}) {
   };
   int dur(String id) => byId[id]!.durationMs!;
   final progress = <Progress>[
+    // Open films lead «Continue Watching» (minutes ago).
+    if (open != null)
+      for (final (id, f, minutes) in [
+        ('movie-sintel', .46, 10),
+        ('$openShowId-s1e2', .58, 25),
+        ('movie-tears-of-steel', .27, 40),
+      ])
+        Progress(
+          itemId: id,
+          positionMs: (dur(id) * f).round(),
+          durationMs: dur(id),
+          updatedAt: t0.subtract(Duration(minutes: minutes)),
+        ),
     p('movie-the-quiet-orbit', .42, dur('movie-the-quiet-orbit'), 1),
     p('show-moonlit-bureau-s2e4', .67, dur('show-moonlit-bureau-s2e4'), 3),
     p('movie-northbound', .18, dur('movie-northbound'), 26),

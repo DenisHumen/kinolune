@@ -9,6 +9,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'branding.dart';
+import 'fakes/open_films.dart' show kOpenFilmsNotice;
 
 bool _registered = false;
 
@@ -27,6 +28,9 @@ Stream<LicenseEntry> _appLicenses() async* {
     'Source code: $kRepoUrl',
   );
   yield const LicenseEntryWithLineBreaks(['TMDB'], kTmdbNotice);
+  yield const LicenseEntryWithLineBreaks([
+    'Blender Foundation open films',
+  ], kOpenFilmsNotice);
   yield const LicenseEntryWithLineBreaks(
     ['Inter'],
     'Inter Variable font. Copyright (c) 2016 The Inter Project Authors '
