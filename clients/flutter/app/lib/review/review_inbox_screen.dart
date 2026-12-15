@@ -24,6 +24,7 @@ import '../widgets/settings_tiles.dart';
 import 'folder_rules_section.dart';
 import 'knowledge_section.dart';
 import '../widgets/empty_art.dart';
+import '../widgets/calm_error.dart';
 
 /// Sites an id can come from (UI-012); brand names, not translated.
 const reviewSourceNames = {
@@ -736,12 +737,10 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
           if (_pasteError != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
+              child: CalmErrorText(
                 _pasteError!,
-                key: const ValueKey('review-paste-error'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
+                textKey: const ValueKey('review-paste-error'),
+                style: theme.textTheme.bodySmall,
               ),
             ),
           if (_pasted case final p?) ...[
@@ -806,12 +805,7 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                _error!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
-              ),
+              child: CalmErrorText(_error!, style: theme.textTheme.bodySmall),
             ),
           if (found != null) ...[
             const SizedBox(height: 8),

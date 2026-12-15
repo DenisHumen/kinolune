@@ -26,6 +26,7 @@ import '../widgets/qr_code.dart';
 import 'new_device_screen.dart';
 import 'qr_scan_screen.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/calm_error.dart';
 
 class DevicesScreen extends StatefulWidget {
   const DevicesScreen({super.key, this.scanQr, this.twitchAuth});
@@ -635,12 +636,10 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(
+            child: CalmErrorText(
               error,
-              key: const ValueKey('devices-folder-error'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              textKey: const ValueKey('devices-folder-error'),
+              style: theme.textTheme.bodyMedium,
             ),
           ),
         // UI-064: the folder moves only the family's changes (BUG-040).

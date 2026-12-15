@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/server_admin.dart';
+import '../theme/kinolune_theme.dart';
 
 /// The line to show for [c]; null when there is nothing to say.
 String? serverCompatText(AppLocalizations l, ServerCompat c) {
@@ -96,14 +97,14 @@ class _ServerCompatNoticeState extends State<ServerCompatNotice> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.system_update_outlined, color: theme.colorScheme.error),
+          Icon(Icons.system_update_outlined, color: KColors.statusWarning),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               text,
               key: const ValueKey('server-compat-advice'),
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
+                color: KColors.textPrimary,
               ),
             ),
           ),

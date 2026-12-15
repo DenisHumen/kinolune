@@ -25,6 +25,7 @@ import 'server_family_screen.dart';
 import 'server_remote_section.dart';
 import 'server_setup_screen.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/calm_error.dart';
 
 /// The «Сервер» section of the settings: one row per own server.
 class ServerSettingsSection extends StatelessWidget {
@@ -505,10 +506,10 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
       children.add(
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: Text(
+          child: CalmErrorText(
             e,
-            key: const ValueKey('server-manage-error'),
-            style: TextStyle(color: theme.colorScheme.error),
+            textKey: const ValueKey('server-manage-error'),
+            style: theme.textTheme.bodyMedium,
           ),
         ),
       );
@@ -586,11 +587,9 @@ class _LibraryRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (library.lastError case final e?)
-                  Text(
+                  CalmErrorText(
                     l.serverSetupErrorOther(e),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
+                    style: theme.textTheme.bodySmall,
                   ),
               ],
             ),

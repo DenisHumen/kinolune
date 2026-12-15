@@ -27,6 +27,10 @@ import 'test_app.dart';
 typedef _Step = Future<void> Function(WidgetTester t, AppLocalizations l);
 
 Future<void> _tap(WidgetTester t, String text) async {
+  // A title further down a phone grid is built but off screen: bring it in
+  // first, or the tap lands outside the view and opens nothing.
+  await t.ensureVisible(find.text(text).first);
+  await settle(t, 4);
   await t.tap(find.text(text).first);
   await settle(t, 10);
 }

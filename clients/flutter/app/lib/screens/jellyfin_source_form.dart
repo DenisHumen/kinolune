@@ -20,6 +20,7 @@ import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
+import '../widgets/calm_error.dart';
 
 /// The server address as typed, normalized: `http://` added when no scheme
 /// is given, no trailing slash.
@@ -389,12 +390,10 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
       if (_error case final e?) ...[
         gap,
         if (_quickConnectOff(e))
-          Text(
+          CalmErrorText(
             l.sourcesJellyfinQuickConnectUnavailable,
-            key: const ValueKey('jellyfin-quick-connect-off'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.error,
-            ),
+            textKey: const ValueKey('jellyfin-quick-connect-off'),
+            style: theme.textTheme.bodyMedium,
           )
         else
           SourceErrorView(code: e.code, detail: e.detail),

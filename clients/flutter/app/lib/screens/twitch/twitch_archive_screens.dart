@@ -27,6 +27,7 @@ import '../../widgets/liquid_tabs.dart';
 import 'twitch_archive_library_view.dart';
 import 'twitch_saved_menu.dart';
 import '../../widgets/k_overlays.dart';
+import '../../widgets/calm_error.dart';
 
 String archiveSize(int bytes) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB']; // l10n-ignore
@@ -348,7 +349,7 @@ class _RecordingTile extends StatelessWidget {
       ),
       RecordingActivity.failed => (
         l.twitchDownloadFailed,
-        theme.colorScheme.error,
+        KColors.statusProblem,
         Icons.error_outline,
       ),
     };
@@ -397,13 +398,11 @@ class _RecordingTile extends StatelessWidget {
                   ],
                 ),
                 if (item.error case final e?)
-                  Text(
+                  CalmErrorText(
                     e,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
+                    style: theme.textTheme.bodySmall,
                   ),
               ],
             ),
@@ -1157,14 +1156,12 @@ class _TwitchArchiveSettingsScreenState
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
                     child: _error != null
-                        ? Text(
+                        ? CalmErrorText(
                             _error!,
-                            key: const ValueKey(
+                            textKey: const ValueKey(
                               'twitch-archive-template-error',
                             ),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.error,
-                            ),
+                            style: theme.textTheme.bodySmall,
                           )
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.start,

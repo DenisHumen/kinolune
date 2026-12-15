@@ -23,6 +23,7 @@ import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
 import 'cloud_source_form.dart' show UrlOpener;
+import '../widgets/calm_error.dart';
 
 enum _Step { address, trust, waiting, appPassword, signedIn, adding }
 
@@ -567,10 +568,10 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
       if (_error case final e?) ...[
         gap,
         if (e.code == SourceErrorCode.unsupported)
-          Text(
+          CalmErrorText(
             l.nextcloudNotNextcloud,
-            key: const ValueKey('nextcloud-not-nextcloud'),
-            style: TextStyle(color: theme.colorScheme.error),
+            textKey: const ValueKey('nextcloud-not-nextcloud'),
+            style: theme.textTheme.bodyMedium,
           )
         else
           SourceErrorView(code: e.code, detail: e.detail),

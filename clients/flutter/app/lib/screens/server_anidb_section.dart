@@ -18,6 +18,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'server_setup_screen.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/calm_error.dart';
 
 /// `true` when [address] reaches the server over plain HTTP on another
 /// machine: the server refuses the AniDB password there.
@@ -199,12 +200,10 @@ class _ServerAnidbSectionState extends State<ServerAnidbSection> {
           style: small,
         ),
       if (r.error case final e? when e.isNotEmpty)
-        Text(
+        CalmErrorText(
           l.ui064AnidbRunError(e),
-          key: const ValueKey('server-anidb-run-error'),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.error,
-          ),
+          textKey: const ValueKey('server-anidb-run-error'),
+          style: theme.textTheme.bodySmall,
         ),
     ];
   }
@@ -324,10 +323,10 @@ class _ServerAnidbSectionState extends State<ServerAnidbSection> {
       children.add(
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(
+          child: CalmErrorText(
             e,
-            key: const ValueKey('server-anidb-error'),
-            style: TextStyle(color: theme.colorScheme.error),
+            textKey: const ValueKey('server-anidb-error'),
+            style: theme.textTheme.bodyMedium,
           ),
         ),
       );

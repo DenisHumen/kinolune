@@ -744,7 +744,7 @@ class _LogViewState extends State<LogView> {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final error = Theme.of(context).colorScheme.error;
+    final error = KColors.statusProblem;
     return Focus(
       focusNode: _focus,
       onKeyEvent: _key,

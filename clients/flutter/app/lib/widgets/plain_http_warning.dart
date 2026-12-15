@@ -8,6 +8,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../theme/kinolune_theme.dart';
 
 /// The warning and its required tick; [acknowledged] is the tick.
 class PlainHttpWarning extends StatelessWidget {
@@ -30,7 +31,7 @@ class PlainHttpWarning extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context);
-    final error = theme.colorScheme.error;
+    final error = KColors.statusWarning;
     return Container(
       key: const ValueKey('plain-http-warning'),
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),

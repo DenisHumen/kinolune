@@ -18,6 +18,7 @@ import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/calm_error.dart';
 
 /// Repairs the library in the chosen way; throws when it could not.
 typedef LibraryRepair = Future<void> Function(LibraryRepairMode mode);
@@ -172,12 +173,10 @@ class _LibraryOpenErrorScreenState extends State<LibraryOpenErrorScreen> {
                     ],
                     if (repairError != null) ...[
                       const SizedBox(height: 12),
-                      Text(
+                      CalmErrorText(
                         l.libraryRepairFailed,
-                        key: const ValueKey('library-repair-failed'),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.error,
-                        ),
+                        textKey: const ValueKey('library-repair-failed'),
+                        style: theme.textTheme.bodyMedium,
                       ),
                     ],
                     if (_busy) ...[
