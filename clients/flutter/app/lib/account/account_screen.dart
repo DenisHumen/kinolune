@@ -323,9 +323,10 @@ class _AccountScreenState extends State<AccountScreen> {
             key: const ValueKey('account-ban'),
             icon: Icons.block_outlined,
             title: l.accountBannedTitle,
-            subtitle: ban.untilMs case final u?
-                ? l.accountBannedUntil(_date(u))
-                : l.accountBannedForever,
+            subtitle: switch (ban.untilMs) {
+              final u? => l.accountBannedUntil(_date(u)),
+              null => l.accountBannedForever,
+            },
             children: [
               if (ban.reason.isNotEmpty)
                 SettingsTile(
