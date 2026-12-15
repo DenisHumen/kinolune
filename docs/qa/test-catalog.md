@@ -2688,8 +2688,11 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | TVOS-14 | Settings → Storage → Clear Image Cache → Status «Restoring images…», затем «Ready»; число элементов и прогресс просмотра не меняются, постеры загружаются снова | — | — | — | — | ⬜ | — | — | — |
 | TVOS-15 | Система очистила Library/Caches (в тесте — удаление каталога) → при запуске библиотека и прогресс на месте, постеры «Продолжить просмотр» загружаются первыми, остальные — при показе | — | — | — | — | 🤖 | — | — | — |
 | TVOS-16 | Сериал с 2+ сезонами → вкладка сезона 2 → эпизод → Menu: выбран тот же сезон 2, фокус на открытом эпизоде, а не на Play (BUG-099) | — | — | — | — | 🤖 | — | — | — |
+| TVOS-17 | (TV-019) Страница фильма: описание не длиннее 3 строк; если текст длиннее — «Ещё»/«More»: «вверх» с кнопки «Смотреть» → Select → весь текст на стеклянной панели (идентификатор overview-full; длиннее экрана — листается «вниз»/«вверх»), Menu или Select закрывает, фокус снова на описании. Короткое описание фокус не берёт. Страница открывается с фокусом на «Смотреть» | — | — | — | — | 🤖 | — | — | — |
+| TVOS-18 | (TV-019) Строка фактов на странице: возрастной рейтинг и оценки, которые есть у ядра (TMDB, AniList, Shikimori), — текстом, без логотипов; одной строкой: что не помещается, убирается с конца (сначала жанры) | — | — | — | — | 🤖 | — | — | — |
+| TVOS-19 | (TV-019) Страница сериала: вкладки сезонов и первые карточки серий целиком на экране без прокрутки, в том числе с длинным названием, оригинальным названием и длинным описанием; «вниз» с «Смотреть» → вкладка сезона → первая серия | — | — | — | — | 🤖 | — | — | — |
 
-Автотесты: TVOS-01…TVOS-04, TVOS-07 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-03, TVOS-10, TVOS-12 — clients/apple/TVApp/Tests/TVAppTests.swift; TVOS-11 — clients/apple/TVApp/Tests/CoreSecretsTests.swift; TVOS-13 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-15 — clients/apple/TVApp/Tests/LibraryStorageTests.swift.
+Автотесты: TVOS-01…TVOS-04, TVOS-07 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-03, TVOS-10, TVOS-12 — clients/apple/TVApp/Tests/TVAppTests.swift; TVOS-11 — clients/apple/TVApp/Tests/CoreSecretsTests.swift; TVOS-13, TVOS-17…TVOS-19 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-15 — clients/apple/TVApp/Tests/LibraryStorageTests.swift.
 
 ## 24. Kinolune OS: установщик (DIST-006)
 
