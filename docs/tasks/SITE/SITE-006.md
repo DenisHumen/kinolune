@@ -1,0 +1,4 @@
+- [ ] **SITE-006** (owner) Домен и поддомен загрузок
+  - Что: домен (по DEC-004), HTTPS, `download.<domain>` → Cloudflare R2.
+  - deps: DEC-004 · size: S · parallel: yes · веха: M8 · ref: 05 §6.3, S §4
+  - done when: домен и поддомен работают по HTTPS.

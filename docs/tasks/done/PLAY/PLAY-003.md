@@ -1,0 +1,4 @@
+- [x] **PLAY-003** Контракт `PlayerEngine` и выбор движка
+  - Что: `pa-playback`: open(source, startPos), дорожки, seek, скорость, события, статистика; capability-матрица (контейнеры, кодеки, HDR) и логика Auto (Android: Media3 → libmpv; Apple: AVFoundation → свой → MPVKit) с ручным переопределением; mock-движок для UI-тестов.
+  - deps: CORE-005, CORE-006 · size: M · parallel: no · веха: M1 · ref: 02 §2.8
+  - done when: контракт задокументирован; mock проходит общий набор тестов движка.

@@ -182,7 +182,7 @@ class RealRoadmapTest(unittest.TestCase):
         path = roadmap.DEFAULT_FILE
         if not Path(path).exists():
             self.skipTest("docs/ROADMAP.md not found")
-        tasks, report = roadmap.lint(Path(path).read_text(encoding="utf-8"))
+        tasks, report = roadmap.lint(roadmap.read_roadmap(Path(path)))
         self.assertEqual(report.errors, [])
         self.assertGreater(len(tasks), 100)
 
@@ -284,7 +284,7 @@ class ProgressTest(unittest.TestCase):
         self.assertIn("0% (0/0)", next(l for l in empty if roadmap.CLOUD_LABEL in l))
 
     def test_real_roadmap_cloud_marks(self) -> None:
-        tasks, _ = roadmap.lint(roadmap.DEFAULT_FILE.read_text(encoding="utf-8"))
+        tasks, _ = roadmap.lint(roadmap.read_roadmap(roadmap.DEFAULT_FILE))
         cloud = {t.id for t in roadmap.cloud_tasks(tasks)}
         for tid in ("SUB-010", "SUB-011", "SUB-012", "SUB-013", "SUB-014", "SUB-015", "SUB-024", "SUB-030"):
             self.assertIn(tid, cloud)
@@ -298,7 +298,7 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(roadmap.weighted(tasks), (1, 9))
 
     def test_every_workstream_has_a_theme(self) -> None:
-        tasks, _ = roadmap.lint(roadmap.DEFAULT_FILE.read_text(encoding="utf-8"))
+        tasks, _ = roadmap.lint(roadmap.read_roadmap(roadmap.DEFAULT_FILE))
         side = roadmap.SIDE_MILESTONES
         themed = {w for _, ws in roadmap.THEMES for w in ws}
         main = {t.workstream for t in tasks if t.milestone not in side} - roadmap.BUG_WORKSTREAMS
