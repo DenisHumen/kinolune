@@ -49,7 +49,7 @@ impl TlsSide {
 }
 
 fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(ring_provider())
 }
 
 /// TLS error as an I/O error (what the connection code deals in).
@@ -143,4 +143,12 @@ impl ServerCertVerifier for AnyCert {
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         self.0.signature_verification_algorithms.supported_schemes()
     }
+}
+
+/// BUG-116: rustls deprecated its ring provider (no post-quantum key
+/// exchange); kept on purpose until aws-lc-rs builds on every platform
+/// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }

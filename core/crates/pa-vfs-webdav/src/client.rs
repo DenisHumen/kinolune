@@ -129,7 +129,7 @@ impl WebDavFs {
         let builder = match config.tls {
             TlsTrust::System => {
                 // Fails only if a provider is already installed: that is fine.
-                let _ = rustls::crypto::ring::default_provider().install_default();
+                let _ = ring_provider().install_default();
                 builder
             }
             TlsTrust::Pinned(fp) => builder.tls_backend_preconfigured(tls::pinned_config(fp)?),
@@ -604,4 +604,12 @@ pub(crate) fn request_error(e: reqwest::Error, what: &dyn fmt::Display) -> VfsEr
         cur = s.source();
     }
     VfsError::new(kind, msg).with_source(e)
+}
+
+/// BUG-116: rustls deprecated its ring provider (no post-quantum key
+/// exchange); kept on purpose until aws-lc-rs builds on every platform
+/// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }

@@ -1478,7 +1478,7 @@ impl ReqwestUpstream {
     /// A client without a total timeout (prefetch segments stream for
     /// seconds) but with connect and read timeouts.
     pub fn new() -> Result<Self, PlaybackError> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = ring_provider().install_default();
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(15))
@@ -1547,6 +1547,15 @@ impl LiveUpstream for ReqwestUpstream {
             Ok(Box::new(ReqwestBody(response)) as Box<dyn SegmentBody>)
         })
     }
+}
+
+/// BUG-116: rustls deprecated its ring provider (no post-quantum key
+/// exchange); kept on purpose until aws-lc-rs builds on every platform
+/// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[cfg(feature = "reqwest")]
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }
 
 #[cfg(test)]
