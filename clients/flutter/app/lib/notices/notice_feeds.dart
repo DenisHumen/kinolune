@@ -49,6 +49,31 @@ const _recentWindow = 40;
 
 /// Turns the events of [services] into notifications, all delivered
 /// through [AppServices.notifier] (SUB-005).
+/// BUG-114: [item] re-read through [reread] every [step] until it has a
+/// backdrop or poster, at most for [wait] (or until [stop]); the last read
+/// either way.
+@visibleForTesting
+Future<LibraryItem> waitForArt(
+  LibraryItem item,
+  Future<LibraryItem?> Function(String id) reread, {
+  required Duration wait,
+  Duration step = const Duration(milliseconds: 400),
+  bool Function()? stop,
+}) async {
+  bool hasArt(LibraryItem i) =>
+      (i.backdropUrl ?? i.posterUrl)?.isNotEmpty ?? false;
+  final deadline = DateTime.now().add(wait);
+  var current = item;
+  while (!hasArt(current) && DateTime.now().isBefore(deadline)) {
+    await Future<void>.delayed(step);
+    if (stop?.call() ?? false) break;
+    try {
+      current = await reread(current.id) ?? current;
+    } catch (_) {}
+  }
+  return current;
+}
+
 class NoticeFeeds {
   NoticeFeeds(this.services);
 
@@ -206,23 +231,19 @@ class NoticeFeeds {
   /// scan) before it shows anyway.
   static Duration artWait = const Duration(seconds: 5);
 
-  static bool _hasArt(LibraryItem i) =>
-      (i.backdropUrl ?? i.posterUrl)?.isNotEmpty ?? false;
-
   /// [batch] with its first title re-read until it has artwork (or
   /// [artWait] passes), the artwork then loaded into the cache: the banner
   /// opens with its picture instead of the placeholder (BUG-114).
   Future<List<LibraryItem>> _withArt(List<LibraryItem> batch) async {
     if (batch.isEmpty) return batch;
     final deadline = DateTime.now().add(artWait);
-    var first = batch.first;
-    while (!_hasArt(first) && DateTime.now().isBefore(deadline)) {
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      if (_disposed) return batch;
-      try {
-        first = await services.library.item(first.id) ?? first;
-      } catch (_) {}
-    }
+    final first = await waitForArt(
+      batch.first,
+      (id) => services.library.item(id),
+      wait: artWait,
+      stop: () => _disposed,
+    );
+    if (_disposed) return batch;
     final url = first.backdropUrl ?? first.posterUrl;
     if (url != null && url.isNotEmpty && !url.startsWith(kDemoArtScheme)) {
       final left = deadline.difference(DateTime.now());
