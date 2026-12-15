@@ -455,6 +455,40 @@ impl Series {
         top.next().is_none().then_some(first)
     }
 
+    /// The entry a title with a one-letter (or `Kai`) sequel suffix names
+    /// (META-039): `Railgun S`, `Рейлган Т`, `Dragon Ball Kai`. The title
+    /// without the suffix must be a title of the work (`work_titles`) or of
+    /// one of its entries, and exactly one entry must have a title ending in
+    /// the same suffix; otherwise the letter means nothing (`None`). Cyrillic
+    /// letters count as their Latin twins (`С` = `S`, `Т` = `T`).
+    #[must_use]
+    pub fn entry_suffixed(&self, title: &str, work_titles: &[String]) -> Option<usize> {
+        let loose = TitleKey::new(title).loose;
+        let (base, suffix) = loose.rsplit_once(' ')?;
+        let letter = suffix.chars().count() == 1 && suffix.chars().all(char::is_alphabetic);
+        let kai = TitleKey::new("Kai").loose;
+        if base.is_empty() || !(letter || suffix == kai) {
+            return None;
+        }
+        let names_work = work_titles
+            .iter()
+            .chain(self.entries.iter().flat_map(|e| e.titles.iter()))
+            .any(|t| TitleKey::new(t).loose == base);
+        if !names_work {
+            return None;
+        }
+        let mut hits = self.entries.iter().enumerate().filter(|(_, e)| {
+            e.titles.iter().any(|t| {
+                TitleKey::new(t)
+                    .loose
+                    .rsplit_once(' ')
+                    .is_some_and(|(b, s)| !b.is_empty() && s == suffix)
+            })
+        });
+        let first = hits.next()?.0;
+        hits.next().is_none().then_some(first)
+    }
+
     /// Canonical episode of what a releaser wrote; `None` when the series
     /// has no place for it.
     #[must_use]
@@ -1431,6 +1465,55 @@ mod tests {
         assert_eq!(anidb(&p), (9007, 12));
         assert_eq!(p.tvdb_absolute, Some(512));
         assert_eq!(long.entry_named("long runner final arc"), Some(1));
+    }
+
+    /// META-039: a sequel letter is a sequel only when an entry carries it.
+    #[test]
+    fn letter_sequels_need_an_entry_with_the_letter() {
+        let railgun = Series {
+            tmdb: Some(30977),
+            entries: vec![
+                entry(6460, "Toaru Kagaku no Railgun", 24, (1, 0)),
+                entry(9484, "Toaru Kagaku no Railgun S", 24, (2, 0)),
+                entry(14441, "Toaru Kagaku no Railgun T", 25, (3, 0)),
+            ],
+            ..Default::default()
+        };
+        let work = vec!["Некий научный Рейлган".to_owned()];
+        assert_eq!(railgun.entry_suffixed("Railgun S", &work), None);
+        assert_eq!(
+            railgun.entry_suffixed("Некий научный Рейлган S", &work),
+            Some(1)
+        );
+        assert_eq!(
+            railgun.entry_suffixed("Toaru Kagaku no Railgun T", &work),
+            Some(2)
+        );
+        // Cyrillic letters are their Latin twins.
+        assert_eq!(
+            railgun.entry_suffixed("Некий научный Рейлган С", &work),
+            Some(1)
+        );
+        assert_eq!(
+            railgun.entry_suffixed("Некий научный Рейлган Т", &work),
+            Some(2)
+        );
+        // A letter no entry has means nothing.
+        assert_eq!(
+            railgun.entry_suffixed("Некий научный Рейлган X", &work),
+            None
+        );
+        // Another work's title with a letter is not this series.
+        assert_eq!(railgun.entry_suffixed("Жилой комплекс С", &work), None);
+        let kai = Series {
+            tmdb: Some(1),
+            entries: vec![
+                entry(1, "Dragon Ball Z", 291, (1, 0)),
+                entry(2, "Dragon Ball Z Kai", 98, (2, 0)),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(kai.entry_suffixed("Dragon Ball Z Kai", &[]), Some(1));
     }
 
     #[test]
