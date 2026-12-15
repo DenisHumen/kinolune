@@ -4665,6 +4665,7 @@ dependencies = [
  "libc",
  "pa-catalog",
  "pa-discovery",
+ "pa-endpoints",
  "pa-flavor",
  "pa-imagecache",
  "pa-iroh",
