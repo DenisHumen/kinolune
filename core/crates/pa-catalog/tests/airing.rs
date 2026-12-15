@@ -474,6 +474,34 @@ fn anime_falls_back_to_shikimori_then_tmdb() {
 }
 
 #[test]
+fn a_finished_first_season_on_anilist_does_not_hide_the_next_episode() {
+    // BUG-113: the show is linked to the AniList entry of its first season
+    // (finished); TMDB knows the next episode of season 2.
+    let f = Fixture::new();
+    f.work(1, "anime", &[("anilist", "", "800"), ("tmdb", "tv", "300")]);
+    f.fake
+        .set("anilist 800", 200, &anilist(800, "FINISHED", None));
+    f.fake.set(
+        "/tv/300",
+        200,
+        &tmdb_tv(300, "Returning Series", Some((2, 6, "2026-12-01"))),
+    );
+    let a = f.refresh(1, NOW).unwrap();
+    assert_eq!(a.source, "tmdb");
+    assert_eq!(a.status, AiringStatus::Airing);
+    assert_eq!(a.next.unwrap().episode, 6);
+
+    // Nobody knows a next episode: the first answer (AniList) stands.
+    f.work(2, "anime", &[("anilist", "", "801"), ("tmdb", "tv", "301")]);
+    f.fake
+        .set("anilist 801", 200, &anilist(801, "FINISHED", None));
+    f.fake.set("/tv/301", 200, &tmdb_tv(301, "Ended", None));
+    let b = f.refresh(2, NOW).unwrap();
+    assert_eq!(b.source, "anilist");
+    assert_eq!(b.status, AiringStatus::Ended);
+}
+
+#[test]
 fn the_file_of_the_next_episode_replaces_the_card() {
     let mut f = Fixture::new();
     f.work(1, "show", &[("tmdb", "tv", "100")]);
@@ -548,4 +576,36 @@ fn daily_refresh_asks_only_what_is_due() {
         .unwrap();
     assert_eq!((r.checked, r.failed), (1, 1));
     assert!(f.shown(1, NOW + 3 * DAY + HOUR).unwrap().offline);
+}
+
+#[test]
+fn an_episode_that_aired_is_asked_again_before_a_day() {
+    // BUG-113: the next episode aired an hour after the last answer; the
+    // line was hidden until the daily refresh. It is asked again at once.
+    let f = Fixture::new();
+    f.work(1, "anime", &[("anilist", "", "900")]);
+    f.fake.set(
+        "anilist 900",
+        200,
+        &anilist(900, "RELEASING", Some((5, NOW_S + 3600))),
+    );
+    let cancel = CancelToken::new();
+    let r = f
+        .cat
+        .refresh_airing_due(&f.providers, NOW, &cancel)
+        .unwrap();
+    assert_eq!(r.checked, 1);
+    // Half an hour later nothing is due.
+    let r = f
+        .cat
+        .refresh_airing_due(&f.providers, NOW + HOUR / 2, &cancel)
+        .unwrap();
+    assert_eq!(r.checked, 0);
+    // Two hours later the episode has aired (an hour ago): asked again.
+    f.later(2 * HOUR);
+    let r = f
+        .cat
+        .refresh_airing_due(&f.providers, NOW + 2 * HOUR, &cancel)
+        .unwrap();
+    assert_eq!(r.checked, 1);
 }

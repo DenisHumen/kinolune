@@ -1,0 +1,4 @@
+- [x] **DIST-002** Сборка образа в CI и политика подписи
+  - Что: `podman build` → rechunk → `bootc container lint` → push в GHCR (`:<ver>`, `:beta`, `:stable`) → cosign (ключ в секрете или KMS) → SBOM (syft); на устройстве `policy.json` (по умолчанию reject, sigstoreSigned для нашего образа) и `registries.d` с sigstore attachments.
+  - deps: DIST-001 · size: M · parallel: no · веха: M8 · ref: 05 §4.2 п.4, §6.2
+  - done when: тест в CI — неподписанный образ отклоняется устройством.
