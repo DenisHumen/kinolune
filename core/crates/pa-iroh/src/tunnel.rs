@@ -111,15 +111,23 @@ impl IrohTunnel {
         }
         let endpoint = bind(Some(key.0.clone()), Vec::new(), options).await?;
         // Two tunnels may have bound at once: keep the first, close ours.
-        let mut endpoints = self.endpoints.lock().expect("not poisoned");
-        if let Some(e) = endpoints.get(relay).filter(|e| !e.is_closed()) {
-            let kept = e.clone();
-            drop(endpoints);
-            endpoint.close().await;
-            return Ok(kept);
+        let kept = {
+            let mut endpoints = self.endpoints.lock().expect("not poisoned");
+            match endpoints.get(relay).filter(|e| !e.is_closed()) {
+                Some(e) => Some(e.clone()),
+                None => {
+                    endpoints.insert(relay.to_owned(), endpoint.clone());
+                    None
+                }
+            }
+        };
+        match kept {
+            Some(kept) => {
+                endpoint.close().await;
+                Ok(kept)
+            }
+            None => Ok(endpoint),
         }
-        endpoints.insert(relay.to_owned(), endpoint.clone());
-        Ok(endpoint)
     }
 
     async fn connect(&self, node: &str, relay: &Relay) -> Result<Shared, Error> {

@@ -244,8 +244,7 @@ fn the_relay_grant_is_asked_with_the_token_and_a_proof() {
             s.write_all(out.as_bytes()).unwrap();
         }
     });
-    let grant =
-        pa_cloud::kinolune::relay_session(&base, &Auth, "aa", &["bb".to_owned()]).unwrap();
+    let grant = pa_cloud::kinolune::relay_session(&base, &Auth, "aa", &["bb".to_owned()]).unwrap();
     assert_eq!(grant.url, "https://relay.example.test");
     assert_eq!(grant.expires_ms, 42);
     assert_eq!(grant.endpoints, ["aa", "bb"]);

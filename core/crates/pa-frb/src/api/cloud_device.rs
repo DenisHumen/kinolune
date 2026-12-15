@@ -117,9 +117,9 @@ pub(crate) fn relay_node_key_in(
     store: &dyn SecretStore,
     account_id: &str,
 ) -> DeviceResult<Option<pa_iroh::NodeKey>> {
-    Ok(store.get(&key_name(account_id)?)?.map(|secret| {
-        pa_iroh::NodeKey::derive(secret.expose().as_bytes(), RELAY_NODE_CONTEXT)
-    }))
+    Ok(store
+        .get(&key_name(account_id)?)?
+        .map(|secret| pa_iroh::NodeKey::derive(secret.expose().as_bytes(), RELAY_NODE_CONTEXT)))
 }
 
 /// HKDF context of [`relay_node_key_in`].
