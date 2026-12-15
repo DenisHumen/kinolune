@@ -46,6 +46,24 @@ Kinolune скачивается со страницы [GitHub Releases](https://
 
 ## Linux
 
+**Проще всего — из репозитория** (обновляется вместе с системой, x86_64 и ARM64):
+
+```bash
+# Ubuntu 24.04+, Debian 13+, Mint 22+
+curl -fsSL https://denishumen.github.io/kinolune/apt/kinolune.sources | sudo tee /etc/apt/sources.list.d/kinolune.sources >/dev/null
+sudo apt update && sudo apt install kinolune
+```
+
+```bash
+# Fedora
+curl -fsSL https://denishumen.github.io/kinolune/rpm/kinolune.repo | sudo tee /etc/yum.repos.d/kinolune.repo >/dev/null
+sudo dnf install kinolune
+```
+
+Для видео во встроенном плеере Twitch (клипы) нужны кодеки GStreamer: `sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-bad` (Fedora: `gstreamer1-plugin-libav gstreamer1-plugin-openh264`).
+
+Другие дистрибутивы — AppImage:
+
 Нужен дистрибутив с glibc 2.39 или новее (например, Ubuntu 24.04+, Fedora 40+), GTK 3 и PipeWire или PulseAudio. Видеодвижок (libmpv и FFmpeg) уже внутри.
 
 1. Сделайте файл исполняемым: в свойствах файла отметьте «Разрешить запуск как программы» или выполните

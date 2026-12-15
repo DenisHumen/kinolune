@@ -46,6 +46,24 @@ If you install a new version by hand from a DMG, step 2 is needed again. Updatin
 
 ## Linux
 
+**The easiest way is our repository** (updates with the system, x86_64 and ARM64):
+
+```bash
+# Ubuntu 24.04+, Debian 13+, Mint 22+
+curl -fsSL https://denishumen.github.io/kinolune/apt/kinolune.sources | sudo tee /etc/apt/sources.list.d/kinolune.sources >/dev/null
+sudo apt update && sudo apt install kinolune
+```
+
+```bash
+# Fedora
+curl -fsSL https://denishumen.github.io/kinolune/rpm/kinolune.repo | sudo tee /etc/yum.repos.d/kinolune.repo >/dev/null
+sudo dnf install kinolune
+```
+
+Video in the built-in Twitch player (clips) needs the GStreamer codecs: `sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-bad` (Fedora: `gstreamer1-plugin-libav gstreamer1-plugin-openh264`).
+
+Other distributions — the AppImage:
+
 You need a distribution with glibc 2.39 or newer (for example Ubuntu 24.04+, Fedora 40+), GTK 3, and PipeWire or PulseAudio. The video engine (libmpv and FFmpeg) is included.
 
 1. Make the file executable: tick "Allow executing file as program" in its properties, or run
