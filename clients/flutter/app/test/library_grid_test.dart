@@ -151,6 +151,47 @@ Finder _poster(String id) => find.descendant(
 void main() {
   setUpAll(loadAppFonts);
 
+  group('UI-070: search on the tab', () {
+    for (final ff in [FormFactor.desktop, FormFactor.phone]) {
+      testWidgets('${ff.name}: the field finds this tab\'s titles; clear '
+          'brings the grid back', (t) async {
+        await _pump(t, await _services(_items), ff: ff);
+        await t.enterText(
+          find.byKey(const ValueKey('library-tab-search')),
+          'bra',
+        );
+        await settle(t, 6);
+        expect(_order(t, _titles), ['Bravo Run']);
+        await _tapKey(t, 'library-tab-search-clear');
+        expect(_order(t, _titles), _titles);
+      });
+    }
+
+    testWidgets('desktop: typing on the grid starts the search', (t) async {
+      await _pump(t, await _services(_items));
+      await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await settle(t, 6);
+      final field = t.widget<TextField>(
+        find.byKey(const ValueKey('library-tab-search')),
+      );
+      expect(field.controller!.text, 'z');
+      expect(_order(t, _titles), ['Zulu Dawn']);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t, 6);
+      expect(_order(t, _titles), _titles);
+    });
+
+    testWidgets('nothing found says so', (t) async {
+      await _pump(t, await _services(_items));
+      await t.enterText(
+        find.byKey(const ValueKey('library-tab-search')),
+        'qqq',
+      );
+      await settle(t, 6);
+      expect(_order(t, _titles), isEmpty);
+    });
+  });
+
   group('filter chips', () {
     testWidgets('combine: OR inside a group, AND between groups', (t) async {
       await _pump(t, await _services(_items, progress: _progress));
