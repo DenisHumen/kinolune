@@ -1,0 +1,4 @@
+- [ ] **PLAY-DSK-004** HW-декод и passthrough
+  - Что: d3d11va/nvdec (Windows), vaapi/vulkan/nvdec (Linux), videotoolbox (macOS), `auto-safe` с откатом на dav1d; passthrough: WASAPI exclusive + IEC 61937 (`audio-spdif`), ALSA `hdmi:`/`iec958:`, PipeWire; на macOS — CoreAudio hog для AC3 и DTS.
+  - deps: PLAY-DSK-002 · size: M · parallel: yes · веха: M1 · ref: 02 §2.4–2.5
+  - done when: ресивер показывает TrueHD Atmos с Windows и Linux; stats показывает HW-путь.

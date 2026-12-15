@@ -1,0 +1,4 @@
+- [x] **SYNC-002** Протокол синхронизации
+  - Что: `docs/api/sync-protocol.md`; сообщения hello{device_id, cursor}, pb.update, pb.takeover, op, ack, change, pull; версионированный непрозрачный payload (готовность к E2E); одинаков для P2P, хаба на сервере и iroh.
+  - deps: SYNC-001 · size: M · parallel: no · веха: M3 · ref: 04 §1.8.1
+  - done when: спецификация и тесты кодека сообщений; совместимость версий ±1.

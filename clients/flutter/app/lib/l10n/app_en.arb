@@ -3464,6 +3464,9 @@
   "@libraryRepairTitle": {
     "description": "BUG-078: title of the confirmation before the repair."
   },
+  "librarySearchClear": "Clear search",
+  "librarySearchMovies": "Search movies",
+  "librarySearchShows": "Search TV shows",
   "libraryShowCount": "{count, plural, one{{count} title} other{{count} titles}}",
   "@libraryShowCount": {
     "placeholders": {

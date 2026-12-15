@@ -1,0 +1,4 @@
+- [ ] **DIST-024** Хостинг ISO
+  - Что: Cloudflare R2 за `download.<domain>`, GitHub Release с `.sha256` и `.sig` (файл меньше 2 GiB), зеркало SourceForge, опционально torrent.
+  - deps: DIST-007, SITE-006 · size: S · parallel: yes · веха: M8 · ref: 05 §6.3, S §8
+  - done when: страница загрузки ведёт на R2; контрольная сумма и подпись проверяются по инструкции.

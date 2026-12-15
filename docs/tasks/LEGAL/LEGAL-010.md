@@ -1,0 +1,4 @@
+- [ ] **LEGAL-010** Юридические вопросы дистрибутива
+  - Что: соблюдение товарного знака Fedora, перечень пакетов RPM Fusion, принятие NVIDIA EULA пользователем, ссылки на SRPM и NEVRA в SBOM.
+  - deps: DIST-001 · size: M · parallel: yes · веха: M8 · ref: 05 §7
+  - done when: заключение в `docs/legal/distro.md`; ISO соответствует ему.

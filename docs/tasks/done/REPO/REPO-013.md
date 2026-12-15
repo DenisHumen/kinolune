@@ -1,0 +1,4 @@
+- [x] **REPO-013** Dependabot или Renovate
+  - Что: обновления cargo, pub, gradle, swiftpm, gomod, github-actions; группировка по экосистемам; auto-merge только для patch-обновлений dev-зависимостей.
+  - deps: CI-001 · size: S · parallel: yes · веха: M0 · ref: 04 §5.3
+  - done when: приходят сгруппированные PR, и CI на них проходит.
