@@ -153,9 +153,8 @@ class CloudAccount {
         final String r when r.isNotEmpty => r,
         _ => null,
       },
-      ban: AccountBan.fromWire(
-        j['ban'],
-      )?.withCancelInStore(j['cancel_in_store']),
+      ban: AccountBan.fromWire(j['ban'])
+          ?.withCancelInStore(j['cancel_in_store']),
     );
   }
 
