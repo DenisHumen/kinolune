@@ -1120,7 +1120,7 @@ class CoreDeviceSync implements DeviceSync {
 
   @override
   Future<CloudSyncState> setCloudSync(bool on) =>
-      _call(() async => _cloud(await _core.setCloudSync(on: on)));
+      _call(() async => _cloud(await _core.setCloudSync(on_: on)));
 
   @override
   Future<CloudSyncState> cloudSyncNow({
