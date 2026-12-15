@@ -44,9 +44,9 @@ import 'sources/server_notice.dart' show serverIdOfSetupLink;
 import 'sync/family_join.dart';
 import 'sync/family_notice.dart' show isFamilyNoticeLink;
 import 'sync/remote_input.dart';
-import 'sync/remote_input_platform.dart';
 import 'theme/kinolune_theme.dart';
 import 'widgets/tv_focus.dart';
+import 'widgets/tv_idle.dart';
 import 'twitch/live_notifications.dart';
 import 'twitch/twitch_models.dart';
 import 'twitch/twitch_service.dart' show TwitchPlayTarget;
@@ -102,14 +102,6 @@ class _KinoluneAppState extends State<KinoluneApp> {
   // DSN-034: dialogs and menus on the root navigator hide the banner.
   final _popupWatch = PopupRouteWatch();
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
-
-  /// UI-027: "Type from your phone" while a phone app is in the background.
-  late final RemoteInputNotifier? _remoteInputNotifier =
-      platformRemoteInputNotifier(
-        () => lookupAppLocalizations(
-          _services.locale.value ?? _services.systemLocale(),
-        ),
-      );
 
   /// App Lock and Settings/Search locks follow the app to the background
   /// and back (UI-015).
@@ -306,14 +298,20 @@ class _KinoluneAppState extends State<KinoluneApp> {
 
   /// UI-026: in-app notice banners over everything but App Lock; UI-027:
   /// typing on the TV from a phone.
-  Widget _notices(Widget child) => PersonalPrivacy(
+  Widget _notices(Widget child) => TvIdleWatcher(
+    // TV-003: idle dim on a TV after a few seconds without the remote.
+    enabled: widget.formFactor == FormFactor.tv,
+    child: _noticesInner(child),
+  );
+
+  Widget _noticesInner(Widget child) => PersonalPrivacy(
     child: RemoteInputHost(
       sync: _services.sync,
       notices: _services.notices,
       navigatorKey: _navigatorKey,
       tv: widget.formFactor == FormFactor.tv,
       phone: widget.formFactor == FormFactor.phone,
-      notifier: _remoteInputNotifier,
+      // SUB-005: the TV's card and the phone's notice (UI-027).
       appNotifier: _services.notifier,
       // SYNC-015: «“TV” wants to join» on every trusted device.
       child: FamilyJoinHost(

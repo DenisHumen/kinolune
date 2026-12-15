@@ -1,0 +1,4 @@
+- [ ] **PLAY-APL-010** Субтитры в своём движке
+  - Что: оверлей libass, PGS и VobSub (CALayer) из PLAY-006, композиция с учётом PQ.
+  - deps: PLAY-APL-005, PLAY-006 · size: M · parallel: yes · веха: M5 · ref: 02 §2.6
+  - done when: golden-кадры совпадают с десктопным рендером.

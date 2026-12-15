@@ -1,0 +1,5 @@
+- [x] **LEGAL-009** Аудит лицензий зависимостей и ассетов
+  - Что: cargo-about, flutter licenses и SwiftPM → `THIRD_PARTY_NOTICES`; запрет GPL в клиентах; совместимость с MPL; проверка ассетов (нет Infuse, Firecore, SF вне Apple), лицензии иконок и шрифтов, brand guidelines Plex, Jellyfin, Emby, Twitch и TMDB.
+  - deps: CI-003 · size: M · parallel: yes · веха: M1 · ref: 02 §3, 01 §4.8, §5.2, CLAUDE.md
+  - done when: notices генерируются автоматически в каждом релизе; чек-лист ассетов пройден.
+  - Сделано: `tools/legal/licence_audit.py` (политика `tools/legal/policy.toml`, лицензии pub-пакетов `tools/legal/pub-licences.toml`) — гейт `check` в CI `legal.yml` и в релизе (Rust по `.cargo/deny.toml`, Dart/Flutter, SwiftPM, нативные библиотеки из `versions.sh`, ассеты), `notices` кладёт `RUST-CRATES.md` (тексты лицензий крейтов ядра) и `DEPENDENCIES.md` в архив лицензий каждого релиза (`release-app.yml`, `precheck.sh`); таблица `docs/legal/dependency-licences.md`, записка и чек-лист ассетов `docs/legal/licence-audit.md` — нарушений нет. Вопросы владельцу: OpenH264 (ADR-0191), notices крейтов в приложении для сторов, патенты кодеков.

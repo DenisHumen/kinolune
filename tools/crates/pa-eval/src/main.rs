@@ -223,6 +223,7 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
             Box::new(Tmdb {
                 mappings,
                 anime,
+                ai: None,
                 cascade,
             })
         }

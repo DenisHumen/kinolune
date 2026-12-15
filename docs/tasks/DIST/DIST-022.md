@@ -1,0 +1,4 @@
+- [ ] **DIST-022** LUKS2 + TPM2 [фаза 2]
+  - Что: шифрование системного диска и пулов (`systemd-cryptenroll`, PCR 7), recovery-ключ показывается один раз и в виде QR; по умолчанию выключено.
+  - deps: DIST-005 · size: M · parallel: yes · веха: M10 · ref: 05 §2.4 (шифрование)
+  - done when: QEMU со swtpm загружается без ввода пароля; recovery-ключ открывает диск.

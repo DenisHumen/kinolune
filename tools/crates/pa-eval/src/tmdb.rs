@@ -25,8 +25,8 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use pa_catalog::metadata::{
-    AnimeHit, AnimeSource, CascadeSources, ResultFacts, SearchDecision, WorkEvidence, WorkQuery,
-    search_ranked,
+    AiFallback, AnimeHit, AnimeSource, CascadeSources, ResultFacts, SearchDecision, WorkEvidence,
+    WorkQuery, ai_choose, search_ranked,
 };
 use pa_catalog::pa_metadata::anilist::Media;
 use pa_catalog::pa_metadata::shikimori::AnimeShort;
@@ -61,6 +61,10 @@ pub struct Tmdb {
     pub mappings: Option<MappingIndex>,
     /// anime-offline-database on the device.
     pub anime: Option<pa_catalog::AnimeTitles>,
+    /// The opt-in LLM fallback (META-020) as the metadata run asks it: a
+    /// work nothing else decided asks the model by one of its files. In
+    /// the eval a scripted model stands in for the user's.
+    pub ai: Option<AiFallback>,
     /// Run the title cascade of META-041 (Shikimori, AniList, Kitsu,
     /// Jikan) for works TMDB does not decide: the provider answers their
     /// requests too (`--synthetic-anime`, [`crate::anime`]).
@@ -166,6 +170,7 @@ fn match_work(
     evidence: WorkEvidence,
     provider: &mut dyn Provider,
     local_db: (Option<&pa_catalog::AnimeTitles>, Option<&MappingIndex>),
+    ai: Option<(&AiFallback, &str)>,
     cascade: bool,
 ) -> Option<(Ids, f64, Option<u32>)> {
     let mut ids = Ids::default();
@@ -195,7 +200,7 @@ fn match_work(
         .and_then(|t| pa_catalog::metadata::local_anime(&query, t, local_db.1));
     let anidb = local.as_ref().and_then(|l| l.anidb);
     let provider = RefCell::new(provider);
-    let decision = tmdb_decision(&query, &provider);
+    let mut decision = tmdb_decision(&query, &provider);
     let mut found = decision.chosen.map(|m| (m.result.id, m.score));
     // The title cascade of the metadata run (META-041): another
     // database's names of a Russian title or an anime.
@@ -219,9 +224,23 @@ fn match_work(
         // As the metadata run: TMDB does not know the title, the local
         // database and the list know the series (META-030).
         None => {
-            let l = local.filter(|_| kind == "tv")?;
-            ids.tmdb = Some(format!("tv:{}", l.tmdb_tv?));
-            Some((ids, l.score, anidb))
+            if let Some(l) = local {
+                let tv = l.tmdb_tv.filter(|_| kind == "tv")?;
+                ids.tmdb = Some(format!("tv:{tv}"));
+                return Some((ids, l.score, anidb));
+            }
+            // The last resort, as in the metadata run (META-020): only
+            // when the local database did not know the work either.
+            let (ai, path) = ai?;
+            let media = if work.is_series() {
+                pa_catalog::pa_metadata::tmdb::MediaKind::Tv
+            } else {
+                pa_catalog::pa_metadata::tmdb::MediaKind::Movie
+            };
+            let (m, _) = ai_choose(ai, path, media, &mut decision.candidates);
+            let m = m?;
+            ids.tmdb = Some(format!("{kind}:{}", m.result.id));
+            Some((ids, m.score, anidb))
         }
     }
 }
@@ -437,12 +456,20 @@ impl Recognizer for Tmdb {
         let matched: Vec<Option<(Ids, f64, Option<u32>)>> = works
             .iter()
             .zip(evidence)
-            .map(|(w, ev)| {
+            .enumerate()
+            .map(|(i, (w, ev))| {
+                // The file the metadata run would name: a main file of the work.
+                let sample = videos.iter().enumerate().find_map(|(v, p)| {
+                    (of[v] == Some(i)
+                        && plans[v].as_ref().is_some_and(|p| p.role != PlanRole::Extra))
+                    .then_some(*p)
+                });
                 match_work(
                     w,
                     ev,
                     provider,
                     (self.anime.as_ref(), self.mappings.as_ref()),
+                    self.ai.as_ref().zip(sample),
                     self.cascade,
                 )
             })

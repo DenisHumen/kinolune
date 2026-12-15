@@ -61,6 +61,7 @@ import '../sync/device_sync.dart';
 import '../sync/handoff.dart';
 import '../sync/ui_settings_sync.dart';
 import '../trakt/trakt_link.dart';
+import '../sync/remote_input.dart' show RemoteInputNotifier;
 import '../twitch/live_notifications.dart';
 import '../twitch/twitch_archive.dart';
 import '../twitch/twitch_backend.dart';
@@ -118,6 +119,7 @@ class AppServices extends ChangeNotifier {
     this.profileStore,
     LiveEventSource? Function(TwitchService twitch)? liveSources,
     LiveNotifier liveNotifier = const NoLiveNotifier(),
+    this.remoteInputNotifier,
     this.updates,
     PersonalMedia? personal,
     ReviewInbox? reviewInbox,
@@ -187,6 +189,8 @@ class AppServices extends ChangeNotifier {
       twitch: twitch,
       preferences: this.preferences,
       notifier: liveNotifier,
+      // SUB-005: the notices go through the app's notifier.
+      appNotifier: () => this.notifier,
       // ADR-0097: the watcher also feeds the household's record rules, so
       // it is not tied to the profile; only its alerts are.
       sourceFor: () => liveSources?.call(twitch),
@@ -368,12 +372,20 @@ class AppServices extends ChangeNotifier {
 
   final Notifier? _notifierOverride;
 
+  /// The phone's "type on the TV" platform notifier (UI-027); null where
+  /// phones do not run the app. Only [notifier] calls it.
+  final RemoteInputNotifier? remoteInputNotifier;
+
   /// Every notification of the app goes through here (SUB-005): banners
   /// into [notices], system notifications through the platform notifier of
-  /// [liveNotifications]. Tests pass their own.
+  /// [liveNotifications] and [remoteInputNotifier]. Tests pass their own.
   late final Notifier notifier =
       _notifierOverride ??
-      LocalNotifier(banners: notices, system: () => liveNotifications.notifier);
+      LocalNotifier(
+        banners: notices,
+        system: () => liveNotifications.notifier,
+        remoteInput: () => remoteInputNotifier,
+      );
 
   /// "Wi-Fi only" of offline downloads, kept in [preferences].
   Future<void> setOfflineWifiOnly(bool on) async {
@@ -996,6 +1008,13 @@ class AppServices extends ChangeNotifier {
   /// frame is sent.
   final ValueNotifier<bool> frameSearchNoticeSeen = ValueNotifier(false);
 
+  /// The opt-in LLM fallback of recognition (META-020): the user's own
+  /// model picks among the candidates of works nothing recognised. Off by
+  /// default; file names leave the device only with consent.
+  final ValueNotifier<AiFallbackSettings> aiFallback = ValueNotifier(
+    AiFallbackSettings.off,
+  );
+
   /// The anime database in use (META-030); null before it is known or
   /// without one.
   final ValueNotifier<AnimeDbStatus?> animeDbStatus = ValueNotifier(null);
@@ -1251,6 +1270,7 @@ class AppServices extends ChangeNotifier {
         frames == 'true' ||
         await preferences.read(Preferences.animeFrameSearchNotice) == 'seen';
     _applyAnimeFrameSearch(frames != 'false');
+    await _applyAiFallback(await _loadAiFallback());
     final order = await preferences.read(Preferences.defaultEpisodeOrder);
     defaultEpisodeOrder.value = EpisodeOrder.values.firstWhere(
       (o) => o.name == order,
@@ -2074,6 +2094,57 @@ class AppServices extends ChangeNotifier {
     );
   }
 
+  Future<AiFallbackSettings> _loadAiFallback() async {
+    final mode = AiFallbackMode.fromName(
+      await preferences.read(Preferences.aiMode),
+    );
+    if (mode == AiFallbackMode.off) return AiFallbackSettings.off;
+    return AiFallbackSettings(
+      mode: mode,
+      endpoint: await preferences.read(Preferences.aiEndpoint) ?? '',
+      model: await preferences.read(Preferences.aiModel) ?? '',
+      apiKey: await secureStore.read(SecureStore.aiKey),
+      shareNames: await preferences.read(Preferences.aiShareNames) == 'true',
+    );
+  }
+
+  /// «ИИ-помощник распознавания» (META-020): stores the choice (the key in
+  /// the secure store) and hands it to the library; off clears everything.
+  Future<void> setAiFallback(AiFallbackSettings settings) async {
+    final off = settings.mode == AiFallbackMode.off;
+    String? clean(String? v) {
+      final t = v?.trim();
+      return (off || t == null || t.isEmpty) ? null : t;
+    }
+
+    final stored = off
+        ? AiFallbackSettings.off
+        : AiFallbackSettings(
+            mode: settings.mode,
+            endpoint: clean(settings.endpoint) ?? '',
+            model: clean(settings.model) ?? '',
+            apiKey: clean(settings.apiKey),
+            shareNames: settings.shareNames,
+          );
+    await preferences.write(Preferences.aiMode, off ? null : stored.mode.name);
+    await preferences.write(Preferences.aiEndpoint, clean(stored.endpoint));
+    await preferences.write(Preferences.aiModel, clean(stored.model));
+    await preferences.write(
+      Preferences.aiShareNames,
+      stored.shareNames ? 'true' : null,
+    );
+    await secureStore.write(SecureStore.aiKey, stored.apiKey);
+    await _applyAiFallback(stored);
+  }
+
+  Future<void> _applyAiFallback(AiFallbackSettings settings) async {
+    aiFallback.value = settings;
+    final lib = library;
+    if (lib is LibraryAiFallback) {
+      await (lib as LibraryAiFallback).setAiFallback(settings);
+    }
+  }
+
   /// «Понятно» in the one-time notice (META-042): frames may go now, and
   /// the run starts at once instead of waiting for the next scan.
   Future<void> acknowledgeFrameSearchNotice() async {
@@ -2360,6 +2431,7 @@ class AppServices extends ChangeNotifier {
     androidPlayer.dispose();
     animeDataUpdates.dispose();
     animeFrameSearch.dispose();
+    aiFallback.dispose();
     frameSearchNoticeSeen.dispose();
     animeDbStatus.dispose();
     animeDbChecking.dispose();

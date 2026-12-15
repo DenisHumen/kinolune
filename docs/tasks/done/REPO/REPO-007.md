@@ -1,0 +1,4 @@
+- [x] **REPO-007** AGENTS.md и CLAUDE.md для агентов
+  - Что: корневой AGENTS.md (как брать задачу, команды проверки, запреты из §0.3 п.10) плюс короткие AGENTS.md в `core/`, `clients/flutter/`, `clients/apple/`, `server/`, `distro/` с командами сборки и тестов области.
+  - deps: REPO-001 · size: S · parallel: yes · веха: M0 · ref: 04 §4.1
+  - done when: агент по одному AGENTS.md собирает и тестирует свою область на чистой машине.
