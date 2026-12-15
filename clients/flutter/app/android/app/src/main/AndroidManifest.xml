@@ -101,6 +101,14 @@
                 <data android:mimeType="application/x-cd-image"/>
             </intent-filter>
         </activity>
+        <!-- SUB-013: pushes through UnifiedPush (a distributor app; no Google). -->
+        <service
+            android:name="app.kinolune.push.UnifiedPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT"/>
+            </intent-filter>
+        </service>
         <!-- NET-019 (ADR-0072): background downloads. The service only holds the foreground and the progress
              notification; WorkManager's own foreground service (a worker standing in for it) is dataSync too. -->
         <service

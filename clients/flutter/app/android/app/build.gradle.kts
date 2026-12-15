@@ -21,6 +21,9 @@ val kinoluneFull = kinoluneFlavor == "full"
 // `--dart-define=KINOLUNE_GOOGLE_CAST=false`: then neither the SDK nor its options provider is in the APK (src/nocast is a
 // no-op bridge with the same API). Every other build of both flavors has it, as in Dart (AppFlavor.googleCast).
 val kinoluneCast = dartDefine("KINOLUNE_GOOGLE_CAST") != "false"
+// SUB-013: push through FCM needs Google services (Firebase Messaging, proprietary terms): F-Droid builds pass
+// `--dart-define=KINOLUNE_FCM=false` (src/nofcm is a no-op); UnifiedPush works in every build.
+val kinoluneFcm = dartDefine("KINOLUNE_FCM") != "false"
 
 android {
     namespace = "app.kinolune"
@@ -54,6 +57,7 @@ android {
         getByName("main") {
             java.srcDir(if (kinoluneFull) "src/full/kotlin" else "src/store/kotlin")
             java.srcDir(if (kinoluneCast) "src/cast/kotlin" else "src/nocast/kotlin")
+            java.srcDir(if (kinoluneFcm) "src/fcm/kotlin" else "src/nofcm/kotlin")
         }
     }
 
@@ -72,6 +76,8 @@ androidComponents {
         if (kinoluneFull) variant.sources.manifests.addStaticManifestFile("src/full/AndroidManifest.xml")
         // PLAY-012: the Cast options provider (builds with the Cast SDK only).
         if (kinoluneCast) variant.sources.manifests.addStaticManifestFile("src/cast/AndroidManifest.xml")
+        // SUB-013: the FCM service (builds with Google services only).
+        if (kinoluneFcm) variant.sources.manifests.addStaticManifestFile("src/fcm/AndroidManifest.xml")
     }
 }
 
@@ -99,6 +105,12 @@ dependencies {
     if (kinoluneCast) {
         implementation("com.google.android.gms:play-services-cast-framework:22.1.0")
         implementation("androidx.mediarouter:mediarouter:1.7.0")
+    }
+    // SUB-013: push without Google through a UnifiedPush distributor (Apache-2.0), in every build.
+    implementation("org.unifiedpush.android:connector:3.3.6")
+    // SUB-013: push through FCM (proprietary Google services; not in F-Droid builds).
+    if (kinoluneFcm) {
+        implementation("com.google.firebase:firebase-messaging:26.0.3")
     }
     testImplementation("junit:junit:4.13.2")
 }

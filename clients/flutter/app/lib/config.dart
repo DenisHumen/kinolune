@@ -25,6 +25,30 @@ abstract final class AppConfig {
     'KINOLUNE_ACCOUNT_URL',
   );
 
+  /// SUB-013: the Firebase project of FCM pushes (Android with Google
+  /// services); all four or none. Public identifiers, not secrets. Empty =
+  /// no FCM (UnifiedPush and APNs still work).
+  static const _fcmApiKey = String.fromEnvironment('KINOLUNE_FCM_API_KEY');
+  static const _fcmAppId = String.fromEnvironment('KINOLUNE_FCM_APP_ID');
+  static const _fcmProjectId = String.fromEnvironment(
+    'KINOLUNE_FCM_PROJECT_ID',
+  );
+  static const _fcmSenderId = String.fromEnvironment('KINOLUNE_FCM_SENDER_ID');
+
+  /// The FCM options for the Android push bridge, or null.
+  static Map<String, String>? get fcmOptions =>
+      _fcmApiKey.isEmpty ||
+          _fcmAppId.isEmpty ||
+          _fcmProjectId.isEmpty ||
+          _fcmSenderId.isEmpty
+      ? null
+      : {
+          'apiKey': _fcmApiKey,
+          'appId': _fcmAppId,
+          'projectId': _fcmProjectId,
+          'senderId': _fcmSenderId,
+        };
+
   /// OAuth client id of the native Google sign-in (SUB-010): the web
   /// client id the sheet asks the ID token for (`serverClientId`, it ends
   /// up in `aud`). Every client id of ours (web, Android, iOS) must be in
