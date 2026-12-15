@@ -1,0 +1,4 @@
+- [ ] **LEGAL-004** (owner) Патенты кодеков, Dolby и DTS
+  - Что: консультация по E-AC-3, TrueHD, DTS-HD, софтверному декодированию HEVC и RPM Fusion в образе; правила для бейджей без логотипов.
+  - deps: — · size: M · parallel: yes · веха: M4 · ref: 02 §3.2, 05 §7
+  - done when: заключение в `docs/legal/`; передано в DEC-005.
