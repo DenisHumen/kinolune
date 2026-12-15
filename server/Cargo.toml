@@ -47,6 +47,7 @@ libc.workspace = true
 futures-util.workspace = true
 pa-catalog = { path = "../core/crates/pa-catalog" }
 pa-discovery = { path = "../core/crates/pa-discovery", features = ["mdns", "tls"] }
+pa-endpoints = { path = "../core/crates/pa-endpoints" }
 pa-imagecache = { path = "../core/crates/pa-imagecache" }
 # Remote access over iroh with the optional built-in relay (SRV-013).
 pa-iroh = { path = "../core/crates/pa-iroh", features = ["relay-server"] }
