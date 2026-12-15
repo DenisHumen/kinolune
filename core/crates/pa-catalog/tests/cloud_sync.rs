@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MPL-2.0
+//! SUB-012 end to end: two catalogs of one family sync through the cloud
+//! storage (here a local folder standing for the backend's sync API). A
+//! profile made on one device appears on the other; the storage holds no
+//! plain op; a device of another family key reads nothing.
+
+#[path = "support/family.rs"]
+mod family;
+
+use pa_catalog::pa_sync::seal::SealKey;
+use pa_catalog::{Catalog, ProfileSettings};
+use pa_vfs::LocalFs;
+
+struct Device {
+    id: &'static str,
+    catalog: Catalog,
+    _dir: tempfile::TempDir,
+}
+
+fn device(id: &'static str) -> Device {
+    let dir = tempfile::tempdir().unwrap();
+    let catalog = Catalog::open(&dir.path().join("library.db")).unwrap();
+    let st = catalog.set_cloud_sync(true, id).unwrap();
+    assert!(st.enabled);
+    Device { id, catalog, _dir: dir }
+}
+
+fn named(name: &str) -> ProfileSettings {
+    ProfileSettings {
+        name: name.into(),
+        ..ProfileSettings::default()
+    }
+}
+
+impl Device {
+    fn round(&self, cloud: &LocalFs, key: &SealKey) -> pa_catalog::CloudSyncRun {
+        self.catalog
+            .run_cloud_sync(self.id, family::trust(self.id), key, cloud)
+            .unwrap()
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.catalog.profiles().unwrap().iter().any(|p| p.name == name)
+    }
+}
+
+#[test]
+fn a_change_reaches_the_other_device_through_sealed_journals() {
+    let cloud_dir = tempfile::tempdir().unwrap();
+    let cloud = LocalFs::new(cloud_dir.path()).unwrap();
+    let key = SealKey::new("fam", 1, &[3; 32]);
+    let phone = device("phone");
+    let tv = device("tv");
+    phone.catalog.create_profile(&named("Teen"), None).unwrap();
+    let run = phone.round(&cloud, &key);
+    assert_eq!(run.status.last_error, None, "{:?}", run.status);
+    assert!(run.written > 0);
+    assert_eq!(phone.catalog.cloud_sync_status().unwrap().pending, 0);
+    let run = tv.round(&cloud, &key);
+    assert_eq!(run.status.last_error, None, "{:?}", run.status);
+    assert!(tv.has("Teen"));
+
+    // Only ciphertext in the storage.
+    for e in std::fs::read_dir(cloud_dir.path().join(".kinolune/state")).unwrap() {
+        let text = std::fs::read_to_string(e.unwrap().path()).unwrap();
+        assert!(!text.contains("Teen"), "{text}");
+    }
+
+    // Another family key: nothing opens.
+    let stranger = device("tv");
+    let other = SealKey::new("fam", 2, &[4; 32]);
+    stranger.round(&cloud, &other);
+    assert!(!stranger.has("Teen"));
+
+    // Off: nothing more is queued for the cloud.
+    let st = phone.catalog.set_cloud_sync(false, "phone").unwrap();
+    assert!(!st.enabled);
+    phone.catalog.create_profile(&named("Kid2"), None).unwrap();
+    assert_eq!(phone.catalog.cloud_sync_status().unwrap().pending, 0);
+}

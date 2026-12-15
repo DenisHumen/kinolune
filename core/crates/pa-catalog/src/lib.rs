@@ -129,6 +129,7 @@ mod fix;
 mod folder_auto;
 mod folder_probe;
 pub mod folder_rules;
+mod cloud_sync;
 mod folder_sync;
 pub mod frame_search;
 mod guard;
@@ -199,6 +200,7 @@ pub use error::Error;
 pub use external_titles::{ExternalTitle, TitleKind};
 pub use folder_probe::FolderJournal;
 pub use folder_rules::{FolderRuleInfo, ReleaseTemplate};
+pub use cloud_sync::{CloudSyncRun, CloudSyncStatus};
 pub use folder_sync::{FOLDER_UNPAIRED, FolderSyncMode, FolderSyncRun, FolderSyncStatus};
 pub use frame_search::{
     FfmpegFrames, FrameReader, FrameSearchOptions, FrameSearchProgress, FrameSearchReport,

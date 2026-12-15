@@ -78,6 +78,7 @@ pub const MIGRATIONS: &[MigrationFile] = &[
     migration!(202701271000, "202701271000_UI-066_season_artwork"),
     migration!(202701280000, "202701280000_LIB-032_watch_journal"),
     migration!(202701280900, "202701280900_SYNC-021_ui_setting_sync"),
+    migration!(202701291000, "202701291000_SUB-012_cloud_sync"),
 ];
 
 impl MigrationFile {
