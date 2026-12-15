@@ -1,0 +1,4 @@
+- [x] **REPO-006** Шаблоны issue и PR, метки как код
+  - Что: issue-формы (bug, feature, playback-issue с полем для stats-отчёта, recognition-miss с анонимизированным путём); PR-шаблон (ID, тесты, платформы, чекбокс в ROADMAP, DCO); `.github/labels.yml` (`ws:*`, `M0..M10`, `size:*`, `flavor:store|full`, `good first issue`, `help wanted`) с синхронизацией через action.
+  - deps: REPO-001 · size: S · parallel: yes · веха: M0 · ref: 01 §3 п.11
+  - done when: метки созданы автоматически; новое issue открывается по форме.

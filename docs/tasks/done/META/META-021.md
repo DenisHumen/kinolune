@@ -1,0 +1,4 @@
+- [x] **META-021** Музыкальные метаданные
+  - Что: теги (lofty: ID3v2, Vorbis, MP4, APE), MusicBrainz (1 запрос в секунду, User-Agent), Cover Art Archive, сопоставление релизов; AcoustID — только по opt-in с ключом пользователя или некоммерческим ключом проекта (по LEGAL-002).
+  - deps: META-009, LEGAL-002 · size: M · parallel: yes · веха: M6 · ref: 03 §3.4
+  - done when: тестовая коллекция из 200 альбомов матчится по MBID на ≥ 95 %.

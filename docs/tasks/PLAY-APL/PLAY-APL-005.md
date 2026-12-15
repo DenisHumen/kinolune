@@ -1,0 +1,4 @@
+- [ ] **PLAY-APL-005** Свой движок, шаг 1: FFmpeg → VideoToolbox → AVSampleBufferDisplayLayer (SDR)
+  - Что: демуксинг FFmpeg (MKV, MP4, TS) → CMSampleBuffer → VTDecompressionSession (H.264, HEVC Main10, AV1 на A17 Pro/M3+) → AVSBDL; синхронизация через AVSampleBufferRenderSynchronizer; программный fallback.
+  - deps: PLAY-APL-001, PLAY-001 · size: L · parallel: no · веха: M5 · ref: 02 §2.2 (путь Infuse), §7
+  - done when: SDR-сэмплы из QA-002 воспроизводятся без рассинхрона больше 40 мс на iPhone, Mac и Apple TV.
