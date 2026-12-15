@@ -31,6 +31,7 @@ import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/long_press_menu.dart';
+import 'media_delete_ui.dart' show MediaDeleteOffer;
 
 /// Key of the «•••» button of a movie or show page.
 const detailMoreKey = ValueKey('detail-more');
@@ -85,6 +86,29 @@ class DetailMenuSection {
   final String? title;
   final List<DetailMenuEntry> entries;
 }
+
+/// «Удалить» of a «•••» menu for [offer] (LIB-029): greyed out with «только
+/// чтение» for a source that cannot be written, null when nothing deletes.
+DetailMenuEntry? deleteMenuEntry(
+  AppLocalizations l,
+  MediaDeleteOffer offer, {
+  required Key key,
+  required IconData icon,
+  required String label,
+  required VoidCallback onPick,
+}) => offer == MediaDeleteOffer.none
+    ? null
+    : DetailMenuEntry(
+        key: key,
+        icon: icon,
+        label: label,
+        destructive: true,
+        enabled: offer == MediaDeleteOffer.offered,
+        note: offer == MediaDeleteOffer.readOnly
+            ? l.libraryDeleteReadOnlyNote
+            : null,
+        onPick: onPick,
+      );
 
 /// Runs [action] of a page's button; a failure is logged and shown as the
 /// usual snack («Не получилось…»). True when it went through.
