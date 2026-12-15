@@ -452,6 +452,9 @@ impl Run {
         }
         let full = event.need_rescan();
         for path in &event.paths {
+            if !full && folder_touched(&event.kind, path) {
+                continue;
+            }
             for s in &mut self.sources {
                 if s.source.mode != WatchMode::Events {
                     continue;
@@ -599,6 +602,14 @@ fn relevant(kind: &EventKind) -> bool {
         EventKind::Modify(ModifyKind::Metadata(m)) => !matches!(m, MetadataKind::AccessTime),
         _ => true,
     }
+}
+
+/// Windows reports a change in a folder twice: the entry itself and "the
+/// folder was modified" (its write time). The second would rescan the
+/// folder's parent too, up to the whole source (BUG-119); the first is
+/// enough.
+fn folder_touched(kind: &EventKind, path: &Path) -> bool {
+    cfg!(windows) && matches!(kind, EventKind::Modify(ModifyKind::Any)) && path.is_dir()
 }
 
 /// The folder to rescan for a change of `rel` (a path relative to the
