@@ -426,8 +426,21 @@ final class TVAppUITests: XCTestCase {
     /// Down the Settings list to a switch, and Select on it.
     private func toggle(_ id: String, in app: XCUIApplication) {
         let row = app.descendants(matching: .any)[id]
-        for _ in 0 ..< 24 where !(row.exists && row.hasFocus) { XCUIRemote.shared.press(.down) }
-        XCTAssertTrue(row.hasFocus, id)
+        // The focus belongs to the list cell, the identifier to the switch
+        // in it: the cell whose frame holds the switch.
+        let cell = app.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        func focused() -> Bool {
+            guard row.exists else { return false }
+            if row.hasFocus { return true }
+            return cell.exists && cell.frame.contains(CGPoint(x: row.frame.midX, y: row.frame.midY))
+        }
+        var found = focused()
+        for _ in 0 ..< 24 where !found {
+            XCUIRemote.shared.press(.down)
+            Thread.sleep(forTimeInterval: 0.3)
+            found = focused()
+        }
+        XCTAssertTrue(found, id)
         XCUIRemote.shared.press(.select)
         settle()
     }
