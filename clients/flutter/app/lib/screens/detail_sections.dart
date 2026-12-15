@@ -191,6 +191,42 @@ class DetailFacts extends StatelessWidget {
     if (facts.isEmpty && badges.isEmpty && ratings.isEmpty) {
       return const SizedBox.shrink();
     }
+    // UI-072: on a phone the facts are one line of text (two at most)
+    // instead of up to four rows of chips; quality and ratings stay chips.
+    if (KDensity.of(context).isCompact(context)) {
+      return Column(
+        key: factsKey,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (facts.isNotEmpty)
+            Text(
+              // A fact breaks only where it must: «17 ч 50 мин» stays whole.
+              [for (final f in facts) f.replaceAll(' ', '\u00a0')].join(' · '),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                fontSize: KDensity.of(context).type.caption + 1,
+                // Whole pixels: 20 a line at the usual size.
+                height: 20 / (KDensity.of(context).type.caption + 1),
+                color: KColors.textPrimary,
+              ),
+            ),
+          if (badges.isNotEmpty || ratings.isNotEmpty) ...[
+            if (facts.isNotEmpty) const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final b in badges) TechBadge(b),
+                ...ratingChips(context, ratings),
+              ],
+            ),
+          ],
+        ],
+      );
+    }
     return Wrap(
       key: factsKey,
       spacing: 8,
@@ -349,7 +385,9 @@ class _DetailHeroState extends State<DetailHero> {
     final d = KDensity.of(context);
     final l = context.l10n;
     final screen = MediaQuery.sizeOf(context);
-    final heroHeight = screen.height * (d.isPhone ? .7 : (d.isTv ? .86 : .8));
+    final heroHeight =
+        screen.height *
+        (d.isCompact(context) ? .5 : (d.isPhone ? .7 : (d.isTv ? .86 : .8)));
     _heroHeight = heroHeight;
     // BUG-095: below the notch and the status bar (the back button sits in
     // a SafeArea), plus room for that button: a tall title column on a
