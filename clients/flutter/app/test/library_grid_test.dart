@@ -182,6 +182,20 @@ void main() {
       expect(_order(t, _titles).length, greaterThan(1));
     });
 
+    testWidgets('TV: the field takes the remote, letters do not start a '
+        'search', (t) async {
+      await _pump(t, await _services(_items), ff: FormFactor.tv);
+      // No type-to-search on a TV: a key is navigation, not a letter.
+      await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await settle(t, 6);
+      final field = find.byKey(const ValueKey('library-tab-search'));
+      expect(t.widget<TextField>(field).controller!.text, isEmpty);
+      // The field itself searches (the on-screen keyboard types into it).
+      await t.enterText(field, 'bra');
+      await settle(t, 6);
+      expect(_order(t, _titles), ['Bravo Run']);
+    });
+
     testWidgets('nothing found says so', (t) async {
       await _pump(t, await _services(_items));
       await t.enterText(
