@@ -9,6 +9,7 @@ import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/notices/in_app_notices.dart';
+import 'package:kinolune/notices/notifier.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sync/device_sync.dart';
@@ -74,7 +75,7 @@ void main() {
         locale: const Locale('en'),
         home: TwitchWatchHost(
           controller: watch,
-          notices: notices,
+          notifier: LocalNotifier.banners(notices),
           navigatorKey: GlobalKey<NavigatorState>(),
           phone: true,
           tv: false,

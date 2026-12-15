@@ -11,6 +11,7 @@ import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/features/twitch/chat/chat_model.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/notices/in_app_notices.dart';
+import 'package:kinolune/notices/notifier.dart';
 import 'package:kinolune/notices/notice_host.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/twitch/channel/channel_links.dart';
@@ -98,7 +99,7 @@ Widget _shell(
               ? child!
               : TwitchWatchHost(
                   controller: watch,
-                  notices: notices!,
+                  notifier: LocalNotifier.banners(notices!),
                   navigatorKey: key,
                   phone: phone,
                   tv: ff == FormFactor.tv,
