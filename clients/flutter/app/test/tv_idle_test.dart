@@ -40,7 +40,7 @@ Widget _app(FormFactor ff) => FormFactorScope(
 );
 
 double _opacity(WidgetTester t, String id) => t
-    .widget<AnimatedOpacity>(
+    .widget<TvIdleDim>(
       find.descendant(
         of: find.byKey(ValueKey('card-$id')),
         matching: find.byKey(const ValueKey('k-focusable-idle-dim')),

@@ -402,8 +402,10 @@ class _KFocusableState extends State<KFocusable>
                     child: ClipRRect(
                       borderRadius: radius,
                       // Always in the tree (opacity 1 most of the time), so
-                      // the dim never re-creates focus nodes inside.
-                      child: AnimatedOpacity(
+                      // the dim never re-creates focus nodes inside; at 1 it
+                      // paints straight through (no layer), so phones and
+                      // computers look exactly as before.
+                      child: TvIdleDim(
                         key: const ValueKey('k-focusable-idle-dim'),
                         opacity: idle && !_focused ? tvIdleDimOpacity : 1,
                         duration: motion.duration(

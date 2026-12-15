@@ -10,6 +10,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show PlayerScreen;
@@ -107,4 +108,87 @@ class _TvIdleWatcherState extends State<TvIdleWatcher> {
     onPointerHover: widget.enabled ? (_) => _wake() : null,
     child: widget.child,
   );
+}
+
+/// The idle dim of one element (TV-003): fades [child] to [opacity] over
+/// [duration]. Unlike [AnimatedOpacity] it adds no compositing layer while
+/// fully opaque, so a card at rest paints exactly as without it (same
+/// clipping, same pixels) on every device, and the element tree never
+/// changes when the dim comes and goes.
+class TvIdleDim extends StatelessWidget {
+  const TvIdleDim({
+    super.key,
+    required this.opacity,
+    required this.duration,
+    required this.child,
+  });
+
+  /// Target opacity, 0..1.
+  final double opacity;
+  final Duration duration;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween<double>(end: opacity),
+    duration: duration,
+    builder: (_, value, child) => _LightOpacity(opacity: value, child: child),
+    child: child,
+  );
+}
+
+class _LightOpacity extends SingleChildRenderObjectWidget {
+  const _LightOpacity({required this.opacity, super.child});
+
+  final double opacity;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderLightOpacity(opacity);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLightOpacity r) =>
+      r.opacity = opacity;
+}
+
+/// Paints the child straight through at full opacity; only a partly
+/// transparent child gets an [OpacityLayer] (and needs compositing).
+class _RenderLightOpacity extends RenderProxyBox {
+  _RenderLightOpacity(double opacity) : _alpha = _toAlpha(opacity);
+
+  static int _toAlpha(double o) => (o.clamp(0.0, 1.0) * 255).round();
+
+  int _alpha;
+
+  set opacity(double value) {
+    final alpha = _toAlpha(value);
+    if (alpha == _alpha) return;
+    final wasOpaque = _alpha == 255;
+    _alpha = alpha;
+    if (wasOpaque != (alpha == 255)) markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => child != null && _alpha < 255;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null || _alpha == 0) {
+      layer = null;
+      return;
+    }
+    if (_alpha == 255) {
+      layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
+    layer = context.pushOpacity(
+      offset,
+      _alpha,
+      super.paint,
+      oldLayer: layer as OpacityLayer?,
+    );
+  }
 }
