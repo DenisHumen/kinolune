@@ -162,6 +162,10 @@ abstract class CoreSync implements RustOpaqueInterface {
     config: config,
   );
 
+  /// SUB-013: the content of a received push, or `None` when it does not
+  /// open with this family's key.
+  String? openPush({required String sealed});
+
   /// Own changes no other device has acknowledged yet (the LAN outbox):
   /// «N изменений ждут на этом устройстве» while a sync channel is down
   /// (UI-053). Folder sync has its own count in [`CoreFolderSync::pending`].
@@ -187,6 +191,10 @@ abstract class CoreSync implements RustOpaqueInterface {
     required String itemId,
     required int timeoutMs,
   });
+
+  /// SUB-013: `content` (the app's notice as JSON) sealed with the family
+  /// key for a push; `None` without a family (no push then).
+  String? sealPush({required String content});
 
   /// The app is in front (`foreground`) or not, and its network is
   /// metered (mobile data) or not: folder sync slows down in the
