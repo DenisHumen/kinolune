@@ -8,17 +8,8 @@
 name: Distro Go
 
 on:
+  # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
   workflow_dispatch:
-  pull_request:
-    # CI on PRs runs once when the PR is opened or marked ready (not on every
-    # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
-    types: [opened, reopened, ready_for_review, synchronize]
-    paths:
-      - "distro/installer/**"
-      - "distro/updated/**"
-      - "distro/admin/**"
-      - "design/tokens/generated/web/**"
-      - ".github/workflows/distro-go.yml"
   push:
     branches: [main]
     paths:
@@ -26,6 +17,8 @@ on:
       - "distro/updated/**"
       - "distro/admin/**"
       - "design/tokens/generated/web/**"
+  schedule:
+    - cron: "15 1 * * *"
 
 permissions:
   contents: read

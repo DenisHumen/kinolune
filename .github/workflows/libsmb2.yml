@@ -10,18 +10,7 @@
 name: libsmb2 (LGPL)
 
 on:
-  pull_request:
-    # CI on PRs runs once when the PR is opened or marked ready (not on every
-    # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
-    types: [opened, reopened, ready_for_review, synchronize]
-    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
-    # schedule and manual runs keep the full set.
-    paths:
-      - "tools/libsmb2/**"
-      - ".github/workflows/libsmb2.yml"
-      # The live check on Windows (job windows-smb, UI-029).
-      - "core/crates/pa-smb2/**"
-      - "core/crates/pa-vfs-smb/**"
+  # CI-017: heavy — not on PRs; on main and nightly (owner 2026-12-15).
   workflow_dispatch:
     inputs:
       windows_only:
@@ -48,6 +37,8 @@ on:
       linux_only:
         type: boolean
         default: false
+  schedule:
+    - cron: "15 1 * * 0"
 
 permissions:
   contents: read
