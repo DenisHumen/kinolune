@@ -387,13 +387,15 @@ class AppServices extends ChangeNotifier {
   /// SUB-013: with an account backend in the build, a ready download also
   /// goes (sealed with the family key) to the account's other devices while
   /// Kinolune+ includes push.
-  late final Notifier notifier = _notifierOverride ?? _withPush(
-    LocalNotifier(
-      banners: notices,
-      system: () => liveNotifications.notifier,
-      remoteInput: () => remoteInputNotifier,
-    ),
-  );
+  late final Notifier notifier =
+      _notifierOverride ??
+      _withPush(
+        LocalNotifier(
+          banners: notices,
+          system: () => liveNotifications.notifier,
+          remoteInput: () => remoteInputNotifier,
+        ),
+      );
 
   Notifier _withPush(Notifier local) {
     if (AppConfig.accountBackendUrl.isEmpty || AppConfig.demo) return local;

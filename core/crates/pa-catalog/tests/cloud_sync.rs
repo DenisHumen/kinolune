@@ -95,12 +95,18 @@ fn pushes_open_only_in_the_family() {
     let phone = device("phone");
     let tv = device("tv");
     let key = SealKey::new("fam", 1, &[5; 32]);
-    assert!(phone.catalog.seal_push(b"x").is_none(), "no family: no push");
+    assert!(
+        phone.catalog.seal_push(b"x").is_none(),
+        "no family: no push"
+    );
     phone.catalog.set_seal_key(Some(key.clone())).unwrap();
     tv.catalog.set_seal_key(Some(key)).unwrap();
     let sealed = phone.catalog.seal_push(br#"{"title":"Ready"}"#).unwrap();
     assert!(sealed.starts_with("sb1.") && !sealed.contains("Ready"));
-    assert_eq!(tv.catalog.open_push(&sealed).unwrap(), br#"{"title":"Ready"}"#);
+    assert_eq!(
+        tv.catalog.open_push(&sealed).unwrap(),
+        br#"{"title":"Ready"}"#
+    );
     let other = device("tv");
     other
         .catalog

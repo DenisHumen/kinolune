@@ -169,11 +169,7 @@ class NoPushTokens implements PushTokens {
 /// Gives every new address of [tokens] to the backend and every incoming
 /// push to [inbox].
 class PushRegistrar {
-  PushRegistrar(
-    this.tokens, {
-    required this.inbox,
-    required this.register,
-  });
+  PushRegistrar(this.tokens, {required this.inbox, required this.register});
 
   final PushTokens tokens;
   final PushInbox inbox;
