@@ -954,6 +954,9 @@ class _Hero extends StatelessWidget {
     final top = d.safeTop(context);
     final base = d.isTv
         ? screen * .66
+        : d.isCompact(context)
+        // UI-072: half a phone screen, so «Продолжить» below fits whole.
+        ? (screen * .5).clamp(360.0, 500.0)
         : d.isPhone
         ? (screen * .58).clamp(400.0, 560.0)
         : (screen * .6).clamp(400.0, 640.0);
@@ -1009,6 +1012,7 @@ class _Hero extends StatelessWidget {
       play = () => playVideo(context, item);
     }
     final wide = !d.isPhone;
+    final compact = d.isCompact(context);
     // DSN-040: the art runs on under the floating sidebar (or rail).
     final bleed = ShellBleed.startOf(context);
     // At least [heightOf]; taller when large text (QA-009) needs more room,
@@ -1083,9 +1087,12 @@ class _Hero extends StatelessWidget {
                                   colors: [
                                     KColors.bgBase.withValues(alpha: .35),
                                     KColors.bgBase.withValues(alpha: 0),
-                                    KColors.bgBase.withValues(alpha: .55),
+                                    // UI-072: the text block starts at about
+                                    // the middle; it reads on a light still.
+                                    KColors.bgBase.withValues(alpha: .72),
+                                    KColors.bgBase.withValues(alpha: .86),
                                   ],
-                                  stops: const [0, .3, .8],
+                                  stops: const [0, .25, .52, .8],
                                 ),
                         ),
                       ),
@@ -1100,7 +1107,7 @@ class _Hero extends StatelessWidget {
               d.pageInsets.left,
               top,
               d.pageInsets.right,
-              d.isTv ? 18 : 28,
+              d.isTv ? 18 : (compact ? 16 : 28),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1116,7 +1123,9 @@ class _Hero extends StatelessWidget {
                       children: [
                         Text(
                           item.title,
-                          style: theme.textTheme.displayMedium,
+                          style: compact
+                              ? theme.textTheme.headlineLarge
+                              : theme.textTheme.displayMedium,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -1134,7 +1143,9 @@ class _Hero extends StatelessWidget {
                         ],
                         const SizedBox(height: 6),
                         Text(meta, style: theme.textTheme.labelMedium),
-                        if (item.overview != null) ...[
+                        // UI-072: on a phone two cut lines of the story cost
+                        // a third of a shelf; they are one tap away.
+                        if (item.overview != null && !compact) ...[
                           const SizedBox(height: 8),
                           Text(
                             item.overview!,
