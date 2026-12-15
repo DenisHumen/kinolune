@@ -373,6 +373,51 @@ fn a_season_the_scan_and_the_renumbering_read_differently_goes_to_review() {
     assert_eq!(lib.cat.review_items(10).unwrap().len(), 1);
 }
 
+/// META-037: a library folded before the fix repairs itself after an
+/// update, without a move: its automatic decisions were made by an older
+/// recognition version, so the next scan plans them again and the metadata
+/// run renumbers the work. "Watched" stays; a second pass changes nothing.
+#[test]
+fn a_library_folded_by_an_older_version_repairs_itself_after_an_update() {
+    let lib = Library::new();
+    flat(&lib);
+    lib.scan();
+    lib.fetch();
+    fold_into_season_one(&lib);
+    let conn = Connection::open(lib.cat.path()).unwrap();
+    // Made by the previous version.
+    conn.execute("UPDATE parse_results SET parser_version = '0.4.0'", [])
+        .unwrap();
+    drop(conn);
+    let item = lib
+        .cat
+        .shows()
+        .unwrap()
+        .first()
+        .map(|s| lib.cat.episodes(s.id).unwrap()[0].id)
+        .unwrap();
+    lib.cat
+        .save_progress(item, 0, 1_440_000, 1_000, true)
+        .unwrap();
+
+    lib.scan();
+    lib.fetch();
+    assert_eq!(lib.seasons(), RIGHT);
+    let ep1 = lib
+        .cat
+        .episodes(lib.cat.shows().unwrap()[0].id)
+        .unwrap()
+        .into_iter()
+        .find(|e| e.season == Some(1) && e.episode == Some(1))
+        .unwrap();
+    assert!(lib.cat.progress(ep1.id).unwrap().is_some_and(|p| p.watched));
+
+    // Idempotent: nothing older is left, the next pass changes nothing.
+    lib.scan();
+    lib.fetch();
+    assert_eq!(lib.seasons(), RIGHT);
+}
+
 /// META-038: two files the scan placed in different seasons that point at
 /// one episode are not versions of it: the layout self-check sends them to
 /// review with the seasons it saw.

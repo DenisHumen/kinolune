@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MPL-2.0 -->
 # project_alpha — дорожная карта и чек-лист разработки
 
 > Версия 1 · 2026-11-13. Источник решений — [`docs/STRATEGY.md`](STRATEGY.md) v2. Если исследование в `docs/research/` расходится со STRATEGY, прав STRATEGY.
@@ -492,23 +493,4 @@ project_alpha/
 
 ## 8. Сводка по количеству задач
 
-| Workstream | Задач | Workstream | Задач |
-|---|---|---|---|
-| DEC | 11 | SYNC | 21 |
-| REPO | 16 | SRV | 26 |
-| CI | 16 | MUS | 20 |
-| CORE | 16 | TWI | 51 |
-| NET | 26 | DIST | 37 |
-| LIB | 33 | DSN | 42 |
-| META | 44 | PKG | 26 |
-| PLAY | 23 | QA | 27 |
-| PLAY-AND | 10 | DOC | 11 |
-| PLAY-DSK | 9 | LEGAL | 11 |
-| PLAY-APL | 13 | SITE | 10 |
-| UI | 71 | COMM | 10 |
-| TV | 20 | EXT | 4 |
-| | | SUB | 36 |
-| | | SOC | 7 |
-| | | ECO | 13 |
-| | | BUG | 98 |
-| | | **Всего** | **724** (713 задач + 11 решений владельца) |
+Счётчики по workstream не ведутся здесь вручную (REPO-017): каждый новый баг менял одну строку таблицы, и параллельные PR конфликтовали. Актуальные числа — `just roadmap progress` и страница прогресса (ветка `progress`, REPO-015).

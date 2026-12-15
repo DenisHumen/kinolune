@@ -79,7 +79,7 @@ fn is_cert(e: &rustls::Error) -> bool {
 
 /// The ring provider for every TLS config of this crate.
 pub(crate) fn provider() -> Arc<rustls::crypto::CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(ring_provider())
 }
 
 /// Client config for [`TlsTrust::Pinned`].
@@ -212,4 +212,12 @@ impl ServerCertVerifier for Capture {
             .signature_verification_algorithms
             .supported_schemes()
     }
+}
+
+/// BUG-116: rustls deprecated its ring provider (no post-quantum key
+/// exchange); kept on purpose until aws-lc-rs builds on every platform
+/// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }

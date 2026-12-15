@@ -64,8 +64,11 @@ pub use types::{
 use interpret::{Analysis, Context};
 use lexicon::RootKind;
 
-/// Version of the parser rules; bump when results change.
-pub const PARSER_VERSION: &str = "0.4.0";
+/// Version of recognition: the parser rules, the season planning and the
+/// anime numbering (META-037). Bump when any of them changes what a file
+/// is: every automatic decision made by an older version is reviewed on the
+/// next scan (`pa-catalog` `replan_outdated`).
+pub const PARSER_VERSION: &str = "0.4.1";
 
 /// Longest input we look at, in bytes. Longer paths are truncated from the
 /// left (folders), keeping the name: protects against pathological input.
