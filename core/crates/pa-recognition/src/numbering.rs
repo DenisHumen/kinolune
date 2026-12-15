@@ -466,7 +466,8 @@ impl Series {
         let loose = TitleKey::new(title).loose;
         let (base, suffix) = loose.rsplit_once(' ')?;
         let letter = suffix.chars().count() == 1 && suffix.chars().all(char::is_alphabetic);
-        if base.is_empty() || !(letter || suffix == "kai") {
+        let kai = TitleKey::new("Kai").loose;
+        if base.is_empty() || !(letter || suffix == kai) {
             return None;
         }
         let names_work = work_titles
