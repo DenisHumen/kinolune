@@ -3574,10 +3574,11 @@ project_alpha/
   - done when: `cargo deny --locked check advisories` и `cargo audit --deny unsound --deny yanked` зелёные на ветке и после посадки на main; новых исключений в `.cargo/deny.toml` и `.cargo/audit.toml` нет.
   - Сделано 2026-12-11: в `Cargo.lock` `p521` 0.14.0 → 0.14.1 (`cargo update -p p521 --precise 0.14.1`; `ecdsa` уже 0.17.1 — исправленная), больше ничего не меняется, исключение не нужно. Остальные проверки cargo-deny (bans, licenses, sources) зелёные. Ротация ключей не нужна: SSH подписывает обычным SHA-512 (`Signer::sign`), это не уязвимый путь, а ключ хоста сервера мы только проверяем. Другим PR, чтобы `advisories` стал зелёным, — слить свежий origin/main после посадки или взять эту правку `Cargo.lock`.
 
-- [ ] **BUG-111** [P1] Сборка релиза для Windows падает: в образе `windows-2025` нет `unzip`
+- [x] **BUG-111** [P1] Сборка релиза для Windows падает: в образе `windows-2025` нет `unzip`
   - Что: найдено 2026-12-11 — ночной dry run `release-app.yml`, задача «Windows x64»: `subosito/flutter-action` (setup.sh) распаковывает Flutter SDK через `unzip`, а в Git Bash обновлённого образа раннера его нет (`unzip: command not found`, код 127). 10.12 та же задача была зелёной.
   - deps: — · size: S · parallel: yes · веха: M1 · ref: PKG-022
   - done when: задача «Windows x64» в `release-app.yml` (dry run `platforms: windows`) зелёная.
+  - Сделано 2026-12-11 (PR #823): перед каждым `flutter-action` на Windows шаг ставит `unzip` (Chocolatey); dry run `release-app.yml` с `platforms: windows` зелёный — и сборка, и тест обновления.
 - [x] **BUG-112** [P1] Аниме: «Пропустить» на эндинге (переход к следующей серии) оставляет текущую серию недосмотренной
   - Что: найдено владельцем 2026-12-12. Если на эндинге нажать «Пропустить» (переход к следующей серии), текущая серия остаётся недосмотренной: позиция ниже порога «досмотрено» (90–95 %), поэтому отметки нет. Ожидаемо: пропуск эндинга = серия досмотрена, её отмечать просмотренной, даже если позиция ниже порога.
   - deps: — · size: S · parallel: yes · веха: M2 · ref: замечание владельца 2026-12-12
