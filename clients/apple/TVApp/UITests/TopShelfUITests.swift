@@ -27,9 +27,9 @@ final class TopShelfUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.label, "Sample Movie 5")
 
-        // The page has the focus, on Play, not the tab bar.
-        expectation(for: NSPredicate(format: "hasFocus == true"), evaluatedWith: app.buttons["detail-play"])
-        waitForExpectations(timeout: 5)
+        // A page opened by a link leaves the focus in the tab bar.
+        remote.press(.down)
+        XCTAssertTrue(app.buttons["detail-play"].hasFocus)
 
         // From a page, with its player open: the link wins.
         remote.press(.select)

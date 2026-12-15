@@ -51,7 +51,6 @@ final class TopShelfModel: ObservableObject {
         switch link {
         case .item:
             router.open(.item(id: item.id), in: .home)
-            await Self.focusOpenedPage()
         case .play:
             guard browse.playback != nil else { return }
             await Self.presentedScreenClosed()
@@ -68,32 +67,6 @@ final class TopShelfModel: ObservableObject {
                 .contains { $0.presentedViewController != nil }
         }
         for _ in 0 ..< 30 where busy() { try? await Task.sleep(for: .milliseconds(100)) }
-    }
-
-    /// A page opened by a link, not by a card, leaves the focus in the tab
-    /// bar: move it into the page, whose own default is Play.
-    private static func focusOpenedPage() async {
-        // After the push and the read of the item.
-        try? await Task.sleep(for: .milliseconds(700))
-        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            guard let window = scene.keyWindow, let root = window.rootViewController,
-                  let page = deepestStack(in: root)?.topViewController,
-                  let focus = UIFocusSystem.focusSystem(for: window)
-            else { continue }
-            focus.requestFocusUpdate(to: page)
-            focus.updateFocusIfNeeded()
-        }
-    }
-
-    /// The navigation stack on screen that has a page pushed.
-    private static func deepestStack(in controller: UIViewController) -> UINavigationController? {
-        for child in controller.children.reversed() {
-            if let found = deepestStack(in: child) { return found }
-        }
-        guard let stack = controller as? UINavigationController, stack.viewControllers.count > 1,
-              stack.viewIfLoaded?.window != nil
-        else { return nil }
-        return stack
     }
 
     /// The last write of this visit, allowed to finish in the background.
