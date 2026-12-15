@@ -233,6 +233,6 @@ SPDX-FileCopyrightText = "2021 Hitesh Kumar Saini"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = ["docs/tasks/**/*.md", "docs/roadmap/plan.md"]
+path = ["docs/tasks/**/*.md", "docs/roadmap/plan.md", "docs/checks/**/.gitkeep"]
 SPDX-FileCopyrightText = "Kinolune contributors"
 SPDX-License-Identifier = "MPL-2.0"
