@@ -239,6 +239,18 @@ fn from_shikimori(a: &pa_metadata::shikimori::Anime) -> Answer {
 /// `Err(())`: a provider that could know it was unreachable and none
 /// answered.
 fn ask(providers: &MetadataProviders, ids: &Ids) -> Result<Option<Answer>, ()> {
+    // BUG-113: an answer without a next episode (an anime's AniList entry
+    // of a finished first season) does not stop the others: the show's
+    // TMDB entry may know the next episode of a later season. The first
+    // answer with a next episode wins, else the first answer at all.
+    let mut fallback: Option<Answer> = None;
+    let mut take = |a: Answer| -> Option<Answer> {
+        if a.next.is_some() {
+            return Some(a);
+        }
+        fallback.get_or_insert(a);
+        None
+    };
     let mut unreachable = false;
     let mut note = |m: Miss| {
         if matches!(m, Miss::Unreachable) {
@@ -250,7 +262,9 @@ fn ask(providers: &MetadataProviders, ids: &Ids) -> Result<Option<Answer>, ()> {
             match client.airing(id) {
                 Ok(m) => {
                     let a = from_anilist(&m);
-                    if a.status.is_some() {
+                    if a.status.is_some()
+                        && let Some(a) = take(a)
+                    {
                         return Ok(Some(a));
                     }
                 }
@@ -261,7 +275,9 @@ fn ask(providers: &MetadataProviders, ids: &Ids) -> Result<Option<Answer>, ()> {
             match client.anime_airing(id) {
                 Ok(anime) => {
                     let a = from_shikimori(&anime);
-                    if a.status.is_some() {
+                    if a.status.is_some()
+                        && let Some(a) = take(a)
+                    {
                         return Ok(Some(a));
                     }
                 }
@@ -273,14 +289,20 @@ fn ask(providers: &MetadataProviders, ids: &Ids) -> Result<Option<Answer>, ()> {
         match client.tv_airing(id) {
             Ok(d) => {
                 let a = from_tmdb(&d);
-                if a.status.is_some() {
+                if a.status.is_some()
+                    && let Some(a) = take(a)
+                {
                     return Ok(Some(a));
                 }
             }
             Err(e) => note(tmdb_miss(&e)),
         }
     }
-    if unreachable { Err(()) } else { Ok(None) }
+    match fallback {
+        Some(a) => Ok(Some(a)),
+        None if unreachable => Err(()),
+        None => Ok(None),
+    }
 }
 
 fn work_ids(conn: &Connection, work: i64) -> Result<Option<Ids>, Error> {
@@ -542,14 +564,23 @@ impl Catalog {
                    AND (a.work_id IS NULL
                         OR (a.status IN ('airing', 'hiatus') AND a.checked_at_ms <= ?1)
                         OR a.checked_at_ms <= ?2
-                        OR (a.failed_at_ms IS NOT NULL AND a.failed_at_ms <= ?3))
+                        OR (a.failed_at_ms IS NOT NULL AND a.failed_at_ms <= ?3)
+                        -- BUG-113: the next episode aired since the last
+                        -- answer: ask for the one after it now, not a day
+                        -- later (the line is hidden meanwhile).
+                        OR (a.status = 'airing' AND a.next_air_at_ms IS NOT NULL
+                            AND a.next_air_at_ms <= ?3 AND a.checked_at_ms < a.next_air_at_ms)
+                        OR (a.status = 'airing' AND a.next_air_date IS NOT NULL
+                            AND a.next_air_date < date(?4 / 1000, 'unixepoch')
+                            AND a.checked_at_ms < ?4 - 12 * 3600 * 1000))
                  ORDER BY a.checked_at_ms IS NOT NULL, a.checked_at_ms, w.id",
             )?;
             stmt.query_map(
                 params![
                     now_ms - AIRING_REFRESH_MS,
                     now_ms - ENDED_REFRESH_MS,
-                    now_ms - 3600 * 1000
+                    now_ms - 3600 * 1000,
+                    now_ms
                 ],
                 |r| r.get(0),
             )?
