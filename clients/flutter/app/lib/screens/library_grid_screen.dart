@@ -132,6 +132,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _services = Services.of(context);
     if (_started) return;
     _started = true;
+    HardwareKeyboard.instance.addHandler(_typeToSearch);
     _scroll.addListener(_placePlaque);
     _badgeSub = _queries
         .badges(widget.kind)
@@ -266,6 +267,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_typeToSearch);
     _searchDebounce?.cancel();
     _searchCtl.dispose();
     _searchFocus.dispose();
@@ -387,20 +389,25 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   /// UI-070: on a computer, typing on the tab starts its search: the first
   /// printable key goes into the field. Esc in the field clears it.
-  KeyEventResult _typeToSearch(FocusNode _, KeyEvent e) {
-    if (e is! KeyDownEvent || _searchFocus.hasFocus) {
-      return KeyEventResult.ignored;
+  bool _typeToSearch(KeyEvent e) {
+    if (e is! KeyDownEvent || _searchFocus.hasFocus || !mounted) return false;
+    if (KDensity.of(context).isTv) return false;
+    // Only while this tab is the page on screen and no text field has the
+    // keyboard.
+    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    if (!TickerMode.valuesOf(context).enabled) return false;
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused != null &&
+        (focused.widget is EditableText ||
+            focused.findAncestorWidgetOfExactType<EditableText>() != null)) {
+      return false;
     }
     final ch = e.character;
-    if (ch == null || ch.isEmpty || ch.trim().isEmpty) {
-      return KeyEventResult.ignored;
-    }
-    if (ch.codeUnitAt(0) < 0x20 || ch.codeUnitAt(0) == 0x7f) {
-      return KeyEventResult.ignored;
-    }
+    if (ch == null || ch.isEmpty || ch.trim().isEmpty) return false;
+    if (ch.codeUnitAt(0) < 0x20 || ch.codeUnitAt(0) == 0x7f) return false;
     final keys = HardwareKeyboard.instance;
     if (keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) {
-      return KeyEventResult.ignored;
+      return false;
     }
     _searchCtl.text = _searchCtl.text + ch;
     _searchCtl.selection = TextSelection.collapsed(
@@ -408,7 +415,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     );
     _searchFocus.requestFocus();
     _onSearch(_searchCtl.text);
-    return KeyEventResult.handled;
+    return true;
   }
 
   Widget _searchField(KDensity d, AppLocalizations l, bool movies) => Padding(
@@ -469,12 +476,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     final d = KDensity.of(context);
     final l = context.l10n;
     final movies = widget.kind == ItemKind.movie;
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: d.isTv ? null : _typeToSearch,
-      child: _build(context, d, l, movies),
-    );
+    return _build(context, d, l, movies);
   }
 
   Widget _build(
