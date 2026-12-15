@@ -1,0 +1,4 @@
+- [x] **PLAY-002** LGPL-сборка libmpv
+  - Что: mpv с `-Dgpl=false`, libplacebo, libass (libdovi — PLAY-014; подключение в Android-APK — PLAY-013); для Linux, Windows и macOS, а также Android (fallback-движок).
+  - deps: PLAY-001 · size: M · parallel: yes · веха: M1 · ref: 02 §2.2, §3.1
+  - done when: `mpv_client_api_version` доступен; в выводе конфигурации нет GPL.

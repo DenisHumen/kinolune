@@ -1,0 +1,4 @@
+- [x] **CORE-009** Шина событий и модель ошибок
+  - Что: стрим событий ядра в UI (library, scan, jobs, sync, playback) через FRB Stream и UniFFI callback; стабильные коды ошибок, текст сообщения формирует клиент через l10n.
+  - deps: CORE-006, CORE-002 · size: S · parallel: no · веха: M0 · ref: 04 §1.5
+  - done when: Dart-тест получает события скана; у каждой публичной ошибки есть код.

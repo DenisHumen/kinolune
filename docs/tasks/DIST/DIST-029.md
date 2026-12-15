@@ -1,0 +1,4 @@
+- [ ] **DIST-029** Kinolune-сессия: вход сразу в полноэкранный Kinolune [может быть]
+  - Что: отдельная сессия Wayland (gamescope или cage по ADR DIST-028) с Kinolune в ТВ-режиме на весь экран, автологин при подключённом мониторе/ТВ; Kinolune ставится в `Containerfile` из DNF-репозитория PKG-023 (`/etc/yum.repos.d/kinolune.repo`, ключ `packaging/linux/kinolune-repo-public.asc`); HDR и VRR через композитор; пульт: HDMI-CEC, геймпады, клавиатура; перезапуск приложения при падении; экран блокировки и сон по пульту.
+  - deps: DIST-028 · size: L · parallel: yes · веха: M12 · ref: DIST-028
+  - done when: на тестовом ПК с ТВ загрузка приводит сразу в Kinolune, пульт по CEC управляет, падение приложения не оставляет чёрный экран.

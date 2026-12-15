@@ -1,0 +1,4 @@
+- [ ] **DIST-025** (owner) Раннер с реальным железом
+  - Что: self-hosted runner с Intel N100, AMD и NVIDIA для ночных тестов дистрибутива и транскодирования; только для main и `workflow_dispatch`.
+  - deps: DIST-008 · size: M · parallel: yes · веха: M8 · ref: 05 §6.2, §8 (фаза 2)
+  - done when: ночной прогон установки и обновления на железе зелёный.

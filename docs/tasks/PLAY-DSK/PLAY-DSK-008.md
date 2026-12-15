@@ -1,0 +1,4 @@
+- [ ] **PLAY-DSK-008** AFR на десктопе [P2]
+  - Что: смена частоты дисплея: Windows — `ChangeDisplaySettingsEx`; Linux — xrandr или wlr-output-management; `display-fps-override`; опция выключена по умолчанию.
+  - deps: PLAY-DSK-002 · size: M · parallel: yes · веха: M10 · ref: 02 §2.7
+  - done when: 23.976-контент переключает монитор на 24 Гц и возвращает частоту после выхода.

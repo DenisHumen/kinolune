@@ -1,0 +1,4 @@
+- [x] **CORE-013** Флейворы сборки `store` и `full`
+  - Что: cargo features `store`/`full`, `twitch-archive`, `donation-links`; константа флейвора во всех клиентах (dart-define, Gradle flavors, Xcode configs); CI-тест, что store-бинарь не содержит символов и строк архива Twitch и донат-ссылок.
+  - deps: CORE-006 · size: M · parallel: no · веха: M1 · ref: S §4, §6; 06 §2.7 п.4
+  - done when: CI проверяет store-артефакты всех платформ (`nm` / `strings`) и падает при находке.
