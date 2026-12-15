@@ -877,6 +877,15 @@ pub fn discover(
     Ok(())
 }
 
+
+/// BUG-116: rustls deprecated its ring provider (no post-quantum key
+/// exchange); kept on purpose until aws-lc-rs builds on every platform
+/// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -957,12 +966,4 @@ mod tests {
         // Devices see an unknown message and ignore it.
         assert!(matches!(proto::decode(&text), Ok(Message::Unknown)));
     }
-}
-
-/// BUG-116: rustls deprecated its ring provider (no post-quantum key
-/// exchange); kept on purpose until aws-lc-rs builds on every platform
-/// (ADR «TLS: ring до перехода на aws-lc-rs»).
-#[allow(deprecated)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }

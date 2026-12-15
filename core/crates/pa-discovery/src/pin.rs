@@ -259,6 +259,15 @@ impl ServerCertVerifier for PinnedVerifier {
     }
 }
 
+
+/// BUG-116: rustls deprecated its ring provider (no post-quantum key
+/// exchange); kept on purpose until aws-lc-rs builds on every platform
+/// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,12 +365,4 @@ mod tests {
         );
         assert!(!v.supported_verify_schemes().is_empty());
     }
-}
-
-/// BUG-116: rustls deprecated its ring provider (no post-quantum key
-/// exchange); kept on purpose until aws-lc-rs builds on every platform
-/// (ADR «TLS: ring до перехода на aws-lc-rs»).
-#[allow(deprecated)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }

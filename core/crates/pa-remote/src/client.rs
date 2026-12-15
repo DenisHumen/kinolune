@@ -424,14 +424,13 @@ impl Client {
                 let _ = ring_provider().install_default();
                 let tls = if address.starts_with("https://") {
                     use rustls_platform_verifier::BuilderVerifierExt as _;
-                    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-                        ring_provider(),
-                    ))
-                    .with_safe_default_protocol_versions()
-                    .map_err(tls_error)?
-                    .with_platform_verifier()
-                    .map_err(tls_error)?
-                    .with_no_client_auth();
+                    let mut tls =
+                        rustls::ClientConfig::builder_with_provider(Arc::new(ring_provider()))
+                            .with_safe_default_protocol_versions()
+                            .map_err(tls_error)?
+                            .with_platform_verifier()
+                            .map_err(tls_error)?
+                            .with_no_client_auth();
                     tls.alpn_protocols = vec![b"http/1.1".to_vec()];
                     Some(tls)
                 } else {
@@ -1189,6 +1188,15 @@ pub(crate) fn encode(s: &str) -> String {
     out
 }
 
+
+/// BUG-116: rustls deprecated its ring provider (no post-quantum key
+/// exchange); kept on purpose until aws-lc-rs builds on every platform
+/// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1246,12 +1254,4 @@ mod tests {
         let shown = format!("{t:?}");
         assert!(!shown.contains("secret"), "{shown}");
     }
-}
-
-/// BUG-116: rustls deprecated its ring provider (no post-quantum key
-/// exchange); kept on purpose until aws-lc-rs builds on every platform
-/// (ADR «TLS: ring до перехода на aws-lc-rs»).
-#[allow(deprecated)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }
