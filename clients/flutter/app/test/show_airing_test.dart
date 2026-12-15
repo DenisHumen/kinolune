@@ -123,6 +123,9 @@ Future<(AppServices, FakeLibrary)> _openShow(
   setSurface(t, size);
   await t.pumpWidget(testApp(s, formFactor: ff, section: Section.shows));
   await settle(t, 10);
+  // A title further down the phone grid is built but off screen.
+  await t.ensureVisible(find.text(title).first);
+  await settle(t, 4);
   await t.tap(find.text(title).first);
   await settle(t, 10);
   expect(find.byType(ShowDetailScreen), findsOneWidget);

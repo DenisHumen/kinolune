@@ -425,9 +425,19 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
       d.pageInsets.right,
       d.isTv ? 14 : 12,
     ),
-    child: CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): _clearSearch,
+    // Back (Escape, a gamepad's B) clears the words; on an empty field it
+    // goes on to the page's own Back, so the TV remote is never trapped
+    // here (tv_focus_test).
+    child: Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, e) {
+        final back =
+            e.logicalKey == LogicalKeyboardKey.escape ||
+            e.logicalKey == LogicalKeyboardKey.gameButtonB;
+        if (!back || _searchCtl.text.isEmpty) return KeyEventResult.ignored;
+        if (e is KeyDownEvent) _clearSearch();
+        return KeyEventResult.handled;
       },
       child: TextField(
         key: const ValueKey('library-tab-search'),

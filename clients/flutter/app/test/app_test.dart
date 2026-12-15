@@ -65,6 +65,9 @@ void main() {
         testApp(await demoServices(), section: Section.movies),
       );
       await settle(tester);
+      // UI-070: the search field moved the grid down; bring the title in.
+      await tester.ensureVisible(find.text('Midnight Cartographer'));
+      await settle(tester, 4);
       await tester.tap(find.text('Midnight Cartographer'));
       await settle(tester);
       expect(find.textContaining('Uncertain match'), findsOneWidget);
