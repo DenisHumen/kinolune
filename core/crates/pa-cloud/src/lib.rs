@@ -29,6 +29,7 @@
 mod drive;
 pub mod dropbox;
 pub mod gdrive;
+pub mod kinolune;
 mod http;
 pub mod mega;
 pub mod oauth;
