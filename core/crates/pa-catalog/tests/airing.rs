@@ -479,7 +479,8 @@ fn a_finished_first_season_on_anilist_does_not_hide_the_next_episode() {
     // (finished); TMDB knows the next episode of season 2.
     let f = Fixture::new();
     f.work(1, "anime", &[("anilist", "", "800"), ("tmdb", "tv", "300")]);
-    f.fake.set("anilist 800", 200, &anilist(800, "FINISHED", None));
+    f.fake
+        .set("anilist 800", 200, &anilist(800, "FINISHED", None));
     f.fake.set(
         "/tv/300",
         200,
@@ -492,7 +493,8 @@ fn a_finished_first_season_on_anilist_does_not_hide_the_next_episode() {
 
     // Nobody knows a next episode: the first answer (AniList) stands.
     f.work(2, "anime", &[("anilist", "", "801"), ("tmdb", "tv", "301")]);
-    f.fake.set("anilist 801", 200, &anilist(801, "FINISHED", None));
+    f.fake
+        .set("anilist 801", 200, &anilist(801, "FINISHED", None));
     f.fake.set("/tv/301", 200, &tmdb_tv(301, "Ended", None));
     let b = f.refresh(2, NOW).unwrap();
     assert_eq!(b.source, "anilist");
