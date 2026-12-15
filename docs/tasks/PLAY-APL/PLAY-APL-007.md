@@ -1,0 +1,4 @@
+- [ ] **PLAY-APL-007** Свой движок, шаг 3: DV P7 → P8.1 на лету
+  - Что: отбросить EL, переписать RPU через libdovi (MIT), воспроизвести как P8.1; stats честно показывает, что FEL потерян.
+  - deps: PLAY-APL-006 · size: M · parallel: yes · веха: M5 · ref: 02 §2.3
+  - done when: P7 MEL и FEL сэмплы воспроизводятся в DV-режиме на Apple TV.

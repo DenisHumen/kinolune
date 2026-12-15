@@ -1,0 +1,4 @@
+- [x] **CORE-004** Android: AAR `pa-core-android`
+  - Что: cargo-ndk → jniLibs (arm64-v8a, armeabi-v7a, x86_64), Gradle-модуль с UniFFI Kotlin.
+  - deps: CORE-001 · size: S · parallel: yes · веха: M0 · ref: 02 §1.4
+  - done when: instrumented-тест на эмуляторе вызывает ядро.

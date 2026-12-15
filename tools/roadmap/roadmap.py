@@ -23,6 +23,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from assemble import read_roadmap
+
 DEFAULT_FILE = Path(__file__).resolve().parents[2] / "docs" / "ROADMAP.md"
 
 ID_RE = r"[A-Z]+(?:-[A-Z]+)*-\d{3}"
@@ -337,8 +339,17 @@ def open_pr_ids() -> set[str] | None:
     return ids
 
 
+def cmd_build(args: argparse.Namespace) -> int:
+    """REPO-018: write the assembled ROADMAP (plan + task files) to a file."""
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(read_roadmap(Path(args.file)), encoding="utf-8")
+    print(f"roadmap build: {out}")
+    return 0
+
+
 def cmd_lint(args: argparse.Namespace) -> int:
-    tasks, report = lint(Path(args.file).read_text(encoding="utf-8"))
+    tasks, report = lint(read_roadmap(Path(args.file)))
     for w in report.warnings:
         print(f"warning: {w}", file=sys.stderr)
     for e in report.errors:
@@ -352,7 +363,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
 
 
 def cmd_next(args: argparse.Namespace) -> int:
-    tasks, report = lint(Path(args.file).read_text(encoding="utf-8"))
+    tasks, report = lint(read_roadmap(Path(args.file)))
     if report.errors:
         print("roadmap has lint errors; run `just roadmap lint`", file=sys.stderr)
         return 1
@@ -701,7 +712,7 @@ def progress_lines(tasks: list[Task], detail: bool = True) -> list[str]:
 
 
 def cmd_progress(args: argparse.Namespace) -> int:
-    tasks, report = lint(Path(args.file).read_text(encoding="utf-8"))
+    tasks, report = lint(read_roadmap(Path(args.file)))
     if report.errors:
         print("roadmap has lint errors; run `just roadmap lint`", file=sys.stderr)
         return 1
@@ -736,7 +747,7 @@ def cmd_page(args: argparse.Namespace) -> int:
     import progress_page
 
     path = Path(args.file).resolve()
-    tasks, report = lint(path.read_text(encoding="utf-8"))
+    tasks, report = lint(read_roadmap(path))
     if report.errors:
         print("roadmap has lint errors; run `just roadmap lint`", file=sys.stderr)
         return 1
@@ -785,6 +796,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="roadmap", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
+    p_build = sub.add_parser("build", parents=[common], help="assemble the ROADMAP from the task files")
+    p_build.add_argument("--out", default="build/ROADMAP.md")
+    p_build.set_defaults(func=cmd_build)
     p_lint = sub.add_parser("lint", parents=[common], help="validate the task list")
     p_lint.set_defaults(func=cmd_lint)
 

@@ -1,0 +1,5 @@
+- [ ] **COMM-004** Good first issues из ROADMAP
+  - Что: скрипт создаёт GitHub issues с меткой `good first issue` для S-задач с закрытыми deps, которые проходят правила отбора (без шагов владельца, ключей, оборудования, живых прогонов, LEGAL/SUB/DIST/SRV/SYNC/DEC/PLAY-APL; метки `[gfi]` и `[no-gfi]` в строке задачи — ручное решение), со ссылкой на задачу по ID; синхронизация статуса (tools/roadmap/README.md).
+  - deps: REPO-012 · size: S · parallel: yes · веха: M1 · ref: —
+  - done when: в репо есть ≥ 10 актуальных good first issues, ни одно не требует владельца, ключей, оборудования или живого стенда.
+  - Сделано частично 2026-11-25 (#393): `tools/roadmap/roadmap.py issues` отбирает S-задачи по правилам (метки `[gfi]`/`[no-gfi]`), создаёт и закрывает issues, dry run и тесты. Осталось для галочки: ≥ 10 актуальных good first issues в репозитории (на 2026-12-03 открыто 3).

@@ -1,0 +1,4 @@
+- [x] **META-024** Адаптер парсера для `pa-eval`: метрики разбора имён
+  - Что: `Recognizer`-адаптер и/или отдельная метрика «Парсинг» (03 §6.2) в `pa-eval` поверх `pa_recognition::parse`: точность по полям `parse`-блоков корпуса для top-1 и N-best, разрез по категориям, отчёт в Markdown и JSON.
+  - deps: META-003, META-005 · size: S · parallel: yes · веха: M2 · ref: 03 §6.2
+  - done when: отчёт `pa-eval` содержит раздел «Парсинг»; на `examples.jsonl` воспроизводит числа теста `corpus_examples` крейта `pa-recognition`.

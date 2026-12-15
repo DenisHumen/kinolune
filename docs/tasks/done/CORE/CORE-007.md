@@ -1,0 +1,4 @@
+- [x] **CORE-007** `pa-secrets`: хранилище секретов
+  - Что: трейт SecretStore. Десктоп — крейт `keyring` (DPAPI, Keychain, Secret Service; без них — зашифрованный файл и предупреждение). Мобильные и tvOS — UniFFI-колбэк в Keychain (`AfterFirstUnlock`) и Android Keystore + Tink. Маскирование секретов в логах.
+  - deps: CORE-006 · size: M · parallel: yes · веха: M1 · ref: 04 §5.1
+  - done when: интеграционные тесты на Linux, Windows и macOS; на Android и iOS — instrumented-тест и XCTest.
