@@ -11,6 +11,8 @@
 
 Отдельно от флейвора — **Google Cast** (PLAY-012, ADR-0153): Cast SDK проприетарный, поэтому он есть во всех сборках обоих флейворов, кроме F-Droid. Рецепт F-Droid (PKG-010) собирает с `--dart-define=KINOLUNE_GOOGLE_CAST=false`: Dart не показывает кнопку трансляции (`AppFlavor.googleCast`), Gradle не добавляет `play-services-cast-framework`, `mediarouter` и манифест `src/cast` (вместо `src/cast/kotlin` — заглушка `src/nocast/kotlin`). AirPlay на Apple от флага не зависит.
 
+Так же устроены **пуши через FCM** (SUB-013): Firebase Messaging проприетарный, поэтому F-Droid собирает с `--dart-define=KINOLUNE_FCM=false` — Gradle не добавляет `firebase-messaging` и манифест `src/fcm` (вместо `src/fcm/kotlin` — заглушка `src/nofcm/kotlin`). UnifiedPush (`org.unifiedpush.android:connector`, Apache-2.0) есть во всех сборках Android. Проект Firebase задаётся без `google-services.json` — четырьмя `--dart-define`: `KINOLUNE_FCM_API_KEY`, `KINOLUNE_FCM_APP_ID`, `KINOLUNE_FCM_PROJECT_ID`, `KINOLUNE_FCM_SENDER_ID` (публичные идентификаторы); без них FCM не включается.
+
 ## Как выбрать флейвор
 
 | Где | store | full |

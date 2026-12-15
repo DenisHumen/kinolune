@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -24,6 +25,46 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinoluneTransparency") {
       SystemTransparency.shared.attach(registrar.messenger())
     }
+    // SUB-013: APNs token and the pushes received while the app was closed.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinolunePush") {
+      PushBridge.shared.attach(registrar.messenger())
+    }
+  }
+
+  // SUB-013: the APNs device token.
+  override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    PushBridge.shared.setToken(deviceToken)
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+  }
+
+  // SUB-013: a push of ours while the app is in front: the app shows the real
+  // notice itself, so the neutral one is not shown.
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    if let k = PushBridge.sealed(notification.request.content.userInfo) {
+      PushBridge.shared.received(k)
+      completionHandler([])
+      return
+    }
+    super.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
+  }
+
+  // SUB-013: a tap on a push of ours.
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    if let k = PushBridge.sealed(response.notification.request.content.userInfo) {
+      PushBridge.shared.received(k)
+    }
+    super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
   }
 }
 

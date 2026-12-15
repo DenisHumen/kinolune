@@ -98,6 +98,8 @@ import 'widgets/error_boundary.dart';
 import 'widgets/kinolune_plus.dart';
 import 'account/account_controller.dart' show sharedAccountController;
 import 'sync/cloud_sync_controller.dart' show watchCloudSync;
+import 'notices/platform_push.dart';
+import 'notices/push_relay.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -579,10 +581,24 @@ Future<void> main(List<String> args) async {
   if (!AppConfig.demo) watchSyncPace(services.sync);
   // SUB-012: cloud sync rounds (only with an account backend).
   if (!AppConfig.demo && AppConfig.accountBackendUrl.isNotEmpty) {
-    watchCloudSync(
-      services.sync,
-      sharedAccountController(services.secureStore),
-    );
+    final account = sharedAccountController(services.secureStore);
+    watchCloudSync(services.sync, account);
+    // SUB-013: this device's push address goes to the backend; pushes
+    // received while closed are opened and shown here (never re-pushed).
+    if (PlatformPushTokens.supported) {
+      final tokens = PlatformPushTokens();
+      PushRegistrar(
+        tokens,
+        inbox: PushInbox(services.localNotifier, open: services.sync.openPush),
+        register: (a) async {
+          await account.restored();
+          if (account.account == null) return;
+          await account.pushTarget(a.platform, a.token);
+        },
+      ).start();
+      unawaited(tokens.start());
+      AppLifecycleListener(onResume: () => unawaited(tokens.takePending()));
+    }
   }
   // NET-019 (ADR-0097): downloads go on in the background on Android (a
   // dataSync foreground service, WorkManager kicks); not for demo data.

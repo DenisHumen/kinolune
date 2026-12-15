@@ -18,6 +18,7 @@ import android.view.WindowManager
 import app.kinolune.cast.CastBridge
 import app.kinolune.downloads.BackgroundDownloads
 import app.kinolune.player.media.MediaBridge
+import app.kinolune.push.PushBridge
 import app.kinolune.servers.ServerNoticeWorker
 import app.kinolune.tv.TvBridge
 import app.kinolune.updates.UpdateBridge
@@ -118,6 +119,8 @@ object KinoluneEngine {
         UpdateBridge.attach(app, e)
         // PLAY-012: Google Cast sender (a no-op stub in builds without the Cast SDK).
         CastBridge.attach(app, e)
+        // SUB-013: push addresses and the pushes received while the app was closed.
+        PushBridge.attach(app, e)
         // UI-035: «Поделиться → Kinolune».
         ShareBridge.attach(app, e)
         // UI-045: voice input for Search through the system recognizer.
@@ -243,6 +246,7 @@ object KinoluneEngine {
         TvBridge.detach()
         UpdateBridge.detach()
         CastBridge.detach()
+        PushBridge.detach()
         MethodChannel(e.dartExecutor.binaryMessenger, DEVICE_CHANNEL).setMethodCallHandler(null)
         setMulticastLock(null, false)
         e.destroy()

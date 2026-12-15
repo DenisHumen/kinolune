@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- SUB-013: a push received while the app is closed (its content is sealed; the app shows it). -->
+<resources>
+    <string name="push_channel">Уведомления</string>
+    <string name="push_title">Kinolune</string>
+    <string name="push_body">Новое уведомление — нажмите, чтобы открыть</string>
+</resources>
