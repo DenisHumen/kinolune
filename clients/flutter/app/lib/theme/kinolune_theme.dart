@@ -5,6 +5,9 @@
 // PaColorScheme, PaTokens, PaDensity, Inter font); this file only adapts them
 // to Flutter's ThemeData and to the form factors of the app.
 
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoPageTransitionsBuilder;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 import 'package:pa_player/pa_player.dart' as player show PaTokens;
@@ -350,9 +353,16 @@ ThemeData buildKinoluneTheme(
   );
   // UI-061: with the family, so the component themes below (app bar and
   // dialog titles, chips, fields) are in Inter too, not the system font.
+  // UI-073: the app speaks the system's own typeface on Apple platforms (as
+  // the engine names it: text cuts under 20 pt, display cuts above).
+  final ios =
+      formFactor == FormFactor.phone &&
+      defaultTargetPlatform == TargetPlatform.iOS;
+  final apple = ios || defaultTargetPlatform == TargetPlatform.macOS;
+  final family = apple ? 'CupertinoSystemText' : kFontFamily;
   TextStyle s(double size, FontWeight w, {double? height, Color? color}) =>
       TextStyle(
-        fontFamily: kFontFamily,
+        fontFamily: apple && size >= 20 ? 'CupertinoSystemDisplay' : family,
         fontFamilyFallback: kFontFallback,
         fontSize: size,
         fontWeight: w,
@@ -365,7 +375,8 @@ ThemeData buildKinoluneTheme(
   // hierarchy over the artwork instead of shouting.
   TextStyle title(double size, {double height = 1.2}) => s(
     size,
-    FontWeight.w600,
+    // UI-073: titles are bold, like large titles on Apple platforms.
+    FontWeight.w700,
     height: height,
   ).copyWith(letterSpacing: -size * .012);
   final textTheme = TextTheme(
@@ -393,11 +404,11 @@ ThemeData buildKinoluneTheme(
     // ambient light under the page (KBackdrop in KPageTransitionsBuilder).
     scaffoldBackgroundColor: Colors.transparent,
     canvasColor: c.bgBase,
-    fontFamily: kFontFamily,
+    fontFamily: family,
     fontFamilyFallback: kFontFallback,
     textTheme: textTheme,
     visualDensity: VisualDensity.standard,
-    splashFactory: formFactor == FormFactor.tv
+    splashFactory: formFactor == FormFactor.tv || apple
         ? NoSplash.splashFactory
         : InkSparkle.splashFactory,
     focusColor: overlay(.12),
@@ -555,7 +566,7 @@ ThemeData buildKinoluneTheme(
       // The raw text theme has no family (ThemeData.fontFamily only goes
       // into its own text theme): the message was in the fallback font.
       contentTextStyle: textTheme.bodyMedium?.copyWith(
-        fontFamily: kFontFamily,
+        fontFamily: family,
         fontFamilyFallback: kFontFallback,
       ),
       behavior: SnackBarBehavior.floating,
@@ -574,7 +585,11 @@ ThemeData buildKinoluneTheme(
     pageTransitionsTheme: PageTransitionsTheme(
       builders: {
         for (final p in TargetPlatform.values)
-          p: const KPageTransitionsBuilder(),
+          // UI-073: the push from the right and the swipe back from the
+          // edge of the screen on an iPhone and iPad.
+          p: p == TargetPlatform.iOS && formFactor == FormFactor.phone
+              ? const KCupertinoTransitionsBuilder()
+              : const KPageTransitionsBuilder(),
       },
     ),
   );
@@ -589,6 +604,43 @@ ThemeData buildKinoluneTheme(
 /// Motion" on iOS and macOS, "Show animations" off on Windows, GNOME's
 /// "Reduce animation") or the app's own setting ([PaMotionSettings]) is
 /// on, the page only fades in over the previous one, without moving.
+/// [KPageTransitionsBuilder]'s backdrop with the iOS push and its swipe back
+/// (UI-073); Reduce Motion keeps the cross-fade.
+class KCupertinoTransitionsBuilder extends KPageTransitionsBuilder {
+  const KCupertinoTransitionsBuilder();
+
+  static const _ios = CupertinoPageTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => _ios.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => _ios.reverseTransitionDuration;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => PaMotion.of(context).reduceMotion
+      ? super.buildTransitions(
+          route,
+          context,
+          animation,
+          secondaryAnimation,
+          child,
+        )
+      : _ios.buildTransitions(
+          route,
+          context,
+          animation,
+          secondaryAnimation,
+          KPageTransitionsBuilder.withBackdrop(route, child),
+        );
+}
+
 class KPageTransitionsBuilder extends PageTransitionsBuilder {
   const KPageTransitionsBuilder();
 
@@ -601,15 +653,8 @@ class KPageTransitionsBuilder extends PageTransitionsBuilder {
   @override
   Duration get reverseTransitionDuration => PaTokens.motionPage.duration;
 
-  @override
-  Widget buildTransitions<T>(
-    PageRoute<T> route,
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    final m = PaMotion.of(context);
+  /// [child] over the background of its page.
+  static Widget withBackdrop(PageRoute<Object?> route, Widget child) {
     // DSN-030: the palette background and ambient light under every page.
     // The first page of a nested navigator (a shell section) shows the
     // shell's own backdrop through, so the light runs on unbroken under
@@ -619,7 +664,19 @@ class KPageTransitionsBuilder extends PageTransitionsBuilder {
         route.isFirst &&
         nav != null &&
         Navigator.maybeOf(nav.context, rootNavigator: true) != nav;
-    if (!nestedRoot) child = KBackdrop(child: child);
+    return nestedRoot ? child : KBackdrop(child: child);
+  }
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final m = PaMotion.of(context);
+    child = withBackdrop(route, child);
     if (m.reduceMotion) {
       return FadeTransition(
         key: const ValueKey('reduced-motion-transition'),

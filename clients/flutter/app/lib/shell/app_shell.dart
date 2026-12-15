@@ -1716,6 +1716,29 @@ class _PhoneLayout extends StatelessWidget {
             ),
       ],
     );
+    // UI-073: like an iOS tab bar, the current tab is told by the accent of
+    // its icon and label, without a pill behind it.
+    if (!none) {
+      Color tone(Set<WidgetState> s) => s.contains(WidgetState.selected)
+          ? KColors.accentSoft
+          : scheme.onSurfaceVariant;
+      bar = NavigationBarTheme(
+        data: navTheme.copyWith(
+          indicatorColor: Colors.transparent,
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          iconTheme: WidgetStateProperty.resolveWith(
+            (s) => IconThemeData(color: tone(s), size: 26),
+          ),
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (s) =>
+                (navTheme.labelTextStyle?.resolve(const {}) ??
+                        Theme.of(context).textTheme.labelSmall)
+                    ?.copyWith(color: tone(s)),
+          ),
+        ),
+        child: bar,
+      );
+    }
     if (none) {
       bar = NavigationBarTheme(
         data: navTheme.copyWith(

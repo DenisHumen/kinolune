@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// The background of every page in redesign v2 (DSN-030, docs/design/
-// palette-v2.md «Требование 3»): the palette background with a near-
-// invisible drifting ambient light (PaAmbientLight, DSN-012) of the accent
-// and the second accent, like lamp light on a concrete wall. The page
-// transition (KPageTransitionsBuilder) puts one under every page route, so
-// scaffolds are transparent and nothing has to remember to draw it.
+// The background of every page (DSN-030, UI-073): the even palette colour.
+// Colour comes from the content, not from decoration: redesign v2's drifting
+// spots of light are gone. The page transition (KPageTransitionsBuilder)
+// puts one under every page route, so scaffolds are transparent and nothing
+// has to remember to draw it.
 //
-// A detail page tints its light from the artwork with [KBackdropTint]
+// A detail page washes its top with the artwork colour by [KBackdropTint]
 // (e.g. `PaArtAccent` / `PaAccent.muted` of the poster's dominant colour).
 //
 // Each page is also one card group (PaCardGroupScope, DSN-026): while a
@@ -18,14 +17,11 @@ import 'package:pa_design/pa_design.dart';
 
 import 'kinolune_theme.dart';
 
-/// The palette background with the ambient light behind [child].
+/// The palette background, washed with the artwork colour of the page.
 class KBackdrop extends StatefulWidget {
   const KBackdrop({super.key, required this.child});
 
   final Widget child;
-
-  /// Peak opacity of the light (palette-v2: 6–12 %).
-  static const intensity = .08;
 
   @override
   State<KBackdrop> createState() => _KBackdropState();
@@ -51,14 +47,54 @@ class _KBackdropState extends State<KBackdrop> {
         child: ValueListenableBuilder<Color?>(
           valueListenable: _tint,
           child: PaCardGroupScope(group: _group, child: widget.child),
-          builder: (context, tint, child) => PaAmbientLight(
-            colour: tint ?? KColors.accent,
-            secondary: tint == null ? KColors.accentSoft : KColors.accent,
-            intensity: KBackdrop.intensity,
-            child: child,
-          ),
+          builder: (context, tint, child) =>
+              _QuietBackdrop(tint: tint, child: child!),
         ),
       ),
+    );
+  }
+}
+
+/// UI-073: the background is even on every platform. A list page is the plain palette
+/// colour; a detail page takes the colour of its artwork as one wash from
+/// the top that ends by the middle of the screen. No round spots of light
+/// and nothing that drifts behind the text.
+class _QuietBackdrop extends StatelessWidget {
+  const _QuietBackdrop({required this.tint, required this.child});
+
+  final Color? tint;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final on =
+        tint != null && PaAmbientLight.modeOf(context) != PaAmbientMode.off;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          child: AnimatedOpacity(
+            key: const ValueKey('backdrop-wash'),
+            opacity: on ? 1 : 0,
+            duration: PaMotion.of(context).normal,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    (tint ?? KColors.bgBase).withValues(alpha: .30),
+                    (tint ?? KColors.bgBase).withValues(alpha: .12),
+                    (tint ?? KColors.bgBase).withValues(alpha: 0),
+                  ],
+                  stops: const [0, .3, .62],
+                ),
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
     );
   }
 }

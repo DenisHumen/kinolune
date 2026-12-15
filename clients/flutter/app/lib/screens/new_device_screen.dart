@@ -16,7 +16,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart';
 
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -27,6 +26,7 @@ import '../sync/device_sync.dart';
 import '../sync/new_device_setup.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/k_panel.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/stable_semantics_slot.dart';
 import 'qr_scan_screen.dart';
@@ -42,8 +42,7 @@ class _Card extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => PaGlass(
-    level: PaGlassLevel.regular,
+  Widget build(BuildContext context) => KPanel(
     borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
     padding: EdgeInsets.all(KDensity.of(context).isTv ? 22 : 18),
     child: child,
