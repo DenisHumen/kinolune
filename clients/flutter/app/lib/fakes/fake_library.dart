@@ -611,10 +611,15 @@ class FakeLibrary
     ];
   }
 
+  /// The write probe of a sleeping NAS: [canDelete] waits for it (tests).
+  Future<void>? deleteProbe;
+
   @override
-  Future<bool> canDelete(LibraryItem item) async =>
-      !readOnlyItems.contains(item.id) &&
-      !(item.showId != null && readOnlyItems.contains(item.showId));
+  Future<bool> canDelete(LibraryItem item) async {
+    await deleteProbe;
+    return !readOnlyItems.contains(item.id) &&
+        !(item.showId != null && readOnlyItems.contains(item.showId));
+  }
 
   @override
   Future<List<DeleteEntry>> deletePlan(List<String> itemIds) async => [

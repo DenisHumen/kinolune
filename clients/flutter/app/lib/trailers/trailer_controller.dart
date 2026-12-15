@@ -398,13 +398,19 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
   @override
   void initState() {
     super.initState();
-    _surface = widget.platform.surface(
-      widget.trailer,
-      muted: false,
-      loop: false,
-      engines: MediaKitEngine.create,
-      language: widget.language,
-    );
+    try {
+      _surface = widget.platform.surface(
+        widget.trailer,
+        muted: false,
+        loop: false,
+        engines: MediaKitEngine.create,
+        language: widget.language,
+      );
+    } catch (e) {
+      // BUG-129: no player here must not take the whole window down; the
+      // page says so and its «Back» works.
+      debugPrint('Trailer surface not created: $e');
+    }
     unawaited(_surface?.play());
   }
 
