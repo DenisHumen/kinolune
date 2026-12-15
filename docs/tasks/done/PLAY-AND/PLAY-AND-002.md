@@ -1,0 +1,4 @@
+- [x] **PLAY-AND-002** Плагин `pa_player_android` на Media3
+  - Что: ExoPlayer по выбранной в спайке схеме, реализация `PlayerEngine` через UniFFI, события и треки, связь с Flutter OSD.
+  - deps: PLAY-AND-001, CORE-004, PLAY-003, UI-001 · size: L · parallel: no · веха: M1 · ref: 02 §2.2, §7
+  - done when: instrumented-тест воспроизводит MKV H.264 и HEVC; seek и смена дорожек работают.

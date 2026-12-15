@@ -1,0 +1,4 @@
+- [ ] **PLAY-APL-009** AFR на tvOS и macOS
+  - Что: `AVDisplayManager.preferredDisplayCriteria = AVDisplayCriteria(refreshRate:formatDescription:)`, ожидание `isDisplayModeSwitchInProgress == false` перед выводом.
+  - deps: PLAY-APL-006 · size: S · parallel: yes · веха: M5 · ref: 02 §2.7
+  - done when: 23.976 и 25 к/с переключают режим телевизора при включённом Match Content.

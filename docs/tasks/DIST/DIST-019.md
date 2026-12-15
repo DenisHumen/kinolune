@@ -1,0 +1,4 @@
+- [ ] **DIST-019** Медиасервер в образе и VAAPI
+  - Что: пакет `alpha-media` из SRV-018, systemd unit, группы render и video, `/var/lib/alpha-media`; Intel (intel-media-driver, libvpl) и AMD (mesa-va-drivers-freeworld) — по DEC-005; CI-проверка совпадения версий Mesa freeworld и Fedora.
+  - deps: DIST-002, SRV-018, DEC-005 · size: M · parallel: yes · веха: M8 · ref: 05 §4.3, §5.2
+  - done when: на Intel N100 и AMD APU `vainfo` показывает HEVC, сервер транскодирует аппаратно.

@@ -1,0 +1,4 @@
+- [x] **DIST-004** Установщик: обнаружение дисков (Go)
+  - Что: `lsblk -J` + udev + `/sys/class/nvme/*/model`; имена вида «Samsung 990 PRO 1TB — /dev/nvme0n1»; десятичные размеры; фильтр loop, zram, sr и загрузочной флешки; признаки существующих данных (PTTYPE, blkid, mdraid); SMART.
+  - deps: DIST-001 · size: M · parallel: yes · веха: M8 · ref: 05 §2.4 (чтение дисков)
+  - done when: `go test` на записанных выводах lsblk и udev с 10 конфигурациями железа.

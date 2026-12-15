@@ -21,6 +21,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import roadmap
+from assemble import read_roadmap
 from roadmap import Task
 
 DEFAULT_REPO = "DenisHumen/kinolune"
@@ -238,7 +239,7 @@ def describe(action: Action) -> str:
 
 def cmd_sync(args) -> int:
     path = Path(args.file).resolve()
-    tasks, report = roadmap.lint(path.read_text(encoding="utf-8"))
+    tasks, report = roadmap.lint(read_roadmap(path))
     if report.errors:
         print("roadmap has lint errors; run `just roadmap lint`", file=sys.stderr)
         return 1
