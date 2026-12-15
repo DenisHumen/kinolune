@@ -396,7 +396,9 @@ fn a_library_folded_by_an_older_version_repairs_itself_after_an_update() {
         .first()
         .map(|s| lib.cat.episodes(s.id).unwrap()[0].id)
         .unwrap();
-    lib.cat.save_progress(item, 0, 1_440_000, 1_000, true).unwrap();
+    lib.cat
+        .save_progress(item, 0, 1_440_000, 1_000, true)
+        .unwrap();
 
     lib.scan();
     lib.fetch();
@@ -406,7 +408,7 @@ fn a_library_folded_by_an_older_version_repairs_itself_after_an_update() {
         .episodes(lib.cat.shows().unwrap()[0].id)
         .unwrap()
         .into_iter()
-        .find(|e| e.season == Some(1) && e.episode == 1)
+        .find(|e| e.season == Some(1) && e.episode == Some(1))
         .unwrap();
     assert!(lib.cat.progress(ep1.id).unwrap().is_some_and(|p| p.watched));
 
