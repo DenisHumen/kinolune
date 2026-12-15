@@ -372,3 +372,39 @@ fn a_season_the_scan_and_the_renumbering_read_differently_goes_to_review() {
     assert_eq!(row(&conn), ("auto_review".to_owned(), 1, Some(2), Some(1)));
     assert_eq!(lib.cat.review_items(10).unwrap().len(), 1);
 }
+
+/// META-038: two files the scan placed in different seasons that point at
+/// one episode are not versions of it: the layout self-check sends them to
+/// review with the seasons it saw.
+#[test]
+fn files_of_different_seasons_on_one_episode_go_to_review() {
+    let lib = Library::new();
+    flat(&lib);
+    lib.scan();
+    lib.fetch();
+    assert_eq!(lib.cat.check_layout().unwrap(), 0, "a right layout");
+    let conn = Connection::open(lib.cat.path()).unwrap();
+    // A season-2 file lands on S1E5 (what a wrong layout does).
+    conn.execute_batch(
+        "UPDATE match_episodes SET episode_id = (
+             SELECT id FROM episodes WHERE season_number = 1 AND episode_number = 5)
+         WHERE match_id = (
+             SELECT m.id FROM matches m JOIN match_episodes me ON me.match_id = m.id
+             JOIN episodes e ON e.id = me.episode_id
+             WHERE e.season_number = 2 AND e.episode_number = 5 LIMIT 1);",
+    )
+    .unwrap();
+    assert_eq!(lib.cat.check_layout().unwrap(), 2);
+    let (n, signal): (i64, String) = conn
+        .query_row(
+            "SELECT count(*), max(json_extract(explanation_json, '$.signals.season_collision'))
+             FROM matches WHERE state = 'auto_review'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(n, 2);
+    assert!(signal.contains('1') && signal.contains('2'), "{signal}");
+    // Flagged once: the check does not flag them again.
+    assert_eq!(lib.cat.check_layout().unwrap(), 0);
+}
