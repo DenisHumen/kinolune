@@ -27,6 +27,9 @@ abstract class SecureStore {
   static const anidbUser = 'anidb_username';
   static const anidbPassword = 'anidb_password';
 
+  /// The user's key for the LLM fallback of recognition (META-020).
+  static const aiKey = 'ai_api_key';
+
   /// Where app versions before LIB-018 kept SMB passwords. Read once to move
   /// them into the core's secret store, then deleted
   /// (`AppServices.migrateLegacySmbPasswords`).

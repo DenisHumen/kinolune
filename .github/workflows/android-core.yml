@@ -10,11 +10,12 @@ on:
   pull_request:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, synchronize]
     # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
     # schedule and manual runs keep the full set.
     paths:
       # BEGIN crate:pa-ffi (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-ai/**"
       - "core/crates/pa-anime-mappings/**"
       - "core/crates/pa-catalog/**"
       - "core/crates/pa-cloud/**"

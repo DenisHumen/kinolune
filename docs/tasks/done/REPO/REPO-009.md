@@ -1,0 +1,4 @@
+- [x] **REPO-009** Политика секретов
+  - Что: gitleaks (pre-commit и CI), GitHub secret scanning и push protection, `.env.example` со всеми переменными, документ «какие секреты где живут» (CI, окружения, OIDC).
+  - deps: REPO-001 · size: S · parallel: yes · веха: M0 · ref: 04 §4.5, CLAUDE.md
+  - done when: коммит с тестовым ключом блокируется локально и в CI.

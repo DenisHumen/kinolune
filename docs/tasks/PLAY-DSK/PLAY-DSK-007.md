@@ -1,0 +1,4 @@
+- [ ] **PLAY-DSK-007** Субтитры, зум, деинтерлейсинг и stats в mpv
+  - Что: применение настроек PLAY-004 и PLAY-007 к mpv; режимы зума (Fit, Fill, Crop, 4:3); bwdif; заполнение модели stats из свойств mpv.
+  - deps: PLAY-DSK-002, PLAY-010 · size: M · parallel: yes · веха: M1 · ref: 01 §1.5 (плеер)
+  - done when: тесты свойств mpv на тест-сэмплах.

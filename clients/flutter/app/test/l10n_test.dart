@@ -275,6 +275,8 @@ void main() {
         'account',
         // META-042: the one-time notice about trace.moe frame search.
         'frameSearch',
+        // UI-039: uploading from a computer's browser into «Личное».
+        'webUpload',
       ];
       for (final k in _keys(en)) {
         expect(
