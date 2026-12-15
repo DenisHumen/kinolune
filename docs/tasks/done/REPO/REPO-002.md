@@ -1,0 +1,4 @@
+- [x] **REPO-002** LICENSE, SPDX-заголовки и REUSE
+  - Что: `LICENSE` (MPL-2.0 или по DEC-002), `LICENSES/`, `REUSE.toml` для сгенерированных и сторонних файлов, `reuse lint` в CI.
+  - deps: DEC-002, REPO-001 · size: S · parallel: yes · веха: M0 · ref: S §5
+  - done when: `reuse lint` зелёный и обязателен в CI.

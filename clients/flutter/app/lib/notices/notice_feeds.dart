@@ -33,6 +33,8 @@ import '../twitch/live_notifications.dart' show LiveAlertInfo;
 import '../twitch/twitch_archive.dart' show TwitchRecordingItem;
 import '../twitch/twitch_downloads.dart';
 import '../twitch/twitch_service.dart';
+import '../widgets/artwork.dart' show kDemoArtScheme;
+import '../widgets/artwork_image.dart' show artworkProvider;
 import '../widgets/format.dart';
 import 'availability_notices.dart';
 import 'in_app_notices.dart';
@@ -199,8 +201,60 @@ class NoticeFeeds {
 
   int _postSeq = 0;
 
+  /// BUG-114: how long a «new in the library» banner waits for the
+  /// artwork of its first title (the metadata comes a moment after the
+  /// scan) before it shows anyway.
+  static Duration artWait = const Duration(seconds: 5);
+
+  static bool _hasArt(LibraryItem i) =>
+      (i.backdropUrl ?? i.posterUrl)?.isNotEmpty ?? false;
+
+  /// [batch] with its first title re-read until it has artwork (or
+  /// [artWait] passes), the artwork then loaded into the cache: the banner
+  /// opens with its picture instead of the placeholder (BUG-114).
+  Future<List<LibraryItem>> _withArt(List<LibraryItem> batch) async {
+    if (batch.isEmpty) return batch;
+    final deadline = DateTime.now().add(artWait);
+    var first = batch.first;
+    while (!_hasArt(first) && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      if (_disposed) return batch;
+      try {
+        first = await services.library.item(first.id) ?? first;
+      } catch (_) {}
+    }
+    final url = first.backdropUrl ?? first.posterUrl;
+    if (url != null && url.isNotEmpty && !url.startsWith(kDemoArtScheme)) {
+      final left = deadline.difference(DateTime.now());
+      if (left > Duration.zero) await _precache(url, left);
+    }
+    return [first, ...batch.skip(1)];
+  }
+
+  Future<void> _precache(String url, Duration timeout) async {
+    final done = Completer<void>();
+    final stream = artworkProvider(
+      url,
+      width: 1280,
+    ).resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (_, _) {
+        if (!done.isCompleted) done.complete();
+      },
+      onError: (_, _) {
+        if (!done.isCompleted) done.complete();
+      },
+    );
+    stream.addListener(listener);
+    await done.future.timeout(timeout, onTimeout: () {});
+    stream.removeListener(listener);
+  }
+
   Future<void> _postBatch(String id, List<LibraryItem> batch) async {
     final seq = ++_postSeq;
+    batch = await _withArt(batch);
+    if (_disposed || id != _batchId || seq != _postSeq) return;
     final movies = [
       for (final i in batch)
         if (i.kind == ItemKind.movie) i,
