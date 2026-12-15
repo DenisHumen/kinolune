@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-006: the library storage as seen by the UI. Opens the storage at
-// launch, restores the cache after a purge, and shows the numbers in
-// Settings → Storage.
+// TV-006: the storage as seen by the UI. Restores the image cache after a
+// purge and shows the numbers in Settings → Storage.
+// BUG-090: on the core's library, the one BrowseModel opened.
 import Foundation
 import SwiftUI
 
@@ -15,12 +15,13 @@ final class LibraryModel: ObservableObject {
     }
 
     @Published private(set) var status: Status = .opening
-    @Published private(set) var itemCount = 0
+    /// The core's library file with its write-ahead log.
     @Published private(set) var databaseBytes: Int64 = 0
     @Published private(set) var cacheBytes: Int64 = 0
     @Published private(set) var lastRecovery: RecoveryReport?
 
     private(set) var storage: LibraryStorage?
+    private var library: LibraryBrowsing?
     private let layout: () throws -> StorageLayout
     private let imageSource: ImageSource
 
@@ -32,16 +33,27 @@ final class LibraryModel: ObservableObject {
         self.imageSource = imageSource
     }
 
-    /// Opens the storage once and restores the cache if the system purged it.
-    func start() async {
-        guard storage == nil else { return }
-        do {
-            storage = try LibraryStorage(layout: layout())
-        } catch {
-            status = .unavailable(String(describing: error))
-            return
+    /// Opens the storage once and, when the library is open, restores the
+    /// cache if the system purged it. Called again when `phase` changes.
+    func start(library: LibraryBrowsing?, phase: BrowseModel.Phase) async {
+        if storage == nil {
+            do {
+                storage = try LibraryStorage(layout: layout())
+            } catch {
+                status = .unavailable(String(describing: error))
+                return
+            }
         }
-        await recover(force: false)
+        switch phase {
+        case .loading:
+            return
+        case let .failed(message):
+            status = .unavailable(message)
+            await refreshNumbers()
+        case .ready:
+            self.library = library
+            await recover(force: false)
+        }
     }
 
     /// Settings → Clear Image Cache: drop the cache and fetch it again.
@@ -49,6 +61,7 @@ final class LibraryModel: ObservableObject {
         guard let storage else { return }
         do {
             try storage.purgeCache()
+            CachedImageLoader.shared.forget()
         } catch {
             status = .unavailable(String(describing: error))
             return
@@ -57,22 +70,26 @@ final class LibraryModel: ObservableObject {
     }
 
     private func recover(force: Bool) async {
-        guard let storage else { return }
+        guard let storage, let library else { return }
         status = .restoring
         do {
-            let report = try await storage.recoverIfNeeded(images: imageSource, force: force)
+            let report = try await storage.recoverIfNeeded(
+                images: imageSource, library: library, rowLimit: BrowseModel.rowLimit, force: force
+            )
             if report.cacheWasMissing { lastRecovery = report }
             status = .ready
         } catch {
             status = .unavailable(String(describing: error))
         }
-        refreshNumbers()
+        await refreshNumbers()
     }
 
-    private func refreshNumbers() {
-        guard let storage else { return }
-        itemCount = (try? storage.database.itemCount()) ?? 0
-        databaseBytes = StorageLayout.size(of: storage.layout.dataDirectory)
-        cacheBytes = StorageLayout.size(of: storage.layout.cacheDirectory)
+    /// Reads the sizes on disk again (off the main actor).
+    func refreshNumbers() async {
+        guard let layout = storage?.layout else { return }
+        let sizes = await Task.detached {
+            (layout.databaseSize, StorageLayout.size(of: layout.cacheDirectory))
+        }.value
+        (databaseBytes, cacheBytes) = sizes
     }
 }

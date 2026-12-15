@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-006: poster and backdrop files in Library/Caches (ADR-NNNN). The
-// system may delete them at any time; ``LibraryStorage/recoverIfNeeded(images:refresher:force:)`` and
-// ``LibraryStorage/image(for:from:)`` fetch them again.
+// TV-006: poster and backdrop files in Library/Caches (ADR-0223). The
+// system may delete them at any time; ``LibraryStorage/recoverIfNeeded(images:library:rowLimit:force:)``
+// and ``ImageCache/image(for:from:)`` fetch them again.
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking // Linux check builds only
@@ -18,13 +18,20 @@ enum ImageSourceError: Error, Equatable {
     case status(Int)
 }
 
-/// Downloads http(s) images with the shared URL session.
+/// Downloads http(s) images. Its session has no HTTP cache: the files are
+/// kept once, in ``ImageCache``.
 struct URLSessionImageSource: ImageSource {
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration)
+    }()
+
     func fetchImage(_ remoteURL: String) async throws -> Data {
         guard let url = URL(string: remoteURL), let scheme = url.scheme?.lowercased(),
               scheme == "https" || scheme == "http"
         else { throw ImageSourceError.badURL(remoteURL) }
-        let (data, response) = try await URLSession.shared.data(from: url)
+        let (data, response) = try await Self.session.data(from: url)
         if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
             throw ImageSourceError.status(http.statusCode)
         }
@@ -52,6 +59,14 @@ struct ImageCache: Sendable {
     func store(_ data: Data, for remoteURL: String) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try data.write(to: fileURL(for: remoteURL), options: .atomic)
+    }
+
+    /// Bytes of an image: from the cache, otherwise fetched and cached.
+    func image(for remoteURL: String, from source: ImageSource) async throws -> Data {
+        if let cached = data(for: remoteURL) { return cached }
+        let data = try await source.fetchImage(remoteURL)
+        try store(data, for: remoteURL)
+        return data
     }
 
     /// Bytes on disk.
