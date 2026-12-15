@@ -1,0 +1,4 @@
+- [x] **CORE-002** flutter_rust_bridge: пакет `pa_core`
+  - Что: `clients/flutter/packages/pa_core` с FRB codegen, async-функции и Stream; загрузка нативной библиотеки на 5 Flutter-платформах.
+  - deps: CORE-001 · size: M · parallel: no · веха: M0 · ref: 02 §1.4
+  - done when: Dart-тест вызывает `core_version()` и подписывается на тестовый Stream.
