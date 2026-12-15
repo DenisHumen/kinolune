@@ -453,3 +453,35 @@ fn files_of_different_seasons_on_one_episode_go_to_review() {
     // Flagged once: the check does not flag them again.
     assert_eq!(lib.cat.check_layout().unwrap(), 0);
 }
+
+/// META-038: a file placed on an episode the providers do not list (S3E26
+/// of a 25-episode season) while TMDB lists the others goes to review.
+#[test]
+fn a_file_past_the_providers_episodes_goes_to_review() {
+    let lib = Library::new();
+    flat(&lib);
+    lib.scan();
+    lib.fetch();
+    assert_eq!(lib.cat.check_layout().unwrap(), 0, "a right layout");
+    let conn = Connection::open(lib.cat.path()).unwrap();
+    conn.execute_batch(
+        "INSERT INTO episodes (work_id, season_number, episode_number, episode_type)
+             SELECT work_id, 3, 26, 'regular' FROM episodes WHERE season_number = 3 LIMIT 1;
+         UPDATE match_episodes SET episode_id = last_insert_rowid()
+         WHERE match_id = (
+             SELECT m.id FROM matches m JOIN match_episodes me ON me.match_id = m.id
+             JOIN episodes e ON e.id = me.episode_id
+             WHERE e.season_number = 3 AND e.episode_number = 25 LIMIT 1);",
+    )
+    .unwrap();
+    assert_eq!(lib.cat.check_layout().unwrap(), 1);
+    let signal: String = conn
+        .query_row(
+            "SELECT json_extract(explanation_json, '$.signals.beyond_provider')
+             FROM matches WHERE state = 'auto_review'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(signal, "S3E26");
+}

@@ -3490,6 +3490,7 @@ fn apply(
     }
     crate::numbering::flag_conflicts(tx, &season_conflicts, now)?;
     crate::numbering::flag_season_collisions(tx, target, now)?;
+    crate::numbering::flag_beyond_provider(tx, target, now)?;
     record_state(tx, target, "matched", language, None, now)?;
     Ok(Some(target))
 }
@@ -3510,6 +3511,7 @@ impl Catalog {
         let mut n = 0;
         for w in works {
             n += crate::numbering::flag_season_collisions(&tx, w, now)?;
+            n += crate::numbering::flag_beyond_provider(&tx, w, now)?;
         }
         tx.commit()?;
         Ok(n)
