@@ -12,7 +12,8 @@
 //! also kept in `sync_cloud_outbox` (a trigger on `sync_outbox`), and
 //! [`Catalog::run_cloud_sync`] writes them, reads the other devices'
 //! journals and applies their ops like ops from the LAN. Without a family
-//! (no keys to sign and seal) a round reads and writes no ops.
+//! (no keys to sign, no family key to seal) a round reads and writes no
+//! ops and the status says `unpaired`.
 //! After the subscription ends the server is read-only: the round still
 //! reads (restore on a new device) and reports `read_only`.
 
@@ -125,7 +126,8 @@ impl Catalog {
     }
 
     /// One round of cloud sync as `device_id` on `vfs` (the backend's sync
-    /// storage): writes the own ops sealed with `seal`, reads and applies
+    /// storage): writes the own ops sealed with the family key
+    /// ([`Catalog::set_seal_key`]), reads and applies
     /// the others', compacts the own journal when it grew. A cloud that
     /// cannot be reached is not an error: the status says why. Does
     /// nothing while cloud sync is off. Without `trust` (no family) no op
@@ -134,7 +136,6 @@ impl Catalog {
         &self,
         device_id: &str,
         trust: Option<&dyn FolderTrust>,
-        seal: &SealKey,
         vfs: &dyn Vfs,
     ) -> Result<CloudSyncRun, Error> {
         let _serial = self.folder_lock();
@@ -150,7 +151,8 @@ impl Catalog {
         let Some((cursors, snapshot)) = cursors else {
             return Ok(CloudSyncRun::default());
         };
-        let Some(trust) = trust else {
+        let seal: Option<SealKey> = self.seal_key();
+        let (Some(trust), Some(seal)) = (trust, seal.as_ref()) else {
             self.lock().execute(
                 "UPDATE sync_cloud SET last_error = ?1 WHERE id = 1",
                 [codes::UNPAIRED],

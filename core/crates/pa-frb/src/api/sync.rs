@@ -217,6 +217,74 @@ pub struct CoreFolderSync {
     pub pending: i64,
 }
 
+/// Sync through our cloud (SUB-012, Kinolune+): journals sealed with the
+/// family key in the account's sync storage.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreCloudSync {
+    pub enabled: bool,
+    /// End of the last round that reached the cloud (Unix ms).
+    pub last_sync_ms: Option<i64>,
+    /// Why the last round failed: `unpaired` (no family keys), `denied`
+    /// (no Kinolune+ or the token was refused), `unavailable`, `full`,
+    /// `other`.
+    pub last_error: Option<String>,
+    /// Other family devices with a journal in the cloud.
+    pub devices: u32,
+    /// The subscription ended: the cloud is only read.
+    pub read_only: bool,
+    /// Own changes not in the cloud yet.
+    pub pending: i64,
+}
+
+impl From<pa_catalog::CloudSyncStatus> for CoreCloudSync {
+    fn from(s: pa_catalog::CloudSyncStatus) -> Self {
+        Self {
+            enabled: s.enabled,
+            last_sync_ms: s.last_sync_ms,
+            last_error: s.last_error,
+            devices: u32::try_from(s.devices).unwrap_or(u32::MAX),
+            read_only: s.read_only,
+            pending: i64::try_from(s.pending).unwrap_or(i64::MAX),
+        }
+    }
+}
+
+/// The credentials of one cloud round: the service token from the app and
+/// proofs by this device's key (kept in the secret store, never in Dart).
+#[derive(Debug)]
+struct CloudAuth {
+    account_id: String,
+    token: String,
+}
+
+impl pa_sources::pa_cloud::kinolune::SyncAuth for CloudAuth {
+    fn token(&self) -> Result<String, pa_vfs::VfsError> {
+        Ok(self.token.clone())
+    }
+
+    fn proof(
+        &self,
+        method: &str,
+        path_query: &str,
+        body: &[u8],
+        token: &str,
+    ) -> Result<String, pa_vfs::VfsError> {
+        let store = crate::api::secrets::store().map_err(|_| {
+            pa_vfs::VfsError::new(pa_vfs::ErrorKind::AuthenticationFailed, "no secret store")
+        })?;
+        let request = pa_plus_token::ProofRequest {
+            method,
+            path: path_query,
+            body,
+            token: Some(token),
+        };
+        crate::api::cloud_device::prove_in(store.as_ref(), &self.account_id, &request, system_ms())
+            .map_err(|_| {
+                pa_vfs::VfsError::new(pa_vfs::ErrorKind::AuthenticationFailed, "no device key")
+            })
+    }
+}
+
 impl From<pa_catalog::FolderSyncStatus> for CoreFolderSync {
     fn from(s: pa_catalog::FolderSyncStatus) -> Self {
         Self {
@@ -937,6 +1005,66 @@ impl CoreSync {
             .folder_sync_status()
             .map_err(catalog_error)?
             .into())
+    }
+
+    /// Sync through our cloud (SUB-012): on or off and how the last round
+    /// went.
+    pub fn cloud_sync(&self) -> SyncResult<CoreCloudSync> {
+        Ok(self.catalog.cloud_sync_status().map_err(catalog_error)?.into())
+    }
+
+    /// Turns cloud sync on or off (Kinolune+). On: library sync turns on
+    /// and the changes not sent anywhere yet are queued for the cloud; the
+    /// app runs [`Self::cloud_sync_now`] next. Off: the cloud copy stays
+    /// until the account is deleted.
+    pub fn set_cloud_sync(&self, on: bool) -> SyncResult<CoreCloudSync> {
+        Ok(self
+            .catalog
+            .set_cloud_sync(on, self.service.device_id())
+            .map_err(catalog_error)?
+            .into())
+    }
+
+    /// One round of cloud sync against `base_url` (the account backend)
+    /// with a Kinolune+ service token for `sync` the app got for
+    /// `account_id`; every request is signed by this device's key. The app
+    /// calls it when it comes to the front, after local changes, and every
+    /// few minutes (SUB-012).
+    pub fn cloud_sync_now(
+        &self,
+        base_url: String,
+        account_id: String,
+        service_token: String,
+    ) -> SyncResult<CoreCloudSync> {
+        if !(base_url.starts_with("https://") || base_url.starts_with("http://127.0.0.1"))
+        {
+            return Err(CoreSyncError {
+                code: "invalid".into(),
+                message: "the backend must be https".into(),
+            });
+        }
+        let fs = pa_sources::pa_cloud::kinolune::KinoluneSyncFs::new(
+            base_url,
+            Arc::new(CloudAuth {
+                account_id,
+                token: service_token,
+            }),
+        );
+        let trust = self.service.folder_trust();
+        let run = self
+            .catalog
+            .run_cloud_sync(
+                self.service.device_id(),
+                trust
+                    .as_ref()
+                    .map(|t| t as &dyn pa_sync::folder::FolderTrust),
+                &fs,
+            )
+            .map_err(catalog_error)?;
+        if run.changed > 0 {
+            self.service.library_changed();
+        }
+        Ok(run.status.into())
     }
 
     /// Own changes no other device has acknowledged yet (the LAN outbox):

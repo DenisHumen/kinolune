@@ -34,8 +34,9 @@ fn named(name: &str) -> ProfileSettings {
 
 impl Device {
     fn round(&self, cloud: &LocalFs, key: &SealKey) -> pa_catalog::CloudSyncRun {
+        self.catalog.set_seal_key(Some(key.clone())).unwrap();
         self.catalog
-            .run_cloud_sync(self.id, family::trust(self.id), key, cloud)
+            .run_cloud_sync(self.id, family::trust(self.id), cloud)
             .unwrap()
     }
 
