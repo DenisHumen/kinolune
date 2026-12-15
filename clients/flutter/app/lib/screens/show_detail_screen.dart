@@ -130,8 +130,9 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
   DetailArt? _art;
   DetailArt? _artWanted;
 
-  /// LIB-029: «Удалить» is offered (writable source, not a kid profile).
-  bool _deletable = false;
+  /// LIB-029: how «Удалить» is offered; a read-only source greys it out
+  /// with the reason, like in the card menu (BUG-129).
+  MediaDeleteOffer _deleteOffer = MediaDeleteOffer.none;
 
   /// DSN-038: the round «В избранное»; null until read (or no lists).
   bool? _favorite;
@@ -151,7 +152,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     _season = widget.initialSeason;
     _seasonFromRoute = widget.initialSeason != null;
     unawaited(_loadDetails());
-    unawaited(_loadDeletable());
+    unawaited(_loadDeleteOffer());
     unawaited(_loadFavorite());
     unawaited(_trailer.load(context));
     unawaited(_loadAiring(refresh: true));
@@ -238,11 +239,12 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     );
   }
 
-  Future<void> _loadDeletable() async {
+  Future<void> _loadDeleteOffer() async {
     final services = Services.read(context);
     if (services.profileControl.restricted) return;
-    final ok = await canDeleteMedia(services.library, _show);
-    if (ok && mounted) setState(() => _deletable = true);
+    _deleteOffer = mediaDeleteGuess(services.library);
+    final offer = await mediaDeleteOffer(services.library, [_show]);
+    if (mounted) setState(() => _deleteOffer = offer);
   }
 
   Future<void> _loadFavorite() async {
@@ -580,25 +582,26 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
         ]),
         // LIB-029: a season (when there are several) and the whole show.
         DetailMenuSection([
-          if (_deletable && seasons.length > 1 && inSeason.isNotEmpty)
-            DetailMenuEntry(
+          if (seasons.length > 1 && inSeason.isNotEmpty)
+            ?deleteMenuEntry(
+              l,
+              _deleteOffer,
               key: showSeasonDeleteKey,
               icon: Icons.delete_outline_rounded,
               label: l.libraryDeleteSeason,
-              destructive: true,
               onPick: () => _delete(
                 season: seasonItems,
                 title: '${show.title} · ${_seasonLabel(l, eps.order, tab)}',
               ),
             ),
-          if (_deletable)
-            DetailMenuEntry(
-              key: detailDeleteKey,
-              icon: Icons.delete_forever_outlined,
-              label: l.libraryDeleteAction,
-              destructive: true,
-              onPick: _delete,
-            ),
+          ?deleteMenuEntry(
+            l,
+            _deleteOffer,
+            key: detailDeleteKey,
+            icon: Icons.delete_forever_outlined,
+            label: l.libraryDeleteAction,
+            onPick: _delete,
+          ),
         ]),
       ];
     }
@@ -627,14 +630,15 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
             ),
           );
     final round = <Widget>[
-      if (lists != null && _favorite != null)
+      // Keeps its place while it is read (BUG-129).
+      if (lists != null)
         DetailRoundButton(
           key: detailFavoriteKey,
           icon: Icons.favorite_border_rounded,
           selectedIcon: Icons.favorite_rounded,
-          selected: _favorite,
-          label: _favorite! ? l.detailFavoriteOn : l.detailFavorite,
-          onPressed: () => _toggleFavorite(lists),
+          selected: _favorite ?? false,
+          label: (_favorite ?? false) ? l.detailFavoriteOn : l.detailFavorite,
+          onPressed: _favorite == null ? null : () => _toggleFavorite(lists),
         ),
       // UI-049: the whole show watched or not, with «Отменить».
       if (canMark && eps.episodes.isNotEmpty)
