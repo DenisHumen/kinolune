@@ -40,6 +40,14 @@ double _headerTop(WidgetTester t, Section s) {
     of: find.byType(PageTitle),
     matching: find.byType(Text),
   );
+  // UI-072: on a phone the Movies / TV Shows switch is the Library header.
+  final switcher = find.descendant(
+    of: find.byKey(const ValueKey('library-phone-header')),
+    matching: find.byType(Text),
+  );
+  if ((s == Section.movies || s == Section.shows) && t.any(switcher)) {
+    return t.getTopLeft(switcher.first).dy;
+  }
   expect(title, findsWidgets, reason: '$s has a page title');
   return t.getTopLeft(title.first).dy;
 }

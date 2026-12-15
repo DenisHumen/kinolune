@@ -343,7 +343,12 @@ void main() {
         await t.pumpWidget(testApp(s, formFactor: ff, section: Section.shows));
         await settle(t, 10);
         expect(_text(t, airingBadgeKey(_showId)), l.airingBadgeNext('tue'));
-        expect(_text(t, airingBadgeKey(_endedId)), l.airingEnded);
+        // UI-072: not on a phone's small poster.
+        if (ff == FormFactor.phone) {
+          expect(find.byKey(airingBadgeKey(_endedId)), findsNothing);
+        } else {
+          expect(_text(t, airingBadgeKey(_endedId)), l.airingEnded);
+        }
         // Saturday 28 November: within the week too.
         expect(_text(t, airingBadgeKey(_animeId)), l.airingBadgeNext('sat'));
         if (locale == 'ru') await capture(t, 'ui-057-posters-$name');
