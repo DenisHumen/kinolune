@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-//! LIB-029: deleted media take their progress with them, here and on the
-//! other devices of the profile. A film and an episode that leave the
-//! library are no longer started nor watched on a second replica after the
-//! ops pass; what stays keeps its progress.
+//! LIB-033: deleting media (LIB-029) keeps the watch history: here and on
+//! the other devices of the profile the position and "watched" stay, the
+//! deleted item leaves "Continue watching" here (it is gone), and the same
+//! file found again later has its progress back.
 
 use std::path::Path;
 
@@ -82,94 +82,72 @@ fn in_continue(cat: &Catalog, item: ItemRef) -> bool {
 }
 
 #[test]
-fn deleted_media_lose_their_progress_on_every_device() {
+fn deleted_media_keep_their_history_on_every_device() {
     let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let a = device(da.path(), "phone");
     let b = device(db.path(), "tv");
-
-    // On the phone: the Matrix half way, Arrival started, E1 watched, E2
-    // started.
     let (matrix_a, arrival_a) = (movie(&a, "Matrix"), movie(&a, "Arrival"));
     let eps_a = episodes(&a);
-    assert_eq!(eps_a.len(), 2);
     a.save_progress(matrix_a, 3_000_000, 6_000_000, 1_000, false)
         .unwrap();
     a.save_progress(arrival_a, 1_000_000, 6_000_000, 1_000, false)
         .unwrap();
     a.save_progress(eps_a[0], 0, 3_000_000, 1_000, true)
         .unwrap();
-    a.save_progress(eps_a[1], 900_000, 3_000_000, 1_000, false)
-        .unwrap();
     pass(&a, &b);
+    let (matrix_b, eps_b) = (movie(&b, "Matrix"), episodes(&b));
 
-    let (matrix_b, arrival_b) = (movie(&b, "Matrix"), movie(&b, "Arrival"));
-    let eps_b = episodes(&b);
-    assert_eq!(state(&b, matrix_b), (3_000_000, false));
-    assert!(state(&b, eps_b[0]).1);
-    assert!(in_continue(&b, matrix_b));
-
-    // The phone deletes the Matrix and the first episode.
     let r = a.delete_items(&[matrix_a, eps_a[0]], false).unwrap();
     assert_eq!(r.removed, 2, "{r:?}");
-    assert_eq!(r.progress_cleared, 2, "{r:?}");
     assert!(a.movies().unwrap().iter().all(|m| m.id != matrix_a));
+    assert!(!in_continue(&a, matrix_a));
 
-    // The clear went out as "Mark unwatched" ops.
+    // No "Mark unwatched" goes out: the TV keeps everything.
     let ops = pass(&a, &b);
     assert!(
-        ops.iter().any(|o| matches!(o, OpBody::Unwatch { .. })),
+        !ops.iter().any(|o| matches!(o, OpBody::Unwatch { .. })),
         "{ops:?}"
     );
-    assert!(
-        ops.iter()
-            .any(|o| matches!(o, OpBody::ProgressUpsert { position_ms: 0, .. })),
-        "{ops:?}"
-    );
-
-    // On the TV (which still has the files) the progress is gone...
-    assert_eq!(state(&b, matrix_b), (0, false));
-    assert!(!in_continue(&b, matrix_b));
-    assert_eq!(state(&b, eps_b[0]), (0, false));
-    // ...and what was not deleted keeps it, there and here.
-    assert_eq!(state(&b, arrival_b), (1_000_000, false));
-    assert_eq!(state(&b, eps_b[1]), (900_000, false));
+    assert_eq!(state(&b, matrix_b), (3_000_000, false));
+    assert!(in_continue(&b, matrix_b));
+    assert!(state(&b, eps_b[0]).1);
     assert_eq!(state(&a, arrival_a), (1_000_000, false));
-    assert_eq!(state(&a, eps_a[1]), (900_000, false));
 }
 
 #[test]
-fn a_whole_show_clears_the_progress_of_its_episodes() {
-    let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let a = device(da.path(), "phone");
-    let b = device(db.path(), "tv");
-    let eps_a = episodes(&a);
-    a.save_progress(eps_a[0], 0, 3_000_000, 1_000, true)
-        .unwrap();
-    a.save_progress(eps_a[1], 900_000, 3_000_000, 1_000, false)
-        .unwrap();
-    pass(&a, &b);
-
-    let show = a.shows().unwrap()[0].id;
-    let r = a.delete_items(&[show], true).unwrap();
-    assert_eq!(r.progress_cleared, 2, "{r:?}");
-    pass(&a, &b);
-    for e in episodes(&b) {
-        assert_eq!(state(&b, e), (0, false), "{e}");
-        assert!(!in_continue(&b, e), "{e}");
-    }
-}
-
-#[test]
-fn without_sync_the_progress_is_cleared_here() {
+fn the_same_file_found_again_has_its_progress_back() {
     let d = tempfile::tempdir().unwrap();
     let a = device(d.path(), "phone");
     a.disable_sync().unwrap();
     let matrix = movie(&a, "Matrix");
     a.save_progress(matrix, 3_000_000, 6_000_000, 1_000, false)
         .unwrap();
-    let r = a.delete_items(&[matrix], true).unwrap();
-    assert_eq!(r.progress_cleared, 1);
-    // The film is gone; no row keeps a position or a "watched" mark.
+    let ep = episodes(&a)[0];
+    a.save_progress(ep, 0, 3_000_000, 1_000, true).unwrap();
+    a.delete_items(&[matrix, ep], true).unwrap();
+    assert!(a.continue_watching(10).unwrap().is_empty());
+
+    // Years later: the same files again, another folder.
+    let root = d.path().join("media");
+    media(&root, "New/The Matrix (1999).mkv", 2);
+    media(&root, "New/Dark.S01E01.Secrets.1080p.mkv", 3);
+    a.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    let again = movie(&a, "Matrix");
+    assert_eq!(state(&a, again), (3_000_000, false));
+    assert!(in_continue(&a, again));
+    let ep_again = episodes(&a)[0];
+    assert!(state(&a, ep_again).1);
+}
+
+#[test]
+fn mark_unwatched_still_forgets() {
+    let d = tempfile::tempdir().unwrap();
+    let a = device(d.path(), "phone");
+    a.disable_sync().unwrap();
+    let matrix = movie(&a, "Matrix");
+    a.save_progress(matrix, 3_000_000, 6_000_000, 1_000, false)
+        .unwrap();
+    assert!(a.mark_unwatched(matrix, 2_000).unwrap());
     let conn = Connection::open(a.path()).unwrap();
     let left: i64 = conn
         .query_row(
@@ -179,5 +157,4 @@ fn without_sync_the_progress_is_cleared_here() {
         )
         .unwrap();
     assert_eq!(left, 0);
-    assert!(a.continue_watching(10).unwrap().is_empty());
 }
