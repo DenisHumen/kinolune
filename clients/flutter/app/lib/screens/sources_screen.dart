@@ -106,7 +106,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 90),
+          padding: EdgeInsets.only(bottom: d.bottomOf(context) + 90),
           children: [
             if (!d.isTv)
               Padding(
@@ -116,7 +116,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   child: IconButton(
                     tooltip: l.commonBack,
                     onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back),
+                    icon: const BackButtonIcon(),
                   ),
                 ),
               ),

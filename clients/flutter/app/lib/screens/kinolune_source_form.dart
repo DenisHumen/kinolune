@@ -279,7 +279,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
                 IconButton(
                   tooltip: l.commonBack,
                   onPressed: _busy ? null : widget.onBack,
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const BackButtonIcon(),
                 ),
               Expanded(
                 child: Text(title, style: theme.textTheme.headlineSmall),

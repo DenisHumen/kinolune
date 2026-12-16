@@ -11,6 +11,7 @@ import '../library/show_airing.dart' show AiringPosterLabel;
 import '../integration/library.dart';
 import '../review/review_marks.dart';
 import '../screens/playback.dart' show playVideo;
+import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
 import 'card_preview.dart';
@@ -292,7 +293,7 @@ class LandscapeCard extends StatelessWidget {
                       ),
                     if (badge != null)
                       Positioned(
-                        left: badgeLeading == null ? 10 : 8,
+                        left: 8,
                         top: 8,
                         right: 8,
                         child: Row(
@@ -302,21 +303,28 @@ class LandscapeCard extends StatelessWidget {
                               const SizedBox(width: 6),
                             ],
                             Flexible(
-                              child: Text(
-                                badge!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: KColors.onArt,
-                                  fontWeight: FontWeight.w700,
-                                  shadows: [
-                                    Shadow(
-                                      blurRadius: 6,
-                                      color: KColors.sunken.withValues(
-                                        alpha: .54,
-                                      ),
-                                    ),
-                                  ],
+                              // DSN-045: on its own veil, so it reads on a
+                              // light still too.
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: KColors.sunken.withValues(alpha: .65),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    badge!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: KColors.onArt,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -702,7 +710,7 @@ class PageTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    return Padding(
+    final title = Padding(
       padding: EdgeInsets.fromLTRB(
         d.pageInsets.left,
         d.safeTop(context),
@@ -722,6 +730,7 @@ class PageTitle extends StatelessWidget {
               ],
             ),
     );
+    return InlineTitleAnchor(title: text, child: title);
   }
 }
 

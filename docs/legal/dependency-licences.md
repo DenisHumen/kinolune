@@ -3,16 +3,16 @@
 
 # Лицензии зависимостей (сгенерированная таблица)
 
-Политика, чек-лист ассетов и решения — в [`licence-audit.md`](licence-audit.md) (LEGAL-009). Эта таблица — снимок на момент генерации; в каждом релизе свежая версия и тексты лицензий Rust-крейтов кладутся в `kinolune-<версия>-licenses.tar.gz`. Cargo.lock: `fabd73665599`.
+Политика, чек-лист ассетов и решения — в [`licence-audit.md`](licence-audit.md) (LEGAL-009). Эта таблица — снимок на момент генерации; в каждом релизе свежая версия и тексты лицензий Rust-крейтов кладутся в `kinolune-<версия>-licenses.tar.gz`. Cargo.lock: `64bff6c29bc5`.
 
 ## Сводка
 
 | Группа | Сколько | Лицензии |
 |---|---|---|
-| Rust: В приложениях (pa-frb, pa-ffi) | 641 | MIT OR Apache-2.0 — 342, MIT — 118, Apache-2.0 OR MIT — 87, Unicode-3.0 — 18, MPL-2.0 — 9, Apache-2.0 — 7, Zlib OR Apache-2.0 OR MIT — 7, Unlicense OR MIT — 6, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT — 5, BSD-3-Clause — 5, ISC — 5, Apache-2.0 OR ISC OR MIT — 3, Unlicense — 3, Zlib — 3, (MIT OR Apache-2.0) AND Unicode-3.0 — 2, BSD-2-Clause OR Apache-2.0 OR MIT — 2, BSD-3-Clause OR MIT OR Apache-2.0 — 2, CDLA-Permissive-2.0 — 2, MIT OR Apache-2.0 OR LGPL-2.1-or-later — 2, (MIT OR Apache-2.0) AND IJG — 1, 0BSD OR MIT OR Apache-2.0 — 1, Apache-2.0 (license-file) — 1, Apache-2.0 AND ISC — 1, Apache-2.0 OR BSL-1.0 — 1, BSD-2-Clause — 1, CC0-1.0 — 1, CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception — 1, CC0-1.0 OR MIT-0 OR Apache-2.0 — 1, MIT OR Apache-2.0 OR BSD-1-Clause — 1, MIT OR Apache-2.0 OR Zlib — 1, MIT OR BSD-3-Clause — 1, MIT OR Zlib OR Apache-2.0 — 1 |
-| Rust: Только в сервере (pa-server) | 10 | MIT OR Apache-2.0 — 7, MIT — 2, MIT AND BSD-3-Clause — 1 |
+| Rust: В приложениях (pa-frb, pa-ffi) | 643 | MIT OR Apache-2.0 — 344, MIT — 118, Apache-2.0 OR MIT — 87, Unicode-3.0 — 18, MPL-2.0 — 9, Apache-2.0 — 7, Zlib OR Apache-2.0 OR MIT — 7, Unlicense OR MIT — 6, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT — 5, BSD-3-Clause — 5, ISC — 5, Apache-2.0 OR ISC OR MIT — 3, Unlicense — 3, Zlib — 3, (MIT OR Apache-2.0) AND Unicode-3.0 — 2, BSD-2-Clause OR Apache-2.0 OR MIT — 2, BSD-3-Clause OR MIT OR Apache-2.0 — 2, CDLA-Permissive-2.0 — 2, MIT OR Apache-2.0 OR LGPL-2.1-or-later — 2, (MIT OR Apache-2.0) AND IJG — 1, 0BSD OR MIT OR Apache-2.0 — 1, Apache-2.0 (license-file) — 1, Apache-2.0 AND ISC — 1, Apache-2.0 OR BSL-1.0 — 1, BSD-2-Clause — 1, CC0-1.0 — 1, CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception — 1, CC0-1.0 OR MIT-0 OR Apache-2.0 — 1, MIT OR Apache-2.0 OR BSD-1-Clause — 1, MIT OR Apache-2.0 OR Zlib — 1, MIT OR BSD-3-Clause — 1, MIT OR Zlib OR Apache-2.0 — 1 |
+| Rust: Только в сервере (pa-server) | 11 | MIT OR Apache-2.0 — 7, MIT — 3, MIT AND BSD-3-Clause — 1 |
 | Rust: Только сборка, тесты и инструменты | 62 | MIT OR Apache-2.0 — 31, MIT — 15, Apache-2.0 OR MIT — 8, Apache-2.0 — 3, Zlib OR Apache-2.0 OR MIT — 3, BSD-2-Clause OR MIT OR Apache-2.0 — 1, MIT-0 — 1 |
-| Dart/Flutter: пакеты pub.dev | 191 | BSD-3-Clause — 134, MIT — 42, Apache-2.0 — 6, Apache-2.0 AND BSD-3-Clause — 3, MPL-2.0 — 2, Apache-2.0 AND MIT AND BSD-3-Clause — 1, BSD-2-Clause — 1, MIT AND BSD-3-Clause — 1, MIT AND Zlib AND BSD-3-Clause — 1 |
+| Dart/Flutter: пакеты pub.dev | 192 | BSD-3-Clause — 134, MIT — 43, Apache-2.0 — 6, Apache-2.0 AND BSD-3-Clause — 3, MPL-2.0 — 2, Apache-2.0 AND MIT AND BSD-3-Clause — 1, BSD-2-Clause — 1, MIT AND BSD-3-Clause — 1, MIT AND Zlib AND BSD-3-Clause — 1 |
 | Нативные библиотеки | 27 | LGPL-2.1-or-later — 5, MIT — 4, Apache-2.0 — 2, BSD-2-Clause — 2, BSD-3-Clause — 2, BSD-3-Clause (build-time only) — 2, Apache-2.0 OR MIT — 1, BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 — 1, FTL — 1, GPL-3.0-or-later WITH GCC-exception-3.1 — 1, ISC — 1, LicenseRef-MSVC-Redistributable — 1, MIT (PNP ID data: XFree86-1.0) — 1, MIT (generator); generated loader: CC0-1.0 / Apache-2.0 — 1, MIT OR Apache-2.0 OR BSL-1.0 — 1, Zlib — 1 |
 | Референсы `LicenseRef-Reference-Only` | 4 | только в `docs/design/references/`, в сборки не входят |
 
@@ -81,7 +81,8 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | coverage | 1.16.0 | BSD-3-Clause | transitive | pa_library |
 | cross_file | 0.3.5+5 | BSD-3-Clause | transitive | app |
 | crypto | 3.0.8 | BSD-3-Clause | transitive | app, pa_library |
-| cupertino_ui | 1.1.6 | BSD-3-Clause | transitive | app |
+| cupertino_icons | 1.0.9 | MIT | direct main | app |
+| cupertino_ui | 1.1.6 | BSD-3-Clause | direct main | app |
 | dbus | 0.8.1 | MPL-2.0 | direct main | app |
 | desktop_drop | 0.8.0 | Apache-2.0 | direct main | app |
 | equatable | 3.0.0 | MIT | transitive | pa_store_billing_revenuecat |
@@ -383,7 +384,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | dispatch2 | 0.3.1 | Zlib OR Apache-2.0 OR MIT |
 | displaydoc | 0.2.7 | MIT OR Apache-2.0 |
 | dlopen2 | 0.8.2 | MIT |
-| ecdsa | 0.17.0 | Apache-2.0 OR MIT |
+| ecdsa | 0.17.1 | Apache-2.0 OR MIT |
 | ed25519 | 3.0.0 | Apache-2.0 OR MIT |
 | ed25519-dalek | 3.0.0 | BSD-3-Clause |
 | elliptic-curve | 0.14.3 | Apache-2.0 OR MIT |
@@ -413,7 +414,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | foldhash | 0.2.0 | Zlib |
 | form_urlencoded | 1.2.3 | MIT OR Apache-2.0 |
 | fs-err | 3.3.2 | MIT OR Apache-2.0 |
-| fs4 | 0.13.1 | MIT OR Apache-2.0 |
+| fs4 | 1.1.1 | MIT OR Apache-2.0 |
 | futures | 0.3.34 | MIT OR Apache-2.0 |
 | futures-buffered | 0.2.14 | MIT |
 | futures-channel | 0.3.34 | MIT OR Apache-2.0 |
@@ -430,7 +431,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | generic-array | 1.4.5 | MIT |
 | getrandom | 0.2.17 | MIT OR Apache-2.0 |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 |
-| getrandom | 0.4.3 | MIT OR Apache-2.0 |
+| getrandom | 0.4.4 | MIT OR Apache-2.0 |
 | ghash | 0.5.1 | Apache-2.0 OR MIT |
 | ghash | 0.6.0 | Apache-2.0 OR MIT |
 | gimli | 0.34.0 | MIT OR Apache-2.0 |
@@ -495,7 +496,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | js-sys | 0.3.107 | MIT OR Apache-2.0 |
 | keccak | 0.2.2 | Apache-2.0 OR MIT |
 | kem | 0.3.0 | Apache-2.0 OR MIT |
-| keyring-core | 1.0.1 | MIT OR Apache-2.0 |
+| keyring-core | 1.1.0 | MIT OR Apache-2.0 |
 | kqueue | 1.2.1 | MIT |
 | kqueue-sys | 1.1.2 | MIT |
 | lazy-regex | 3.6.2 | MIT |
@@ -580,7 +581,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | oslog | 0.2.0 | MIT |
 | p256 | 0.14.0 | Apache-2.0 OR MIT |
 | p384 | 0.14.0 | Apache-2.0 OR MIT |
-| p521 | 0.14.0 | Apache-2.0 OR MIT |
+| p521 | 0.14.1 | Apache-2.0 OR MIT |
 | pageant | 0.2.5 | Apache-2.0 |
 | papaya | 0.2.5 | MIT |
 | parking | 2.2.1 | Apache-2.0 OR MIT |
@@ -621,20 +622,20 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | quick-xml | 0.42.0 | MIT |
 | quote | 1.0.47 | MIT OR Apache-2.0 |
 | r-efi | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
-| r-efi | 6.0.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
+| r-efi | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
 | rand | 0.10.3 | MIT OR Apache-2.0 |
 | rand | 0.9.5 | MIT OR Apache-2.0 |
 | rand_chacha | 0.9.0 | MIT OR Apache-2.0 |
 | rand_core | 0.10.1 | MIT OR Apache-2.0 |
 | rand_core | 0.9.5 | MIT OR Apache-2.0 |
 | rand_pcg | 0.10.3 | MIT OR Apache-2.0 |
-| rcgen | 0.14.10 | MIT OR Apache-2.0 |
+| rcgen | 0.14.12 | MIT OR Apache-2.0 |
 | realfft | 3.5.1 | MIT |
 | redox_syscall | 0.5.18 | MIT |
 | redox_users | 0.5.3 | MIT |
-| regex | 1.13.1 | MIT OR Apache-2.0 |
-| regex-automata | 0.4.18 | MIT OR Apache-2.0 |
-| regex-syntax | 0.8.11 | MIT OR Apache-2.0 |
+| regex | 1.13.2 | MIT OR Apache-2.0 |
+| regex-automata | 0.4.19 | MIT OR Apache-2.0 |
+| regex-syntax | 0.8.12 | MIT OR Apache-2.0 |
 | reloadable-core | 0.1.0 | MIT |
 | reloadable-state | 0.1.0 | MIT |
 | reqwest | 0.13.5 | MIT OR Apache-2.0 |
@@ -643,7 +644,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | rsa | 0.10.0-rc.18 | MIT OR Apache-2.0 |
 | rsqlite-vfs | 0.2.0 | MIT |
 | rubato | 0.16.2 | MIT |
-| rusqlite | 0.42.0 | MIT |
+| rusqlite | 0.43.0 | MIT |
 | russh | 0.65.1 | Apache-2.0 |
 | russh-cryptovec | 0.62.0 | Apache-2.0 |
 | russh-sftp | 3.0.1 | Apache-2.0 |
@@ -653,7 +654,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | rustfft | 6.4.1 | MIT OR Apache-2.0 |
 | rusticata-macros | 4.1.0 | MIT OR Apache-2.0 |
 | rustix | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
-| rustls | 0.23.46 | Apache-2.0 OR ISC OR MIT |
+| rustls | 0.23.49 | Apache-2.0 OR ISC OR MIT |
 | rustls-cert-file-reader | 0.4.2 | MIT |
 | rustls-cert-read | 0.3.0 | MIT |
 | rustls-cert-reloadable-resolver | 0.7.1 | MIT |
@@ -682,18 +683,18 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | seize | 0.5.1 | MIT |
 | semver | 1.0.28 | MIT OR Apache-2.0 |
 | send_wrapper | 0.6.0 | MIT OR Apache-2.0 |
-| serde | 1.0.229 | MIT OR Apache-2.0 |
+| serde | 1.0.230 | MIT OR Apache-2.0 |
 | serde_bytes | 0.11.19 | MIT OR Apache-2.0 |
-| serde_core | 1.0.229 | MIT OR Apache-2.0 |
-| serde_derive | 1.0.229 | MIT OR Apache-2.0 |
-| serde_json | 1.0.154 | MIT OR Apache-2.0 |
+| serde_core | 1.0.230 | MIT OR Apache-2.0 |
+| serde_derive | 1.0.230 | MIT OR Apache-2.0 |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 |
 | serde_repr | 0.1.21 | MIT OR Apache-2.0 |
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 |
 | serdect | 0.4.3 | Apache-2.0 OR MIT |
 | sha1 | 0.10.7 | MIT OR Apache-2.0 |
 | sha1 | 0.11.0 | MIT OR Apache-2.0 |
 | sha1_smol | 1.0.1 | BSD-3-Clause |
-| sha2 | 0.11.1 | MIT OR Apache-2.0 |
+| sha2 | 0.11.3 | MIT OR Apache-2.0 |
 | sha3 | 0.12.0 | MIT OR Apache-2.0 |
 | shake | 0.1.0 | MIT OR Apache-2.0 |
 | sharded-slab | 0.1.7 | MIT |
@@ -753,13 +754,13 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | tokio-rustls | 0.26.6 | MIT OR Apache-2.0 |
 | tokio-rustls-acme | 0.11.0 | Apache-2.0 OR MIT |
 | tokio-stream | 0.1.19 | MIT |
-| tokio-tungstenite | 0.29.0 | MIT |
+| tokio-tungstenite | 0.30.0 | MIT |
 | tokio-util | 0.7.20 | MIT |
 | tokio-websockets | 0.13.3 | MIT |
-| toml | 1.2.1+spec-1.1.0 | MIT OR Apache-2.0 |
+| toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_edit | 0.25.19+spec-1.1.0 | MIT OR Apache-2.0 |
-| toml_parser | 1.1.5+spec-1.1.0 | MIT OR Apache-2.0 |
+| toml_parser | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_writer | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 |
 | tower | 0.5.3 | MIT |
 | tower-http | 0.6.11 | MIT |
@@ -774,6 +775,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | transpose | 0.2.3 | MIT OR Apache-2.0 |
 | try-lock | 0.2.5 | MIT |
 | tungstenite | 0.29.0 | MIT OR Apache-2.0 |
+| tungstenite | 0.30.0 | MIT OR Apache-2.0 |
 | typenum | 1.20.1 | MIT OR Apache-2.0 |
 | uds_windows | 1.2.1 | MIT |
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
@@ -793,13 +795,13 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | universal-hash | 0.6.1 | MIT OR Apache-2.0 |
 | untrusted | 0.9.0 | ISC |
 | ureq | 3.5.2 | MIT OR Apache-2.0 |
-| ureq-proto | 0.7.1 | MIT OR Apache-2.0 |
+| ureq-proto | 0.7.2 | MIT OR Apache-2.0 |
 | url | 2.5.9 | MIT OR Apache-2.0 |
 | utf8-zero | 0.8.1 | MIT OR Apache-2.0 |
 | utf8_iter | 1.1.0 | Apache-2.0 OR MIT |
 | utf8parse | 0.2.2 | Apache-2.0 OR MIT |
 | utf_types | 1.0.0 | Apache-2.0 OR MIT |
-| uuid | 1.29.2 | Apache-2.0 OR MIT |
+| uuid | 1.29.3 | Apache-2.0 OR MIT |
 | valuable | 0.1.1 | MIT |
 | walkdir | 2.5.0 | Unlicense OR MIT |
 | want | 0.3.2 | MIT |
@@ -831,6 +833,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | windows-interface | 0.100.0 | MIT OR Apache-2.0 |
 | windows-interface | 0.59.3 | MIT OR Apache-2.0 |
 | windows-link | 0.100.0 | MIT OR Apache-2.0 |
+| windows-link | 0.101.0 | MIT OR Apache-2.0 |
 | windows-link | 0.2.1 | MIT OR Apache-2.0 |
 | windows-native-keyring-store | 1.1.0 | MIT OR Apache-2.0 |
 | windows-numerics | 0.3.1 | MIT OR Apache-2.0 |
@@ -839,9 +842,9 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | windows-result | 0.4.1 | MIT OR Apache-2.0 |
 | windows-strings | 0.100.0 | MIT OR Apache-2.0 |
 | windows-strings | 0.5.1 | MIT OR Apache-2.0 |
+| windows-sys | 0.101.0 | MIT OR Apache-2.0 |
 | windows-sys | 0.45.0 | MIT OR Apache-2.0 |
 | windows-sys | 0.52.0 | MIT OR Apache-2.0 |
-| windows-sys | 0.59.0 | MIT OR Apache-2.0 |
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 |
 | windows-targets | 0.42.2 | MIT OR Apache-2.0 |
 | windows-targets | 0.52.6 | MIT OR Apache-2.0 |
@@ -881,7 +884,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | zerocopy-derive | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | zerofrom | 0.1.8 | Unicode-3.0 |
 | zerofrom-derive | 0.1.8 | Unicode-3.0 |
-| zeroize | 1.9.1 | Apache-2.0 OR MIT |
+| zeroize | 1.9.2 | Apache-2.0 OR MIT |
 | zeroize_derive | 1.5.0 | Apache-2.0 OR MIT |
 | zerotrie | 0.2.5 | Unicode-3.0 |
 | zerovec | 0.11.9 | Unicode-3.0 |
@@ -903,6 +906,7 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | pastey | 0.2.3 | MIT OR Apache-2.0 |
 | serde_path_to_error | 0.1.20 | MIT OR Apache-2.0 |
 | serde_urlencoded | 0.7.1 | MIT OR Apache-2.0 |
+| tokio-tungstenite | 0.29.0 | MIT |
 | utoipa | 6.0.0 | MIT OR Apache-2.0 |
 | utoipa-axum | 0.3.0 | MIT OR Apache-2.0 |
 | utoipa-gen | 6.0.1 | MIT OR Apache-2.0 |

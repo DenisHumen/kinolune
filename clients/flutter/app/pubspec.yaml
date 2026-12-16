@@ -57,6 +57,8 @@ dependencies:
   # UI-019: QR scanning with ZXing C++ (MIT/Apache-2.0), no Google services.
   flutter_zxing: ^3.1.1
   intl: ^0.20.2
+  # DSN-046: glyphs of the touch layout (MIT).
+  cupertino_icons: ^1.0.8
   cupertino_ui: ^1.1.6
   material_ui: ^1.1.0
   # PKG-019: macOS frameworks of our LGPL-2.1 libmpv (tools/mpv) for media_kit.

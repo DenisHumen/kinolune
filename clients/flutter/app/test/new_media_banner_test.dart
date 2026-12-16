@@ -199,7 +199,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('notice-media-art')),
-          matching: find.byType(Image),
+          matching: find.byKey(const ValueKey('art-placeholder')),
         ),
         findsWidgets,
       );

@@ -13,8 +13,9 @@
 //! folders and network sources (SMB, WebDAV): nothing here mounts or
 //! downloads the whole file, `lofty` reads the tag blocks only.
 //!
-//! LRC parsing and the online lookup (LRCLIB) live in the client, which
-//! picks the best of all sources (synced first).
+//! LRC parsing, the choice of the best lyrics (synced first) and the online
+//! lookup (LRCLIB) for clients of `pa-ffi` are in [`lrc`] and [`lrclib`]
+//! (TV-013); the Flutter app has its own in Dart.
 
 use std::io::{BufReader, Seek, SeekFrom};
 
@@ -27,6 +28,9 @@ use lofty::mpeg::MpegFile;
 use lofty::probe::Probe;
 use lofty::tag::ItemKey;
 use pa_vfs::{ErrorKind, SourceReader, Vfs, VfsError, VfsPath};
+
+pub mod lrc;
+pub mod lrclib;
 
 /// Largest `.lrc` file read; anything bigger is not lyrics.
 pub const MAX_LRC_BYTES: u64 = 1024 * 1024;

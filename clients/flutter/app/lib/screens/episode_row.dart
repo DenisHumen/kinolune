@@ -625,9 +625,13 @@ class _SnapPhysics extends ScrollPhysics {
     final tolerance = toleranceFor(position);
     final free = super.createBallisticSimulation(position, velocity);
     final end = free?.x(double.infinity) ?? position.pixels;
-    final target = ((end / extent).roundToDouble() * extent)
-        .clamp(position.minScrollExtent, position.maxScrollExtent)
-        .toDouble();
+    // The end of the row is a stop too: the list springs back to it, and the
+    // nearest card before it would push the last one off the page again.
+    final target = end > position.maxScrollExtent - extent / 2
+        ? position.maxScrollExtent
+        : ((end / extent).roundToDouble() * extent)
+              .clamp(position.minScrollExtent, position.maxScrollExtent)
+              .toDouble();
     if ((target - position.pixels).abs() < tolerance.distance &&
         velocity.abs() < tolerance.velocity) {
       return null;

@@ -514,7 +514,7 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
                       d.pageInsets.left,
                       0,
                       d.pageInsets.right,
-                      d.pageInsets.bottom + 90,
+                      d.bottomOf(context) + 90,
                     ),
                     sliver: SliverList.builder(
                       itemCount: entries.length,
@@ -601,7 +601,7 @@ class _Header extends StatelessWidget {
                 key: const ValueKey('browser-back'),
                 tooltip: dir.isEmpty ? l.commonBack : l.browserUp,
                 onPressed: onBack,
-                icon: const Icon(Icons.arrow_back),
+                icon: const BackButtonIcon(),
               ),
             ),
           Text(

@@ -63,6 +63,8 @@ class _FocusIconButtonState extends State<FocusIconButton> {
     return MinTapTarget(
       child: Tooltip(
         message: widget.tooltip,
+        // The button below says it already (DSN-045: «Back, Back»).
+        excludeFromSemantics: true,
         waitDuration: const Duration(milliseconds: 600),
         child: Semantics(
           button: true,

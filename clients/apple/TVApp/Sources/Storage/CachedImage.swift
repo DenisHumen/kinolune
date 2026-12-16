@@ -16,7 +16,8 @@ final class CachedImageLoader: @unchecked Sendable {
 
     /// The loader of the running app.
     static let shared = CachedImageLoader(
-        cache: (try? StorageLayout.appContainer()).map { ImageCache(directory: $0.imagesDirectory) }
+        cache: (try? StorageLayout.appContainer()).map { ImageCache(directory: $0.imagesDirectory) },
+        source: LibraryImageSource.shared
     )
 
     init(cache: ImageCache?, source: ImageSource = URLSessionImageSource()) {

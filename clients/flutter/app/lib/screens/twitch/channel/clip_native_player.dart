@@ -265,7 +265,7 @@ class _ClipFailed extends StatelessWidget {
               tooltip: l.commonBack,
               color: KColors.onArt,
               onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.arrow_back),
+              icon: const BackButtonIcon(),
             ),
           ),
           Center(

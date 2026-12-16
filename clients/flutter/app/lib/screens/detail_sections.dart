@@ -7,6 +7,7 @@
 // white outline (01 §4.5 badge/*): no Dolby or DTS logos.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:intl/intl.dart';
@@ -198,7 +199,7 @@ class DetailFacts extends StatelessWidget {
       return Column(
         key: factsKey,
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (facts.isNotEmpty)
             Text(
@@ -206,6 +207,7 @@ class DetailFacts extends StatelessWidget {
               [for (final f in facts) f.replaceAll(' ', '\u00a0')].join(' · '),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 fontSize: KDensity.of(context).type.caption + 1,
                 // Whole pixels: 20 a line at the usual size.
@@ -218,6 +220,7 @@ class DetailFacts extends StatelessWidget {
             Wrap(
               spacing: 8,
               runSpacing: 6,
+              alignment: WrapAlignment.center,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 for (final b in badges) TechBadge(b),
@@ -387,14 +390,26 @@ class _DetailHeroState extends State<DetailHero> {
     final d = KDensity.of(context);
     final l = context.l10n;
     final screen = MediaQuery.sizeOf(context);
+    // Whole pixels: the fade at the end left a thin line of the picture on
+    // a part of one.
     final heroHeight =
-        screen.height *
-        (d.isCompact(context) ? .5 : (d.isPhone ? .7 : (d.isTv ? .86 : .8)));
+        (screen.height *
+                (d.isCompact(context)
+                    ? .58
+                    : (d.isPhone ? .7 : (d.isTv ? .86 : .8))))
+            .floorToDouble();
     _heroHeight = heroHeight;
     // BUG-095: below the notch and the status bar (the back button sits in
     // a SafeArea), plus room for that button: a tall title column on a
     // narrow phone grows upward and must stop under it.
-    final topPad = d.safeTop(context) + (d.isTv ? 0 : 56);
+    // DSN-046: on a phone the picture is seen first, the title stands under
+    // it (in landscape there is no height to give away).
+    final topPad = math.max(
+      d.safeTop(context) + (d.isTv ? 0 : 56),
+      d.isCompact(context) && screen.height > screen.width
+          ? screen.height * .27
+          : 0.0,
+    );
     final trailer = _trailer;
     if (trailer != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
@@ -523,7 +538,7 @@ class _DetailHeroState extends State<DetailHero> {
                     // picture, and the actions must stay above the seasons
                     // and episodes, so «down» from them lands on the first
                     // episode, not on one to the right.
-                    child: d.isPhone || d.isTv || !widget.poster
+                    child: d.isCompact(context) || d.isTv || !widget.poster
                         ? widget.child
                         : Row(
                             crossAxisAlignment: CrossAxisAlignment.end,
@@ -594,7 +609,10 @@ class DetailBackdrop extends StatelessWidget {
     // UI-021: on phones the title and metadata run across the whole width,
     // so the scrim stays dark on the right too (a light backdrop left the
     // metadata at about 2:1).
-    final phone = KDensity.of(context).isPhone;
+    final d = KDensity.of(context);
+    final phone = d.isPhone;
+    final screen = MediaQuery.sizeOf(context);
+    final compact = phone && screen.height > screen.width;
     // DSN-040: edge to edge at any window shape; a narrower picture is
     // continued in its own colours (a poster when there is no backdrop).
     final a = this.art ?? DetailArt.of(item);
@@ -639,31 +657,50 @@ class DetailBackdrop extends StatelessWidget {
               ),
               child: v.build(context),
             ),
-          // Under the sidebar the art stays a little lighter than at the
-          // page's start edge, for the glass to pick up its colours.
-          LayoutBuilder(
-            builder: (context, c) {
-              final w = c.maxWidth;
-              final page = w.isFinite && w > bleed ? w - bleed : w;
-              double at(double share) =>
-                  w.isFinite && w > 0 ? (bleed + page * share) / w : share;
-              return DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: AlignmentDirectional.centerStart,
-                    end: AlignmentDirectional.centerEnd,
-                    colors: [
-                      bg.withValues(alpha: .8),
-                      bg.withValues(alpha: .9),
-                      bg.withValues(alpha: phone ? .7 : .55),
-                      bg.withValues(alpha: phone ? .6 : .06),
-                    ],
-                    stops: [0, at(0), at(.5), 1],
-                  ),
+          // DSN-046: on a phone the picture is clear above the title and goes
+          // dark only under the words, which run over its lower part.
+          if (compact)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    bg.withValues(alpha: 0),
+                    bg.withValues(alpha: .1),
+                    bg.withValues(alpha: .78),
+                    bg.withValues(alpha: .92),
+                  ],
+                  stops: const [0, .22, .46, 1],
                 ),
-              );
-            },
-          ),
+              ),
+            )
+          else
+            // Under the sidebar the art stays a little lighter than at the
+            // page's start edge, for the glass to pick up its colours.
+            LayoutBuilder(
+              builder: (context, c) {
+                final w = c.maxWidth;
+                final page = w.isFinite && w > bleed ? w - bleed : w;
+                double at(double share) =>
+                    w.isFinite && w > 0 ? (bleed + page * share) / w : share;
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.centerStart,
+                      end: AlignmentDirectional.centerEnd,
+                      colors: [
+                        bg.withValues(alpha: .8),
+                        bg.withValues(alpha: .9),
+                        bg.withValues(alpha: phone ? .7 : .55),
+                        bg.withValues(alpha: phone ? .6 : .06),
+                      ],
+                      stops: [0, at(0), at(.5), 1],
+                    ),
+                  ),
+                );
+              },
+            ),
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -751,7 +788,7 @@ class GlassBackButton extends StatelessWidget {
       tooltip: tooltip,
       onPressed: onPressed,
       color: KColors.onArt,
-      icon: const Icon(Icons.arrow_back),
+      icon: const BackButtonIcon(),
     ),
   );
 }
@@ -800,10 +837,13 @@ class DetailTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
+    // DSN-046: on a phone the title stands centred under the picture.
+    final centred = d.isCompact(context);
     final text = Text(
       item.title,
       key: const ValueKey('detail-title'),
       style: Theme.of(context).textTheme.displayLarge,
+      textAlign: centred ? TextAlign.center : null,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
     );
@@ -820,7 +860,7 @@ class DetailTitle extends StatelessWidget {
         child: Image(
           image: artworkProvider(url, width: decodeWidth(context, w)),
           fit: BoxFit.contain,
-          alignment: Alignment.centerLeft,
+          alignment: centred ? Alignment.center : Alignment.centerLeft,
           excludeFromSemantics: true,
           errorBuilder: (_, _, _) => text,
         ),
@@ -1165,7 +1205,10 @@ class TechInfoSection extends StatelessWidget {
     final rows = <(String, String)>[
       if (version != null && item.versionCount > 1)
         (l.detailTechVersion, version!.label),
-      (l.detailTechFile, t?.filePath ?? version?.filePath ?? item.filePath),
+      (
+        l.detailTechFile,
+        displayFilePath(l, t?.filePath ?? version?.filePath ?? item.filePath),
+      ),
       if (t?.container case final c?) (l.detailTechContainer, c),
       if ((t?.sizeBytes ?? version?.sizeBytes ?? 0) > 0)
         (

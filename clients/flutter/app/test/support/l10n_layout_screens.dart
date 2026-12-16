@@ -48,6 +48,15 @@ Future<void> _openFileBrowser(WidgetTester t, AppLocalizations l) async {
   await settle(t, 10);
 }
 
+/// DSN-046: on a phone the view and the sorting are in a sheet.
+Future<bool> _openOptions(WidgetTester t) async {
+  final button = find.byKey(const ValueKey('library-options'));
+  if (button.evaluate().isEmpty) return false;
+  await t.tap(button);
+  await settle(t, 8);
+  return true;
+}
+
 final _flows = <String, (Section, _Step?)>{
   'home': (Section.home, null),
   'movies': (Section.movies, null),
@@ -55,6 +64,7 @@ final _flows = <String, (Section, _Step?)>{
   'movies-list': (
     Section.movies,
     (t, _) async {
+      await _openOptions(t);
       await t.tap(find.byKey(const ValueKey('layout-list')));
       await settle(t, 6);
     },
@@ -62,6 +72,7 @@ final _flows = <String, (Section, _Step?)>{
   'movies-sort': (
     Section.movies,
     (t, _) async {
+      if (await _openOptions(t)) return;
       await t.tap(find.byKey(const ValueKey('sort-button')));
       await settle(t, 6);
     },
@@ -108,7 +119,7 @@ final _flows = <String, (Section, _Step?)>{
     (t, _) async {
       await _tap(t, 'The Archive');
       // DSN-038: the order is an entry of the page's «•••» menu.
-      await t.ensureVisible(find.byKey(const ValueKey('detail-more')));
+      await bringIntoView(t, find.byKey(const ValueKey('detail-more')));
       await settle(t, 4);
       await t.tap(find.byKey(const ValueKey('detail-more')));
       await settle(t, 6);
@@ -121,7 +132,7 @@ final _flows = <String, (Section, _Step?)>{
     (t, _) async {
       await _tap(t, 'The Archive');
       // DSN-038: the order is an entry of the page's «•••» menu.
-      await t.ensureVisible(find.byKey(const ValueKey('detail-more')));
+      await bringIntoView(t, find.byKey(const ValueKey('detail-more')));
       await settle(t, 4);
       await t.tap(find.byKey(const ValueKey('detail-more')));
       await settle(t, 6);
@@ -233,7 +244,7 @@ final _flows = <String, (Section, _Step?)>{
     Section.twitch,
     (t, _) async {
       // The tab pills scroll sideways: longer labels push it off a phone.
-      await t.ensureVisible(find.byKey(const ValueKey('twitch-tab-search')));
+      await bringIntoView(t, find.byKey(const ValueKey('twitch-tab-search')));
       await settle(t, 2);
       await t.tap(find.byKey(const ValueKey('twitch-tab-search')));
       await settle(t, 6);

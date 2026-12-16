@@ -328,7 +328,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       key: detailPlayKey,
       autofocus: !d.isPhone,
       primary: true,
-      expand: d.isPhone,
+      expand: d.isCompact(context),
       icon: Icons.play_arrow_rounded,
       label: progress != null
           ? l.detailResumeAt(formatTimecode(progress.positionMs))
@@ -399,9 +399,13 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                 ));
 
     final info = ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: d.isPhone ? double.infinity : 760),
+      constraints: BoxConstraints(
+        maxWidth: d.isCompact(context) ? double.infinity : 760,
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: d.isCompact(context)
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           DetailTitle(item: item, logoUrl: details.logoUrl),
@@ -448,11 +452,14 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                     ),
             ),
           ),
-          if (resumeLine != null) ...[
+          // The phone's button already says where it goes on from.
+          if (resumeLine != null &&
+              (!d.isCompact(context) || widget.resumeDevice != null)) ...[
             const SizedBox(height: 10),
             Text(
               resumeLine,
               key: const ValueKey('detail-resume-source'),
+              textAlign: d.isCompact(context) ? TextAlign.center : null,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: KColors.textSecondary,
               ),
@@ -463,13 +470,16 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           ReviewStrip(itemId: item.id),
           if (item.overview != null) ...[
             SizedBox(height: d.isTv || d.isCompact(context) ? 14 : 18),
-            ExpandableText(
-              item.overview!,
-              maxLines: d.isTv || d.isCompact(context)
-                  ? 3
-                  : (d.isPhone ? 6 : 4),
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: KColors.textSecondary,
+            SizedBox(
+              width: d.isCompact(context) ? double.infinity : null,
+              child: ExpandableText(
+                item.overview!,
+                maxLines: d.isTv || d.isCompact(context)
+                    ? 3
+                    : (d.isPhone ? 6 : 4),
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: KColors.textSecondary,
+                ),
               ),
             ),
           ],
@@ -531,7 +541,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
               ),
             ),
             SliverToBoxAdapter(
-              child: SizedBox(height: d.pageInsets.bottom + 24),
+              child: SizedBox(height: d.bottomOf(context) + 24),
             ),
           ],
         ),
