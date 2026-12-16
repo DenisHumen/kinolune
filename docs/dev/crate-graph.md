@@ -112,17 +112,24 @@ flowchart LR
   pa_eval --> pa_scanner
   pa_ffi --> pa_catalog
   pa_ffi --> pa_discovery
+  pa_ffi -. build .-> pa_flavor
   pa_ffi --> pa_flavor
   pa_ffi --> pa_library
   pa_ffi --> pa_lyrics
   pa_ffi --> pa_metadata
+  pa_ffi --> pa_model
   pa_ffi --> pa_playback
   pa_ffi --> pa_proxy
+  pa_ffi --> pa_remote_config
   pa_ffi --> pa_runtime
   pa_ffi -. dev .-> pa_scanner
   pa_ffi --> pa_secrets
   pa_ffi --> pa_sources
+  pa_ffi --> pa_sync
   pa_ffi --> pa_trickplay
+  pa_ffi -. dev .-> pa_twitch
+  pa_ffi --> pa_twitch
+  pa_ffi --> pa_twitch_chat
   pa_ffi --> pa_vfs
   pa_ffi --> pa_vfs_smb
   pa_frb --> pa_catalog
@@ -328,7 +335,7 @@ flowchart LR
 | `pa-dlna` | `core/crates/pa-dlna` | 4 | UPnP/DLNA media servers (NET-018): SSDP search on the LAN, device descriptions, ContentDirectory browse, and a server's folders as a read-only pa-vfs tree played through byte-range HTTP |
 | `pa-endpoints` | `core/crates/pa-endpoints` | 2 | Addresses of the project's own services in one place: our domain's subdomains, the discovery document of the API and the static hosting in use today (ADR-0226, SUB-034) |
 | `pa-eval` | `tools/crates/pa-eval` | 2 | Offline eval runner for the recognition corpus: metrics, reports, regression check (META-003) |
-| `pa-ffi` | `core/crates/pa-ffi` | 3 | UniFFI facade of the project_alpha core: one API for Kotlin and Swift |
+| `pa-ffi` | `core/crates/pa-ffi` | 4 | UniFFI facade of the project_alpha core: one API for Kotlin and Swift |
 | `pa-flavor` | `core/crates/pa-flavor` | 0 | Build flavors store and full (ADR-0007, CORE-013): cargo features, the workspace-wide Rust cfg and the runtime flavor query |
 | `pa-frb` | `core/crates/pa-frb` | 5 | flutter_rust_bridge facade of the project_alpha core for the Dart package pa_core |
 | `pa-imagecache` | `core/crates/pa-imagecache` | 3 | Disk LRU cache of provider artwork (posters, backdrops, stills) with provider size variants and offline use (LIB-013) |
@@ -358,7 +365,7 @@ flowchart LR
 | `pa-scanner` | `core/crates/pa-scanner` | 1 | Shallow incremental library scan over pa-vfs into pa-library: listing, (path, size, mtime) diff, soft delete with grace period (LIB-003); music tags and index (MUS-001); structural folder analysis (LIB-007) |
 | `pa-scrobble` | `core/crates/pa-scrobble` | 6 | Music scrobbling to Last.fm and ListenBrainz (MUS-015): when a play counts, now playing, an offline queue with retries, the desktop sign-in of Last.fm |
 | `pa-secrets` | `core/crates/pa-secrets` | 12 | Secret storage of project_alpha: OS keychains, platform callbacks, encrypted-file fallback, log redaction |
-| `pa-server` | `server` | 21 | Kinolune media server (mode B): axum HTTP on top of the core crates |
+| `pa-server` | `server` | 23 | Kinolune media server (mode B): axum HTTP on top of the core crates |
 | `pa-server-notice` | `core/crates/pa-server-notice` | 5 | "New Kinolune server found": mDNS watcher, desktop notice agent, setup links and the push relay seam (SRV-023) |
 | `pa-skip` | `core/crates/pa-skip` | 3 | Intro and credits detection for series: own audio fingerprints matched across a season, credits from black frames and text on black, chapter names, imported Plex/Jellyfin/EDL markers; segments stored in pa-library (PLAY-011, PLAY-015) |
 | `pa-smb2` | `core/crates/pa-smb2` | 2 | Safe Rust wrapper over libsmb2 (LGPL-2.1+) loaded at run time as a shared library (NET-002) |
