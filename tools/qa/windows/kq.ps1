@@ -72,8 +72,10 @@ $RunsDir = Join-Path $QaRoot 'runs'
 $CurrentFile = Join-Path $QaRoot 'current.json'
 $DefaultExe = Join-Path $env:LOCALAPPDATA 'Programs\Kinolune\Kinolune.exe'
 # Where the app keeps its data (path_provider on Windows: company "app.kinolune", product "Kinolune").
-$ProfileRoaming = Join-Path $env:APPDATA 'app.kinolune'
-$ProfileLocal = Join-Path $env:LOCALAPPDATA 'app.kinolune'
+# A test build with another CompanyName in Runner.rc has a profile of its own: KQ_COMPANY names it.
+$Company = if ($env:KQ_COMPANY) { $env:KQ_COMPANY } else { 'app.kinolune' }
+$ProfileRoaming = Join-Path $env:APPDATA $Company
+$ProfileLocal = Join-Path $env:LOCALAPPDATA $Company
 $DataDir = Join-Path $ProfileRoaming 'Kinolune'
 $DiagDir = Join-Path $DataDir 'diagnostics'
 
