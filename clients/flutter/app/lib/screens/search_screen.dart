@@ -34,6 +34,7 @@ import 'music/music_widgets.dart'
 import 'playback.dart';
 import 'routes.dart';
 import 'search_model.dart';
+import 'search_seasons.dart';
 import 'search_sources.dart';
 import 'twitch_screen.dart' show ChannelTile;
 
@@ -411,6 +412,14 @@ Widget _card(
   final key = ValueKey('search-${h.section.name}-$i');
   switch (h.section) {
     case SearchSection.movies || SearchSection.shows:
+      if (item is SeasonHit) {
+        return SeasonCard(
+          key: ValueKey('search-${item.show.id}-s${item.season}'),
+          hit: item,
+          width: width ?? d.posterWidth,
+          onTap: () => remember(() => openSeason(context, item)),
+        );
+      }
       final it = item as LibraryItem;
       return PosterCard(
         key: ValueKey('search-${it.id}'),
