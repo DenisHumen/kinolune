@@ -10,13 +10,11 @@ import Network
 /// `bonjourServices()` in `NSBonjourServices` (Info.plist). The first browse
 /// shows the Local Network permission prompt.
 ///
-/// `NWBrowser` gives the instance name and TXT record. The address comes
-/// from a short TCP connection to the service endpoint (Apple's way to
-/// resolve without `NetService`): the service is reported again with the
-/// address and port once it answers, within ``resolveTimeout``, and tried
-/// again while the service is there. Bonjour reports a service once per
-/// network interface, milliseconds apart: that neither restarts a resolve
-/// nor forgets a known address (TV-008).
+/// `NWBrowser` gives the instance name and TXT record, `NetService` the port
+/// and the addresses. A connection to the service endpoint, the way Apple
+/// suggests now, is not used: it never ends where a VPN has the default
+/// route or the loopback interface comes first, and the other side takes it
+/// for a visitor (TV-008).
 ///
 /// ```swift
 /// let discovery = LanDiscovery(browser: NWBrowserPlatformBrowser(), ownIds: [])
@@ -24,34 +22,17 @@ import Network
 /// try discovery.browse(kinds: discoverySourceKinds())
 /// ```
 public final class NWBrowserPlatformBrowser: PlatformBrowser, @unchecked Sendable {
-    /// How long a resolving connection may take.
-    public let resolveTimeout: TimeInterval
-
     private let queue = DispatchQueue(label: "app.kinolune.discovery")
     private let lock = NSLock()
     private var browsers: [String: NWBrowser] = [:]
-    /// Resolving connections by `"<type>|<instance>"`.
-    private var resolving: [String: NWConnection] = [:]
-    /// Services that are there, by the same key.
-    private var present: [String: Present] = [:]
+    /// Services that are there, by `"<type>|<instance>"`.
+    private var present: [String: Resolver] = [:]
 
-    private struct Present {
-        var endpoint: NWEndpoint
-        var txt: [TxtEntry]
-        var address: (host: NWEndpoint.Host, port: UInt16)?
-        var tries = 0
-    }
-
-    /// Pause before the next try to resolve: 1 s at first, 10 s at most.
-    private static func pause(after tries: Int) -> TimeInterval { min(Double(max(tries, 1)), 10) }
-
-    public init(resolveTimeout: TimeInterval = 3) {
-        self.resolveTimeout = resolveTimeout
-    }
+    public init() {}
 
     deinit {
         for browser in browsers.values { browser.cancel() }
-        for connection in resolving.values { connection.cancel() }
+        for resolver in present.values { resolver.stop() }
     }
 
     public func startBrowse(serviceType: String, sink: PlatformSink) throws {
@@ -84,14 +65,13 @@ public final class NWBrowserPlatformBrowser: PlatformBrowser, @unchecked Sendabl
     }
 
     public func stopBrowse(serviceType: String) {
-        let (browser, connections) = locked { () -> (NWBrowser?, [NWConnection]) in
+        let (browser, resolvers) = locked { () -> (NWBrowser?, [Resolver]) in
             let prefix = serviceType + "|"
-            let keys = resolving.keys.filter { $0.hasPrefix(prefix) }
-            present = present.filter { !$0.key.hasPrefix(prefix) }
-            return (browsers.removeValue(forKey: serviceType), keys.compactMap { resolving.removeValue(forKey: $0) })
+            let keys = present.keys.filter { $0.hasPrefix(prefix) }
+            return (browsers.removeValue(forKey: serviceType), keys.compactMap { present.removeValue(forKey: $0) })
         }
         browser?.cancel()
-        connections.forEach { $0.cancel() }
+        resolvers.forEach { $0.stop() }
     }
 
     private func locked<T>(_ body: () -> T) -> T {
@@ -109,9 +89,7 @@ public final class NWBrowserPlatformBrowser: PlatformBrowser, @unchecked Sendabl
                 found(result, serviceType: serviceType, sink: sink)
             case let .removed(result):
                 guard case let .service(name, _, _, _) = result.endpoint else { continue }
-                let key = "\(serviceType)|\(name)"
-                _ = locked { present.removeValue(forKey: key) }
-                cancelResolve(key: key)
+                locked { present.removeValue(forKey: "\(serviceType)|\(name)") }?.stop()
                 sink.serviceLost(instance: name)
             default:
                 break
@@ -119,94 +97,21 @@ public final class NWBrowserPlatformBrowser: PlatformBrowser, @unchecked Sendabl
         }
     }
 
+    /// Bonjour names a service once per network interface: only the first
+    /// time, or with another TXT record, is there something to ask.
     private func found(_ result: NWBrowser.Result, serviceType: String, sink: PlatformSink) {
-        guard case let .service(name, _, _, _) = result.endpoint else { return }
+        guard case let .service(name, type, domain, _) = result.endpoint else { return }
         let key = "\(serviceType)|\(name)"
-        let (known, busy) = locked { () -> (Present, Bool) in
-            var service = present[key] ?? Present(endpoint: result.endpoint, txt: [])
-            let moved = service.txt != Self.txtEntries(result.metadata)
-            service.endpoint = result.endpoint
-            service.txt = Self.txtEntries(result.metadata)
-            service.tries = 0
-            present[key] = service
-            // A new TXT record may come with a new port: the address is
-            // asked again, and the known one serves until then.
-            return (service, resolving[key] != nil || (service.address != nil && !moved))
+        let txt = Self.txtEntries(result.metadata)
+        let (old, made) = locked { () -> (Resolver?, Resolver?) in
+            let old = present[key]
+            guard old?.txt != txt else { return (nil, nil) }
+            let made = Resolver(name: name, type: type, domain: domain, txt: txt, known: old, sink: sink)
+            present[key] = made
+            return (old, made)
         }
-        report(known, name: name, sink: sink)
-        if !busy { resolve(key: key, name: name, sink: sink) }
-    }
-
-    private func report(_ service: Present, name: String, sink: PlatformSink) {
-        let address = service.address.flatMap { Self.address($0.host) }
-        sink.serviceFound(service: PlatformService(
-            instance: name,
-            host: address == nil ? service.address.map { Self.string($0.host) } ?? "" : "",
-            port: service.address?.port ?? 0,
-            addresses: address.map { [$0] } ?? [],
-            txt: service.txt
-        ))
-    }
-
-    /// Connects to the service for its address, again and again while it is
-    /// there.
-    private func resolve(key: String, name: String, sink: PlatformSink) {
-        let connection = locked { () -> NWConnection? in
-            guard resolving[key] == nil, var service = present[key] else { return nil }
-            service.tries += 1
-            present[key] = service
-            let made = NWConnection(to: service.endpoint, using: .tcp)
-            resolving[key] = made
-            return made
-        }
-        guard let connection else { return }
-        connection.stateUpdateHandler = { [weak self, weak connection] state in
-            guard let self, let connection else { return }
-            switch state {
-            case .ready:
-                guard case let .hostPort(host, port)? = connection.currentPath?.remoteEndpoint else {
-                    self.again(key: key, name: name, sink: sink, after: connection)
-                    return
-                }
-                let service = self.locked { () -> Present? in
-                    self.present[key]?.address = (host, port.rawValue)
-                    return self.present[key]
-                }
-                self.cancelResolve(key: key, only: connection)
-                if let service { self.report(service, name: name, sink: sink) }
-            case .failed, .waiting:
-                self.again(key: key, name: name, sink: sink, after: connection)
-            default:
-                break
-            }
-        }
-        connection.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + resolveTimeout) { [weak self, weak connection] in
-            guard let connection else { return }
-            self?.again(key: key, name: name, sink: sink, after: connection)
-        }
-    }
-
-    /// `connection` gave no address: the next try, unless it was given up.
-    private func again(key: String, name: String, sink: PlatformSink, after connection: NWConnection) {
-        let tries = locked { resolving[key] === connection ? present[key]?.tries : nil }
-        cancelResolve(key: key, only: connection)
-        guard let tries else { return }
-        queue.asyncAfter(deadline: .now() + Self.pause(after: tries)) { [weak self] in
-            self?.resolve(key: key, name: name, sink: sink)
-        }
-    }
-
-    /// Forgets the resolving connection of `key` (only if it is `only`,
-    /// when given) and cancels it.
-    private func cancelResolve(key: String, only: NWConnection? = nil) {
-        let current = locked { () -> NWConnection? in
-            guard let current = resolving[key], only == nil || current === only else { return nil }
-            resolving[key] = nil
-            return current
-        }
-        current?.cancel()
-        only?.cancel()
+        old?.stop()
+        made?.start()
     }
 
     /// TXT entries of a Bonjour result.
@@ -216,22 +121,88 @@ public final class NWBrowserPlatformBrowser: PlatformBrowser, @unchecked Sendabl
             .map { TxtEntry(key: $0.key, value: Data($0.value.utf8)) }
             .sorted { $0.key < $1.key }
     }
+}
 
-    /// An IP address without the IPv6 zone, `nil` for a host name.
-    static func address(_ host: NWEndpoint.Host) -> String? {
-        switch host {
-        case let .ipv4(a):
-            return "\(a)"
-        case let .ipv6(a):
-            return "\(a)".split(separator: "%").first.map(String.init)
-        default:
-            return nil
+/// Asks the system for the port and the addresses of one service until it
+/// is stopped, and reports them.
+final class Resolver: NSObject, NetServiceDelegate, @unchecked Sendable {
+    let txt: [TxtEntry]
+    private let name: String
+    private let sink: PlatformSink
+    private let type: String
+    private let domain: String
+    /// This and what follows: on the main thread. A `NetService` belongs to
+    /// the run loop of the thread that makes it.
+    private var service: NetService?
+    private var port: UInt16
+    private var addresses: [String]
+    private var stopped = false
+
+    /// `known`: the same service before its TXT record changed. Its address
+    /// serves until the new one is there.
+    init(name: String, type: String, domain: String, txt: [TxtEntry], known: Resolver?, sink: PlatformSink) {
+        self.name = name
+        self.txt = txt
+        self.sink = sink
+        port = known?.port ?? 0
+        addresses = known?.addresses ?? []
+        self.type = type.hasSuffix(".") ? type : type + "."
+        self.domain = domain
+    }
+
+    func start() {
+        report()
+        DispatchQueue.main.async { [self] in
+            guard !stopped else { return }
+            let service = NetService(domain: domain, type: type, name: name)
+            service.delegate = self
+            self.service = service
+            // 0: until stopped, as more addresses come.
+            service.resolve(withTimeout: 0)
         }
     }
 
-    /// A host as text (`nas.local`, `192.168.1.2`).
-    static func string(_ host: NWEndpoint.Host) -> String {
-        if case let .name(name, _) = host { return name }
-        return address(host) ?? "\(host)"
+    func stop() {
+        DispatchQueue.main.async { [self] in
+            stopped = true
+            service?.delegate = nil
+            service?.stop()
+            service = nil
+        }
+    }
+
+    func netServiceDidResolveAddress(_ sender: NetService) {
+        let found = (sender.addresses ?? []).compactMap(Self.address)
+        guard !stopped, !found.isEmpty, let port = UInt16(exactly: sender.port) else { return }
+        self.port = port
+        addresses = found
+        report()
+    }
+
+    func netService(_ sender: NetService, didNotResolve _: [String: NSNumber]) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, !self.stopped else { return }
+            self.service?.resolve(withTimeout: 0)
+        }
+    }
+
+    private func report() {
+        sink.serviceFound(service: PlatformService(instance: name, host: "", port: port, addresses: addresses, txt: txt))
+    }
+
+    /// The address of a `sockaddr`. Link-local IPv6 is left out: without its
+    /// zone nobody can connect to it. Loopback stays: a service of this very
+    /// device may have no other, and the core takes it last.
+    static func address(_ data: Data) -> String? {
+        data.withUnsafeBytes { raw -> String? in
+            guard let base = raw.baseAddress, raw.count >= MemoryLayout<sockaddr>.size else { return nil }
+            var text = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            let length = socklen_t(raw.count)
+            guard getnameinfo(
+                base.assumingMemoryBound(to: sockaddr.self), length, &text, socklen_t(text.count), nil, 0, NI_NUMERICHOST
+            ) == 0 else { return nil }
+            let found = String(cString: text)
+            return found.lowercased().hasPrefix("fe80:") ? nil : found
+        }
     }
 }
