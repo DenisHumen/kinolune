@@ -1038,18 +1038,8 @@ class _Hero extends StatelessWidget {
             bottom: 0,
             // Drawn again by the shell in the strip under the panel.
             child: ShellBleedArt(
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (r) => LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    KColors.onArt,
-                    KColors.onArt,
-                    KColors.onArt.withValues(alpha: 0),
-                  ],
-                  stops: const [0, .55, 1],
-                ).createShader(r),
+              child: HeroFadeOut(
+                from: .55,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
