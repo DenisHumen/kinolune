@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-014: in-app notice banners (ADR-0247), the queue of ADR-0090 on tvOS:
+// TV-014: in-app notice banners (ADR-0252), the queue of ADR-0090 on tvOS:
 // one card at the top right over any screen, the player included, that hides
 // by itself and never takes the focus.
 import SwiftUI
