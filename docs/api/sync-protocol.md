@@ -217,7 +217,7 @@ sequenceDiagram
 
 ### 7.6. Эфир Twitch на другом устройстве (`tw`)
 
-> Задача `TWI-038` · решение: ADR-NNNN (`docs/adr/NNNN-twitch-watch-on-phone.md`) · реализация: `core/crates/pa-sync/src/twitch_watch.rs`, `SyncService::twitch_watch_send`, `pa-frb` `CoreSync::twitch_watch_send`, `clients/flutter/app/lib/twitch/twitch_watch_remote.dart` · тесты: `core/crates/pa-sync/tests/service.rs` (`twitch_watch_reaches_the_phone_sealed`), `clients/flutter/app/test/twitch_remote_chat_test.dart`.
+> Задача `TWI-038` · решение: ADR-NNNN (`docs/adr/0251-twitch-watch-on-phone.md`) · реализация: `core/crates/pa-sync/src/twitch_watch.rs`, `SyncService::twitch_watch_send`, `pa-frb` `CoreSync::twitch_watch_send`, `clients/flutter/app/lib/twitch/twitch_watch_remote.dart` · тесты: `core/crates/pa-sync/tests/service.rs` (`twitch_watch_reaches_the_phone_sealed`), `clients/flutter/app/test/twitch_remote_chat_test.dart`.
 
 - Кадр `{"t":"tw","action","hlc","to"?,"sealed"}`. `action`: `watching` — «у меня играет этот эфир» (повтор каждые 10 с), `ended` — «эфир у меня закончился», `link` — ссылка открыть на телефоне, `sent` — телефон отправил сообщение в чат этого эфира (пузырь «Отправлено» и на ТВ, состояние `{v, login, text}`); неизвестное значение читается как `other` и пропускается. Без `to` — для всех устройств семьи, с `to` — для одного; отправитель свои кадры не получает.
 - `sealed` обязателен: контейнер `sb1` (§7.3) с ключом семьи и контекстом `tw:<hlc.device>` (кадр нельзя выдать за кадр другого устройства); открытый текст — JSON приложения не длиннее 4 КиБ (`MAX_STATE_LEN`): `v: 1`, `login`, `userId`, `displayName`, `title`, `latencyMs`; для `link` — `url`.
