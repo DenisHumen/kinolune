@@ -262,6 +262,30 @@ void main() {
       ),
     );
 
+    // BUG-134: with Reduce Motion the artwork does not pulse on pause.
+    for (final reduce in [true, false]) {
+      testWidgets('the artwork on pause, Reduce Motion: $reduce', (t) async {
+        _surface(t, const Size(400, 800));
+        await t.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(
+              size: const Size(400, 800),
+              disableAnimations: reduce,
+            ),
+            child: MaterialApp(home: NowPlayingScreen(controller: c)),
+          ),
+        );
+        await c.play(_tracks(2));
+        await t.pumpAndSettle();
+        c.pause();
+        await t.pumpAndSettle();
+        final scales = t
+            .widgetList<AnimatedScale>(find.byType(AnimatedScale))
+            .map((w) => w.scale);
+        expect(scales.contains(0.86), !reduce);
+      });
+    }
+
     testWidgets('phone: a capsule that opens Now Playing', (t) async {
       _surface(t, const Size(400, 800));
       await t.pumpWidget(host(MiniPlayerStyle.capsule));

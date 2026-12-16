@@ -90,7 +90,7 @@ final class TVAppUITests: XCTestCase {
         // the remote scrolls the list down to it.
         let clear = app.buttons["settings-clear-cache"]
         XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
-        for _ in 0 ..< 20 where !clear.hasFocus {
+        for _ in 0 ..< 24 where !clear.hasFocus {
             remote.press(.down)
         }
         XCTAssertTrue(clear.waitForExistence(timeout: 10))
@@ -244,11 +244,282 @@ final class TVAppUITests: XCTestCase {
         attachScreenshot("detail-show-back-from-episode")
     }
 
+    // TV-019: a movie page has three lines of the overview; «More» above Play
+    // opens the whole text, Back closes it. The facts carry the ratings of the
+    // services and the age rating.
+    func testMovieDetailOverviewAndRatings() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["card-m3"].waitForExistence(timeout: 20))
+        let remote = XCUIRemote.shared
+        remote.press(.down)
+        XCTAssertTrue(app.buttons["card-m3"].hasFocus)
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
+        // The page opens on Play, not on the overview above it.
+        waitForFocus(app.buttons["detail-play"])
+
+        let facts = app.descendants(matching: .any)["detail-facts"].label
+        XCTAssertTrue(facts.contains("TMDB rating 7"), facts)
+        XCTAssertTrue(facts.contains("PG-13"), facts)
+
+        let overview = app.buttons["detail-overview"]
+        XCTAssertTrue(overview.exists)
+        // Three lines of the body font (about 35 pt each) and no more.
+        XCTAssertLessThan(overview.frame.height, 4 * 35)
+        XCTAssertGreaterThan(overview.frame.height, 2 * 35)
+        attachScreenshot("detail-movie-ratings")
+
+        remote.press(.up)
+        waitForFocus(overview)
+        remote.press(.select)
+        let full = app.buttons["overview-full"]
+        XCTAssertTrue(full.waitForExistence(timeout: 5))
+        XCTAssertTrue(full.label.contains("Sentence 9"), full.label)
+        attachScreenshot("detail-overview-full")
+        remote.press(.menu)
+        XCTAssertTrue(full.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["detail-title"].label, "Sample Movie 3")
+        waitForFocus(overview)
+    }
+
+    // TV-019: a full text taller than the panel scrolls with Down and Up and
+    // stops at its ends; Select closes the panel too.
+    func testTallOverviewScrollsAndSelectCloses() {
+        let app = launch()
+        openShow(4, in: app)
+        waitForFocus(app.buttons["detail-play"])
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        let overview = app.buttons["detail-overview"]
+        waitForFocus(overview)
+        remote.press(.select)
+        let full = app.buttons["overview-full"]
+        XCTAssertTrue(full.waitForExistence(timeout: 5))
+
+        func shot(after button: XCUIRemote.Button? = nil, times: Int = 1) -> [UInt8] {
+            for _ in 0 ..< times { button.map { remote.press($0) } }
+            settle()
+            return pixels(of: full)
+        }
+        let top = shot()
+        let moved = difference(top, shot(after: .down))
+        attachScreenshot("detail-overview-scrolled")
+        XCTAssertGreaterThan(moved, 0.005, "Down scrolls the text")
+        let end = shot(after: .down, times: 8)
+        XCTAssertGreaterThan(difference(top, end), moved / 2)
+        XCTAssertLessThan(difference(end, shot(after: .down)), moved / 4, "the text stops at its end")
+        attachScreenshot("detail-overview-end")
+        XCTAssertLessThan(difference(top, shot(after: .up, times: 10)), moved / 4, "Up scrolls back to the start")
+
+        remote.press(.select)
+        XCTAssertTrue(full.waitForNonExistence(timeout: 5))
+        waitForFocus(overview)
+    }
+
+    // TV-019: an overview that fits is plain text: nothing to focus above Play.
+    func testShortOverviewIsNotAButton() {
+        let app = launch()
+        openShow(2, in: app)
+        XCTAssertTrue(app.staticTexts["detail-overview"].exists)
+        XCTAssertFalse(app.buttons["detail-overview"].exists)
+    }
+
+    // TV-019: on a show page the season tabs and the first episode cards are
+    // whole on the first screen, before anything scrolls; also with a long
+    // title, an original title and a long overview (show 4).
+    func testShowDetailShowsEpisodesWithoutScrolling() {
+        for (show, episode) in [(1, "card-e111"), (4, "card-e411")] {
+            let app = launch()
+            openShow(show, in: app)
+            waitForFocus(app.buttons["detail-play"])
+            let screen = app.windows.firstMatch.frame
+            for id in ["season-tab-1", episode] {
+                let element = app.buttons[id]
+                XCTAssertTrue(element.waitForExistence(timeout: 5), id)
+                XCTAssertTrue(screen.contains(element.frame), "\(id) \(element.frame) not in \(screen)")
+            }
+            // Room for the caption under the card too.
+            XCTAssertLessThan(app.buttons[episode].frame.maxY, screen.maxY - 90)
+            attachScreenshot("detail-show-\(show)-first-screen")
+
+            // The remote: Play → the tabs → the first episode.
+            XCUIRemote.shared.press(.down)
+            XCTAssertTrue(app.buttons["season-tab-1"].hasFocus)
+            XCUIRemote.shared.press(.down)
+            waitForFocus(app.buttons[episode])
+            app.terminate()
+        }
+    }
+
+    // TV-020: a watched poster is dimmed, in full colour with the focus and
+    // with the setting off; «Watched at the End» moves it behind the rest.
+    func testWatchedCardsAreDimmedAndListedLast() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        remote.press(.up)
+        remote.press(.right)
+        XCTAssertTrue(app.staticTexts["screen-movies"].waitForExistence(timeout: 10))
+        let watched = app.buttons["card-m2"]
+        XCTAssertTrue(watched.waitForExistence(timeout: 5))
+        XCTAssertEqual(watched.label, "Sample Movie 2, Watched")
+        XCTAssertEqual(app.buttons["card-m1"].label, "Sample Movie 1")
+        settle()
+        let dimmed = brightness(of: watched)
+        attachScreenshot("movies-watched-dimmed")
+
+        remote.press(.down)
+        XCTAssertTrue(moveLeft(to: app.buttons["card-m1"]))
+        remote.press(.right)
+        waitForFocus(watched)
+        settle()
+        let focused = brightness(of: watched)
+        XCTAssertGreaterThan(focused, dimmed * 1.15, "full colour with the focus")
+        attachScreenshot("movies-watched-focused")
+
+        // Settings → Appearance: no dimming, watched last.
+        openTab("Settings", .right, in: app)
+        toggle("settings-dim-watched", in: app)
+        toggle("settings-watched-last", in: app)
+        attachScreenshot("settings-appearance")
+        openTab("Movies", .left, in: app)
+        XCTAssertTrue(app.staticTexts["screen-movies"].waitForExistence(timeout: 10))
+
+        // m2 is gone from the second place: m1, m3, m4…
+        let first = app.buttons["card-m1"].frame
+        XCTAssertEqual(app.buttons["card-m3"].frame.minY, first.minY, accuracy: 2)
+        XCTAssertLessThan(app.buttons["card-m3"].frame.minX, first.maxX + first.width)
+        remote.press(.down)
+        settle()
+        remote.press(.down)
+        settle()
+        // The second row ends with the last unwatched movie and then m2.
+        XCTAssertTrue(watched.waitForExistence(timeout: 5))
+        let lastUnwatched = app.buttons["card-m14"].frame
+        XCTAssertEqual(watched.frame.minY, lastUnwatched.minY, accuracy: 2)
+        XCTAssertGreaterThan(watched.frame.minX, lastUnwatched.maxX)
+        XCTAssertFalse(watched.hasFocus)
+        XCTAssertGreaterThan(brightness(of: watched), dimmed * 1.15, "not dimmed with the setting off")
+        attachScreenshot("movies-watched-last")
+    }
+
+    // TV-020: the watched episode of a season is dimmed too, in full colour
+    // with the focus. The unwatched one next to it is the control: the focus
+    // alone does not make a card that much brighter.
+    func testWatchedEpisodeIsDimmed() {
+        let app = launch()
+        openShow(1, in: app)
+        let watched = app.buttons["card-e111"]
+        let other = app.buttons["card-e112"]
+        XCTAssertTrue(watched.waitForExistence(timeout: 5))
+        XCTAssertTrue(watched.label.hasSuffix(", Watched"), watched.label)
+        XCTAssertFalse(other.label.contains("Watched"))
+        waitForFocus(app.buttons["detail-play"])
+        settle()
+        let dimmed = brightness(of: watched)
+        let plain = brightness(of: other)
+        attachScreenshot("detail-show-watched-episode")
+
+        // Play → the tabs → the first episode → the second.
+        let remote = XCUIRemote.shared
+        remote.press(.down)
+        waitForFocus(app.buttons["season-tab-1"])
+        remote.press(.down)
+        waitForFocus(watched)
+        settle()
+        let watchedGain = brightness(of: watched) / dimmed
+        attachScreenshot("detail-show-watched-episode-focused")
+        remote.press(.right)
+        waitForFocus(other)
+        settle()
+        let plainGain = brightness(of: other) / plain
+        XCTAssertGreaterThan(watchedGain, 1.15, "full colour with the focus")
+        XCTAssertLessThan(plainGain, 1.1, "an unwatched card is not dimmed")
+    }
+
     // TV-007: an empty library says so on Home instead of showing empty rows.
     func testEmptyLibraryHome() {
         let app = launch(["-fixture-library-empty"])
         XCTAssertTrue(app.staticTexts["home-empty"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["row-continue"].exists)
+    }
+
+    /// TV Shows → the poster of `Sample Show n` → its Detail.
+    private func openShow(_ n: Int, in app: XCUIApplication) {
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        remote.press(.up)
+        remote.press(.right)
+        remote.press(.right)
+        XCTAssertTrue(app.staticTexts["screen-tv-shows"].waitForExistence(timeout: 10))
+        remote.press(.down)
+        XCTAssertTrue(app.buttons["card-s1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(moveLeft(to: app.buttons["card-s1"]))
+        for _ in 1 ..< n { remote.press(.right) }
+        waitForFocus(app.buttons["card-s\(n)"])
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
+    }
+
+    private func waitForFocus(_ element: XCUIElement, timeout: TimeInterval = 5) {
+        expectation(for: NSPredicate(format: "hasFocus == true"), evaluatedWith: element)
+        waitForExpectations(timeout: timeout)
+    }
+
+    /// Focus and dim animations are over.
+    private func settle() { Thread.sleep(forTimeInterval: 1) }
+
+    /// Back to the tab bar with Menu and along it to a tab. One press at a
+    /// time: presses during the move of the focus are lost.
+    private func openTab(_ title: String, _ direction: XCUIRemote.Button, in app: XCUIApplication) {
+        XCUIRemote.shared.press(.menu)
+        settle()
+        let tab = app.tabBars.buttons[title]
+        for _ in 0 ..< tabs.count where !tab.hasFocus {
+            XCUIRemote.shared.press(direction)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertTrue(tab.hasFocus, title)
+    }
+
+    /// Down the Settings list to a switch, and Select on it.
+    private func toggle(_ id: String, in app: XCUIApplication) {
+        let row = app.descendants(matching: .any)[id]
+        // The focus belongs to the list cell, the identifier to the switch
+        // in it: the cell whose frame holds the switch.
+        let cell = app.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        func focused() -> Bool {
+            guard row.exists else { return false }
+            if row.hasFocus { return true }
+            return cell.exists && cell.frame.contains(CGPoint(x: row.frame.midX, y: row.frame.midY))
+        }
+        var found = focused()
+        for _ in 0 ..< 24 where !found {
+            XCUIRemote.shared.press(.down)
+            Thread.sleep(forTimeInterval: 0.3)
+            found = focused()
+        }
+        XCTAssertTrue(found, id)
+        XCUIRemote.shared.press(.select)
+        settle()
+    }
+
+    /// Mean brightness (0…1) of the middle of an element on the screen.
+    private func brightness(of element: XCUIElement) -> Double {
+        guard let image = element.screenshot().image.cgImage else { return 0 }
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        let middle = CGRect(x: w * 0.25, y: h * 0.2, width: w * 0.5, height: h * 0.5)
+        guard let crop = image.cropping(to: middle) else { return 0 }
+        var px = [UInt8](repeating: 0, count: 4)
+        let context = CGContext(
+            data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
+        context?.interpolationQuality = .high
+        context?.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Double(Int(px[0]) + Int(px[1]) + Int(px[2])) / (3 * 255)
     }
 
     /// Presses left until `element` has the focus (at most a row of six).
@@ -258,6 +529,24 @@ final class TVAppUITests: XCTestCase {
             XCUIRemote.shared.press(.left)
         }
         return element.hasFocus
+    }
+
+    /// The picture of an element on the screen as 480 × 270 gray pixels.
+    private func pixels(of element: XCUIElement) -> [UInt8] {
+        let w = 480, h = 270
+        var px = [UInt8](repeating: 0, count: w * h)
+        guard let image = element.screenshot().image.cgImage else { return px }
+        let context = CGContext(
+            data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+        )
+        context?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return px
+    }
+
+    /// Mean difference (0…1) of two pictures of `pixels(of:)`.
+    private func difference(_ a: [UInt8], _ b: [UInt8]) -> Double {
+        Double(zip(a, b).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }) / Double(255 * a.count)
     }
 
     private func attachScreenshot(_ name: String) {

@@ -467,3 +467,56 @@ fn rating_policy_and_parent_ratings() {
     assert!(cat.movies().unwrap().is_empty());
     assert!(cat.sources().unwrap().is_empty());
 }
+
+#[test]
+fn one_age_rating_for_the_badge() {
+    // TV-019: the parent's own, the profile's country, the device's region,
+    // the US, the strictest; what is not understood is not a badge.
+    let lib = setup();
+    let cat = &lib.cat;
+    let arrival = lib.movie("Arrival").id;
+    let ItemRef::Movie(w) = arrival else {
+        unreachable!()
+    };
+    let label = |region: &str| {
+        cat.age_rating(arrival, region)
+            .unwrap()
+            .map(|c| c.certification)
+    };
+    let conn = pa_library::open(cat.path()).unwrap();
+    let rate = |all: &[(&str, &str)]| {
+        let all: Vec<(String, String)> = all
+            .iter()
+            .map(|(c, r)| ((*c).to_owned(), (*r).to_owned()))
+            .collect();
+        set_certifications(&conn, w, "tmdb", &all).unwrap();
+    };
+    rate(&[("DE", "12"), ("GB", "15"), ("US", "PG-13")]);
+    assert_eq!(label("DE").as_deref(), Some("12"));
+    assert_eq!(label("de").as_deref(), Some("12"));
+    assert_eq!(label("FR").as_deref(), Some("PG-13"), "no FR: the US one");
+    assert_eq!(label("").as_deref(), Some("PG-13"));
+    rate(&[("DE", "12"), ("GB", "15")]);
+    assert_eq!(label("FR").as_deref(), Some("15"), "the strictest known");
+    rate(&[("DE", "12"), ("US", "NR")]);
+    assert_eq!(label("US").as_deref(), Some("12"), "NR says nothing");
+    rate(&[("US", "NR")]);
+    assert_eq!(label("US"), None);
+
+    // The profile's rating country before the device's region.
+    rate(&[("DE", "12"), ("GB", "15")]);
+    let me = cat.active_profile().unwrap();
+    let mut settings = ProfileSettings::of(&me);
+    settings.rating_country = "GB".into();
+    cat.update_profile(me.id, &settings, None).unwrap();
+    assert_eq!(label("DE").as_deref(), Some("15"));
+    cat.set_user_certification(arrival, Some(16), None).unwrap();
+    assert_eq!(label("DE").as_deref(), Some("16+"));
+
+    // An episode has its show's.
+    let show = lib.show("Dark").id;
+    let episode = cat.episodes(show).unwrap()[0].id;
+    let of_episode = cat.age_rating(episode, "").unwrap().unwrap();
+    assert_eq!(of_episode.certification, "TV-MA");
+    assert_eq!(of_episode.min_age, Some(17));
+}

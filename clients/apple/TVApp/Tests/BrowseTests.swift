@@ -53,6 +53,36 @@ final class BrowseTests: XCTestCase {
         XCTAssertNil(TVItem(id: "m1", kind: .movie, title: "A").minutes)
     }
 
+    // TV-019: badges are text: the service's name and one decimal; a bare
+    // age gets its plus.
+    func testRatingAndAgeBadges() {
+        let us = Locale(identifier: "en_US")
+        XCTAssertEqual(TVRating(provider: "tmdb", value: 7.84).service, "TMDB")
+        XCTAssertEqual(TVRating(provider: "imdb", value: 7.84).service, "IMDb")
+        XCTAssertEqual(TVRating(provider: "new_one", value: 1).service, "NEW_ONE")
+        XCTAssertEqual(TVRating(provider: "tmdb", value: 7.84).valueText(locale: us), "7.8")
+        XCTAssertEqual(TVRating(provider: "tmdb", value: 8).valueText(locale: Locale(identifier: "ru_RU")), "8,0")
+        XCTAssertEqual(ItemFacts.ageBadge("16"), "16+")
+        XCTAssertEqual(ItemFacts.ageBadge("PG-13"), "PG-13")
+        XCTAssertEqual(ItemFacts.ageBadge("18+"), "18+")
+        XCTAssertNil(ItemFacts.ageBadge(" "))
+        XCTAssertEqual(DetailFactsRow.genreCounts(5), [3, 2, 1, 0])
+        XCTAssertEqual(DetailFactsRow.genreCounts(0), [0])
+    }
+
+    @MainActor
+    func testModelReadsTheFactsOfAnItem() async {
+        let model = BrowseModel { FixtureLibrary() }
+        let closed = await model.facts(id: "s1")
+        XCTAssertEqual(closed, ItemFacts())
+        await model.load()
+        let rated = await model.facts(id: "s1")
+        XCTAssertEqual(rated.ratings.map(\.provider), ["anilist", "shikimori", "tmdb"])
+        XCTAssertEqual(rated.age, "16+")
+        let unrated = await model.facts(id: "m1")
+        XCTAssertEqual(unrated, ItemFacts())
+    }
+
     // The core's library database over PACore: a new file is an empty
     // library, ids that do not exist are nil, a bad id is an error.
     func testCoreLibraryOpensAnEmptyDatabase() throws {
@@ -62,8 +92,11 @@ final class BrowseTests: XCTestCase {
         let path = dir.appendingPathComponent(CoreLibrary.databaseFileName).path
         let library = try CoreLibrary(path: path)
         XCTAssertTrue(try library.home(rowLimit: 20).isEmpty)
-        XCTAssertEqual(try library.movies(), [])
-        XCTAssertEqual(try library.shows(), [])
+        XCTAssertEqual(try library.movies(watchedLast: true), [])
+        XCTAssertEqual(try library.shows(watchedLast: false), [])
+        XCTAssertEqual(try library.familySettings().count, 0)
+        // No family on this device: the change stays here.
+        XCTAssertFalse(try library.recordSetting(ViewSettings.dimWatchedKey, "false"))
         XCTAssertNil(try library.item(id: "m1"))
         XCTAssertThrowsError(try library.item(id: "not-an-id"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: path))
@@ -147,8 +180,10 @@ private final class ShrinkingLibrary: LibraryBrowsing, @unchecked Sendable {
         return home
     }
 
-    func movies() throws -> [TVItem] { keep(try base.movies()) }
-    func shows() throws -> [TVItem] { keep(try base.shows()) }
+    func movies(watchedLast: Bool) throws -> [TVItem] { keep(try base.movies(watchedLast: watchedLast)) }
+    func shows(watchedLast: Bool) throws -> [TVItem] { keep(try base.shows(watchedLast: watchedLast)) }
+    func familySettings() throws -> [String: String?] { try base.familySettings() }
+    func recordSetting(_ key: String, _ text: String?) throws -> Bool { try base.recordSetting(key, text) }
     func episodes(showID: String) throws -> [TVItem] { keep(try base.episodes(showID: showID)) }
 
     func item(id: String) throws -> TVItem? {
@@ -156,5 +191,6 @@ private final class ShrinkingLibrary: LibraryBrowsing, @unchecked Sendable {
     }
 
     func genres(id: String) throws -> [String] { try base.genres(id: id) }
+    func facts(id: String) throws -> ItemFacts { try base.facts(id: id) }
     var profileService: ProfileService? { base.profileService }
 }
