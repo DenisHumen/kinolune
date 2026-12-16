@@ -234,4 +234,92 @@ void main() {
       expect(TwitchCatchUpGovernor.maxRate, 1.05);
     });
   });
+  // BUG-158: catching up may play only what is loaded over a reserve.
+  group('the cache', () {
+    test('a delay the player does not hold is left alone', () {
+      // 5 s at Twitch, 1–3 s in the player: the target of 3 s is out of
+      // reach. The old governor drained the cache for ever.
+      final s = _CacheSim(upstream: 5, cache: 1)..play(600);
+      expect(s.rates.toSet(), {1.0});
+      expect(s.stalls, 0);
+      expect(
+        s.governor.reachable(_policy).inMilliseconds,
+        greaterThan(5000),
+        reason: 'the bar counts «behind» from here',
+      );
+    });
+
+    test('what piled up is played off once, without a stall', () {
+      final s = _CacheSim(upstream: 3, cache: 8)..play(600);
+      expect(s.stalls, 0);
+      expect(s.changes, 4, reason: 'up two steps, down two steps');
+      expect(s.rates.last, 1.0);
+      expect(s.cache, inInclusiveRange(1.5, 5.0));
+    });
+
+    test('a stall stops it and raises the reserve', () {
+      final s = _CacheSim(upstream: 3, cache: 8)..play(20);
+      expect(s.rates.last, 1.05);
+      s
+        // The next segment is late.
+        ..cache = -2
+        ..play(1);
+      expect(s.governor.catching, isFalse);
+      expect(s.governor.extraReserve, TwitchCatchUpGovernor.extraStep);
+      // Loaded again far over the reserve: still calm for two minutes.
+      s
+        ..cache = 12
+        ..rates.clear()
+        ..play(100);
+      expect(s.rates.where((r) => r > 1.0).length, lessThan(8));
+      s
+        ..rates.clear()
+        ..play(60);
+      expect(s.rates, contains(1.05));
+    });
+  });
+}
+
+/// A player fed whole 2 s segments: the delay is what Twitch holds
+/// ([upstream]) plus what the player has loaded ([cache]).
+class _CacheSim {
+  _CacheSim({required this.upstream, required this.cache});
+
+  final double upstream;
+  double cache;
+  final governor = TwitchCatchUpGovernor();
+  var now = DateTime.utc(2026, 12, 16, 12);
+  final rates = <double>[];
+  var stalls = 0;
+  var rate = 1.0;
+  var _ticks = 0;
+
+  int get changes {
+    var n = 0;
+    for (var i = 1; i < rates.length; i++) {
+      if (rates[i] != rates[i - 1]) n++;
+    }
+    return n;
+  }
+
+  void play(int seconds) {
+    for (var i = 0; i < seconds * 2; i++) {
+      now = now.add(_tick);
+      if (_ticks++ % 4 == 0) cache += 2;
+      cache -= rate * .5;
+      if (cache < 0) {
+        cache = 0;
+        stalls++;
+      }
+      rate = governor.next(
+        now: now,
+        latency: Duration(microseconds: ((upstream + cache) * 1e6).round()),
+        policy: _policy,
+        current: rate,
+        active: true,
+        ahead: Duration(microseconds: (cache * 1e6).round()),
+      );
+      rates.add(rate);
+    }
+  }
 }

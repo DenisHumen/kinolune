@@ -400,11 +400,8 @@ void main() {
         _status(latency: 6.2, rate: 1.05),
         onGoLive: () => pressed++,
       );
-      expect(find.text('Delay 6.2 s · 1.05×'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('twitch-latency-catching-up')),
-        findsOneWidget,
-      );
+      // BUG-158: no rate on screen while it catches up.
+      expect(find.text('Delay 6.2 s'), findsOneWidget);
       expect(
         dot(t),
         TwitchLatencyIndicator.levelColor(TwitchLatencyLevel.behind),
@@ -453,10 +450,6 @@ void main() {
         ),
       );
       expect(find.byKey(const ValueKey('twitch-go-live')), findsNothing);
-      expect(
-        find.byKey(const ValueKey('twitch-latency-catching-up')),
-        findsNothing,
-      );
     });
 
     testWidgets('the offer after a pause on every form factor', (t) async {
