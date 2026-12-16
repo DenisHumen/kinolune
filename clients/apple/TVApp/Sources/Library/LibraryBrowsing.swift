@@ -92,6 +92,8 @@ protocol LibraryBrowsing: Sendable {
     func movies(watchedLast: Bool) throws -> [TVItem]
     func shows(watchedLast: Bool) throws -> [TVItem]
     func episodes(showID: String) throws -> [TVItem]
+    /// TV-014: the movies and episodes added last.
+    func newest(limit: Int) throws -> [NewTitle]
     func item(id: String) throws -> TVItem?
     func genres(id: String) throws -> [String]
     /// TV-019: the ratings and the age rating of an item.
@@ -108,6 +110,7 @@ protocol LibraryBrowsing: Sendable {
 }
 
 extension LibraryBrowsing {
+    func newest(limit _: Int) throws -> [NewTitle] { [] }
     /// By title, whatever the setting (what does not depend on the order).
     func movies() throws -> [TVItem] { try movies(watchedLast: false) }
     func shows() throws -> [TVItem] { try shows(watchedLast: false) }
@@ -204,6 +207,11 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
             recentMovies: marked(browser.recentlyAdded(kind: .movie, max: limit), .movie),
             recentShows: marked(browser.recentlyAdded(kind: .show, max: limit), .show)
         )
+    }
+
+    func newest(limit: Int) throws -> [NewTitle] {
+        try (browser.recentlyAdded(kind: .movie, max: UInt32(limit)) + browser.recentlyAdded(kind: .episode, max: UInt32(limit)))
+            .map { try NewTitle(item: withShowTitle(TVItem($0)), addedAtMs: $0.addedAtMs ?? 0) }
     }
 
     func movies(watchedLast: Bool) throws -> [TVItem] {

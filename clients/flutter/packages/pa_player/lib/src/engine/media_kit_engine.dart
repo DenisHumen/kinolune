@@ -938,7 +938,35 @@ class MediaKitEngine
   }
 
   @override
-  Future<void> setRate(double rate) => _player.setRate(rate);
+  Future<void> setRate(double rate) async {
+    if (_isVideo && rate != 1.0 && !_speedFilter) await _keepSpeedFilter();
+    await _player.setRate(rate);
+  }
+
+  /// mpv puts its pitch-keeping filter into the sound when the speed leaves
+  /// 1× and takes it out at 1× again: a click each time (BUG-158, a live
+  /// stream that catches up). Named in `af`, it stays and passes 1× through.
+  bool _speedFilter = false;
+
+  Future<void> _keepSpeedFilter() async {
+    final p = _player.platform;
+    if (_disposed || p is! mk.NativePlayer || mpvOptions.containsKey('af')) {
+      return;
+    }
+    _speedFilter = true;
+    final af = withSpeedFilter(_audioProps['af'] ?? '');
+    try {
+      await p.setProperty('af', af);
+      _audioProps['af'] = af;
+    } catch (err) {
+      debugPrint('pa_player: mpv af=$af failed: $err');
+    }
+  }
+
+  /// The filter chain [af] with the speed filter at its end.
+  @visibleForTesting
+  static String withSpeedFilter(String af) =>
+      af.isEmpty ? 'scaletempo2' : '$af,scaletempo2';
 
   @override
   Future<void> setVolume(double volume) => _player.setVolume(volume);
@@ -997,14 +1025,17 @@ class MediaKitEngine
     final p = _player.platform;
     if (_disposed || p is! mk.NativePlayer) return;
     for (final e in processing.mpvProperties.entries) {
-      if (mpvOptions.containsKey(e.key) || _audioProps[e.key] == e.value) {
+      final value = e.key == 'af' && _speedFilter
+          ? withSpeedFilter(e.value)
+          : e.value;
+      if (mpvOptions.containsKey(e.key) || _audioProps[e.key] == value) {
         continue;
       }
       try {
-        await p.setProperty(e.key, e.value);
-        _audioProps[e.key] = e.value;
+        await p.setProperty(e.key, value);
+        _audioProps[e.key] = value;
       } catch (err) {
-        debugPrint('pa_player: mpv ${e.key}=${e.value} failed: $err');
+        debugPrint('pa_player: mpv ${e.key}=$value failed: $err');
       }
     }
   }

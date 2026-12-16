@@ -295,3 +295,12 @@
 "Kinolune engine (beta)" = "Рушій Kinolune (бета)";
 "Playback" = "Відтворення";
 "Plays films with the decoders of Apple TV: HDR, Match Content and Dolby Atmos. Files it cannot open play as before." = "Відтворює фільми декодерами Apple TV: HDR, «Відповідність вмісту» і Dolby Atmos. Файли, які він не відкриє, грають як раніше.";
+
+/* Banners (TV-014) */
+"New movie in the library" = "Новий фільм у медіатеці";
+"New episode: %@" = "Нова серія: %@";
+"New episodes: %lld" = "Нових серій: %lld";
+"New in the library" = "Нове в медіатеці";
+"%@ and %lld more" = "%@ і ще %lld";
+"%@ is live" = "%@ в ефірі";
+"Watching on %@" = "Дивляться на %@";
