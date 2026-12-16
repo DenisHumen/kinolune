@@ -29,6 +29,7 @@ let package = Package(
             dependencies: [
                 .product(name: "PACore", package: "PACore"),
                 .product(name: "MPVLGPL", package: "MPVLGPL"),
+                .product(name: "PAFFmpeg", package: "MPVLGPL"),
             ]
         ),
         .testTarget(
