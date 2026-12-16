@@ -29,6 +29,7 @@ import 'notices/notice_host.dart';
 import 'personal/personal_screen.dart' show PersonalPrivacy;
 import 'platform/app_menu.dart';
 import 'platform/form_factor.dart';
+import 'platform/reduce_motion.dart';
 import 'profiles/just_watch_screen.dart';
 import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
@@ -289,7 +290,9 @@ class _KinoluneAppState extends State<KinoluneApp> {
             _usePalette(context, palette);
             return ValueListenableBuilder<Locale?>(
               valueListenable: _services.locale,
-              builder: (context, locale, _) => _app(tv, locale),
+              // BUG-134: iOS «Reduce Motion» for every screen and route.
+              builder: (context, locale, _) =>
+                  SystemReduceMotion(child: _app(tv, locale)),
             );
           },
         ),

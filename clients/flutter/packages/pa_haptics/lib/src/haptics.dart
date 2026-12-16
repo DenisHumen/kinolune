@@ -88,6 +88,9 @@ class Haptics {
     }
   }
 
-  static bool _systemReduceMotion() =>
-      PlatformDispatcher.instance.accessibilityFeatures.disableAnimations;
+  /// Android's «Remove animations» or Apple's «Reduce Motion» (BUG-134).
+  static bool _systemReduceMotion() {
+    final f = PlatformDispatcher.instance.accessibilityFeatures;
+    return f.disableAnimations || f.reduceMotion;
+  }
 }
