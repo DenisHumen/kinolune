@@ -113,6 +113,10 @@ pub const ENV_TLS: &str = "ALPHA_MEDIA_TLS";
 pub const ENV_CLIENTS: &str = "ALPHA_MEDIA_CLIENTS";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`DiscoveryConfig::enabled`].
 pub const ENV_MDNS: &str = "ALPHA_MEDIA_MDNS";
+/// `[discovery] address`.
+pub const ENV_ADDRESS: &str = "ALPHA_MEDIA_ADDRESS";
+/// `[discovery] name`.
+pub const ENV_NAME: &str = "ALPHA_MEDIA_NAME";
 /// See [`ENV_LISTEN`]: folder roots for [`FoldersConfig::roots`], separated
 /// like `PATH` (`:` on Unix, `;` on Windows).
 pub const ENV_ROOTS: &str = "ALPHA_MEDIA_ROOTS";
@@ -647,6 +651,10 @@ pub struct DiscoveryConfig {
     pub enabled: bool,
     /// Display name (TXT `name` and instance name); the host name if absent.
     pub name: Option<String>,
+    /// How the home network reaches this server, `host` or `host:port`
+    /// (SRV-026): only for a server that cannot see its own address, such as
+    /// a container on Docker Desktop. Shown by the web page, never bound.
+    pub address: Option<String>,
     /// Watch the LAN for other, not yet set up Kinolune servers and tell
     /// the administrators' apps (`server.discovered`, SRV-023). On by
     /// default; works only while the announcement is on.
@@ -662,6 +670,7 @@ impl Default for DiscoveryConfig {
         Self {
             enabled: true,
             name: None,
+            address: None,
             watch_new_servers: true,
             push_relay: None,
         }
@@ -811,6 +820,12 @@ impl Config {
         }
         if let Some(value) = var(ENV_MDNS) {
             self.discovery.enabled = parse_switch(ENV_MDNS, &value)?;
+        }
+        if let Some(value) = var(ENV_ADDRESS).filter(|v| !v.trim().is_empty()) {
+            self.discovery.address = Some(value);
+        }
+        if let Some(value) = var(ENV_NAME).filter(|v| !v.trim().is_empty()) {
+            self.discovery.name = Some(value);
         }
         if let Some(value) = var(ENV_ROOTS) {
             self.folders.roots = std::env::split_paths(&value)

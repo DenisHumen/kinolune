@@ -1691,6 +1691,7 @@
   "serverRemoteTitle": "[Ŕéɱóţé áççéšš······]",
   "serverSetupAddServer": "[Åðð ţĥíš šéŕṽéŕ······]",
   "serverSetupAddServerBody": "[Ķíñóļúñé šéŕṽéŕ “·······{name}” íš óñ ýóúŕ ñéţŵóŕķ. Šíĝñ íñ ţó ŵáţçĥ íţš ļíƀŕáŕý.·····················]",
+  "serverSetupAlreadyAdded": "[Ţĥíš šéŕṽéŕ íš áļŕéáðý çóññéçţéð.··············]",
   "serverSetupBannerLine": "[Ķíñóļúñé šéŕṽéŕ “·······{name}” ƒóúñð — šéţ íţ úþ?········]",
   "serverSetupChecking": "[Çĥéçķíñĝ ţĥé šéŕṽéŕ…········]",
   "serverSetupCode": "[Šéţúþ çóðé····]",

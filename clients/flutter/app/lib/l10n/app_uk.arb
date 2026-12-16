@@ -1691,6 +1691,7 @@
   "serverRemoteTitle": "Віддалений доступ",
   "serverSetupAddServer": "Додати цей сервер",
   "serverSetupAddServerBody": "Сервер Kinolune «{name}» у вашій мережі. Увійдіть, щоб дивитися його медіатеку.",
+  "serverSetupAlreadyAdded": "Цей сервер уже під’єднано.",
   "serverSetupBannerLine": "Знайдено сервер Kinolune «{name}» — налаштувати?",
   "serverSetupChecking": "Перевіряємо сервер…",
   "serverSetupCode": "Код налаштування",
