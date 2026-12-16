@@ -73,6 +73,7 @@ kinolune-plus-badge  # SUB-002: «Kinolune+» label (decoration), hidden until M
 knowledge  # container of the «Сохранить в файлах» section (LIB-014)
 knowledge-error  # error text under «Сохранить в файлах»; cited as REV-34
 knowledge-replace-dialog  # «Заменить NFO?» dialog container; cited as REV-32
+library-active-filters  # status text: the picked filters in words (DSN-046)
 library-kind  # panel of the Movies / TV Shows segmented control (UI-073); its tabs are cited by label
 library-phone-header  # phone header of the Library page (UI-072), not interactive; the switch in it is cited as LIB rows
 liquid-bubble  # DSN-039: painted selection bubble of the liquid tab pills, not interactive (CARD-62)
