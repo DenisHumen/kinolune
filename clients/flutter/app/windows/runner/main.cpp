@@ -2,8 +2,6 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
-#include <thread>
-
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -22,8 +20,10 @@ constexpr wchar_t kInstanceMutex[] = L"Local\\app.kinolune.Kinolune";
 constexpr wchar_t kWindowClass[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 constexpr wchar_t kWindowTitle[] = L"Kinolune";
 
-// BUG-115: how long a closed app may take to shut down before it is ended.
-constexpr DWORD kExitGraceMs = 3000;
+// BUG-115: how long a second start waits for a copy that has no window on
+// the screen: one still starting shows it, one shutting down ends itself
+// within FlutterWindow's kExitGraceMs.
+constexpr DWORD kOtherCopyWaitMs = 10000;
 
 // Relative file arguments are made absolute here: the running copy has
 // another working directory.
@@ -59,7 +59,9 @@ std::vector<std::string> AbsoluteArguments(std::vector<std::string> args) {
 
 bool ActivateRunningInstance(const std::vector<std::string>& args) {
   HWND existing = ::FindWindow(kWindowClass, kWindowTitle);
-  if (existing == nullptr) {
+  // BUG-115: the window of a closed copy stays, hidden, until its engine
+  // has shut down; handing over to it would lose this start.
+  if (existing == nullptr || !::IsWindowVisible(existing)) {
     return false;
   }
   if (::IsIconic(existing)) {
@@ -88,17 +90,23 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   HANDLE instance_mutex = ::CreateMutex(nullptr, TRUE, kInstanceMutex);
   if (instance_mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
-    if (ActivateRunningInstance(command_line_arguments)) {
-      ::CloseHandle(instance_mutex);
-      return EXIT_SUCCESS;
-    }
-    // BUG-115: a copy without a window is still shutting down and holds the
-    // library database; wait for it (it ends itself within kExitGraceMs)
-    // instead of quitting silently, then start as the only copy.
-    const DWORD waited = ::WaitForSingleObject(instance_mutex, 10000);
-    if (waited != WAIT_OBJECT_0 && waited != WAIT_ABANDONED) {
-      ::CloseHandle(instance_mutex);
-      return EXIT_FAILURE;
+    // BUG-115: hand over to the running copy once its window is there, or
+    // start as the only copy once a closed one let go of the library
+    // database. Never quit silently because of a copy that is going away.
+    const ULONGLONG deadline = ::GetTickCount64() + kOtherCopyWaitMs;
+    for (;;) {
+      if (ActivateRunningInstance(command_line_arguments)) {
+        ::CloseHandle(instance_mutex);
+        return EXIT_SUCCESS;
+      }
+      const DWORD waited = ::WaitForSingleObject(instance_mutex, 100);
+      if (waited == WAIT_OBJECT_0 || waited == WAIT_ABANDONED) {
+        break;
+      }
+      if (waited == WAIT_FAILED || ::GetTickCount64() >= deadline) {
+        ::CloseHandle(instance_mutex);
+        return EXIT_FAILURE;
+      }
     }
   }
 
@@ -131,16 +139,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       ::TranslateMessage(&msg);
       ::DispatchMessage(&msg);
     }
-
-    // BUG-115: the window is closed. If shutting the engine and the core
-    // down hangs (a sync or network call that does not return), the
-    // process without a window would keep the library database and the
-    // single-instance mutex; end it after a grace period.
-    std::thread([] {
-      ::Sleep(kExitGraceMs);
-      ::TerminateProcess(::GetCurrentProcess(), EXIT_SUCCESS);
-    }).detach();
-  }  // The engine shuts down here, before the mutex is released.
+  }  // The engine is gone (FlutterWindow::OnDestroy): release the mutex.
 
   ::CoUninitialize();
   if (instance_mutex != nullptr) {

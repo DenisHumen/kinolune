@@ -21,7 +21,8 @@ final class BrowseModel: ObservableObject {
     @Published private(set) var movies: [TVItem] = []
     @Published private(set) var shows: [TVItem] = []
 
-    private var library: LibraryBrowsing?
+    /// The open library, nil until it is open.
+    private(set) var library: LibraryBrowsing?
     private let open: @Sendable () throws -> LibraryBrowsing
 
     init(open: @escaping @Sendable () throws -> LibraryBrowsing = BrowseModel.defaultLibrary) {
