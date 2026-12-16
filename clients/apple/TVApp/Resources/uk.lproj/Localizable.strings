@@ -293,6 +293,9 @@
 "The server does not answer. Check the address and that it is on." = "Сервер не відповідає. Перевірте адресу й чи він увімкнений.";
 "There is no such folder on the server." = "Такої папки на сервері немає.";
 "Scan again" = "Сканувати знову";
+"Kinolune engine (beta)" = "Рушій Kinolune (бета)";
+"Playback" = "Відтворення";
+"Plays films with the decoders of Apple TV: HDR, Match Content and Dolby Atmos. Files it cannot open play as before." = "Відтворює фільми декодерами Apple TV: HDR, «Відповідність вмісту» і Dolby Atmos. Файли, які він не відкриє, грають як раніше.";
 
 /* Banners (TV-014) */
 "New movie in the library" = "Новий фільм у медіатеці";

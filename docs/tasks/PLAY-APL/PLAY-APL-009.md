@@ -2,3 +2,4 @@
   - Что: `AVDisplayManager.preferredDisplayCriteria = AVDisplayCriteria(refreshRate:formatDescription:)`, ожидание `isDisplayModeSwitchInProgress == false` перед выводом.
   - deps: PLAY-APL-006 · size: S · parallel: yes · веха: M5 · ref: 02 §2.7
   - done when: 23.976 и 25 к/с переключают режим телевизора при включённом Match Content.
+  - Сделано в коде 2026-12-16 (ADR-0254): `SampleBufferVideoView` просит режим телевизора на tvOS и ждёт переключения. Осталось: проверка на устройстве, macOS.

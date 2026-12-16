@@ -5,6 +5,8 @@
 // network sources are read straight from the core (`pa-core://`,
 // PLAY-APL-003). `SimulatedBackend` plays a made-up 20 s clip on a timer
 // for UI tests without media; unit tests have their own fake.
+// `SampleBufferBackend` is our own engine (PLAY-APL-005), a beta choice in
+// Settings; a file it cannot open goes on in libmpv.
 import AlphaPlayerKit
 import Foundation
 import os
@@ -30,6 +32,12 @@ protocol PlayerBackend: AnyObject {
     /// Stops drawing video while the app is in the background.
     func setVideoSuspended(_ suspended: Bool)
     func close()
+    /// Another engine for a file this one could not open; nil: none.
+    var fallback: (() throws -> PlayerBackend)? { get }
+}
+
+extension PlayerBackend {
+    var fallback: (() throws -> PlayerBackend)? { nil }
 }
 
 /// Picks the engine for a request: the simulated clip of the fixture, or
@@ -40,7 +48,102 @@ enum PlayerBackends {
             let ms = URLComponents(string: uri)?.queryItems?.first { $0.name == "ms" }?.value.flatMap(UInt64.init)
             return SimulatedBackend(durationMs: ms ?? 20000)
         }
+        // PLAY-APL-005: the own engine is a choice in Settings until it was
+        // checked on real devices. Split movies are an mpv timeline.
+        if uris.count == 1, UserDefaults.standard.bool(forKey: ownEngineKey) {
+            return SampleBufferBackend()
+        }
         return try MPVBackend()
+    }
+
+    /// `UserDefaults`: «Kinolune engine (beta)».
+    static let ownEngineKey = "player_own_engine"
+}
+
+/// The own engine (PLAY-APL-005): FFmpeg reads the file, the system decodes
+/// and shows it, with Match Content, HDR and Atmos of the system's players.
+/// Text subtitles are a label over the picture.
+final class SampleBufferBackend: PlayerBackend {
+    let hub = EngineEventHub()
+    private let engine: SampleBufferEngine
+    private let surface: Surface
+    var videoView: UIView? { surface }
+    var fallback: (() throws -> PlayerBackend)? { { try MPVBackend() } }
+
+    init() {
+        let logger = Logger(subsystem: "app.kinolune.tv", category: "engine")
+        engine = SampleBufferEngine(configuration: SampleBufferEngineConfiguration(
+            log: { line in logger.notice("\(line, privacy: .private)") }
+        ))
+        surface = Surface(engine: engine)
+        engine.setListener(listener: hub)
+        engine.setSubtitleTextHandler { [weak surface] text in
+            DispatchQueue.main.async { surface?.show(text) }
+        }
+    }
+
+    func open(_ request: OpenRequest) throws { try engine.openMedia(request: request) }
+    func play() throws { try engine.play() }
+    func pause() throws { try engine.pause() }
+    func seek(to positionMs: UInt64) throws { try engine.seek(positionMs: positionMs) }
+    func setRate(_ rate: Double) throws { try engine.setRate(rate: rate) }
+    func setAudioTrack(_ id: String?) throws { try engine.setAudioTrack(id: id) }
+    func setSubtitleTrack(_ id: String?) throws { try engine.setSubtitleTrack(id: id) }
+    func addSidecarSubtitle(uri: String, title: String, language: String?) throws {
+        try engine.addSidecarSubtitle(uri: uri, title: title, language: language)
+    }
+    func setSubtitleDelay(milliseconds: Int64) throws { engine.setSubtitleDelay(milliseconds: milliseconds) }
+    /// The system stops a display layer of a hidden app by itself.
+    func setVideoSuspended(_: Bool) {}
+
+    func close() {
+        engine.setSubtitleTextHandler(nil)
+        engine.setListener(listener: nil)
+        try? engine.closeEngine()
+    }
+
+    /// The picture and the subtitles over it.
+    private final class Surface: UIView {
+        private let video: SampleBufferVideoView
+        private let label = UILabel()
+        private let plate = UIView()
+
+        init(engine: SampleBufferEngine) {
+            video = SampleBufferVideoView(engine: engine)
+            super.init(frame: .zero)
+            backgroundColor = .black
+            label.numberOfLines = 0
+            label.textAlignment = .center
+            label.textColor = .white
+            label.font = .systemFont(ofSize: 48, weight: .semibold)
+            plate.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+            plate.layer.cornerRadius = 12
+            plate.isHidden = true
+            plate.addSubview(label)
+            addSubview(video)
+            addSubview(plate)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        func show(_ text: String?) {
+            label.text = text
+            plate.isHidden = (text ?? "").isEmpty
+            setNeedsLayout()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            video.frame = bounds
+            let fit = label.sizeThatFits(CGSize(width: bounds.width * 0.8, height: bounds.height / 3))
+            let size = CGSize(width: ceil(fit.width) + 36, height: ceil(fit.height) + 16)
+            plate.frame = CGRect(
+                x: (bounds.width - size.width) / 2,
+                y: bounds.height * 0.93 - size.height,
+                width: size.width, height: size.height
+            )
+            label.frame = plate.bounds.insetBy(dx: 18, dy: 8)
+        }
     }
 }
 
