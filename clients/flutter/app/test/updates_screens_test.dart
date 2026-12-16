@@ -161,7 +161,7 @@ void main() {
       expect(find.text(ru.updatesAvailable('0.1.0-alpha.7')), findsOneWidget);
       expect(find.byKey(const ValueKey('in-app-notice')), findsNothing);
       expect(find.text(ru.updatesDownload), findsOneWidget);
-      expect(find.text(ru.updatesLater), findsOneWidget);
+      expect(find.byKey(const ValueKey('update-banner-later')), findsOneWidget);
       // The changelog opens under «Что нового».
       expect(
         find.byKey(const ValueKey('update-banner-changelog')),
