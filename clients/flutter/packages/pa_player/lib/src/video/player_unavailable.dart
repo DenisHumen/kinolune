@@ -5,6 +5,7 @@
 // a plain message and a way back instead of Flutter's red error screen.
 import 'package:flutter/material.dart';
 
+import '../ui/tokens.dart';
 import '../l10n/pa_player_strings.dart';
 
 /// Full-screen "playback unavailable" message with a back button. The system
@@ -21,7 +22,7 @@ class PlayerUnavailableView extends StatelessWidget {
     final s = PaPlayerStrings.of(context);
     final name = title?.trim() ?? '';
     return Theme(
-      data: ThemeData.dark(useMaterial3: true),
+      data: PaTokens.theme,
       child: Builder(
         builder: (context) {
           final text = Theme.of(context).textTheme;
