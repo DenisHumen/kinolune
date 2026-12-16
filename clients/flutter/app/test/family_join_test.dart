@@ -129,6 +129,7 @@ void main() {
         name: 'NAS',
         address: 'smb://nas/media',
         password: 's3cret',
+        sync: SourceSyncMode.password,
       ),
     );
     tv.changeElsewhere();
@@ -137,11 +138,11 @@ void main() {
     }
     expect(services.sessionScans.keys, [nas.id]);
     expect((services.library as FakeLibrary).watchStarts, watched + 1);
-    // Known now: the next change of the family scans nothing.
-    services.sessionScans.clear();
+    // Scanned now: the next change of the family scans nothing.
+    final at = services.sessionScans[nas.id]!.at;
     tv.changeElsewhere();
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(services.sessionScans, isEmpty);
+    expect(services.sessionScans[nas.id]!.at, at);
   });
 
   for (final keep in [true, false]) {

@@ -1452,9 +1452,6 @@ class AppServices extends ChangeNotifier {
   }
 
   bool _sourcesBusy = false;
-
-  /// The sources were read once: what comes later is new.
-  bool _sourcesLoaded = false;
   bool _sourcesDirty = false;
 
   /// [refreshSources] and the profiles for changes of other devices: one at
@@ -1468,12 +1465,9 @@ class AppServices extends ChangeNotifier {
     _sourcesBusy = true;
     do {
       _sourcesDirty = false;
-      final before = _sourcesLoaded
-          ? {for (final s in _managed) s.id: s.hasPassword}
-          : null;
       try {
         await refreshSources();
-        if (before != null) _sourcesArrived(before);
+        _scanArrived();
       } catch (_) {
         // The next change or the Sources screen reads them again.
       }
@@ -1487,34 +1481,35 @@ class AppServices extends ChangeNotifier {
     _sourcesBusy = false;
   }
 
-  /// Sources another device handed over, still to be scanned (BUG-155).
-  final Set<String> _arrived = {};
+  /// Sources scanned here because they came with sync, and whether they had
+  /// a password then: one that came first without it is tried again.
+  final Map<String, bool> _arrived = {};
 
-  /// A source that came with sync, or got its password with it, is scanned
-  /// and watched at once: its media show up without a restart. [before]:
-  /// the sources known so far and whether they had a password.
-  void _sourcesArrived(Map<String, bool> before) {
-    final fresh = [
-      for (final s in _managed)
-        if (!before.containsKey(s.id) || (s.hasPassword && !before[s.id]!))
-          s.id,
-    ];
-    if (fresh.isEmpty) return;
-    _arrived.addAll(fresh);
-    unawaited(startWatching(scanOnStart: false));
-    unawaited(_scanArrived());
-  }
-
-  Future<void> _scanArrived() async {
-    // A running scan takes them when it ends.
-    while (_arrived.isNotEmpty && !_scanRunning) {
-      final id = _arrived.first;
-      _arrived.remove(id);
-      final source = _sources.where((s) => s.id == id).firstOrNull;
-      if (source != null && _scannable(source, explicit: false)) {
-        await scan(sourceId: id);
-      }
+  /// Scans and watches the sources another device handed over (BUG-155), so
+  /// their media show up without a restart: those that sync and were never
+  /// scanned here. Told by their state, not by a difference of two lists: a
+  /// source may come between two reads.
+  void _scanArrived() {
+    if (_scanRunning) return; // Called again when it ends.
+    final next = _managed
+        .where(
+          (s) =>
+              s.sync != SourceSyncMode.off &&
+              s.enabled &&
+              s.status.lastScanFinishedAt == null &&
+              (!sessionScans.containsKey(s.id) ||
+                  (s.hasPassword && _arrived[s.id] == false)) &&
+              _sources.any(
+                (m) => m.id == s.id && _scannable(m, explicit: false),
+              ),
+        )
+        .firstOrNull;
+    if (next == null) return;
+    if (!_arrived.containsKey(next.id)) {
+      unawaited(startWatching(scanOnStart: false));
     }
+    _arrived[next.id] = next.hasPassword;
+    unawaited(scan(sourceId: next.id));
   }
 
   void _onSyncEvent(SyncEvent e) {
@@ -1563,7 +1558,6 @@ class AppServices extends ChangeNotifier {
   Future<void> refreshSources() async {
     _sources = await library.sources();
     await _loadManaged();
-    _sourcesLoaded = true;
     notifyListeners();
   }
 
@@ -1758,7 +1752,7 @@ class AppServices extends ChangeNotifier {
       error: errors.isEmpty ? null : errors.join('\n'),
     );
     notifyListeners();
-    unawaited(_scanArrived());
+    _scanArrived();
   }
 
   Future<String?> tmdbKey() => secureStore.read(SecureStore.tmdbKey);
