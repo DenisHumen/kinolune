@@ -94,7 +94,7 @@ fn stamps(conn: &Connection, sql: &str) -> Result<Vec<(String, Option<String>)>,
 
 impl Catalog {
     /// Queues the whole synced state for the devices of the family
-    /// (BUG-135): one of them is new and the changes made before it came
+    /// (BUG-155): one of them is new and the changes made before it came
     /// were never ops, or were taken long ago. The cloud journal has its
     /// own copy of the state and does not get these ops. Returns their
     /// number; 0 while sync is off.

@@ -262,7 +262,7 @@ fn second_device_joins_after_one_tap_and_gets_profiles_and_progress() {
     );
 }
 
-/// BUG-135: what was watched before the devices met, on either of them,
+/// BUG-155: what was watched before the devices met, on either of them,
 /// reaches the other one; so does what a third device missed while the hub
 /// was restarted (its journal is in memory).
 #[test]

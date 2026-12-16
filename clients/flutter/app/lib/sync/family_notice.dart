@@ -107,7 +107,7 @@ class FamilyNotices {
 
   /// Whether the app is what the user looks at: the card on Home says it
   /// there, and a notification would ask for the permission in the middle of
-  /// the first run (BUG-135).
+  /// the first run (BUG-155).
   final bool Function() inFront;
 
   static bool _never() => false;

@@ -1371,7 +1371,7 @@ class _FoundServerRow extends StatelessWidget {
                   }
                 },
               );
-              // BUG-135: beside the button a phone had room for two letters.
+              // BUG-155: beside the button a phone had room for two letters.
               return box.maxWidth < 480
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

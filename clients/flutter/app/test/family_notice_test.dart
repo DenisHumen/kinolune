@@ -142,7 +142,7 @@ void main() {
     expect(await working.notices.check(), isTrue);
   });
 
-  test('BUG-135: nothing while the user looks at the app', () async {
+  test('BUG-155: nothing while the user looks at the app', () async {
     final (:me, other: _, lan: _) = _lan();
     var front = true;
     final shown = <FamilyNotice>[];

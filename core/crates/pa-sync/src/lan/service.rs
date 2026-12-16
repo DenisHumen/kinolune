@@ -65,7 +65,7 @@ pub trait SyncLibrary: Send + Sync + 'static {
         let _ = key;
     }
     /// Queues everything this device has that syncs, each op with the time
-    /// of the change it repeats (BUG-135): a device is linked for the first
+    /// of the change it repeats (BUG-155): a device is linked for the first
     /// time, and the hub's journal holds only what changed lately. Returns
     /// the number of ops queued.
     fn restate(&self) -> std::result::Result<usize, String> {
@@ -74,7 +74,7 @@ pub trait SyncLibrary: Send + Sync + 'static {
 }
 
 /// `shared.json`: the devices of a family this one has handed its whole
-/// state to (BUG-135). Without the file (a family older than it) everybody
+/// state to (BUG-155). Without the file (a family older than it) everybody
 /// gets it once more.
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 struct SharedWith {
@@ -1994,7 +1994,7 @@ impl Inner {
     }
 
     /// Hands a device linked for the first time everything there was before
-    /// (BUG-135): its own history may be years old, and the journal of a LAN
+    /// (BUG-155): its own history may be years old, and the journal of a LAN
     /// hub lives in memory. Only direct links count: a hub passes the ops on.
     fn restate_to_new(&self, node: &LanNode) {
         let linked: Vec<String> = node.links().into_iter().chain(node.hub()).collect();

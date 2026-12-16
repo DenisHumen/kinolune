@@ -604,7 +604,7 @@ Future<void> main(List<String> args) async {
           await account.pushTarget(a.platform, a.token);
         },
       ).start();
-      // BUG-135: only with an account: without one the address went nowhere,
+      // BUG-155: only with an account: without one the address went nowhere,
       // and iOS asked for the permission over the first-run steps.
       var started = false;
       void startPush() {

@@ -134,7 +134,7 @@ class PluginLiveNotifier implements RichLiveNotifier {
             defaultActionName: l10n().twitchLiveNotificationOpen,
           ),
           // Asked with the first notification, not at the first launch
-          // (BUG-135).
+          // (BUG-155).
           macOS: _quietStart,
           iOS: _quietStart,
         ),
