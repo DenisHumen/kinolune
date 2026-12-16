@@ -46,6 +46,10 @@ class MatchSignals {
     this.lostMarker,
     this.scanSeason,
     this.nameSeason,
+    this.seasonCollision,
+    this.beyondProvider,
+    this.unplaced = false,
+    this.specialGuessed = false,
   });
 
   /// `tmdb`, `anime_offline_database`, `anilist`.
@@ -96,6 +100,19 @@ class MatchSignals {
 
   /// BUG-075: the season the renumbering read in that file's name.
   final int? nameSeason;
+
+  /// META-038: the seasons read for files that landed on one episode
+  /// (`1,2`).
+  final String? seasonCollision;
+
+  /// META-038: an episode of the files no provider has (`S1E25`).
+  final String? beyondProvider;
+
+  /// META-038: a file of the series has no episode at all.
+  final bool unplaced;
+
+  /// META-039: the number of a special is the release's own.
+  final bool specialGuessed;
 }
 
 /// A provider result offered for a work.
@@ -463,6 +480,10 @@ class RustReviewInbox implements ReviewInbox {
     lostMarker: s.lostMarker,
     scanSeason: s.scanSeason,
     nameSeason: s.nameSeason,
+    seasonCollision: s.seasonCollision,
+    beyondProvider: s.beyondProvider,
+    unplaced: s.unplaced,
+    specialGuessed: s.specialGuessed,
   );
 
   static MatchCandidate _candidate(CoreMatchCandidate c) => MatchCandidate(

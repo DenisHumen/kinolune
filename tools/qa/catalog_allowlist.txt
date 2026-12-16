@@ -120,6 +120,7 @@ review-sample-path  # file path text on the review page
 rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
 scrubber-knob  # DSN-030: knob drawn on the seek bar (decoration of the scrubber)
 season-tabs  # DSN-030: glass capsule around the season chips (show-season-*, CARD-34)
+server-already-added  # SRV-026: snack bar text «Этот сервер уже подключён», cited as SRC-717
 server-chosen-*  # dynamic prefix; row of a chosen folder (SRV-021); its remove button is cited as SRC-173
 server-chosen-none  # «Папки ещё не выбраны» text (SRV-021)
 server-compat-advice  # «Обновите приложение/сервер» text on the server screens, not interactive (PKG-001)

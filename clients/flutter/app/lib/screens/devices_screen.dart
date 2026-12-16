@@ -106,6 +106,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
       case SyncEventKind.devicesChanged:
         setState(() => _family++);
       case SyncEventKind.libraryChanged ||
+          SyncEventKind.cloudPending ||
           SyncEventKind.playback ||
           SyncEventKind.takeover ||
           SyncEventKind.input ||

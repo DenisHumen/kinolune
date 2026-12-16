@@ -89,6 +89,14 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![call("DELETE", "/api/v1/devices/nobody", 404)],
         ),
         (
+            "GET /api/v1/web/info",
+            vec![call("GET", "/api/v1/web/info", 200)],
+        ),
+        (
+            "GET /api/v1/system/network",
+            vec![call("GET", "/api/v1/system/network", 200)],
+        ),
+        (
             "GET /api/v1/system/activity",
             vec![call("GET", "/api/v1/system/activity", 200)],
         ),

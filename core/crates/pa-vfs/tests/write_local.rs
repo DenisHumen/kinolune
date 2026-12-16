@@ -44,6 +44,21 @@ fn run_all_nested_base() {
     wc::run_all(&vfs, &VfsPath::parse("/media/личное").expect("path"), true);
 }
 
+/// BUG-136: the probe folder of another device (or one left by another
+/// account) cannot be removed here; the source is still writable for us.
+#[test]
+fn a_probe_of_another_device_does_not_make_the_source_read_only() {
+    let (dir, vfs) = source();
+    let theirs = dir.path().join(".kinolune-write-probe");
+    std::fs::create_dir_all(theirs.join("busy")).expect("mkdir");
+    assert!(files::writability(&vfs).expect("probe"));
+    let left: Vec<_> = std::fs::read_dir(dir.path())
+        .expect("read_dir")
+        .map(|e| e.expect("entry").path())
+        .collect();
+    assert_eq!(left, [theirs], "our own probe is gone");
+}
+
 #[test]
 fn resume_64_mib() {
     let (_dir, vfs) = source();

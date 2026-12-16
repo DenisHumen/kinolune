@@ -36,6 +36,56 @@ void EndProcessAfterGrace() {
   }).detach();
 }
 
+// PLAY-DSK-006: a command of the system media panel, from its thread.
+constexpr UINT kMediaCommandMessage = WM_APP + 0x4B;
+
+const flutter::EncodableValue* Find(const flutter::EncodableMap& map,
+                                    const char* key) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  return it == map.end() ? nullptr : &it->second;
+}
+
+std::string Text(const flutter::EncodableMap& map, const char* key) {
+  const auto* value = Find(map, key);
+  const auto* text = value ? std::get_if<std::string>(value) : nullptr;
+  return text ? *text : std::string();
+}
+
+bool Flag(const flutter::EncodableMap& map, const char* key) {
+  const auto* value = Find(map, key);
+  const auto* flag = value ? std::get_if<bool>(value) : nullptr;
+  return flag && *flag;
+}
+
+// Dart sends a small number as 32 bits, a large one as 64.
+int64_t Integer(const flutter::EncodableMap& map, const char* key) {
+  const auto* value = Find(map, key);
+  return value && !value->IsNull() ? value->LongValue() : 0;
+}
+
+SystemMediaInfo MediaInfoOf(const flutter::EncodableMap& map) {
+  SystemMediaInfo info;
+  info.kind = Text(map, "kind");
+  info.id = Text(map, "id");
+  info.title = Text(map, "title");
+  info.subtitle = Text(map, "subtitle");
+  info.album = Text(map, "album");
+  info.artwork_uri = Text(map, "artworkUri");
+  info.duration_ms = Integer(map, "durationMs");
+  info.position_ms = Integer(map, "positionMs");
+  const auto* rate = Find(map, "rate");
+  if (rate && std::holds_alternative<double>(*rate)) {
+    info.rate = std::get<double>(*rate);
+  }
+  info.playing = Flag(map, "playing");
+  info.buffering = Flag(map, "buffering");
+  info.ended = Flag(map, "ended");
+  info.has_next = Flag(map, "hasNext");
+  info.has_previous = Flag(map, "hasPrevious");
+  info.seekable = Flag(map, "seekable");
+  return info;
+}
+
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -102,6 +152,38 @@ bool FlutterWindow::OnCreate() {
         result->Success(flutter::EncodableValue(reduce_transparency_));
       });
 
+  // PLAY-DSK-006: the system media panel shows what Dart plays.
+  media_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "app.kinolune/media_session",
+          &flutter::StandardMethodCodec::GetInstance());
+  media_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "update") {
+          const auto* map = std::get_if<flutter::EncodableMap>(call.arguments());
+          if (map == nullptr) {
+            result->Error("bad_args", "update needs a map");
+            return;
+          }
+          if (!system_media_) {
+            system_media_ = std::make_unique<SystemMedia>(
+                GetHandle(), kMediaCommandMessage);
+          }
+          system_media_->Update(MediaInfoOf(*map));
+          result->Success();
+        } else if (call.method_name() == "clear") {
+          if (system_media_) {
+            system_media_->Clear();
+          }
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -158,7 +240,25 @@ void FlutterWindow::CheckTransparency() {
       "changed", std::make_unique<flutter::EncodableValue>(reduce));
 }
 
+void FlutterWindow::SendMediaCommand(SystemMedia::Command command,
+                                     int64_t position_ms) {
+  if (!media_channel_) {
+    return;
+  }
+  flutter::EncodableMap args{
+      {flutter::EncodableValue("action"),
+       flutter::EncodableValue(SystemMedia::Name(command))}};
+  if (command == SystemMedia::Command::kSeek) {
+    args[flutter::EncodableValue("positionMs")] =
+        flutter::EncodableValue(position_ms);
+  }
+  media_channel_->InvokeMethod("command",
+                               std::make_unique<flutter::EncodableValue>(args));
+}
+
 void FlutterWindow::OnDestroy() {
+  system_media_ = nullptr;
+  media_channel_ = nullptr;
   links_channel_ = nullptr;
   transparency_channel_ = nullptr;
   if (flutter_controller_) {
@@ -180,6 +280,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // before Flutter, which may answer the message itself.
   if (message == WM_SETTINGCHANGE) {
     CheckTransparency();
+  }
+
+  if (message == kMediaCommandMessage) {
+    SendMediaCommand(static_cast<SystemMedia::Command>(wparam),
+                     static_cast<int64_t>(lparam));
+    return 0;
   }
 
   // Give Flutter, including plugins, an opportunity to handle window messages.

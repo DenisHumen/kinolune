@@ -355,6 +355,11 @@ void main() {
     expect(full.muted, isFalse, reason: 'full screen has sound');
     expect(full.playing, isTrue);
     await capture(t, 'full_screen_online');
+    // BUG-140: Esc on a computer goes back to the page.
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
+    expect(find.byType(TrailerFullScreen), findsNothing);
+    expect(find.byKey(detailPlayKey), findsOneWidget);
     await _close(t);
   });
 
@@ -382,6 +387,8 @@ void main() {
     final frame = t.getRect(find.byKey(const ValueKey('trailer-frame')));
     expect(frame.height, greaterThanOrEqualTo(trailerFrameMinHeight));
     expect(frame.width / frame.height, closeTo(16 / 9, .01));
+    // BUG-138: whole on the page, to the right of the sidebar.
+    expect(frame.right, lessThan(1280));
     for (final f in [
       find.byKey(detailPlayKey),
       find.byKey(trailerButtonKey),

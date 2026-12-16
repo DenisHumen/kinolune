@@ -286,6 +286,13 @@ impl Roster {
         Ok(active)
     }
 
+    /// Every record of `device_id`, revoked ones too.
+    pub fn records_of<'a>(&'a self, device_id: &'a str) -> impl Iterator<Item = &'a Member> {
+        self.members
+            .values()
+            .filter(move |m| m.device_id == device_id)
+    }
+
     /// The device list, newest first.
     pub fn devices(&self) -> Vec<Device> {
         let mut list: Vec<Device> = self

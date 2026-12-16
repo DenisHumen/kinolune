@@ -8,7 +8,9 @@ use std::io::{Read, Seek, SeekFrom};
 use std::sync::Arc;
 
 use common::TempDir;
-use pa_vfs::{ByteSource, EntryKind, ErrorKind, LocalFs, SourceReader, Vfs, VfsPath};
+#[cfg(unix)]
+use pa_vfs::EntryKind;
+use pa_vfs::{ByteSource, ErrorKind, LocalFs, SourceReader, Vfs, VfsPath};
 
 fn p(s: &str) -> VfsPath {
     VfsPath::parse(s).unwrap()

@@ -55,6 +55,36 @@ void main() {
     expect(serverIdOfSetupLink('https://setup?server=new-1'), isNull);
   });
 
+  test('SRV-026: the QR code of the web page adds an address at home, '
+      'never one of the internet', () {
+    String link(String address) => Uri(
+      scheme: 'kinolune',
+      host: 'setup',
+      queryParameters: {'server': 'old-1', 'address': address},
+    ).toString();
+    for (final home in [
+      '192.168.1.10:8487',
+      '10.0.0.2:9000',
+      '172.16.4.4:8487',
+    ]) {
+      final parsed = AppLink.parse(link(home));
+      expect(parsed, isA<NewServerLink>());
+      expect((parsed! as NewServerLink).address, home);
+    }
+    for (final bad in [
+      '8.8.8.8:8487',
+      '172.32.0.1:8487',
+      '127.0.0.1:8487',
+      'evil.example:8487',
+      'user@192.168.1.10:8487',
+      '192.168.1.10:8487/path',
+      '192.168.1.10:8487?x=1',
+      '',
+    ]) {
+      expect(serverAddressOfSetupLink(link(bad)), isNull, reason: bad);
+    }
+  });
+
   test('shown servers: one notice per server, again after 30 days, the '
       "agent's file is read", () async {
     var now = DateTime.utc(2026, 12, 2);

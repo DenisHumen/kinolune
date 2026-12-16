@@ -225,6 +225,26 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('files another device deleted: the entry can still go', (
+    t,
+  ) async {
+    final (s, lib) = await _services();
+    lib.goneItems.add('m-alpha');
+    await _pump(t, s, _Device.desktop);
+    await _openMenu(t, _movie);
+    await _tapEntry(t);
+    expect(find.text(l.libraryDeleteNothing), findsOneWidget);
+    expect(find.text(l.libraryDeleteTrashNote), findsNothing);
+    expect(find.byKey(mediaDeleteTrashKey), findsNothing);
+    expect(find.byKey(mediaDeletePermanentKey), findsNothing);
+    await t.tap(find.byKey(mediaDeleteForgetKey));
+    await settle(t, 8);
+    expect(lib.deleteCalls.single.$1, ['m-alpha']);
+    expect(find.text(l.libraryDeleteForgotten), findsOneWidget);
+    expect(find.text('Alpha Station'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a long group is collapsed into «and N more»', (t) async {
     final (s, lib) = await _services();
     lib.deleteSatellites['m-alpha'] = [

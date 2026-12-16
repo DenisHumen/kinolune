@@ -138,7 +138,7 @@ pub const REVIEW: f64 = 0.70;
 /// - `scorer_v4` (META-041): title variants (without service words,
 ///   transliterated) and the cascade of providers find Russian and
 ///   Ukrainian titles the earlier versions left unfound.
-pub const MODEL_VERSION: &str = "scorer_v4";
+pub const MODEL_VERSION: &str = "scorer_v5";
 
 /// SQL (on `matches AS m`): a match of a `not_found` work that carries
 /// the version of the scorer that found nothing (BUG-009): an automatic
@@ -586,6 +586,20 @@ pub struct MatchSignals {
     /// BUG-075: the season the renumbering read in that file's name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_season: Option<u32>,
+    /// META-038: the seasons the scan read for files that landed on one
+    /// episode (`1,2`): they are not versions of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub season_collision: Option<String>,
+    /// META-038: an episode of the files no provider has (`S1E25`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beyond_provider: Option<String>,
+    /// META-038: a file of the series has no episode at all.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unplaced: bool,
+    /// META-039: the number of a special is the releaser's (`Title
+    /// Specials - S01E02`), not the provider's.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub special_guessed: bool,
 }
 
 /// A ranked search result ([`search_ranked`]).
@@ -1171,6 +1185,10 @@ fn rank_all(work: &WorkQuery, records: &[TitleRecord]) -> Option<Ranked> {
                 ai: None,
                 scan_season: None,
                 name_season: None,
+                season_collision: None,
+                beyond_provider: None,
+                unplaced: false,
+                special_guessed: false,
             }
         })
         .collect();
@@ -1699,6 +1717,25 @@ fn tmdb_find(client: &TmdbClient, work: &WorkInfo) -> Result<Option<u64>, Failur
     Ok(None)
 }
 
+/// TMDB episode groups read for one series at most.
+const MAX_GROUPS: usize = 3;
+
+/// The TMDB episode groups of series `id` that cut it into seasons
+/// (META-039). They only help: a failed request leaves the layout as it was.
+fn add_groups(client: &TmdbClient, id: u64, series: &mut pa_recognition::numbering::Series) {
+    use pa_metadata::tmdb::EpisodeGroupType as T;
+    let Ok(list) = client.episode_groups(id) else {
+        return;
+    };
+    list.results
+        .iter()
+        .filter(|g| g.group_count >= 2)
+        .filter(|g| !matches!(g.group_type, T::Absolute | T::StoryArc))
+        .take(MAX_GROUPS)
+        .filter_map(|g| client.episode_group(&g.id).ok())
+        .for_each(|g| crate::numbering::add_group(series, &g));
+}
+
 fn fetch_tmdb(
     client: &TmdbClient,
     work: &WorkInfo,
@@ -1785,7 +1822,11 @@ fn fetch_tmdb(
     // Anime files written as running counts or entry titles, in TMDB order.
     let renumbered = if kind == MediaKind::Tv && work.kind == "anime" && !work.files.is_empty() {
         crate::numbering::series_of_details_with(&details, mappings, anime)
-            .map(|s| {
+            .map(|mut s| {
+                s.names.extend(titles.iter().map(|(_, t)| t.clone()));
+                if crate::numbering::wants_groups(&s, &work.files) {
+                    add_groups(client, id, &mut s);
+                }
                 crate::numbering::renumber_with(
                     &s,
                     &work.files,
@@ -3500,6 +3541,15 @@ fn apply(
     crate::numbering::flag_conflicts(tx, &season_conflicts, now)?;
     crate::numbering::flag_season_collisions(tx, target, now)?;
     crate::numbering::flag_beyond_provider(tx, target, now)?;
+    let specials = fetched.tmdb.as_ref().map(|t| {
+        t.details
+            .seasons
+            .iter()
+            .filter(|s| s.season_number == 0)
+            .map(|s| usize::try_from(s.episode_count).unwrap_or(0))
+            .sum()
+    });
+    crate::numbering::flag_lost_files(tx, target, specials, now)?;
     record_state(tx, target, "matched", language, None, now)?;
     Ok(Some(target))
 }
@@ -3521,6 +3571,7 @@ impl Catalog {
         for w in works {
             n += crate::numbering::flag_season_collisions(&tx, w, now)?;
             n += crate::numbering::flag_beyond_provider(&tx, w, now)?;
+            n += crate::numbering::flag_lost_files(&tx, w, None, now)?;
         }
         tx.commit()?;
         Ok(n)

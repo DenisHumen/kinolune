@@ -7,6 +7,9 @@
 #
 #   packaging/server/test/systemd-smoke.sh <alpha-media binary> [name-prefix]
 #
+# A folder kinolune-server next to the binary (the release archive) goes to
+# /usr/local/lib, where the program looks for its libraries.
+#
 # Needs Docker. Everything it creates is named <name-prefix>-* (default
 # kinolune-systemd-smoke) and is removed at the end.
 set -euo pipefail
@@ -27,6 +30,8 @@ cleanup() {
 trap cleanup EXIT
 
 cp "$bin" "$work/alpha-media"
+mkdir -p "$work/kinolune-server"
+[[ ! -d "$(dirname "$bin")/kinolune-server" ]] || cp -R "$(dirname "$bin")/kinolune-server/." "$work/kinolune-server/"
 cp "$here/systemd/kinolune-server.service" "$here/systemd/kinolune-server.sysusers" "$work/"
 cat > "$work/Dockerfile" <<'DOCKERFILE'
 FROM debian:trixie-slim
@@ -35,6 +40,7 @@ RUN apt-get update -qq \
  && rm -rf /var/lib/apt/lists/*
 COPY alpha-media kinolune-server.service kinolune-server.sysusers /tmp/pkg/
 # The install steps from the unit's header.
+COPY kinolune-server /usr/local/lib/kinolune-server
 RUN install -m 0755 /tmp/pkg/alpha-media /usr/local/bin/alpha-media \
  && install -m 0644 /tmp/pkg/kinolune-server.service /etc/systemd/system/ \
  && install -D -m 0644 /tmp/pkg/kinolune-server.sysusers /etc/sysusers.d/kinolune-server.conf \

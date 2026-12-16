@@ -297,8 +297,13 @@ fn load_item(conn: &Connection, work: i64) -> Result<Option<ReviewItem>, Error> 
                         (SELECT m.explanation_json FROM matches m WHERE m.work_id = w.id
                                 AND m.state = 'auto_review' AND m.explanation_json IS NOT NULL
                                 ORDER BY json_valid(m.explanation_json)
-                                    AND json_extract(m.explanation_json,
-                                                     '$.signals.scan_season') IS NOT NULL DESC,
+                                    AND coalesce(
+                                        json_extract(m.explanation_json, '$.signals.scan_season'),
+                                        json_extract(m.explanation_json, '$.signals.season_collision'),
+                                        json_extract(m.explanation_json, '$.signals.beyond_provider'),
+                                        json_extract(m.explanation_json, '$.signals.unplaced'),
+                                        json_extract(m.explanation_json, '$.signals.special_guessed')
+                                    ) IS NOT NULL DESC,
                                     m.id LIMIT 1),
                         (SELECT count(DISTINCT m.file_id) FROM matches m
                                 JOIN files f ON f.id = m.file_id
