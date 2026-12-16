@@ -3,6 +3,7 @@
 // system may delete them at any time; ``LibraryStorage/recoverIfNeeded(images:library:rowLimit:force:)``
 // and ``ImageCache/image(for:from:)`` fetch them again.
 import Foundation
+import ImageIO
 #if canImport(FoundationNetworking)
 import FoundationNetworking // Linux check builds only
 #endif
@@ -16,6 +17,8 @@ protocol ImageSource: Sendable {
 enum ImageSourceError: Error, Equatable {
     case badURL(String)
     case status(Int)
+    /// The answer is not a whole image: an error page, an empty or cut body.
+    case notAnImage(String)
 }
 
 /// Downloads http(s) images. Its session has no HTTP cache: the files are
@@ -24,6 +27,9 @@ struct URLSessionImageSource: ImageSource {
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.urlCache = nil
+        // A host that does not answer must not hold a poster for a minute.
+        configuration.timeoutIntervalForRequest = 10
+        configuration.timeoutIntervalForResource = 60
         return URLSession(configuration: configuration)
     }()
 
@@ -61,12 +67,25 @@ struct ImageCache: Sendable {
         try data.write(to: fileURL(for: remoteURL), options: .atomic)
     }
 
-    /// Bytes of an image: from the cache, otherwise fetched and cached.
+    /// Bytes of an image: from the cache, otherwise fetched and cached. A
+    /// file that is not an image is fetched again; a full disk does not take
+    /// the picture off the screen.
     func image(for remoteURL: String, from source: ImageSource) async throws -> Data {
-        if let cached = data(for: remoteURL) { return cached }
+        if let cached = data(for: remoteURL) {
+            if Self.isImage(cached) { return cached }
+            try? FileManager.default.removeItem(at: fileURL(for: remoteURL))
+        }
         let data = try await source.fetchImage(remoteURL)
-        try store(data, for: remoteURL)
+        guard Self.isImage(data) else { throw ImageSourceError.notAnImage(remoteURL) }
+        try? store(data, for: remoteURL)
         return data
+    }
+
+    /// Whether `data` is a whole image of a known format; reads the
+    /// structure, does not decode the pixels.
+    static func isImage(_ data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
+        return CGImageSourceGetCount(source) > 0 && CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
     }
 
     /// Bytes on disk.
