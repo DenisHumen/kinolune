@@ -216,13 +216,12 @@ void main() {
       final sub = backend
           .syncEvents(
             'svc',
-            prove:
-                ({
-                  required method,
-                  required path,
-                  required body,
-                  token,
-                }) async => 'proof',
+            prove: ({
+              required method,
+              required path,
+              required body,
+              token,
+            }) async => 'proof',
           )
           .listen(first.complete);
       expect(await first.future, 7);

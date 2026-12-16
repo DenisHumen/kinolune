@@ -117,7 +117,8 @@ void main() {
     unawaited(app.main(const []));
     await until(
       'app started',
-      () => shown(find.byType(OnboardingScreen)) || shown(find.byType(AppShell)),
+      () =>
+          shown(find.byType(OnboardingScreen)) || shown(find.byType(AppShell)),
       secs: 120,
     );
     final services = Services.read(
