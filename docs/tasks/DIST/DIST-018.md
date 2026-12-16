@@ -1,5 +1,0 @@
-- [ ] **DIST-018** Samba, пользователи и firewall
-  - Что: генерация `smb.conf.d`, шары Media и Users/<name>, синхронизация пользователей (pdbedit), vfs_fruit и Time Machine, wsdd, Avahi (`<host>.local`); firewalld, зона home, только нужные порты; SSH выключен по умолчанию.
-  - deps: DIST-013 · size: M · parallel: yes · веха: M8 · ref: 05 §5.2
-  - done when: в QEMU-тесте `smbclient` с паролем пользователя админки работает; macOS видит шару.
-  - Сделано частично 2026-11-26 (#431): Samba (шары Media и Users, пользователи через помощник с PAM, `fruit`, wsdd, Avahi), firewalld зона `home`, SSH выключен без ключей; `samba-container.sh` и `vm-admin-e2e.sh` в QEMU (`smbclient` с паролем пользователя) прошли. Осталось для галочки: macOS видит шару и Time Machine (NAS-01, NAS-02, NAS-05), Windows через wsdd.

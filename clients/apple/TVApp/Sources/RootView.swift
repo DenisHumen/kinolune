@@ -113,6 +113,7 @@ struct RootView: View {
         case .home: HomeView()
         case .movies, .tvShows: LibraryGridView(tab: tab)
         case .music: MusicView()
+        case .search: SearchView()
         case .settings: SettingsView()
         default: SectionPlaceholderView(tab: tab)
         }

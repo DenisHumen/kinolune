@@ -155,6 +155,12 @@ final class BrowseModel: ObservableObject {
         return await Task.detached { (try? library.facts(id: id)) ?? ItemFacts() }.value
     }
 
+    /// TV-021: nothing while the library is closed or cannot be read.
+    func search(_ text: String) async -> SearchResults {
+        guard let library else { return SearchResults() }
+        return await Task.detached { (try? library.search(text, limit: 24)) ?? SearchResults() }.value
+    }
+
     func seasons(showID: String) async -> [SeasonGroup] {
         guard let library else { return [] }
         let episodes = await Task.detached { (try? library.episodes(showID: showID)) ?? [] }.value

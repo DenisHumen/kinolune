@@ -55,6 +55,26 @@ struct CardFocus {
     static func from(_ dwell: FocusDwell) -> CardFocus {
         CardFocus(changed: { dwell.changed($0, focused: $1) }, dimmed: { dwell.isDimmed($0) })
     }
+
+    /// The same, and `action` when a card takes the focus.
+    @MainActor
+    func onFocus(_ action: @escaping @MainActor () -> Void) -> CardFocus {
+        CardFocus(changed: { item, focused in
+            changed(item, focused)
+            if focused { action() }
+        }, dimmed: dimmed)
+    }
+}
+
+extension ScrollViewProxy {
+    /// Shows the top of the page, after the focus engine has scrolled to
+    /// the card that took the focus.
+    @MainActor
+    func toTop(_ id: String) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            withAnimation(.easeOut(duration: 0.25)) { scrollTo(id, anchor: .top) }
+        }
+    }
 }
 
 /// A 2:3 poster card with the title under it.
@@ -195,6 +215,8 @@ struct CardRow<Card: View>: View {
     var title: String?
     var id = ""
     let items: [TVItem]
+    /// The item the row opens on (BUG-133: the next episode).
+    var start: String?
     let card: (TVItem) -> Card
 
     var body: some View {
@@ -205,16 +227,21 @@ struct CardRow<Card: View>: View {
                     .foregroundStyle(V2.palette.text.opacity(0.9))
                     .accessibilityIdentifier(id)
             }
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: Theme.rowSpacing) {
-                    ForEach(items) { card($0) }
+            ScrollViewReader { row in
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: Theme.rowSpacing) {
+                        ForEach(items) { card($0).id($0.id) }
+                    }
+                    // Room for the focus lift and shadow of the card style.
+                    .padding(.vertical, 30)
+                    .padding(.horizontal, Theme.safeHorizontal)
                 }
-                // Room for the focus lift and shadow of the card style.
-                .padding(.vertical, 30)
-                .padding(.horizontal, Theme.safeHorizontal)
+                .scrollClipDisabled()
+                .padding(.horizontal, -Theme.safeHorizontal)
+                .onChange(of: start, initial: true) { _, id in
+                    if let id { row.scrollTo(id, anchor: .center) }
+                }
             }
-            .scrollClipDisabled()
-            .padding(.horizontal, -Theme.safeHorizontal)
         }
     }
 }

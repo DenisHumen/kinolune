@@ -200,3 +200,15 @@
 "This track can't be played" = "Не вдається відтворити цей трек";
 "Look up lyrics online" = "Шукати тексти пісень в інтернеті";
 "Lyrics the files do not have are looked up on LRCLIB: the artist, title, album and length of the track are sent." = "Якщо тексту немає у файлі, його шукають у LRCLIB: туди надсилаються виконавець, назва, альбом і тривалість треку.";
+
+"Resume %@" = "Продовжити %@";
+"Play %@" = "Дивитися %@";
+"Episode" = "Серія";
+"Episodes" = "Серії";
+"Nothing found" = "Нічого не знайдено";
+"Check the spelling or try another word." = "Перевірте написання або спробуйте інше слово.";
+"Movies, shows and episodes" = "Фільми, серіали й серії";
+"Search your library" = "Пошук у медіатеці";
+"Any language of the title works. Hold the microphone button to speak." = "Назву можна ввести будь-якою мовою. Щоб продиктувати, утримуйте кнопку мікрофона.";
+"Recent Searches" = "Недавні запити";
+"Clear" = "Очистити";
