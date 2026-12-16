@@ -219,7 +219,7 @@ class SmbAdvancedFields extends StatelessWidget {
           settings.encryption,
           (v) => onChanged(_with(encryption: v)),
         ),
-        SwitchListTile(
+        SwitchListTile.adaptive(
           contentPadding: EdgeInsets.zero,
           value: settings.signingRequired,
           title: Text(l.sourcesFormSigning),
@@ -625,7 +625,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SwitchListTile(
+          SwitchListTile.adaptive(
             key: const ValueKey('smb-guest'),
             contentPadding: EdgeInsets.zero,
             value: _guest,

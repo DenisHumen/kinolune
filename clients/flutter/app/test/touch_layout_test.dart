@@ -112,6 +112,11 @@ void main() {
         isA<KCupertinoTransitionsBuilder>(),
       );
       expect(theme.actionIconTheme?.backButtonIconBuilder, isNotNull);
+      expect(theme.platform, TargetPlatform.iOS);
+      expect(
+        buildKinoluneTheme(FormFactor.tv).platform,
+        TargetPlatform.android,
+      );
       late ScrollPhysics physics;
       await t.pumpWidget(
         Builder(

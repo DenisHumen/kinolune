@@ -403,6 +403,13 @@ ThemeData buildKinoluneTheme(
   );
 
   return ThemeData(
+    // DSN-046: switches, text fields and bars of an Android phone or tablet
+    // look as on an iPhone; what the system draws itself stays Android's.
+    platform:
+        formFactor == FormFactor.phone &&
+            defaultTargetPlatform == TargetPlatform.android
+        ? TargetPlatform.iOS
+        : null,
     useMaterial3: true,
     brightness: brightness,
     colorScheme: scheme,

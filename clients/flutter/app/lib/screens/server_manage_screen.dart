@@ -287,7 +287,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 StatefulBuilder(
-                  builder: (context, setTell) => SwitchListTile(
+                  builder: (context, setTell) => SwitchListTile.adaptive(
                     key: const ValueKey('server-add-kind-hint'),
                     contentPadding: EdgeInsets.zero,
                     secondary: const Icon(Icons.tune),
