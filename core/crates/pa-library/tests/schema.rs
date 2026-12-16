@@ -94,6 +94,7 @@ const TABLES: &[&str] = &[
     "taste_weights",
     "titles",
     "twitch_assets",
+    "twitch_auth_last",
     "twitch_categories",
     "twitch_category_segments",
     "twitch_chat_logs",
@@ -474,6 +475,8 @@ fn build_graph(conn: &Connection) -> Graph {
             VALUES (10, 'Shows/Show', 30, 60, {now});
         INSERT INTO folder_rule_sync (rule_key, rule, stamp, state)
             VALUES ('src-1:00112233445566778899aabbccddeeff', '{{}}', NULL, 'received');
+        INSERT INTO twitch_auth_last (profile, payload)
+            VALUES ('default', '{{"schema_version":1,"data":{{}}}}');
         INSERT INTO ui_setting_sync (profile, name, value, stamp)
             VALUES ('default', 'library_dim_watched', 'false', '{{}}');
 

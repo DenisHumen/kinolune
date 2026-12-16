@@ -26,7 +26,8 @@ impl Catalog {
         let Some(replica) = sync.as_mut() else {
             return Ok(false);
         };
-        replica.record(&conn, body, now_ms())?;
+        let op = replica.record(&conn, body, now_ms())?;
+        crate::cloud_state::keep_twitch_auth(&conn, &op)?;
         Ok(true)
     }
 

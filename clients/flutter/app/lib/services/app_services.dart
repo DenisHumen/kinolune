@@ -1484,7 +1484,8 @@ class AppServices extends ChangeNotifier {
           SyncEventKind.paired ||
           SyncEventKind.inviteClosed:
         notifyListeners();
-      case SyncEventKind.pairingFailed ||
+      case SyncEventKind.cloudPending ||
+          SyncEventKind.pairingFailed ||
           SyncEventKind.playback ||
           SyncEventKind.takeover ||
           SyncEventKind.input ||

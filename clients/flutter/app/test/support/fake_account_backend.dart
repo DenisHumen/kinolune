@@ -94,6 +94,33 @@ class FakeAccountServer {
   /// Service tokens issued (token → audience).
   final serviceTokens = <String, String>{};
 
+  /// A ban in force (`GET v1/account` `ban`): everything else is refused
+  /// with `account_banned`, as the real backend does.
+  Map<String, Object?>? ban;
+
+  /// SUB-013: registered push addresses (`platform token`).
+  final pushTargets = <String>{};
+
+  /// SYNC-022: the open `GET v1/sync/events` streams, and the number each
+  /// starts with. [wake] sends the next number to all of them.
+  final eventStreams = <HttpResponse>[];
+  int writes = 0;
+
+  Future<void> wake() async {
+    writes++;
+    for (final s in eventStreams) {
+      s.write('data: $writes\n\n');
+      await s.flush();
+    }
+  }
+
+  /// Closes the open event streams in good order (a deploy).
+  Future<void> closeEvents() async {
+    for (final s in [...eventStreams]) {
+      await s.close();
+    }
+  }
+
   /// Proof headers seen, to check that none repeats.
   final proofs = <String>[];
 
@@ -132,6 +159,7 @@ class FakeAccountServer {
       {'provider': 'google', 'email': 'viewer@example.org'},
     ],
     'purchase_ref': ?purchaseRef,
+    'ban': ban,
   };
 
   Map<String, Object?> _session(String session) => {
@@ -181,7 +209,41 @@ class FakeAccountServer {
       return null;
     }
 
+    if (ban != null &&
+        const {
+          'v1/devices',
+          'v1/entitlement',
+          'v1/service-token',
+          'v1/push/targets',
+          'v1/sync/events',
+        }.contains(path)) {
+      json(403, {'error': 'account_banned'});
+      await res.close();
+      return;
+    }
     switch ((req.method, path)) {
+      case ('POST', 'v1/push/targets') when authed:
+        if (deviceError() case final error?) {
+          json(401, {'error': error});
+        } else {
+          final t = jsonDecode(body) as Map;
+          pushTargets.add('${t['platform']} ${t['token']}');
+          res.statusCode = 204;
+        }
+      case ('GET', 'v1/sync/events'):
+        if (serviceTokens[bearer] != 'sync') {
+          json(401, {'error': 'invalid_token'});
+        } else if (deviceError() case final error?) {
+          json(401, {'error': error});
+        } else {
+          res.headers.contentType = ContentType('text', 'event-stream');
+          res.bufferOutput = false;
+          res.write(':\n\ndata: $writes\n\n');
+          await res.flush();
+          eventStreams.add(res);
+          unawaited(res.done.whenComplete(() => eventStreams.remove(res)));
+          return;
+        }
       case ('POST', 'v1/auth/apple/browser' || 'v1/auth/google/browser'):
         json(200, {
           'request_id': 'req-1',

@@ -115,6 +115,7 @@ pub mod anime_signals;
 mod audiobooks;
 pub mod book_metadata;
 mod book_names;
+mod cloud_state;
 mod cloud_sync;
 mod connect;
 mod content_kind;
@@ -276,6 +277,8 @@ pub struct Catalog {
     /// The sync replica while sync is on ([`Catalog::enable_sync`]). Locked
     /// after `conn`, never before.
     sync: Mutex<Option<pa_sync::Replica>>,
+    /// Who hears of every op recorded here ([`Catalog::set_on_record`]).
+    on_record: Mutex<Option<pa_sync::OnRecord>>,
     /// Secret store and family seal key for the source list sync
     /// (SYNC-010). Locked after `sync`, never before.
     source_sync: Mutex<sync::SourceSyncCtx>,
@@ -336,6 +339,7 @@ impl Catalog {
             connector: RwLock::new(Arc::new(LocalConnector)),
             index: Mutex::new(None),
             sync: Mutex::new(None),
+            on_record: Mutex::new(None),
             source_sync: Mutex::new(sync::SourceSyncCtx::default()),
             parent: Mutex::new(profiles::ParentSession::default()),
             personal: Mutex::new(personal::PersonalSession::default()),

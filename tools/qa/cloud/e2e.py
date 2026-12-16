@@ -1,0 +1,544 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+"""SUB-012 live: the app's client code against a running Kinolune+ backend.
+
+Each device is its own process (clients/flutter/app/test/live/
+cloud_device.dart: the real core, account and cloud sync code) with its own
+data folder, behind its own small proxy here. The proxy counts requests, can
+cut the network and keeps what went over the wire, so the run also proves
+that no title, profile name, login or token leaves a device in clear.
+
+    tools/qa/cloud/e2e.py --stand <stand.sh of the backend> [--work DIR]
+                          [--only NAME,…] [--keep]
+
+The backend comes from its own (private) repository: a test stand with a
+fake sign-in on 127.0.0.1 and throwaway keys. `stand.sh` is asked for gift
+codes and bans. See README.md.
+"""
+
+import argparse
+import http.client
+import http.server
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+APP = ROOT / "clients/flutter/app"
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Proxy:
+    """Loopback HTTP proxy of one device: counts, records, cuts."""
+
+    def __init__(self, backend: str):
+        self.port, self.up = free_port(), True
+        self.log: list[tuple[float, str, str, int]] = []
+        self.wire = bytearray()
+        target = urllib.parse.urlsplit(backend)
+        proxy = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *_):
+                pass
+
+            def payload(self) -> bytes:
+                if self.headers.get("transfer-encoding", "").lower() != "chunked":
+                    return self.rfile.read(int(self.headers.get("content-length") or 0))
+                body = b""
+                while size := int(self.rfile.readline().split(b";")[0], 16):
+                    body += self.rfile.read(size)
+                    self.rfile.readline()
+                self.rfile.readline()
+                return body
+
+            def relay(self):
+                body = self.payload()
+                if not proxy.up:
+                    self.close_connection = True
+                    self.connection.close()
+                    return
+                proxy.wire += self.path.encode() + b"\n" + body + b"\n"
+                up = http.client.HTTPConnection(target.hostname, target.port, timeout=90)
+                skip = {"host", "connection", "content-length", "transfer-encoding"}
+                up.putrequest(self.command, self.path, skip_host=False, skip_accept_encoding=True)
+                for k, v in self.headers.items():
+                    if k.lower() not in skip:
+                        up.putheader(k, v)
+                up.putheader("content-length", str(len(body)))
+                up.endheaders(body)
+                r = up.getresponse()
+                proxy.log.append((time.time(), self.command, self.path, r.status))
+                self.send_response(r.status)
+                for k, v in r.getheaders():
+                    if k.lower() not in skip:
+                        self.send_header(k, v)
+                self.send_header("connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                try:
+                    while proxy.up and (piece := r.read1(65536)):
+                        proxy.wire += piece
+                        self.wfile.write(piece)
+                        self.wfile.flush()
+                except OSError:
+                    pass
+                finally:
+                    up.close()
+
+            do_GET = do_POST = do_PUT = do_DELETE = relay
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def count(self, part: str = "", since: float = 0) -> int:
+        return sum(1 for t, _, p, _ in self.log if part in p and t >= since)
+
+    def statuses(self, since: float = 0) -> dict[int, int]:
+        out: dict[int, int] = {}
+        for t, _, _, s in self.log:
+            if t >= since:
+                out[s] = out.get(s, 0) + 1
+        return out
+
+
+class Device:
+    def __init__(self, run: "Run", name: str):
+        self.run, self.name = run, name
+        self.dir = run.work / name
+        self.proxy = Proxy(run.backend)
+        self.process: subprocess.Popen | None = None
+
+    def start(self) -> "Device":
+        self.port = free_port()
+        self.log = open(self.run.work / f"{self.name}.log", "ab")
+        env = dict(
+            os.environ,
+            PA_CLOUD_DIR=str(self.dir),
+            PA_CLOUD_NAME=self.name,
+            PA_CLOUD_BACKEND=f"http://127.0.0.1:{self.proxy.port}",
+            PA_CLOUD_PORT=str(self.port),
+            # No desktop keyring: the core's encrypted file store.
+            DBUS_SESSION_BUS_ADDRESS="disabled:",
+        )
+        self.process = subprocess.Popen(
+            ["flutter", "test", "--no-pub", "test/live/cloud_device.dart"],
+            cwd=APP, env=env, stdout=self.log, stderr=self.log, start_new_session=True,
+        )
+        end = time.time() + 900  # the first start builds the core
+        while time.time() < end:
+            if self.process.poll() is not None:
+                raise SystemExit(f"{self.name} did not start, see {self.log.name}")
+            try:
+                self("state")
+                return self
+            except (OSError, http.client.HTTPException):
+                time.sleep(0.5)
+        raise SystemExit(f"{self.name}: no answer, see {self.log.name}")
+
+    def stop(self) -> None:
+        if not self.process:
+            return
+        try:
+            self("quit")
+            self.process.wait(30)
+        except Exception:  # noqa: BLE001 - the group is killed next
+            pass
+        try:
+            os.killpg(self.process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        self.process = None
+
+    def __call__(self, op: str, **args):
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/", json.dumps({"op": op, **args}).encode(), method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=180) as r:
+            a = json.load(r)
+        if "failed" in a:
+            raise RuntimeError(f"{self.name} {op}: {a['failed']}\n{a.get('stack', '')}")
+        return a.get("ok")
+
+    def sign_in(self, login: str) -> dict:
+        """The account's sign-in with the browser's part done here."""
+        page = self("sign_in")
+        browser_sign_in(page["url"], page["code"], login)
+        s = self("sign_in_done")
+        check(f"{self.name}: signed in", s["ok"] and s["phase"] == "signedIn", s)
+        return s
+
+
+def browser_sign_in(url: str, code: str, login: str) -> None:
+    """What a person does on the sign-in page: the code, then the test login."""
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *_):
+            return None
+
+    opener = urllib.request.build_opener(NoRedirect)
+    urllib.request.urlopen(url, timeout=20).read()
+    try:
+        opener.open(url, urllib.parse.urlencode({"code": code}).encode(), timeout=20)
+        raise AssertionError("the code did not lead to the provider")
+    except urllib.error.HTTPError as e:
+        if e.code != 303:
+            raise
+        fake = e.headers["location"]
+    page = urllib.request.urlopen(fake, timeout=20).read().decode()
+    action = re.search(r'<form[^>]*action="([^"]+)"', page).group(1)
+    state = re.search(r'name="state" value="([^"]+)"', page).group(1)
+    q = urllib.parse.urlencode({"state": state, "code": f"fake:{login}"})
+    urllib.request.urlopen(f"{action}?{q}", timeout=20).read()
+
+
+FAILED: list[str] = []
+
+
+def check(what: str, ok, seen=None) -> None:
+    print(("  ok    " if ok else "  FAIL  ") + what + ("" if ok else f"\n        saw: {seen}"), flush=True)
+    if not ok:
+        FAILED.append(what)
+
+
+def until(what: str, ok, secs: float = 20, every: float = 0.1) -> float:
+    """Waits for [ok]; the seconds it took."""
+    began = time.time()
+    seen = None
+    while time.time() - began < secs:
+        seen = ok()
+        if seen:
+            took = time.time() - began
+            check(f"{what} ({took:.1f} s)", True)
+            return took
+        time.sleep(every)
+    check(f"{what} (waited {secs:.0f} s)", False, seen)
+    return secs
+
+
+class Run:
+    def __init__(self, a):
+        self.stand_script = a.stand
+        self.backend = a.backend
+        self.push = a.push
+        self.work = Path(a.work)
+        self.login = f"e2e-{int(time.time())}"
+        self.devices: dict[str, Device] = {}
+
+    def stand(self, *args: str) -> str:
+        r = subprocess.run([self.stand_script, *args], capture_output=True, text=True, timeout=120)
+        if r.returncode:
+            raise RuntimeError(f"stand {args}: {r.stderr}")
+        return r.stdout.strip()
+
+    def device(self, name: str) -> Device:
+        if name not in self.devices:
+            self.devices[name] = Device(self, name)
+        d = self.devices[name]
+        return d if d.process else d.start()
+
+    def close(self):
+        for d in self.devices.values():
+            d.stop()
+
+
+# --- scenarios, in order: each goes on from the one before -----------------------
+
+
+def accounts(r: Run) -> None:
+    """Sign-in, no Kinolune+, gift code, entitlement on both devices."""
+    phone, tv = r.device("Phone"), r.device("TV")
+    for d in (phone, tv):
+        s = d.sign_in(r.login)
+        check(f"{d.name}: its key is registered", s["device"] and not s["device_error"], s)
+        check(f"{d.name}: no Kinolune+ yet", s["plan"] is None and s["features"] == [], s)
+    check("one account, two devices", phone("state")["account"] == tv("state")["account"])
+    check("no service token without Kinolune+", phone("relay_token") == {"error": "plus_required"})
+    for code, want in (("nonsense", "gift_code_invalid"), ("AAAA-AAAA-AAAA-AAAA", "gift_code_unknown")):
+        got = phone("redeem", code=code)
+        check(f"gift code {code}: {want}", got == {"error": want}, got)
+    code = r.stand("gift", "1")
+    got = phone("redeem", code=code.lower())
+    check("gift code accepted", "until" in got, got)
+    check("the same code twice: used", tv("redeem", code=code) == {"error": "gift_code_used"})
+    s = phone("state")
+    check("Kinolune+ at once on the device that redeemed", "cloud_sync" in s["features"], s)
+    s = tv("refresh")
+    check("Kinolune+ on the other device after a refresh", "cloud_sync" in s["features"], s)
+
+
+def family(r: Run) -> None:
+    """The family key comes from pairing, never through the backend."""
+    phone, tv = r.device("Phone"), r.device("TV")
+    # Watched before there was any sync: must reach the others too.
+    phone("watch", film=1, ms=1111000)
+    s = phone("cloud", on=True)
+    check("cloud sync without a family says so", s["cloud"]["error"] == "unpaired", s)
+    check("nothing was written without a key", phone.proxy.count("/v1/sync/file?") == 0)
+    tv("join", qr=phone("invite")["qr"])
+    check("one family", sorted(tv("family")) == ["Phone", "TV"], tv("family"))
+
+
+def sync_both_ways(r: Run) -> None:
+    """Through the cloud only: the other device is off while one writes."""
+    phone, tv = r.device("Phone"), r.device("TV")
+    tv.stop()
+    phone("profile_add", name="Телевизорная Анна")
+    phone("watch", film=0, ms=2471200)
+    s = phone("round")
+    check("round ran", s["cloud"]["error"] is None and s["cloud"]["last"], s)
+    phone.stop()
+    tv = r.device("TV")
+    tv("cloud", on=True)
+    s = tv("round")
+    check("TV reads the cloud", s["cloud"]["error"] is None and s["cloud"]["devices"] == 1, s)
+    check("the profile is on the TV", "Телевизорная Анна" in tv("profiles"), tv("profiles"))
+    check("the position is on the TV", tv("progress", film=0) == 2471200, tv("progress", film=0))
+    check("what was watched before sync too", tv("progress", film=1) == 1111000, tv("progress", film=1))
+    tv("watch", film=0, ms=3000000)
+    tv("round")
+    tv.stop()
+    phone = r.device("Phone")
+    phone("round")
+    check("and back", phone("progress", film=0) == 3000000, phone("progress", film=0))
+
+
+PAIR = {
+    "v": 1, "access_token": "e2eaccesstoken00000000000000", "refresh_token": "e2erefreshtoken0000000000000",
+    "expires_at": 4102444800, "scopes": ["user:read:follows"], "user_id": "141981764",
+    "login": "e2e_streamfan", "obtained_at": 1765000000,
+}  # gitleaks:allow (made up)
+
+
+def twitch(r: Run) -> None:
+    """The Twitch sign-in arrives on the second device (BUG-128)."""
+    phone = r.device("Phone")
+    phone("twitch_open", pair=PAIR)
+    phone("round")
+    phone.stop()
+    tv = r.device("TV")
+    tv("twitch_open")
+    tv("round")
+    until("the TV is signed in to Twitch", lambda: (tv("twitch") or {}).get("here"))
+    got = json.loads(tv("twitch_pair", user_id=PAIR["user_id"]) or "{}")
+    check("with the same pair", got.get("refresh_token") == PAIR["refresh_token"], list(got))
+
+
+def restore(r: Run) -> None:
+    """A clean device: signs in, joins the family, gets everything."""
+    phone, new = r.device("Phone"), r.device("New")
+    new.sign_in(r.login)
+    new("join", qr=phone("invite")["qr"])
+    phone.stop()
+    s = new("cloud", on=True)
+    check("the new device reads the cloud", s["cloud"]["error"] is None, s)
+    check("profiles restored", "Телевизорная Анна" in new("profiles"), new("profiles"))
+    got = [new("progress", film=n) for n in (0, 1)]
+    check("positions restored", got == [3000000, 1111000], got)
+    new("twitch_open")
+    until("Twitch restored", lambda: (new("twitch") or {}).get("here"))
+
+
+def three(r: Run) -> None:
+    """Three devices, each with changes of its own, end up the same."""
+    devices = [r.device(n) for n in ("Phone", "TV", "New")]
+    for d in devices:
+        d("profile_add", name=f"Профиль {d.name}")
+    devices[2]("watch", film=0, ms=3500000)
+    devices[1]("watch", film=1, ms=1500000)
+    want = {f"Профиль {d.name}" for d in devices}
+
+    def same() -> bool:
+        return all(
+            want <= set(d("profiles")) and d("progress", film=0) == 3500000 and d("progress", film=1) == 1500000
+            for d in devices
+        )
+
+    until("all three have everything", same, 20)
+
+
+def live(r: Run) -> None:
+    """SYNC-022: both open, a change is there within 3 s, cheaply."""
+    phone, tv = r.device("Phone"), r.device("TV")
+    time.sleep(3)
+    times = []
+    for n in range(5):
+        want = 4000000 + n
+        phone("watch", film=0, ms=want)
+        times.append(until("TV has the new position", lambda: tv("progress", film=0) == want, 10))
+        tv("watch", film=1, ms=want)
+        times.append(until("Phone has the new position", lambda: phone("progress", film=1) == want, 10))
+    check(f"every change within 3 s (worst {max(times):.1f} s)", max(times) <= 3)
+    time.sleep(3)
+    since = time.time()
+    for n in range(100):
+        phone("watch", film=0, ms=5000000 + n)
+    until("100 changes in a row arrived", lambda: tv("progress", film=0) == 5000099, 10)
+    time.sleep(2)
+    for d in (phone, tv):
+        rounds = d.proxy.count("/v1/sync/files?", since)
+        check(f"{d.name}: 100 changes, {rounds} rounds, {d.proxy.count(since=since)} requests", rounds <= 8)
+    since = time.time()
+    time.sleep(30)
+    idle = [d.proxy.count(since=since) for d in (phone, tv)]
+    check(f"idle for 30 s: {idle} requests", max(idle) <= 1)
+
+
+def offline(r: Run) -> None:
+    """The network goes away: changes wait, then arrive by themselves."""
+    phone, tv = r.device("Phone"), r.device("TV")
+    phone.proxy.up = False
+    phone("watch", film=1, ms=6000000)
+    time.sleep(4)
+    s = phone("state")
+    check("the app goes on without the network", s["phase"] == "signedIn", s)
+    check("nothing arrived meanwhile", tv("progress", film=1) != 6000000)
+    phone.proxy.up = True
+    until("after the network is back the change arrives", lambda: tv("progress", film=1) == 6000000, 90)
+
+
+def push(r: Run) -> None:
+    """A sealed push reaches the account's other device (fake push server)."""
+    phone, tv = r.device("Phone"), r.device("TV")
+    box = f"tv-{r.login}"
+    got = phone("push_register", url="http://push:8443/x")
+    check("plain http address refused", "error" in got, got)
+    got = tv("push_register", url=f"https://push:8443/{box}")
+    check("the TV's address is registered", got == {"ok": True}, got)
+    text = json.dumps({"v": 1, "kind": "download", "title": "Загрузка готова: Секретный фильм"})
+    got = phone("push_send", text=text)
+    check("delivered to one device", json.loads(got.get("body", "{}")).get("delivered") == 1, got)
+    with urllib.request.urlopen(f"{r.push}/{box}", timeout=10) as q:
+        queue = json.load(q)
+    check("the push server sees ciphertext", len(queue) == 1 and queue[0].startswith("sb1."), queue)
+    check("the TV opens it", tv("push_open", sealed=queue[0]) == text)
+
+
+
+def ban(r: Run) -> None:
+    """A ban stops the cloud, not the app."""
+    phone, tv = r.device("Phone"), r.device("TV")
+    r.stand("ban", r.login, "e2e reason")
+    until("the gate closes", lambda: tv("round")["cloud"]["blocked"] or tv("state")["cloud"]["error"], 40, 1)
+    s = phone("refresh")
+    check("the app says why", s["ban"] == "e2e reason", s)
+    check("cloud features are off", s["features"] == [], s)
+    check("still signed in (to see the reason)", s["phase"] == "signedIn", s)
+    phone("watch", film=0, ms=7000000)
+    check("local features go on", phone("progress", film=0) == 7000000)
+    time.sleep(2)
+    since = time.time()
+    phone("watch", film=0, ms=7000001)
+    time.sleep(6)
+    check("no sync requests while banned", phone.proxy.count("/v1/s", since) == 0, phone.proxy.log[-3:])
+    r.stand("unban", r.login)
+    s = phone("refresh")
+    check("after the ban everything is back", "cloud_sync" in s["features"] and s["ban"] is None, s)
+    tv("refresh")
+    until("and the change made meanwhile arrives", lambda: tv("progress", film=0) == 7000001, 45)
+
+
+def no_plus(r: Run) -> None:
+    """Signed in without Kinolune+: not one sync request."""
+    free = r.device("Free")
+    free.sign_in(f"{r.login}-free")
+    since = time.time()
+    free("cloud", on=True)
+    free("watch", film=0, ms=10)
+    free("round")
+    time.sleep(6)
+    check("no requests without the subscription", free.proxy.count(since=since) == 0, free.proxy.log[-5:])
+    check("and it says what is missing", free("state")["cloud"]["blocked"] == "plus_required", free("state"))
+
+
+def patched(r: Run) -> None:
+    """A client whose own checks always say yes gets nothing paid (SUB-033)."""
+    free = r.device("Free")
+    got = free("patched")
+    check("the patched app believes it has everything", "cloud_sync" in got["features"], got)
+    for service, answer in got["services"].items():
+        check(f"{service}: refused", answer == "plus_required", answer)
+    check("the forged token opens nothing", got["forged"] == 401, got["forged"])
+
+
+def ciphertext(r: Run) -> None:
+    """Nothing readable went over the wire or into the server's database."""
+    secrets = ["Анна", "First Film", "Second Film", "First", PAIR["login"], PAIR["access_token"],
+               PAIR["refresh_token"], "Секретный"]
+    dump = r.work / "server"
+    shutil.rmtree(dump, ignore_errors=True)
+    dump.mkdir()
+    r.stand("dump", str(dump))
+    places = {f"wire of {d.name}": bytes(d.proxy.wire) for d in r.devices.values()}
+    places |= {f"server {f.name}": f.read_bytes() for f in dump.iterdir()}
+    for where, data in places.items():
+        hits = [s for s in secrets if s.encode() in data or json.dumps(s)[1:-1].encode() in data]
+        check(f"{where}: {len(data)} bytes, nothing readable", data and not hits, hits)
+    check("the server does hold journals", any(b'{"sealed":"sb1.' in d for w, d in places.items() if w.startswith("server")))
+
+
+def rates(r: Run) -> None:
+    """No request of the whole run was refused for its rate or proof."""
+    for d in r.devices.values():
+        if d.name == "Free":
+            continue  # `patched` is refused on purpose
+        bad = {s: n for s, n in d.proxy.statuses().items() if s in (401, 429) or s >= 500}
+        check(f"{d.name}: {len(d.proxy.log)} requests, none refused", not bad, bad)
+
+
+SCENARIOS = [accounts, family, sync_both_ways, twitch, restore, live, offline, push, ban, no_plus, ciphertext, rates]
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--stand", required=True, help="stand.sh of the backend repository")
+    p.add_argument("--backend", default="http://127.0.0.1:8660")
+    p.add_argument("--push", default="http://127.0.0.1:8662", help="where the fake push server is read")
+    p.add_argument("--work", default=str(ROOT / "build/cloud-e2e"))
+    p.add_argument("--only", help="comma-separated scenarios")
+    p.add_argument("--keep", action="store_true", help="keep the devices' data")
+    a = p.parse_args()
+    work = Path(a.work)
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    run = Run(a)
+    only = set(a.only.split(",")) if a.only else None
+    try:
+        for s in SCENARIOS:
+            if only and s.__name__ not in only:
+                continue
+            print(f"\n{s.__name__}: {s.__doc__.strip()}", flush=True)
+            try:
+                s(run)
+            except Exception as e:  # noqa: BLE001 - the other scenarios still tell something
+                check(f"{s.__name__} ran to its end", False, e)
+    finally:
+        run.close()
+        if not a.keep:
+            for d in run.devices.values():
+                shutil.rmtree(d.dir, ignore_errors=True)
+    print(f"\n{'FAILED: ' + '; '.join(FAILED) if FAILED else 'all checks passed'}")
+    return bool(FAILED)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

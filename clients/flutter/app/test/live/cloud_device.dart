@@ -1,0 +1,340 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SUB-012 live: one device of the cloud end-to-end run (tools/qa/cloud).
+// The app's own code without its screens: the real Rust core (library, LAN
+// family, secret store, device key), the real account controller over HTTP
+// and the real cloud sync controller. tools/qa/cloud/e2e.py starts one such
+// process per device, tells it what to do over loopback HTTP
+// (`POST / {"op": …}`) and checks the answers.
+//
+// Not part of the test suite (the file name does not end in `_test`): it
+// needs a running backend. Environment:
+//   PA_CLOUD_DIR      the device's data folder (kept between starts)
+//   PA_CLOUD_NAME     its name in the family
+//   PA_CLOUD_BACKEND  the account backend
+//   PA_CLOUD_PORT     where it takes commands (127.0.0.1)
+//   PA_CLOUD_EVERY    seconds between the fallback rounds
+@Timeout(Duration(hours: 2))
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_backend.dart';
+import 'package:kinolune/account/account_controller.dart';
+import 'package:kinolune/account/device_keys.dart';
+import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/sync/cloud_sync_controller.dart';
+import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/twitch/twitch_auth_sync.dart';
+import 'package:pa_core/pa_core.dart';
+
+import '../support/native_library.dart';
+
+String _env(String name, [String? or]) =>
+    Platform.environment[name] ??
+    or ??
+    (throw StateError('$name is not set; run tools/qa/cloud/e2e.py'));
+
+/// The app's secrets in the core's store of this device.
+class _CoreSecureStore implements SecureStore {
+  @override
+  Future<String?> read(String key) => secretGet(key: key);
+
+  @override
+  Future<void> write(String key, String? value) async {
+    if (value == null) {
+      await secretDelete(key: key);
+    } else {
+      await secretSet(key: key, value: value);
+    }
+  }
+}
+
+/// A file with content of its own; the same film on every device.
+void _film(String path, int seed) {
+  final f = File(path);
+  if (f.existsSync()) return;
+  f.createSync(recursive: true);
+  f.writeAsBytesSync([for (var i = 0; i < 150000; i++) (i * 31 + seed) & 0xff]);
+}
+
+class _Device {
+  _Device(this.library, this.sync, this.account, this.cloud);
+
+  final CoreLibrary library;
+  final CoreDeviceSync sync;
+  final AccountController account;
+  final CloudSyncController cloud;
+  CoreTwitchAuthSyncService? twitch;
+  Future<bool>? signingIn;
+
+  static const _films = ['First Film 1999', 'Second Film 2004'];
+
+  static Future<_Device> open(Directory dir, String name) async {
+    await secretsOpenDefault(dataDir: dir.path);
+    for (final (i, f) in _films.indexed) {
+      _film('${dir.path}/media/Movies/$f.mkv', i + 2);
+    }
+    final fresh = !File('${dir.path}/library.db').existsSync();
+    final library = await CoreLibrary.open(path: '${dir.path}/library.db');
+    if (fresh) {
+      await library.addSource(
+        kind: 'local',
+        name: 'Media',
+        location: '${dir.path}/media',
+      );
+      await library.scan().last;
+    }
+    final sync = await CoreDeviceSync.open(
+      library: library,
+      dataDir: '${dir.path}/sync',
+      deviceName: name,
+      deviceClass: CoreDeviceClass.desktop,
+      loopback: true,
+    );
+    // As the app does at start: the family's keys, if this device has one.
+    await sync.start();
+    final account = AccountController(
+      backend: HttpAccountBackend(Uri.parse(_env('PA_CLOUD_BACKEND'))),
+      store: _CoreSecureStore(),
+      entitlements: const CoreEntitlements(),
+      deviceKeys: const CoreDeviceKeys(),
+      platform: Platform.operatingSystem,
+    );
+    await account.restore();
+    final cloud = CloudSyncController.forAccount(sync, account);
+    await cloud.load();
+    final d = _Device(library, sync, account, cloud);
+    final signedIn = File('${dir.path}/twitch-account').existsSync();
+    if (signedIn) await d.openTwitch(dir);
+    return d;
+  }
+
+  Future<void> openTwitch(Directory dir) async {
+    final t = await CoreTwitch.open(
+      dbPath: '${dir.path}/library.db',
+      dataDir: dir.path,
+      clientId: 'kinolunetestclientid0000000000',
+    );
+    twitch?.dispose();
+    twitch = await CoreTwitchAuthSyncService.open(
+      library: library,
+      twitch: t,
+      events: sync.events,
+    );
+  }
+
+  Future<String> film(int n) async => (await library.movies())
+      .firstWhere((m) => m.title.contains(_films[n].split(' ').first))
+      .id;
+
+  Map<String, Object?> state() => {
+    'phase': account.phase.name,
+    'account': account.account?.id,
+    'plan': account.subscription.plan,
+    'features': account.allowedFeatures,
+    'ban': account.account?.ban?.reason,
+    'error': account.error,
+    'device': account.deviceId,
+    'device_error': account.deviceError,
+    'cloud': {
+      'on': cloud.state.enabled,
+      'last': cloud.state.lastSync?.millisecondsSinceEpoch,
+      'error': cloud.state.error?.name,
+      'devices': cloud.state.devices,
+      'read_only': cloud.state.readOnly,
+      'blocked': cloud.blocked,
+      'busy': cloud.busy,
+    },
+  };
+}
+
+void main() {
+  test('device', () async {
+    await RustLib.init(externalLibrary: openBuiltCoreLibrary());
+    final dir = Directory(_env('PA_CLOUD_DIR'))..createSync(recursive: true);
+    final d = await _Device.open(dir, _env('PA_CLOUD_NAME'));
+
+    Future<Object?> run(Map<String, Object?> c) async {
+      switch (c['op']) {
+        case 'state':
+          return d.state();
+        case 'sign_in':
+          final opened = Completer<String>();
+          d.signingIn = d.account.signIn(AccountProvider.google, (url) async {
+            opened.complete('$url');
+            return true;
+          });
+          final url = await opened.future.timeout(const Duration(seconds: 20));
+          return {'url': url, 'code': d.account.pendingCode};
+        case 'sign_in_done':
+          return {'ok': await d.signingIn, ...d.state()};
+        case 'sign_out':
+          await d.account.signOut();
+          return d.state();
+        case 'refresh':
+          await d.account.refresh();
+          return d.state();
+        case 'redeem':
+          try {
+            return {'until': await d.account.redeemGift('${c['code']}')};
+          } on AccountException catch (e) {
+            return {'error': e.code};
+          }
+        case 'invite':
+          return {'qr': (await d.sync.invite()).qr};
+        case 'join':
+          return {'joined': (await d.sync.join('${c['qr']}')).name};
+        case 'family':
+          return [for (final x in d.sync.core.devices()) x.name];
+        case 'unpair':
+          final id = d.sync.core
+              .devices()
+              .firstWhere((x) => x.name == c['name'])
+              .deviceId;
+          await d.sync.unpair(id);
+          return null;
+        case 'cloud':
+          await d.cloud.setEnabled(c['on'] == true);
+          return d.state();
+        case 'round':
+          await d.cloud.runNow();
+          return d.state();
+        case 'profile_add':
+          await d.library.createProfile(
+            settings: CoreProfileSettings(
+              name: '${c['name']}',
+              isKid: false,
+              ratingCountry: 'US',
+              hideUnrated: false,
+              hideArtwork: false,
+              restrictFolders: false,
+            ),
+          );
+          return null;
+        case 'profiles':
+          return [for (final p in await d.library.profiles()) p.name];
+        case 'watch':
+          return d.library.saveProgress(
+            itemId: await d.film(c['film']! as int),
+            positionMs: c['ms']! as int,
+            durationMs: 8160000,
+            updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+            watched: false,
+          );
+        case 'progress':
+          final p = await d.library.progress(
+            itemId: await d.film(c['film']! as int),
+          );
+          return p?.positionMs.toInt();
+        case 'twitch_open':
+          // As after a sign-in on this device: the pair in the secret
+          // store and the account's id next to the database.
+          if (c['pair'] case final Map<String, Object?> pair) {
+            final id = '${pair['user_id']}';
+            await secretSet(key: 'twitch.tokens:$id', value: jsonEncode(pair));
+            File('${dir.path}/twitch-account').writeAsStringSync(id);
+          }
+          await d.openTwitch(dir);
+          await d.twitch!.reconcile();
+          return null;
+        case 'twitch':
+          final s = d.twitch?.state.value;
+          return {'login': s?.login, 'here': s?.signedInHere};
+        case 'twitch_pair':
+          return secretGet(key: 'twitch.tokens:${c['user_id']}');
+        case 'push_register':
+          try {
+            await d.account.pushTarget('unifiedpush', '${c['url']}');
+            return {'ok': true};
+          } on AccountException catch (e) {
+            return {'error': e.code};
+          }
+        case 'push_send':
+          final sealed = d.sync.sealPush('${c['text']}');
+          if (sealed == null) return {'error': 'unpaired'};
+          try {
+            final r = await d.account.paidRequest(
+              'push',
+              method: 'POST',
+              path: 'v1/push/send',
+              body: utf8.encode(jsonEncode({'sealed': sealed})),
+            );
+            return {'status': r.status, 'body': utf8.decode(r.body)};
+          } on AccountException catch (e) {
+            return {'error': e.code};
+          }
+        case 'push_open':
+          return d.sync.openPush('${c['sealed']}');
+        case 'patched':
+          // SUB-033: the app says yes to itself; the server decides.
+          const CoreEntitlements().grant(
+            const CoreEntitlements().allFeatures(),
+            null,
+          );
+          final services = <String, String>{};
+          for (final s in ['relay', 'sync', 'push', 'proxy', 'ai']) {
+            try {
+              await d.account.serviceToken(s);
+              services[s] = 'given';
+            } on AccountException catch (e) {
+              services[s] = e.code;
+            }
+          }
+          final client = HttpClient();
+          final req = await client.getUrl(
+            Uri.parse('${_env('PA_CLOUD_BACKEND')}/v1/sync/files?dir=x'),
+          );
+          req.headers.set('authorization', 'Bearer kl2.forged.token');
+          final res = await req.close();
+          await res.drain<void>();
+          client.close();
+          return {
+            'features': d.account.allowedFeatures,
+            'services': services,
+            'forged': res.statusCode,
+          };
+        case 'relay_token':
+          try {
+            final t = await d.account.serviceToken('relay');
+            return {'ok': t.token.isNotEmpty};
+          } on AccountException catch (e) {
+            return {'error': e.code};
+          }
+      }
+      throw ArgumentError('unknown op ${c['op']}');
+    }
+
+    final server = await HttpServer.bind(
+      InternetAddress.loopbackIPv4,
+      int.parse(_env('PA_CLOUD_PORT')),
+    );
+    final done = Completer<void>();
+    server.listen((req) async {
+      Object? answer;
+      try {
+        final c =
+            jsonDecode(await utf8.decodeStream(req)) as Map<String, Object?>;
+        if (c['op'] == 'quit') {
+          req.response.write('{}');
+          await req.response.close();
+          done.complete();
+          return;
+        }
+        answer = {'ok': await run(c)};
+      } catch (e, s) {
+        answer = {'failed': '$e', 'stack': '$s'};
+      }
+      req.response
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode(answer));
+      await req.response.close();
+    });
+    await done.future;
+    d.cloud.dispose();
+    await server.close(force: true);
+  }, timeout: const Timeout(Duration(hours: 2)));
+}

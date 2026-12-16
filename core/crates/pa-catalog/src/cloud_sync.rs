@@ -11,18 +11,23 @@
 //! [`Catalog::set_cloud_sync`] turns it on: from then on every local op is
 //! also kept in `sync_cloud_outbox` (a trigger on `sync_outbox`), and
 //! [`Catalog::run_cloud_sync`] writes them, reads the other devices'
-//! journals and applies their ops like ops from the LAN. Without a family
+//! journals and applies their ops like ops from the LAN, in the order they
+//! were made, profiles first (what was watched in a profile this device does
+//! not have yet would be lost, whoever's journal the profile is in). The first round with a family key, and the first after the key
+//! changed (a device was removed), starts the own journal anew with the
+//! whole synced state (`cloud_state`), so a clean device gets everything
+//! and nothing stays sealed with a key nobody has. Without a family
 //! (no keys to sign, no family key to seal) a round reads and writes no
 //! ops and the status says `unpaired`.
 //! After the subscription ends the server is read-only: the round still
 //! reads (restore on a new device) and reports `read_only`.
 
 use pa_library::rusqlite::{OptionalExtension, params};
-use pa_sync::backend::{FolderBackend, Health, SyncBackend, codes};
-use pa_sync::folder::{Cursors, Folder, FolderTrust};
+use pa_sync::backend::{BackendError, FolderBackend, Health, SyncBackend, codes};
+use pa_sync::folder::{Cursors, Folder, FolderError, FolderTrust};
 use pa_sync::seal::SealKey;
-use pa_sync::{Op, outbox};
-use pa_vfs::Vfs;
+use pa_sync::{Op, OpBody, outbox};
+use pa_vfs::{ErrorKind, Vfs};
 
 use crate::{Catalog, Error, now_ms};
 
@@ -142,15 +147,15 @@ impl Catalog {
     ) -> Result<CloudSyncRun, Error> {
         let _serial = self.folder_lock();
         let trust = trust.filter(|t| t.device_id() == device_id);
-        let cursors: Option<(String, i64)> = self
+        let row: Option<(String, i64, Option<String>)> = self
             .lock()
             .query_row(
-                "SELECT cursors, snapshot_size FROM sync_cloud WHERE id = 1",
+                "SELECT cursors, snapshot_size, family FROM sync_cloud WHERE id = 1",
                 [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
-        let Some((cursors, snapshot)) = cursors else {
+        let Some((mut cursors, mut snapshot, family)) = row else {
             return Ok(CloudSyncRun::default());
         };
         let seal: Option<SealKey> = self.seal_key();
@@ -165,56 +170,67 @@ impl Catalog {
             });
         };
         self.enable_sync(device_id)?;
-        let (pending, last_seq) = {
-            let conn = self.lock();
-            let mut stmt =
-                conn.prepare("SELECT seq, payload FROM sync_cloud_outbox ORDER BY seq LIMIT ?1")?;
-            let rows = stmt.query_map([WRITE_BATCH], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-            })?;
-            let mut ops: Vec<Op> = Vec::new();
-            let mut last = None;
-            for row in rows {
-                let (seq, payload) = row?;
-                last = Some(seq);
-                if let Ok(op) = outbox::decode(&payload) {
-                    ops.push(op);
+        let ours = format!("{}:{}", seal.family(), seal.epoch());
+        if family.as_deref() != Some(ours.as_str()) {
+            match self.start_cloud_journal(device_id, seal, &ours, vfs) {
+                Ok(true) => (cursors, snapshot) = ("{}".to_owned(), 0),
+                Ok(false) => {}
+                Err(JournalError::Cloud(e)) => {
+                    return self.cloud_failed(BackendError::from(e).code());
                 }
+                Err(JournalError::Local(e)) => return Err(e),
             }
-            (ops, last)
-        };
+        }
         let mut cursors: Cursors = serde_json::from_str(&cursors).unwrap_or_default();
         let now_u = u64::try_from(now_ms()).unwrap_or(0);
         let folder = Folder::with_trust(vfs, trust).with_seal(seal);
         let mut backend = FolderBackend::new(folder, snapshot.unsigned_abs());
-        let sent = match backend.send(device_id, &pending, now_u) {
-            Ok(s) => s,
-            Err(e) => return self.cloud_failed(e.code()),
-        };
-        if !sent.held
-            && let Some(last) = last_seq
-        {
+        let mut written = 0;
+        // Everything that waits goes in one round: the first one of a big
+        // library, or the one after a long time without a connection.
+        loop {
+            let (pending, last_seq) = self.cloud_pending()?;
+            let sent = match backend.send(device_id, &pending, now_u) {
+                Ok(s) => s,
+                Err(e) => return self.cloud_failed(e.code()),
+            };
+            written += sent.ops;
+            if sent.resend_own {
+                self.lock().execute(
+                    "INSERT OR IGNORE INTO sync_cloud_outbox (op_id, payload)
+                     SELECT op_id, payload FROM sync_outbox ORDER BY seq",
+                    [],
+                )?;
+            }
+            let Some(last) = last_seq.filter(|_| !sent.held) else {
+                break;
+            };
             self.lock()
                 .execute("DELETE FROM sync_cloud_outbox WHERE seq <= ?1", [last])?;
         }
-        if sent.resend_own {
-            self.lock().execute(
-                "INSERT OR IGNORE INTO sync_cloud_outbox (op_id, payload)
-                 SELECT op_id, payload FROM sync_outbox ORDER BY seq",
-                [],
-            )?;
-        }
-        let received = backend.receive(device_id, &mut cursors, now_u, &mut |op| {
-            self.apply_remote(op).map_err(|e| e.to_string())
-        });
-        if let Err(e) = received {
-            self.lock().execute(
-                "UPDATE sync_cloud SET cursors = ?1 WHERE id = 1",
-                [serde_json::to_string(&cursors).map_err(|e| Error::Sync(e.to_string()))?],
-            )?;
+        // All journals first, then their ops in the order they were made:
+        // one journal may hold what another one's ops are about. A round
+        // that breaks off applies nothing and is read again.
+        let mut ops: Vec<Op> = Vec::new();
+        if let Err(e) = backend.receive(device_id, &mut cursors, now_u, &mut |op| {
+            ops.push(op.clone());
+            Ok(false)
+        }) {
             let mut run = self.cloud_failed(e.code())?;
-            run.written = sent.ops;
+            run.written = written;
             return Ok(run);
+        }
+        // Profiles before everything: a profile edited today holds what was
+        // watched in it last year.
+        let late = |op: &Op| !matches!(op.body, OpBody::ProfileUpsert { .. });
+        ops.sort_by(|a, b| (late(a), &a.hlc, a.op_id).cmp(&(late(b), &b.hlc, b.op_id)));
+        let (mut changed, mut refused) = (0, 0);
+        for op in &ops {
+            match self.apply_remote(op) {
+                Ok(true) => changed += 1,
+                Ok(false) => {}
+                Err(_) => refused += 1,
+            }
         }
         let report = backend.last_report().cloned().unwrap_or_default();
         if report.unsigned + report.forged > 0 {
@@ -237,13 +253,110 @@ impl Catalog {
                 i64::try_from(report.devices.len().saturating_sub(report.untrusted))
                     .unwrap_or(i64::MAX),
                 read_only,
-                i64::try_from(report.skipped + report.newer).unwrap_or(i64::MAX),
+                i64::try_from(report.skipped + report.newer + refused).unwrap_or(i64::MAX),
             ],
         )?;
         Ok(CloudSyncRun {
             status: self.cloud_sync_status()?,
-            written: sent.ops,
-            changed: report.changed,
+            written,
+            changed,
         })
+    }
+
+    /// The oldest own ops the cloud has not taken, at most [`WRITE_BATCH`],
+    /// and the `seq` of the last one.
+    fn cloud_pending(&self) -> Result<(Vec<Op>, Option<i64>), Error> {
+        let conn = self.lock();
+        let mut stmt =
+            conn.prepare("SELECT seq, payload FROM sync_cloud_outbox ORDER BY seq LIMIT ?1")?;
+        let rows = stmt.query_map([WRITE_BATCH], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+        })?;
+        let (mut ops, mut last) = (Vec::new(), None);
+        for row in rows {
+            let (seq, payload) = row?;
+            last = Some(seq);
+            if let Ok(op) = outbox::decode(&payload) {
+                ops.push(op);
+            }
+        }
+        Ok((ops, last))
+    }
+
+    /// Removes the own journal from the cloud and queues the whole synced
+    /// state for a new one sealed with `seal` (`family`: its name in
+    /// `sync_cloud`). The others' journals are read from their start.
+    /// `false`: the cloud is read-only, nothing was done.
+    fn start_cloud_journal(
+        &self,
+        me: &str,
+        seal: &SealKey,
+        family: &str,
+        vfs: &dyn Vfs,
+    ) -> Result<bool, JournalError> {
+        let path = Folder::journal(me).map_err(JournalError::Cloud)?;
+        let removed = vfs.stat(&path).and_then(|_| match vfs.as_write() {
+            Some(w) => w.remove_file(&path),
+            None => Ok(()),
+        });
+        match removed {
+            Ok(()) => {}
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            // The subscription ended: a later round tries again.
+            Err(e) if e.kind() == ErrorKind::PermissionDenied => return Ok(false),
+            Err(e) => return Err(JournalError::Cloud(e.into())),
+        }
+        let ops = self.synced_state(me, seal)?;
+        let mut conn = self.lock();
+        let tx = conn.transaction().map_err(Error::from)?;
+        // What waits already is in the state, or (a deletion) goes after it.
+        let later: Vec<String> = {
+            let mut stmt = tx
+                .prepare("SELECT payload FROM sync_cloud_outbox ORDER BY seq")
+                .map_err(Error::from)?;
+            stmt.query_map([], |r| r.get(0))
+                .and_then(Iterator::collect)
+                .map_err(Error::from)?
+        };
+        tx.execute("DELETE FROM sync_cloud_outbox", [])
+            .map_err(Error::from)?;
+        for op in &ops {
+            let payload = outbox::encode(op).map_err(Error::from)?;
+            tx.execute(
+                "INSERT INTO sync_cloud_outbox (op_id, payload) VALUES (?1, ?2)",
+                params![op.op_id.to_string(), payload],
+            )
+            .map_err(Error::from)?;
+        }
+        for payload in later {
+            let Ok(op) = outbox::decode(&payload) else {
+                continue;
+            };
+            tx.execute(
+                "INSERT OR IGNORE INTO sync_cloud_outbox (op_id, payload) VALUES (?1, ?2)",
+                params![op.op_id.to_string(), payload],
+            )
+            .map_err(Error::from)?;
+        }
+        tx.execute(
+            "UPDATE sync_cloud SET family = ?1, cursors = '{}', snapshot_size = 0 WHERE id = 1",
+            [family],
+        )
+        .map_err(Error::from)?;
+        tx.commit().map_err(Error::from)?;
+        Ok(true)
+    }
+}
+
+/// Why a new journal could not be started.
+enum JournalError {
+    /// The cloud: a later round tries again.
+    Cloud(FolderError),
+    Local(Error),
+}
+
+impl From<Error> for JournalError {
+    fn from(e: Error) -> Self {
+        Self::Local(e)
     }
 }

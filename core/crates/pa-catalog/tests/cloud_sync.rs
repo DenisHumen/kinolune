@@ -124,6 +124,101 @@ fn the_twitch_sign_in_reaches_the_other_device_through_the_cloud() {
     }
 }
 
+/// A clean device gets the whole history from the cloud: what was watched
+/// before there was any sync, and what the LAN had taken already, each with
+/// its own time (a newer change on the reader stays).
+#[test]
+fn a_clean_device_gets_what_was_there_before_cloud_sync() {
+    let cloud_dir = tempfile::tempdir().unwrap();
+    let cloud = LocalFs::new(cloud_dir.path()).unwrap();
+    let key = SealKey::new("fam", 1, &[3; 32]);
+    let dir = tempfile::tempdir().unwrap();
+    let catalog = Catalog::open(dir.path().join("library.db")).unwrap();
+    catalog.create_profile(&named("Teen"), None).unwrap();
+    let db = |dir: &tempfile::TempDir| pa_library::open(dir.path().join("library.db")).unwrap();
+    for (film, position, watched, at) in [
+        ("tmdb:movie:1", 1000, false, 100_000),
+        ("tmdb:movie:2", 0, true, 200_000),
+    ] {
+        db(&dir)
+            .execute(
+                "INSERT INTO progress (profile_id, media_key, source_type, position_ms,
+                     duration_ms, watched, updated_at_ms, device_id)
+                 SELECT id, ?1, 'movie', ?2, 9000, ?3, ?4, 'x' FROM profiles
+                 WHERE name = 'Teen'",
+                (film, position, watched, at),
+            )
+            .unwrap();
+    }
+    // The LAN took everything: nothing waits in the outbox.
+    catalog.enable_sync("phone").unwrap();
+    for op in catalog.pending_ops(1000).unwrap() {
+        catalog.ack_op(op.op_id).unwrap();
+    }
+    catalog.set_cloud_sync(true, "phone").unwrap();
+    let phone = Device {
+        id: "phone",
+        catalog,
+        _dir: dir,
+    };
+    let run = phone.round(&cloud, &key);
+    assert_eq!(run.status.last_error, None);
+    assert_eq!(run.status.pending, 0);
+
+    let tv = device("tv");
+    tv.round(&cloud, &key);
+    assert!(tv.has("Teen"));
+    let conn = db(&tv._dir);
+    let mut stmt = conn
+        .prepare(
+            "SELECT media_key, source_type, position_ms, watched, updated_at_ms
+             FROM progress ORDER BY media_key",
+        )
+        .unwrap();
+    let rows: Vec<(String, String, i64, bool, i64)> = stmt
+        .query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let movie = || "movie".to_owned();
+    assert_eq!(
+        rows,
+        [
+            ("tmdb:movie:1".to_owned(), movie(), 1000, false, 100_000),
+            ("tmdb:movie:2".to_owned(), movie(), 0, true, 200_000),
+        ]
+    );
+    // Only once: the next round has nothing to write.
+    assert_eq!(phone.round(&cloud, &key).written, 0);
+}
+
+/// A device was removed from the family: the key changes, every device
+/// writes its journal anew, and a device that joins later reads all of it.
+#[test]
+fn a_new_family_key_starts_the_journals_anew() {
+    let cloud_dir = tempfile::tempdir().unwrap();
+    let cloud = LocalFs::new(cloud_dir.path()).unwrap();
+    let old = SealKey::new("fam", 1, &[3; 32]);
+    let new = SealKey::new("fam", 2, &[4; 32]);
+    let (phone, tv) = (device("phone"), device("tv"));
+    phone.catalog.create_profile(&named("Teen"), None).unwrap();
+    phone.round(&cloud, &old);
+    tv.round(&cloud, &old);
+    assert!(tv.has("Teen"));
+    phone.round(&cloud, &new);
+    let text =
+        std::fs::read_to_string(cloud_dir.path().join(".kinolune/state/phone.jsonl")).unwrap();
+    assert!(
+        text.contains("sb1.2.") && !text.contains("sb1.1."),
+        "nothing left under the old key"
+    );
+    let clean = device("tv");
+    clean.round(&cloud, &new);
+    assert!(clean.has("Teen"));
+}
+
 /// SUB-013: a push sealed by one device opens on another of the family,
 /// not with another family key, not without a family.
 #[test]

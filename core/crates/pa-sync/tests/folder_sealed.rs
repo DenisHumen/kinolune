@@ -103,3 +103,46 @@ fn members_read_sealed_journals_and_the_storage_sees_no_plain_op() {
     let phone_reads = read_all(&vfs, &phone, &id, Some(&key));
     assert!(phone_reads.is_empty(), "{phone_reads:?}");
 }
+
+/// An op longer than a sealed password may be (a playlist) goes to the
+/// cloud like any other; before, sealing it failed and with it every round
+/// from then on.
+#[test]
+fn a_long_op_is_sealed_and_an_impossible_one_does_not_stop_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let vfs = LocalFs::new(dir.path()).unwrap();
+    let keys = family::family(&["phone", "tv"]);
+    let key = SealKey::new("fam1", 1, &[9; 32]);
+    let phone = keys["phone"].clone();
+    let id = phone.device_id().to_owned();
+    let mut replica = Replica::new(&id).unwrap();
+    let playlist = |name: &str, n: u32| OpBody::PlaylistItems {
+        profile: "default".into(),
+        playlist: name.into(),
+        items: (0..n)
+            .map(|i| format!("tmdb:movie:{}", 1000 + i).parse().unwrap())
+            .collect(),
+    };
+    let bodies = [
+        playlist("long", 1_000),
+        playlist("absurd", 20_000),
+        watched(1),
+    ];
+    let ops: Vec<Op> = bodies
+        .iter()
+        .map(|b| {
+            replica
+                .record(&outbox_db(), b.clone(), i64::try_from(NOW).unwrap())
+                .unwrap()
+        })
+        .collect();
+    let written = Folder::with_trust(&vfs, &phone)
+        .with_seal(&key)
+        .write(&id, &ops, NOW)
+        .unwrap();
+    assert_eq!(written.ops, 2);
+    let tv = keys["tv"].clone();
+    let got = read_all(&vfs, &tv, &tv.device_id().to_owned(), Some(&key));
+    let got: Vec<_> = got.into_iter().map(|op| op.body).collect();
+    assert_eq!(got, [bodies[0].clone(), bodies[2].clone()]);
+}

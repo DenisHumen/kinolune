@@ -288,6 +288,9 @@ pub struct JoinRequestInfo {
 pub enum ServiceEvent {
     /// Ops of another device changed the library: refresh the views.
     LibraryChanged,
+    /// This device has changes the cloud has not taken (SYNC-022); once,
+    /// until the next round of cloud sync starts.
+    CloudPending,
     /// Devices, their online state or the hub changed.
     DevicesChanged,
     /// A device joined through this device's invitation.
@@ -794,6 +797,12 @@ impl SyncService {
     /// does with [`ServiceEvent::LibraryChanged`].
     pub fn library_changed(&self) {
         self.inner.emit(&ServiceEvent::LibraryChanged);
+    }
+
+    /// Own changes wait for the cloud: tells the subscribers
+    /// ([`ServiceEvent::CloudPending`]).
+    pub fn cloud_pending(&self) {
+        self.inner.emit(&ServiceEvent::CloudPending);
     }
 
     /// Tells the service that the library queued new ops: send them now.
