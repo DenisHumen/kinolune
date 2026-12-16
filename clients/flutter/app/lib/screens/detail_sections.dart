@@ -637,18 +637,8 @@ class DetailBackdrop extends StatelessWidget {
     final bleed = ShellBleed.startOf(context);
     final bg = KColors.bgBase;
     final v = video;
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (r) => LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          KColors.onArt,
-          KColors.onArt,
-          KColors.onArt.withValues(alpha: 0),
-        ],
-        stops: const [0, .62, 1],
-      ).createShader(r),
+    return HeroFadeOut(
+      from: .62,
       child: Stack(
         fit: StackFit.expand,
         children: [

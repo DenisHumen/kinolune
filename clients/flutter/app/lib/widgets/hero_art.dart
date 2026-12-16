@@ -556,3 +556,49 @@ class HeroExtensionPainter extends CustomPainter {
       old.featherStart != featherStart ||
       old.featherEnd != featherEnd;
 }
+
+/// Fades the lower part of a hero picture, from the share [from] of its
+/// height down to nothing at the bottom, so it ends in the page.
+///
+/// BUG-141: the hero is a share of the window, so its height is rarely whole
+/// pixels. The mask covers the last, partly filled row of pixels only in
+/// part, and the picture showed through there as a bright line. The picture
+/// is therefore cut one pixel above the end of the mask, where it is
+/// invisible anyway.
+class HeroFadeOut extends StatelessWidget {
+  const HeroFadeOut({super.key, required this.from, required this.child});
+
+  final double from;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (r) => LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        KColors.onArt,
+        KColors.onArt,
+        KColors.onArt.withValues(alpha: 0),
+      ],
+      stops: [0, from, 1],
+    ).createShader(r),
+    child: ClipRect(
+      clipper: const _AboveLastRow(),
+      clipBehavior: Clip.hardEdge,
+      child: child,
+    ),
+  );
+}
+
+class _AboveLastRow extends CustomClipper<Rect> {
+  const _AboveLastRow();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width, size.height > 1 ? size.height - 1 : 0);
+
+  @override
+  bool shouldReclip(_AboveLastRow oldClipper) => false;
+}
