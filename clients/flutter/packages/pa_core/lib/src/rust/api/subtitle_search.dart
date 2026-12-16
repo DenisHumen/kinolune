@@ -4,7 +4,9 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+
 import 'subtitles.dart';
 
 // These functions are ignored because they are not marked as `pub`: `account_of`, `client_for`, `combined_error`, `error_code`, `subdl_client_for`, `subdl_error_code`

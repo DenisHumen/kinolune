@@ -116,6 +116,37 @@ void main() {
     expect(phone.allowed, ['tv']);
   });
 
+  for (final keep in [true, false]) {
+    testWidgets('sources go with the device: ${keep ? 'on' : 'off'}', (
+      t,
+    ) async {
+      final (:tv, :phone) = _lan();
+      final services = await _services(phone);
+      await services.sourceManager.create(
+        const SourceDraft(
+          type: SourceType.smb,
+          name: 'NAS',
+          address: 'smb://nas/media',
+        ),
+      );
+      setSurface(t, const Size(1280, 900));
+      await t.pumpWidget(testApp(services));
+      await settle(t);
+      await tv.joinAsk(phone.offeredFamilyId);
+      await settle(t);
+      final share = find.byKey(const ValueKey('family-share-sources'));
+      expect(t.widget<SwitchListTile>(share).value, isTrue);
+      if (!keep) {
+        await t.tap(share);
+        await settle(t, 4);
+      }
+      await t.tap(find.byKey(const ValueKey('family-join-allow')));
+      await settle(t);
+      expect(phone.sharedSources, keep ? 1 : 0);
+      expect(phone.allowed, ['tv']);
+    });
+  }
+
   testWidgets('declined or withdrawn: nothing is shared', (t) async {
     final (:tv, :phone) = _lan();
     final services = await _services(phone);

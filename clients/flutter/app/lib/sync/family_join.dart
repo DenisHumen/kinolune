@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../services/preferences.dart';
+import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/stable_semantics_slot.dart';
@@ -59,9 +60,15 @@ class FamilyJoinHost extends StatefulWidget {
     required this.sync,
     required this.navigatorKey,
     required this.child,
+    this.canShareSources = _none,
   });
 
   final DeviceSync sync;
+
+  /// Whether this device has network sources to hand over.
+  final Future<bool> Function() canShareSources;
+
+  static Future<bool> _none() async => false;
 
   /// The app's navigator: the dialog opens on it.
   final GlobalKey<NavigatorState> navigatorKey;
@@ -123,21 +130,37 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
     _requests.value = list;
     if (_shown != null) return;
     final next = list.where((r) => !_seen.contains(r.id)).firstOrNull;
-    if (next != null) _show(next);
+    if (next != null) unawaited(_show(next));
   }
 
-  void _show(FamilyJoinRequest request) {
-    final ctx = widget.navigatorKey.currentContext;
-    if (ctx == null) return;
+  Future<void> _show(FamilyJoinRequest request) async {
+    if (widget.navigatorKey.currentContext == null) return;
     _shown = request.id;
     _seen.add(request.id);
+    final share = await widget.canShareSources();
+    final ctx = widget.navigatorKey.currentContext;
+    if (!mounted || ctx == null || !ctx.mounted) {
+      _shown = null;
+      return;
+    }
     unawaited(
       showKDialog<void>(
         context: ctx,
         builder: (_) => FamilyJoinDialog(
           request: request,
           requests: _requests,
-          onAllow: () => widget.sync.joinAllow(request.id),
+          canShareSources: share,
+          onAllow: (shareSources) async {
+            // Before the device is in: its first sync brings them.
+            if (shareSources) {
+              try {
+                await widget.sync.shareSources();
+              } catch (_) {
+                // The device still gets in; the switch is in the source form.
+              }
+            }
+            await widget.sync.joinAllow(request.id);
+          },
           onDecline: () => widget.sync.joinDecline(request.id),
         ),
       ).whenComplete(() {
@@ -161,13 +184,19 @@ class FamilyJoinDialog extends StatefulWidget {
     required this.requests,
     required this.onAllow,
     required this.onDecline,
+    this.canShareSources = false,
   });
+
+  /// There are network sources to hand over: the switch is shown, on.
+  final bool canShareSources;
 
   final FamilyJoinRequest request;
 
   /// The current requests: the dialog closes when [request] leaves.
   final ValueListenable<List<FamilyJoinRequest>> requests;
-  final Future<void> Function() onAllow;
+
+  /// «Разрешить»; true: with the sources and their passwords.
+  final Future<void> Function(bool shareSources) onAllow;
   final Future<void> Function() onDecline;
 
   @override
@@ -176,6 +205,7 @@ class FamilyJoinDialog extends StatefulWidget {
 
 class _FamilyJoinDialogState extends State<FamilyJoinDialog> {
   bool _busy = false;
+  late bool _share = widget.canShareSources;
   Timer? _expiry;
 
   @override
@@ -251,6 +281,11 @@ class _FamilyJoinDialogState extends State<FamilyJoinDialog> {
                 style: _codeStyle(theme),
               ),
             ),
+            if (widget.canShareSources)
+              ShareSourcesSwitch(
+                value: _share,
+                onChanged: _busy ? null : (v) => setState(() => _share = v),
+              ),
             if (r.duplicateName) ...[
               const SizedBox(height: 12),
               Text(
@@ -275,10 +310,52 @@ class _FamilyJoinDialogState extends State<FamilyJoinDialog> {
           label: l.familyJoinAllow,
           primary: true,
           icon: Icons.check,
-          onPressed: _busy ? null : () => _answer(widget.onAllow),
+          onPressed: _busy ? null : () => _answer(() => widget.onAllow(_share)),
         ),
       ],
     );
+  }
+}
+
+/// «Передать источники и пароли»: on unless the user turns it off, so the
+/// library of the new device is not empty (owner, 2026-12-16).
+class ShareSourcesSwitch extends StatelessWidget {
+  const ShareSourcesSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return SwitchListTile.adaptive(
+      key: const ValueKey('family-share-sources'),
+      contentPadding: EdgeInsets.zero,
+      value: value,
+      title: Text(l.familyShareSources),
+      subtitle: Text(l.familyShareSourcesHint),
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// Whether [manager] has network sources a paired device can take over.
+Future<bool> hasShareableSources(SourceManager manager) async {
+  if (!manager.canSync) return false;
+  try {
+    return (await manager.list()).any(
+      (s) => const {
+        SourceType.smb,
+        SourceType.webdav,
+        SourceType.subsonic,
+      }.contains(s.type),
+    );
+  } catch (_) {
+    return false;
   }
 }
 

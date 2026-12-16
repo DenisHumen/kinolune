@@ -712,6 +712,11 @@ abstract class DeviceSync {
   /// A trusted device (SYNC-015): «Разрешить».
   Future<void> joinAllow(String requestId);
 
+  /// The network sources of this device go to the family with their
+  /// passwords, sealed with its key (SYNC-010); sources in «Личное» and
+  /// folders of this device stay.
+  Future<void> shareSources();
+
   /// A trusted device (SYNC-015): «Отклонить»; not shown again for ten
   /// minutes.
   Future<void> joinDecline(String requestId);
@@ -862,6 +867,8 @@ class NoDeviceSync implements DeviceSync {
   Future<List<FamilyJoinRequest>> joinRequests() async => const [];
   @override
   Future<void> joinAllow(String requestId) async => throw _off;
+  @override
+  Future<void> shareSources() async => throw _off;
   @override
   Future<void> joinDecline(String requestId) async {}
   @override
@@ -1288,6 +1295,9 @@ class CoreDeviceSync implements DeviceSync {
   @override
   Future<void> joinAllow(String requestId) =>
       _call(() => _core.joinAllow(requestId: requestId));
+
+  @override
+  Future<void> shareSources() => _call(_core.shareSources);
 
   @override
   Future<void> joinDecline(String requestId) =>

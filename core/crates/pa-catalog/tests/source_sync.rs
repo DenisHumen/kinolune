@@ -327,3 +327,39 @@ fn phone_adds_an_smb_source_with_a_password_and_the_tv_gets_both() {
     );
     assert_clean("the logs", &logged);
 }
+
+/// «Разрешить» with «Передать источники и пароли»: the source was added long
+/// before the family, sync off, and reaches the new device with its password.
+#[test]
+fn letting_a_device_in_hands_over_the_sources() {
+    let phone = device("Phone", DeviceClass::Mobile);
+    let tv = device("Living room TV", DeviceClass::Tv);
+    phone
+        .sources
+        .create(
+            NewSource::new(SourceKind::Smb, "NAS", "smb://nas.local/media")
+                .with_login("anna", SecretString::new(PASSWORD)),
+        )
+        .unwrap();
+    let folder = phone.dir.path().display().to_string();
+    phone
+        .sources
+        .create(NewSource::new(SourceKind::Local, "Here", folder.as_str()))
+        .unwrap();
+    phone.catalog.sync_sources().unwrap();
+
+    assert_eq!(phone.catalog.share_sources().unwrap(), 1, "only the NAS");
+    assert_eq!(phone.catalog.share_sources().unwrap(), 0, "already shared");
+    pair(&phone, &tv);
+
+    wait("the source and its password reach the tv", || {
+        tv.sources
+            .list()
+            .unwrap()
+            .first()
+            .is_some_and(|s| s.has_password)
+    });
+    let on_tv = tv.sources.list().unwrap();
+    assert_eq!(on_tv.len(), 1, "the local folder stays");
+    assert_eq!(tv.password(on_tv[0].id).as_deref(), Some(PASSWORD));
+}

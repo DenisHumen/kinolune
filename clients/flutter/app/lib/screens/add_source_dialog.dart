@@ -140,6 +140,7 @@ Future<SourceDraft?> quickSourceDraft(
         type: SourceType.smb,
         name: '${found.name} · $share',
         address: address,
+        sync: SourceSyncMode.password,
         lanName: stable == null || stable.isEmpty ? null : stable,
       );
     default:
@@ -599,7 +600,9 @@ class _SourceFormState extends State<SourceForm> {
   /// Subsonic (NET-016): sign in with an OpenSubsonic API key (stored in
   /// place of the password, no user name).
   bool _apiKey = false;
-  SourceSyncMode _sync = SourceSyncMode.off;
+  /// A new network source follows the user to the paired devices, password
+  /// included (owner, 2026-12-16).
+  SourceSyncMode _sync = SourceSyncMode.password;
 
   /// A source moved to «Личное» never syncs (ADR-0098/0099): no switch.
   bool _personal = false;
@@ -1185,7 +1188,7 @@ class _SourceFormState extends State<SourceForm> {
           title: Text(l.sourcesFormSync),
           subtitle: Text(l.sourcesFormSyncHint),
           onChanged: (v) => setState(
-            () => _sync = v ? SourceSyncMode.settings : SourceSyncMode.off,
+            () => _sync = v ? SourceSyncMode.password : SourceSyncMode.off,
           ),
         ),
         if (_sync != SourceSyncMode.off)
