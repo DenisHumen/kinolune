@@ -44,6 +44,7 @@ import '../widgets/watched_dim.dart' show WatchedDim;
 import 'library_item_menu.dart';
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'routes.dart';
+import 'search_seasons.dart';
 
 export '../widgets/glass_pill.dart' show FilterPill;
 
@@ -107,10 +108,11 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   /// UI-070: search right on the tab. [_found] is what the library's search
   /// gives for [_searchCtl]'s text, of this tab's kind only; null while the
-  /// field is empty (the usual grid).
+  /// field is empty (the usual grid). Shows are followed by their seasons
+  /// (UI-071).
   final _searchCtl = TextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'library-tab-search');
-  List<LibraryItem>? _found;
+  List<Object>? _found;
   int _searchSeq = 0;
   Timer? _searchDebounce;
   bool _list = false;
@@ -379,19 +381,20 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     }
     _searchDebounce = Timer(const Duration(milliseconds: 200), () async {
       final seq = ++_searchSeq;
-      List<LibraryItem> hits;
+      List<Object> hits;
       try {
-        hits = await _services.library.search(q, limit: 200);
+        final found = [
+          for (final i in await _services.library.search(q, limit: 200))
+            if (i.kind == widget.kind) i,
+        ];
+        hits = widget.kind == ItemKind.show
+            ? await withSeasons(_services.library, found)
+            : found;
       } catch (_) {
         hits = const [];
       }
       if (!mounted || seq != _searchSeq) return;
-      setState(
-        () => _found = [
-          for (final i in hits)
-            if (i.kind == widget.kind) i,
-        ],
-      );
+      setState(() => _found = hits);
     });
   }
 
@@ -522,10 +525,20 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     ),
   );
 
-  Widget _foundSliver(KDensity d, List<LibraryItem> found) => SliverGrid(
+  Widget _foundSliver(KDensity d, List<Object> found) => SliverGrid(
     gridDelegate: _gridDelegate(d),
     delegate: SliverChildBuilderDelegate((context, i) {
-      final item = found[i];
+      final hit = found[i];
+      if (hit is SeasonHit) {
+        return LayoutBuilder(
+          builder: (context, c) => SeasonCard(
+            key: ValueKey('library-season-${hit.show.id}-${hit.season}'),
+            hit: hit,
+            width: c.maxWidth,
+          ),
+        );
+      }
+      final item = hit as LibraryItem;
       return LayoutBuilder(
         builder: (context, c) => PosterCard(
           key: ValueKey(item.id),

@@ -191,7 +191,8 @@ class SearchHits {
 
   final SearchSection section;
 
-  /// [LibraryItem] for movies, shows, episodes and tracks; [MusicArtist],
+  /// [LibraryItem] for movies, shows, episodes and tracks (a show may be
+  /// followed by its seasons, `SeasonHit`, UI-071); [MusicArtist],
   /// [MusicAlbum], [Audiobook], [PersonalHit] or a Twitch channel for the
   /// other sections.
   final List<Object> items;
