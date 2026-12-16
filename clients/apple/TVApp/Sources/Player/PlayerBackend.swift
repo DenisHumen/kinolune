@@ -24,6 +24,8 @@ protocol PlayerBackend: AnyObject {
     func pause() throws
     func seek(to positionMs: UInt64) throws
     func setRate(_ rate: Double) throws
+    /// 0 to 100.
+    func setVolume(_ volume: Double) throws
     func setAudioTrack(_ id: String?) throws
     func setSubtitleTrack(_ id: String?) throws
     func addSidecarSubtitle(uri: String, title: String, language: String?) throws
@@ -87,6 +89,7 @@ final class SampleBufferBackend: PlayerBackend {
     func pause() throws { try engine.pause() }
     func seek(to positionMs: UInt64) throws { try engine.seek(positionMs: positionMs) }
     func setRate(_ rate: Double) throws { try engine.setRate(rate: rate) }
+    func setVolume(_ volume: Double) throws { try engine.setVolume(volume: volume) }
     func setAudioTrack(_ id: String?) throws { try engine.setAudioTrack(id: id) }
     func setSubtitleTrack(_ id: String?) throws { try engine.setSubtitleTrack(id: id) }
     func addSidecarSubtitle(uri: String, title: String, language: String?) throws {
@@ -202,6 +205,7 @@ final class MPVBackend: PlayerBackend {
     func pause() throws { try engine.pause() }
     func seek(to positionMs: UInt64) throws { try engine.seek(positionMs: positionMs) }
     func setRate(_ rate: Double) throws { try engine.setRate(rate: rate) }
+    func setVolume(_ volume: Double) throws { try engine.setVolume(volume: volume) }
     func setAudioTrack(_ id: String?) throws { try engine.setAudioTrack(id: id) }
     func setSubtitleTrack(_ id: String?) throws { try engine.setSubtitleTrack(id: id) }
 
@@ -333,6 +337,8 @@ final class SimulatedBackend: PlayerBackend {
         self.rate = rate
         emit(.rateChanged(rate: rate))
     }
+
+    func setVolume(_ volume: Double) throws { emit(.volumeChanged(volume: volume)) }
 
     func setAudioTrack(_ id: String?) throws { emit(.trackSelected(kind: .audio, id: id)) }
     func setSubtitleTrack(_ id: String?) throws { emit(.trackSelected(kind: .subtitle, id: id)) }

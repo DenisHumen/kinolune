@@ -65,12 +65,18 @@ impl FillListener for Seen {
 }
 
 #[derive(Default)]
-struct Heard(Mutex<Vec<(String, String)>>);
+struct Heard(
+    Mutex<Vec<(String, String)>>,
+    Mutex<Vec<FamilyRemoteCommand>>,
+);
 
 impl FamilyListener for Heard {
     fn on_change(&self, _: FamilyChange) {}
     fn on_playing_elsewhere(&self, device: String, item_id: String) {
         self.0.lock().unwrap().push((device, item_id));
+    }
+    fn on_remote(&self, command: FamilyRemoteCommand) {
+        self.1.lock().unwrap().push(command);
     }
 }
 
@@ -173,6 +179,53 @@ fn a_phone_sets_up_the_tv() {
         !heard.0.lock().unwrap().is_empty()
     });
     assert_eq!(heard.0.lock().unwrap()[0], ("Phone".to_owned(), item));
+    // The phone as a remote (UI-050): it sees what plays here, and its keys
+    // come back, but not those of another profile.
+    let events = phone.subscribe();
+    family
+        .tell_playing(Some(FamilyPlaying {
+            title: "Amber Road".into(),
+            subtitle: None,
+            poster_url: Some("file:///cache/amber.jpg".into()),
+            position_ms: 61_000,
+            duration_ms: 5_400_000,
+            playing: true,
+            rate: 1.0,
+            volume: 100.0,
+        }))
+        .unwrap();
+    let mut told = None;
+    wait("the phone sees what plays", || {
+        told = events.try_iter().find_map(|e| match e {
+            ServiceEvent::Remote(r) => Some(r),
+            _ => None,
+        });
+        told.is_some()
+    });
+    let told = told.unwrap();
+    assert_eq!(told.action, RemoteAction::State);
+    let state: serde_json::Value = serde_json::from_str(&told.body).unwrap();
+    assert_eq!(state["title"], "Amber Road");
+    assert_eq!(state["profile"], profile.as_str());
+    assert_eq!(state["pos"], 61_000);
+    assert!(state["poster"].is_null(), "a file of the TV stays here");
+    let press = |profile: &str, key: &str| {
+        let body = serde_json::json!({"v": 1, "profile": profile, "do": key, "ms": -10_000});
+        let to = Some(family.service.device_id());
+        phone
+            .remote_send(RemoteAction::Command, to, &body.to_string())
+            .unwrap();
+    };
+    press("somebody-else", "pause");
+    press(&profile, "eject");
+    press(&profile, "skip");
+    wait("the key reaches the TV", || {
+        !heard.1.lock().unwrap().is_empty()
+    });
+    assert_eq!(
+        *heard.1.lock().unwrap(),
+        [FamilyRemoteCommand::Skip { by_ms: -10_000 }]
+    );
     // A source the phone adds later comes over the sync with its password,
     // and waits to be read here.
     lib.catalog

@@ -21,6 +21,7 @@ struct SettingsView: View {
     @Environment(\.entitlements) private var entitlements
     @ObservedObject private var sounds = UISounds.shared
     @AppStorage(MusicPlayer.lyricsOnlineKey) private var lyricsOnline = true
+    @AppStorage(RemoteLink.allowedKey) private var remoteAllowed = true
     @AppStorage(PlayerBackends.ownEngineKey) private var ownEngine = false
 
     var body: some View {
@@ -109,6 +110,13 @@ struct SettingsView: View {
                 Text("Playback")
             } footer: {
                 Text("Plays films with the decoders of Apple TV: HDR, Match Content and Dolby Atmos. Files it cannot open play as before.")
+            }
+            // UI-050: the phones of this profile as a remote.
+            Section {
+                Toggle("Control from a phone", isOn: $remoteAllowed)
+                    .accessibilityIdentifier("settings-remote-allowed")
+            } footer: {
+                Text("While a video plays here, the phones of this profile show a remote for it.")
             }
             // TV-013: what leaves the device for lyrics, and its switch.
             Section {
