@@ -295,6 +295,19 @@ void main() {
       ));
       expect(reviewWhy(en, conflict), contains('season unclear: 2'));
       // Without the conflict nothing is said about seasons.
+      const layout = MatchSignals(
+        title: 0.95,
+        tier: 'exact',
+        seasonCollision: '1,2',
+        beyondProvider: 'S1E25',
+        unplaced: true,
+        specialGuessed: true,
+      );
+      final why = reviewSignals(ru, layout).map((x) => x.text).toList();
+      expect(why, contains(ru.reviewWhySeasonCollision('1, 2')));
+      expect(why, contains(ru.reviewWhyBeyondProvider('S1E25')));
+      expect(why, contains(ru.reviewWhyUnplaced));
+      expect(why, contains(ru.reviewWhySpecialGuessed));
       const plain = MatchSignals(title: 0.95, tier: 'exact', scanSeason: 2);
       expect(
         reviewSignals(ru, plain).map((x) => x.text),

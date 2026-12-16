@@ -280,7 +280,7 @@ class OsdSidePanel extends StatelessWidget {
                   ],
                   OsdPanel.subtitleFile => [
                     SubtitleFileBrowser(
-                      startDir: _dirOf(request.uri),
+                      startDir: localFolderOf(request.uri),
                       onPicked: (path) {
                         final add = onSubtitleFile;
                         add != null
@@ -913,17 +913,19 @@ class OsdSidePanel extends StatelessWidget {
   }
 
   static String _fmt(Duration d) => formatDuration(d);
+}
 
-  static String? _dirOf(String uri) {
-    String? path;
-    if (uri.startsWith('/')) {
-      path = uri;
-    } else if (uri.startsWith('file://')) {
-      path = Uri.parse(uri).toFilePath();
-    }
-    if (path == null) return null;
-    return File(path).parent.path;
+/// The folder of a played local file, where «Load from file…» starts; null
+/// for a network address. BUG-143: on Windows the player gets `C:/…` or
+/// `C:\…`, and the browser opened the home folder instead.
+@visibleForTesting
+String? localFolderOf(String uri) {
+  if (uri.startsWith('file://')) {
+    return File(Uri.parse(uri).toFilePath()).parent.path;
   }
+  final local =
+      uri.startsWith('/') || RegExp(r'^([A-Za-z]:[\\/]|\\\\)').hasMatch(uri);
+  return local ? File(uri).parent.path : null;
 }
 
 /// Title of chapter [i] of [chapters], or "Chapter N" without one.
@@ -969,6 +971,7 @@ class _SubtitleFileBrowserState extends State<SubtitleFileBrowser> {
     _dir = Directory(
       widget.startDir ??
           Platform.environment['HOME'] ??
+          Platform.environment['USERPROFILE'] ??
           (Platform.isAndroid ? '/storage/emulated/0' : '/'),
     );
     _load();

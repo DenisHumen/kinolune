@@ -384,6 +384,14 @@ pub struct Series {
     /// TMDB episode groups.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<EpisodeGroup>,
+    /// The year each TMDB season began (META-038: `Title (2013)/S01E05` is
+    /// the season of 2013).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tmdb_years: BTreeMap<u32, i32>,
+    /// Names TMDB has for the whole series: what is left of a title without
+    /// its sequel letter must be one of them (META-039).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<String>,
     /// TheXEM links.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub xem: Vec<XemLink>,
@@ -472,6 +480,7 @@ impl Series {
         }
         let names_work = work_titles
             .iter()
+            .chain(&self.names)
             .chain(self.entries.iter().flat_map(|e| e.titles.iter()))
             .any(|t| TitleKey::new(t).loose == base);
         if !names_work {
@@ -520,6 +529,9 @@ impl Series {
             Written::Absolute(_) => None,
             Written::Season(p) => {
                 if self.entries.is_empty() {
+                    if let Some(t) = self.grouped(p) {
+                        return Some(Canonical::Tmdb(t));
+                    }
                     let fits = self
                         .tmdb_seasons
                         .get(&p.season)
@@ -530,6 +542,10 @@ impl Series {
                     .into_iter()
                     .find_map(|s| self.at_season(s, p))
                     .or_else(|| self.part_as_entry(p))
+                    .or_else(|| {
+                        let t = self.grouped(p)?;
+                        self.at_season(Scheme::Tmdb, t).or(Some(Canonical::Tmdb(t)))
+                    })
             }
             Written::Entry { entry, number } => {
                 let e = self.entries.get(entry)?;
@@ -573,6 +589,41 @@ impl Series {
             entry,
             number: p.episode,
         })
+    }
+
+    /// Whether TMDB's seasons are known and have no season `season`: what
+    /// a releaser calls season 2 is inside one long TMDB season.
+    #[must_use]
+    pub fn lacks_season(&self, season: u32) -> bool {
+        season >= 2 && !self.tmdb_seasons.is_empty() && !self.tmdb_seasons.contains_key(&season)
+    }
+
+    /// The TMDB episode of `p` in an alternative order (META-039): only for
+    /// a season TMDB does not have, and only when every episode group with
+    /// such a season agrees.
+    fn grouped(&self, p: SeasonEpisode) -> Option<SeasonEpisode> {
+        if p.episode == 0 || !self.lacks_season(p.season) {
+            return None;
+        }
+        let season = usize::try_from(p.season).ok()?;
+        let episode = usize::try_from(p.episode - 1).ok()?;
+        let mut found = self
+            .groups
+            .iter()
+            .filter_map(|g| g.seasons.get(season))
+            .filter_map(|eps| eps.get(episode).copied())
+            .filter(|t| t.season >= 1);
+        let first = found.next()?;
+        found.all(|t| t == first).then_some(first)
+    }
+
+    /// The season that began in `year`, when it is one season and not the
+    /// first one (META-038).
+    #[must_use]
+    pub fn season_of_year(&self, year: i32) -> Option<u32> {
+        let mut hits = self.tmdb_years.iter().filter(|&(_, &y)| y == year);
+        let (&season, _) = hits.next()?;
+        (season >= 2 && hits.next().is_none()).then_some(season)
     }
 
     /// AniDB episode at `p` of `scheme`: explicit pairs first, then the

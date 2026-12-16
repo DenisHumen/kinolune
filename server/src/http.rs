@@ -20,6 +20,7 @@ use axum::extract::{ConnectInfo, FromRef, Path, Query, Request, State};
 use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Json, Response};
+use axum::routing::get;
 use axum::serve::IncomingStream;
 use axum::{Extension, Router};
 use serde::Deserialize;
@@ -67,6 +68,12 @@ impl Connected<IncomingStream<'_, TlsListener>> for PeerAddr {
     }
 }
 
+impl Connected<IncomingStream<'_, crate::tls::PlainListener>> for PeerAddr {
+    fn connect_info(stream: IncomingStream<'_, crate::tls::PlainListener>) -> Self {
+        Self(*stream.remote_addr())
+    }
+}
+
 /// A tunnelled peer (SRV-013) comes from the internet: [`RELAYED`].
 impl Connected<IncomingStream<'_, crate::remote::Tunnelled>> for PeerAddr {
     fn connect_info(_stream: IncomingStream<'_, crate::remote::Tunnelled>) -> Self {
@@ -93,6 +100,13 @@ pub(crate) struct AppState {
     twitch: crate::twitch::TwitchControl,
     compat: crate::compat::CompatWatch,
     remote: crate::remote::RemoteInfo,
+    web: crate::web::Web,
+}
+
+impl FromRef<AppState> for crate::web::Web {
+    fn from_ref(state: &AppState) -> Self {
+        state.web.clone()
+    }
 }
 
 impl FromRef<AppState> for crate::remote::RemoteInfo {
@@ -214,6 +228,8 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(devices))
         .routes(routes!(revoke))
         .routes(routes!(crate::activity::system_activity))
+        .routes(routes!(crate::web::info))
+        .routes(routes!(crate::web::network))
         .routes(routes!(auth_api::setup))
         .routes(routes!(auth_api::setup_proof))
         .routes(routes!(auth_api::login))
@@ -294,7 +310,12 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
 pub(crate) fn router(server: &crate::Server) -> Router {
     let (router, _spec) = api_router().split_for_parts();
     let auth = server.auth().clone();
+    let web = server.web().clone();
     router
+        // The pages (SRV-026) are files, not API: not in the OpenAPI document.
+        .route("/", get(crate::web::page))
+        .route(crate::web::APP_PATH, get(crate::web::page))
+        .route("/web/{*path}", get(crate::web::asset))
         .with_state(AppState {
             library: server.library().clone(),
             media: server.media().clone(),
@@ -313,15 +334,26 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             storage: server.storage().clone(),
             compat: server.compat().clone(),
             remote: server.remote_info().clone(),
+            web: web.clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
+        .layer(middleware::from_fn_with_state(
+            web,
+            crate::web::note_visitor,
+        ))
         .layer(middleware::from_fn(security_headers))
         .layer(middleware::from_fn(log_request))
 }
 
-/// Headers every response gets (SRV-017 security review). The server
-/// serves JSON and media only, never pages: nothing may be sniffed into
-/// HTML, framed or run as a script, and a stream link (a credential in the
+/// [`router`] for plain HTTP on the HTTPS port (SRV-026): from the network
+/// only the public pages.
+pub(crate) fn plain_router(full: Router) -> Router {
+    full.layer(middleware::from_fn(crate::web::plain_guard))
+}
+
+/// Headers every response gets (SRV-017 security review). Apart from its
+/// own pages ([`crate::web`], with their own policy) the server serves JSON
+/// and media: nothing may be sniffed into HTML, framed or run as a script, and a stream link (a credential in the
 /// path) must not leak as `Referer` from a page that embeds it. Answers to
 /// sign-in, refresh and token requests are never cached.
 async fn security_headers(request: Request, next: Next) -> Response {
@@ -354,8 +386,12 @@ async fn security_headers(request: Request, next: Next) -> Response {
 fn open_before_setup(path: &str) -> bool {
     matches!(
         path,
-        "/health" | "/healthz" | "/api/v1/auth/setup" | "/api/v1/auth/setup/proof"
-    )
+        "/health"
+            | "/healthz"
+            | "/api/v1/auth/setup"
+            | "/api/v1/auth/setup/proof"
+            | crate::web::INFO_PATH
+    ) || crate::web::is_page(path)
 }
 
 /// Checks the access token of `/api/` requests that carry one. Requests
@@ -469,7 +505,7 @@ pub(crate) fn machine_itself(headers: &axum::http::HeaderMap) -> bool {
 
 /// `localhost`, `*.localhost`, a loopback address literal or this
 /// machine's own host name, with or without a port.
-fn loopback_host(authority: &str) -> bool {
+pub(crate) fn loopback_host(authority: &str) -> bool {
     let host = if let Some(rest) = authority.strip_prefix('[') {
         rest.split_once(']').map_or(rest, |(h, _)| h)
     } else {

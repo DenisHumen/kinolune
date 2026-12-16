@@ -22,6 +22,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show MediaKitEngine;
 
@@ -424,6 +425,17 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final s = _surface;
+    // The page is above the shell, whose Esc it does not see (BUG-140).
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            unawaited(Navigator.maybePop(context)),
+      },
+      child: Focus(autofocus: true, child: _page(l, s)),
+    );
+  }
+
+  Widget _page(AppLocalizations l, TrailerSurface? s) {
     return Scaffold(
       key: const ValueKey('trailer-full-screen'),
       backgroundColor: KColors.sunken,

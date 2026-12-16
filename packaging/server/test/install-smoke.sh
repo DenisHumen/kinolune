@@ -106,7 +106,7 @@ docker cp "$tarball" "$ctr:/root/kinolune-server.tar.gz"
 echo "--- [$distro] 1. install"
 in_ctr sh /root/install-server.sh --from-file /root/kinolune-server.tar.gz | tee "$work/1.log"
 grep -q 'found automatically' "$work/1.log" || fail "no final message"
-grep -q 'Address:  https://' "$work/1.log" || fail "no address printed"
+grep -q 'On other devices:  http://' "$work/1.log" || fail "no address printed"
 # A fresh server has no owner: /health says so and the installer prints the
 # one-time setup code the app asks for (ADR-0162, ADR-0188).
 in_ctr sh -c 'curl -fsk --max-time 3 https://127.0.0.1:8487/health' | grep '"setup_required":true' >/dev/null || fail "/health: setup_required is not true on a fresh server"
@@ -189,6 +189,7 @@ echo "OK: rotate-token-key as the service user"
 echo "--- [$distro] 5. uninstall"
 in_ctr sh /root/install-server.sh --uninstall
 in_ctr test ! -e /usr/local/bin/alpha-media || fail "binary left"
+in_ctr test ! -e /usr/local/lib/kinolune-server || fail "libraries left"
 in_ctr test ! -e /etc/systemd/system/kinolune-server.service || fail "unit left"
 in_ctr systemctl is-active kinolune-server >/dev/null 2>&1 && fail "service still running"
 in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "data removed by --uninstall"
@@ -201,6 +202,8 @@ in_ctr sh /root/install-server.sh --from-file /root/kinolune-server.tar.gz >/dev
 health
 in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "data not back"
 [[ $(in_ctr sha256sum /etc/kinolune-server/secrets.key) == "$key_sum" ]] || fail "the secrets key changed on reinstall"
+# The server came with an FFmpeg of its own and reads durations and tracks.
+python3 -I "$here/test/probe-check.py" "$ctr" || { in_ctr journalctl -u kinolune-server --no-pager -n 40 >&2; fail "no media analysis"; }
 in_ctr sh /root/install-server.sh --uninstall --purge --yes >/dev/null
 in_ctr test ! -e /var/lib/kinolune-server || fail "--purge left the data"
 in_ctr test ! -e /etc/kinolune-server/secrets.key || fail "--purge left the secrets key"

@@ -6,10 +6,13 @@
 // getting stuck, Back leaves a subtitle page for its tab, the video tab
 // switches video streams, the subtitles tab changes the subtitle style,
 // and the tracks picked in the tabs carry over to the next episode.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
+import 'package:pa_player/src/video/osd_panels.dart' show localFolderOf;
 import 'package:pa_player/testing.dart';
 
 const _en = MediaTrack(id: '1', language: 'eng', channels: 6, isDefault: true);
@@ -277,6 +280,18 @@ void main() {
     await _key(t, LogicalKeyboardKey.keyI);
     expect(s.osd.panel, OsdPanel.none);
     await t.pumpWidget(const SizedBox());
+  });
+
+  test('«Load from file…» starts in the folder of the film (BUG-143)', () {
+    String? dir(String uri) => localFolderOf(uri)?.replaceAll(r'\', '/');
+    expect(dir('C:/Films/Dune (2021)/Dune.mkv'), 'C:/Films/Dune (2021)');
+    expect(dir('/films/Dune/Dune.mkv'), '/films/Dune');
+    expect(dir('https://nas/films/Dune.mkv'), isNull);
+    expect(dir('smb://nas/films/Dune.mkv'), isNull);
+    if (Platform.isWindows) {
+      expect(dir(r'C:\Films\Dune\Dune.mkv'), 'C:/Films/Dune');
+      expect(dir('file:///C:/Films/Dune/Dune.mkv'), 'C:/Films/Dune');
+    }
   });
 
   testWidgets('the video tab switches the video stream', (t) async {

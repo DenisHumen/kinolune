@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+# Римская цифра — часть названия: OVA из четырёх серий, один сезон
+# (как «Армитаж III»). Названия выдуманы.
+title = "Римская цифра в самом названии"
+source = "docs/research/10 §4"
+anime = true
+files = [
+  "Мираж III/Мираж III - S01E{01..04}.mkv",
+]
+
+[[tmdb.tv]]
+id = 900105
+name = "Мираж III"
+original = "ミラージュ III"
+year = 1995
+aka = ["Mirage III"]
+seasons = { 1 = 4 }
+
+[[expect]]
+work = "tv:900105"
+seasons = { 1 = "1-4" }

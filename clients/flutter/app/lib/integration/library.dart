@@ -166,6 +166,7 @@ export 'package:pa_library/pa_library.dart'
         MusicMix,
         MusicMixKind,
         MusicPlaylist,
+        folderOfPath,
         MusicTrack,
         TracksOnlyMusic,
         libraryMusic,

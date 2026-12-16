@@ -42,6 +42,8 @@ pub const KEY_FILE: &str = "server.key";
 const COMMON_NAME: &str = "Kinolune media server";
 /// A client must finish the handshake within this time.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// First byte of a TLS connection: the record type `handshake`.
+const TLS_HANDSHAKE: u8 = 0x16;
 /// Handshakes in progress at once; more connections wait in the backlog.
 const MAX_HANDSHAKES: usize = 256;
 
@@ -201,9 +203,10 @@ impl TlsListener {
         config: Arc<rustls::ServerConfig>,
         clients: crate::net::Clients,
         conns: Connections,
-    ) -> io::Result<(Self, JoinHandle<()>)> {
+    ) -> io::Result<(Self, PlainListener, JoinHandle<()>)> {
         let local_addr = listener.local_addr()?;
         let (tx, ready) = mpsc::channel(64);
+        let (plain_tx, plain_ready) = mpsc::channel(64);
         let acceptor = TlsAcceptor::from(config);
         let permits = Arc::new(Semaphore::new(MAX_HANDSHAKES));
         let task = tokio::spawn(async move {
@@ -228,9 +231,20 @@ impl TlsListener {
                     continue;
                 };
                 let acceptor = acceptor.clone();
-                let tx = tx.clone();
+                let (tx, plain_tx) = (tx.clone(), plain_tx.clone());
                 tokio::spawn(async move {
                     let _permit = permit;
+                    // A browser that was given `http://` speaks first, as
+                    // TLS does: one look at the first byte tells them apart.
+                    let mut first = [0u8; 1];
+                    match tokio::time::timeout(HANDSHAKE_TIMEOUT, tcp.peek(&mut first)).await {
+                        Ok(Ok(1)) if first[0] == TLS_HANDSHAKE => {}
+                        Ok(Ok(1)) if first[0].is_ascii_uppercase() => {
+                            let _ = plain_tx.send((Limited::new(tcp, slot), peer)).await;
+                            return;
+                        }
+                        _ => return,
+                    }
                     match tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(tcp)).await {
                         Ok(Ok(stream)) => {
                             let _ = tx.send((Limited::new(stream, slot), peer)).await;
@@ -241,7 +255,14 @@ impl TlsListener {
                 });
             }
         });
-        Ok((Self { ready, local_addr }, task))
+        Ok((
+            Self { ready, local_addr },
+            PlainListener {
+                ready: plain_ready,
+                local_addr,
+            },
+            task,
+        ))
     }
 }
 
@@ -253,6 +274,29 @@ impl axum::serve::Listener for TlsListener {
         match self.ready.recv().await {
             Some(conn) => conn,
             // The accept task is gone (shutdown): nothing more will come.
+            None => std::future::pending().await,
+        }
+    }
+
+    fn local_addr(&self) -> io::Result<Self::Addr> {
+        Ok(self.local_addr)
+    }
+}
+
+/// Plain HTTP connections that arrived on the HTTPS port (SRV-026); served
+/// by a router that shows the network only the public pages.
+pub struct PlainListener {
+    ready: mpsc::Receiver<(Limited<TcpStream>, SocketAddr)>,
+    local_addr: SocketAddr,
+}
+
+impl axum::serve::Listener for PlainListener {
+    type Io = Limited<TcpStream>;
+    type Addr = SocketAddr;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        match self.ready.recv().await {
+            Some(conn) => conn,
             None => std::future::pending().await,
         }
     }
