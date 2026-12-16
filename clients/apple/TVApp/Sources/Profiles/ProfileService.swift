@@ -24,7 +24,7 @@ struct TVProfile: Identifiable, Hashable, Sendable {
     var parent = false
     var maxAge: Int?
 
-    var displayName: String { name.isEmpty ? "Main" : name }
+    var displayName: String { name.isEmpty ? String(localized: "Main") : name }
 
     /// Entering this profile asks its own PIN.
     var asksOwnPin: Bool { hasPin && !isKid }

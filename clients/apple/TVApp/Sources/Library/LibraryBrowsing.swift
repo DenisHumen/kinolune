@@ -40,7 +40,7 @@ struct TVItem: Identifiable, Hashable, Sendable {
     /// "S1 · E3" for episodes, nil otherwise.
     var episodeLabel: String? {
         guard kind == .episode, let episode else { return nil }
-        return "S\(season ?? 1) · E\(episode)"
+        return String(localized: "S\(Int(season ?? 1)) · E\(Int(episode))")
     }
 
     /// Title of a card: the show's for an episode ("Show"), else the item's.
@@ -112,7 +112,7 @@ struct SeasonGroup: Identifiable, Hashable, Sendable {
     var number: Int
     var episodes: [TVItem]
     var id: Int { number }
-    var title: String { number == 0 ? "Specials" : "Season \(number)" }
+    var title: String { number == 0 ? String(localized: "Specials") : String(localized: "Season \(Int(number))") }
 
     /// Episodes grouped by season: regular seasons in order, Specials (0)
     /// last; an episode without a season number counts as season 1.

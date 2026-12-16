@@ -16,36 +16,36 @@ struct StatusView: View {
     var body: some View {
         List {
             Section("App") {
-                row("App version", SettingsView.appVersion, id: "status-app-version")
-                row("Core version", BuildInfo.core, id: "status-core-version")
-                row("Build flavour", BuildInfo.flavor.rawValue, id: "status-flavor")
+                row(String(localized: "App version"), SettingsView.appVersion, id: "status-app-version")
+                row(String(localized: "Core version"), BuildInfo.core, id: "status-core-version")
+                row(String(localized: "Build flavour"), BuildInfo.flavor.rawValue, id: "status-flavor")
             }
             Section("Library") {
                 if let status {
-                    row("Database", status.databasePath, id: "status-db-path")
-                    row("Movies", "\(status.movies)", id: "status-movies")
+                    row(String(localized: "Database"), status.databasePath, id: "status-db-path")
+                    row(String(localized: "Movies"), "\(status.movies)", id: "status-movies")
                     row("TV shows", "\(status.shows)", id: "status-shows")
-                    row("Last scan", status.lastScan.map(Self.format) ?? "Never", id: "status-last-scan")
+                    row(String(localized: "Last scan"), status.lastScan.map(Self.format) ?? String(localized: "Never"), id: "status-last-scan")
                 } else if loaded {
-                    row("Database", "Unavailable", id: "status-db-path")
+                    row(String(localized: "Database"), String(localized: "Unavailable"), id: "status-db-path")
                 } else {
                     ProgressView()
                 }
-                row("Image cache", ByteCountFormatter.string(fromByteCount: library.cacheBytes, countStyle: .file),
+                row(String(localized: "Image cache"), ByteCountFormatter.string(fromByteCount: library.cacheBytes, countStyle: .file),
                     id: "status-cache")
             }
             Section("Profile") {
-                row("Profile", profiles.active?.displayName ?? "—", id: "status-profile")
+                row(String(localized: "Profile"), profiles.active?.displayName ?? "—", id: "status-profile")
                 if let age = profiles.active?.maxAge {
-                    row("Rating limit", "\(age)+", id: "status-rating-limit")
+                    row(String(localized: "Rating limit"), "\(age)+", id: "status-rating-limit")
                 }
-                row("Profiles", "\(profiles.profiles.count)", id: "status-profile-count")
-                row("Parent PIN", profiles.hasParentPin ? "Set" : "Not set", id: "status-parent-pin")
+                row(String(localized: "Profiles"), "\(profiles.profiles.count)", id: "status-profile-count")
+                row(String(localized: "Parent PIN"), profiles.hasParentPin ? String(localized: "Set") : String(localized: "Not set"), id: "status-parent-pin")
             }
             if let status {
                 Section {
                     if status.sources.isEmpty {
-                        row("Sources", "None", id: "status-sources-none")
+                        row(String(localized: "Sources"), String(localized: "None"), id: "status-sources-none")
                     }
                     ForEach(status.sources) { source in
                         row(source.name, Self.state(of: source), id: "status-source-\(source.id)")
@@ -67,14 +67,14 @@ struct StatusView: View {
         }
     }
 
-    /// "Scanned <date>", "Scanning…" or the last error.
+    /// "Scanned <date>", String(localized: "Scanning…") or the last error.
     static func state(of source: TVSourceStatus) -> String {
         if source.unreachable, let error = source.lastError {
-            return "Unreachable: \(error)"
+            return String(localized: "Unreachable: \(error)")
         }
-        if let finished = source.lastScanFinished { return "Scanned " + format(finished) }
-        if source.lastScanStarted != nil { return "Scanning…" }
-        return "Not scanned"
+        if let finished = source.lastScanFinished { return String(localized: "Scanned \(format(finished))") }
+        if source.lastScanStarted != nil { return String(localized: "Scanning…") }
+        return String(localized: "Not scanned")
     }
 
     static func format(_ date: Date) -> String {

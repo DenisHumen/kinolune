@@ -28,7 +28,7 @@ final class SourcesModel: ObservableObject {
 
     func load() async {
         guard let library else {
-            error = "The library is not open."
+            error = String(localized: "The library is not open.")
             return
         }
         let result = await Task.detached { Result { try library.sources() } }.value
@@ -64,21 +64,21 @@ final class SourcesModel: ObservableObject {
 
     /// One line about the state of a source.
     static func status(of row: Row) -> String {
-        if row.checking { return "Checking…" }
+        if row.checking { return String(localized: "Checking…") }
         switch row.check {
-        case .ready?: return "Connected"
-        case .passwordNeeded?: return "Needs a password"
-        case let .unreachable(details)?: return "Not answering: \(details)"
-        case let .notFound(details)?: return "Not found: \(details)"
+        case .ready?: return String(localized: "Connected")
+        case .passwordNeeded?: return String(localized: "Needs a password")
+        case let .unreachable(details)?: return String(localized: "Not answering: \(details)")
+        case let .notFound(details)?: return String(localized: "Not found: \(details)")
         case let .failed(details)?: return details
         case nil: break
         }
-        if row.source.passwordMissing { return "Needs a password on this Apple TV" }
-        if !row.source.enabled { return "Turned off" }
+        if row.source.passwordMissing { return String(localized: "Needs a password on this Apple TV") }
+        if !row.source.enabled { return String(localized: "Turned off") }
         switch row.source.online {
-        case true?: return "Connected"
-        case false?: return row.source.lastError ?? "Not answering"
-        case nil: return "Not checked yet"
+        case true?: return String(localized: "Connected")
+        case false?: return row.source.lastError ?? String(localized: "Not answering")
+        case nil: return String(localized: "Not checked yet")
         }
     }
 }
@@ -95,7 +95,7 @@ struct SourcesView: View {
             List {
                 Section {
                     if model.rows.isEmpty {
-                        Text(model.error ?? "No sources in this library.")
+                        Text(model.error ?? String(localized: "No sources in this library."))
                             .foregroundStyle(Theme.Color.textSecondary)
                             .accessibilityIdentifier("sources-empty")
                     }

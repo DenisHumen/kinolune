@@ -16,13 +16,13 @@ enum AppTab: String, CaseIterable, Identifiable, Hashable {
     /// Title in the top tab bar.
     var title: String {
         switch self {
-        case .home: "Home"
-        case .movies: "Movies"
-        case .tvShows: "TV Shows"
+        case .home: String(localized: "Home")
+        case .movies: String(localized: "Movies")
+        case .tvShows: String(localized: "TV Shows")
         case .twitch: "Twitch"
-        case .music: "Music"
-        case .search: "Search"
-        case .settings: "Settings"
+        case .music: String(localized: "Music")
+        case .search: String(localized: "Search")
+        case .settings: String(localized: "Settings")
         }
     }
 
