@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: MPL-2.0
+// TV-013: the music queue and the player on a fake engine: what the engine
+// is told to play stays in step with the queue through jumps, shuffle and
+// edits, plays are counted once, a video silences the music, and a source
+// that asks for a password gets one.
+import PACore
+import XCTest
+@testable import TVApp
+
+final class MusicQueueTests: XCTestCase {
+    private func ids(_ queue: MusicQueue) -> [String] { queue.entries.map(\.trackID) }
+
+    func testQueuedTracksFollowTheCurrentOne() {
+        var queue = MusicQueue()
+        queue.replace(["a", "b", "c"], index: 1, source: "Album")
+        queue.add(["x"], next: false)
+        queue.add(["y"], next: false)
+        queue.add(["z"], next: true)
+        XCTAssertEqual(ids(queue), ["a", "b", "z", "x", "y", "c"])
+        XCTAssertEqual(queue.current?.trackID, "b")
+        queue.removeUpNext(id: queue.upNext[1].id)
+        XCTAssertEqual(ids(queue), ["a", "b", "z", "y", "c"])
+        // The current track and those before it stay.
+        queue.removeUpNext(id: queue.entries[1].id)
+        XCTAssertEqual(queue.entries.count, 5)
+    }
+
+    func testShuffleKeepsTheCurrentTrackAndComesBack() {
+        var queue = MusicQueue()
+        let all = (1 ... 30).map(String.init)
+        queue.replace(all, index: 4)
+        queue.add(["queued"], next: true)
+        queue.setShuffled(true)
+        XCTAssertEqual(queue.position, 0)
+        XCTAssertEqual(Array(ids(queue).prefix(2)), ["5", "queued"])
+        XCTAssertEqual(Set(ids(queue)), Set(all + ["queued"]))
+        XCTAssertNotEqual(Array(ids(queue).dropFirst(2)), all.filter { $0 != "5" })
+        queue.setShuffled(false)
+        XCTAssertEqual(ids(queue), Array(all[..<5]) + ["queued"] + Array(all[5...]))
+        XCTAssertEqual(queue.current?.trackID, "5")
+    }
+
+    func testTheEndsDependOnRepeat() {
+        var queue = MusicQueue()
+        XCTAssertNil(queue.nextPosition)
+        queue.replace(["a", "b"], index: 1)
+        XCTAssertNil(queue.nextPosition)
+        XCTAssertEqual(queue.previousPosition, 0)
+        queue.repeatMode = .all
+        XCTAssertEqual(queue.nextPosition, 0)
+        XCTAssertEqual(MusicQueue.RepeatMode.off.next.next.next, .off)
+    }
+
+    func testTheSungLine() {
+        let lines = [1000, 2000, 2000, 5000].map { MusicLyricLine(timeMs: $0, text: "") }
+        let lyrics = MusicLyrics(lines: lines, plain: nil)
+        XCTAssertNil(lyrics.line(at: 999))
+        XCTAssertEqual(lyrics.line(at: 1000), 0)
+        XCTAssertEqual(lyrics.line(at: 4999), 2)
+        XCTAssertEqual(lyrics.line(at: 90000), 3)
+    }
+}
+
+/// Plays nothing; the tests move it.
+private final class FakeMusicEngine: MusicEngine {
+    var onStatus: (@Sendable (MusicEngineStatus) -> Void)?
+    var status = MusicEngineStatus()
+    var uris: [String] = []
+    var opens = 0
+    var seeks: [Int64] = []
+    var albumOrder: Bool?
+    /// Jumps are reported only by ``report(_:)``, as with a slow source.
+    var slowJumps = false
+
+    func report(_ change: (inout MusicEngineStatus) -> Void) {
+        change(&status)
+        onStatus?(status)
+    }
+
+    func open(_ uris: [String], index: Int, startMs: Int64, play: Bool) throws {
+        opens += 1
+        self.uris = uris
+        var next = MusicEngineStatus()
+        next.queue = status.queue + 1
+        next.trackCount = uris.count
+        next.currentIndex = index
+        next.positionMs = startMs
+        next.durationMs = 100_000
+        next.loaded = true
+        next.paused = !play
+        status = next
+    }
+
+    func replaceUpcoming(_ uris: [String]) throws {
+        self.uris = [self.uris[status.currentIndex ?? 0]] + uris
+        status.currentIndex = 0
+        status.trackCount = self.uris.count
+    }
+
+    func jump(to index: Int) throws {
+        if !slowJumps { report { $0.currentIndex = index; $0.positionMs = 0; $0.ended = false } }
+    }
+
+    func seek(toMs positionMs: Int64) throws { seeks.append(positionMs) }
+    func pause() throws { report { $0.paused = true } }
+    func resume() throws { report { $0.paused = false } }
+    func setRepeatOne(_: Bool) throws {}
+    func setAlbumOrder(_ album: Bool) throws { albumOrder = album }
+    func stop() throws {
+        let queue = status.queue + 1
+        status = MusicEngineStatus()
+        status.queue = queue
+    }
+}
+
+private final class FakeMusicLibrary: MusicBrowsing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var played: [String] = []
+    private var password: String?
+    let asksPassword: Bool
+    var plays: [String] { lock.withLock { played } }
+
+    init(asksPassword: Bool = false) { self.asksPassword = asksPassword }
+
+    func musicLibrary() throws -> MusicLibrary {
+        MusicLibrary(tracks: [], albums: [], artists: [], mixes: [], recentlyPlayed: [], recentlyAdded: [], frequentlyPlayed: [])
+    }
+
+    func musicPlaylists() throws -> [MusicPlaylistInfo] { [] }
+    func playlistTracks(id _: Int64) throws -> [String] { [] }
+    /// «gone» has no file.
+    func streams(trackIDs: [String]) throws -> [MusicStream] {
+        trackIDs.filter { $0 != "gone" }.map { MusicStream(trackId: $0, uri: "file:///" + $0) }
+    }
+
+    func checkTrack(id _: String) -> PlayCheck {
+        lock.withLock { password == "right" || !asksPassword }
+            ? .ready : .passwordNeeded(sourceId: 3, sourceName: "Sample NAS", username: nil)
+    }
+
+    func recordPlay(trackID: String) throws { lock.withLock { played.append(trackID) } }
+    func lyrics(trackID: String, online _: Bool) throws -> MusicLyrics? {
+        trackID == "a" ? MusicLyrics(lines: [], plain: "Words") : nil
+    }
+
+    func setSourcePassword(sourceID _: Int64, password: String) throws { lock.withLock { self.password = password } }
+    func artwork(_: String) throws -> Data { Data() }
+}
+
+@MainActor
+final class MusicPlayerTests: XCTestCase {
+    private var engine: FakeMusicEngine!
+    private var library: FakeMusicLibrary!
+    private var player: MusicPlayer!
+
+    override func setUp() async throws { make() }
+
+    private func make(asksPassword: Bool = false) {
+        let engine = FakeMusicEngine()
+        self.engine = engine
+        library = FakeMusicLibrary(asksPassword: asksPassword)
+        player = MusicPlayer(makeEngine: { engine }, system: nil)
+        player.use(library)
+    }
+
+    private func tracks(_ ids: String...) -> [MusicTrackInfo] {
+        ids.map {
+            MusicTrackInfo(id: $0, title: $0.uppercased(), artist: "Sample Artist", album: "Album", albumKey: "1",
+                           disc: 1, number: nil, durationMs: 100_000, format: nil, artwork: nil)
+        }
+    }
+
+    private func wait(_ what: String, until done: () -> Bool) async throws {
+        for _ in 0 ..< 200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(done(), what)
+    }
+
+    private func start(_ ids: String..., at index: Int = 0) async throws {
+        let opens = engine.opens
+        player.play(ids.flatMap { tracks($0) }, index: index, source: "Album")
+        try await wait("opened") { engine.opens == opens + 1 }
+    }
+
+    func testAnAlbumIsOneQueueOfTheEngine() async throws {
+        try await start("a", "b", "gone", "c", at: 1)
+        XCTAssertEqual(engine.uris, ["file:///a", "file:///b", "file:///c"])
+        XCTAssertEqual(engine.status.currentIndex, 1)
+        XCTAssertEqual(engine.albumOrder, true)
+        XCTAssertEqual(player.current?.id, "b")
+        // The engine goes on by itself; «gone» is passed over.
+        engine.report { $0.currentIndex = 2 }
+        try await wait("next") { player.current?.id == "c" }
+        try await wait("counted") { library.plays == ["b", "c"] }
+        // More reports of the same track are not more plays.
+        engine.report { $0.positionMs = 5000 }
+        try await wait("time") { player.clock.positionMs == 5000 }
+        XCTAssertEqual(library.plays, ["b", "c"])
+    }
+
+    func testEditsKeepTheEngineInStep() async throws {
+        try await start("a", "b", "c", at: 1)
+        player.enqueue(tracks("x"), next: true)
+        try await wait("queued") { engine.uris == ["file:///b", "file:///x", "file:///c"] }
+        engine.report { $0.currentIndex = 1 }
+        try await wait("queued track") { player.current?.id == "x" }
+        player.toggleShuffle()
+        XCTAssertEqual(engine.uris.first, "file:///x")
+        XCTAssertEqual(Set(engine.uris), ["file:///x", "file:///a", "file:///b", "file:///c"])
+        XCTAssertEqual(engine.albumOrder, false)
+        XCTAssertEqual(player.current?.id, "x")
+        XCTAssertEqual(engine.opens, 1)
+        // A track before the current one is not in the engine: it opens.
+        player.toggleShuffle()
+        player.play(entry: player.queue.entries[0].id)
+        try await wait("opened again") { engine.opens == 2 }
+        XCTAssertEqual(player.current?.id, "a")
+    }
+
+    func testReportsOfTheTrackLeftDoNotPullBack() async throws {
+        try await start("a", "b")
+        engine.slowJumps = true
+        player.next()
+        engine.report { $0.positionMs = 40000 }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(player.current?.id, "b")
+        XCTAssertEqual(player.clock.positionMs, 0)
+        engine.report { $0.currentIndex = 1; $0.positionMs = 1000 }
+        try await wait("there") { player.clock.positionMs == 1000 }
+        XCTAssertEqual(player.current?.id, "b")
+    }
+
+    func testPreviousGoesToTheStartFirst() async throws {
+        try await start("a", "b", at: 1)
+        engine.report { $0.positionMs = 9000 }
+        try await wait("time") { player.clock.positionMs == 9000 }
+        player.previous()
+        XCTAssertEqual(engine.seeks, [0])
+        XCTAssertEqual(player.current?.id, "b")
+        player.previous()
+        XCTAssertEqual(player.current?.id, "a")
+    }
+
+    func testTheEndStopsOrStartsOver() async throws {
+        try await start("a", "b", at: 1)
+        engine.report { $0.ended = true; $0.finishedTracks = 1 }
+        try await wait("stopped") { !player.playing }
+        XCTAssertEqual(player.current?.id, "b")
+        player.resume()
+        try await wait("from the start") { engine.opens == 2 }
+        XCTAssertEqual(player.current?.id, "a")
+        player.cycleRepeat()
+        engine.report { $0.currentIndex = 1; $0.ended = true; $0.finishedTracks = 2 }
+        try await wait("again") { engine.opens == 3 }
+        XCTAssertTrue(player.playing)
+    }
+
+    func testNothingPlayableIsAnErrorNotALoop() async throws {
+        try await start("a")
+        player.cycleRepeat()
+        engine.report { $0.ended = true; $0.failedTracks = 1 }
+        try await wait("error") { player.errorText != nil }
+        XCTAssertFalse(player.playing)
+        XCTAssertEqual(engine.opens, 1)
+    }
+
+    func testAVideoSilencesTheMusic() async throws {
+        try await start("a", "b")
+        player.showsNowPlaying = true
+        player.videoStarted()
+        XCTAssertTrue(engine.status.paused)
+        XCTAssertFalse(player.playing)
+        XCTAssertFalse(player.showsNowPlaying)
+        XCTAssertEqual(player.current?.id, "a")
+        // Also while the source was still answering.
+        player.play(tracks("c"))
+        player.videoStarted()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(engine.opens, 1)
+        player.resume()
+        try await wait("the music again") { engine.opens == 2 }
+        XCTAssertEqual(player.current?.id, "c")
+    }
+
+    func testAnotherProfileStopsTheMusic() async throws {
+        try await start("a")
+        player.use(library)
+        XCTAssertFalse(player.isActive)
+        XCTAssertNil(player.current)
+        XCTAssertFalse(player.playing)
+    }
+
+    func testThePasswordOfTheSource() async throws {
+        make(asksPassword: true)
+        player.play(tracks("a"))
+        try await wait("asked") { player.passwordRequest != nil }
+        await player.submitPassword("wrong")
+        XCTAssertEqual(player.passwordRequest?.refused, true)
+        await player.submitPassword("right")
+        XCTAssertNil(player.passwordRequest)
+        try await wait("plays") { engine.opens == 1 }
+    }
+
+    func testLyricsFollowTheTrack() async throws {
+        try await start("a", "b")
+        try await wait("words") { player.lyrics == .ready(MusicLyrics(lines: [], plain: "Words")) }
+        player.next()
+        try await wait("none") { player.lyrics == .none }
+    }
+
+    /// Any file name comes back from the URL a picture is cached by.
+    func testCoverReferencesSurviveTheURL() throws {
+        let reference = "pa-art://7/Музыка/Ann #1 100%/cover?.jpg"
+        let url = try XCTUnwrap(MusicArtwork.url(reference))
+        XCTAssertEqual(MusicArtwork.reference(url.absoluteString), reference)
+        XCTAssertEqual(MusicArtwork.url("https://img.example/a.jpg")?.host(), "img.example")
+        XCTAssertNil(MusicArtwork.url("file:///etc/hosts"))
+        XCTAssertNil(MusicArtwork.reference("https://img.example/a.jpg"))
+    }
+}

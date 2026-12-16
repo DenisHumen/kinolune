@@ -39,6 +39,28 @@ public final class AudioPlayer: @unchecked Sendable {
         public var currentIndex: Int?
         /// First playback error (a file that could not be opened or decoded).
         public var error: String?
+        /// Tracks that could not be played (mpv goes on with the next one).
+        public var failedTracks = 0
+        /// The last track of the queue is over (or could not be played).
+        public var ended = false
+        /// Counts the calls of `open`: which queue the rest is about.
+        public var queue = 0
+        /// The track the position is about is open (TV-013).
+        public var loaded = false
+        public var paused = false
+        /// Waiting for data of the source.
+        public var buffering = false
+        public var positionMs: Int64 = 0
+        /// 0 if unknown.
+        public var durationMs: Int64 = 0
+
+        public init() {}
+
+        /// The status of the next queue.
+        init(after last: Status) { queue = last.queue + 1 }
+
+        /// The current track is the last of the queue.
+        var isLast: Bool { currentIndex == trackCount - 1 }
 
         public var isFinished: Bool { trackCount > 0 && finishedTracks >= trackCount }
     }
@@ -54,6 +76,9 @@ public final class AudioPlayer: @unchecked Sendable {
         ("idle", "yes"),
         ("keep-open", "no"),
     ]
+
+    /// Steps of `positionMs` reported to `onStatus`.
+    static let positionStepMs: Int64 = 200
 
     private let core: Core
     private let profileLock = NSLock()
@@ -116,15 +141,75 @@ public final class AudioPlayer: @unchecked Sendable {
         profileLock.unlock()
     }
 
+    /// Called after a change of `status`, on a private thread. The position
+    /// is reported in steps of 200 ms.
+    public var onStatus: (@Sendable (Status) -> Void)? {
+        get { core.listener }
+        set { core.listener = newValue }
+    }
+
     /// Replaces the queue with `paths` (files or URLs) and starts playing
-    /// from the first, unless `play` is false.
-    public func open(_ paths: [String], play: Bool = true) throws {
-        core.update { $0 = Status(trackCount: paths.count) }
-        try core.command(["set", "pause", play ? "no" : "yes"])
-        try core.command(["playlist-clear"])
-        for (index, path) in paths.enumerated() {
-            try core.command(["loadfile", path, index == 0 ? "replace" : "append"])
+    /// from `index` (the first) at `startMs`, unless `play` is false.
+    public func open(_ paths: [String], index: Int = 0, startMs: Int64 = 0, play: Bool = true) throws {
+        core.update {
+            $0 = Status(after: $0)
+            $0.trackCount = paths.count
+            $0.paused = !play
+            $0.positionMs = startMs
         }
+        try core.command(["set", "pause", play ? "no" : "yes"])
+        // Only the first file opened starts inside: `handle` resets it.
+        try core.command(["set", "start", startMs > 0 ? AudioProfile.seconds(startMs) : "none"])
+        guard index > 0, index < paths.count else {
+            try core.command(["playlist-clear"])
+            for (index, path) in paths.enumerated() {
+                try core.command(["loadfile", path, index == 0 ? "replace" : "append"])
+            }
+            return
+        }
+        try core.command(["stop"])
+        for path in paths {
+            try core.command(["loadfile", path, "append"])
+        }
+        try core.command(["playlist-play-index", String(index)])
+    }
+
+    /// Keeps the current track playing and replaces the rest of the queue:
+    /// the current track becomes the first one, `paths` follow it.
+    public func replaceUpcoming(_ paths: [String]) throws {
+        // Clears everything but the current file.
+        try core.command(["playlist-clear"])
+        for path in paths {
+            try core.command(["loadfile", path, "append"])
+        }
+        core.update {
+            $0.trackCount = paths.count + 1
+            $0.finishedTracks = 0
+            if $0.currentIndex != nil { $0.currentIndex = 0 }
+        }
+    }
+
+    /// Plays the track at `index` of the queue from its start.
+    public func jump(to index: Int) throws {
+        try core.command(["playlist-play-index", String(index)])
+    }
+
+    public func seek(toMs positionMs: Int64) throws {
+        try core.command(["seek", AudioProfile.seconds(max(0, positionMs)), "absolute+exact"])
+    }
+
+    /// Repeats the current track until it is turned off.
+    public func setRepeatOne(_ on: Bool) throws {
+        try core.command(["set", "loop-file", on ? "inf" : "no"])
+    }
+
+    /// Stops and empties the queue; the audio output is closed.
+    public func stop() throws {
+        core.update {
+            $0 = Status(after: $0)
+            $0.paused = true
+        }
+        try core.command(["stop"])
     }
 
     public func pause() throws { try core.command(["set", "pause", "yes"]) }
@@ -157,12 +242,35 @@ private final class Core: @unchecked Sendable {
     private var closing = false
     private var closed = false
     private var eventThreadDone = false
+    private var onStatus: (@Sendable (AudioPlayer.Status) -> Void)?
+
+    /// Properties reported by events; the id is the index.
+    private static let observed: [(String, mpv_format)] = [
+        ("time-pos", MPV_FORMAT_DOUBLE), ("duration", MPV_FORMAT_DOUBLE),
+        ("pause", MPV_FORMAT_FLAG), ("paused-for-cache", MPV_FORMAT_FLAG),
+    ]
+
+    var listener: (@Sendable (AudioPlayer.Status) -> Void)? {
+        get {
+            condition.lock()
+            defer { condition.unlock() }
+            return onStatus
+        }
+        set {
+            condition.lock()
+            onStatus = newValue
+            condition.unlock()
+        }
+    }
 
     init(_ raw: OpaquePointer) {
         self.raw = raw
     }
 
     func start() {
+        for (id, property) in Self.observed.enumerated() {
+            mpv_observe_property(raw, UInt64(id), property.0, property.1)
+        }
         condition.lock()
         started = true
         condition.unlock()
@@ -179,9 +287,13 @@ private final class Core: @unchecked Sendable {
 
     func update(_ change: (inout AudioPlayer.Status) -> Void) {
         condition.lock()
+        let before = current
         change(&current)
+        let after = current
+        let listener = after == before ? nil : onStatus
         condition.broadcast()
         condition.unlock()
+        listener?(after)
     }
 
     func waitUntilFinished(timeout: TimeInterval) -> AudioPlayer.Status {
@@ -257,16 +369,64 @@ private final class Core: @unchecked Sendable {
         case MPV_EVENT_START_FILE:
             var position: Int64 = -1
             let ok = mpv_get_property(raw, "playlist-pos", MPV_FORMAT_INT64, &position) >= 0
-            update { if ok, position >= 0 { $0.currentIndex = Int(position) } }
+            update {
+                if ok, position >= 0 { $0.currentIndex = Int(position) }
+                if $0.loaded { $0.positionMs = 0 }
+                $0.loaded = false
+                $0.ended = false
+                $0.durationMs = 0
+            }
+        case MPV_EVENT_FILE_LOADED:
+            mpv_set_property_string(raw, "start", "none")
+            update { $0.loaded = true }
+        case MPV_EVENT_PROPERTY_CHANGE:
+            guard let data = event.data else { return }
+            changed(data.assumingMemoryBound(to: mpv_event_property.self).pointee)
         case MPV_EVENT_END_FILE:
             guard let data = event.data else { return }
             let end = data.assumingMemoryBound(to: mpv_event_end_file.self).pointee
             if end.reason == MPV_END_FILE_REASON_EOF {
-                update { $0.finishedTracks += 1 }
+                update {
+                    $0.finishedTracks += 1
+                    $0.ended = $0.isLast
+                }
             } else if end.reason == MPV_END_FILE_REASON_ERROR {
                 let message = AudioPlayer.describe(end.error)
-                update { if $0.error == nil { $0.error = message } }
+                update {
+                    if $0.error == nil { $0.error = message }
+                    $0.failedTracks += 1
+                    $0.ended = $0.isLast
+                }
             }
+        default:
+            break
+        }
+    }
+
+    private func changed(_ property: mpv_event_property) {
+        guard let data = property.data else { return }
+        func milliseconds() -> Int64 {
+            let seconds = data.assumingMemoryBound(to: Double.self).pointee
+            return seconds.isFinite ? Int64(max(0, seconds) * 1000) : 0
+        }
+        func flag() -> Bool { data.assumingMemoryBound(to: Int32.self).pointee != 0 }
+        switch String(cString: property.name) {
+        case "time-pos":
+            let now = milliseconds()
+            update {
+                // Reports of the file before are dropped.
+                guard $0.loaded, abs($0.positionMs - now) >= AudioPlayer.positionStepMs else { return }
+                $0.positionMs = now
+            }
+        case "duration":
+            let total = milliseconds()
+            update { $0.durationMs = total }
+        case "pause":
+            let paused = flag()
+            update { $0.paused = paused }
+        case "paused-for-cache":
+            let waiting = flag()
+            update { $0.buffering = waiting }
         default:
             break
         }

@@ -125,6 +125,14 @@ final class BrowseModel: ObservableObject {
         return library as? PlaybackLibrary
     }
 
+    /// TV-013: the music of the open library.
+    var music: MusicBrowsing? {
+        if let fixture = library as? FixtureLibrary {
+            return fixture.empty ? nil : FixtureMusic.shared
+        }
+        return library as? MusicBrowsing
+    }
+
     /// One item with its progress, nil if it is gone.
     /// The item, or nil when it is gone. A card the user just opened that
     /// is gone (removed by a rescan here or on another device) leaves the

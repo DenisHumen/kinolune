@@ -8,6 +8,8 @@
 // TV-011: the profile picker and App Lock cover the app (ProfileGateView);
 // another profile reloads the library; leaving Settings or the app locks
 // Settings of a supervised profile again.
+// TV-013: the music player lives here, above the screens: it plays on while
+// the user browses, Play/Pause works everywhere, a video pauses it.
 import SwiftUI
 
 struct RootView: View {
@@ -16,6 +18,8 @@ struct RootView: View {
     @StateObject private var browse = BrowseModel()
     @StateObject private var profiles = ProfileModel()
     @StateObject private var topShelf = TopShelfModel()
+    @StateObject private var music = MusicModel()
+    @StateObject private var musicPlayer = MusicPlayer()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -27,6 +31,7 @@ struct RootView: View {
                     .transition(.opacity)
             } else {
                 tabs.topShelfPlayer(topShelf, browse: browse)
+                    .musicPlayer(musicPlayer)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: profiles.gate)
@@ -42,14 +47,26 @@ struct RootView: View {
         .environmentObject(browse)
         .modifier(ViewSettingsScope(settings: browse.settings))
         .environmentObject(profiles)
+        .environmentObject(music)
+        .environmentObject(musicPlayer)
+        .environment(\.videoStarted) { [musicPlayer] in musicPlayer.videoStarted() }
+        // TV-013: the music of the open library, read again with it.
+        .task(id: browse.phase) {
+            guard browse.phase == .ready, music.library == nil else { return }
+            musicPlayer.onPlayRecorded = { [music] in Task { await music.reload() } }
+            musicPlayer.use(browse.music)
+            await music.load(browse.music)
+        }
         // BUG-090: the image cache is restored from the library the screens
         // show, once it is open.
         .task(id: browse.phase) { await library.start(library: browse.library, phase: browse.phase) }
         .task {
             await browse.load()
-            profiles.onProfileChanged = { [browse, router] in
+            profiles.onProfileChanged = { [browse, router, music, musicPlayer] in
                 router.resetAll()
+                musicPlayer.use(browse.music)
                 await browse.load()
+                await music.load(browse.music)
             }
             await profiles.start(service: browse.profileService)
         }
@@ -60,7 +77,12 @@ struct RootView: View {
             if phase == .background { lockSettings { profiles.enteredBackground() } }
             // BUG-100: back in the app, the rows and counts are read again
             // (files may have come and gone meanwhile).
-            if phase == .active, old == .background { Task { await browse.load() } }
+            if phase == .active, old == .background {
+                Task {
+                    await browse.load()
+                    await music.reload()
+                }
+            }
         }
     }
 
@@ -90,6 +112,7 @@ struct RootView: View {
         switch tab {
         case .home: HomeView()
         case .movies, .tvShows: LibraryGridView(tab: tab)
+        case .music: MusicView()
         case .settings: SettingsView()
         default: SectionPlaceholderView(tab: tab)
         }
