@@ -325,8 +325,9 @@ class _NarrowState extends State<_Narrow> {
     if (c == null) return;
     Scrollable.ensureVisible(
       c,
-      duration: PaMotion.of(context)
-          .duration(const Duration(milliseconds: 350)),
+      duration: PaMotion.of(
+        context,
+      ).duration(const Duration(milliseconds: 350)),
       curve: Curves.easeOutCubic,
     );
   }

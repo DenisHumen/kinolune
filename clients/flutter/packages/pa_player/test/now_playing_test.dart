@@ -447,8 +447,9 @@ void main() {
       await t.pumpWidget(host(MiniPlayerStyle.tv));
       await c.play(_tracks(2));
       await t.pump();
-      Focus.of(t.element(find.byKey(const ValueKey('mini-player-tv'))))
-          .requestFocus();
+      Focus.of(
+        t.element(find.byKey(const ValueKey('mini-player-tv'))),
+      ).requestFocus();
       await t.pump();
       await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await t.pump();
