@@ -31,18 +31,38 @@ struct FixtureLibrary: LibraryBrowsing {
         return id.hasPrefix("m") ? number <= Self.kidMovieCount : number <= Self.kidShowCount
     }
 
+    /// TV-019: an overview of more than three lines (movie 3, show 1).
+    static let longOverview = overview(sentences: 9)
+    /// One that is taller than the panel of the full text too (show 4).
+    static let tallOverview = overview(sentences: 30)
+
+    private static func overview(sentences: Int) -> String {
+        (1 ... sentences).map {
+            "Sentence \($0) of a long overview stands in for a plot that tells more than the page has room for."
+        }.joined(separator: " ")
+    }
+
+    /// TV-020: watched movies, the watched show and the watched episodes of
+    /// show 1 (the first one; the second is Up Next on Home).
+    static let watchedMovies: Set<Int> = [2, 7, 13]
+    static let watchedShow = 3
+
     static let movieList: [TVItem] = (1 ... 14).map { n in
         TVItem(
             id: "m\(n)", kind: .movie, title: "Sample Movie \(n)", year: 2000 + n,
-            overview: "Overview of sample movie \(n). A short line that stands in for the plot.",
-            durationMs: Int64(90 + n) * 60000
+            overview: n == 3 ? longOverview
+                : "Overview of sample movie \(n). A short line that stands in for the plot.",
+            durationMs: Int64(90 + n) * 60000, watched: watchedMovies.contains(n)
         )
     }
 
     static let showList: [TVItem] = (1 ... 4).map { n in
         TVItem(
-            id: "s\(n)", kind: .show, title: "Sample Show \(n)", year: 2010 + n,
-            overview: "Overview of sample show \(n)."
+            id: "s\(n)", kind: .show,
+            title: n == 4 ? "Sample Show 4 with a Title So Long That It Never Fits on One Line of the Page" : "Sample Show \(n)",
+            originalTitle: n == 4 ? "The Original Title of Sample Show 4" : nil, year: 2010 + n,
+            overview: n == 4 ? tallOverview : n == 1 ? longOverview : "Overview of sample show \(n).",
+            watched: n == watchedShow
         )
     }
 
@@ -58,7 +78,8 @@ struct FixtureLibrary: LibraryBrowsing {
                     id: "e\(number * 100 + season * 10 + e)", kind: .episode,
                     title: "Episode \(e)", year: show.year,
                     overview: "Season \(season), episode \(e) of \(show.title).",
-                    showID: showID, showTitle: show.title, season: season, episode: e, durationMs: 45 * 60000
+                    showID: showID, showTitle: show.title, season: season, episode: e, durationMs: 45 * 60000,
+                    watched: show.watched || (number == 1 && season == 1 && e == 1)
                 ))
             }
         }
@@ -78,8 +99,17 @@ struct FixtureLibrary: LibraryBrowsing {
         )
     }
 
-    func movies() throws -> [TVItem] { empty ? [] : Self.movieList.filter(visible) }
-    func shows() throws -> [TVItem] { empty ? [] : Self.showList.filter(visible) }
+    func movies(watchedLast: Bool) throws -> [TVItem] { sorted(Self.movieList, watchedLast) }
+    func shows(watchedLast: Bool) throws -> [TVItem] { sorted(Self.showList, watchedLast) }
+
+    private func sorted(_ items: [TVItem], _ watchedLast: Bool) -> [TVItem] {
+        guard !empty else { return [] }
+        let seen = items.filter(visible)
+        return watchedLast ? seen.filter { !$0.watched } + seen.filter(\.watched) : seen
+    }
+
+    func familySettings() throws -> [String: String?] { [:] }
+    func recordSetting(_: String, _: String?) throws -> Bool { false }
     func episodes(showID: String) throws -> [TVItem] {
         empty ? [] : Self.episodeList(showID: showID).filter(visible)
     }
@@ -96,5 +126,23 @@ struct FixtureLibrary: LibraryBrowsing {
 
     func genres(id: String) throws -> [String] {
         id.hasPrefix("s") ? ["Drama", "Mystery"] : ["Adventure"]
+    }
+
+    /// TV-019: movie 3 and shows 1 and 4 are rated, the others are not.
+    func facts(id: String) throws -> ItemFacts {
+        switch id {
+        case "m3":
+            ItemFacts(ratings: [TVRating(provider: "tmdb", value: 7.84, votes: 1200)], age: "PG-13")
+        case "s1", "s4":
+            ItemFacts(
+                ratings: [
+                    TVRating(provider: "anilist", value: 8.1),
+                    TVRating(provider: "shikimori", value: 8.45),
+                    TVRating(provider: "tmdb", value: 7.6, votes: 340),
+                ],
+                age: "16+"
+            )
+        default: ItemFacts()
+        }
     }
 }

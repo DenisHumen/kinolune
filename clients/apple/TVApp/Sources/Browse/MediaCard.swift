@@ -6,6 +6,7 @@
 // DSN-030 (v2): placeholder art in the palette instead of an icon, captions
 // that light up with the focus, cards report their focus (the selection
 // plaque) and lose some colour while a neighbour keeps the focus (FocusDwell).
+// TV-020: watched cards are dimmed until focused (ViewSettings.swift).
 import SwiftUI
 
 /// Poster or backdrop of an item, with a neutral placeholder while it
@@ -38,6 +39,13 @@ extension TVItem {
     }
 }
 
+extension TVItem {
+    /// What VoiceOver says for a card: the title, and that it is watched.
+    var spokenTitle: String {
+        watched ? cardTitle + ", " + String(localized: "Watched") : cardTitle
+    }
+}
+
 /// What a row or a grid tells its cards: focus reports and the dim state.
 struct CardFocus {
     var changed: @MainActor (TVItem, Bool) -> Void = { _, _ in }
@@ -64,12 +72,13 @@ struct PosterCard: View {
                 ArtworkImage(url: item.posterURL, placeholderIcon: item.placeholderIcon,
                              title: item.cardTitle, tint: item.paletteTint)
                     .frame(width: Self.width, height: Self.width * 1.5)
+                    .watchedArtwork(item.watched, focused: focused)
                     .overlay(alignment: .bottom) { ProgressBar(progress: item.progress) }
             }
             .buttonStyle(.card)
             .focused($focused)
             .accessibilityIdentifier("card-" + item.id)
-            .accessibilityLabel(item.cardTitle)
+            .accessibilityLabel(item.spokenTitle)
             CardCaption(title: item.cardTitle, subtitle: item.cardSubtitle, focused: focused)
         }
         .frame(width: Self.width)
@@ -116,6 +125,7 @@ struct WideCard: View {
             ArtworkImage(url: item.backdropURL ?? item.posterURL, placeholderIcon: item.placeholderIcon,
                          title: inShow ? item.episodeLabel : item.cardTitle, tint: item.paletteTint)
                 .frame(width: Self.width, height: Self.width * 9 / 16)
+                .watchedArtwork(item.watched, focused: focused)
                 .overlay(alignment: .bottom) { ProgressBar(progress: item.progress) }
                 .overlay(alignment: .topLeading) {
                     if item.upNext {
@@ -132,7 +142,7 @@ struct WideCard: View {
         .buttonStyle(.card)
         .focused($focused)
         .accessibilityIdentifier("card-" + item.id)
-        .accessibilityLabel(item.cardTitle)
+        .accessibilityLabel(item.spokenTitle)
     }
 }
 
@@ -180,19 +190,21 @@ struct ProgressBar: View {
     }
 }
 
-/// A titled horizontal row of cards.
+/// A horizontal row of cards, titled unless what is above names it.
 struct CardRow<Card: View>: View {
-    let title: String
-    let id: String
+    var title: String?
+    var id = ""
     let items: [TVItem]
     let card: (TVItem) -> Card
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(V2.palette.text.opacity(0.9))
-                .accessibilityIdentifier(id)
+            if let title {
+                Text(title)
+                    .font(.system(size: 34, weight: .semibold))
+                    .foregroundStyle(V2.palette.text.opacity(0.9))
+                    .accessibilityIdentifier(id)
+            }
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Theme.rowSpacing) {
                     ForEach(items) { card($0) }

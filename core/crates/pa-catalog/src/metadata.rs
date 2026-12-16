@@ -3330,6 +3330,15 @@ fn apply(
             t.details.vote_count,
         )?;
     }
+    // The anime services' averages, already read with the titles (TV-019).
+    // Without an anime part (the titles stage, an outage of AniList or
+    // Shikimori) the known ones stay.
+    if let Some(a) = anime {
+        let anilist = a.media.average_score.map(|s| f64::from(s) / 10.0);
+        set_rating(tx, target, "anilist", anilist, None)?;
+        let shikimori = a.russian.as_ref().and_then(|r| r.score);
+        set_rating(tx, target, "shikimori", shikimori, None)?;
+    }
 
     // Artwork.
     tx.execute(

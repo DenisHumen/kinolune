@@ -5,6 +5,10 @@
 /* Detail */
 "Play" = "Смотреть";
 "Resume" = "Продолжить";
+"More" = "Ещё";
+"Opens the whole text" = "Открывает полный текст";
+"%@ rating %@ of 10" = "Оценка %1$@: %2$@ из 10";
+"Age rating %@" = "Возрастной рейтинг %@";
 "This library can't play here" = "Эта медиатека не воспроизводится здесь";
 
 /* Player OSD */
@@ -29,6 +33,13 @@
 "No audio tracks" = "Нет звуковых дорожек";
 "Normal speed" = "Обычная скорость";
 "Source: %@" = "Источник: %@";
+
+/* Settings → Appearance (TV-020) */
+"Appearance" = "Оформление";
+"Watched" = "Просмотрено";
+"Dim Watched" = "Приглушать просмотренное";
+"Watched at the End" = "Просмотренное в конце списка";
+"Watched titles look a little greyer until selected. At the end, they come after the rest in Movies and TV Shows; Continue Watching stays as it is." = "Просмотренное чуть серее, пока не выбрано. В конце списка — после остального в разделах «Фильмы» и «Сериалы»; «Продолжить просмотр» не меняется.";
 
 /* Source password */
 "Enter the password for «%@»" = "Введите пароль для источника «%@»";

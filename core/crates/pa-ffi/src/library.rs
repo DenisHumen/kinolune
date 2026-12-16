@@ -9,6 +9,7 @@
 //! progress writes, sources and their passwords — is in `media.rs`
 //! (TV-009); scanning and metadata come with later tasks.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use pa_catalog as c;
@@ -126,6 +127,36 @@ impl From<c::Item> for LibraryItem {
     }
 }
 
+/// An average user rating of a service (TV-019).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LibraryRating {
+    /// `tmdb`, `anilist`, `shikimori`, …
+    pub provider: String,
+    /// 0–10.
+    pub value: f64,
+    pub votes: Option<i64>,
+}
+
+impl From<c::Rating> for LibraryRating {
+    fn from(r: c::Rating) -> Self {
+        Self {
+            provider: r.provider,
+            value: r.value,
+            votes: r.votes,
+        }
+    }
+}
+
+/// The age rating of an item, one for the badge (TV-019).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LibraryAgeRating {
+    /// As its country writes it: `PG-13`, `TV-MA`, `16`, `18+`.
+    pub label: String,
+    /// ISO 3166-1 alpha-2; '' for the parent's own rating.
+    pub country: String,
+    pub min_age: u8,
+}
+
 /// Watch progress of an item.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LibraryProgress {
@@ -239,6 +270,73 @@ impl CoreLibraryBrowser {
         Ok(list(self.catalog.shows()?))
     }
 
+    /// Movies or shows by title; with `watched_last` the fully watched ones
+    /// (a show: every episode) after the rest, each group by title — the
+    /// core's sort, the same in every app (UI-069, TV-020).
+    pub fn titles(
+        &self,
+        kind: LibraryItemKind,
+        watched_last: bool,
+    ) -> Result<Vec<LibraryItem>, LibraryBrowseError> {
+        let query = c::LibraryQuery {
+            watched_last,
+            ..c::LibraryQuery::new(kind.into())
+        };
+        Ok(list(self.catalog.query(&query, 0, usize::MAX)?.items))
+    }
+
+    /// Ids of the fully watched movies or shows of the active profile
+    /// (UI-068, TV-020): what the cards mute.
+    pub fn watched_titles(&self, kind: LibraryItemKind) -> Result<Vec<String>, LibraryBrowseError> {
+        let query = c::LibraryQuery {
+            filter: c::LibraryFilter {
+                watched: vec![c::WatchState::Watched],
+                ..c::LibraryFilter::default()
+            },
+            ..c::LibraryQuery::new(kind.into())
+        };
+        let page = self.catalog.query(&query, 0, usize::MAX)?;
+        Ok(page.items.into_iter().map(|i| i.id.to_string()).collect())
+    }
+
+    /// Watch progress of the episodes of a show (`s<work>`) that were
+    /// played, by episode id (TV-020).
+    pub fn episode_progress(
+        &self,
+        show_id: String,
+    ) -> Result<HashMap<String, LibraryProgress>, LibraryBrowseError> {
+        let mut out = HashMap::new();
+        for episode in self.catalog.episodes(item_ref(&show_id)?)? {
+            if let Some(p) = self.catalog.progress(episode.id)? {
+                out.insert(episode.id.to_string(), p.into());
+            }
+        }
+        Ok(out)
+    }
+
+    /// The family's values of the interface settings of the active profile
+    /// (SYNC-021): preference key → text, `None` the default. Only settings
+    /// changed somewhere while sync was on.
+    pub fn ui_settings(&self) -> Result<HashMap<String, Option<String>>, LibraryBrowseError> {
+        let profile = self.catalog.active_profile()?.sync_id;
+        Ok(self.catalog.ui_settings(&profile)?.into_iter().collect())
+    }
+
+    /// Records a change of the interface setting `key` (`library_dim_watched`,
+    /// …) of the active profile for its other devices: `value` is the
+    /// preference text, `None` the default. `false` while this device has no
+    /// family; a key that does not sync is refused.
+    pub fn record_ui_setting(
+        &self,
+        key: String,
+        value: Option<String>,
+    ) -> Result<bool, LibraryBrowseError> {
+        let profile = self.catalog.active_profile()?.sync_id;
+        Ok(self
+            .catalog
+            .record_ui_setting(&profile, &key, value.as_deref())?)
+    }
+
     /// Episodes of a show (`s<work>`), in season and episode order.
     pub fn episodes(&self, show_id: String) -> Result<Vec<LibraryItem>, LibraryBrowseError> {
         Ok(list(self.catalog.episodes(item_ref(&show_id)?)?))
@@ -262,6 +360,31 @@ impl CoreLibraryBrowser {
     /// Genres of a movie or show, in the provider's order.
     pub fn genres(&self, id: String) -> Result<Vec<String>, LibraryBrowseError> {
         Ok(self.catalog.genres(item_ref(&id)?)?)
+    }
+
+    /// Ratings of a movie or show at the services the library knows, by
+    /// service (TV-019); episodes have none of their own.
+    pub fn ratings(&self, id: String) -> Result<Vec<LibraryRating>, LibraryBrowseError> {
+        let details = self.catalog.details(item_ref(&id)?)?;
+        Ok(details.ratings.into_iter().map(Into::into).collect())
+    }
+
+    /// The age rating for the badge of an item (episodes: the show's), the
+    /// active profile's rating country first, then `region` (ISO 3166-1
+    /// alpha-2 of the device, '' if unknown); `None` if unrated (TV-019).
+    pub fn age_rating(
+        &self,
+        id: String,
+        region: String,
+    ) -> Result<Option<LibraryAgeRating>, LibraryBrowseError> {
+        let rating = self.catalog.age_rating(item_ref(&id)?, &region)?;
+        Ok(rating.and_then(|r| {
+            Some(LibraryAgeRating {
+                min_age: r.min_age?,
+                label: r.certification,
+                country: r.country,
+            })
+        }))
     }
 }
 

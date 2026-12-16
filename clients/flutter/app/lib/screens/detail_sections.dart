@@ -353,6 +353,7 @@ class _DetailHeroState extends State<DetailHero> {
     trailer.setFocusAway(!has);
     final s = _scroll;
     if (has && s != null && s.hasPixels && s.pixels > 0) {
+      if (MediaQuery.disableAnimationsOf(context)) return s.jumpTo(0);
       unawaited(
         s.animateTo(
           0,

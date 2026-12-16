@@ -111,6 +111,7 @@ fn russian_title_and_plain_description_by_mal_id() {
             ),
             original_title: "Kitsune Relay".into(),
             year: Some(2021),
+            score: Some(7.4),
             poster: Some("https://shikimori.io/system/animes/original/600001.jpg".into()),
         }
     );

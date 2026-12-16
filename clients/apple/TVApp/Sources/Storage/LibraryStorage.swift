@@ -20,7 +20,8 @@ struct RecoveryReport: Equatable, Sendable {
     var continueWatching: Int
     var imagesRestored: Int
     var imagesFailed: Int
-    /// Images left to fetch on demand (beyond ``LibraryStorage/prefetchLimit``).
+    /// Images left to fetch on demand: beyond ``LibraryStorage/prefetchLimit``
+    /// or not tried because recovery stopped.
     var imagesDeferred: Int
 
     static let nothingToDo = RecoveryReport(
@@ -32,6 +33,11 @@ struct RecoveryReport: Equatable, Sendable {
 final class LibraryStorage: @unchecked Sendable {
     /// Images fetched eagerly after a purge; the rest load when shown.
     static let prefetchLimit = 120
+    /// Images fetched at the same time.
+    static let parallelFetches = 4
+    /// Recovery stops after this many images in a row that did not arrive or
+    /// could not be saved: the host is silent or the disk is full.
+    static let failuresToStop = 4
 
     let layout: StorageLayout
     let images: ImageCache
@@ -71,26 +77,71 @@ final class LibraryStorage: @unchecked Sendable {
             .filter { !images.contains($0) }
         let now = queue.prefix(Self.prefetchLimit)
 
-        var restored = 0
-        var failed = 0
-        for remote in now {
-            do {
-                _ = try await images.image(for: remote, from: source)
-                restored += 1
-            } catch {
-                failed += 1
-            }
-        }
+        let (restored, failed, stopped) = await fetch(Array(now), from: source)
 
-        // Nothing came (no network yet): the next launch tries again.
-        if restored > 0 || failed == 0 {
+        // Nothing came or the rest was given up: the next launch tries again.
+        if !stopped, restored > 0 || failed == 0 {
             try layout.markCacheReady()
             cacheState = .intact
         }
         return RecoveryReport(
             cacheWasMissing: true, continueWatching: home.continueWatching.count,
-            imagesRestored: restored, imagesFailed: failed, imagesDeferred: queue.count - now.count
+            imagesRestored: restored, imagesFailed: failed, imagesDeferred: queue.count - restored - failed
         )
+    }
+
+    private enum Fetched {
+        case saved
+        /// This image only: the host answered, but not with an image.
+        case refused
+        /// No answer, or no place to save it: the next ones will fare the same.
+        case stuck
+    }
+
+    /// Fetches `remotes` into the cache, a few at a time, in their order.
+    private func fetch(
+        _ remotes: [String], from source: ImageSource
+    ) async -> (restored: Int, failed: Int, stopped: Bool) {
+        await withTaskGroup(of: Fetched.self) { group in
+            var waiting = remotes[...]
+            func startNext() {
+                guard let remote = waiting.popFirst() else { return }
+                group.addTask { await self.fetch(remote, from: source) }
+            }
+            for _ in 0 ..< Self.parallelFetches { startNext() }
+
+            var (restored, failed, stuckInARow) = (0, 0, 0)
+            for await result in group {
+                switch result {
+                case .saved:
+                    restored += 1
+                    stuckInARow = 0
+                case .refused:
+                    failed += 1
+                    stuckInARow = 0
+                case .stuck:
+                    failed += 1
+                    stuckInARow += 1
+                }
+                if stuckInARow == Self.failuresToStop {
+                    group.cancelAll()
+                    return (restored, failed, true)
+                }
+                startNext()
+            }
+            return (restored, failed, false)
+        }
+    }
+
+    private func fetch(_ remote: String, from source: ImageSource) async -> Fetched {
+        do {
+            _ = try await images.image(for: remote, from: source)
+            return images.contains(remote) ? .saved : .stuck
+        } catch is ImageSourceError {
+            return .refused
+        } catch {
+            return .stuck
+        }
     }
 
     /// Deletes the whole cache directory (Settings → Clear Image Cache; the

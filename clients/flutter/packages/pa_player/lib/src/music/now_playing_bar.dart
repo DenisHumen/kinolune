@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../l10n/pa_player_strings.dart';
 import '../ui/focus_button.dart';
@@ -560,7 +561,7 @@ class _TvPlateState extends State<_TvPlate> {
           child: GestureDetector(
             onTap: widget.onOpen,
             child: AnimatedScale(
-              scale: _focused ? 1.06 : 1.0,
+              scale: _focused ? PaMotion.of(context).scale(1.06) : 1.0,
               duration: const Duration(milliseconds: 150),
               child: _tvSurface(
                 AnimatedContainer(

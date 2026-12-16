@@ -116,7 +116,7 @@ enum TtlClass {
 }
 
 /// Russian localisation of one anime ([`ShikimoriClient::russian`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RussianInfo {
     /// Shikimori id (= MAL id).
     pub id: u64,
@@ -130,6 +130,8 @@ pub struct RussianInfo {
     pub original_title: String,
     /// Year of the first air date.
     pub year: Option<u32>,
+    /// Average score, 0–10; `None` while Shikimori has no votes (`"0.0"`).
+    pub score: Option<f64>,
     /// Absolute URL of the poster; `None` for Shikimori's "no image"
     /// placeholder (META-032: the poster of anime TMDB and AniList have none).
     pub poster: Option<String>,
@@ -278,6 +280,7 @@ impl ShikimoriClient {
                 .map(str::to_owned),
             description: anime.plain_description(),
             year: anime.base.year(),
+            score: anime.base.score_value(),
             poster: anime
                 .base
                 .image

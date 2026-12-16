@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../l10n/pa_player_strings.dart';
 import '../play_request.dart';
@@ -336,7 +337,7 @@ class _LyricsViewState extends State<LyricsView>
         .offset
         .clamp(pos.minScrollExtent, pos.maxScrollExtent);
     if ((target - pos.pixels).abs() < 1) return;
-    if (jump) {
+    if (jump || PaMotion.of(context).reduceMotion) {
       _scroll.jumpTo(target);
     } else {
       _scroll.animateTo(
@@ -523,6 +524,10 @@ class _PlainLyricsState extends State<_PlainLyrics> {
     );
     // At an end the key moves the focus on instead.
     if (to == pos.pixels) return KeyEventResult.ignored;
+    if (PaMotion.of(context).reduceMotion) {
+      _scroll.jumpTo(to);
+      return KeyEventResult.handled;
+    }
     _scroll.animateTo(
       to,
       duration: const Duration(milliseconds: 200),
