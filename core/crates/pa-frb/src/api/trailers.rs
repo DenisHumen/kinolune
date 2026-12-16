@@ -149,10 +149,7 @@ fn from_stored(t: c::StoredTrailer) -> Option<pa_trailers::OnlineTrailer> {
     pa_trailers::OnlineTrailer::restore(&t.site, &t.video_key, t.name, t.language, &t.video_type)
 }
 
-fn client(
-    key: Option<&str>,
-    cache_dir: &str,
-) -> Option<m::tmdb::TmdbClient> {
+fn client(key: Option<&str>, cache_dir: &str) -> Option<m::tmdb::TmdbClient> {
     let cache_dir = PathBuf::from(cache_dir);
     std::fs::create_dir_all(&cache_dir).ok()?;
     let cache = m::cache::SqliteCache::open(&cache_dir.join("provider-cache.sqlite")).ok()?;
@@ -193,12 +190,8 @@ fn ask(
         language: t.language.clone(),
         video_type: t.video_type.as_str().into(),
     });
-    let _ = catalog.save_trailer_choice(
-        due.item,
-        &languages.join(","),
-        due.tmdb_id,
-        stored.as_ref(),
-    );
+    let _ =
+        catalog.save_trailer_choice(due.item, &languages.join(","), due.tmdb_id, stored.as_ref());
     Ok(pick)
 }
 
@@ -218,9 +211,8 @@ impl CoreLibrary {
         limit: u32,
     ) -> Result<u32> {
         let catalog = self.catalog();
-        let languages = |original: Option<&str>| {
-            pa_trailers::preferred_languages(&ui_language, original)
-        };
+        let languages =
+            |original: Option<&str>| pa_trailers::preferred_languages(&ui_language, original);
         let due = catalog.trailers_due(|o| languages(o).join(","), limit as usize)?;
         if due.is_empty() {
             return Ok(0);
@@ -230,7 +222,12 @@ impl CoreLibrary {
         };
         let (mut done, mut failures) = (0, 0);
         for d in due {
-            match ask(&catalog, &client, &d, &languages(d.original_language.as_deref())) {
+            match ask(
+                &catalog,
+                &client,
+                &d,
+                &languages(d.original_language.as_deref()),
+            ) {
                 Ok(_) => {
                     done += 1;
                     failures = 0;

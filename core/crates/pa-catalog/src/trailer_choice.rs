@@ -198,7 +198,7 @@ mod tests {
 
     fn catalog() -> (tempfile::TempDir, Catalog) {
         let dir = tempfile::tempdir().unwrap();
-        let c = Catalog::open(&dir.path().join("l.db")).unwrap();
+        let c = Catalog::open(dir.path().join("l.db")).unwrap();
         c.lock()
             .execute_batch(
                 "INSERT INTO works (id, kind, title, original_lang, created_at_ms, updated_at_ms)
