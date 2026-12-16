@@ -599,13 +599,26 @@ class _UpdateBannerState extends State<UpdateBanner> {
     final row = widget.atBottom;
     final close = onClose == null
         ? null
-        : IconButton(
-            key: closeKey,
-            tooltip: closeLabel,
-            iconSize: 20,
-            color: KColors.textSecondary,
-            icon: const Icon(Icons.close_rounded),
-            onPressed: onClose,
+        // No tooltip: the card stands above the navigator (app.dart), where
+        // there is no overlay to draw one in.
+        : Semantics(
+            button: true,
+            label: closeLabel,
+            excludeSemantics: true,
+            onTap: onClose,
+            child: InkResponse(
+              key: closeKey,
+              onTap: onClose,
+              radius: 22,
+              child: SizedBox.square(
+                dimension: 48,
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 20,
+                  color: KColors.textSecondary,
+                ),
+              ),
+            ),
           );
     final buttons = Wrap(
       spacing: 8,
