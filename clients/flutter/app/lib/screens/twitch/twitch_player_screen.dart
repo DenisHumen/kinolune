@@ -1744,7 +1744,8 @@ class _LiveBadge extends StatelessWidget {
 
 /// The delay behind the broadcast (TWI-048): a dot coloured by how far
 /// behind (on time, behind, far behind), «Задержка 2.5 с» («≈ 3 с» on a
-/// phone, larger on a TV) and the catch-up rate while it speeds up.
+/// phone, larger on a TV). Catching up is silent: a rate that comes and goes
+/// reads as a fault (BUG-158).
 class TwitchLatencyIndicator extends StatelessWidget {
   const TwitchLatencyIndicator({super.key, required this.view});
 
@@ -1768,7 +1769,6 @@ class TwitchLatencyIndicator extends StatelessWidget {
     final label = form == FormFactor.phone
         ? l.twitchLatencyShort(round)
         : l.twitchPlayerLatency(seconds);
-    final rate = view.rateLabel;
     final size = tv ? 20.0 : 15.0;
     final dot = tv ? 12.0 : 8.0;
     return Semantics(
@@ -1792,18 +1792,9 @@ class TwitchLatencyIndicator extends StatelessWidget {
             ),
           ),
           SizedBox(width: tv ? 10 : 8),
-          if (view.catchingUp) ...[
-            Icon(
-              Icons.fast_forward_rounded,
-              key: const ValueKey('twitch-latency-catching-up'),
-              size: size,
-              color: KColors.onArt,
-            ),
-            const SizedBox(width: 4),
-          ],
           Flexible(
             child: Text(
-              [label, ?rate].join(' · '),
+              label,
               key: const ValueKey('twitch-latency'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

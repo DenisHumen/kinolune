@@ -59,6 +59,7 @@ class TwitchCatchUpPolicy {
     required this.startMargin,
     required this.fastMargin,
     required this.jumpMargin,
+    required this.reserve,
   });
 
   factory TwitchCatchUpPolicy.forMode(
@@ -73,6 +74,7 @@ class TwitchCatchUpPolicy {
             startMargin: base.startMargin,
             fastMargin: base.fastMargin,
             jumpMargin: base.jumpMargin,
+            reserve: base.reserve,
           );
   }
 
@@ -81,6 +83,7 @@ class TwitchCatchUpPolicy {
     startMargin: Duration(milliseconds: 1500),
     fastMargin: Duration(seconds: 3),
     jumpMargin: Duration(seconds: 20),
+    reserve: Duration(seconds: 2),
   );
 
   static const stable = TwitchCatchUpPolicy(
@@ -88,7 +91,11 @@ class TwitchCatchUpPolicy {
     startMargin: Duration(seconds: 3),
     fastMargin: Duration(seconds: 6),
     jumpMargin: Duration(seconds: 30),
+    reserve: Duration(seconds: 5),
   );
+
+  /// Catch-up never plays the cache below this (BUG-158).
+  final Duration reserve;
 
   /// The latency catch-up aims for.
   final Duration target;
@@ -130,6 +137,8 @@ class TwitchCatchUpTelemetry implements LiveTelemetry {
         : TwitchCatchUpTelemetry._(inner, autoCatchUp, now);
   }
 
+  var _seenCache = false;
+
   final LiveTelemetry inner;
   final ValueListenable<bool> autoCatchUp;
   final DateTime Function() clock;
@@ -139,6 +148,7 @@ class TwitchCatchUpTelemetry implements LiveTelemetry {
     required double cacheAhead,
     required double rate,
   }) async {
+    if (cacheAhead > 0) _seenCache = true;
     final r = await inner.report(cacheAhead: cacheAhead, rate: rate);
     if (r == null) return null;
     return adjustTwitchReport(
@@ -147,11 +157,18 @@ class TwitchCatchUpTelemetry implements LiveTelemetry {
       current: rate,
       autoCatchUp: autoCatchUp.value,
       governor: governor,
+      // A player that has not said anything yet reads as 0.
+      ahead: _seenCache || cacheAhead > 0
+          ? Duration(microseconds: (cacheAhead * 1e6).round())
+          : null,
     );
   }
 
   @override
-  Future<void> resetPlayhead() => inner.resetPlayhead();
+  Future<void> resetPlayhead() {
+    governor.reset();
+    return inner.resetPlayhead();
+  }
 
   @override
   Future<void> close() => inner.close();
@@ -192,6 +209,7 @@ LiveReport adjustTwitchReport(
   required double current,
   required bool autoCatchUp,
   required TwitchCatchUpGovernor governor,
+  Duration? ahead,
 }) {
   final policy = TwitchCatchUpPolicy.forMode(r.mode, target: r.target);
   final latency = twitchLatencyAt(r, now);
@@ -202,11 +220,14 @@ LiveReport adjustTwitchReport(
     policy: policy,
     current: current,
     active: autoCatchUp && !rewound && r.ad == null,
+    ahead: ahead,
   );
+  // «Behind» is counted from what this stream can reach.
+  final reachable = rewound ? policy.target : governor.reachable(policy);
   return LiveReport(
     mode: r.mode,
     latency: latency,
-    target: policy.target,
+    target: reachable,
     rate: rate,
     shouldJump: !rewound && r.ad == null && policy.shouldJump(latency),
     ad: r.ad,
@@ -295,9 +316,6 @@ class TwitchLatencyView {
     final s = (l.inMilliseconds / 1000).round();
     return s < 1 ? 1 : s;
   }
-
-  /// "1.05×" while catching up.
-  String? get rateLabel => catchingUp ? '${rate.toStringAsFixed(2)}×' : null;
 
   @override
   bool operator ==(Object other) =>
