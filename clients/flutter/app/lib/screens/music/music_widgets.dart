@@ -456,14 +456,14 @@ class MusicPage extends StatelessWidget {
                         child: IconButton(
                           tooltip: l.commonBack,
                           onPressed: () => Navigator.of(context).maybePop(),
-                          icon: const Icon(Icons.arrow_back),
+                          icon: const BackButtonIcon(),
                         ),
                       ),
               ),
             ),
             ...slivers,
             SliverToBoxAdapter(
-              child: SizedBox(height: d.pageInsets.bottom + 90),
+              child: SizedBox(height: d.bottomOf(context) + 90),
             ),
           ],
         ),

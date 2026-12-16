@@ -5,6 +5,7 @@
 // top-level page must start its header below `MediaQuery.padding.top`,
 // while desktop and TV (no inset) keep their layout.
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/home_screen.dart';
@@ -107,9 +108,9 @@ void main() {
 
     final selected = find.descendant(
       of: glass,
-      matching: find.byIcon(Section.home.selectedIcon),
+      matching: find.byIcon(CupertinoIcons.house_fill),
     );
-    final colour = IconTheme.of(t.element(selected.first)).color;
+    final colour = t.widget<Icon>(selected).color;
     expect(colour, KColors.accentSoft);
 
     final scrim = t.widget<DecoratedBox>(

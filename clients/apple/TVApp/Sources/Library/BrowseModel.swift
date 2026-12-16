@@ -125,6 +125,14 @@ final class BrowseModel: ObservableObject {
         return library as? PlaybackLibrary
     }
 
+    /// TV-013: the music of the open library.
+    var music: MusicBrowsing? {
+        if let fixture = library as? FixtureLibrary {
+            return fixture.empty ? nil : FixtureMusic.shared
+        }
+        return library as? MusicBrowsing
+    }
+
     /// One item with its progress, nil if it is gone.
     /// The item, or nil when it is gone. A card the user just opened that
     /// is gone (removed by a rescan here or on another device) leaves the
@@ -145,6 +153,12 @@ final class BrowseModel: ObservableObject {
     func facts(id: String) async -> ItemFacts {
         guard let library else { return ItemFacts() }
         return await Task.detached { (try? library.facts(id: id)) ?? ItemFacts() }.value
+    }
+
+    /// TV-021: nothing while the library is closed or cannot be read.
+    func search(_ text: String) async -> SearchResults {
+        guard let library else { return SearchResults() }
+        return await Task.detached { (try? library.search(text, limit: 24)) ?? SearchResults() }.value
     }
 
     func seasons(showID: String) async -> [SeasonGroup] {

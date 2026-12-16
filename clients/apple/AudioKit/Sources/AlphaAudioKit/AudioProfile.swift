@@ -89,6 +89,11 @@ public struct AudioProfile: Equatable, Sendable {
         ]
     }
 
+    /// Milliseconds as mpv takes a time: seconds with a point.
+    static func seconds(_ ms: Int64) -> String {
+        String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), Double(ms) / 1000)
+    }
+
     static func db(_ value: Double) -> String {
         let text = String(format: "%.2f", value)
         return text == "-0.00" ? "0.00" : text

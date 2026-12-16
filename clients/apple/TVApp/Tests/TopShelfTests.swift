@@ -32,6 +32,7 @@ private final class ShelfLibrary: LibraryBrowsing, @unchecked Sendable {
 
     func genres(id _: String) throws -> [String] { [] }
     func facts(id _: String) throws -> ItemFacts { ItemFacts() }
+    func search(_: String, limit _: Int) throws -> SearchResults { SearchResults() }
     func familySettings() throws -> [String: String?] { [:] }
     func recordSetting(_: String, _: String?) throws -> Bool { false }
 }

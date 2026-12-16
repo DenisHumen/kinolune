@@ -1460,7 +1460,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
             const Divider(),
             ValueListenableBuilder<bool>(
               valueListenable: latency.autoCatchUp,
-              builder: (context, on, _) => SwitchListTile(
+              builder: (context, on, _) => SwitchListTile.adaptive(
                 key: const ValueKey('twitch-auto-catch-up'),
                 value: on,
                 title: Text(l.twitchLatencyAutoCatchUp),

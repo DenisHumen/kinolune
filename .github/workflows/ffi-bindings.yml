@@ -25,6 +25,7 @@ on:
       - "core/crates/pa-jobs/**"
       - "core/crates/pa-lan-probe/**"
       - "core/crates/pa-library/**"
+      - "core/crates/pa-lyrics/**"
       - "core/crates/pa-metadata/**"
       - "core/crates/pa-model/**"
       - "core/crates/pa-nextcloud/**"

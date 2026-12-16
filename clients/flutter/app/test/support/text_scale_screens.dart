@@ -75,7 +75,7 @@ Future<void> _tap(WidgetTester t, Finder f) async {
           .last,
     );
   }
-  await t.ensureVisible(f.first);
+  await bringIntoView(t, f);
   await settle(t, 4);
   await t.tap(f.first);
   await settle(t, 10);

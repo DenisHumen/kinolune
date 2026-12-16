@@ -25,16 +25,18 @@ enum AppMode {
       values.where((m) => m.name == name).firstOrNull;
 }
 
-/// Avatar colours of the local profile, by index.
+/// Avatar colours of the local profile, by index (the index is stored: the
+/// order stays). Calm tones beside the palette, ≥ 4.5:1 under the white
+/// initial (DSN-044).
 const kProfileAvatarColors = <Color>[
-  Color(0xFF7C5CFF),
-  Color(0xFF2EA8FF),
-  Color(0xFF1FB980),
-  Color(0xFFF5A524),
-  Color(0xFFFF6B5C),
-  Color(0xFFE85AAD),
-  Color(0xFF8E9AAF),
-  Color(0xFF00B8B8),
+  Color(0xFF7A4A55),
+  Color(0xFF4F6275),
+  Color(0xFF4E6B58),
+  Color(0xFF7D6138),
+  Color(0xFF8A4C3D),
+  Color(0xFF7A5270),
+  Color(0xFF5F6066),
+  Color(0xFF43696A),
 ];
 
 class LocalProfile {

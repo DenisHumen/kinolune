@@ -735,7 +735,7 @@ class _TwitchPlaythroughScreenState extends State<TwitchPlaythroughScreen> {
       key: const ValueKey('twitch-playthrough-page'),
       appBar: AppBar(),
       body: ListView(
-        padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
+        padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
         children: [
           Padding(
             padding: EdgeInsets.fromLTRB(

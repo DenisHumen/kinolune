@@ -2,6 +2,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/shell/phone_tab_bar.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_smb_server.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
@@ -278,10 +279,10 @@ void main() {
         testApp(await demoServices(), formFactor: FormFactor.phone),
       );
       await settle(tester);
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(PhoneTabBar), findsOneWidget);
       await tester.tap(find.text('Library'));
       await settle(tester);
-      expect(find.text('14 titles'), findsOneWidget);
+      expect(find.byKey(const ValueKey('library-options')), findsOneWidget);
     });
   });
 
@@ -292,7 +293,7 @@ void main() {
         testApp(await demoServices(), formFactor: FormFactor.tv),
       );
       await settle(tester);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(PhoneTabBar), findsNothing);
       // The Home tab has initial focus; moving right switches sections.
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'menu-home');
       await pressKey(tester, LogicalKeyboardKey.arrowRight);

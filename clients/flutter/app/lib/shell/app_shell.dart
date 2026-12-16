@@ -26,6 +26,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -71,8 +72,12 @@ import '../widgets/popup_route_watch.dart';
 import '../widgets/scan_status.dart';
 import '../widgets/tv_focus.dart';
 import 'breakpoints.dart';
+import 'chrome_veil.dart';
+import 'inline_title.dart';
+import 'phone_tab_bar.dart';
 import 'section_active.dart';
 import 'shell_bleed.dart';
+import 'tablet_tab_bar.dart';
 
 enum Section {
   home(Icons.home_outlined, Icons.home_rounded),
@@ -143,6 +148,9 @@ class AppShellState extends State<AppShell> {
   bool _showMusic = true;
 
   Section get section => _section;
+
+  /// The title of the phone's top bar (DSN-046).
+  final inlineTitle = InlineTitleController();
 
   /// The minimized Twitch live stream (TWI-051).
   final twitchMini = TwitchMiniPlayerController();
@@ -446,6 +454,7 @@ class AppShellState extends State<AppShell> {
     _share?.dispose();
     _links?.dispose();
     AppLinkQueue.instance.detach(_takeLink);
+    inlineTitle.dispose();
     twitchMini.dispose();
     AppShell.chromeLeft.value = 0;
     AppMenuModel.instance.detach(this);
@@ -647,7 +656,7 @@ class AppShellState extends State<AppShell> {
     final sidebar = size == WindowSize.large ? 220.0 : 204.0;
     // The sidebar reports its own edge: it can shrink to icons (DSN-035).
     if (layout != NavLayout.sidebar) {
-      _setChromeLeft(layout == NavLayout.rail ? 10 + 84.0 : 0.0);
+      _setChromeLeft(layout == NavLayout.rail && !d.isPhone ? 10 + 84.0 : 0.0);
     }
     final Widget body = switch (layout) {
       NavLayout.topMenu => _TvLayout(shell: this, content: content),
@@ -655,6 +664,12 @@ class AppShellState extends State<AppShell> {
         shell: this,
         content: content,
         width: sidebar,
+      ),
+      // DSN-046: a tablet has its tabs at the top, a small desktop window
+      // keeps the rail.
+      NavLayout.rail when d.isPhone => _TabletLayout(
+        shell: this,
+        content: content,
       ),
       NavLayout.rail => _RailLayout(shell: this, content: content),
       NavLayout.tabs => _PhoneLayout(shell: this, content: content),
@@ -1523,38 +1538,41 @@ class _RailLayout extends StatelessWidget {
             child: SizedBox(
               width: 84,
               child: PaGlass(
-                level: PaGlassLevel.thin,
+                level: PaGlassLevel.thick,
                 borderRadius: BorderRadius.circular(d.panelRadius),
-                child: SafeArea(
-                  right: false,
-                  child: FocusTraversalGroup(
-                    child: Column(
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.fromLTRB(0, 18, 0, 16),
-                          child: KinoluneLogo(size: 30, showName: false),
-                        ),
-                        Expanded(
-                          child: SingleChildScrollView(
-                            child: Column(
-                              children: [
-                                for (final s in shell.menuSections) ...[
-                                  if (s == Section.search)
-                                    const SizedBox(height: 14),
-                                  _RailItem(
-                                    section: s,
-                                    selected: shell.section == s,
-                                    onTap: () => shell.select(s),
-                                  ),
+                child: ChromeVeil(
+                  radius: d.panelRadius,
+                  child: SafeArea(
+                    right: false,
+                    child: FocusTraversalGroup(
+                      child: Column(
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(0, 18, 0, 16),
+                            child: KinoluneLogo(size: 30, showName: false),
+                          ),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                children: [
+                                  for (final s in shell.menuSections) ...[
+                                    if (s == Section.search)
+                                      const SizedBox(height: 14),
+                                    _RailItem(
+                                      section: s,
+                                      selected: shell.section == s,
+                                      onTap: () => shell.select(s),
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
-                        ),
-                        _DownloadsEntry(shell: shell, compact: true),
-                        const _ScanProgress(compact: true),
-                        const SizedBox(height: 6),
-                      ],
+                          _DownloadsEntry(shell: shell, compact: true),
+                          const _ScanProgress(compact: true),
+                          const SizedBox(height: 6),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1644,7 +1662,7 @@ class _RailItem extends StatelessWidget {
                 child: Icon(
                   selected ? section.selectedIcon : section.icon,
                   size: 22,
-                  color: selected ? KColors.accentSoft : KColors.textSecondary,
+                  color: selected ? KColors.accentSoft : KColors.textPrimary,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1657,9 +1675,7 @@ class _RailItem extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected
-                        ? KColors.textPrimary
-                        : KColors.textSecondary,
+                    color: selected ? KColors.textPrimary : KColors.textPrimary,
                   ),
                 ),
               ),
@@ -1672,6 +1688,120 @@ class _RailItem extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------- phone
+
+class _TabletLayout extends StatelessWidget {
+  const _TabletLayout({required this.shell, required this.content});
+
+  final AppShellState shell;
+  final Widget content;
+
+  /// The bar and the gap under it, added to the top inset of the pages.
+  static const _bar = TabletTabBar.height + 10;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final sections = [
+      for (final s in shell.menuSections)
+        if (s != Section.settings) s,
+    ];
+    final at = sections.indexOf(shell.section);
+    final media = MediaQuery.of(context);
+    final top = media.padding.top;
+    final settings = shell.section == Section.settings;
+    return Scaffold(
+      key: const ValueKey('nav-top-tabs'),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            // Headers start below the bar, pictures run under it.
+            child: MediaQuery(
+              data: media.copyWith(
+                padding: media.padding.copyWith(top: top + _bar),
+              ),
+              child: content,
+            ),
+          ),
+          const _StatusBarScrim(),
+          Positioned(
+            top: top + 8,
+            left: 20,
+            right: 20,
+            height: TabletTabBar.height,
+            child: FocusTraversalGroup(
+              child: Row(
+                children: [
+                  // As wide as the buttons on the right: the tabs stay in
+                  // the middle of the page.
+                  const SizedBox(width: 112),
+                  Expanded(
+                    child: Center(
+                      child: TabletTabBar(
+                        tabs: [
+                          for (final s in sections)
+                            PhoneTab(
+                              icon: _phoneIcons(s).$1,
+                              selectedIcon: _phoneIcons(s).$2,
+                              label: s.label(l),
+                            ),
+                        ],
+                        selected: at < 0 ? null : at,
+                        iconOnly: {sections.indexOf(Section.search)},
+                        onSelected: (i) {
+                          if (i != at) Haptics.play(HapticEvent.pageChange);
+                          shell.select(sections[i]);
+                        },
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 112,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        _DownloadsEntry(shell: shell, phone: true),
+                        Semantics(
+                          selected: settings,
+                          child: IconButton(
+                            key: const ValueKey('nav-profile'),
+                            tooltip: l.navProfile,
+                            onPressed: () => shell.select(Section.settings),
+                            icon: switch (Services.of(context)
+                                .profileControl
+                                .active) {
+                              final p? => ProfileAvatar.of(p, size: 34),
+                              null => CircleAvatar(
+                                radius: 17,
+                                backgroundColor: KColors.bgElevated2,
+                                foregroundColor: KColors.textPrimary,
+                                child: const Icon(
+                                  Icons.person_rounded,
+                                  size: 21,
+                                ),
+                              ),
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 16 + media.padding.bottom,
+            child: const Center(
+              child: _MiniPlayer(maxWidth: 1040, style: MiniPlayerStyle.bar),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _PhoneLayout extends StatelessWidget {
   const _PhoneLayout({required this.shell, required this.content});
@@ -1690,97 +1820,53 @@ class _PhoneLayout extends StatelessWidget {
       if (shell.showMusic) Section.music,
       if (shell.showAudiobooks) Section.audiobooks,
       if (shell.showPersonal) Section.personal,
-      Section.search,
     ];
     final current = shell.section == Section.shows
         ? Section.movies
         : shell.section;
     final idx = tabs.indexOf(current);
-    // Settings has no tab (it sits behind the avatar on Home). NavigationBar
-    // always marks some index as selected, so with no matching tab every
-    // destination is drawn in the unselected style (UI-023).
-    final none = idx < 0;
-    final scheme = Theme.of(context).colorScheme;
-    final navTheme = NavigationBarTheme.of(context);
-    Widget bar = NavigationBar(
-      // DSN-030: drawn on the floating glass pill below, not on a slab.
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      height: 58,
-      selectedIndex: none ? 0 : idx,
-      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      onDestinationSelected: (i) {
-        // UI-062: another section is a soft «page settles» touch.
-        if (i != idx) Haptics.play(HapticEvent.pageChange);
-        tabs[i] == Section.movies
-            ? shell.selectLibrary()
-            : shell.select(tabs[i]);
-      },
-      destinations: [
-        for (final s in tabs)
-          if (s == Section.movies)
-            NavigationDestination(
-              icon: const Icon(Icons.video_library_outlined),
-              selectedIcon: Icon(
-                none
-                    ? Icons.video_library_outlined
-                    : Icons.video_library_rounded,
-              ),
-              label: l.navLibrary,
-            )
-          else
-            NavigationDestination(
-              icon: Icon(s.icon),
-              selectedIcon: Icon(none ? s.icon : s.selectedIcon),
-              label: s.label(l),
-            ),
-      ],
+    PhoneTab tab(Section s) {
+      final (icon, selectedIcon) = _phoneIcons(s);
+      return PhoneTab(
+        icon: icon,
+        selectedIcon: selectedIcon,
+        label: s == Section.movies ? l.navLibrary : s.label(l),
+      );
+    }
+
+    void open(Section s) {
+      // UI-062: another section is a soft «page settles» touch.
+      if (s != current) Haptics.play(HapticEvent.pageChange);
+      s == Section.movies ? shell.selectLibrary() : shell.select(s);
+    }
+
+    final bar = PhoneTabBar(
+      tabs: [for (final s in tabs) tab(s)],
+      // Settings has no tab (it sits behind the avatar on Home, UI-023).
+      selected: idx < 0 ? null : idx,
+      onSelected: (i) => open(tabs[i]),
+      search: tab(Section.search),
+      searchSelected: current == Section.search,
+      onSearch: () => open(Section.search),
     );
-    // UI-073: like an iOS tab bar, the current tab is told by the accent of
-    // its icon and label, without a pill behind it.
-    if (!none) {
-      Color tone(Set<WidgetState> s) => s.contains(WidgetState.selected)
-          ? KColors.accentSoft
-          : scheme.onSurfaceVariant;
-      bar = NavigationBarTheme(
-        data: navTheme.copyWith(
-          indicatorColor: Colors.transparent,
-          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-          iconTheme: WidgetStateProperty.resolveWith(
-            (s) => IconThemeData(color: tone(s), size: 26),
-          ),
-          labelTextStyle: WidgetStateProperty.resolveWith(
-            (s) =>
-                (navTheme.labelTextStyle?.resolve(const {}) ??
-                        Theme.of(context).textTheme.labelSmall)
-                    ?.copyWith(color: tone(s)),
-          ),
-        ),
-        child: bar,
-      );
-    }
-    if (none) {
-      bar = NavigationBarTheme(
-        data: navTheme.copyWith(
-          indicatorColor: Colors.transparent,
-          iconTheme: WidgetStatePropertyAll(
-            IconThemeData(color: scheme.onSurfaceVariant, size: 24),
-          ),
-          labelTextStyle: WidgetStatePropertyAll(
-            (navTheme.labelTextStyle?.resolve(const {}) ??
-                    Theme.of(context).textTheme.labelMedium)
-                ?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ),
-        child: bar,
-      );
-    }
     return Scaffold(
       key: const ValueKey('nav-tabs'),
+      // DSN-043: the page runs on under the glass; its scrollables end
+      // clear of the bar (KDensity.bottomOf).
+      extendBody: true,
       body: Stack(
         children: [
-          Positioned.fill(child: content),
+          Positioned.fill(
+            child: InlineTitleScope(
+              controller: shell.inlineTitle,
+              child: content,
+            ),
+          ),
           const _StatusBarScrim(),
+          InlineTitleBar(
+            controller: shell.inlineTitle,
+            enabled: !shell._nestedCanPop,
+          ),
           if (shell.section == Section.home && !shell._nestedCanPop)
             Positioned(
               right: 8,
@@ -1814,7 +1900,20 @@ class _PhoneLayout extends StatelessWidget {
               top: MediaQuery.paddingOf(context).top + 8,
               child: const NetworkStatusButton(size: 20),
             ),
-          const Positioned(left: 8, right: 8, bottom: 8, child: _MiniPlayer()),
+          Positioned(
+            left: 8,
+            right: 8,
+            bottom: 0,
+            // Above the tab bar: the body's padding is the bar's height.
+            child: Builder(
+              builder: (context) => Padding(
+                padding: EdgeInsets.only(
+                  bottom: 8 + MediaQuery.paddingOf(context).bottom,
+                ),
+                child: const _MiniPlayer(),
+              ),
+            ),
+          ),
         ],
       ),
       // DSN-030: a floating glass tab bar, inset from the edges.
@@ -1823,25 +1922,30 @@ class _PhoneLayout extends StatelessWidget {
         minimum: const EdgeInsets.only(bottom: 8),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-          child: PaGlass(
-            key: const ValueKey('nav-tabs-glass'),
-            level: PaGlassLevel.thin,
-            borderRadius: BorderRadius.circular(29),
-            // BUG-122: [context] is above the Scaffold, so its padding still
-            // has the status bar; NavigationBar's own SafeArea turned it into
-            // an empty band above the icons (62 pt on an iPhone).
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              removeBottom: true,
-              child: bar,
-            ),
-          ),
+          child: bar,
         ),
       ),
     );
   }
 }
+
+/// Outline and filled glyphs of a phone tab.
+(IconData, IconData) _phoneIcons(Section s) => switch (s) {
+  Section.home => (CupertinoIcons.house, CupertinoIcons.house_fill),
+  Section.movies || Section.shows => (
+    CupertinoIcons.play_rectangle,
+    CupertinoIcons.play_rectangle_fill,
+  ),
+  Section.twitch => (
+    CupertinoIcons.dot_radiowaves_left_right,
+    CupertinoIcons.dot_radiowaves_left_right,
+  ),
+  Section.music => (CupertinoIcons.music_note_2, CupertinoIcons.music_note_2),
+  Section.audiobooks => (CupertinoIcons.book, CupertinoIcons.book_fill),
+  Section.personal => (CupertinoIcons.folder, CupertinoIcons.folder_fill),
+  Section.search => (CupertinoIcons.search, CupertinoIcons.search),
+  Section.settings => (CupertinoIcons.gear, CupertinoIcons.gear_solid),
+};
 
 // ---------------------------------------------------------------- TV
 

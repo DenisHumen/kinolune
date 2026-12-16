@@ -277,7 +277,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     return ListView(
       clipBehavior: Clip.none,
-      padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 90),
+      padding: EdgeInsets.only(bottom: d.bottomOf(context) + 90),
       children: [
         PageTitle(l.navSearch),
         Padding(
@@ -758,7 +758,7 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
           }
           return ListView(
             clipBehavior: Clip.none,
-            padding: EdgeInsets.only(top: 8, bottom: d.pageInsets.bottom + 90),
+            padding: EdgeInsets.only(top: 8, bottom: d.bottomOf(context) + 90),
             children: [body],
           );
         },

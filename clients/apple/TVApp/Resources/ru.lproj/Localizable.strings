@@ -174,3 +174,56 @@
 "paused" = "пауза";
 "%lld digits" = "Введено цифр: %lld";
 "OK" = "OK";
+
+/* Music (TV-013) */
+"Listen" = "Слушать";
+"Pause" = "Пауза";
+"Previous" = "Предыдущий трек";
+"Next" = "Следующий трек";
+"Shuffle" = "Перемешать";
+"Shuffle all" = "Перемешать всё";
+"Repeat" = "Повтор";
+"Lyrics" = "Текст песни";
+"Queue" = "Очередь";
+"Now playing" = "Сейчас играет";
+"The queue ends here" = "Очередь на этом заканчивается";
+"Play next" = "Играть следующим";
+"Add to queue" = "Добавить в очередь";
+"Remove from queue" = "Убрать из очереди";
+"Go to artist" = "Перейти к исполнителю";
+"Albums" = "Альбомы";
+"Artists" = "Артисты";
+"Playlists" = "Плейлисты";
+"No playlists yet" = "Плейлистов пока нет";
+"Recently played" = "Недавно прослушанное";
+"Frequently played" = "Часто слушаете";
+"Recently added albums" = "Недавно добавленные альбомы";
+"Mixes" = "Миксы";
+"%@ mix" = "Микс: %@";
+"From your favorites" = "Из избранного";
+"Popular" = "Популярное";
+"Appears on" = "Участие";
+"Disc %lld" = "Диск %lld";
+"Unknown album" = "Неизвестный альбом";
+"Unknown artist" = "Неизвестный исполнитель";
+"No music yet" = "Музыки пока нет";
+"Folders with audio files are picked up by the scan." = "Папки с аудиофайлами находятся при сканировании.";
+"This is no longer in the library" = "Этого больше нет в медиатеке";
+"The source does not answer. Check that it is on and on this network." = "Источник не отвечает. Проверьте, что он включён и в этой же сети.";
+"The file of this track is gone." = "Файла этого трека больше нет.";
+"This track can't be played" = "Не удаётся воспроизвести этот трек";
+"Look up lyrics online" = "Искать тексты песен в интернете";
+"Lyrics the files do not have are looked up on LRCLIB: the artist, title, album and length of the track are sent." = "Если текста нет в файле, он ищется в LRCLIB: туда уходят исполнитель, название, альбом и длительность трека.";
+
+/* Search, the next episode of a show (TV-021, BUG-133) */
+"Resume %@" = "Продолжить %@";
+"Play %@" = "Смотреть %@";
+"Episode" = "Серия";
+"Episodes" = "Серии";
+"Nothing found" = "Ничего не найдено";
+"Check the spelling or try another word." = "Проверьте написание или попробуйте другое слово.";
+"Movies, shows and episodes" = "Фильмы, сериалы и серии";
+"Search your library" = "Поиск по медиатеке";
+"Any language of the title works. Hold the microphone button to speak." = "Название можно ввести на любом языке. Чтобы продиктовать, удерживайте кнопку микрофона.";
+"Recent Searches" = "Недавние запросы";
+"Clear" = "Очистить";
