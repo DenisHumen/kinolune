@@ -20,6 +20,7 @@ struct SettingsView: View {
     @EnvironmentObject private var router: AppRouter
     @Environment(\.entitlements) private var entitlements
     @ObservedObject private var sounds = UISounds.shared
+    @AppStorage(MusicPlayer.lyricsOnlineKey) private var lyricsOnline = true
 
     var body: some View {
         HStack(alignment: .top, spacing: 80) {
@@ -99,6 +100,15 @@ struct SettingsView: View {
                 Text("Library")
             }
             AppearanceSection(browse: browse, settings: browse.settings)
+            // TV-013: what leaves the device for lyrics, and its switch.
+            Section {
+                Toggle("Look up lyrics online", isOn: $lyricsOnline)
+                    .accessibilityIdentifier("settings-lyrics-online")
+            } header: {
+                Text("Music")
+            } footer: {
+                Text("Lyrics the files do not have are looked up on LRCLIB: the artist, title, album and length of the track are sent.")
+            }
             // UI-065: soft interface sounds, on by default on TV.
             Section {
                 Toggle("Interface Sounds", isOn: soundsBinding)

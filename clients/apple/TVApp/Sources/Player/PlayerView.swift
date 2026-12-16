@@ -18,6 +18,7 @@ struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.videoStarted) private var videoStarted
     @FocusState private var catcherFocused: Bool
     private let palette = RedesignPalette.current
 
@@ -57,6 +58,7 @@ struct PlayerView: View {
             await model.start()
         }
         .onDisappear { model.stop() }
+        .onAppear { videoStarted() }
         // The TV button, the screensaver or another app: pause and save
         // the place now; tvOS may end a suspended app without asking.
         .onChange(of: scenePhase) { _, phase in

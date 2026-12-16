@@ -32,6 +32,9 @@ packages:
   # Needs ../MPVLGPL/Frameworks (scripts/make-xcframeworks.sh, README).
   AlphaPlayerKit:
     path: ../AlphaPlayerKit
+  # TV-013: music on libmpv in audio mode, gapless (MUS-016).
+  AlphaAudioKit:
+    path: ../AudioKit
 
 targets:
   TVApp:
@@ -99,6 +102,7 @@ targets:
     dependencies:
       - package: PACore
       - package: AlphaPlayerKit
+      - package: AlphaAudioKit
       - target: TopShelf
     # TV-010 (ADR-NNNN): the App Group through which the app hands the Top
     # Shelf snapshot to the extension. Written by XcodeGen, not committed.
@@ -153,6 +157,9 @@ targets:
         # plain HTTP to local addresses only, ATS stays on for the rest.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # TV-013: music plays on under the home screen of the Apple TV; a
+        # video pauses there (PlayerModel.enterBackground).
+        UIBackgroundModes: [audio]
         # TV-010: links of the Top Shelf cards (TopShelfLink).
         CFBundleURLTypes:
           - CFBundleURLName: app.kinolune.tv.top-shelf
