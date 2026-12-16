@@ -9,15 +9,15 @@ import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/theme/kinolune_theme.dart' show KColors;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
 
 const _phone = Size(390, 844);
 
-Color? _indicator(WidgetTester t) =>
-    NavigationBarTheme.of(t.element(find.byType(NavigationDestination).first))
-        .indicatorColor;
+Color? _iconColour(WidgetTester t, IconData icon) =>
+    IconTheme.of(t.element(find.byIcon(icon))).color;
 
 void main() {
   setUpAll(loadAppFonts);
@@ -35,7 +35,8 @@ void main() {
       await settle(t);
       expect(find.byIcon(Icons.video_library_rounded), findsOneWidget);
       expect(find.byIcon(Icons.home_rounded), findsNothing);
-      expect(_indicator(t), isNot(Colors.transparent));
+      // UI-073: told by the accent of the icon, not by a pill.
+      expect(_iconColour(t, Icons.video_library_rounded), KColors.accentSoft);
     });
 
     testWidgets('Settings (no tab) highlights nothing, not Home', (t) async {
@@ -58,14 +59,13 @@ void main() {
       ]) {
         expect(find.byIcon(icon), findsNothing);
       }
-      expect(_indicator(t), Colors.transparent);
 
       // Back to a tab restores the highlight.
       await t.tap(find.byIcon(Icons.home_outlined));
       await settle(t);
       expect(shell.section, Section.home);
       expect(find.byIcon(Icons.home_rounded), findsOneWidget);
-      expect(_indicator(t), isNot(Colors.transparent));
+      expect(_iconColour(t, Icons.home_rounded), KColors.accentSoft);
     });
   });
 

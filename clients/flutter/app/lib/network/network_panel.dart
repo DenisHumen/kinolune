@@ -376,7 +376,7 @@ class _NetworkPanelState extends State<NetworkPanel> {
                       toggled: s.wifiEnabled,
                       trailing: ExcludeFocus(
                         child: ExcludeSemantics(
-                          child: Switch(
+                          child: Switch.adaptive(
                             value: s.wifiEnabled,
                             onChanged: net.setWifiEnabled,
                           ),
@@ -826,7 +826,7 @@ class _DetailsDialog extends StatelessWidget {
                 onTap: () => unawaited(net.setAutoconnect(ssid, !auto)),
                 trailing: ExcludeFocus(
                   child: ExcludeSemantics(
-                    child: Switch(
+                    child: Switch.adaptive(
                       value: auto,
                       onChanged: (v) => net.setAutoconnect(ssid, v),
                     ),

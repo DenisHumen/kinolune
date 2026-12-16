@@ -7,7 +7,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart';
 
 import '../branding.dart';
 import '../errors/error_view.dart';
@@ -22,6 +21,7 @@ import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/availability_status.dart';
+import '../widgets/k_panel.dart';
 import '../widgets/secret_storage_text.dart' show secretFallbackWhy;
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
@@ -233,8 +233,7 @@ class _Notice extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: PaGlass(
-        level: PaGlassLevel.thin,
+      child: KPanel(
         borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
         padding: const EdgeInsets.all(14),
         child: Row(
@@ -342,8 +341,7 @@ class _SourceCard extends StatelessWidget {
     // DSN-030: a glass card; one visible action (browse the files), the
     // rest in the UI-063 menu behind «Ещё» — also on a right click or a
     // long press anywhere on the card.
-    final card = PaGlass(
-      level: PaGlassLevel.regular,
+    final card = KPanel(
       borderRadius: BorderRadius.circular(d.panelRadius),
       padding: EdgeInsets.all(d.isTv ? 14 : 16),
       child: FocusTraversalGroup(

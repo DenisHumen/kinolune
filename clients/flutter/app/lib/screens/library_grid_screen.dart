@@ -33,6 +33,7 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/glass_pill.dart';
+import '../widgets/liquid_tabs.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
 import 'library_item_menu.dart';
@@ -183,7 +184,11 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _pendingSelected = null;
     _paged = PagedItems(_queries, _query)..addListener(_onPaged);
     _alphabet = const [];
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    // BUG-121: the saved view may arrive between the first build and the first
+    // layout; a position without dimensions throws on jumpTo.
+    if (_scroll.hasClients && _scroll.position.hasContentDimensions) {
+      _scroll.jumpTo(0);
+    }
     setState(() {});
   }
 
@@ -1327,18 +1332,22 @@ class _LibraryKindSwitch extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          FilterPill(
-            icon: Icons.movie_outlined,
-            label: l.navMovies,
-            selected: movies,
-            onTap: () => shell?.select(Section.movies),
-          ),
-          const SizedBox(width: 8),
-          FilterPill(
-            icon: Icons.tv_outlined,
-            label: l.navShows,
-            selected: !movies,
-            onTap: () => shell?.select(Section.shows),
+          // UI-073: one segmented control, as the seasons of a show.
+          LiquidTabs(
+            glassKey: const ValueKey('library-kind'),
+            tone: LiquidTone.art,
+            children: [
+              LiquidTab(
+                label: l.navMovies,
+                selected: movies,
+                onTap: () => shell?.select(Section.movies),
+              ),
+              LiquidTab(
+                label: l.navShows,
+                selected: !movies,
+                onTap: () => shell?.select(Section.shows),
+              ),
+            ],
           ),
         ],
       ),

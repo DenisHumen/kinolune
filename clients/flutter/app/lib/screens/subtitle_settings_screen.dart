@@ -378,7 +378,7 @@ class _SwitchTile extends StatelessWidget {
               ),
               ExcludeFocus(
                 child: ExcludeSemantics(
-                  child: Switch(value: value, onChanged: onChanged),
+                  child: Switch.adaptive(value: value, onChanged: onChanged),
                 ),
               ),
             ],
