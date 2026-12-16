@@ -560,6 +560,8 @@ jobs:
           for key in CFBundleURLTypes CFBundleDocumentTypes UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace NSLocalNetworkUsageDescription; do
             /usr/libexec/PlistBuddy -c "Print :$key" "$plist" >/dev/null || { echo "::error::$key missing in $plist"; exit 1; }
           done
+          # UI-050: the Dynamic Island and the Lock Screen.
+          [ -d build/ios/iphoneos/Runner.app/PlugIns/RemoteActivity.appex ] || { echo "::error::RemoteActivity.appex is not embedded"; exit 1; }
           find build/ios/iphoneos/Runner.app -name 'pa_frb*' -o -name 'libpa_frb*' | grep -q . || { echo "::error::the Rust core is not bundled"; exit 1; }
       - name: libmpv and libsmb2 are embedded and LGPL-only (BUG-094, BUG-156)
         working-directory: ${{ env.APP_DIR }}

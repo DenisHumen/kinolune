@@ -38,7 +38,9 @@ struct RemoteActivityWidget: Widget {
           Corner(device: context.attributes.deviceID, state: context.state).padding(.trailing, 6)
         }
         DynamicIslandExpandedRegion(.bottom) {
+          // Clear of the round corners.
           Remote(device: context.attributes.deviceID, state: context.state)
+            .padding(.horizontal, 5)
         }
       } compactLeading: {
         Poster(state: context.state, width: 17)
@@ -150,7 +152,7 @@ private struct Remote: View {
         }
       }
       if state.pad { Pad(device: device) }
-      VStack(spacing: 6) {
+      VStack(spacing: 5) {
         round("volumeUp", "plus", "Volume up")
         round("back", "arrow.left", "Back")
         round("volumeDown", "minus", "Volume down")
@@ -173,7 +175,7 @@ private struct Remote: View {
     Button(intent: RemoteKeyIntent(device: device, key: key)) {
       Image(systemName: icon)
         .font(.system(size: 13, weight: .bold))
-        .frame(width: 30, height: 30)
+        .frame(width: 29, height: 29)
         .background(.white.opacity(0.16), in: Circle())
     }
     .accessibilityLabel(Text(label))
@@ -191,9 +193,9 @@ private struct Timeline: View {
           .frame(width: 46, alignment: .leading)
         ProgressView(timerInterval: span, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
           .tint(.white)
-        Text(timerInterval: span, countsDown: true)
+        Text("-\(Text(timerInterval: span, countsDown: true))")
           .multilineTextAlignment(.trailing)
-          .frame(width: 46, alignment: .trailing)
+          .frame(width: 50, alignment: .trailing)
       } else {
         Text(Self.clock(state.positionMs))
         ProgressView(

@@ -112,11 +112,19 @@ class RemoteController extends ChangeNotifier {
   void _put(RemotePlayer p) {
     _players[p.deviceId] = p;
     _expiry.remove(p.deviceId)?.cancel();
-    _expiry[p.deviceId] = Timer(remoteStateTtl, () => _drop(p.deviceId));
+    _expiry[p.deviceId] = Timer(
+      remoteStateTtl,
+      () => _drop(p.deviceId, silent: true),
+    );
     notifyListeners();
   }
 
-  void _drop(String deviceId) {
+  /// The last one to go said nothing any more, rather than that it ended.
+  bool get fellSilent => _fellSilent;
+  bool _fellSilent = false;
+
+  void _drop(String deviceId, {bool silent = false}) {
+    _fellSilent = silent;
     _expiry.remove(deviceId)?.cancel();
     _hidden.remove(deviceId);
     if (_players.remove(deviceId) != null && !_disposed) notifyListeners();
