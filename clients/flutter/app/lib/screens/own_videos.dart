@@ -200,7 +200,7 @@ class HomeOwnVideosOrEmpty extends StatelessWidget {
           key: const ValueKey('home-only-own-videos'),
           padding: EdgeInsets.only(
             top: d.safeTop(context) + 24,
-            bottom: d.pageInsets.bottom + 24,
+            bottom: d.bottomOf(context) + 24,
           ),
           clipBehavior: Clip.none,
           children: const [OwnVideosRow()],
@@ -310,7 +310,7 @@ class OwnVideosScreen extends StatelessWidget {
                     d.pageInsets.left,
                     12,
                     d.pageInsets.right,
-                    d.pageInsets.bottom + 24,
+                    d.bottomOf(context) + 24,
                   ),
                   gridDelegate: CardGridDelegate(
                     minItemWidth: d.landscapeWidth,

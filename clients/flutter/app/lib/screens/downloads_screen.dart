@@ -150,7 +150,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     return FocusTraversalGroup(
       child: ListView(
         key: const ValueKey('downloads-narrow'),
-        padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
+        padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
         children: [
           Padding(
             padding: side.copyWith(top: 4),
@@ -178,7 +178,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         Expanded(
           child: FocusTraversalGroup(
             child: ListView(
-              padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
+              padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
               children: _lists(context, offline),
             ),
           ),
@@ -192,7 +192,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 0,
                 4,
                 d.pageInsets.right,
-                d.pageInsets.bottom + 24,
+                d.bottomOf(context) + 24,
               ),
               children: [
                 DownloadsSpaceCard(offline: offline),

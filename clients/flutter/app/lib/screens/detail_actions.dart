@@ -450,6 +450,9 @@ class DetailActionRow extends StatelessWidget {
           Wrap(
             spacing: gap,
             runSpacing: gap,
+            alignment: d.isCompact(context)
+                ? WrapAlignment.center
+                : WrapAlignment.start,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [...secondary, ...round],
           ),

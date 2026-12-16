@@ -41,11 +41,32 @@ class BrandPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     // Artwork is decorative: the card or page names the title (QA-009:
     // screen readers announced an unnamed "image" under every card).
-    final image = Image.asset(
-      placeholderAsset(style),
-      excludeFromSemantics: true,
-      fit: BoxFit.cover,
-      gaplessPlayback: true,
+    // DSN-044: drawn from the palette in use, so it changes with it.
+    final image = DecoratedBox(
+      key: const ValueKey('art-placeholder'),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [KColors.bgElevated2, KColors.bgElevated],
+        ),
+      ),
+      child: ExcludeSemantics(
+        child: LayoutBuilder(
+          builder: (context, c) => Align(
+            alignment: style == ArtStyle.poster && title != null
+                ? const Alignment(0, -.35)
+                : Alignment.center,
+            child: Icon(
+              style == ArtStyle.album
+                  ? Icons.music_note_rounded
+                  : Icons.movie_outlined,
+              size: (c.biggest.shortestSide * .3).clamp(12.0, 96.0),
+              color: KColors.overlay(.16),
+            ),
+          ),
+        ),
+      ),
     );
     final t = title;
     if (t == null || style != ArtStyle.poster) return image;

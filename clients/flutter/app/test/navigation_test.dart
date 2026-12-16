@@ -8,8 +8,10 @@
 // on fonts installed on the machine. Refresh deliberately:
 //   flutter test --update-goldens test/navigation_test.dart
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/shell/phone_tab_bar.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -112,7 +114,8 @@ void main() {
       );
       await settle(t);
       final labels = t
-          .widgetList<NavigationDestination>(find.byType(NavigationDestination))
+          .widgetList<PhoneTabBar>(find.byType(PhoneTabBar))
+          .expand((b) => [...b.tabs, b.search])
           .map((d) => d.label)
           .toList();
       expect(labels, ['Home', 'Library', 'Music', 'Search']);
@@ -128,12 +131,12 @@ void main() {
       await t.tap(find.text('Library'));
       await settle(t);
       expect(_shell(t).section, Section.movies);
-      expect(find.text('14 titles'), findsOneWidget);
+      expect(find.byKey(const ValueKey('library-options')), findsOneWidget);
 
       await t.tap(find.text('TV Shows'));
       await settle(t);
       expect(_shell(t).section, Section.shows);
-      expect(find.byIcon(Icons.video_library_rounded), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.play_rectangle_fill), findsOneWidget);
 
       await t.tap(find.text('Home'));
       await settle(t);

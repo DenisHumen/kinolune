@@ -6,7 +6,7 @@
 // to Flutter's ThemeData and to the form factors of the app.
 
 import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoPageTransitionsBuilder;
+    show CupertinoIcons, CupertinoPageTransitionsBuilder;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
@@ -261,6 +261,12 @@ class KDensity {
   double safeTop(BuildContext context) =>
       pageInsets.top + MediaQuery.paddingOf(context).top;
 
+  /// Bottom padding of a page (DSN-043): [pageInsets] plus what floats over
+  /// its end — the phone's glass tab bar, the home indicator — so the last
+  /// element scrolls clear of it. Pages use this, not `pageInsets.bottom`.
+  double bottomOf(BuildContext context) =>
+      pageInsets.bottom + MediaQuery.paddingOf(context).bottom;
+
   static KDensity of(BuildContext context) =>
       forFactor(FormFactorScope.of(context));
 
@@ -418,6 +424,12 @@ ThemeData buildKinoluneTheme(
       thickness: 1,
       space: 1,
     ),
+    // DSN-046: the touch layout has the iOS chevron everywhere.
+    actionIconTheme: formFactor == FormFactor.phone
+        ? ActionIconThemeData(
+            backButtonIconBuilder: (_) => const Icon(CupertinoIcons.back),
+          )
+        : null,
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
@@ -597,12 +609,43 @@ ThemeData buildKinoluneTheme(
         for (final p in TargetPlatform.values)
           // UI-073: the push from the right and the swipe back from the
           // edge of the screen on an iPhone and iPad.
-          p: p == TargetPlatform.iOS && formFactor == FormFactor.phone
+          // DSN-046: and on Android, the same on every touch screen.
+          p:
+              (p == TargetPlatform.iOS || p == TargetPlatform.android) &&
+                  formFactor == FormFactor.phone
               ? const KCupertinoTransitionsBuilder()
               : const KPageTransitionsBuilder(),
       },
     ),
   );
+}
+
+/// Scrolling of the touch layout (DSN-046): the list gives and springs back
+/// at its ends on Android as on iOS, without the stretch or the glow.
+class KScrollBehavior extends MaterialScrollBehavior {
+  const KScrollBehavior(this.formFactor);
+
+  final FormFactor formFactor;
+
+  bool get _touch => formFactor == FormFactor.phone;
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) => _touch
+      ? const BouncingScrollPhysics(
+          decelerationRate: ScrollDecelerationRate.normal,
+        )
+      : super.getScrollPhysics(context);
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => _touch ? child : super.buildOverscrollIndicator(context, child, details);
+
+  @override
+  bool shouldNotify(KScrollBehavior oldDelegate) =>
+      formFactor != oldDelegate.formFactor;
 }
 
 /// Page transition of the app (DSN-013, 01 §4.7): the new page fades in

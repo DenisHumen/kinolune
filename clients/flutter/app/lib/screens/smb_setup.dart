@@ -439,7 +439,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
                 IconButton(
                   tooltip: l.commonBack,
                   onPressed: _busy ? null : back,
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const BackButtonIcon(),
                 ),
               Expanded(
                 child: Column(

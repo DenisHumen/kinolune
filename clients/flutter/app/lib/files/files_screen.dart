@@ -21,6 +21,7 @@ import 'package:pa_library/pa_library.dart'
 
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
+import '../shell/above_tab_bar.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
@@ -460,7 +461,7 @@ class _FilesScreenState extends State<FilesScreen> {
         leading: IconButton(
           key: const ValueKey('files-back'),
           tooltip: l.commonBack,
-          icon: const Icon(Icons.arrow_back),
+          icon: const BackButtonIcon(),
           onPressed: _up,
         ),
         title: Text(
@@ -514,10 +515,13 @@ class _FilesScreenState extends State<FilesScreen> {
         ],
       ),
       // Below the button, so «Загрузить» never covers the queue.
-      bottomNavigationBar: switch (_files) {
-        final f? => UploadsPanel(controller: f, sourceId: widget.sourceId),
-        null => null,
-      },
+      extendBody: true,
+      bottomNavigationBar: AboveTabBar(
+        child: switch (_files) {
+          final f? => UploadsPanel(controller: f, sourceId: widget.sourceId),
+          null => null,
+        },
+      ),
     );
   }
 

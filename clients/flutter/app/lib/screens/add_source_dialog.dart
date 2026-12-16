@@ -475,7 +475,7 @@ class _DialogTitle extends StatelessWidget {
           IconButton(
             tooltip: context.l10n.commonBack,
             onPressed: onBack,
-            icon: const Icon(Icons.arrow_back),
+            icon: const BackButtonIcon(),
           ),
         Expanded(
           child: Text(text, style: Theme.of(context).textTheme.headlineSmall),

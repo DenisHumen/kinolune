@@ -427,7 +427,7 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
                           _cancelQuickConnect();
                           widget.onBack!();
                         },
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const BackButtonIcon(),
                 ),
               Expanded(
                 child: Text(title, style: theme.textTheme.headlineSmall),

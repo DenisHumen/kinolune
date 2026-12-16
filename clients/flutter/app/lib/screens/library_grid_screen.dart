@@ -8,6 +8,7 @@
 
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +26,7 @@ import '../services/app_services.dart';
 import '../services/preferences.dart';
 import '../shell/app_shell.dart';
 import '../shell/breakpoints.dart';
+import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/alphabet_scrubber.dart';
 import '../widgets/artwork.dart';
@@ -33,6 +35,8 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/glass_pill.dart';
+import '../widgets/k_overlays.dart' show showKSheet;
+import '../widgets/k_panel.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
@@ -470,6 +474,38 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     ),
   );
 
+  /// DSN-046: view, sorting and filters of the phone in one sheet; every
+  /// pick applies at once, the page behind shows it.
+  Future<void> _openOptions() => showKSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    useRootNavigator: true,
+    builder: (context) => StatefulBuilder(
+      builder: (context, update) => _OptionsSheet(
+        toolbar: _Toolbar(
+          sort: _sort,
+          onSort: (s) {
+            _setSort(s);
+            update(() {});
+          },
+          list: _list,
+          onList: (v) {
+            _setList(v);
+            update(() {});
+          },
+          filters: _queries.supportsFilters,
+          filter: _filter,
+          facets: _facets,
+          onFilter: (f) {
+            _setFilter(f);
+            update(() {});
+          },
+        ),
+      ),
+    ),
+  );
+
   Widget _foundSliver(KDensity d, List<LibraryItem> found) => SliverGrid(
     gridDelegate: _gridDelegate(d),
     delegate: SliverChildBuilderDelegate((context, i) {
@@ -537,27 +573,35 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         // the tab below already says «Библиотека».
         if (libraryTab)
           SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                d.pageInsets.left,
-                d.safeTop(context),
-                d.pageInsets.right,
-                10,
-              ),
-              child: OverflowBar(
-                key: const ValueKey('library-phone-header'),
-                alignment: MainAxisAlignment.spaceBetween,
-                overflowSpacing: 8,
-                children: [
-                  _LibraryKindSwitch(movies: movies),
-                  if (total != null)
-                    Text(
-                      movies
-                          ? l.libraryMovieCount(total)
-                          : l.libraryShowCount(total),
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
-                ],
+            child: InlineTitleAnchor(
+              title: movies ? l.navMovies : l.navShows,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  d.pageInsets.left,
+                  d.safeTop(context),
+                  d.pageInsets.right,
+                  10,
+                ),
+                child: OverflowBar(
+                  key: const ValueKey('library-phone-header'),
+                  alignment: MainAxisAlignment.spaceBetween,
+                  overflowSpacing: 8,
+                  children: [
+                    _LibraryKindSwitch(movies: movies),
+                    if (d.isCompact(context))
+                      _OptionsButton(
+                        active: !_filter.isEmpty,
+                        onTap: _openOptions,
+                      )
+                    else if (total != null)
+                      Text(
+                        movies
+                            ? l.libraryMovieCount(total)
+                            : l.libraryShowCount(total),
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                  ],
+                ),
               ),
             ),
           )
@@ -575,35 +619,59 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                     ),
             ),
           ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              d.pageInsets.left,
-              0,
-              toolbarRight,
-              d.isTv ? 18 : (d.isPhone ? 10 : 20),
+        // DSN-046: on a phone sorting, the view and the filters are one
+        // button of the header; only the picked filters stay in sight.
+        if (d.isCompact(context)) ...[
+          if (!_filter.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  d.pageInsets.left,
+                  0,
+                  d.pageInsets.right,
+                  12,
+                ),
+                child: _ActiveFilters(
+                  filter: _filter,
+                  count: total,
+                  movies: movies,
+                  onClear: () => _setFilter(const LibraryFilter()),
+                ),
+              ),
             ),
-            child: _Toolbar(
-              key: _toolbarKey,
-              sort: _sort,
-              onSort: _setSort,
-              list: _list,
-              onList: _setList,
-              filters: _queries.supportsFilters,
-              filter: _filter,
-              facets: _facets,
-              onFilter: _setFilter,
+        ] else
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                d.pageInsets.left,
+                0,
+                toolbarRight,
+                d.isTv ? 18 : (d.isPhone ? 10 : 20),
+              ),
+              child: _Toolbar(
+                key: _toolbarKey,
+                sort: _sort,
+                onSort: _setSort,
+                list: _list,
+                onList: _setList,
+                filters: _queries.supportsFilters,
+                filter: _filter,
+                facets: _facets,
+                onFilter: _setFilter,
+              ),
             ),
           ),
-        ),
-        SliverToBoxAdapter(
-          child: _searchField(
-            d,
-            l,
-            movies,
-            d.isPhone ? toolbarRight : d.pageInsets.right,
+        // The phone searches on the Search tab; the field is there once a
+        // keyboard has typed into the page (UI-070).
+        if (!d.isCompact(context) || _searchCtl.text.isNotEmpty)
+          SliverToBoxAdapter(
+            child: _searchField(
+              d,
+              l,
+              movies,
+              d.isPhone ? toolbarRight : d.pageInsets.right,
+            ),
           ),
-        ),
         if (_found case final found?)
           found.isEmpty
               ? SliverFillRemaining(
@@ -619,7 +687,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                     d.pageInsets.left,
                     d.isTv ? 6 : 0,
                     right,
-                    d.pageInsets.bottom + 24,
+                    d.bottomOf(context) + 24,
                   ),
                   sliver: _foundSliver(d, found),
                 )
@@ -667,7 +735,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 d.pageInsets.left,
                 d.isTv ? 6 : 0,
                 right,
-                d.pageInsets.bottom + 24,
+                d.bottomOf(context) + 24,
               ),
               sliver: SliverLayoutBuilder(
                 builder: (context, c) {
@@ -692,7 +760,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             builder: (context, top, child) => Positioned(
               top: top,
               right: d.pageInsets.right,
-              bottom: d.pageInsets.bottom + 16,
+              bottom: d.bottomOf(context) + 16,
               width: _plaqueWidth,
               child: child!,
             ),
@@ -716,7 +784,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         Positioned(
           right: 4,
           top: d.safeTop(context) + 56,
-          bottom: d.pageInsets.bottom + 16,
+          bottom: d.bottomOf(context) + 16,
           child: ExcludeFocus(
             child: AlphabetScrubber(
               key: const ValueKey('alphabet-index'),
@@ -835,15 +903,103 @@ class _Toolbar extends StatelessWidget {
     sources: filter.sources,
   );
 
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
+  /// The filters by kind, each with its heading in the phone's sheet.
+  List<(String, List<Widget>)> groups(AppLocalizations l) {
     final f = facets;
     final decades = <int>[
       if (f != null && f.yearMin != null && f.yearMax != null)
         for (var y = f.yearMax! ~/ 10 * 10; y >= f.yearMin! ~/ 10 * 10; y -= 10)
           y,
     ];
+    return [
+      (
+        l.libraryFilterState,
+        [
+          for (final (s, label) in [
+            (WatchState.unwatched, l.libraryFilterUnwatched),
+            (WatchState.inProgress, l.libraryFilterInProgress),
+            (WatchState.watched, l.libraryFilterWatched),
+          ])
+            FilterPill(
+              key: ValueKey('filter-watch-${s.name}'),
+              label: label,
+              selected: filter.watched.contains(s),
+              onTap: () => onFilter(_copy(watched: _toggle(filter.watched, s))),
+            ),
+        ],
+      ),
+      (
+        l.libraryFilterGenres,
+        [
+          for (final g in f?.genres ?? const <FacetCount<String>>[])
+            FilterPill(
+              key: ValueKey('filter-genre-${g.value}'),
+              label: g.value,
+              selected: filter.genres.contains(g.value),
+              onTap: () => onFilter(
+                _copy(
+                  genres: filter.genres.contains(g.value)
+                      ? [
+                          for (final x in filter.genres)
+                            if (x != g.value) x,
+                        ]
+                      : [...filter.genres, g.value],
+                ),
+              ),
+            ),
+        ],
+      ),
+      (
+        l.libraryFilterYears,
+        [
+          for (final y in decades)
+            FilterPill(
+              key: ValueKey('filter-decade-$y'),
+              label: l.libraryDecade(y),
+              selected: filter.yearMin == y && filter.yearMax == y + 9,
+              onTap: () => onFilter(
+                _copy(
+                  years: filter.yearMin == y && filter.yearMax == y + 9
+                      ? (null, null)
+                      : (y, y + 9),
+                ),
+              ),
+            ),
+        ],
+      ),
+      (
+        l.libraryFilterQuality,
+        [
+          for (final r
+              in f?.resolutions ?? const <FacetCount<VideoResolution>>[])
+            FilterPill(
+              key: ValueKey('filter-res-${r.value.name}'),
+              label: _resolutionLabel(r.value),
+              selected: filter.resolutions.contains(r.value),
+              onTap: () => onFilter(
+                _copy(resolutions: _toggle(filter.resolutions, r.value)),
+              ),
+            ),
+          for (final h in f?.hdr ?? const <FacetCount<HdrFilter>>[])
+            FilterPill(
+              key: ValueKey('filter-hdr-${h.value.name}'),
+              label: _hdrLabel(h.value),
+              selected: filter.hdr.contains(h.value),
+              onTap: () => onFilter(_copy(hdr: _toggle(filter.hdr, h.value))),
+            ),
+        ],
+      ),
+    ].where((g) => g.$2.isNotEmpty).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final [state, ...rest] = groups(l);
+    // The row keeps its order: watched, years, quality, genres.
+    final genres = rest
+        .where((g) => g.$1 == l.libraryFilterGenres)
+        .expand((g) => g.$2);
     final chips = <Widget>[
       if (!filter.isEmpty)
         FilterPill(
@@ -853,62 +1009,10 @@ class _Toolbar extends StatelessWidget {
           selected: false,
           onTap: () => onFilter(const LibraryFilter()),
         ),
-      for (final (s, label) in [
-        (WatchState.unwatched, l.libraryFilterUnwatched),
-        (WatchState.inProgress, l.libraryFilterInProgress),
-        (WatchState.watched, l.libraryFilterWatched),
-      ])
-        FilterPill(
-          key: ValueKey('filter-watch-${s.name}'),
-          label: label,
-          selected: filter.watched.contains(s),
-          onTap: () => onFilter(_copy(watched: _toggle(filter.watched, s))),
-        ),
-      for (final y in decades)
-        FilterPill(
-          key: ValueKey('filter-decade-$y'),
-          label: l.libraryDecade(y),
-          selected: filter.yearMin == y && filter.yearMax == y + 9,
-          onTap: () => onFilter(
-            _copy(
-              years: filter.yearMin == y && filter.yearMax == y + 9
-                  ? (null, null)
-                  : (y, y + 9),
-            ),
-          ),
-        ),
-      for (final r in f?.resolutions ?? const <FacetCount<VideoResolution>>[])
-        FilterPill(
-          key: ValueKey('filter-res-${r.value.name}'),
-          label: _resolutionLabel(r.value),
-          selected: filter.resolutions.contains(r.value),
-          onTap: () => onFilter(
-            _copy(resolutions: _toggle(filter.resolutions, r.value)),
-          ),
-        ),
-      for (final h in f?.hdr ?? const <FacetCount<HdrFilter>>[])
-        FilterPill(
-          key: ValueKey('filter-hdr-${h.value.name}'),
-          label: _hdrLabel(h.value),
-          selected: filter.hdr.contains(h.value),
-          onTap: () => onFilter(_copy(hdr: _toggle(filter.hdr, h.value))),
-        ),
-      for (final g in f?.genres ?? const <FacetCount<String>>[])
-        FilterPill(
-          key: ValueKey('filter-genre-${g.value}'),
-          label: g.value,
-          selected: filter.genres.contains(g.value),
-          onTap: () => onFilter(
-            _copy(
-              genres: filter.genres.contains(g.value)
-                  ? [
-                      for (final x in filter.genres)
-                        if (x != g.value) x,
-                    ]
-                  : [...filter.genres, g.value],
-            ),
-          ),
-        ),
+      ...state.$2,
+      for (final g in rest)
+        if (g.$1 != l.libraryFilterGenres) ...g.$2,
+      ...genres,
     ];
     // The row is wider than the page on desktop: fade its right edge so it
     // reads as scrollable instead of cut off.
@@ -995,6 +1099,190 @@ class _IconPill extends StatelessWidget {
               selected: selected,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The round glass button of the phone's library header (DSN-046).
+class _OptionsButton extends StatelessWidget {
+  const _OptionsButton({required this.active, required this.onTap});
+
+  /// Filters are on: the glyph takes the accent.
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => KPanel(
+    borderRadius: BorderRadius.circular(999),
+    child: IconButton(
+      key: const ValueKey('library-options'),
+      tooltip: context.l10n.libraryOptions,
+      onPressed: onTap,
+      color: active ? KColors.accentSoft : KColors.textPrimary,
+      icon: const Icon(CupertinoIcons.line_horizontal_3_decrease),
+    ),
+  );
+}
+
+/// «12 фильмов» of the picked filters and the way back to all of them.
+class _ActiveFilters extends StatelessWidget {
+  const _ActiveFilters({
+    required this.filter,
+    required this.count,
+    required this.movies,
+    required this.onClear,
+  });
+
+  final LibraryFilter filter;
+  final int? count;
+  final bool movies;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final years = filter.yearMin;
+    final words = [
+      if (count case final n?)
+        movies ? l.libraryMovieCount(n) : l.libraryShowCount(n),
+      for (final w in filter.watched)
+        switch (w) {
+          WatchState.unwatched => l.libraryFilterUnwatched,
+          WatchState.inProgress => l.libraryFilterInProgress,
+          WatchState.watched => l.libraryFilterWatched,
+        },
+      ...filter.genres,
+      if (years != null) l.libraryDecade(years),
+      for (final r in filter.resolutions) _resolutionLabel(r),
+      for (final h in filter.hdr) _hdrLabel(h),
+    ];
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            words.join(' · '),
+            key: const ValueKey('library-active-filters'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: KColors.textSecondary),
+          ),
+        ),
+        const SizedBox(width: 8),
+        FilterPill(
+          key: const ValueKey('filter-clear'),
+          label: l.libraryFilterClear,
+          selected: false,
+          onTap: onClear,
+        ),
+      ],
+    );
+  }
+}
+
+/// View, sorting and filters of the phone's library (DSN-046).
+class _OptionsSheet extends StatelessWidget {
+  const _OptionsSheet({required this.toolbar});
+
+  final _Toolbar toolbar;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final t = toolbar;
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+      child: Semantics(
+        header: true,
+        child: Text(text, style: theme.textTheme.titleMedium),
+      ),
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .78,
+      ),
+      child: SingleChildScrollView(
+        key: const ValueKey('library-options-sheet'),
+        padding: EdgeInsets.only(
+          bottom: 16 + MediaQuery.paddingOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: LiquidTabs(
+                tone: LiquidTone.art,
+                children: [
+                  LiquidTab(
+                    key: const ValueKey('layout-grid'),
+                    label: l.libraryViewGrid,
+                    selected: !t.list,
+                    onTap: () => t.onList(false),
+                  ),
+                  LiquidTab(
+                    key: const ValueKey('layout-list'),
+                    label: l.libraryViewList,
+                    selected: t.list,
+                    onTap: () => t.onList(true),
+                  ),
+                ],
+              ),
+            ),
+            heading(l.librarySortHeading),
+            for (final f in _sortDefaults.keys)
+              ListTile(
+                key: ValueKey('sort-${f.name}'),
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                selected: f == t.sort.field,
+                selectedColor: KColors.accentSoft,
+                title: Text(
+                  _sortLabel(l, f),
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: f == t.sort.field ? KColors.accentSoft : null,
+                  ),
+                ),
+                // Picking the current field turns the order around.
+                trailing: f == t.sort.field
+                    ? Icon(
+                        t.sort.descending
+                            ? CupertinoIcons.arrow_down
+                            : CupertinoIcons.arrow_up,
+                        size: 20,
+                        semanticLabel: t.sort.descending
+                            ? l.librarySortDescending
+                            : l.librarySortAscending,
+                      )
+                    : null,
+                onTap: () => t.onSort(
+                  f == t.sort.field
+                      ? LibrarySort(field: f, descending: !t.sort.descending)
+                      : LibrarySort(field: f, descending: _sortDefaults[f]!),
+                ),
+              ),
+            if (t.filters) ...[
+              for (final (title, chips) in t.groups(l)) ...[
+                heading(title),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Wrap(spacing: 8, runSpacing: 8, children: chips),
+                ),
+              ],
+              if (!t.filter.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 12, 20, 0),
+                  child: TextButton(
+                    key: const ValueKey('filter-clear-all'),
+                    onPressed: () => t.onFilter(const LibraryFilter()),
+                    child: Text(l.libraryFilterClear),
+                  ),
+                ),
+            ],
+          ],
         ),
       ),
     );
