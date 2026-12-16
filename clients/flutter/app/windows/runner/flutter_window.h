@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "system_media.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -47,6 +48,15 @@ class FlutterWindow : public Win32Window {
       transparency_channel_;
   // The value Dart has last got: true when transparency effects are off.
   bool reduce_transparency_ = false;
+
+  // PLAY-DSK-006: the system media panel and the media keys
+  // (`app.kinolune/media_session`, media_session.dart): `update` and `clear`
+  // from Dart, `command` back.
+  void SendMediaCommand(SystemMedia::Command command, int64_t position_ms);
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      media_channel_;
+  // Made with the first playback.
+  std::unique_ptr<SystemMedia> system_media_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

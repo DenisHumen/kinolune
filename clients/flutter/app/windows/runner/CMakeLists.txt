@@ -38,5 +38,15 @@ target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "advapi32.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
+# PLAY-DSK-006: the Windows media panel. A target of its own: C++/WinRT needs
+# C++ exceptions, which the standard settings turn off.
+add_library(kinolune_system_media STATIC "system_media.cpp")
+target_compile_features(kinolune_system_media PUBLIC cxx_std_17)
+target_compile_options(kinolune_system_media PRIVATE /W4 /EHsc)
+target_compile_definitions(kinolune_system_media PRIVATE
+  NOMINMAX UNICODE _UNICODE)
+target_link_libraries(kinolune_system_media PUBLIC "windowsapp.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE kinolune_system_media)
+
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
