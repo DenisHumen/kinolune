@@ -26,6 +26,7 @@ import '../platform/local_path.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/cards.dart';
+import '../widgets/format.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_panel.dart';
 import '../widgets/settings_tiles.dart';
@@ -622,7 +623,7 @@ class OfflineSettingsSection extends StatelessWidget {
           icon: Icons.folder_outlined,
           title: l.offlineSettingsFolder,
           subtitle: [
-            if (s.folder case final f?) displayLocalPath(f),
+            if (s.folder case final f?) displayFilePath(l, displayLocalPath(f)),
             usage,
           ].join('\n'),
           subtitleLines: 3,

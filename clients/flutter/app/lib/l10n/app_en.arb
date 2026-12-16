@@ -164,6 +164,14 @@
   "accountCloudSyncNeedsPlus": "Needs Kinolune+",
   "accountCloudSyncReadOnly": "The subscription ended: the cloud copy is read-only",
   "accountCloudSyncUnpaired": "Link your devices in Devices first: there is no key to encrypt with yet",
+  "accountCodeFirstHint": "Copy the code, open the page and paste it there.",
+  "@accountCodeFirstHint": {
+    "description": "BUG-157: on a phone, above the code for the sign-in page."
+  },
+  "accountCopyCodeOpen": "Copy the code and open the page",
+  "@accountCopyCodeOpen": {
+    "description": "BUG-157: button on a phone: copies the code, then opens the sign-in page."
+  },
   "accountDelete": "Delete account",
   "@accountDelete": {
     "description": "Button: delete the cloud account."
@@ -2207,6 +2215,10 @@
         "type": "String"
       }
     }
+  },
+  "familyJoinOfferBodyMany": "Your devices are nearby. Join one of them, and profiles and watch progress show up here by themselves, no codes.",
+  "@familyJoinOfferBodyMany": {
+    "description": "BUG-157: one text above the rows of several nearby devices."
   },
   "familyJoinOfferLater": "Not now",
   "@familyJoinOfferLater": {

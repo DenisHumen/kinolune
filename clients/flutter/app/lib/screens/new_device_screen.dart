@@ -393,7 +393,8 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
     final scan = widget.scanQr;
     final text = scan != null
         ? await scan(context)
-        : await Navigator.of(context).push<String>(
+        : await // Over the tab bar (BUG-157).
+          Navigator.of(context, rootNavigator: true).push<String>(
             MaterialPageRoute(builder: (_) => const QrScanScreen()),
           );
     if (!mounted || text == null || text.isEmpty) return;
