@@ -41,10 +41,14 @@ fn tv(dir: &Path) -> (Arc<CoreLibraryBrowser>, Arc<FamilySync>) {
     (lib, family)
 }
 
-fn wait(what: &str, mut ok: impl FnMut() -> bool) {
+fn wait(what: &str, ok: impl FnMut() -> bool) {
+    wait_for(20, what, ok);
+}
+
+fn wait_for(seconds: u64, what: &str, mut ok: impl FnMut() -> bool) {
     let start = Instant::now();
     while !ok() {
-        assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+        assert!(start.elapsed() < Duration::from_secs(seconds), "{what}");
         std::thread::sleep(Duration::from_millis(50));
     }
 }
@@ -186,4 +190,46 @@ fn a_source_that_does_not_open_is_not_kept() {
     assert!(!format!("{added:?}").contains(PASSWORD));
     assert_ne!(added.check, crate::PlayCheck::Ready);
     assert!(lib.sources().unwrap().is_empty());
+}
+
+/// A made-up phone on the real network, for a look at the app in the
+/// simulator (`docs/checks/tvos/TV-008.md`): takes the code the TV shows and
+/// hands over one SMB source and a profile.
+///
+/// `PA_SETUP_CODE=123456 PA_SETUP_SMB=smb://… PA_SETUP_PASSWORD=… cargo test
+/// -p pa-ffi live_phone -- --ignored --nocapture`
+#[test]
+#[ignore = "needs a TV on the local network that shows its code"]
+fn live_phone() {
+    let env = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let catalog = Arc::new(c::Catalog::open(&db).unwrap());
+    let secrets = store(dir.path());
+    catalog.set_source_secrets(Arc::clone(&secrets));
+    let sources = SourceManager::open(&db, Arc::clone(&secrets)).unwrap();
+    let share = NewSource::new(SourceKind::Smb, "Sample NAS", env("PA_SETUP_SMB"))
+        .with_login("viewer", SecretString::new(env("PA_SETUP_PASSWORD")));
+    sources.create(share).unwrap();
+    let kids = c::ProfileSettings {
+        name: "Kids".into(),
+        ..Default::default()
+    };
+    catalog.create_profile(&kids, None).unwrap();
+    let phone = SyncService::open(
+        ServiceConfig::new(dir.path().join("sync"), "Sample Phone", DeviceClass::Mobile),
+        secrets,
+        Arc::new(Library(Arc::clone(&catalog))),
+    )
+    .unwrap();
+    let bundle = SetupBundle::new(sources.export_setup().unwrap(), Default::default());
+    let parcel = Zeroizing::new(bundle.to_json().unwrap());
+    phone.invite_setup(&env("PA_SETUP_CODE"), parcel).unwrap();
+    wait_for(60, "the TV takes the invitation", || phone.is_paired());
+    println!("paired: {:?}", phone.devices());
+    wait_for(40, "the TV is online", || {
+        phone.devices().iter().any(|d| !d.this_device && d.online)
+    });
+    println!("online");
+    std::thread::sleep(Duration::from_secs(10));
 }
