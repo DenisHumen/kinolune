@@ -292,3 +292,12 @@
 "The server does not answer. Check the address and that it is on." = "Сервер не відповідає. Перевірте адресу й чи він увімкнений.";
 "There is no such folder on the server." = "Такої папки на сервері немає.";
 "Scan again" = "Сканувати знову";
+
+/* Banners (TV-014) */
+"New movie in the library" = "Новий фільм у медіатеці";
+"New episode: %@" = "Нова серія: %@";
+"New episodes: %lld" = "Нових серій: %lld";
+"New in the library" = "Нове в медіатеці";
+"%@ and %lld more" = "%@ і ще %lld";
+"%@ is live" = "%@ в ефірі";
+"Watching on %@" = "Дивляться на %@";

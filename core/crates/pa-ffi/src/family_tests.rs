@@ -64,6 +64,16 @@ impl FillListener for Seen {
     }
 }
 
+#[derive(Default)]
+struct Heard(Mutex<Vec<(String, String)>>);
+
+impl FamilyListener for Heard {
+    fn on_change(&self, _: FamilyChange) {}
+    fn on_playing_elsewhere(&self, device: String, item_id: String) {
+        self.0.lock().unwrap().push((device, item_id));
+    }
+}
+
 #[test]
 fn a_phone_sets_up_the_tv() {
     let (phone_dir, tv_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -134,6 +144,35 @@ fn a_phone_sets_up_the_tv() {
     wait("the profile of the phone", || {
         lib.profiles().unwrap().iter().any(|p| p.name == "Kids")
     });
+    // The phone starts a title of this library: the TV hears of it, with
+    // the name of the phone (TV-014).
+    let movie = tv_dir
+        .path()
+        .join("media/Amber Road (2001)/Amber Road (2001).mkv");
+    std::fs::create_dir_all(movie.parent().unwrap()).unwrap();
+    std::fs::write(&movie, vec![7u8; 150_000]).unwrap();
+    let root = tv_dir.path().join("media");
+    let added = lib
+        .catalog
+        .add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    lib.catalog
+        .scan(Some(added.id), &c::CancelToken::new(), &mut |_| {})
+        .unwrap();
+    let item = lib.movies().unwrap().remove(0).id;
+    let keys = lib
+        .catalog
+        .sync_keys(item.parse().unwrap())
+        .unwrap()
+        .unwrap();
+    let heard = Arc::new(Heard::default());
+    family.listen(heard.clone());
+    let profile = lib.catalog.sync_profile().unwrap();
+    wait("the TV hears what the phone plays", || {
+        phone.start_playing_keys(&profile, &keys).unwrap();
+        !heard.0.lock().unwrap().is_empty()
+    });
+    assert_eq!(heard.0.lock().unwrap()[0], ("Phone".to_owned(), item));
     // A source the phone adds later comes over the sync with its password,
     // and waits to be read here.
     lib.catalog
@@ -159,7 +198,7 @@ fn a_phone_sets_up_the_tv() {
 
     family.leave().unwrap();
     assert!(!family.is_paired());
-    assert_eq!(lib.sources().unwrap().len(), 2);
+    assert_eq!(lib.sources().unwrap().len(), 3);
 }
 
 #[test]
