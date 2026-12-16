@@ -31,13 +31,30 @@ final class NWBrowserPlatformBrowserTests: XCTestCase {
     }
 
     func testHostsAndTxtAsTheCoreWantsThem() {
-        XCTAssertEqual(NWBrowserPlatformBrowser.address(.ipv4(IPv4Address("192.168.1.2")!)), "192.168.1.2")
-        XCTAssertEqual(NWBrowserPlatformBrowser.address(.ipv6(IPv6Address("fd00::2")!)), "fd00::2")
-        XCTAssertNil(NWBrowserPlatformBrowser.address(.name("nas.local", nil)))
-        XCTAssertEqual(NWBrowserPlatformBrowser.string(.name("nas.local", nil)), "nas.local")
+        XCTAssertEqual(Resolver.address(Self.sockaddr4("192.168.1.2")), "192.168.1.2")
+        XCTAssertEqual(Resolver.address(Self.sockaddr4("127.0.0.1")), "127.0.0.1")
+        XCTAssertEqual(Resolver.address(Self.sockaddr6("fd00::2")), "fd00::2")
+        XCTAssertNil(Resolver.address(Self.sockaddr6("fe80::1")))
+        XCTAssertNil(Resolver.address(Data()))
         let txt = NWBrowserPlatformBrowser.txtEntries(.bonjour(NWTXTRecord(["path": "/dav", "u": "x"])))
         XCTAssertEqual(txt, [TxtEntry(key: "path", value: Data("/dav".utf8)), TxtEntry(key: "u", value: Data("x".utf8))])
         XCTAssertEqual(NWBrowserPlatformBrowser.txtEntries(.none), [])
+    }
+
+    private static func sockaddr4(_ text: String) -> Data {
+        var a = sockaddr_in()
+        a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        a.sin_family = sa_family_t(AF_INET)
+        inet_pton(AF_INET, text, &a.sin_addr)
+        return withUnsafeBytes(of: a) { Data($0) }
+    }
+
+    private static func sockaddr6(_ text: String) -> Data {
+        var a = sockaddr_in6()
+        a.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+        a.sin6_family = sa_family_t(AF_INET6)
+        inet_pton(AF_INET6, text, &a.sin6_addr)
+        return withUnsafeBytes(of: a) { Data($0) }
     }
 
     /// An NWListener announces a WebDAV share over the system Bonjour; the

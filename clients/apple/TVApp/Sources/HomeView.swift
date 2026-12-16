@@ -45,7 +45,7 @@ struct HomeView: View {
         if profiles.settingsLocked {
             router.selection = .settings
         } else {
-            router.open(.sources, in: .settings)
+            router.open(.setup, in: .settings)
         }
     }
 
@@ -193,9 +193,12 @@ struct EmptyLibraryNote: View {
     /// Where the sources of the library are (DSN-045); nil: no button.
     var openSources: (() -> Void)?
     let refresh: () -> Void
+    @Namespace private var focusScope
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
+            // TV-008: files may be on their way.
+            if openSources != nil { FillCard() }
             Text(title)
                 .font(.system(size: 40, weight: .semibold))
                 .foregroundStyle(Theme.Color.textPrimary)
@@ -206,9 +209,10 @@ struct EmptyLibraryNote: View {
                 .frame(maxWidth: 1000, alignment: .leading)
             HStack(spacing: 24) {
                 if let openSources {
-                    Button("Sources", action: openSources)
+                    Button("Add a source", action: openSources)
                         .buttonStyle(PillButtonStyle(kind: .primary))
                         .accessibilityIdentifier(id + "-sources")
+                        .prefersDefaultFocus(in: focusScope)
                 }
                 Button("Refresh", action: refresh)
                     .buttonStyle(PillButtonStyle(kind: openSources == nil ? .primary : .secondary))
@@ -216,6 +220,7 @@ struct EmptyLibraryNote: View {
             }
             .padding(.top, 8)
         }
+        .focusScope(focusScope)
         .padding(48)
         .glass(.regular, cornerRadius: V2.panelRadius)
         .padding(.top, 40)

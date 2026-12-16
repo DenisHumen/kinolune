@@ -201,7 +201,7 @@ pub trait PlatformBrowser: Send + Sync {
     fn stop_browse(&self, service_type: String);
 }
 
-struct BrowserAdapter(Arc<dyn PlatformBrowser>);
+pub(crate) struct BrowserAdapter(pub(crate) Arc<dyn PlatformBrowser>);
 
 impl pa_discovery::PlatformBrowser for BrowserAdapter {
     fn start_browse(

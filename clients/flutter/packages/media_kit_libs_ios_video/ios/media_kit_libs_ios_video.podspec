@@ -2,7 +2,8 @@
 #
 # Embeds the xcframeworks that packaging/app/ios/mpv-frameworks.sh put into
 # ios/Frameworks (BUG-094): Mpv (our LGPL-2.1 libmpv) and the LGPL-2.1 FFmpeg
-# frameworks it links. media_kit_video links `-framework Mpv` from
+# frameworks it links, and smb2 (our LGPL-2.1 libsmb2, smb-framework.sh,
+# BUG-156), which the core opens at run time. media_kit_video links `-framework Mpv` from
 # Frameworks/.symlinks/mpv/ios(-simulator), which the script creates too.
 # Without them the app still builds: our media_kit_video podspec then takes
 # its stub and the player says playback is unavailable (pa_player).
