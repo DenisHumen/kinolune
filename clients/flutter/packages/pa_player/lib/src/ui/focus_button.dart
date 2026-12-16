@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import 'package:flutter/material.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import 'min_tap_target.dart';
 import 'tokens.dart';
@@ -86,7 +87,7 @@ class _FocusIconButtonState extends State<FocusIconButton> {
               behavior: HitTestBehavior.opaque,
               onTap: widget.onPressed,
               child: AnimatedScale(
-                scale: _focused ? 1.12 : 1.0,
+                scale: _focused ? PaMotion.of(context).scale(1.12) : 1.0,
                 duration: const Duration(milliseconds: 150),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
@@ -152,7 +153,8 @@ class _FocusListRowState extends State<FocusListRow> {
           Scrollable.ensureVisible(
             context,
             alignment: 0.5,
-            duration: const Duration(milliseconds: 150),
+            duration: PaMotion.of(context)
+                .duration(const Duration(milliseconds: 150)),
           );
         }
       },

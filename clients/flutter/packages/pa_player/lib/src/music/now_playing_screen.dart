@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../engine/player_engine.dart';
 import '../l10n/pa_player_strings.dart';
@@ -324,7 +325,8 @@ class _NarrowState extends State<_Narrow> {
     if (c == null) return;
     Scrollable.ensureVisible(
       c,
-      duration: const Duration(milliseconds: 350),
+      duration: PaMotion.of(context)
+          .duration(const Duration(milliseconds: 350)),
       curve: Curves.easeOutCubic,
     );
   }
@@ -494,9 +496,11 @@ class _PulsingArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // «Reduce Motion»: the artwork keeps its size (BUG-134).
+    final motion = PaMotion.of(context);
     return AnimatedScale(
-      scale: controller.playing ? 1.0 : 0.86,
-      duration: const Duration(milliseconds: 350),
+      scale: controller.playing ? 1.0 : motion.scale(0.86),
+      duration: motion.duration(const Duration(milliseconds: 350)),
       curve: Curves.easeOutBack,
       child: Container(
         decoration: BoxDecoration(

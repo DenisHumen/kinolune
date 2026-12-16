@@ -512,6 +512,9 @@ class _SentBubbleState extends State<SentBubble>
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: _tl.duration,
+    // It also times how long the bubble stays: «Reduce Motion» picks a calm
+    // timeline and must not cut it to a blink (BUG-134).
+    animationBehavior: AnimationBehavior.preserve,
   );
   late final List<SentParticle> _particles = _tl.particles
       ? sentParticles(math.Random(widget.data.seed))

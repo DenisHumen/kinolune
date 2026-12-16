@@ -552,6 +552,10 @@ class AppShellState extends State<AppShell> {
       if (p.axis == Axis.vertical &&
           p.hasContentDimensions &&
           p.pixels > p.minScrollExtent) {
+        if (PaMotion.of(context).reduceMotion) {
+          p.jumpTo(p.minScrollExtent);
+          continue;
+        }
         unawaited(
           p.animateTo(
             p.minScrollExtent,
