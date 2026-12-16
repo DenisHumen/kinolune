@@ -114,6 +114,8 @@ flowchart LR
   pa_ffi --> pa_discovery
   pa_ffi --> pa_flavor
   pa_ffi --> pa_library
+  pa_ffi --> pa_lyrics
+  pa_ffi --> pa_metadata
   pa_ffi --> pa_playback
   pa_ffi --> pa_proxy
   pa_ffi --> pa_runtime
@@ -336,7 +338,7 @@ flowchart LR
 | `pa-lan-probe` | `core/crates/pa-lan-probe` | 5 | LAN discovery beyond mDNS and SSDP (NET-010): Windows shares over WS-Discovery and NetBIOS name service, Plex over GDM and Jellyfin/Emby over their UDP auto-discovery |
 | `pa-library` | `core/crates/pa-library` | 3 | Media library storage: SQLite schema v1, embedded migrations, connection setup (LIB-001); progress, Continue watching and Up Next (LIB-011); music library (MUS-001); Twitch data model (TWI-007); FTS5 search (LIB-008); profiles and parental-control filters (LIB-012) |
 | `pa-log` | `core/crates/pa-log` | 4 | Opt-in local logs with rotation and redaction, crash capture and the diagnostic report zip (CORE-008) |
-| `pa-lyrics` | `core/crates/pa-lyrics` | 1 | Song lyrics kept with a music file (MUS-006): embedded USLT/SYLT and lyrics tags read with lofty, and the .lrc file next to the track, over pa-vfs |
+| `pa-lyrics` | `core/crates/pa-lyrics` | 2 | Song lyrics kept with a music file (MUS-006): embedded USLT/SYLT and lyrics tags read with lofty, and the .lrc file next to the track, over pa-vfs |
 | `pa-metadata` | `core/crates/pa-metadata` | 8 | Metadata provider clients outside the sans-IO core: TMDB, AniList, Shikimori, MusicBrainz, Cover Art Archive, AcoustID, Open Library, trace.moe, OpenSubtitles, Subdl, TVmaze, TheTVDB, Fanart.tv, AniDB, rate limiting, ProviderCache (META-009, META-010, META-011, META-012, META-021, META-031, PLAY-008, PLAY-016, MUS-017, MUS-019) |
 | `pa-model` | `core/crates/pa-model` | 1 | Domain types of the project_alpha core: media entities, sync keys, playback state |
 | `pa-nextcloud` | `core/crates/pa-nextcloud` | 3 | Nextcloud (and ownCloud) on top of pa-vfs-webdav (NET-025): Login Flow v2, WebDAV address from status.php, shared folders and external storages, ETag rescans, previews, chunked upload v2 with resume |

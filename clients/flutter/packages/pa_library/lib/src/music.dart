@@ -147,10 +147,7 @@ class MusicTrack {
   bool get isLossless => lossless ?? losslessCodecs.contains(codec);
 
   /// The folder of the file (display path).
-  String get folder {
-    final i = item.filePath.lastIndexOf('/');
-    return i > 0 ? item.filePath.substring(0, i) : item.filePath;
-  }
+  String get folder => folderOfPath(item.filePath);
 
   /// `FLAC 24/96`, `ALAC 16/44.1`, `DSD64`, `MP3 320`; null if unknown.
   String? get formatLabel => formatBadge(
@@ -439,3 +436,15 @@ final _fallbacks = Expando<TracksOnlyMusic>();
 LibraryMusic libraryMusic(Library library) => library is LibraryMusic
     ? library as LibraryMusic
     : (_fallbacks[library] ??= TracksOnlyMusic(library));
+
+final _windowsPath = RegExp(r'^(?:[A-Za-z]:[\\/]|\\\\)');
+
+/// The folder of [path]: everything before the last separator, [path] itself
+/// when there is none. A local file on Windows is `C:\Music\a.flac`
+/// (BUG-144); anywhere else `\` is a part of the name.
+String folderOfPath(String path) {
+  final i = path.lastIndexOf(
+    _windowsPath.hasMatch(path) ? RegExp(r'[/\\]') : '/',
+  );
+  return i > 0 ? path.substring(0, i) : path;
+}

@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# Kinolune server in Docker Compose (SRV-018, SRV-020). In an empty folder:
+# Kinolune server in Docker Compose (SRV-018, SRV-020). The easy way is one
+# command that needs no file at all (packaging/server/install-server.sh,
+# docs/user/en/13-server.md); this file is for those who keep their services in Compose.
+# In an empty folder:
 #
 #   curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
 #   docker compose up -d
 #   docker compose logs -f kinolune-server   # the log says where the setup code is
 #   docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt
 #
-# The app asks for that one-time setup code when it claims the new server
-# (the first account becomes the owner).
+# Then open http://<address of this computer>:8487 in a browser and choose
+# folders, create your account and connect the apps. On this computer itself
+# (http://localhost:8487) no code is needed; from another device the page (or
+# the app) asks for that one-time setup code: the first account becomes the
+# owner.
 #
 # The key of the server's secrets (token signing key, family keys) lives in a
 # volume of its own, kinolune-keys, not in the data volume, so a copy of the

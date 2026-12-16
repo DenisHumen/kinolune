@@ -67,7 +67,15 @@ use crate::media::Media;
 /// empty, if they exist (the Docker image mounts media under `/media`), plus
 /// the home folder. They are shortcuts: without `[folders] roots` the
 /// administrator may pick any folder the server can read (BUG-080).
-pub const DEFAULT_ROOTS: &[&str] = &["/media", "/mnt", "/srv", "/data", "/Volumes"];
+pub const DEFAULT_ROOTS: &[&str] = &[
+    "/media",
+    "/run/media",
+    "/mnt",
+    "/srv",
+    "/data",
+    "/home",
+    "/Volumes",
+];
 /// Most folders in one listing.
 pub const MAX_DIRS: usize = 2000;
 /// Directory of the provider response cache and anime data in the cache.
@@ -955,7 +963,9 @@ pub fn default_roots() -> Vec<PathBuf> {
         .collect();
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .map(PathBuf::from)
-        .filter(|h| h.is_absolute() && h.parent().is_some() && h.is_dir());
+        .filter(|h| h.is_absolute() && h.parent().is_some() && h.is_dir())
+        // The home folder of the service is its own data, not films.
+        .filter(|h| !h.starts_with("/var"));
     roots.extend(home);
     roots
 }
@@ -970,6 +980,40 @@ pub fn filesystem_roots() -> Vec<PathBuf> {
     } else {
         vec![PathBuf::from("/")]
     }
+}
+
+/// A folder that can be read and has nothing in it.
+fn is_empty_dir(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none())
+}
+
+/// The system account the server runs as, for `setfacl`: its name, or its
+/// number in a container, where the host does not know the name.
+fn account() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: no arguments, always succeeds.
+        let uid = unsafe { libc::geteuid() };
+        if uid == 0 {
+            return None;
+        }
+        let container = ["/.dockerenv", "/run/.containerenv"]
+            .iter()
+            .any(|p| Path::new(p).exists());
+        let name = std::fs::read_to_string("/etc/passwd")
+            .ok()
+            .filter(|_| !container)
+            .and_then(|users| {
+                users.lines().find_map(|line| {
+                    let mut f = line.split(':');
+                    let name = f.next()?;
+                    (f.nth(1)? == uid.to_string()).then(|| name.to_owned())
+                })
+            });
+        Some(name.unwrap_or_else(|| uid.to_string()))
+    }
+    #[cfg(not(target_os = "linux"))]
+    None
 }
 
 /// Canonical and existing, without duplicates, in the given order: the
@@ -1182,6 +1226,10 @@ pub struct FolderEntry {
 pub struct FolderRoots {
     /// The roots.
     pub roots: Vec<FolderEntry>,
+    /// System account the server reads folders as, to give it access to a
+    /// folder it cannot open (Linux).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
 }
 
 /// The folders inside a folder.
@@ -1422,19 +1470,33 @@ pub(crate) async fn roots(
     who: Who,
 ) -> Result<Json<FolderRoots>, AuthError> {
     admin(&auth, who, peer)?;
-    Ok(Json(FolderRoots {
-        roots: libraries
-            .shortcuts()
+    tokio::task::spawn_blocking(move || {
+        let all = libraries.shortcuts();
+        // An empty `/media` or `/srv` is no place to look (SRV-026); checked
+        // every time, a disk may be plugged in later.
+        let mut shown: Vec<&PathBuf> = all
             .iter()
-            .map(|r| FolderEntry {
-                name: r
-                    .file_name()
-                    .map_or_else(|| r.to_string_lossy(), |n| n.to_string_lossy())
-                    .into_owned(),
-                path: r.to_string_lossy().into_owned(),
-            })
-            .collect(),
-    }))
+            .filter(|r| r.parent().is_none() || !is_empty_dir(r))
+            .collect();
+        if shown.is_empty() {
+            shown = all.iter().collect();
+        }
+        Json(FolderRoots {
+            roots: shown
+                .into_iter()
+                .map(|r| FolderEntry {
+                    name: r
+                        .file_name()
+                        .map_or_else(|| r.to_string_lossy(), |n| n.to_string_lossy())
+                        .into_owned(),
+                    path: r.to_string_lossy().into_owned(),
+                })
+                .collect(),
+            account: account(),
+        })
+    })
+    .await
+    .map_err(|e| AuthError::Internal(e.to_string()))
 }
 
 /// The folders inside a folder.

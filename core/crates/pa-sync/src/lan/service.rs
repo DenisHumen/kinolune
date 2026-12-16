@@ -288,6 +288,9 @@ pub struct JoinRequestInfo {
 pub enum ServiceEvent {
     /// Ops of another device changed the library: refresh the views.
     LibraryChanged,
+    /// This device has changes the cloud has not taken (SYNC-022); once,
+    /// until the next round of cloud sync starts.
+    CloudPending,
     /// Devices, their online state or the hub changed.
     DevicesChanged,
     /// A device joined through this device's invitation.
@@ -794,6 +797,40 @@ impl SyncService {
     /// does with [`ServiceEvent::LibraryChanged`].
     pub fn library_changed(&self) {
         self.inner.emit(&ServiceEvent::LibraryChanged);
+    }
+
+    /// The family's roster and key for the other devices, for a storage
+    /// nobody trusts (SYNC-022): `(mark, text)`, one sealed line for each
+    /// receiver ([`pa_pairing::mail`]). The mark changes when the others
+    /// have to hear of something. `None` without a family.
+    pub fn family_mail(&self) -> Result<Option<(String, String)>> {
+        let state = lock(&self.inner.state);
+        let Some(family) = state.family.as_ref() else {
+            return Ok(None);
+        };
+        let mut text = String::new();
+        for mail in family.seal_updates()? {
+            text.push_str(
+                &serde_json::to_string(&mail)
+                    .map_err(|e| ServiceError::new("pairing", e.to_string()))?,
+            );
+            text.push('\n');
+        }
+        Ok(Some((family.mark(), text)))
+    }
+
+    /// Takes over what [`Self::family_mail`] of another device says: devices
+    /// it admitted or removed, a new family key. Lines for others, of
+    /// strangers or damaged ones are skipped. `true` when something changed.
+    /// When this device was removed, it leaves the family, as on the LAN.
+    pub fn take_family_mail(&self, text: &str) -> Result<bool> {
+        self.rt().block_on(Inner::take_mail(&self.inner, text))
+    }
+
+    /// Own changes wait for the cloud: tells the subscribers
+    /// ([`ServiceEvent::CloudPending`]).
+    pub fn cloud_pending(&self) {
+        self.inner.emit(&ServiceEvent::CloudPending);
     }
 
     /// Tells the service that the library queued new ops: send them now.
@@ -2893,6 +2930,39 @@ impl Inner {
         drop(dropped);
         out.sort_by_key(|r| r.expires_ms);
         out
+    }
+
+    async fn take_mail(self: &Arc<Self>, text: &str) -> Result<bool> {
+        let Some(mut family) = self.load_family()? else {
+            return Ok(false);
+        };
+        let me = self.identity.device_id();
+        let mut changed = false;
+        for line in text.lines() {
+            let Ok(mail) = serde_json::from_str::<pa_pairing::mail::SealedUpdate>(line) else {
+                continue;
+            };
+            let Ok(update) = family.open_update(&mail) else {
+                continue;
+            };
+            match family.apply_update(&update) {
+                Ok(report) => changed |= report.roster.changed() || report.key_rotated,
+                Err(pa_pairing::Error::Revoked(id)) if id == me => {
+                    tracing::info!("sync: removed from the family on another device");
+                    self.unpair(me).await?;
+                    return Ok(true);
+                }
+                Err(e) => tracing::warn!(error = %e, "sync: family update not taken"),
+            }
+        }
+        if changed {
+            self.save_family(&family)?;
+            self.library.set_seal_key(Some(seal_key(&family)));
+            lock(&self.state).family = Some(family);
+            self.restart().await?;
+            self.emit(&ServiceEvent::DevicesChanged);
+        }
+        Ok(changed)
     }
 
     async fn unpair(self: &Arc<Self>, device_id: &str) -> Result<()> {

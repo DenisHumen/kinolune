@@ -236,6 +236,14 @@ class AccountController extends ChangeNotifier {
   /// must be cancelled in the store.
   bool get storeSubscriptionMayContinue => _storeSubscriptionMayContinue;
 
+  /// Whether the cloud may be asked at all now: signed in, not banned, and
+  /// Kinolune+ with cloud sync, or the read-only month after it ended. Off:
+  /// not one request of cloud sync leaves the device.
+  bool get cloudAllowed =>
+      _phase == AccountPhase.signedIn &&
+      _account?.ban == null &&
+      (allowedFeatures.contains('cloud_sync') || _subscription.cloudReadOnly);
+
   /// Features `Entitlements` allows now.
   List<String> get allowedFeatures => _entitlements.allowed();
 
@@ -409,6 +417,17 @@ class AccountController extends ChangeNotifier {
     await refresh();
   }
 
+  /// When the backend last answered a [refresh], Unix ms.
+  int? _refreshedAtMs;
+
+  /// [refresh] unless the backend answered one within [age]: Kinolune+
+  /// bought, ended or taken away elsewhere shows here without a restart.
+  Future<void> refreshIfOlder(Duration age) async {
+    final at = _refreshedAtMs;
+    if (_busy || (at != null && _nowMs() - at < age.inMilliseconds)) return;
+    await refresh();
+  }
+
   /// Asks the backend for the account and the subscription again.
   Future<void> refresh() async {
     final backend = _backend;
@@ -418,8 +437,17 @@ class AccountController extends ChangeNotifier {
     notifyListeners();
     try {
       _account = await backend.account(token);
-      await _ensureDevice(backend, token);
-      _subscription = await _boundSubscription(backend, token);
+      if (_account?.ban != null) {
+        // SUB-027: the backend gives a banned account no subscription and
+        // no device. The session stays, so the app can say why; whatever
+        // is paid stops here too.
+        _subscription = AccountSubscription.none;
+        _serviceTokens.clear();
+      } else {
+        await _ensureDevice(backend, token);
+        _subscription = await _boundSubscription(backend, token);
+      }
+      _refreshedAtMs = _nowMs();
       _offline = false;
       _error = null;
       _applyGrant();
@@ -708,13 +736,59 @@ class AccountController extends ChangeNotifier {
     }
     final kept = _serviceTokens[audience];
     if (kept != null && kept.expiresAtMs - 30000 > _nowMs()) return kept;
+    // Two callers at once (a round and the event stream) ask once.
+    final asked = _asking[audience];
+    if (asked != null) return asked;
+    final answer = _askServiceToken(backend, token, audience, prove);
+    _asking[audience] = answer;
+    try {
+      return await answer;
+    } finally {
+      _asking.remove(audience);
+    }
+  }
+
+  final _asking = <String, Future<ServiceToken>>{};
+
+  Future<ServiceToken> _askServiceToken(
+    AccountBackend backend,
+    String token,
+    String audience,
+    RequestProver prove,
+  ) async {
     final fresh = await backend.serviceToken(
       token,
       audience: audience,
       prove: prove,
     );
+    // Signed out meanwhile: the token is of nobody here any more.
+    if (_token != token) throw const AccountException('unauthorized');
     return _serviceTokens[audience] = fresh;
   }
+
+  /// Forgets the kept token of [audience]: the service refused it.
+  void dropServiceToken(String audience) => _serviceTokens.remove(audience);
+
+  /// SYNC-022: "another device wrote to the cloud"
+  /// ([AccountBackend.syncEvents]). Throws like [serviceToken].
+  Stream<int> syncEvents() => Stream.fromFuture(serviceToken('sync'))
+      .asyncExpand((service) {
+        final backend = _backend;
+        final prove = _prover;
+        if (backend == null || prove == null) {
+          throw const AccountException(
+            'not_configured',
+            'no registered device',
+          );
+        }
+        return backend.syncEvents(service.token, prove: prove);
+      })
+      .handleError((Object e) {
+        if (e is AccountException && e.code != 'network') {
+          _serviceTokens.remove('sync');
+        }
+        Error.throwWithStackTrace(e, StackTrace.current);
+      });
 
   /// One request to the paid service [audience]: its service token and a
   /// `Kinolune-Proof` of this device. A token the service refuses is
@@ -788,6 +862,7 @@ class AccountController extends ChangeNotifier {
     _deviceThumbprint = null;
     _deviceError = null;
     _serviceTokens.clear();
+    _refreshedAtMs = null;
     _phase = _backend == null
         ? AccountPhase.unavailable
         : AccountPhase.signedOut;

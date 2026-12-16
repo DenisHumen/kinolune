@@ -98,7 +98,8 @@ class HandoffController extends ChangeNotifier {
         if (_itemId != null) unawaited(_checkOffer());
       case SyncEventKind.devicesChanged:
         unawaited(refreshElsewhere());
-      case SyncEventKind.paired ||
+      case SyncEventKind.cloudPending ||
+          SyncEventKind.paired ||
           SyncEventKind.pairingFailed ||
           SyncEventKind.inviteClosed ||
           SyncEventKind.input ||

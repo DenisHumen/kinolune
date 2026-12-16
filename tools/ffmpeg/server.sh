@@ -90,6 +90,7 @@ esac
 
 cp "$src/COPYING.LGPLv2.1" "$out/licenses/ffmpeg-COPYING.LGPLv2.1"
 cp "$src/LICENSE.md" "$out/licenses/ffmpeg-LICENSE.md"
+cp "$PA_FF_ROOT/server-notices.txt" "$out/licenses/NOTICES.txt"
 {
     echo "Kinolune server FFmpeg (tools/ffmpeg/server.sh, SRV-008)"
     echo "ffmpeg $FFMPEG_VERSION ($FFMPEG_LICENSE) sha256=$FFMPEG_SHA256"

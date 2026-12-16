@@ -35758,6 +35758,10 @@ impl SseDecode for crate::api::review::CoreMatchSignals {
         let mut var_lostMarker = <Option<String>>::sse_decode(deserializer);
         let mut var_scanSeason = <Option<u32>>::sse_decode(deserializer);
         let mut var_nameSeason = <Option<u32>>::sse_decode(deserializer);
+        let mut var_seasonCollision = <Option<String>>::sse_decode(deserializer);
+        let mut var_beyondProvider = <Option<String>>::sse_decode(deserializer);
+        let mut var_unplaced = <bool>::sse_decode(deserializer);
+        let mut var_specialGuessed = <bool>::sse_decode(deserializer);
         return crate::api::review::CoreMatchSignals {
             provider: var_provider,
             title: var_title,
@@ -35779,6 +35783,10 @@ impl SseDecode for crate::api::review::CoreMatchSignals {
             lost_marker: var_lostMarker,
             scan_season: var_scanSeason,
             name_season: var_nameSeason,
+            season_collision: var_seasonCollision,
+            beyond_provider: var_beyondProvider,
+            unplaced: var_unplaced,
+            special_guessed: var_specialGuessed,
         };
     }
 }
@@ -38208,18 +38216,19 @@ impl SseDecode for crate::api::sync::CoreSyncEventKind {
         let mut inner = <i32>::sse_decode(deserializer);
         return match inner {
             0 => crate::api::sync::CoreSyncEventKind::LibraryChanged,
-            1 => crate::api::sync::CoreSyncEventKind::DevicesChanged,
-            2 => crate::api::sync::CoreSyncEventKind::Paired,
-            3 => crate::api::sync::CoreSyncEventKind::PairingFailed,
-            4 => crate::api::sync::CoreSyncEventKind::InviteClosed,
-            5 => crate::api::sync::CoreSyncEventKind::Playback,
-            6 => crate::api::sync::CoreSyncEventKind::Takeover,
-            7 => crate::api::sync::CoreSyncEventKind::Input,
-            8 => crate::api::sync::CoreSyncEventKind::Music,
-            9 => crate::api::sync::CoreSyncEventKind::JoinRequests,
-            10 => crate::api::sync::CoreSyncEventKind::Uploads,
-            11 => crate::api::sync::CoreSyncEventKind::UploadCancel,
-            12 => crate::api::sync::CoreSyncEventKind::TwitchWatch,
+            1 => crate::api::sync::CoreSyncEventKind::CloudPending,
+            2 => crate::api::sync::CoreSyncEventKind::DevicesChanged,
+            3 => crate::api::sync::CoreSyncEventKind::Paired,
+            4 => crate::api::sync::CoreSyncEventKind::PairingFailed,
+            5 => crate::api::sync::CoreSyncEventKind::InviteClosed,
+            6 => crate::api::sync::CoreSyncEventKind::Playback,
+            7 => crate::api::sync::CoreSyncEventKind::Takeover,
+            8 => crate::api::sync::CoreSyncEventKind::Input,
+            9 => crate::api::sync::CoreSyncEventKind::Music,
+            10 => crate::api::sync::CoreSyncEventKind::JoinRequests,
+            11 => crate::api::sync::CoreSyncEventKind::Uploads,
+            12 => crate::api::sync::CoreSyncEventKind::UploadCancel,
+            13 => crate::api::sync::CoreSyncEventKind::TwitchWatch,
             _ => unreachable!("Invalid variant for CoreSyncEventKind: {}", inner),
         };
     }
@@ -49079,6 +49088,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::review::CoreMatchSignals {
             self.lost_marker.into_into_dart().into_dart(),
             self.scan_season.into_into_dart().into_dart(),
             self.name_season.into_into_dart().into_dart(),
+            self.season_collision.into_into_dart().into_dart(),
+            self.beyond_provider.into_into_dart().into_dart(),
+            self.unplaced.into_into_dart().into_dart(),
+            self.special_guessed.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -52196,18 +52209,19 @@ impl flutter_rust_bridge::IntoDart for crate::api::sync::CoreSyncEventKind {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
             Self::LibraryChanged => 0.into_dart(),
-            Self::DevicesChanged => 1.into_dart(),
-            Self::Paired => 2.into_dart(),
-            Self::PairingFailed => 3.into_dart(),
-            Self::InviteClosed => 4.into_dart(),
-            Self::Playback => 5.into_dart(),
-            Self::Takeover => 6.into_dart(),
-            Self::Input => 7.into_dart(),
-            Self::Music => 8.into_dart(),
-            Self::JoinRequests => 9.into_dart(),
-            Self::Uploads => 10.into_dart(),
-            Self::UploadCancel => 11.into_dart(),
-            Self::TwitchWatch => 12.into_dart(),
+            Self::CloudPending => 1.into_dart(),
+            Self::DevicesChanged => 2.into_dart(),
+            Self::Paired => 3.into_dart(),
+            Self::PairingFailed => 4.into_dart(),
+            Self::InviteClosed => 5.into_dart(),
+            Self::Playback => 6.into_dart(),
+            Self::Takeover => 7.into_dart(),
+            Self::Input => 8.into_dart(),
+            Self::Music => 9.into_dart(),
+            Self::JoinRequests => 10.into_dart(),
+            Self::Uploads => 11.into_dart(),
+            Self::UploadCancel => 12.into_dart(),
+            Self::TwitchWatch => 13.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -56911,6 +56925,10 @@ impl SseEncode for crate::api::review::CoreMatchSignals {
         <Option<String>>::sse_encode(self.lost_marker, serializer);
         <Option<u32>>::sse_encode(self.scan_season, serializer);
         <Option<u32>>::sse_encode(self.name_season, serializer);
+        <Option<String>>::sse_encode(self.season_collision, serializer);
+        <Option<String>>::sse_encode(self.beyond_provider, serializer);
+        <bool>::sse_encode(self.unplaced, serializer);
+        <bool>::sse_encode(self.special_guessed, serializer);
     }
 }
 
@@ -58480,18 +58498,19 @@ impl SseEncode for crate::api::sync::CoreSyncEventKind {
         <i32>::sse_encode(
             match self {
                 crate::api::sync::CoreSyncEventKind::LibraryChanged => 0,
-                crate::api::sync::CoreSyncEventKind::DevicesChanged => 1,
-                crate::api::sync::CoreSyncEventKind::Paired => 2,
-                crate::api::sync::CoreSyncEventKind::PairingFailed => 3,
-                crate::api::sync::CoreSyncEventKind::InviteClosed => 4,
-                crate::api::sync::CoreSyncEventKind::Playback => 5,
-                crate::api::sync::CoreSyncEventKind::Takeover => 6,
-                crate::api::sync::CoreSyncEventKind::Input => 7,
-                crate::api::sync::CoreSyncEventKind::Music => 8,
-                crate::api::sync::CoreSyncEventKind::JoinRequests => 9,
-                crate::api::sync::CoreSyncEventKind::Uploads => 10,
-                crate::api::sync::CoreSyncEventKind::UploadCancel => 11,
-                crate::api::sync::CoreSyncEventKind::TwitchWatch => 12,
+                crate::api::sync::CoreSyncEventKind::CloudPending => 1,
+                crate::api::sync::CoreSyncEventKind::DevicesChanged => 2,
+                crate::api::sync::CoreSyncEventKind::Paired => 3,
+                crate::api::sync::CoreSyncEventKind::PairingFailed => 4,
+                crate::api::sync::CoreSyncEventKind::InviteClosed => 5,
+                crate::api::sync::CoreSyncEventKind::Playback => 6,
+                crate::api::sync::CoreSyncEventKind::Takeover => 7,
+                crate::api::sync::CoreSyncEventKind::Input => 8,
+                crate::api::sync::CoreSyncEventKind::Music => 9,
+                crate::api::sync::CoreSyncEventKind::JoinRequests => 10,
+                crate::api::sync::CoreSyncEventKind::Uploads => 11,
+                crate::api::sync::CoreSyncEventKind::UploadCancel => 12,
+                crate::api::sync::CoreSyncEventKind::TwitchWatch => 13,
                 _ => {
                     unimplemented!("");
                 }

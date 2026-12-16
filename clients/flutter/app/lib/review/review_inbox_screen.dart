@@ -92,15 +92,28 @@ List<ReviewSignal> _titleSignals(AppLocalizations l, MatchSignals s) {
   return out;
 }
 
+/// What the layout self-check found (BUG-075, META-038): the files do not
+/// fit the seasons of the title.
+List<String> _layoutReasons(AppLocalizations l, MatchSignals s) {
+  final (scan, name) = (s.scanSeason, s.nameSeason);
+  return [
+    if (scan != null && name != null) l.reviewWhySeasonConflict(scan, name),
+    if (s.seasonCollision case final seasons?)
+      l.reviewWhySeasonCollision(seasons.split(',').join(', ')),
+    if (s.beyondProvider case final episode?)
+      l.reviewWhyBeyondProvider(episode),
+    if (s.unplaced) l.reviewWhyUnplaced,
+    if (s.specialGuessed) l.reviewWhySpecialGuessed,
+  ];
+}
+
 /// The signals behind a candidate's score, strongest first: what
 /// «Почему?» lists.
 List<ReviewSignal> reviewSignals(AppLocalizations l, MatchSignals s) {
   // BUG-075: the scan and the renumbering read another season for a file
   // of the work: the strongest reason to check, so it comes first.
-  final (scan, name) = (s.scanSeason, s.nameSeason);
   final out = <ReviewSignal>[
-    if (scan != null && name != null)
-      (text: l.reviewWhySeasonConflict(scan, name), good: false),
+    for (final text in _layoutReasons(l, s)) (text: text, good: false),
   ];
   if (s.tier == 'id') {
     return [
@@ -172,10 +185,7 @@ String reviewReportText(AppLocalizations l, FixReport r) {
 String reviewWhy(AppLocalizations l, MatchSignals s) {
   // BUG-075: a season the scan and the renumbering read differently is
   // what the user is asked about, whatever found the work.
-  final (scan, name) = (s.scanSeason, s.nameSeason);
-  final parts = <String>[
-    if (scan != null && name != null) l.reviewWhySeasonConflict(scan, name),
-  ];
+  final parts = _layoutReasons(l, s);
   String why(String part) => l.reviewWhy([...parts, part].join(' · '));
   if (s.tier == 'id') return why(l.reviewWhyById(_sourceName(s.provider)));
   // META-031: an entry the frames named — the share of frames says it all.

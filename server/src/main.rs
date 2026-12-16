@@ -12,10 +12,13 @@ Kinolune media server
 
 Usage: alpha-media [--config <file.toml>]
        alpha-media [--config <file.toml>] rotate-token-key
+       alpha-media qr <text>
 
 Commands:
   rotate-token-key     New key for access tokens; every session ends and
                        everyone signs in again. Stop the server first.
+  qr <text>            Print <text> as a QR code (the installer shows the
+                       address of the web page with it)
 
 Options:
   -c, --config <file>  TOML configuration (default: none, built-in defaults)
@@ -32,6 +35,11 @@ Environment (overrides the file):
   ALPHA_MEDIA_LOG_FORMAT  text or json
   ALPHA_MEDIA_TLS         on (default: HTTPS, self-signed) or off (plain HTTP)
   ALPHA_MEDIA_MDNS        on (default: announce _projectalpha._tcp) or off
+  ALPHA_MEDIA_NAME        name of the server in the apps, default the host name
+  ALPHA_MEDIA_ADDRESS     how the network reaches a server that cannot see its
+                          own address (Docker Desktop), host or host:port
+  ALPHA_MEDIA_ROOTS       folders the web page and the apps may pick libraries
+                          from, separated by ':' (default: the whole disk)
   ALPHA_MEDIA_FFMPEG      ffmpeg program for transcoding (ffprobe next to it)
   ALPHA_MEDIA_TRANSCODE   on (default) or off: transcode for limited players
   ALPHA_MEDIA_SECRETS_KEY_FILE  key of the secrets file, kept outside the data
@@ -51,6 +59,7 @@ enum Command {
     RotateTokenKey(Option<PathBuf>),
     Exit(&'static str),
     OpenApi,
+    Qr(String),
 }
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
@@ -66,6 +75,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String>
                 config = Some(PathBuf::from(path));
             }
             "rotate-token-key" => rotate = true,
+            "qr" => return Ok(Command::Qr(args.next().ok_or("qr needs a text")?)),
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
@@ -91,6 +101,15 @@ fn main() -> ExitCode {
         Ok(Command::OpenApi) => {
             print!("{}", pa_server::api::openapi_json());
             return ExitCode::SUCCESS;
+        }
+        Ok(Command::Qr(text)) => {
+            return match pa_server::web::qr_terminal(&text) {
+                Some(code) => {
+                    print!("{code}");
+                    ExitCode::SUCCESS
+                }
+                None => ExitCode::FAILURE,
+            };
         }
         Err(e) => {
             eprintln!("alpha-media: {e}\n\n{USAGE}");

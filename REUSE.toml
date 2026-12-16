@@ -164,6 +164,13 @@ path = ["design/icons/svg/*.svg", "design/icons/generated/apple/**/*.svg"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]
 
+# Licence texts of the libraries shipped with the server's FFmpeg.
+[[annotations]]
+path = "tools/ffmpeg/server-notices.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "project_alpha contributors"
+SPDX-License-Identifier = "MPL-2.0"
+
 # Verbatim Lucide licence file (ISC + MIT for Feather-derived icons).
 [[annotations]]
 path = "design/icons/LICENSE-lucide.txt"

@@ -105,6 +105,16 @@ class FakeDeviceSync implements DeviceSync {
   CloudSyncState cloud = CloudSyncState.off;
   final cloudRounds = <(Uri, String, String)>[];
 
+  /// SYNC-022: a change made here, as the core tells of it.
+  void changeHere() => _events.add(const SyncEvent(SyncEventKind.cloudPending));
+
+  /// Another device changed the library, as the core tells of it.
+  void changeElsewhere() =>
+      _events.add(const SyncEvent(SyncEventKind.libraryChanged));
+
+  /// SYNC-022: why the next round fails; null: it goes through.
+  FolderSyncError? cloudError;
+
   /// What [outboxPending] returns (UI-053); tests set it.
   int outbox = 0;
 
@@ -188,7 +198,7 @@ class FakeDeviceSync implements DeviceSync {
     return cloud = CloudSyncState(
       enabled: true,
       lastSync: clock(),
-      error: paired ? null : FolderSyncError.unpaired,
+      error: cloudError ?? (paired ? null : FolderSyncError.unpaired),
       devices: paired ? 1 : 0,
     );
   }

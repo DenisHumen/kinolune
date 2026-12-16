@@ -161,9 +161,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The FFmpeg libraries for generation: `[trickplay] ffmpeg_lib_dir`,
-/// `$PA_FFMPEG_LIB_DIR`, `lib/` next to the transcode FFmpeg, the system
-/// loader.
+/// The FFmpeg libraries of this process, for the scanner's file analysis,
+/// the previews and remuxing alike: `[trickplay] ffmpeg_lib_dir`, else
+/// `$PA_FFMPEG_LIB_DIR`, else `lib/` next to the transcode FFmpeg or in one
+/// of our bundles, else the system loader.
 pub(crate) fn load_ffmpeg(
     config: &TrickplayConfig,
     transcode: &TranscodeConfig,
@@ -172,24 +173,31 @@ pub(crate) fn load_ffmpeg(
     if let Some(dir) = &config.ffmpeg_lib_dir {
         dirs.push(dir.clone());
     } else if std::env::var_os(pa_probe::LIB_DIR_ENV).is_none_or(|v| v.is_empty()) {
-        let program = transcode
+        let configured = transcode
             .ffmpeg
             .clone()
-            .or_else(|| std::env::var_os(crate::config::ENV_FFMPEG).map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from(crate::transcode::BUNDLED_FFMPEG));
-        if let Some(lib) = program.parent().map(|p| p.join("lib"))
-            && lib.is_dir()
-        {
-            dirs.push(lib);
+            .or_else(|| std::env::var_os(crate::config::ENV_FFMPEG).map(PathBuf::from));
+        dirs = configured
+            .into_iter()
+            .chain(crate::transcode::BUNDLED_FFMPEG.map(PathBuf::from))
+            .filter_map(|program| program.parent().map(|p| p.join("lib")))
+            .filter(|lib| lib.is_dir())
+            .collect();
+    }
+    let mut errors = Vec::new();
+    for dir in &dirs {
+        match pa_probe::Ffmpeg::shared_from_dir(dir) {
+            Ok(ffmpeg) => return Ok(ffmpeg),
+            Err(e) => errors.push(e.to_string()),
         }
     }
-    let loaded = match dirs.first() {
-        Some(dir) => pa_probe::Ffmpeg::load_from_dir(dir),
-        None => pa_probe::Ffmpeg::load_default(),
-    };
-    loaded
-        .map(|f| &*Box::leak(Box::new(f)))
-        .map_err(|e| e.to_string())
+    if config.ffmpeg_lib_dir.is_some() {
+        return Err(errors.join("; "));
+    }
+    pa_probe::Ffmpeg::shared().map_err(|e| {
+        errors.push(e.to_string());
+        errors.join("; ")
+    })
 }
 
 impl Previews {

@@ -106,8 +106,8 @@ String episodeCode(AppLocalizations l, LibraryItem e) =>
 
 /// Seed for generated album art: the folder of the track (shared by an album).
 String albumSeedFor(LibraryItem track) {
-  final i = track.filePath.lastIndexOf('/');
-  return i > 0 ? track.filePath.substring(0, i) : (track.album ?? track.title);
+  final folder = folderOfPath(track.filePath);
+  return folder != track.filePath ? folder : (track.album ?? track.title);
 }
 
 /// Groups tracks into albums, preserving first-seen order.
