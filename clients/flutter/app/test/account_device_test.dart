@@ -71,6 +71,50 @@ void main() {
     expect(server.proofs.toSet(), hasLength(server.proofs.length));
   });
 
+  test('a ban takes the paid features away and keeps the session', () async {
+    server.entitlement = {'plan': 'plus', 'until_ms': 4102444800000};
+    final c = await signedIn();
+    expect(c.cloudAllowed, isTrue);
+    server.ban = {'reason': 'fraud', 'since_ms': 1, 'until_ms': null};
+    await c.refresh();
+    expect(c.phase, AccountPhase.signedIn);
+    expect(c.account?.ban?.reason, 'fraud');
+    expect(c.allowedFeatures, isEmpty);
+    expect(c.cloudAllowed, isFalse);
+    expect(c.error, isNull, reason: 'the ban itself says it');
+    // Lifted: everything is back.
+    server.ban = null;
+    await c.refresh();
+    expect(c.cloudAllowed, isTrue);
+  });
+
+  test('a push address is registered (the backend answers 204)', () async {
+    final c = await signedIn();
+    await c.pushTarget('unifiedpush', 'https://push.example.org/a');
+    expect(server.pushTargets, {'unifiedpush https://push.example.org/a'});
+  });
+
+  test('two callers at once ask for one service token', () async {
+    server.entitlement = {'plan': 'plus'};
+    final c = await signedIn();
+    final t = await Future.wait([
+      c.serviceToken('sync'),
+      c.serviceToken('sync'),
+    ]);
+    expect(t.first.token, t.last.token);
+    expect(server.serviceTokens, hasLength(1));
+  });
+
+  test('the cloud stays readable for a while after Kinolune+', () async {
+    server.entitlement = {'plan': 'free', 'read_only': true};
+    final c = await signedIn();
+    expect(c.allowedFeatures, isEmpty);
+    expect(c.cloudAllowed, isTrue);
+    final again = controller();
+    await again.restore();
+    expect(again.subscription.cloudReadOnly, isTrue);
+  });
+
   test('a taken key is replaced once and registered again', () async {
     keys.keys['acc-1'] = 'pub-old';
     server.takenKeys.add('pub-old');

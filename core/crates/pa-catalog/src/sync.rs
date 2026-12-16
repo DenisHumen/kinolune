@@ -255,6 +255,12 @@ impl Catalog {
             return Ok(());
         }
         let mut replica = Replica::new(device_id)?;
+        replica.set_on_record(
+            self.on_record
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone(),
+        );
         if let Some(hlc) = outbox::newest_hlc(&conn)? {
             let now = u64::try_from(now_ms()).unwrap_or(0);
             // A stamp from a clock far ahead is ignored, not fatal.
@@ -273,6 +279,16 @@ impl Catalog {
         Ok(())
     }
 
+    /// `call` hears of every change of this device that syncs, from now on
+    /// ([`pa_sync::OnRecord`]).
+    pub fn set_on_record(&self, call: pa_sync::OnRecord) {
+        let mut sync = self.sync_lock();
+        if let Some(replica) = sync.as_mut() {
+            replica.set_on_record(Some(call.clone()));
+        }
+        *self.on_record.lock().unwrap_or_else(|e| e.into_inner()) = Some(call);
+    }
+
     /// Turns sync off (the device left its family) and drops the outbox:
     /// nobody is left to send it to.
     pub fn disable_sync(&self) -> Result<(), Error> {
@@ -284,6 +300,9 @@ impl Catalog {
         crate::label_sync::reset(&conn)?;
         // Folder rules (META-017) go out again after the next pairing.
         conn.execute("DELETE FROM folder_rule_sync", [])?;
+        conn.execute("DELETE FROM twitch_auth_last", [])?;
+        // The next family's journal in the cloud starts anew (SYNC-022).
+        conn.execute("UPDATE sync_cloud SET family = NULL", [])?;
         Ok(())
     }
 
@@ -343,6 +362,7 @@ impl Catalog {
         let Some(replica) = sync.as_mut() else {
             return Ok(false);
         };
+        crate::cloud_state::keep_twitch_auth(&conn, op)?;
         Ok(replica.receive_into(&conn, op, now_ms())?)
     }
 

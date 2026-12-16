@@ -278,6 +278,9 @@ fn log_line(entry: &Entry, hash: &str) -> String {
 /// context binds it to the journal of `device`.
 const PREFIX_SEALED: &str = "{\"sealed\":\"";
 
+/// Room a log place (`seq`, `prev`, `hash`) takes in front of an op.
+const PLACE_MAX: usize = 256;
+
 fn seal_context(device: &str) -> String {
     format!("journal:{device}")
 }
@@ -285,7 +288,7 @@ fn seal_context(device: &str) -> String {
 /// `text` sealed when a key is given, else as it is.
 fn seal_line(seal: Option<&SealKey>, device: &str, text: String) -> Result<String, FolderError> {
     let Some(key) = seal else { return Ok(text) };
-    let sealed = crate::seal::seal(key, &seal_context(device), text.as_bytes())
+    let sealed = crate::seal::seal_large(key, &seal_context(device), text.as_bytes())
         .map_err(|_| FolderError::Sealing)?;
     Ok(format!("{PREFIX_SEALED}{sealed}\"}}"))
 }
@@ -304,7 +307,7 @@ fn unseal_line<'b>(
     };
     let inner = rest.strip_suffix(b"\"}")?;
     let inner = std::str::from_utf8(inner).ok()?;
-    let plain = crate::seal::open(seal?, &seal_context(device), inner).ok()?;
+    let plain = crate::seal::open_large(seal?, &seal_context(device), inner).ok()?;
     Some(plain.to_vec().into())
 }
 
@@ -830,7 +833,15 @@ impl<'a> Folder<'a> {
         };
         for op in ops.iter().filter_map(allowed) {
             let signer = signer.ok_or(FolderError::Unsigned)?;
-            bodies.push((op.op_id, signed_payload(signer, &op)?));
+            let body = signed_payload(signer, &op)?;
+            // An op no container holds must not hold up all the others
+            // round after round (no op of ours comes near it).
+            if self.seal.is_some() && body.len() + PLACE_MAX > crate::seal::MAX_LARGE_LEN {
+                #[cfg(feature = "lan")]
+                tracing::warn!(op = %op.op_id, bytes = body.len(), "op too large for the cloud, left out");
+                continue;
+            }
+            bodies.push((op.op_id, body));
         }
         let count = bodies.len();
         // The op lines, each in the log after `last` (SYNC-017).

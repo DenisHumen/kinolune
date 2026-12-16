@@ -22,10 +22,11 @@
 //! Every method may block on the network or the secret store, so only the
 //! plain getters are `#[frb(sync)]`.
 
+use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use flutter_rust_bridge::frb;
@@ -249,6 +250,27 @@ impl From<pa_catalog::CloudSyncStatus> for CoreCloudSync {
     }
 }
 
+/// Whether account tokens may go to `base_url`: HTTPS, or plain HTTP to this
+/// very device (a local test backend). The same rule as
+/// `HttpAccountBackend.isAllowedBase` in the app.
+pub(crate) fn allowed_backend(base_url: &str) -> bool {
+    if base_url.starts_with("https://") {
+        return true;
+    }
+    let Some(rest) = base_url.strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or_default();
+    ["127.0.0.1", "localhost", "[::1]"].iter().any(|host| {
+        authority.strip_prefix(host).is_some_and(|port| {
+            port.is_empty()
+                || port
+                    .strip_prefix(':')
+                    .is_some_and(|p| p.parse::<u16>().is_ok())
+        })
+    })
+}
+
 /// The credentials of one cloud round: the service token from the app and
 /// proofs by this device's key (kept in the secret store, never in Dart).
 #[derive(Debug)]
@@ -445,6 +467,9 @@ pub struct CoreSetupReceived {
 pub enum CoreSyncEventKind {
     /// Changes from another device are in the library: refresh the views.
     LibraryChanged,
+    /// This device has changes the cloud has not taken yet (SYNC-022); sent
+    /// once, until the next [`CoreSync::cloud_sync_now`].
+    CloudPending,
     /// The device list or online states changed.
     DevicesChanged,
     /// A device joined through this device's invitation (`device_id`,
@@ -774,6 +799,7 @@ impl From<ServiceEvent> for CoreSyncEvent {
         use CoreSyncEventKind as K;
         match e {
             ServiceEvent::LibraryChanged => Self::of(K::LibraryChanged),
+            ServiceEvent::CloudPending => Self::of(K::CloudPending),
             ServiceEvent::DevicesChanged => Self::of(K::DevicesChanged),
             ServiceEvent::Paired { device_id, name } => Self {
                 device_id: Some(device_id),
@@ -883,6 +909,13 @@ pub struct CoreSync {
     folder_stop: Arc<AtomicBool>,
     /// What sets the pace of folder sync (SYNC-014).
     pace: Arc<FolderPace>,
+    /// Own changes were announced ([`CoreSyncEventKind::CloudPending`]) and
+    /// no round of cloud sync started since (SYNC-022).
+    cloud_pending: Arc<AtomicBool>,
+    /// What cloud rounds of one account (backend and id) keep between them.
+    cloud_cache: Mutex<(String, pa_sources::pa_cloud::kinolune::SyncCache)>,
+    /// Letters of other devices already read (SYNC-022), by content.
+    cloud_mail: Mutex<HashSet<u64>>,
 }
 
 impl Drop for CoreSync {
@@ -971,6 +1004,32 @@ impl CoreSync {
             Arc::downgrade(&catalog),
             Arc::downgrade(&service),
         );
+        // SYNC-022: the app runs a cloud round soon after a change. The
+        // note goes out on another thread: the change still holds the
+        // library here.
+        let cloud_pending = Arc::new(AtomicBool::new(false));
+        {
+            let (tell, told) = std::sync::mpsc::channel::<()>();
+            let flag = Arc::clone(&cloud_pending);
+            catalog.set_on_record(pa_sync::OnRecord::new(move || {
+                if !flag.swap(true, Ordering::AcqRel) {
+                    let _ = tell.send(());
+                }
+            }));
+            let service = Arc::downgrade(&service);
+            std::thread::Builder::new()
+                .name("pa-sync-cloud".into())
+                .spawn(move || {
+                    while told.recv().is_ok() {
+                        let Some(service) = service.upgrade() else {
+                            return;
+                        };
+                        service.cloud_pending();
+                    }
+                })
+                .map(drop)
+                .unwrap_or_default();
+        }
         // SYNC-007: rounds of folder sync while the app runs (nothing
         // happens while no folder is picked).
         let folder_stop = Arc::new(AtomicBool::new(false));
@@ -993,6 +1052,9 @@ impl CoreSync {
             catalog: library.catalog(),
             folder_stop,
             pace,
+            cloud_pending,
+            cloud_cache: Mutex::default(),
+            cloud_mail: Mutex::default(),
         })
     }
 
@@ -1061,18 +1123,40 @@ impl CoreSync {
         account_id: String,
         service_token: String,
     ) -> SyncResult<CoreCloudSync> {
-        if !(base_url.starts_with("https://") || base_url.starts_with("http://127.0.0.1")) {
+        if !allowed_backend(&base_url) {
             return Err(CoreSyncError {
                 code: "invalid".into(),
                 message: "the backend must be https".into(),
             });
         }
-        let fs = pa_sources::pa_cloud::kinolune::KinoluneSyncFs::new(
+        let cache = {
+            let owner = format!("{base_url} {account_id}");
+            let mut kept = self
+                .cloud_cache
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if kept.0 != owner {
+                *kept = (owner, Default::default());
+            }
+            kept.1.clone()
+        };
+        let fs = pa_sources::pa_cloud::kinolune::KinoluneSyncFs::with_cache(
             base_url,
             Arc::new(CloudAuth {
                 account_id,
                 token: service_token,
             }),
+            cache,
+        );
+        // A change from here on is for the next round: announced again.
+        self.cloud_pending.store(false, Ordering::Release);
+        // SYNC-022: devices that never share a network hear of each other
+        // here.
+        self.catalog.exchange_family_mail(
+            self.service.device_id(),
+            &fs,
+            &mut |text| self.take_mail(text),
+            &mut || self.service.family_mail().map_err(|e| e.to_string()),
         );
         let trust = self.service.folder_trust();
         let run = self
@@ -1089,6 +1173,32 @@ impl CoreSync {
             self.service.library_changed();
         }
         Ok(run.status.into())
+    }
+
+    /// A letter of another device, unless it was read already.
+    fn take_mail(&self, text: &str) -> Result<(), String> {
+        use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+        let mut h = DefaultHasher::new();
+        text.hash(&mut h);
+        // Who may be read depends on the family: after a change the old
+        // letters are read again (a sender may be known now).
+        let seen = h.finish();
+        let mut read = self
+            .cloud_mail
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if read.contains(&seen) {
+            return Ok(());
+        }
+        if self
+            .service
+            .take_family_mail(text)
+            .map_err(|e| e.to_string())?
+        {
+            read.clear();
+        }
+        read.insert(seen);
+        Ok(())
     }
 
     /// Own changes no other device has acknowledged yet (the LAN outbox):
@@ -1743,6 +1853,29 @@ impl CoreSync {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn account_tokens_go_over_https_or_to_this_device_only() {
+        for ok in [
+            "https://api.example.org",
+            "http://127.0.0.1:8650",
+            "http://localhost:1",
+            "http://[::1]:8650",
+            "http://127.0.0.1",
+        ] {
+            assert!(allowed_backend(ok), "{ok}");
+        }
+        for bad in [
+            "http://api.example.org",
+            "http://127.0.0.1.example.org",
+            "http://127.0.0.1:80@example.org",
+            "http://localhost.example.org:80",
+            "ftp://127.0.0.1",
+            "",
+        ] {
+            assert!(!allowed_backend(bad), "{bad}");
+        }
+    }
 
     fn device(dir: &Path, nas: &Path, name: &str) -> (CoreLibrary, CoreSync, i64) {
         let lib =

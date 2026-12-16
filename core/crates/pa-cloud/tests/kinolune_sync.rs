@@ -10,7 +10,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
-use pa_cloud::kinolune::{KinoluneSyncFs, SyncAuth};
+use pa_cloud::kinolune::{KinoluneSyncFs, SyncAuth, SyncCache};
 use pa_vfs::{Vfs, VfsError, VfsPath};
 
 #[derive(Debug)]
@@ -42,13 +42,17 @@ fn decode(s: &str) -> String {
 }
 
 type Files = Arc<Mutex<BTreeMap<String, Vec<u8>>>>;
+type Log = Arc<Mutex<Vec<String>>>;
 
-/// Serves the sync API from memory; returns the base URL.
-fn fake() -> (String, Files) {
+/// Serves the sync API from memory; returns the base URL, the files and the
+/// requests (`METHOD /path`).
+fn fake() -> (String, Files, Log) {
     let files = Arc::new(Mutex::new(BTreeMap::<String, Vec<u8>>::new()));
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", l.local_addr().unwrap());
     let fs = Arc::clone(&files);
+    let log = Log::default();
+    let seen = Arc::clone(&log);
     std::thread::spawn(move || {
         for s in l.incoming() {
             let mut s = s.unwrap();
@@ -79,6 +83,7 @@ fn fake() -> (String, Files) {
             let mut body = vec![0; len];
             r.read_exact(&mut body).unwrap();
             let (path, query) = target.split_once('?').unwrap_or((&target, ""));
+            seen.lock().unwrap().push(format!("{method} {path}"));
             let q: BTreeMap<String, String> = query
                 .split('&')
                 .filter_map(|kv| kv.split_once('='))
@@ -99,8 +104,10 @@ fn fake() -> (String, Files) {
                             .filter(|(k, _)| k.starts_with(&dir) && !k[dir.len()..].contains('/'))
                             .map(|(k, v)| {
                                 format!(
-                                    "{{\"path\":\"{k}\",\"size\":{},\"updated_ms\":1}}",
-                                    v.len()
+                                    "{{\"path\":\"{k}\",\"size\":{},\"updated_ms\":{}}}",
+                                    v.len(),
+                                    // Changes with the content, as a time does.
+                                    v.iter().map(|b| u64::from(*b)).sum::<u64>()
                                 )
                             })
                             .collect();
@@ -152,19 +159,20 @@ fn fake() -> (String, Files) {
             s.write_all(&out).unwrap();
         }
     });
-    (base, files)
+    (base, files, log)
 }
 
 #[test]
 fn the_folder_operations_work_over_the_sync_api() {
-    let (base, files) = fake();
+    let (base, files, _) = fake();
     let fs = KinoluneSyncFs::new(base, Arc::new(Auth));
     let w = fs.as_write().unwrap();
-    let dir = VfsPath::parse("/.kinolune").unwrap();
+    let other = VfsPath::parse("/other").unwrap();
+    assert!(fs.stat(&other).is_err());
+    w.create_dir(&other).unwrap();
+    assert!(fs.stat(&other).unwrap().is_dir());
+    // The journals' folder needs no making.
     let state = VfsPath::parse("/.kinolune/state").unwrap();
-    assert!(fs.stat(&state).is_err());
-    w.create_dir(&dir).unwrap();
-    w.create_dir(&state).unwrap();
     assert!(fs.stat(&state).unwrap().is_dir());
     let j = state.join("k1.jsonl").unwrap();
     let big = vec![b'x'; 300 * 1024];
@@ -189,6 +197,61 @@ fn the_folder_operations_work_over_the_sync_api() {
     assert_eq!(listed[0].name, "k1.jsonl");
     w.remove_file(&j).unwrap();
     assert!(fs.stat(&j).is_err());
+}
+
+/// SYNC-022: what earlier rounds read is not read again, and what another
+/// device changed is.
+#[test]
+fn rounds_after_the_first_ask_only_for_what_changed() {
+    let (base, files, log) = fake();
+    let cache = SyncCache::default();
+    let round = || KinoluneSyncFs::with_cache(base.clone(), Arc::new(Auth), cache.clone());
+    let path = |name: &str| VfsPath::parse(&format!("/.kinolune/state/{name}")).unwrap();
+    let (mine, theirs) = (path("me.jsonl"), path("tv.jsonl"));
+    let state = path("x").parent().unwrap();
+    let read = |fs: &KinoluneSyncFs, p: &VfsPath| {
+        let f = fs.open(p).unwrap();
+        let mut all = vec![0; usize::try_from(f.size()).unwrap()];
+        f.read_exact_at(0, &mut all).unwrap();
+        all
+    };
+    let took = || std::mem::take(&mut *log.lock().unwrap());
+    files
+        .lock()
+        .unwrap()
+        .insert(".kinolune/state/tv.jsonl".into(), b"one\n".to_vec());
+
+    let fs = round();
+    let w = fs.as_write().unwrap();
+    w.write_file(&mine, 0, &mut &b"a\n"[..], 2).unwrap();
+    assert_eq!(read(&fs, &theirs), b"one\n");
+    took();
+
+    // Nothing new: the listing, whatever is looked at.
+    let fs = round();
+    assert_eq!(fs.list(&state).unwrap().len(), 2);
+    assert_eq!(read(&fs, &mine), b"a\n");
+    assert_eq!(read(&fs, &theirs), b"one\n");
+    assert_eq!(took(), ["GET /v1/sync/files"]);
+
+    // An own line: the listing and the write; the tail is known after it.
+    let fs = round();
+    let w = fs.as_write().unwrap();
+    assert_eq!(read(&fs, &mine), b"a\n");
+    w.write_file(&mine, 2, &mut &b"b\n"[..], 2).unwrap();
+    assert_eq!(fs.stat(&mine).unwrap().size, 4);
+    assert_eq!(read(&fs, &mine), b"a\nb\n");
+    assert_eq!(took(), ["GET /v1/sync/files", "PUT /v1/sync/file"]);
+
+    // The other device rewrote its journal, at the same size.
+    files
+        .lock()
+        .unwrap()
+        .insert(".kinolune/state/tv.jsonl".into(), b"two\n".to_vec());
+    let fs = round();
+    assert_eq!(read(&fs, &theirs), b"two\n");
+    assert_eq!(read(&fs, &mine), b"a\nb\n");
+    assert_eq!(took(), ["GET /v1/sync/files", "GET /v1/sync/file"]);
 }
 
 #[test]

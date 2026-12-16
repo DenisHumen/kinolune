@@ -280,7 +280,8 @@ pub fn kind_str(kind: MediaKind) -> &'static str {
     }
 }
 
-fn parse_kind(s: &str) -> Result<MediaKind, Error> {
+/// The kind stored in `progress.source_type`.
+pub fn parse_kind(s: &str) -> Result<MediaKind, Error> {
     Ok(match s {
         "movie" => MediaKind::Movie,
         "episode" => MediaKind::Episode,

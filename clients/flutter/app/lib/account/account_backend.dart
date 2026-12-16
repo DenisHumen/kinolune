@@ -198,6 +198,7 @@ class AccountSubscription {
     this.store,
     this.token,
     this.tokenExpiresAtMs,
+    this.cloudReadOnly = false,
   });
 
   static const none = AccountSubscription();
@@ -226,8 +227,13 @@ class AccountSubscription {
   /// When [token] must be fetched again, Unix ms.
   final int? tokenExpiresAtMs;
 
+  /// Kinolune+ ended a short while ago: what is in the cloud can still be
+  /// read (restored on a new device), nothing is written.
+  final bool cloudReadOnly;
+
   /// The backend's `GET v1/entitlement`: `{token, plan: free|plus,
-  /// until_ms?, exp_ms}`. `plus` is the whole plan until `until_ms`.
+  /// until_ms?, read_only, exp_ms}`. `plus` is the whole plan until
+  /// `until_ms`.
   factory AccountSubscription.fromWire(Map<String, Object?> j) {
     final plus = j['plan'] == 'plus';
     return AccountSubscription(
@@ -236,6 +242,7 @@ class AccountSubscription {
       expiresAtMs: plus ? (j['until_ms'] as num?)?.toInt() : null,
       token: j['token'] as String?,
       tokenExpiresAtMs: (j['exp_ms'] as num?)?.toInt(),
+      cloudReadOnly: !plus && j['read_only'] == true,
     );
   }
 
@@ -252,6 +259,7 @@ class AccountSubscription {
         store: j['store'] as String?,
         token: j['token'] as String?,
         tokenExpiresAtMs: (j['token_expires_at_ms'] as num?)?.toInt(),
+        cloudReadOnly: j['cloud_read_only'] == true,
       );
 
   Map<String, Object?> toJson() => {
@@ -263,6 +271,7 @@ class AccountSubscription {
     'store': ?store,
     'token': ?token,
     'token_expires_at_ms': ?tokenExpiresAtMs,
+    if (cloudReadOnly) 'cloud_read_only': true,
   };
 }
 
@@ -444,6 +453,13 @@ abstract class AccountBackend {
     required RequestProver prove,
   });
 
+  /// SYNC-022: numbers that grow when another device of the account wrote
+  /// to the cloud (`GET v1/sync/events`, with a `sync` [serviceToken]), the
+  /// first one at once. Nothing says what changed. The stream ends when
+  /// the backend closes it (the token ran out, a deploy); it fails with
+  /// [AccountException] when it is refused or the connection is lost.
+  Stream<int> syncEvents(String serviceToken, {required RequestProver prove});
+
   /// SUB-013: this device gets pushes at [pushToken] of [platform]
   /// (`apns`, `fcm`, `unifiedpush`); [remove] stops it. Signed with the
   /// device key. Throws `push_not_configured` where the backend has no
@@ -540,6 +556,8 @@ class HttpAccountBackend implements AccountBackend {
       if (proof != null) req.headers.set(proofHeader, proof);
       if (payload != null) {
         req.headers.contentType = ContentType.json;
+        // Not chunked: some proxies refuse a body of unknown length.
+        req.contentLength = payload.length;
         req.add(payload);
       }
       final res = await req.close().timeout(_timeout);
@@ -648,9 +666,22 @@ class HttpAccountBackend implements AccountBackend {
     return _json(bytes);
   }
 
-  Future<void> _callEmpty(String method, String path, String token) async {
-    final (status, _) = await _send(method, path, token: token);
-    if (status < 200 || status > 299) _fail(status);
+  /// A call whose answer has no body (204).
+  Future<void> _callEmpty(
+    String method,
+    String path,
+    String token, {
+    Map<String, Object?>? body,
+    RequestProver? prove,
+  }) async {
+    final (status, bytes) = await _send(
+      method,
+      path,
+      token: token,
+      body: body,
+      prove: prove,
+    );
+    if (status < 200 || status > 299) _fail(status, bytes);
   }
 
   /// A sign-in answer: `{account_id, session, session_expires_ms}`. The
@@ -731,10 +762,10 @@ class HttpAccountBackend implements AccountBackend {
     required RequestProver prove,
     bool remove = false,
   }) async {
-    await _call(
+    await _callEmpty(
       remove ? 'DELETE' : 'POST',
       'v1/push/targets',
-      token: token,
+      token,
       body: {'platform': platform, 'token': pushToken},
       prove: prove,
     );
@@ -848,6 +879,78 @@ class HttpAccountBackend implements AccountBackend {
     // Refusals of the gate throw; the service's own answers come back.
     if (status == 401 || status == 403 || status == 429) _fail(status, bytes);
     return PaidResponse(status, bytes);
+  }
+
+  /// The backend says something at least every 20 s.
+  static const _silence = Duration(seconds: 50);
+
+  @override
+  Stream<int> syncEvents(String serviceToken, {required RequestProver prove}) {
+    // Not `async*`: a cancel must close the connection at once, not when
+    // the next number comes.
+    late final StreamController<int> out;
+    StreamSubscription<String>? lines;
+    var cancelled = false;
+    Future<void> fail(Object e) async {
+      if (cancelled) return;
+      out.addError(switch (e) {
+        AccountException() => e,
+        TimeoutException() => const AccountException('network', 'timeout'),
+        _ => AccountException('network', '$e'),
+      });
+      await out.close();
+    }
+
+    Future<void> open() async {
+      try {
+        final url = _url('v1/sync/events');
+        final proof = await prove(
+          method: 'GET',
+          path: signedPath(url),
+          body: const [],
+          token: serviceToken,
+        );
+        final req = await _client.openUrl('GET', url).timeout(_timeout);
+        req.followRedirects = false;
+        req.headers
+          ..set(HttpHeaders.acceptHeader, 'text/event-stream')
+          ..set(HttpHeaders.authorizationHeader, 'Bearer $serviceToken')
+          ..set(proofHeader, proof);
+        final res = await req.close().timeout(_timeout);
+        if (res.statusCode != 200) {
+          final bytes = await res
+              .fold<BytesBuilder>(BytesBuilder(), (b, chunk) => b..add(chunk))
+              .timeout(_timeout);
+          _fail(res.statusCode, bytes.takeBytes());
+        }
+        lines = res
+            .timeout(_silence)
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .listen(
+              (line) {
+                if (!line.startsWith('data: ')) return;
+                final n = int.tryParse(line.substring(6));
+                if (n != null) out.add(n);
+              },
+              onError: (Object e) => unawaited(fail(e)),
+              onDone: () => unawaited(out.close()),
+              cancelOnError: true,
+            );
+        if (cancelled) await lines?.cancel();
+      } catch (e) {
+        await fail(e);
+      }
+    }
+
+    out = StreamController<int>(
+      onListen: () => unawaited(open()),
+      onCancel: () {
+        cancelled = true;
+        return lines?.cancel();
+      },
+    );
+    return out.stream;
   }
 
   @override

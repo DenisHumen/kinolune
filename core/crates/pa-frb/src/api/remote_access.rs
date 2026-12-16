@@ -228,7 +228,7 @@ impl CoreSources {
             code: "invalid".into(),
             message: m.into(),
         };
-        if !(base_url.starts_with("https://") || base_url.starts_with("http://127.0.0.1")) {
+        if !super::sync::allowed_backend(&base_url) {
             return Err(invalid("the backend must be https"));
         }
         let servers = self.inner.plus_relay_nodes()?;

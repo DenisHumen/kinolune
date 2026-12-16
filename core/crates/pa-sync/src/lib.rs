@@ -156,6 +156,25 @@ pub struct Replica {
     clock: HlcClock,
     state: SyncState,
     time: skew::ClusterTime,
+    on_record: Option<OnRecord>,
+}
+
+/// Called after each op a [`Replica`] records ([`Replica::set_on_record`]).
+#[derive(Clone)]
+pub struct OnRecord(std::sync::Arc<dyn Fn() + Send + Sync>);
+
+impl OnRecord {
+    /// Wraps `call`. It runs inside the transaction of the change, with the
+    /// library locked: it may only leave a note for somebody else.
+    pub fn new(call: impl Fn() + Send + Sync + 'static) -> Self {
+        Self(std::sync::Arc::new(call))
+    }
+}
+
+impl std::fmt::Debug for OnRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OnRecord")
+    }
 }
 
 impl Replica {
@@ -172,7 +191,14 @@ impl Replica {
             clock: HlcClock::new(device_id)?,
             state: SyncState::default(),
             time,
+            on_record: None,
         })
+    }
+
+    /// Who hears of every op this device records (SYNC-022: the cloud goes
+    /// out right after a change, not at the next poll).
+    pub fn set_on_record(&mut self, call: Option<OnRecord>) {
+        self.on_record = call;
     }
 
     /// The cluster time this replica stamps with.
@@ -232,6 +258,9 @@ impl Replica {
         outbox::enqueue(conn, &op, now_ms)?;
         outbox::save_clock(conn, &op.hlc)?;
         self.state.apply(&op);
+        if let Some(OnRecord(call)) = &self.on_record {
+            call();
+        }
         Ok(op)
     }
 
