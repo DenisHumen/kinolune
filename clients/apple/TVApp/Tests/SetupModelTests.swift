@@ -62,6 +62,22 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(setup.report?.cancelled, true)
     }
 
+    func testASourceOfAnotherDeviceIsReadOnce() async throws {
+        let setup = SetupModel()
+        let service = FixtureSetup(hasPhone: false)
+        await setup.open(service: service)
+        XCTAssertNil(setup.progress)
+        service.arrive(9)
+        await setup.fillArrived()
+        XCTAssertNotNil(setup.progress)
+        setup.stopFilling()
+        try await until("the scan stops") { setup.report != nil }
+        // Still unread (its server may be off): the next change of the
+        // family does not start it again.
+        await setup.fillArrived()
+        XCTAssertNil(setup.progress)
+    }
+
     func testTheProgressSaysWhatHappens() {
         let reading = FillCard.title(FillProgress(stage: .reading, files: 9, done: 3, total: 9))
         XCTAssertTrue(reading.contains("3") && reading.contains("9"), reading)
