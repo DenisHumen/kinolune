@@ -158,8 +158,21 @@ struct ProfileAvatar: View {
                 p.accent2.opacity(0.7), p.surfaceRaised, p.edgeStrong]
     }()
 
+    /// The picture of an avatar (BUG-133): the phone app stores
+    /// `twitch:<id>;color:<n>;<https URL>` for the photo of a Twitch
+    /// account, `color:<n>` for a plain one.
+    static func picture(for avatar: String?) -> URL? {
+        guard let part = avatar?.split(separator: ";").last(where: { $0.hasPrefix("https://") })
+        else { return nil }
+        return URL(string: String(part))
+    }
+
     static func color(for avatar: String?) -> Color {
         guard let avatar, !avatar.isEmpty else { return palette[0] }
+        if let part = avatar.split(separator: ";").first(where: { $0.hasPrefix("color:") }),
+           let n = Int(part.dropFirst("color:".count)) {
+            return palette[((n % palette.count) + palette.count) % palette.count]
+        }
         let index = Int(avatar) ?? avatar.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
         return palette[((index % palette.count) + palette.count) % palette.count]
     }
@@ -179,6 +192,11 @@ struct ProfileAvatar: View {
                 Text(String(profile.displayName.prefix(1)).uppercased())
                     .font(.system(size: size * 0.42, weight: .semibold))
                     .foregroundStyle(V2.palette.onAccent)
+            }
+            .overlay {
+                if let url = Self.picture(for: profile.avatar) {
+                    CachedImage(url: url).clipShape(Circle())
+                }
             }
             .frame(width: size, height: size)
     }

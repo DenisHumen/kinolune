@@ -90,6 +90,7 @@ struct RootView: View {
         switch tab {
         case .home: HomeView()
         case .movies, .tvShows: LibraryGridView(tab: tab)
+        case .search: SearchView()
         case .settings: SettingsView()
         default: SectionPlaceholderView(tab: tab)
         }

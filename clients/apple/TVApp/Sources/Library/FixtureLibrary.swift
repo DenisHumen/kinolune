@@ -79,7 +79,8 @@ struct FixtureLibrary: LibraryBrowsing {
                     title: "Episode \(e)", year: show.year,
                     overview: "Season \(season), episode \(e) of \(show.title).",
                     showID: showID, showTitle: show.title, season: season, episode: e, durationMs: 45 * 60000,
-                    watched: show.watched || (number == 1 && season == 1 && e == 1)
+                    watched: show.watched || (number == 1 && season == 1 && e == 1),
+                    playedAtMs: number == 1 && season == 1 && e == 1 ? 1000 : nil
                 ))
             }
         }
@@ -106,6 +107,18 @@ struct FixtureLibrary: LibraryBrowsing {
         guard !empty else { return [] }
         let seen = items.filter(visible)
         return watchedLast ? seen.filter { !$0.watched } + seen.filter(\.watched) : seen
+    }
+
+    func search(_ text: String, limit: Int) throws -> SearchResults {
+        guard !empty else { return SearchResults() }
+        let find = { (items: [TVItem]) in
+            Array(items.filter(self.visible)
+                .filter { $0.title.localizedCaseInsensitiveContains(text) }.prefix(limit))
+        }
+        return SearchResults(
+            movies: find(Self.movieList), shows: find(Self.showList),
+            episodes: find(Self.episodeList(showID: "s1"))
+        )
     }
 
     func familySettings() throws -> [String: String?] { [:] }
