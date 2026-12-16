@@ -36,7 +36,7 @@
 //! `pa_library::twitch::channel_videos` and `category_videos` filter VODs by
 //! a category of their chapters, not by the channel's current category.
 
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 mod gql;
 #[cfg(feature = "library")]
 pub mod store;
@@ -901,28 +901,28 @@ pub struct ResolvedChapters {
 /// Picks and fetches the chapters of a VOD (see the module docs).
 pub struct ChapterResolver {
     gql: ChaptersGql,
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     transport: Arc<dyn Transport>,
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     gql_url: String,
 }
 
 impl ChapterResolver {
     /// A resolver; `transport` is used only for GQL in full builds.
     pub fn new(gql: ChaptersGql, transport: Arc<dyn Transport>) -> Self {
-        #[cfg(not(pa_twitch_native))]
+        #[cfg(not(pa_twitch_extras))]
         let _ = transport;
         Self {
             gql,
-            #[cfg(pa_twitch_native)]
+            #[cfg(pa_twitch_extras)]
             transport,
-            #[cfg(pa_twitch_native)]
+            #[cfg(pa_twitch_extras)]
             gql_url: gql::GQL_URL.to_owned(),
         }
     }
 
     /// Overrides the GQL endpoint (tests, mirrors).
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     pub fn with_gql_endpoint(mut self, url: &str) -> Self {
         url.trim_end_matches('/').clone_into(&mut self.gql_url);
         self
@@ -935,7 +935,7 @@ impl ChapterResolver {
 
     /// Whether [`ChapterResolver::resolve`] may send a GQL request.
     pub fn uses_gql(&self) -> bool {
-        cfg!(pa_twitch_native) && self.gql.is_on()
+        cfg!(pa_twitch_extras) && self.gql.is_on()
     }
 
     /// Chapters of one VOD: our timeline, else what is stored (unless it is
@@ -982,7 +982,7 @@ impl ChapterResolver {
         if request.stored.is_some_and(|s| !s.is_approximate()) {
             return out;
         }
-        #[cfg(pa_twitch_native)]
+        #[cfg(pa_twitch_extras)]
         if let ChaptersGql::On(settings) = &self.gql {
             match gql::fetch_chapters(&*self.transport, &self.gql_url, settings, video).await {
                 Ok(chapters) if !chapters.is_empty() => out.chapters = Some(chapters),

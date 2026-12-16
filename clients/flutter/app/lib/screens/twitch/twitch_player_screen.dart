@@ -83,6 +83,7 @@ import '../../twitch/twitch_service.dart';
 import '../../twitch/twitch_skip_chatting.dart';
 import '../../twitch/twitch_watch_remote.dart';
 import '../../widgets/error_boundary.dart';
+import '../../widgets/k_slider.dart';
 import 'channel/channel_links.dart' show ChannelLinksData, loadChannelPanels;
 import 'twitch_chat_links.dart';
 import 'twitch_clip.dart';
@@ -2025,36 +2026,30 @@ class _DvrSeekBarState extends State<_DvrSeekBar> {
     final behind = (w.behind?.inMilliseconds ?? 0) / 1000;
     final value = (_drag ?? length - behind).clamp(0.0, length);
     final l = context.l10n;
-    return Semantics(
-      label: l.twitchPlayerDvrSlider,
-      value: twitchBehindLabel(
-        l,
-        Duration(milliseconds: ((length - value) * 1000).round()),
+    return SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        activeTrackColor: KColors.onArt,
+        inactiveTrackColor: KColors.onArt.withValues(alpha: .24),
+        thumbColor: KColors.onArt,
+        overlayColor: KColors.onArt.withValues(alpha: .24),
+        trackHeight: 3,
       ),
-      child: SliderTheme(
-        data: SliderTheme.of(context).copyWith(
-          activeTrackColor: KColors.onArt,
-          inactiveTrackColor: KColors.onArt.withValues(alpha: .24),
-          thumbColor: KColors.onArt,
-          overlayColor: KColors.onArt.withValues(alpha: .24),
-          trackHeight: 3,
+      child: KSlider(
+        key: const ValueKey('twitch-dvr-slider'),
+        value: value,
+        max: length,
+        semanticLabel: l.twitchPlayerDvrSlider,
+        semanticFormatterCallback: (v) => twitchBehindLabel(
+          l,
+          Duration(milliseconds: ((length - v) * 1000).round()),
         ),
-        child: Slider(
-          key: const ValueKey('twitch-dvr-slider'),
-          value: value,
-          max: length,
-          label: twitchBehindLabel(
-            l,
-            Duration(milliseconds: ((length - value) * 1000).round()),
-          ),
-          onChanged: (v) => setState(() => _drag = v),
-          onChangeEnd: (v) {
-            setState(() => _drag = null);
-            widget.onSeekTo(
-              w.start.add(Duration(milliseconds: (v * 1000).round())),
-            );
-          },
-        ),
+        onChanged: (v) => setState(() => _drag = v),
+        onChangeEnd: (v) {
+          setState(() => _drag = null);
+          widget.onSeekTo(
+            w.start.add(Duration(milliseconds: (v * 1000).round())),
+          );
+        },
       ),
     );
   }

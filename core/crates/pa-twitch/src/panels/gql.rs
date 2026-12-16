@@ -9,13 +9,13 @@ use super::markdown::{SafeLink, parse_markdown};
 use super::{ChannelPanels, MAX_PANELS, Panel, PanelsError};
 
 /// Default GQL endpoint.
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 pub(super) const GQL_URL: &str = "https://gql.twitch.tv/gql";
 
 /// Most characters of a panel title we keep.
 const MAX_TITLE: usize = 120;
 
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 pub(super) fn request_body(
     settings: &super::GqlPanelsSettings,
     channel_id: &str,
@@ -33,7 +33,7 @@ pub(super) fn request_body(
 }
 
 /// Sends `ChannelPanels` and parses the answer.
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 pub(super) async fn fetch_panels(
     transport: &dyn crate::transport::Transport,
     url: &str,

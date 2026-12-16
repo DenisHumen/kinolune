@@ -111,12 +111,16 @@ class KGlassDialogScope extends StatelessWidget {
 /// [showModalBottomSheet]; `backgroundColor` and `shape` of the call site
 /// are not needed (the glass draws them). On a TV the content opens as a
 /// centred glass window.
+///
+/// BUG-148: over the whole window by default. Inside the section's own
+/// navigator the mini player and the tab bar lie above the sheet and cover
+/// its last rows.
 Future<T?> showKSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool isScrollControlled = false,
   bool useSafeArea = false,
-  bool useRootNavigator = false,
+  bool useRootNavigator = true,
   bool isDismissible = true,
   bool enableDrag = true,
   bool? showDragHandle,

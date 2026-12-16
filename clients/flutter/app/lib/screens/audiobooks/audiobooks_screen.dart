@@ -381,7 +381,10 @@ class BookMiniBar extends StatelessWidget {
             ? null
             : chapters[i].title ?? l.audiobookChapter(i + 1);
         // DSN-030: the docked bar is a capsule of glass, like the chrome.
-        return PaGlass(
+        // BUG-146: a node of its own for screen readers. Without it the
+        // title, the chapter and the progress joined the node of the whole
+        // window, and Windows lost the tree of the book player above.
+        final bar = PaGlass(
           level: PaGlassLevel.thin,
           borderRadius: BorderRadius.circular(14),
           child: Material(
@@ -470,6 +473,7 @@ class BookMiniBar extends StatelessWidget {
             ),
           ),
         );
+        return Semantics(container: true, explicitChildNodes: true, child: bar);
       },
     );
   }

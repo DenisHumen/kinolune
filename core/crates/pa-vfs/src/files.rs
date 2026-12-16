@@ -166,23 +166,41 @@ pub fn writability(vfs: &dyn Vfs) -> Result<bool> {
     let Some(w) = vfs.as_write() else {
         return Ok(false);
     };
-    let probe = VfsPath::root().join(PROBE_DIR)?;
     let unknown =
         |e: &VfsError| e.kind().is_transient() || e.kind() == ErrorKind::AuthenticationFailed;
-    match w.create_dir(&probe) {
-        Ok(()) => {
-            // Leaving the probe behind is harmless; the next probe removes it.
-            let _ = w.remove_dir(&probe);
-            Ok(true)
-        }
-        Err(e) if unknown(&e) => Err(e),
-        Err(e) if e.kind() == ErrorKind::AlreadyExists => match w.remove_dir(&probe) {
-            Ok(()) => Ok(true),
+    let try_probe = |name: &str| -> Result<Probe> {
+        let probe = VfsPath::root().join(name)?;
+        match w.create_dir(&probe) {
+            Ok(()) => {
+                // Leaving the probe behind is harmless; the next probe removes it.
+                let _ = w.remove_dir(&probe);
+                Ok(Probe::Writable)
+            }
             Err(e) if unknown(&e) => Err(e),
-            Err(_) => Ok(false),
-        },
-        Err(_) => Ok(false),
-    }
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => match w.remove_dir(&probe) {
+                Ok(()) => Ok(Probe::Writable),
+                Err(e) if unknown(&e) => Err(e),
+                Err(_) => Ok(Probe::Taken),
+            },
+            Err(_) => Ok(Probe::ReadOnly),
+        }
+    };
+    let found = match try_probe(PROBE_DIR)? {
+        // Another device is asking at the same moment and has just removed
+        // its folder, or one was left by another account: that says nothing
+        // about us, so ask with a name of our own (BUG-136).
+        Probe::Taken => try_probe(&format!("{PROBE_DIR}-{}-{}", now_ms(), std::process::id()))?,
+        p => p,
+    };
+    Ok(matches!(found, Probe::Writable))
+}
+
+/// What one probe folder of [`writability`] says.
+enum Probe {
+    Writable,
+    ReadOnly,
+    /// The folder was there, and it was not ours to remove.
+    Taken,
 }
 
 /// The write side of `vfs`, or [`ErrorKind::PermissionDenied`] for a

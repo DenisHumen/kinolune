@@ -4,24 +4,31 @@
 
 Медиасервер Kinolune (бинарь `alpha-media`) отдаёт вашу медиатеку приложениям Kinolune в домашней сети. Работает у вас, без облака. Порт **8487/tcp** (HTTPS с самоподписанным сертификатом, приложения пиннят его отпечаток), приложения находят сервер сами по mDNS (`_projectalpha._tcp`, UDP 5353).
 
-Решения и устройство — [ADR-0184](../../docs/adr/0184-server-builds-and-image.md). Установщик одной командой и мастер в приложении появятся позже (SRV-020, SRV-021).
-Решения и устройство — [ADR-0184](../../docs/adr/0184-server-builds-and-image.md). Установка одной командой (SRV-020) — `install-server.sh` для Linux и `docker compose up -d`, для пользователей — [«Свой сервер одной командой»](../../docs/user/ru/13-server.md). Мастер настройки в приложении — позже (SRV-021).
+Решения и устройство — [ADR-0184](../../docs/adr/0184-server-builds-and-image.md). Для пользователей — [«Свой сервер одной командой»](../../docs/user/ru/13-server.md): `install-server.sh`, дальше страница сервера (`server/web`, SRV-026) или мастер в приложении (SRV-021).
 
 | Способ | Файлы |
 |---|---|
-| **Linux одной командой** (Debian/Ubuntu, Fedora, Arch) | `install-server.sh` |
+| **Одной командой**: Docker (Linux, macOS) или служба (Debian/Ubuntu, Fedora, Arch) | `install-server.sh` |
 | Docker / Docker Compose (Linux amd64, arm64) | `Dockerfile`, `docker/compose.yaml` |
 | systemd (Linux) | `systemd/kinolune-server.service`, `systemd/kinolune-server.sysusers` |
 | launchd (macOS) | `launchd/org.kinolune.server.plist` |
 | Служба Windows | `windows/kinolune-server.xml` (WinSW) |
 
-## Linux одной командой (SRV-020)
+## Одной командой (SRV-026)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sh
+```
+
+Без `sudo`: есть Docker — контейнер `kinolune-server`, нет — служба systemd через `sudo`. Контейнер работает без root и capabilities, папки с медиа подключены только для чтения по тем же путям; данные — в томах `kinolune-server-data` и `kinolune-server-keys`, порт и папки — в метках контейнера (`app.kinolune.port`, `app.kinolune.media`). Образ — `:latest`, а если в этом выпуске ещё нет веб-страницы (метка `app.kinolune.web-setup`) — `:edge`; свой — `KINOLUNE_IMAGE`. Проверки: `test/docker-install-smoke.sh` (чистая Ubuntu с Docker), `test/install-smoke.sh` (служба), `tools/qa/web-setup/run.sh` (мастер в браузере).
+
+## Linux: служба (SRV-020)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sudo sh
 ```
 
-Ставит статический бинарь последнего выпуска `server-v*` (проверка `SHA256SUMS`, а при наличии `cosign` — и его keyless-подписи), пользователя `kinolune-server`, `/var/lib/kinolune-server`, службу systemd из `systemd/`; если активен firewalld или ufw — открывает 8487/tcp и 5353/udp только для частных сетей. Повторный запуск — обновление, `--uninstall` — удаление с сохранением данных, `--uninstall --purge --yes` — вместе с данными. Пока выпуска нет: `--from-file kinolune-server-*.tar.gz` (артефакт CI) или `--from-image ghcr.io/denishumen/kinolune-server:edge`. Все параметры — `--help`.
+Ставит программу последнего выпуска вместе с нашим LGPL FFmpeg и нужными библиотеками (`/usr/local/lib/kinolune-server`; без FFmpeg у файлов нет длительности, дорожек и HDR) `server-v*` (проверка `SHA256SUMS`, а при наличии `cosign` — и его keyless-подписи), пользователя `kinolune-server`, `/var/lib/kinolune-server`, службу systemd из `systemd/`; если активен firewalld или ufw — открывает 8487/tcp и 5353/udp только для частных сетей. Повторный запуск — обновление, `--uninstall` — удаление с сохранением данных, `--uninstall --purge --yes` — вместе с данными. Пока выпуска нет: `--from-file kinolune-server-*.tar.gz` (артефакт CI) или `--from-image ghcr.io/denishumen/kinolune-server:edge`. Все параметры — `--help`.
 
 ## Docker
 
@@ -114,19 +121,20 @@ docker build -f packaging/server/Dockerfile -t kinolune-server .   # из кор
 
 | Архив | Для чего |
 |---|---|
-| `kinolune-server-<версия>-x86_64-unknown-linux-musl.tar.gz` | любой Linux x86_64 (статический, без зависимостей) |
+| `kinolune-server-<версия>-x86_64-unknown-linux-musl.tar.gz` | любой Linux x86_64: программа, свои библиотеки и LGPL FFmpeg (`kinolune-server/` → `/usr/local/lib/kinolune-server`), без зависимостей от системы |
 | `kinolune-server-<версия>-aarch64-unknown-linux-musl.tar.gz` | любой Linux arm64: Raspberry Pi 4/5, NAS |
 | `kinolune-server-<версия>-x86_64-unknown-linux-gnu.tar.gz` | Linux x86_64 с glibc ≥ 2.39 (Ubuntu 24.04, Fedora 40, Debian 13) |
 | `kinolune-server-<версия>-aarch64-unknown-linux-gnu.tar.gz` | то же для arm64 |
 
 Контрольные суммы — `SHA256SUMS`. Если сомневаетесь — берите musl.
 
-FFmpeg в архивы пока не входит (только в образ Docker): для транскодирования сервер из архива берёт `ffmpeg` и `ffprobe` из `PATH` или из `[transcode] ffmpeg` / `ALPHA_MEDIA_FFMPEG`. Свою LGPL-сборку можно сделать `tools/ffmpeg/server.sh <папка>` (нужны dav1d, openh264, libva, libdrm, zlib с заголовками).
+В архивах musl есть наш LGPL FFmpeg: сервер анализирует им файлы и перекодирует. Если в системе есть свой `ffmpeg`, для перекодирования берётся он: он знает драйверы видеокарты. Другой — `[transcode] ffmpeg` / `ALPHA_MEDIA_FFMPEG`. В архивах gnu FFmpeg нет: нужны библиотеки FFmpeg 7–9 и программы из системы.
 
 ## systemd (Linux)
 
 ```bash
 tar -xzf kinolune-server-*-x86_64-unknown-linux-musl.tar.gz && cd kinolune-server-*/
+sudo cp -R kinolune-server /usr/local/lib/
 sudo install -m 0755 alpha-media /usr/local/bin/alpha-media
 sudo install -m 0644 systemd/kinolune-server.service /etc/systemd/system/
 sudo install -D -m 0644 systemd/kinolune-server.sysusers /etc/sysusers.d/kinolune-server.conf

@@ -31298,8 +31298,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreMatchSignals dco_decode_core_match_signals(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 20)
-      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
+    if (arr.length != 24)
+      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
     return CoreMatchSignals(
       provider: dco_decode_String(arr[0]),
       title: dco_decode_f_64(arr[1]),
@@ -31321,6 +31321,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       lostMarker: dco_decode_opt_String(arr[17]),
       scanSeason: dco_decode_opt_box_autoadd_u_32(arr[18]),
       nameSeason: dco_decode_opt_box_autoadd_u_32(arr[19]),
+      seasonCollision: dco_decode_opt_String(arr[20]),
+      beyondProvider: dco_decode_opt_String(arr[21]),
+      unplaced: dco_decode_bool(arr[22]),
+      specialGuessed: dco_decode_bool(arr[23]),
     );
   }
 
@@ -39903,6 +39907,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_lostMarker = sse_decode_opt_String(deserializer);
     var var_scanSeason = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_nameSeason = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_seasonCollision = sse_decode_opt_String(deserializer);
+    var var_beyondProvider = sse_decode_opt_String(deserializer);
+    var var_unplaced = sse_decode_bool(deserializer);
+    var var_specialGuessed = sse_decode_bool(deserializer);
     return CoreMatchSignals(
       provider: var_provider,
       title: var_title,
@@ -39924,6 +39932,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       lostMarker: var_lostMarker,
       scanSeason: var_scanSeason,
       nameSeason: var_nameSeason,
+      seasonCollision: var_seasonCollision,
+      beyondProvider: var_beyondProvider,
+      unplaced: var_unplaced,
+      specialGuessed: var_specialGuessed,
     );
   }
 
@@ -50402,6 +50414,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.lostMarker, serializer);
     sse_encode_opt_box_autoadd_u_32(self.scanSeason, serializer);
     sse_encode_opt_box_autoadd_u_32(self.nameSeason, serializer);
+    sse_encode_opt_String(self.seasonCollision, serializer);
+    sse_encode_opt_String(self.beyondProvider, serializer);
+    sse_encode_bool(self.unplaced, serializer);
+    sse_encode_bool(self.specialGuessed, serializer);
   }
 
   @protected

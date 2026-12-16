@@ -20,6 +20,8 @@ mod profiles;
 mod runtime;
 mod secrets;
 mod streams;
+mod twitch;
+mod twitch_chat;
 mod version;
 
 pub use discovery::*;
@@ -32,4 +34,6 @@ pub use profiles::*;
 pub use runtime::*;
 pub use secrets::*;
 pub use streams::*;
+pub use twitch::*;
+pub use twitch_chat::*;
 pub use version::{build_capabilities, build_flavor, core_version};

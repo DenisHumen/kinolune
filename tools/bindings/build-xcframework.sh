@@ -16,6 +16,9 @@
 #   PA_FLAVOR=store|full (default store): build flavor of the core, the cargo
 #   feature of pa-ffi (ADR-0007, CORE-013). Apple builds go to the App Store,
 #   so store is the default; check with tools/flavor/check-artifacts.sh.
+#   PA_TVOS_TWITCH=on|off (default below): native Twitch playback in the store
+#   core for Apple TV, tvos and tvos-sim slices only (ADR-0246). If App Review
+#   rejects it, change the default below to off: the app shows a QR code.
 #
 # Output (not committed, ADR-0001):
 #   tools/bindings/PACore/PACoreFFI.xcframework
@@ -38,6 +41,12 @@ flavor="${PA_FLAVOR:-store}"
 case "$flavor" in
   store | full) ;;
   *) echo "PA_FLAVOR must be store or full, not '$flavor'" >&2; exit 2 ;;
+esac
+# The one switch of ADR-0246.
+tvos_twitch="${PA_TVOS_TWITCH:-on}"
+case "$tvos_twitch" in
+  on | off) ;;
+  *) echo "PA_TVOS_TWITCH must be on or off, not '$tvos_twitch'" >&2; exit 2 ;;
 esac
 slices=()
 for arg in "$@"; do
@@ -68,17 +77,27 @@ cd "$ROOT"
 rustup show active-toolchain >/dev/null
 installable="$(rustup target list | awk '{print $1}')"
 
+# Cargo features of pa-ffi for a target.
+features_for() {
+  if [ "$flavor" = store ] && [ "$tvos_twitch" = on ] && [[ "$1" == *-tvos* ]]; then
+    echo "store,tvos-store-twitch"
+  else
+    echo "$flavor"
+  fi
+}
+
 build_target() {
-  local target="$1"
+  local target="$1" features
+  features="$(features_for "$1")"
   if grep -qx "$target" <<<"$installable"; then
     rustup target add "$target" >/dev/null
-    cargo build -p pa-ffi --lib --locked --profile "$profile" --features "$flavor" --target "$target"
+    cargo build -p pa-ffi --lib --locked --profile "$profile" --features "$features" --target "$target"
   else
     # Tier 3 target (tvOS): no prebuilt std, build it from rust-src. Stable
     # toolchain + RUSTC_BOOTSTRAP keeps the pinned compiler version.
     rustup component add rust-src >/dev/null
     RUSTC_BOOTSTRAP=1 cargo build -p pa-ffi --lib --locked --profile "$profile" \
-      --features "$flavor" --target "$target" -Zbuild-std=std,panic_abort
+      --features "$features" --target "$target" -Zbuild-std=std,panic_abort
   fi
 }
 
@@ -88,7 +107,7 @@ xcf_args=()
 for slice in "${slices[@]}"; do
   libs=()
   for target in $(slice_targets "$slice"); do
-    echo "==> $slice: $target ($profile, $flavor)"
+    echo "==> $slice: $target ($profile, $(features_for "$target"))"
     build_target "$target"
     libs+=("$TARGET_DIR/$target/$profile_dir/libpa_ffi.a")
   done

@@ -35807,6 +35807,10 @@ impl SseDecode for crate::api::review::CoreMatchSignals {
         let mut var_lostMarker = <Option<String>>::sse_decode(deserializer);
         let mut var_scanSeason = <Option<u32>>::sse_decode(deserializer);
         let mut var_nameSeason = <Option<u32>>::sse_decode(deserializer);
+        let mut var_seasonCollision = <Option<String>>::sse_decode(deserializer);
+        let mut var_beyondProvider = <Option<String>>::sse_decode(deserializer);
+        let mut var_unplaced = <bool>::sse_decode(deserializer);
+        let mut var_specialGuessed = <bool>::sse_decode(deserializer);
         return crate::api::review::CoreMatchSignals {
             provider: var_provider,
             title: var_title,
@@ -35828,6 +35832,10 @@ impl SseDecode for crate::api::review::CoreMatchSignals {
             lost_marker: var_lostMarker,
             scan_season: var_scanSeason,
             name_season: var_nameSeason,
+            season_collision: var_seasonCollision,
+            beyond_provider: var_beyondProvider,
+            unplaced: var_unplaced,
+            special_guessed: var_specialGuessed,
         };
     }
 }
@@ -49132,6 +49140,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::review::CoreMatchSignals {
             self.lost_marker.into_into_dart().into_dart(),
             self.scan_season.into_into_dart().into_dart(),
             self.name_season.into_into_dart().into_dart(),
+            self.season_collision.into_into_dart().into_dart(),
+            self.beyond_provider.into_into_dart().into_dart(),
+            self.unplaced.into_into_dart().into_dart(),
+            self.special_guessed.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -56965,6 +56977,10 @@ impl SseEncode for crate::api::review::CoreMatchSignals {
         <Option<String>>::sse_encode(self.lost_marker, serializer);
         <Option<u32>>::sse_encode(self.scan_season, serializer);
         <Option<u32>>::sse_encode(self.name_season, serializer);
+        <Option<String>>::sse_encode(self.season_collision, serializer);
+        <Option<String>>::sse_encode(self.beyond_provider, serializer);
+        <bool>::sse_encode(self.unplaced, serializer);
+        <bool>::sse_encode(self.special_guessed, serializer);
     }
 }
 

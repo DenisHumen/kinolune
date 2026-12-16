@@ -34,7 +34,9 @@ final class TVAppTests: XCTestCase {
     func testRustCoreIsTheSameFlavor() {
         // CORE-013: PA_FLAVOR of the app and of PACoreFFI.xcframework agree.
         XCTAssertEqual(BuildInfo.coreFlavor, BuildInfo.flavor.rawValue)
-        XCTAssertEqual(BuildInfo.coreCapabilities.isEmpty, BuildInfo.flavor == .store)
+        // ADR-0246: the store core for Apple TV may play Twitch, nothing more.
+        let extra = BuildInfo.coreCapabilities.filter { $0 != "twitch-native" }
+        XCTAssertEqual(extra.isEmpty, BuildInfo.flavor == .store, "\(extra)")
     }
 
     func testInfoPlistAllowsBonjourOfEveryCoreType() {

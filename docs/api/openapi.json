@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.14"
+    "version": "1.15"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -4880,6 +4880,54 @@
         }
       }
     },
+    "/api/v1/system/network": {
+      "get": {
+        "tags": [
+          "web"
+        ],
+        "summary": "How the home network sees this server.",
+        "description": "For administrators.",
+        "operationId": "systemNetwork",
+        "responses": {
+          "200": {
+            "description": "Addresses and the last device seen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/transcode/hwaccel": {
       "get": {
         "tags": [
@@ -5621,6 +5669,38 @@
             "bearer": []
           }
         ]
+      }
+    },
+    "/api/v1/web/info": {
+      "get": {
+        "tags": [
+          "web"
+        ],
+        "summary": "Public facts for the web page.",
+        "description": "Nothing here is secret: the server announces the same on the network.",
+        "operationId": "webInfo",
+        "responses": {
+          "200": {
+            "description": "The facts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/health": {
@@ -6461,6 +6541,13 @@
           "roots"
         ],
         "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "System account the server reads folders as, to give it access to a\nfolder it cannot open (Linux)."
+          },
           "roots": {
             "type": "array",
             "items": {
@@ -7976,6 +8063,68 @@
           "transcode"
         ]
       },
+      "NetworkCheck": {
+        "type": "object",
+        "description": "How the home network sees this server.",
+        "required": [
+          "open_to_lan",
+          "announced",
+          "addresses"
+        ],
+        "properties": {
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses for a browser, the most likely first."
+          },
+          "announced": {
+            "type": "boolean",
+            "description": "The server announces itself, so the apps find it without an address."
+          },
+          "app_address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`host:port` for the app, when an address is known."
+          },
+          "app_page": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The page to open on a phone: shows that the phone sees the server\nand opens the app."
+          },
+          "last_device": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeenDevice",
+                "description": "The last other device that reached the server since it started:\nthe proof that the network sees it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "open_to_lan": {
+            "type": "boolean",
+            "description": "Devices of the home network may connect; false when the server is\nset to its own machine only."
+          },
+          "qr": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QrCode",
+                "description": "`app_page` as a QR code."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "NewLibrary": {
         "type": "object",
         "description": "A new library.",
@@ -8389,6 +8538,26 @@
           }
         }
       },
+      "QrCode": {
+        "type": "object",
+        "description": "A QR code as one SVG path of unit squares.",
+        "required": [
+          "size",
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "`d` of the path of the dark squares."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Width and height with the quiet zone: the `viewBox`.",
+            "minimum": 0
+          }
+        }
+      },
       "Reason": {
         "type": "string",
         "description": "Why a file is not played directly.",
@@ -8569,6 +8738,25 @@
           "member",
           "device"
         ]
+      },
+      "SeenDevice": {
+        "type": "object",
+        "description": "The last other device that reached the server.",
+        "required": [
+          "at_ms",
+          "app"
+        ],
+        "properties": {
+          "app": {
+            "type": "boolean",
+            "description": "A Kinolune app was among the devices."
+          },
+          "at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When, Unix ms."
+          }
+        }
       },
       "ServerCompat": {
         "type": "object",
@@ -8995,6 +9183,13 @@
             "description": "The new account."
           }
         }
+      },
+      "SignInMethod": {
+        "type": "string",
+        "description": "How a person can sign in.",
+        "enum": [
+          "password"
+        ]
       },
       "Status": {
         "type": "string",
@@ -9887,6 +10082,57 @@
           }
         ],
         "description": "What happens to the video."
+      },
+      "WebInfo": {
+        "type": "object",
+        "description": "Public facts for the web page.",
+        "required": [
+          "name",
+          "server_id",
+          "version",
+          "setup_required",
+          "code_required",
+          "https",
+          "sign_in_here",
+          "sign_in"
+        ],
+        "properties": {
+          "code_required": {
+            "type": "boolean",
+            "description": "The wizard must ask for the code of `setup-code.txt`: the request\ndoes not come from the server's own machine."
+          },
+          "https": {
+            "type": "boolean",
+            "description": "The server has HTTPS on this port."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the server, as the apps show it."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "Id of the server (mDNS TXT `id`)."
+          },
+          "setup_required": {
+            "type": "boolean",
+            "description": "No administrator yet: the first-run wizard."
+          },
+          "sign_in": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInMethod"
+            },
+            "description": "Ways to sign in. Clients skip the ones they do not know."
+          },
+          "sign_in_here": {
+            "type": "boolean",
+            "description": "Passwords may be sent over this connection: HTTPS, the server's own\nmachine, or a server set to plain HTTP. Otherwise switch to HTTPS."
+          },
+          "version": {
+            "type": "string",
+            "description": "Version of the server."
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -9950,6 +10196,10 @@
     {
       "name": "storage",
       "description": "Storage targets, quotas, retention, trash and use for administrators (SRV-015)"
+    },
+    {
+      "name": "web",
+      "description": "What the server's web page needs: public facts, addresses, devices seen (SRV-026)"
     },
     {
       "name": "transcode",

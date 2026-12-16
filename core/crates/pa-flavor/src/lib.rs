@@ -8,13 +8,16 @@
 //!   `self-update` (`full` enables all four). Artifact crates (`pa-frb`, `pa-ffi`) have
 //!   `store`/`full` features that forward here; tests and tools use
 //!   `--features pa-flavor/full`. A build is `store` exactly when no
-//!   full-only capability is enabled, so the default is `store`.
+//!   full-only capability is enabled, so the default is `store`. One
+//!   exception: `tvos-store-twitch` adds `twitch-native` alone to the store
+//!   build for Apple TV (ADR-0246).
 //! - **Rust cfg**: crates with full-only code depend on `pa-flavor` and call
 //!   [`build::emit_cfgs`] from their build script. Cargo unifies the
 //!   features of this crate, so every crate of one build sees the same
 //!   `cfg(pa_flavor = "store" | "full")`, `cfg(pa_twitch_native)`,
 //!   `cfg(pa_twitch_archive)`, `cfg(pa_donation_links)` and
-//!   `cfg(pa_self_update)`. Full-only code
+//!   `cfg(pa_self_update)`; `cfg(pa_twitch_extras)` is the rest of Twitch
+//!   over GQL (chapters, panels, public data, chat replay), full only. Full-only code
 //!   goes under those cfgs and is not compiled into store builds.
 //! - **Runtime**: [`Flavor::CURRENT`] and [`enabled_capabilities`]; the
 //!   clients read them through `pa-frb` (`buildFlavor()` in Dart) and
@@ -29,7 +32,8 @@ use std::fmt;
 /// Build flavor of this binary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Flavor {
-    /// App Store, Google Play, Microsoft Store: no full-only capability.
+    /// App Store, Google Play, Microsoft Store: no full-only capability
+    /// (Apple TV may have `twitch-native`, ADR-0246).
     Store,
     /// GitHub Releases, F-Droid, Flathub, AUR, winget, ISO, Docker:
     /// every full-only capability.
@@ -152,14 +156,30 @@ pub fn enabled_capabilities() -> Vec<Capability> {
 pub mod build {
     use std::env;
 
-    /// cfgs set from the `links` metadata of `pa-flavor`:
-    /// (metadata key in `DEP_PA_FLAVOR_*`, cfg name).
-    const CAPABILITY_CFGS: [(&str, &str); 4] = [
-        ("TWITCH_NATIVE", "pa_twitch_native"),
-        ("TWITCH_ARCHIVE", "pa_twitch_archive"),
-        ("DONATION_LINKS", "pa_donation_links"),
-        ("SELF_UPDATE", "pa_self_update"),
+    /// Capabilities in the `links` metadata of `pa-flavor`
+    /// (`DEP_PA_FLAVOR_<key>`); the cfg is `pa_<key>` in lower case. The cfg
+    /// names are not written out: this module is linked into static
+    /// libraries too, and there the artifact check would take the table for
+    /// full-only code (tools/flavor/check-artifacts.sh).
+    const CAPABILITIES: [&str; 4] = [
+        "TWITCH_NATIVE",
+        "TWITCH_ARCHIVE",
+        "DONATION_LINKS",
+        "SELF_UPDATE",
     ];
+
+    fn cfg_of(key: &str) -> String {
+        format!("pa_{}", key.to_lowercase())
+    }
+
+    /// Set to `1`, the tvOS store core may be built for this host: its tests
+    /// and the artifact check in CI (never an app).
+    pub const ALLOW_ANY_TARGET: &str = "PA_TVOS_TWITCH_ANY_TARGET";
+
+    /// Whether a build may have these capabilities.
+    pub(crate) fn allowed(flavor: &str, native: bool, os: &str, any_target: bool) -> bool {
+        flavor == "full" || !native || os == "tvos" || any_target
+    }
 
     /// Sets `cfg(pa_flavor = "store" | "full")` and the capability cfgs on
     /// the calling crate, from the features `pa-flavor` was built with.
@@ -174,11 +194,13 @@ pub mod build {
     ///
     /// # Panics
     ///
-    /// If `pa-flavor` is not a normal dependency of the calling crate.
+    /// If `pa-flavor` is not a normal dependency of the calling crate, or if
+    /// a store build for anything but tvOS asks for `tvos-store-twitch`
+    /// (ADR-0246). [`ALLOW_ANY_TARGET`] lifts that for tests on other hosts.
     pub fn emit_cfgs() {
         println!("cargo::rustc-check-cfg=cfg(pa_flavor, values(\"store\", \"full\"))");
-        for (_, cfg) in CAPABILITY_CFGS {
-            println!("cargo::rustc-check-cfg=cfg({cfg})");
+        for key in CAPABILITIES {
+            println!("cargo::rustc-check-cfg=cfg({})", cfg_of(key));
         }
         let flavor = env::var("DEP_PA_FLAVOR_FLAVOR").expect(
             "DEP_PA_FLAVOR_FLAVOR is unset: add pa-flavor to [dependencies] \
@@ -188,10 +210,22 @@ pub mod build {
             flavor == "store" || flavor == "full",
             "unexpected pa-flavor flavor {flavor:?}"
         );
+        let native = env::var("DEP_PA_FLAVOR_TWITCH_NATIVE").as_deref() == Ok("1");
+        let os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+        println!("cargo::rerun-if-env-changed={ALLOW_ANY_TARGET}");
+        let any_target = env::var(ALLOW_ANY_TARGET).as_deref() == Ok("1");
+        assert!(
+            allowed(&flavor, native, &os, any_target),
+            "native Twitch playback in a store build is for tvOS only (ADR-0246), not {os}"
+        );
+        println!("cargo::rustc-check-cfg=cfg(pa_twitch_extras)");
+        if native && flavor == "full" {
+            println!("cargo::rustc-cfg=pa_twitch_extras");
+        }
         println!("cargo::rustc-cfg=pa_flavor=\"{flavor}\"");
-        for (key, cfg) in CAPABILITY_CFGS {
+        for key in CAPABILITIES {
             if env::var(format!("DEP_PA_FLAVOR_{key}")).as_deref() == Ok("1") {
-                println!("cargo::rustc-cfg={cfg}");
+                println!("cargo::rustc-cfg={}", cfg_of(key));
             }
         }
     }
@@ -214,14 +248,31 @@ mod tests {
     #[test]
     fn store_means_no_full_only_capability() {
         let enabled = enabled_capabilities();
-        assert_eq!(Flavor::CURRENT == Flavor::Store, enabled.is_empty());
+        if cfg!(all(feature = "tvos-store-twitch", pa_flavor = "store")) {
+            // ADR-0246: exactly one, and the build is still `store`.
+            assert_eq!(enabled, [Capability::TwitchNative]);
+        } else {
+            assert_eq!(Flavor::CURRENT == Flavor::Store, enabled.is_empty());
+        }
         assert_eq!(full_only_markers().len(), enabled.len());
         for c in Capability::ALL {
             assert_eq!(c.is_enabled(), enabled.contains(&c), "{}", c.id());
         }
     }
 
-    #[cfg(pa_flavor = "store")]
+    #[test]
+    fn only_tvos_gets_native_playback_in_a_store_build() {
+        use build::allowed;
+        assert!(allowed("store", true, "tvos", false));
+        for os in ["ios", "macos", "android", "windows", "linux", ""] {
+            assert!(!allowed("store", true, os, false), "{os}");
+            assert!(allowed("store", false, os, false), "{os}");
+            assert!(allowed("full", true, os, false), "{os}");
+        }
+        assert!(allowed("store", true, "linux", true));
+    }
+
+    #[cfg(all(pa_flavor = "store", not(feature = "tvos-store-twitch")))]
     #[test]
     fn store_build_has_no_markers() {
         assert_eq!(Flavor::CURRENT, Flavor::Store);

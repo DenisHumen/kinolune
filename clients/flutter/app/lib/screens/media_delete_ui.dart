@@ -27,6 +27,7 @@ const showSeasonDeleteKey = ValueKey('show-delete-season');
 const mediaDeleteDialogKey = ValueKey('media-delete-dialog');
 const mediaDeleteCancelKey = ValueKey('media-delete-cancel');
 const mediaDeleteTrashKey = ValueKey('media-delete-trash');
+const mediaDeleteForgetKey = ValueKey('media-delete-forget');
 const mediaDeletePermanentKey = ValueKey('media-delete-permanent');
 const mediaDeleteSizeKey = ValueKey('media-delete-size');
 
@@ -136,7 +137,13 @@ Future<bool> confirmDeleteMedia(
   }
   messenger?.showSnackBar(
     SnackBar(
-      content: Text(permanent ? l.libraryDeleteDone : l.libraryDeleteTrashed),
+      content: Text(
+        plan.isEmpty
+            ? l.libraryDeleteForgotten
+            : permanent
+            ? l.libraryDeleteDone
+            : l.libraryDeleteTrashed,
+      ),
     ),
   );
   return true;
@@ -234,8 +241,10 @@ class _DeleteDialog extends StatelessWidget {
                     style: theme.textTheme.titleSmall,
                   ),
                 ),
-              const SizedBox(height: 12),
-              Text(l.libraryDeleteTrashNote),
+              if (plan.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(l.libraryDeleteTrashNote),
+              ],
             ],
           ),
         ),
@@ -247,17 +256,29 @@ class _DeleteDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
           child: Text(l.commonCancel),
         ),
-        TextButton(
-          key: mediaDeletePermanentKey,
-          style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
-          onPressed: plan.isEmpty ? null : () => Navigator.pop(context, true),
-          child: Text(l.libraryDeletePermanent),
-        ),
-        FilledButton(
-          key: mediaDeleteTrashKey,
-          onPressed: plan.isEmpty ? null : () => Navigator.pop(context, false),
-          child: Text(l.libraryDeleteToTrash),
-        ),
+        // BUG-135: another device deleted the files before us. Nothing goes
+        // to the trash; the delete only makes the library forget them.
+        if (plan.isEmpty)
+          FilledButton(
+            key: mediaDeleteForgetKey,
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.libraryDeleteForget),
+          )
+        else ...[
+          TextButton(
+            key: mediaDeletePermanentKey,
+            style: TextButton.styleFrom(
+              foregroundColor: theme.colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l.libraryDeletePermanent),
+          ),
+          FilledButton(
+            key: mediaDeleteTrashKey,
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.libraryDeleteToTrash),
+          ),
+        ],
       ],
     );
   }

@@ -62,7 +62,7 @@ with open(f"{d}/a.wav", "wb") as f:
 EOF
 chmod -R a+rwX "$work"
 docker run --rm --name pa-test-srv012-film -u "$(id -u):$(id -g)" \
-    -v "$ff:/ff:ro" -v "$work:/w" -e LD_LIBRARY_PATH=/ff/lib "$alpine" \
+    -v "$ff:/ff:ro" -v "$ff:/usr/local/lib/kinolune-server:ro" -v "$work:/w" -e LD_LIBRARY_PATH=/ff/lib "$alpine" \
     /ff/ffmpeg -hide_banner -loglevel error -y -i /w/src/v.y4m -i /w/src/a.wav \
     -c:v libopenh264 -b:v 3000k -c:a ac3 "/w/media/Movies/Arrival (2016)/Arrival.2016.1080p.mkv"
 rm -rf "$work/src"
@@ -72,7 +72,7 @@ docker network create "$net" >/dev/null
 # FFmpeg where the image has it.
 docker run -d --name "$srv" --network "$net" --hostname kinolune-test \
     -u "$(id -u):$(id -g)" \
-    -v "$bin:/usr/local/bin/alpha-media:ro" -v "$ff:/usr/lib/kinolune-server:ro" \
+    -v "$bin:/usr/local/bin/alpha-media:ro" -v "$ff:/usr/lib/kinolune-server:ro" -v "$ff:/usr/local/lib/kinolune-server:ro" \
     -v "$work/media:/media:ro" -v "$work/data:/data" \
     -e ALPHA_MEDIA_DATA_DIR=/data -e ALPHA_MEDIA_METADATA=off -e HOME=/data \
     "$alpine" /usr/local/bin/alpha-media >/dev/null

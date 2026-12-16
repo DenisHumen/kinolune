@@ -221,13 +221,24 @@ pub struct TwitchFeatures {
 impl TwitchFeatures {
     /// Resolves the features of this build ([`Flavor::CURRENT`]).
     pub fn resolve(config: &RemoteConfig, ctx: &ClientContext) -> Self {
-        Self::resolve_for(config, ctx, Flavor::CURRENT)
+        Self::resolve_with(config, ctx, Flavor::CURRENT, cfg!(pa_twitch_native))
     }
 
     /// Resolves the features for a given flavor (tests and diagnostics; a
     /// store build never acts on a `Native` choice).
     pub fn resolve_for(config: &RemoteConfig, ctx: &ClientContext, flavor: Flavor) -> Self {
-        if flavor == Flavor::Store {
+        Self::resolve_with(config, ctx, flavor, flavor == Flavor::Full)
+    }
+
+    /// `native`: the build can play by itself. A store build that can (Apple
+    /// TV, ADR-0246) gets the player and none of the other features.
+    pub fn resolve_with(
+        config: &RemoteConfig,
+        ctx: &ClientContext,
+        flavor: Flavor,
+        native: bool,
+    ) -> Self {
+        if !native {
             return Self {
                 player: PlayerChoice::Embed(EmbedReason::StoreBuild),
                 chapters_gql: false,
@@ -265,11 +276,12 @@ impl TwitchFeatures {
                 _ => PlayerChoice::Embed(EmbedReason::MissingQueryHash),
             }
         };
+        let full = flavor == Flavor::Full;
         Self {
             player,
-            chapters_gql: twitch.chapters_gql,
-            chat_replay: twitch.chat_replay,
-            archive: twitch.archive,
+            chapters_gql: full && twitch.chapters_gql,
+            chat_replay: full && twitch.chat_replay,
+            archive: full && twitch.archive,
         }
     }
 }

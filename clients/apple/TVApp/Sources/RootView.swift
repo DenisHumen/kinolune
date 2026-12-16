@@ -20,6 +20,7 @@ struct RootView: View {
     @StateObject private var topShelf = TopShelfModel()
     @StateObject private var music = MusicModel()
     @StateObject private var musicPlayer = MusicPlayer()
+    @StateObject private var twitch = TwitchModel()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -49,6 +50,7 @@ struct RootView: View {
         .environmentObject(profiles)
         .environmentObject(music)
         .environmentObject(musicPlayer)
+        .environmentObject(twitch)
         .environment(\.videoStarted) { [musicPlayer] in musicPlayer.videoStarted() }
         // TV-013: the music of the open library, read again with it.
         .task(id: browse.phase) {
@@ -62,8 +64,9 @@ struct RootView: View {
         .task(id: browse.phase) { await library.start(library: browse.library, phase: browse.phase) }
         .task {
             await browse.load()
-            profiles.onProfileChanged = { [browse, router, music, musicPlayer] in
+            profiles.onProfileChanged = { [browse, router, music, musicPlayer, twitch] in
                 router.resetAll()
+                twitch.profileChanged()
                 musicPlayer.use(browse.music)
                 await browse.load()
                 await music.load(browse.music)
@@ -112,10 +115,10 @@ struct RootView: View {
         switch tab {
         case .home: HomeView()
         case .movies, .tvShows: LibraryGridView(tab: tab)
+        case .twitch: TwitchView()
         case .music: MusicView()
         case .search: SearchView()
         case .settings: SettingsView()
-        default: SectionPlaceholderView(tab: tab)
         }
     }
 }

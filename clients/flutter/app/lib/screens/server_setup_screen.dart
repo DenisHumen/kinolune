@@ -57,18 +57,49 @@ Future<bool> openServerSetup(BuildContext context, DiscoveredServer server) =>
 /// set up — the address and certificate come from the announcement, never
 /// from the link; otherwise nothing happens. True when the user went on to
 /// the library at the end.
+///
+/// SRV-026: the QR code of the server's web page names its [address], too.
+/// Such a link also adds a server that is set up already (the sign-in
+/// form), by the address when mDNS does not find it: a container behind a
+/// bridge is not announced. There the form shows the certificate, as for an
+/// address typed by hand.
 Future<bool> openNewServer(
   BuildContext context,
   String id, {
+  String? address,
   Duration timeout = kServerLookup,
 }) async {
   final services = Services.read(context);
   if (services.serverSetup == null) return false;
+  if (address != null && _addedAt(services, address)) {
+    _sayAdded(context);
+    return true;
+  }
   final server = await findNewServerOnLan(
     services.discovery,
     id,
-    timeout: timeout,
+    timeout: address == null ? timeout : kServerLookupWithAddress,
+    setUpToo: address != null,
   );
+  if (address != null && !(server?.needsSetup ?? false)) {
+    if (!context.mounted) return false;
+    if (server != null && _added(services, server)) {
+      _sayAdded(context);
+      return true;
+    }
+    final at = Uri.parse('https://$address');
+    final added = await addFoundKinoluneServer(
+      context,
+      server ??
+          DiscoveredServer(
+            name: 'Kinolune', // l10n-ignore
+            host: at.host,
+            port: at.port,
+            id: id,
+          ),
+    );
+    return added != null;
+  }
   if (server == null) {
     debugPrint('New server not found on this LAN');
     return false;
@@ -77,6 +108,20 @@ Future<bool> openNewServer(
   if (!context.mounted) return false;
   return openServerSetup(context, server);
 }
+
+bool _addedAt(AppServices services, String address) =>
+    services.managedSources.any(
+      (m) => m.type == SourceType.kinolune && m.address.endsWith('//$address'),
+    );
+
+void _sayAdded(BuildContext context) => ScaffoldMessenger.maybeOf(context)
+  ?..hideCurrentSnackBar()
+  ..showSnackBar(
+    SnackBar(
+      key: const ValueKey('server-already-added'),
+      content: Text(context.l10n.serverSetupAlreadyAdded),
+    ),
+  );
 
 /// The words for a failed server call; [owner] and [folders] tell what
 /// the user was doing.

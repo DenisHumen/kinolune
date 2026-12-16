@@ -7,11 +7,16 @@
 # comment line. Adding full-only code means adding its distinctive strings
 # or module path here in the same PR (docs/dev/flavors.md).
 
+# Sections: the `tvos-store` check (ADR-0246) allows the patterns between
+# `#@ twitch-native` and `#@ end`, native live and VOD playback, and the
+# marker of that capability. Everything else stays forbidden there too.
+
 # pa-flavor markers of the full-only capabilities. The client facades
 # return them from build_capabilities(), so every full core has them.
 kinolune-full-only:
 
 # Native Twitch playback (TWI-004, pa_twitch::playback::{gql,usher,hls}).
+#@ twitch-native
 usher.ttvnw.net
 gql.twitch.tv
 pa_twitch::playback::gql
@@ -26,6 +31,7 @@ pa_twitch::playback::live
 9pa_twitch8playback3hls
 9pa_twitch8playback6native
 9pa_twitch8playback4live
+#@ end
 
 # VOD chat replay through GQL and TwitchDownloader files (TWI-016).
 pa_twitch::chat_replay

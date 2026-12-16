@@ -4,7 +4,7 @@
 //! TwitchDownloader comments; the page cache around the playhead; the
 //! binary search that keeps the chat at the video position after a seek;
 //! TwitchDownloader files. No network.
-#![cfg(pa_twitch_native)]
+#![cfg(pa_twitch_extras)]
 
 use std::io::Write;
 use std::sync::Arc;

@@ -215,8 +215,14 @@ jobs:
       - name: Store artifact check of the xcframework (CORE-013)
         run: |
           # The xcframework above is the store flavor (PA_FLAVOR default):
-          # no full-only string or symbol in any slice (ADR-0007).
-          tools/flavor/check-artifacts.sh store tools/bindings/PACore/PACoreFFI.xcframework | tee -a "$GITHUB_STEP_SUMMARY"
+          # no full-only string or symbol in the iOS and macOS slices
+          # (ADR-0007); the tvOS slices may have native Twitch playback and
+          # nothing else (ADR-0246).
+          set -o pipefail
+          fw=tools/bindings/PACore/PACoreFFI.xcframework
+          tools/flavor/check-artifacts.sh store "$fw"/ios-* "$fw"/macos-* | tee -a "$GITHUB_STEP_SUMMARY"
+          tools/flavor/check-artifacts.sh tvos-store "$fw"/tvos-arm64 | tee -a "$GITHUB_STEP_SUMMARY"
+          tools/flavor/check-artifacts.sh tvos-store "$fw"/tvos-arm64-simulator | tee -a "$GITHUB_STEP_SUMMARY"
           # Positive control: a full core for this Mac trips the same check,
           # so the store pass is not blindness to Mach-O archives.
           cargo build -p pa-ffi --lib --release --locked --features full
@@ -289,6 +295,11 @@ jobs:
           echo "tvOS simulator: $name ($udid)"
           echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
       - name: Unit and UI tests (xcodebuild test)
+        env:
+          # TV-012: the Twitch application id, as in release-app.yml; empty
+          # for forks. Xcode reads it from the environment as a build setting
+          # (TVApp/project.yml), so it is on no command line.
+          KINOLUNE_TWITCH_CLIENT_ID: ${{ secrets.KINOLUNE_TWITCH_CLIENT_ID }}
         run: |
           set -o pipefail
           xcodebuild test \

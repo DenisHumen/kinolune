@@ -23,11 +23,15 @@
 //! reach the right episodes. Explicit `SxxEyy` names stay as they are;
 //! shows (non-anime works) are not renumbered.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use pa_anime_mappings::MappingIndex;
 use pa_library::rusqlite::{OptionalExtension, Transaction, params};
 use pa_metadata::tmdb::Details;
-use pa_recognition::numbering::{Placement, Projections, Series};
-use pa_recognition::parse::parse;
+use pa_recognition::numbering::{
+    EpisodeGroup, Placement, Projections, SeasonEpisode, Series, Written,
+};
+use pa_recognition::parse::{ParsedName, parse};
 use pa_recognition::title::TitleKey;
 
 use crate::Error;
@@ -131,7 +135,7 @@ pub fn series_of_details_with(
     anime: Option<&crate::AnimeTitles>,
 ) -> Option<Series> {
     let tmdb = u32::try_from(details.id).ok()?;
-    Some(series_with(
+    let mut s = series_with(
         tmdb,
         details
             .seasons
@@ -139,7 +143,162 @@ pub fn series_of_details_with(
             .map(|s| (s.season_number, s.episode_count)),
         mappings,
         anime,
-    ))
+    );
+    s.tmdb_years = details
+        .seasons
+        .iter()
+        .filter(|s| s.season_number >= 1)
+        .filter_map(|s| {
+            let year = s.air_date.as_deref()?.get(..4)?.parse().ok()?;
+            Some((s.season_number, year))
+        })
+        .collect();
+    s.names = [&details.title, &details.original_title]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect();
+    Some(s)
+}
+
+/// A TMDB episode group as a layout: position = season of the group, 0 for
+/// its specials (a group without them starts at its first season).
+fn group_layout(g: &pa_metadata::tmdb::EpisodeGroup) -> EpisodeGroup {
+    let mut parts: Vec<_> = g.groups.iter().collect();
+    parts.sort_by_key(|p| p.order);
+    let mut seasons: Vec<Vec<SeasonEpisode>> = Vec::with_capacity(parts.len() + 1);
+    for (i, part) in parts.iter().enumerate() {
+        let mut eps: Vec<_> = part.episodes.iter().collect();
+        eps.sort_by_key(|e| e.order);
+        let specials = !eps.is_empty() && eps.iter().all(|e| e.season_number == 0);
+        if i == 0 && !specials {
+            seasons.push(Vec::new());
+        }
+        seasons.push(
+            eps.iter()
+                .map(|e| SeasonEpisode::new(e.season_number, e.episode_number))
+                .collect(),
+        );
+    }
+    EpisodeGroup {
+        id: g.id.clone(),
+        name: g.name.clone(),
+        seasons,
+    }
+}
+
+/// Whether some of `files` is written in a season TMDB does not have and
+/// the AniDB entries cannot place: the TMDB episode groups may know it
+/// (META-039). Asked before they are fetched, as they cost requests.
+#[must_use]
+pub fn wants_groups(series: &Series, files: &[(i64, String)]) -> bool {
+    files.iter().any(|(_, path)| {
+        let parsed = named_season(parse(path).best().parsed.clone());
+        parsed.season.is_some_and(|s| {
+            series.lacks_season(s)
+                && parsed.episodes.iter().any(|e| {
+                    series.entries.is_empty()
+                        || series
+                            .resolve(Written::Season(SeasonEpisode::new(s, e.number)))
+                            .is_none()
+                })
+        })
+    })
+}
+
+/// Adds the TMDB episode group `g` to `series`.
+pub fn add_group(series: &mut Series, g: &pa_metadata::tmdb::EpisodeGroup) {
+    series.groups.push(group_layout(g));
+}
+
+/// BUG-075: the sequel number is the season, as the scan reads it
+/// (`Title 2 - S01E05` is season 2, META-032); without this the written
+/// `S01` folded sequels into season 1. Only over a written season 1:
+/// `… 2nd Season Part 2 - S02E02` names its season and part already, its
+/// last `2` is no sequel number.
+fn named_season(mut parsed: ParsedName) -> ParsedName {
+    if parsed.season == Some(1)
+        && let Some(title) = parsed.title.clone()
+        && let Some((base, season)) = crate::recognize::sequel_season(&title, &parsed)
+    {
+        parsed.title = Some(base);
+        parsed.season = Some(season);
+    }
+    parsed
+}
+
+/// The seasons of the files as one long season (META-038): a release cut
+/// into seasons 1…k whose folders are complete (`1-12`, `1-12`) and together
+/// are exactly the one season TMDB has (24). `None` in every other case.
+fn cut_season(series: &Series, files: &[(i64, ParsedName)]) -> Option<EpisodeGroup> {
+    let mut sizes = series.tmdb_seasons.iter();
+    let (&season, &count) = sizes.next()?;
+    if season != 1 || sizes.next().is_some() {
+        return None;
+    }
+    let mut written: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+    for (_, p) in files {
+        let Some(s) = p.season.filter(|&s| s >= 1) else {
+            continue;
+        };
+        let set = written.entry(s).or_default();
+        set.extend(p.episodes.iter().map(|e| e.number));
+    }
+    if written.len() < 2 {
+        return None;
+    }
+    let mut seasons = vec![Vec::new()];
+    let mut next = 1;
+    for (i, (&s, eps)) in written.iter().enumerate() {
+        let size = u32::try_from(eps.len()).ok()?;
+        if usize::try_from(s).ok()? != i + 1 || !eps.iter().copied().eq(1..=size) {
+            return None;
+        }
+        seasons.push(
+            (next..next + size)
+                .map(|e| SeasonEpisode::new(1, e))
+                .collect(),
+        );
+        next += size;
+    }
+    (next - 1 == count).then(|| EpisodeGroup {
+        id: "files".to_owned(),
+        name: String::new(),
+        seasons,
+    })
+}
+
+/// What the rest of the name says about the season of a file written
+/// `S01` or without a season, checked against the series (META-038,
+/// META-039); `None` when nothing does.
+fn evident_season(series: &Series, parsed: &ParsedName) -> Option<(Option<String>, u32)> {
+    if parsed.season.is_some_and(|s| s != 1) || !parsed.absolute.is_empty() {
+        return None;
+    }
+    let fits = |season: u32| {
+        let size = series.tmdb_seasons.get(&season).copied().unwrap_or(0);
+        !parsed.episodes.is_empty() && parsed.episodes.iter().all(|e| e.number <= size)
+    };
+    // `Title III - S01E05`: a sequel only when the series has a season 3.
+    if parsed.season == Some(1)
+        && let Some(title) = parsed.title.as_deref()
+        && let Some((base, last)) = title.trim().rsplit_once(' ')
+        && last.chars().all(|c| matches!(c, 'I' | 'V' | 'X'))
+        && let Some(season) = TitleKey::new(title).season.filter(|&s| s >= 2)
+        && !is_name(series, title)
+        && fits(season)
+    {
+        return Some((Some(base.to_owned()), season));
+    }
+    // `Title (2013)/… S01E05`: the season that began that year.
+    let season = series.season_of_year(i32::from(parsed.year?))?;
+    fits(season).then(|| (parsed.title.clone(), season))
+}
+
+/// Whether `title` is a name of the whole series.
+fn is_name(series: &Series, title: &str) -> bool {
+    let key = TitleKey::new(title).loose;
+    series.names.iter().any(|n| TitleKey::new(n).loose == key)
 }
 
 /// TMDB positions of the files `(file id, relative path)` of an anime work
@@ -165,34 +324,63 @@ pub fn renumber_with(
         .iter()
         .find_map(|t| series.entry_named(t))
         .or_else(|| anidb.and_then(|a| series.entry(a)));
-    files
+    let files: Vec<(i64, ParsedName)> = files
         .iter()
-        .filter_map(|(id, path)| {
-            let mut parsed = parse(path).best().parsed.clone();
-            // BUG-075: the sequel number is the season, as the scan reads it
-            // (`Title 2 - S01E05` is season 2, META-032); without this the
-            // written `S01` folded sequels into season 1. Only over a written
-            // season 1: `… 2nd Season Part 2 - S02E02` names its season and
-            // part already, its last `2` is no sequel number.
-            if parsed.season == Some(1)
-                && let Some(title) = parsed.title.clone()
-                && let Some((base, season)) = crate::recognize::sequel_season(&title, &parsed)
-            {
-                parsed.title = Some(base);
-                parsed.season = Some(season);
-            }
-            let key = parsed.title.as_deref().map(TitleKey::new);
+        .map(|(id, path)| (*id, named_season(parse(path).best().parsed.clone())))
+        .collect();
+    let mut cut;
+    let series = match cut_season(series, &files).filter(|_| series.groups.is_empty()) {
+        Some(g) => {
+            cut = series.clone();
+            cut.groups.push(g);
+            &cut
+        }
+        None => series,
+    };
+    files
+        .into_iter()
+        .filter_map(|(id, mut parsed)| {
             let own = parsed.title.as_deref().and_then(|t| {
                 series
                     .entry_named(t)
                     .or_else(|| series.entry_suffixed(t, titles))
             });
+            let mut evident = false;
+            if let Some(e) = own {
+                // `Railgun S - S01E05`: the release numbers the entry it
+                // names from 1, its `S01` is not the series' first season.
+                let first = matches!(
+                    series.entries[e].tmdb,
+                    None | Some(Placement::Season {
+                        season: 1,
+                        offset: 0
+                    })
+                );
+                if parsed.season == Some(1) && !first {
+                    parsed.season = None;
+                }
+            } else if let Some((title, season)) = evident_season(series, &parsed) {
+                parsed.title = title;
+                parsed.season = Some(season);
+                evident = true;
+            } else if let Some(t) = parsed.title.as_deref()
+                && is_name(series, t)
+                && TitleKey::new(t)
+                    .season
+                    .is_some_and(|s| series.lacks_season(s))
+            {
+                // `Title III - 02` where «Title III» is the whole series.
+                parsed.title = None;
+            }
+            let key = parsed.title.as_deref().map(TitleKey::new);
             // A title with its own season or part (`Haikyu!! Season 2`) is
             // not the entry another title of the work names (`Haikyu!!`).
             let qualified = key.is_some_and(|k| k.season.is_some() || k.part.is_some());
             let used = own.or(hint.filter(|_| !qualified));
             let episodes = series.read_parsed(&parsed, used);
-            let read_season = series.written_season(&parsed, used);
+            // A season read off the year or a roman numeral is checked against
+            // TMDB already: no question to the user.
+            let read_season = series.written_season(&parsed, used).filter(|_| !evident);
             // Season 0 only for an entry TMDB files as specials (an OVA
             // known by its AniDB entry, ADR-0227); a guessed special is not.
             let specials = used
@@ -204,7 +392,7 @@ pub fn renumber_with(
                         .is_some_and(|t| (t.season >= 1 || specials) && t.episode >= 1)
                 });
             placed.then_some(Renumbered {
-                file_id: *id,
+                file_id: id,
                 episodes,
                 read_season,
             })
@@ -403,6 +591,99 @@ pub(crate) fn flag_beyond_provider(
             work,
             files = n,
             "files past the provider's episodes: sent to review"
+        );
+    }
+    Ok(n)
+}
+
+/// The `signals.<name>` of a match set to true and the match sent to review.
+fn flag(tx: &Transaction<'_>, matched: i64, name: &str, now: i64) -> Result<(), Error> {
+    tx.execute(
+        "UPDATE matches AS m SET state = 'auto_review',
+             explanation_json = json_set(
+                 CASE WHEN json_valid(m.explanation_json) THEN m.explanation_json
+                      ELSE '{}' END,
+                 '$.signals', json_patch(
+                     CASE WHEN json_valid(m.explanation_json)
+                           AND json_type(m.explanation_json, '$.signals') = 'object'
+                          THEN json_extract(m.explanation_json, '$.signals')
+                          ELSE '{}' END,
+                     json_object(?2, json('true')))),
+             updated_at_ms = ?3
+         WHERE m.id = ?1",
+        params![matched, name, now],
+    )?;
+    Ok(())
+}
+
+/// META-038, a third layout self-check: every file is accounted for.
+///
+/// - A file written with an episode number that has no episode in the
+///   matched series `work` would be nowhere in the library
+///   (`signals.unplaced`).
+/// - A special numbered by its release (`Title Specials - S01E02`, not
+///   `S00E02` or a `Specials` folder of the series) is not the second
+///   special of the provider's list when that list is longer than the
+///   release (META-039, `signals.special_guessed`).
+///
+/// `specials` is the size of the provider's season 0, when it was read just
+/// now. Returns the number of matches sent to review.
+pub(crate) fn flag_lost_files(
+    tx: &Transaction<'_>,
+    work: i64,
+    specials: Option<usize>,
+    now: i64,
+) -> Result<usize, Error> {
+    let rows: Vec<(i64, String, Option<i64>)> = {
+        let mut stmt = tx.prepare_cached(concat!(
+            "SELECT m.id, f.path,
+                    (SELECT min(e.season_number) FROM match_episodes me
+                     JOIN episodes e ON e.id = me.episode_id WHERE me.match_id = m.id)
+             FROM matches m JOIN files f ON f.id = m.file_id
+             JOIN works w ON w.id = m.work_id
+             WHERE m.work_id = ?1 AND m.state = 'auto' AND w.kind IN ('show', 'anime')
+               AND f.missing_since_ms IS NULL
+               AND NOT EXISTS (SELECT 1 FROM match_episodes me JOIN episodes e
+                               ON e.id = me.episode_id
+                               WHERE me.match_id = m.id AND ifnull(e.season_number, 1) <> 0)
+               AND ",
+            recomputable!()
+        ))?;
+        stmt.query_map([work], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<_, _>>()?
+    };
+    if rows.is_empty() {
+        return Ok(0);
+    }
+    let guessed = specials.unwrap_or(0) > rows.iter().filter(|(_, _, s)| *s == Some(0)).count();
+    let mut n = 0;
+    for (id, path, season) in &rows {
+        let result = parse(path);
+        let p = &result.best().parsed;
+        let numbered = !(p.episodes.is_empty() && p.absolute.is_empty());
+        let signal = match season {
+            None if numbered => "unplaced",
+            Some(0)
+                if guessed
+                    && result
+                        .best()
+                        .reasons
+                        .iter()
+                        .any(|r| r == "season:specials_suffix") =>
+            {
+                "special_guessed"
+            }
+            _ => continue,
+        };
+        flag(tx, *id, signal, now)?;
+        n += 1;
+    }
+    if n > 0 {
+        tracing::info!(
+            target: "pa_catalog::metadata",
+            work,
+            files = n,
+            "files without a sure episode: sent to review"
         );
     }
     Ok(n)

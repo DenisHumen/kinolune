@@ -3,6 +3,7 @@
 // top-level tab with its own path, so a section keeps its place when the
 // user moves to another tab and back. Menu/Back pops the stack first and
 // returns to the tab bar at the root (system behaviour of TabView).
+import PACore
 import SwiftUI
 
 /// Screens pushed inside a tab. Detail screens arrive with TV-007; the
@@ -21,6 +22,9 @@ enum AppRoute: Hashable {
     case artist(key: String)
     case mix(key: String)
     case playlist(id: Int64)
+    /// TV-012: Twitch.
+    case twitchChannel(TwitchChannel)
+    case twitchSearch
 }
 
 @MainActor

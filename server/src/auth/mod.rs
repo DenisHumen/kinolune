@@ -410,6 +410,18 @@ fn new_setup_code() -> String {
     code
 }
 
+/// Whether `code` is one that [`new_setup_code`] makes.
+fn is_setup_code(code: &str) -> bool {
+    code.len() == 19
+        && code.bytes().enumerate().all(|(i, b)| {
+            if i % 5 == 4 {
+                b == b'-'
+            } else {
+                b.is_ascii_uppercase() || (b'2'..=b'9').contains(&b)
+            }
+        })
+}
+
 fn normalize_code(code: &str) -> String {
     code.chars()
         .filter(char::is_ascii_alphanumeric)
@@ -491,7 +503,13 @@ impl Auth {
         if has_admin {
             let _ = std::fs::remove_file(&auth.inner.setup_file);
         } else {
-            let code = new_setup_code();
+            // The printed code stays good after a restart (SRV-026): whoever
+            // installs in the evening may set up in the morning.
+            let code = std::fs::read_to_string(&auth.inner.setup_file)
+                .ok()
+                .map(|c| c.trim().to_owned())
+                .filter(|c| is_setup_code(c))
+                .unwrap_or_else(new_setup_code);
             match write_private(&auth.inner.setup_file, &format!("{code}\n")) {
                 Ok(()) => tracing::info!(
                     file = %auth.inner.setup_file.display(),
@@ -1220,6 +1238,23 @@ impl Auth {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_setup_code_is_recognised() {
+        for _ in 0..50 {
+            assert!(is_setup_code(&new_setup_code()));
+        }
+        for bad in [
+            "",
+            "AAAA",
+            "AAAA-AAAA-AAAA-AAA",
+            "AAAA-AAAA-AAAA-AAAA-",
+            "aaaa-AAAA-AAAA-AAAA",
+            "AAAA-AAAA-AAAA-AAA1",
+        ] {
+            assert!(!is_setup_code(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn rfc3339_round_trip() {

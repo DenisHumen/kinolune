@@ -175,6 +175,26 @@ impl Ffmpeg {
         Ok(lib)
     }
 
+    /// The process-wide instance, loaded from directory `dir` if there is
+    /// none yet: for a program that ships FFmpeg in a directory of its own
+    /// (the media server). Everything that asks [`shared`](Self::shared)
+    /// later gets it.
+    ///
+    /// # Errors
+    ///
+    /// As [`load_from_dir`](Self::load_from_dir).
+    pub fn shared_from_dir(dir: impl AsRef<Path>) -> Result<&'static Self, ProbeError> {
+        let mut slot = SHARED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(lib) = *slot {
+            return Ok(lib);
+        }
+        let lib: &'static Self = Box::leak(Box::new(Self::load_from_dir(dir)?));
+        *slot = Some(lib);
+        Ok(lib)
+    }
+
     /// Where the libraries were loaded from.
     #[must_use]
     pub fn origin(&self) -> &str {

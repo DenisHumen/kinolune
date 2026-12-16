@@ -77,6 +77,8 @@ EXTRA_INPUTS: dict[str, tuple[str, ...]] = {
     "tools/qa/media/**": ("pa-trickplay", "pa-probe"),
     "docs/dev/db.md": ("pa-library",),
     "tools/ci/prebuilt.sh": ("pa-player-io",),
+    # The server's web page copies the palette; a test compares them (SRV-026).
+    "design/tokens/generated/web/tokens.css": ("pa-server",),
 }
 # Crates rust.yml also tests on Windows and macOS (job test-os).
 OS_CRATES = ("pa-vfs", "pa-secrets", "pa-log", "pa-library")
