@@ -12,9 +12,11 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../platform/form_factor.dart';
 import '../services/external_links.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/settings_tiles.dart';
@@ -76,8 +78,24 @@ class _AccountScreenState extends State<AccountScreen> {
     ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text)));
 
+  /// The page opens on this very screen: show the code first, with a button
+  /// that copies it and goes on.
+  bool get _codeFirst =>
+      FormFactorScope.of(context) == FormFactor.phone && _c.pendingCode != null;
+
+  Future<void> _openPage(Uri url) async {
+    if (_c.pendingCode case final code? when _codeFirst) {
+      await Clipboard.setData(ClipboardData(text: code));
+    }
+    await (widget.openUrl ?? openExternalLink)(url);
+  }
+
   Future<void> _signIn(AccountProvider provider) async {
-    final ok = await _c.signIn(provider, widget.openUrl ?? openExternalLink);
+    final ok = await _c.signIn(provider, (url) async {
+      // BUG-157: on a phone the browser would cover the code it asks for.
+      if (_codeFirst) return true;
+      return (widget.openUrl ?? openExternalLink)(url);
+    });
     if (!mounted) return;
     if (ok) {
       _say(context.l10n.accountSignedInDone);
@@ -297,21 +315,24 @@ class _AccountScreenState extends State<AccountScreen> {
   Widget _waiting(AppLocalizations l) {
     final url = _c.pendingUrl;
     final code = _c.pendingCode;
+    final codeFirst = _codeFirst;
     return SettingsSection(
       key: const ValueKey('account-waiting'),
       icon: Icons.open_in_browser,
       title: l.accountWaitingBrowser,
-      subtitle: l.accountWaitingHint,
+      subtitle: codeFirst ? l.accountCodeFirstHint : l.accountWaitingHint,
       children: [
         if (code != null) _code(l, code),
         if (url != null) ...[
-          Center(child: QrCodeView(data: url.toString(), size: 180)),
-          const SizedBox(height: 8),
+          if (!codeFirst) ...[
+            Center(child: QrCodeView(data: url.toString(), size: 180)),
+            const SizedBox(height: 8),
+          ],
           SettingsTile(
             key: const ValueKey('account-open-browser'),
             icon: Icons.open_in_new,
-            title: l.accountOpenBrowser,
-            onTap: () => unawaited((widget.openUrl ?? openExternalLink)(url)),
+            title: codeFirst ? l.accountCopyCodeOpen : l.accountOpenBrowser,
+            onTap: () => unawaited(_openPage(url)),
           ),
         ],
         SettingsTile(

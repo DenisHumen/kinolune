@@ -21,6 +21,7 @@ import '../services/preferences.dart';
 import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/shift_guard.dart';
 import '../widgets/stable_semantics_slot.dart';
 import 'device_sync.dart';
 import 'family_notice.dart';
@@ -551,53 +552,100 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(l.familyJoinOfferTitle, style: theme.textTheme.titleLarge),
-        for (final f in _families) ...[
-          const SizedBox(height: 8),
-          Text(
-            l.familyJoinOfferBody(_names(f.devices)),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: KColors.textSecondary,
-            ),
+        const SizedBox(height: 8),
+        Text(
+          // One text for all (BUG-157); the names are in the rows then.
+          _families.length == 1
+              ? l.familyJoinOfferBody(_names(_families.single.devices))
+              : l.familyJoinOfferBodyMany,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: KColors.textSecondary,
           ),
-          if (f.sharedSources > 0) ...[
-            const SizedBox(height: 6),
-            Row(
-              key: ValueKey('family-join-same-source-${f.familyId}'),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.folder_shared, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    l.familyJoinOfferSameSource,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+        ),
+        const SizedBox(height: 12),
+        ShiftGuard(
+          revision: _families.map((f) => f.familyId).join(','),
+          child: _families.length == 1 ? _single(context) : _rows(context),
+        ),
+      ],
+    );
+  }
+
+  Widget _sameSource(BuildContext context, NearbyFamily f) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      key: ValueKey('family-join-same-source-${f.familyId}'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.folder_shared, size: 18),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            context.l10n.familyJoinOfferSameSource,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _joinButton(BuildContext context, NearbyFamily f) => KButton(
+    key: ValueKey('family-join-${f.familyId}'),
+    label: context.l10n.familyJoinOfferAction,
+    icon: Icons.group_add,
+    primary: _families.length == 1,
+    onPressed: () => unawaited(_join(f)),
+  );
+
+  Widget? _laterButton(BuildContext context) => widget.onLater == null
+      ? null
+      : KButton(
+          key: const ValueKey('family-join-later'),
+          label: context.l10n.familyJoinOfferLater,
+          icon: Icons.close,
+          onPressed: widget.onLater,
+        );
+
+  Widget _single(BuildContext context) {
+    final f = _families.single;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (f.sharedSources > 0) _sameSource(context, f),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [_joinButton(context, f), ?_laterButton(context)],
+        ),
+      ],
+    );
+  }
+
+  /// Several nearby: a row for each, the name and its button.
+  Widget _rows(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final f in _families) ...[
+          Row(
             children: [
-              KButton(
-                key: ValueKey('family-join-${f.familyId}'),
-                label: l.familyJoinOfferAction,
-                icon: Icons.group_add,
-                primary: true,
-                onPressed: () => unawaited(_join(f)),
-              ),
-              if (widget.onLater case final later? when f == _families.last)
-                KButton(
-                  key: const ValueKey('family-join-later'),
-                  label: l.familyJoinOfferLater,
-                  icon: Icons.close,
-                  onPressed: later,
+              Expanded(
+                child: Text(
+                  f.devices.join(', '),
+                  style: theme.textTheme.titleMedium,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
+              ),
+              const SizedBox(width: 12),
+              _joinButton(context, f),
             ],
           ),
+          const SizedBox(height: 10),
+          if (f.sharedSources > 0) _sameSource(context, f),
         ],
+        ?_laterButton(context),
       ],
     );
   }

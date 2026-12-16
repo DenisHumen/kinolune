@@ -43,27 +43,34 @@ class _QrScanScreenState extends State<QrScanScreen> {
         foregroundColor: KColors.onArt,
         title: Text(l.devicesScanTitle),
       ),
-      body: Stack(
-        children: [
-          ReaderWidget(
-            onScan: _onScan,
-            codeFormat: Format.qrCode,
-            showGallery: false,
-            showToggleCamera: false,
-            cropPercent: 0.7,
-            tryInverted: true,
-          ),
-          Positioned(
-            left: 24,
-            right: 24,
-            bottom: 32,
-            child: Text(
-              l.devicesScanHint,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: KColors.onArt, fontSize: 16),
+      body: Theme(
+        data: Theme.of(context).copyWith(primaryColor: KColors.accent),
+        child: Stack(
+          children: [
+            ReaderWidget(
+              onScan: _onScan,
+              codeFormat: Format.qrCode,
+              showGallery: false,
+              showToggleCamera: false,
+              cropPercent: 0.7,
+              tryInverted: true,
+              // The frame takes `primaryColor`; the flash button must not sit
+              // on the hint.
+              actionButtonsAlignment: Alignment.topRight,
             ),
-          ),
-        ],
+            Positioned(
+              left: 24,
+              right: 24,
+              // Above the home indicator.
+              bottom: 32 + MediaQuery.viewPaddingOf(context).bottom,
+              child: Text(
+                l.devicesScanHint,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: KColors.onArt, fontSize: 16),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

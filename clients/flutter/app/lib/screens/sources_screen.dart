@@ -24,6 +24,7 @@ import '../widgets/availability_status.dart';
 import '../widgets/k_panel.dart';
 import '../widgets/secret_storage_text.dart' show secretFallbackWhy;
 import '../widgets/cards.dart';
+import '../widgets/format.dart';
 import '../widgets/focusable.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/scan_status.dart';
@@ -307,7 +308,7 @@ class _SourceCard extends StatelessWidget {
 
     final lines = <String>[
       source.type == SourceType.local
-          ? _displayPath(source.address)
+          ? displayFilePath(l, _displayPath(source.address))
           : playlistDisplay(sourceDisplayAddress(source)),
       if (source.username != null) l.settingsSourceUser(source.username!),
       lastScan == null

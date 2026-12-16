@@ -150,10 +150,12 @@ class Album {
 String displayFilePath(AppLocalizations l, String path) {
   final m = _iosContainer.firstMatch(path);
   if (m == null) return path;
-  return '${l.devicesThisDeviceTag} / '
-      '${path.substring(m.end).split('/').join(' / ')}';
+  final rest = path.substring(m.end).split('/').where((s) => s.isNotEmpty);
+  // BUG-157: «Library/…» is nothing a person can find in the Files app.
+  final hidden = rest.isEmpty || rest.first == 'Library';
+  return [l.devicesThisDeviceTag, if (!hidden) ...rest].join(' / ');
 }
 
 final _iosContainer = RegExp(
-  r'^(?:file://)?/.*/Containers/Data/Application/[0-9A-Fa-f-]{36}/(?:Documents/)?',
+  r'^(?:file://)?/.*/Containers/Data/Application/[0-9A-Fa-f-]{36}(?:/Documents)?(?:/|$)',
 );
