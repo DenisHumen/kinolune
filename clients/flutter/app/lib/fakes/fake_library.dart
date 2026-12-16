@@ -611,6 +611,10 @@ class FakeLibrary
     ];
   }
 
+  /// Items whose files another device deleted already: nothing to delete,
+  /// but still in the library (tests, BUG-135).
+  final Set<String> goneItems = {};
+
   /// The write probe of a sleeping NAS: [canDelete] waits for it (tests).
   Future<void>? deleteProbe;
 
@@ -623,24 +627,25 @@ class FakeLibrary
 
   @override
   Future<List<DeleteEntry>> deletePlan(List<String> itemIds) async => [
-    for (final i in _deleteItems(itemIds)) ...[
-      DeleteEntry(
-        sourceId: deleteSourceIds[i.id] ?? 1,
-        relPath: i.filePath.startsWith('/')
-            ? i.filePath.substring(1)
-            : i.filePath,
-        reason: DeleteReason.media,
-        // A demo size: a lossless track, or a film or episode.
-        sizeBytes: i.kind == ItemKind.track ? 40000000 : 1500000000,
-      ),
-      for (final s in deleteSatellites[i.id] ?? const <String>[])
+    for (final i in _deleteItems(itemIds))
+      if (!goneItems.contains(i.id)) ...[
         DeleteEntry(
           sourceId: deleteSourceIds[i.id] ?? 1,
-          relPath: s,
-          reason: DeleteReason.satellite,
-          sizeBytes: 50000,
+          relPath: i.filePath.startsWith('/')
+              ? i.filePath.substring(1)
+              : i.filePath,
+          reason: DeleteReason.media,
+          // A demo size: a lossless track, or a film or episode.
+          sizeBytes: i.kind == ItemKind.track ? 40000000 : 1500000000,
         ),
-    ],
+        for (final s in deleteSatellites[i.id] ?? const <String>[])
+          DeleteEntry(
+            sourceId: deleteSourceIds[i.id] ?? 1,
+            relPath: s,
+            reason: DeleteReason.satellite,
+            sizeBytes: 50000,
+          ),
+      ],
   ];
 
   @override

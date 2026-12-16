@@ -8,9 +8,12 @@
 
 import 'dart:async';
 
+import 'package:kinolune/platform/system_transparency.dart';
 import 'package:pa_design/pa_design.dart' show PaAmbientLight, PaAmbientMode;
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  // The same on every host: Linux CI has no such flag (BUG-137).
+  SystemTransparency.debugPlatformHasFlag = false;
   PaAmbientLight.driftEnabled = false;
   PaAmbientLight.forceMode = PaAmbientMode.off;
   await testMain();

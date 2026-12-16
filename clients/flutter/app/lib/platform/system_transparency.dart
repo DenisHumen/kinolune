@@ -61,8 +61,15 @@ class SystemTransparency {
     : _channel = channel ?? systemTransparencyChannel,
       supported = supported ?? _platformHasFlag;
 
+  /// What [supported] defaults to, instead of the host's answer. Tests set
+  /// false: on a Windows or macOS host nobody answers the channel inside a
+  /// widget test, and `AppServices.init` would wait forever (BUG-137).
+  @visibleForTesting
+  static bool? debugPlatformHasFlag;
+
   static bool get _platformHasFlag =>
-      !kIsWeb && (Platform.isIOS || Platform.isMacOS || Platform.isWindows);
+      debugPlatformHasFlag ??
+      (!kIsWeb && (Platform.isIOS || Platform.isMacOS || Platform.isWindows));
 
   final MethodChannel _channel;
 
