@@ -45,6 +45,7 @@ import '../trakt/trakt_settings.dart';
 import '../twitch/live_quiet_hours_tiles.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/cards.dart';
+import '../widgets/format.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_panel.dart';
 import '../widgets/kinolune_plus.dart';
@@ -1277,7 +1278,7 @@ class _SourceTile extends StatelessWidget {
       icon: smb ? Icons.lan_outlined : Icons.folder_outlined,
       title: smb ? '${source.name}  ${l.settingsSourceSmbSuffix}' : source.name,
       subtitle: [
-        source.path,
+        displayFilePath(l, source.path),
         if (source.username != null) l.settingsSourceUser(source.username!),
       ].join('  ·  '),
       trailing: Row(

@@ -39,6 +39,7 @@ import 'plex_source_form.dart';
 import 'smb_setup.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
+import '../widgets/shift_guard.dart';
 
 /// Opens the add flow. With [type] the kind chooser is skipped; with
 /// [discovered] (a share from [SourceKindList]) the form is prefilled.
@@ -369,6 +370,15 @@ class _SourceKindListState extends State<SourceKindList> {
   /// as someone listens (NET-020), so rebuilds must not restart it.
   Stream<List<DiscoveredSource>>? _found;
 
+  /// How many sources are found: the rows below them move with it.
+  final _shown = ValueNotifier(0);
+
+  @override
+  void dispose() {
+    _shown.dispose();
+    super.dispose();
+  }
+
   void onPick(SourceType type, [DiscoveredSource? found]) =>
       widget.onPick(type, found);
 
@@ -380,7 +390,7 @@ class _SourceKindListState extends State<SourceKindList> {
     final theme = Theme.of(context);
     String? badge(SourceType t) => sourceKindBadge(l, services, t);
 
-    return Material(
+    final rows = Material(
       type: MaterialType.transparency,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -396,6 +406,11 @@ class _SourceKindListState extends State<SourceKindList> {
                   for (final d in snap.data ?? const <DiscoveredSource>[])
                     if (badge(d.type) == null) d,
                 ];
+                if (_shown.value != found.length) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _shown.value = found.length;
+                  });
+                }
                 if (found.isEmpty) {
                   return Padding(
                     padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
@@ -457,6 +472,13 @@ class _SourceKindListState extends State<SourceKindList> {
           ],
         ],
       ),
+    );
+    // BUG-157: found sources push the rows down under the finger.
+    return ValueListenableBuilder(
+      valueListenable: _shown,
+      builder: (context, count, child) =>
+          ShiftGuard(revision: count, child: child!),
+      child: rows,
     );
   }
 }

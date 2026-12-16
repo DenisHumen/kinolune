@@ -153,6 +153,14 @@ void main() {
       await settle(t, 6);
     }
 
+    // BUG-157: the field is named by its label, not by the whole page.
+    final semantics = t.ensureSemantics();
+    await t.pump();
+    final node = t.getSemantics(find.byKey(const ValueKey('devices-code')));
+    expect(node.label, isNot(contains(_en.devicesJoinTitle)));
+    expect(node.label, isNot(contains(_en.devicesAddTitle)));
+    semantics.dispose();
+
     // Too short, then nobody shows a code.
     await t.enterText(find.byKey(const ValueKey('devices-code')), '12');
     await tapVisible(find.text(_en.devicesConnect));

@@ -29,14 +29,33 @@ class RemoteIsland {
     this.remote, {
     this.channel = const MethodChannel('app.kinolune/remote_island'),
     Future<Uint8List?> Function(String url)? poster,
+    bool Function()? asleep,
     bool? supported,
   }) : _poster = poster ?? _loadPoster,
+       _asleep = asleep ?? _iosAsleep,
        supported =
            supported ?? (!kIsWeb && (Platform.isIOS || Platform.isMacOS));
 
   final RemoteController remote;
   final MethodChannel channel;
   final Future<Uint8List?> Function(String url) _poster;
+
+  /// iOS gives an app in the background no network: there silence says
+  /// nothing about the device, and the island stays.
+  final bool Function() _asleep;
+  Timer? _waking;
+  AppLifecycleListener? _lifecycle;
+
+  static bool _iosAsleep() =>
+      !kIsWeb &&
+      Platform.isIOS &&
+      WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed;
+
+  /// The app is in front again: what still says nothing has ended.
+  void onWake() {
+    _waking?.cancel();
+    _waking = Timer(const Duration(seconds: 8), _onChange);
+  }
 
   /// iPhones, iPads and Macs; iOS below 17 answers and does nothing.
   final bool supported;
@@ -84,6 +103,7 @@ class RemoteIsland {
     if (!supported) return;
     channel.setMethodCallHandler(_onCall);
     remote.addListener(_onChange);
+    _lifecycle = AppLifecycleListener(onResume: onWake);
     // One left by an app that was killed shows the past.
     unawaited(_call('end'));
     _onChange();
@@ -92,6 +112,8 @@ class RemoteIsland {
   void dispose() {
     if (!supported) return;
     remote.removeListener(_onChange);
+    _lifecycle?.dispose();
+    _waking?.cancel();
     channel.setMethodCallHandler(null);
     unawaited(_call('end'));
   }
@@ -102,6 +124,7 @@ class RemoteIsland {
         players.where((p) => p.deviceId == _picked).firstOrNull ??
         players.firstOrNull;
     if (p == null) {
+      if (remote.fellSilent && _asleep()) return;
       if (_shown != null) unawaited(_call('end'));
       _shown = null;
       return;
@@ -201,7 +224,10 @@ class RemoteIsland {
     if (call.method != 'key') return null;
     final command = keyOf(args['key'] as String? ?? '', args['ms'] as int?);
     if (device == null || command == null) return false;
-    return remote.sendSurely(device, command);
+    final done = await remote.sendSurely(device, command);
+    // The native side takes a dead remote away.
+    if (!done) _shown = null;
+    return done;
   }
 
   /// `skip-back`, `up`, …: the names of `RemoteKeyIntent`.

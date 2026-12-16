@@ -210,7 +210,8 @@ fn a_phone_sets_up_the_tv() {
     assert_eq!(state["pos"], 61_000);
     assert!(state["poster"].is_null(), "a file of the TV stays here");
     let press = |profile: &str, key: &str| {
-        let body = serde_json::json!({"v": 1, "profile": profile, "do": key, "ms": -10_000, "id": key});
+        let body =
+            serde_json::json!({"v": 1, "profile": profile, "do": key, "ms": -10_000, "id": key});
         let to = Some(family.service.device_id());
         phone
             .remote_send(RemoteAction::Command, to, &body.to_string())

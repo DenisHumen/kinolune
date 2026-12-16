@@ -58,6 +58,10 @@ struct RemoteKeyIntent: LiveActivityIntent {
   @MainActor static var press: ((_ device: String, _ key: String) async -> Void)?
 
   func perform() async throws -> some IntentResult {
+    // The system may have just started the app.
+    for _ in 0..<30 where await Self.press == nil {
+      try? await Task.sleep(for: .milliseconds(200))
+    }
     await Self.press?(device, key)
     return .result()
   }

@@ -34,8 +34,10 @@ final class RemoteIsland: NSObject {
       }
     }
     self.channel = channel
-    RemoteKeyIntent.press = { [weak self] device, key in
-      await self?.press(device: device, key: key)
+    Task { @MainActor [weak self] in
+      RemoteKeyIntent.press = { device, key in
+        await self?.press(device: device, key: key)
+      }
     }
   }
 

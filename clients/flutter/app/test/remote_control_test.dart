@@ -85,6 +85,7 @@ Future<void> _close(WidgetTester t, AppServices s) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadAppFonts);
 
   group('what is said', () {
@@ -399,6 +400,36 @@ void main() {
       );
       island.enabled = false;
       await pumpEventQueue();
+    testWidgets('silence of a sleeping phone does not end it', (t) async {
+      final (tv, phone) = await _pair();
+      final c = RemoteController(phone)..start();
+      var asleep = true;
+      final island = RemoteIsland(
+        c,
+        channel: channel,
+        supported: true,
+        asleep: () => asleep,
+      )..start();
+      await _tell(tv, _state);
+      await t.pump();
+      await t.pump();
+      await t.pump(const Duration(minutes: 10));
+      expect(c.players, isEmpty);
+      expect(calls.last.method, 'show');
+      // Awake, and the TV still says nothing.
+      asleep = false;
+      island.onWake();
+      await t.pump(const Duration(seconds: 9));
+      expect(calls.last.method, 'end');
+      // Told that it ended: at once, asleep or not.
+      await _tell(tv, _state);
+      await t.pump();
+      await t.pump();
+      expect(calls.last.method, 'show');
+      asleep = true;
+      await tv.sendRemote(RemoteFrameKind.ended, '{"v":1}');
+      await t.pump();
+      await t.pump();
       expect(calls.last.method, 'end');
       island.dispose();
       c.dispose();
