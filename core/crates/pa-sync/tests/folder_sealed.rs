@@ -142,7 +142,7 @@ fn a_long_op_is_sealed_and_an_impossible_one_does_not_stop_the_rest() {
         .unwrap();
     assert_eq!(written.ops, 2);
     let tv = keys["tv"].clone();
-    let got = read_all(&vfs, &tv, &tv.device_id().to_owned(), Some(&key));
+    let got = read_all(&vfs, &tv, tv.device_id(), Some(&key));
     let got: Vec<_> = got.into_iter().map(|op| op.body).collect();
     assert_eq!(got, [bodies[0].clone(), bodies[2].clone()]);
 }

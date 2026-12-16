@@ -105,7 +105,11 @@ class _Device {
       platform: Platform.operatingSystem,
     );
     await account.restore();
-    final cloud = CloudSyncController.forAccount(sync, account);
+    final cloud = CloudSyncController.forAccount(
+      sync,
+      account,
+      every: Duration(seconds: int.parse(_env('PA_CLOUD_EVERY', '300'))),
+    );
     await cloud.load();
     final d = _Device(library, sync, account, cloud);
     final signedIn = File('${dir.path}/twitch-account').existsSync();
@@ -202,6 +206,10 @@ void main() {
           return d.state();
         case 'round':
           await d.cloud.runNow();
+          // One may have been running for a change already.
+          while (d.cloud.busy) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
           return d.state();
         case 'profile_add':
           await d.library.createProfile(

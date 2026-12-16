@@ -22,6 +22,7 @@
 //! Every method may block on the network or the secret store, so only the
 //! plain getters are `#[frb(sync)]`.
 
+use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -913,6 +914,8 @@ pub struct CoreSync {
     cloud_pending: Arc<AtomicBool>,
     /// What cloud rounds of one account (backend and id) keep between them.
     cloud_cache: Mutex<(String, pa_sources::pa_cloud::kinolune::SyncCache)>,
+    /// Letters of other devices already read (SYNC-022), by content.
+    cloud_mail: Mutex<HashSet<u64>>,
 }
 
 impl Drop for CoreSync {
@@ -1051,6 +1054,7 @@ impl CoreSync {
             pace,
             cloud_pending,
             cloud_cache: Mutex::default(),
+            cloud_mail: Mutex::default(),
         })
     }
 
@@ -1146,6 +1150,14 @@ impl CoreSync {
         );
         // A change from here on is for the next round: announced again.
         self.cloud_pending.store(false, Ordering::Release);
+        // SYNC-022: devices that never share a network hear of each other
+        // here.
+        self.catalog.exchange_family_mail(
+            self.service.device_id(),
+            &fs,
+            &mut |text| self.take_mail(text),
+            &mut || self.service.family_mail().map_err(|e| e.to_string()),
+        );
         let trust = self.service.folder_trust();
         let run = self
             .catalog
@@ -1161,6 +1173,32 @@ impl CoreSync {
             self.service.library_changed();
         }
         Ok(run.status.into())
+    }
+
+    /// A letter of another device, unless it was read already.
+    fn take_mail(&self, text: &str) -> Result<(), String> {
+        use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+        let mut h = DefaultHasher::new();
+        text.hash(&mut h);
+        // Who may be read depends on the family: after a change the old
+        // letters are read again (a sender may be known now).
+        let seen = h.finish();
+        let mut read = self
+            .cloud_mail
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if read.contains(&seen) {
+            return Ok(());
+        }
+        if self
+            .service
+            .take_family_mail(text)
+            .map_err(|e| e.to_string())?
+        {
+            read.clear();
+        }
+        read.insert(seen);
+        Ok(())
     }
 
     /// Own changes no other device has acknowledged yet (the LAN outbox):

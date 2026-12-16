@@ -245,3 +245,38 @@ fn pushes_open_only_in_the_family() {
         .unwrap();
     assert!(other.catalog.open_push(&sealed).is_none());
 }
+
+/// SYNC-022: the family's letters lie next to the journals; they are read
+/// every round and written only when there is something to say.
+#[test]
+fn family_letters_go_along_and_only_when_they_changed() {
+    let cloud_dir = tempfile::tempdir().unwrap();
+    let cloud = LocalFs::new(cloud_dir.path()).unwrap();
+    let (phone, tv) = (device("phone"), device("tv"));
+    let round = |d: &Device, mark: &str, text: &str| {
+        let mut got = Vec::new();
+        d.catalog.exchange_family_mail(
+            d.id,
+            &cloud,
+            &mut |t| {
+                got.push(t.to_owned());
+                Ok(())
+            },
+            &mut || Ok(Some((mark.to_owned(), text.to_owned()))),
+        );
+        got
+    };
+    let file = cloud_dir.path().join(".kinolune/state/phone.family");
+    assert!(round(&phone, "m1", "one").is_empty());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one");
+    assert_eq!(round(&tv, "t1", "tv"), ["one"]);
+    // The same mark: not written again (the text differs every time).
+    assert_eq!(round(&phone, "m1", "one again"), ["tv"]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one");
+    round(&phone, "m2", "two");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
+    // Gone from the cloud (another account): written again.
+    std::fs::remove_file(&file).unwrap();
+    round(&phone, "m2", "two");
+    assert!(file.exists());
+}

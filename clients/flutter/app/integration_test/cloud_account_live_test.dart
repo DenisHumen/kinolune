@@ -196,7 +196,7 @@ void main() {
     }
     await until(
       'one family',
-      () => services.sync.devices.length == 2,
+      () => services.sync.devices().length == 2,
       secs: 60,
     );
     await shot('family');
@@ -215,7 +215,7 @@ void main() {
     await hear('apart');
     await until(
       'the other is off the LAN',
-      () => services.sync.devices.where((d) => d.online).length <= 1,
+      () => services.sync.devices().where((d) => d.online).length <= 1,
       secs: 90,
     );
     await back();

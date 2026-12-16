@@ -49,6 +49,7 @@ class Proxy:
 
     def __init__(self, backend: str):
         self.port, self.up = free_port(), True
+        self.refuse: str | None = None  # paths with this answer 503
         self.log: list[tuple[float, str, str, int]] = []
         self.wire = bytearray()
         target = urllib.parse.urlsplit(backend)
@@ -75,6 +76,12 @@ class Proxy:
                 if not proxy.up:
                     self.close_connection = True
                     self.connection.close()
+                    return
+                if proxy.refuse and proxy.refuse in self.path:
+                    proxy.log.append((time.time(), self.command, self.path, 0))
+                    self.send_response(503)
+                    self.send_header("content-length", "0")
+                    self.end_headers()
                     return
                 proxy.wire += self.path.encode() + b"\n" + body + b"\n"
                 up = http.client.HTTPConnection(target.hostname, target.port, timeout=90)
@@ -113,13 +120,6 @@ class Proxy:
     def count(self, part: str = "", since: float = 0) -> int:
         return sum(1 for t, _, p, _ in self.log if part in p and t >= since)
 
-    def statuses(self, since: float = 0) -> dict[int, int]:
-        out: dict[int, int] = {}
-        for t, _, _, s in self.log:
-            if t >= since:
-                out[s] = out.get(s, 0) + 1
-        return out
-
 
 class Device:
     def __init__(self, run: "Run", name: str):
@@ -127,6 +127,7 @@ class Device:
         self.dir = run.work / name
         self.proxy = Proxy(run.backend)
         self.process: subprocess.Popen | None = None
+        self.every = 300
 
     def start(self) -> "Device":
         self.port = free_port()
@@ -137,6 +138,7 @@ class Device:
             PA_CLOUD_NAME=self.name,
             PA_CLOUD_BACKEND=f"http://127.0.0.1:{self.proxy.port}",
             PA_CLOUD_PORT=str(self.port),
+            PA_CLOUD_EVERY=str(self.every),
             # No desktop keyring: the core's encrypted file store.
             DBUS_SESSION_BUS_ADDRESS="disabled:",
         )
@@ -243,6 +245,7 @@ class Run:
         self.work = Path(a.work)
         self.login = f"e2e-{int(time.time())}"
         self.devices: dict[str, Device] = {}
+        self.banned = (0.0, 0.0)
 
     def stand(self, *args: str) -> str:
         r = subprocess.run([self.stand_script, *args], capture_output=True, text=True, timeout=120)
@@ -359,7 +362,9 @@ def restore(r: Run) -> None:
 
 
 def three(r: Run) -> None:
-    """Three devices, each with changes of its own, end up the same."""
+    """Three devices, each with changes of its own, end up the same.
+
+    The TV has never met the new one: only the phone let it in."""
     devices = [r.device(n) for n in ("Phone", "TV", "New")]
     for d in devices:
         d("profile_add", name=f"Профиль {d.name}")
@@ -374,6 +379,8 @@ def three(r: Run) -> None:
         )
 
     until("all three have everything", same, 20)
+    for d in devices:
+        check(f"{d.name} knows the family", sorted(d("family")) == ["New", "Phone", "TV"], d("family"))
 
 
 def live(r: Run) -> None:
@@ -401,6 +408,19 @@ def live(r: Run) -> None:
     time.sleep(30)
     idle = [d.proxy.count(since=since) for d in (phone, tv)]
     check(f"idle for 30 s: {idle} requests", max(idle) <= 1)
+
+
+def polling(r: Run) -> None:
+    """Without the signal everything still arrives, by the fallback rounds."""
+    phone, tv = r.device("Phone"), r.device("TV")
+    tv.stop()
+    tv.proxy.refuse, tv.every = "/v1/sync/events", 5
+    tv = r.device("TV")
+    for n in range(3):
+        phone("watch", film=1, ms=5500000 + n)
+        until("arrived by polling", lambda: tv("progress", film=1) == 5500000 + n, 15)
+    tv.stop()
+    tv.proxy.refuse, tv.every = None, 300
 
 
 def offline(r: Run) -> None:
@@ -437,6 +457,7 @@ def push(r: Run) -> None:
 def ban(r: Run) -> None:
     """A ban stops the cloud, not the app."""
     phone, tv = r.device("Phone"), r.device("TV")
+    r.banned = (time.time(), float("inf"))
     r.stand("ban", r.login, "e2e reason")
     until("the gate closes", lambda: tv("round")["cloud"]["blocked"] or tv("state")["cloud"]["error"], 40, 1)
     s = phone("refresh")
@@ -451,10 +472,25 @@ def ban(r: Run) -> None:
     time.sleep(6)
     check("no sync requests while banned", phone.proxy.count("/v1/s", since) == 0, phone.proxy.log[-3:])
     r.stand("unban", r.login)
+    r.banned = (r.banned[0], time.time())
     s = phone("refresh")
     check("after the ban everything is back", "cloud_sync" in s["features"] and s["ban"] is None, s)
     tv("refresh")
     until("and the change made meanwhile arrives", lambda: tv("progress", film=0) == 7000001, 45)
+
+
+def removed(r: Run) -> None:
+    """A device removed from the family reads nothing written after that."""
+    phone, tv, new = r.device("Phone"), r.device("TV"), r.device("New")
+    phone("unpair", name="New")
+    phone("profile_add", name="После удаления")
+    phone("round")
+    # Never on one network: the new key comes through the cloud, too.
+    until("the TV reads on with the new key", lambda: "После удаления" in tv("profiles"), 20)
+    until("the removed device leaves the family", lambda: new("family") == [], 20)
+    check("and has nothing new", "После удаления" not in new("profiles"), new("profiles"))
+    tv("watch", film=1, ms=8000000)
+    until("the two left go on", lambda: phone("progress", film=1) == 8000000, 10)
 
 
 def no_plus(r: Run) -> None:
@@ -501,11 +537,19 @@ def rates(r: Run) -> None:
     for d in r.devices.values():
         if d.name == "Free":
             continue  # `patched` is refused on purpose
-        bad = {s: n for s, n in d.proxy.statuses().items() if s in (401, 429) or s >= 500}
+        # A ban ends the tokens given before it: refusals then are right.
+        began, ended = r.banned
+        bad = [
+            (m, p.split("?")[0], s) for t, m, p, s in d.proxy.log
+            if (s in (401, 429) or s >= 500) and not began <= t <= ended + 60
+        ]
         check(f"{d.name}: {len(d.proxy.log)} requests, none refused", not bad, bad)
 
 
-SCENARIOS = [accounts, family, sync_both_ways, twitch, restore, live, offline, push, ban, no_plus, ciphertext, rates]
+SCENARIOS = [
+    accounts, family, sync_both_ways, twitch, restore, three, live, polling, offline, push, ban, removed, no_plus,
+    patched, ciphertext, rates,
+]
 
 
 def main() -> int:
@@ -521,12 +565,14 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     run = Run(a)
+    # Stopped from outside: the devices stop too.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     only = set(a.only.split(",")) if a.only else None
     try:
         for s in SCENARIOS:
             if only and s.__name__ not in only:
                 continue
-            print(f"\n{s.__name__}: {s.__doc__.strip()}", flush=True)
+            print(f"\n{s.__name__}: {s.__doc__.strip().splitlines()[0]}", flush=True)
             try:
                 s(run)
             except Exception as e:  # noqa: BLE001 - the other scenarios still tell something

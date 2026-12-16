@@ -7,6 +7,8 @@
 -- sync_cloud.family   family and epoch of the key the own journal is sealed
 --                     with; NULL or another one = the journal is written
 --                     anew, with the whole state.
+-- sync_cloud.roster   mark of the family roster and key the others were
+--                     told of through the cloud (`pa_pairing::mail`).
 -- twitch_auth_last    the newest `twitch_auth.*` op of a profile, own or
 --                     received (the token pair inside is sealed with the
 --                     family key, as in sync_outbox).
@@ -14,6 +16,7 @@
 -- Expand only (LIB-002).
 
 ALTER TABLE sync_cloud ADD COLUMN family TEXT;
+ALTER TABLE sync_cloud ADD COLUMN roster TEXT;
 
 CREATE TABLE twitch_auth_last (
     profile  TEXT PRIMARY KEY CHECK (profile <> ''),

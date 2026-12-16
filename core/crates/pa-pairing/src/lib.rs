@@ -11,6 +11,7 @@
 //! - [`pair`]: pairing by a 6-digit code or a QR code (SPAKE2), sans-IO.
 //! - [`Family`]: identity + roster + the symmetric [`FamilyKey`]; revoking a
 //!   device rotates the key, and the others get it in [`KeyEnvelope`]s.
+//! - [`mail`]: the same updates through a storage nobody trusts (the cloud).
 //! - [`auth`]: mutual authentication of sync connections (`hello.nonce`
 //!   and `auth`); unknown and revoked devices get `unauthorized`.
 //!
@@ -52,6 +53,7 @@ mod codec;
 mod error;
 pub mod family;
 mod identity;
+pub mod mail;
 pub mod opsig;
 pub mod pair;
 mod roster;

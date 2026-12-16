@@ -24,15 +24,20 @@
 
 use pa_library::rusqlite::{OptionalExtension, params};
 use pa_sync::backend::{BackendError, FolderBackend, Health, SyncBackend, codes};
-use pa_sync::folder::{Cursors, Folder, FolderError, FolderTrust};
+use pa_sync::folder::{Cursors, DIR, Folder, FolderError, FolderTrust};
 use pa_sync::seal::SealKey;
 use pa_sync::{Op, OpBody, outbox};
-use pa_vfs::{ErrorKind, Vfs};
+use pa_vfs::{ErrorKind, Vfs, VfsPath};
 
 use crate::{Catalog, Error, now_ms};
 
 /// Own ops written per round at most.
 const WRITE_BATCH: u32 = 2_000;
+/// A device's letters to the others, next to its journal
+/// ([`Catalog::exchange_family_mail`]).
+const MAIL_EXT: &str = ".family";
+/// Largest letter file read.
+const MAX_MAIL: u64 = 1 << 20;
 
 /// Status of cloud sync for the app.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -132,6 +137,98 @@ impl Catalog {
         })
     }
 
+    /// The family's letters of the round on `vfs` (SYNC-022): hands every
+    /// other device's text to `take` and leaves the own one (`mail`: its
+    /// mark and text, `pa_pairing::mail`) when the others do not have it.
+    /// Run it before [`Catalog::run_cloud_sync`]: a device admitted or
+    /// removed elsewhere is known, and a new family key used, in the same
+    /// round. Does nothing while cloud sync is off; a failure is logged and
+    /// tried again in the next round.
+    pub fn exchange_family_mail(
+        &self,
+        device_id: &str,
+        vfs: &dyn Vfs,
+        take: &mut dyn FnMut(&str) -> Result<(), String>,
+        mail: &mut dyn FnMut() -> Result<Option<(String, String)>, String>,
+    ) {
+        if let Err(e) = self.family_mail_round(device_id, vfs, take, mail) {
+            tracing::warn!(
+                target: "pa_catalog::cloud_sync",
+                error = %e,
+                "family letters not exchanged"
+            );
+        }
+    }
+
+    fn family_mail_round(
+        &self,
+        device_id: &str,
+        vfs: &dyn Vfs,
+        take: &mut dyn FnMut(&str) -> Result<(), String>,
+        mail: &mut dyn FnMut() -> Result<Option<(String, String)>, String>,
+    ) -> Result<(), Error> {
+        let _serial = self.folder_lock();
+        let told: Option<Option<String>> = self
+            .lock()
+            .query_row("SELECT roster FROM sync_cloud WHERE id = 1", [], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let Some(told) = told else { return Ok(()) };
+        let cloud = |e: pa_vfs::VfsError| Error::Sync(e.to_string());
+        let dir = VfsPath::parse(DIR).map_err(cloud)?;
+        let entries = match vfs.list(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
+            Err(e) => return Err(cloud(e)),
+        };
+        let own = format!("{device_id}{MAIL_EXT}");
+        let mut there = false;
+        for e in entries.iter().filter(|e| e.name.ends_with(MAIL_EXT)) {
+            if e.name == own {
+                there = true;
+                continue;
+            }
+            if e.metadata.size > MAX_MAIL {
+                continue;
+            }
+            let file = vfs.open(&e.path).map_err(cloud)?;
+            let mut text = vec![0; usize::try_from(file.size()).unwrap_or_default()];
+            file.read_exact_at(0, &mut text).map_err(cloud)?;
+            take(&String::from_utf8_lossy(&text)).map_err(Error::Sync)?;
+        }
+        // Asked only now: what was taken may be news for a third device.
+        let Some((mark, text)) = mail().map_err(Error::Sync)? else {
+            return Ok(());
+        };
+        if there && told.as_deref() == Some(mark.as_str()) {
+            return Ok(());
+        }
+        let Some(w) = vfs.as_write() else {
+            return Ok(());
+        };
+        let path = dir.join(&own).map_err(cloud)?;
+        let make = || -> pa_vfs::Result<()> {
+            let top = VfsPath::parse("/.kinolune")?;
+            for d in [&top, &dir] {
+                if vfs.stat(d).is_err() {
+                    w.create_dir(d)?;
+                }
+            }
+            w.write_file(&path, 0, &mut text.as_bytes(), text.len() as u64)?;
+            Ok(())
+        };
+        match make() {
+            Ok(()) => {}
+            // The subscription ended: only reading.
+            Err(e) if e.kind() == ErrorKind::PermissionDenied => return Ok(()),
+            Err(e) => return Err(cloud(e)),
+        }
+        self.lock()
+            .execute("UPDATE sync_cloud SET roster = ?1 WHERE id = 1", [mark])?;
+        Ok(())
+    }
+
     /// One round of cloud sync as `device_id` on `vfs` (the backend's sync
     /// storage): writes the own ops sealed with the family key
     /// ([`Catalog::set_seal_key`]), reads and applies
@@ -171,7 +268,13 @@ impl Catalog {
         };
         self.enable_sync(device_id)?;
         let ours = format!("{}:{}", seal.family(), seal.epoch());
-        if family.as_deref() != Some(ours.as_str()) {
+        // Also when the journal is gone: another account, or a server that
+        // lost it. The whole state goes there again.
+        let gone = || {
+            Folder::journal(device_id)
+                .is_ok_and(|p| matches!(vfs.stat(&p), Err(e) if e.kind() == ErrorKind::NotFound))
+        };
+        if family.as_deref() != Some(ours.as_str()) || gone() {
             match self.start_cloud_journal(device_id, seal, &ours, vfs) {
                 Ok(true) => (cursors, snapshot) = ("{}".to_owned(), 0),
                 Ok(false) => {}

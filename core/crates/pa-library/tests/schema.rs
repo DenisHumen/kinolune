@@ -476,7 +476,7 @@ fn build_graph(conn: &Connection) -> Graph {
         INSERT INTO folder_rule_sync (rule_key, rule, stamp, state)
             VALUES ('src-1:00112233445566778899aabbccddeeff', '{{}}', NULL, 'received');
         INSERT INTO twitch_auth_last (profile, payload)
-            VALUES ('default', '{{"schema_version":1,"data":{{}}}}');
+            VALUES ('default', '{{}}');
         INSERT INTO ui_setting_sync (profile, name, value, stamp)
             VALUES ('default', 'library_dim_watched', 'false', '{{}}');
 
