@@ -31,7 +31,7 @@ final class TwitchChatModel: ObservableObject {
         }
         do {
             let joined = try await Task.detached { try twitch.liveChat(login: login, listener: listener) }.value
-            if Task.isCancelled { joined.close() } else { chat = joined }
+            if Task.isCancelled { joined.leave() } else { chat = joined }
         } catch {
             note = TwitchError.message(error)
         }
@@ -59,7 +59,7 @@ final class TwitchChatModel: ObservableObject {
     func fail(_ text: String) { note = text }
 
     func close() {
-        chat?.close()
+        chat?.leave()
         chat = nil
         lines = []
         connected = false
@@ -234,7 +234,7 @@ final class TwitchPlayerModel: ObservableObject {
         itemObservers = []
         player.replaceCurrentItem(with: nil)
         replayTask?.cancel()
-        chat.close()
+        chat.leave()
     }
 
     // MARK: Transport

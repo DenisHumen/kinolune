@@ -117,7 +117,7 @@ fn event(e: tc::SessionEvent) -> Option<TwitchChatEvent> {
     })
 }
 
-/// A live chat. [`close`](Self::close) it (or drop it) with the player.
+/// A live chat. [`leave`](Self::leave) it (or drop it) with the player.
 #[derive(uniffi::Object)]
 pub struct TwitchChat {
     session: Mutex<Option<tc::ChatSession>>,
@@ -191,7 +191,8 @@ impl TwitchChat {
         )
     }
 
-    pub fn close(&self) {
+    /// Ends the chat. Not `close`: the Kotlin class has its own.
+    pub fn leave(&self) {
         self.session
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
