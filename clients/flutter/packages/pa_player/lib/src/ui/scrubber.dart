@@ -30,6 +30,8 @@ class Scrubber extends StatefulWidget {
     this.trickplay,
     this.chapters = const [],
     this.chapterName,
+    this.inline = false,
+    this.scale = 1,
   });
 
   final Duration position;
@@ -48,6 +50,13 @@ class Scrubber extends StatefulWidget {
 
   /// Chapter markers, sorted by start.
   final List<PlaybackChapter> chapters;
+
+  /// The player bar (DSN-047): the times stand left and right of the line,
+  /// the playhead is always a pill, and chapters part the line into pieces.
+  final bool inline;
+
+  /// Size of the inline bar: a TV is read from the sofa.
+  final double scale;
 
   /// Name of chapter `i` for the preview; default: its title.
   final String Function(int index)? chapterName;
@@ -168,13 +177,18 @@ class _ScrubberState extends State<Scrubber> {
     final f = _drag ?? _fraction;
     final active = _focused || _hovered || _drag != null;
     final shown = _drag != null ? _at(_drag!) : widget.position;
-    final remaining = widget.duration - shown;
+    final left = widget.duration - shown;
+    final remaining = left.isNegative ? Duration.zero : left;
     // Reduce Motion zeroes these durations.
     final motion = PaMotion.of(context);
     final bar = LayoutBuilder(
       builder: (context, c) {
         final w = c.maxWidth;
-        final h = active ? widget.height * 1.6 : widget.height;
+        final h = widget.inline
+            ? widget.height * widget.scale
+            : active
+            ? widget.height * 1.6
+            : widget.height;
         final gesture = GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) {
@@ -189,7 +203,8 @@ class _ScrubberState extends State<Scrubber> {
           },
           onHorizontalDragCancel: () => setState(() => _drag = null),
           child: SizedBox(
-            height: 28,
+            // UI-021: the inline bar is as tall as a finger needs.
+            height: widget.inline ? 48 : 28,
             child: Center(
               child: AnimatedContainer(
                 duration: motion.instant,
@@ -219,7 +234,9 @@ class _ScrubberState extends State<Scrubber> {
                       child: Container(
                         // DSN-030: what was watched in the accent.
                         decoration: BoxDecoration(
-                          color: PaTokens.accent,
+                          color: widget.inline
+                              ? PaTokens.text
+                              : PaTokens.accent,
                           borderRadius: BorderRadius.circular(h),
                         ),
                       ),
@@ -240,7 +257,11 @@ class _ScrubberState extends State<Scrubber> {
                             top: 0,
                             bottom: 0,
                             width: 3,
-                            child: ColoredBox(color: PaTokens.chapterMark),
+                            child: ColoredBox(
+                              color: widget.inline
+                                  ? PaTokens.sunken
+                                  : PaTokens.chapterMark,
+                            ),
                           ),
                   ],
                 ),
@@ -250,29 +271,38 @@ class _ScrubberState extends State<Scrubber> {
         );
         // DSN-030: a knob at the playhead while the bar is focused,
         // hovered or dragged — the clear «you are here» of the remote.
+        // DSN-047: in the player bar it is a pill and always there.
         final knob = _focused ? 22.0 : (active ? 18.0 : 0.0);
+        const round = 22.0;
+        final knobWidth = widget.inline ? 22.0 * widget.scale : round;
+        final knobHeight = widget.inline ? 16.0 * widget.scale : round;
+        final knobScale = widget.inline ? (active ? 1.0 : .84) : knob / round;
+        // The pill stays on the line; the round knob may stand half over.
+        final over = widget.inline ? 0.0 : knobWidth / 2;
+        final left = widget.inline
+            ? (w - knobWidth).clamp(0.0, double.infinity) * f
+            : (w * f - knobWidth / 2).clamp(-over, w - over);
         // A box of the largest size stays centred on the playhead; only
         // the scale animates, so the knob grows from its centre.
-        const knobBox = 22.0;
         final knobbed = Stack(
           clipBehavior: Clip.none,
           children: [
             gesture,
             Positioned(
-              left: (w * f - knobBox / 2).clamp(-knobBox / 2, w - knobBox / 2),
-              top: 14 - knobBox / 2,
-              width: knobBox,
-              height: knobBox,
+              left: left,
+              top: (widget.inline ? 24 : 14) - knobHeight / 2,
+              width: knobWidth,
+              height: knobHeight,
               child: IgnorePointer(
                 child: AnimatedScale(
                   key: const ValueKey('scrubber-knob'),
-                  scale: knob / knobBox,
+                  scale: knobScale,
                   duration: motion.instant,
                   curve: motion.standard,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: PaTokens.text,
-                      shape: BoxShape.circle,
+                      borderRadius: BorderRadius.circular(knobHeight),
                       // The remote's focus: a ring in the accent.
                       border: _focused
                           ? Border.all(color: PaTokens.accent, width: 3)
@@ -324,32 +354,71 @@ class _ScrubberState extends State<Scrubber> {
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            bar,
-            if (widget.showTimes)
-              Row(
+        child: widget.inline
+            ? _inlineRow(bar, shown, remaining)
+            : Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    formatDuration(shown),
-                    style: _timeStyle.copyWith(color: PaTokens.text),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      widget.endLabel ?? '-${formatDuration(remaining)}',
-                      textAlign: TextAlign.end,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _timeStyle,
+                  bar,
+                  if (widget.showTimes)
+                    Row(
+                      children: [
+                        Text(
+                          formatDuration(shown),
+                          style: _timeStyle.copyWith(color: PaTokens.text),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            widget.endLabel ?? '-${formatDuration(remaining)}',
+                            textAlign: TextAlign.end,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: _timeStyle,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
                 ],
               ),
-          ],
-        ),
       ),
+    );
+  }
+
+  /// «46:29 ——— −7:39»: both labels as wide as the longest one, so the line
+  /// does not move when a digit changes.
+  Widget _inlineRow(Widget bar, Duration shown, Duration remaining) {
+    final style = _timeStyle.copyWith(
+      color: PaTokens.text,
+      fontSize: 14 * widget.scale,
+      fontWeight: FontWeight.w600,
+    );
+    final total = formatDuration(widget.duration);
+    final widest = total.replaceAll(RegExp(r'\d'), '0');
+    Widget time(String text, TextAlign align) => Stack(
+      alignment: align == TextAlign.start
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
+      children: [
+        ExcludeSemantics(
+          child: Opacity(opacity: 0, child: Text('-$widest', style: style)),
+        ),
+        Text(text, style: style, textAlign: align),
+      ],
+    );
+    return Row(
+      children: [
+        time(formatDuration(shown), TextAlign.start),
+        SizedBox(width: 14 * widget.scale),
+        Expanded(child: bar),
+        SizedBox(width: 14 * widget.scale),
+        time(
+          widget.duration > Duration.zero
+              ? '-${formatDuration(remaining)}'
+              : '',
+          TextAlign.end,
+        ),
+      ],
     );
   }
 }

@@ -26,7 +26,11 @@ class KSlider extends StatefulWidget {
     this.semanticFormatterCallback,
     required this.onChanged,
     this.onChangeEnd,
+    this.pill = false,
   });
+
+  /// The thumb of the player bar's lines (DSN-047): a pill.
+  final bool pill;
 
   final double value;
   final double min;
@@ -187,6 +191,7 @@ class _KSliderState extends State<KSlider> {
                     ltr: Directionality.of(context) == TextDirection.ltr,
                     trackHeight: theme.trackHeight ?? 4,
                     thumb: _thumb,
+                    pill: widget.pill,
                     active: _enabled
                         ? active
                         : scheme.onSurface.withValues(alpha: .38),
@@ -216,6 +221,7 @@ class _SliderPainter extends CustomPainter {
     required this.ltr,
     required this.trackHeight,
     required this.thumb,
+    required this.pill,
     required this.active,
     required this.inactive,
     required this.thumbColor,
@@ -226,6 +232,7 @@ class _SliderPainter extends CustomPainter {
   final bool ltr;
   final double trackHeight;
   final double thumb;
+  final bool pill;
   final Color active;
   final Color inactive;
   final Color thumbColor;
@@ -256,7 +263,18 @@ class _SliderPainter extends CustomPainter {
     if (halo != null) {
       canvas.drawCircle(Offset(x, y), thumb * 2, Paint()..color = halo!);
     }
-    canvas.drawCircle(Offset(x, y), thumb, Paint()..color = thumbColor);
+    final paint = Paint()..color = thumbColor;
+    if (pill) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(x, y), width: 20, height: 15),
+          const Radius.circular(7.5),
+        ),
+        paint,
+      );
+    } else {
+      canvas.drawCircle(Offset(x, y), thumb, paint);
+    }
   }
 
   @override
@@ -264,6 +282,7 @@ class _SliderPainter extends CustomPainter {
       old.share != share ||
       old.ltr != ltr ||
       old.trackHeight != trackHeight ||
+      old.pill != pill ||
       old.active != active ||
       old.inactive != inactive ||
       old.thumbColor != thumbColor ||

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_player/pa_player.dart';
-import 'package:pa_player/src/ui/scrubber.dart';
 import 'package:pa_player/testing.dart';
 
 FakeHapticsBackend _fakeHaptics() {

@@ -285,11 +285,8 @@ Future<void> _runExplore(_Driver t) async {
     await t.player();
     final out = <String>[];
     for (final k in [
-      'osd-audio',
+      'osd-settings',
       'osd-subtitles',
-      'osd-speed',
-      'osd-video',
-      'osd-info',
       'osd-chapters',
       'osd-pip',
     ]) {

@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: MPL-2.0
+import 'package:flutter/widgets.dart';
+
+import '../l10n/pa_player_strings.dart';
+
+/// Texts of the player bar (DSN-047), in the languages and the locale of
+/// [PaPlayerStrings].
+@immutable
+class PlayerBarStrings {
+  const PlayerBarStrings._(this.languageCode);
+
+  /// `en`, `ru` or `uk`.
+  final String languageCode;
+
+  static PlayerBarStrings of(BuildContext context) =>
+      PlayerBarStrings._(PaPlayerStrings.of(context).languageCode);
+
+  static const en = PlayerBarStrings._('en');
+  static const russian = PlayerBarStrings._('ru');
+  static const ukrainian = PlayerBarStrings._('uk');
+
+  String _t(String en, String ru, String uk) => switch (languageCode) {
+    'ru' => ru,
+    'uk' => uk,
+    _ => en,
+  };
+
+  String get settings =>
+      _t('Playback settings', 'Настройки просмотра', 'Налаштування перегляду');
+  String get previousChapter =>
+      _t('Previous chapter', 'Предыдущая глава', 'Попередня глава');
+  String get nextChapter =>
+      _t('Next chapter', 'Следующая глава', 'Наступна глава');
+  String get fromStart => _t('From the start', 'С начала', 'З початку');
+  String get mute => _t('Mute (M)', 'Без звука (M)', 'Без звуку (M)');
+  String get unmute =>
+      _t('Turn the sound on (M)', 'Включить звук (M)', 'Увімкнути звук (M)');
+  String endsAt(String time) =>
+      _t('Ends at $time', 'Закончится в $time', 'Закінчиться о $time');
+}

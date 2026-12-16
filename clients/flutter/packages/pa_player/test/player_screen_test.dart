@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
-import 'package:pa_player/src/ui/scrubber.dart';
 import 'package:pa_player/testing.dart';
 
 class _Harness {
@@ -213,19 +212,19 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('D-pad: down focuses buttons, right moves, select activates', (
+  testWidgets('D-pad: up focuses buttons, right moves, select activates', (
     t,
   ) async {
     final h = await _open(t);
-    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown); // → play button
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp); // → play button
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.arrowRight); // → +10 s
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.select);
     await t.pump();
     expect(h.engine.calls, contains('seek:70000'));
-    // up returns to the scrubber, where right seeks again
-    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    // down returns to the timeline, where right seeks again
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await t.pump();
@@ -249,6 +248,8 @@ void main() {
     );
     await t.pump();
 
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-audio')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('panel-audio')), findsOneWidget);
@@ -263,12 +264,16 @@ void main() {
     await t.pumpAndSettle();
     expect(h.engine.calls, contains('sub:3'));
 
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-speed')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('speed-1.5')));
     await t.pumpAndSettle();
     expect(h.engine.calls, contains('rate:1.5'));
 
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-info')));
     await t.pumpAndSettle();
     expect(find.text('h264'), findsOneWidget);
@@ -300,11 +305,18 @@ void main() {
 
   testWidgets('system back (gesture) closes a panel, then exits', (t) async {
     final h = await _open(t);
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-speed')));
     await t.pumpAndSettle();
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('panel-speed')), findsNothing);
+    // DSN-047: the page was opened from the settings; back returns there.
+    expect(find.byKey(const ValueKey('panel-settings')), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('panel-settings')), findsNothing);
     expect(find.byType(PlayerScreen), findsOneWidget);
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
@@ -326,10 +338,13 @@ void main() {
       expect(t.getRect(video), Offset.zero & size);
       h.state(t).osd.show();
       await t.pump();
-      final bar = t.getRect(find.byType(Scrubber));
-      expect(bar.left, lessThan(80));
-      expect(bar.right, greaterThan(size.width - 80));
-      expect(bar.bottom, greaterThan(size.height - 160));
+      // DSN-047: the bar floats in the middle near the bottom.
+      final bar = t.getRect(find.byKey(const ValueKey('osd-bar')));
+      expect(bar.width, 900);
+      expect(bar.center.dx, closeTo(size.width / 2, .5));
+      expect(bar.bottom, size.height - 28);
+      final play = t.getRect(find.byKey(const ValueKey('osd-play')));
+      expect(play.center.dx, closeTo(size.width / 2, 1));
       // Resizing the window resizes the video with it.
       t.view.physicalSize = size / 1.25;
       await t.pump();

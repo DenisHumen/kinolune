@@ -214,7 +214,7 @@ void main() {
     expect(find.byTooltip('Пауза'), findsOneWidget);
     expect(find.byTooltip('Назад на 10 с'), findsOneWidget);
     expect(find.byTooltip('Субтитри'), findsOneWidget);
-    expect(find.textContaining('закінчиться о'), findsOneWidget);
+    expect(find.textContaining('Закінчиться о'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 }

@@ -60,6 +60,45 @@ pub(super) async fn fetch_panels(
     parse_response(response.status, &response.body)
 }
 
+/// The banner of the channel page; `None` without one or on any failure.
+#[cfg(pa_twitch_extras)]
+pub(super) async fn fetch_banner(
+    transport: &dyn crate::transport::Transport,
+    url: &str,
+    settings: &super::GqlPanelsSettings,
+    channel_id: &str,
+) -> Option<String> {
+    use crate::transport::{HttpRequest, Method};
+
+    let body = serde_json::json!({
+        "query": "query($id: ID!) { user(id: $id) { bannerImageURL } }",
+        "variables": { "id": channel_id },
+    });
+    let response = transport
+        .send(HttpRequest {
+            method: Method::Post,
+            url: url.to_owned(),
+            headers: vec![
+                ("Client-ID".to_owned(), settings.client_id.clone()),
+                ("Content-Type".to_owned(), "application/json".to_owned()),
+            ],
+            body: serde_json::to_vec(&body).ok(),
+        })
+        .await
+        .ok()?;
+    parse_banner(&response.body)
+}
+
+/// The `https` banner of a `bannerImageURL` answer.
+pub fn parse_banner(body: &[u8]) -> Option<String> {
+    let answer: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let url = answer.pointer("/data/user/bannerImageURL")?.as_str()?;
+    let url = SafeLink::parse(url)?.url;
+    url.to_ascii_lowercase()
+        .starts_with("https://")
+        .then_some(url)
+}
+
 #[derive(Deserialize)]
 struct Response {
     #[serde(default)]
