@@ -816,6 +816,9 @@ class _MiniPlayer extends StatelessWidget {
 class _StatusBarScrim extends StatelessWidget {
   const _StatusBarScrim();
 
+  /// How far below the status bar the scrim fades out.
+  static const _fade = 24.0;
+
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
@@ -824,13 +827,26 @@ class _StatusBarScrim extends StatelessWidget {
       left: 0,
       top: 0,
       right: 0,
-      height: top,
+      height: top <= 0 ? 0 : top + _fade,
       child: top <= 0
           ? const SizedBox.shrink()
           : IgnorePointer(
-              child: ColoredBox(
+              // BUG-122: the scrim melts into the art below the status bar;
+              // a flat strip left a hard seam across the hero.
+              child: DecoratedBox(
                 key: const ValueKey('status-bar-scrim'),
-                color: KColors.bgBase.withValues(alpha: .72),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      KColors.bgBase.withValues(alpha: .72),
+                      KColors.bgBase.withValues(alpha: .6),
+                      KColors.bgBase.withValues(alpha: 0),
+                    ],
+                    stops: [0, .6 * top / (top + _fade), 1],
+                  ),
+                ),
               ),
             ),
     );
@@ -1716,6 +1732,29 @@ class _PhoneLayout extends StatelessWidget {
             ),
       ],
     );
+    // UI-073: like an iOS tab bar, the current tab is told by the accent of
+    // its icon and label, without a pill behind it.
+    if (!none) {
+      Color tone(Set<WidgetState> s) => s.contains(WidgetState.selected)
+          ? KColors.accentSoft
+          : scheme.onSurfaceVariant;
+      bar = NavigationBarTheme(
+        data: navTheme.copyWith(
+          indicatorColor: Colors.transparent,
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          iconTheme: WidgetStateProperty.resolveWith(
+            (s) => IconThemeData(color: tone(s), size: 26),
+          ),
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (s) =>
+                (navTheme.labelTextStyle?.resolve(const {}) ??
+                        Theme.of(context).textTheme.labelSmall)
+                    ?.copyWith(color: tone(s)),
+          ),
+        ),
+        child: bar,
+      );
+    }
     if (none) {
       bar = NavigationBarTheme(
         data: navTheme.copyWith(
@@ -1784,8 +1823,12 @@ class _PhoneLayout extends StatelessWidget {
             key: const ValueKey('nav-tabs-glass'),
             level: PaGlassLevel.thin,
             borderRadius: BorderRadius.circular(29),
+            // BUG-122: [context] is above the Scaffold, so its padding still
+            // has the status bar; NavigationBar's own SafeArea turned it into
+            // an empty band above the icons (62 pt on an iPhone).
             child: MediaQuery.removePadding(
               context: context,
+              removeTop: true,
               removeBottom: true,
               child: bar,
             ),

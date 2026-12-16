@@ -17,7 +17,6 @@ import 'dart:io' show Platform;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../files/library_upload.dart';
 import '../l10n/l10n.dart';
@@ -28,6 +27,7 @@ import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
+import '../widgets/k_panel.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/k_overlays.dart';
@@ -379,9 +379,8 @@ class DownloadsSpaceCard extends StatelessWidget {
     final days = s.deleteWatchedAfterDays;
     final volume = total != null && free != null && total > 0;
     final other = volume ? (total - free - used).clamp(0, total) : 0;
-    return PaGlass(
+    return KPanel(
       key: const ValueKey('downloads-space'),
-      level: PaGlassLevel.regular,
       padding: const EdgeInsets.all(18),
       borderRadius: BorderRadius.circular(d.panelRadius * .75),
       child: Column(

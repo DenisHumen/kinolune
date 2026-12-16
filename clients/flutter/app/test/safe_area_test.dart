@@ -91,6 +91,37 @@ void main() {
     });
   }
 
+  // BUG-122: the glass tab bar of a phone with a notch was 62 pt too tall
+  // (the status bar's inset came back inside it), its selected icon was dark
+  // on the dark pill, and the scrim ended with a hard edge over the hero.
+  testWidgets('phone: the tab bar ignores the status bar', (t) async {
+    setSurface(t, const Size(402, 874), dpr: 2);
+    t.view.padding = const FakeViewPadding(top: 62 * 2, bottom: 34 * 2);
+    t.view.viewPadding = const FakeViewPadding(top: 62 * 2, bottom: 34 * 2);
+    await t.pumpWidget(
+      testApp(await demoServices(), formFactor: FormFactor.phone),
+    );
+    await settle(t);
+    final glass = find.byKey(const ValueKey('nav-tabs-glass'));
+    expect(t.getSize(glass).height, closeTo(58, 4));
+
+    final selected = find.descendant(
+      of: glass,
+      matching: find.byIcon(Section.home.selectedIcon),
+    );
+    final colour = IconTheme.of(t.element(selected.first)).color;
+    expect(colour, KColors.accentSoft);
+
+    final scrim = t.widget<DecoratedBox>(
+      find.byKey(const ValueKey('status-bar-scrim')),
+    );
+    final gradient =
+        (scrim.decoration as BoxDecoration).gradient! as LinearGradient;
+    expect(gradient.colors.last.a, 0);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('desktop without insets keeps its page padding', (t) async {
     setSurface(t, const Size(1280, 800));
     await t.pumpWidget(testApp(await demoServices(), section: Section.movies));

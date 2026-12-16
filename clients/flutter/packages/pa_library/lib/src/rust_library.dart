@@ -932,39 +932,47 @@ class RustLibrary
     if (!_closed && _changes.hasListener) _changes.add(null);
   }
 
-  /// Emits [query] now and after every change. A result is dropped if a
-  /// newer query finished first, so a slow query never overwrites a fresh
-  /// one.
+  /// Emits [query] now and after every change. One query of a view runs at
+  /// a time: changes during it coalesce into one more run (BUG-115). Every
+  /// call waits for the core's single database connection, so a query per
+  /// change would put a burst of changes (a sync with another device) in
+  /// front of the page the user opens.
   Stream<T> _watch<T>(Future<T> Function() query, {Stream<void>? also}) =>
       Stream.multi((c) {
-        var started = 0;
-        var shown = 0;
+        var busy = false;
+        var dirty = false;
         Future<void> emit() async {
-          if (_closed) return;
-          final n = ++started;
-          try {
-            T v;
-            try {
-              v = await query();
-            } catch (e) {
-              // BUG-076: a damaged page is repaired, not reported again
-              // and again on every refresh.
-              if (!_isCorrupt(e) || !await _heal()) rethrow;
-              v = await query();
-            }
-            if (n > shown && !c.isClosed) {
-              shown = n;
-              c.add(v);
-            }
-          } catch (e, st) {
-            if (!_closed && !c.isClosed) c.addError(e, st);
+          if (busy) {
+            dirty = true;
+            return;
           }
+          busy = true;
+          do {
+            dirty = false;
+            if (_closed || c.isClosed) break;
+            try {
+              T v;
+              try {
+                v = await query();
+              } catch (e) {
+                // BUG-076: a damaged page is repaired, not reported again
+                // and again on every refresh.
+                if (!_isCorrupt(e) || !await _heal()) rethrow;
+                v = await query();
+              }
+              if (!c.isClosed) c.add(v);
+            } catch (e, st) {
+              if (!_closed && !c.isClosed) c.addError(e, st);
+            }
+          } while (dirty);
+          busy = false;
         }
 
         emit();
         final sub = _changes.stream.listen((_) => emit());
         final other = also?.listen((_) => emit());
         c.onCancel = () async {
+          dirty = false;
           await sub.cancel();
           await other?.cancel();
         };

@@ -608,4 +608,66 @@ void main() {
     expect(after.episodes.first.unseen, isFalse);
     expect(after.episodes.last.unseen, isTrue);
   });
+
+  test(
+    'a burst of changes from another device does not hold up a show (BUG-115)',
+    () async {
+      final lib = await RustLibrary.open(
+        ':memory:',
+        metadataCacheDir: p.join(tmp.path, 'cache'),
+      );
+      await addMedia(lib);
+      await lib.scan().drain<void>();
+      final show = (await lib.shows().first).single;
+
+      // The views of Home and the show page, all live.
+      var reloads = 0;
+      final subs = [
+        for (final s in <Stream<Object?>>[
+          lib.movies(),
+          lib.shows(),
+          lib.continueWatching(),
+          lib.showEpisodes(show.id),
+        ])
+          s.listen((_) => reloads++),
+      ];
+      await pumpEventQueue();
+
+      // A sync sends one event per change of the other device.
+      reloads = 0;
+      const changes = 500;
+      for (var i = 0; i < changes; i++) {
+        lib.notifyExternalChange();
+      }
+      final opened = await lib.showEpisodes(show.id).first;
+      expect(opened.episodes, hasLength(2));
+      for (var seen = -1; seen != reloads;) {
+        seen = reloads;
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+      expect(reloads, lessThan(changes ~/ 10));
+
+      // The last change is never lost: the views show it.
+      final id = opened.episodes.first.item.id;
+      await lib.core.saveProgress(
+        itemId: id,
+        positionMs: 60000,
+        durationMs: 1400000,
+        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+        watched: false,
+      );
+      final shown = lib
+          .showEpisodes(show.id)
+          .firstWhere((s) => s.episodes.first.progress?.positionMs == 60000);
+      for (var i = 0; i < 20; i++) {
+        lib.notifyExternalChange();
+      }
+      await shown.timeout(const Duration(seconds: 10));
+
+      for (final s in subs) {
+        await s.cancel();
+      }
+      await lib.close();
+    },
+  );
 }

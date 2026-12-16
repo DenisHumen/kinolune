@@ -16,7 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart'
     show ReplayGainMode, SkipMode, kSkipStepsSeconds;
 
@@ -45,6 +45,7 @@ import '../twitch/live_quiet_hours_tiles.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
+import '../widgets/k_panel.dart';
 import '../widgets/kinolune_plus.dart';
 import '../widgets/secret_storage_text.dart';
 import '../widgets/settings_tiles.dart';
@@ -479,19 +480,28 @@ class _GroupList extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     return FocusTraversalGroup(
-      child: PaGlass(
+      child: KPanel(
         key: const ValueKey('settings-groups'),
         borderRadius: BorderRadius.circular(d.panelRadius * .75),
         padding: const EdgeInsets.all(6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final g in groups)
+            for (final (i, g) in groups.indexed) ...[
+              // UI-073: hairlines between the rows of a grouped list.
+              if (i > 0 && !d.isTv)
+                Divider(
+                  height: 1,
+                  thickness: .5,
+                  indent: 60,
+                  color: KColors.stroke,
+                ),
               _GroupTile(
                 group: g,
                 selected: selected == null ? null : g == selected,
                 onTap: () => onOpen(g),
               ),
+            ],
           ],
         ),
       ),
@@ -669,7 +679,7 @@ class _GroupBody extends StatelessWidget {
                 if (hidden.isNotEmpty)
                   Padding(
                     padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
-                    child: PaGlass(
+                    child: KPanel(
                       borderRadius: BorderRadius.circular(d.panelRadius * .75),
                       padding: const EdgeInsets.all(6),
                       child: SettingsSwitchTile(

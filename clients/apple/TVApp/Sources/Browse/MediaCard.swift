@@ -22,13 +22,7 @@ struct ArtworkImage: View {
         // it (as an overlay a filled image cannot grow the frame).
         PlaceholderArt(title: title, tint: tint, icon: placeholderIcon)
             .overlay {
-                if let url {
-                    AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFill()
-                        }
-                    }
-                }
+                if let url { CachedImage(url: url) }
             }
             .clipped()
     }

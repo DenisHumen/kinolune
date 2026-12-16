@@ -2,9 +2,8 @@
 // DSN-030: building blocks of the v2 redesign on tvOS (docs/design/palette-v2.md,
 // vision-v2.md). Every colour is a role of RedesignPalette (palette №12 is one
 // file); the system focus engine keeps lift, shadow and parallax of the cards.
-//  - AmbientBackground: the screen background, `bg` with two or three very
-//    soft light spots of the accents (or of the poster on Detail) drifting
-//    over 40–60 s; still with Reduce Motion.
+//  - AmbientBackground: the screen background, an even `bg`; on Detail one
+//    wash of the poster's colour from the top (UI-073).
 //  - ArtworkTint: a muted colour of a poster for the light of Detail.
 //  - PlaceholderArt: a calm gradient card when an item has no artwork.
 //  - PillButtonStyle: the main action (accent) and the secondary ones (glass).
@@ -24,11 +23,6 @@ enum V2 {
     static let dimBrightness = -0.12
     static let dimDuration = 0.5
 
-    /// The made-up libraries of UI tests and CI screenshots (`-fixture-…`):
-    /// the background holds still there. An endless animation keeps the app
-    /// from going idle, which slows XCUITest and makes its focus checks flaky.
-    static let stillBackground = ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("-fixture-") }
-
     /// Corner radius of panels and plaques (one per role, palette-v2 «Требование 2»).
     static let panelRadius: CGFloat = 40
     static let artRadius: CGFloat = 18
@@ -36,48 +30,31 @@ enum V2 {
 
 // MARK: - Ambient background
 
-/// Not a flat background: `bg` with soft spots of light, like a lamp on a
-/// concrete wall. `tint` (Detail) replaces the main accent with the colour of
-/// the poster. The spots drift slowly; Reduce Motion stops them.
+/// UI-073: an even `bg`; colour comes from the content, not from spots of
+/// light behind it. `tint` (Detail, the focused card) washes the top of the
+/// screen with the colour of the poster and fades out by the middle.
 struct AmbientBackground: View {
     var tint: Color?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drift = false
 
     private var p: RedesignPalette { V2.palette }
 
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            ZStack {
-                p.bg
-                spot(tint ?? p.accent, opacity: tint == nil ? 0.12 : 0.22, radius: w * 0.55)
-                    .position(x: w * (drift ? 0.22 : 0.16), y: h * (drift ? 0.18 : 0.26))
-                spot(p.accent2, opacity: 0.07, radius: w * 0.45)
-                    .position(x: w * (drift ? 0.80 : 0.86), y: h * (drift ? 0.20 : 0.12))
-                spot(tint ?? p.accent, opacity: tint == nil ? 0.06 : 0.12, radius: w * 0.6)
-                    .position(x: w * (drift ? 0.62 : 0.56), y: h * (drift ? 1.0 : 0.92))
-            }
-            .frame(width: w, height: h)
+        ZStack {
+            p.bg
+            LinearGradient(
+                stops: [
+                    .init(color: (tint ?? p.bg).opacity(0.30), location: 0),
+                    .init(color: (tint ?? p.bg).opacity(0.12), location: 0.35),
+                    .init(color: (tint ?? p.bg).opacity(0), location: 0.7)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .animation(.easeInOut(duration: 0.8), value: tint)
-        .onAppear {
-            guard !reduceMotion, !V2.stillBackground else { return }
-            withAnimation(.easeInOut(duration: 48).repeatForever(autoreverses: true)) { drift = true }
-        }
-    }
-
-    private func spot(_ color: Color, opacity: Double, radius: CGFloat) -> some View {
-        Circle()
-            .fill(RadialGradient(
-                colors: [color.opacity(opacity), color.opacity(opacity * 0.35), color.opacity(0)],
-                center: .center, startRadius: 0, endRadius: radius
-            ))
-            .frame(width: radius * 2, height: radius * 2)
     }
 }
 
@@ -129,7 +106,7 @@ actor ArtworkTint {
         if url.isFileURL {
             data = try? Data(contentsOf: url)
         } else {
-            data = try? await URLSession.shared.data(from: url).0
+            data = await CachedImageLoader.shared.data(url)
         }
         guard let data, let rgb = average(data) else { return nil }
         cache[url] = rgb
