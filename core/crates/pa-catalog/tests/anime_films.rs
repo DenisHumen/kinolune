@@ -7,7 +7,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use pa_catalog::pa_metadata::anilist::{AniListClient, AniListConfig};
 use pa_catalog::pa_metadata::cache::MemoryCache;
@@ -38,10 +38,12 @@ fn ok(body: &str) -> HttpResponse {
 }
 
 /// TMDB, AniList and Shikimori in one fake; counts the AniList requests
-/// that name the ordinary film.
+/// that name the ordinary film. A service that is down answers 503.
 #[derive(Default)]
 struct Fake {
     anilist_for_plain_film: AtomicUsize,
+    anilist_down: AtomicBool,
+    shikimori_down: AtomicBool,
 }
 
 impl Fake {
@@ -51,6 +53,17 @@ impl Fake {
             .iter()
             .find(|(k, _)| k == "query")
             .map_or("", |(_, v)| v.as_str());
+        let down = match r.path.as_str() {
+            "" | "/" => self.anilist_down.load(Ordering::Relaxed),
+            path => path.starts_with("/animes") && self.shikimori_down.load(Ordering::Relaxed),
+        };
+        if down {
+            return HttpResponse {
+                status: 503,
+                headers: vec![],
+                body: String::new(),
+            };
+        }
         match r.path.as_str() {
             "/search/movie" if query == "Лунный кот" => ok(r#"{"page":1,"results":[
                 {"id":9101,"title":"Лунный кот","original_title":"月の猫",
@@ -188,6 +201,21 @@ fn work(conn: &Connection, tmdb: u64) -> (String, Option<String>) {
     .unwrap()
 }
 
+fn moon_cat_ratings(cat: &Catalog) -> Vec<(String, f64, Option<i64>)> {
+    let film = cat
+        .movies()
+        .unwrap()
+        .into_iter()
+        .find(|m| m.title.starts_with("Лунный кот"))
+        .unwrap();
+    cat.details(film.id)
+        .unwrap()
+        .ratings
+        .into_iter()
+        .map(|r| (r.provider, r.value, r.votes))
+        .collect()
+}
+
 #[test]
 fn a_japanese_animated_film_gets_anime_ids_and_stays_a_film() {
     let dir = tempfile::tempdir().unwrap();
@@ -239,19 +267,7 @@ fn a_japanese_animated_film_gets_anime_ids_and_stays_a_film() {
         .unwrap();
     assert_eq!(shiki_title, "Лунный кот: Фильм");
     // TV-019: the averages of the anime services, on one 0–10 scale.
-    let film = cat
-        .movies()
-        .unwrap()
-        .into_iter()
-        .find(|m| m.title.starts_with("Лунный кот"))
-        .unwrap();
-    let ratings: Vec<_> = cat
-        .details(film.id)
-        .unwrap()
-        .ratings
-        .into_iter()
-        .map(|r| (r.provider, r.value, r.votes))
-        .collect();
+    let ratings = moon_cat_ratings(&cat);
     assert_eq!(
         ratings,
         [
@@ -271,4 +287,43 @@ fn a_japanese_animated_film_gets_anime_ids_and_stays_a_film() {
         0,
         "an ordinary film is not looked up on AniList"
     );
+}
+
+#[test]
+fn an_outage_keeps_the_ratings_of_the_anime_services() {
+    // TV-019: a refresh writes the work before the anime services answer;
+    // without their answer the ratings of the last run stay.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    media(&root, "Фильмы/Лунный кот (2010)/Лунный кот (2010).mkv", 1);
+    let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+    cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    let fake = Arc::new(Fake::default());
+    // Each run has an empty cache of answers.
+    let refresh = || {
+        cat.reset_metadata(true).unwrap();
+        cat.fetch_metadata(
+            &providers(&fake),
+            &MetadataOptions::default(),
+            &CancelToken::new(),
+            &mut |_, _| {},
+        )
+        .unwrap()
+    };
+    refresh();
+    let known = [
+        ("anilist".to_owned(), 7.9, None),
+        ("shikimori".to_owned(), 8.15, None),
+    ];
+    assert_eq!(moon_cat_ratings(&cat), known);
+
+    for service in [&fake.anilist_down, &fake.shikimori_down] {
+        service.store(true, Ordering::Relaxed);
+        let report = refresh();
+        assert_eq!(report.matched, 1, "TMDB answered: {report:?}");
+        assert_eq!(moon_cat_ratings(&cat), known);
+        service.store(false, Ordering::Relaxed);
+    }
 }
