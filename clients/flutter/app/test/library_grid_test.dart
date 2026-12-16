@@ -359,6 +359,31 @@ void main() {
     });
   });
 
+  // BUG-121: seen at every start on macOS: the saved view is read before the
+  // first layout, and the reset of the scroll threw «Null check operator used
+  // on a null value», so the filters of the grid were not applied.
+  testWidgets('the saved view may arrive before the first layout', (t) async {
+    final s = await _services(_items);
+    setSurface(t, const Size(1280, 800));
+    // As at runApp: the page is built outside a frame, and microtasks (the
+    // saved view among them) run before its layout.
+    final binding = t.binding;
+    binding.attachRootWidget(
+      binding.wrapWithDefaultView(testApp(s, section: Section.movies)),
+    );
+    final grid = find.byType(CustomScrollView, skipOffstage: false);
+    for (var i = 0; i < 5 && grid.evaluate().isEmpty; i++) {
+      await t.idle(); // the localizations load
+      binding.buildOwner!.buildScope(binding.rootElement!);
+    }
+    expect(grid, findsWidgets);
+    await t.idle();
+    expect(t.takeException(), isNull);
+    await settle(t, 8);
+    expect(t.takeException(), isNull);
+    expect(find.byType(PosterCard), findsNWidgets(5));
+  });
+
   testWidgets('list mode is remembered per view', (t) async {
     final prefs = MemoryPreferences();
     final s = await _services(_items, progress: _progress, preferences: prefs);

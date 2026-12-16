@@ -15,6 +15,7 @@ audiobooks-screen  # audiobooks page scroll view
 availability-dot-*  # UI-053: status dot of a source (decoration), cited as SRC-156
 availability-row-*  # UI-053: status line container; its button is availability-fix-*
 availability-sync-paused-*  # UI-053: line of the sync plate, cited as SRC-158
+backdrop-wash  # colour of the artwork behind a detail page (UI-073)
 book-backdrop  # blurred cover under the audiobook player (DSN-030), not interactive
 book-chapter-list  # chapter sheet list view container
 book-chapter-title  # current chapter title text
@@ -70,6 +71,7 @@ kinolune-plus-badge  # SUB-002: «Kinolune+» label (decoration), hidden until M
 knowledge  # container of the «Сохранить в файлах» section (LIB-014)
 knowledge-error  # error text under «Сохранить в файлах»; cited as REV-34
 knowledge-replace-dialog  # «Заменить NFO?» dialog container; cited as REV-32
+library-kind  # panel of the Movies / TV Shows segmented control (UI-073); its tabs are cited by label
 library-phone-header  # phone header of the Library page (UI-072), not interactive; the switch in it is cited as LIB rows
 liquid-bubble  # DSN-039: painted selection bubble of the liquid tab pills, not interactive (CARD-62)
 live-frame-incoming  # the new live frame fading in over the old one (TWI-711)

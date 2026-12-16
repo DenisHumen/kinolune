@@ -37,6 +37,7 @@ import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/hero_art.dart';
 import 'season_art.dart';
+import '../widgets/k_panel.dart';
 
 // ------------------------------------------------------------------ badges
 
@@ -743,8 +744,7 @@ class GlassBackButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => PaGlass(
-    level: PaGlassLevel.thin,
+  Widget build(BuildContext context) => KPanel(
     borderRadius: BorderRadius.circular(999),
     child: IconButton(
       tooltip: tooltip,
