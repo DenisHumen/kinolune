@@ -262,7 +262,7 @@ fn the_made_up_chat_talks() {
         })
         .expect("a line");
     assert!(!said.name.is_empty());
-    chat.close();
+    chat.leave();
 }
 
 /// ADR-0246: the Apple TV store build plays streams and recordings; the
