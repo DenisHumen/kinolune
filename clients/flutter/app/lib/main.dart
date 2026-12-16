@@ -604,7 +604,17 @@ Future<void> main(List<String> args) async {
           await account.pushTarget(a.platform, a.token);
         },
       ).start();
-      unawaited(tokens.start());
+      // BUG-135: only with an account: without one the address went nowhere,
+      // and iOS asked for the permission over the first-run steps.
+      var started = false;
+      void startPush() {
+        if (started || account.account == null) return;
+        started = true;
+        unawaited(tokens.start());
+      }
+
+      account.addListener(startPush);
+      unawaited(account.restored().then((_) => startPush()));
       AppLifecycleListener(onResume: () => unawaited(tokens.takePending()));
     }
   }
