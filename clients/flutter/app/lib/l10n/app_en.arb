@@ -3271,6 +3271,14 @@
   "@libraryDeleteFolders": {
     "description": "LIB-029: group of the folders deleted because they are left empty."
   },
+  "libraryDeleteForget": "Remove from library",
+  "@libraryDeleteForget": {
+    "description": "Button of the delete dialog when the files are already gone from the source (BUG-135)."
+  },
+  "libraryDeleteForgotten": "Removed from the library",
+  "@libraryDeleteForgotten": {
+    "description": "Snackbar after an entry whose files were already gone left the library (BUG-135)."
+  },
   "libraryDeleteMedia": "Media files",
   "@libraryDeleteMedia": {
     "description": "LIB-029: group of the media files in the delete confirmation."
@@ -3284,7 +3292,7 @@
       }
     }
   },
-  "libraryDeleteNothing": "No files to delete were found.",
+  "libraryDeleteNothing": "The files are already gone from the source: they were deleted from another device or by hand. You can remove the entry from the library.",
   "@libraryDeleteNothing": {
     "description": "LIB-029: an empty delete plan."
   },
