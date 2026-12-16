@@ -463,14 +463,19 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
 
     final regularSeasons = seasons.where((s) => s >= 1).length;
     final runtime = eps.runtime;
+    final compact = d.isCompact(context);
     final meta = [
       if (show.year != null) '${show.year}',
       if (regularSeasons > 0 && eps.order != EpisodeOrder.absolute)
         l.showSeasonCount(regularSeasons),
-      if (eps.episodes.isNotEmpty) l.showEpisodeCount(eps.episodes.length),
-      // UI-056: «всего 21 ч 40 мин · осталось 12 ч 5 мин».
-      formatShowRuntime(l, runtime.show),
-      if (details.genres.isNotEmpty) details.genres.take(3).join(', '),
+      // DSN-046: the season's own line below counts its episodes.
+      if (eps.episodes.isNotEmpty && !compact)
+        l.showEpisodeCount(eps.episodes.length),
+      // UI-056: «всего 21 ч 40 мин · осталось 12 ч 5 мин»; on a phone a
+      // single season says it in its own line.
+      if (!compact || seasons.length > 1) formatShowRuntime(l, runtime.show),
+      if (details.genres.isNotEmpty)
+        details.genres.take(compact ? 2 : 3).join(', '),
     ].where((s) => s.isNotEmpty).toList();
     // UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч 30 мин» of the tab.
     final seasonLine = formatSeasonRuntime(l, runtime.season(season));
@@ -612,7 +617,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
             key: showPlayKey,
             autofocus: !d.isPhone,
             primary: true,
-            expand: d.isPhone,
+            expand: d.isCompact(context),
             icon: Icons.play_arrow_rounded,
             label: t.resume
                 ? l.showResumeEpisode(_code(l, eps.order, t.episode.item))
@@ -668,9 +673,13 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
           );
 
     final info = ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: d.isPhone ? double.infinity : 760),
+      constraints: BoxConstraints(
+        maxWidth: d.isCompact(context) ? double.infinity : 760,
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: d.isCompact(context)
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           DetailTitle(item: show, logoUrl: details.logoUrl),
@@ -727,11 +736,14 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
               ),
             ),
           ),
-          if (resumeLine != null) ...[
+          // The phone's button already says where it goes on from.
+          if (resumeLine != null &&
+              (!d.isCompact(context) || _resumeDevice != null)) ...[
             const SizedBox(height: 10),
             Text(
               resumeLine,
               key: const ValueKey('show-resume-source'),
+              textAlign: d.isCompact(context) ? TextAlign.center : null,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: KColors.textSecondary,
               ),
@@ -742,13 +754,16 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
           ReviewStrip(itemId: show.id),
           if (show.overview != null) ...[
             SizedBox(height: d.isTv || d.isCompact(context) ? 14 : 18),
-            ExpandableText(
-              show.overview!,
-              maxLines: d.isTv || d.isCompact(context)
-                  ? 3
-                  : (d.isPhone ? 6 : 4),
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: KColors.textSecondary,
+            SizedBox(
+              width: d.isCompact(context) ? double.infinity : null,
+              child: ExpandableText(
+                show.overview!,
+                maxLines: d.isTv || d.isCompact(context)
+                    ? 3
+                    : (d.isPhone ? 6 : 4),
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: KColors.textSecondary,
+                ),
               ),
             ),
           ],
@@ -835,12 +850,19 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      KButton(
-                        key: showAllEpisodesKey,
-                        icon: Icons.grid_view_rounded,
-                        label: l.showEpisodesAll,
-                        onPressed: () => _openAll(eps, tab),
-                      ),
+                      if (d.isCompact(context))
+                        TextButton(
+                          key: showAllEpisodesKey,
+                          onPressed: () => _openAll(eps, tab),
+                          child: Text(l.showEpisodesAll),
+                        )
+                      else
+                        KButton(
+                          key: showAllEpisodesKey,
+                          icon: Icons.grid_view_rounded,
+                          label: l.showEpisodesAll,
+                          onPressed: () => _openAll(eps, tab),
+                        ),
                     ],
                   ),
                 ),
@@ -884,7 +906,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                 ),
               ),
             SliverToBoxAdapter(
-              child: SizedBox(height: d.pageInsets.bottom + 24),
+              child: SizedBox(height: d.bottomOf(context) + 24),
             ),
           ],
         ),
@@ -1119,7 +1141,7 @@ class _SeasonEpisodesScreenState extends State<SeasonEpisodesScreen> {
                     d.pageInsets.left,
                     d.isTv ? 14 : 18,
                     d.pageInsets.right,
-                    d.pageInsets.bottom + 24,
+                    d.bottomOf(context) + 24,
                   ),
                   sliver: _EpisodeList(
                     episodes: inSeason,
@@ -1296,9 +1318,9 @@ class _EpisodeCard extends StatelessWidget {
               seed: e.id,
               state: state,
               fraction: p?.fraction ?? 0,
-              remaining: state == WatchArt.started && p != null
-                  ? watchedLeft(l, p)
-                  : null,
+              // DSN-045: the still is sharp whole, the time left is said
+              // once, under the card (as on Home).
+              splitBlur: false,
               next: next && !hidden,
               hiddenLabel: hidden ? code : null,
               radius: radius,

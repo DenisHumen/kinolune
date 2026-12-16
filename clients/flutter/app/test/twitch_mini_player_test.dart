@@ -9,6 +9,7 @@
 // and chat; no network.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/shell/phone_tab_bar.dart';
 import 'package:kinolune/features/twitch/chat/chat_model.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/twitch/twitch_player_screen.dart';
@@ -378,7 +379,7 @@ void main() {
     expect(_player(t), same(state));
     // Clear of the tabs: inside the content area.
     final window = t.getRect(_window);
-    final tabs = t.getRect(find.byType(NavigationBar));
+    final tabs = t.getRect(find.byType(PhoneTabBar));
     expect(window.bottom, lessThanOrEqualTo(tabs.top));
     expect(h.engines, hasLength(1));
     await _close(t);

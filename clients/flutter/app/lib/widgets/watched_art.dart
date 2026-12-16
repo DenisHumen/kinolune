@@ -125,9 +125,16 @@ class BlurredArtImage extends ImageProvider<BlurredArtImage> {
       pic.dispose();
       return SynchronousFuture(ImageInfo(image: blurImage(small)));
     }
-    final ImageProvider source = (u == null || u.isEmpty)
-        ? AssetImage(placeholderAsset(style))
-        : artworkSource(u, width: sourceWidth);
+    if (u == null || u.isEmpty) {
+      // DSN-044: no art — the quiet placeholder tone of the palette.
+      final rec = ui.PictureRecorder();
+      Canvas(rec).drawColor(KColors.bgElevated2, BlendMode.src);
+      final pic = rec.endRecording();
+      final flat = pic.toImageSync(blurredArtWidth, blurredArtWidth);
+      pic.dispose();
+      return SynchronousFuture(ImageInfo(image: flat));
+    }
+    final source = artworkSource(u, width: sourceWidth);
     return _resolve(ResizeImage(source, width: blurredArtWidth))
         .then((img) => ImageInfo(image: blurImage(img)));
   }
@@ -234,6 +241,7 @@ class WatchedStill extends StatelessWidget {
     this.next = false,
     this.hiddenLabel,
     this.dot = true,
+    this.splitBlur = true,
     this.radius = 0,
     this.highlighted = false,
   });
@@ -258,6 +266,10 @@ class WatchedStill extends StatelessWidget {
 
   /// Corner radius of the outline of [next].
   final double radius;
+
+  /// The part still to watch is blurred. Off in the rows of episodes
+  /// (DSN-045): there the still is sharp whole, the bar tells the place.
+  final bool splitBlur;
 
   @override
   Widget build(BuildContext context) {
@@ -314,7 +326,7 @@ class WatchedStill extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (started) ...[
+                if (started && splitBlur) ...[
                   // The rest: the cached blurred copy, aligned with the
                   // sharp one and clipped to the right of the split.
                   Positioned(

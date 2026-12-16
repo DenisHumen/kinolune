@@ -385,7 +385,7 @@ class _TwitchScreenState extends State<TwitchScreen> {
           ],
         },
         const SliverToBoxAdapter(child: TwitchAttribution()),
-        SliverToBoxAdapter(child: SizedBox(height: d.pageInsets.bottom + 90)),
+        SliverToBoxAdapter(child: SizedBox(height: d.bottomOf(context) + 90)),
       ],
     );
   }

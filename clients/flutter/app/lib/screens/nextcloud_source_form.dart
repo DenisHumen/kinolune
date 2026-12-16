@@ -648,7 +648,7 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
                           _stop();
                           widget.onBack!();
                         },
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const BackButtonIcon(),
                 ),
               Expanded(
                 child: Text(title, style: theme.textTheme.headlineSmall),

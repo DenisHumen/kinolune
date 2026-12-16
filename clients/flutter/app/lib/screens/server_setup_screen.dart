@@ -368,7 +368,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
                   d.pageInsets.left,
                   16,
                   d.pageInsets.right,
-                  d.pageInsets.bottom + 24,
+                  d.bottomOf(context) + 24,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

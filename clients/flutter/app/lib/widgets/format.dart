@@ -28,6 +28,7 @@ String formatTimecode(int ms) {
 
 String formatRemaining(AppLocalizations l, Progress p) {
   final left = ((p.durationMs - p.positionMs) / 60000).round();
+  if (left < 1) return l.formatUnderMinuteLeft;
   return left >= 60
       ? l.formatHoursMinutesLeft(left ~/ 60, left % 60)
       : l.formatMinutesLeft(left);
@@ -92,7 +93,7 @@ String formatMovieProgress(AppLocalizations l, Progress p, {int? totalMs}) {
 /// «ещё 23 мин» / «ещё 1 ч 5 мин» on the still of a started item (UI-037).
 String watchedLeft(AppLocalizations l, Progress p) {
   final left = ((p.durationMs - p.positionMs) / 60000).round().clamp(
-    0,
+    1,
     1 << 20,
   );
   return left >= 60
@@ -143,3 +144,16 @@ class Album {
   final String artSeed;
   final List<LibraryItem> tracks = [];
 }
+
+/// A file's place for people (DSN-045): the folder of the app's container on
+/// an iPhone is «This device», the rest of the path stays as it is.
+String displayFilePath(AppLocalizations l, String path) {
+  final m = _iosContainer.firstMatch(path);
+  if (m == null) return path;
+  return '${l.devicesThisDeviceTag} / '
+      '${path.substring(m.end).split('/').join(' / ')}';
+}
+
+final _iosContainer = RegExp(
+  r'^(?:file://)?/.*/Containers/Data/Application/[0-9A-Fa-f-]{36}/(?:Documents/)?',
+);

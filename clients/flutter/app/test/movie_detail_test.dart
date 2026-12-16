@@ -245,7 +245,7 @@ void main() {
     t.view.padding = const FakeViewPadding(top: 59, bottom: 34);
     t.view.viewPadding = const FakeViewPadding(top: 59, bottom: 34);
     await _open(t, s, _tall.title, ff: FormFactor.phone, size: _iphone);
-    final back = t.getRect(find.byIcon(Icons.arrow_back));
+    final back = t.getRect(find.byType(BackButtonIcon));
     final title = t.getRect(find.byType(DetailTitle));
     expect(back.top, greaterThanOrEqualTo(59), reason: 'under the notch');
     expect(

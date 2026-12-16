@@ -10,6 +10,7 @@
 *-more-*  # dynamic prefix; «Ещё» button of a personal video tile, cited as PERS-12
 *-progress-*  # dynamic prefix; progress bar on a personal video tile, cited as PERS-11
 *-watched-*  # dynamic prefix; watched check on a personal video tile, cited as PERS-11
+art-placeholder  # decoration: what is drawn without art
 audiobooks-grid  # audiobooks grid sliver container
 audiobooks-screen  # audiobooks page scroll view
 availability-dot-*  # UI-053: status dot of a source (decoration), cited as SRC-156
@@ -64,6 +65,7 @@ home-live-viewers-*  # dynamic prefix; viewer count of a Home live card (TWI-710
 home-shelves-recent  # DSN-030: container of the «Недавно добавленные» row (the row is cited as home-shelf-recent in HOME-26)
 home-top-fade  # DSN-030: phone fade mask under the floating top buttons on Home (decoration)
 in-app-notice-glass  # glass panel of an in-app notice (DSN-030); its buttons are cited
+inline-title  # status text: the page title in the phone's top bar (DSN-046)
 k-dialog-blur  # blur behind a v2 dialog (DSN-030, k_overlays.dart)
 k-sheet-glass  # glass panel of a v2 sheet (DSN-030, k_overlays.dart)
 k-sheet-tv  # a sheet opened as a centred window on TV (DSN-030, k_overlays.dart)
@@ -71,7 +73,9 @@ kinolune-plus-badge  # SUB-002: «Kinolune+» label (decoration), hidden until M
 knowledge  # container of the «Сохранить в файлах» section (LIB-014)
 knowledge-error  # error text under «Сохранить в файлах»; cited as REV-34
 knowledge-replace-dialog  # «Заменить NFO?» dialog container; cited as REV-32
+library-active-filters  # status text: the picked filters in words (DSN-046)
 library-kind  # panel of the Movies / TV Shows segmented control (UI-073); its tabs are cited by label
+library-options-sheet  # container of the view, sorting and filters (DSN-046)
 library-phone-header  # phone header of the Library page (UI-072), not interactive; the switch in it is cited as LIB rows
 liquid-bubble  # DSN-039: painted selection bubble of the liquid tab pills, not interactive (CARD-62)
 live-frame-incoming  # the new live frame fading in over the old one (TWI-711)
@@ -83,6 +87,8 @@ long-press-menu-section-*  # DSN-038: grey section title of the «•••» me
 media-delete-size  # LIB-029: total size line in the delete confirmation (text, not interactive)
 music-header-details  # album/artist header text line (MusicBrainz details)
 nav-sidebar-panel  # DSN-035: focus group of the sidebar panel (container); tests tell its scroll view from the page
+nav-tabs-lens  # decoration: the mark under the current tab
+nav-top-tabs  # container of the tablet layout; its tabs are cited as NAV-02
 network-icon-*  # the icon glyph inside the network button (HOME-15)
 network-message  # outcome text of the network panel
 network-panel  # container of the Wi-Fi and network panel (DIST-032); its controls cited as HOME-15 – HOME-24

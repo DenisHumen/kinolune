@@ -367,10 +367,12 @@ class _MediaPage extends StatelessWidget {
     // The art is at least [artHeight] and grows with a long title and a
     // second line of ratings, so the title never runs over the labels.
     final labelSpace = tv ? 42.0 : 38.0;
-    // The arrows sit over the sides of the art: the title keeps clear.
+    // The arrows sit together on the right of the art: the title keeps
+    // clear of them and on one line with the text below (DSN-045).
     final arrows = count > 1 && !tv;
-    final left = arrows && onPrevious != null ? 44.0 : pad;
-    final right = arrows && onNext != null ? 44.0 : pad;
+    final right = !arrows
+        ? pad
+        : (onPrevious != null && onNext != null ? 84.0 : 44.0);
     final art = Stack(
       key: const ValueKey('notice-media-art'),
       fit: StackFit.passthrough,
@@ -421,7 +423,7 @@ class _MediaPage extends StatelessWidget {
           child: Align(
             alignment: Alignment.bottomLeft,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(left, labelSpace, right, 10),
+              padding: EdgeInsets.fromLTRB(pad, labelSpace, right, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -474,7 +476,7 @@ class _MediaPage extends StatelessWidget {
         if (count > 1 && !tv) ...[
           if (onPrevious != null)
             Positioned(
-              left: 0,
+              right: onNext == null ? 0 : 40,
               top: 0,
               bottom: 0,
               child: Center(

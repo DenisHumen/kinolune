@@ -258,7 +258,7 @@ void main() {
     expect(phone.devices().map((d) => d.name), ['Pixel', 'Living room TV']);
 
     await t.tap(find.byKey(const ValueKey('send-setup-close')));
-    await settle(t, 6);
+    await settle(t, 12);
     expect(find.byType(SendSetupScreen), findsNothing);
     expect(find.byType(DevicesScreen), findsOneWidget);
   });

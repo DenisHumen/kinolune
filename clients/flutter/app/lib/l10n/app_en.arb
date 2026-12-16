@@ -2791,6 +2791,10 @@
       }
     }
   },
+  "formatUnderMinuteLeft": "less than a minute left",
+  "@formatUnderMinuteLeft": {
+    "description": "Time left of a movie or an episode when less than a minute remains"
+  },
   "frameSearchNoticeBody": "To recognise anime that was not found by its name, Kinolune will send a few frames of the file (up to 10 per episode) to trace.moe, a third-party service. No file name or other data is sent, and trace.moe does not keep the frames.",
   "@frameSearchNoticeBody": {
     "description": "Home card: what is sent to trace.moe to recognise anime (META-042)."
@@ -3340,9 +3344,25 @@
   "libraryFavoriteRemoved": "Removed from favorites",
   "libraryFilterAll": "All",
   "libraryFilterClear": "Clear filters",
+  "libraryFilterGenres": "Genre",
+  "@libraryFilterGenres": {
+    "description": "Heading of the genre filters."
+  },
   "libraryFilterInProgress": "In progress",
+  "libraryFilterQuality": "Quality",
+  "@libraryFilterQuality": {
+    "description": "Heading of the resolution and HDR filters."
+  },
+  "libraryFilterState": "Watched",
+  "@libraryFilterState": {
+    "description": "Heading of the unwatched / in progress / watched filters."
+  },
   "libraryFilterUnwatched": "Unwatched",
   "libraryFilterWatched": "Watched",
+  "libraryFilterYears": "Year",
+  "@libraryFilterYears": {
+    "description": "Heading of the decade filters."
+  },
   "libraryMenuCopyLink": "Copy link",
   "@libraryMenuCopyLink": {
     "description": "Long-press menu: copy the kinolune:// link of the title."
@@ -3427,6 +3447,10 @@
   "libraryOpenFailedTitle": "Couldn't open the library",
   "@libraryOpenFailedTitle": {
     "description": "BUG-078: title of the screen shown when the core library database exists but cannot be opened."
+  },
+  "libraryOptions": "View, sorting and filters",
+  "@libraryOptions": {
+    "description": "Button of the phone library header that opens the sheet with the view, sorting and filters."
   },
   "libraryPlaylistAdded": "Added to “{name}”",
   "@libraryPlaylistAdded": {
@@ -3516,6 +3540,10 @@
   "librarySortAscending": "ascending",
   "librarySortDescending": "descending",
   "librarySortDuration": "Duration",
+  "librarySortHeading": "Sort by",
+  "@librarySortHeading": {
+    "description": "Heading of the sorting in the library options sheet."
+  },
   "librarySortLastWatched": "Last watched",
   "librarySortRating": "My rating",
   "librarySortTitle": "Title",

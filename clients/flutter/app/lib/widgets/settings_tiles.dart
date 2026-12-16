@@ -5,6 +5,8 @@
 // (DSN-029): the panel is liquid glass (PaGlass, opaque on weak devices and
 // with «Reduce transparency»), a focused row on TV is the light plaque.
 
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
@@ -190,7 +192,11 @@ class SettingsTile extends StatelessWidget {
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: ink,
                           ),
-                          maxLines: subtitleLines,
+                          // A phone has no width to cut from: the words that
+                          // matter stay (DSN-045).
+                          maxLines: KDensity.of(context).isPhone
+                              ? math.max(subtitleLines, 4)
+                              : subtitleLines,
                           overflow: TextOverflow.ellipsis,
                         ),
                     ],

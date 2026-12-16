@@ -41,7 +41,7 @@ class AboutScreen extends StatelessWidget {
             d.pageInsets.left,
             d.pageInsets.top,
             d.pageInsets.right,
-            d.pageInsets.bottom + 90,
+            d.bottomOf(context) + 90,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -52,7 +52,7 @@ class AboutScreen extends StatelessWidget {
                   child: IconButton(
                     tooltip: l.commonBack,
                     onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back),
+                    icon: const BackButtonIcon(),
                   ),
                 ),
               const SizedBox(height: 8),

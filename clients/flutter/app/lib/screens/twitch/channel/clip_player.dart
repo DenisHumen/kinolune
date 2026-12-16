@@ -324,7 +324,7 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
                         tooltip: l.commonBack,
                         color: KColors.onArt,
                         onPressed: _back,
-                        icon: const Icon(Icons.arrow_back),
+                        icon: const BackButtonIcon(),
                       ),
                     const SizedBox(width: 8),
                     Expanded(
