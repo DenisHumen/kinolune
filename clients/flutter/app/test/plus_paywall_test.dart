@@ -149,7 +149,7 @@ void main() {
           ),
         ),
       );
-      await t.pumpAndSettle();
+      await settle(t);
       expect(t.takeException(), isNull);
       expect(find.byType(Card), findsNothing);
       expect(find.byType(ListTile), findsNothing);
@@ -170,11 +170,11 @@ void main() {
 
         while (!onMonthly() && steps++ < 6) {
           await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-          await t.pumpAndSettle();
+          await settle(t);
         }
         expect(onMonthly(), isTrue);
         await t.sendKeyEvent(LogicalKeyboardKey.enter);
-        await t.pumpAndSettle();
+        await settle(t);
         expect(
           t.widget<KFocusable>(_key('plus-paywall-plan-monthly')).selected,
           isTrue,
