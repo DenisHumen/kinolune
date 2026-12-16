@@ -127,7 +127,7 @@ struct PinPadView: View {
 
     private func accessibilityLabel(for key: String) -> String {
         switch key {
-        case "delete": "Delete"
+        case "delete": String(localized: "Delete")
         case "ok": "OK"
         default: key
         }
@@ -189,7 +189,7 @@ private struct PinKeyBody: View {
 
 #Preview {
     PinPadView(
-        request: .init(purpose: .settings, title: "Enter the parent PIN", subtitle: nil, cancellable: true),
+        request: .init(purpose: .settings, title: String(localized: "Enter the parent PIN"), subtitle: nil, cancellable: true),
         error: nil, lockedUntil: nil, busy: false, onSubmit: { _ in }
     )
 }

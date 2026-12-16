@@ -42,14 +42,14 @@ struct HomeView: View {
             ProgressView().frame(maxWidth: .infinity, minHeight: 300)
         case let .failed(message):
             EmptyLibraryNote(
-                title: "The library could not be opened",
+                title: String(localized: "The library could not be opened"),
                 detail: message,
                 id: "home-error"
             ) { reload() }
         case .ready where browse.home.isEmpty:
             EmptyLibraryNote(
-                title: "Your library is empty",
-                detail: "Movies and shows appear here after a source is scanned.",
+                title: String(localized: "Your library is empty"),
+                detail: String(localized: "Movies and shows appear here after a source is scanned."),
                 id: "home-empty"
             ) { reload() }
         case .ready:
@@ -62,17 +62,17 @@ struct HomeView: View {
         let home = browse.home
         let focus = CardFocus.from(dwell)
         if !home.continueWatching.isEmpty {
-            CardRow(title: "Continue Watching", id: "row-continue", items: home.continueWatching) { item in
+            CardRow(title: String(localized: "Continue Watching"), id: "row-continue", items: home.continueWatching) { item in
                 WideCard(item: item, focus: focus) { open(item) }
             }
         }
         if !home.recentMovies.isEmpty {
-            CardRow(title: "Recently Added Movies", id: "row-recent-movies", items: home.recentMovies) { item in
+            CardRow(title: String(localized: "Recently Added Movies"), id: "row-recent-movies", items: home.recentMovies) { item in
                 PosterCard(item: item, focus: focus) { open(item) }
             }
         }
         if !home.recentShows.isEmpty {
-            CardRow(title: "Recently Added Shows", id: "row-recent-shows", items: home.recentShows) { item in
+            CardRow(title: String(localized: "Recently Added Shows"), id: "row-recent-shows", items: home.recentShows) { item in
                 PosterCard(item: item, focus: focus) { open(item) }
             }
         }

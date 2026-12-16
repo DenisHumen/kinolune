@@ -117,7 +117,7 @@ struct PlayerPanel: View {
 
     @ViewBuilder
     private var subtitles: some View {
-        option("sub-off", "Off", selected: model.subtitleTrack == nil) { model.selectSubtitle(nil) }
+        option("sub-off", String(localized: "Off"), selected: model.subtitleTrack == nil) { model.selectSubtitle(nil) }
         ForEach(model.subtitleTracks, id: \.id) { t in
             option("sub-\(t.id)", trackLabel(t), selected: model.subtitleTrack == t.id) {
                 model.selectSubtitle(t.id)
@@ -152,7 +152,7 @@ struct PlayerPanel: View {
     @ViewBuilder
     private var video: some View {
         ForEach(PlayerModel.rates, id: \.self) { r in
-            option("rate-\(r)", r == 1 ? "Normal speed" : "\(String(format: "%g", r))×", selected: model.rate == r) {
+            option("rate-\(r)", r == 1 ? String(localized: "Normal speed") : "\(String(format: "%g", r))×", selected: model.rate == r) {
                 model.setRate(r)
             }
         }
@@ -181,10 +181,10 @@ struct PlayerPanel: View {
             if !parts.contains(name) { parts.append(name) }
         }
         if let ch = t.channels, ch > 0 {
-            let layout = ch == 1 ? "Mono" : ch == 2 ? "Stereo" : ch == 6 ? "5.1" : ch == 8 ? "7.1" : "\(ch) ch"
+            let layout = ch == 1 ? String(localized: "Mono") : ch == 2 ? String(localized: "Stereo") : ch == 6 ? "5.1" : ch == 8 ? "7.1" : "\(ch) ch"
             if !parts.contains(layout) { parts.append(layout) }
         }
-        if t.forced { parts.append("Forced") }
+        if t.forced { parts.append(String(localized: "Forced")) }
         if parts.isEmpty { parts.append(t.codec?.uppercased() ?? t.id) }
         return parts.joined(separator: " · ")
     }

@@ -379,15 +379,15 @@ struct SelectionPlaque: View {
     private var facts: String {
         var parts: [String] = []
         switch item.kind {
-        case .movie: parts.append("Movie")
-        case .show: parts.append("Show")
+        case .movie: parts.append(String(localized: "Movie"))
+        case .show: parts.append(String(localized: "Show"))
         case .episode: if let label = item.episodeLabel { parts.append(label) }
         case .track: break
         }
         if let year = item.year { parts.append(String(year)) }
-        if let minutes = item.minutes { parts.append("\(minutes) min") }
-        if item.upNext { parts.append("Up Next") }
-        if item.watched { parts.append("Watched") }
+        if let minutes = item.minutes { parts.append(String(localized: "\(minutes) min")) }
+        if item.upNext { parts.append(String(localized: "Up Next")) }
+        if item.watched { parts.append(String(localized: "Watched")) }
         return parts.joined(separator: " · ")
     }
 }

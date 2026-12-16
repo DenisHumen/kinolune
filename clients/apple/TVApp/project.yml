@@ -41,9 +41,10 @@ targets:
       - path: Sources
       # App icon and Top Shelf (logo v2, DSN-027): layered brand assets copied from
       # design/brand/export/apple/tvos by `npm run brand:apply` in design/. Do not edit.
-      - path: Resources/Assets.xcassets
-      # TV-009: Russian strings of the player, the password sheet and Sources.
-      - path: Resources/ru.lproj
+      # BUG-132: and the strings in Russian and Ukrainian (English only has
+      # plurals). The folder, not each *.lproj: XcodeGen makes localized files
+      # only from a folder above them, a *.lproj listed itself is not bundled.
+      - path: Resources
       # TV-009: palette of the v2 redesign (palette-v2.md), read at run time
       # by RedesignPalette: changing the palette is changing this one file.
       - path: ../../../design/tokens/palettes/bordeaux-graphite.tokens.json
@@ -187,6 +188,9 @@ schemes:
         TVApp: all
     test:
       config: Debug
+      # BUG-132: the tests read English texts, whatever the simulator speaks.
+      language: en
+      region: US
       targets:
         - TVAppTests
         - TVAppUITests

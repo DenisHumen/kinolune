@@ -112,9 +112,9 @@ private struct ProfileButton: View {
 
     private var caption: String {
         var parts: [String] = []
-        if profile.isKid { parts.append("Kid") }
+        if profile.isKid { parts.append(String(localized: "Kid")) }
         if let age = profile.maxAge { parts.append("\(age)+") }
-        if active { parts.append("Current") }
+        if active { parts.append(String(localized: "Current")) }
         return parts.isEmpty ? " " : parts.joined(separator: " · ")
     }
 }

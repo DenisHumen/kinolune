@@ -354,7 +354,7 @@ private struct UpNextCard: View {
                 .foregroundStyle(palette.accent2)
                 .textCase(.uppercase)
             if let s = next.season, let e = next.episode {
-                Text("S\(s) · E\(e)")
+                Text("S\(Int(s)) · E\(Int(e))")
                     .font(.system(size: 24, weight: .medium))
                     .foregroundStyle(palette.textMuted)
             }
