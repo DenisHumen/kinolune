@@ -404,14 +404,38 @@ final class TVAppUITests: XCTestCase {
         attachScreenshot("movies-watched-last")
     }
 
-    // TV-020: the watched episode of a season is dimmed too.
-    func testWatchedEpisodeSaysSo() {
+    // TV-020: the watched episode of a season is dimmed too, in full colour
+    // with the focus. The unwatched one next to it is the control: the focus
+    // alone does not make a card that much brighter.
+    func testWatchedEpisodeIsDimmed() {
         let app = launch()
         openShow(1, in: app)
-        XCTAssertTrue(app.buttons["card-e111"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["card-e111"].label.hasSuffix(", Watched"), app.buttons["card-e111"].label)
-        XCTAssertFalse(app.buttons["card-e112"].label.contains("Watched"))
+        let watched = app.buttons["card-e111"]
+        let other = app.buttons["card-e112"]
+        XCTAssertTrue(watched.waitForExistence(timeout: 5))
+        XCTAssertTrue(watched.label.hasSuffix(", Watched"), watched.label)
+        XCTAssertFalse(other.label.contains("Watched"))
+        waitForFocus(app.buttons["detail-play"])
+        settle()
+        let dimmed = brightness(of: watched)
+        let plain = brightness(of: other)
         attachScreenshot("detail-show-watched-episode")
+
+        // Play → the tabs → the first episode → the second.
+        let remote = XCUIRemote.shared
+        remote.press(.down)
+        waitForFocus(app.buttons["season-tab-1"])
+        remote.press(.down)
+        waitForFocus(watched)
+        settle()
+        let watchedGain = brightness(of: watched) / dimmed
+        attachScreenshot("detail-show-watched-episode-focused")
+        remote.press(.right)
+        waitForFocus(other)
+        settle()
+        let plainGain = brightness(of: other) / plain
+        XCTAssertGreaterThan(watchedGain, 1.15, "full colour with the focus")
+        XCTAssertLessThan(plainGain, 1.1, "an unwatched card is not dimmed")
     }
 
     // TV-007: an empty library says so on Home instead of showing empty rows.
