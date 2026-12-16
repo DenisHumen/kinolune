@@ -287,6 +287,24 @@ final class PlayerModel: ObservableObject {
         }
     }
 
+    /// The engine could not open the file: the next one takes it over.
+    private func fallBack(to make: () throws -> PlayerBackend, for target: PlayTarget, reason: String) {
+        if let hubToken { backend?.hub.remove(hubToken) }
+        hubToken = nil
+        backend?.close()
+        backend = nil
+        do {
+            let next = try make()
+            backend = next
+            hubToken = next.hub.add { [weak self] event, state in
+                Task { @MainActor in self?.apply(event, state) }
+            }
+            open(target)
+        } catch {
+            phase = .failed(reason)
+        }
+    }
+
     /// One URI for the engine: the file, or the parts of a split movie as
     /// one `edl://` timeline (LIB-020, ADR-0043). The engine reads each part
     /// of the core in-process (`pa-core://`, `MPVEngine.path`).
@@ -391,7 +409,9 @@ final class PlayerModel: ObservableObject {
             // The engine reports only errors it cannot play on from.
             let message = Self.describe(error)
             lastError = message
-            if lastTickMs == 0, !playing {
+            if lastTickMs == 0, !playing, let target, let next = backend?.fallback {
+                fallBack(to: next, for: target, reason: message)
+            } else if lastTickMs == 0, !playing {
                 phase = .failed(message)
             } else {
                 playbackStopped(message)

@@ -2,3 +2,4 @@
   - Что: AVSampleBufferAudioRenderer; E-AC-3 JOC нативно; TrueHD и DTS-HD → FFmpeg-декод → LPCM 7.1; в stats — «TrueHD → LPCM 7.1, метаданные Atmos потеряны».
   - deps: PLAY-APL-005 · size: M · parallel: yes · веха: M5 · ref: 02 §2.4, 01 §3 п.9
   - done when: ресивер получает 7.1 LPCM от Apple TV; E-AC-3 JOC отображается как Atmos.
+  - Сделано в коде 2026-12-16 (ADR-0254): `AVSampleBufferAudioRenderer`, E-AC-3 (в том числе JOC) как есть, TrueHD и DTS-HD — FFmpeg → LPCM до 7.1. Осталось: проверка с ресивером, строка в статистике про потерянные метаданные Atmos.

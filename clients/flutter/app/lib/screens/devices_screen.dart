@@ -188,7 +188,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
     final scan = widget.scanQr;
     final text = scan != null
         ? await scan(context)
-        : await Navigator.of(context).push<String>(
+        : await // Over the tab bar (BUG-157).
+          Navigator.of(context, rootNavigator: true).push<String>(
             MaterialPageRoute(builder: (_) => const QrScanScreen()),
           );
     if (text == null || text.isEmpty || !mounted) return;
@@ -374,19 +375,24 @@ class _DevicesScreenState extends State<DevicesScreen> {
                               runSpacing: 12,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                SizedBox(
-                                  width: 220,
-                                  child: TextField(
-                                    key: const ValueKey('devices-code'),
-                                    controller: _code,
-                                    focusNode: _codeFocus,
-                                    keyboardType: TextInputType.number,
-                                    maxLength: 7,
-                                    decoration: InputDecoration(
-                                      labelText: l.devicesCodeField,
-                                      counterText: '',
+                                // BUG-157: a node of its own, or VoiceOver reads the
+                                // texts of the whole page as the field's name.
+                                Semantics(
+                                  container: true,
+                                  child: SizedBox(
+                                    width: 220,
+                                    child: TextField(
+                                      key: const ValueKey('devices-code'),
+                                      controller: _code,
+                                      focusNode: _codeFocus,
+                                      keyboardType: TextInputType.number,
+                                      maxLength: 7,
+                                      decoration: InputDecoration(
+                                        labelText: l.devicesCodeField,
+                                        counterText: '',
+                                      ),
+                                      onSubmitted: (v) => _join(v),
                                     ),
-                                    onSubmitted: (v) => _join(v),
                                   ),
                                 ),
                                 KButton(

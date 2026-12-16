@@ -2,3 +2,4 @@
   - Что: демуксинг FFmpeg (MKV, MP4, TS) → CMSampleBuffer → VTDecompressionSession (H.264, HEVC Main10, AV1 на A17 Pro/M3+) → AVSBDL; синхронизация через AVSampleBufferRenderSynchronizer; программный fallback.
   - deps: PLAY-APL-001, PLAY-001 · size: L · parallel: no · веха: M5 · ref: 02 §2.2 (путь Infuse), §7
   - done when: SDR-сэмплы из QA-002 воспроизводятся без рассинхрона больше 40 мс на iPhone, Mac и Apple TV.
+  - Сделано 2026-12-16: `SampleBufferEngine` (ADR-0254): MKV, MP4, TS; H.264, HEVC, AV1 декодирует система, остальное — FFmpeg; текстовые субтитры и файлы рядом; контракт движка и тесты медиа на Mac (24 теста). В приложении Apple TV — «Движок Kinolune (бета)», файл без поддержки уходит в libmpv. Осталось для галочки: рассинхрон ≤ 40 мс на сэмплах QA-002 на iPhone, Mac и Apple TV (`docs/checks/tvos/PLAY-APL-005.md`), включение на iPhone и Mac.

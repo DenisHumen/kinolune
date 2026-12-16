@@ -13,7 +13,8 @@
 # slice), ios-arm64, ios-sim-arm64, tvos-arm64, tvos-sim-arm64 (each from
 # its BUILDINFO.txt). Writes <out-dir>/Libmpv.xcframework (module Libmpv:
 # mpv/client.h, render.h, render_gl.h, stream_cb.h) and Avcodec, Avfilter,
-# Avformat, Avutil, Swresample, Swscale .xcframework (FFmpeg, binaries only),
+# Avformat, Avutil, Swresample, Swscale .xcframework (FFmpeg, binaries only;
+# its headers go to <out-dir>/ffmpeg-include),
 # all dynamic frameworks with install names @rpath/<Name>.framework/<Name>;
 # licences and BUILDINFO go into Libmpv.framework. Needs macOS with Xcode.
 #
@@ -218,6 +219,17 @@ main() {
             || die "xcodebuild -create-xcframework failed for $name"
         log "$out/$name.xcframework (${keys[*]})"
     done
+
+    # PLAY-APL-005: the FFmpeg headers of this very build, for the C target
+    # PAFFmpeg (the frameworks themselves stay binaries only). They are the
+    # same for every Apple target.
+    rm -rf "$out/ffmpeg-include"
+    mkdir -p "$out/ffmpeg-include"
+    for k in libavcodec libavformat libavutil libswresample libswscale; do
+        [ -d "$1/include/$k" ] || die "no include/$k in $1"
+        cp -R "$1/include/$k" "$out/ffmpeg-include/"
+    done
+    log "$out/ffmpeg-include"
 }
 
 main "$@"
