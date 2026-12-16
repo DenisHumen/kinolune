@@ -100,6 +100,12 @@ protocol LibraryBrowsing: Sendable {
     var profileService: ProfileService? { get }
 }
 
+extension LibraryBrowsing {
+    /// By title, whatever the setting (what does not depend on the order).
+    func movies() throws -> [TVItem] { try movies(watchedLast: false) }
+    func shows() throws -> [TVItem] { try shows(watchedLast: false) }
+}
+
 /// A season of a show and its episodes, in order.
 struct SeasonGroup: Identifiable, Hashable, Sendable {
     /// 0 is Specials.
