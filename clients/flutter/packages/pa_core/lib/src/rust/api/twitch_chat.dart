@@ -4,9 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-
 import 'twitch.dart';
 
 // These functions are ignored because they are not marked as `pub`: `apply_assets`, `channel_assets`, `convert`, `emote_list`, `image_prefs`, `lock`, `message`, `new`, `of`, `prefs`, `room_modes`, `send_error`, `settings`, `shared`, `start_third_party`, `with`, `word_rule`

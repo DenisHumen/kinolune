@@ -19,9 +19,7 @@ import 'library_query.dart';
 import 'live_uploads.dart';
 import 'lyrics.dart';
 import 'music.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-
 import 'personal_media.dart';
 import 'profiles.dart';
 import 'remote_access.dart';

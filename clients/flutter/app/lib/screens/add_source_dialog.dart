@@ -600,6 +600,7 @@ class _SourceFormState extends State<SourceForm> {
   /// Subsonic (NET-016): sign in with an OpenSubsonic API key (stored in
   /// place of the password, no user name).
   bool _apiKey = false;
+
   /// A new network source follows the user to the paired devices, password
   /// included (owner, 2026-12-16).
   SourceSyncMode _sync = SourceSyncMode.password;
