@@ -559,6 +559,8 @@ Future<void> main(List<String> args) async {
       sync: services.sync,
       preferences: services.preferences,
       sourceAddresses: () => networkSourceAddresses(services.sourceManager),
+      inFront: () =>
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
       show: (notice) {
         final l = lookupAppLocalizations(
           services.locale.value ?? services.systemLocale(),

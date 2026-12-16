@@ -238,7 +238,7 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           const HomeLiveShelf(key: ValueKey('home-live'), padTop: true),
           // BUG-072: another device of the user's is on the LAN.
-          const HomeFamilyBanner(),
+          const HomeFamilyBanner(padTop: true),
           Expanded(child: empty),
         ],
       );

@@ -142,6 +142,26 @@ void main() {
     expect(await working.notices.check(), isTrue);
   });
 
+  test('BUG-135: nothing while the user looks at the app', () async {
+    final (:me, other: _, lan: _) = _lan();
+    var front = true;
+    final shown = <FamilyNotice>[];
+    final notices = FamilyNotices(
+      sync: me,
+      preferences: MemoryPreferences(),
+      sourceAddresses: () async => const [],
+      inFront: () => front,
+      show: (n) async {
+        shown.add(n);
+        return true;
+      },
+    );
+    expect(await notices.check(), isFalse);
+    front = false;
+    expect(await notices.check(), isTrue);
+    expect(shown, hasLength(1));
+  });
+
   test('the tap link opens the join offer only', () {
     expect(isFamilyNoticeLink(kFamilyNoticeLink), isTrue);
     expect(isFamilyNoticeLink('$kFamilyNoticeLink?a=open'), isTrue);

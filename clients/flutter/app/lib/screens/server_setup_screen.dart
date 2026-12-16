@@ -1325,32 +1325,33 @@ class _FoundServerRow extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              const Icon(Icons.dns_outlined, size: 30),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      setup ? l.serverSetupFoundTitle : server.name,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      setup
-                          ? l.serverSetupFoundBody(server.name)
-                          : l.serverSetupAddServerBody(server.name),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: KColors.textSecondary,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final text = [
+                const Icon(Icons.dns_outlined, size: 30),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        setup ? l.serverSetupFoundTitle : server.name,
+                        style: theme.textTheme.titleMedium,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        setup
+                            ? l.serverSetupFoundBody(server.name)
+                            : l.serverSetupAddServerBody(server.name),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: KColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              KButton(
+              ];
+              final action = KButton(
                 key: ValueKey(
                   setup
                       ? 'found-server-setup-${server.id ?? server.address}'
@@ -1369,8 +1370,19 @@ class _FoundServerRow extends StatelessWidget {
                     await addFoundKinoluneServer(context, server);
                   }
                 },
-              ),
-            ],
+              );
+              // BUG-135: beside the button a phone had room for two letters.
+              return box.maxWidth < 480
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(children: text),
+                        const SizedBox(height: 12),
+                        action,
+                      ],
+                    )
+                  : Row(children: [...text, const SizedBox(width: 12), action]);
+            },
           ),
         ),
       ),

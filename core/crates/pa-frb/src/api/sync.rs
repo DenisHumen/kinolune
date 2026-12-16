@@ -898,6 +898,10 @@ impl SyncLibrary for CatalogSync {
         // change or sync start reconciles.
         let _ = self.0.set_seal_key(key);
     }
+
+    fn restate(&self) -> std::result::Result<usize, String> {
+        self.0.restate().map_err(|e| e.to_string())
+    }
 }
 
 /// Pairing and LAN sync of this app.

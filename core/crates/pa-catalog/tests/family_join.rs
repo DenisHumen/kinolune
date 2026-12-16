@@ -43,6 +43,9 @@ impl SyncLibrary for Lib {
     fn set_seal_key(&self, key: Option<SealKey>) {
         self.0.set_seal_key(key).unwrap();
     }
+    fn restate(&self) -> Result<usize, String> {
+        self.0.restate().map_err(|e| e.to_string())
+    }
 }
 
 fn media(root: &Path, rel: &str, seed: u8) {
@@ -257,4 +260,70 @@ fn second_device_joins_after_one_tap_and_gets_profiles_and_progress() {
         tv.catalog.folder_sync_status().unwrap().mode,
         FolderSyncMode::Auto
     );
+}
+
+/// BUG-135: what was watched before the devices met, on either of them,
+/// reaches the other one; so does what a third device missed while the hub
+/// was restarted (its journal is in memory).
+#[test]
+fn history_from_before_the_family_reaches_a_new_device() {
+    let phone = device("Phone", DeviceClass::Mobile);
+    let long_ago = pa_catalog::pa_sync::hlc::system_ms() as i64 - 30 * 86_400_000;
+    phone
+        .catalog
+        .save_progress(
+            matrix(&phone.catalog),
+            2_345_000,
+            8_160_000,
+            long_ago,
+            false,
+        )
+        .unwrap();
+    phone
+        .catalog
+        .create_profile(
+            &ProfileSettings {
+                name: "Guest".into(),
+                ..ProfileSettings::default()
+            },
+            None,
+        )
+        .unwrap();
+
+    let join = |new: &Device| {
+        new.catalog.adopt_family_profiles().unwrap();
+        let invite = phone.service.invite().unwrap();
+        let code = invite.qr.clone();
+        new.service.join(&code).unwrap();
+    };
+    let has_it = |d: &Device, what: &str| {
+        wait(what, || {
+            link(&phone, d);
+            d.catalog
+                .progress(matrix(&d.catalog))
+                .unwrap()
+                .is_some_and(|p| p.position_ms == 2_345_000)
+                && d.catalog
+                    .profiles()
+                    .unwrap()
+                    .iter()
+                    .any(|p| p.name == "Guest")
+        });
+        let p = d.catalog.progress(matrix(&d.catalog)).unwrap().unwrap();
+        assert_eq!(p.updated_at_ms, long_ago, "the time of the change stays");
+    };
+    let tv = device("TV", DeviceClass::Tv);
+    join(&tv);
+    has_it(&tv, "history reaches the TV");
+
+    // Everything was taken by the TV; the phone starts anew.
+    wait("the outbox is empty", || {
+        phone.catalog.outbox_len().unwrap() == 0
+    });
+    phone.service.stop();
+    tv.service.stop();
+    assert!(phone.service.start().unwrap());
+    let tablet = device("Tablet", DeviceClass::Mobile);
+    join(&tablet);
+    has_it(&tablet, "history reaches the third device");
 }

@@ -64,6 +64,22 @@ pub trait SyncLibrary: Send + Sync + 'static {
     fn set_seal_key(&self, key: Option<SealKey>) {
         let _ = key;
     }
+    /// Queues everything this device has that syncs, each op with the time
+    /// of the change it repeats (BUG-135): a device is linked for the first
+    /// time, and the hub's journal holds only what changed lately. Returns
+    /// the number of ops queued.
+    fn restate(&self) -> std::result::Result<usize, String> {
+        Ok(0)
+    }
+}
+
+/// `shared.json`: the devices of a family this one has handed its whole
+/// state to (BUG-135). Without the file (a family older than it) everybody
+/// gets it once more.
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
+struct SharedWith {
+    family: String,
+    devices: std::collections::BTreeSet<String>,
 }
 
 /// The sealing key of a family: its id, epoch and family key.
@@ -120,6 +136,10 @@ impl ServiceConfig {
 
     fn roster_path(&self) -> PathBuf {
         self.dir.join("roster.json")
+    }
+
+    fn shared_path(&self) -> PathBuf {
+        self.dir.join("shared.json")
     }
 }
 
@@ -1973,6 +1993,50 @@ impl Inner {
         Ok(())
     }
 
+    /// Hands a device linked for the first time everything there was before
+    /// (BUG-135): its own history may be years old, and the journal of a LAN
+    /// hub lives in memory. Only direct links count: a hub passes the ops on.
+    fn restate_to_new(&self, node: &LanNode) {
+        let linked: Vec<String> = node.links().into_iter().chain(node.hub()).collect();
+        if linked.is_empty() {
+            return;
+        }
+        let Some(family) = lock(&self.state)
+            .family
+            .as_ref()
+            .map(|f| f.family_id().to_owned())
+        else {
+            return;
+        };
+        let path = self.config.shared_path();
+        let mut shared: SharedWith = std::fs::read(&path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        if shared.family != family {
+            shared = SharedWith {
+                family,
+                ..SharedWith::default()
+            };
+        }
+        if linked.iter().all(|id| shared.devices.contains(id)) {
+            return;
+        }
+        match self.library.restate() {
+            Ok(ops) => {
+                tracing::info!(ops, "sync: a new device gets the whole state");
+                shared.devices.extend(linked);
+                let saved = serde_json::to_vec(&shared)
+                    .map_err(std::io::Error::from)
+                    .and_then(|b| std::fs::write(&path, b));
+                if let Err(e) = saved {
+                    tracing::warn!(error = %e, "sync: shared.json not saved");
+                }
+            }
+            Err(e) => tracing::warn!(error = %e, "sync: state not queued"),
+        }
+    }
+
     /// Hands queued ops to the node.
     fn publish_pending(&self, node: &LanNode) {
         let ops = match self.library.pending() {
@@ -3125,6 +3189,7 @@ async fn flush_loop(weak: Weak<Inner>, node: Weak<LanNode>) {
         let (Some(inner), Some(node)) = (weak.upgrade(), node.upgrade()) else {
             return;
         };
+        inner.restate_to_new(&node);
         inner.publish_pending(&node);
         drop(node);
         let interval = inner.config.flush_interval;
