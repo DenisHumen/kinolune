@@ -126,6 +126,36 @@ impl From<c::Item> for LibraryItem {
     }
 }
 
+/// An average user rating of a service (TV-019).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LibraryRating {
+    /// `tmdb`, `anilist`, `shikimori`, …
+    pub provider: String,
+    /// 0–10.
+    pub value: f64,
+    pub votes: Option<i64>,
+}
+
+impl From<c::Rating> for LibraryRating {
+    fn from(r: c::Rating) -> Self {
+        Self {
+            provider: r.provider,
+            value: r.value,
+            votes: r.votes,
+        }
+    }
+}
+
+/// The age rating of an item, one for the badge (TV-019).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LibraryAgeRating {
+    /// As its country writes it: `PG-13`, `TV-MA`, `16`, `18+`.
+    pub label: String,
+    /// ISO 3166-1 alpha-2; '' for the parent's own rating.
+    pub country: String,
+    pub min_age: u8,
+}
+
 /// Watch progress of an item.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LibraryProgress {
@@ -262,6 +292,31 @@ impl CoreLibraryBrowser {
     /// Genres of a movie or show, in the provider's order.
     pub fn genres(&self, id: String) -> Result<Vec<String>, LibraryBrowseError> {
         Ok(self.catalog.genres(item_ref(&id)?)?)
+    }
+
+    /// Ratings of a movie or show at the services the library knows, by
+    /// service (TV-019); episodes have none of their own.
+    pub fn ratings(&self, id: String) -> Result<Vec<LibraryRating>, LibraryBrowseError> {
+        let details = self.catalog.details(item_ref(&id)?)?;
+        Ok(details.ratings.into_iter().map(Into::into).collect())
+    }
+
+    /// The age rating for the badge of an item (episodes: the show's), the
+    /// active profile's rating country first, then `region` (ISO 3166-1
+    /// alpha-2 of the device, '' if unknown); `None` if unrated (TV-019).
+    pub fn age_rating(
+        &self,
+        id: String,
+        region: String,
+    ) -> Result<Option<LibraryAgeRating>, LibraryBrowseError> {
+        let rating = self.catalog.age_rating(item_ref(&id)?, &region)?;
+        Ok(rating.and_then(|r| {
+            Some(LibraryAgeRating {
+                min_age: r.min_age?,
+                label: r.certification,
+                country: r.country,
+            })
+        }))
     }
 }
 

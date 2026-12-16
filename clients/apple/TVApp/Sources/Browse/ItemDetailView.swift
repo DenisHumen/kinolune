@@ -7,6 +7,10 @@
 // DSN-030 (v2): the light of the screen is the colour of the poster
 // (ArtworkTint), the poster beside the title, facts as glass chips, Play as
 // the accent pill, season tabs as chips (the player's style).
+// TV-019 (owner 2026-12-08): a short overview with «More», the ratings and
+// the age rating on the one line of facts (DetailFacts.swift); a show has a
+// compact hero, so the season tabs and the first episodes are on the first
+// screen.
 import SwiftUI
 
 /// An item the player is open for (`fullScreenCover(item:)`).
@@ -25,11 +29,15 @@ struct ItemDetailView: View {
     @State private var item: TVItem?
     @State private var loaded = false
     @State private var genres: [String] = []
+    @State private var details = ItemFacts()
     @State private var seasons: [SeasonGroup] = []
     @State private var selectedSeason: Int?
     @State private var playing: PlayRequest?
     @State private var noPlayer = false
     @FocusState private var focusedSeason: Int?
+    @FocusState private var playFocused: Bool
+    /// The page has opened on Play once; later returns keep their focus.
+    @State private var openedOnPlay = false
     /// BUG-099: the episode opened from this page; back from it, the same
     /// season stays selected and the focus returns to that card.
     @State private var openedEpisode: String?
@@ -37,7 +45,7 @@ struct ItemDetailView: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 36) {
+            VStack(alignment: .leading, spacing: 18) {
                 if let item {
                     summary(item)
                     if item.kind == .show { seasonSection }
@@ -52,9 +60,11 @@ struct ItemDetailView: View {
                 }
             }
             .padding(.horizontal, Theme.safeHorizontal)
-            .padding(.vertical, Theme.safeVertical)
+            .padding(.top, compact ? 12 : Theme.safeVertical)
+            .padding(.bottom, compact ? 0 : Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .defaultFocus($playFocused, true, priority: .userInitiated)
         .background(alignment: .top) { HeroBackdrop(item: item, height: 900) }
         .background(ItemAmbientBackground(item: item))
         .task(id: id) { await load() }
@@ -76,6 +86,9 @@ struct ItemDetailView: View {
         }
     }
 
+    /// A show: everything above its episodes is compact.
+    private var compact: Bool { item?.kind == .show }
+
     private func play(_ item: TVItem) {
         guard browse.playback != nil else {
             noPlayer = true
@@ -91,13 +104,22 @@ struct ItemDetailView: View {
     }
 
     private func load() async {
+        // Read first, shown together: the page does not grow line by line.
         let found = await browse.item(id: id)
+        guard let found else {
+            item = nil
+            loaded = true
+            return
+        }
+        let itemGenres = await browse.genres(id: found.kind == .episode ? (found.showID ?? id) : id)
+        let itemDetails = await browse.facts(id: id)
+        let itemSeasons = found.kind == .show ? await browse.seasons(showID: id) : []
+        genres = itemGenres
+        details = itemDetails
+        seasons = itemSeasons
         item = found
         loaded = true
-        guard let found else { return }
-        genres = await browse.genres(id: found.kind == .episode ? (found.showID ?? id) : id)
         if found.kind == .show {
-            seasons = await browse.seasons(showID: id)
             // `.task` runs again on every return to this page (BUG-099):
             // the season the user picked wins over the initial one.
             let kept = selectedSeason.flatMap { n in seasons.first { $0.number == n }?.number }
@@ -120,7 +142,7 @@ struct ItemDetailView: View {
             if item.kind != .episode {
                 ArtworkImage(url: item.posterURL, placeholderIcon: item.placeholderIcon,
                              title: item.title, tint: item.paletteTint)
-                    .frame(width: 320, height: 480)
+                    .frame(width: compact ? 270 : 320, height: compact ? 405 : 480)
                     .clipShape(RoundedRectangle(cornerRadius: V2.artRadius, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: V2.artRadius, style: .continuous)
@@ -129,42 +151,48 @@ struct ItemDetailView: View {
                     .shadow(color: .black.opacity(0.5), radius: 40, y: 20)
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: compact ? 16 : 22) {
                 if let label = item.episodeLabel {
                     Text([item.showTitle, label].compactMap { $0 }.joined(separator: " · "))
                         .font(.headline)
                         .foregroundStyle(V2.palette.accent2)
                 }
-                Text(item.title)
-                    .font(.system(size: 72, weight: .bold))
-                    .foregroundStyle(V2.palette.text)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
-                    .accessibilityIdentifier("detail-title")
+                title(item)
                 if let original = item.originalTitle, original != item.title {
                     Text(original)
-                        .font(.title3)
+                        .font(compact ? .callout : .title3)
                         .foregroundStyle(V2.palette.textMuted)
+                        .lineLimit(1)
                 }
-                HStack(spacing: 14) {
-                    ForEach(Array(facts(item).enumerated()), id: \.offset) { index, fact in
-                        FactChip(text: fact, accent: index == 0)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("detail-facts")
+                DetailFactsRow(facts: facts(item), details: details, genres: genres)
                 if let overview = item.overview, !overview.isEmpty {
-                    Text(overview)
-                        .font(.body)
-                        .foregroundStyle(V2.palette.text.opacity(0.88))
-                        .lineLimit(5)
-                        .frame(maxWidth: 1100, alignment: .leading)
-                        .accessibilityIdentifier("detail-overview")
+                    DetailOverview(title: item.title, text: overview)
                 }
                 actions(item)
             }
         }
-        .padding(.top, item.kind == .episode ? 260 : 120)
+        .padding(.top, item.kind == .episode ? 260 : (compact ? 0 : 120))
+    }
+
+    /// Two large lines; on a show one line, or two smaller ones when the
+    /// title is long, so the episodes below stay on the screen.
+    @ViewBuilder
+    private func title(_ item: TVItem) -> some View {
+        if compact {
+            ViewThatFits(in: .horizontal) {
+                titleText(item, size: 60).lineLimit(1).fixedSize()
+                titleText(item, size: 38).lineLimit(2)
+            }
+        } else {
+            titleText(item, size: 72).lineLimit(2).minimumScaleFactor(0.7)
+        }
+    }
+
+    private func titleText(_ item: TVItem, size: CGFloat) -> some View {
+        Text(item.title)
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(V2.palette.text)
+            .accessibilityIdentifier("detail-title")
     }
 
     private func facts(_ item: TVItem) -> [String] {
@@ -181,7 +209,6 @@ struct ItemDetailView: View {
             parts.append(regular == 1 ? "1 season" : "\(regular) seasons")
         }
         if item.watched { parts.append("Watched") }
-        parts += genres.prefix(3)
         return parts
     }
 
@@ -199,7 +226,8 @@ struct ItemDetailView: View {
             }
             .buttonStyle(PillButtonStyle(kind: .primary))
             .accessibilityIdentifier("detail-play")
-            .prefersDefaultFocus(in: namespace)
+            .focused($playFocused)
+            .onAppear(perform: openOnPlay)
             if item.kind == .episode, let showID = item.showID {
                 Button("Go to Show") {
                     router.open(.season(showID: showID, number: item.season ?? 1))
@@ -218,11 +246,17 @@ struct ItemDetailView: View {
                 }
             }
         }
-        .focusScope(namespace)
-        .padding(.top, 14)
+        .padding(.top, compact ? 6 : 14)
     }
 
-    @Namespace private var namespace
+    /// «More» above Play and the season tabs take the focus too, and the
+    /// system may give it to them while the page is being laid out: the page
+    /// opens on Play.
+    private func openOnPlay() {
+        guard !openedOnPlay else { return }
+        openedOnPlay = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { playFocused = true }
+    }
 
     private func playTitle(_ item: TVItem) -> String {
         if item.kind == .show { return "Play" }
@@ -232,12 +266,14 @@ struct ItemDetailView: View {
 
     // MARK: Seasons
 
+    private var current: SeasonGroup? { seasons.first { $0.number == selectedSeason } }
+
     @ViewBuilder
     private var seasonSection: some View {
         if seasons.isEmpty {
             EmptyView()
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
                 ScrollView(.horizontal) {
                     HStack(spacing: 24) {
                         ForEach(seasons) { season in
@@ -251,8 +287,17 @@ struct ItemDetailView: View {
                             .accessibilityIdentifier("season-tab-\(season.number)")
                             .accessibilityAddTraits(season.number == selectedSeason ? .isSelected : [])
                         }
+                        // Beside the tabs, not as a line of its own: the
+                        // episodes come right under the tabs.
+                        if let current {
+                            Text("\(current.title) · \(current.episodes.count) episodes")
+                                .font(.system(size: 26, weight: .medium))
+                                .foregroundStyle(V2.palette.textMuted)
+                                .accessibilityIdentifier("season-episodes")
+                                .padding(.leading, 12)
+                        }
                     }
-                    .padding(.vertical, 20)
+                    .padding(.vertical, 12)
                 }
                 .scrollClipDisabled()
                 .focusSection()
@@ -265,9 +310,8 @@ struct ItemDetailView: View {
                     if let number { selectedSeason = number }
                 }
 
-                if let current = seasons.first(where: { $0.number == selectedSeason }) {
-                    CardRow(title: "\(current.title) · \(current.episodes.count) episodes",
-                            id: "season-episodes", items: current.episodes) { episode in
+                if let current {
+                    CardRow(items: current.episodes) { episode in
                         WideCard(item: episode, inShow: true, refocus: refocusEpisode == episode.id) {
                             openedEpisode = episode.id
                             router.open(.item(id: episode.id))

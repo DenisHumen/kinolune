@@ -97,6 +97,12 @@ final class BrowseModel: ObservableObject {
         return await Task.detached { (try? library.genres(id: id)) ?? [] }.value
     }
 
+    /// TV-019: ratings and the age rating; nothing if they cannot be read.
+    func facts(id: String) async -> ItemFacts {
+        guard let library else { return ItemFacts() }
+        return await Task.detached { (try? library.facts(id: id)) ?? ItemFacts() }.value
+    }
+
     func seasons(showID: String) async -> [SeasonGroup] {
         guard let library else { return [] }
         let episodes = await Task.detached { (try? library.episodes(showID: showID)) ?? [] }.value

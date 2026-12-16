@@ -87,6 +87,8 @@ protocol LibraryBrowsing: Sendable {
     func episodes(showID: String) throws -> [TVItem]
     func item(id: String) throws -> TVItem?
     func genres(id: String) throws -> [String]
+    /// TV-019: the ratings and the age rating of an item.
+    func facts(id: String) throws -> ItemFacts
     /// TV-011: the profiles of this library; they filter every list above.
     var profileService: ProfileService? { get }
 }
@@ -186,6 +188,16 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
     }
 
     func genres(id: String) throws -> [String] { try browser.genres(id: id) }
+
+    func facts(id: String) throws -> ItemFacts {
+        let region = Locale.current.region?.identifier ?? ""
+        return try ItemFacts(
+            ratings: browser.ratings(id: id).map {
+                TVRating(provider: $0.provider, value: $0.value, votes: $0.votes.map { Int($0) })
+            },
+            age: browser.ageRating(id: id, region: region).flatMap { ItemFacts.ageBadge($0.label) }
+        )
+    }
 
     var profileService: ProfileService? { self }
 }
