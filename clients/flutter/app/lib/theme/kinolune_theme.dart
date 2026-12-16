@@ -534,6 +534,23 @@ ThemeData buildKinoluneTheme(
       labelStyle: textTheme.bodyMedium?.copyWith(color: c.textSecondary),
       hintStyle: textTheme.bodyMedium?.copyWith(color: tertiary),
     ),
+    // BUG-147: the same pair as a selected chip. Material's default is the
+    // `secondaryContainer` of its own dark scheme, a bright teal.
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.focusFill : overlay(.06),
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.disabled)
+              ? c.textPrimary.withValues(alpha: .38)
+              : s.contains(WidgetState.selected)
+              ? c.focusLabel
+              : c.textPrimary,
+        ),
+        side: WidgetStatePropertyAll(BorderSide(color: overlay(.14))),
+      ),
+    ),
     chipTheme: ChipThemeData(
       backgroundColor: overlay(.06),
       selectedColor: c.focusFill,
