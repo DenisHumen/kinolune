@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MPL-2.0
+# Сиквел со своим названием, файлы в нём пронумерованы с S01 (в реальной
+# медиатеке 12 серий второго сезона стали «версиями» первого). Название папки
+# — название записи AniDB, она лежит во втором сезоне TMDB (META-038).
+# Названия и номера записей выдуманы.
+title = "Сиквел со своим названием, в файлах S01"
+source = "реальная медиатека 2026-12-16, META-038"
+anime = true
+files = [
+  "Quiet Shore/Quiet Shore - S01E{01..25}.mp4",
+  "Quiet Shore Falling Star/Quiet Shore Falling Star S01E{01..12}.mp4",
+]
+
+anime_lists = """
+<anime anidbid="990001" tvdbid="990001" defaulttvdbseason="1" tmdbtv="900106" tmdbseason="1"><name>Quiet Shore</name></anime>
+<anime anidbid="990002" tvdbid="990001" defaulttvdbseason="2" tmdbtv="900106" tmdbseason="2"><name>Quiet Shore: Falling Star</name></anime>
+"""
+
+[[tmdb.tv]]
+id = 900106
+name = "Тихий берег"
+original = "静かな岸"
+year = 2007
+aka = ["Quiet Shore", "Quiet Shore: Falling Star"]
+seasons = { 1 = 25, 2 = 12 }
+
+[[expect]]
+work = "tv:900106"
+seasons = { 1 = "1-25", 2 = "1-12" }
