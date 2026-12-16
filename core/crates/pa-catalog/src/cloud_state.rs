@@ -93,6 +93,30 @@ fn stamps(conn: &Connection, sql: &str) -> Result<Vec<(String, Option<String>)>,
 }
 
 impl Catalog {
+    /// Queues the whole synced state for the devices of the family
+    /// (BUG-155): one of them is new and the changes made before it came
+    /// were never ops, or were taken long ago. The cloud journal has its
+    /// own copy of the state and does not get these ops. Returns their
+    /// number; 0 while sync is off.
+    pub fn restate(&self) -> Result<usize, Error> {
+        let (Some(me), Some(seal)) = (self.sync_device_id(), self.seal_key()) else {
+            return Ok(0);
+        };
+        let ops = self.synced_state(&me, &seal)?;
+        let now = now_ms();
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        for op in &ops {
+            outbox::enqueue(&tx, op, now)?;
+            tx.execute(
+                "DELETE FROM sync_cloud_outbox WHERE op_id = ?1",
+                [op.op_id.to_string()],
+            )?;
+        }
+        tx.commit()?;
+        Ok(ops.len())
+    }
+
     /// Everything of this device that syncs, as ops of `me` (see the
     /// module). Passwords, PINs and tokens are sealed with `seal`, as in the
     /// outbox; what may go to the cloud the journal decides.

@@ -633,7 +633,14 @@ class _SourceCard extends StatelessWidget {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(l.settingsRemoveSourceTitle),
-        content: Text(l.settingsRemoveSourceBody(source.name)),
+        content: Text(
+          [
+            l.settingsRemoveSourceBody(source.name),
+            // A synced source goes from every device of the family.
+            if (source.sync != SourceSyncMode.off && services.sync.paired)
+              l.sourcesRemoveEverywhere,
+          ].join('\n\n'),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
