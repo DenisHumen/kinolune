@@ -301,7 +301,26 @@ fn https(url: Option<String>) -> Option<String> {
 }
 
 impl CoreLibraryBrowser {
-    fn manager(&self) -> Option<Arc<pa_sources::SourceManager>> {
+    /// [`connect_sources`](Self::connect_sources) with a given secret store.
+    pub(crate) fn connect_with(
+        &self,
+        secrets: Arc<dyn pa_secrets::SecretStore>,
+    ) -> Result<(), LibraryBrowseError> {
+        let manager = Arc::new(
+            pa_sources::SourceManager::open(self.catalog.path(), secrets).map_err(|e| {
+                LibraryBrowseError::Unavailable {
+                    details: e.to_string(),
+                }
+            })?,
+        );
+        self.catalog
+            .set_connector(Arc::new(c::SourcesConnector::new(Arc::clone(&manager))));
+        *self.sources.lock().unwrap_or_else(PoisonError::into_inner) = Some(manager);
+        self.opener.reset();
+        Ok(())
+    }
+
+    pub(crate) fn manager(&self) -> Option<Arc<pa_sources::SourceManager>> {
         self.sources
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -433,19 +452,7 @@ impl CoreLibraryBrowser {
     /// (`secrets_open` with the Keychain). Until then only local folders
     /// play. Calling it again reconnects (a password was entered).
     pub fn connect_sources(&self) -> Result<(), LibraryBrowseError> {
-        let secrets = crate::secrets::store().map_err(failed)?;
-        let manager = Arc::new(
-            pa_sources::SourceManager::open(self.catalog.path(), secrets).map_err(|e| {
-                LibraryBrowseError::Unavailable {
-                    details: e.to_string(),
-                }
-            })?,
-        );
-        self.catalog
-            .set_connector(Arc::new(c::SourcesConnector::new(Arc::clone(&manager))));
-        *self.sources.lock().unwrap_or_else(PoisonError::into_inner) = Some(manager);
-        self.opener.reset();
-        Ok(())
+        self.connect_with(crate::secrets::store().map_err(failed)?)
     }
 
     /// What the player needs to play `item_id` (a movie or an episode).

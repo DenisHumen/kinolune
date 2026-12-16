@@ -890,10 +890,11 @@ class ChannelAboutTab extends StatelessWidget {
     ];
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
+      // DSN-047: the panels take the whole width, in columns.
+      child: SizedBox(
+        width: double.infinity,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (facts.isNotEmpty) ...[
               Text(

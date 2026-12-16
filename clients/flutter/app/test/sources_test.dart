@@ -576,25 +576,29 @@ void main() {
       await settle(tester, 4);
     });
 
-    testWidgets('SMB sync with the password is opted in per source', (
+    testWidgets('SMB sync with the password is on and can be turned off', (
       tester,
     ) async {
-      // SYNC-010: off by default; "Include the password" only under it.
+      // SYNC-010: on with the password (owner, 2026-12-16); "Include the
+      // password" only under it.
       final services = await _openAdd(tester);
       await _pick(tester, en.sourcesTypeSmb);
       await _enter(tester, 'source-host', 'nas.local');
       await _enter(tester, 'source-share', 'media');
       await _enter(tester, 'source-user', 'viewer');
       await _enter(tester, 'source-password', 's3cret');
-      expect(find.byKey(const ValueKey('source-sync-password')), findsNothing);
+      final withPassword = find.byKey(const ValueKey('source-sync-password'));
+      expect(tester.widget<SwitchListTile>(withPassword).value, isTrue);
       final sync = find.byKey(const ValueKey('source-sync'));
       await tester.ensureVisible(sync);
       await tester.tap(sync);
       await tester.pump();
-      final withPassword = find.byKey(const ValueKey('source-sync-password'));
+      expect(withPassword, findsNothing);
+      await tester.tap(sync);
+      await tester.pump();
+      expect(tester.widget<SwitchListTile>(withPassword).value, isTrue);
       expect(find.text(en.sourcesFormSyncPasswordHint), findsOneWidget);
       await tester.ensureVisible(withPassword);
-      await tester.tap(withPassword);
       await settle(tester, 4);
       await capture(tester, 'sync-010/01-smb-form-sync-desktop');
       await _submit(tester);

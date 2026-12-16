@@ -14,6 +14,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/branding.dart';
+import 'package:kinolune/features/updates/update_section.dart';
 import 'package:kinolune/features/updates/app_version.dart';
 import 'package:kinolune/features/updates/installers.dart';
 import 'package:kinolune/features/updates/release_notes.dart';
@@ -403,13 +404,12 @@ void main() {
       expect(t.getTopLeft(find.byType(AppShell)).dy, 0);
       final g = t.getRect(glass);
       expect(t.getRect(find.byType(AppShell)).contains(g.center), isTrue);
-      // Readable width on a big screen, centred on the content beside the
-      // sidebar, clear of it.
+      // DSN-047: a card in the corner, clear of the sidebar.
       final left = AppShell.chromeLeft.value;
       expect(left, greaterThan(200));
-      expect(g.width, lessThanOrEqualTo(880));
+      expect(g.width, lessThanOrEqualTo(kUpdateCardWidth));
       expect(g.left, greaterThanOrEqualTo(left));
-      expect(g.center.dx, closeTo(left + (1280 - left) / 2, 1));
+      expect(g.right, closeTo(1280 - 16, 1));
       // No opaque fill between the glass and the page: what shows at its
       // rounded corners and through it is the page.
       final stack = find

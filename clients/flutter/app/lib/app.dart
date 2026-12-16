@@ -326,6 +326,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
         tv: widget.formFactor == FormFactor.tv,
         child: FamilyJoinHost(
           sync: _services.sync,
+          canShareSources: () => hasShareableSources(_services.sourceManager),
           navigatorKey: _navigatorKey,
           child: InAppNoticeHost(
             notices: _services.notices,

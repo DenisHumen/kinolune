@@ -173,7 +173,14 @@ class ChannelPanel {
 /// The panels of a channel as the core gives them.
 @immutable
 class ChannelPanelsData {
-  const ChannelPanelsData({required this.panels, this.extensionsHidden = 0});
+  const ChannelPanelsData({
+    required this.panels,
+    this.extensionsHidden = 0,
+    this.bannerUrl,
+  });
+
+  /// The banner over the channel page (https).
+  final String? bannerUrl;
 
   final List<ChannelPanel> panels;
 
@@ -418,7 +425,11 @@ class ChannelLinksView extends StatelessWidget {
           if (showDescription) ...[
             if (hasDescription)
               for (final b in data.description) ...[
-                PanelBlockText(block: b),
+                ConstrainedBox(
+                  // A line of text stays readable on a wide window.
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: PanelBlockText(block: b),
+                ),
                 const SizedBox(height: 8),
               ]
             else
@@ -433,10 +444,7 @@ class ChannelLinksView extends StatelessWidget {
           ],
           if (panels != null && panels.isNotEmpty) ...[
             const SizedBox(height: 16),
-            for (final p in panels) ...[
-              ChannelPanelCard(panel: p),
-              const SizedBox(height: 12),
-            ],
+            ChannelPanelGrid(panels: panels),
           ],
           if (!showDescription &&
               descriptionLinks.isEmpty &&
@@ -501,9 +509,17 @@ class ChannelLinkButtons extends StatelessWidget {
 
 /// One link: the address (host and path) and where it opens.
 class ChannelLinkButton extends StatelessWidget {
-  const ChannelLinkButton({super.key, required this.link, this.label});
+  const ChannelLinkButton({
+    super.key,
+    required this.link,
+    this.label,
+    this.wide = false,
+  });
 
   final ChannelLink link;
+
+  /// As wide as the card it stands in.
+  final bool wide;
 
   /// What the streamer called it; null: the address.
   final String? label;
@@ -519,7 +535,9 @@ class ChannelLinkButton extends StatelessWidget {
         '${link.domain}${u.path == '/' || u.path.isEmpty ? '' : u.path}';
     final where = l.twitchLinksOpensInBrowser(link.domain);
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: d.isTv ? 420 : 320),
+      constraints: BoxConstraints(
+        maxWidth: wide ? double.infinity : (d.isTv ? 420 : 320),
+      ),
       child: KFocusable(
         onActivate: () => unawaited(openChannelLink(context, link)),
         radius: 14,
@@ -534,11 +552,11 @@ class ChannelLinkButton extends StatelessWidget {
               color: focused
                   ? KColors.focusFill
                   : theme.colorScheme.onSurface.withValues(alpha: .08),
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(wide ? 14 : 999),
             ),
             child: ExcludeSemantics(
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
                 children: [
                   Icon(Icons.link, color: fg, size: d.type.callout + 6),
                   const SizedBox(width: 10),
@@ -576,7 +594,77 @@ class ChannelLinkButton extends StatelessWidget {
   }
 }
 
-/// A panel: banner, heading, text and its link buttons.
+/// The panels in columns, as many as fit (DSN-047): one on a phone and in
+/// the chat pane, more on a wide window. Each next panel goes to the
+/// shortest column, so the order still reads from left to right.
+class ChannelPanelGrid extends StatelessWidget {
+  const ChannelPanelGrid({super.key, required this.panels});
+
+  final List<ChannelPanel> panels;
+
+  /// Twitch draws panels 320 wide: the banners are made for that.
+  static const _column = 300.0;
+  static const _maxColumns = 5;
+
+  /// Roughly how tall [p] is, in column widths (a banner's height is known
+  /// only once it has loaded, and cards must not jump between columns).
+  static double _height(ChannelPanel p) {
+    final text = p.body
+        .expand((b) => [...b.paragraph, for (final i in b.items) ...i])
+        .fold(0, (n, r) => n + r.text.length);
+    return .1 +
+        (p.imageUrl == null ? 0 : .6) +
+        (p.title == null ? 0 : .12) +
+        text / 600 +
+        p.links.length * .22;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final gap = d.isPhone ? 12.0 : 16.0;
+    final wanted = _column * (d.isTv ? 1.2 : 1);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final fit = ((box.maxWidth + gap) / (wanted + gap)).floor();
+        final count = fit.clamp(1, _maxColumns);
+        final columns = List.generate(count, (_) => <ChannelPanel>[]);
+        final heights = List.filled(count, 0.0);
+        for (final p in panels) {
+          var at = 0;
+          for (var i = 1; i < count; i++) {
+            if (heights[i] < heights[at] - .01) at = i;
+          }
+          columns[at].add(p);
+          heights[at] += _height(p);
+        }
+        return Row(
+          key: const ValueKey('twitch-panel-grid'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (i, column) in columns.indexed) ...[
+              if (i > 0) SizedBox(width: gap),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (n, p) in column.indexed) ...[
+                      if (n > 0) SizedBox(height: gap),
+                      ChannelPanelCard(panel: p),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A panel: the banner from edge to edge (a tap follows its link), heading,
+/// text and its link buttons.
 class ChannelPanelCard extends StatelessWidget {
   const ChannelPanelCard({super.key, required this.panel});
 
@@ -587,57 +675,67 @@ class ChannelPanelCard extends StatelessWidget {
     final theme = Theme.of(context);
     final image = panel.imageUrl;
     final banner = panel.link;
+    final links = panel.links;
+    final words = panel.title != null || panel.body.isNotEmpty;
+    final hasMore = words || links.isNotEmpty;
+    final picture = image == null
+        ? null
+        : Image(
+            image: artworkProvider(image, width: 640),
+            width: double.infinity,
+            fit: BoxFit.fitWidth,
+            semanticLabel: panel.title,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          );
     return Container(
       key: ValueKey('twitch-panel-${panel.id}'),
-      constraints: const BoxConstraints(maxWidth: 520),
-      padding: const EdgeInsets.all(12),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: theme.colorScheme.onSurface.withValues(alpha: .05),
-        borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
+        borderRadius: BorderRadius.circular(KDensity.of(context).cardRadius),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (image != null) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(
-                KDensity.of(context).cardRadius,
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 200),
-                child: Image(
-                  image: artworkProvider(image, width: 640),
-                  fit: BoxFit.contain,
-                  semanticLabel: panel.title,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
-          if (panel.title case final title?) ...[
-            Text(title, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 6),
-          ],
-          for (final b in panel.body) ...[
-            PanelBlockText(block: b),
-            const SizedBox(height: 6),
-          ],
-          if (panel.links.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final link in panel.links)
-                  ChannelLinkButton(
-                    key: ValueKey('twitch-panel-${panel.id}-link-$link'),
-                    link: link,
-                    label: link == banner ? panel.title : null,
+          if (picture != null)
+            banner == null
+                ? picture
+                : MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      // The button below says the same to a screen reader.
+                      excludeFromSemantics: true,
+                      onTap: () => unawaited(openChannelLink(context, banner)),
+                      child: picture,
+                    ),
                   ),
-              ],
+          if (hasMore)
+            Padding(
+              padding: EdgeInsets.all(words ? 14 : 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (panel.title case final title?) ...[
+                    Text(title, style: theme.textTheme.titleSmall),
+                    if (panel.body.isNotEmpty) const SizedBox(height: 6),
+                  ],
+                  for (final (i, b) in panel.body.indexed) ...[
+                    if (i > 0) const SizedBox(height: 6),
+                    PanelBlockText(block: b),
+                  ],
+                  if (words && links.isNotEmpty) const SizedBox(height: 12),
+                  for (final (i, link) in links.indexed) ...[
+                    if (i > 0) const SizedBox(height: 6),
+                    ChannelLinkButton(
+                      key: ValueKey('twitch-panel-${panel.id}-link-$link'),
+                      link: link,
+                      label: link == banner ? panel.title : null,
+                      wide: true,
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ],
         ],
       ),
     );

@@ -162,15 +162,18 @@ void main() {
     });
   });
 
-  testWidgets('remaining and ends at under the scrubber', (t) async {
+  testWidgets('remaining beside the timeline, the end under the title', (
+    t,
+  ) async {
     final h = await _open(t);
     await h.engine.seek(const Duration(minutes: 10));
     await t.pump();
     // 20 min left at 1× from 20:00.
-    expect(find.text('-20:00 · ends at 20:20'), findsOneWidget);
+    expect(find.text('-20:00'), findsOneWidget);
+    expect(find.text('Ends at 20:20'), findsOneWidget);
     await h.engine.setRate(2);
     await t.pump();
-    expect(find.text('-20:00 · ends at 20:10'), findsOneWidget);
+    expect(find.text('Ends at 20:10'), findsOneWidget);
     await _close(t);
   });
 
@@ -384,6 +387,8 @@ void main() {
     expect(h.state(t).zoom.value, VideoZoom.fill);
     expect(find.text('Fill'), findsOneWidget); // feedback pill
 
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-zoom')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('zoom-ratio4x3')));
@@ -403,6 +408,8 @@ void main() {
     expect(h.engine.statsActive, isTrue);
     expect(find.textContaining('8.0 Mbps'), findsOneWidget);
 
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-info')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('info-stats')));

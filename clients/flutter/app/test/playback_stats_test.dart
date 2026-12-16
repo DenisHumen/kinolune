@@ -165,6 +165,8 @@ void main() {
     await t.pumpWidget(testApp(services));
     await settle(t);
     await _play(t, services);
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-info')));
     await settle(t, 6);
     await t.tap(find.byKey(const ValueKey('info-stats-export')));
@@ -193,6 +195,8 @@ void main() {
     await t.pumpWidget(testApp(services));
     await settle(t);
     await _play(t, services);
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-info')));
     await settle(t, 6);
     expect(find.byKey(const ValueKey('info-stats')), findsOneWidget);

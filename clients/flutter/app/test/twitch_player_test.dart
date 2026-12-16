@@ -508,6 +508,8 @@ void main() {
       expect(_markers, findsNWidgets(2));
 
       // Speeds 0.5–3×.
+      await _tap(t, find.byKey(const ValueKey('osd-settings')));
+      await t.pumpAndSettle();
       await _tap(t, find.byKey(const ValueKey('osd-speed')));
       expect(find.byKey(const ValueKey('speed-3.0')), findsOneWidget);
       expect(find.byKey(const ValueKey('speed-0.5')), findsOneWidget);
@@ -873,6 +875,8 @@ void main() {
                     : const TwitchPlayTarget.vod('9101', login: 'pixelheron'),
                 formFactor: form,
               );
+              await _tap(t, find.byKey(const ValueKey('osd-settings')));
+              await t.pumpAndSettle();
               await _tap(t, find.byKey(const ValueKey('osd-sleep')));
               expect(find.byKey(const ValueKey('osd-panel')), findsOneWidget);
               expect(find.text(x.m30), findsOneWidget);
@@ -1000,7 +1004,7 @@ void main() {
         noOverlap(t, [
           'twitch-clip',
           'twitch-record-live',
-          'osd-sleep',
+          'osd-settings',
           'twitch-chat-toggle',
         ]);
         await _tap(t, clip);

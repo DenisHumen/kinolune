@@ -560,6 +560,8 @@ Future<void> main(List<String> args) async {
       sync: services.sync,
       preferences: services.preferences,
       sourceAddresses: () => networkSourceAddresses(services.sourceManager),
+      inFront: () =>
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
       show: (notice) {
         final l = lookupAppLocalizations(
           services.locale.value ?? services.systemLocale(),
@@ -603,7 +605,17 @@ Future<void> main(List<String> args) async {
           await account.pushTarget(a.platform, a.token);
         },
       ).start();
-      unawaited(tokens.start());
+      // BUG-155: only with an account: without one the address went nowhere,
+      // and iOS asked for the permission over the first-run steps.
+      var started = false;
+      void startPush() {
+        if (started || account.account == null) return;
+        started = true;
+        unawaited(tokens.start());
+      }
+
+      account.addListener(startPush);
+      unawaited(account.restored().then((_) => startPush()));
       AppLifecycleListener(onResume: () => unawaited(tokens.takePending()));
     }
   }

@@ -14,7 +14,7 @@ use pa_discovery::{DeviceClass, Interfaces, MdnsConfig};
 use pa_library::progress::{self, PositionReport, Thresholds};
 use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
-use pa_secrets::MemoryStore;
+use pa_secrets::{Backend, MemoryStore, SecretKey, SecretStore, SecretString};
 use pa_sync::input::{InputAction, InputField};
 use pa_sync::lan::service::{
     InputRequest, RemoteInput, RemoteMusic, RemoteTwitchWatch, ServiceConfig, ServiceEvent,
@@ -137,6 +137,15 @@ struct App {
 }
 
 fn app(name: &str, class: DeviceClass, mdns: Option<MdnsConfig>) -> App {
+    app_with(name, class, mdns, Arc::new(MemoryStore::new()))
+}
+
+fn app_with(
+    name: &str,
+    class: DeviceClass,
+    mdns: Option<MdnsConfig>,
+    store: Arc<dyn SecretStore>,
+) -> App {
     let dir = tempfile::tempdir().unwrap();
     let library = TestLibrary::new();
     let config = ServiceConfig {
@@ -146,12 +155,8 @@ fn app(name: &str, class: DeviceClass, mdns: Option<MdnsConfig>) -> App {
         find_timeout: Duration::from_secs(5),
         ..ServiceConfig::new(dir.path(), name, class)
     };
-    let service = SyncService::open(
-        config,
-        Arc::new(MemoryStore::new()),
-        Arc::clone(&library) as Arc<dyn SyncLibrary>,
-    )
-    .unwrap();
+    let service =
+        SyncService::open(config, store, Arc::clone(&library) as Arc<dyn SyncLibrary>).unwrap();
     App {
         service,
         library,
@@ -1318,4 +1323,91 @@ fn lone_devices_see_shared_sources_over_mdns() {
         nearby.first().is_some_and(|f| f.shared_sources == 1)
     });
     assert_eq!(nearby[0].devices, ["Phone"]);
+}
+
+/// A phone's secret store (iOS, Android): it answers through the app's main
+/// thread, and that thread may be asking the service something right now.
+#[derive(Debug, Default)]
+struct MainThreadStore {
+    inner: MemoryStore,
+    main: std::sync::Mutex<Option<std::sync::mpsc::Sender<std::sync::mpsc::Sender<()>>>>,
+    stuck: std::sync::atomic::AtomicBool,
+}
+
+impl MainThreadStore {
+    /// Waits for the main thread, as a platform call does.
+    fn through_main(&self) {
+        let main = self.main.lock().unwrap().clone();
+        let Some(main) = main else { return };
+        let (done, answer) = std::sync::mpsc::channel();
+        if main.send(done).is_ok() && answer.recv_timeout(Duration::from_secs(3)).is_err() {
+            self.stuck.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+impl SecretStore for MainThreadStore {
+    fn get(&self, key: &SecretKey) -> pa_secrets::Result<Option<SecretString>> {
+        self.through_main();
+        self.inner.get(key)
+    }
+    fn set(&self, key: &SecretKey, value: &SecretString) -> pa_secrets::Result<()> {
+        self.through_main();
+        self.inner.set(key, value)
+    }
+    fn delete(&self, key: &SecretKey) -> pa_secrets::Result<bool> {
+        self.through_main();
+        self.inner.delete(key)
+    }
+    fn backend(&self) -> Backend {
+        self.inner.backend()
+    }
+}
+
+/// BUG-155: pairing on a phone saved the family key while it held the lock
+/// the screen waited for; the app froze for 30 s and the pairing failed.
+#[test]
+fn a_store_that_needs_the_main_thread_never_waits_for_a_lock() {
+    let stores = [
+        Arc::new(MainThreadStore::default()),
+        Arc::new(MainThreadStore::default()),
+    ];
+    let host = app_with("Mac", DeviceClass::Desktop, None, stores[0].clone());
+    let phone = app_with("Phone", DeviceClass::Mobile, None, stores[1].clone());
+    let over = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        for (store, app) in stores.iter().zip([&host, &phone]) {
+            let (tx, calls) = std::sync::mpsc::channel::<std::sync::mpsc::Sender<()>>();
+            *store.main.lock().unwrap() = Some(tx);
+            let over = &over;
+            // The app's main thread: draws the screen from the service, then
+            // serves the store.
+            s.spawn(move || {
+                while !over.load(Ordering::Relaxed) {
+                    if let Ok(done) = calls.recv_timeout(Duration::from_millis(20)) {
+                        let _ = app.service.devices();
+                        let _ = app.service.join_ask_code();
+                        let _ = app.service.is_paired();
+                        let _ = done.send(());
+                    }
+                }
+            });
+        }
+        let invite = host.service.invite().unwrap();
+        phone.service.join(&invite.qr).unwrap();
+        wait("the phone is in", Duration::from_secs(10), || {
+            host.service.is_paired() && phone.service.is_paired()
+        });
+        introduce(&host, &phone);
+        host.service.unpair(phone.service.device_id()).unwrap();
+        assert!(!host.service.is_paired());
+        phone.service.unpair(phone.service.device_id()).unwrap();
+        over.store(true, Ordering::Relaxed);
+    });
+    for store in &stores {
+        assert!(
+            !store.stuck.load(Ordering::Relaxed),
+            "the store waited for the main thread, which waited for a lock"
+        );
+    }
 }
