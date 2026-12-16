@@ -36,13 +36,21 @@ final class SetupModel: ObservableObject {
     private var asked: Set<Int64> = []
     /// Files or profiles came: the screens read the library again.
     var onLibraryChanged: (() async -> Void)?
+    /// TV-014: the name of another device and the title it started.
+    var onPlayingElsewhere: ((String, String) -> Void)?
 
     var isPaired: Bool { devices.contains { !$0.thisDevice } }
 
     private final class Changes: FamilyListener, @unchecked Sendable {
         let tell: @Sendable (FamilyChange) -> Void
-        init(_ tell: @escaping @Sendable (FamilyChange) -> Void) { self.tell = tell }
+        let elsewhere: @Sendable (String, String) -> Void
+        init(_ tell: @escaping @Sendable (FamilyChange) -> Void, elsewhere: @escaping @Sendable (String, String) -> Void) {
+            self.tell = tell
+            self.elsewhere = elsewhere
+        }
+
         func onChange(change: FamilyChange) { tell(change) }
+        func onPlayingElsewhere(device: String, itemId: String) { elsewhere(device, itemId) }
     }
 
     private final class Progress: FillListener, @unchecked Sendable {
@@ -75,6 +83,8 @@ final class SetupModel: ObservableObject {
         service = made
         made.listen(Changes { [weak self] change in
             Task { @MainActor in await self?.changed(change) }
+        } elsewhere: { [weak self] device, item in
+            Task { @MainActor in self?.onPlayingElsewhere?(device, item) }
         })
         await foreground()
     }
