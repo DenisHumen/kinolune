@@ -39,6 +39,7 @@ use pa_catalog::pa_sync::lan::service::{
 };
 use pa_catalog::pa_sync::matching::ItemKeys;
 use pa_catalog::pa_sync::music::MusicAction;
+use pa_catalog::pa_sync::remote::RemoteAction;
 use pa_catalog::pa_sync::proto::{PlayState, PlaybackUpdate};
 use pa_catalog::pa_sync::seal::SealKey;
 use pa_catalog::pa_sync::twitch_watch::TwitchWatchAction;
@@ -506,6 +507,31 @@ pub enum CoreSyncEventKind {
     /// of the sender, `message` = `watching`, `ended`, `link` or `sent`,
     /// `payload` = the sender app's state JSON.
     TwitchWatch,
+    /// Another device's player, or a command for this one (UI-050):
+    /// `device_id` and `name` of the sender, `message` = `state`, `ended`
+    /// or `command`, `payload` = the sender app's JSON.
+    Remote,
+}
+
+/// What a `remote` frame says (UI-050).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreRemoteAction {
+    /// What this device's player does now (resend every 5 s).
+    State,
+    /// This device's player closed.
+    Ended,
+    /// The addressed device does this.
+    Command,
+}
+
+impl From<CoreRemoteAction> for RemoteAction {
+    fn from(a: CoreRemoteAction) -> Self {
+        match a {
+            CoreRemoteAction::State => Self::State,
+            CoreRemoteAction::Ended => Self::Ended,
+            CoreRemoteAction::Command => Self::Command,
+        }
+    }
 }
 
 /// What a `tw` frame says (TWI-038).
@@ -856,6 +882,21 @@ impl From<ServiceEvent> for CoreSyncEvent {
                 ),
                 payload: Some(w.state),
                 ..Self::of(K::TwitchWatch)
+            },
+            ServiceEvent::Remote(r) => Self {
+                device_id: Some(r.device_id),
+                name: r.device_name,
+                message: Some(
+                    match r.action {
+                        RemoteAction::State => "state",
+                        RemoteAction::Ended => "ended",
+                        RemoteAction::Command => "command",
+                        RemoteAction::Other => "other",
+                    }
+                    .to_owned(),
+                ),
+                payload: Some(r.body.as_str().to_owned()),
+                ..Self::of(K::Remote)
             },
             ServiceEvent::JoinRequestsChanged => Self::of(K::JoinRequests),
             ServiceEvent::Uploads => Self::of(K::Uploads),
@@ -1636,6 +1677,27 @@ impl CoreSync {
         Ok(self
             .service
             .twitch_watch_send(action.into(), to.as_deref(), &state)?)
+    }
+
+    /// The profile that plays here, as other devices know it: a remote
+    /// (UI-050) shows only what its own profile watches.
+    pub fn sync_profile(&self) -> SyncResult<String> {
+        self.catalog.sync_profile().map_err(io)
+    }
+
+    /// A remote for another device (UI-050): `State` and `Ended` tell the
+    /// family what this device's player does (`to`: `None`), `Command` goes
+    /// to the device `to`. `body` is the app's JSON, sealed with the family
+    /// key on the way. `false` while sync does not run.
+    pub fn remote_send(
+        &self,
+        action: CoreRemoteAction,
+        to: Option<String>,
+        body: String,
+    ) -> SyncResult<bool> {
+        Ok(self
+            .service
+            .remote_send(action.into(), to.as_deref(), &body)?)
     }
 
     /// Reports a library upload of this device (LIB-028), as often as the
