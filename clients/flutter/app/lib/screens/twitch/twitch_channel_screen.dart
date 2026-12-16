@@ -185,7 +185,7 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
                       child: IconButton(
                         tooltip: l.commonBack,
                         onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.arrow_back),
+                        icon: const BackButtonIcon(),
                       ),
                     ),
                   ),
@@ -375,7 +375,7 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
     };
 
     return ListView(
-      padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
+      padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
       children: [
         header,
         KeyedSubtree(
@@ -432,7 +432,7 @@ class _TwitchCategoryScreenState extends State<TwitchCategoryScreen> {
           builder: (context, snap) {
             final vods = snap.data ?? const <TwitchVideo>[];
             return ListView(
-              padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
+              padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
               children: [
                 PageTitle(
                   widget.category.name,
@@ -450,7 +450,7 @@ class _TwitchCategoryScreenState extends State<TwitchCategoryScreen> {
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
                         onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.arrow_back),
+                        icon: const BackButtonIcon(),
                         label: Text(l.commonBack),
                       ),
                     ),

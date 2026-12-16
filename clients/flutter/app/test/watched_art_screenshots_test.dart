@@ -107,9 +107,11 @@ void main() {
       );
       await settle(t, 4);
       expect(card, findsOneWidget);
+      // DSN-045: a started episode keeps its whole still; the bar tells how
+      // far it is.
       expect(
         find.descendant(of: card, matching: find.byKey(watchedBlurKey)),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.descendant(

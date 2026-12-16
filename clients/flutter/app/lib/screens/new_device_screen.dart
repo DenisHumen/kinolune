@@ -565,7 +565,7 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
             d.pageInsets.left,
             16,
             d.pageInsets.right,
-            d.pageInsets.bottom + 24,
+            d.bottomOf(context) + 24,
           ),
           children: [
             // DSN-030: a centred glass card on a computer and a TV, not a

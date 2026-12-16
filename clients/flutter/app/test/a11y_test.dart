@@ -224,7 +224,7 @@ void main() {
   group('navigation semantics', () {
     const layouts = <String, (FormFactor, Size, double)>{
       'phone tabs': (FormFactor.phone, Size(390, 844), 2),
-      'tablet rail': (FormFactor.phone, Size(820, 1180), 2),
+      'tablet tabs': (FormFactor.phone, Size(820, 1180), 2),
       'desktop sidebar': (FormFactor.desktop, Size(1280, 800), 1),
       'tv menu': (FormFactor.tv, Size(960, 540), 2),
     };
@@ -242,7 +242,7 @@ void main() {
         for (final label in [
           l.navHome,
           l.navMusic,
-          phone ? l.navSearch : l.navSettings,
+          phone || name == 'tablet tabs' ? l.navSearch : l.navSettings,
         ]) {
           expect(
             find.semantics.byPredicate(

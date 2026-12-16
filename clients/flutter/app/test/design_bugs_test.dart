@@ -4,6 +4,7 @@
 // phone navigation highlight on Settings, empty licence page, and the video
 // player on a phone in portrait (no overflow, texts in the app language).
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -17,7 +18,7 @@ import 'support/test_app.dart';
 const _phone = Size(390, 844);
 
 Color? _iconColour(WidgetTester t, IconData icon) =>
-    IconTheme.of(t.element(find.byIcon(icon))).color;
+    t.widget<Icon>(find.byIcon(icon)).color;
 
 void main() {
   setUpAll(loadAppFonts);
@@ -33,10 +34,13 @@ void main() {
         ),
       );
       await settle(t);
-      expect(find.byIcon(Icons.video_library_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.home_rounded), findsNothing);
+      expect(find.byIcon(CupertinoIcons.play_rectangle_fill), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.house_fill), findsNothing);
       // UI-073: told by the accent of the icon, not by a pill.
-      expect(_iconColour(t, Icons.video_library_rounded), KColors.accentSoft);
+      expect(
+        _iconColour(t, CupertinoIcons.play_rectangle_fill),
+        KColors.accentSoft,
+      );
     });
 
     testWidgets('Settings (no tab) highlights nothing, not Home', (t) async {
@@ -45,27 +49,23 @@ void main() {
         testApp(await demoServices(), formFactor: FormFactor.phone),
       );
       await settle(t);
-      expect(find.byIcon(Icons.home_rounded), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.house_fill), findsOneWidget);
 
       // The avatar on Home opens profile and settings.
       await t.tap(find.byTooltip('Profile and settings'));
       await settle(t);
       final shell = t.state<AppShellState>(find.byType(AppShell));
       expect(shell.section, Section.settings);
-      expect(find.byIcon(Icons.home_rounded), findsNothing);
-      for (final icon in [
-        Icons.video_library_rounded,
-        Icons.library_music_rounded,
-      ]) {
-        expect(find.byIcon(icon), findsNothing);
-      }
+      expect(find.byIcon(CupertinoIcons.house_fill), findsNothing);
+      expect(find.byIcon(CupertinoIcons.play_rectangle_fill), findsNothing);
+      expect(find.byKey(const ValueKey('nav-tabs-lens')), findsNothing);
 
       // Back to a tab restores the highlight.
-      await t.tap(find.byIcon(Icons.home_outlined));
+      await t.tap(find.byIcon(CupertinoIcons.house));
       await settle(t);
       expect(shell.section, Section.home);
-      expect(find.byIcon(Icons.home_rounded), findsOneWidget);
-      expect(_iconColour(t, Icons.home_rounded), KColors.accentSoft);
+      expect(find.byIcon(CupertinoIcons.house_fill), findsOneWidget);
+      expect(_iconColour(t, CupertinoIcons.house_fill), KColors.accentSoft);
     });
   });
 

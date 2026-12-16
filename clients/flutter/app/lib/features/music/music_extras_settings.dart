@@ -71,7 +71,7 @@ class EqualizerScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
-          SwitchListTile(
+          SwitchListTile.adaptive(
             key: const ValueKey('eq-enabled'),
             title: Text(l.eqEnabled),
             subtitle: Text(l.eqBitPerfectNote),

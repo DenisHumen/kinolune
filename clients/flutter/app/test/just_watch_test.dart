@@ -12,6 +12,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/shell/phone_tab_bar.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
@@ -91,7 +92,7 @@ void _expectNoChrome() {
   expect(find.byType(AppShell), findsNothing);
   expect(find.byType(SettingsScreen), findsNothing);
   expect(find.byType(SearchScreen), findsNothing);
-  expect(find.byType(NavigationBar), findsNothing);
+  expect(find.byType(PhoneTabBar), findsNothing);
   expect(find.byType(NavigationRail), findsNothing);
   expect(find.byType(Drawer), findsNothing);
   expect(find.byType(PopupMenuButton<Object>), findsNothing);
