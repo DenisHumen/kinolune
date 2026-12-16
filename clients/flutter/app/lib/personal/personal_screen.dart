@@ -480,6 +480,9 @@ class _LockDialogState extends State<_LockDialog> {
                     errorText: _passwordError(l),
                   ),
                 ),
+                // The label of this field sits on its top edge: room for it
+                // under the hint of the field above.
+                const SizedBox(height: 14),
                 TextField(
                   key: const ValueKey('personal-repeat-password'),
                   controller: _repeat,
