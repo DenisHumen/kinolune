@@ -629,6 +629,14 @@ final class PlayerModel: ObservableObject {
         commitScrub(durationMs > 0 ? min(position, durationMs) : position)
     }
 
+    /// «Play» or «pause» of a phone: the same key twice does not toggle.
+    func setPlaying(_ on: Bool) {
+        guard phase == .playing, let backend else { return }
+        if let scrub = scrubMs { commitScrub(scrub) }
+        if on { try? backend.play() } else { try? backend.pause() }
+        showOSD(autoHide: on)
+    }
+
     func setVolume(_ volume: Double) {
         guard phase == .playing else { return }
         try? backend?.setVolume(min(max(volume, 0), 100))

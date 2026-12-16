@@ -101,8 +101,8 @@ final class RemoteLink {
     func run(_ command: FamilyRemoteCommand) {
         guard allowed, let player, player.phase == .playing else { return }
         switch command {
-        case .play: if !player.playing { player.playPause() }
-        case .pause: if player.playing { player.playPause() }
+        case .play: player.setPlaying(true)
+        case .pause: player.setPlaying(false)
         case .left: player.move(.left)
         case .right: player.move(.right)
         // Down opens the panel with the Siri Remote; its list moves with the

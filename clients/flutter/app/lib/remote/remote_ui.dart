@@ -374,6 +374,7 @@ class _RemoteScreenState extends State<RemoteScreen> {
                       itemBuilder: (_) => [
                         for (final o in others)
                           PopupMenuItem(
+                            key: ValueKey('remote-device-${o.deviceId}'),
                             value: o.deviceId,
                             child: Text(_device(l, o)),
                           ),

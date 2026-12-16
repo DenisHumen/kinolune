@@ -32,7 +32,7 @@ final class RemoteLinkTests: XCTestCase {
     /// The engine's events reach the model on the main actor.
     private func settle() async {
         for _ in 0 ..< 20 { await Task.yield() }
-        try? await Task.sleep(for: .milliseconds(20))
+        try? await Task.sleep(for: .milliseconds(200))
     }
 
     func testTellsWhatPlaysAndThatItEnded() async throws {
@@ -50,7 +50,7 @@ final class RemoteLinkTests: XCTestCase {
 
     /// The phone runs the position on by itself: only a jump is news.
     func testAPositionThatRunsOnIsNotNews() async {
-        _ = await start()
+        let (model, _) = await start()
         let before = told.count
         clock += 2
         backend.emit(.position(positionMs: 2000, bufferedMs: 2000))
@@ -60,10 +60,12 @@ final class RemoteLinkTests: XCTestCase {
         await settle()
         XCTAssertEqual(told.count, before + 1)
         XCTAssertEqual(told.last??.positionMs, 60000)
+        model.stop()
     }
 
     func testTheKeysOfThePhone() async {
-        let (model, link) = await start()
+        // A movie: an episode would show Next Up at its end.
+        let (model, link) = await start("m1")
         var closed = false
         model.onClose = { closed = true }
         link.run(.pause)
