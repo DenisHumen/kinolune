@@ -4,9 +4,8 @@
 // the picture, the bordeaux-and-graphite palette, soft motion (motion/osd:
 // fade and an 8 pt slide in 0.25 s, auto-hide after 4 s).
 //
-// Layout (01 §2.2, Player OSD): the bottom bar — title and S·E, the
-// scrubber with a preview over the scrub head, elapsed, remaining and
-// «ends at»; Skip Intro and the Next Up card at the bottom right; Down
+// Layout (01 §2.2, Player OSD; DSN-048): the title and «ends at», under them
+// the bar — elapsed, the line with a preview over the scrub head, remaining; Skip Intro and the Next Up card at the bottom right; Down
 // opens the panel Info · Subtitles · Audio · Video at the top. The remote
 // logic is in PlayerModel; this view only routes the commands of the focus
 // engine to it.
@@ -178,18 +177,23 @@ private struct VideoSurface: UIViewRepresentable {
 
 // MARK: - Bottom bar
 
+/// The bar of the player (DSN-048), the same as on the other devices: one
+/// nearly black panel with the time, the line and what is left. The remote
+/// plays, pauses and seeks by itself, so there are no buttons to aim at;
+/// the sign on the left says what it does now.
 private struct BottomBar: View {
     @ObservedObject var model: PlayerModel
     let palette: RedesignPalette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        let at = model.scrubMs ?? model.positionMs
+        VStack(alignment: .leading, spacing: 26) {
             HStack(alignment: .lastTextBaseline, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
                     if let sub = model.subheading {
                         Text(sub)
                             .font(.system(size: 26, weight: .semibold))
-                            .foregroundStyle(palette.accent2)
+                            .foregroundStyle(palette.textMuted)
                             .accessibilityIdentifier("player-subheading")
                     }
                     Text(model.heading)
@@ -199,40 +203,64 @@ private struct BottomBar: View {
                         .accessibilityIdentifier("player-title")
                 }
                 Spacer()
-                if !model.playing {
-                    Label("Paused", systemImage: "pause.fill")
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(palette.text)
-                        .padding(.horizontal, 22)
-                        .padding(.vertical, 10)
-                        .glass(.thin, cornerRadius: 30)
-                        .accessibilityIdentifier("player-paused")
-                }
-            }
-            Scrubber(model: model, palette: palette)
-            HStack {
-                Text(TimeText.clock(model.scrubMs ?? model.positionMs))
-                    .accessibilityIdentifier("player-elapsed")
-                Spacer()
                 if let ends = model.endsAt {
                     Text("Ends at \(ends.formatted(date: .omitted, time: .shortened))")
-                        .foregroundStyle(palette.textMuted)
+                        .font(.system(size: 26, weight: .medium).monospacedDigit())
+                        .foregroundStyle(palette.text.opacity(0.85))
                         .accessibilityIdentifier("player-ends-at")
-                    Spacer()
                 }
-                Text("−" + TimeText.clock(model.durationMs > (model.scrubMs ?? model.positionMs)
-                        ? model.durationMs - (model.scrubMs ?? model.positionMs) : 0))
-                    .accessibilityIdentifier("player-remaining")
             }
-            .font(.system(size: 26, weight: .medium).monospacedDigit())
+            .padding(.horizontal, 12)
+            .shadow(color: .black.opacity(0.5), radius: 12)
+
+            HStack(spacing: 28) {
+                Image(systemName: model.playing ? "play.fill" : "pause.fill")
+                    .font(.system(size: 34, weight: .bold))
+                    .frame(width: 44)
+                    .contentTransition(.opacity)
+                    .accessibilityLabel(model.playing ? Text("Playing") : Text("Paused"))
+                    .accessibilityIdentifier(model.playing ? "player-playing" : "player-paused")
+                TimeLabel(text: TimeText.clock(at), widest: model.durationMs, alignment: .leading)
+                    .accessibilityIdentifier("player-elapsed")
+                Scrubber(model: model, palette: palette)
+                TimeLabel(
+                    text: "−" + TimeText.clock(model.durationMs > at ? model.durationMs - at : 0),
+                    widest: model.durationMs,
+                    alignment: .trailing
+                )
+                .accessibilityIdentifier("player-remaining")
+            }
             .foregroundStyle(palette.text)
+            .padding(.horizontal, 36)
+            .padding(.vertical, 30)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
+                shape.fill(.black.opacity(0.62))
+                    .background(Color.clear.glass(.thin, cornerRadius: 40))
+                    .overlay(shape.strokeBorder(palette.text.opacity(0.1)))
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 44)
-        .padding(.vertical, 34)
-        .glass(.thin, cornerRadius: 44)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player-osd")
+    }
+}
+
+/// A time as wide as the longest one of the film, so the line keeps its
+/// place while the digits change.
+private struct TimeLabel: View {
+    let text: String
+    let widest: UInt64
+    let alignment: Alignment
+
+    var body: some View {
+        Text("−" + TimeText.clock(widest))
+            .hidden()
+            .overlay(alignment: alignment) { Text(text).fixedSize() }
+            .font(.system(size: 30, weight: .semibold).monospacedDigit())
+            .accessibilityElement()
+            .accessibilityLabel(Text(text))
+            .accessibilityAddTraits(.isStaticText)
     }
 }
 
@@ -240,31 +268,37 @@ private struct Scrubber: View {
     @ObservedObject var model: PlayerModel
     let palette: RedesignPalette
 
+    private static let line: CGFloat = 14
+    private static let pill = CGSize(width: 40, height: 28)
+
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
             let total = Double(max(model.durationMs, 1))
-            let played = CGFloat(Double(model.positionMs) / total) * width
-            let buffered = CGFloat(Double(max(model.bufferedMs, model.positionMs)) / total) * width
-            let head = model.scrubMs.map { CGFloat(Double($0) / total) * width }
+            let at = { (ms: UInt64) in CGFloat(min(1, Double(ms) / total)) * width }
+            let head = model.scrubMs.map(at)
+            // The pill leads: it follows the remote while scrubbing, and the
+            // place that plays stays marked by the end of the white line.
+            let pill = head ?? at(model.positionMs)
             ZStack(alignment: .leading) {
-                Capsule().fill(palette.progressTrack).frame(height: 10)
-                Capsule().fill(palette.text.opacity(0.28)).frame(width: max(0, min(width, buffered)), height: 10)
-                Capsule().fill(palette.accent).frame(width: max(0, min(width, played)), height: 10)
-                // Skip segments as soft marks on the track.
+                Capsule().fill(palette.text.opacity(0.2)).frame(height: Self.line)
+                Capsule().fill(palette.text.opacity(0.22))
+                    .frame(width: at(max(model.bufferedMs, model.positionMs)), height: Self.line)
+                Capsule().fill(palette.text)
+                    .frame(width: at(model.positionMs), height: Self.line)
+                // Skip segments as soft marks under the line.
                 ForEach(Array((model.target?.skipSegments ?? []).enumerated()), id: \.offset) { _, s in
-                    let x = CGFloat(Double(s.startMs) / total) * width
-                    let w = CGFloat(Double(s.endMs - s.startMs) / total) * width
-                    Capsule().fill(palette.accent2.opacity(0.35))
-                        .frame(width: max(4, w), height: 4)
-                        .offset(x: x, y: 11)
+                    Capsule().fill(palette.accent2.opacity(0.5))
+                        .frame(width: max(4, at(s.endMs) - at(s.startMs)), height: 4)
+                        .offset(x: at(s.startMs), y: 15)
                 }
-                Circle()
+                Capsule()
                     .fill(palette.text)
-                    .frame(width: 22, height: 22)
+                    .overlay(Capsule().strokeBorder(palette.accent, lineWidth: head == nil ? 0 : 4))
+                    .frame(width: Self.pill.width, height: Self.pill.height)
+                    .scaleEffect(head == nil ? 0.86 : 1)
                     .shadow(color: .black.opacity(0.4), radius: 6)
-                    .offset(x: max(0, min(width, played)) - 11)
-                    .opacity(head == nil ? 1 : 0.4)
+                    .offset(x: min(max(pill - Self.pill.width / 2, 0), max(0, width - Self.pill.width)))
                 if let head {
                     // Above the bar, clear of the title row; kept on screen
                     // at both ends of the timeline.
@@ -272,12 +306,12 @@ private struct Scrubber: View {
                     let height: CGFloat = hasImage ? 240 : 56
                     ScrubHead(model: model, palette: palette)
                         .frame(width: 320, height: height, alignment: .bottom)
-                        .position(x: min(max(head, 160), max(160, width - 160)), y: -height / 2 - 108)
+                        .position(x: min(max(head, 160), max(160, width - 160)), y: -height / 2 - 130)
                 }
             }
-            .frame(height: 22)
+            .frame(height: Self.pill.height)
         }
-        .frame(height: 22)
+        .frame(height: Self.pill.height)
         .accessibilityElement()
         .accessibilityIdentifier("player-scrubber")
         .accessibilityValue(TimeText.clock(model.scrubMs ?? model.positionMs))
