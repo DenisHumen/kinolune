@@ -45,6 +45,7 @@ use crate::music::MusicFrame;
 use crate::nodelog::{Digest, LogMeta, Range, VersionVector};
 use crate::op::{Op, OpId, check_ref};
 use crate::outbox;
+use crate::remote::RemoteFrame;
 use crate::twitch_watch::TwitchWatchFrame;
 use crate::upload::UploadFrame;
 
@@ -451,6 +452,10 @@ pub enum Message {
     /// `music`.
     #[serde(rename = "tw")]
     TwitchWatch(TwitchWatchFrame),
+    /// The player's state and the commands of a remote (UI-050).
+    /// Ephemeral, like `music`.
+    #[serde(rename = "remote")]
+    Remote(RemoteFrame),
     /// The sender's version vector (protocol 2, SYNC-017).
     #[serde(rename = "vv")]
     Vv(VvFrame),
@@ -554,6 +559,7 @@ impl Message {
             Self::Music(f) => f.validate(),
             Self::Upload(f) => f.validate(),
             Self::TwitchWatch(f) => f.validate(),
+            Self::Remote(f) => f.validate(),
             Self::Family(f) => {
                 if f.body.is_empty() || f.body.len() > MAX_FAMILY_LEN {
                     return Err(Error::Invalid("family update"));

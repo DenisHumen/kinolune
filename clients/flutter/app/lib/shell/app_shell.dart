@@ -55,6 +55,8 @@ import '../screens/playback.dart';
 import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
 import '../integration/library.dart';
+import '../remote/remote_controller.dart';
+import '../remote/remote_ui.dart';
 import '../services/app_services.dart';
 import '../screens/twitch_screen.dart';
 import '../platform/android_tv.dart';
@@ -772,14 +774,25 @@ class _MiniPlayer extends StatelessWidget {
     // PLAY-012: the cast mini-controller sits above the music bar.
     final cast = CastController.instance;
     return ListenableBuilder(
-      listenable: Listenable.merge([services.music, books, cast]),
+      listenable: Listenable.merge([
+        services.music,
+        books,
+        cast,
+        services.remote,
+      ]),
       builder: (context, _) {
         final book =
             books.player.book != null &&
             (services.music.current == null || books.bookIsLatest);
         final music = services.music.current != null || book;
         final casting = cast.offered && cast.session != null;
-        if (!music && !casting) return const SizedBox.shrink();
+        // UI-050: what plays on the TV, with the phone as its remote.
+        final remote = FormFactorScope.of(context) == FormFactor.phone
+            ? services.remote.shown
+            : const <RemotePlayer>[];
+        if (!music && !casting && remote.isEmpty) {
+          return const SizedBox.shrink();
+        }
         Widget docked(Widget child, {double? radius}) => ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth),
           child: DecoratedBox(
@@ -803,7 +816,15 @@ class _MiniPlayer extends StatelessWidget {
           children: [
             if (casting)
               docked(CastMiniBar(controller: cast), radius: CastMiniBar.radius),
-            if (casting && music) const SizedBox(height: 8),
+            if (casting && (music || remote.isNotEmpty))
+              const SizedBox(height: 8),
+            for (final (i, p) in remote.indexed) ...[
+              docked(
+                RemoteMiniBar(remote: services.remote, player: p),
+                radius: RemoteMiniBar.radius,
+              ),
+              if (music || i < remote.length - 1) const SizedBox(height: 8),
+            ],
             if (music)
               docked(
                 book

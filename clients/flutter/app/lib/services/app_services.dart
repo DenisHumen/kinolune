@@ -58,6 +58,8 @@ import '../sources/subsonic_link.dart';
 import '../sources/library_source_manager.dart';
 import '../sources/source_manager.dart';
 import '../sync/device_sync.dart';
+import '../remote/remote_controller.dart';
+import '../remote/remote_island.dart';
 import '../sync/handoff.dart';
 import '../sync/ui_settings_sync.dart';
 import '../trakt/trakt_link.dart';
@@ -664,6 +666,22 @@ class AppServices extends ChangeNotifier {
     clock: clock,
   );
 
+  /// UI-050: what plays on the other devices of this profile and the
+  /// commands to them (the phone as a remote).
+  late final RemoteController remote = RemoteController(sync, clock: clock);
+
+  /// The same remote in the Dynamic Island and on the Lock Screen.
+  late final RemoteIsland remoteIsland = RemoteIsland(remote);
+
+  /// UI-050: other devices may control the player here.
+  final ValueNotifier<bool> remoteAllowed = ValueNotifier(true);
+
+  Future<void> setRemoteAllowed(bool value) async {
+    remoteAllowed.value = value;
+    // This device's own choice: not a setting of the profile.
+    await preferences.write(Preferences.remoteAllowed, value ? null : 'false');
+  }
+
   /// What other devices play now (`pb.update` / `pb.takeover`) as raw
   /// events; [handoff] keeps the state.
   Stream<SyncEvent> get playbackElsewhere => sync.events.where(
@@ -1248,6 +1266,8 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.watchedLast) == 'true';
     await continueHidden.load();
     await _loadAdvancedSettingsGroups();
+    remoteAllowed.value =
+        await preferences.read(Preferences.remoteAllowed) != 'false';
     handoff.pauseOnTakeover.value =
         await preferences.read(Preferences.takeoverPause) != 'false';
     continuousPlayback.value =
@@ -1432,6 +1452,8 @@ class AppServices extends ChangeNotifier {
     handoff.start();
     musicHandoff.start();
     twitchWatch.start();
+    remote.start();
+    remoteIsland.start();
     try {
       await sync.start();
     } catch (e) {
@@ -1532,7 +1554,8 @@ class AppServices extends ChangeNotifier {
           SyncEventKind.joinRequests ||
           SyncEventKind.uploads ||
           SyncEventKind.uploadCancel ||
-          SyncEventKind.twitchWatch:
+          SyncEventKind.twitchWatch ||
+          SyncEventKind.remote:
         break;
     }
   }
@@ -2498,6 +2521,9 @@ class AppServices extends ChangeNotifier {
     handoff.dispose();
     musicHandoff.dispose();
     twitchWatch.dispose();
+    remoteIsland.dispose();
+    remote.dispose();
+    remoteAllowed.dispose();
     network?.dispose();
     unawaited(library.stopWatching());
     locale.dispose();

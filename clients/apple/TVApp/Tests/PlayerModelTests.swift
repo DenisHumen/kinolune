@@ -58,6 +58,7 @@ final class FakePlayerBackend: PlayerBackend {
     }
 
     func setRate(_ rate: Double) throws { self.rate = rate }
+    func setVolume(_ volume: Double) throws { emit(.volumeChanged(volume: volume)) }
     func setAudioTrack(_ id: String?) throws {
         audio = id
         emit(.trackSelected(kind: .audio, id: id))
@@ -99,7 +100,7 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
         let episode = itemID.hasPrefix("e")
         return PlayTarget(
             itemId: itemID, kind: episode ? .episode : .movie, title: "Title \(itemID)",
-            showTitle: episode ? "Show" : nil, season: episode ? 1 : nil, episode: episode ? 1 : nil,
+            showTitle: episode ? "Show" : nil, posterUrl: "https://example.invalid/p.jpg", season: episode ? 1 : nil, episode: episode ? 1 : nil,
             uris: ["http://127.0.0.1:1/token/1/\(itemID).mkv"], startPositionMs: resumeMs, durationMs: 3_000_000,
             sourceId: 7, relPath: "\(itemID).mkv", sourceName: "NAS",
             passwordMissing: false,

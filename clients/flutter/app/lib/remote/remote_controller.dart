@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// The remote's side (UI-050): what plays on the other devices of this
+// profile and the commands to them. The position runs on between two
+// reports, and a button shows its effect at once, not a round trip later.
+
+import 'dart:async';
+import 'dart:math' show Random;
+
+import 'package:flutter/foundation.dart';
+
+import '../sync/device_sync.dart';
+import 'remote_protocol.dart';
+
+/// A device that says nothing this long plays nothing any more
+/// (`pa_sync::remote::STATE_TTL_MS`).
+const remoteStateTtl = Duration(seconds: 15);
+
+/// A player on another device.
+@immutable
+class RemotePlayer {
+  const RemotePlayer({
+    required this.deviceId,
+    required this.deviceName,
+    required this.state,
+    required this.at,
+  });
+
+  final String deviceId;
+  final String? deviceName;
+  final RemoteState state;
+
+  /// When [state] was true.
+  final DateTime at;
+
+  /// The position at [now].
+  int positionAt(DateTime now) {
+    if (!state.playing) return state.positionMs;
+    final on = now.difference(at).inMilliseconds * state.rate;
+    final pos = state.positionMs + on.round().clamp(0, 1 << 31);
+    return state.durationMs > 0 ? pos.clamp(0, state.durationMs) : pos;
+  }
+}
+
+class RemoteController extends ChangeNotifier {
+  RemoteController(this.sync, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+
+  final DeviceSync sync;
+  final DateTime Function() _clock;
+
+  final _players = <String, RemotePlayer>{};
+  final _expiry = <String, Timer>{};
+  StreamSubscription<SyncEvent>? _sub;
+  bool _disposed = false;
+
+  DateTime get now => _clock();
+
+  /// What plays elsewhere, the latest to start first.
+  List<RemotePlayer> get players => _players.values.toList().reversed.toList();
+
+  /// [players] the user did not swipe away.
+  List<RemotePlayer> get shown => [
+    for (final p in players)
+      if (_hidden[p.deviceId] != p.state.title) p,
+  ];
+
+  /// Title swiped away by device.
+  final _hidden = <String, String>{};
+
+  /// The strip of [p] goes until that device plays something else.
+  void hide(RemotePlayer p) {
+    _hidden[p.deviceId] = p.state.title;
+    notifyListeners();
+  }
+
+  RemotePlayer? operator [](String deviceId) => _players[deviceId];
+
+  void start() => _sub ??= sync.events.listen((e) => unawaited(_onEvent(e)));
+
+  Future<void> _onEvent(SyncEvent e) async {
+    final frame = e.remote;
+    if (frame == null) return;
+    _heard[frame.deviceId] = _clock();
+    switch (frame.kind) {
+      case RemoteFrameKind.state:
+        final state = RemoteState.decode(frame.body);
+        if (state == null) return;
+        final String mine;
+        try {
+          mine = await sync.syncProfile();
+        } catch (_) {
+          return;
+        }
+        if (_disposed) return;
+        if (state.profile != mine) return _drop(frame.deviceId);
+        _put(
+          RemotePlayer(
+            deviceId: frame.deviceId,
+            deviceName: frame.deviceName,
+            state: state,
+            at: _clock(),
+          ),
+        );
+      case RemoteFrameKind.ended:
+        _drop(frame.deviceId);
+      case RemoteFrameKind.command:
+        break;
+    }
+  }
+
+  void _put(RemotePlayer p) {
+    _players[p.deviceId] = p;
+    _expiry.remove(p.deviceId)?.cancel();
+    _expiry[p.deviceId] = Timer(
+      remoteStateTtl,
+      () => _drop(p.deviceId, silent: true),
+    );
+    notifyListeners();
+  }
+
+  /// The last one to go said nothing any more, rather than that it ended.
+  bool get fellSilent => _fellSilent;
+  bool _fellSilent = false;
+
+  void _drop(String deviceId, {bool silent = false}) {
+    _fellSilent = silent;
+    _expiry.remove(deviceId)?.cancel();
+    _hidden.remove(deviceId);
+    if (_players.remove(deviceId) != null && !_disposed) notifyListeners();
+  }
+
+  /// Sends [command] to [deviceId]; false when it cannot be reached.
+  Future<bool> send(String deviceId, RemoteCommand command) async {
+    _expect(deviceId, command);
+    try {
+      return await sync.sendRemote(
+        RemoteFrameKind.command,
+        command.by(await sync.syncProfile()).encode(),
+        to: deviceId,
+      );
+    } catch (e) {
+      debugPrint('Remote: command not sent: $e');
+      return false;
+    }
+  }
+
+  /// [send] for a phone that slept (a key of the Dynamic Island): its
+  /// connections are gone, so they are made again, and the key goes until
+  /// [deviceId] answers. It is done once ([RemoteCommand.id]).
+  Future<bool> sendSurely(
+    String deviceId,
+    RemoteCommand command, {
+    int tries = 4,
+    Duration wait = const Duration(milliseconds: 1500),
+  }) async {
+    final heard = _clock();
+    final last = _heard[deviceId];
+    _expect(deviceId, command);
+    try {
+      if (last == null || heard.difference(last) > remoteStateTtl ~/ 2) {
+        await sync.reconnect();
+      }
+      final id = '${heard.microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
+      final body = command.by(await sync.syncProfile(), id: id).encode();
+      for (var i = 0; i < tries; i++) {
+        final answer = _answer(deviceId);
+        await sync.sendRemote(RemoteFrameKind.command, body, to: deviceId);
+        if (await answer.timeout(wait, onTimeout: () => false)) return true;
+      }
+    } catch (e) {
+      debugPrint('Remote: key not sent: $e');
+    }
+    return false;
+  }
+
+  /// The next frame of [deviceId].
+  Future<bool> _answer(String deviceId) => sync.events
+      .map((e) => e.remote)
+      .where((f) => f?.deviceId == deviceId)
+      .first
+      .then((_) => true, onError: (_) => false);
+
+  static final _random = Random();
+
+  /// When each device was heard last.
+  final _heard = <String, DateTime>{};
+
+  /// What [command] will have done; the next report corrects it.
+  void _expect(String deviceId, RemoteCommand command) {
+    final p = _players[deviceId];
+    if (p == null) return;
+    final at = _clock();
+    final pos = p.positionAt(at);
+    final end = p.state.durationMs;
+    int within(int ms) => end > 0 ? ms.clamp(0, end) : (ms < 0 ? 0 : ms);
+    final s = p.state;
+    final next = switch (command.button) {
+      RemoteButton.play => s.copyWith(positionMs: pos, playing: true),
+      RemoteButton.pause => s.copyWith(positionMs: pos, playing: false),
+      RemoteButton.seek => s.copyWith(positionMs: within(command.ms)),
+      RemoteButton.skip => s.copyWith(positionMs: within(pos + command.ms)),
+      _ => null,
+    };
+    if (next == null) return;
+    _players[deviceId] = RemotePlayer(
+      deviceId: p.deviceId,
+      deviceName: p.deviceName,
+      state: next,
+      at: at,
+    );
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    unawaited(_sub?.cancel());
+    for (final t in _expiry.values) {
+      t.cancel();
+    }
+    super.dispose();
+  }
+}

@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* UI-050 */
+"Playing" = "Грає";
+"Paused" = "На паузі";
+"Home on that device" = "Головна на тому пристрої";
+"Open the remote" = "Відкрити пульт";
+"Back 10 seconds" = "Назад на 10 секунд";
+"Pause" = "Пауза";
+"Play" = "Грати";
+"Forward 10 seconds" = "Уперед на 10 секунд";
+"Volume up" = "Гучніше";
+"Back" = "Назад";
+"Volume down" = "Тихіше";
+"Up" = "Вгору";
+"Down" = "Вниз";
+"Left" = "Ліворуч";
+"Right" = "Праворуч";
+"OK" = "OK";
+"Remote key" = "Кнопка пульта";
+"Device" = "Пристрій";
+"Key" = "Кнопка";

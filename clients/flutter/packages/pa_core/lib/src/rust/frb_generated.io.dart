@@ -1613,6 +1613,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreReleaseManifest dco_decode_core_release_manifest(dynamic raw);
 
   @protected
+  CoreRemoteAction dco_decode_core_remote_action(dynamic raw);
+
+  @protected
   CoreRemoteInput dco_decode_core_remote_input(dynamic raw);
 
   @protected
@@ -4542,6 +4545,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreReleaseManifest sse_decode_core_release_manifest(
     SseDeserializer deserializer,
   );
+
+  @protected
+  CoreRemoteAction sse_decode_core_remote_action(SseDeserializer deserializer);
 
   @protected
   CoreRemoteInput sse_decode_core_remote_input(SseDeserializer deserializer);
@@ -8394,6 +8400,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_release_manifest(
     CoreReleaseManifest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_remote_action(
+    CoreRemoteAction self,
     SseSerializer serializer,
   );
 

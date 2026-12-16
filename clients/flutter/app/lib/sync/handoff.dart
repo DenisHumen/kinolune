@@ -79,6 +79,12 @@ class HandoffController extends ChangeNotifier {
   /// Item playing here, if any.
   String? get playingItemId => _itemId;
 
+  /// The engine that plays it, once there is one.
+  PlayerEngine? get engine => _itemId == null ? null : _engine;
+
+  /// Changes when [playingItemId] or [engine] does (UI-050).
+  final ValueNotifier<int> session = ValueNotifier(0);
+
   /// Follows the sync events. Safe to call again.
   void start() {
     _sub ??= sync.events.listen(_onEvent);
@@ -107,6 +113,7 @@ class HandoffController extends ChangeNotifier {
           SyncEventKind.joinRequests ||
           SyncEventKind.uploads ||
           SyncEventKind.uploadCancel ||
+          SyncEventKind.remote ||
           SyncEventKind.twitchWatch:
         break;
     }
@@ -176,10 +183,16 @@ class HandoffController extends ChangeNotifier {
         _engine = engine;
         _wasPlaying = engine.state.value.playing;
         engine.state.addListener(() => _onEngine(engine));
+        // The player makes its engine while it is being built.
+        scheduleMicrotask(_sessionChanged);
         return engine;
       };
 
   bool _wasPlaying = false;
+
+  void _sessionChanged() {
+    if (!_disposed) session.value++;
+  }
 
   /// A pause or a resume is a heartbeat at once, even when the player's
   /// progress report is skipped as unchanged (SYNC-014: the last save may
@@ -208,6 +221,7 @@ class HandoffController extends ChangeNotifier {
     pausedFor.value = null;
     unawaited(_quiet(() => sync.startPlaying(itemId)));
     _beat(SyncPlayState.playing);
+    _sessionChanged();
   }
 
   /// A progress report of the player for [itemId] (every second while
@@ -244,6 +258,8 @@ class HandoffController extends ChangeNotifier {
     _baseline = null;
     offer.value = null;
     pausedFor.value = null;
+    // The player's route is being taken down.
+    scheduleMicrotask(_sessionChanged);
   }
 
   void _stop() {
@@ -340,6 +356,7 @@ class HandoffController extends ChangeNotifier {
     pauseOnTakeover.dispose();
     offer.dispose();
     pausedFor.dispose();
+    session.dispose();
     super.dispose();
   }
 }

@@ -93,6 +93,8 @@ pub struct PlayTarget {
     pub title: String,
     /// Episodes: the show's title.
     pub show_title: Option<String>,
+    /// Episodes: the show's.
+    pub poster_url: Option<String>,
     pub season: Option<i64>,
     pub episode: Option<i64>,
     /// The files to play as one timeline, in order (one for most items;
@@ -508,10 +510,11 @@ impl CoreLibraryBrowser {
                 })
             })
             .collect();
-        let show_title = match item.show_id {
-            Some(show) => self.catalog.item(show)?.map(|s| s.title),
+        let (show_title, show_poster) = match item.show_id {
+            Some(show) => self.catalog.item(show)?.map(|s| (s.title, s.poster_url)),
             None => None,
-        };
+        }
+        .unzip();
         let source_name = self
             .source_row(item.source_id)
             .map(|s| s.name)
@@ -521,6 +524,7 @@ impl CoreLibraryBrowser {
             kind: item.kind.into(),
             title: item.title.clone(),
             show_title,
+            poster_url: show_poster.flatten().or_else(|| item.poster_url.clone()),
             season: item.season,
             episode: item.episode,
             uris,

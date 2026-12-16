@@ -320,3 +320,7 @@
 "%@ and %lld more" = "%@ и ещё %lld";
 "%@ is live" = "%@ в эфире";
 "Watching on %@" = "Смотрят на %@";
+
+/* UI-050 */
+"Control from a phone" = "Управление с телефона";
+"While a video plays here, the phones of this profile show a remote for it." = "Пока здесь идёт видео, на телефонах этого профиля есть пульт к нему.";

@@ -305,3 +305,7 @@
 "%@ and %lld more" = "%@ і ще %lld";
 "%@ is live" = "%@ в ефірі";
 "Watching on %@" = "Дивляться на %@";
+
+/* UI-050 */
+"Control from a phone" = "Керування з телефона";
+"While a video plays here, the phones of this profile show a remote for it." = "Поки тут іде відео, на телефонах цього профілю є пульт до нього.";

@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* UI-050 */
+"Playing" = "Playing";
+"Paused" = "Paused";
+"Home on that device" = "Home on that device";
+"Open the remote" = "Open the remote";
+"Back 10 seconds" = "Back 10 seconds";
+"Pause" = "Pause";
+"Play" = "Play";
+"Forward 10 seconds" = "Forward 10 seconds";
+"Volume up" = "Volume up";
+"Back" = "Back";
+"Volume down" = "Volume down";
+"Up" = "Up";
+"Down" = "Down";
+"Left" = "Left";
+"Right" = "Right";
+"OK" = "OK";
+"Remote key" = "Remote key";
+"Device" = "Device";
+"Key" = "Key";

@@ -245,6 +245,45 @@ enum SyncEventKind {
   /// A Twitch stream on another device of the family (TWI-038,
   /// [SyncEvent.twitch]).
   twitchWatch,
+
+  /// The player of another device, or a command for this one (UI-050,
+  /// [SyncEvent.remote]).
+  remote,
+}
+
+/// What a remote frame says (UI-050).
+enum RemoteFrameKind {
+  /// What the sender's player does ([RemoteControlFrame.body]).
+  state,
+
+  /// The sender's player closed.
+  ended,
+
+  /// This device does what [RemoteControlFrame.body] says.
+  command,
+}
+
+/// A remote frame of another device (UI-050). [toString] never shows what
+/// is being watched.
+class RemoteControlFrame {
+  const RemoteControlFrame({
+    required this.kind,
+    required this.deviceId,
+    this.deviceName,
+    required this.body,
+  });
+
+  final RemoteFrameKind kind;
+
+  /// The sender.
+  final String deviceId;
+  final String? deviceName;
+
+  /// JSON (`lib/remote/remote_protocol.dart`).
+  final String body;
+
+  @override
+  String toString() => 'RemoteControlFrame(${kind.name}, from $deviceId)';
 }
 
 /// What a watched-stream frame says (TWI-038).
@@ -381,6 +420,7 @@ class SyncEvent {
     this.input,
     this.music,
     this.twitch,
+    this.remote,
   });
 
   final SyncEventKind kind;
@@ -399,6 +439,9 @@ class SyncEvent {
 
   /// [SyncEventKind.twitchWatch]: the frame.
   final TwitchWatchFrame? twitch;
+
+  /// [SyncEventKind.remote]: the frame.
+  final RemoteControlFrame? remote;
 }
 
 /// Player state in a heartbeat (SYNC-003).
@@ -790,6 +833,20 @@ abstract class DeviceSync {
     required String state,
     String? to,
   });
+
+  /// Connects to the family again: iOS closes the connections of an app
+  /// that slept.
+  Future<void> reconnect();
+
+  /// The profile that is active here, as the other devices know it.
+  Future<String> syncProfile();
+
+  /// A remote for another device (UI-050): [RemoteFrameKind.state] and
+  /// [RemoteFrameKind.ended] tell the family what plays here,
+  /// [RemoteFrameKind.command] goes to the device [to]. [body] is JSON,
+  /// sealed with the family key on the way; a late command is dropped.
+  /// False while sync does not run.
+  Future<bool> sendRemote(RemoteFrameKind kind, String body, {String? to});
 }
 
 /// No sync (the v0 library fallback has no Rust core).
@@ -916,6 +973,16 @@ class NoDeviceSync implements DeviceSync {
     required String state,
     String? to,
   }) async => false;
+  @override
+  Future<void> reconnect() async {}
+  @override
+  Future<String> syncProfile() async => '';
+  @override
+  Future<bool> sendRemote(
+    RemoteFrameKind kind,
+    String body, {
+    String? to,
+  }) async => false;
 }
 
 /// [DeviceSync] on the Rust core.
@@ -973,6 +1040,7 @@ class CoreDeviceSync implements DeviceSync {
       CoreSyncEventKind.uploads => SyncEventKind.uploads,
       CoreSyncEventKind.uploadCancel => SyncEventKind.uploadCancel,
       CoreSyncEventKind.twitchWatch => SyncEventKind.twitchWatch,
+      CoreSyncEventKind.remote => SyncEventKind.remote,
     },
     deviceId: e.deviceId,
     name: e.name,
@@ -1017,7 +1085,22 @@ class CoreDeviceSync implements DeviceSync {
     twitch: e.kind == CoreSyncEventKind.twitchWatch
         ? _twitch(e.message, e.deviceId, e.name, e.payload)
         : null,
+    remote: e.kind == CoreSyncEventKind.remote ? _remote(e) : null,
   );
+
+  static RemoteControlFrame? _remote(CoreSyncEvent e) {
+    final kind = RemoteFrameKind.values
+        .where((k) => k.name == e.message)
+        .firstOrNull;
+    final device = e.deviceId, body = e.payload;
+    if (kind == null || device == null || body == null) return null;
+    return RemoteControlFrame(
+      kind: kind,
+      deviceId: device,
+      deviceName: e.name,
+      body: body,
+    );
+  }
 
   static TwitchWatchFrame? _twitch(
     String? message,
@@ -1441,6 +1524,29 @@ class CoreDeviceSync implements DeviceSync {
       state: state,
     ),
   );
+
+  @override
+  Future<void> reconnect() => _call(() async {
+    await _core.stop();
+    await _core.start();
+  });
+
+  @override
+  Future<String> syncProfile() => _call(_core.syncProfile);
+
+  @override
+  Future<bool> sendRemote(RemoteFrameKind kind, String body, {String? to}) =>
+      _call(
+        () => _core.remoteSend(
+          action: switch (kind) {
+            RemoteFrameKind.state => CoreRemoteAction.state,
+            RemoteFrameKind.ended => CoreRemoteAction.ended,
+            RemoteFrameKind.command => CoreRemoteAction.command,
+          },
+          to: to,
+          body: body,
+        ),
+      );
 
   Future<void> dispose() async {
     await _sub?.cancel();
