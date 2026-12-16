@@ -1779,6 +1779,12 @@ class PlayerScreenState extends State<PlayerScreen>
       return KeyEventResult.handled;
     }
     if (osd.panel != OsdPanel.none) {
+      // BUG-150: the key that opens «Information» closes it too.
+      if (osd.panel == OsdPanel.info &&
+          (k == LogicalKeyboardKey.keyI || k == LogicalKeyboardKey.info)) {
+        if (!repeat) closePanel();
+        return KeyEventResult.handled;
+      }
       osd.show();
       return KeyEventResult.ignored; // let the panel traverse/activate
     }

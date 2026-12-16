@@ -253,6 +253,17 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('I opens «Information» and closes it (BUG-150)', (t) async {
+    _surface(t, const Size(1280, 720));
+    final h = await _open(t, _Harness());
+    final s = h.state(t);
+    await _key(t, LogicalKeyboardKey.keyI);
+    expect(s.osd.panel, OsdPanel.info);
+    await _key(t, LogicalKeyboardKey.keyI);
+    expect(s.osd.panel, OsdPanel.none);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the video tab switches the video stream', (t) async {
     _surface(t, const Size(1280, 720));
     final h = _Harness();
