@@ -2,6 +2,8 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
@@ -108,8 +110,19 @@ class _KinoluneAppState extends State<KinoluneApp> {
 
   /// App Lock and Settings/Search locks follow the app to the background
   /// and back (UI-015).
+  DateTime? _hiddenAt;
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onShow: () {
+      // UI-050: iOS closed the connections while the app slept.
+      final since = _hiddenAt;
+      _hiddenAt = null;
+      if (since == null || defaultTargetPlatform != TargetPlatform.iOS) return;
+      if (DateTime.now().difference(since) > const Duration(seconds: 10)) {
+        _services.sync.reconnect().ignore();
+      }
+    },
     onHide: () {
+      _hiddenAt = DateTime.now();
       _services.profileControl.onBackground();
       // MUS-003: the queue and playhead survive the app being killed.
       _services.musicQueue.save().ignore();

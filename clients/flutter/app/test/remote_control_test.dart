@@ -6,11 +6,13 @@
 // for the same profile, and only while something plays.
 
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/remote/remote_controller.dart';
+import 'package:kinolune/remote/remote_island.dart';
 import 'package:kinolune/remote/remote_protocol.dart';
 import 'package:kinolune/remote/remote_ui.dart';
 import 'package:kinolune/screens/playback.dart';
@@ -299,6 +301,90 @@ void main() {
     }
   });
 
+  group('the Dynamic Island', () {
+    const channel = MethodChannel('test/remote_island');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late List<MethodCall> calls;
+
+    setUp(() {
+      calls = [];
+      messenger.setMockMethodCallHandler(channel, (c) async {
+        calls.add(c);
+        return null;
+      });
+    });
+
+    Future<Object?> key(String name) async {
+      final answer = await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('key', {'device': 'ktv', 'key': name}),
+        ),
+        null,
+      );
+      return const StandardMethodCodec().decodeEnvelope(answer!);
+    }
+
+    test('shows what plays, not every report, and goes with it', () async {
+      final (tv, phone) = await _pair();
+      var now = DateTime(2026, 12, 16, 20);
+      final c = RemoteController(phone, clock: () => now)..start();
+      final island = RemoteIsland(
+        c,
+        channel: channel,
+        supported: true,
+        poster: (_) async => Uint8List.fromList([1, 2]),
+      )..start();
+      await _tell(tv, _state);
+      await pumpEventQueue();
+      expect(calls.map((c) => c.method), ['end', 'show']);
+      expect(calls.last.arguments, containsPair('title', 'Harbor Lights'));
+      expect(calls.last.arguments, containsPair('name', 'Big TV'));
+      // Five seconds later, five seconds further: nothing new.
+      now = now.add(const Duration(seconds: 5));
+      await _tell(tv, _state.copyWith(positionMs: 605000));
+      await pumpEventQueue();
+      expect(calls, hasLength(2));
+      await _tell(tv, _state.copyWith(playing: false));
+      await pumpEventQueue();
+      expect(calls.last.arguments, containsPair('playing', false));
+      await tv.sendRemote(RemoteFrameKind.ended, '{"v":1}');
+      await pumpEventQueue();
+      expect(calls.last.method, 'end');
+      island.dispose();
+      c.dispose();
+    });
+
+    test('a key wakes the sync and goes until the TV answers', () async {
+      final (tv, phone) = await _pair();
+      var now = DateTime(2026, 12, 16, 20);
+      final c = RemoteController(phone, clock: () => now)..start();
+      final island = RemoteIsland(c, channel: channel, supported: true)
+        ..start();
+      await _tell(tv, _state);
+      await pumpEventQueue();
+      // The phone slept.
+      now = now.add(const Duration(minutes: 10));
+      final heard = <RemoteCommand>[];
+      tv.events.listen((e) async {
+        heard.add(RemoteCommand.decode(e.remote!.body)!);
+        // The first one is lost on the way.
+        if (heard.length == 2) await _tell(tv, _state);
+      });
+      expect(await key('skip-back'), isTrue);
+      expect(phone.reconnects, 1);
+      expect(heard, hasLength(2));
+      expect(heard.first, const RemoteCommand(RemoteButton.skip, ms: -10000));
+      expect(heard.first.id, isNotNull);
+      expect(heard.last.id, heard.first.id);
+      expect(await key('eject'), isFalse);
+      expect(await key('seek'), isFalse);
+      island.dispose();
+      c.dispose();
+    });
+  });
+
   testWidgets('the keys have names for a screen reader', (t) async {
     final handle = t.ensureSemantics();
     setSurface(t, const Size(393, 852));
@@ -395,6 +481,21 @@ void main() {
       }
       await settle(t);
       expect(find.byType(PlayerScreen), findsNothing);
+      await _close(t, s);
+    });
+
+    testWidgets('a key sent twice is done once, both are answered', (t) async {
+      final (s, tv, phone, engine) = await playing(t);
+      const skip = RemoteCommand(RemoteButton.skip, ms: 10000);
+      final body = skip.by('default', id: 'k1').encode();
+      final at = engine.state.value.position;
+      final told = tv.sentRemote.length;
+      for (var i = 0; i < 2; i++) {
+        await phone.sendRemote(RemoteFrameKind.command, body, to: 'ktv');
+        await t.pump(const Duration(milliseconds: 10));
+      }
+      expect(engine.state.value.position - at, const Duration(seconds: 10));
+      expect(tv.sentRemote.length - told, greaterThanOrEqualTo(2));
       await _close(t, s);
     });
 

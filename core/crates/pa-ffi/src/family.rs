@@ -13,7 +13,7 @@
 //! announcing go through the system's Bonjour: [`PlatformBrowser`] and
 //! [`PlatformAnnouncer`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -213,8 +213,7 @@ pub enum FamilyRemoteCommand {
 impl FamilyRemoteCommand {
     /// `None`: not a command, one this version does not know, or one of
     /// another profile.
-    fn from_json(body: &str, profile: &str) -> Option<Self> {
-        let j: serde_json::Value = serde_json::from_str(body).ok()?;
+    fn from_json(j: &serde_json::Value, profile: &str) -> Option<Self> {
         if j["profile"].as_str() != Some(profile) {
             return None;
         }
@@ -384,6 +383,7 @@ impl FamilySync {
         let catalog = Arc::clone(&self.library.catalog);
         let service = Arc::downgrade(&self.service);
         std::thread::spawn(move || {
+            let mut done = VecDeque::<String>::new();
             while let Ok(event) = events.recv() {
                 match event {
                     ServiceEvent::LibraryChanged => listener.on_change(FamilyChange::Library),
@@ -410,9 +410,21 @@ impl FamilySync {
                         let Ok(profile) = catalog.sync_profile() else {
                             continue;
                         };
-                        if let Some(c) = FamilyRemoteCommand::from_json(&r.body, &profile) {
-                            listener.on_remote(c);
+                        let j = serde_json::from_str(&r.body).unwrap_or_default();
+                        let Some(command) = FamilyRemoteCommand::from_json(&j, &profile) else {
+                            continue;
+                        };
+                        // A key sent again because the answer was lost.
+                        if let Some(id) = j["id"].as_str() {
+                            if done.iter().any(|d| d == id) {
+                                continue;
+                            }
+                            done.push_back(id.to_owned());
+                            if done.len() > 32 {
+                                done.pop_front();
+                            }
                         }
+                        listener.on_remote(command);
                     }
                     _ => {}
                 }

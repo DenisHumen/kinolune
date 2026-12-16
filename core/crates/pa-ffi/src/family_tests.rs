@@ -210,7 +210,7 @@ fn a_phone_sets_up_the_tv() {
     assert_eq!(state["pos"], 61_000);
     assert!(state["poster"].is_null(), "a file of the TV stays here");
     let press = |profile: &str, key: &str| {
-        let body = serde_json::json!({"v": 1, "profile": profile, "do": key, "ms": -10_000});
+        let body = serde_json::json!({"v": 1, "profile": profile, "do": key, "ms": -10_000, "id": key});
         let to = Some(family.service.device_id());
         phone
             .remote_send(RemoteAction::Command, to, &body.to_string())
@@ -219,12 +219,18 @@ fn a_phone_sets_up_the_tv() {
     press("somebody-else", "pause");
     press(&profile, "eject");
     press(&profile, "skip");
+    press(&profile, "skip");
+    press(&profile, "ok");
     wait("the key reaches the TV", || {
-        !heard.1.lock().unwrap().is_empty()
+        heard.1.lock().unwrap().len() >= 2
     });
     assert_eq!(
         *heard.1.lock().unwrap(),
-        [FamilyRemoteCommand::Skip { by_ms: -10_000 }]
+        [
+            FamilyRemoteCommand::Skip { by_ms: -10_000 },
+            FamilyRemoteCommand::Ok
+        ],
+        "a key sent twice is done once"
     );
     // A source the phone adds later comes over the sync with its password,
     // and waits to be read here.

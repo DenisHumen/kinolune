@@ -883,6 +883,11 @@ class FakeDeviceSync implements DeviceSync {
   /// Remote frames this fake sent (UI-050).
   final sentRemote = <({RemoteFrameKind kind, String body, String? to})>[];
 
+  int reconnects = 0;
+
+  @override
+  Future<void> reconnect() async => reconnects++;
+
   /// What [syncProfile] answers.
   String profile = 'default';
 

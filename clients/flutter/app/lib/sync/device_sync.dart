@@ -834,6 +834,10 @@ abstract class DeviceSync {
     String? to,
   });
 
+  /// Connects to the family again: iOS closes the connections of an app
+  /// that slept.
+  Future<void> reconnect();
+
   /// The profile that is active here, as the other devices know it.
   Future<String> syncProfile();
 
@@ -969,6 +973,8 @@ class NoDeviceSync implements DeviceSync {
     required String state,
     String? to,
   }) async => false;
+  @override
+  Future<void> reconnect() async {}
   @override
   Future<String> syncProfile() async => '';
   @override
@@ -1518,6 +1524,12 @@ class CoreDeviceSync implements DeviceSync {
       state: state,
     ),
   );
+
+  @override
+  Future<void> reconnect() => _call(() async {
+    await _core.stop();
+    await _core.start();
+  });
 
   @override
   Future<String> syncProfile() => _call(_core.syncProfile);

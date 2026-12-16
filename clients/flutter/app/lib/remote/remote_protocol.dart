@@ -104,7 +104,7 @@ class RemoteState {
       positionMs: pos.toInt(),
       durationMs: number('dur', 0).toInt(),
       playing: j['playing'] == true,
-      rate: number('rate', 1).toDouble(),
+      rate: number('rate', 1).toDouble().clamp(.1, 10),
       volume: number('volume', 100).toDouble().clamp(0, 100),
       pad: j['pad'] != false,
     );
@@ -134,7 +134,7 @@ enum RemoteButton {
 
 @immutable
 class RemoteCommand {
-  const RemoteCommand(this.button, {this.ms = 0, this.profile});
+  const RemoteCommand(this.button, {this.ms = 0, this.profile, this.id});
 
   final RemoteButton button;
   final int ms;
@@ -142,12 +142,16 @@ class RemoteCommand {
   /// The profile of the remote: a device does what its own profile says.
   final String? profile;
 
-  RemoteCommand by(String profile) =>
-      RemoteCommand(button, ms: ms, profile: profile);
+  /// The same key sent again has the same [id] and is done once.
+  final String? id;
+
+  RemoteCommand by(String profile, {String? id}) =>
+      RemoteCommand(button, ms: ms, profile: profile, id: id);
 
   String encode() => jsonEncode({
     'v': 1,
     'profile': ?profile,
+    'id': ?id,
     'do': button.name,
     if (button == RemoteButton.seek || button == RemoteButton.skip) 'ms': ms,
   });
@@ -168,11 +172,12 @@ class RemoteCommand {
     final ms = j['ms'];
     final needsMs = button == RemoteButton.seek || button == RemoteButton.skip;
     if (needsMs && ms is! num) return null;
-    final profile = j['profile'];
+    final profile = j['profile'], id = j['id'];
     return RemoteCommand(
       button,
       ms: ms is num ? ms.toInt() : 0,
       profile: profile is String ? profile : null,
+      id: id is String ? id : null,
     );
   }
 

@@ -59,6 +59,7 @@ import '../sources/library_source_manager.dart';
 import '../sources/source_manager.dart';
 import '../sync/device_sync.dart';
 import '../remote/remote_controller.dart';
+import '../remote/remote_island.dart';
 import '../sync/handoff.dart';
 import '../sync/ui_settings_sync.dart';
 import '../trakt/trakt_link.dart';
@@ -668,6 +669,9 @@ class AppServices extends ChangeNotifier {
   /// UI-050: what plays on the other devices of this profile and the
   /// commands to them (the phone as a remote).
   late final RemoteController remote = RemoteController(sync, clock: clock);
+
+  /// The same remote in the Dynamic Island and on the Lock Screen.
+  late final RemoteIsland remoteIsland = RemoteIsland(remote);
 
   /// UI-050: other devices may control the player here.
   final ValueNotifier<bool> remoteAllowed = ValueNotifier(true);
@@ -1449,6 +1453,7 @@ class AppServices extends ChangeNotifier {
     musicHandoff.start();
     twitchWatch.start();
     remote.start();
+    remoteIsland.start();
     try {
       await sync.start();
     } catch (e) {
@@ -2516,6 +2521,7 @@ class AppServices extends ChangeNotifier {
     handoff.dispose();
     musicHandoff.dispose();
     twitchWatch.dispose();
+    remoteIsland.dispose();
     remote.dispose();
     remoteAllowed.dispose();
     network?.dispose();

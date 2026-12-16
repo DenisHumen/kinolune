@@ -118,5 +118,7 @@ final class RemoteLink {
             let to = Int64(clamping: player.positionMs) + byMs
             player.jump(to: to > 0 ? UInt64(to) : 0)
         }
+        // The answer: the phone sees that the key arrived.
+        send()
     }
 }

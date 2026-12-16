@@ -9,6 +9,8 @@
 // * `kinolune://twitch/live/<login>` — a channel's live stream (BUG-028:
 //   opens the player without a Twitch sign-in, as the VOD link does);
 // * `kinolune://search?q=<text>` — Search with the query;
+// * `kinolune://remote/<device>` — the remote of a device that plays
+//   (UI-050, a tap on the Dynamic Island);
 // * `kinolune://oauth?code=…&state=…` — a cloud sign-in coming back
 //   (NET-017), handed to the form waiting for it;
 // * `kinolune://setup?server=<id>` — set up a new server found on the LAN
@@ -36,6 +38,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../integration/player.dart';
+import '../remote/remote_ui.dart' show openRemote;
 import '../screens/library_item_menu.dart' show playLibraryItem;
 import '../screens/playback.dart' show playLooseFile;
 import '../screens/routes.dart';
@@ -90,6 +93,8 @@ sealed class AppLink {
       case 'search' when seg.isEmpty:
         final q = (u.queryParameters['q'] ?? '').trim();
         return q.isEmpty ? null : SearchLink(q);
+      case 'remote' when seg.length == 1:
+        return RemoteLink(seg.first);
       // NET-017: a cloud sign-in coming back to the app.
       case 'oauth':
         return OAuthLink(link.trim());
@@ -188,6 +193,12 @@ class TwitchVodLink extends AppLink {
 class TwitchLiveLink extends AppLink {
   const TwitchLiveLink(this.login);
   final String login;
+}
+
+/// The remote of [deviceId] (UI-050).
+class RemoteLink extends AppLink {
+  const RemoteLink(this.deviceId);
+  final String deviceId;
 }
 
 class SearchLink extends AppLink {
@@ -336,6 +347,10 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       final ctx = nav?.context;
       if (ctx == null || !ctx.mounted) return;
       await openNewServer(ctx, id, address: address);
+    case RemoteLink(:final deviceId):
+      // Nothing plays there any more: the app is just open.
+      if (services.remote[deviceId] == null) return;
+      await openRemote(shell.context, services.remote, deviceId);
     case SearchLink(:final query):
       shell.select(Section.search);
       final nav = shell.navigatorOf(Section.search);

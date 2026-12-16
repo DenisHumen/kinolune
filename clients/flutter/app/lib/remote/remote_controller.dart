@@ -5,6 +5,7 @@
 // reports, and a button shows its effect at once, not a round trip later.
 
 import 'dart:async';
+import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 
@@ -80,6 +81,7 @@ class RemoteController extends ChangeNotifier {
   Future<void> _onEvent(SyncEvent e) async {
     final frame = e.remote;
     if (frame == null) return;
+    _heard[frame.deviceId] = _clock();
     switch (frame.kind) {
       case RemoteFrameKind.state:
         final state = RemoteState.decode(frame.body);
@@ -134,6 +136,47 @@ class RemoteController extends ChangeNotifier {
       return false;
     }
   }
+
+  /// [send] for a phone that slept (a key of the Dynamic Island): its
+  /// connections are gone, so they are made again, and the key goes until
+  /// [deviceId] answers. It is done once ([RemoteCommand.id]).
+  Future<bool> sendSurely(
+    String deviceId,
+    RemoteCommand command, {
+    int tries = 4,
+    Duration wait = const Duration(milliseconds: 1500),
+  }) async {
+    final heard = _clock();
+    final last = _heard[deviceId];
+    _expect(deviceId, command);
+    try {
+      if (last == null || heard.difference(last) > remoteStateTtl ~/ 2) {
+        await sync.reconnect();
+      }
+      final id = '${heard.microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
+      final body = command.by(await sync.syncProfile(), id: id).encode();
+      for (var i = 0; i < tries; i++) {
+        final answer = _answer(deviceId);
+        await sync.sendRemote(RemoteFrameKind.command, body, to: deviceId);
+        if (await answer.timeout(wait, onTimeout: () => false)) return true;
+      }
+    } catch (e) {
+      debugPrint('Remote: key not sent: $e');
+    }
+    return false;
+  }
+
+  /// The next frame of [deviceId].
+  Future<bool> _answer(String deviceId) => sync.events
+      .map((e) => e.remote)
+      .where((f) => f?.deviceId == deviceId)
+      .first
+      .then((_) => true, onError: (_) => false);
+
+  static final _random = Random();
+
+  /// When each device was heard last.
+  final _heard = <String, DateTime>{};
 
   /// What [command] will have done; the next report corrects it.
   void _expect(String deviceId, RemoteCommand command) {

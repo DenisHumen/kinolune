@@ -55,6 +55,9 @@ class RemoteTarget {
   PlayerEngine? _engine;
   bool _announced = false;
 
+  /// Keys already done, by id.
+  final _done = <String>[];
+
   /// What was sent last and when: a jump is what does not fit it.
   EngineState? _sent;
   final Stopwatch _since = Stopwatch();
@@ -183,7 +186,16 @@ class RemoteTarget {
   Future<void> _obey(RemoteCommand command) async {
     if (!allowed.value || _engine == null) return;
     if (command.profile != await sync.syncProfile()) return;
-    await run(command);
+    final id = command.id;
+    if (id == null || !_done.contains(id)) {
+      if (id != null) {
+        _done.add(id);
+        if (_done.length > 32) _done.removeAt(0);
+      }
+      await run(command);
+    }
+    // The answer: the remote sees that the key arrived.
+    _tell();
   }
 
   /// Does [c] here.
