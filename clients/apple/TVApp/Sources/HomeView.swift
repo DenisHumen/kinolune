@@ -45,7 +45,7 @@ struct HomeView: View {
         if profiles.settingsLocked {
             router.selection = .settings
         } else {
-            router.open(.sources, in: .settings)
+            router.open(.setup, in: .settings)
         }
     }
 
@@ -196,6 +196,8 @@ struct EmptyLibraryNote: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
+            // TV-008: files may be on their way.
+            if openSources != nil { FillCard() }
             Text(title)
                 .font(.system(size: 40, weight: .semibold))
                 .foregroundStyle(Theme.Color.textPrimary)
@@ -206,7 +208,7 @@ struct EmptyLibraryNote: View {
                 .frame(maxWidth: 1000, alignment: .leading)
             HStack(spacing: 24) {
                 if let openSources {
-                    Button("Sources", action: openSources)
+                    Button("Add a source", action: openSources)
                         .buttonStyle(PillButtonStyle(kind: .primary))
                         .accessibilityIdentifier(id + "-sources")
                 }

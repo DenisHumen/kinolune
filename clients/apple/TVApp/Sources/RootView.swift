@@ -21,6 +21,7 @@ struct RootView: View {
     @StateObject private var music = MusicModel()
     @StateObject private var musicPlayer = MusicPlayer()
     @StateObject private var twitch = TwitchModel()
+    @StateObject private var setup = SetupModel()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -51,6 +52,17 @@ struct RootView: View {
         .environmentObject(music)
         .environmentObject(musicPlayer)
         .environmentObject(twitch)
+        .environmentObject(setup)
+        // TV-008: the family's sync and scans on this TV.
+        .task(id: browse.phase) {
+            guard browse.phase == .ready else { return }
+            setup.onLibraryChanged = { [browse, music, profiles] in
+                await browse.load()
+                await music.reload()
+                await profiles.refresh()
+            }
+            await setup.open(browse.library)
+        }
         .environment(\.videoStarted) { [musicPlayer] in musicPlayer.videoStarted() }
         // TV-013: the music of the open library, read again with it.
         .task(id: browse.phase) {
@@ -80,8 +92,10 @@ struct RootView: View {
             if phase == .background { lockSettings { profiles.enteredBackground() } }
             // BUG-100: back in the app, the rows and counts are read again
             // (files may have come and gone meanwhile).
+            if phase == .background { setup.background() }
             if phase == .active, old == .background {
                 Task {
+                    await setup.foreground()
                     await browse.load()
                     await music.reload()
                 }

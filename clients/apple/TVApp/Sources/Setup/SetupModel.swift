@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: MPL-2.0
+// TV-008: the state of setting up this Apple TV: the code on the screen
+// until a phone takes it, the scan that follows, the family's sync while
+// the app is open. One for the app: a scan goes on while one looks around.
+import Foundation
+import PACore
+import UIKit
+
+@MainActor
+final class SetupModel: ObservableObject {
+    enum Phone: Equatable {
+        case idle
+        case waiting(FamilySetupOffer)
+        case received(FamilySetupReceived)
+        case failed(String)
+    }
+
+    @Published private(set) var phone: Phone = .idle
+    @Published private(set) var devices: [FamilyDevice] = []
+    /// The scan that runs.
+    @Published private(set) var progress: FillProgress?
+    /// How the last scan ended.
+    @Published private(set) var report: FillReport?
+
+    private(set) var service: LibrarySetup?
+    private var phoneTask: Task<Void, Never>?
+    private var filling = false
+    private var again: Set<Int64?> = []
+    /// Files or profiles came: the screens read the library again.
+    var onLibraryChanged: (() async -> Void)?
+
+    var isPaired: Bool { devices.contains { !$0.thisDevice } }
+
+    private final class Changes: FamilyListener, @unchecked Sendable {
+        let tell: @Sendable (FamilyChange) -> Void
+        init(_ tell: @escaping @Sendable (FamilyChange) -> Void) { self.tell = tell }
+        func onChange(change: FamilyChange) { tell(change) }
+    }
+
+    private final class Progress: FillListener, @unchecked Sendable {
+        let tell: @Sendable (FillProgress) -> Void
+        init(_ tell: @escaping @Sendable (FillProgress) -> Void) { self.tell = tell }
+        func onProgress(progress: FillProgress) { tell(progress) }
+    }
+
+    // MARK: The app
+
+    /// The library is open: the family's sync runs if there is a family.
+    func open(_ library: LibraryBrowsing?) async {
+        guard service == nil, let library else { return }
+        let name = UIDevice.current.name
+        let made = await Task.detached { () -> LibrarySetup? in
+            if library is FixtureLibrary { return FixtureSetup.shared }
+            guard let core = library as? CoreLibrary else { return nil }
+            do {
+                return try CoreSetup(library: core, layout: StorageLayout.appContainer(), name: name)
+            } catch {
+                print("Setup unavailable: \(error)")
+                return nil
+            }
+        }.value
+        await open(service: made)
+    }
+
+    func open(service made: LibrarySetup?) async {
+        guard service == nil, let made else { return }
+        service = made
+        made.listen(Changes { [weak self] change in
+            Task { @MainActor in await self?.changed(change) }
+        })
+        await foreground()
+    }
+
+    func foreground() async {
+        guard let service else { return }
+        devices = await Task.detached {
+            service.start()
+            return service.devices
+        }.value
+    }
+
+    /// tvOS suspends the app: the others should not wait for it.
+    func background() {
+        guard let service else { return }
+        Task.detached { service.stop() }
+    }
+
+    private func changed(_ change: FamilyChange) async {
+        guard let service else { return }
+        devices = await Task.detached { service.devices }.value
+        if change == .library { await onLibraryChanged?() }
+    }
+
+    // MARK: The phone
+
+    /// Shows a code and waits for a phone until ``stopWaiting()``.
+    func waitForPhone() {
+        guard let service, phoneTask == nil, !isPaired else { return }
+        phone = .idle
+        phoneTask = Task {
+            defer { phoneTask = nil }
+            do {
+                phone = try await .waiting(Task.detached { try service.offer() }.value)
+                while !Task.isCancelled {
+                    guard let got = try await Task.detached(operation: { try service.wait() }).value else { continue }
+                    phone = .received(got)
+                    devices = await Task.detached { service.devices }.value
+                    fill()
+                    return
+                }
+            } catch {
+                if !Task.isCancelled { phone = .failed(Self.describe(error)) }
+            }
+        }
+    }
+
+    func stopWaiting() {
+        phoneTask?.cancel()
+        phoneTask = nil
+        if case .waiting = phone { phone = .idle }
+        guard let service else { return }
+        Task.detached { service.cancelOffer() }
+    }
+
+    func leaveFamily() async {
+        guard let service else { return }
+        devices = await Task.detached {
+            try? service.leave()
+            return service.devices
+        }.value
+        phone = .idle
+    }
+
+    // MARK: A source typed here
+
+    /// nil: added, and its files are being read.
+    func add(_ form: NewSourceForm) async -> String? {
+        guard let service else { return String(localized: "The library is not open.") }
+        do {
+            let added = try await Task.detached { try service.add(form) }.value
+            guard let id = added.sourceId else { return Self.describe(added.check) }
+            fill(source: id)
+            return nil
+        } catch {
+            return Self.describe(error)
+        }
+    }
+
+    func shares(host: String, username: String, password: String) async -> Result<[String], SetupFailure> {
+        guard let service else { return .failure(SetupFailure(text: String(localized: "The library is not open."))) }
+        return await Task.detached {
+            do { return try .success(service.shares(host: host, username: username, password: password)) }
+            catch { return .failure(SetupFailure(text: SetupModel.describe(error))) }
+        }.value
+    }
+
+    struct SetupFailure: Error, Equatable { var text: String }
+
+    // MARK: Reading the files
+
+    /// One scan at a time: what is asked meanwhile follows it.
+    func fill(source: Int64? = nil) {
+        guard let service else { return }
+        guard !filling else {
+            again.insert(source)
+            return
+        }
+        filling = true
+        report = nil
+        progress = FillProgress(stage: .connecting, files: 0, done: 0, total: 0)
+        let listener = Progress { [weak self] step in
+            Task { @MainActor in await self?.step(step) }
+        }
+        Task {
+            let result = await Task.detached(priority: .utility) {
+                Result { try service.fill(source: source, listener: listener) }
+            }.value
+            filling = false
+            progress = nil
+            switch result {
+            case let .success(done): report = done
+            case let .failure(error): report = FillReport(files: 0, errors: [Self.describe(error)], cancelled: false)
+            }
+            await onLibraryChanged?()
+            if !again.isEmpty {
+                let next: Int64? = again.count == 1 ? again.first ?? nil : nil
+                again = []
+                fill(source: next)
+            }
+        }
+    }
+
+    private func step(_ step: FillProgress) async {
+        guard filling else { return }
+        // The titles are there before their posters.
+        let files = step.stage == .details && progress?.stage != .details
+        progress = step
+        if files { await onLibraryChanged?() }
+    }
+
+    func stopFilling() {
+        again = []
+        guard let service else { return }
+        Task.detached { service.stopFilling() }
+    }
+
+    // MARK: Texts
+
+    nonisolated static func describe(_ error: Error) -> String {
+        switch error {
+        case let FamilyError.Failed(details): details
+        case FamilyError.AlreadyPaired: String(localized: "This Apple TV is already set up with your devices.")
+        case is FamilyError: String(localized: "The code is no longer valid.")
+        case let LibraryBrowseError.Unavailable(details), let LibraryBrowseError.Invalid(details),
+             let LibraryBrowseError.Failed(details): details
+        default: String(describing: error)
+        }
+    }
+
+    static func describe(_ check: PlayCheck) -> String {
+        switch check {
+        case .ready: ""
+        case .passwordNeeded: String(localized: "The server did not accept the username or the password.")
+        case .unreachable: String(localized: "The server does not answer. Check the address and that it is on.")
+        case .notFound: String(localized: "There is no such folder on the server.")
+        case let .failed(details): details
+        }
+    }
+}

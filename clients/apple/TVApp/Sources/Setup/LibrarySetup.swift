@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: MPL-2.0
+// TV-008: filling an Apple TV that has nothing: the code for a phone with
+// Kinolune (its sources with their passwords and its profiles come over,
+// ADR-0151), an SMB or WebDAV source typed here, reading the files. All of it
+// is the core (pa-ffi family.rs, fill.rs); UI tests use ``FixtureSetup``.
+import Foundation
+import PACore
+import UIKit
+
+/// Calls block on the network: run them off the main actor.
+protocol LibrarySetup: Sendable {
+    var isPaired: Bool { get }
+    var devices: [FamilyDevice] { get }
+    /// The sync of the family while the app is open.
+    func start()
+    func stop()
+    func listen(_ listener: FamilyListener)
+    func offer() throws -> FamilySetupOffer
+    /// nil: no phone yet.
+    func wait() throws -> FamilySetupReceived?
+    func cancelOffer()
+    func leave() throws
+    func shares(host: String, username: String, password: String) throws -> [String]
+    func add(_ form: NewSourceForm) throws -> AddedSource
+    /// Every source (nil) or one; returns when it is done.
+    func fill(source: Int64?, listener: FillListener) throws -> FillReport
+    func stopFilling()
+}
+
+final class CoreSetup: LibrarySetup, @unchecked Sendable {
+    private let browser: CoreLibraryBrowser
+    private let family: FamilySync
+    private let cache: URL
+
+    init(library: CoreLibrary, layout: StorageLayout, name: String) throws {
+        browser = library.browser
+        cache = layout.cacheDirectory.appendingPathComponent("metadata", isDirectory: true)
+        let data = layout.dataDirectory.appendingPathComponent("family", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        family = try FamilySync.open(
+            library: library.browser, dataDir: data.path, deviceName: name,
+            browser: NWBrowserPlatformBrowser(), announcer: NetServiceAnnouncer()
+        )
+    }
+
+    var isPaired: Bool { family.isPaired() }
+    var devices: [FamilyDevice] { family.devices() }
+    func start() {
+        do { _ = try family.start() } catch { print("Family sync not started: \(error)") }
+    }
+
+    func stop() { family.stop() }
+    func listen(_ listener: FamilyListener) { family.listen(listener: listener) }
+    func offer() throws -> FamilySetupOffer { try family.setupOffer() }
+    func wait() throws -> FamilySetupReceived? { try family.setupWait(timeoutMs: 3000) }
+    func cancelOffer() { family.setupCancel() }
+    func leave() throws { try family.leave() }
+    func shares(host: String, username: String, password: String) throws -> [String] {
+        try browser.smbShares(host: host, username: username, password: password)
+    }
+
+    func add(_ form: NewSourceForm) throws -> AddedSource { try browser.addSource(form: form) }
+    func fill(source: Int64?, listener: FillListener) throws -> FillReport {
+        try browser.fillLibrary(
+            sourceId: source, cacheDir: cache.path, language: Self.language, listener: listener
+        )
+    }
+
+    func stopFilling() { browser.stopFilling() }
+
+    /// `ru-RU`, as the providers of posters and descriptions take it.
+    static var language: String {
+        let locale = Locale(identifier: Locale.preferredLanguages.first ?? "en-US")
+        let code = locale.language.languageCode?.identifier ?? "en"
+        let region = locale.region?.identifier ?? ["uk": "UA", "en": "US"][code] ?? code.uppercased()
+        return code + "-" + region
+    }
+}
+
+/// Made-up setup (`-fixture-library`): the «phone» takes the code after a
+/// few seconds with `-fixture-phone`, a scan counts to the end.
+final class FixtureSetup: LibrarySetup, @unchecked Sendable {
+    static let phoneArgument = "-fixture-phone"
+    static let shared = FixtureSetup()
+
+    private let lock = NSLock()
+    private var paired = false
+    private var waits = 0
+    private var stopped = false
+    private let hasPhone: Bool
+
+    init(hasPhone: Bool = ProcessInfo.processInfo.arguments.contains(FixtureSetup.phoneArgument)) {
+        self.hasPhone = hasPhone
+    }
+
+    var isPaired: Bool { lock.withLock { paired } }
+    var devices: [FamilyDevice] {
+        guard isPaired else { return [] }
+        return [
+            FamilyDevice(id: "tv", name: "Apple TV", thisDevice: true, online: true),
+            FamilyDevice(id: "phone", name: "Sample Phone", thisDevice: false, online: true),
+        ]
+    }
+
+    func start() {}
+    func stop() {}
+    func listen(_: FamilyListener) {}
+    func offer() throws -> FamilySetupOffer {
+        FamilySetupOffer(code: "123456", qr: "kinolune://setup?v=1&c=123456&n=Apple%20TV")
+    }
+
+    func wait() throws -> FamilySetupReceived? {
+        Thread.sleep(forTimeInterval: 1)
+        return lock.withLock {
+            waits += 1
+            guard hasPhone, waits > 3 else { return nil }
+            paired = true
+            return FamilySetupReceived(deviceName: "Sample Phone", complete: true, sources: 2)
+        }
+    }
+
+    func cancelOffer() {}
+    func leave() throws { lock.withLock { paired = false } }
+    func shares(host _: String, username _: String, password _: String) throws -> [String] { ["Movies", "Music", "Backup"] }
+
+    /// Only the password «right» opens the made-up server.
+    func add(_ form: NewSourceForm) throws -> AddedSource {
+        guard form.username.isEmpty || form.password == "right" else {
+            return AddedSource(sourceId: nil, check: .passwordNeeded(sourceId: 0, sourceName: form.address, username: form.username))
+        }
+        return AddedSource(sourceId: 7, check: .ready)
+    }
+
+    func fill(source _: Int64?, listener: FillListener) throws -> FillReport {
+        lock.withLock { stopped = false }
+        for (stage, total) in [(FillStage.listing, UInt64(0)), (.reading, 40), (.details, 20)] {
+            for step in 1 ... 12 {
+                if lock.withLock({ stopped }) { return FillReport(files: 40, errors: [], cancelled: true) }
+                Thread.sleep(forTimeInterval: 0.15)
+                let files = stage == .listing ? UInt64(step * 3) : 40
+                listener.onProgress(progress: FillProgress(stage: stage, files: files, done: total * UInt64(step) / 12, total: total))
+            }
+        }
+        return FillReport(files: 40, errors: [], cancelled: false)
+    }
+
+    func stopFilling() { lock.withLock { stopped = true } }
+}
