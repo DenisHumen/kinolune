@@ -182,12 +182,16 @@ final class MusicUITests: XCTestCase {
         for _ in 0 ..< 4 where app.buttons["player-surface"].exists { press(.menu) }
         XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
         press(.menu)
-        press(.up, 2)
-        press(.right, 4)
-        let button = app.buttons["music-now-playing"]
-        XCTAssertTrue(button.waitForExistence(timeout: 10))
-        let track = button.label
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 10))
+        // The card keeps the focus; Menu leads to the tabs.
+        press(.menu)
+        for _ in 0 ..< 6 where !app.tabBars.buttons["Music"].hasFocus { press(.right) }
+        // The page of the album is still open: the marked track stays.
+        let marked = app.buttons.matching(NSPredicate(format: "value == %@", "Now playing")).firstMatch
+        XCTAssertTrue(marked.waitForExistence(timeout: 10), focused())
+        shot("music-after-video")
+        let track = marked.identifier
         Thread.sleep(forTimeInterval: 8)
-        XCTAssertEqual(button.label, track)
+        XCTAssertEqual(marked.identifier, track)
     }
 }

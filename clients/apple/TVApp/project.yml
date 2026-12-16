@@ -160,6 +160,14 @@ targets:
         # TV-013: music plays on under the home screen of the Apple TV; a
         # video pauses there (PlayerModel.enterBackground).
         UIBackgroundModes: [audio]
+        # TV-012: the Twitch application of the project (public, no secret in
+        # it); empty in local builds: no sign-in. Pass it to xcodebuild as
+        # KINOLUNE_TWITCH_CLIENT_ID, the name the Flutter builds use.
+        KinoluneTwitchClientID: $(KINOLUNE_TWITCH_CLIENT_ID)
+        # The release version of this app (release-please manifest), for the
+        # kill-switches of the signed config: CFBundleShortVersionString
+        # cannot say «alpha».
+        KinoluneReleaseVersion: $(KINOLUNE_RELEASE_VERSION)
         # TV-010: links of the Top Shelf cards (TopShelfLink).
         CFBundleURLTypes:
           - CFBundleURLName: app.kinolune.tv.top-shelf
@@ -181,6 +189,8 @@ targets:
         # with the same PA_FLAVOR (tools/bindings/build-xcframework.sh);
         # TVAppTests checks that they agree.
         PA_FLAVOR: store
+        KINOLUNE_TWITCH_CLIENT_ID: ""
+        KINOLUNE_RELEASE_VERSION: "0.1.0-alpha.0"
         PA_FLAVOR_CONDITION_store: PA_FLAVOR_STORE
         PA_FLAVOR_CONDITION_full: PA_FLAVOR_FULL
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(PA_FLAVOR_CONDITION_$(PA_FLAVOR))"

@@ -254,7 +254,7 @@ struct InvisibleButtonStyle: ButtonStyle {
 }
 
 /// A round button of the player: `on` shows a mode that is turned on.
-private struct RoundControlStyle: ButtonStyle {
+struct RoundControlStyle: ButtonStyle {
     let size: CGFloat
     let on: Bool
 

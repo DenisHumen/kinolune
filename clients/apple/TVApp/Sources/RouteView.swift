@@ -26,6 +26,10 @@ struct RouteView: View {
             MixPage(key: key)
         case let .playlist(id):
             PlaylistPage(id: id)
+        case let .twitchChannel(channel):
+            TwitchChannelPage(channel: channel)
+        case .twitchSearch:
+            TwitchSearchPage()
         }
     }
 }
