@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// UI-050: the phone as a remote of the player on a TV or a computer. The
+// device that plays tells its title and position and does what the phone
+// says; the phone shows a strip above the tabs and the full remote. Only
+// for the same profile, and only while something plays.
+
+import 'package:flutter/semantics.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/remote/remote_controller.dart';
+import 'package:kinolune/remote/remote_protocol.dart';
+import 'package:kinolune/remote/remote_ui.dart';
+import 'package:kinolune/screens/playback.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/sync/device_sync.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show PlayerScreen;
+import 'package:pa_player/testing.dart';
+
+import 'support/test_app.dart';
+
+const _movie = 'movie-harbor-lights';
+
+const _state = RemoteState(
+  profile: 'default',
+  title: 'Harbor Lights',
+  subtitle: '2024',
+  positionMs: 600000,
+  durationMs: 6000000,
+  playing: true,
+);
+
+Future<(FakeDeviceSync, FakeDeviceSync)> _pair() async {
+  final lan = FakeSyncLan();
+  final tv = FakeDeviceSync(
+    id: 'ktv',
+    name: 'Big TV',
+    kind: SyncDeviceKind.tv,
+    lan: lan,
+  );
+  final phone = FakeDeviceSync(
+    id: 'kphone',
+    name: 'Phone',
+    kind: SyncDeviceKind.phone,
+    lan: lan,
+  );
+  await phone.join((await tv.invite()).code);
+  return (tv, phone);
+}
+
+Future<AppServices> _services(
+  FakeDeviceSync sync, [
+  FakePlayerEngine? engine,
+]) async {
+  final s = AppServices(
+    library: FakeLibrary.demo(scanStepDelay: Duration.zero),
+    secureStore: MemorySecureStore(),
+    playerEngineFactory: ({bool video = true}) => engine ?? FakePlayerEngine(),
+    sync: sync,
+    clock: () => demoNow,
+  );
+  await s.init();
+  return s;
+}
+
+Future<void> _tell(FakeDeviceSync tv, RemoteState state) =>
+    tv.sendRemote(RemoteFrameKind.state, state.encode());
+
+List<RemoteCommand> _commands(FakeDeviceSync phone) => [
+  for (final f in phone.sentRemote)
+    if (f.kind == RemoteFrameKind.command) RemoteCommand.decode(f.body)!,
+];
+
+/// Takes the app down with its timers.
+Future<void> _close(WidgetTester t, AppServices s) async {
+  await t.pumpWidget(const SizedBox());
+  s.dispose();
+  await t.pump();
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  group('what is said', () {
+    test('a state survives the way, a path of a disk does not', () {
+      final back = RemoteState.decode(
+        const RemoteState(
+          profile: 'p',
+          title: 'A',
+          subtitle: 'B',
+          posterUrl: 'https://image.tmdb.org/t/p/w342/a.jpg',
+          positionMs: 5,
+          durationMs: 9,
+          playing: true,
+          rate: 1.5,
+          volume: 40,
+          pad: false,
+        ).encode(),
+      )!;
+      expect((back.profile, back.title, back.subtitle), ('p', 'A', 'B'));
+      expect(back.posterUrl, startsWith('https://'));
+      expect((back.positionMs, back.durationMs, back.playing), (5, 9, true));
+      expect((back.rate, back.volume, back.pad), (1.5, 40, false));
+      final local = RemoteState.decode(
+        '{"title":"A","profile":"p","pos":1,"poster":"file:///a.jpg"}',
+      )!;
+      expect(local.posterUrl, isNull);
+      for (final bad in ['', '[]', '{}', '{"title":1,"profile":"p","pos":0}']) {
+        expect(RemoteState.decode(bad), isNull);
+      }
+    });
+
+    test('a command of a newer version is ignored', () {
+      const seek = RemoteCommand(RemoteButton.seek, ms: 7);
+      expect(RemoteCommand.decode(seek.encode()), seek);
+      expect(RemoteCommand.decode('{"do":"eject"}'), isNull);
+      expect(RemoteCommand.decode('{"do":"seek"}'), isNull);
+    });
+  });
+
+  group('on the phone', () {
+    test('the position runs on, a key shows at once', () async {
+      final (tv, phone) = await _pair();
+      var now = DateTime(2026, 12, 16, 20);
+      final c = RemoteController(phone, clock: () => now)..start();
+      await _tell(tv, _state);
+      await pumpEventQueue();
+      expect(c.players.single.deviceName, 'Big TV');
+      now = now.add(const Duration(seconds: 3));
+      expect(c['ktv']!.positionAt(now), 603000);
+
+      await c.send('ktv', const RemoteCommand(RemoteButton.pause));
+      expect(c['ktv']!.state.playing, isFalse);
+      await c.send('ktv', const RemoteCommand(RemoteButton.skip, ms: -700000));
+      expect(c['ktv']!.state.positionMs, 0);
+
+      await tv.sendRemote(RemoteFrameKind.ended, '{"v":1}');
+      await pumpEventQueue();
+      expect(c.players, isEmpty);
+      c.dispose();
+    });
+
+    test('another profile shows nothing', () async {
+      final (tv, phone) = await _pair();
+      phone.profile = 'kid';
+      final c = RemoteController(phone)..start();
+      await _tell(tv, _state);
+      await pumpEventQueue();
+      expect(c.players, isEmpty);
+      c.dispose();
+    });
+
+    testWidgets('a silent device goes after 15 s', (t) async {
+      final (tv, phone) = await _pair();
+      final c = RemoteController(phone)..start();
+      await _tell(tv, _state);
+      await t.pump();
+      await t.pump();
+      expect(c.players, hasLength(1));
+      await t.pump(const Duration(seconds: 16));
+      expect(c.players, isEmpty);
+      c.dispose();
+    });
+
+    testWidgets('the strip opens the remote, its keys reach the TV', (t) async {
+      setSurface(t, const Size(393, 852));
+      final (tv, phone) = await _pair();
+      final s = await _services(phone);
+      await s.startSync();
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+      await settle(t);
+      expect(find.byType(RemoteMiniBar), findsNothing);
+      await _tell(tv, _state);
+      await settle(t, 4);
+      expect(find.byType(RemoteMiniBar), findsOneWidget);
+      expect(find.text('Playing on Big TV'), findsOneWidget);
+      await capture(t, 'remote-strip');
+
+      await t.tap(find.byKey(const ValueKey('remote-mini-play')));
+      await t.pump();
+      expect(_commands(phone).last.button, RemoteButton.pause);
+
+      await t.tap(find.byKey(const ValueKey('remote-mini-open')));
+      await settle(t);
+      expect(find.byKey(const ValueKey('remote-screen')), findsOneWidget);
+      await capture(t, 'remote-screen');
+      for (final (key, button) in [
+        ('remote-up', RemoteButton.up),
+        ('remote-down', RemoteButton.down),
+        ('remote-left', RemoteButton.left),
+        ('remote-right', RemoteButton.right),
+        ('remote-ok', RemoteButton.ok),
+        ('remote-back', RemoteButton.back),
+        ('remote-home', RemoteButton.home),
+        ('remote-volume-up', RemoteButton.volumeUp),
+        ('remote-volume-down', RemoteButton.volumeDown),
+        ('remote-play', RemoteButton.play),
+      ]) {
+        await t.tap(find.byKey(ValueKey(key)));
+        await t.pump();
+        expect(_commands(phone).last.button, button, reason: key);
+        expect(_commands(phone).last.profile, 'default');
+      }
+      await t.tap(find.byKey(const ValueKey('remote-skip-forward')));
+      await t.pump();
+      expect(
+        _commands(phone).last,
+        const RemoteCommand(RemoteButton.skip, ms: 10000),
+      );
+      expect(phone.sentRemote.last.to, 'ktv');
+
+      // Held: the arrow goes on.
+      final before = _commands(phone).length;
+      final hold = await t.startGesture(
+        t.getCenter(find.byKey(const ValueKey('remote-right'))),
+      );
+      await t.pump(const Duration(milliseconds: 500));
+      await t.pump(const Duration(milliseconds: 400));
+      await hold.up();
+      await t.pump();
+      expect(_commands(phone).length - before, greaterThan(2));
+
+      // The TV stopped: the remote closes itself.
+      await tv.sendRemote(RemoteFrameKind.ended, '{"v":1}');
+      await settle(t, 4);
+      expect(find.byKey(const ValueKey('remote-screen')), findsNothing);
+      expect(find.byType(RemoteMiniBar), findsNothing);
+      await _close(t, s);
+    });
+
+    testWidgets('swiped away until something else plays', (t) async {
+      setSurface(t, const Size(393, 852));
+      final (tv, phone) = await _pair();
+      final s = await _services(phone);
+      await s.startSync();
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+      await settle(t);
+      await _tell(tv, _state);
+      await settle(t, 4);
+      await t.fling(find.byType(RemoteMiniBar), const Offset(300, 0), 1200);
+      await settle(t);
+      expect(find.byType(RemoteMiniBar), findsNothing);
+      await _tell(tv, _state);
+      await settle(t, 4);
+      expect(find.byType(RemoteMiniBar), findsNothing);
+      await _tell(
+        tv,
+        const RemoteState(
+          profile: 'default',
+          title: 'Second Film',
+          positionMs: 0,
+          playing: true,
+        ),
+      );
+      await settle(t, 4);
+      expect(find.byType(RemoteMiniBar), findsOneWidget);
+      await _close(t, s);
+    });
+
+    for (final (name, size, pad) in [
+      ('landscape', const Size(852, 393), true),
+      ('small', const Size(320, 568), true),
+      ('no-pad', const Size(393, 852), false),
+    ]) {
+      testWidgets('the remote fits: $name', (t) async {
+        setSurface(t, size);
+        final (tv, phone) = await _pair();
+        final s = await _services(phone);
+        await s.startSync();
+        await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+        await settle(t);
+        await _tell(
+          tv,
+          RemoteState(
+            profile: 'default',
+            title: 'A long title that does not fit into one line of a phone',
+            subtitle: 'S1 · E2  And the name of an episode is long as well',
+            positionMs: 1,
+            durationMs: 6000000,
+            playing: false,
+            pad: pad,
+          ),
+        );
+        await settle(t, 4);
+        openRemote(t.element(find.byType(Scaffold).first), s.remote, 'ktv');
+        await settle(t);
+        expect(t.takeException(), isNull);
+        expect(
+          find.byKey(const ValueKey('remote-ok')),
+          pad ? findsOneWidget : findsNothing,
+        );
+        await capture(t, 'remote-$name');
+        await _close(t, s);
+      });
+    }
+  });
+
+  testWidgets('the keys have names for a screen reader', (t) async {
+    final handle = t.ensureSemantics();
+    setSurface(t, const Size(393, 852));
+    final (tv, phone) = await _pair();
+    final s = await _services(phone);
+    await s.startSync();
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+    await settle(t);
+    await _tell(tv, _state);
+    await settle(t, 4);
+    openRemote(t.element(find.byType(Scaffold).first), s.remote, 'ktv');
+    await settle(t);
+    for (final name in ['Up', 'Down', 'Left', 'Right', 'OK', 'Volume up']) {
+      final node = t.getSemantics(find.bySemanticsLabel(name));
+      expect(
+        node.getSemanticsData().hasAction(SemanticsAction.tap),
+        isTrue,
+        reason: name,
+      );
+    }
+    handle.dispose();
+    await _close(t, s);
+  });
+
+  group('on the device that plays', () {
+    Future<(AppServices, FakeDeviceSync, FakeDeviceSync, FakePlayerEngine)>
+    playing(WidgetTester t, {FormFactor formFactor = FormFactor.tv}) async {
+      setSurface(t, const Size(1280, 720));
+      final (tv, phone) = await _pair();
+      final engine = FakePlayerEngine(
+        loadedDuration: const Duration(minutes: 100),
+      );
+      final s = await _services(tv, engine);
+      await s.startSync();
+      await t.pumpWidget(testApp(s, formFactor: formFactor));
+      await settle(t);
+      final item = (await s.library.item(_movie))!;
+      playVideo(t.element(find.byType(Scaffold).first), item);
+      await settle(t);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      return (s, tv, phone, engine);
+    }
+
+    Future<void> press(
+      WidgetTester t,
+      FakeDeviceSync phone,
+      RemoteCommand c, {
+      String profile = 'default',
+    }) async {
+      await phone.sendRemote(
+        RemoteFrameKind.command,
+        c.by(profile).encode(),
+        to: 'ktv',
+      );
+      await settle(t, 4);
+    }
+
+    testWidgets('tells what plays, does what the phone says', (t) async {
+      final (s, tv, phone, engine) = await playing(t);
+      final told = RemoteState.decode(tv.sentRemote.last.body)!;
+      expect(told.title, 'Harbor Lights');
+      expect(told.playing, isTrue);
+      expect(told.durationMs, 6000000);
+
+      await press(t, phone, const RemoteCommand(RemoteButton.pause));
+      expect(engine.state.value.playing, isFalse);
+      expect(RemoteState.decode(tv.sentRemote.last.body)!.playing, isFalse);
+      await press(t, phone, const RemoteCommand(RemoteButton.play));
+      expect(engine.state.value.playing, isTrue);
+      await press(t, phone, const RemoteCommand(RemoteButton.seek, ms: 90000));
+      expect(engine.state.value.position, const Duration(seconds: 90));
+      expect(RemoteState.decode(tv.sentRemote.last.body)!.positionMs, 90000);
+      await press(t, phone, const RemoteCommand(RemoteButton.skip, ms: -10000));
+      expect(engine.state.value.position, const Duration(seconds: 80));
+      await press(t, phone, const RemoteCommand(RemoteButton.volumeDown));
+      expect(engine.state.value.volume, 95);
+
+      // «Домой»: the player closes and the phone hears it.
+      await press(t, phone, const RemoteCommand(RemoteButton.home));
+      await settle(t);
+      expect(find.byType(PlayerScreen), findsNothing);
+      expect(tv.sentRemote.last.kind, RemoteFrameKind.ended);
+      await _close(t, s);
+    });
+
+    testWidgets('the arrows and OK are those of the TV remote', (t) async {
+      final (s, _, phone, _) = await playing(t);
+      await press(t, phone, const RemoteCommand(RemoteButton.down));
+      final first = FocusManager.instance.primaryFocus;
+      await press(t, phone, const RemoteCommand(RemoteButton.up));
+      expect(FocusManager.instance.primaryFocus, isNot(first));
+      for (var i = 0; i < 3; i++) {
+        await press(t, phone, const RemoteCommand(RemoteButton.back));
+      }
+      await settle(t);
+      expect(find.byType(PlayerScreen), findsNothing);
+      await _close(t, s);
+    });
+
+    testWidgets('not for another profile, not when it is off', (t) async {
+      final (s, tv, phone, engine) = await playing(t);
+      const pause = RemoteCommand(RemoteButton.pause);
+      await press(t, phone, pause, profile: 'kid');
+      expect(engine.state.value.playing, isTrue);
+      await s.setRemoteAllowed(false);
+      await settle(t, 4);
+      expect(tv.sentRemote.last.kind, RemoteFrameKind.ended);
+      await press(t, phone, pause);
+      expect(engine.state.value.playing, isTrue);
+      await _close(t, s);
+    });
+
+    testWidgets('a phone that plays is not controlled', (t) async {
+      final (s, tv, _, _) = await playing(t, formFactor: FormFactor.phone);
+      expect(tv.sentRemote, isEmpty);
+      await _close(t, s);
+    });
+  });
+}

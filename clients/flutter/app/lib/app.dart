@@ -37,6 +37,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/server_setup_screen.dart' show openNewServer;
 import 'screens/twitch/twitch_channel_screen.dart';
 import 'screens/twitch/twitch_play.dart' show playTwitch;
+import 'remote/remote_target_host.dart';
 import 'services/app_services.dart';
 import 'services/notification_taps.dart';
 import 'services/smoke_play.dart';
@@ -219,6 +220,16 @@ class _KinoluneAppState extends State<KinoluneApp> {
     }
   }
 
+  /// «Домой» of a remote (UI-050): the player closes, Home shows its top.
+  void _goHome() {
+    final nav = _navigatorKey.currentState;
+    if (nav == null) return;
+    nav.popUntil((r) => r.isFirst);
+    final shell = _shellBelow(nav.context);
+    shell?.select(Section.home);
+    shell?.navigatorOf(Section.home)?.popUntil((r) => r.isFirst);
+  }
+
   /// The shell under [context] (the root navigator's), if any.
   static AppShellState? _shellBelow(BuildContext context) {
     AppShellState? found;
@@ -317,23 +328,30 @@ class _KinoluneAppState extends State<KinoluneApp> {
       phone: widget.formFactor == FormFactor.phone,
       // SUB-005: the TV's card and the phone's notice (UI-027).
       appNotifier: _services.notifier,
-      // SYNC-015: «“TV” wants to join» on every trusted device.
-      child: TwitchWatchHost(
-        controller: _services.twitchWatch,
-        notifier: _services.notifier,
+      // UI-050: a phone controls the player here.
+      child: RemoteTargetHost(
+        services: _services,
         navigatorKey: _navigatorKey,
-        phone: widget.formFactor == FormFactor.phone,
-        tv: widget.formFactor == FormFactor.tv,
-        child: FamilyJoinHost(
-          sync: _services.sync,
-          canShareSources: () => hasShareableSources(_services.sourceManager),
+        enabled: widget.formFactor != FormFactor.phone,
+        goHome: _goHome,
+        // SYNC-015: «“TV” wants to join» on every trusted device.
+        child: TwitchWatchHost(
+          controller: _services.twitchWatch,
+          notifier: _services.notifier,
           navigatorKey: _navigatorKey,
-          child: InAppNoticeHost(
-            notices: _services.notices,
+          phone: widget.formFactor == FormFactor.phone,
+          tv: widget.formFactor == FormFactor.tv,
+          child: FamilyJoinHost(
+            sync: _services.sync,
+            canShareSources: () => hasShareableSources(_services.sourceManager),
             navigatorKey: _navigatorKey,
-            // BUG-016: cards wait while a video plays.
-            held: PlayerScreen.anyOpen,
-            child: child,
+            child: InAppNoticeHost(
+              notices: _services.notices,
+              navigatorKey: _navigatorKey,
+              // BUG-016: cards wait while a video plays.
+              held: PlayerScreen.anyOpen,
+              child: child,
+            ),
           ),
         ),
       ),

@@ -23,6 +23,7 @@ class RemoteState {
     required this.playing,
     this.rate = 1,
     this.volume = 100,
+    this.pad = true,
   });
 
   /// The profile that watches: other profiles of the family do not show it.
@@ -47,6 +48,10 @@ class RemoteState {
   /// 0..100.
   final double volume;
 
+  /// Arrows, OK and Home work there (an Apple TV app cannot move its focus
+  /// on a command).
+  final bool pad;
+
   RemoteState copyWith({int? positionMs, bool? playing, double? volume}) =>
       RemoteState(
         profile: profile,
@@ -58,6 +63,7 @@ class RemoteState {
         playing: playing ?? this.playing,
         rate: rate,
         volume: volume ?? this.volume,
+        pad: pad,
       );
 
   String encode() => jsonEncode({
@@ -71,6 +77,7 @@ class RemoteState {
     'playing': playing,
     'rate': rate,
     'volume': volume.round(),
+    if (!pad) 'pad': false,
   });
 
   /// Null for anything that is not a state.
@@ -99,6 +106,7 @@ class RemoteState {
       playing: j['playing'] == true,
       rate: number('rate', 1).toDouble(),
       volume: number('volume', 100).toDouble().clamp(0, 100),
+      pad: j['pad'] != false,
     );
   }
 }
@@ -126,13 +134,20 @@ enum RemoteButton {
 
 @immutable
 class RemoteCommand {
-  const RemoteCommand(this.button, {this.ms = 0});
+  const RemoteCommand(this.button, {this.ms = 0, this.profile});
 
   final RemoteButton button;
   final int ms;
 
+  /// The profile of the remote: a device does what its own profile says.
+  final String? profile;
+
+  RemoteCommand by(String profile) =>
+      RemoteCommand(button, ms: ms, profile: profile);
+
   String encode() => jsonEncode({
     'v': 1,
+    'profile': ?profile,
     'do': button.name,
     if (button == RemoteButton.seek || button == RemoteButton.skip) 'ms': ms,
   });
@@ -151,10 +166,14 @@ class RemoteCommand {
         .firstOrNull;
     if (button == null) return null;
     final ms = j['ms'];
-    final needsMs =
-        button == RemoteButton.seek || button == RemoteButton.skip;
+    final needsMs = button == RemoteButton.seek || button == RemoteButton.skip;
     if (needsMs && ms is! num) return null;
-    return RemoteCommand(button, ms: ms is num ? ms.toInt() : 0);
+    final profile = j['profile'];
+    return RemoteCommand(
+      button,
+      ms: ms is num ? ms.toInt() : 0,
+      profile: profile is String ? profile : null,
+    );
   }
 
   @override

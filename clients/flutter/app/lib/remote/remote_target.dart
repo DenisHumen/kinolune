@@ -12,7 +12,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:pa_player/pa_player.dart' show EngineState, PlayerEngine;
 
-import '../integration/library.dart';
 import '../sync/device_sync.dart';
 import '../sync/handoff.dart';
 import 'remote_protocol.dart';
@@ -91,6 +90,8 @@ class RemoteTarget {
       unawaited(_describe(id));
     }
     _resend ??= Timer.periodic(remoteResend, (_) => _tell());
+    // The engine may come after the title was read.
+    if (_sent == null) _tell();
   }
 
   Future<void> _describe(String id) async {
@@ -122,9 +123,7 @@ class RemoteTarget {
     final s = _engine?.state.value, was = _sent;
     if (s == null) return;
     if (was == null) return _tell();
-    final moved = was.playing
-        ? _since.elapsed * was.rate
-        : Duration.zero;
+    final moved = was.playing ? _since.elapsed * was.rate : Duration.zero;
     final jump = (s.position - was.position - moved).abs();
     if (s.playing != was.playing ||
         s.rate != was.rate ||
@@ -176,9 +175,15 @@ class RemoteTarget {
   void _onEvent(SyncEvent e) {
     final frame = e.remote;
     if (frame == null || frame.kind != RemoteFrameKind.command) return;
-    if (!allowed.value) return;
     final command = RemoteCommand.decode(frame.body);
-    if (command != null) unawaited(run(command));
+    if (command != null) unawaited(_quiet(() => _obey(command)));
+  }
+
+  /// A remote works while a title plays here, for the profile that watches.
+  Future<void> _obey(RemoteCommand command) async {
+    if (!allowed.value || _engine == null) return;
+    if (command.profile != await sync.syncProfile()) return;
+    await run(command);
   }
 
   /// Does [c] here.
@@ -240,7 +245,6 @@ class RemoteTarget {
   /// then those around it. True when one of them took it.
   static bool _key(LogicalKeyboardKey key, PhysicalKeyboardKey physical) {
     final focus = FocusManager.instance;
-    // The highlight shows, as with a real remote.
     final node = focus.primaryFocus;
     if (node == null) return false;
     final down = KeyDownEvent(

@@ -55,9 +55,23 @@ class RemoteController extends ChangeNotifier {
 
   DateTime get now => _clock();
 
-  /// What plays elsewhere, the latest report first.
-  List<RemotePlayer> get players =>
-      _players.values.toList()..sort((a, b) => b.at.compareTo(a.at));
+  /// What plays elsewhere, the latest to start first.
+  List<RemotePlayer> get players => _players.values.toList().reversed.toList();
+
+  /// [players] the user did not swipe away.
+  List<RemotePlayer> get shown => [
+    for (final p in players)
+      if (_hidden[p.deviceId] != p.state.title) p,
+  ];
+
+  /// Title swiped away by device.
+  final _hidden = <String, String>{};
+
+  /// The strip of [p] goes until that device plays something else.
+  void hide(RemotePlayer p) {
+    _hidden[p.deviceId] = p.state.title;
+    notifyListeners();
+  }
 
   RemotePlayer? operator [](String deviceId) => _players[deviceId];
 
@@ -102,6 +116,7 @@ class RemoteController extends ChangeNotifier {
 
   void _drop(String deviceId) {
     _expiry.remove(deviceId)?.cancel();
+    _hidden.remove(deviceId);
     if (_players.remove(deviceId) != null && !_disposed) notifyListeners();
   }
 
@@ -111,7 +126,7 @@ class RemoteController extends ChangeNotifier {
     try {
       return await sync.sendRemote(
         RemoteFrameKind.command,
-        command.encode(),
+        command.by(await sync.syncProfile()).encode(),
         to: deviceId,
       );
     } catch (e) {

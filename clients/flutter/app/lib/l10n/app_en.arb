@@ -5533,6 +5533,26 @@
   "@profilesWhoIsWatching": {
     "description": "Title of the profile picker at start."
   },
+  "remoteBack": "Back",
+  "@remoteBack": {
+    "description": "Remote on the phone (UI-050): the Back key of the TV."
+  },
+  "remoteChooseDevice": "Choose a device",
+  "@remoteChooseDevice": {
+    "description": "Remote (UI-050): tooltip of the device name when several play."
+  },
+  "remoteClose": "Hide remote",
+  "@remoteClose": {
+    "description": "Remote (UI-050): closes the full-screen remote; the video goes on."
+  },
+  "remoteDown": "Down",
+  "@remoteDown": {
+    "description": "Remote (UI-050): arrow key."
+  },
+  "remoteHome": "Home on that device",
+  "@remoteHome": {
+    "description": "Remote (UI-050): closes the player there and shows Home."
+  },
   "remoteInputDone": "Done",
   "remoteInputFieldAddress": "Address",
   "remoteInputFieldPassword": "Password",
@@ -5591,6 +5611,34 @@
     }
   },
   "remoteInputUnknownDevice": "TV",
+  "remoteLeft": "Left",
+  "@remoteLeft": {
+    "description": "Remote (UI-050): arrow key."
+  },
+  "remoteOk": "OK",
+  "@remoteOk": {
+    "description": "Remote (UI-050): the middle key."
+  },
+  "remoteRight": "Right",
+  "@remoteRight": {
+    "description": "Remote (UI-050): arrow key."
+  },
+  "remoteUnreachable": "The device does not answer. Check that it is on and in the same network.",
+  "@remoteUnreachable": {
+    "description": "Remote (UI-050): a key was pressed, but the command was not sent."
+  },
+  "remoteUp": "Up",
+  "@remoteUp": {
+    "description": "Remote (UI-050): arrow key."
+  },
+  "remoteVolumeDown": "Volume down",
+  "@remoteVolumeDown": {
+    "description": "Remote (UI-050)."
+  },
+  "remoteVolumeUp": "Volume up",
+  "@remoteVolumeUp": {
+    "description": "Remote (UI-050)."
+  },
   "reviewApplyHint": "{count, plural, one{Your choice applies to {count} file and to new files of its folder} other{Your choice applies to all {count} files and to new files of their folder}}",
   "@reviewApplyHint": {
     "placeholders": {
@@ -7314,6 +7362,14 @@
   "settingsReduceTransparencySystem": "As in the system",
   "@settingsReduceTransparencySystem": {
     "description": "«Reduce transparency» choice (DSN-031): follow the system accessibility setting (iOS, macOS, Windows); off where the system has none."
+  },
+  "settingsRemoteAllowed": "Control from a phone",
+  "@settingsRemoteAllowed": {
+    "description": "Setting of a TV or a computer (UI-050)."
+  },
+  "settingsRemoteAllowedSubtitle": "While a video plays here, the phones of this profile show a remote for it.",
+  "@settingsRemoteAllowedSubtitle": {
+    "description": "Setting (UI-050)."
   },
   "settingsRemove": "Remove",
   "settingsRemoveSource": "Remove source",

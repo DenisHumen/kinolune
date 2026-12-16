@@ -1566,6 +1566,20 @@ class _PlaybackSection extends StatelessWidget {
               onChanged: services.setPauseOnTakeover,
             ),
           ),
+        // UI-050: a phone is the one that controls.
+        if (services.sync.available &&
+            FormFactorScope.of(context) != FormFactor.phone)
+          ValueListenableBuilder<bool>(
+            valueListenable: services.remoteAllowed,
+            builder: (context, on, _) => SettingsSwitchTile(
+              key: const ValueKey('settings-remote-allowed'),
+              icon: Icons.settings_remote_outlined,
+              title: l.settingsRemoteAllowed,
+              subtitle: l.settingsRemoteAllowedSubtitle,
+              value: on,
+              onChanged: services.setRemoteAllowed,
+            ),
+          ),
       ],
     );
   }
