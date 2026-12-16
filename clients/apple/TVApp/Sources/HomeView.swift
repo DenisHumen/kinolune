@@ -9,20 +9,23 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var browse: BrowseModel
     @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var profiles: ProfileModel
     @StateObject private var dwell = FocusDwell()
 
     /// The item of the plaque and the backdrop: the focused card, else the hero.
     private var shown: TVItem? { dwell.shown ?? browse.home.hero }
 
     var body: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 36) {
-                header
-                content
+        ScrollViewReader { page in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 36) {
+                    header.id(Self.top)
+                    content { page.toTop(Self.top) }
+                }
+                .padding(.horizontal, Theme.safeHorizontal)
+                .padding(.bottom, Theme.safeVertical)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, Theme.safeHorizontal)
-            .padding(.bottom, Theme.safeVertical)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(alignment: .top) {
             ZStack {
@@ -35,8 +38,27 @@ struct HomeView: View {
         .background(ItemAmbientBackground(item: shown))
     }
 
+    private static let top = "home-top"
+
+    /// Locked settings (a kid's profile) show their PIN pad first.
+    private func openSources() {
+        if profiles.settingsLocked {
+            router.selection = .settings
+        } else {
+            router.open(.sources, in: .settings)
+        }
+    }
+
+    private var isEmpty: Bool {
+        switch browse.phase {
+        case .loading: false
+        case .failed: true
+        case .ready: browse.home.isEmpty
+        }
+    }
+
     @ViewBuilder
-    private var content: some View {
+    private func content(toTop: @escaping @MainActor () -> Void) -> some View {
         switch browse.phase {
         case .loading:
             ProgressView().frame(maxWidth: .infinity, minHeight: 300)
@@ -50,30 +72,36 @@ struct HomeView: View {
             EmptyLibraryNote(
                 title: String(localized: "Your library is empty"),
                 detail: String(localized: "Movies and shows appear here after a source is scanned."),
-                id: "home-empty"
+                id: "home-empty",
+                openSources: openSources
             ) { reload() }
         case .ready:
-            rows
+            rows(toTop: toTop)
         }
     }
 
     @ViewBuilder
-    private var rows: some View {
+    private func rows(toTop: @escaping @MainActor () -> Void) -> some View {
         let home = browse.home
         let focus = CardFocus.from(dwell)
+        // BUG-120: the first row keeps the top of the page (and the tab
+        // bar) on screen, so Up goes to the tabs.
+        let first = focus.onFocus(toTop)
+        let moviesFirst = home.continueWatching.isEmpty
+        let showsFirst = moviesFirst && home.recentMovies.isEmpty
         if !home.continueWatching.isEmpty {
             CardRow(title: String(localized: "Continue Watching"), id: "row-continue", items: home.continueWatching) { item in
-                WideCard(item: item, focus: focus) { open(item) }
+                WideCard(item: item, focus: first) { open(item) }
             }
         }
         if !home.recentMovies.isEmpty {
             CardRow(title: String(localized: "Recently Added Movies"), id: "row-recent-movies", items: home.recentMovies) { item in
-                PosterCard(item: item, focus: focus) { open(item) }
+                PosterCard(item: item, focus: moviesFirst ? first : focus) { open(item) }
             }
         }
         if !home.recentShows.isEmpty {
             CardRow(title: String(localized: "Recently Added Shows"), id: "row-recent-shows", items: home.recentShows) { item in
-                PosterCard(item: item, focus: focus) { open(item) }
+                PosterCard(item: item, focus: showsFirst ? first : focus) { open(item) }
             }
         }
     }
@@ -107,7 +135,8 @@ struct HomeView: View {
             .animation(.easeInOut(duration: 0.25), value: shown?.id)
         }
         .padding(.top, Theme.safeVertical)
-        .frame(height: 470 + Theme.safeVertical, alignment: .topLeading)
+        // An empty library has no picture to make room for (DSN-045).
+        .frame(height: (isEmpty ? 70 : 420) + Theme.safeVertical, alignment: .topLeading)
     }
 }
 
@@ -127,7 +156,7 @@ struct HeroBackdrop: View {
                         stops: [
                             .init(color: Theme.Color.bgBase.opacity(0.35), location: 0),
                             .init(color: Theme.Color.bgBase.opacity(0.75), location: 0.55),
-                            .init(color: Theme.Color.bgBase, location: 1),
+                            .init(color: Theme.Color.bgBase.opacity(0.85), location: 1),
                         ],
                         startPoint: .top, endPoint: .bottom
                     )
@@ -136,6 +165,18 @@ struct HeroBackdrop: View {
                     LinearGradient(
                         colors: [Theme.Color.bgBase.opacity(0.8), .clear],
                         startPoint: .leading, endPoint: .center
+                    )
+                }
+                // BUG-133: the picture itself fades out into whatever is
+                // behind it (the wash of the poster's colour): no seam.
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.5),
+                            .init(color: .clear, location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom
                     )
                 }
                 .ignoresSafeArea()
@@ -149,6 +190,8 @@ struct EmptyLibraryNote: View {
     let title: String
     let detail: String
     let id: String
+    /// Where the sources of the library are (DSN-045); nil: no button.
+    var openSources: (() -> Void)?
     let refresh: () -> Void
 
     var body: some View {
@@ -161,10 +204,17 @@ struct EmptyLibraryNote: View {
                 .font(.body)
                 .foregroundStyle(Theme.Color.textSecondary)
                 .frame(maxWidth: 1000, alignment: .leading)
-            Button("Refresh", action: refresh)
-                .buttonStyle(PillButtonStyle(kind: .primary))
-                .accessibilityIdentifier(id + "-refresh")
-                .padding(.top, 8)
+            HStack(spacing: 24) {
+                if let openSources {
+                    Button("Sources", action: openSources)
+                        .buttonStyle(PillButtonStyle(kind: .primary))
+                        .accessibilityIdentifier(id + "-sources")
+                }
+                Button("Refresh", action: refresh)
+                    .buttonStyle(PillButtonStyle(kind: openSources == nil ? .primary : .secondary))
+                    .accessibilityIdentifier(id + "-refresh")
+            }
+            .padding(.top, 8)
         }
         .padding(48)
         .glass(.regular, cornerRadius: V2.panelRadius)
