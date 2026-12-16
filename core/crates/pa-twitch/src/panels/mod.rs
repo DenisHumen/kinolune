@@ -247,9 +247,9 @@ pub struct PanelsClient {
     gql: PanelsGql,
     clock: Arc<dyn Clock>,
     cache: Mutex<TtlCache<String, ChannelPanels>>,
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     transport: Arc<dyn Transport>,
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     gql_url: String,
 }
 
@@ -265,21 +265,21 @@ impl PanelsClient {
         transport: Arc<dyn Transport>,
         clock: Arc<dyn Clock>,
     ) -> Self {
-        #[cfg(not(pa_twitch_native))]
+        #[cfg(not(pa_twitch_extras))]
         let _ = transport;
         Self {
             gql,
             clock,
             cache: Mutex::new(TtlCache::new(PANELS_CACHE_TTL, CACHE_CAPACITY)),
-            #[cfg(pa_twitch_native)]
+            #[cfg(pa_twitch_extras)]
             transport,
-            #[cfg(pa_twitch_native)]
+            #[cfg(pa_twitch_extras)]
             gql_url: gql::GQL_URL.to_owned(),
         }
     }
 
     /// Overrides the GQL endpoint (tests, mirrors).
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     pub fn with_gql_endpoint(mut self, url: &str) -> Self {
         url.trim_end_matches('/').clone_into(&mut self.gql_url);
         self
@@ -293,7 +293,7 @@ impl PanelsClient {
     /// Whether [`PanelsClient::panels`] may send a GQL request. Always
     /// false in store builds, whatever the config says.
     pub fn uses_gql(&self) -> bool {
-        cfg!(pa_twitch_native) && self.gql.is_on()
+        cfg!(pa_twitch_extras) && self.gql.is_on()
     }
 
     /// The panels of the channel with Twitch user id `channel_id`, from the
@@ -302,7 +302,7 @@ impl PanelsClient {
     pub async fn panels(&self, channel_id: &str) -> Result<ChannelPanels, PanelsError> {
         let off = match &self.gql {
             PanelsGql::Off(off) => Some(*off),
-            PanelsGql::On(_) if !cfg!(pa_twitch_native) => Some(PanelsGqlOff::StoreBuild),
+            PanelsGql::On(_) if !cfg!(pa_twitch_extras) => Some(PanelsGqlOff::StoreBuild),
             PanelsGql::On(_) => None,
         };
         if let Some(off) = off {
@@ -326,7 +326,7 @@ impl PanelsClient {
         self.lock_cache().clear();
     }
 
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     async fn fetch(&self, channel_id: &str) -> Result<ChannelPanels, PanelsError> {
         let PanelsGql::On(settings) = &self.gql else {
             return Err(PanelsError::Unavailable(PanelsGqlOff::FlagOff));
@@ -334,7 +334,7 @@ impl PanelsClient {
         gql::fetch_panels(&*self.transport, &self.gql_url, settings, channel_id).await
     }
 
-    #[cfg(not(pa_twitch_native))]
+    #[cfg(not(pa_twitch_extras))]
     async fn fetch(&self, _channel_id: &str) -> Result<ChannelPanels, PanelsError> {
         Err(PanelsError::Unavailable(PanelsGqlOff::StoreBuild))
     }

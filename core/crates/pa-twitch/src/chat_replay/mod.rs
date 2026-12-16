@@ -23,7 +23,7 @@
 //!   drawn again.
 //!
 //! Comments deleted by moderators are dropped ([`td::Comment::is_deleted`]).
-//! Nothing here is compiled into store builds (`cfg(pa_twitch_native)`,
+//! Nothing here is compiled into store builds (`cfg(pa_twitch_extras)`,
 //! ADR-0041).
 
 mod gql;

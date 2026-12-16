@@ -21,7 +21,7 @@ pub fn build_flavor() -> String {
 }
 
 /// Full-only capabilities compiled into the core, e.g. `twitch-native`.
-/// Empty in store builds.
+/// Empty in store builds, but for `twitch-native` on Apple TV (ADR-0246).
 #[uniffi::export]
 pub fn build_capabilities() -> Vec<String> {
     // From the markers, which keeps them in the shipped library for the
@@ -44,7 +44,9 @@ mod tests {
             pa_flavor::Flavor::parse(&flavor),
             Some(pa_flavor::Flavor::CURRENT)
         );
-        assert_eq!(flavor == "store", caps.is_empty(), "{flavor}: {caps:?}");
+        // ADR-0246: the tvOS store core has this one.
+        let extra = caps.iter().filter(|c| *c != "twitch-native").count();
+        assert_eq!(flavor == "store", extra == 0, "{flavor}: {caps:?}");
         let expected: Vec<String> = pa_flavor::enabled_capabilities()
             .iter()
             .map(|c| c.id().to_owned())

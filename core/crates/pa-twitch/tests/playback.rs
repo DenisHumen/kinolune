@@ -209,6 +209,10 @@ fn prepared_next_config_turns_native_on_in_full_builds() {
             TwitchFeatures::resolve_for(&next, &c, Flavor::Store).player,
             PlayerChoice::Embed(EmbedReason::StoreBuild)
         );
+        // ADR-0246: the store build for Apple TV plays, and nothing more.
+        let tvos = TwitchFeatures::resolve_with(&next, &c, Flavor::Store, true);
+        assert_eq!(tvos.player, full.player);
+        assert!(!tvos.chapters_gql && !tvos.chat_replay && !tvos.archive);
     }
 }
 
@@ -219,7 +223,7 @@ async fn flag_off_and_kill_switch_answer_embed_without_requests() {
     let mut killed = gql_on();
     killed.kill_switches.push(kill_up_to("0.4.0"));
     let builtin = pa_remote_config::builtin();
-    if Flavor::CURRENT == Flavor::Store {
+    if !cfg!(pa_twitch_native) {
         for config in [&off, &killed, &builtin, &gql_on()] {
             assert_eq!(
                 embed_without_network(config, "0.1.0").await,

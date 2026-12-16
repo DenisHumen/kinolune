@@ -26,6 +26,11 @@ full = ["twitch-native", "twitch-archive", "donation-links", "self-update"]
 # Full-only capabilities. Their code is not compiled into store builds.
 # Native Twitch playback through GQL + usher (TWI-004, ADR-0011 §5).
 twitch-native = []
+# The App Store build for Apple TV (ADR-0246): `twitch-native` and nothing
+# else, and the flavor stays `store`. tvOS has no web view for the official
+# embed. Switched in tools/bindings/build-xcframework.sh (PA_TVOS_TWITCH);
+# `build::emit_cfgs` refuses it for any other system.
+tvos-store-twitch = ["twitch-native"]
 # Twitch VOD downloads and live recording (TWI-017, TWI-018).
 twitch-archive = []
 # External donation links (ADR-0007, ADR-0011 DEC-003).

@@ -236,9 +236,9 @@ pub struct PublicClient {
     gql: PublicGql,
     clock: Arc<dyn Clock>,
     cache: Mutex<TtlCache<String, Option<PublicChannel>>>,
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     transport: Arc<dyn Transport>,
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     gql_url: String,
 }
 
@@ -254,21 +254,21 @@ impl PublicClient {
         transport: Arc<dyn Transport>,
         clock: Arc<dyn Clock>,
     ) -> Self {
-        #[cfg(not(pa_twitch_native))]
+        #[cfg(not(pa_twitch_extras))]
         let _ = transport;
         Self {
             gql,
             clock,
             cache: Mutex::new(TtlCache::new(PUBLIC_CACHE_TTL, CACHE_CAPACITY)),
-            #[cfg(pa_twitch_native)]
+            #[cfg(pa_twitch_extras)]
             transport,
-            #[cfg(pa_twitch_native)]
+            #[cfg(pa_twitch_extras)]
             gql_url: gql::GQL_URL.to_owned(),
         }
     }
 
     /// Overrides the GQL endpoint (tests, mirrors).
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     pub fn with_gql_endpoint(mut self, url: &str) -> Self {
         url.trim_end_matches('/').clone_into(&mut self.gql_url);
         self
@@ -282,7 +282,7 @@ impl PublicClient {
     /// Whether [`PublicClient::channels`] may send a GQL request. Always
     /// false in store builds, whatever the config says.
     pub fn uses_gql(&self) -> bool {
-        cfg!(pa_twitch_native) && self.gql.is_on()
+        cfg!(pa_twitch_extras) && self.gql.is_on()
     }
 
     /// Public data of `logins` (any form [`normalize_login`] accepts), in
@@ -342,12 +342,12 @@ impl PublicClient {
     fn off(&self) -> Option<PublicGqlOff> {
         match &self.gql {
             PublicGql::Off(off) => Some(*off),
-            PublicGql::On(_) if !cfg!(pa_twitch_native) => Some(PublicGqlOff::StoreBuild),
+            PublicGql::On(_) if !cfg!(pa_twitch_extras) => Some(PublicGqlOff::StoreBuild),
             PublicGql::On(_) => None,
         }
     }
 
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     async fn fetch(&self, logins: &[String]) -> Result<Vec<PublicChannel>, PublicError> {
         let PublicGql::On(settings) = &self.gql else {
             return Err(PublicError::Unavailable(PublicGqlOff::FlagOff));
@@ -355,7 +355,7 @@ impl PublicClient {
         gql::fetch_channels(&*self.transport, &self.gql_url, settings, logins).await
     }
 
-    #[cfg(not(pa_twitch_native))]
+    #[cfg(not(pa_twitch_extras))]
     async fn fetch(&self, _logins: &[String]) -> Result<Vec<PublicChannel>, PublicError> {
         Err(PublicError::Unavailable(PublicGqlOff::StoreBuild))
     }

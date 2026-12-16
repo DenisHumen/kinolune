@@ -17,9 +17,10 @@ struct CoverArt: View {
     let seed: String
     /// Set on the placeholder; nil shows the note.
     var title: String?
+    var icon = PaIcon.music
 
     var body: some View {
-        ArtworkImage(url: MusicArtwork.url(reference), placeholderIcon: .music, title: title, tint: musicTint(seed))
+        ArtworkImage(url: MusicArtwork.url(reference), placeholderIcon: icon, title: title, tint: musicTint(seed))
     }
 }
 
@@ -32,6 +33,7 @@ struct MusicCard: View {
     let subtitle: String?
     let artwork: String?
     var round = false
+    var icon = PaIcon.music
     let action: () -> Void
     @FocusState private var focused: Bool
 
@@ -52,7 +54,7 @@ struct MusicCard: View {
     }
 
     private var art: some View {
-        CoverArt(reference: artwork, seed: id, title: round ? nil : title)
+        CoverArt(reference: artwork, seed: id, title: round ? nil : title, icon: icon)
             .frame(width: Self.width, height: Self.width)
     }
 }

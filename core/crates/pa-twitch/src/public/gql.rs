@@ -9,7 +9,7 @@ use super::{PublicCategory, PublicChannel, PublicError, PublicStream};
 use crate::util::parse_rfc3339_ms;
 
 /// Default GQL endpoint.
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 pub(super) const GQL_URL: &str = "https://gql.twitch.tv/gql";
 
 /// The query: logins go in as a variable, never into the query text.
@@ -20,7 +20,7 @@ pub const PUBLIC_QUERY: &str = "query PublicChannels($logins: [String!]) { \
 /// Most characters of a stream title we keep.
 const MAX_TITLE: usize = 300;
 
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 pub(super) fn request_body(logins: &[String]) -> serde_json::Value {
     serde_json::json!({
         "operationName": "PublicChannels",
@@ -30,7 +30,7 @@ pub(super) fn request_body(logins: &[String]) -> serde_json::Value {
 }
 
 /// Sends the query for `logins` and parses the answer.
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 pub(super) async fn fetch_channels(
     transport: &dyn crate::transport::Transport,
     url: &str,

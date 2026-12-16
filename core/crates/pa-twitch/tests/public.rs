@@ -39,7 +39,7 @@ fn client(
     clock: &Arc<ManualClock>,
 ) -> PublicClient {
     let c = PublicClient::with_clock(gql, transport.clone(), clock.clone());
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     let c = c.with_gql_endpoint("https://gql.test/gql");
     c
 }
@@ -110,7 +110,7 @@ fn store_builds_never_ask_gql() {
     let transport = Arc::new(FixtureTransport::new());
     let clock = Arc::new(ManualClock::at_unix(1_796_320_800));
     let c = client(on, &transport, &clock);
-    if !cfg!(pa_twitch_native) {
+    if !cfg!(pa_twitch_extras) {
         assert!(!c.uses_gql());
         let result = futures_block(c.channels(&["fake_cozy_caster"]));
         assert_eq!(
@@ -174,7 +174,7 @@ fn off_client_sends_nothing() {
     assert!(transport.requests().is_empty());
 }
 
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 mod full {
     use std::time::Duration;
 

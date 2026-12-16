@@ -44,7 +44,7 @@ fn client(
     clock: &Arc<ManualClock>,
 ) -> PanelsClient {
     let c = PanelsClient::with_clock(gql, transport.clone(), clock.clone());
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     let c = c.with_gql_endpoint("https://gql.test/gql");
     c
 }
@@ -219,7 +219,7 @@ fn the_repo_config_draft_turns_panels_on_for_full_builds() {
 
 /// Store builds: not one GQL request, even when the config turns the flag
 /// on and has the hash. The app shows the Helix description instead.
-#[cfg(not(pa_twitch_native))]
+#[cfg(not(pa_twitch_extras))]
 #[tokio::test]
 async fn store_build_never_sends_gql_even_with_the_flag_on() {
     let transport = Arc::new(FixtureTransport::new());
@@ -255,7 +255,7 @@ async fn flag_off_sends_nothing_in_any_build() {
     assert!(transport.requests().is_empty());
 }
 
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 #[tokio::test]
 async fn full_build_asks_gql_once_a_day() {
     use std::time::Duration;

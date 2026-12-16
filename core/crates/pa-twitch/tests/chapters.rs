@@ -97,7 +97,7 @@ fn off() -> ChaptersGql {
 
 fn resolver(gql: ChaptersGql, h: &Harness) -> ChapterResolver {
     let r = ChapterResolver::new(gql, h.transport.clone());
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     let r = r.with_gql_endpoint("https://gql.test/gql");
     r
 }
@@ -489,7 +489,7 @@ fn gql_chapters_need_flag_full_build_and_a_hash_from_config() {
     assert!(!ChaptersGql::resolve_for(&pa_remote_config::builtin(), &ctx(), Flavor::Full).is_on());
 }
 
-#[cfg(not(pa_twitch_native))]
+#[cfg(not(pa_twitch_extras))]
 #[tokio::test]
 async fn store_build_never_sends_gql_even_if_the_config_allows_it() {
     let h = harness();
@@ -517,7 +517,7 @@ async fn store_build_never_sends_gql_even_if_the_config_allows_it() {
     assert_eq!(h.urls(), ["channels?broadcaster_id=7001"]);
 }
 
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 mod gql {
     use super::*;
     use pa_twitch::chapters::VIDEO_METADATA_OPERATION;

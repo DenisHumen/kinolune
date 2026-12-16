@@ -7,6 +7,8 @@
 | `store` (по умолчанию) | App Store, Google Play, Microsoft Store | всё, кроме возможностей ниже |
 | `full` | GitHub Releases, F-Droid, Flathub, AUR, winget, ISO, Docker | плюс `twitch-native` (нативное воспроизведение Twitch, TWI-004), `twitch-archive` (загрузки и запись Twitch, TWI-017/018), `donation-links` (внешние донат-ссылки), `self-update` (обновление из приложения, PKG-018) |
 
+Исключение — **Apple TV** ([ADR-0246](../adr/0246-tvos-store-native-twitch.md)): store-сборка tvOS содержит `twitch-native` и больше ничего из `full`. Выключатель — `PA_TVOS_TWITCH=on|off` в `tools/bindings/build-xcframework.sh` (по умолчанию `on`, только слайсы tvOS); в cargo это фича `tvos-store-twitch` у `pa-ffi`. Для тестов на другой системе — `PA_TVOS_TWITCH_ANY_TARGET=1`.
+
 Флейвор не меняет форматы данных и протоколы.
 
 Отдельно от флейвора — **Google Cast** (PLAY-012, ADR-0153): Cast SDK проприетарный, поэтому он есть во всех сборках обоих флейворов, кроме F-Droid. Рецепт F-Droid (PKG-010) собирает с `--dart-define=KINOLUNE_GOOGLE_CAST=false`: Dart не показывает кнопку трансляции (`AppFlavor.googleCast`), Gradle не добавляет `play-services-cast-framework`, `mediarouter` и манифест `src/cast` (вместо `src/cast/kotlin` — заглушка `src/nocast/kotlin`). AirPlay на Apple от флага не зависит.
@@ -51,7 +53,7 @@ Rust: крейт зависит от `pa-flavor` и в `[dependencies]`, и в `
 mod archive;
 ```
 
-Доступны `cfg(pa_flavor = "store" | "full")`, `cfg(pa_twitch_native)`, `cfg(pa_twitch_archive)`, `cfg(pa_donation_links)`. Своих фич `full` в крейтах не заводите: флаг один на весь workspace, cargo унифицирует фичи `pa-flavor`, поэтому половина сборки не может оказаться в другом флейворе. Пример — `pa-twitch` (`playback::{gql,usher,hls}`).
+Доступны `cfg(pa_flavor = "store" | "full")`, `cfg(pa_twitch_native)`, `cfg(pa_twitch_archive)`, `cfg(pa_donation_links)` и `cfg(pa_twitch_extras)` (Twitch через GQL помимо воспроизведения: главы, панели, данные без входа, чат записей; только `full`). Своих фич `full` в крейтах не заводите: флаг один на весь workspace, cargo унифицирует фичи `pa-flavor`, поэтому половина сборки не может оказаться в другом флейворе. Пример — `pa-twitch` (`playback::{gql,usher,hls}`).
 
 Dart: под константой, чтобы AOT-компилятор выбросил код из store-сборки:
 
@@ -72,6 +74,7 @@ Swift: `#if PA_FLAVOR_FULL`.
 `tools/flavor/check-artifacts.sh store|full PATH...` раскрывает APK/AAB/zip/tar и каталоги (`.xcframework`), прогоняет `strings -a` и `nm -C` по каждому бинарю (ELF, Mach-O, PE, статические архивы) и ищет строки из `full-only-patterns.txt`:
 
 - `store` — падает на любой находке;
+- `tvos-store` — store-ядро Apple TV (ADR-0246): разрешает секцию `#@ twitch-native`, падает на всём остальном и если маркера `twitch-native` нет;
 - `full` — позитивный контроль: падает, если не нашёл ничего (значит, это не full-сборка или проверка «не видит» внутрь такого артефакта).
 
 Маркеры `kinolune-full-only:<capability>` есть в каждом full-ядре (их возвращает `build_capabilities()`), поэтому позитивный контроль работает и для библиотек, где full-only кода пока нет.
@@ -82,7 +85,7 @@ Swift: `#if PA_FLAVOR_FULL`.
 |---|---|---|
 | Linux, Rust | `flavors.yml` / `rust`: `libpa_frb.so`, `libpa_ffi.so`, `flavor_probe` (`pa-twitch`) | те же в full |
 | Android | `flavors.yml` / `android`: store AAB целиком (ядро и `libapp.so` всех ABI), артефакт `store-android` | full APK в `release-app.yml` |
-| Apple | `apple-core.yml`: store `PACoreFFI.xcframework`, все слайсы | full `libpa_ffi.a` для macOS там же |
+| Apple | `apple-core.yml`: store `PACoreFFI.xcframework`, слайсы iOS и macOS — `store`, tvOS — `tvos-store` | full `libpa_ffi.a` для macOS там же |
 | Linux, приложение | store-канала нет (Flathub — full) | full-бандл в `release-app.yml` |
 | Windows | сборки ещё нет | — |
 

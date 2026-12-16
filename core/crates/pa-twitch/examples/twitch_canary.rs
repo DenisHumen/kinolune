@@ -39,19 +39,19 @@
 //!   --config config/remote-config.json --out /tmp/canary.json [--break-hash PlaybackAccessToken]
 //! ```
 
-#[cfg(not(pa_twitch_native))]
+#[cfg(not(pa_twitch_extras))]
 fn main() {
     eprintln!("twitch_canary needs a full build: --features pa-flavor/full");
     std::process::exit(2);
 }
 
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     canary::main().await;
 }
 
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 mod canary {
     use std::sync::Arc;
     use std::time::Duration;
