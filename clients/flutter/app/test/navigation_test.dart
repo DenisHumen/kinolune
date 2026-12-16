@@ -60,7 +60,13 @@ void main() {
   group('shell layout', () {
     final cases = <(String, FormFactor, Size, String)>[
       ('phone', FormFactor.phone, _phone, 'tabs'),
-      ('tablet portrait', FormFactor.phone, _tablet, 'rail'),
+      ('tablet portrait', FormFactor.phone, _tablet, 'top-tabs'),
+      (
+        'small desktop window',
+        FormFactor.desktop,
+        const Size(820, 700),
+        'rail',
+      ),
       ('tablet landscape', FormFactor.phone, const Size(1180, 820), 'sidebar'),
       (
         'narrow desktop window',

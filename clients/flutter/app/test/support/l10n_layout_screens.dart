@@ -119,7 +119,7 @@ final _flows = <String, (Section, _Step?)>{
     (t, _) async {
       await _tap(t, 'The Archive');
       // DSN-038: the order is an entry of the page's «•••» menu.
-      await t.ensureVisible(find.byKey(const ValueKey('detail-more')));
+      await bringIntoView(t, find.byKey(const ValueKey('detail-more')));
       await settle(t, 4);
       await t.tap(find.byKey(const ValueKey('detail-more')));
       await settle(t, 6);
@@ -132,7 +132,7 @@ final _flows = <String, (Section, _Step?)>{
     (t, _) async {
       await _tap(t, 'The Archive');
       // DSN-038: the order is an entry of the page's «•••» menu.
-      await t.ensureVisible(find.byKey(const ValueKey('detail-more')));
+      await bringIntoView(t, find.byKey(const ValueKey('detail-more')));
       await settle(t, 4);
       await t.tap(find.byKey(const ValueKey('detail-more')));
       await settle(t, 6);
@@ -244,7 +244,7 @@ final _flows = <String, (Section, _Step?)>{
     Section.twitch,
     (t, _) async {
       // The tab pills scroll sideways: longer labels push it off a phone.
-      await t.ensureVisible(find.byKey(const ValueKey('twitch-tab-search')));
+      await bringIntoView(t, find.byKey(const ValueKey('twitch-tab-search')));
       await settle(t, 2);
       await t.tap(find.byKey(const ValueKey('twitch-tab-search')));
       await settle(t, 6);

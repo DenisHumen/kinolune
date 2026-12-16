@@ -1753,7 +1753,7 @@ class _TabletLayout extends StatelessWidget {
                 children: [
                   // As wide as the buttons on the right: the tabs stay in
                   // the middle of the page.
-                  const SizedBox(width: 96),
+                  const SizedBox(width: 112),
                   Expanded(
                     child: Center(
                       child: TabletTabBar(
@@ -1775,7 +1775,7 @@ class _TabletLayout extends StatelessWidget {
                     ),
                   ),
                   SizedBox(
-                    width: 96,
+                    width: 112,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [

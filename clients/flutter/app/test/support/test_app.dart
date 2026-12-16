@@ -545,3 +545,8 @@ Future<void> openSourceMenu(WidgetTester tester, [String? id]) async {
   await tester.tap(more);
   await settle(tester, 8);
 }
+
+/// Scrolls [f] to the middle of the page: at its very top it would lie
+/// under the tab bar of a tablet, which the page runs under (DSN-046).
+Future<void> bringIntoView(WidgetTester t, Finder f) =>
+    Scrollable.ensureVisible(t.element(f.first), alignment: .5);
