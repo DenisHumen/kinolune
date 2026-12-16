@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use pa_discovery::{
     Advertiser, Announcement, DeviceClass, Discovery, DiscoveryEvent, MdnsBackend, MdnsConfig,
-    Registration, ServiceKind, host_for_id,
+    PlatformAdvertiser, PlatformBackend, PlatformBrowser, Registration, ServiceKind, host_for_id,
 };
 use pa_model::MediaKey;
 use pa_pairing::pair::{Invitation, Joined, PairingCode, QR_PREFIX, QrInvite};
@@ -75,6 +75,20 @@ pub fn seal_key(family: &Family) -> SealKey {
     )
 }
 
+/// Bonjour of the system in place of our own mDNS (iOS, tvOS: raw multicast
+/// needs an entitlement there, TV-008).
+#[derive(Clone)]
+pub struct PlatformBonjour {
+    pub browser: Arc<dyn PlatformBrowser>,
+    pub advertiser: Arc<dyn PlatformAdvertiser>,
+}
+
+impl std::fmt::Debug for PlatformBonjour {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PlatformBonjour").finish_non_exhaustive()
+    }
+}
+
 /// Settings of a [`SyncService`].
 #[derive(Debug, Clone)]
 pub struct ServiceConfig {
@@ -92,6 +106,8 @@ pub struct ServiceConfig {
     /// mDNS settings; `None` turns mDNS off (devices are then found only
     /// through [`SyncService::peer_up`] and the QR address).
     pub mdns: Option<MdnsConfig>,
+    /// The system's Bonjour, used instead of `mdns` when set.
+    pub platform: Option<PlatformBonjour>,
     /// Timings of the LAN node.
     pub lan: LanConfig,
     /// How often queued ops are checked when nothing calls
@@ -112,6 +128,7 @@ impl ServiceConfig {
             bind_ip: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
             advertise_ip: None,
             mdns: Some(MdnsConfig::default()),
+            platform: None,
             lan: LanConfig::new(class),
             flush_interval: Duration::from_secs(2),
             find_timeout: Duration::from_secs(4),
@@ -1767,9 +1784,16 @@ impl Inner {
     }
 
     fn mdns(&self) -> Option<Arc<Mdns>> {
-        let config = self.config.mdns.clone()?;
         let mut slot = lock(&self.mdns);
+        if let (None, Some(system)) = (&*slot, &self.config.platform) {
+            let backend = PlatformBackend::new(Arc::clone(&system.browser));
+            *slot = Some(Arc::new(Mdns {
+                discovery: Discovery::new(backend, [self.identity.device_id()]),
+                advertiser: Advertiser::platform(Arc::clone(&system.advertiser)),
+            }));
+        }
         if slot.is_none() {
+            let config = self.config.mdns.clone()?;
             match MdnsBackend::with_config(config) {
                 Ok(backend) => {
                     let advertiser = backend.advertiser();

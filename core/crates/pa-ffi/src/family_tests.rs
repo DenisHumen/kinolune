@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: MPL-2.0
+//! TV-008: a phone sets up the Apple TV through the calls of the tvOS app:
+//! the TV shows its code, the phone takes it, the TV has the phone's source
+//! with its password and the phone's profiles, and fills its library.
+
+use std::net::SocketAddr;
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Instant;
+
+use pa_secrets::{EncryptedFileStore, SecretStore, SecretString};
+use pa_sources::setup::SetupBundle;
+use pa_sources::{NewSource, SourceKind, SourceManager};
+use pa_sync::setup::Zeroizing;
+
+use super::*;
+use crate::{FillListener, FillProgress, FillStage, LibrarySource};
+
+const PASSWORD: &str = "made-up-Pa55";
+
+fn store(dir: &Path) -> Arc<dyn SecretStore> {
+    Arc::new(EncryptedFileStore::open(dir.join("secrets")).unwrap())
+}
+
+fn offline(dir: &Path, name: &str, class: DeviceClass) -> ServiceConfig {
+    ServiceConfig {
+        bind_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
+        mdns: None,
+        flush_interval: Duration::from_millis(200),
+        ..ServiceConfig::new(dir.join("sync"), name, class)
+    }
+}
+
+/// A library of the tvOS app with the secret store of its own folder.
+fn tv(dir: &Path) -> (Arc<CoreLibraryBrowser>, Arc<FamilySync>) {
+    let path = dir.join("kinolune-core.db");
+    let lib = CoreLibraryBrowser::open(path.to_string_lossy().into_owned()).unwrap();
+    lib.connect_with(store(dir)).unwrap();
+    let config = offline(dir, "Living room", DeviceClass::Tv);
+    let family = FamilySync::with_config(Arc::clone(&lib), config, store(dir)).unwrap();
+    (lib, family)
+}
+
+fn wait(what: &str, mut ok: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !ok() {
+        assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[derive(Default)]
+struct Seen(Mutex<Vec<FillProgress>>);
+
+impl FillListener for Seen {
+    fn on_progress(&self, progress: FillProgress) {
+        self.0.lock().unwrap().push(progress);
+    }
+}
+
+#[test]
+fn a_phone_sets_up_the_tv() {
+    let (phone_dir, tv_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let db = phone_dir.path().join("library.db");
+    let catalog = Arc::new(c::Catalog::open(&db).unwrap());
+    let secrets = store(phone_dir.path());
+    catalog.set_source_secrets(Arc::clone(&secrets));
+    let sources = SourceManager::open(&db, Arc::clone(&secrets)).unwrap();
+    let nas = NewSource::new(SourceKind::Smb, "Sample NAS", "smb://nas.invalid/Movies")
+        .with_login("viewer", SecretString::new(PASSWORD));
+    sources.create(nas).unwrap();
+    catalog
+        .create_profile(
+            &c::ProfileSettings {
+                name: "Kids".into(),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+    let phone = SyncService::open(
+        offline(phone_dir.path(), "Phone", DeviceClass::Mobile),
+        secrets,
+        Arc::new(Library(Arc::clone(&catalog))),
+    )
+    .unwrap();
+
+    let (lib, family) = tv(tv_dir.path());
+    assert!(!family.is_paired());
+    assert!(!family.start().unwrap());
+    assert_eq!(family.setup_wait(10), Err(FamilyError::NoOffer));
+    let offer = family.setup_offer().unwrap();
+    assert_eq!(offer.code.len(), 6);
+    assert!(offer.qr.starts_with("kinolune://setup?"), "{}", offer.qr);
+
+    let bundle = SetupBundle::new(sources.export_setup().unwrap(), Default::default());
+    let invite = phone
+        .invite_setup(&offer.qr, Zeroizing::new(bundle.to_json().unwrap()))
+        .unwrap();
+    let addr: SocketAddr = invite.addr;
+    let got = family.wait(5_000, Some(addr)).unwrap().expect("the phone");
+    assert_eq!(got.device_name, "Phone");
+    assert!(got.complete);
+    assert_eq!(got.sources, 1);
+    assert!(family.is_paired());
+    assert_eq!(family.setup_offer(), Err(FamilyError::AlreadyPaired));
+
+    // The source is here with its password, and nothing asks for it.
+    let here: Vec<LibrarySource> = lib.sources().unwrap();
+    assert_eq!(here[0].name, "Sample NAS");
+    assert_eq!(here[0].username.as_deref(), Some("viewer"));
+    assert!(!here[0].password_missing);
+    // Profiles come over the sync.
+    // Each device hears of the other from Bonjour; the TV is the hub and the
+    // phone connects to it.
+    let (a, b) = (family.service.sync_addr(), phone.sync_addr());
+    phone.peer_up(family.service.device_id(), DeviceClass::Tv, a.unwrap());
+    family
+        .service
+        .peer_up(phone.device_id(), DeviceClass::Mobile, b.unwrap());
+    wait("the profile of the phone", || {
+        lib.profiles().unwrap().iter().any(|p| p.name == "Kids")
+    });
+    let names: Vec<_> = family.devices().into_iter().map(|d| d.name).collect();
+    assert_eq!(names, ["Living room", "Phone"]);
+
+    family.leave().unwrap();
+    assert!(!family.is_paired());
+    assert_eq!(lib.sources().unwrap().len(), 1);
+}
+
+#[test]
+fn a_folder_fills_the_library_with_progress() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    for (i, name) in ["Amber Road (2001)", "Birch Lane (2002)"]
+        .iter()
+        .enumerate()
+    {
+        let data: Vec<u8> = (0..150_000u32)
+            .map(|b| (b as u8).wrapping_add(i as u8))
+            .collect();
+        let folder = root.join("Movies").join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(format!("{name}.mkv")), data).unwrap();
+    }
+    let (lib, _family) = tv(dir.path());
+    lib.catalog
+        .add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    let seen = Arc::new(Seen::default());
+    let report = lib
+        .fill_library(None, String::new(), "en-US".into(), seen.clone())
+        .unwrap();
+    assert_eq!(report.files, 2);
+    assert_eq!(report.errors, Vec::<String>::new());
+    assert!(!report.cancelled);
+    assert_eq!(lib.movies().unwrap().len(), 2);
+    let seen = seen.0.lock().unwrap();
+    assert!(
+        seen.iter()
+            .any(|p| p.stage == FillStage::Reading && p.total > 0)
+    );
+    assert!(seen.iter().all(|p| p.stage != FillStage::Details));
+}
+
+#[test]
+fn a_source_that_does_not_open_is_not_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let (lib, _family) = tv(dir.path());
+    // A port nobody listens on.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let added = lib
+        .add_source(crate::NewSourceForm {
+            kind: crate::NewSourceKind::WebDav,
+            address: format!("http://127.0.0.1:{port}/dav"),
+            username: "viewer".into(),
+            password: PASSWORD.into(),
+        })
+        .unwrap();
+    assert_eq!(added.source_id, None);
+    assert!(!format!("{added:?}").contains(PASSWORD));
+    assert_ne!(added.check, crate::PlayCheck::Ready);
+    assert!(lib.sources().unwrap().is_empty());
+}
