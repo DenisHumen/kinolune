@@ -4,6 +4,7 @@
 #include <flutter/standard_method_codec.h>
 
 #include <optional>
+#include <thread>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "launch_links.h"
@@ -20,6 +21,19 @@ bool SystemReducesTransparency() {
       L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
       L"EnableTransparency", RRF_RT_REG_DWORD, nullptr, &value, &size);
   return status == ERROR_SUCCESS && value == 0;
+}
+
+// BUG-115: how long a closed app may take to shut down before it is ended.
+constexpr DWORD kExitGraceMs = 3000;
+
+// Ends the process if it is still here after the grace period. A shutdown
+// that hangs (a sync or network call that does not return) would keep the
+// library database and the single-instance mutex without a window.
+void EndProcessAfterGrace() {
+  std::thread([] {
+    ::Sleep(kExitGraceMs);
+    ::TerminateProcess(::GetCurrentProcess(), EXIT_SUCCESS);
+  }).detach();
 }
 
 }  // namespace
@@ -148,6 +162,9 @@ void FlutterWindow::OnDestroy() {
   links_channel_ = nullptr;
   transparency_channel_ = nullptr;
   if (flutter_controller_) {
+    // The engine shuts down right here, inside WM_DESTROY: the message loop
+    // in main.cpp ends only after it, too late to start the countdown.
+    EndProcessAfterGrace();
     flutter_controller_ = nullptr;
   }
 

@@ -47,6 +47,8 @@ struct SettingsView: View {
         .padding(.horizontal, Theme.safeHorizontal)
         .padding(.vertical, Theme.safeVertical)
         .v2Background()
+        // BUG-090: the sizes as they are now, not as they were at launch.
+        .task { await library.refreshNumbers() }
         // Another tab: the parent token ends (opening Status keeps it).
         .onDisappear {
             if router.selection != .settings { profiles.lockSettings() }

@@ -535,6 +535,12 @@ jobs:
             [ "$try" = 3 ] && exit 1
             echo "::warning::flutter build failed, retry $try"; sleep 30
           done
+      # BUG-127: Xcode prints only «linking with `cc` failed»; the reason is
+      # in the build hook's own output.
+      - name: The Rust core's linker output
+        if: ${{ failure() }}
+        working-directory: ${{ env.APP_DIR }}
+        run: find .dart_tool -name 'std*.txt' -path '*pa_core*' -size +0 -exec sh -c 'echo "== $1"; tail -c 6000 "$1"' _ {} \;
       - name: Info.plist has the links, files and «Files» keys
         working-directory: ${{ env.APP_DIR }}
         run: |

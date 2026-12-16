@@ -24,7 +24,8 @@ final class BrowseModel: ObservableObject {
     /// TV-020: «Dim Watched», «Watched at the End».
     let settings: ViewSettings
 
-    private var library: LibraryBrowsing?
+    /// The open library, nil until it is open.
+    private(set) var library: LibraryBrowsing?
     private let open: @Sendable () throws -> LibraryBrowsing
 
     init(

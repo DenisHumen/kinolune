@@ -39,7 +39,9 @@ struct RootView: View {
         .environmentObject(browse)
         .modifier(ViewSettingsScope(settings: browse.settings))
         .environmentObject(profiles)
-        .task { await library.start() }
+        // BUG-090: the image cache is restored from the library the screens
+        // show, once it is open.
+        .task(id: browse.phase) { await library.start(library: browse.library, phase: browse.phase) }
         .task {
             await browse.load()
             profiles.onProfileChanged = { [browse, router] in
