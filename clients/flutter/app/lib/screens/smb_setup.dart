@@ -22,6 +22,7 @@ import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/shift_guard.dart';
 import '../theme/kinolune_theme.dart';
 
 /// A plain sentence with the next step for an error of the SMB setup.
@@ -534,53 +535,57 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
                     () => d,
                   );
                 }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      l.sourcesSmbSetupFound,
-                      style: theme.textTheme.labelLarge,
-                    ),
-                    if (servers.isEmpty)
-                      Padding(
-                        key: const ValueKey('smb-discovery-empty'),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(
-                          [
-                            // Sockets refused (no network, firewall): say
-                            // so instead of "searching" for ever (UI-029).
-                            if (snap.hasError)
-                              l.sourcesSmbSetupDiscoveryFailed
-                            else
-                              l.sourcesSmbSetupSearching,
-                            l.sourcesSmbSetupNotListed,
-                            // Windows asks to allow the app through the
-                            // firewall on the first search; a "no" or a
-                            // dismissed prompt hides every answer.
-                            if (defaultTargetPlatform == TargetPlatform.windows)
-                              l.sourcesSmbSetupWindowsFirewall,
-                          ].join('\n'),
-                          style: theme.textTheme.bodySmall,
+                return ShiftGuard(
+                  revision: servers.length,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        l.sourcesSmbSetupFound,
+                        style: theme.textTheme.labelLarge,
+                      ),
+                      if (servers.isEmpty)
+                        Padding(
+                          key: const ValueKey('smb-discovery-empty'),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            [
+                              // Sockets refused (no network, firewall): say
+                              // so instead of "searching" for ever (UI-029).
+                              if (snap.hasError)
+                                l.sourcesSmbSetupDiscoveryFailed
+                              else
+                                l.sourcesSmbSetupSearching,
+                              l.sourcesSmbSetupNotListed,
+                              // Windows asks to allow the app through the
+                              // firewall on the first search; a "no" or a
+                              // dismissed prompt hides every answer.
+                              if (defaultTargetPlatform ==
+                                  TargetPlatform.windows)
+                                l.sourcesSmbSetupWindowsFirewall,
+                            ].join('\n'),
+                            style: theme.textTheme.bodySmall,
+                          ),
                         ),
-                      ),
-                    for (final (i, MapEntry(key: host, value: d))
-                        in servers.entries.indexed)
-                      ListTile(
-                        key: ValueKey('smb-server-$host'),
-                        autofocus: i == 0,
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.dns_outlined),
-                        title: Text(d.name),
-                        subtitle: Text(host),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          _server.text = host;
-                          _pick(d, host);
-                          _goToLogin(host);
-                        },
-                      ),
-                    const SizedBox(height: 12),
-                  ],
+                      for (final (i, MapEntry(key: host, value: d))
+                          in servers.entries.indexed)
+                        ListTile(
+                          key: ValueKey('smb-server-$host'),
+                          autofocus: i == 0,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.dns_outlined),
+                          title: Text(d.name),
+                          subtitle: Text(host),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            _server.text = host;
+                            _pick(d, host);
+                            _goToLogin(host);
+                          },
+                        ),
+                      const SizedBox(height: 12),
+                    ],
+                  ),
                 );
               },
             ),

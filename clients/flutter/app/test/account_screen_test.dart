@@ -7,13 +7,14 @@
 //   flutter test test/account_screen_test.dart
 
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/account_screen.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
@@ -238,6 +239,38 @@ void main() {
     expect(find.byKey(const ValueKey('account-sign-in-code')), findsNothing);
     expect(controller.pendingCode, isNull);
     expect(find.byKey(const ValueKey('account-signed-out')), findsOneWidget);
+  });
+
+  testWidgets('on a phone the code comes first, the page after a tap', (
+    t,
+  ) async {
+    backend
+      ..pending = true
+      ..userCode = 'BCDF-GHJK';
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    await t.pumpWidget(
+      FormFactorScope(formFactor: FormFactor.phone, child: screen()),
+    );
+    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await t.pump();
+    await t.pump();
+    expect(find.byKey(const ValueKey('account-sign-in-code')), findsOneWidget);
+    expect(opened, isEmpty);
+    await t.tap(find.byKey(const ValueKey('account-open-browser')));
+    await t.pump();
+    expect(copied, 'BCDF-GHJK');
+    expect(opened.single.host, 'accounts.example.org');
+    await t.tap(find.byKey(const ValueKey('account-cancel-sign-in')));
+    await t.pump(const Duration(seconds: 1));
   });
 
   testWidgets('a backend without a code: no code block, sign-in still works', (
