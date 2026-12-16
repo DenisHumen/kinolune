@@ -318,12 +318,14 @@ public static class KqNative {
     /// all-black image falls back to a copy of the screen.
     public static void Shot(IntPtr h, string path) {
         var r = Rect(h);
-        using (var bmp = new Bitmap(Math.Max(1, r[2]), Math.Max(1, r[3]))) {
+        using (var bmp = new Bitmap(Math.Max(1, r[2]), Math.Max(1, r[3]), PixelFormat.Format24bppRgb)) {
             bool ok;
-            using (var g = Graphics.FromImage(bmp)) { var dc = g.GetHdc(); ok = PrintWindow(h, dc, 2); g.ReleaseHdc(dc); }
+            // GDI+ leaves pixels of exactly this colour untouched (a transparent
+            // key of GetHdc): start from it, or they come out as white stripes.
+            using (var g = Graphics.FromImage(bmp)) { g.Clear(Color.FromArgb(255, 13, 11, 12)); var dc = g.GetHdc(); ok = PrintWindow(h, dc, 2); g.ReleaseHdc(dc); }
             if (!ok || Blank(bmp)) {
                 Front(h); System.Threading.Thread.Sleep(250);
-                using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(r[0], r[1], 0, 0, bmp.Size);
+                using (var g = Graphics.FromImage(bmp)) { g.Clear(Color.FromArgb(255, 13, 11, 12)); g.CopyFromScreen(r[0], r[1], 0, 0, bmp.Size); }
             }
             bmp.Save(path, ImageFormat.Png);
         }
@@ -332,7 +334,7 @@ public static class KqNative {
     static bool Blank(Bitmap b) {
         for (int i = 1; i < 10; i++) {
             var c = b.GetPixel(b.Width * i / 10, b.Height * i / 10);
-            if (c.R + c.G + c.B > 30) return false;
+            if (c.R + c.G + c.B > 36) return false;
         }
         return true;
     }
