@@ -36,22 +36,32 @@ pa-library = { path = "../pa-library" }
 # TV-013: lyrics of a track (tags, .lrc, LRCLIB).
 pa-lyrics = { path = "../pa-lyrics" }
 pa-metadata = { path = "../pa-metadata" }
+# TV-012: the Twitch section, as in pa-frb.
+pa-model = { path = "../pa-model" }
 pa-playback = { path = "../pa-playback" }
 # PLAY-AND-003: files behind proxy URLs, read in-process by Media3.
 pa-proxy = { path = "../pa-proxy" }
+pa-remote-config = { path = "../pa-remote-config" }
 pa-runtime = { path = "../pa-runtime" }
 pa-secrets = { path = "../pa-secrets" }
 # TV-009, TV-008: sources and their passwords on Apple TV.
 pa-sources = { path = "../pa-sources" }
 # TV-009: seek previews next to a file (BIF, Jellyfin) and the cache.
 pa-trickplay = { path = "../pa-trickplay" }
+pa-twitch = { path = "../pa-twitch", features = ["library"] }
+pa-twitch-chat = { path = "../pa-twitch-chat" }
 pa-vfs = { path = "../pa-vfs" }
 pa-vfs-smb = { path = "../pa-vfs-smb", optional = true }
 serde_json.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "time"] }
 uniffi.workspace = true
 
+[build-dependencies]
+pa-flavor = { path = "../pa-flavor" }
+
 [dev-dependencies]
+pa-twitch = { path = "../pa-twitch", features = ["library", "testing"] }
 # TV-009: tests scan a folder into the library first.
 pa-scanner = { path = "../pa-scanner" }
 tempfile.workspace = true
