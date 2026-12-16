@@ -9,7 +9,7 @@ cut the network and keeps what went over the wire, so the run also proves
 that no title, profile name, login or token leaves a device in clear.
 
     tools/qa/cloud/e2e.py --stand <stand.sh of the backend> [--work DIR]
-                          [--only NAME,…] [--keep]
+                          [--server <alpha-media>] [--only NAME,…] [--keep]
 
 The backend comes from its own (private) repository: a test stand with a
 fake sign-in on 127.0.0.1 and throwaway keys. `stand.sh` is asked for gift
@@ -119,6 +119,88 @@ class Proxy:
 
     def count(self, part: str = "", since: float = 0) -> int:
         return sum(1 for t, _, p, _ in self.log if part in p and t >= since)
+
+
+class Wire:
+    """A TCP path to a home server that can be cut (the device left home)."""
+
+    def __init__(self, port: int):
+        self.up, self.target = True, port
+        self.open: set[socket.socket] = set()
+        self.listener = socket.create_server(("127.0.0.1", 0))
+        self.port = self.listener.getsockname()[1]
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        while True:
+            c, _ = self.listener.accept()
+            if not self.up:
+                c.close()
+                continue
+            s = socket.create_connection(("127.0.0.1", self.target))
+            self.open |= {c, s}
+            for pair in ((c, s), (s, c)):
+                threading.Thread(target=self.pump, args=pair, daemon=True).start()
+
+    def pump(self, a, b):
+        try:
+            while data := a.recv(65536):
+                b.sendall(data)
+        except OSError:
+            pass
+        for s in (a, b):
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def cut(self):
+        self.up = False
+        for s in self.open:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
+class HomeServer:
+    """The free media server at somebody's home, set to use our relay."""
+
+    PASSWORD = "a long home password for the test"  # gitleaks:allow
+
+    def __init__(self, run: "Run"):
+        self.port, data = free_port(), run.work / "home-data"
+        media = run.work / "home-media/Movies"
+        media.mkdir(parents=True)
+        data.mkdir()
+        (media / "Home Film 2001.mkv").write_bytes(os.urandom(200_000))
+        config = run.work / "home.toml"
+        config.write_text(
+            f'listen = "127.0.0.1:{self.port}"\ndata_dir = "{data}"\n'
+            "[metadata]\nenabled = false\n[updates]\ncompat_check = false\n"
+            f'[remote]\nenabled = true\nrelay = "kinolune-plus"\nplus_relay_url = "{run.relay}"\ndirect = false\n'
+            f'[[libraries]]\nname = "Movies"\npath = "{media}"\n'
+        )
+        self.log = open(run.work / "home.log", "wb")
+        self.process = subprocess.Popen(
+            [run.server], env=dict(os.environ, ALPHA_MEDIA_CONFIG=str(config), ALPHA_MEDIA_MDNS="off"),
+            stdout=self.log, stderr=self.log,
+        )
+        code = data / "setup-code.txt"
+        end = time.time() + 30
+        while time.time() < end and not (code.exists() and code.read_text().strip()):
+            time.sleep(0.2)
+        body = {"name": "Owner", "password": self.PASSWORD, "setup_code": code.read_text().strip()}
+        subprocess.run(
+            ["curl", "-sk", "--fail", "-o", "/dev/null", "-H", "Content-Type: application/json", "--data-binary", "@-",
+             f"https://127.0.0.1:{self.port}/api/v1/auth/setup"],
+            input=json.dumps(body).encode(), check=True, timeout=30,
+        )
+        self.wire = Wire(self.port)
+
+    def stop(self):
+        self.process.terminate()
+        self.process.wait(30)
 
 
 class Device:
@@ -242,6 +324,9 @@ class Run:
         self.stand_script = a.stand
         self.backend = a.backend
         self.push = a.push
+        self.relay = a.relay
+        self.server = a.server
+        self.home: HomeServer | None = None
         self.work = Path(a.work)
         self.login = f"e2e-{int(time.time())}"
         self.devices: dict[str, Device] = {}
@@ -262,6 +347,8 @@ class Run:
     def close(self):
         for d in self.devices.values():
             d.stop()
+        if self.home:
+            self.home.stop()
 
 
 # --- scenarios, in order: each goes on from the one before -----------------------
@@ -454,6 +541,32 @@ def push(r: Run) -> None:
 
 
 
+def relay(r: Run) -> None:
+    """SUB-011: away from home the own server is reached through our relay."""
+    if not r.server:
+        print("  skip  no --server (the media server's binary)")
+        return
+    phone = r.device("Phone")
+    r.home = HomeServer(r)
+    got = phone("home_add", address=f"https://127.0.0.1:{r.home.wire.port}", password=r.home.PASSWORD)
+    check("at home: straight, and our relay is learned", got["transport"] == "lan" and got["mode"] == "kinolune-plus", got)
+    r.home.wire.cut()
+    got = phone("home_list", dir="Movies", moved=True)
+    check("away without a grant: no way in", "error" in got, got)
+    got = phone("home_grant")
+    check("the grant for the app and its server", got.get("servers") == 1 and got.get("url") == r.relay, got)
+    # The server asks our relay again within a minute.
+    seen: dict = {}
+
+    def there() -> bool:
+        seen.update(phone("home_list", dir="Movies", moved=True))
+        return bool(seen.get("names"))
+
+    until("away: the server's files through our relay", there, 90, 2)
+    check("the traffic is relayed", seen.get("relayed") and seen["transport"] == "our_relay", seen)
+    check("with the film on it", "Home Film 2001.mkv" in seen.get("names", []), seen)
+
+
 def ban(r: Run) -> None:
     """A ban stops the cloud, not the app."""
     phone, tv = r.device("Phone"), r.device("TV")
@@ -547,8 +660,8 @@ def rates(r: Run) -> None:
 
 
 SCENARIOS = [
-    accounts, family, sync_both_ways, twitch, restore, three, live, polling, offline, push, ban, removed, no_plus,
-    patched, ciphertext, rates,
+    accounts, family, sync_both_ways, twitch, restore, three, live, polling, offline, push, relay, ban, removed,
+    no_plus, patched, ciphertext, rates,
 ]
 
 
@@ -557,6 +670,8 @@ def main() -> int:
     p.add_argument("--stand", required=True, help="stand.sh of the backend repository")
     p.add_argument("--backend", default="http://127.0.0.1:8660")
     p.add_argument("--push", default="http://127.0.0.1:8662", help="where the fake push server is read")
+    p.add_argument("--relay", default="http://127.0.0.1:8661", help="the stand's relay")
+    p.add_argument("--server", help="alpha-media binary for the relay scenario (cargo build -p pa-server)")
     p.add_argument("--work", default=str(ROOT / "build/cloud-e2e"))
     p.add_argument("--only", help="comma-separated scenarios")
     p.add_argument("--keep", action="store_true", help="keep the devices' data")

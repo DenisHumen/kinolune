@@ -69,6 +69,8 @@ class _Device {
   final AccountController account;
   final CloudSyncController cloud;
   CoreTwitchAuthSyncService? twitch;
+  CoreSources? sources;
+  int? home;
   Future<bool>? signingIn;
 
   static const _films = ['First Film 1999', 'Second Film 2004'];
@@ -305,6 +307,70 @@ void main() {
             'services': services,
             'forged': res.statusCode,
           };
+        case 'home_add':
+          // SUB-011: the own server, added at home; it uses our relay.
+          final sources = d.sources = await CoreSources.open(
+            dbPath: '${dir.path}/library.db',
+            dataDir: dir.path,
+          );
+          await d.library.connectSources(dataDir: dir.path);
+          final server = await sources.kinoluneProbe(
+            address: '${c['address']}',
+          );
+          final added = await sources.kinoluneAdd(
+            address: server.address,
+            fingerprint: server.fingerprint,
+            user: 'Owner',
+            password: '${c['password']}',
+            name: 'Home',
+          );
+          d.home = added.id;
+          await sources.kinoluneSetRemote(
+            id: added.id,
+            settings: const CoreKinoluneRemoteSettings(
+              enabled: true,
+              relay: 'plus',
+            ),
+          );
+          final r = await sources.kinoluneCheckRemote(id: added.id);
+          return {
+            'mode': r.serverRelayMode,
+            'transport': r.transport,
+            'problem': r.problem,
+          };
+        case 'home_grant':
+          try {
+            final t = await d.account.serviceToken('relay');
+            final g = await d.sources!.kinolunePlusRelayGrant(
+              baseUrl: _env('PA_CLOUD_BACKEND'),
+              accountId: d.account.account!.id,
+              serviceToken: t.token,
+            );
+            return {'servers': g.servers, 'url': g.url};
+          } on AccountException catch (e) {
+            return {'error': e.code};
+          } on SourcesError catch (e) {
+            return {'error': e.code};
+          }
+        case 'home_list':
+          // As after a change of the network.
+          if (c['moved'] == true) await d.library.kinoluneNetworkChanged();
+          try {
+            final list = await d.sources!.listFolder(
+              id: d.home!,
+              dir: '${c['dir']}',
+            );
+            final r = await d.sources!.kinoluneRemote(id: d.home!);
+            return {
+              'names': [for (final e in list) e.name],
+              'transport': r.transport,
+              'relayed': r.relayed,
+              'kbps': r.maxBitrateKbps,
+            };
+          } on SourcesError catch (e) {
+            final r = await d.sources!.kinoluneRemote(id: d.home!);
+            return {'error': e.code, 'problem': r.problem};
+          }
         case 'relay_token':
           try {
             final t = await d.account.serviceToken('relay');
