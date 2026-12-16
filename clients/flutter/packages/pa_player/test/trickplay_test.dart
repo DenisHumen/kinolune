@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
-import 'package:pa_player/src/ui/scrubber.dart';
 import 'package:pa_player/testing.dart';
 
 /// A 2x1 PNG: enough for the image codec in tests.
@@ -158,7 +157,7 @@ void main() {
 
     final scrubber = t.getRect(find.byType(Scrubber));
     final gesture = await t.startGesture(
-      Offset(scrubber.left + 40, scrubber.top + 14),
+      scrubber.center - const Offset(150, 0),
     );
     await gesture.moveBy(const Offset(30, 0));
     await t.runAsync(

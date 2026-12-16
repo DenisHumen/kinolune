@@ -223,7 +223,7 @@ void main() {
       expect(find.byTooltip('Назад на 10 с'), findsOneWidget);
       expect(find.byTooltip('Субтитры'), findsOneWidget);
       expect(find.byTooltip('Pause'), findsNothing);
-      expect(find.textContaining('закончится в'), findsOneWidget);
+      expect(find.textContaining('Закончится в'), findsOneWidget);
 
       await t.tap(find.byKey(const ValueKey('osd-subtitles')));
       await t.pumpAndSettle();
@@ -286,15 +286,12 @@ void main() {
           await t.pump(const Duration(milliseconds: 300));
           expect(t.takeException(), isNull);
           expect(find.byKey(const ValueKey('osd-transport')), findsOneWidget);
-          expect(find.byKey(const ValueKey('osd-panels')), findsOneWidget);
           for (final key in [
             'osd-back10',
             'osd-play',
             'osd-fwd10',
-            'osd-audio',
             'osd-subtitles',
-            'osd-speed',
-            'osd-info',
+            'osd-settings',
           ]) {
             final r = t.getRect(find.byKey(ValueKey(key)));
             expect(r.left, greaterThanOrEqualTo(0), reason: key);
@@ -303,6 +300,8 @@ void main() {
           }
 
           // Side panels fit as well.
+          await t.tap(find.byKey(const ValueKey('osd-settings')));
+          await t.pumpAndSettle();
           await t.tap(find.byKey(const ValueKey('osd-info')));
           await t.pumpAndSettle();
           expect(t.takeException(), isNull);
@@ -314,14 +313,13 @@ void main() {
     }
   }
 
-  testWidgets('wide windows keep the single-row bar', (t) async {
+  testWidgets('wide windows have the buttons in one row', (t) async {
     _surface(t, const Size(1280, 720));
     final engine = FakePlayerEngine();
     await t.pumpWidget(_app(_player(engine)));
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.byKey(const ValueKey('osd-transport')), findsNothing);
     final play = t.getRect(find.byKey(const ValueKey('osd-play')));
-    final info = t.getRect(find.byKey(const ValueKey('osd-info')));
+    final info = t.getRect(find.byKey(const ValueKey('osd-settings')));
     expect(play.center.dy, closeTo(info.center.dy, 1));
     await t.pumpWidget(const SizedBox());
   });

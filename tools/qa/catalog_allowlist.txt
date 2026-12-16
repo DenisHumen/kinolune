@@ -98,9 +98,10 @@ notice-media-page-*  # DSN-032: switcher child of one page of the banner, the pa
 np-history  # history list view container
 np-queue  # queue list scroll view container
 osd-bar  # DSN-030: glass container of the player controls; controls cited as PLAY rows
+osd-ends-at  # time the film ends, under the title (DSN-047)
 osd-panel  # container of the OSD panel (side, bottom sheet or TV top panel); its controls cited as PLAY-83 – PLAY-90
-osd-panels  # layout row of the OSD panel buttons on a narrow screen
 osd-transport  # layout row of the OSD transport buttons on a narrow screen
+osd-volume  # row of the volume: the button and the line are cited
 own-video-frame-*  # preview frame image of an own clip
 own-video-frame-box-*  # frame container of an own clip
 own-videos-grid  # grid container of «Мои видео»
@@ -185,6 +186,7 @@ twitch-archive-row-*  # dynamic prefix; row container of a streamer's playthroug
 twitch-archive-settings-page  # archive settings page scaffold
 twitch-attribution  # attribution text line
 twitch-category-page-*  # category page scaffold
+twitch-channel-banner  # picture over the channel page (DSN-047)
 twitch-channel-page-*  # channel page scaffold
 twitch-chat-mentions  # list of the "Mentions" tab, not interactive itself (TWI-049; tabs: TWI-752)
 twitch-clip-busy  # spinner while Twitch makes a clip (TWI-040); the button is cited as TWI-196
@@ -192,6 +194,7 @@ twitch-clip-url  # selectable link text on the clip card (TWI-040); the card is 
 twitch-downloads-later  # placeholder info text, no action
 twitch-downloads-page  # downloads page scaffold
 twitch-embed-surface-*  # embed WebView subtree container
+twitch-panel-grid  # columns of the channel's panels (DSN-047)
 twitch-player  # native player page scaffold
 twitch-player-loading  # loading spinner
 twitch-player-video  # video subtree container

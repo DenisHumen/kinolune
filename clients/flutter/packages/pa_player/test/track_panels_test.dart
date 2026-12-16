@@ -112,6 +112,8 @@ void main() {
   ) async {
     _surface(t, const Size(1280, 720));
     final h = await _open(t, _Harness());
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-audio')));
     await t.pumpAndSettle();
     final r = _panel(t);
@@ -163,6 +165,8 @@ void main() {
   testWidgets('a phone in landscape keeps the sheet', (t) async {
     _surface(t, const Size(844, 390));
     await _open(t, _Harness());
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-audio')));
     await t.pumpAndSettle();
     final r = _panel(t);

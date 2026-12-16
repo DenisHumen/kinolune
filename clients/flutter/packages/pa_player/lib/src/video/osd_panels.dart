@@ -18,6 +18,7 @@ import '../ui/tokens.dart';
 import 'osd_controller.dart';
 import 'osd_model.dart';
 import 'osd_overlays.dart' show OsdSidePanelLabels;
+import 'player_bar_strings.dart';
 import 'sleep_timer.dart';
 import 'sleep_timer_strings.dart';
 import 'sleep_timer_widgets.dart';
@@ -178,6 +179,7 @@ class OsdSidePanel extends StatelessWidget {
     final l = PaPlayerStrings.of(context);
     final tl = TrackPanelStrings.of(context);
     final title = switch (panel) {
+      OsdPanel.settings => PlayerBarStrings.of(context).settings,
       OsdPanel.audio => l.audio,
       OsdPanel.subtitles => l.subtitles,
       OsdPanel.video => tl.tabVideo,
@@ -215,17 +217,23 @@ class OsdSidePanel extends StatelessWidget {
           )
         : Row(
             children: [
-              if (panel.isSubtitlePage)
+              if (panel.isSubtitlePage || panel.isSettingsPage)
                 FocusIconButton(
                   key: const ValueKey('panel-back'),
                   icon: Icons.arrow_back_rounded,
                   tooltip: l.back,
                   size: 40,
-                  onPressed: () => osd.openPanel(OsdPanel.subtitles),
+                  onPressed: () => osd.openPanel(
+                    panel.isSettingsPage
+                        ? OsdPanel.settings
+                        : OsdPanel.subtitles,
+                  ),
                 ),
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.only(left: panel.isSubtitlePage ? 6 : 14),
+                  padding: EdgeInsets.only(
+                    left: panel.isSubtitlePage || panel.isSettingsPage ? 6 : 14,
+                  ),
                   child: Text(
                     title,
                     maxLines: 1,
@@ -250,6 +258,7 @@ class OsdSidePanel extends StatelessWidget {
               builder: (context, s, _) => ListView(
                 padding: EdgeInsets.zero,
                 children: switch (panel) {
+                  OsdPanel.settings => _settings(context, s, l),
                   OsdPanel.audio => _audio(s, l),
                   OsdPanel.subtitles => _subtitles(s, l, tl),
                   OsdPanel.video => _video(s, l, tl),
@@ -346,7 +355,10 @@ class OsdSidePanel extends StatelessWidget {
         key: const ValueKey('osd-panel'),
         // Fits a phone in portrait (360 px wide) next to the margins.
         width: size.width < 428 ? size.width - 48 : 380,
-        margin: const EdgeInsets.all(24),
+        // DSN-047: above the player bar where there is room; the short list
+        // of settings is as tall as its rows.
+        margin: EdgeInsets.fromLTRB(24, 24, 24, size.height < 600 ? 24 : 160),
+        height: panel == OsdPanel.settings && size.height >= 600 ? 400 : null,
         child: PaGlass(
           level: PaGlassLevel.regular,
           borderRadius: BorderRadius.circular(PaTokens.panelRadius),
@@ -388,6 +400,72 @@ class OsdSidePanel extends StatelessWidget {
         ),
       ),
     };
+  }
+
+  /// What the gear of the bar opens (DSN-047): a row for each page, with
+  /// what is set now, so nobody has to open a page to read it.
+  List<Widget> _settings(
+    BuildContext context,
+    EngineState s,
+    PaPlayerStrings l,
+  ) {
+    final sleep = sleepTimer;
+    final left = sleep?.remaining;
+    Widget row(
+      Key key,
+      IconData icon,
+      String title,
+      String? value,
+      OsdPanel page, {
+      bool autofocus = false,
+    }) => FocusListRow(
+      key: key,
+      title: title,
+      subtitle: value,
+      leading: Icon(icon),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      autofocus: autofocus,
+      onPressed: () => osd.openPanel(page),
+    );
+    return [
+      row(
+        const ValueKey('osd-audio'),
+        Icons.graphic_eq_rounded,
+        l.audio,
+        s.audioTrack == null ? null : l.trackLabel(s.audioTrack!),
+        OsdPanel.audio,
+        autofocus: true,
+      ),
+      row(
+        const ValueKey('osd-speed'),
+        Icons.speed_rounded,
+        l.playbackSpeed,
+        formatRate(s.rate),
+        OsdPanel.speed,
+      ),
+      row(
+        const ValueKey('osd-zoom'),
+        Icons.aspect_ratio_rounded,
+        l.zoom,
+        zoom == null ? null : zoomLabel(zoom!.value, l),
+        OsdPanel.zoom,
+      ),
+      if (sleep != null)
+        row(
+          const ValueKey('osd-sleep'),
+          sleep.active ? Icons.bedtime_rounded : Icons.bedtime_outlined,
+          SleepTimerStrings.of(context).sleepTimer,
+          sleep.active && left != null ? formatSleepRemaining(left) : null,
+          OsdPanel.sleepTimer,
+        ),
+      row(
+        const ValueKey('osd-info'),
+        Icons.info_outline_rounded,
+        l.info,
+        null,
+        OsdPanel.info,
+      ),
+    ];
   }
 
   static String? _audioTags(MediaTrack t, PaPlayerStrings l) {

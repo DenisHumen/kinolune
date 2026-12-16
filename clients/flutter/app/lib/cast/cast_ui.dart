@@ -6,13 +6,20 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../integration/player.dart'
+    show
+        PlayerBarLayout,
+        PlayerBarSurface,
+        PlayerGlyph,
+        Scrubber,
+        sideButton,
+        transportButton;
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/format.dart';
-import '../widgets/k_slider.dart';
 import 'cast_controller.dart';
 import 'cast_plan.dart';
 import 'cast_platform.dart';
+import '../widgets/artwork.dart';
 import '../widgets/k_overlays.dart';
 
 /// Runs discovery while [child] is on screen and rebuilds it with the
@@ -214,12 +221,156 @@ Future<bool> showCastUnsupported(
   return tryIt ?? false;
 }
 
-/// The mini-controller while casting: title, device, position, play/pause
-/// and stop; a tap opens the full controls.
+/// Step of the cast bar's skip buttons.
+const _step = Duration(seconds: 10);
+
+Duration _positionOf(CastSession s) =>
+    s.position > s.duration && s.duration > Duration.zero
+    ? s.duration
+    : s.position;
+
+/// What plays and where, with the artwork when there is one.
+class _CastTitle extends StatelessWidget {
+  const _CastTitle({required this.session, this.artwork = 48});
+
+  final CastSession session;
+
+  /// Height of the picture.
+  final double artwork;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(artwork * .2),
+          child: SizedBox.square(
+            dimension: artwork,
+            child: session.request.artworkUrl == null
+                ? ColoredBox(
+                    color: KColors.overlay(.08),
+                    child: Icon(
+                      Icons.movie_outlined,
+                      size: artwork * .5,
+                      color: KColors.textSecondary,
+                    ),
+                  )
+                : Artwork(
+                    url: session.request.artworkUrl,
+                    seed: session.request.itemId,
+                    style: ArtStyle.backdrop,
+                  ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                session.request.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.titleSmall,
+              ),
+              const SizedBox(height: 2),
+              Row(
+                children: [
+                  Icon(
+                    session.device.tech == CastTech.airPlay
+                        ? Icons.airplay_rounded
+                        : Icons.cast_connected_rounded,
+                    size: 14,
+                    color: KColors.textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      l.castOnDevice(castDeviceName(l, session.device)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.labelSmall?.copyWith(
+                        color: KColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Back, play, forward in the signs of the player bar.
+List<Widget> _castTransport(
+  BuildContext context,
+  CastController c,
+  CastSession s, {
+  bool skips = true,
+  bool sheet = false,
+}) {
+  final l = context.l10n;
+  const layout = PlayerBarLayout.touch;
+  final pos = _positionOf(s);
+  return [
+    if (skips)
+      transportButton(
+        layout,
+        PlayerGlyph.back,
+        key: sheet
+            ? const ValueKey('cast-sheet-back')
+            : const ValueKey('cast-mini-back'),
+        label: '${_step.inSeconds}',
+        tooltip: l.castBack(_step.inSeconds),
+        onPressed: () => c.seek(pos > _step ? pos - _step : Duration.zero),
+      ),
+    transportButton(
+      layout,
+      s.playing ? PlayerGlyph.pause : PlayerGlyph.play,
+      key: sheet
+          ? const ValueKey('cast-sheet-play')
+          : const ValueKey('cast-mini-play'),
+      tooltip: s.playing ? l.castPause : l.castPlay,
+      onPressed: c.togglePause,
+    ),
+    if (skips)
+      transportButton(
+        layout,
+        PlayerGlyph.forward,
+        key: sheet
+            ? const ValueKey('cast-sheet-forward')
+            : const ValueKey('cast-mini-forward'),
+        label: '${_step.inSeconds}',
+        tooltip: l.castForward(_step.inSeconds),
+        onPressed: () => c.seek(pos + _step),
+      ),
+  ];
+}
+
+Widget _castStop(BuildContext context, CastController c) => sideButton(
+  PlayerBarLayout.touch,
+  key: const ValueKey('cast-mini-stop'),
+  icon: Icons.stop_rounded,
+  tooltip: context.l10n.castStop,
+  onPressed: c.stop,
+);
+
+/// The bar while casting, in the look of the player's (DSN-047). A wide
+/// window has every control on it; a phone shows the title, play and stop,
+/// and a tap opens the rest.
 class CastMiniBar extends StatelessWidget {
   const CastMiniBar({super.key, this.controller});
 
   final CastController? controller;
+
+  /// Corners of the bar (the shell draws its shadow).
+  static const double radius = 24;
 
   @override
   Widget build(BuildContext context) {
@@ -230,88 +381,94 @@ class CastMiniBar extends StatelessWidget {
       builder: (context, _) {
         final s = c.session;
         if (s == null) return const SizedBox.shrink();
-        final l = context.l10n;
-        final dur = s.duration.inMilliseconds;
-        final pos = s.position.inMilliseconds;
         return Material(
-          color: KColors.bgElevated2,
-          child: InkWell(
+          type: MaterialType.transparency,
+          child: Stack(
             key: const ValueKey('cast-mini-bar'),
-            onTap: () => showCastControls(context, c),
-            child: SizedBox(
-              height: 68,
-              child: Column(
-                children: [
-                  LinearProgressIndicator(
-                    value: dur <= 0 ? 0 : (pos / dur).clamp(0.0, 1.0),
-                    minHeight: 2,
-                    backgroundColor: KColors.stroke,
-                    color: KColors.accent,
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Row(
-                        children: [
-                          Icon(
-                            s.device.tech == CastTech.airPlay
-                                ? Icons.airplay_rounded
-                                : Icons.cast_connected_rounded,
-                            color: KColors.accent,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  s.request.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleSmall,
-                                ),
-                                Text(
-                                  l.castOnDevice(castDeviceName(l, s.device)),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(color: KColors.textSecondary),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            key: const ValueKey('cast-mini-play'),
-                            tooltip: s.playing ? l.castPause : l.castPlay,
-                            icon: Icon(
-                              s.playing
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                            ),
-                            onPressed: c.togglePause,
-                          ),
-                          IconButton(
-                            key: const ValueKey('cast-mini-stop'),
-                            tooltip: l.castStop,
-                            icon: const Icon(Icons.stop_rounded),
-                            onPressed: c.stop,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+            children: [
+              const Positioned.fill(child: PlayerBarSurface(radius: radius)),
+              LayoutBuilder(
+                builder: (context, box) => box.maxWidth >= 640
+                    ? _wide(context, c, s)
+                    : _narrow(context, c, s),
               ),
-            ),
+            ],
           ),
         );
       },
     );
   }
+
+  Widget _wide(BuildContext context, CastController c, CastSession s) =>
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 12, 0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(child: _CastTitle(session: s)),
+                ..._castTransport(context, c, s),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: _castStop(context, c),
+                  ),
+                ),
+              ],
+            ),
+            Scrubber(
+              key: const ValueKey('cast-mini-seek'),
+              inline: true,
+              position: _positionOf(s),
+              duration: s.duration,
+              onSeek: c.seek,
+            ),
+          ],
+        ),
+      );
+
+  Widget _narrow(BuildContext context, CastController c, CastSession s) {
+    final dur = s.duration.inMilliseconds;
+    return InkWell(
+      borderRadius: BorderRadius.circular(radius),
+      onTap: () => showCastControls(context, c),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(child: _CastTitle(session: s, artwork: 40)),
+                ..._castTransport(context, c, s, skips: false),
+                _castStop(context, c),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  value: dur <= 0
+                      ? 0
+                      : (s.position.inMilliseconds / dur).clamp(0.0, 1.0),
+                  minHeight: 3,
+                  backgroundColor: KColors.overlay(.16),
+                  color: KColors.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-/// Full controls of the cast session: seek bar, ±10 s, play/pause, stop.
+/// All the controls of the cast session on a phone: the timeline, ±10 s,
+/// play, stop.
 Future<void> showCastControls(BuildContext context, CastController c) {
   return showKSheet<void>(
     context: context,
@@ -321,81 +478,39 @@ Future<void> showCastControls(BuildContext context, CastController c) {
         final s = c.session;
         if (s == null) return const SizedBox(height: 120);
         final l = context.l10n;
-        final dur = s.duration;
-        final pos = s.position > dur && dur > Duration.zero ? dur : s.position;
-        const step = Duration(seconds: 10);
         return SafeArea(
           child: Padding(
             key: const ValueKey('cast-controls'),
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  s.request.title,
-                  style: Theme.of(context).textTheme.titleMedium,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  l.castOnDevice(castDeviceName(l, s.device)),
-                  style: Theme.of(context).textTheme.labelMedium
-                      ?.copyWith(color: KColors.textSecondary),
-                ),
-                KSlider(
+                _CastTitle(session: s, artwork: 64),
+                const SizedBox(height: 16),
+                Scrubber(
                   key: const ValueKey('cast-seek'),
-                  value: dur > Duration.zero
-                      ? pos.inMilliseconds / dur.inMilliseconds
-                      : 0,
-                  onChanged: dur > Duration.zero ? (_) {} : null,
-                  onChangeEnd: (v) => c.seek(dur * v),
+                  inline: true,
+                  position: _positionOf(s),
+                  duration: s.duration,
+                  onSeek: c.seek,
                 ),
-                Row(
-                  children: [
-                    Text(formatTimecode(pos.inMilliseconds)),
-                    const Spacer(),
-                    Text(formatTimecode(dur.inMilliseconds)),
-                  ],
-                ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      tooltip: l.castBack(step.inSeconds),
-                      icon: const Icon(Icons.replay_10_rounded),
-                      onPressed: () => c.seek(pos - step),
-                    ),
-                    const SizedBox(width: 16),
-                    IconButton.filled(
-                      tooltip: s.playing ? l.castPause : l.castPlay,
-                      iconSize: 36,
-                      icon: Icon(
-                        s.playing
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                      ),
-                      onPressed: c.togglePause,
-                    ),
-                    const SizedBox(width: 16),
-                    IconButton(
-                      tooltip: l.castForward(step.inSeconds),
-                      icon: const Icon(Icons.forward_10_rounded),
-                      onPressed: () => c.seek(pos + step),
-                    ),
-                  ],
+                  spacing: 20,
+                  children: _castTransport(context, c, s, sheet: true),
                 ),
                 const SizedBox(height: 8),
-                Center(
-                  child: TextButton.icon(
-                    icon: const Icon(Icons.stop_rounded),
-                    label: Text(l.castStop),
-                    onPressed: () {
-                      Navigator.pop(context);
-                      c.stop();
-                    },
+                TextButton(
+                  key: const ValueKey('cast-sheet-stop'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: KColors.textPrimary,
                   ),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    c.stop();
+                  },
+                  child: Text(l.castStop),
                 ),
               ],
             ),

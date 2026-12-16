@@ -127,10 +127,14 @@ void main() {
 
     // The dub in the audio tab, then full Russian subtitles in the
     // subtitles tab of the same panel.
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-audio')));
     await settle(t, 6);
     await t.tap(find.byKey(const ValueKey('audio-2')));
     await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-audio')));
     await settle(t, 6);
     await t.tap(find.byKey(const ValueKey('tab-subtitles')));

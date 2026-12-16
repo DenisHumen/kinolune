@@ -1124,6 +1124,8 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                 ? () => _controller?.status.value.seekAllowed ?? true
                 : null,
             onLiveSeek: isLive ? liveSeekBy : null,
+            // Back and forth within the DVR window, once there is one.
+            liveSkips: () => _controller?.status.value.canRewind ?? false,
             onGoLive: isLive ? () => unawaited(goToLive()) : null,
             // PLAY-022: the app's timer; it goes on over a quality switch
             // (a new player), «в конце серии» is not offered on Twitch.
@@ -1930,68 +1932,110 @@ class TwitchLiveBar extends StatelessWidget {
         final dvr = s.dvr;
         final seek = onSeekTo;
         final view = TwitchLatencyView.of(s);
-        final row = SizedBox(
-          height: 48,
-          child: Row(
-            key: const ValueKey('twitch-live-bar'),
-            children: [
-              _LiveBadge(
-                atEdge: s.atLiveEdge || (latency == null && !rewound),
-                onGoLive: s.canGoLive ? onGoLive : null,
-              ),
-              const SizedBox(width: 12),
-              if (viewers case final v?) ...[v, const SizedBox(width: 12)],
-              if (rewound && behind != null)
-                Expanded(
-                  child: Text(
-                    twitchBehindLabel(l, behind),
-                    key: const ValueKey('twitch-behind'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: KColors.onArt, fontSize: 15),
-                  ),
-                )
-              else if (latency != null)
-                Expanded(child: TwitchLatencyIndicator(view: view))
-              else
-                const Spacer(),
-              if (onFromStart != null)
-                IconButton(
-                  key: const ValueKey('twitch-from-start'),
+        final line = seek != null && dvr != null && s.canRewind
+            ? _DvrSeekBar(window: dvr, onSeekTo: seek)
+            : null;
+        final delay = rewound && behind != null
+            ? Text(
+                twitchBehindLabel(l, behind),
+                key: const ValueKey('twitch-behind'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
                   color: KColors.onArt,
-                  tooltip: l.twitchPlayerFromStartTooltip,
-                  onPressed: fromStartBusy || !s.seekAllowed
-                      ? null
-                      : onFromStart,
-                  icon: fromStartBusy
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.history_rounded),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
-              if (view.showGoLive)
-                FilledButton.icon(
-                  key: const ValueKey('twitch-go-live'),
-                  onPressed: onGoLive,
-                  icon: const Icon(Icons.skip_next_rounded),
-                  label: Text(l.twitchPlayerGoLive),
-                ),
-            ],
-          ),
+              )
+            : latency != null
+            ? TwitchLatencyIndicator(view: view)
+            : null;
+        final badge = _LiveBadge(
+          atEdge: s.atLiveEdge || (latency == null && !rewound),
+          onGoLive: s.canGoLive ? onGoLive : null,
         );
-        if (seek == null || dvr == null || !s.canRewind) return row;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _DvrSeekBar(window: dvr, onSeekTo: seek),
-            row,
-          ],
+        final actions = <Widget>[
+          if (onFromStart != null)
+            IconButton(
+              key: const ValueKey('twitch-from-start'),
+              color: KColors.onArt,
+              tooltip: l.twitchPlayerFromStartTooltip,
+              onPressed: fromStartBusy || !s.seekAllowed ? null : onFromStart,
+              icon: fromStartBusy
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.history_rounded),
+            ),
+          if (view.showGoLive) TwitchGoLiveButton(onPressed: onGoLive),
+        ];
+        // DSN-047: the bar of a film — what is left, the line, what is
+        // right of it — with the broadcast's words instead of the times.
+        return LayoutBuilder(
+          builder: (context, box) {
+            final oneRow = box.maxWidth >= 640;
+            final row = SizedBox(
+              height: 48,
+              child: Row(
+                key: const ValueKey('twitch-live-bar'),
+                children: [
+                  badge,
+                  const SizedBox(width: 12),
+                  if (oneRow && line != null) ...[
+                    if (delay != null)
+                      // Room for «Задержка 12.5 с», so the line stands still.
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 132),
+                        child: delay,
+                      ),
+                    const SizedBox(width: 8),
+                    Expanded(child: line),
+                    const SizedBox(width: 8),
+                    ?viewers,
+                  ] else ...[
+                    if (viewers case final v?) ...[
+                      v,
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(child: delay ?? const SizedBox.shrink()),
+                  ],
+                  ...actions,
+                ],
+              ),
+            );
+            if (oneRow || line == null) return row;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [line, row],
+            );
+          },
         );
       },
     );
   }
+}
+
+/// «К эфиру», quiet like the rest of the bar (DSN-047).
+class TwitchGoLiveButton extends StatelessWidget {
+  const TwitchGoLiveButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    key: const ValueKey('twitch-go-live'),
+    style: FilledButton.styleFrom(
+      backgroundColor: KColors.onArt.withValues(alpha: .14),
+      foregroundColor: KColors.onArt,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      minimumSize: const Size(0, 36),
+    ),
+    onPressed: onPressed,
+    child: Text(context.l10n.twitchPlayerGoLive),
+  );
 }
 
 /// The seek bar over the live DVR window: the left end is the oldest
@@ -2023,10 +2067,11 @@ class _DvrSeekBarState extends State<_DvrSeekBar> {
         inactiveTrackColor: KColors.onArt.withValues(alpha: .24),
         thumbColor: KColors.onArt,
         overlayColor: KColors.onArt.withValues(alpha: .24),
-        trackHeight: 3,
+        trackHeight: 7,
       ),
       child: KSlider(
         key: const ValueKey('twitch-dvr-slider'),
+        pill: true,
         value: value,
         max: length,
         semanticLabel: l.twitchPlayerDvrSlider,
@@ -2088,12 +2133,7 @@ class TwitchFromStartBar extends StatelessWidget {
                   style: const TextStyle(color: KColors.onArt, fontSize: 15),
                 ),
               ),
-              FilledButton.icon(
-                key: const ValueKey('twitch-go-live'),
-                onPressed: onGoLive,
-                icon: const Icon(Icons.skip_next_rounded),
-                label: Text(l.twitchPlayerGoLive),
-              ),
+              TwitchGoLiveButton(onPressed: onGoLive),
             ],
           ),
         );

@@ -33585,11 +33585,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreTwitchChannelPanels dco_decode_core_twitch_channel_panels(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return CoreTwitchChannelPanels(
       panels: dco_decode_list_core_twitch_panel(arr[0]),
       extensionsHidden: dco_decode_u_32(arr[1]),
+      bannerUrl: dco_decode_opt_String(arr[2]),
     );
   }
 
@@ -42616,9 +42617,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_panels = sse_decode_list_core_twitch_panel(deserializer);
     var var_extensionsHidden = sse_decode_u_32(deserializer);
+    var var_bannerUrl = sse_decode_opt_String(deserializer);
     return CoreTwitchChannelPanels(
       panels: var_panels,
       extensionsHidden: var_extensionsHidden,
+      bannerUrl: var_bannerUrl,
     );
   }
 
@@ -52415,6 +52418,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_core_twitch_panel(self.panels, serializer);
     sse_encode_u_32(self.extensionsHidden, serializer);
+    sse_encode_opt_String(self.bannerUrl, serializer);
   }
 
   @protected

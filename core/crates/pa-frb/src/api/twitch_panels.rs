@@ -54,6 +54,8 @@ pub struct CoreTwitchChannelPanels {
     pub panels: Vec<CoreTwitchPanel>,
     /// Extension panels left on Twitch («Расширения — на Twitch»).
     pub extensions_hidden: u32,
+    /// The banner over the channel page (https), DSN-047.
+    pub banner_url: Option<String>,
 }
 
 /// The panels of the channel with Twitch user id `channel_id`, or `None`
@@ -139,6 +141,7 @@ mod convert {
         CoreTwitchChannelPanels {
             panels: c.panels.iter().map(panel).collect(),
             extensions_hidden: u32::try_from(c.extensions_hidden).unwrap_or(u32::MAX),
+            banner_url: c.banner_url.clone(),
         }
     }
 }

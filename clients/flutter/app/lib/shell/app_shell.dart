@@ -780,12 +780,12 @@ class _MiniPlayer extends StatelessWidget {
         final music = services.music.current != null || book;
         final casting = cast.offered && cast.session != null;
         if (!music && !casting) return const SizedBox.shrink();
-        Widget docked(Widget child) => ConstrainedBox(
+        Widget docked(Widget child, {double? radius}) => ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth),
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(
-                style == MiniPlayerStyle.capsule && !book ? 32 : 14,
+                radius ?? (style == MiniPlayerStyle.capsule && !book ? 32 : 14),
               ),
               boxShadow: const [
                 BoxShadow(
@@ -801,7 +801,8 @@ class _MiniPlayer extends StatelessWidget {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (casting) docked(CastMiniBar(controller: cast)),
+            if (casting)
+              docked(CastMiniBar(controller: cast), radius: CastMiniBar.radius),
             if (casting && music) const SizedBox(height: 8),
             if (music)
               docked(

@@ -132,7 +132,7 @@ void main() {
       final p = PaPlayerStrings.forLocale(locale);
       expect(find.byTooltip(p.back10), findsOneWidget);
       expect(find.byTooltip(p.subtitles), findsOneWidget);
-      for (final key in ['osd-play', 'osd-info']) {
+      for (final key in ['osd-play', 'osd-settings']) {
         final r = t.getRect(find.byKey(ValueKey(key)));
         expect(r.right, lessThanOrEqualTo(_phone.width), reason: key);
       }
