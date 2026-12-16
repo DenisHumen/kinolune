@@ -21,11 +21,18 @@ final class BrowseModel: ObservableObject {
     @Published private(set) var movies: [TVItem] = []
     @Published private(set) var shows: [TVItem] = []
 
+    /// TV-020: «Dim Watched», «Watched at the End».
+    let settings: ViewSettings
+
     /// The open library, nil until it is open.
     private(set) var library: LibraryBrowsing?
     private let open: @Sendable () throws -> LibraryBrowsing
 
-    init(open: @escaping @Sendable () throws -> LibraryBrowsing = BrowseModel.defaultLibrary) {
+    init(
+        settings: ViewSettings? = nil,
+        open: @escaping @Sendable () throws -> LibraryBrowsing = BrowseModel.defaultLibrary
+    ) {
+        self.settings = settings ?? ViewSettings()
         self.open = open
     }
 
@@ -52,16 +59,35 @@ final class BrowseModel: ObservableObject {
         let open = self.open
         let existing = library
         let rows = Self.rowLimit
-        let result: Result<(LibraryBrowsing, HomeContent, [TVItem], [TVItem]), Error> =
+        // The settings of the profile first: one of them is the order.
+        let opened: Result<(LibraryBrowsing, [String: String?]), Error> =
             await Task.detached(priority: .userInitiated) {
                 Result {
                     let lib = try existing ?? open()
-                    return try (lib, lib.home(rowLimit: rows), lib.movies(), lib.shows())
+                    return (lib, (try? lib.familySettings()) ?? [:])
+                }
+            }.value
+        if case let .success((lib, family)) = opened {
+            // One open library, also when two loads overlap at launch.
+            if library == nil { library = lib }
+            settings.apply(family: family)
+        }
+        let watchedLast = settings.watchedLast
+        let result: Result<(LibraryBrowsing, HomeContent, [TVItem], [TVItem]), Error> =
+            await Task.detached(priority: .userInitiated) {
+                Result {
+                    let lib = try opened.get().0
+                    return try (
+                        lib, lib.home(rowLimit: rows),
+                        lib.movies(watchedLast: watchedLast), lib.shows(watchedLast: watchedLast)
+                    )
                 }
             }.value
         switch result {
         case let .success((lib, home, movies, shows)):
             library = lib
+            // The setting changed meanwhile: its own load brings the order.
+            guard watchedLast == settings.watchedLast else { return }
             self.home = home
             self.movies = movies
             self.shows = shows
@@ -69,6 +95,24 @@ final class BrowseModel: ObservableObject {
         case let .failure(error):
             phase = .failed(String(describing: error))
         }
+    }
+
+    /// TV-020: the cards follow at once.
+    func setDimWatched(_ on: Bool) async {
+        await change(ViewSettings.dimWatchedKey, ViewSettings.text(dimWatched: on))
+    }
+
+    /// TV-020: the lists are read again in the new order.
+    func setWatchedLast(_ on: Bool) async {
+        await change(ViewSettings.watchedLastKey, ViewSettings.text(watchedLast: on))
+        await load()
+    }
+
+    private func change(_ key: String, _ text: String?) async {
+        settings.set(key, text)
+        guard let library else { return }
+        let sent = await Task.detached { (try? library.recordSetting(key, text)) ?? false }.value
+        if sent { settings.markSeen(key, text) }
     }
 
     /// TV-011: the profiles of the open library (nil until it is open).

@@ -98,6 +98,7 @@ struct SettingsView: View {
             } header: {
                 Text("Library")
             }
+            AppearanceSection(browse: browse, settings: browse.settings)
             // UI-065: soft interface sounds, on by default on TV.
             Section {
                 Toggle("Interface Sounds", isOn: soundsBinding)
@@ -235,6 +236,31 @@ struct SettingsView: View {
             LabeledContent(title, value: value)
         }
         .accessibilityIdentifier(id)
+    }
+}
+
+/// TV-020: how watched titles look and where they are listed.
+private struct AppearanceSection: View {
+    let browse: BrowseModel
+    @ObservedObject var settings: ViewSettings
+
+    var body: some View {
+        Section {
+            Toggle("Dim Watched", isOn: Binding(
+                get: { settings.dimWatched },
+                set: { on in Task { await browse.setDimWatched(on) } }
+            ))
+            .accessibilityIdentifier("settings-dim-watched")
+            Toggle("Watched at the End", isOn: Binding(
+                get: { settings.watchedLast },
+                set: { on in Task { await browse.setWatchedLast(on) } }
+            ))
+            .accessibilityIdentifier("settings-watched-last")
+        } header: {
+            Text("Appearance")
+        } footer: {
+            Text("Watched titles look a little greyer until selected. At the end, they come after the rest in Movies and TV Shows; Continue Watching stays as it is.")
+        }
     }
 }
 

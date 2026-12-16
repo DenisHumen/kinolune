@@ -82,15 +82,28 @@ struct HomeContent: Equatable, Sendable {
 /// the main actor.
 protocol LibraryBrowsing: Sendable {
     func home(rowLimit: Int) throws -> HomeContent
-    func movies() throws -> [TVItem]
-    func shows() throws -> [TVItem]
+    /// By title; with `watchedLast` the fully watched titles after the rest
+    /// (TV-020, the core sorts).
+    func movies(watchedLast: Bool) throws -> [TVItem]
+    func shows(watchedLast: Bool) throws -> [TVItem]
     func episodes(showID: String) throws -> [TVItem]
     func item(id: String) throws -> TVItem?
     func genres(id: String) throws -> [String]
     /// TV-019: the ratings and the age rating of an item.
     func facts(id: String) throws -> ItemFacts
+    /// TV-020: the family's values of the interface settings of the active
+    /// profile, by preference key (SYNC-021); nil is the default.
+    func familySettings() throws -> [String: String?]
+    /// Sends a change to the profile's other devices; false without a family.
+    func recordSetting(_ key: String, _ text: String?) throws -> Bool
     /// TV-011: the profiles of this library; they filter every list above.
     var profileService: ProfileService? { get }
+}
+
+extension LibraryBrowsing {
+    /// By title, whatever the setting (what does not depend on the order).
+    func movies() throws -> [TVItem] { try movies(watchedLast: false) }
+    func shows() throws -> [TVItem] { try shows(watchedLast: false) }
 }
 
 /// A season of a show and its episodes, in order.
@@ -149,22 +162,50 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
             if p.durationMs > 0, !entry.upNext {
                 item.progress = min(1, max(0, Double(p.positionMs) / Double(p.durationMs)))
             }
-            item.watched = p.watched
+            // The progress of an Up Next entry is that of the episode before.
+            item.watched = p.watched && !entry.upNext
             item.upNext = entry.upNext
             return item
         }.map(withShowTitle)
         return try HomeContent(
             continueWatching: continuing,
-            recentMovies: browser.recentlyAdded(kind: .movie, max: limit).map(TVItem.init),
-            recentShows: browser.recentlyAdded(kind: .show, max: limit).map(TVItem.init)
+            recentMovies: marked(browser.recentlyAdded(kind: .movie, max: limit), .movie),
+            recentShows: marked(browser.recentlyAdded(kind: .show, max: limit), .show)
         )
     }
 
-    func movies() throws -> [TVItem] { try browser.movies().map(TVItem.init) }
-    func shows() throws -> [TVItem] { try browser.shows().map(TVItem.init) }
+    func movies(watchedLast: Bool) throws -> [TVItem] {
+        try marked(browser.titles(kind: .movie, watchedLast: watchedLast), .movie)
+    }
+
+    func shows(watchedLast: Bool) throws -> [TVItem] {
+        try marked(browser.titles(kind: .show, watchedLast: watchedLast), .show)
+    }
+
+    /// Titles with their watched state (TV-020).
+    private func marked(_ items: [LibraryItem], _ kind: LibraryItemKind) throws -> [TVItem] {
+        guard !items.isEmpty else { return [] }
+        let watched = try Set(browser.watchedTitles(kind: kind))
+        return items.map {
+            var item = TVItem($0)
+            item.watched = watched.contains(item.id)
+            return item
+        }
+    }
 
     func episodes(showID: String) throws -> [TVItem] {
-        try browser.episodes(showId: showID).map(TVItem.init)
+        let progress = try browser.episodeProgress(showId: showID)
+        return try browser.episodes(showId: showID).map {
+            var item = TVItem($0)
+            if let p = progress[item.id] { item.apply(p) }
+            return item
+        }
+    }
+
+    func familySettings() throws -> [String: String?] { try browser.uiSettings() }
+
+    func recordSetting(_ key: String, _ text: String?) throws -> Bool {
+        try browser.recordUiSetting(key: key, value: text)
     }
 
     /// An episode with the title of its show (the core's item has only the
@@ -178,11 +219,10 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
 
     func item(id: String) throws -> TVItem? {
         guard var item = try browser.item(id: id).map(TVItem.init).map(withShowTitle) else { return nil }
-        if let p = try browser.progress(id: id) {
-            item.watched = p.watched
-            if p.durationMs > 0, !p.watched, p.positionMs > 0 {
-                item.progress = min(1, Double(p.positionMs) / Double(p.durationMs))
-            }
+        if item.kind == .show {
+            item.watched = try browser.watchedTitles(kind: .show).contains(id)
+        } else if let p = try browser.progress(id: id) {
+            item.apply(p)
         }
         return item
     }
@@ -224,6 +264,14 @@ extension TVItem {
             posterURL: TVItem.imageURL(item.posterUrl),
             backdropURL: TVItem.imageURL(item.backdropUrl)
         )
+    }
+
+    /// The watched state, and the watched part of a started item.
+    mutating func apply(_ p: LibraryProgress) {
+        watched = p.watched
+        if p.durationMs > 0, !p.watched, p.positionMs > 0 {
+            progress = min(1, Double(p.positionMs) / Double(p.durationMs))
+        }
     }
 
     /// Only http(s) images are shown: `file://` art of a Mac's local
