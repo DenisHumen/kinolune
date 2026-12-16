@@ -14,9 +14,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart';
 
 import '../branding.dart';
+import '../integration/player.dart' show PlayerBarSurface;
 import '../l10n/l10n.dart';
 import '../services/external_links.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
 import '../widgets/kinolune_plus.dart';
 import 'plus_purchase_controller.dart';
 
@@ -73,23 +75,49 @@ class _PlusPaywallState extends State<PlusPaywall> {
                         ),
                       ),
                     const SizedBox(height: 8),
-                    KinolunePlusName(style: theme.textTheme.headlineMedium),
-                    const SizedBox(height: 16),
-                    for (final (icon, text) in [
-                      (Icons.public, l.plusPaywallFeatureRemote),
-                      (Icons.sync, l.plusPaywallFeatureSync),
-                      (
-                        Icons.notifications_active_outlined,
-                        l.plusPaywallFeaturePush,
+                    Center(
+                      child: KinolunePlusName(
+                        style: theme.textTheme.headlineMedium,
                       ),
-                    ])
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(icon),
-                        title: Text(text),
+                    ),
+                    const SizedBox(height: 20),
+                    _Panel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 14,
+                        children: [
+                          for (final (icon, text) in [
+                            (Icons.public, l.plusPaywallFeatureRemote),
+                            (Icons.sync, l.plusPaywallFeatureSync),
+                            (
+                              Icons.notifications_active_outlined,
+                              l.plusPaywallFeaturePush,
+                            ),
+                          ])
+                            Row(
+                              children: [
+                                _Sign(icon),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Text(
+                                    text,
+                                    style: theme.textTheme.bodyLarge,
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
                       ),
-                    Text(l.plusPaywallFree, style: theme.textTheme.bodySmall),
-                    const SizedBox(height: 16),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      l.plusPaywallFree,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: KColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
                     ..._body(context),
                   ],
                 ),
@@ -140,11 +168,18 @@ class _PlusPaywallState extends State<PlusPaywall> {
           key: const ValueKey('plus-paywall-no-plans'),
         ),
       if (!active)
-        for (final p in c.plans) _PlanTile(plan: p, controller: c),
+        for (final (i, p) in c.plans.indexed) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _PlanTile(plan: p, controller: c),
+        ],
       if (!active && c.selected != null) ...[
-        const SizedBox(height: 12),
+        const SizedBox(height: 18),
         FilledButton(
           key: const ValueKey('plus-paywall-buy'),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(54),
+            shape: const StadiumBorder(),
+          ),
           onPressed: c.busy ? null : () => unawaited(c.buy()),
           child: c.busy
               ? const SizedBox.square(
@@ -177,15 +212,21 @@ class _PlusPaywallState extends State<PlusPaywall> {
         ? ''
         : DateFormat.yMMMd(Localizations.localeOf(context).toString())
               .format(until.toLocal());
-    return Card(
+    return _Panel(
       key: const ValueKey('plus-paywall-status'),
-      child: ListTile(
-        leading: const Icon(Icons.check_circle_outline),
-        title: Text(
-          c.status.inTrial
-              ? l.plusPaywallActiveTrial(date)
-              : l.plusPaywallActive(date),
-        ),
+      child: Row(
+        children: [
+          const _Sign(Icons.check_rounded),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              c.status.inTrial
+                  ? l.plusPaywallActiveTrial(date)
+                  : l.plusPaywallActive(date),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -211,7 +252,10 @@ class _PlusPaywallState extends State<PlusPaywall> {
               ? '$legal ${l.plusPaywallLegalTrial}'
               : legal,
           key: const ValueKey('plus-paywall-legal'),
-          style: theme.textTheme.bodySmall,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: KColors.textSecondary,
+          ),
         ),
       ],
       const SizedBox(height: 8),
@@ -237,6 +281,43 @@ class _PlusPaywallState extends State<PlusPaywall> {
   }
 }
 
+/// The dark rounded panel of the player's bar (DSN-047).
+class _Panel extends StatelessWidget {
+  const _Panel({super.key, required this.child});
+
+  final Widget child;
+
+  static const double radius = 24;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      const Positioned.fill(child: PlayerBarSurface(radius: radius)),
+      Padding(padding: const EdgeInsets.all(18), child: child),
+    ],
+  );
+}
+
+/// A sign in a quiet circle.
+class _Sign extends StatelessWidget {
+  const _Sign(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40,
+    height: 40,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: KColors.overlay(.1),
+    ),
+    child: Icon(icon, size: 21, color: KColors.textPrimary),
+  );
+}
+
+/// A plan with the store's price. Both stay in sight, so the prices can be
+/// compared; the chosen one has a bright edge and a tick.
 class _PlanTile extends StatelessWidget {
   const _PlanTile({required this.plan, required this.controller});
 
@@ -246,37 +327,64 @@ class _PlanTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final theme = Theme.of(context).textTheme;
     final selected = controller.selected == plan;
-    final scheme = Theme.of(context).colorScheme;
     final price = switch (plan.period) {
       PlanPeriod.monthly => l.plusPaywallPerMonth(plan.price),
       PlanPeriod.annual => l.plusPaywallPerYear(plan.price),
     };
+    final name = plan.period == PlanPeriod.monthly
+        ? l.plusPaywallMonthly
+        : l.plusPaywallAnnual;
     final trial = plan.freeTrial;
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: selected ? scheme.primary : scheme.outlineVariant,
-          width: selected ? 2 : 1,
+    final terms = trial == null
+        ? price
+        : l.plusPaywallTrialThen(_trialText(l, trial), price);
+    final still = MediaQuery.disableAnimationsOf(context);
+    return KFocusable(
+      key: ValueKey('plus-paywall-plan-${plan.period.name}'),
+      selected: selected,
+      // The remote starts at the chosen plan.
+      autofocus: selected && KDensity.of(context).isTv,
+      semanticLabel: '$name, $terms',
+      radius: _Panel.radius,
+      shadow: false,
+      focusScale: 1.02,
+      onActivate: controller.busy ? null : () => controller.select(plan),
+      builder: (context, _) => AnimatedContainer(
+        duration: still ? Duration.zero : const Duration(milliseconds: 180),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(_Panel.radius),
+          border: Border.all(
+            color: selected ? KColors.accent : Colors.transparent,
+            width: 2,
+          ),
         ),
-      ),
-      child: ListTile(
-        key: ValueKey('plus-paywall-plan-${plan.period.name}'),
-        selected: selected,
-        onTap: controller.busy ? null : () => controller.select(plan),
-        leading: Icon(
-          selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-        ),
-        title: Text(
-          plan.period == PlanPeriod.monthly
-              ? l.plusPaywallMonthly
-              : l.plusPaywallAnnual,
-        ),
-        subtitle: Text(
-          trial == null
-              ? price
-              : l.plusPaywallTrialThen(_trialText(l, trial), price),
+        child: _Panel(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: theme.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      terms,
+                      style: theme.bodyMedium?.copyWith(
+                        color: KColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+              Icon(
+                selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                color: selected ? KColors.accent : KColors.textSecondary,
+              ),
+            ],
+          ),
         ),
       ),
     );
