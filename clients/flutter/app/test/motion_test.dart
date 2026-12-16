@@ -7,8 +7,10 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/reduce_motion.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/k_overlays.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
@@ -81,6 +83,40 @@ void main() {
       expect(MediaQuery.disableAnimationsOf(screen), name != 'neither');
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
+    });
+  }
+
+  for (final reduce in [true, false]) {
+    testWidgets('a sheet ${reduce ? 'appears in place' : 'slides up'} '
+        '(iOS Reduce Motion: $reduce)', (t) async {
+      t.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(reduceMotion: reduce);
+      addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      setSurface(t, const Size(390, 844), dpr: 2);
+      await t.pumpWidget(
+        MaterialApp(
+          builder: (_, child) => SystemReduceMotion(
+            child: FormFactorScope(formFactor: FormFactor.phone, child: child!),
+          ),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showKSheet<void>(
+                context: context,
+                builder: (_) => const SizedBox(height: 300),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('open'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 16));
+      final sheet = find.byKey(const ValueKey('k-sheet-glass'));
+      final first = t.getTopLeft(sheet).dy;
+      await t.pumpAndSettle();
+      final last = t.getTopLeft(sheet).dy;
+      expect(first, reduce ? last : greaterThan(last));
     });
   }
 

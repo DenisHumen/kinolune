@@ -157,6 +157,10 @@ Future<T?> showKSheet<T>({
     constraints: constraints,
     barrierColor: barrierColor,
     routeSettings: routeSettings,
+    // BUG-134: the sheet appears in place instead of sliding up.
+    sheetAnimationStyle: PaMotion.of(context).reduceMotion
+        ? AnimationStyle.noAnimation
+        : null,
     backgroundColor: Colors.transparent,
     elevation: 0,
     builder: (context) => KGlassSheet(
