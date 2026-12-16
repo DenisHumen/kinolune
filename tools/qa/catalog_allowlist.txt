@@ -75,6 +75,7 @@ knowledge-error  # error text under «Сохранить в файлах»; cite
 knowledge-replace-dialog  # «Заменить NFO?» dialog container; cited as REV-32
 library-active-filters  # status text: the picked filters in words (DSN-046)
 library-kind  # panel of the Movies / TV Shows segmented control (UI-073); its tabs are cited by label
+library-options-sheet  # container of the view, sorting and filters (DSN-046)
 library-phone-header  # phone header of the Library page (UI-072), not interactive; the switch in it is cited as LIB rows
 liquid-bubble  # DSN-039: painted selection bubble of the liquid tab pills, not interactive (CARD-62)
 live-frame-incoming  # the new live frame fading in over the old one (TWI-711)
