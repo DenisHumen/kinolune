@@ -400,6 +400,11 @@ void main() {
       );
       island.enabled = false;
       await pumpEventQueue();
+      expect(calls.last.method, 'end');
+      island.dispose();
+      c.dispose();
+    });
+
     testWidgets('silence of a sleeping phone does not end it', (t) async {
       final (tv, phone) = await _pair();
       final c = RemoteController(phone)..start();
