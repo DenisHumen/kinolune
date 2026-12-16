@@ -380,20 +380,20 @@ class _DevicesScreenState extends State<DevicesScreen> {
                                 Semantics(
                                   container: true,
                                   child: SizedBox(
-                                  width: 220,
-                                  child: TextField(
-                                    key: const ValueKey('devices-code'),
-                                    controller: _code,
-                                    focusNode: _codeFocus,
-                                    keyboardType: TextInputType.number,
-                                    maxLength: 7,
-                                    decoration: InputDecoration(
-                                      labelText: l.devicesCodeField,
-                                      counterText: '',
+                                    width: 220,
+                                    child: TextField(
+                                      key: const ValueKey('devices-code'),
+                                      controller: _code,
+                                      focusNode: _codeFocus,
+                                      keyboardType: TextInputType.number,
+                                      maxLength: 7,
+                                      decoration: InputDecoration(
+                                        labelText: l.devicesCodeField,
+                                        counterText: '',
+                                      ),
+                                      onSubmitted: (v) => _join(v),
                                     ),
-                                    onSubmitted: (v) => _join(v),
                                   ),
-                                ),
                                 ),
                                 KButton(
                                   label: l.devicesConnect,

@@ -21,6 +21,12 @@ void main() {
     await t.pumpWidget(at(0));
     await t.tap(find.text('Row'));
     expect(taps, 1);
+    // Results that come as the screen opens: nobody has aimed yet.
+    await t.pumpWidget(at(5));
+    await t.tap(find.text('Row'));
+    expect(taps, 2);
+    taps = 1;
+    await t.pump(ShiftGuard.pause);
     await t.pumpWidget(at(1));
     await t.tap(find.text('Row'), warnIfMissed: false);
     expect(taps, 1);

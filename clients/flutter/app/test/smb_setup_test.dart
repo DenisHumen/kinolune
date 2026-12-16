@@ -80,7 +80,7 @@ Future<AppServices> _open(
   await t.pumpWidget(
     testApp(services, formFactor: formFactor, section: Section.settings),
   );
-  await settle(t, 12);
+  await settle(t);
   return services;
 }
 
@@ -89,7 +89,7 @@ Future<void> _tapKey(WidgetTester t, String key) async {
   await t.ensureVisible(f);
   await t.pump();
   await t.tap(f);
-  await settle(t, 12);
+  await settle(t, 6);
 }
 
 Future<void> _enter(WidgetTester t, String key, String text) async {
@@ -104,9 +104,9 @@ Future<void> _startSmb(WidgetTester t, AppLocalizations l) async {
   await openSettingsGroup(t, 'library');
   await t.ensureVisible(find.text(l.addSourceTitle).first);
   await t.tap(find.text(l.addSourceTitle).first);
-  await settle(t, 12);
+  await settle(t, 6);
   await t.tap(find.text(l.sourcesTypeSmb));
-  await settle(t, 12);
+  await settle(t, 6);
 }
 
 Future<void> _signIn(WidgetTester t, {String password = 'secret'}) async {
@@ -138,14 +138,14 @@ Future<void> _sourcesWithBroken(
 ) async {
   await t.ensureVisible(find.text(l.sourcesManage));
   await t.tap(find.text(l.sourcesManage));
-  await settle(t, 12);
+  await settle(t, 8);
   _fake(services).nextError = const SourceException(
     SourceErrorCode.shareNotFound,
     'source 1: not found: smb://192.168.1.10/home: share not found: '
     'Connect failed: Tree Connect failed (NT status 0xC00000CC)',
   );
   await services.checkSource(id);
-  await settle(t, 12);
+  await settle(t, 4);
   await t.scrollUntilVisible(
     find.byKey(ValueKey('source-card-$id')),
     300,
@@ -282,9 +282,9 @@ void main() {
       await _open(t, discovery: _nas);
       await t.ensureVisible(find.text(en.addSourceTitle).first);
       await t.tap(find.text(en.addSourceTitle).first);
-      await settle(t, 12);
+      await settle(t, 6);
       await t.tap(find.text('Home NAS'));
-      await settle(t, 12);
+      await settle(t, 6);
       expect(find.text(en.sourcesSmbSetupStep(2, 3)), findsOneWidget);
       expect(
         find.text(en.sourcesSmbSetupLoginHeading('192.168.1.10')),
@@ -320,7 +320,7 @@ void main() {
       await _signIn(t);
       expect(find.text(en.sourcesSmbErrorUnreachable), findsOneWidget);
       await t.tap(find.byTooltip(en.commonBack).last);
-      await settle(t, 12);
+      await settle(t, 4);
       await _enter(t, 'smb-server', '192.168.1.10');
       await _tapKey(t, 'smb-next');
       await _signIn(t, password: 'wrong');
@@ -335,7 +335,7 @@ void main() {
         FakeSmbServer(address: '192.168.1.10', guestShares: const {}),
       ];
       await t.tap(find.byTooltip(en.commonBack).last);
-      await settle(t, 12);
+      await settle(t, 4);
       await _tapKey(t, 'smb-guest');
       _fake(services).nextError = const SourceException(
         SourceErrorCode.permissionDenied,
@@ -460,7 +460,7 @@ void main() {
       // The right one opens like any share; Enter works too.
       await _enter(t, 'smb-share-name', 'kino');
       await t.testTextInput.receiveAction(TextInputAction.go);
-      await settle(t, 12);
+      await settle(t, 6);
       expect(find.text('192.168.1.10 › kino'), findsOneWidget);
       await _tapKey(t, 'smb-folder-films');
       await _tapKey(t, 'smb-use-folder');
@@ -497,7 +497,7 @@ void main() {
       // Typing stays possible next to what was found.
       expect(find.byKey(const ValueKey('smb-share-name')), findsOneWidget);
       await t.tap(find.text(en.sourcesSmbSetupFoundShare('shared')));
-      await settle(t, 12);
+      await settle(t, 6);
       await _tapKey(t, 'smb-folder-torrents');
       await _tapKey(t, 'smb-folder-downloads');
       await _tapKey(t, 'smb-use-folder');
@@ -583,7 +583,7 @@ void main() {
         expect(t.takeException(), isNull);
         _fake(services).smbServers = [hiding(owners)];
         await t.tap(find.byTooltip(ru.commonBack).last);
-        await settle(t, 12);
+        await settle(t, 6);
         await _tapKey(t, 'smb-connect');
         await capture(t, 'ui-031/03-usual-name-found-$name');
       });
@@ -612,7 +612,7 @@ void main() {
       await openSourceMenu(t, m.id);
       final edit = find.byKey(const ValueKey('source-menu-edit'));
       await t.tap(edit);
-      await settle(t, 12);
+      await settle(t, 6);
       expect(
         find.text('home › alex › smb_shared › torrents › downloads'),
         findsOne,
@@ -679,14 +679,14 @@ void main() {
       await _startSmb(t, en);
       // The found server has the focus: OK opens the sign-in.
       await t.sendKeyEvent(LogicalKeyboardKey.select);
-      await settle(t, 12);
+      await settle(t, 6);
       expect(find.text(en.sourcesSmbSetupStep(2, 3)), findsOneWidget);
       // Text comes from the on-screen keyboard or a phone (UI-027).
       await _signIn(t);
       // The first shared folder has the focus; OK opens it.
       expect(_focused(find.byKey(const ValueKey('smb-share-Media'))), isTrue);
       await t.sendKeyEvent(LogicalKeyboardKey.select);
-      await settle(t, 12);
+      await settle(t, 6);
       expect(find.text('192.168.1.10 › Media'), findsOneWidget);
       // Down to "Use this folder", then OK.
       final use = find.byKey(const ValueKey('smb-use-folder'));
@@ -696,7 +696,7 @@ void main() {
       }
       expect(_focused(use), isTrue);
       await t.sendKeyEvent(LogicalKeyboardKey.select);
-      await settle(t, 12);
+      await settle(t, 6);
       expect(_fake(services).drafts.single.address, 'smb://192.168.1.10/Media');
     });
   });
@@ -720,7 +720,7 @@ void main() {
         );
         Future<void> back() async {
           await t.tap(find.byTooltip(en.commonBack).last);
-          await settle(t, 12);
+          await settle(t, 6);
           expect(t.takeException(), isNull);
           expect(find.byType(ErrorWidget), findsNothing);
         }
@@ -880,7 +880,7 @@ void main() {
       await settle(t, 2);
       await capture(t, 'smb-easy/08-broken-source-desktop');
       await t.tap(fix);
-      await settle(t, 12);
+      await settle(t, 6);
       await capture(t, 'smb-easy/09-fix-picker-desktop');
     });
   });
