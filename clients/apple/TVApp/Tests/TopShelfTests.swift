@@ -23,14 +23,17 @@ private final class ShelfLibrary: LibraryBrowsing, @unchecked Sendable {
         return rows
     }
 
-    func movies() throws -> [TVItem] { [] }
-    func shows() throws -> [TVItem] { [] }
+    func movies(watchedLast _: Bool) throws -> [TVItem] { [] }
+    func shows(watchedLast _: Bool) throws -> [TVItem] { [] }
     func episodes(showID _: String) throws -> [TVItem] { [] }
     func item(id: String) throws -> TVItem? {
         (rows.continueWatching + rows.recentMovies + rows.recentShows).first { $0.id == id }
     }
 
     func genres(id _: String) throws -> [String] { [] }
+    func facts(id _: String) throws -> ItemFacts { ItemFacts() }
+    func familySettings() throws -> [String: String?] { [:] }
+    func recordSetting(_: String, _: String?) throws -> Bool { false }
 }
 
 /// Serves one picture for every URL, or fails.
