@@ -27,6 +27,8 @@ private final class FakeImageSource: ImageSource, @unchecked Sendable {
         context.fill(CGRect(x: 0, y: 0, width: 40, height: 60))
     }
 
+    static let jpeg = UIImage(data: png)?.jpegData(compressionQuality: 0.9) ?? Data()
+
     /// A picture that differs by URL (readers ignore what follows a PNG).
     static func picture(_ remoteURL: String) -> Data { png + Data(remoteURL.utf8) }
 
@@ -293,7 +295,9 @@ final class LibraryStorageTests: XCTestCase {
         let bad = [
             Data("<!DOCTYPE html><html><body>Sign in</body></html>".utf8), Data(),
             FakeImageSource.png.prefix(FakeImageSource.png.count / 2),
+            FakeImageSource.jpeg.prefix(FakeImageSource.jpeg.count - 20),
         ]
+        XCTAssertTrue(ImageCache.isImage(FakeImageSource.jpeg))
         let source = FakeImageSource(bodies: bad)
         let loader = CachedImageLoader(cache: cache, source: source)
         for _ in bad {

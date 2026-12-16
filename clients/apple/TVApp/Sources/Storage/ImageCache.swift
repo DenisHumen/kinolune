@@ -84,8 +84,18 @@ struct ImageCache: Sendable {
     /// Whether `data` is a whole image of a known format; reads the
     /// structure, does not decode the pixels.
     static func isImage(_ data: Data) -> Bool {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
-        return CGImageSourceGetCount(source) > 0 && CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) > 0,
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+        else { return false }
+        // ImageIO calls a cut PNG or JPEG complete: look for its end mark.
+        if data.starts(with: [0x89, 0x50, 0x4E, 0x47]) {
+            return data.range(of: Data("IEND".utf8), options: .backwards) != nil
+        }
+        if data.starts(with: [0xFF, 0xD8]) {
+            return data.range(of: Data([0xFF, 0xD9]), options: .backwards) != nil
+        }
+        return true
     }
 
     /// Bytes on disk.
