@@ -17,6 +17,8 @@ class MainFlutterWindow: NSWindow {
     LaunchLinks.shared.attach(messenger, window: self)
     // PLAY-012: AirPlay for the cast button.
     AirPlayBridge.shared.attach(messenger, view: flutterViewController.view)
+    // UI-051: the remote in the notch or the menu bar.
+    RemotePanel.shared.attach(messenger, window: self)
     // DSN-031: the system «Reduce transparency» flag for the glass.
     SystemTransparency.shared.attach(messenger)
     let windowChannel = FlutterMethodChannel(

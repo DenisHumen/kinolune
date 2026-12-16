@@ -356,6 +356,54 @@ void main() {
       c.dispose();
     });
 
+    test('the panel of a Mac: another device, the timeline, off', () async {
+      final (tv, phone) = await _pair();
+      final c = RemoteController(phone)..start();
+      final island = RemoteIsland(c, channel: channel, supported: true)
+        ..labels = {'ok': 'OK'}
+        ..start();
+      await _tell(tv, _state);
+      phone.receiveRemote(
+        RemoteControlFrame(
+          kind: RemoteFrameKind.state,
+          deviceId: 'kpc',
+          deviceName: 'PC',
+          body: _state.encode(),
+        ),
+      );
+      await pumpEventQueue();
+      // The latest to start is on the panel, the other one in its menu.
+      expect(calls.last.arguments, containsPair('device', 'kpc'));
+      expect(
+        calls.last.arguments,
+        containsPair('others', [
+          {'id': 'ktv', 'name': 'Big TV'},
+        ]),
+      );
+      expect(calls.last.arguments, containsPair('labels', {'ok': 'OK'}));
+      Future<void> send(MethodCall call) => messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(call),
+        null,
+      );
+      await send(const MethodCall('select', {'device': 'ktv'}));
+      await pumpEventQueue();
+      expect(calls.last.arguments, containsPair('device', 'ktv'));
+      tv.events.listen((e) => _tell(tv, _state));
+      await send(
+        const MethodCall('key', {'device': 'ktv', 'key': 'seek', 'ms': 5000}),
+      );
+      expect(
+        _commands(phone).last,
+        const RemoteCommand(RemoteButton.seek, ms: 5000),
+      );
+      island.enabled = false;
+      await pumpEventQueue();
+      expect(calls.last.method, 'end');
+      island.dispose();
+      c.dispose();
+    });
+
     test('a key wakes the sync and goes until the TV answers', () async {
       final (tv, phone) = await _pair();
       var now = DateTime(2026, 12, 16, 20);

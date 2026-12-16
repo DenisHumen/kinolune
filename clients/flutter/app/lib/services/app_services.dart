@@ -673,6 +673,14 @@ class AppServices extends ChangeNotifier {
   /// The same remote in the Dynamic Island and on the Lock Screen.
   late final RemoteIsland remoteIsland = RemoteIsland(remote);
 
+  /// UI-051: the remote outside the window of a Mac.
+  final ValueNotifier<bool> remotePanel = ValueNotifier(true);
+
+  Future<void> setRemotePanel(bool value) async {
+    remoteIsland.enabled = remotePanel.value = value;
+    await preferences.write(Preferences.remotePanel, value ? null : 'false');
+  }
+
   /// UI-050: other devices may control the player here.
   final ValueNotifier<bool> remoteAllowed = ValueNotifier(true);
 
@@ -1266,6 +1274,8 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.watchedLast) == 'true';
     await continueHidden.load();
     await _loadAdvancedSettingsGroups();
+    remoteIsland.enabled = remotePanel.value =
+        await preferences.read(Preferences.remotePanel) != 'false';
     remoteAllowed.value =
         await preferences.read(Preferences.remoteAllowed) != 'false';
     handoff.pauseOnTakeover.value =
@@ -2524,6 +2534,7 @@ class AppServices extends ChangeNotifier {
     remoteIsland.dispose();
     remote.dispose();
     remoteAllowed.dispose();
+    remotePanel.dispose();
     network?.dispose();
     unawaited(library.stopWatching());
     locale.dispose();

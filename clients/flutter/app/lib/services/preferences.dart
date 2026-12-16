@@ -18,6 +18,7 @@ abstract class Preferences {
   /// (SYNC-003); absent = pause.
   static const takeoverPause = 'sync_takeover_pause';
   static const remoteAllowed = 'remote_allowed';
+  static const remotePanel = 'remote_panel';
 
   /// BUG-072: milliseconds since the epoch until which the Home banner
   /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).
