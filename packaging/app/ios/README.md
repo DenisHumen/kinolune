@@ -34,7 +34,12 @@ PA_PREBUILT_URL=https://github.com/DenisHumen/kinolune/releases/download/prebuil
 packaging/app/ios/mpv-frameworks.sh clients/flutter/packages/media_kit_libs_ios_video/ios/Frameworks \
   /tmp/libmpv-ios-arm64 /tmp/libmpv-ios-sim-arm64
 
-# 3. Сборка приложения (pod install подхватит фреймворки)
+# 3. libsmb2 для источников SMB (BUG-156; секунды, после шага 2)
+tools/libsmb2/build.sh ios-arm64 && tools/libsmb2/build.sh ios-sim-arm64
+packaging/app/ios/smb-framework.sh clients/flutter/packages/media_kit_libs_ios_video/ios/Frameworks \
+  tools/libsmb2/out/ios-arm64 tools/libsmb2/out/ios-sim-arm64
+
+# 4. Сборка приложения (pod install подхватит фреймворки)
 cd clients/flutter/app && flutter build ios --simulator --debug
 ```
 

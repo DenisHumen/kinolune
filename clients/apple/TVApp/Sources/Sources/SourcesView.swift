@@ -2,8 +2,8 @@
 // TV-008 (partly, with TV-009): Settings → Sources. The sources of the
 // library this Apple TV reads (`sources` of the core), whether each one
 // answers on this network, and the password a source needs on this device
-// (kept in the Keychain through the core). Adding sources and the pairing
-// with a phone are not here yet (TV-008).
+// (kept in the Keychain through the core). Adding one and the code for a
+// phone are in Setup/ (TV-008).
 // DSN-030 (v2): the system list over the ambient background.
 import PACore
 import SwiftUI
@@ -85,6 +85,8 @@ final class SourcesModel: ObservableObject {
 
 struct SourcesView: View {
     @StateObject private var model: SourcesModel
+    @EnvironmentObject private var setup: SetupModel
+    @EnvironmentObject private var router: AppRouter
 
     init(library: PlaybackLibrary?) {
         _model = StateObject(wrappedValue: SourcesModel(library: library))
@@ -93,6 +95,17 @@ struct SourcesView: View {
     var body: some View {
         ZStack {
             List {
+                // TV-008: adding and reading them on the TV itself.
+                Section {
+                    FillCard()
+                    Button("Transfer settings from your phone") { router.open(.setup) }
+                        .accessibilityIdentifier("sources-phone")
+                    Button("Add manually") { router.open(.addSource) }
+                        .accessibilityIdentifier("sources-add")
+                    Button("Scan again") { setup.fill() }
+                        .disabled(setup.progress != nil || model.rows.isEmpty)
+                        .accessibilityIdentifier("sources-scan")
+                }
                 Section {
                     if model.rows.isEmpty {
                         Text(model.error ?? String(localized: "No sources in this library."))
@@ -160,6 +173,7 @@ struct SourcesView: View {
         .padding(.vertical, Theme.safeVertical)
         .v2Background()
         .task { await model.load() }
+        .onChange(of: setup.progress == nil) { _, _ in Task { await model.load() } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-sources")
     }

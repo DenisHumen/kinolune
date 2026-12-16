@@ -116,6 +116,66 @@ void main() {
     expect(phone.allowed, ['tv']);
   });
 
+  test('a source that comes with sync is scanned at once', () async {
+    final (:tv, phone: _) = _lan();
+    final services = await _services(tv);
+    await services.refreshSources();
+    await services.startSync();
+    final watched = (services.library as FakeLibrary).watchStarts;
+    // The core applied the source of another device.
+    final nas = await services.sourceManager.create(
+      const SourceDraft(
+        type: SourceType.smb,
+        name: 'NAS',
+        address: 'smb://nas/media',
+        password: 's3cret',
+        sync: SourceSyncMode.password,
+      ),
+    );
+    tv.changeElsewhere();
+    for (var i = 0; i < 100 && services.sessionScans.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(services.sessionScans.keys, [nas.id]);
+    expect((services.library as FakeLibrary).watchStarts, watched + 1);
+    // Scanned now: the next change of the family scans nothing.
+    final at = services.sessionScans[nas.id]!.at;
+    tv.changeElsewhere();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(services.sessionScans[nas.id]!.at, at);
+  });
+
+  for (final keep in [true, false]) {
+    testWidgets('sources go with the device: ${keep ? 'on' : 'off'}', (
+      t,
+    ) async {
+      final (:tv, :phone) = _lan();
+      final services = await _services(phone);
+      await services.sourceManager.create(
+        const SourceDraft(
+          type: SourceType.smb,
+          name: 'NAS',
+          address: 'smb://nas/media',
+        ),
+      );
+      setSurface(t, const Size(1280, 900));
+      await t.pumpWidget(testApp(services));
+      await settle(t);
+      await tv.joinAsk(phone.offeredFamilyId);
+      await settle(t);
+      final share = find.byKey(const ValueKey('family-share-sources'));
+      expect(t.widget<SwitchListTile>(share).value, isTrue);
+      if (!keep) {
+        await t.tap(share);
+        await settle(t, 4);
+      }
+      await t.tap(find.byKey(const ValueKey('family-join-allow')));
+      await settle(t);
+      expect(phone.sharedSources, keep ? 1 : 0);
+      expect(phone.allowed, ['tv']);
+    });
+  }
+
   testWidgets('declined or withdrawn: nothing is shared', (t) async {
     final (:tv, :phone) = _lan();
     final services = await _services(phone);

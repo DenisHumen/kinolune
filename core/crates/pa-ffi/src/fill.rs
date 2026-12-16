@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Filling the library on Apple TV itself (TV-008): adding an SMB or WebDAV
+//! source, reading its files and fetching posters and descriptions. The
+//! same core calls as the Flutter app's (`pa-frb` `sources.rs`,
+//! `library.rs`).
+
+use std::path::PathBuf;
+use std::sync::{Arc, PoisonError, Weak};
+
+use pa_catalog as c;
+use pa_secrets::SecretString;
+use pa_sources::{NewSource, SourceKind};
+use pa_sync::lan::service::SyncService;
+
+use crate::{CoreLibraryBrowser, LibraryBrowseError, PlayCheck};
+
+/// Kinds of sources the TV's own form adds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum NewSourceKind {
+    Smb,
+    WebDav,
+}
+
+/// The form. Nothing prints the password.
+#[derive(Clone, uniffi::Record)]
+pub struct NewSourceForm {
+    pub kind: NewSourceKind,
+    /// `nas.local/Movies`, `smb://192.168.1.2/Movies`,
+    /// `https://host/dav`; without a login in it.
+    pub address: String,
+    /// Empty: a guest.
+    pub username: String,
+    pub password: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AddedSource {
+    /// `None`: nothing was added, see `check`.
+    pub source_id: Option<i64>,
+    pub check: PlayCheck,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FillStage {
+    Connecting,
+    /// Listing folders: `files` grows.
+    Listing,
+    /// Recognising files: `done` of `total`.
+    Reading,
+    /// Posters and descriptions: `done` of `total`.
+    Details,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FillProgress {
+    pub stage: FillStage,
+    pub files: u64,
+    pub done: u64,
+    /// 0 while unknown.
+    pub total: u64,
+}
+
+/// Called on a core thread: return fast.
+#[uniffi::export(with_foreign)]
+pub trait FillListener: Send + Sync {
+    fn on_progress(&self, progress: FillProgress);
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FillReport {
+    pub files: u64,
+    /// What went wrong along the way, one line per source; secrets masked.
+    pub errors: Vec<String>,
+    pub cancelled: bool,
+}
+
+/// What a person types, as an address of the kind.
+fn address_of(kind: NewSourceKind, typed: &str) -> Result<String, LibraryBrowseError> {
+    let typed = typed.trim().trim_start_matches(r"\\").replace('\\', "/");
+    let typed = typed.trim_start_matches("//");
+    if typed.is_empty() || typed.contains('@') {
+        return Err(LibraryBrowseError::Invalid {
+            details: "the address is empty or has a login in it".into(),
+        });
+    }
+    Ok(match typed.split_once("://") {
+        Some(_) => typed.to_owned(),
+        None if kind == NewSourceKind::Smb => format!("smb://{typed}"),
+        // A bare name is our guess: the safe one.
+        None => format!("https://{typed}"),
+    })
+}
+
+/// `Movies` of `smb://nas/media/Movies`, else the host.
+fn name_of(address: &str) -> String {
+    let rest = address.split_once("://").map_or(address, |(_, r)| r);
+    let last = rest.trim_end_matches('/').rsplit('/').next();
+    last.unwrap_or(rest).to_owned()
+}
+
+impl CoreLibraryBrowser {
+    /// The sync to tell about edited sources.
+    pub(crate) fn set_family(&self, service: &Arc<SyncService>) {
+        *self.family.lock().unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(service);
+    }
+
+    /// Sources were added or changed: files open anew, and the devices of
+    /// the family hear of a source that syncs.
+    pub(crate) fn sources_edited(&self) {
+        self.opener.reset();
+        if self.catalog.sync_sources().is_ok_and(|n| n > 0) {
+            let family: Weak<SyncService> = self
+                .family
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            if let Some(service) = family.upgrade() {
+                service.flush();
+            }
+        }
+    }
+
+    fn token(&self) -> c::CancelToken {
+        let token = c::CancelToken::new();
+        *self.filling.lock().unwrap_or_else(PoisonError::into_inner) = Some(token.clone());
+        token
+    }
+}
+
+#[uniffi::export]
+impl CoreLibraryBrowser {
+    /// The shared folders of an SMB server, for the form. Blocks on the
+    /// network.
+    pub fn smb_shares(
+        &self,
+        host: String,
+        username: String,
+        password: String,
+    ) -> Result<Vec<String>, LibraryBrowseError> {
+        let login = smb_login(&host, &username, password)?;
+        let shares = pa_sources::smb_shares(&login).map_err(|e| LibraryBrowseError::Failed {
+            details: e.to_string(),
+        })?;
+        Ok(shares.into_iter().map(|s| s.name).collect())
+    }
+
+    /// Adds a source and opens it once. If it does not open it is not kept
+    /// and `check` says why, so the form stays as it was typed. The
+    /// password goes into the secret store only. Blocks on the network.
+    pub fn add_source(&self, form: NewSourceForm) -> Result<AddedSource, LibraryBrowseError> {
+        let manager = self
+            .manager()
+            .ok_or_else(|| LibraryBrowseError::Unavailable {
+                details: "sources are not connected".into(),
+            })?;
+        let address = address_of(form.kind, &form.address)?;
+        let kind = match form.kind {
+            NewSourceKind::Smb => SourceKind::Smb,
+            NewSourceKind::WebDav => SourceKind::WebDav,
+        };
+        let mut new = NewSource::new(kind, name_of(&address), address);
+        let username = form.username.trim();
+        if !username.is_empty() {
+            new = new.with_login(username, SecretString::new(form.password));
+        }
+        let source = manager
+            .create(new)
+            .map_err(|e| LibraryBrowseError::Invalid {
+                details: e.to_string(),
+            })?;
+        let check = self.check_source(source.id);
+        if check != PlayCheck::Ready {
+            let _ = manager.delete(source.id);
+            return Ok(AddedSource {
+                source_id: None,
+                check,
+            });
+        }
+        self.sources_edited();
+        Ok(AddedSource {
+            source_id: Some(source.id),
+            check,
+        })
+    }
+
+    /// Reads the files of `source_id` (`None`: of every source), then
+    /// fetches titles, posters and descriptions in `language` (`ru-RU`)
+    /// with a cache in `cache_dir` (empty: files only). Blocks until it is
+    /// done or [`stop_filling`](Self::stop_filling); what was found by then
+    /// stays.
+    pub fn fill_library(
+        &self,
+        source_id: Option<i64>,
+        cache_dir: String,
+        language: String,
+        listener: Arc<dyn FillListener>,
+    ) -> Result<FillReport, LibraryBrowseError> {
+        let token = self.token();
+        let mut report = FillReport {
+            files: 0,
+            errors: Vec::new(),
+            cancelled: false,
+        };
+        self.catalog.scan(source_id, &token, &mut |u| {
+            report.files = report.files.max(u.files_found);
+            report.errors.extend(u.error);
+            let stage = match u.phase {
+                c::ScanPhase::Connecting => FillStage::Connecting,
+                c::ScanPhase::Scanning => FillStage::Listing,
+                c::ScanPhase::Analyzing => FillStage::Reading,
+                c::ScanPhase::Done => return,
+            };
+            listener.on_progress(FillProgress {
+                stage,
+                files: u.files_found,
+                done: u.processed,
+                total: u.total.unwrap_or(0),
+            });
+        })?;
+        if !cache_dir.is_empty() && !token.is_cancelled() {
+            let files = report.files;
+            if let Err(e) = self.details(&cache_dir, &language, &token, &mut |done, total| {
+                listener.on_progress(FillProgress {
+                    stage: FillStage::Details,
+                    files,
+                    done: done as u64,
+                    total: total as u64,
+                });
+            }) {
+                // The files are in the library; posters can come later.
+                report.errors.push(e);
+            }
+        }
+        report.cancelled = token.is_cancelled();
+        Ok(report)
+    }
+
+    /// Sources whose files were never read to the end on this device: they
+    /// came from another device of the family, or the app was closed during
+    /// the scan. A source without its password waits for it.
+    pub fn sources_to_fill(&self) -> Result<Vec<i64>, LibraryBrowseError> {
+        let Some(manager) = self.manager() else {
+            return Ok(Vec::new());
+        };
+        let all = manager.list().map_err(|e| LibraryBrowseError::Failed {
+            details: e.to_string(),
+        })?;
+        Ok(all
+            .into_iter()
+            .filter(|s| s.enabled && s.scan_into_library)
+            .filter(|s| s.status.last_scan_finished_at_ms.is_none())
+            .map(|s| s.id)
+            .filter(|id| !manager.password_missing(*id).unwrap_or(true))
+            .collect())
+    }
+
+    /// Ends [`fill_library`](Self::fill_library) soon.
+    pub fn stop_filling(&self) {
+        if let Some(token) = &*self.filling.lock().unwrap_or_else(PoisonError::into_inner) {
+            token.cancel();
+        }
+    }
+}
+
+impl CoreLibraryBrowser {
+    fn details(
+        &self,
+        cache_dir: &str,
+        language: &str,
+        token: &c::CancelToken,
+        on_progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<(), String> {
+        let dir = PathBuf::from(cache_dir);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let cache = pa_metadata::cache::SqliteCache::open(&dir.join("provider-cache.sqlite"))
+            .map_err(|e| e.to_string())?;
+        let providers = c::MetadataProviders::live(Arc::new(cache), None, language);
+        if let Some(tmdb) = &providers.tmdb {
+            // TMDB terms: nothing cached for longer than six months.
+            tmdb.purge_expired();
+        }
+        let options = c::MetadataOptions::default();
+        let report = self
+            .catalog
+            .fetch_metadata(&providers, &options, token, on_progress)
+            .map_err(|e| e.to_string())?;
+        report.error.map_or(Ok(()), Err)
+    }
+}
+
+fn smb_login(
+    host: &str,
+    username: &str,
+    password: String,
+) -> Result<pa_sources::SmbLogin, LibraryBrowseError> {
+    let address = address_of(NewSourceKind::Smb, host)?;
+    let username = username.trim();
+    Ok(pa_sources::SmbLogin {
+        server: name_host(&address),
+        username: (!username.is_empty()).then(|| username.to_owned()),
+        password: (!username.is_empty()).then(|| SecretString::new(password)),
+        options: pa_sources::SourceOptions::default(),
+    })
+}
+
+/// `nas.local` of `smb://nas.local/Movies`.
+fn name_host(address: &str) -> String {
+    let rest = address.split_once("://").map_or(address, |(_, r)| r);
+    rest.split('/').next().unwrap_or(rest).to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_people_type_becomes_an_address() {
+        let smb = |t: &str| address_of(NewSourceKind::Smb, t).unwrap();
+        assert_eq!(smb(" nas.local/Movies "), "smb://nas.local/Movies");
+        assert_eq!(smb(r"\\NAS\Movies\New"), "smb://NAS/Movies/New");
+        assert_eq!(smb("smb://nas/Movies"), "smb://nas/Movies");
+        let dav = address_of(NewSourceKind::WebDav, "host/dav").unwrap();
+        assert_eq!(dav, "https://host/dav");
+        assert!(address_of(NewSourceKind::Smb, "smb://me:secret@nas/Movies").is_err());
+        assert!(address_of(NewSourceKind::Smb, "  ").is_err());
+        assert_eq!(name_of("smb://nas/media/Movies/"), "Movies");
+        assert_eq!(name_of("smb://nas"), "nas");
+        assert_eq!(name_host("smb://nas.local/Movies"), "nas.local");
+    }
+}

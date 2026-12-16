@@ -179,6 +179,22 @@ impl Catalog {
         Ok(n)
     }
 
+    /// The owner let a device into the family and left «Передать источники
+    /// и пароли» on: every network source that can travel goes with its
+    /// password, sealed with the family key (SYNC-010). Local folders and
+    /// personal media stay. Returns the number of sources switched on.
+    pub fn share_sources(&self) -> Result<usize, Error> {
+        let n = self.lock().execute(
+            "UPDATE sources SET sync_mode = 2,
+                    sync_id = ifnull(sync_id, lower(hex(randomblob(16))))
+             WHERE kind IN ('smb', 'webdav', 'subsonic') AND sync_mode <> 2
+               AND ifnull(content_type, '') <> 'personal'",
+            [],
+        )?;
+        self.sync_sources()?;
+        Ok(n)
+    }
+
     /// Records ops for local profile changes (new, edited, PIN set or
     /// removed, deleted) not sent yet (SYNC-009); with the family key the
     /// PIN hash goes sealed. Returns the number of ops; 0 while sync is off.

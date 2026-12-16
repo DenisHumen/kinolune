@@ -41,6 +41,8 @@ on:
       - ".github/workflows/libmpv.yml"
       - "tools/mpv/**"
       - "tools/ffmpeg/**"
+      # BUG-156: the iOS app embeds libsmb2.
+      - "tools/libsmb2/**"
       - "tools/ci/prebuilt.sh"
       # Read by test/settings_about_test.dart.
       - "docs/legal/privacy-policy.md"
@@ -59,6 +61,8 @@ on:
       - ".github/workflows/libmpv.yml"
       - "tools/mpv/**"
       - "tools/ffmpeg/**"
+      # BUG-156: the iOS app embeds libsmb2.
+      - "tools/libsmb2/**"
       - "tools/ci/prebuilt.sh"
       - ".github/workflows/flutter.yml"
       # Rust core only: the real-core tests (see the header). Not on PRs.
@@ -524,6 +528,14 @@ jobs:
           # build with media_kit_video's stub and no player.
           packaging/app/ios/mpv-frameworks.sh clients/flutter/packages/media_kit_libs_ios_video/ios/Frameworks \
             "$RUNNER_TEMP/libmpv/libmpv-ios-arm64" "$RUNNER_TEMP/libmpv/libmpv-ios-sim-arm64"
+      - name: Our libsmb2 as an iOS xcframework (BUG-156)
+        run: |
+          # Seconds per slice; the core opens it at run time (ADR-0033).
+          command -v ninja >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ninja
+          tools/libsmb2/build.sh ios-arm64
+          tools/libsmb2/build.sh ios-sim-arm64
+          packaging/app/ios/smb-framework.sh clients/flutter/packages/media_kit_libs_ios_video/ios/Frameworks \
+            tools/libsmb2/out/ios-arm64 tools/libsmb2/out/ios-sim-arm64
       - name: flutter build ios --no-codesign
         working-directory: ${{ env.APP_DIR }}
         run: |
@@ -549,13 +561,15 @@ jobs:
             /usr/libexec/PlistBuddy -c "Print :$key" "$plist" >/dev/null || { echo "::error::$key missing in $plist"; exit 1; }
           done
           find build/ios/iphoneos/Runner.app -name 'pa_frb*' -o -name 'libpa_frb*' | grep -q . || { echo "::error::the Rust core is not bundled"; exit 1; }
-      - name: libmpv is embedded and LGPL-only (BUG-094)
+      - name: libmpv and libsmb2 are embedded and LGPL-only (BUG-094, BUG-156)
         working-directory: ${{ env.APP_DIR }}
         run: |
           fw=build/ios/iphoneos/Runner.app/Frameworks
           for f in Mpv Avcodec Avfilter Avformat Avutil Swresample Swscale; do
             [ -f "$fw/$f.framework/$f" ] || { echo "::error::$f.framework is not embedded"; exit 1; }
           done
+          # BUG-156: without it no SMB source opens on an iPhone.
+          [ -f "$fw/smb2.framework/smb2" ] || { echo "::error::smb2.framework is not embedded"; exit 1; }
           otool -L build/ios/iphoneos/Runner.app/Frameworks/media_kit_video.framework/media_kit_video | grep -q '@rpath/Mpv.framework/Mpv' \
             || { echo "::error::media_kit_video is the stub (does not link Mpv.framework)"; exit 1; }
           # Store profile: LGPL-2.1 only, no GPL/nonfree or LGPL-3.0 FFmpeg.

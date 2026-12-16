@@ -14,6 +14,7 @@ use mdns_sd::{IfKind, ResolvedService, ServiceDaemon, ServiceEvent, ServiceInfo}
 
 use crate::discovery::{Backend, DiscoveryError, EventSink};
 use crate::kind::ServiceKind;
+use crate::platform::PlatformAdvertiser;
 use crate::service::{
     DiscoveredService, LABEL_MAX, PeerTxt, ServerTxt, TXT_ENTRY_MAX, Txt, split_fullname,
 };
@@ -103,9 +104,7 @@ impl MdnsBackend {
 
     /// An advertiser sharing this daemon (one socket set per process).
     pub fn advertiser(&self) -> Advertiser {
-        Advertiser {
-            daemon: self.daemon.clone(),
-        }
+        Advertiser(Announcer::Daemon(self.daemon.clone()))
     }
 }
 
@@ -291,51 +290,93 @@ pub fn host_for_id(id: &str) -> String {
 
 /// Announces services on mDNS.
 #[derive(Clone)]
-pub struct Advertiser {
-    daemon: ServiceDaemon,
+pub struct Advertiser(Announcer);
+
+/// Who puts the records on the network.
+#[derive(Clone)]
+enum Announcer {
+    Daemon(ServiceDaemon),
+    Platform(Arc<dyn PlatformAdvertiser>),
+}
+
+impl Announcer {
+    /// Announces `a`, or replaces the announcement of the same instance.
+    /// Returns its full name.
+    fn put(&self, a: &Announcement) -> Result<String, DiscoveryError> {
+        a.validate()?;
+        match self {
+            Self::Daemon(daemon) => {
+                let info = service_info(a)?;
+                let fullname = info.get_fullname().to_owned();
+                daemon.register(info).map_err(mdns_err)?;
+                Ok(fullname)
+            }
+            Self::Platform(platform) => {
+                let kind = a.kind.service_type().to_owned();
+                let name = full_name(a);
+                platform
+                    .announce(kind, a.instance.clone(), a.port, a.txt.clone())
+                    .map_err(DiscoveryError::Platform)?;
+                Ok(name)
+            }
+        }
+    }
+}
+
+fn service_info(a: &Announcement) -> Result<ServiceInfo, DiscoveryError> {
+    Ok(ServiceInfo::new(
+        a.kind.service_type_local(),
+        &a.instance,
+        &a.host,
+        "",
+        a.port,
+        a.txt.as_slice(),
+    )
+    .map_err(mdns_err)?
+    .enable_addr_auto())
+}
+
+fn full_name(a: &Announcement) -> String {
+    format!("{}.{}", a.instance, a.kind.service_type_local())
 }
 
 impl Advertiser {
     /// Own daemon with explicit settings (a server that does not browse).
     pub fn with_config(config: &MdnsConfig) -> Result<Self, DiscoveryError> {
-        Ok(Self {
-            daemon: new_daemon(config)?,
-        })
+        Ok(Self(Announcer::Daemon(new_daemon(config)?)))
+    }
+
+    /// Announces through the system (iOS, tvOS): no sockets of ours.
+    pub fn platform(platform: Arc<dyn PlatformAdvertiser>) -> Self {
+        Self(Announcer::Platform(platform))
     }
 
     /// Starts announcing; the announcement lasts until the returned
     /// [`Registration`] is dropped (a goodbye packet is sent then).
     /// Addresses follow the host's interfaces automatically.
     pub fn announce(&self, a: &Announcement) -> Result<Registration, DiscoveryError> {
-        a.validate()?;
-        let info = ServiceInfo::new(
-            a.kind.service_type_local(),
-            &a.instance,
-            &a.host,
-            "",
-            a.port,
-            a.txt.as_slice(),
-        )
-        .map_err(mdns_err)?
-        .enable_addr_auto();
-        let fullname = info.get_fullname().to_owned();
-        self.daemon.register(info).map_err(mdns_err)?;
         Ok(Registration {
-            daemon: self.daemon.clone(),
-            fullname,
+            fullname: self.0.put(a)?,
+            kind: a.kind,
+            instance: a.instance.clone(),
+            by: self.0.clone(),
         })
     }
 
     /// Stops the daemon (and every registration on it).
     pub fn shutdown(&self) {
-        let _ = self.daemon.shutdown();
+        if let Announcer::Daemon(daemon) = &self.0 {
+            let _ = daemon.shutdown();
+        }
     }
 }
 
 /// A live announcement; dropping it withdraws the service.
 pub struct Registration {
-    daemon: ServiceDaemon,
+    by: Announcer,
     fullname: String,
+    kind: ServiceKind,
+    instance: String,
 }
 
 impl Registration {
@@ -353,30 +394,27 @@ impl Registration {
     /// refused it.
     pub fn update(&self, a: &Announcement) -> Result<(), DiscoveryError> {
         a.validate()?;
-        let info = ServiceInfo::new(
-            a.kind.service_type_local(),
-            &a.instance,
-            &a.host,
-            "",
-            a.port,
-            a.txt.as_slice(),
-        )
-        .map_err(mdns_err)?
-        .enable_addr_auto();
-        if info.get_fullname() != self.fullname {
+        if a.instance != self.instance || a.kind != self.kind {
             return Err(DiscoveryError::InvalidAnnouncement(
                 "an update must keep the instance name".to_owned(),
             ));
         }
-        self.daemon.register(info).map_err(mdns_err)
+        self.by.put(a).map(drop)
     }
 }
 
 impl Drop for Registration {
     fn drop(&mut self) {
-        if let Ok(rx) = self.daemon.unregister(&self.fullname) {
-            // Wait briefly so the goodbye leaves before a process exits.
-            let _ = rx.recv_timeout(std::time::Duration::from_secs(1));
+        match &self.by {
+            Announcer::Daemon(daemon) => {
+                if let Ok(rx) = daemon.unregister(&self.fullname) {
+                    // Wait briefly so the goodbye leaves before a process exits.
+                    let _ = rx.recv_timeout(std::time::Duration::from_secs(1));
+                }
+            }
+            Announcer::Platform(platform) => {
+                platform.withdraw(self.kind.service_type().to_owned(), self.instance.clone());
+            }
         }
     }
 }

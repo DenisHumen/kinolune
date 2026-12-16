@@ -565,6 +565,12 @@ class FakeDeviceSync implements DeviceSync {
   Future<List<FamilyJoinRequest>> joinRequests() async =>
       List.unmodifiable(requests);
 
+  /// How often the sources were handed to the family.
+  int sharedSources = 0;
+
+  @override
+  Future<void> shareSources() async => sharedSources++;
+
   @override
   Future<void> joinAllow(String requestId) async {
     final request = requests.where((r) => r.id == requestId).firstOrNull;

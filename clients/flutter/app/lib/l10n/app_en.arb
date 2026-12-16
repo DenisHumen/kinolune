@@ -2357,6 +2357,14 @@
   "@familyServerUnnamed": {
     "description": "Name of a server without a name."
   },
+  "familyShareSources": "Share sources and passwords",
+  "@familyShareSources": {
+    "description": "Switch when a new device joins: hands it this device's network sources."
+  },
+  "familyShareSourcesHint": "Your movies appear on it right away. Passwords are encrypted and open only on your devices.",
+  "@familyShareSourcesHint": {
+    "description": "Hint of familyShareSources."
+  },
   "familySignIn": "Sign in",
   "@familySignIn": {
     "description": "Button of the owner sign-in dialog."
@@ -8362,6 +8370,10 @@
         "type": "String"
       }
     }
+  },
+  "sourcesRemoveEverywhere": "It will also disappear from your other devices.",
+  "@sourcesRemoveEverywhere": {
+    "description": "Added to the confirmation of removing a source that syncs between devices."
   },
   "sourcesRescan": "Rescan",
   "sourcesSecretFallback": "Passwords are stored in an encrypted file because the system keychain {why}. To keep them in the keychain, turn it on or unlock it and restart {appName}.",

@@ -50,6 +50,8 @@ pa-secrets = { path = "../pa-secrets" }
 # TV-009, TV-008: sources and their passwords on Apple TV.
 pa-sources = { path = "../pa-sources" }
 # TV-009: seek previews next to a file (BIF, Jellyfin) and the cache.
+# TV-008: the family of devices. Its own mDNS stays unused on Apple.
+pa-sync = { path = "../pa-sync", features = ["lan"] }
 pa-trickplay = { path = "../pa-trickplay" }
 pa-twitch = { path = "../pa-twitch", features = ["library"] }
 pa-twitch-chat = { path = "../pa-twitch-chat" }

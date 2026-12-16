@@ -17,6 +17,9 @@ enum AppRoute: Hashable {
     case status
     /// TV-008, TV-009: Settings → Sources (state and passwords).
     case sources
+    /// TV-008: filling an empty library.
+    case setup
+    case addSource
     /// TV-013: Music.
     case album(key: String)
     case artist(key: String)

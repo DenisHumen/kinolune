@@ -208,6 +208,10 @@ pub struct CoreLibraryBrowser {
     pub(crate) sources: Mutex<Option<Arc<pa_sources::SourceManager>>>,
     /// Seek previews (PLAY-009), opened on first use.
     pub(crate) trickplay: Mutex<Option<Arc<pa_trickplay::Trickplay>>>,
+    /// The sync of the family, to tell about edited sources (TV-008).
+    pub(crate) family: Mutex<std::sync::Weak<pa_sync::lan::service::SyncService>>,
+    /// Stops the scan that runs (TV-008).
+    pub(crate) filling: Mutex<Option<c::CancelToken>>,
 }
 
 fn list(v: Vec<c::Item>) -> Vec<LibraryItem> {
@@ -240,6 +244,8 @@ impl CoreLibraryBrowser {
             proxy: Mutex::new(None),
             sources: Mutex::new(None),
             trickplay: Mutex::new(None),
+            family: Mutex::default(),
+            filling: Mutex::new(None),
         }))
     }
 
