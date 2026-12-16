@@ -375,7 +375,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
                               runSpacing: 12,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                SizedBox(
+                                // BUG-157: a node of its own, or VoiceOver reads the
+                                // texts of the whole page as the field's name.
+                                Semantics(
+                                  container: true,
+                                  child: SizedBox(
                                   width: 220,
                                   child: TextField(
                                     key: const ValueKey('devices-code'),
@@ -389,6 +393,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                                     ),
                                     onSubmitted: (v) => _join(v),
                                   ),
+                                ),
                                 ),
                                 KButton(
                                   label: l.devicesConnect,
