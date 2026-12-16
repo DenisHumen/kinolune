@@ -194,6 +194,20 @@ class CoreMatchSignals {
   /// BUG-075: the season the renumbering read in that file's name.
   final int? nameSeason;
 
+  /// META-038: the seasons the scan read for files that landed on one
+  /// episode (`1,2`): they are not versions of it.
+  final String? seasonCollision;
+
+  /// META-038: an episode of the files no provider has (`S1E25`).
+  final String? beyondProvider;
+
+  /// META-038: a file of the series has no episode at all.
+  final bool unplaced;
+
+  /// META-039: the number of a special is the releaser's (`Title
+  /// Specials - S01E02`), not the provider's.
+  final bool specialGuessed;
+
   const CoreMatchSignals({
     required this.provider,
     required this.title,
@@ -215,6 +229,10 @@ class CoreMatchSignals {
     this.lostMarker,
     this.scanSeason,
     this.nameSeason,
+    this.seasonCollision,
+    this.beyondProvider,
+    required this.unplaced,
+    required this.specialGuessed,
   });
 
   @override
@@ -238,7 +256,11 @@ class CoreMatchSignals {
       tied.hashCode ^
       lostMarker.hashCode ^
       scanSeason.hashCode ^
-      nameSeason.hashCode;
+      nameSeason.hashCode ^
+      seasonCollision.hashCode ^
+      beyondProvider.hashCode ^
+      unplaced.hashCode ^
+      specialGuessed.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -264,7 +286,11 @@ class CoreMatchSignals {
           tied == other.tied &&
           lostMarker == other.lostMarker &&
           scanSeason == other.scanSeason &&
-          nameSeason == other.nameSeason;
+          nameSeason == other.nameSeason &&
+          seasonCollision == other.seasonCollision &&
+          beyondProvider == other.beyondProvider &&
+          unplaced == other.unplaced &&
+          specialGuessed == other.specialGuessed;
 }
 
 /// How many works wait.

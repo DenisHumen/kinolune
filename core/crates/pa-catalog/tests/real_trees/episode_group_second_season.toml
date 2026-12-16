@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+# На TMDB один сезон из 50 серий, на диске только второй сезон релиза:
+# раскладку даёт группа эпизодов TMDB (META-039). Названия выдуманы.
+title = "Второй сезон по группе эпизодов TMDB"
+source = "docs/research/10 §3 Г6"
+anime = true
+files = [
+  "Город дождя/Season 2/Город дождя - S02E{01..25}.mkv",
+]
+
+[[tmdb.tv]]
+id = 900103
+name = "Город дождя"
+original = "雨の街"
+year = 2016
+aka = ["Rain City"]
+seasons = { 0 = 2, 1 = 50 }
+groups = [["1x1-1x25", "1x26-1x50"]]
+
+[[expect]]
+work = "tv:900103"
+seasons = { 1 = "26-50" }

@@ -58,6 +58,16 @@ pub struct CoreMatchSignals {
     pub scan_season: Option<u32>,
     /// BUG-075: the season the renumbering read in that file's name.
     pub name_season: Option<u32>,
+    /// META-038: the seasons the scan read for files that landed on one
+    /// episode (`1,2`): they are not versions of it.
+    pub season_collision: Option<String>,
+    /// META-038: an episode of the files no provider has (`S1E25`).
+    pub beyond_provider: Option<String>,
+    /// META-038: a file of the series has no episode at all.
+    pub unplaced: bool,
+    /// META-039: the number of a special is the releaser's (`Title
+    /// Specials - S01E02`), not the provider's.
+    pub special_guessed: bool,
 }
 
 fn year(y: Option<i64>) -> Option<i32> {
@@ -87,6 +97,10 @@ impl From<MatchSignals> for CoreMatchSignals {
             lost_marker: s.lost_marker,
             scan_season: s.scan_season,
             name_season: s.name_season,
+            season_collision: s.season_collision,
+            beyond_provider: s.beyond_provider,
+            unplaced: s.unplaced,
+            special_guessed: s.special_guessed,
         }
     }
 }
