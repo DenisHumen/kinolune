@@ -145,6 +145,7 @@ mod main_title;
 mod matching;
 pub mod metadata;
 mod music;
+pub mod music_index;
 pub mod music_metadata;
 pub mod music_sound;
 pub mod numbering;
