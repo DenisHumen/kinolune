@@ -1997,7 +1997,7 @@ class PlayerScreenState extends State<PlayerScreen>
         performance: glass?.performance ?? PaPerformanceProfile.full,
         reduceTransparency: glass?.reduceTransparency ?? false,
         child: Theme(
-          data: ThemeData.dark(useMaterial3: true),
+          data: PaTokens.theme,
           child: Focus(
             focusNode: _rootFocus,
             autofocus: true,

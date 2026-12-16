@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:pa_design/pa_design.dart'
     show PaColorScheme, PaGlassScheme, PaPalette;
 
@@ -40,6 +40,19 @@ abstract final class PaTokens {
 
   /// `accent.default`.
   static Color get accent => scheme.accentDefault;
+
+  /// The theme of the player's screens: always dark, with the accent of the
+  /// palette. BUG-151: Material's own dark theme makes the main buttons
+  /// («Play now», «Retry») lilac.
+  static ThemeData get theme {
+    final base = ThemeData.dark(useMaterial3: true);
+    return base.copyWith(
+      colorScheme: base.colorScheme.copyWith(
+        primary: accent,
+        onPrimary: scheme.textOnAccent,
+      ),
+    );
+  }
 
   /// `state.progress-track`.
   static Color get track => scheme.stateProgressTrack;

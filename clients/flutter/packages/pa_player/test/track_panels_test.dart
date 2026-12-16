@@ -253,6 +253,21 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the main buttons have the accent of the palette (BUG-151)', (
+    t,
+  ) async {
+    _surface(t, const Size(1280, 720));
+    await _open(t, _Harness());
+    expect(PaTokens.theme.colorScheme.primary, PaTokens.accent);
+    expect(
+      Theme.of(t.element(find.byKey(const ValueKey('osd'))))
+          .colorScheme
+          .primary,
+      PaTokens.accent,
+    );
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('I opens «Information» and closes it (BUG-150)', (t) async {
     _surface(t, const Size(1280, 720));
     final h = await _open(t, _Harness());

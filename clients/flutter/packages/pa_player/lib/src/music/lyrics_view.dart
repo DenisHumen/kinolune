@@ -639,7 +639,7 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
     final l = PaPlayerStrings.of(context);
     final c = widget.controller;
     return Theme(
-      data: ThemeData.dark(useMaterial3: true),
+      data: PaTokens.theme,
       child: Focus(
         onKeyEvent: _onKey,
         child: Scaffold(
