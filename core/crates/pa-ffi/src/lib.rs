@@ -12,6 +12,8 @@ uniffi::setup_scaffolding!();
 
 mod discovery;
 mod events;
+mod family;
+mod fill;
 mod library;
 mod media;
 mod music;
@@ -26,6 +28,8 @@ mod version;
 
 pub use discovery::*;
 pub use events::*;
+pub use family::*;
+pub use fill::*;
 pub use library::*;
 pub use media::*;
 pub use music::*;

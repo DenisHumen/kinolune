@@ -18,6 +18,10 @@ struct RouteView: View {
             StatusView()
         case .sources:
             SourcesView(library: browse.playback)
+        case .setup:
+            SetupView()
+        case .addSource:
+            AddSourceView()
         case let .album(key):
             AlbumPage(key: key)
         case let .artist(key):

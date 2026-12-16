@@ -10,6 +10,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -213,6 +214,9 @@ impl t::sync::Library for CatalogLibrary<'_> {
 pub struct CoreTrakt {
     catalog: Arc<c::Catalog>,
     store: Arc<dyn SecretStore>,
+    /// The user's own client id is set. Kept here: a sync call must not ask
+    /// the store, which on iOS and Android answers through this very thread.
+    own_client: AtomicBool,
     session: Mutex<Option<Arc<t::Session>>>,
     pending: Mutex<Option<t::DeviceCode>>,
     watchlist: Mutex<Option<(Instant, Vec<t::Listed>)>>,
@@ -233,6 +237,7 @@ impl CoreTrakt {
         let me = Self {
             catalog: library.catalog(),
             store: Arc::clone(&opened.store),
+            own_client: AtomicBool::new(false),
             session: Mutex::new(None),
             pending: Mutex::new(None),
             watchlist: Mutex::new(None),
@@ -246,6 +251,7 @@ impl CoreTrakt {
     fn rebuild(&self) -> TraktResult<()> {
         let id = read(self.store.as_ref(), &user_id_key());
         let secret = read(self.store.as_ref(), &user_secret_key());
+        self.own_client.store(id.is_some(), Ordering::Relaxed);
         let session = match t::Credentials::choose(id.as_deref(), secret.as_deref()) {
             Some(credentials) => {
                 let agent = format!("Kinolune/{}", env!("CARGO_PKG_VERSION"));
@@ -288,7 +294,7 @@ impl CoreTrakt {
     /// Whether the user entered their own client id.
     #[frb(sync)]
     pub fn has_own_client(&self) -> bool {
-        read(self.store.as_ref(), &user_id_key()).is_some()
+        self.own_client.load(Ordering::Relaxed)
     }
 
     /// The signed-in Trakt user name; `Some("")` if signed in without a

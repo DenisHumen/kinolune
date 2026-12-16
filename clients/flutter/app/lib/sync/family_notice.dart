@@ -90,6 +90,7 @@ class FamilyNotices {
     required this.preferences,
     required this.sourceAddresses,
     required this.show,
+    this.inFront = _never,
     DateTime Function()? clock,
     this.interval = const Duration(minutes: 1),
     this.firstDelay = const Duration(seconds: 20),
@@ -103,6 +104,13 @@ class FamilyNotices {
 
   /// Shows the notification; false when it could not.
   final Future<bool> Function(FamilyNotice notice) show;
+
+  /// Whether the app is what the user looks at: the card on Home says it
+  /// there, and a notification would ask for the permission in the middle of
+  /// the first run (BUG-155).
+  final bool Function() inFront;
+
+  static bool _never() => false;
 
   final DateTime Function() _clock;
 
@@ -157,7 +165,7 @@ class FamilyNotices {
         return false;
       }
       await shareSourceMarks(sync, sourceAddresses);
-      if (await _snoozed()) return false;
+      if (inFront() || await _snoozed()) return false;
       List<NearbyFamily> families;
       try {
         families = await sync.familiesNearby();

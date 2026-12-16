@@ -898,6 +898,10 @@ impl SyncLibrary for CatalogSync {
         // change or sync start reconciles.
         let _ = self.0.set_seal_key(key);
     }
+
+    fn restate(&self) -> std::result::Result<usize, String> {
+        self.0.restate().map_err(|e| e.to_string())
+    }
 }
 
 /// Pairing and LAN sync of this app.
@@ -1408,6 +1412,14 @@ impl CoreSync {
     /// `request_id` joins; [`CoreSyncEventKind::Paired`] tells when.
     pub fn join_allow(&self, request_id: String) -> SyncResult<()> {
         Ok(self.service.join_allow(&request_id)?)
+    }
+
+    /// «Передать источники и пароли»: the network sources of this device go
+    /// to the family with their passwords, sealed. Returns how many were
+    /// switched on.
+    pub fn share_sources(&self) -> SyncResult<i64> {
+        let n = self.catalog.share_sources().map_err(io)?;
+        Ok(i64::try_from(n).unwrap_or(i64::MAX))
     }
 
     /// A trusted device (SYNC-015): «Отклонить» — not shown again for ten

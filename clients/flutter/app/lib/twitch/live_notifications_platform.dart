@@ -112,6 +112,12 @@ class PluginLiveNotifier implements RichLiveNotifier {
   /// The frame's download (TWI-050).
   final LiveFrameFetcher fetchFrame;
 
+  static const _quietStart = DarwinInitializationSettings(
+    requestAlertPermission: false,
+    requestBadgePermission: false,
+    requestSoundPermission: false,
+  );
+
   final _plugin = FlutterLocalNotificationsPlugin();
   bool? _ready;
 
@@ -127,8 +133,10 @@ class PluginLiveNotifier implements RichLiveNotifier {
           linux: LinuxInitializationSettings(
             defaultActionName: l10n().twitchLiveNotificationOpen,
           ),
-          macOS: const DarwinInitializationSettings(),
-          iOS: const DarwinInitializationSettings(),
+          // Asked with the first notification, not at the first launch
+          // (BUG-155).
+          macOS: _quietStart,
+          iOS: _quietStart,
         ),
         // QA-015: a tap opens the channel (the payload below).
         onDidReceiveNotificationResponse: _onTap,
@@ -147,6 +155,24 @@ class PluginLiveNotifier implements RichLiveNotifier {
             >();
         permitted =
             await android?.requestNotificationsPermission() ?? permitted;
+      }
+      if (Platform.isIOS) {
+        permitted =
+            await _plugin
+                .resolvePlatformSpecificImplementation<
+                  IOSFlutterLocalNotificationsPlugin
+                >()
+                ?.requestPermissions(alert: true, badge: true, sound: true) ??
+            permitted;
+      }
+      if (Platform.isMacOS) {
+        permitted =
+            await _plugin
+                .resolvePlatformSpecificImplementation<
+                  MacOSFlutterLocalNotificationsPlugin
+                >()
+                ?.requestPermissions(alert: true, badge: true, sound: true) ??
+            permitted;
       }
       return _ready = permitted;
     } catch (e) {

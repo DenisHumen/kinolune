@@ -165,6 +165,8 @@ BUILD_PATTERNS = (
     ".github/workflows/libmpv.yml",
     "tools/mpv/**",
     "tools/ffmpeg/**",
+    # BUG-156: the iOS build embeds libsmb2.
+    "tools/libsmb2/**",
     "tools/ci/prebuilt.sh",
     "design/fonts/**",
     "design/scripts/fonts-fetch.mjs",
