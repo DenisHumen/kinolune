@@ -21,6 +21,7 @@ struct SettingsView: View {
     @Environment(\.entitlements) private var entitlements
     @ObservedObject private var sounds = UISounds.shared
     @AppStorage(MusicPlayer.lyricsOnlineKey) private var lyricsOnline = true
+    @AppStorage(PlayerBackends.ownEngineKey) private var ownEngine = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 80) {
@@ -100,6 +101,15 @@ struct SettingsView: View {
                 Text("Library")
             }
             AppearanceSection(browse: browse, settings: browse.settings)
+            // PLAY-APL-005: off until it was checked on real devices.
+            Section {
+                Toggle("Kinolune engine (beta)", isOn: $ownEngine)
+                    .accessibilityIdentifier("settings-own-engine")
+            } header: {
+                Text("Playback")
+            } footer: {
+                Text("Plays films with the decoders of Apple TV: HDR, Match Content and Dolby Atmos. Files it cannot open play as before.")
+            }
             // TV-013: what leaves the device for lyrics, and its switch.
             Section {
                 Toggle("Look up lyrics online", isOn: $lyricsOnline)
