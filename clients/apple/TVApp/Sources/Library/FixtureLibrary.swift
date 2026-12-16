@@ -31,10 +31,16 @@ struct FixtureLibrary: LibraryBrowsing {
         return id.hasPrefix("m") ? number <= Self.kidMovieCount : number <= Self.kidShowCount
     }
 
-    /// TV-019: an overview of more than three lines (movie 3, shows 1 and 4).
-    static let longOverview = (1 ... 9).map {
-        "Sentence \($0) of a long overview stands in for a plot that tells more than the page has room for."
-    }.joined(separator: " ")
+    /// TV-019: an overview of more than three lines (movie 3, show 1).
+    static let longOverview = overview(sentences: 9)
+    /// One that is taller than the panel of the full text too (show 4).
+    static let tallOverview = overview(sentences: 30)
+
+    private static func overview(sentences: Int) -> String {
+        (1 ... sentences).map {
+            "Sentence \($0) of a long overview stands in for a plot that tells more than the page has room for."
+        }.joined(separator: " ")
+    }
 
     /// TV-020: watched movies, the watched show and the watched episodes of
     /// show 1 (the first one; the second is Up Next on Home).
@@ -55,7 +61,7 @@ struct FixtureLibrary: LibraryBrowsing {
             id: "s\(n)", kind: .show,
             title: n == 4 ? "Sample Show 4 with a Title So Long That It Never Fits on One Line of the Page" : "Sample Show \(n)",
             originalTitle: n == 4 ? "The Original Title of Sample Show 4" : nil, year: 2010 + n,
-            overview: n == 1 || n == 4 ? longOverview : "Overview of sample show \(n).",
+            overview: n == 4 ? tallOverview : n == 1 ? longOverview : "Overview of sample show \(n).",
             watched: n == watchedShow
         )
     }

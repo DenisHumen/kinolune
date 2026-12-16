@@ -282,6 +282,40 @@ final class TVAppUITests: XCTestCase {
         waitForFocus(overview)
     }
 
+    // TV-019: a full text taller than the panel scrolls with Down and Up and
+    // stops at its ends; Select closes the panel too.
+    func testTallOverviewScrollsAndSelectCloses() {
+        let app = launch()
+        openShow(4, in: app)
+        waitForFocus(app.buttons["detail-play"])
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        let overview = app.buttons["detail-overview"]
+        waitForFocus(overview)
+        remote.press(.select)
+        let full = app.buttons["overview-full"]
+        XCTAssertTrue(full.waitForExistence(timeout: 5))
+
+        func shot(after button: XCUIRemote.Button? = nil, times: Int = 1) -> [UInt8] {
+            for _ in 0 ..< times { button.map { remote.press($0) } }
+            settle()
+            return pixels(of: full)
+        }
+        let top = shot()
+        let moved = difference(top, shot(after: .down))
+        attachScreenshot("detail-overview-scrolled")
+        XCTAssertGreaterThan(moved, 0.005, "Down scrolls the text")
+        let end = shot(after: .down, times: 8)
+        XCTAssertGreaterThan(difference(top, end), moved / 2)
+        XCTAssertLessThan(difference(end, shot(after: .down)), moved / 4, "the text stops at its end")
+        attachScreenshot("detail-overview-end")
+        XCTAssertLessThan(difference(top, shot(after: .up, times: 10)), moved / 4, "Up scrolls back to the start")
+
+        remote.press(.select)
+        XCTAssertTrue(full.waitForNonExistence(timeout: 5))
+        waitForFocus(overview)
+    }
+
     // TV-019: an overview that fits is plain text: nothing to focus above Play.
     func testShortOverviewIsNotAButton() {
         let app = launch()
@@ -471,6 +505,24 @@ final class TVAppUITests: XCTestCase {
             XCUIRemote.shared.press(.left)
         }
         return element.hasFocus
+    }
+
+    /// The picture of an element on the screen as 480 × 270 gray pixels.
+    private func pixels(of element: XCUIElement) -> [UInt8] {
+        let w = 480, h = 270
+        var px = [UInt8](repeating: 0, count: w * h)
+        guard let image = element.screenshot().image.cgImage else { return px }
+        let context = CGContext(
+            data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+        )
+        context?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return px
+    }
+
+    /// Mean difference (0…1) of two pictures of `pixels(of:)`.
+    private func difference(_ a: [UInt8], _ b: [UInt8]) -> Double {
+        Double(zip(a, b).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }) / Double(255 * a.count)
     }
 
     private func attachScreenshot(_ name: String) {
