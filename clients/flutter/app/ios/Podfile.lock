@@ -20,8 +20,8 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
-  media_kit_libs_ios_video: e72abdf521ffc5d664364928aa52365cc0245967
-  media_kit_video: f3b0d035d89def15cfbbcf7dc2ae278f201e2f83
+  media_kit_libs_ios_video: 543daf4a30403f36634e6e549613317fbc325678
+  media_kit_video: 29481c5a531c9a6acbb7a3f4341c098c390e841e
 
 PODFILE CHECKSUM: cab5aa716adae10a64e47f948c0dd2e47b5a23e9
 
