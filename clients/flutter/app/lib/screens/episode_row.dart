@@ -282,7 +282,10 @@ class _EpisodeRowState extends State<EpisodeRow> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final ctx = chip.context;
           if (ctx != null && ctx.mounted) {
-            Scrollable.ensureVisible(ctx, duration: KMotion.focus);
+            Scrollable.ensureVisible(
+              ctx,
+              duration: _reduceMotion ? Duration.zero : KMotion.focus,
+            );
           }
         });
         return KeyEventResult.handled;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 /// BUG-134: the system's «Reduce Motion» of iOS for every screen.
@@ -9,6 +10,9 @@ import 'package:flutter/widgets.dart';
 /// [MediaQueryData.reduceMotion]. The app, `PaMotion` and the player ask for
 /// the first one, so on an iPhone and an iPad the setting did nothing. Under
 /// this widget either of them sets `disableAnimations`.
+///
+/// It reaches only code that reads [MediaQuery]; Flutter's own animations
+/// follow [ReduceMotionBinding].
 class SystemReduceMotion extends StatelessWidget {
   const SystemReduceMotion({super.key, required this.child});
 
@@ -24,5 +28,32 @@ class SystemReduceMotion extends StatelessWidget {
       ),
       child: child,
     );
+  }
+}
+
+/// The other half of [SystemReduceMotion]: an [AnimationController] asks the
+/// binding, not [MediaQuery], so sheets, menus, snack bars and expansion
+/// tiles of Flutter itself ran in full on iOS. With this mixin they are cut
+/// short exactly as with Android's «Remove animations».
+///
+/// A controller that times something the person reads must opt out with
+/// [AnimationBehavior.preserve].
+mixin ReduceMotionBinding on SemanticsBinding {
+  @override
+  bool get disableAnimations =>
+      super.disableAnimations ||
+      platformDispatcher.accessibilityFeatures.reduceMotion;
+}
+
+/// The app's binding; `main` creates it before anything else.
+class KinoluneBinding extends WidgetsFlutterBinding with ReduceMotionBinding {
+  /// Creates the binding unless there is one (an integration test brings its
+  /// own before it calls `main`).
+  static WidgetsBinding ensureInitialized() {
+    try {
+      return WidgetsBinding.instance;
+    } on Error {
+      return KinoluneBinding();
+    }
   }
 }

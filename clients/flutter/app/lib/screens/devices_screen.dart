@@ -8,6 +8,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -81,7 +82,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
     if (target == null) return;
     await Scrollable.ensureVisible(
       target,
-      duration: const Duration(milliseconds: 250),
+      duration: PaMotion.of(context)
+          .duration(const Duration(milliseconds: 250)),
       alignment: .1,
     );
     if (mounted) _codeFocus.requestFocus();

@@ -40,6 +40,7 @@ struct RootView: View {
         .environmentObject(router)
         .environmentObject(library)
         .environmentObject(browse)
+        .modifier(ViewSettingsScope(settings: browse.settings))
         .environmentObject(profiles)
         // BUG-090: the image cache is restored from the library the screens
         // show, once it is open.

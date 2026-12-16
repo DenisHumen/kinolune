@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
 
 import '../engine/audio_processing.dart';
 import '../engine/player_engine.dart';
@@ -1260,7 +1260,7 @@ class _TabState extends State<_Tab> {
             behavior: HitTestBehavior.opaque,
             onTap: widget.onSelect,
             child: AnimatedScale(
-              scale: focused ? 1.06 : 1.0,
+              scale: focused ? PaMotion.of(context).scale(1.06) : 1.0,
               duration: const Duration(milliseconds: 150),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
