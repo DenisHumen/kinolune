@@ -63,8 +63,12 @@ pub use probe::MediaInfo;
 use crate::activity::{Activity, ActivityGuard, ActivityKind};
 use crate::config::TranscodeConfig;
 
-/// Where our builds put FFmpeg (Docker image, `tools/ffmpeg/server.sh`).
-pub const BUNDLED_FFMPEG: &str = "/usr/lib/kinolune-server/ffmpeg";
+/// Where our builds put FFmpeg (`tools/ffmpeg/server.sh`): the Docker image
+/// and `install-server.sh`.
+pub const BUNDLED_FFMPEG: [&str; 2] = [
+    "/usr/lib/kinolune-server/ffmpeg",
+    "/usr/local/lib/kinolune-server/ffmpeg",
+];
 /// A session nobody asked for in this long is removed with its files.
 pub const SESSION_TTL: Duration = Duration::from_secs(30 * 60);
 /// Most sessions kept at once (each has segments on disk).
@@ -141,7 +145,7 @@ impl Tools {
     }
 
     /// Finds the programs: the configured one, next to the server binary,
-    /// our bundled build, `PATH`.
+    /// the image's, `PATH`, the installer's.
     async fn find(config: &TranscodeConfig) -> Option<Self> {
         let mut candidates: Vec<PathBuf> = Vec::new();
         if let Some(path) = &config.ffmpeg {
@@ -153,8 +157,12 @@ impl Tools {
             {
                 candidates.push(dir.join("ffmpeg"));
             }
-            candidates.push(PathBuf::from(BUNDLED_FFMPEG));
+            // On a computer of the user their own FFmpeg comes before the one
+            // of the installer: it knows the machine's video drivers.
+            let [image, installed] = BUNDLED_FFMPEG;
+            candidates.push(PathBuf::from(image));
             candidates.push(PathBuf::from("ffmpeg"));
+            candidates.push(PathBuf::from(installed));
         }
         for ffmpeg in candidates {
             if ffmpeg.components().count() > 1 && !ffmpeg.is_file() {

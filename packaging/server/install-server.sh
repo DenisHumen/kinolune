@@ -21,7 +21,8 @@
 # As a system service it
 #   - downloads the `alpha-media` binary of the latest server release (GitHub
 #     Releases, tag server-v*) and checks it against SHA256SUMS and, when
-#     `cosign` is installed, the keyless signature of SHA256SUMS;
+#     `cosign` is installed, the keyless signature of SHA256SUMS; its FFmpeg
+#     (LGPL) and other libraries go to /usr/local/lib/kinolune-server;
 #   - creates the system user `kinolune-server` (in the group of your home
 #     folder, so that it can read films there), the data directory
 #     /var/lib/kinolune-server and the systemd service kinolune-server;
@@ -61,6 +62,8 @@ IMAGE_REPO=ghcr.io/denishumen/kinolune-server
 SERVICE=kinolune-server
 SVC_USER=kinolune-server
 BIN=/usr/local/bin/alpha-media
+# The C library of the program and our LGPL FFmpeg (media analysis, transcoding).
+BUNDLE=/usr/local/lib/kinolune-server
 UNIT=/etc/systemd/system/$SERVICE.service
 SYSUSERS=/etc/sysusers.d/$SERVICE.conf
 CONF_DIR=/etc/$SERVICE
@@ -781,6 +784,7 @@ unpack() {
     [ -n "$found" ] && [ -f "$work/x/$found" ] || die "no alpha-media in $1" "в $1 нет alpha-media" "у $1 немає alpha-media"
     dir=$(dirname "$work/x/$found")
     cp "$work/x/$found" "$work/pkg/alpha-media"
+    [ -d "$dir/kinolune-server" ] && cp -R "$dir/kinolune-server" "$work/pkg/bundle" || true
     [ -d "$dir/systemd" ] && cp "$dir/systemd/"* "$work/pkg/" || true
 }
 
@@ -800,6 +804,8 @@ get_from_image() {
     cid=$(docker create "$from_image")
     mkdir -p "$work/pkg"
     docker cp "$cid:/usr/local/bin/alpha-media" "$work/pkg/alpha-media" >/dev/null
+    # An image from before 2026-12-16 has a static program that needs nothing.
+    docker cp "$cid:/usr/lib/kinolune-server" "$work/pkg/bundle" >/dev/null 2>&1 || true
     docker rm "$cid" >/dev/null
 }
 
@@ -844,6 +850,7 @@ if [ $action = uninstall ]; then
     systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
     firewall_close
     rm -f "$UNIT" "$BIN" "$STAMP"
+    rm -rf "$BUNDLE"
     rm -rf "/etc/systemd/system/$SERVICE.service.d"
     systemctl daemon-reload
     systemctl reset-failed "$SERVICE" >/dev/null 2>&1 || true
@@ -877,8 +884,26 @@ else
 fi
 unit_files
 chmod 0755 "$work/pkg/alpha-media"
-new_version=$("$work/pkg/alpha-media" --version 2>/dev/null | sed 's/.* //') ||
+# The program finds its libraries at their final place only: they go there
+# first, and the old ones come back if it does not run.
+if [ -f "$work/pkg/bundle/lib/ld-musl.so.1" ]; then
+    rm -rf "$BUNDLE.new" "$BUNDLE.old"
+    mkdir -p "${BUNDLE%/*}"
+    cp -R "$work/pkg/bundle" "$BUNDLE.new"
+    chown -R root:root "$BUNDLE.new"
+    chmod -R u=rwX,go=rX "$BUNDLE.new"
+    [ ! -e "$BUNDLE" ] || mv "$BUNDLE" "$BUNDLE.old"
+    mv "$BUNDLE.new" "$BUNDLE"
+    command -v restorecon >/dev/null 2>&1 && restorecon -R "$BUNDLE" 2>/dev/null || true
+fi
+new_version=$("$work/pkg/alpha-media" --version 2>/dev/null) || new_version=
+new_version=${new_version##* }
+if [ -z "$new_version" ]; then
+    [ ! -d "$work/pkg/bundle" ] || rm -rf "$BUNDLE"
+    [ ! -e "$BUNDLE.old" ] || mv "$BUNDLE.old" "$BUNDLE"
     die "the downloaded binary does not run on this machine" "скачанный бинарник не запускается на этой машине" "завантажений бінарник не запускається на цій машині"
+fi
+rm -rf "$BUNDLE.old"
 
 old_version=
 [ -x "$BIN" ] && old_version=$("$BIN" --version 2>/dev/null | sed 's/.* //' || true)

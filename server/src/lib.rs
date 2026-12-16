@@ -341,6 +341,15 @@ impl Server {
                     &anidb_config,
                     tls.is_some(),
                 );
+                // First of all users of FFmpeg: the scanner's file analysis
+                // (durations, tracks, HDR) takes the same libraries.
+                match trickplay::load_ffmpeg(&trickplay_config, &transcode_config) {
+                    Ok(f) => tracing::info!(from = f.origin(), "media analysis: FFmpeg ready"),
+                    Err(e) => tracing::warn!(
+                        error = %e,
+                        "media analysis: no FFmpeg, files get no duration, tracks or HDR"
+                    ),
+                }
                 let previews = trickplay::Previews::open(
                     &trickplay_config,
                     &transcode_config,
