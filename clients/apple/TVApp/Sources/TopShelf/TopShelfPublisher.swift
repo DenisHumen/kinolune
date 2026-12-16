@@ -16,6 +16,8 @@ final class TopShelfPublisher: @unchecked Sendable {
     static let sectionLimit = 10
     /// Poster size of a sectioned Top Shelf (HIG), in points; files are @2x.
     static let posterSize = CGSize(width: 404, height: 608)
+    /// Posters fetched at the same time.
+    static let parallelFetches = 4
 
     private let store: TopShelfStore?
     private let cache: ImageCache?
@@ -46,9 +48,14 @@ final class TopShelfPublisher: @unchecked Sendable {
 
     /// Takes everything off the home screen now: App Lock was turned on, the
     /// profile is changing, the library is gone.
-    func withdraw() {
+    func withdraw() { withdraw(ifCurrent: nil) }
+
+    /// With `mine`: only while that publish is the latest one. An older one
+    /// must not take off what a newer one has written.
+    private func withdraw(ifCurrent mine: Int?) {
         guard let store else { return }
         let removed = lock.withLock { () -> Bool in
+            if let mine, mine != generation { return false }
             generation += 1
             let had = FileManager.default.fileExists(atPath: store.file.path)
             do {
@@ -63,33 +70,55 @@ final class TopShelfPublisher: @unchecked Sendable {
 
     /// Writes what the active profile of `library` watches and what is new
     /// in it, or withdraws when that may not be shown.
-    func publish(library: LibraryBrowsing, appLock: Bool) async {
-        guard let store else { return }
+    ///
+    /// The rows never wait for the network: they are written at once with
+    /// the posters that are here, then, with `download`, again when missing
+    /// posters have come.
+    func publish(library: LibraryBrowsing, appLock: Bool, download: Bool = true) async {
+        guard store != nil else { return }
         let mine = lock.withLock { () -> Int in
             generation += 1
             return generation
         }
         guard let (profile, home) = Self.read(library, appLock: appLock) else {
-            // Only if nothing newer started meanwhile.
-            if lock.withLock({ mine == generation }) { withdraw() }
-            return
+            return withdraw(ifCurrent: mine)
         }
-        var files: [String: Data] = [:]
-        var snapshot = TopShelfSnapshot()
         let selection = Self.select(home)
+        let stillAllowed = { Self.read(library, appLock: appLock)?.profile == profile }
+
+        let missing = await write(selection, posters: [:], mine: mine, stillAllowed: stillAllowed)
+        guard download, !missing.isEmpty else { return }
+        let posters = await fetch(missing, mine: mine)
+        guard !posters.isEmpty else { return }
+        _ = await write(selection, posters: posters, mine: mine, stillAllowed: stillAllowed)
+    }
+
+    private func isCurrent(_ mine: Int) -> Bool { lock.withLock { mine == generation } }
+
+    /// Writes the snapshot of `selection`; returns the posters it has only
+    /// placeholder art for.
+    private func write(
+        _ selection: (continueWatching: [TVItem], new: [TVItem]), posters: [String: Data],
+        mine: Int, stillAllowed: () -> Bool
+    ) async -> [String] {
+        guard let store else { return [] }
+        var art = Art(fetched: posters)
+        var snapshot = TopShelfSnapshot()
         for item in selection.continueWatching {
-            snapshot.continueWatching.append(await card(item, files: &files))
+            snapshot.continueWatching.append(await card(item, art: &art, in: store))
         }
         for item in selection.new {
-            snapshot.new.append(await card(item, files: &files))
+            snapshot.new.append(await card(item, art: &art, in: store))
         }
         // The profile may have changed while posters were loading.
-        guard Self.read(library, appLock: appLock)?.profile == profile else { return withdraw() }
-
+        guard stillAllowed() else {
+            withdraw(ifCurrent: mine)
+            return []
+        }
         let written = lock.withLock { () -> Bool in
             guard mine == generation else { return false }
             do {
-                return try save(snapshot, files: files, in: store)
+                return try save(snapshot, art: art, in: store)
             } catch {
                 print("Top Shelf not written: \(error)")
                 try? store.clear()
@@ -97,6 +126,25 @@ final class TopShelfPublisher: @unchecked Sendable {
             }
         }
         if written { changed() }
+        return art.missing
+    }
+
+    /// Posters that came, by URL; gives up when a newer publish has started.
+    private func fetch(_ remotes: [String], mine: Int) async -> [String: Data] {
+        await withTaskGroup(of: (String, Data?).self) { group in
+            var waiting = remotes[...]
+            func startNext() {
+                guard isCurrent(mine), let remote = waiting.popFirst() else { return }
+                group.addTask { (remote, await self.original(remote)) }
+            }
+            for _ in 0 ..< Self.parallelFetches { startNext() }
+            var out: [String: Data] = [:]
+            for await (remote, data) in group {
+                out[remote] = data
+                startNext()
+            }
+            return out
+        }
     }
 
     /// The rows of Home as the active profile sees them; nil when they may
@@ -141,26 +189,48 @@ final class TopShelfPublisher: @unchecked Sendable {
 
     // MARK: Posters
 
-    private func card(_ item: TVItem, files: inout [String: Data]) async -> TopShelfSnapshot.Item {
-        var name = "t-" + ImageCache.key(for: item.id + Self.title(of: item)) + ".jpg"
-        var poster: Data?
-        if let remote = item.posterURL?.absoluteString, let data = await original(remote) {
-            poster = Self.fit(data)
-            if poster != nil { name = "p-" + ImageCache.key(for: remote) + ".jpg" }
-        }
-        if poster == nil { poster = await Self.placeholder(item) }
-        files[name] = poster
-        return TopShelfSnapshot.Item(
-            id: item.id, title: Self.title(of: item), image: name,
-            progress: item.progress, playable: item.kind != .show
-        )
+    /// The picture files of one snapshot.
+    private struct Art {
+        /// Posters that have just come, by URL.
+        var fetched: [String: Data]
+        /// New files by name.
+        var files: [String: Data] = [:]
+        /// Every file the snapshot uses, also those written before.
+        var names: Set<String> = []
+        /// Posters to fetch, by URL.
+        var missing: [String] = []
     }
 
+    private func card(_ item: TVItem, art: inout Art, in store: TopShelfStore) async -> TopShelfSnapshot.Item {
+        func card(_ name: String) -> TopShelfSnapshot.Item {
+            art.names.insert(name)
+            return TopShelfSnapshot.Item(
+                id: item.id, title: Self.title(of: item), image: name,
+                progress: item.progress, playable: item.kind != .show
+            )
+        }
+        func isWritten(_ name: String) -> Bool {
+            FileManager.default.fileExists(atPath: store.images.appendingPathComponent(name).path)
+        }
+        if let remote = item.posterURL?.absoluteString {
+            let name = "p-" + ImageCache.key(for: remote) + ".jpg"
+            // Episodes of one show share its poster.
+            if art.files[name] != nil || isWritten(name) { return card(name) }
+            if let data = art.fetched[remote] ?? cache?.data(for: remote), let poster = Self.fit(data) {
+                art.files[name] = poster
+                return card(name)
+            }
+            if !art.missing.contains(remote) { art.missing.append(remote) }
+        }
+        let name = "t-" + ImageCache.key(for: item.id + Self.title(of: item)) + ".jpg"
+        if !isWritten(name) { art.files[name] = await Self.placeholder(item) }
+        return card(name)
+    }
+
+    /// The bytes of a poster: from the cache of the app, else fetched into it.
     private func original(_ remote: String) async -> Data? {
-        if let cached = cache?.data(for: remote) { return cached }
-        guard let data = try? await source.fetchImage(remote) else { return nil }
-        try? cache?.store(data, for: remote)
-        return data
+        guard let cache else { return try? await source.fetchImage(remote) }
+        return try? await cache.image(for: remote, from: source)
     }
 
     /// The poster filling the Top Shelf frame, never larger than it is.
@@ -201,7 +271,7 @@ final class TopShelfPublisher: @unchecked Sendable {
     // MARK: Files
 
     /// Under the lock. False when the home screen shows this already.
-    private func save(_ snapshot: TopShelfSnapshot, files: [String: Data], in store: TopShelfStore) throws -> Bool {
+    private func save(_ snapshot: TopShelfSnapshot, art: Art, in store: TopShelfStore) throws -> Bool {
         let fm = FileManager.default
         let there = Set((try? fm.contentsOfDirectory(atPath: store.images.path)) ?? [])
         guard !snapshot.isEmpty else {
@@ -209,13 +279,13 @@ final class TopShelfPublisher: @unchecked Sendable {
             try store.clear()
             return had
         }
-        if store.read() == snapshot, there == Set(files.keys) { return false }
+        if store.read() == snapshot, there == art.names { return false }
         try fm.createDirectory(at: store.images, withIntermediateDirectories: true)
-        for (name, data) in files where !there.contains(name) {
+        for (name, data) in art.files where !there.contains(name) {
             try data.write(to: store.images.appendingPathComponent(name), options: .atomic)
         }
         try store.write(snapshot)
-        for name in there.subtracting(files.keys) {
+        for name in there.subtracting(art.names) {
             try fm.removeItem(at: store.images.appendingPathComponent(name))
         }
         return true

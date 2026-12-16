@@ -131,7 +131,16 @@ struct TopShelfSync: ViewModifier {
                 Task { await publish() }
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .background { model.publishBeforeSuspension { await publish() } }
+                switch phase {
+                // The system gives little time: with the posters at hand,
+                // unless the user is back already.
+                case .background: model.publishBeforeSuspension {
+                        await publish(download: UIApplication.shared.applicationState != .background)
+                    }
+                // And those that were missing then.
+                case .active: Task { await publish() }
+                default: break
+                }
             }
             .onChange(of: profiles.gate) { _, gate in
                 // App Lock or the picker covers the app: nothing plays on.
@@ -143,9 +152,9 @@ struct TopShelfSync: ViewModifier {
             }
     }
 
-    private func publish() async {
+    private func publish(download: Bool = true) async {
         guard browse.phase == .ready, profiles.started, let library = browse.library else { return }
-        await model.publisher.publish(library: library, appLock: profiles.appLockActive)
+        await model.publisher.publish(library: library, appLock: profiles.appLockActive, download: download)
     }
 }
 

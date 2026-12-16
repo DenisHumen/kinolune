@@ -46,6 +46,22 @@ private final class OnePicture: ImageSource, @unchecked Sendable {
     }
 }
 
+/// Holds back every request until `open`; until then it looks like a host
+/// that never answers.
+private final class SilentHost: ImageSource, @unchecked Sendable {
+    let data: Data
+    let requests = Counter()
+    private let lock = NSLock()
+    private var isOpen = false
+    init(_ data: Data) { self.data = data }
+    func open() { lock.withLock { isOpen = true } }
+    func fetchImage(_: String) async throws -> Data {
+        requests.add()
+        while !lock.withLock({ isOpen }) { try await Task.sleep(for: .milliseconds(10)) }
+        return data
+    }
+}
+
 private final class Counter: @unchecked Sendable {
     private let lock = NSLock()
     private var n = 0
@@ -118,7 +134,9 @@ final class TopShelfTests: XCTestCase {
             let image = try XCTUnwrap(UIImage(data: Data(contentsOf: file)))
             XCTAssertEqual(image.size.width / image.size.height, 404.0 / 608, accuracy: 0.01)
         }
-        XCTAssertEqual(changes.value, 1)
+        XCTAssertTrue(shelf.items.allSatisfy { $0.image.hasPrefix("p-") }, "no placeholder is left")
+        // The rows at once, then the posters.
+        XCTAssertEqual(changes.value, 2)
     }
 
     func testWithoutAPosterTheCardHasPlaceholderArt() async throws {
@@ -138,12 +156,13 @@ final class TopShelfTests: XCTestCase {
         let library = ShelfLibrary(rows: rows)
         let publisher = publisher()
         await publisher.publish(library: library, appLock: false)
+        let once = changes.value
         await publisher.publish(library: library, appLock: false)
-        XCTAssertEqual(changes.value, 1)
+        XCTAssertEqual(changes.value, once)
 
         library.rows = HomeContent(recentMovies: [item("m9")])
         await publisher.publish(library: library, appLock: false)
-        XCTAssertEqual(changes.value, 2)
+        XCTAssertGreaterThan(changes.value, once)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: store.images.path),
                        [try XCTUnwrap(store.read()).new[0].image])
 
@@ -172,9 +191,10 @@ final class TopShelfTests: XCTestCase {
         let publisher = publisher()
         await publisher.publish(library: library, appLock: false)
         XCTAssertFalse(nothingIsShown)
+        let shown = changes.value
         await publisher.publish(library: library, appLock: true)
         XCTAssertTrue(nothingIsShown)
-        XCTAssertEqual(changes.value, 2)
+        XCTAssertEqual(changes.value, shown + 1)
     }
 
     func testAProfileWithAPinShowsNothing() async throws {
@@ -225,6 +245,91 @@ final class TopShelfTests: XCTestCase {
         source.beforeAnswer = { publisher.withdraw() }
         await publisher.publish(library: ShelfLibrary(rows: rows), appLock: false)
         XCTAssertTrue(nothingIsShown)
+    }
+
+    /// The guest's publish waits for posters, the kid's one is written, then
+    /// the guest's finishes: the kid's rows stay.
+    func testAnOlderPublishThatEndsLastLeavesTheNewerRows() async throws {
+        let profiles = FixtureProfiles.household()
+        _ = try profiles.switchProfile(id: FixtureProfiles.guestID, pin: nil, parentToken: nil)
+        let host = SilentHost(Self.picture)
+        let publisher = publisher(host)
+        let guest = ShelfLibrary(profiles: profiles, rows: rows)
+        let older = Task { await publisher.publish(library: guest, appLock: false) }
+        try await wait { host.requests.value > 0 }
+
+        _ = try profiles.switchProfile(id: FixtureProfiles.kidID, pin: nil, parentToken: nil)
+        let kid = ShelfLibrary(profiles: profiles, rows: HomeContent(recentMovies: [item("m9")]))
+        await publisher.publish(library: kid, appLock: false, download: false)
+        XCTAssertEqual(store.read()?.items.map(\.id), ["m9"])
+
+        host.open()
+        await older.value
+        XCTAssertEqual(store.read()?.items.map(\.id), ["m9"])
+    }
+
+    /// The older publish fails while reading, after a newer one has written.
+    func testAnOlderReadThatFailsLeavesTheNewerRows() async throws {
+        let profiles = FixtureProfiles.household()
+        _ = try profiles.switchProfile(id: FixtureProfiles.guestID, pin: nil, parentToken: nil)
+        let publisher = publisher()
+        let reading = DispatchSemaphore(value: 0)
+        let goOn = DispatchSemaphore(value: 0)
+        let guest = ShelfLibrary(profiles: profiles, rows: rows)
+        guest.duringRead = {
+            reading.signal()
+            goOn.wait()
+        }
+        let older = Task.detached { await publisher.publish(library: guest, appLock: false) }
+        await withCheckedContinuation { done in
+            DispatchQueue.global().async {
+                reading.wait()
+                done.resume()
+            }
+        }
+        _ = try profiles.switchProfile(id: FixtureProfiles.kidID, pin: nil, parentToken: nil)
+        let kid = ShelfLibrary(profiles: profiles, rows: HomeContent(recentMovies: [item("m9")]))
+        await publisher.publish(library: kid, appLock: false, download: false)
+        goOn.signal()
+        await older.value
+        XCTAssertEqual(store.read()?.items.map(\.id), ["m9"])
+    }
+
+    // MARK: an image host that does not answer
+
+    private func wait(until done: () -> Bool) async throws {
+        for _ in 0 ..< 500 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(done())
+    }
+
+    func testRowsAndProgressDoNotWaitForPosters() async throws {
+        let library = ShelfLibrary(rows: rows)
+        let host = SilentHost(Self.picture)
+        let publisher = publisher(host)
+        let publish = Task { await publisher.publish(library: library, appLock: false) }
+        try await wait { host.requests.value > 0 }
+        let shelf = try XCTUnwrap(store.read())
+        XCTAssertEqual(shelf.continueWatching.map(\.progress), [0.4, nil])
+        for card in shelf.items {
+            XCTAssertTrue(FileManager.default.fileExists(
+                atPath: store.images.appendingPathComponent(card.image).path
+            ))
+        }
+
+        // The player saved a new place while the posters are still awaited.
+        library.rows.continueWatching[0].progress = 0.6
+        let before = host.requests.value
+        await publisher.publish(library: library, appLock: false, download: false)
+        XCTAssertEqual(store.read()?.continueWatching.first?.progress, 0.6)
+        XCTAssertEqual(host.requests.value, before, "nothing is fetched on the way to the background")
+
+        // The host is back: the next visit brings the posters.
+        host.open()
+        await publish.value
+        await publisher.publish(library: library, appLock: false)
+        let full = try XCTUnwrap(store.read())
+        XCTAssertEqual(full.continueWatching.first?.progress, 0.6)
+        XCTAssertTrue(full.items.allSatisfy { $0.image.hasPrefix("p-") })
     }
 
     func testWhoMayBeShown() {
