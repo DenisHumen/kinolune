@@ -317,6 +317,9 @@ class _DetailHeroState extends State<DetailHero> {
 
   /// Top of the title column inside the hero, measured after layout.
   double? _infoTop;
+
+  /// Width of the page itself: the window without the sidebar (BUG-138).
+  double? _pageWidth;
   ScrollPosition? _scroll;
   ValueListenable<TickerModeData>? _ticker;
   double _heroHeight = 0;
@@ -380,8 +383,14 @@ class _DetailHeroState extends State<DetailHero> {
     final info = _info.currentContext?.findRenderObject();
     if (stack is! RenderBox || info is! RenderBox || !info.hasSize) return;
     final top = info.localToGlobal(Offset.zero, ancestor: stack).dy;
-    if (_infoTop == null || (top - _infoTop!).abs() > 1) {
-      setState(() => _infoTop = top);
+    final width = stack.size.width;
+    if (_infoTop == null ||
+        (top - _infoTop!).abs() > 1 ||
+        _pageWidth != width) {
+      setState(() {
+        _infoTop = top;
+        _pageWidth = width;
+      });
     }
   }
 
@@ -420,10 +429,11 @@ class _DetailHeroState extends State<DetailHero> {
     Rect? frame;
     if (trailer != null && _infoTop != null) {
       final top = topPad;
+      final page = _pageWidth ?? screen.width;
       final room = _infoTop! - top - 16;
       final maxW = d.isPhone
-          ? screen.width - d.pageInsets.left - d.pageInsets.right
-          : screen.width * .5;
+          ? page - d.pageInsets.left - d.pageInsets.right
+          : page * .5;
       final w = room <= 0 ? 0.0 : (room * 16 / 9).clamp(0.0, maxW);
       final h = w * 9 / 16;
       final fits = h >= trailerFrameMinHeight;
@@ -431,7 +441,7 @@ class _DetailHeroState extends State<DetailHero> {
         (_) => trailer.setFrameFits(fits),
       );
       if (fits) {
-        frame = Rect.fromLTWH(screen.width - d.pageInsets.right - w, top, w, h);
+        frame = Rect.fromLTWH(page - d.pageInsets.right - w, top, w, h);
       }
     }
 

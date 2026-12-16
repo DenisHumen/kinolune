@@ -1070,7 +1070,7 @@ class MediaKitEngine
       _player.setSubtitleTrack(
         mk.SubtitleTrack.uri(
           _normalise(uri),
-          title: title ?? uri.split('/').last,
+          title: title ?? uri.split(RegExp(r'[/\\]')).last,
         ),
       );
 
