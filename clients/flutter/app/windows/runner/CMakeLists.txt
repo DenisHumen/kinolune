@@ -45,7 +45,8 @@ target_compile_features(kinolune_system_media PUBLIC cxx_std_17)
 target_compile_options(kinolune_system_media PRIVATE /W4 /EHsc)
 target_compile_definitions(kinolune_system_media PRIVATE
   NOMINMAX UNICODE _UNICODE)
-target_link_libraries(kinolune_system_media PUBLIC "windowsapp.lib")
+target_link_libraries(kinolune_system_media PUBLIC
+  "runtimeobject.lib" "ole32.lib" "oleaut32.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE kinolune_system_media)
 
 # Run the Flutter tool portions of the build. This must not be removed.
