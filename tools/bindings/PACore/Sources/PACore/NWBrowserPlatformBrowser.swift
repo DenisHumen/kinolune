@@ -13,7 +13,10 @@ import Network
 /// `NWBrowser` gives the instance name and TXT record. The address comes
 /// from a short TCP connection to the service endpoint (Apple's way to
 /// resolve without `NetService`): the service is reported again with the
-/// address and port once it answers, within ``resolveTimeout``.
+/// address and port once it answers, within ``resolveTimeout``, and tried
+/// again while the service is there. Bonjour reports a service once per
+/// network interface, milliseconds apart: that neither restarts a resolve
+/// nor forgets a known address (TV-008).
 ///
 /// ```swift
 /// let discovery = LanDiscovery(browser: NWBrowserPlatformBrowser(), ownIds: [])
@@ -29,8 +32,20 @@ public final class NWBrowserPlatformBrowser: PlatformBrowser, @unchecked Sendabl
     private var browsers: [String: NWBrowser] = [:]
     /// Resolving connections by `"<type>|<instance>"`.
     private var resolving: [String: NWConnection] = [:]
+    /// Services that are there, by the same key.
+    private var present: [String: Present] = [:]
 
-    public init(resolveTimeout: TimeInterval = 5) {
+    private struct Present {
+        var endpoint: NWEndpoint
+        var txt: [TxtEntry]
+        var address: (host: NWEndpoint.Host, port: UInt16)?
+        var tries = 0
+    }
+
+    /// Pause before the next try to resolve: 1 s at first, 10 s at most.
+    private static func pause(after tries: Int) -> TimeInterval { min(Double(max(tries, 1)), 10) }
+
+    public init(resolveTimeout: TimeInterval = 3) {
         self.resolveTimeout = resolveTimeout
     }
 
@@ -72,6 +87,7 @@ public final class NWBrowserPlatformBrowser: PlatformBrowser, @unchecked Sendabl
         let (browser, connections) = locked { () -> (NWBrowser?, [NWConnection]) in
             let prefix = serviceType + "|"
             let keys = resolving.keys.filter { $0.hasPrefix(prefix) }
+            present = present.filter { !$0.key.hasPrefix(prefix) }
             return (browsers.removeValue(forKey: serviceType), keys.compactMap { resolving.removeValue(forKey: $0) })
         }
         browser?.cancel()
@@ -93,7 +109,9 @@ public final class NWBrowserPlatformBrowser: PlatformBrowser, @unchecked Sendabl
                 found(result, serviceType: serviceType, sink: sink)
             case let .removed(result):
                 guard case let .service(name, _, _, _) = result.endpoint else { continue }
-                cancelResolve(key: "\(serviceType)|\(name)")
+                let key = "\(serviceType)|\(name)"
+                _ = locked { present.removeValue(forKey: key) }
+                cancelResolve(key: key)
                 sink.serviceLost(instance: name)
             default:
                 break
@@ -103,42 +121,61 @@ public final class NWBrowserPlatformBrowser: PlatformBrowser, @unchecked Sendabl
 
     private func found(_ result: NWBrowser.Result, serviceType: String, sink: PlatformSink) {
         guard case let .service(name, _, _, _) = result.endpoint else { return }
-        let txt = Self.txtEntries(result.metadata)
-        sink.serviceFound(service: PlatformService(instance: name, host: "", port: 0, addresses: [], txt: txt))
-        resolve(result.endpoint, key: "\(serviceType)|\(name)") { host, port in
-            let address = Self.address(host)
-            sink.serviceFound(service: PlatformService(
-                instance: name,
-                host: address == nil ? Self.string(host) : "",
-                port: port,
-                addresses: address.map { [$0] } ?? [],
-                txt: txt
-            ))
+        let key = "\(serviceType)|\(name)"
+        let (known, busy) = locked { () -> (Present, Bool) in
+            var service = present[key] ?? Present(endpoint: result.endpoint, txt: [])
+            let moved = service.txt != Self.txtEntries(result.metadata)
+            service.endpoint = result.endpoint
+            service.txt = Self.txtEntries(result.metadata)
+            service.tries = 0
+            present[key] = service
+            // A new TXT record may come with a new port: the address is
+            // asked again, and the known one serves until then.
+            return (service, resolving[key] != nil || (service.address != nil && !moved))
         }
+        report(known, name: name, sink: sink)
+        if !busy { resolve(key: key, name: name, sink: sink) }
     }
 
-    private func resolve(
-        _ endpoint: NWEndpoint,
-        key: String,
-        done: @escaping (NWEndpoint.Host, UInt16) -> Void
-    ) {
-        let connection = NWConnection(to: endpoint, using: .tcp)
-        let previous = locked { () -> NWConnection? in
-            let old = resolving[key]
-            resolving[key] = connection
-            return old
+    private func report(_ service: Present, name: String, sink: PlatformSink) {
+        let address = service.address.flatMap { Self.address($0.host) }
+        sink.serviceFound(service: PlatformService(
+            instance: name,
+            host: address == nil ? service.address.map { Self.string($0.host) } ?? "" : "",
+            port: service.address?.port ?? 0,
+            addresses: address.map { [$0] } ?? [],
+            txt: service.txt
+        ))
+    }
+
+    /// Connects to the service for its address, again and again while it is
+    /// there.
+    private func resolve(key: String, name: String, sink: PlatformSink) {
+        let connection = locked { () -> NWConnection? in
+            guard resolving[key] == nil, var service = present[key] else { return nil }
+            service.tries += 1
+            present[key] = service
+            let made = NWConnection(to: service.endpoint, using: .tcp)
+            resolving[key] = made
+            return made
         }
-        previous?.cancel()
+        guard let connection else { return }
         connection.stateUpdateHandler = { [weak self, weak connection] state in
             guard let self, let connection else { return }
             switch state {
             case .ready:
-                if case let .hostPort(host, port)? = connection.currentPath?.remoteEndpoint {
-                    done(host, port.rawValue)
+                guard case let .hostPort(host, port)? = connection.currentPath?.remoteEndpoint else {
+                    self.again(key: key, name: name, sink: sink, after: connection)
+                    return
+                }
+                let service = self.locked { () -> Present? in
+                    self.present[key]?.address = (host, port.rawValue)
+                    return self.present[key]
                 }
                 self.cancelResolve(key: key, only: connection)
+                if let service { self.report(service, name: name, sink: sink) }
             case .failed, .waiting:
-                self.cancelResolve(key: key, only: connection)
+                self.again(key: key, name: name, sink: sink, after: connection)
             default:
                 break
             }
@@ -146,7 +183,17 @@ public final class NWBrowserPlatformBrowser: PlatformBrowser, @unchecked Sendabl
         connection.start(queue: queue)
         queue.asyncAfter(deadline: .now() + resolveTimeout) { [weak self, weak connection] in
             guard let connection else { return }
-            self?.cancelResolve(key: key, only: connection)
+            self?.again(key: key, name: name, sink: sink, after: connection)
+        }
+    }
+
+    /// `connection` gave no address: the next try, unless it was given up.
+    private func again(key: String, name: String, sink: PlatformSink, after connection: NWConnection) {
+        let tries = locked { resolving[key] === connection ? present[key]?.tries : nil }
+        cancelResolve(key: key, only: connection)
+        guard let tries else { return }
+        queue.asyncAfter(deadline: .now() + Self.pause(after: tries)) { [weak self] in
+            self?.resolve(key: key, name: name, sink: sink)
         }
     }
 

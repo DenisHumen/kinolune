@@ -19,7 +19,8 @@ final class SetupUITests: XCTestCase {
         app.launch()
         let button = app.buttons["home-empty-sources"]
         XCTAssertTrue(button.waitForExistence(timeout: 20))
-        for _ in 0 ..< 4 where !button.hasFocus { press(.down) }
+        press(.down)
+        if !button.hasFocus { press(.left) }
         XCTAssertTrue(button.hasFocus, focused())
         press(.select)
         XCTAssertTrue(app.staticTexts["screen-setup"].waitForExistence(timeout: 10))
@@ -78,7 +79,8 @@ final class SetupUITests: XCTestCase {
         for _ in 0 ..< 3 where !address.hasFocus { press(.down) }
         XCTAssertTrue(address.hasFocus, focused())
         press(.select)
-        app.typeText("nas.local\n")
+        app.typeText("nas.local")
+        press(.menu)
         Thread.sleep(forTimeInterval: 1)
         // Only a server: its folders are offered.
         let submit = app.buttons["add-submit"]
@@ -88,18 +90,12 @@ final class SetupUITests: XCTestCase {
         let share = app.buttons["add-share-Movies"]
         XCTAssertTrue(share.waitForExistence(timeout: 5))
         shot("04-add-source-shares")
-        press(.right)
-        for _ in 0 ..< 4 where !share.hasFocus { press(.up) }
         XCTAssertTrue(share.hasFocus, focused())
-        press(.select)
-        XCTAssertEqual(address.value as? String, "nas.local/Movies")
-        press(.left)
-        for _ in 0 ..< 6 where !submit.hasFocus { press(.down) }
-        XCTAssertTrue(submit.hasFocus, focused())
         press(.select)
         // Back on the setup, where the files are being read.
         XCTAssertTrue(app.staticTexts["fill-progress"].waitForExistence(timeout: 10))
         shot("05-reading-files", settle: 2.5)
         XCTAssertTrue(app.staticTexts["fill-report"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["setup-done"].waitForExistence(timeout: 5))
     }
 }

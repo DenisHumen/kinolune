@@ -265,7 +265,7 @@
 "Add source" = "Додати джерело";
 "This Apple TV is already set up with your devices." = "Цей Apple TV уже з'єднано з вашими пристроями.";
 "Transfer settings from your phone" = "Перенести налаштування з телефона";
-"On your phone open Kinolune → Settings → Devices → «Set up a new device» and point the camera at this code. Sources with their passwords, profiles and settings come over by themselves." = "На телефоні відкрийте Kinolune → Налаштування → Пристрої → «Налаштувати новий пристрій» і наведіть камеру на цей код. Джерела з паролями та профілі перенесуться самі.";
+"On your phone open Kinolune → Settings → Devices → «Set up a new device» and point the camera at this code. Sources with their passwords and profiles come over by themselves." = "На телефоні відкрийте Kinolune → Налаштування → Пристрої → «Налаштувати новий пристрій» і наведіть камеру на цей код. Джерела з паролями та профілі перенесуться самі.";
 "No camera? Type this code on the phone: %@" = "Немає камери? Введіть на телефоні код: %@";
 "Settings from «%@» are here" = "Налаштування з «%@» перенесено";
 "Profiles and their PIN locks arrive in a moment." = "Профілі та їхні PIN-замки з'являться за кілька секунд.";
