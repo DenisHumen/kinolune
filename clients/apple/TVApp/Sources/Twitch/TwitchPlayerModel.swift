@@ -234,7 +234,7 @@ final class TwitchPlayerModel: ObservableObject {
         itemObservers = []
         player.replaceCurrentItem(with: nil)
         replayTask?.cancel()
-        chat.leave()
+        chat.close()
     }
 
     // MARK: Transport
