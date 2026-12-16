@@ -44,7 +44,7 @@ public struct SampleBufferEngineConfiguration {
 
 /// The own engine (`EngineKind.videoToolbox`): MKV, TS and everything else
 /// AVPlayer does not open, with the decoding, HDR10, HLG and Dolby Vision of
-/// the system (ADR-0252). What the chip cannot decode, FFmpeg does.
+/// the system (ADR-0254). What the chip cannot decode, FFmpeg does.
 ///
 /// - All state lives on one serial queue, as in the other engines; the
 ///   demuxer has a thread and each renderer a queue. Their callbacks carry
