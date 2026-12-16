@@ -4,18 +4,25 @@
 
 Медиасервер Kinolune (бинарь `alpha-media`) отдаёт вашу медиатеку приложениям Kinolune в домашней сети. Работает у вас, без облака. Порт **8487/tcp** (HTTPS с самоподписанным сертификатом, приложения пиннят его отпечаток), приложения находят сервер сами по mDNS (`_projectalpha._tcp`, UDP 5353).
 
-Решения и устройство — [ADR-0184](../../docs/adr/0184-server-builds-and-image.md). Установщик одной командой и мастер в приложении появятся позже (SRV-020, SRV-021).
-Решения и устройство — [ADR-0184](../../docs/adr/0184-server-builds-and-image.md). Установка одной командой (SRV-020) — `install-server.sh` для Linux и `docker compose up -d`, для пользователей — [«Свой сервер одной командой»](../../docs/user/ru/13-server.md). Мастер настройки в приложении — позже (SRV-021).
+Решения и устройство — [ADR-0184](../../docs/adr/0184-server-builds-and-image.md). Для пользователей — [«Свой сервер одной командой»](../../docs/user/ru/13-server.md): `install-server.sh`, дальше страница сервера (`server/web`, SRV-026) или мастер в приложении (SRV-021).
 
 | Способ | Файлы |
 |---|---|
-| **Linux одной командой** (Debian/Ubuntu, Fedora, Arch) | `install-server.sh` |
+| **Одной командой**: Docker (Linux, macOS) или служба (Debian/Ubuntu, Fedora, Arch) | `install-server.sh` |
 | Docker / Docker Compose (Linux amd64, arm64) | `Dockerfile`, `docker/compose.yaml` |
 | systemd (Linux) | `systemd/kinolune-server.service`, `systemd/kinolune-server.sysusers` |
 | launchd (macOS) | `launchd/org.kinolune.server.plist` |
 | Служба Windows | `windows/kinolune-server.xml` (WinSW) |
 
-## Linux одной командой (SRV-020)
+## Одной командой (SRV-026)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sh
+```
+
+Без `sudo`: есть Docker — контейнер `kinolune-server`, нет — служба systemd через `sudo`. Контейнер работает без root и capabilities, папки с медиа подключены только для чтения по тем же путям; данные — в томах `kinolune-server-data` и `kinolune-server-keys`, порт и папки — в метках контейнера (`app.kinolune.port`, `app.kinolune.media`). Образ — `:latest`, а если в этом выпуске ещё нет веб-страницы (метка `app.kinolune.web-setup`) — `:edge`; свой — `KINOLUNE_IMAGE`. Проверки: `test/docker-install-smoke.sh` (чистая Ubuntu с Docker), `test/install-smoke.sh` (служба), `tools/qa/web-setup/run.sh` (мастер в браузере).
+
+## Linux: служба (SRV-020)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sudo sh

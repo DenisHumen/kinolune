@@ -92,6 +92,7 @@ on:
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - "packaging/server/**"
+      - "tools/qa/web-setup/**"
       - "tools/ffmpeg/**"
       - ".github/workflows/server.yml"
       - "!**/*.md"
@@ -160,6 +161,7 @@ jobs:
           PATTERNS: |
             server/**
             packaging/server/**
+            tools/qa/web-setup/**
             tools/ffmpeg/**
             .dockerignore
             Cargo.toml
@@ -315,6 +317,12 @@ jobs:
       - name: docker compose up -d (SRV-020, /health and mDNS from a neighbour container)
         if: matrix.arch == 'amd64'
         run: packaging/server/test/compose-smoke.sh kinolune-server:ci
+      - name: First-run wizard in a browser (SRV-026, Playwright)
+        if: matrix.arch == 'amd64'
+        run: tools/qa/web-setup/run.sh kinolune-server:ci "$RUNNER_TEMP/web-setup" ru chromium
+      - name: One-command install with Docker on a clean Ubuntu (SRV-026)
+        if: matrix.arch == 'amd64'
+        run: packaging/server/test/docker-install-smoke.sh kinolune-server:ci
       - name: Push by digest
         if: env.PUSH == 'true'
         env:

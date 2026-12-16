@@ -6,7 +6,34 @@ The Kinolune server is a program for an always-on computer, mini PC or NAS. It k
 
 You do not need a server: Kinolune can read files straight from folders and NAS shares (see [Sources](02-sources.md)). A server gives all your devices one shared library, so each device does not scan it again.
 
-## Linux: one command
+## Install in one command
+
+Works on Linux and on a Mac with [Docker Desktop](https://www.docker.com/products/docker-desktop/). Open a terminal on the computer that holds your films and paste:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sh
+```
+
+1. The script says what it will do and asks. Press Enter.
+2. It prints an address, a QR code and a setup code. Open `http://localhost:8487` on the same computer, or the second address on another device. Another device shows a browser warning once; the page tells you what to press.
+3. On the page: create your name and password, choose the folders with films, point your phone at the QR code.
+4. On a TV or computer open Kinolune: it finds the server by itself. Sign in with the same name and password.
+
+The server only reads your films, and only your home network can connect to it.
+
+| I want to | Command or place |
+|---|---|
+| change folders, add a person | open the server's page again |
+| let the server see only one folder | add ` -s -- --media /path/to/films` after `sh` |
+| update | the same command again |
+| remove, keep the library | `curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh \| sh -s -- --uninstall` |
+| remove everything | the same with `--uninstall --purge` |
+
+If something is wrong, the script says what: Docker is not running, the port is taken, a folder is missing. If a folder cannot be read, the page shows the command that allows it.
+
+The rest of this page is for those who want the details.
+
+## Linux: the system service
 
 For Debian, Ubuntu, Fedora, Arch and related systems with systemd, on x86_64 and ARM64 (Raspberry Pi 4/5).
 
@@ -27,7 +54,7 @@ The script installs what it needs and creates the system user `kinolune-server`,
 
 Authenticity: the script checks the download against the release's `SHA256SUMS`. If [cosign](https://docs.sigstore.dev/) is installed, it also checks the signature of `SHA256SUMS`.
 
-## Docker: one command
+## Docker Compose
 
 For any Linux with Docker, NAS devices included (Synology, QNAP, Unraid, TrueNAS) with Container Manager or Portainer.
 
@@ -67,10 +94,8 @@ If a copy of the server's data got into someone else's hands, give the server a 
 
 - Docker: `docker compose stop && docker compose run --rm kinolune-server rotate-token-key && docker compose start`.
 
-## Connecting
-
-Open Kinolune on a phone, computer or TV on the same network. The app finds the server by itself over mDNS. If it does not, enter the address the script printed (`https://192.168.1.10:8487`). The app offers to set up a new server: enter the setup code and create the owner account.
-
 ## Windows and macOS
 
-For now you install the server on Windows and macOS by hand, as a service: see the [guide](../../packaging/server/README.md). An installer for these systems will come later.
+On a Mac use the command above with Docker Desktop. The apps do not find such a server by themselves: scan the QR code or enter the address from the server's page. Do not forward the server's port on your router: in Docker Desktop the server cannot tell your home network from the internet.
+
+On Windows you install the server by hand, as a service: see the [guide](../../packaging/server/README.md).

@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* The design tokens the page uses, copied from design/tokens/generated/web/tokens.css
+   (palette bordeaux-graphite, phone sizes); the test tokens_are_current checks the copy. */
+:root {
+  --pa-focus-ring-width: 3px;
+  --pa-motion-press: 100ms cubic-bezier(0, 0, 0.2, 1) 0ms;
+  --pa-motion-page: 400ms cubic-bezier(0.2, 0.8, 0.2, 1) 0ms;
+  --pa-shape-control: 9999px;
+  --pa-type-title1: 700 28px/1.214 "Inter", system-ui, sans-serif;
+  --pa-type-title1-letter-spacing: -0.25px;
+  --pa-type-title2: 600 22px/1.273 "Inter", system-ui, sans-serif;
+  --pa-type-title2-letter-spacing: 0px;
+  --pa-type-headline: 600 17px/1.294 "Inter", system-ui, sans-serif;
+  --pa-type-headline-letter-spacing: 0px;
+  --pa-type-body: 400 17px/1.294 "Inter", system-ui, sans-serif;
+  --pa-type-body-letter-spacing: 0px;
+  --pa-type-callout: 500 16px/1.313 "Inter", system-ui, sans-serif;
+  --pa-type-callout-letter-spacing: 0px;
+  --pa-type-caption: 400 13px/1.385 "Inter", system-ui, sans-serif;
+  --pa-type-caption-letter-spacing: 0px;
+  --pa-shape-card: 12px;
+  --pa-shape-panel: 24px;
+  --pa-control-height-md: 44px;
+  --pa-bg-sunken: #0e0b0d;
+  --pa-text-on-accent: #161214;
+  --pa-accent-default: #c27580;
+  --pa-accent-pressed: #c9858e;
+  --pa-bg-base: #161214;
+  --pa-bg-elevated: #251c1f;
+  --pa-bg-elevated-2: #2f2629;
+  --pa-bg-hover: #efe6e614;
+  --pa-bg-selected: #efe6e629;
+  --pa-text-primary: #efe6e6;
+  --pa-text-secondary: #a3949a;
+  --pa-text-tertiary: #9d8e94;
+  --pa-text-link: #c8b6a6;
+  --pa-border-subtle: #efe6e61f;
+  --pa-border-strong: #efe6e63d;
+  --pa-accent-subtle: #412b2f;
+  --pa-status-success: #8fc29a;
+  --pa-status-warning: #ddb46e;
+  --pa-status-danger: #e8838a;
+  --pa-state-progress-track: #efe6e63d;
+  --pa-focus-ring: #c27580;
+}

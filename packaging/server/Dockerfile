@@ -71,6 +71,7 @@ LABEL org.opencontainers.image.title="Kinolune server" \
       org.opencontainers.image.source="https://github.com/DenisHumen/kinolune" \
       org.opencontainers.image.licenses="MPL-2.0" \
       org.opencontainers.image.version="${VERSION}" \
+      app.kinolune.web-setup="1" \
       io.artifacthub.package.logo-url="https://raw.githubusercontent.com/DenisHumen/kinolune/main/design/brand/export/container/avatar-512.png"
 # Own passwd/group with the service user (uid/gid 10001). Hardware decoding
 # through /dev/dri needs the host's `render`/`video` group: `group_add` in

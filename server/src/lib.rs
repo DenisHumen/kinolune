@@ -52,8 +52,9 @@ pub mod tls;
 pub mod transcode;
 pub mod trickplay;
 pub mod twitch;
+pub mod web;
 
-use std::future::Future;
+use std::future::{Future, IntoFuture as _};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -247,6 +248,8 @@ pub struct Server {
     /// Access from outside the home over iroh (SRV-013), until `run`.
     remote: Option<remote::Remote>,
     remote_info: remote::RemoteInfo,
+    /// The web pages (SRV-026).
+    web: web::Web,
 }
 
 impl Server {
@@ -259,7 +262,15 @@ impl Server {
         let listener = TcpListener::bind(config.listen)
             .await
             .map_err(|source| Error::Io {
-                context: format!("bind {}", config.listen),
+                context: if source.kind() == std::io::ErrorKind::AddrInUse {
+                    format!(
+                        "port {} is taken by another program; stop it or choose another port \
+                         with ALPHA_MEDIA_LISTEN=0.0.0.0:<port>",
+                        config.listen.port()
+                    )
+                } else {
+                    format!("bind {}", config.listen)
+                },
                 source,
             })?;
         // Pairing QR codes carry the actual address, when it is a concrete one.
@@ -418,7 +429,13 @@ impl Server {
             .as_ref()
             .map(remote::Remote::info)
             .unwrap_or_default();
+        let bound = listener.local_addr().map_err(|source| Error::Io {
+            context: "local address".to_owned(),
+            source,
+        })?;
+        let web = web::Web::new(config, hub.hub_id(), tls.is_some(), bound);
         Ok(Self {
+            web,
             remote,
             remote_info,
             compat: compat::CompatWatch::new(&config.updates),
@@ -452,6 +469,10 @@ impl Server {
     #[must_use]
     pub fn remote(&self) -> Option<api::RemoteHealth> {
         self.remote_info.current()
+    }
+
+    pub(crate) fn web(&self) -> &web::Web {
+        &self.web
     }
 
     pub(crate) fn remote_info(&self) -> &remote::RemoteInfo {
@@ -621,6 +642,7 @@ impl Server {
     ) -> Result<(), Error> {
         let addr = self.local_addr()?;
         let announcer = self.announce(addr).await.map(std::sync::Arc::new);
+        self.web.set_announced(announcer.is_some());
         // SRV-021: once the first administrator exists, the announcement
         // stops saying "not set up" (apps offer "add" instead of "set up").
         let setup_watch = announcer
@@ -787,7 +809,7 @@ impl Server {
         let served = match &self.tls {
             Some(identity) => {
                 let config = identity.server_config()?;
-                let (listener, accept_task) = tls::TlsListener::start(
+                let (listener, plain, accept_task) = tls::TlsListener::start(
                     self.listener,
                     config,
                     self.clients,
@@ -797,15 +819,33 @@ impl Server {
                     context: "TLS listener".to_owned(),
                     source,
                 })?;
+                // SRV-026: the same port answers plain HTTP with the pages
+                // that lead a browser to HTTPS.
+                let (plain_stop, mut plain_stopped) = tokio::sync::watch::channel(false);
+                let plain = tokio::spawn(
+                    axum::serve(
+                        plain,
+                        http::plain_router(app.clone())
+                            .into_make_service_with_connect_info::<http::PeerAddr>(),
+                    )
+                    .with_graceful_shutdown(async move {
+                        let _ = plain_stopped.wait_for(|stop| *stop).await;
+                    })
+                    .into_future(),
+                );
                 let served = axum::serve(
                     listener,
                     app.into_make_service_with_connect_info::<http::PeerAddr>(),
                 )
-                .with_graceful_shutdown(shutdown)
+                .with_graceful_shutdown(async move {
+                    shutdown.await;
+                    plain_stop.send_replace(true);
+                })
                 .await;
                 // The accept task owns the socket: close the port now.
                 accept_task.abort();
                 let _ = accept_task.await;
+                let _ = plain.await;
                 served
             }
             None => {

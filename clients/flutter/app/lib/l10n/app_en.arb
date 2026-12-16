@@ -6443,6 +6443,10 @@
       }
     }
   },
+  "serverSetupAlreadyAdded": "This server is already connected.",
+  "@serverSetupAlreadyAdded": {
+    "description": "Shown when the QR code of a server that is already a source is opened (SRV-026)."
+  },
   "serverSetupBannerLine": "Kinolune server “{name}” found — set it up?",
   "@serverSetupBannerLine": {
     "description": "Home banner when a server without an owner is on the network.",

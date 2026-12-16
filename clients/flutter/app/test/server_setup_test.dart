@@ -19,6 +19,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/notice_agent.dart';
+import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/server_manage_screen.dart';
 import 'package:kinolune/screens/server_setup_screen.dart';
@@ -530,6 +531,56 @@ void main() {
     expect(env.link.calls.last, 'signIn $_address $_fp Denys');
     // Added: the row goes away.
     expect(find.byKey(const ValueKey('found-server-add-srv-2')), findsNothing);
+  });
+
+  // SRV-026: the QR code of the server's web page.
+  testWidgets('the link of the web page adds a set-up server: by the '
+      'announcement, by the address, once', (tester) async {
+    const onLan = DiscoveredServer(
+      name: 'NAS',
+      host: '192.168.1.50',
+      port: 8487,
+      id: 'srv-2',
+      fingerprint: _fp,
+    );
+    for (final servers in const [
+      [onLan],
+      <DiscoveredServer>[],
+    ]) {
+      final env = await _services(onboarded: true, servers: servers);
+      setSurface(tester, const Size(1280, 900));
+      await tester.pumpWidget(testApp(env.services));
+      await settle(tester);
+      final context = tester.element(find.byType(HomeScreen));
+      Future<bool> open() => openNewServer(
+        context,
+        'srv-2',
+        address: '192.168.1.50:8487',
+        timeout: const Duration(milliseconds: 50),
+      );
+      var result = open();
+      await tester.pump(kServerLookupWithAddress);
+      await settle(tester);
+      expect(env.link.calls, ['probe 192.168.1.50:8487']);
+      await _enter(tester, 'kinolune-user', 'Denys');
+      await _enter(tester, 'kinolune-password', 'a long home password');
+      await _tap(tester, 'kinolune-submit');
+      expect(env.link.calls.last, 'signIn $_address $_fp Denys');
+      expect(await result, isTrue);
+
+      // The same code again: said, not added twice.
+      final calls = env.link.calls.length;
+      result = open();
+      await settle(tester);
+      expect(await result, isTrue);
+      expect(
+        find.byKey(const ValueKey('server-already-added')),
+        findsOneWidget,
+      );
+      expect(env.link.calls.length, calls);
+      await tester.pumpWidget(const SizedBox());
+      await settle(tester);
+    }
   });
 
   testWidgets('the setup of a server that got an owner meanwhile offers '

@@ -106,7 +106,7 @@ docker cp "$tarball" "$ctr:/root/kinolune-server.tar.gz"
 echo "--- [$distro] 1. install"
 in_ctr sh /root/install-server.sh --from-file /root/kinolune-server.tar.gz | tee "$work/1.log"
 grep -q 'found automatically' "$work/1.log" || fail "no final message"
-grep -q 'Address:  https://' "$work/1.log" || fail "no address printed"
+grep -q 'On other devices:  http://' "$work/1.log" || fail "no address printed"
 # A fresh server has no owner: /health says so and the installer prints the
 # one-time setup code the app asks for (ADR-0162, ADR-0188).
 in_ctr sh -c 'curl -fsk --max-time 3 https://127.0.0.1:8487/health' | grep '"setup_required":true' >/dev/null || fail "/health: setup_required is not true on a fresh server"
