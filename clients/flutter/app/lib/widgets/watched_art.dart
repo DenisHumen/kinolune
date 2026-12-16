@@ -125,9 +125,16 @@ class BlurredArtImage extends ImageProvider<BlurredArtImage> {
       pic.dispose();
       return SynchronousFuture(ImageInfo(image: blurImage(small)));
     }
-    final ImageProvider source = (u == null || u.isEmpty)
-        ? AssetImage(placeholderAsset(style))
-        : artworkSource(u, width: sourceWidth);
+    if (u == null || u.isEmpty) {
+      // DSN-044: no art — the quiet placeholder tone of the palette.
+      final rec = ui.PictureRecorder();
+      Canvas(rec).drawColor(KColors.bgElevated2, BlendMode.src);
+      final pic = rec.endRecording();
+      final flat = pic.toImageSync(blurredArtWidth, blurredArtWidth);
+      pic.dispose();
+      return SynchronousFuture(ImageInfo(image: flat));
+    }
+    final source = artworkSource(u, width: sourceWidth);
     return _resolve(ResizeImage(source, width: blurredArtWidth))
         .then((img) => ImageInfo(image: blurImage(img)));
   }

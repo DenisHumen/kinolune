@@ -481,6 +481,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     isScrollControlled: true,
     useSafeArea: true,
     useRootNavigator: true,
+    constraints: const BoxConstraints(maxWidth: 560),
     builder: (context) => StatefulBuilder(
       builder: (context, update) => _OptionsSheet(
         toolbar: _Toolbar(
@@ -609,7 +610,12 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           SliverToBoxAdapter(
             child: PageTitle(
               movies ? l.navMovies : l.navShows,
-              trailing: total == null
+              trailing: d.isPhone
+                  ? _OptionsButton(
+                      active: !_filter.isEmpty,
+                      onTap: _openOptions,
+                    )
+                  : total == null
                   ? null
                   : Text(
                       movies
@@ -619,9 +625,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                     ),
             ),
           ),
-        // DSN-046: on a phone sorting, the view and the filters are one
+        // DSN-046: on a touch screen sorting, the view and the filters are one
         // button of the header; only the picked filters stay in sight.
-        if (d.isCompact(context)) ...[
+        if (d.isPhone) ...[
           if (!_filter.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
@@ -663,7 +669,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           ),
         // The phone searches on the Search tab; the field is there once a
         // keyboard has typed into the page (UI-070).
-        if (!d.isCompact(context) || _searchCtl.text.isNotEmpty)
+        if (!d.isPhone || _searchCtl.text.isNotEmpty)
           SliverToBoxAdapter(
             child: _searchField(
               d,

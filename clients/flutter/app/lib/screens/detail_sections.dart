@@ -533,7 +533,7 @@ class _DetailHeroState extends State<DetailHero> {
                     // picture, and the actions must stay above the seasons
                     // and episodes, so «down» from them lands on the first
                     // episode, not on one to the right.
-                    child: d.isPhone || d.isTv || !widget.poster
+                    child: d.isCompact(context) || d.isTv || !widget.poster
                         ? widget.child
                         : Row(
                             crossAxisAlignment: CrossAxisAlignment.end,
@@ -607,7 +607,7 @@ class DetailBackdrop extends StatelessWidget {
     final d = KDensity.of(context);
     final phone = d.isPhone;
     final screen = MediaQuery.sizeOf(context);
-    final compact = d.isCompact(context) && screen.height > screen.width;
+    final compact = phone && screen.height > screen.width;
     // DSN-040: edge to edge at any window shape; a narrower picture is
     // continued in its own colours (a poster when there is no backdrop).
     final a = this.art ?? DetailArt.of(item);

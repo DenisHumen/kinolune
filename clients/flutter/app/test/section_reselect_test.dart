@@ -254,9 +254,14 @@ void main() {
       ),
     );
     await settle(t);
-    expect(find.byKey(const ValueKey('nav-rail')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-top-tabs')), findsOneWidget);
     await _openMovie(t);
-    await t.tap(find.byIcon(Section.movies.selectedIcon).first);
+    await t.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('nav-top-glass')),
+        matching: find.text('Movies'),
+      ),
+    );
     await settle(t);
     expect(find.byType(MovieDetailScreen), findsNothing);
   });

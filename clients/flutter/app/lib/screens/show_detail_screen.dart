@@ -672,7 +672,9 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
           );
 
     final info = ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: d.isPhone ? double.infinity : 760),
+      constraints: BoxConstraints(
+        maxWidth: d.isCompact(context) ? double.infinity : 760,
+      ),
       child: Column(
         crossAxisAlignment: d.isCompact(context)
             ? CrossAxisAlignment.center

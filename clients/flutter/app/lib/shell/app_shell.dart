@@ -76,6 +76,7 @@ import 'inline_title.dart';
 import 'phone_tab_bar.dart';
 import 'section_active.dart';
 import 'shell_bleed.dart';
+import 'tablet_tab_bar.dart';
 
 enum Section {
   home(Icons.home_outlined, Icons.home_rounded),
@@ -654,7 +655,7 @@ class AppShellState extends State<AppShell> {
     final sidebar = size == WindowSize.large ? 220.0 : 204.0;
     // The sidebar reports its own edge: it can shrink to icons (DSN-035).
     if (layout != NavLayout.sidebar) {
-      _setChromeLeft(layout == NavLayout.rail ? 10 + 84.0 : 0.0);
+      _setChromeLeft(layout == NavLayout.rail && !d.isPhone ? 10 + 84.0 : 0.0);
     }
     final Widget body = switch (layout) {
       NavLayout.topMenu => _TvLayout(shell: this, content: content),
@@ -662,6 +663,12 @@ class AppShellState extends State<AppShell> {
         shell: this,
         content: content,
         width: sidebar,
+      ),
+      // DSN-046: a tablet has its tabs at the top, a small desktop window
+      // keeps the rail.
+      NavLayout.rail when d.isPhone => _TabletLayout(
+        shell: this,
+        content: content,
       ),
       NavLayout.rail => _RailLayout(shell: this, content: content),
       NavLayout.tabs => _PhoneLayout(shell: this, content: content),
@@ -1701,6 +1708,120 @@ class _RailItem extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------- phone
+
+class _TabletLayout extends StatelessWidget {
+  const _TabletLayout({required this.shell, required this.content});
+
+  final AppShellState shell;
+  final Widget content;
+
+  /// The bar and the gap under it, added to the top inset of the pages.
+  static const _bar = TabletTabBar.height + 10;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final sections = [
+      for (final s in shell.menuSections)
+        if (s != Section.settings) s,
+    ];
+    final at = sections.indexOf(shell.section);
+    final media = MediaQuery.of(context);
+    final top = media.padding.top;
+    final settings = shell.section == Section.settings;
+    return Scaffold(
+      key: const ValueKey('nav-top-tabs'),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            // Headers start below the bar, pictures run under it.
+            child: MediaQuery(
+              data: media.copyWith(
+                padding: media.padding.copyWith(top: top + _bar),
+              ),
+              child: content,
+            ),
+          ),
+          const _StatusBarScrim(),
+          Positioned(
+            top: top + 8,
+            left: 20,
+            right: 20,
+            height: TabletTabBar.height,
+            child: FocusTraversalGroup(
+              child: Row(
+                children: [
+                  // As wide as the buttons on the right: the tabs stay in
+                  // the middle of the page.
+                  const SizedBox(width: 96),
+                  Expanded(
+                    child: Center(
+                      child: TabletTabBar(
+                        tabs: [
+                          for (final s in sections)
+                            PhoneTab(
+                              icon: _phoneIcons(s).$1,
+                              selectedIcon: _phoneIcons(s).$2,
+                              label: s.label(l),
+                            ),
+                        ],
+                        selected: at < 0 ? null : at,
+                        iconOnly: {sections.indexOf(Section.search)},
+                        onSelected: (i) {
+                          if (i != at) Haptics.play(HapticEvent.pageChange);
+                          shell.select(sections[i]);
+                        },
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 96,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        _DownloadsEntry(shell: shell, phone: true),
+                        Semantics(
+                          selected: settings,
+                          child: IconButton(
+                            key: const ValueKey('nav-profile'),
+                            tooltip: l.navProfile,
+                            onPressed: () => shell.select(Section.settings),
+                            icon: switch (Services.of(context)
+                                .profileControl
+                                .active) {
+                              final p? => ProfileAvatar.of(p, size: 34),
+                              null => CircleAvatar(
+                                radius: 17,
+                                backgroundColor: KColors.bgElevated2,
+                                foregroundColor: KColors.textPrimary,
+                                child: const Icon(
+                                  Icons.person_rounded,
+                                  size: 21,
+                                ),
+                              ),
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 16 + media.padding.bottom,
+            child: const Center(
+              child: _MiniPlayer(maxWidth: 1040, style: MiniPlayerStyle.bar),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _PhoneLayout extends StatelessWidget {
   const _PhoneLayout({required this.shell, required this.content});

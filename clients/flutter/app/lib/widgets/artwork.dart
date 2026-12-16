@@ -57,13 +57,16 @@ class BrandPlaceholder extends StatelessWidget {
             alignment: style == ArtStyle.poster && title != null
                 ? const Alignment(0, -.35)
                 : Alignment.center,
-            child: Icon(
-              style == ArtStyle.album
-                  ? Icons.music_note_rounded
-                  : Icons.movie_outlined,
-              size: (c.biggest.shortestSide * .3).clamp(12.0, 96.0),
-              color: KColors.overlay(.16),
-            ),
+            // A hero has words over it: nothing to draw behind them.
+            child: c.maxWidth > 420
+                ? const SizedBox.shrink()
+                : Icon(
+                    style == ArtStyle.album
+                        ? Icons.music_note_rounded
+                        : Icons.movie_outlined,
+                    size: (c.biggest.shortestSide * .3).clamp(12.0, 96.0),
+                    color: KColors.overlay(.16),
+                  ),
           ),
         ),
       ),

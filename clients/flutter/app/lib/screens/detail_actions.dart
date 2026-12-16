@@ -440,7 +440,7 @@ class DetailActionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final gap = d.isPhone ? 10.0 : 12.0;
-    if (d.isPhone) {
+    if (d.isCompact(context)) {
       return Column(
         key: const ValueKey('detail-actions'),
         mainAxisSize: MainAxisSize.min,
@@ -450,9 +450,7 @@ class DetailActionRow extends StatelessWidget {
           Wrap(
             spacing: gap,
             runSpacing: gap,
-            alignment: d.isCompact(context)
-                ? WrapAlignment.center
-                : WrapAlignment.start,
+            alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [...secondary, ...round],
           ),
