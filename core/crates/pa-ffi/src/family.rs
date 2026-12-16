@@ -139,6 +139,9 @@ pub enum FamilyChange {
 #[uniffi::export(with_foreign)]
 pub trait FamilyListener: Send + Sync {
     fn on_change(&self, change: FamilyChange);
+    /// `device` of the active profile started a title this library has
+    /// (TV-014).
+    fn on_playing_elsewhere(&self, device: String, item_id: String);
 }
 
 struct Library(Arc<c::Catalog>);
@@ -281,12 +284,30 @@ impl FamilySync {
     /// Tells `listener` about changes until this object goes.
     pub fn listen(&self, listener: Arc<dyn FamilyListener>) {
         let events = self.service.subscribe();
+        let catalog = Arc::clone(&self.library.catalog);
+        let service = Arc::downgrade(&self.service);
         std::thread::spawn(move || {
             while let Ok(event) = events.recv() {
                 match event {
                     ServiceEvent::LibraryChanged => listener.on_change(FamilyChange::Library),
                     ServiceEvent::DevicesChanged | ServiceEvent::Paired { .. } => {
                         listener.on_change(FamilyChange::Devices);
+                    }
+                    ServiceEvent::Takeover(t) => {
+                        if catalog.sync_profile().ok().as_ref() != Some(&t.profile) {
+                            continue;
+                        }
+                        let Ok(Some(item)) = catalog.item_for_keys(&t.key, &t.aliases) else {
+                            continue;
+                        };
+                        let devices = service.upgrade().map(|s| s.devices());
+                        let from = devices
+                            .unwrap_or_default()
+                            .into_iter()
+                            .find(|d| d.device_id == t.hlc.device && !d.this_device);
+                        if let Some(device) = from {
+                            listener.on_playing_elsewhere(device.name, item.to_string());
+                        }
                     }
                     _ => {}
                 }

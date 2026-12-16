@@ -22,6 +22,7 @@ struct RootView: View {
     @StateObject private var musicPlayer = MusicPlayer()
     @StateObject private var twitch = TwitchModel()
     @StateObject private var setup = SetupModel()
+    @StateObject private var notices = NoticeFeeds()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -63,6 +64,8 @@ struct RootView: View {
             }
             await setup.open(browse.library)
         }
+        // TV-014: banners about what happens while the app is open.
+        .modifier(NoticeSources(feeds: notices, browse: browse, profiles: profiles, twitch: twitch, setup: setup))
         .environment(\.videoStarted) { [musicPlayer] in musicPlayer.videoStarted() }
         // TV-013: the music of the open library, read again with it.
         .task(id: browse.phase) {
@@ -76,8 +79,9 @@ struct RootView: View {
         .task(id: browse.phase) { await library.start(library: browse.library, phase: browse.phase) }
         .task {
             await browse.load()
-            profiles.onProfileChanged = { [browse, router, music, musicPlayer, twitch] in
+            profiles.onProfileChanged = { [browse, router, music, musicPlayer, twitch, notices] in
                 router.resetAll()
+                notices.reset()
                 twitch.profileChanged()
                 musicPlayer.use(browse.music)
                 await browse.load()
