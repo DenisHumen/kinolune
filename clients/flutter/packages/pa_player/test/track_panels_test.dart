@@ -263,9 +263,9 @@ void main() {
     await _open(t, _Harness());
     expect(PaTokens.theme.colorScheme.primary, PaTokens.accent);
     expect(
-      Theme.of(t.element(find.byKey(const ValueKey('osd'))))
-          .colorScheme
-          .primary,
+      Theme.of(
+        t.element(find.byKey(const ValueKey('osd'))),
+      ).colorScheme.primary,
       PaTokens.accent,
     );
     await t.pumpWidget(const SizedBox());
