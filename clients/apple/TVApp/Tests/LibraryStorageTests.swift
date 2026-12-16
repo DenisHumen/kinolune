@@ -6,13 +6,31 @@ import Foundation
 @testable import TVApp
 import XCTest
 
-/// Serves fake poster bytes and counts requests; URLs in `failing` throw.
+/// Serves a small picture per URL and counts requests; URLs in `failing`
+/// answer 503, with `silent` no host answers at all.
 private final class FakeImageSource: ImageSource, @unchecked Sendable {
     private let lock = NSLock()
     private var _requests: [String] = []
     let failing: Set<String>
+    let silent: Bool
+    /// Bodies to answer with before the picture, in order.
+    private var bodies: [Data]
 
-    init(failing: Set<String> = []) { self.failing = failing }
+    init(failing: Set<String> = [], silent: Bool = false, bodies: [Data] = []) {
+        self.failing = failing
+        self.silent = silent
+        self.bodies = bodies
+    }
+
+    static let png = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 60)).pngData { context in
+        UIColor.red.setFill()
+        context.fill(CGRect(x: 0, y: 0, width: 40, height: 60))
+    }
+
+    static let jpeg = UIImage(data: png)?.jpegData(compressionQuality: 0.9) ?? Data()
+
+    /// A picture that differs by URL (readers ignore what follows a PNG).
+    static func picture(_ remoteURL: String) -> Data { png + Data(remoteURL.utf8) }
 
     var requests: [String] {
         lock.lock()
@@ -20,16 +38,18 @@ private final class FakeImageSource: ImageSource, @unchecked Sendable {
         return _requests
     }
 
-    private func record(_ remoteURL: String) {
+    private func record(_ remoteURL: String) -> Data? {
         lock.lock()
         defer { lock.unlock() }
         _requests.append(remoteURL)
+        return bodies.isEmpty ? nil : bodies.removeFirst()
     }
 
     func fetchImage(_ remoteURL: String) async throws -> Data {
-        record(remoteURL)
+        let body = record(remoteURL)
+        if silent { throw URLError(.timedOut) }
         if failing.contains(remoteURL) { throw ImageSourceError.status(503) }
-        return Data("poster:\(remoteURL)".utf8)
+        return body ?? Self.picture(remoteURL)
     }
 }
 
@@ -92,15 +112,17 @@ final class LibraryStorageTests: XCTestCase {
         ))
         // The Continue Watching row first: the episode's still and poster
         // and the movie's poster; then the rest.
-        XCTAssertEqual(Set(source.requests.prefix(3)), [
+        let order = try LibraryStorage.prefetchOrder(
+            home: before, movies: library.movies(), shows: library.shows()
+        )
+        XCTAssertEqual(Set(order.prefix(3)), [
             CoreLibrarySeed.still("e1"), CoreLibrarySeed.poster("s900"), CoreLibrarySeed.poster("m2"),
         ])
-        XCTAssertEqual(Array(source.requests.dropFirst(3)), [
-            CoreLibrarySeed.poster("m3"), CoreLibrarySeed.poster("m1"),
-        ])
+        XCTAssertEqual(Array(order.dropFirst(3)), [CoreLibrarySeed.poster("m3"), CoreLibrarySeed.poster("m1")])
+        XCTAssertEqual(source.requests.sorted(), order.sorted())
         for card in before.continueWatching {
             let art = try XCTUnwrap(card.backdropURL ?? card.posterURL).absoluteString
-            XCTAssertEqual(storage.images.data(for: art), Data("poster:\(art)".utf8))
+            XCTAssertEqual(storage.images.data(for: art), FakeImageSource.picture(art))
         }
         // The progress is what it was.
         XCTAssertEqual(try library.home(rowLimit: rows), before)
@@ -175,7 +197,7 @@ final class LibraryStorageTests: XCTestCase {
 
         let retry = FakeImageSource()
         let poster = try await storage.images.image(for: missing, from: retry)
-        XCTAssertEqual(poster, Data("poster:\(missing)".utf8))
+        XCTAssertEqual(poster, FakeImageSource.picture(missing))
         // Cached now: no second request.
         _ = try await storage.images.image(for: missing, from: retry)
         XCTAssertEqual(retry.requests.count, 1)
@@ -194,6 +216,19 @@ final class LibraryStorageTests: XCTestCase {
         XCTAssertEqual(report.imagesFailed, 4)
         XCTAssertEqual(storage.cacheState, .missing)
         XCTAssertEqual(try LibraryStorage(layout: layout).cacheState, .missing)
+    }
+
+    func testRecoveryStopsWhenTheHostIsSilent() async throws {
+        let library = try startedLibrary(movies: 40)
+        let storage = try LibraryStorage(layout: layout)
+        let source = FakeImageSource(silent: true)
+        let report = try await storage.recoverIfNeeded(images: source, library: library, rowLimit: rows)
+        XCTAssertEqual(report.imagesRestored, 0)
+        XCTAssertEqual(report.imagesFailed, LibraryStorage.failuresToStop)
+        XCTAssertEqual(report.imagesDeferred, 42 - LibraryStorage.failuresToStop)
+        XCTAssertLessThan(source.requests.count, LibraryStorage.failuresToStop + LibraryStorage.parallelFetches)
+        XCTAssertEqual(storage.cacheState, .missing, "the next launch tries again")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: layout.cacheMarkerURL.path))
     }
 
     func testClearImageCacheDropsOnlyCachesAndRestores() async throws {
@@ -227,13 +262,9 @@ final class LibraryStorageTests: XCTestCase {
     // MARK: images on screen
 
     func testACardShowsTheCachedImageWithoutTheNetwork() async throws {
-        let png = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 6)).pngData { context in
-            UIColor.red.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 4, height: 6))
-        }
         let url = try XCTUnwrap(URL(string: CoreLibrarySeed.poster("m1")))
         let cache = ImageCache(directory: layout.imagesDirectory)
-        try cache.store(png, for: url.absoluteString)
+        try cache.store(FakeImageSource.png, for: url.absoluteString)
         let network = FakeImageSource()
         let loader = CachedImageLoader(cache: cache, source: network)
         XCTAssertNil(loader.ready(url))
@@ -243,6 +274,49 @@ final class LibraryStorageTests: XCTestCase {
         XCTAssertTrue(network.requests.isEmpty)
         loader.forget()
         XCTAssertNil(loader.ready(url))
+    }
+
+    func testAnImageThatCannotBeSavedIsStillShown() async throws {
+        // A file where the directory should be: nothing can be written.
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let blocked = root.appendingPathComponent("images")
+        try Data([1]).write(to: blocked)
+        let cache = ImageCache(directory: blocked)
+        let url = try XCTUnwrap(URL(string: CoreLibrarySeed.poster("m1")))
+        XCTAssertThrowsError(try cache.store(FakeImageSource.png, for: url.absoluteString))
+
+        let image = await CachedImageLoader(cache: cache, source: FakeImageSource()).image(url)
+        XCTAssertNotNil(image)
+    }
+
+    func testAnAnswerThatIsNotAnImageIsNotKept() async throws {
+        let cache = ImageCache(directory: layout.imagesDirectory)
+        let url = try XCTUnwrap(URL(string: CoreLibrarySeed.poster("m1")))
+        let bad = [
+            Data("<!DOCTYPE html><html><body>Sign in</body></html>".utf8), Data(),
+            FakeImageSource.png.prefix(FakeImageSource.png.count / 2),
+            FakeImageSource.jpeg.prefix(FakeImageSource.jpeg.count - 20),
+        ]
+        XCTAssertTrue(ImageCache.isImage(FakeImageSource.jpeg))
+        let source = FakeImageSource(bodies: bad)
+        let loader = CachedImageLoader(cache: cache, source: source)
+        for _ in bad {
+            let image = await loader.image(url)
+            XCTAssertNil(image)
+            XCTAssertFalse(cache.contains(url.absoluteString))
+        }
+        let image = await loader.image(url)
+        XCTAssertNotNil(image)
+        XCTAssertEqual(source.requests.count, bad.count + 1)
+    }
+
+    func testABrokenFileInTheCacheIsFetchedAgain() async throws {
+        let cache = ImageCache(directory: layout.imagesDirectory)
+        let url = try XCTUnwrap(URL(string: CoreLibrarySeed.poster("m1")))
+        try cache.store(Data("<html></html>".utf8), for: url.absoluteString)
+        let image = await CachedImageLoader(cache: cache, source: FakeImageSource()).image(url)
+        XCTAssertNotNil(image)
+        XCTAssertEqual(cache.data(for: url.absoluteString), FakeImageSource.picture(url.absoluteString))
     }
 
     // MARK: layout
