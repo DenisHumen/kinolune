@@ -235,6 +235,25 @@ impl CoreLibraryBrowser {
         Ok(report)
     }
 
+    /// Sources whose files were never read to the end on this device: they
+    /// came from another device of the family, or the app was closed during
+    /// the scan. A source without its password waits for it.
+    pub fn sources_to_fill(&self) -> Result<Vec<i64>, LibraryBrowseError> {
+        let Some(manager) = self.manager() else {
+            return Ok(Vec::new());
+        };
+        let all = manager.list().map_err(|e| LibraryBrowseError::Failed {
+            details: e.to_string(),
+        })?;
+        Ok(all
+            .into_iter()
+            .filter(|s| s.enabled && s.scan_into_library)
+            .filter(|s| s.status.last_scan_finished_at_ms.is_none())
+            .map(|s| s.id)
+            .filter(|id| !manager.password_missing(*id).unwrap_or(true))
+            .collect())
+    }
+
     /// Ends [`fill_library`](Self::fill_library) soon.
     pub fn stop_filling(&self) {
         if let Some(token) = &*self.filling.lock().unwrap_or_else(PoisonError::into_inner) {

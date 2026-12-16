@@ -31,6 +31,9 @@ final class SetupModel: ObservableObject {
     /// Stop was pressed, maybe before the core had begun.
     private var stopping = false
     private var again: Set<Int64?> = []
+    /// Asked to be read since the app came to the front: a server that is
+    /// off is not asked at every change of the family.
+    private var asked: Set<Int64> = []
     /// Files or profiles came: the screens read the library again.
     var onLibraryChanged: (() async -> Void)?
 
@@ -82,6 +85,8 @@ final class SetupModel: ObservableObject {
             service.start()
             return service.devices
         }.value
+        asked = []
+        await fillArrived()
     }
 
     /// tvOS suspends the app: the others should not wait for it.
@@ -93,7 +98,16 @@ final class SetupModel: ObservableObject {
     private func changed(_ change: FamilyChange) async {
         guard let service else { return }
         devices = await Task.detached { service.devices }.value
-        if change == .library { await onLibraryChanged?() }
+        guard change == .library else { return }
+        await onLibraryChanged?()
+        await fillArrived()
+    }
+
+    /// A source that another device added, or a scan the app did not finish.
+    func fillArrived() async {
+        guard let service else { return }
+        let waiting = await Task.detached { service.sourcesToFill() }.value
+        for id in waiting where asked.insert(id).inserted { fill(source: id) }
     }
 
     // MARK: The phone

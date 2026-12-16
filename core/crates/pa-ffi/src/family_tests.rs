@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use pa_secrets::{EncryptedFileStore, SecretStore, SecretString};
 use pa_sources::setup::SetupBundle;
-use pa_sources::{NewSource, SourceKind, SourceManager};
+use pa_sources::{NewSource, SourceKind, SourceManager, SourceSync};
 use pa_sync::setup::Zeroizing;
 
 use super::*;
@@ -35,9 +35,11 @@ fn offline(dir: &Path, name: &str, class: DeviceClass) -> ServiceConfig {
 fn tv(dir: &Path) -> (Arc<CoreLibraryBrowser>, Arc<FamilySync>) {
     let path = dir.join("kinolune-core.db");
     let lib = CoreLibraryBrowser::open(path.to_string_lossy().into_owned()).unwrap();
-    lib.connect_with(store(dir)).unwrap();
+    // One store, as in the app: two would not see each other's writes.
+    let secrets = store(dir);
+    lib.connect_with(Arc::clone(&secrets)).unwrap();
     let config = offline(dir, "Living room", DeviceClass::Tv);
-    let family = FamilySync::with_config(Arc::clone(&lib), config, store(dir)).unwrap();
+    let family = FamilySync::with_config(Arc::clone(&lib), config, secrets).unwrap();
     (lib, family)
 }
 
@@ -102,8 +104,15 @@ fn a_phone_sets_up_the_tv() {
         .invite_setup(&offer.qr, Zeroizing::new(bundle.to_json().unwrap()))
         .unwrap();
     let addr: SocketAddr = invite.addr;
+    // The TV's Bonjour connects once just to learn the address.
+    let told = phone.subscribe();
+    drop(std::net::TcpStream::connect(addr).unwrap());
     let got = family.wait(5_000, Some(addr)).unwrap().expect("the phone");
     assert_eq!(got.device_name, "Phone");
+    let failed = told
+        .try_iter()
+        .any(|e| matches!(e, ServiceEvent::PairingFailed { .. }));
+    assert!(!failed, "a look at the address is no failed pairing");
     assert!(got.complete);
     assert_eq!(got.sources, 1);
     assert!(family.is_paired());
@@ -125,12 +134,32 @@ fn a_phone_sets_up_the_tv() {
     wait("the profile of the phone", || {
         lib.profiles().unwrap().iter().any(|p| p.name == "Kids")
     });
+    // A source the phone adds later comes over the sync with its password,
+    // and waits to be read here.
+    lib.catalog
+        .scan(None, &c::CancelToken::new(), &mut |_| {})
+        .unwrap();
+    assert_eq!(lib.sources_to_fill().unwrap(), Vec::<i64>::new());
+    let mut later = NewSource::new(SourceKind::Smb, "Second NAS", "smb://nas2.invalid/Shows")
+        .with_login("viewer", SecretString::new(PASSWORD));
+    later.sync = SourceSync::WithPassword;
+    sources.create(later).unwrap();
+    catalog.sync_sources().unwrap();
+    phone.flush();
+    wait("the later source of the phone", || {
+        lib.sources_to_fill().unwrap().len() == 1
+    });
+    let id = lib.sources_to_fill().unwrap()[0];
+    let row = lib.sources().unwrap().into_iter().find(|s| s.id == id);
+    let row = row.expect("the source is listed");
+    assert_eq!(row.name, "Second NAS");
+    assert!(!row.password_missing);
     let names: Vec<_> = family.devices().into_iter().map(|d| d.name).collect();
     assert_eq!(names, ["Living room", "Phone"]);
 
     family.leave().unwrap();
     assert!(!family.is_paired());
-    assert_eq!(lib.sources().unwrap().len(), 1);
+    assert_eq!(lib.sources().unwrap().len(), 2);
 }
 
 #[test]
@@ -224,6 +253,13 @@ fn live_phone() {
     .unwrap();
     let bundle = SetupBundle::new(sources.export_setup().unwrap(), Default::default());
     let parcel = Zeroizing::new(bundle.to_json().unwrap());
+    let events = phone.subscribe();
+    let started = Instant::now();
+    std::thread::spawn(move || {
+        while let Ok(event) = events.recv() {
+            println!("{:?} {event:?}", started.elapsed());
+        }
+    });
     phone.invite_setup(&env("PA_SETUP_CODE"), parcel).unwrap();
     wait_for(60, "the TV takes the invitation", || phone.is_paired());
     println!("paired: {:?}", phone.devices());

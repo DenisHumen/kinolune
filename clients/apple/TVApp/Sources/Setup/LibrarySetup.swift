@@ -25,6 +25,8 @@ protocol LibrarySetup: Sendable {
     /// Every source (nil) or one; returns when it is done.
     func fill(source: Int64?, listener: FillListener) throws -> FillReport
     func stopFilling()
+    /// Sources never read to the end here, as one of another device.
+    func sourcesToFill() -> [Int64]
 }
 
 final class CoreSetup: LibrarySetup, @unchecked Sendable {
@@ -67,6 +69,7 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
     }
 
     func stopFilling() { browser.stopFilling() }
+    func sourcesToFill() -> [Int64] { (try? browser.sourcesToFill()) ?? [] }
 
     /// `ru-RU`, as the providers of posters and descriptions take it.
     static var language: String {
@@ -87,6 +90,8 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
     private var paired = false
     private var waits = 0
     private var stopped = false
+    /// Sources another device added (tests).
+    private var arrived: [Int64] = []
     private let hasPhone: Bool
 
     init(hasPhone: Bool = ProcessInfo.processInfo.arguments.contains(FixtureSetup.phoneArgument)) {
@@ -145,4 +150,6 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
     }
 
     func stopFilling() { lock.withLock { stopped = true } }
+    func sourcesToFill() -> [Int64] { lock.withLock { arrived } }
+    func arrive(_ id: Int64) { lock.withLock { arrived.append(id) } }
 }
