@@ -142,6 +142,13 @@ async fn serve(
             tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
+        // A connection that ends without a byte is no attempt: Apple devices
+        // learn the address of a Bonjour service by connecting to it
+        // (TV-008). The user is not told that pairing failed.
+        match timeout(STEP_TIMEOUT, tcp.peek(&mut [0])).await {
+            Ok(Ok(1..)) => {}
+            _ => continue,
+        }
         // One attempt at a time: SPAKE2 gives an attacker one guess per
         // attempt, and the invitation counts them.
         let event = match attempt(&acceptor, tcp, &invitation, &admit).await {

@@ -65,7 +65,8 @@ pub use pin::{
     setup_proof,
 };
 pub use platform::{
-    PlatformBackend, PlatformBrowser, PlatformService, PlatformSink, bonjour_services,
+    PlatformAdvertiser, PlatformBackend, PlatformBrowser, PlatformService, PlatformSink,
+    bonjour_services,
 };
 pub use registry::{DiscoveryEvent, RawEvent, Registry};
 pub use service::{

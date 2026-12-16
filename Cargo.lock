@@ -4204,6 +4204,7 @@ dependencies = [
  "pa-scanner",
  "pa-secrets",
  "pa-sources",
+ "pa-sync",
  "pa-trickplay",
  "pa-twitch",
  "pa-twitch-chat",

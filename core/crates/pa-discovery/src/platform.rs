@@ -40,6 +40,24 @@ pub trait PlatformBrowser: Send + Sync {
     fn stop_browse(&self, service_type: String);
 }
 
+/// Announcing through the platform (`NetService` on Apple platforms, TV-008):
+/// iOS and tvOS refuse the raw multicast of mdns-sd without an entitlement,
+/// the system's own Bonjour needs none.
+pub trait PlatformAdvertiser: Send + Sync {
+    /// Announces `instance` of `service_type` (`_alpha-sync._tcp`) at `port`
+    /// of this device until [`withdraw`](Self::withdraw). The same instance
+    /// again replaces the TXT record.
+    fn announce(
+        &self,
+        service_type: String,
+        instance: String,
+        port: u16,
+        txt: Vec<(String, String)>,
+    ) -> Result<(), String>;
+    /// Stops announcing it.
+    fn withdraw(&self, service_type: String, instance: String);
+}
+
 /// Where the platform reports results for one service type.
 #[derive(Debug)]
 pub struct PlatformSink {
