@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../theme/kinolune_theme.dart';
+import 'chrome_veil.dart';
 import 'phone_tab_bar.dart' show PhoneTab;
 
 class TabletTabBar extends StatelessWidget {
@@ -37,24 +38,28 @@ class TabletTabBar extends StatelessWidget {
         key: const ValueKey('nav-top-glass'),
         level: PaGlassLevel.thick,
         borderRadius: radius,
-        child: SizedBox(
-          height: height,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.all(4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final (i, t) in tabs.indexed)
-                  _TopTab(
-                    tab: t,
-                    selected: i == selected,
-                    index: i,
-                    count: tabs.length,
-                    iconOnly: iconOnly.contains(i),
-                    onTap: () => onSelected(i),
-                  ),
-              ],
+        // BUG-124: the words keep their contrast over any picture.
+        child: ChromeVeil(
+          radius: height / 2,
+          child: SizedBox(
+            height: height,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (i, t) in tabs.indexed)
+                    _TopTab(
+                      tab: t,
+                      selected: i == selected,
+                      index: i,
+                      count: tabs.length,
+                      iconOnly: iconOnly.contains(i),
+                      onTap: () => onSelected(i),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

@@ -11,6 +11,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/shell/chrome_veil.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
@@ -117,8 +118,11 @@ void main() {
       KColors.bgBase.withValues(alpha: ChromeVeil.opacity),
       const Color(0xFFFFFFFF),
     );
-    final a = KColors.textPrimary.computeLuminance() + .05;
     final b = bg.computeLuminance() + .05;
+    for (final words in [KColors.textPrimary, KColors.accentSoft]) {
+      expect((words.computeLuminance() + .05) / b, greaterThanOrEqualTo(3.5));
+    }
+    final a = KColors.textPrimary.computeLuminance() + .05;
     expect(a / b, greaterThanOrEqualTo(4.5));
   });
 }

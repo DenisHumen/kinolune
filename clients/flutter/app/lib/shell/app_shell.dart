@@ -72,6 +72,7 @@ import '../widgets/popup_route_watch.dart';
 import '../widgets/scan_status.dart';
 import '../widgets/tv_focus.dart';
 import 'breakpoints.dart';
+import 'chrome_veil.dart';
 import 'inline_title.dart';
 import 'phone_tab_bar.dart';
 import 'section_active.dart';
@@ -1514,27 +1515,6 @@ class _SidebarItem extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------- rail
-
-/// BUG-124: a veil of the page colour under the labels of the glass chrome:
-/// the primary text keeps 4.5:1 on it even over a white frame.
-class ChromeVeil extends StatelessWidget {
-  const ChromeVeil({super.key, required this.radius, required this.child});
-
-  /// Over pure white the veil is dark enough for the primary text.
-  static const double opacity = .72;
-
-  final double radius;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: KColors.bgBase.withValues(alpha: opacity),
-      borderRadius: BorderRadius.circular(radius),
-    ),
-    child: child,
-  );
-}
 
 /// Medium windows (tablet in portrait, narrow desktop window): icons with
 /// short labels in a narrow column.

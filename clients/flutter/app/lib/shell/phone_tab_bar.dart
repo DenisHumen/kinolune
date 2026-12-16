@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
 
 import '../theme/kinolune_theme.dart';
+import 'chrome_veil.dart';
 
 /// One tab of a [PhoneTabBar].
 class PhoneTab {
@@ -63,51 +64,55 @@ class PhoneTabBar extends StatelessWidget {
               // Posters pass under the labels: the denser glass.
               level: PaGlassLevel.thick,
               borderRadius: radius,
-              child: SizedBox(
-                height: height,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Stack(
-                    children: [
-                      if (at != null)
-                        AnimatedAlign(
-                          duration: still
-                              ? Duration.zero
-                              : const Duration(milliseconds: 320),
-                          curve: Curves.easeOutCubic,
-                          alignment: AlignmentDirectional(
-                            tabs.length < 2
-                                ? 0
-                                : -1 + 2 * at / (tabs.length - 1),
-                            0,
-                          ),
-                          child: FractionallySizedBox(
-                            widthFactor: 1 / tabs.length,
-                            heightFactor: 1,
-                            child: DecoratedBox(
-                              key: const ValueKey('nav-tabs-lens'),
-                              decoration: BoxDecoration(
-                                color: KColors.overlay(.12),
-                                borderRadius: radius,
+              // BUG-124: the words keep their contrast over any picture.
+              child: ChromeVeil(
+                radius: height / 2,
+                child: SizedBox(
+                  height: height,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Stack(
+                      children: [
+                        if (at != null)
+                          AnimatedAlign(
+                            duration: still
+                                ? Duration.zero
+                                : const Duration(milliseconds: 320),
+                            curve: Curves.easeOutCubic,
+                            alignment: AlignmentDirectional(
+                              tabs.length < 2
+                                  ? 0
+                                  : -1 + 2 * at / (tabs.length - 1),
+                              0,
+                            ),
+                            child: FractionallySizedBox(
+                              widthFactor: 1 / tabs.length,
+                              heightFactor: 1,
+                              child: DecoratedBox(
+                                key: const ValueKey('nav-tabs-lens'),
+                                decoration: BoxDecoration(
+                                  color: KColors.overlay(.12),
+                                  borderRadius: radius,
+                                ),
                               ),
                             ),
                           ),
+                        Row(
+                          children: [
+                            for (final (i, t) in tabs.indexed)
+                              Expanded(
+                                child: _Tab(
+                                  tab: t,
+                                  selected: i == at,
+                                  index: i,
+                                  count: count,
+                                  onTap: () => onSelected(i),
+                                ),
+                              ),
+                          ],
                         ),
-                      Row(
-                        children: [
-                          for (final (i, t) in tabs.indexed)
-                            Expanded(
-                              child: _Tab(
-                                tab: t,
-                                selected: i == at,
-                                index: i,
-                                count: count,
-                                onTap: () => onSelected(i),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -118,22 +123,25 @@ class PhoneTabBar extends StatelessWidget {
             key: const ValueKey('nav-search-glass'),
             level: PaGlassLevel.thick,
             borderRadius: radius,
-            child: SizedBox.square(
-              dimension: height,
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: searchSelected ? KColors.overlay(.12) : null,
-                    borderRadius: radius,
-                  ),
-                  child: _Tab(
-                    tab: search,
-                    selected: searchSelected,
-                    index: tabs.length,
-                    count: count,
-                    showLabel: false,
-                    onTap: onSearch,
+            child: ChromeVeil(
+              radius: height / 2,
+              child: SizedBox.square(
+                dimension: height,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: searchSelected ? KColors.overlay(.12) : null,
+                      borderRadius: radius,
+                    ),
+                    child: _Tab(
+                      tab: search,
+                      selected: searchSelected,
+                      index: tabs.length,
+                      count: count,
+                      showLabel: false,
+                      onTap: onSearch,
+                    ),
                   ),
                 ),
               ),
