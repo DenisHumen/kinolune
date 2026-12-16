@@ -209,13 +209,13 @@ pub struct TwitchTimedLine {
 /// The chat of a recording.
 #[derive(uniffi::Object)]
 pub struct TwitchVideoChat {
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     replay: pa_twitch::chat_replay::OnlineReplay,
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     rt: tokio::runtime::Runtime,
 }
 
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 fn comment_line(c: &pa_twitch::chat_replay::Comment) -> TwitchChatLine {
     let plain = |text: &str| TwitchChatPart {
         text: text.to_owned(),
@@ -259,7 +259,7 @@ impl TwitchVideoChat {
     /// and while the config keeps it off. No network yet.
     #[uniffi::constructor]
     pub fn open(service: Arc<TwitchService>, video_id: String) -> Result<Arc<Self>, TwitchError> {
-        #[cfg(pa_twitch_native)]
+        #[cfg(pa_twitch_extras)]
         {
             use pa_twitch::chat_replay::{ChatReplayGql, OnlineReplay};
 
@@ -279,7 +279,7 @@ impl TwitchVideoChat {
                 })?;
             Ok(Arc::new(Self { replay, rt }))
         }
-        #[cfg(not(pa_twitch_native))]
+        #[cfg(not(pa_twitch_extras))]
         {
             let _ = (service, video_id);
             Err(TwitchError::Unavailable {
@@ -292,7 +292,7 @@ impl TwitchVideoChat {
     /// The lines said in the `window_ms` before `at_ms`, oldest first.
     /// Fetches the pages that are missing; blocks on the network.
     pub fn lines(&self, at_ms: u64, window_ms: u64) -> Result<Vec<TwitchTimedLine>, TwitchError> {
-        #[cfg(pa_twitch_native)]
+        #[cfg(pa_twitch_extras)]
         {
             self.rt
                 .block_on(self.replay.ensure(at_ms))
@@ -315,7 +315,7 @@ impl TwitchVideoChat {
                     .collect()
             }))
         }
-        #[cfg(not(pa_twitch_native))]
+        #[cfg(not(pa_twitch_extras))]
         {
             let _ = (at_ms, window_ms);
             Ok(Vec::new())

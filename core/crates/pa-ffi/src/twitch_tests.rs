@@ -204,7 +204,7 @@ fn a_store_build_does_not_play() {
 
 #[cfg(pa_twitch_native)]
 #[test]
-fn a_full_build_plays_what_the_config_allows() {
+fn a_build_with_native_playback_plays_what_the_config_allows() {
     let f = Fixture::new();
     let mut s = f.open(true);
     // The copy built into the app keeps it off; the signed one turns it on.
@@ -263,4 +263,33 @@ fn the_made_up_chat_talks() {
         .expect("a line");
     assert!(!said.name.is_empty());
     chat.close();
+}
+
+/// ADR-0246: the Apple TV store build plays streams and recordings; the
+/// other GQL features stay out of it.
+#[cfg(all(pa_twitch_native, pa_flavor = "store"))]
+#[test]
+fn the_tvos_store_build_only_plays() {
+    use tw::playback::{PlayerChoice, TwitchFeatures};
+
+    let mut config =
+        rc::RemoteConfig::parse(include_bytes!("../../../../config/remote-config.json")).unwrap();
+    for flag in ["chat_replay", "archive", "public_gql", "chapters_gql"] {
+        config.flags.insert(format!("twitch.{flag}"), true);
+    }
+    let context = rc::ClientContext {
+        app_version: "9.9.9".into(),
+        platform: "tvos".into(),
+    };
+    let features = TwitchFeatures::resolve(&config, &context);
+    assert!(matches!(features.player, PlayerChoice::Native(_)));
+    assert!(!features.chapters_gql && !features.chat_replay && !features.archive);
+    assert!(!PublicGql::resolve(&config, &context).is_on());
+    assert_eq!(crate::build_flavor(), "store");
+    assert_eq!(crate::build_capabilities(), ["twitch-native"]);
+    let f = Fixture::new();
+    assert!(matches!(
+        crate::TwitchVideoChat::open(f.open(true), "555".into()),
+        Err(TwitchError::Unavailable { code, .. }) if code == "store_build"
+    ));
 }

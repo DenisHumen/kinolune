@@ -16,11 +16,13 @@ const CAPABILITIES: [(&str, &str, &str); 4] = [
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rustc-check-cfg=cfg(pa_flavor, values(\"store\", \"full\"))");
+    // ADR-0246: native playback in the tvOS store build does not make it full.
+    let tvos_store = env::var_os("CARGO_FEATURE_TVOS_STORE_TWITCH").is_some();
     let mut full = false;
     for (feature, key, cfg) in CAPABILITIES {
         println!("cargo::rustc-check-cfg=cfg({cfg})");
         let on = env::var_os(format!("CARGO_FEATURE_{feature}")).is_some();
-        full |= on;
+        full |= on && !(tvos_store && feature == "TWITCH_NATIVE");
         println!("cargo::metadata={key}={}", u8::from(on));
         if on {
             println!("cargo::rustc-cfg={cfg}");

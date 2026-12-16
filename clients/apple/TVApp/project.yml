@@ -161,8 +161,9 @@ targets:
         # video pauses there (PlayerModel.enterBackground).
         UIBackgroundModes: [audio]
         # TV-012: the Twitch application of the project (public, no secret in
-        # it); empty in local builds: no sign-in. Pass it to xcodebuild as
-        # KINOLUNE_TWITCH_CLIENT_ID, the name the Flutter builds use.
+        # it), from the environment variable KINOLUNE_TWITCH_CLIENT_ID of
+        # xcodebuild, the name the Flutter builds use. Not set here: a value
+        # in the project would win. Without it there is no sign-in.
         KinoluneTwitchClientID: $(KINOLUNE_TWITCH_CLIENT_ID)
         # The release version of this app (release-please manifest), for the
         # kill-switches of the signed config: CFBundleShortVersionString
@@ -189,7 +190,6 @@ targets:
         # with the same PA_FLAVOR (tools/bindings/build-xcframework.sh);
         # TVAppTests checks that they agree.
         PA_FLAVOR: store
-        KINOLUNE_TWITCH_CLIENT_ID: ""
         KINOLUNE_RELEASE_VERSION: "0.1.0-alpha.0"
         PA_FLAVOR_CONDITION_store: PA_FLAVOR_STORE
         PA_FLAVOR_CONDITION_full: PA_FLAVOR_FULL

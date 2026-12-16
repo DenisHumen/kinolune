@@ -24,7 +24,7 @@
 //!   PA_TWITCH_VOD_ID=… cargo test -p pa-twitch --features pa-flavor/full \
 //!   --test real_twitch -- --ignored --nocapture --test-threads=1
 //! ```
-#![cfg(all(pa_twitch_native, feature = "reqwest"))]
+#![cfg(all(pa_twitch_extras, feature = "reqwest"))]
 
 use std::sync::Arc;
 use std::time::Duration;

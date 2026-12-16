@@ -73,7 +73,7 @@ mod cache;
 mod channel_api;
 pub mod chapters;
 mod chat_api;
-#[cfg(pa_twitch_native)]
+#[cfg(pa_twitch_extras)]
 pub mod chat_replay;
 mod client;
 mod clips_api;

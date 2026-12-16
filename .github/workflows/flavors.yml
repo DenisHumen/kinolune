@@ -165,6 +165,32 @@ jobs:
           for f in out/full/*; do
             tools/flavor/check-artifacts.sh full "$f"
           done
+      - name: Apple TV store core - both positions of the switch (ADR-0246)
+        env:
+          # The tvOS store core built for this host, for the check alone.
+          PA_TVOS_TWITCH_ANY_TARGET: "1"
+        run: |
+          mkdir -p out/tvos
+          cargo build --release --locked -p pa-ffi --lib --features store,tvos-store-twitch
+          cp target/release/libpa_ffi.so out/tvos/
+          strip -o out/tvos/libpa_ffi.stripped.so out/tvos/libpa_ffi.so
+          for f in out/tvos/*; do
+            # On: native playback and nothing else; it is not a plain store core.
+            tools/flavor/check-artifacts.sh tvos-store "$f"
+            if tools/flavor/check-artifacts.sh store "$f"; then
+              echo "::error::the store check does not see native playback in $f"; exit 1
+            fi
+          done
+          # Off (the plain store core) and full do not pass for it.
+          for f in out/store/libpa_ffi.so out/full/libpa_ffi.so; do
+            if tools/flavor/check-artifacts.sh tvos-store "$f"; then
+              echo "::error::$f passes as the Apple TV store core"; exit 1
+            fi
+          done
+          # Any other system refuses the switch.
+          if PA_TVOS_TWITCH_ANY_TARGET=0 cargo check --locked -p pa-ffi --features tvos-store-twitch; then
+            echo "::error::tvos-store-twitch builds for this host"; exit 1
+          fi
 
   android:
     needs: plan

@@ -9,10 +9,11 @@
 //! - **Signed out**: the favourites of the library. In full builds with the
 //!   flag `twitch.public_gql` of the signed config also who is live
 //!   (ADR-0215). A channel can always be opened by its name.
-//! - **Playback**: GQL + usher, only in full builds and while the signed
-//!   config allows it (ADR-0041). tvOS has no web view for the official
-//!   embed, so a store build cannot play: [`TwitchError::Unavailable`]
-//!   says so and the app offers the phone instead.
+//! - **Playback**: GQL + usher in full builds and, since tvOS has no web
+//!   view for the official embed, in the store build for Apple TV
+//!   (`tvos-store-twitch`, ADR-0246), while the signed config allows it.
+//!   The stream plays as Twitch sends it, with its ads. Built without it,
+//!   [`TwitchError::Unavailable`] says so and the app offers the phone.
 //!
 //! Calls block on the network. No token is returned or logged.
 
@@ -524,12 +525,12 @@ impl TwitchService {
     }
 
     /// The HTTP client for the chat of recordings.
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     pub(crate) fn transport(&self) -> Arc<dyn tw::Transport> {
         self.transport.clone()
     }
 
-    #[cfg(pa_twitch_native)]
+    #[cfg(pa_twitch_extras)]
     pub(crate) fn config_in_use(&self) -> (Arc<rc::RemoteConfig>, rc::ClientContext) {
         (self.config.config(), self.context.clone())
     }

@@ -19,6 +19,9 @@ crate-type = ["lib", "cdylib", "staticlib"]
 # neither means `store`. See docs/dev/flavors.md.
 store = ["pa-flavor/store"]
 full = ["pa-flavor/full"]
+# Native Twitch playback in the tvOS store build (ADR-0246), together with
+# `store`. Set by tools/bindings/build-xcframework.sh for the tvOS slices.
+tvos-store-twitch = ["pa-flavor/tvos-store-twitch"]
 # Builds the `uniffi-bindgen` CLI used by `just core bindings`. Not part of the shipped library.
 cli = ["uniffi/cli", "uniffi/cargo-metadata"]
 # Test proxies over a folder or an SMB share for instrumented tests of

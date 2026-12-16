@@ -29,7 +29,8 @@ enum BuildInfo {
     /// `build_flavor()` of the Rust core: must equal `flavor`.
     static var coreFlavor: String { buildFlavor() }
 
-    /// Full-only capabilities of the Rust core; empty in store builds.
+    /// Full-only capabilities of the Rust core; empty in store builds,
+    /// but for `twitch-native` while PA_TVOS_TWITCH is on (ADR-0246).
     static var coreCapabilities: [String] { buildCapabilities() }
 
     /// One-line status shown on Home and in Settings, e.g. "Core 0.1.0 · store".
