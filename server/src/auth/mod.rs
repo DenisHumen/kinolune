@@ -1244,7 +1244,14 @@ mod tests {
         for _ in 0..50 {
             assert!(is_setup_code(&new_setup_code()));
         }
-        for bad in ["", "AAAA", "AAAA-AAAA-AAAA-AAA", "AAAA-AAAA-AAAA-AAAA-", "aaaa-AAAA-AAAA-AAAA", "AAAA-AAAA-AAAA-AAA1"] {
+        for bad in [
+            "",
+            "AAAA",
+            "AAAA-AAAA-AAAA-AAA",
+            "AAAA-AAAA-AAAA-AAAA-",
+            "aaaa-AAAA-AAAA-AAAA",
+            "AAAA-AAAA-AAAA-AAA1",
+        ] {
             assert!(!is_setup_code(bad), "{bad}");
         }
     }
