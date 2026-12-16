@@ -49,13 +49,18 @@ struct MusicView: View {
                 .accessibilityIdentifier(AppTab.music.screenID)
             if !music.isEmpty {
                 HStack(spacing: 24) {
-                    ForEach(Section.allCases, id: \.self) { item in
-                        Button(item.title) { section = item }
-                            .buttonStyle(SectionPillStyle(selected: section == item))
-                            .accessibilityIdentifier("music-section-" + item.rawValue)
-                            .accessibilityAddTraits(section == item ? .isSelected : [])
+                    // As wide as it can be: Down from the tab bar comes here,
+                    // not to the button that starts the music.
+                    HStack(spacing: 24) {
+                        ForEach(Section.allCases, id: \.self) { item in
+                            Button(item.title) { section = item }
+                                .buttonStyle(SectionPillStyle(selected: section == item))
+                                .accessibilityIdentifier("music-section-" + item.rawValue)
+                                .accessibilityAddTraits(section == item ? .isSelected : [])
+                        }
                     }
-                    Spacer(minLength: 24)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .focusSection()
                     NowPlayingButton()
                     Button {
                         player.play(music.allTracks, shuffle: true)
@@ -67,7 +72,6 @@ struct MusicView: View {
                     .fixedSize()
                     .accessibilityIdentifier("music-shuffle-all")
                 }
-                .focusSection()
             }
         }
     }
@@ -90,8 +94,8 @@ struct MusicView: View {
         case .ready:
             switch section {
             case .home: home
-            case .albums: grid { ForEach(music.albums) { AlbumCard(album: $0) } }
-            case .artists: grid { ForEach(music.artists) { ArtistCard(artist: $0) } }
+            case .albums: grid { ForEach(music.albums) { AlbumCard(album: $0).gridCell() } }
+            case .artists: grid { ForEach(music.artists) { ArtistCard(artist: $0).gridCell() } }
             case .playlists: playlists
             }
         }
@@ -171,10 +175,16 @@ struct MusicView: View {
                             .compactMap { $0 }.joined(separator: " · "),
                         artwork: nil
                     ) { router.open(.playlist(id: list.id)) }
+                        .gridCell()
                 }
             }
         }
     }
+}
+
+private extension View {
+    /// The cells are a little wider than the cards: in line with the title.
+    func gridCell() -> some View { frame(maxWidth: .infinity, alignment: .leading) }
 }
 
 /// A pill of a row of sections: the chosen one is filled, the focused one

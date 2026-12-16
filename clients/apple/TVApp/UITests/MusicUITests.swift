@@ -53,11 +53,17 @@ final class MusicUITests: XCTestCase {
 
     /// Down from the tab bar to the pills, then to the first album.
     private func openFirstAlbum() {
-        press(.down, 2)
-        XCTAssertTrue(app.buttons["album-card-album-1"].hasFocus, focused())
+        press(.down)
+        press(.left, 3)
+        XCTAssertTrue(app.buttons["music-section-home"].hasFocus, focused())
+        press(.down)
+        // The album is in two rows: the focused card is asked, not the first.
+        XCTAssertTrue(focused().contains("album-card-album-1"), focused())
         press(.select)
-        XCTAssertTrue(app.staticTexts["music-title"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["music-title"].label, "Quiet Rooms")
+        XCTAssertTrue(app.staticTexts["music-title"].firstMatch.waitForExistence(timeout: 10))
+        let titles = app.staticTexts.matching(identifier: "music-title")
+        XCTAssertEqual(titles.count, 1, app.debugDescription)
+        XCTAssertEqual(titles.firstMatch.label, "Quiet Rooms")
     }
 
     private func focused() -> String {
@@ -112,6 +118,7 @@ final class MusicUITests: XCTestCase {
     func testListsArtistAndPlaylist() {
         launch()
         press(.down)
+        press(.left, 3)
         for (section, card) in [("albums", "album-card-album-5"), ("artists", "artist-card-sample artist"), ("playlists", "playlist-card-1")] {
             press(.right)
             XCTAssertTrue(app.buttons["music-section-\(section)"].hasFocus, focused())
@@ -120,13 +127,18 @@ final class MusicUITests: XCTestCase {
             shot("music-\(section)")
         }
         press(.down)
+        press(.left)
         XCTAssertTrue(app.buttons["playlist-card-1"].hasFocus, focused())
         press(.select)
         XCTAssertTrue(app.buttons["track-t201"].waitForExistence(timeout: 5))
         shot("music-playlist")
         press(.menu)
+        XCTAssertTrue(app.buttons["playlist-card-1"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
         press(.up)
-        press(.left)
+        for _ in 0 ..< 4 where !app.buttons["music-section-artists"].hasFocus {
+            press(app.buttons["music-section-playlists"].hasFocus ? .left : .right)
+        }
         press(.select)
         press(.down)
         press(.select)
@@ -166,7 +178,8 @@ final class MusicUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10), focused())
         press(.select)
         XCTAssertTrue(app.buttons["player-surface"].waitForExistence(timeout: 10), focused())
-        press(.menu, 3)
+        // Menu closes what the player shows, then the player.
+        for _ in 0 ..< 4 where app.buttons["player-surface"].exists { press(.menu) }
         XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
         press(.menu)
         press(.up, 2)
