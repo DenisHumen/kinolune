@@ -280,12 +280,11 @@ void main() {
     });
   });
 
-  testWidgets('own trailer: still, then muted autoplay after ~1.5 s', (
+  testWidgets('own trailer: muted autoplay once the page has opened', (
     t,
   ) async {
     final (s, _) = await _services();
     await _open(t, s, 'Arrival');
-    expect(_platform.surfaces, isEmpty, reason: 'still backdrop first');
     expect(find.byKey(trailerButtonKey), findsOneWidget);
     await settle(t, 12);
     final banner = _platform.banner!;

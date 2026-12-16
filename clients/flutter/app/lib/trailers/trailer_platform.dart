@@ -307,7 +307,8 @@ const _page = r'''<!DOCTYPE html>
         },
         onStateChange: function (e) {
           if (e.data === 1) post('playing');
-          else if (e.data === 2) post('paused');
+          // Loading on the way shows the site's own screen too.
+          else if (e.data === 2 || e.data === 3) post('paused');
           else if (e.data === 0) post('ended');
           if (o.muted && want && (e.data === 0 || e.data === 2)) {
             setTimeout(function () {
