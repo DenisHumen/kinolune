@@ -1,5 +1,54 @@
 # Changelog
 
+## [0.1.0-alpha.29](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.28...app-v0.1.0-alpha.29) (2026-12-16)
+
+
+### Новое · Features
+
+* **account:** a banned App Store subscriber is told how to cancel [SUB-027] ([#922](https://github.com/DenisHumen/kinolune/issues/922)) ([5a6f3e9](https://github.com/DenisHumen/kinolune/commit/5a6f3e997a864fa196a9ba18dffb55cd955ab97b))
+* **account:** gift codes and the ban reason in the account screen [SUB-028] ([#921](https://github.com/DenisHumen/kinolune/issues/921)) ([19dabb4](https://github.com/DenisHumen/kinolune/commit/19dabb440a2b65f6469f2140bab7e8d2922c5504))
+* **app:** demo library with open films and their real posters [DOC-015] ([#917](https://github.com/DenisHumen/kinolune/issues/917)) ([9866590](https://github.com/DenisHumen/kinolune/commit/98665904dd87a3c4575d24367473f90e95863480))
+* **app:** live and remote input system notices through Notifier [SUB-005] ([#798](https://github.com/DenisHumen/kinolune/issues/798)) ([07d8cb6](https://github.com/DenisHumen/kinolune/commit/07d8cb6be7600f4fa12dd73f927f0c4dceb78607))
+* **app:** update check reads the signed releases.json [SITE-004] ([#801](https://github.com/DenisHumen/kinolune/issues/801)) ([3f1582d](https://github.com/DenisHumen/kinolune/commit/3f1582d7359297a68450f861f8bdf2ca2d1c913a))
+* **dsn:** calm errors in the source and server wizards [DSN-042] ([#918](https://github.com/DenisHumen/kinolune/issues/918)) ([f1192b3](https://github.com/DenisHumen/kinolune/commit/f1192b315de8bcb508c1a1834e3771b85f533af3))
+* **dsn:** close redesign v2 with screen audit and screenshot index [DSN-030] ([#807](https://github.com/DenisHumen/kinolune/issues/807)) ([df5443f](https://github.com/DenisHumen/kinolune/commit/df5443f136f05ede2fe759cdbbaf1124731382a9))
+* **lib:** on-device watch journal, taste and Recommender seam [LIB-032] ([#800](https://github.com/DenisHumen/kinolune/issues/800)) ([19748c3](https://github.com/DenisHumen/kinolune/commit/19748c38ca5d124c7a59447f229879244290b2f5))
+* **meta:** opt-in LLM fallback for undecided works [META-020] ([#804](https://github.com/DenisHumen/kinolune/issues/804)) ([89a38e4](https://github.com/DenisHumen/kinolune/commit/89a38e490154366c91a32cd17342365184a57e32))
+* **meta:** trace.moe frame search on by default, card shows frame recognition [META-042] ([#788](https://github.com/DenisHumen/kinolune/issues/788)) ([88abfbe](https://github.com/DenisHumen/kinolune/commit/88abfbe195cd00692ab8cdec94e0f8f96d89c5cc))
+* **notices:** push notifications between the account's devices, end-to-end sealed [SUB-013] ([#924](https://github.com/DenisHumen/kinolune/issues/924)) ([6cfbe13](https://github.com/DenisHumen/kinolune/commit/6cfbe1300094cfefb84d745162ebe4ae0950cb54))
+* **push:** APNs, FCM and UnifiedPush channels on iOS and Android [SUB-013] ([#925](https://github.com/DenisHumen/kinolune/issues/925)) ([9c023e5](https://github.com/DenisHumen/kinolune/commit/9c023e554e87ed69aafc747dbf5cd6f49c4744b5))
+* **remote:** our relay for Kinolune+ outside the home [SUB-011] ([#926](https://github.com/DenisHumen/kinolune/issues/926)) ([549c912](https://github.com/DenisHumen/kinolune/commit/549c912bbe87344369510b1fe8bdfa9f1342ad80))
+* **sync:** cloud sync through Kinolune+, end-to-end encrypted [SUB-012] ([#923](https://github.com/DenisHumen/kinolune/issues/923)) ([d38b404](https://github.com/DenisHumen/kinolune/commit/d38b404adfd1fc41a2c60caf9562b1e918a55fda))
+* **sync:** interface settings sync between devices of a profile [SYNC-021] ([#803](https://github.com/DenisHumen/kinolune/issues/803)) ([e53e7e5](https://github.com/DenisHumen/kinolune/commit/e53e7e51639dca4ca1fa924aa9326b9e55ee2b17))
+* **tv:** idle dim on TV — unfocused content fades, focus grows [TV-003] ([#818](https://github.com/DenisHumen/kinolune/issues/818)) ([772bf21](https://github.com/DenisHumen/kinolune/commit/772bf2182fc4bc9c4316e332dd0935d667211b04))
+* **twi:** «Войти с телефона» sends the TV's Twitch sign-in page to the phone [TWI-021] ([#911](https://github.com/DenisHumen/kinolune/issues/911)) ([048d4e6](https://github.com/DenisHumen/kinolune/commit/048d4e60c43b65400942ee5cbcad9babbf2066c6))
+* **twi:** «Удалить запись» in the Twitch archive menu deletes the files [UI-063] ([#915](https://github.com/DenisHumen/kinolune/issues/915)) ([3feaf63](https://github.com/DenisHumen/kinolune/commit/3feaf635b3ad88577863f8d00745436cd2db7345))
+* **twi:** chat on the phone while the stream plays on the TV [TWI-038] ([#811](https://github.com/DenisHumen/kinolune/issues/811)) ([47969df](https://github.com/DenisHumen/kinolune/commit/47969df220a605bcae07f8f8086d0b4b426936c5))
+* **twi:** real ChannelPanels hash, panels reach the app, «Чат | Ссылки канала» [TWI-037] ([#809](https://github.com/DenisHumen/kinolune/issues/809)) ([9d3ffe1](https://github.com/DenisHumen/kinolune/commit/9d3ffe1f4ba6343035a38fcb3a0ce8aef3b52b27))
+* **ui:** an even background, quiet panels and Apple conventions [UI-073] ([#946](https://github.com/DenisHumen/kinolune/issues/946)) ([1b6abee](https://github.com/DenisHumen/kinolune/commit/1b6abeeb8e4b1cc257dc141c6dfa15fb9b5d9f77))
+* **ui:** online trailer inside the app on Linux and Windows [UI-054] ([#817](https://github.com/DenisHumen/kinolune/issues/817)) ([d1e1c36](https://github.com/DenisHumen/kinolune/commit/d1e1c36e76ff614d6c0eb8184ed939325f83be1b))
+* **ui:** per-season poster and backdrop on the show card [UI-066] ([#789](https://github.com/DenisHumen/kinolune/issues/789)) ([088dd50](https://github.com/DenisHumen/kinolune/commit/088dd5061cb3bbf211566252bac86ffbd6984dc7))
+* **ui:** rate, file info, hide from Continue and more card menus [UI-063] ([#802](https://github.com/DenisHumen/kinolune/issues/802)) ([7979266](https://github.com/DenisHumen/kinolune/commit/79792664efb78923591c7156ee0e36d9283cb011))
+* **ui:** the phone shows content instead of empty space [UI-072] ([#944](https://github.com/DenisHumen/kinolune/issues/944)) ([021448d](https://github.com/DenisHumen/kinolune/commit/021448de6ba1b4bacfe30c0a1aab44d0432a73df))
+* **ui:** type on the Movies and Shows tabs to search them [UI-070] ([#896](https://github.com/DenisHumen/kinolune/issues/896)) ([1bf2b00](https://github.com/DenisHumen/kinolune/commit/1bf2b00423b51798c346014444fb3ece952b09a6))
+* **ui:** upload from a computer's browser into «Личное» [UI-039] ([#819](https://github.com/DenisHumen/kinolune/issues/819)) ([bd8c618](https://github.com/DenisHumen/kinolune/commit/bd8c618763642c2bb28551d31d5ef8ff1a518f40))
+
+
+### Исправления · Bug Fixes
+
+* **app:** a sync burst no longer blocks shows, a closed app always ends [BUG-115] ([#928](https://github.com/DenisHumen/kinolune/issues/928)) ([ece1d86](https://github.com/DenisHumen/kinolune/commit/ece1d862447b00f3ecd08847ac81b0d6d1fddb04))
+* **app:** detail page keeps Delete and its buttons in place, macOS trailers open [BUG-129] ([#940](https://github.com/DenisHumen/kinolune/issues/940)) ([350f070](https://github.com/DenisHumen/kinolune/commit/350f0707a63c572e3387fe8b83917432c7b8ca9e))
+* **app:** Windows app no longer hangs on a show synced elsewhere [BUG-115] ([#892](https://github.com/DenisHumen/kinolune/issues/892)) ([3efb4af](https://github.com/DenisHumen/kinolune/commit/3efb4af3175c0f600c7090ed9edfaeaec022a6b3))
+* **lib:** finish database self-healing and «Восстановить» [BUG-076] ([#779](https://github.com/DenisHumen/kinolune/issues/779)) ([110d063](https://github.com/DenisHumen/kinolune/commit/110d0636fb34f1f05e03abc2f994e518e0141e9e))
+* **meta:** anime season conflicts go to review, moved files recompute their work [BUG-075] ([#785](https://github.com/DenisHumen/kinolune/issues/785)) ([3326810](https://github.com/DenisHumen/kinolune/commit/33268100c5e1716b8a18fbd753628aad9d945418))
+* **sync:** notify about own devices nearby and hint on the same source [BUG-072] ([#795](https://github.com/DenisHumen/kinolune/issues/795)) ([f5ba49c](https://github.com/DenisHumen/kinolune/commit/f5ba49c692d116703fdc52a4d261f9aa3509c646))
+* **twi:** Twitch sign-in waits forever for another device; one sign-in also allows chat [BUG-108] ([#777](https://github.com/DenisHumen/kinolune/issues/777)) ([c0d655b](https://github.com/DenisHumen/kinolune/commit/c0d655b0ec6745783881b0ba2867ba4626e2019f))
+* **ui:** Back leaves an empty tab search on TV; main tests green again ([#920](https://github.com/DenisHumen/kinolune/issues/920)) ([c2c973a](https://github.com/DenisHumen/kinolune/commit/c2c973aae923bcfc810814067eae33eeaff1ebae))
+* **ui:** dark launch screen on iOS [BUG-123] ([#943](https://github.com/DenisHumen/kinolune/issues/943)) ([0ee18d9](https://github.com/DenisHumen/kinolune/commit/0ee18d939613333255a0308020f0514752c01b57))
+* **ui:** new-in-library banner waits for its artwork [BUG-114] ([#895](https://github.com/DenisHumen/kinolune/issues/895)) ([1903286](https://github.com/DenisHumen/kinolune/commit/190328691d645c9bb7ed9d339ca5b8fb77fadcda))
+* **ui:** sheets, menus and the player follow iOS Reduce Motion [BUG-134] ([#949](https://github.com/DenisHumen/kinolune/issues/949)) ([cbaaaa4](https://github.com/DenisHumen/kinolune/commit/cbaaaa4966d2ac1b5491ac6709ee6e7f211d4b85))
+* **ui:** the system Reduce Motion works on iPhone and iPad [BUG-134] ([#948](https://github.com/DenisHumen/kinolune/issues/948)) ([7699f7d](https://github.com/DenisHumen/kinolune/commit/7699f7d678300a51a2afbcc11a33efe82f51d666))
+
 ## [0.1.0-alpha.28](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.27...app-v0.1.0-alpha.28) (2026-12-09)
 
 
