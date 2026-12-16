@@ -7,7 +7,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
@@ -15,6 +15,7 @@ import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
 import 'k_overlays.dart';
+import 'k_panel.dart';
 
 /// A titled panel of settings rows.
 class SettingsSection extends StatelessWidget {
@@ -41,7 +42,7 @@ class SettingsSection extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
       child: FocusTraversalGroup(
-        child: PaGlass(
+        child: KPanel(
           padding: EdgeInsets.all(d.isTv ? 16 : 18),
           borderRadius: BorderRadius.circular(d.panelRadius * .75),
           child: Column(
@@ -245,7 +246,7 @@ class SettingsSwitchTile extends StatelessWidget {
     onTap: () => _toggle(!value),
     trailing: ExcludeFocus(
       child: ExcludeSemantics(
-        child: Switch(
+        child: Switch.adaptive(
           value: value,
           onChanged: _toggle,
           // DSN-029 review: the off state stays readable on the glass

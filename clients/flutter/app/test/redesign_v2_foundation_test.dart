@@ -31,15 +31,14 @@ double _dimOf(WidgetTester t, Finder card) {
 void main() {
   setUpAll(loadAppFonts);
 
-  testWidgets('every page has the palette backdrop with ambient light', (
-    t,
-  ) async {
+  testWidgets('every page has the even palette backdrop', (t) async {
     setSurface(t, const Size(1280, 800));
     await t.pumpWidget(testApp(await demoServices()));
     await settle(t);
     expect(find.byType(KBackdrop), findsWidgets);
-    expect(find.byType(PaAmbientLight), findsWidgets);
-    // Shell sections show the shell's backdrop through: one light behind
+    // UI-073: no spots of light behind the content.
+    expect(find.byType(PaAmbientLight), findsNothing);
+    // Shell sections show the shell's backdrop through: one surface behind
     // the glass sidebar and the page, no seam between them.
     expect(
       find.descendant(
