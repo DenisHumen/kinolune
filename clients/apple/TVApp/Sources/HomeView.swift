@@ -9,6 +9,7 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var browse: BrowseModel
     @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var profiles: ProfileModel
     @StateObject private var dwell = FocusDwell()
 
     /// The item of the plaque and the backdrop: the focused card, else the hero.
@@ -39,6 +40,23 @@ struct HomeView: View {
 
     private static let top = "home-top"
 
+    /// Locked settings (a kid's profile) show their PIN pad first.
+    private func openSources() {
+        if profiles.settingsLocked {
+            router.selection = .settings
+        } else {
+            router.open(.sources, in: .settings)
+        }
+    }
+
+    private var isEmpty: Bool {
+        switch browse.phase {
+        case .loading: false
+        case .failed: true
+        case .ready: browse.home.isEmpty
+        }
+    }
+
     @ViewBuilder
     private func content(toTop: @escaping @MainActor () -> Void) -> some View {
         switch browse.phase {
@@ -54,7 +72,8 @@ struct HomeView: View {
             EmptyLibraryNote(
                 title: String(localized: "Your library is empty"),
                 detail: String(localized: "Movies and shows appear here after a source is scanned."),
-                id: "home-empty"
+                id: "home-empty",
+                openSources: openSources
             ) { reload() }
         case .ready:
             rows(toTop: toTop)
@@ -116,7 +135,8 @@ struct HomeView: View {
             .animation(.easeInOut(duration: 0.25), value: shown?.id)
         }
         .padding(.top, Theme.safeVertical)
-        .frame(height: 420 + Theme.safeVertical, alignment: .topLeading)
+        // An empty library has no picture to make room for (DSN-045).
+        .frame(height: (isEmpty ? 70 : 420) + Theme.safeVertical, alignment: .topLeading)
     }
 }
 
@@ -170,6 +190,8 @@ struct EmptyLibraryNote: View {
     let title: String
     let detail: String
     let id: String
+    /// Where the sources of the library are (DSN-045); nil: no button.
+    var openSources: (() -> Void)?
     let refresh: () -> Void
 
     var body: some View {
@@ -182,10 +204,17 @@ struct EmptyLibraryNote: View {
                 .font(.body)
                 .foregroundStyle(Theme.Color.textSecondary)
                 .frame(maxWidth: 1000, alignment: .leading)
-            Button("Refresh", action: refresh)
-                .buttonStyle(PillButtonStyle(kind: .primary))
-                .accessibilityIdentifier(id + "-refresh")
-                .padding(.top, 8)
+            HStack(spacing: 24) {
+                if let openSources {
+                    Button("Sources", action: openSources)
+                        .buttonStyle(PillButtonStyle(kind: .primary))
+                        .accessibilityIdentifier(id + "-sources")
+                }
+                Button("Refresh", action: refresh)
+                    .buttonStyle(PillButtonStyle(kind: openSources == nil ? .primary : .secondary))
+                    .accessibilityIdentifier(id + "-refresh")
+            }
+            .padding(.top, 8)
         }
         .padding(48)
         .glass(.regular, cornerRadius: V2.panelRadius)

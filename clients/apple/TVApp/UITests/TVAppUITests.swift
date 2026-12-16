@@ -502,6 +502,9 @@ final class TVAppUITests: XCTestCase {
         let app = launch(["-fixture-library-empty"])
         XCTAssertTrue(app.staticTexts["home-empty"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["row-continue"].exists)
+        // DSN-045: the way to the sources, not only «Refresh».
+        XCTAssertTrue(app.buttons["home-empty-sources"].exists)
+        XCTAssertLessThan(app.staticTexts["home-empty"].frame.minY, 500)
     }
 
     /// TV Shows → the poster of `Sample Show n` → its Detail.
