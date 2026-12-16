@@ -36,6 +36,8 @@ struct TVItem: Identifiable, Hashable, Sendable {
     var watched = false
     /// Continue Watching: the next episode after a finished one.
     var upNext = false
+    /// When its file was found (TV-010: the order of «New» in the Top Shelf).
+    var addedAt: Date?
 
     /// "S1 · E3" for episodes, nil otherwise.
     var episodeLabel: String? {
@@ -264,6 +266,15 @@ extension TVItem {
             posterURL: TVItem.imageURL(item.posterUrl),
             backdropURL: TVItem.imageURL(item.backdropUrl)
         )
+        addedAt = Date(ms: item.addedAtMs)
+    }
+
+    /// The watched state, and the watched part of a started item.
+    mutating func apply(_ p: LibraryProgress) {
+        watched = p.watched
+        if p.durationMs > 0, !p.watched, p.positionMs > 0 {
+            progress = min(1, Double(p.positionMs) / Double(p.durationMs))
+        }
     }
 
     /// The watched state, and the watched part of a started item.

@@ -5,3 +5,5 @@ DerivedData/
 *.xcresult
 # Written by xcodegen from the `info` keys in project.yml (NET-020).
 Info.plist
+# Written by xcodegen from the `entitlements` keys in project.yml (TV-010).
+*.entitlements
