@@ -19,9 +19,18 @@ let package = Package(
         // `import Libmpv` (mpv/client.h, render.h, render_gl.h, stream_cb.h).
         // A source target in front of the binaries: see Sources/MPVLGPL.
         .library(name: "MPVLGPL", targets: ["MPVLGPL"]),
+        // `import PAFFmpeg` (PLAY-APL-005): the demuxer and decoders of our
+        // FFmpeg behind plain C types, for our own engine.
+        .library(name: "PAFFmpeg", targets: ["PAFFmpeg"]),
     ],
     targets: [
         .target(name: "MPVLGPL", dependencies: (["Libmpv"] + ffmpeg).map { Target.Dependency.target(name: $0) }),
+        .target(
+            name: "PAFFmpeg",
+            dependencies: ["Avcodec", "Avformat", "Avutil", "Swresample", "Swscale"].map { Target.Dependency.target(name: $0) },
+            // The headers of the very build in Frameworks (make-xcframeworks.sh).
+            cSettings: [.headerSearchPath("../../Frameworks/ffmpeg-include")]
+        ),
         .binaryTarget(name: "Libmpv", path: "Frameworks/Libmpv.xcframework"),
     ] + ffmpeg.map { .binaryTarget(name: $0, path: "Frameworks/\($0).xcframework") }
 )

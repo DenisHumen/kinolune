@@ -24,11 +24,18 @@ final class FakePlayerBackend: PlayerBackend {
     var closed = false
     var playing = false
     var videoSuspended = false
+    /// The file does not open, with this message.
+    var refuses: String?
+    var fallback: (() throws -> PlayerBackend)?
 
     func emit(_ event: EngineEvent) { hub.onEvent(event: event) }
 
     func open(_ request: OpenRequest) throws {
         opened.append(request)
+        if let refuses {
+            emit(.error(error: .Unsupported(details: refuses)))
+            return
+        }
         emit(.loaded(durationMs: 3_000_000, videoWidth: 1920, videoHeight: 1080))
         emit(.tracksChanged(audio: SimulatedBackend.audio, subtitles: SimulatedBackend.subtitles))
         emit(.position(positionMs: request.startPositionMs, bufferedMs: request.startPositionMs))
@@ -483,6 +490,23 @@ final class PlayerModelTests: XCTestCase {
         guard case let .failed(message) = m.phase else { return XCTFail("\(m.phase)") }
         XCTAssertTrue(message.contains("read error"), message)
         XCTAssertEqual(library.saves.last, .init(itemID: "m1", positionMs: 900_000, watched: false))
+    }
+
+    /// PLAY-APL-005: what the own engine cannot open goes on in the next one.
+    func testAFileTheEngineCannotOpenGoesToTheNextOne() async {
+        let next = FakePlayerBackend()
+        backend.refuses = "no decoder"
+        backend.fallback = { next }
+        let m = await started()
+        await settle()
+        XCTAssertTrue(backend.closed)
+        XCTAssertEqual(next.opened.count, 1)
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertTrue(m.playing)
+        // The old engine is not listened to any more.
+        backend.emit(.ended)
+        await settle()
+        XCTAssertEqual(m.phase, .playing)
     }
 
     func testTimesAndEndsAt() async {
