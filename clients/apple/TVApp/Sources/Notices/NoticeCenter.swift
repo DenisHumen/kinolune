@@ -111,7 +111,8 @@ private struct NoticeBanner: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .padding(.horizontal, Theme.safeHorizontal)
-        .padding(.vertical, Theme.safeVertical)
+        // Under the tab bar, whose last tabs it would cover.
+        .padding(.top, 134)
         .ignoresSafeArea()
         .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85), value: center.current)
     }
