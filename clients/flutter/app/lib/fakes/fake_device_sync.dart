@@ -108,6 +108,10 @@ class FakeDeviceSync implements DeviceSync {
   /// SYNC-022: a change made here, as the core tells of it.
   void changeHere() => _events.add(const SyncEvent(SyncEventKind.cloudPending));
 
+  /// Another device changed the library, as the core tells of it.
+  void changeElsewhere() =>
+      _events.add(const SyncEvent(SyncEventKind.libraryChanged));
+
   /// SYNC-022: why the next round fails; null: it goes through.
   FolderSyncError? cloudError;
 

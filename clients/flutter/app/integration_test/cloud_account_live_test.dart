@@ -20,6 +20,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:kinolune/account/account_controller.dart';
+import 'package:kinolune/account/account_screen.dart';
 import 'package:kinolune/main.dart' as app;
 import 'package:kinolune/profiles/profiles_screen.dart';
 import 'package:kinolune/screens/devices_screen.dart';
@@ -100,6 +101,17 @@ void main() {
       await idle(600);
     }
 
+    /// Into the field itself: the test's keyboard does not reach an app that
+    /// runs with the real one of the desktop.
+    Future<void> type(String field, String text) async {
+      final edit = find.descendant(
+        of: key(field),
+        matching: find.byType(EditableText),
+      );
+      tester.widget<EditableText>(edit.first).controller.text = text;
+      await idle(400);
+    }
+
     final errorBuilder = ErrorWidget.builder;
     addTearDown(() => ErrorWidget.builder = errorBuilder);
     unawaited(app.main(const []));
@@ -165,11 +177,10 @@ void main() {
 
     if (phone) {
       await tap(key('account-gift'));
-      await tester.enterText(
-        key('account-gift-field'),
+      await type(
+        'account-gift-field',
         File('$_out/gift').readAsStringSync().trim(),
       );
-      await idle(300);
       await shot('gift-code');
       await tap(key('account-gift-activate'));
       await until('Kinolune+', () => account.cloudAllowed);
@@ -191,7 +202,7 @@ void main() {
       final code = tester.widget<Text>(key('devices-invite-code')).data!;
       tell('invite', code.replaceAll(' ', ''));
     } else {
-      await tester.enterText(key('devices-code'), await hear('invite'));
+      await type('devices-code', await hear('invite'));
       await tap(find.byIcon(Icons.link));
     }
     await until(
@@ -202,7 +213,7 @@ void main() {
     await shot('family');
     await back();
 
-    await openAccount();
+    await open(AccountScreen(controller: account, cloudSync: cloud));
     await tap(key('account-cloud-sync'));
     await until(
       'a round of cloud sync',
@@ -223,8 +234,7 @@ void main() {
       await hear('tv-waits');
       await open(const ProfilesScreen());
       await tap(key('profiles-add'));
-      await tester.enterText(key('profile-name'), _profile);
-      await idle(300);
+      await type('profile-name', _profile);
       await tap(key('profile-save'));
       tell('made', '${DateTime.now().millisecondsSinceEpoch}');
       await shot('profile-made');
@@ -245,7 +255,7 @@ void main() {
       tell('tv-has-it', '${at - made}');
     }
     await back();
-    await openAccount();
+    await open(AccountScreen(controller: account, cloudSync: cloud));
     await shot('cloud-status');
     _log('DONE');
   }, timeout: const Timeout(Duration(minutes: 12)));

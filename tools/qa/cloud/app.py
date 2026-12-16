@@ -56,12 +56,15 @@ while True:
 RUN = r"""
 export XDG_RUNTIME_DIR=/tmp/run && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 python3 -c "$PA_FORWARD" "$PA_PORT" /work/backend.sock &
-printf 'output HEADLESS-1 resolution 1400x900 position 0 0\ndefault_border none\nfor_window [app_id=".*"] fullscreen enable\n' >/tmp/sway.conf
+# The size the window opens with: a resize during its first frame may leave
+# it without frames for good under headless sway.
+printf 'output HEADLESS-1 resolution 1280x800 position 0 0\ndefault_border none\n' >/tmp/sway.conf
 WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway --unsupported-gpu -c /tmp/sway.conf >/tmp/sway.log 2>&1 &
 for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland
 unset DISPLAY
-exec /work/bundle/kinolune
+# A session bus, as every desktop has one (notifications ask for it).
+exec dbus-run-session -- /work/bundle/kinolune
 """
 
 
@@ -146,21 +149,28 @@ def main() -> int:
 
     clean()
     docker("network", "create", NET)
-    logs, runs = {}, {}
+    logs, runs, tries = {}, {}, {}
+
+    def start(role: str) -> None:
+        docker("rm", "-f", names[role], check=False)
+        shutil.rmtree(work / f"data-{role}", ignore_errors=True)
+        (work / f"data-{role}").mkdir()
+        logs[role] = open(out / f"{role}.log", "w")
+        tries[role] = tries.get(role, 0) + 1, time.time()
+        data = f"/work/data-{role}"
+        runs[role] = subprocess.Popen(
+            ["docker", "run", "--rm", "--name", names[role], "--hostname", f"kinolune-{role}", "--network", NET,
+             "-u", f"{os.getuid()}:{os.getgid()}", "-v", f"{work}:/work", "--cpus", "6",
+             "-e", "LANG=ru_RU.UTF-8", "-e", "LC_ALL=ru_RU.UTF-8", "-e", f"HOME={data}",
+             "-e", f"XDG_DATA_HOME={data}/data", "-e", f"XDG_CONFIG_HOME={data}/config",
+             "-e", f"XDG_CACHE_HOME={data}/cache", "-e", f"PA_CLOUD_ROLE={role}", "-e", "PA_CLOUD_OUT=/work",
+             "-e", f"PA_PORT={a.port}", "-e", f"PA_FORWARD={FORWARD}", IMAGE, "bash", "-c", RUN],
+            stdout=logs[role], stderr=subprocess.STDOUT,
+        )
+
     try:
-        for role, name in names.items():
-            (work / f"data-{role}").mkdir()
-            logs[role] = open(out / f"{role}.log", "w")
-            data = f"/work/data-{role}"
-            runs[role] = subprocess.Popen(
-                ["docker", "run", "--rm", "--name", name, "--hostname", f"kinolune-{role}", "--network", NET,
-                 "-u", f"{os.getuid()}:{os.getgid()}", "-v", f"{work}:/work", "--cpus", "6",
-                 "-e", "LANG=ru_RU.UTF-8", "-e", "LC_ALL=ru_RU.UTF-8", "-e", f"HOME={data}",
-                 "-e", f"XDG_DATA_HOME={data}/data", "-e", f"XDG_CONFIG_HOME={data}/config",
-                 "-e", f"XDG_CACHE_HOME={data}/cache", "-e", f"PA_CLOUD_ROLE={role}", "-e", "PA_CLOUD_OUT=/work",
-                 "-e", f"PA_PORT={a.port}", "-e", f"PA_FORWARD={FORWARD}", IMAGE, "bash", "-c", RUN],
-                stdout=logs[role], stderr=subprocess.STDOUT,
-            )
+        for role in ROLES:
+            start(role)
         signed, apart, end = set(), False, time.time() + 720
         results: dict[str, bool] = {}
         while len(results) < len(ROLES) and time.time() < end:
@@ -172,6 +182,13 @@ def main() -> int:
                     j = json.loads(page.read_text())
                     e2e.browser_sign_in(j["url"], j["code"], login)
                 text = (out / f"{role}.log").read_text(errors="replace")
+                # The test framework waits for a first frame that headless
+                # sway sometimes never asks for; the app has not started yet.
+                count, since = tries[role]
+                if "OK app started" not in text and time.time() - since > 45 and count < 4:
+                    print(f"{role}: no first frame, started again")
+                    start(role)
+                    continue
                 if role not in results:
                     if "All tests passed" in text:
                         results[role] = True

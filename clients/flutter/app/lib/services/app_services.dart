@@ -1454,9 +1454,9 @@ class AppServices extends ChangeNotifier {
   bool _sourcesBusy = false;
   bool _sourcesDirty = false;
 
-  /// [refreshSources] for changes of other devices: one at a time, those
-  /// that come meanwhile coalesce into one more (BUG-115: a sync sends an
-  /// event per change, hundreds in a row).
+  /// [refreshSources] and the profiles for changes of other devices: one at
+  /// a time, those that come meanwhile coalesce into one more (BUG-115: a
+  /// sync sends an event per change, hundreds in a row).
   Future<void> _refreshSourcesOnce() async {
     if (_sourcesBusy) {
       _sourcesDirty = true;
@@ -1470,6 +1470,12 @@ class AppServices extends ChangeNotifier {
       } catch (_) {
         // The next change or the Sources screen reads them again.
       }
+      try {
+        // A profile made, renamed or deleted on another device (SYNC-009).
+        await profileControl.refresh();
+      } catch (_) {
+        // The next change reads them again.
+      }
     } while (_sourcesDirty);
     _sourcesBusy = false;
   }
@@ -1478,7 +1484,8 @@ class AppServices extends ChangeNotifier {
     switch (e.kind) {
       case SyncEventKind.libraryChanged:
         _libraryChangedElsewhere();
-        // A source added, edited or removed on another device (SYNC-010).
+        // A source (SYNC-010) or profile (SYNC-009) added, edited or
+        // removed on another device.
         unawaited(_refreshSourcesOnce());
       case SyncEventKind.devicesChanged ||
           SyncEventKind.paired ||
