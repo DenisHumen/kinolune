@@ -152,7 +152,7 @@ jobs:
             cargo build --release --locked -p pa-frb --lib --features "$flavor"
             cargo build --release --locked -p pa-ffi --lib --features "$flavor"
             cargo build --release --locked -p pa-twitch --example flavor_probe --features "pa-flavor/$flavor"
-            cp target/release/libpa_frb.so target/release/libpa_ffi.so \
+            cp target/release/libpa_frb.so target/release/libpa_ffi.so target/release/libpa_ffi.a \
                target/release/examples/flavor_probe "out/$flavor/"
             # Shipped libraries are stripped: check them as shipped.
             strip -o "out/$flavor/libpa_frb.stripped.so" "out/$flavor/libpa_frb.so"
@@ -172,7 +172,8 @@ jobs:
         run: |
           mkdir -p out/tvos
           cargo build --release --locked -p pa-ffi --lib --features store,tvos-store-twitch
-          cp target/release/libpa_ffi.so out/tvos/
+          # The static library is what the xcframework ships.
+          cp target/release/libpa_ffi.so target/release/libpa_ffi.a out/tvos/
           strip -o out/tvos/libpa_ffi.stripped.so out/tvos/libpa_ffi.so
           for f in out/tvos/*; do
             # On: native playback and nothing else; it is not a plain store core.

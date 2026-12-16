@@ -156,14 +156,21 @@ pub fn enabled_capabilities() -> Vec<Capability> {
 pub mod build {
     use std::env;
 
-    /// cfgs set from the `links` metadata of `pa-flavor`:
-    /// (metadata key in `DEP_PA_FLAVOR_*`, cfg name).
-    const CAPABILITY_CFGS: [(&str, &str); 4] = [
-        ("TWITCH_NATIVE", "pa_twitch_native"),
-        ("TWITCH_ARCHIVE", "pa_twitch_archive"),
-        ("DONATION_LINKS", "pa_donation_links"),
-        ("SELF_UPDATE", "pa_self_update"),
+    /// Capabilities in the `links` metadata of `pa-flavor`
+    /// (`DEP_PA_FLAVOR_<key>`); the cfg is `pa_<key>` in lower case. The cfg
+    /// names are not written out: this module is linked into static
+    /// libraries too, and there the artifact check would take the table for
+    /// full-only code (tools/flavor/check-artifacts.sh).
+    const CAPABILITIES: [&str; 4] = [
+        "TWITCH_NATIVE",
+        "TWITCH_ARCHIVE",
+        "DONATION_LINKS",
+        "SELF_UPDATE",
     ];
+
+    fn cfg_of(key: &str) -> String {
+        format!("pa_{}", key.to_lowercase())
+    }
 
     /// Set to `1`, the tvOS store core may be built for this host: its tests
     /// and the artifact check in CI (never an app).
@@ -192,8 +199,8 @@ pub mod build {
     /// (ADR-0246). [`ALLOW_ANY_TARGET`] lifts that for tests on other hosts.
     pub fn emit_cfgs() {
         println!("cargo::rustc-check-cfg=cfg(pa_flavor, values(\"store\", \"full\"))");
-        for (_, cfg) in CAPABILITY_CFGS {
-            println!("cargo::rustc-check-cfg=cfg({cfg})");
+        for key in CAPABILITIES {
+            println!("cargo::rustc-check-cfg=cfg({})", cfg_of(key));
         }
         let flavor = env::var("DEP_PA_FLAVOR_FLAVOR").expect(
             "DEP_PA_FLAVOR_FLAVOR is unset: add pa-flavor to [dependencies] \
@@ -216,9 +223,9 @@ pub mod build {
             println!("cargo::rustc-cfg=pa_twitch_extras");
         }
         println!("cargo::rustc-cfg=pa_flavor=\"{flavor}\"");
-        for (key, cfg) in CAPABILITY_CFGS {
+        for key in CAPABILITIES {
             if env::var(format!("DEP_PA_FLAVOR_{key}")).as_deref() == Ok("1") {
-                println!("cargo::rustc-cfg={cfg}");
+                println!("cargo::rustc-cfg={}", cfg_of(key));
             }
         }
     }
