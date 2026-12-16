@@ -10,9 +10,9 @@ struct RemotePanelView: View {
   static let ear: CGFloat = 40
 
   static func size(open: Bool, notch: CGSize?) -> CGSize {
-    guard let notch else { return CGSize(width: 500, height: 190) }
+    guard let notch else { return CGSize(width: 500, height: 176) }
     return open
-      ? CGSize(width: max(500, notch.width + 2 * ear), height: 190 + notch.height - 8)
+      ? CGSize(width: max(500, notch.width + 2 * ear), height: 176 + notch.height - 8)
       : CGSize(width: notch.width + 2 * ear, height: notch.height)
   }
 

@@ -139,15 +139,6 @@ precedence = "closest"
 SPDX-FileCopyrightText = "project_alpha contributors"
 SPDX-License-Identifier = "MPL-2.0"
 
-# Third-party screenshots kept TEMPORARILY as design references (owner
-# 2026-11-23): no licence is granted, rights belong to their owners, remove
-# when the citing task is done. island-remote-reference.jpg — UI-050/UI-051.
-[[annotations]]
-path = "docs/design/references/island-remote-reference.jpg"
-precedence = "override"
-SPDX-FileCopyrightText = "third-party screenshot, rights belong to their owners"
-SPDX-License-Identifier = "LicenseRef-Reference-Only"
-
 # Owner's redesign mood references (2026-11-26): home cinema rooms with the
 # poster wall on a big screen. Third-party photos, no licence granted, rights
 # belong to their owners; remove when DSN-017 (design v2) is done.
@@ -271,3 +262,10 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "Blender Foundation (Cosmos Laundromat, Spring, Coffee Run, Caminandes: Llamigos; Andy Goralczyk)"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+# Our own pictures of the Mac remote (UI-051).
+[[annotations]]
+path = "docs/qa/ui-051/*.png"
+precedence = "override"
+SPDX-FileCopyrightText = "project_alpha contributors"
+SPDX-License-Identifier = "MPL-2.0"
