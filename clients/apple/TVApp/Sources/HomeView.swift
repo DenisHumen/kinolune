@@ -193,6 +193,7 @@ struct EmptyLibraryNote: View {
     /// Where the sources of the library are (DSN-045); nil: no button.
     var openSources: (() -> Void)?
     let refresh: () -> Void
+    @Namespace private var focusScope
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -211,6 +212,7 @@ struct EmptyLibraryNote: View {
                     Button("Add a source", action: openSources)
                         .buttonStyle(PillButtonStyle(kind: .primary))
                         .accessibilityIdentifier(id + "-sources")
+                        .prefersDefaultFocus(in: focusScope)
                 }
                 Button("Refresh", action: refresh)
                     .buttonStyle(PillButtonStyle(kind: openSources == nil ? .primary : .secondary))
@@ -218,6 +220,7 @@ struct EmptyLibraryNote: View {
             }
             .padding(.top, 8)
         }
+        .focusScope(focusScope)
         .padding(48)
         .glass(.regular, cornerRadius: V2.panelRadius)
         .padding(.top, 40)

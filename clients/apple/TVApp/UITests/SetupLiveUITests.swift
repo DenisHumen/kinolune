@@ -18,7 +18,11 @@ final class SetupLiveUITests: XCTestCase {
     }
 
     private func go(_ button: XCUIRemote.Button, to element: XCUIElement) {
-        for _ in 0 ..< 6 where !element.hasFocus { press(button) }
+        for _ in 0 ..< 6 where !element.hasFocus {
+            press(button)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        if !element.hasFocus { shot("live-stuck") }
         XCTAssertTrue(element.hasFocus, element.identifier)
     }
 
@@ -43,7 +47,9 @@ final class SetupLiveUITests: XCTestCase {
         app.launch()
         let button = app.buttons["home-empty-sources"]
         XCTAssertTrue(button.waitForExistence(timeout: 30))
-        go(.down, to: button)
+        press(.down)
+        if !button.hasFocus { press(.left) }
+        XCTAssertTrue(button.hasFocus)
         press(.select)
         XCTAssertTrue(app.staticTexts["screen-setup"].waitForExistence(timeout: 10))
     }
@@ -51,7 +57,8 @@ final class SetupLiveUITests: XCTestCase {
     private func type(_ text: String, into field: XCUIElement) {
         go(.down, to: field)
         press(.select)
-        app.typeText(text + "\n")
+        app.typeText(text)
+        press(.menu)
         Thread.sleep(forTimeInterval: 1)
     }
 
@@ -67,11 +74,12 @@ final class SetupLiveUITests: XCTestCase {
         let submit = app.buttons["add-submit"]
         go(.down, to: submit)
         press(.select)
-        XCTAssertTrue(app.staticTexts["add-error"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["add-error"].waitForExistence(timeout: 40))
         shot("live-01-wrong-password")
         go(.up, to: app.secureTextFields["add-password"])
         press(.select)
-        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + password + "\n")
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + password)
+        press(.menu)
         Thread.sleep(forTimeInterval: 1)
         go(.down, to: submit)
         press(.select)
@@ -87,7 +95,9 @@ final class SetupLiveUITests: XCTestCase {
         XCTAssertTrue(code.waitForExistence(timeout: 15))
         let digits = code.label.filter(\.isNumber)
         try digits.write(to: directory.appendingPathComponent("code.txt"), atomically: true, encoding: .utf8)
-        XCTAssertTrue(app.staticTexts["setup-received"].waitForExistence(timeout: 120))
+        let received = app.staticTexts["setup-received"].waitForExistence(timeout: 75)
+        if !received { shot("live-no-phone") }
+        XCTAssertTrue(received, "code was \(digits), now \(code.exists ? code.label : "gone")")
         shot("live-04-phone-received")
         XCTAssertTrue(app.staticTexts["fill-report"].waitForExistence(timeout: 90))
         shot("live-05-phone-scanned")

@@ -24,7 +24,12 @@ final class SetupModel: ObservableObject {
 
     private(set) var service: LibrarySetup?
     private var phoneTask: Task<Void, Never>?
+    /// Takes the last code away; the next one waits for it, else it would
+    /// take the new one.
+    private var closing: Task<Void, Never>?
     private var filling = false
+    /// Stop was pressed, maybe before the core had begun.
+    private var stopping = false
     private var again: Set<Int64?> = []
     /// Files or profiles came: the screens read the library again.
     var onLibraryChanged: (() async -> Void)?
@@ -97,8 +102,10 @@ final class SetupModel: ObservableObject {
     func waitForPhone() {
         guard let service, phoneTask == nil, !isPaired else { return }
         phone = .idle
-        phoneTask = Task {
-            defer { phoneTask = nil }
+        phoneTask = Task { [closing] in
+            await closing?.value
+            guard !Task.isCancelled else { return }
+            defer { if !Task.isCancelled { phoneTask = nil } }
             do {
                 phone = try await .waiting(Task.detached { try service.offer() }.value)
                 while !Task.isCancelled {
@@ -119,7 +126,7 @@ final class SetupModel: ObservableObject {
         phoneTask = nil
         if case .waiting = phone { phone = .idle }
         guard let service else { return }
-        Task.detached { service.cancelOffer() }
+        closing = Task.detached { service.cancelOffer() }
     }
 
     func leaveFamily() async {
@@ -166,6 +173,7 @@ final class SetupModel: ObservableObject {
             return
         }
         filling = true
+        stopping = false
         report = nil
         progress = FillProgress(stage: .connecting, files: 0, done: 0, total: 0)
         let listener = Progress { [weak self] step in
@@ -192,6 +200,7 @@ final class SetupModel: ObservableObject {
 
     private func step(_ step: FillProgress) async {
         guard filling else { return }
+        if stopping { tellStop() }
         // The titles are there before their posters.
         let files = step.stage == .details && progress?.stage != .details
         progress = step
@@ -200,6 +209,12 @@ final class SetupModel: ObservableObject {
 
     func stopFilling() {
         again = []
+        guard filling else { return }
+        stopping = true
+        tellStop()
+    }
+
+    private func tellStop() {
         guard let service else { return }
         Task.detached { service.stopFilling() }
     }

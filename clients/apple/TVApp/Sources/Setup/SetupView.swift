@@ -19,11 +19,16 @@ struct SetupView: View {
                     .foregroundStyle(p.text)
                     .accessibilityIdentifier("screen-setup")
                 FillCard()
+                if let report = setup.report, report.files > 0, !isReceived {
+                    startWatching.focusSection()
+                }
                 phone
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("No Kinolune on a phone or a computer yet?")
-                        .font(.system(size: 27))
-                        .foregroundStyle(p.textMuted)
+                    if !setup.isPaired {
+                        Text("No Kinolune on a phone or a computer yet?")
+                            .font(.system(size: 27))
+                            .foregroundStyle(p.textMuted)
+                    }
                     Button { router.open(.addSource) } label: { Label("Add manually", systemImage: "plus") }
                         .buttonStyle(PillButtonStyle(kind: .secondary))
                         .accessibilityIdentifier("setup-add-source")
@@ -56,7 +61,7 @@ struct SetupView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     Text("Transfer settings from your phone")
                         .font(.system(size: 40, weight: .bold)).foregroundStyle(p.text)
-                    Text("On your phone open Kinolune → Settings → Devices → «Set up a new device» and point the camera at this code. Sources with their passwords, profiles and settings come over by themselves.")
+                    Text("On your phone open Kinolune → Settings → Devices → «Set up a new device» and point the camera at this code. Sources with their passwords and profiles come over by themselves.")
                         .font(.system(size: 27)).foregroundStyle(p.textMuted).fixedSize(horizontal: false, vertical: true)
                     Text("No camera? Type this code on the phone: \(Self.spaced(offer.code))")
                         .font(.system(size: 27, weight: .semibold)).foregroundStyle(p.accent2)
@@ -74,12 +79,7 @@ struct SetupView: View {
                     ? "Profiles and their PIN locks arrive in a moment."
                     : "The devices are linked, but the settings did not arrive. Add sources here or try again from the phone.")
                     .font(.system(size: 27)).foregroundStyle(p.textMuted)
-                Button("Start watching") {
-                    router.popToRoot(in: .settings)
-                    router.selection = .home
-                }
-                .buttonStyle(PillButtonStyle(kind: .primary))
-                .accessibilityIdentifier("setup-done")
+                startWatching
             }
         case let .failed(text):
             card {
@@ -87,6 +87,20 @@ struct SetupView: View {
                 Button("Get a new code") { setup.waitForPhone() }.buttonStyle(PillButtonStyle(kind: .primary))
             }
         }
+    }
+
+    private var isReceived: Bool {
+        if case .received = setup.phone { return true }
+        return false
+    }
+
+    private var startWatching: some View {
+        Button("Start watching") {
+            router.popToRoot(in: .settings)
+            router.selection = .home
+        }
+        .buttonStyle(PillButtonStyle(kind: .primary))
+        .accessibilityIdentifier("setup-done")
     }
 
     private func card(@ViewBuilder _ content: () -> some View) -> some View {
@@ -189,6 +203,10 @@ struct AddSourceView: View {
     @State private var shares: [String] = []
     @State private var error: String?
     @State private var busy = false
+    /// The server ``shares`` are of.
+    @State private var server = ""
+    /// The remote goes to the folders as they come.
+    @FocusState private var focus: String?
     private var p: RedesignPalette { V2.palette }
 
     private var isFilled: Bool { !address.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -235,11 +253,12 @@ struct AddSourceView: View {
                     .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("add-error")
             }
             HStack(spacing: 24) {
-                Button { needsShare ? listShares() : add() } label: {
+                Button { needsShare ? listShares() : add(address) } label: {
                     if busy { ProgressView() } else { Text(needsShare ? "Choose a folder" : "Add and scan") }
                 }
                 .buttonStyle(PillButtonStyle(kind: .primary))
-                .disabled(!isFilled || busy)
+                // Not while busy: a disabled button loses the remote's focus.
+                .disabled(!isFilled)
                 .accessibilityIdentifier("add-submit")
             }
             Text("The password stays in this Apple TV's Keychain.")
@@ -256,9 +275,10 @@ struct AddSourceView: View {
                 heading("Shared folder")
                 ForEach(shares, id: \.self) { share in
                     choice(share, icon: .folder, id: "add-share-" + share) {
-                        address = address.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) + "/" + share
-                        shares = []
+                        // Choosing is adding: nothing is left to fill in.
+                        add(server.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) + "/" + share)
                     }
+                    .focused($focus, equals: share)
                 }
             } else {
                 heading("On this network")
@@ -297,13 +317,18 @@ struct AddSourceView: View {
         run {
             switch await setup.shares(host: address, username: username, password: password) {
             case let .success(found) where found.isEmpty: error = String(localized: "The server has no shared folders for this user.")
-            case let .success(found): shares = found
+            case let .success(found):
+                server = address
+                shares = found
+                // Once the rows are there.
+                try? await Task.sleep(for: .milliseconds(100))
+                focus = found.first
             case let .failure(failure): error = failure.text
             }
         }
     }
 
-    private func add() {
+    private func add(_ address: String) {
         run {
             error = await setup.add(NewSourceForm(kind: kind, address: address, username: username, password: password))
             // Back to where the progress is.
@@ -315,6 +340,7 @@ struct AddSourceView: View {
     }
 
     private func run(_ work: @escaping () async -> Void) {
+        guard !busy else { return }
         busy = true
         error = nil
         Task {
