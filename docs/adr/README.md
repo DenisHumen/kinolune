@@ -242,6 +242,7 @@
 | [0249](0249-tls-ring-until-aws-lc.md) | TLS остаётся на ring до перехода на aws-lc-rs | Принят | BUG-116 |
 | [0250](0250-tvos-top-shelf-snapshot.md) | Top Shelf на Apple TV читает снимок рядов из App Group | Предложен | TV-010 |
 | [0251](0251-twitch-watch-on-phone.md) | Чат Twitch на телефоне, пока эфир идёт на ТВ: эфемерное сообщение в семье устройств | Принят | TWI-038 |
+| [0253](0253-trailer-choice-in-library.md) | Выбор трейлера хранится в медиатеке и готовится заранее | Принят | UI-074 |
 
 ## Запланированные ADR
 

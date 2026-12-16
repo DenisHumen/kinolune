@@ -3,7 +3,7 @@
 // The trailer of a movie or show page (UI-036, ADR-0100): which one (the
 // core picks it), when the banner plays it, and the full screen.
 //
-// The banner starts muted about 1.5 s after the page opened, in a loop,
+// The banner starts muted as soon as the page has opened, in a loop,
 // when everything allows it:
 //
 // - autoplay is not «никогда», nor «только Wi-Fi» on mobile data (for
@@ -35,8 +35,9 @@ import 'trailer_platform.dart';
 import 'trailer_settings.dart';
 import '../theme/kinolune_theme.dart';
 
-/// How long the page shows its still backdrop before the trailer starts.
-const trailerAutoplayDelay = Duration(milliseconds: 1500);
+/// The player starts when the page has opened, not during its transition.
+/// (An online trailer's frame is on the page from the start, UI-074.)
+const trailerAutoplayDelay = Duration(milliseconds: 300);
 
 /// What the top of the page shows.
 enum TrailerBannerMode {
@@ -153,9 +154,13 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
   /// What the top of the page shows now.
   TrailerBannerMode get mode {
     final t = _trailer;
-    if (!_loaded || !_delayDone || !autoplayAllowed || _reduceMotion) {
+    if (!_loaded || !autoplayAllowed || _reduceMotion) {
       return TrailerBannerMode.still;
     }
+    // UI-074: the frame stands on the page at once, with the title's
+    // picture until the video shows.
+    final framed = (t?.source.online ?? false) && _frameFits;
+    if (!_delayDone && !framed) return TrailerBannerMode.still;
     if (t == null || _noSurface || (_surface?.failed.value ?? false)) {
       return TrailerBannerMode.live;
     }
@@ -167,6 +172,11 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// The backdrop moves (and not when the page is away or paused).
   bool get backdropMoves => mode == TrailerBannerMode.live && _conditions;
+
+  /// The online trailer plays and shows its picture. Until then, and while
+  /// it is paused, the frame has the title's picture: no black box with the
+  /// site's buttons.
+  bool get frameVisible => _surface?.showing.value ?? false;
 
   // ---- conditions reported by the page
 

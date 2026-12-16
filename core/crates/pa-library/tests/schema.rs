@@ -93,6 +93,7 @@ const TABLES: &[&str] = &[
     "sync_outbox",
     "taste_weights",
     "titles",
+    "trailer_choice",
     "twitch_assets",
     "twitch_auth_last",
     "twitch_categories",
@@ -574,6 +575,8 @@ fn build_graph(conn: &Connection) -> Graph {
         INSERT INTO work_ratings (work_id, provider, value, votes) VALUES (30, 'tmdb', 8.4, 1200);
         INSERT INTO work_airing (work_id, status, next_season, next_episode, next_air_date, source, checked_at_ms)
             VALUES (30, 'airing', 1, 4, '2026-12-01', 'tmdb', {now});
+        INSERT INTO trailer_choice (work_id, languages, tmdb_id, site, video_key, video_type, checked_at_ms)
+            VALUES (30, 'ru,en', 1399, 'youtube', 'vKQi3bBA1y8', 'trailer', {now});
         INSERT INTO season_artwork (work_id, season_number, kind, provider, url)
             VALUES (30, 2, 'poster', 'tmdb', 'https://image.tmdb.org/t/p/w500/s2.jpg');
         INSERT INTO skip_segments (file_id, kind, origin, start_ms, end_ms, confidence, updated_at_ms)
@@ -833,6 +836,7 @@ fn deleting_a_work_cascades_through_the_catalog() {
         "work_metadata",
         "work_airing",
         "season_artwork",
+        "trailer_choice",
         "work_credits",
         "work_ratings",
         "work_certifications",

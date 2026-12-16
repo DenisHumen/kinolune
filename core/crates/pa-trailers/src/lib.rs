@@ -190,6 +190,26 @@ pub struct OnlineTrailer {
 }
 
 impl OnlineTrailer {
+    /// A pick stored earlier ([`Site::as_str`], [`VideoType::as_str`]); the
+    /// id is checked again. `None` if it is not one this version knows.
+    pub fn restore(
+        site: &str,
+        key: &str,
+        name: String,
+        language: Option<String>,
+        video_type: &str,
+    ) -> Option<Self> {
+        let site = Site::parse(site)?;
+        valid_key(site, key).then(|| Self {
+            site,
+            key: key.to_owned(),
+            name,
+            language,
+            video_type: VideoType::parse(video_type).unwrap_or(VideoType::Trailer),
+            official: false,
+        })
+    }
+
     /// The page of the video at its site: what opens the site's own app
     /// where no embedded player is possible (tvOS, desktops without a
     /// WebView).

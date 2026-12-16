@@ -266,6 +266,10 @@ const _page = r'''<!DOCTYPE html>
 (function () {
   var o = /*OPTIONS*/null;
   var player = null;
+  // The banner's muted video is wanted: a pause of the player itself (a
+  // slow start, the end of the loop) is followed by another play, so its
+  // paused screen with buttons does not stay on the page.
+  var want = true;
   // The desktop web views of TWI-029 name their channel KinoluneEmbed.
   function post(m) {
     try { KinoluneTrailer.postMessage(m); return; } catch (e) {}
@@ -298,13 +302,20 @@ const _page = r'''<!DOCTYPE html>
       events: {
         onReady: function (e) {
           if (o.muted) e.target.mute();
-          e.target.playVideo();
+          if (want) e.target.playVideo();
           post('ready');
         },
         onStateChange: function (e) {
           if (e.data === 1) post('playing');
           else if (e.data === 2) post('paused');
           else if (e.data === 0) post('ended');
+          if (o.muted && want && (e.data === 0 || e.data === 2)) {
+            setTimeout(function () {
+              if (!want) return;
+              if (e.data === 0) player.seekTo(0);
+              player.playVideo();
+            }, 400);
+          }
         },
         onError: function () { post('error'); }
       }
@@ -315,8 +326,8 @@ const _page = r'''<!DOCTYPE html>
   s.onerror = function () { post('error'); };
   document.head.appendChild(s);
   window.kinolune = {
-    play: function () { if (player && player.playVideo) player.playVideo(); },
-    pause: function () { if (player && player.pauseVideo) player.pauseVideo(); }
+    play: function () { want = true; if (player && player.playVideo) player.playVideo(); },
+    pause: function () { want = false; if (player && player.pauseVideo) player.pauseVideo(); }
   };
 })();
 </script></body></html>''';
@@ -382,6 +393,8 @@ class WebTrailerSurface implements TrailerSurface {
     switch (message) {
       case 'playing':
         showing.value = true;
+      case 'paused' || 'ended':
+        showing.value = false;
       case 'error':
         failed.value = true;
         showing.value = false;
@@ -505,6 +518,8 @@ class DesktopWebTrailerSurface implements TrailerSurface {
     switch (message) {
       case 'playing':
         showing.value = true;
+      case 'paused' || 'ended':
+        showing.value = false;
       case 'error':
         failed.value = true;
         showing.value = false;

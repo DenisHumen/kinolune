@@ -161,6 +161,21 @@ class FakeLibrary
     return internet ? onlineTrailers[itemId] : null;
   }
 
+  /// What each [prepareTrailers] call answers, then 0; for tests.
+  final List<int> trailerBatches = [];
+
+  /// Languages [prepareTrailers] was called with.
+  final List<String> preparedLanguages = [];
+
+  @override
+  Future<int> prepareTrailers({
+    required String uiLanguage,
+    int limit = 40,
+  }) async {
+    preparedLanguages.add(uiLanguage);
+    return trailerBatches.isEmpty ? 0 : trailerBatches.removeAt(0);
+  }
+
   // ---------------------------------------------------------------------
   // episode orders (UI-010)
 

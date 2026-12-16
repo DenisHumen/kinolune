@@ -8,9 +8,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/artwork.dart';
 import '../widgets/focusable.dart';
 import 'trailer_controller.dart';
 
@@ -137,8 +139,10 @@ class TrailerUpKey extends StatelessWidget {
   );
 }
 
-/// The frame of an online trailer in the banner: the official player and
-/// nothing drawn over it.
+/// The frame of an online trailer in the banner. It stands on the page from
+/// the start with the title's picture; the official player fades in over it
+/// once the video plays and out when it stops. Nothing is drawn over the
+/// player.
 class TrailerFrame extends StatelessWidget {
   const TrailerFrame({super.key, required this.trailer});
 
@@ -147,10 +151,70 @@ class TrailerFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = trailer.surface;
+    final shown = trailer.frameVisible;
+    final item = trailer.item;
+    final radius = BorderRadius.circular(KDensity.of(context).cardRadius);
     return DecoratedBox(
       key: const ValueKey('trailer-frame'),
-      decoration: BoxDecoration(color: KColors.bgBase),
-      child: s == null ? const SizedBox.expand() : s.build(context),
+      decoration: BoxDecoration(
+        color: KColors.bgBase,
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: KColors.sunken.withValues(alpha: .5),
+            blurRadius: 32,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Screen readers and the remote use the «Трейлер» button.
+            ExcludeSemantics(
+              child: GestureDetector(
+                key: const ValueKey('trailer-frame-poster'),
+                onTap: () => unawaited(trailer.openFullScreen(context)),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Artwork(
+                      url: item.backdropUrl ?? item.posterUrl,
+                      seed: item.id,
+                      style: ArtStyle.backdrop,
+                    ),
+                    ColoredBox(color: KColors.sunken.withValues(alpha: .35)),
+                    const Center(
+                      child: Icon(
+                        Icons.play_arrow_rounded,
+                        color: KColors.onArt,
+                        size: 56,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (s != null)
+              IgnorePointer(
+                ignoring: !shown,
+                child: ExcludeSemantics(
+                  excluding: !shown,
+                  child: AnimatedOpacity(
+                    key: const ValueKey('trailer-frame-fade'),
+                    // Not zero: a web view that is not painted is taken out
+                    // of the window and never starts.
+                    opacity: shown ? 1 : .01,
+                    duration: PaMotion.of(context).slow,
+                    child: s.build(context),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

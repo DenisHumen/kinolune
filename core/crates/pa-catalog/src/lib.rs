@@ -164,6 +164,7 @@ pub mod review_lookup;
 mod runtime;
 mod scan;
 mod season_art;
+mod trailer_choice;
 mod sections;
 mod server_playlists;
 mod server_state;
@@ -250,6 +251,7 @@ pub use review_lookup::{FixReport, IdLookup, PastedId, parse_pasted};
 pub use runtime::{RuntimeTotal, SeasonRuntime, ShowRuntime};
 pub use scan::{RescanReport, ScanPhase, ScanStep, ScanUpdate};
 pub use season_art::SeasonArt;
+pub use trailer_choice::{StoredTrailer, TrailerChoice, TrailerDue};
 pub use server_state::{ServerImport, ServerItemState};
 pub use sources::{Source, SourceScan};
 pub use subtitle_search::{

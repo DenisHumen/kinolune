@@ -6,7 +6,7 @@
 //! `CoreJellyfin::server_trailer` and passes the URL in), else — with
 //! internet trailers on — a TMDB video (YouTube or Vimeo) for the official
 //! embedded player. TMDB is asked only when it is the last resort; the
-//! answer is cached with the other provider responses.
+//! pick is stored in the library (UI-074) and goes with the title.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -118,7 +118,8 @@ impl CoreLibrary {
     }
 }
 
-/// The TMDB video of `item`, if it has a TMDB id and TMDB answers.
+/// The TMDB video of `item`, if it has a TMDB id: the stored pick (UI-074),
+/// else TMDB's answer, which is stored.
 fn online(
     catalog: &c::Catalog,
     item: c::ItemRef,
@@ -126,34 +127,124 @@ fn online(
     request: &CoreTrailerRequest,
 ) -> Option<pa_trailers::OnlineTrailer> {
     let id = details.external_ids.iter().find(|x| x.provider == "tmdb")?;
-    let kind = match id.kind.as_str() {
-        "movie" => m::tmdb::MediaKind::Movie,
-        "tv" => m::tmdb::MediaKind::Tv,
-        _ => return None,
+    let due = c::TrailerDue {
+        item,
+        tmdb_id: id.id.trim().parse().ok()?,
+        kind: id.kind.clone(),
+        original_language: catalog.original_language(item).ok().flatten(),
     };
-    let tmdb_id: u64 = id.id.trim().parse().ok()?;
-    let original = catalog.original_language(item).ok().flatten();
-    let languages = pa_trailers::preferred_languages(&request.ui_language, original.as_deref());
+    let languages =
+        pa_trailers::preferred_languages(&request.ui_language, due.original_language.as_deref());
+    if let Ok(Some(known)) = catalog.trailer_choice(item, &languages.join(","), due.tmdb_id) {
+        // An old pick is good enough to show: `prepare_trailers` asks again.
+        if known.trailer.is_some() || known.fresh {
+            return known.trailer.and_then(from_stored);
+        }
+    }
+    let client = client(request.tmdb_api_key.as_deref(), &request.cache_dir)?;
+    ask(catalog, &client, &due, &languages).ok().flatten()
+}
 
-    let cache_dir = PathBuf::from(&request.cache_dir);
+fn from_stored(t: c::StoredTrailer) -> Option<pa_trailers::OnlineTrailer> {
+    pa_trailers::OnlineTrailer::restore(&t.site, &t.video_key, t.name, t.language, &t.video_type)
+}
+
+fn client(
+    key: Option<&str>,
+    cache_dir: &str,
+) -> Option<m::tmdb::TmdbClient> {
+    let cache_dir = PathBuf::from(cache_dir);
     std::fs::create_dir_all(&cache_dir).ok()?;
     let cache = m::cache::SqliteCache::open(&cache_dir.join("provider-cache.sqlite")).ok()?;
-    let key = request
-        .tmdb_api_key
-        .as_deref()
-        .map(str::trim)
-        .filter(|k| !k.is_empty());
-    let client = m::tmdb::TmdbClient::live(m::tmdb::TmdbConfig::default(), key, Arc::new(cache));
-    // No key, offline, rate limited: the page shows its backdrop.
+    let key = key.map(str::trim).filter(|k| !k.is_empty());
+    Some(m::tmdb::TmdbClient::live(
+        m::tmdb::TmdbConfig::default(),
+        key,
+        Arc::new(cache),
+    ))
+}
+
+/// Asks TMDB for the videos of a title, picks one and stores the pick. An
+/// error (no key, offline, rate limited) stores nothing.
+fn ask(
+    catalog: &c::Catalog,
+    client: &m::tmdb::TmdbClient,
+    due: &c::TrailerDue,
+    languages: &[String],
+) -> std::result::Result<Option<pa_trailers::OnlineTrailer>, ()> {
+    let kind = match due.kind.as_str() {
+        "movie" => m::tmdb::MediaKind::Movie,
+        "tv" => m::tmdb::MediaKind::Tv,
+        _ => return Ok(None),
+    };
     let body = client
         .videos(
             kind,
-            tmdb_id,
-            &pa_trailers::include_video_language(&languages),
+            due.tmdb_id,
+            &pa_trailers::include_video_language(languages),
         )
-        .ok()?;
-    let videos = pa_trailers::parse_tmdb_videos(&body).ok()?;
-    pa_trailers::pick_online(&videos, &languages)
+        .map_err(|_| ())?;
+    let videos = pa_trailers::parse_tmdb_videos(&body).map_err(|_| ())?;
+    let pick = pa_trailers::pick_online(&videos, languages);
+    let stored = pick.as_ref().map(|t| c::StoredTrailer {
+        site: t.site.as_str().into(),
+        video_key: t.key.clone(),
+        name: t.name.clone(),
+        language: t.language.clone(),
+        video_type: t.video_type.as_str().into(),
+    });
+    let _ = catalog.save_trailer_choice(
+        due.item,
+        &languages.join(","),
+        due.tmdb_id,
+        stored.as_ref(),
+    );
+    Ok(pick)
+}
+
+/// Errors in a row after which a batch gives up (offline, no key).
+const MAX_FAILURES: u32 = 3;
+
+impl CoreLibrary {
+    /// UI-074: picks the internet trailers of up to `limit` titles that
+    /// have none stored yet (or an old one), so their pages show them at
+    /// once. Returns how many were answered: 0 means nothing is left or
+    /// TMDB does not answer. Asks TMDB only; never YouTube or Vimeo.
+    pub fn prepare_trailers(
+        &self,
+        ui_language: String,
+        tmdb_api_key: Option<String>,
+        cache_dir: String,
+        limit: u32,
+    ) -> Result<u32> {
+        let catalog = self.catalog();
+        let languages = |original: Option<&str>| {
+            pa_trailers::preferred_languages(&ui_language, original)
+        };
+        let due = catalog.trailers_due(|o| languages(o).join(","), limit as usize)?;
+        if due.is_empty() {
+            return Ok(0);
+        }
+        let Some(client) = client(tmdb_api_key.as_deref(), &cache_dir) else {
+            return Ok(0);
+        };
+        let (mut done, mut failures) = (0, 0);
+        for d in due {
+            match ask(&catalog, &client, &d, &languages(d.original_language.as_deref())) {
+                Ok(_) => {
+                    done += 1;
+                    failures = 0;
+                }
+                Err(()) => {
+                    failures += 1;
+                    if failures >= MAX_FAILURES {
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(done)
+    }
 }
 
 #[cfg(test)]
