@@ -120,15 +120,13 @@ const recentlyAddedFirst = LibrarySort(
   descending: true,
 );
 
-/// Latest values of [a] and [b], once both have one.
+/// Latest values of [a] and [b], once both have one. Each listener gets its
+/// own pair, as often as [a] and [b] themselves may be listened to.
 Stream<R> combineLatest2<A, B, R>(
   Stream<A> a,
   Stream<B> b,
   R Function(A, B) combine,
-) {
-  late StreamController<R> c;
-  StreamSubscription<A>? sa;
-  StreamSubscription<B>? sb;
+) => Stream.multi((c) {
   A? va;
   B? vb;
   var hasA = false, hasB = false;
@@ -136,26 +134,22 @@ Stream<R> combineLatest2<A, B, R>(
     if (hasA && hasB) c.add(combine(va as A, vb as B));
   }
 
-  c = StreamController<R>(
-    onListen: () {
-      sa = a.listen((v) {
-        va = v;
-        hasA = true;
-        emit();
-      }, onError: c.addError);
-      sb = b.listen((v) {
-        vb = v;
-        hasB = true;
-        emit();
-      }, onError: c.addError);
-    },
-    onCancel: () async {
-      await sa?.cancel();
-      await sb?.cancel();
-    },
-  );
-  return c.stream;
-}
+  final sa = a.listen((v) {
+    va = v;
+    hasA = true;
+    emit();
+  }, onError: c.addError);
+  final sb = b.listen((v) {
+    vb = v;
+    hasB = true;
+    emit();
+  }, onError: c.addError);
+  // A future of its own, as a widget test cannot wait for the root zone's.
+  c.onCancel = () async {
+    unawaited(sa.cancel());
+    unawaited(sb.cancel());
+  };
+});
 
 /// Badges from "Continue watching": in-progress movies with their position,
 /// shows with an episode in progress (the v0 library knows no more).

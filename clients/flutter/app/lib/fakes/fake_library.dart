@@ -471,41 +471,18 @@ class FakeLibrary
   }
 
   @override
-  Stream<List<(LibraryItem, Progress)>> continueWatching() {
-    final ctrl = StreamController<List<(LibraryItem, Progress)>>();
-    List<LibraryItem> items = _items.value;
-    Map<String, Progress> progress = _progress.value;
-    void emit() {
-      final byId = {for (final i in items) i.id: i};
-      final list = <(LibraryItem, Progress)>[];
-      for (final p in progress.values) {
-        final item = byId[p.itemId];
-        if (item == null || p.durationMs <= 0) continue;
-        final f = p.positionMs / p.durationMs;
-        if (f >= .02 && f <= .95 && !p.watched) list.add((item, p));
-      }
-      list.sort((a, b) => b.$2.updatedAt.compareTo(a.$2.updatedAt));
-      ctrl.add(list);
-    }
-
-    StreamSubscription<List<LibraryItem>>? s1;
-    StreamSubscription<Map<String, Progress>>? s2;
-    ctrl.onListen = () {
-      s1 = _items.stream.listen((v) {
-        items = v;
-        emit();
+  Stream<List<(LibraryItem, Progress)>> continueWatching() =>
+      combineLatest2(_items.stream, _progress.stream, (items, progress) {
+        final byId = {for (final i in items) i.id: i};
+        final list = <(LibraryItem, Progress)>[];
+        for (final p in progress.values) {
+          final item = byId[p.itemId];
+          if (item == null || p.durationMs <= 0) continue;
+          final f = p.positionMs / p.durationMs;
+          if (f >= .02 && f <= .95 && !p.watched) list.add((item, p));
+        }
+        return list..sort((a, b) => b.$2.updatedAt.compareTo(a.$2.updatedAt));
       });
-      s2 = _progress.stream.listen((v) {
-        progress = v;
-        emit();
-      });
-    };
-    ctrl.onCancel = () async {
-      await s1?.cancel();
-      await s2?.cancel();
-    };
-    return ctrl.stream;
-  }
 
   @override
   Future<bool> markUnwatched(String itemId) async {
@@ -1324,8 +1301,19 @@ class _Live<T> {
     _ctrl.add(v);
   }
 
-  Stream<T> get stream async* {
-    yield _value;
-    yield* _ctrl.stream;
-  }
+  /// As the streams of the real library, it may be listened to again: a list
+  /// that scrolls builds its blocks anew (BUG-125).
+  Stream<T> get stream => Stream.multi((c) {
+    c.add(_value);
+    final sub = _ctrl.stream.listen(
+      c.add,
+      onError: c.addError,
+      onDone: c.close,
+    );
+    // A future of its own: that of `cancel` belongs to the root zone, and
+    // what waits for it in a widget test waits forever.
+    c.onCancel = () async {
+      unawaited(sub.cancel());
+    };
+  });
 }

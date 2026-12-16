@@ -5,6 +5,7 @@
 // a plain message and a way back instead of Flutter's red error screen.
 import 'package:flutter/material.dart';
 
+import '../ui/focus_button.dart';
 import '../ui/tokens.dart';
 import '../l10n/pa_player_strings.dart';
 
@@ -28,58 +29,65 @@ class PlayerUnavailableView extends StatelessWidget {
           final text = Theme.of(context).textTheme;
           return Scaffold(
             backgroundColor: Colors.black,
-            appBar: AppBar(
-              backgroundColor: Colors.black,
-              leading: IconButton(
-                key: const ValueKey('player-unavailable-back'),
-                icon: const Icon(Icons.arrow_back),
-                tooltip: s.back,
-                onPressed: onBack,
-              ),
-            ),
             body: SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.videocam_off_outlined, size: 56),
-                        const SizedBox(height: 16),
-                        Text(
-                          s.playerUnavailable,
-                          textAlign: TextAlign.center,
-                          style: text.titleLarge,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          s.playerUnavailableHint,
-                          textAlign: TextAlign.center,
-                          style: text.bodyMedium,
-                        ),
-                        if (name.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            name,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: text.bodySmall,
-                          ),
-                        ],
-                        const SizedBox(height: 24),
-                        FilledButton(
-                          key: const ValueKey('player-unavailable-close'),
-                          autofocus: true,
-                          onPressed: onBack,
-                          child: Text(s.back),
-                        ),
-                      ],
+              child: Stack(
+                children: [
+                  // Not an AppBar: it asks for the localizations of Flutter's
+                  // own Material, and the app has those of `material_ui`
+                  // (BUG-159).
+                  Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: FocusIconButton(
+                      key: const ValueKey('player-unavailable-back'),
+                      icon: Icons.arrow_back,
+                      tooltip: s.back,
+                      onPressed: onBack,
                     ),
                   ),
-                ),
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.videocam_off_outlined, size: 56),
+                            const SizedBox(height: 16),
+                            Text(
+                              s.playerUnavailable,
+                              textAlign: TextAlign.center,
+                              style: text.titleLarge,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              s.playerUnavailableHint,
+                              textAlign: TextAlign.center,
+                              style: text.bodyMedium,
+                            ),
+                            if (name.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Text(
+                                name,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodySmall,
+                              ),
+                            ],
+                            const SizedBox(height: 24),
+                            FilledButton(
+                              key: const ValueKey('player-unavailable-close'),
+                              autofocus: true,
+                              onPressed: onBack,
+                              child: Text(s.back),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           );
