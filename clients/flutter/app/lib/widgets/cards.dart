@@ -38,9 +38,14 @@ class PosterCard extends StatelessWidget {
     this.preview = true,
     this.onPlay,
     this.watched,
+    this.title,
   });
 
   final LibraryItem item;
+
+  /// First line under the poster; default: the item's title, which a screen
+  /// reader hears in any case.
+  final String? title;
   final double width;
 
   /// Fully watched (UI-068): the poster is muted until focused or hovered
@@ -148,7 +153,7 @@ class PosterCard extends StatelessWidget {
               onTap: onTap,
               children: [
                 Text(
-                  item.title,
+                  title ?? item.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall,
@@ -156,6 +161,7 @@ class PosterCard extends StatelessWidget {
                 Text(
                   caption ?? (item.year?.toString() ?? ''),
                   maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall,
                 ),
               ],

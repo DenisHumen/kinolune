@@ -22,6 +22,7 @@ import '../integration/library.dart';
 import '../services/app_services.dart';
 import '../sources/server_family.dart';
 import 'search_model.dart';
+import 'search_seasons.dart';
 
 /// Pause before Twitch is asked, on top of the debounce: typing a word does
 /// not send a request per letter.
@@ -293,10 +294,16 @@ List<SearchSource> searchSources(
   final personal = services.personal;
   final family = services.serverFamily;
   return [
-    if (family != null)
-      familyLibrarySearchSource(services.library, family, music: musicShown)
-    else
-      librarySearchSource(services.library, music: musicShown),
+    seasonsSearchSource(
+      services.library,
+      family != null
+          ? familyLibrarySearchSource(
+              services.library,
+              family,
+              music: musicShown,
+            )
+          : librarySearchSource(services.library, music: musicShown),
+    ),
     if (music != null) musicSearchSource(music, shown: musicShown),
     audiobookSearchSource(() => services.audiobooks.books),
     if (personal != null) personalSearchSource(personal),
