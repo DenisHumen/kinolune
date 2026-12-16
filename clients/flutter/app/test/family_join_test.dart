@@ -116,6 +116,34 @@ void main() {
     expect(phone.allowed, ['tv']);
   });
 
+  test('a source that comes with sync is scanned at once', () async {
+    final (:tv, phone: _) = _lan();
+    final services = await _services(tv);
+    await services.refreshSources();
+    await services.startSync();
+    final watched = (services.library as FakeLibrary).watchStarts;
+    // The core applied the source of another device.
+    final nas = await services.sourceManager.create(
+      const SourceDraft(
+        type: SourceType.smb,
+        name: 'NAS',
+        address: 'smb://nas/media',
+        password: 's3cret',
+      ),
+    );
+    tv.changeElsewhere();
+    for (var i = 0; i < 100 && services.sessionScans.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(services.sessionScans.keys, [nas.id]);
+    expect((services.library as FakeLibrary).watchStarts, watched + 1);
+    // Known now: the next change of the family scans nothing.
+    services.sessionScans.clear();
+    tv.changeElsewhere();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(services.sessionScans, isEmpty);
+  });
+
   for (final keep in [true, false]) {
     testWidgets('sources go with the device: ${keep ? 'on' : 'off'}', (
       t,
