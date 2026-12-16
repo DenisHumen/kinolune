@@ -235,6 +235,18 @@ pub struct Family {
 }
 
 impl Family {
+    /// A second copy, to change and save it without holding a lock on the
+    /// first one (BUG-155: a platform's secret store may answer only when
+    /// the app's main thread is free).
+    #[must_use]
+    pub fn duplicate(&self) -> Self {
+        Self {
+            identity: self.identity.duplicate(),
+            roster: self.roster.clone(),
+            key: self.key.clone(),
+        }
+    }
+
     /// A new family with this device as the founder.
     pub fn found(
         identity: DeviceIdentity,

@@ -52,3 +52,11 @@ just apple tv-test       # xcodegen generate + xcodebuild test (unit + UI)
 - libmpv и FFmpeg — только наши LGPL-2.1-сборки из `tools/mpv` через пакет `MPVLGPL` (PLAY-APL-013); MPVKit (FFmpeg LGPL-3.0) не подключаем.
 - SF Pro и SF Symbols — только на Apple-платформах, в репозиторий не кладём.
 - Подпись и сертификаты — только в CI-окружении `store` (см. [docs/dev/secrets.md](../../docs/dev/secrets.md)); локально — автоматическая подпись разработчика, без коммита профилей.
+
+## Симулятор Apple TV
+
+Заставка tvOS падает в симуляторе после 5 минут простоя (окно «IdleScreen неожиданно завершило работу»), к приложению это не относится. После загрузки симулятора отключите её:
+
+```bash
+xcrun simctl spawn booted defaults write com.apple.TVScreenSaver ActivationDelay -int 100000
+```

@@ -256,6 +256,32 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the main buttons have the accent of the palette (BUG-151)', (
+    t,
+  ) async {
+    _surface(t, const Size(1280, 720));
+    await _open(t, _Harness());
+    expect(PaTokens.theme.colorScheme.primary, PaTokens.accent);
+    expect(
+      Theme.of(
+        t.element(find.byKey(const ValueKey('osd'))),
+      ).colorScheme.primary,
+      PaTokens.accent,
+    );
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('I opens «Information» and closes it (BUG-150)', (t) async {
+    _surface(t, const Size(1280, 720));
+    final h = await _open(t, _Harness());
+    final s = h.state(t);
+    await _key(t, LogicalKeyboardKey.keyI);
+    expect(s.osd.panel, OsdPanel.info);
+    await _key(t, LogicalKeyboardKey.keyI);
+    expect(s.osd.panel, OsdPanel.none);
+    await t.pumpWidget(const SizedBox());
+  });
+
   test('«Load from file…» starts in the folder of the film (BUG-143)', () {
     String? dir(String uri) => localFolderOf(uri)?.replaceAll(r'\', '/');
     expect(dir('C:/Films/Dune (2021)/Dune.mkv'), 'C:/Films/Dune (2021)');

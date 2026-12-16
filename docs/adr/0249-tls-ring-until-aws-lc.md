@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-# NNNN. TLS: ring до перехода на aws-lc-rs
+# 0249. TLS: ring до перехода на aws-lc-rs
 
 - Статус: принято
 - Дата: 2026-12-15

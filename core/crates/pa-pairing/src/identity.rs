@@ -98,6 +98,17 @@ impl DeviceIdentity {
         })
     }
 
+    /// A second copy of the keys in memory, for work that must not hold a
+    /// lock on the first one. Named, not `Clone`: copies stay deliberate.
+    #[must_use]
+    pub fn duplicate(&self) -> Self {
+        Self {
+            device_id: self.device_id.clone(),
+            sign: self.sign.clone(),
+            dh: self.dh.clone(),
+        }
+    }
+
     /// The identity saved in `store`, if any.
     pub fn load(store: &dyn SecretStore) -> Result<Option<Self>> {
         let Some(secret) = store.get(&secret_key())? else {
