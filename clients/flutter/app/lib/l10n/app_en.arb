@@ -5094,6 +5094,10 @@
   "personalAllVideos": "All videos",
   "personalCannotPlay": "This video cannot be played here.",
   "personalCategories": "Categories",
+  "personalCategoryAdd": "Add category",
+  "@personalCategoryAdd": {
+    "description": "Tooltip of the button that adds a category to the list (BUG-149)."
+  },
   "personalChangeLock": "Change the lock",
   "personalChooseLibrary": "Personal library",
   "personalClearProgress": "Remove from Continue watching",
@@ -5556,9 +5560,17 @@
   "@remoteInputNotificationTitle": {
     "description": "UI-027: local notification on the phone when the app is in the background."
   },
+  "remoteInputSecretHide": "Hide what is typed",
+  "@remoteInputSecretHide": {
+    "description": "Tooltip of the button that hides the typed password or PIN (BUG-149)."
+  },
   "remoteInputSecretHint": "Sent encrypted and not kept on this phone",
   "@remoteInputSecretHint": {
     "description": "UI-027: under a password field of the phone's input sheet."
+  },
+  "remoteInputSecretShow": "Show what is typed",
+  "@remoteInputSecretShow": {
+    "description": "Tooltip of the button that shows the typed password or PIN (BUG-149)."
   },
   "remoteInputSheetTitle": "Typing on {device}",
   "@remoteInputSheetTitle": {

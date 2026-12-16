@@ -1422,6 +1422,7 @@ class _CategoriesDialogState extends State<_CategoriesDialog> {
               decoration: InputDecoration(
                 labelText: l.personalNewCategory,
                 suffixIcon: IconButton(
+                  tooltip: l.personalCategoryAdd,
                   icon: const Icon(Icons.add),
                   onPressed: _add,
                 ),
