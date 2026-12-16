@@ -8,9 +8,9 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart';
 
 import '../../branding.dart';
+import '../../integration/player.dart' show PlayerBarSurface;
 import '../../l10n/l10n.dart';
 import '../../services/external_links.dart';
 import '../../theme/kinolune_theme.dart';
@@ -535,18 +535,15 @@ class _UpdateBannerState extends State<UpdateBanner> {
             onPressed: () => unawaited(_open(context, release.page)),
             child: Text(l.updatesOpenReleasePage),
           ),
-        if (!_running(c))
-          TextButton(
-            key: const ValueKey('update-banner-later'),
-            onPressed: () => unawaited(c.dismiss()),
-            child: Text(l.updatesLater),
-          ),
       ];
       return _strip(
         context,
         key: const ValueKey('update-banner'),
         text: text,
         actions: actions,
+        closeKey: const ValueKey('update-banner-later'),
+        closeLabel: l.updatesLater,
+        onClose: _running(c) ? null : () => unawaited(c.dismiss()),
         progress: c.phase == UpdatePhase.downloading,
         progressValue: c.progress,
         notes: showsNotes && notes.isNotEmpty ? notes : null,
@@ -572,12 +569,10 @@ class _UpdateBannerState extends State<UpdateBanner> {
             onPressed: () => setState(() => _notes = !_notes),
             child: Text(_notes ? l.updatesHideNotes : l.updatesWhatsNew),
           ),
-        TextButton(
-          key: const ValueKey('update-whats-new-close'),
-          onPressed: () => unawaited(c.dismissWhatsNew()),
-          child: Text(l.commonDismiss),
-        ),
       ],
+      closeKey: const ValueKey('update-whats-new-close'),
+      closeLabel: l.commonDismiss,
+      onClose: () => unawaited(c.dismissWhatsNew()),
       notes: notes.isNotEmpty ? notes : null,
       notesKey: const ValueKey('update-whats-new-changelog'),
       version: w.version.text,
@@ -589,6 +584,9 @@ class _UpdateBannerState extends State<UpdateBanner> {
     required Key key,
     required String text,
     required List<Widget> actions,
+    required Key closeKey,
+    required String closeLabel,
+    VoidCallback? onClose,
     bool progress = false,
     double? progressValue,
     String? notes,
@@ -596,11 +594,28 @@ class _UpdateBannerState extends State<UpdateBanner> {
     String? version,
   }) {
     final theme = Theme.of(context);
-    final wide = MediaQuery.sizeOf(context).width >= 600;
-    // DSN-030/DSN-034: a glass plaque that floats over the page (app.dart
-    // stacks it on top, so the glass blurs the page, not an empty black
-    // strip), centred and no wider than a readable line on big screens.
     final d = KDensity.of(context);
+    // A TV has the strip under its pages, in one row for the remote.
+    final row = widget.atBottom;
+    final close = onClose == null
+        ? null
+        : IconButton(
+            key: closeKey,
+            tooltip: closeLabel,
+            iconSize: 20,
+            color: KColors.textSecondary,
+            icon: const Icon(Icons.close_rounded),
+            onPressed: onClose,
+          );
+    final buttons = Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: actions,
+    );
+    // DSN-047: a small card in the corner, in the material of the player
+    // bar. It floats over the page (app.dart stacks it on top) and is as
+    // big as what it says, not as wide as the window.
     return Material(
       key: key,
       type: MaterialType.transparency,
@@ -609,76 +624,85 @@ class _UpdateBannerState extends State<UpdateBanner> {
         bottom: widget.atBottom,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-            d.isPhone ? 8 : 16,
-            widget.atBottom ? 4 : 8,
-            d.isPhone ? 8 : 16,
-            widget.atBottom ? 16 : 4,
+            d.isPhone ? 12 : 16,
+            row ? 4 : (d.isPhone ? 8 : 16),
+            d.isPhone ? 12 : 16,
+            row ? 16 : 4,
           ),
-          child: Center(
+          child: Align(
+            alignment: row ? Alignment.center : Alignment.topRight,
             heightFactor: 1,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: kUpdateBannerMaxWidth,
+              constraints: BoxConstraints(
+                maxWidth: row ? kUpdateBannerMaxWidth : kUpdateCardWidth,
               ),
-              child: PaGlass(
+              child: Stack(
                 key: const ValueKey('update-banner-glass'),
-                level: PaGlassLevel.thick,
-                borderRadius: BorderRadius.circular(d.panelRadius),
-                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+                children: [
+                  const Positioned.fill(child: PlayerBarSurface(radius: 22)),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Icon(
-                          Icons.system_update_alt,
-                          color: KColors.accentSoft,
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 20,
+                              color: KColors.accent,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Text(
+                                  key: const ValueKey('update-banner-text'),
+                                  text,
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                              ),
+                            ),
+                            if (row) ...[const SizedBox(width: 12), buttons],
+                            ?close,
+                          ],
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            key: const ValueKey('update-banner-text'),
-                            text,
-                            style: theme.textTheme.titleSmall,
+                        if (progress)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(32, 6, 8, 4),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: progressValue,
+                                color: KColors.textPrimary,
+                              ),
+                            ),
                           ),
-                        ),
-                        if (wide)
-                          Wrap(
-                            spacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: actions,
+                        if (!row && actions.isNotEmpty)
+                          Padding(
+                            // Text buttons have 12 of their own.
+                            padding: const EdgeInsets.only(left: 20),
+                            child: buttons,
+                          ),
+                        if (notes != null)
+                          ExpandReveal(
+                            expanded: _notes,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(32, 8, 8, 4),
+                              child: ReleaseNotesView(
+                                key: notesKey,
+                                notes: notes,
+                                version: version,
+                                maxHeight: d.isPhone ? 220 : 280,
+                              ),
+                            ),
                           ),
                       ],
                     ),
-                    if (!wide)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Wrap(
-                          spacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: actions,
-                        ),
-                      ),
-                    if (progress)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6, right: 8),
-                        child: LinearProgressIndicator(value: progressValue),
-                      ),
-                    if (notes != null)
-                      ExpandReveal(
-                        expanded: _notes,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(36, 8, 8, 6),
-                          child: ReleaseNotesView(
-                            key: notesKey,
-                            notes: notes,
-                            version: version,
-                            maxHeight: d.isPhone ? 220 : 280,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -688,5 +712,8 @@ class _UpdateBannerState extends State<UpdateBanner> {
   }
 }
 
-/// The widest the update banner gets on big screens (DSN-034).
+/// The update card in the corner of a computer, tablet or phone (DSN-047).
+const double kUpdateCardWidth = 420;
+
+/// The widest the update strip gets on a TV (DSN-034).
 const double kUpdateBannerMaxWidth = 880;

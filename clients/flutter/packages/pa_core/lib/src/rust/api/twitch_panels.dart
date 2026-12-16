@@ -29,13 +29,18 @@ class CoreTwitchChannelPanels {
   /// Extension panels left on Twitch («Расширения — на Twitch»).
   final int extensionsHidden;
 
+  /// The banner over the channel page (https), DSN-047.
+  final String? bannerUrl;
+
   const CoreTwitchChannelPanels({
     required this.panels,
     required this.extensionsHidden,
+    this.bannerUrl,
   });
 
   @override
-  int get hashCode => panels.hashCode ^ extensionsHidden.hashCode;
+  int get hashCode =>
+      panels.hashCode ^ extensionsHidden.hashCode ^ bannerUrl.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -43,7 +48,8 @@ class CoreTwitchChannelPanels {
       other is CoreTwitchChannelPanels &&
           runtimeType == other.runtimeType &&
           panels == other.panels &&
-          extensionsHidden == other.extensionsHidden;
+          extensionsHidden == other.extensionsHidden &&
+          bannerUrl == other.bannerUrl;
 }
 
 /// One default panel under the stream.

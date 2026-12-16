@@ -38576,9 +38576,11 @@ impl SseDecode for crate::api::twitch_panels::CoreTwitchChannelPanels {
         let mut var_panels =
             <Vec<crate::api::twitch_panels::CoreTwitchPanel>>::sse_decode(deserializer);
         let mut var_extensionsHidden = <u32>::sse_decode(deserializer);
+        let mut var_bannerUrl = <Option<String>>::sse_decode(deserializer);
         return crate::api::twitch_panels::CoreTwitchChannelPanels {
             panels: var_panels,
             extensions_hidden: var_extensionsHidden,
+            banner_url: var_bannerUrl,
         };
     }
 }
@@ -52712,6 +52714,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::twitch_panels::CoreTwitchChan
         [
             self.panels.into_into_dart().into_dart(),
             self.extensions_hidden.into_into_dart().into_dart(),
+            self.banner_url.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -58750,6 +58753,7 @@ impl SseEncode for crate::api::twitch_panels::CoreTwitchChannelPanels {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::api::twitch_panels::CoreTwitchPanel>>::sse_encode(self.panels, serializer);
         <u32>::sse_encode(self.extensions_hidden, serializer);
+        <Option<String>>::sse_encode(self.banner_url, serializer);
     }
 }
 

@@ -19,6 +19,14 @@ export 'package:pa_player/pa_player.dart'
         NowPlayingScreen,
         // DSN-030: the round focus buttons of the player (book player)
         FocusIconButton,
+        // DSN-047 the player bar, also for casting and the update card
+        PlayerBarLayout,
+        PlayerBarRow,
+        PlayerBarSurface,
+        PlayerGlyph,
+        Scrubber,
+        sideButton,
+        transportButton,
         // MUS-005 Now Playing and the mini player
         AudioFormat,
         MiniPlayerStyle,

@@ -265,11 +265,16 @@ async fn full_build_asks_gql_once_a_day() {
     let c = client(PanelsGql::resolve(&config(), &ctx()), &transport, &clock);
     assert!(c.uses_gql());
     transport.push_fixture(fx!("gql_panels"));
+    transport.push_fixture(fx!("gql_banner"));
     let first = c.panels(CHANNEL).await.unwrap();
     assert_eq!(first.panels.len(), 2);
+    assert_eq!(
+        first.banner_url.as_deref(),
+        Some("https://static.example.com/profile_banner-480.png")
+    );
 
     let requests = transport.requests();
-    assert_eq!(requests.len(), 1);
+    assert_eq!(requests.len(), 2, "the panels, then the banner");
     let request = &requests[0];
     assert_eq!(request.url, "https://gql.test/gql");
     assert_eq!(request.header("Client-ID"), Some("test-client-id-not-real"));
@@ -289,11 +294,12 @@ async fn full_build_asks_gql_once_a_day() {
     // Cached for up to 24 hours.
     clock.advance(Duration::from_secs(23 * 3600));
     assert_eq!(c.panels(CHANNEL).await.unwrap(), first);
-    assert_eq!(transport.requests().len(), 1);
+    assert_eq!(transport.requests().len(), 2);
     clock.advance(Duration::from_secs(2 * 3600));
     transport.push_fixture(fx!("gql_unknown_channel"));
+    transport.push_fixture(fx!("gql_unknown_channel"));
     assert!(c.panels(CHANNEL).await.unwrap().panels.is_empty());
-    assert_eq!(transport.requests().len(), 2);
+    assert_eq!(transport.requests().len(), 4);
 
     // A stale hash is reported, not cached.
     c.clear_cache();
@@ -305,5 +311,26 @@ async fn full_build_asks_gql_once_a_day() {
         c.panels("7001\"}").await,
         Err(PanelsError::Decode(_))
     ));
-    assert_eq!(transport.requests().len(), 3);
+    assert_eq!(transport.requests().len(), 5);
+}
+
+#[test]
+fn the_banner_must_be_an_https_picture() {
+    use pa_twitch::panels::parse_banner;
+
+    let with = |url: &str| {
+        parse_banner(
+            serde_json::json!({"data": {"user": {"bannerImageURL": url}}})
+                .to_string()
+                .as_bytes(),
+        )
+    };
+    assert_eq!(
+        with("https://static.example.com/b.png").as_deref(),
+        Some("https://static.example.com/b.png")
+    );
+    assert_eq!(with("http://static.example.com/b.png"), None);
+    assert_eq!(with(""), None);
+    assert_eq!(parse_banner(br#"{"data":{"user":null}}"#), None);
+    assert_eq!(parse_banner(b"oops"), None);
 }

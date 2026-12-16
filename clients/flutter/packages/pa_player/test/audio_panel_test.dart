@@ -86,12 +86,14 @@ void main() {
     expect(h.engine.audioProcessing!.downmix, DownmixMode.stereo);
 
     await t.ensureVisible(find.byKey(const ValueKey('audio-lfe')));
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('audio-lfe')));
     await t.pumpAndSettle();
     expect(h.engine.audioProcessing!.lfeToStereo, isTrue);
 
     final more = find.byKey(const ValueKey('audio-boost-more'));
     await t.ensureVisible(more);
+    await t.pump();
     for (var i = 0; i < 7; i++) {
       await t.tap(more);
       await t.pumpAndSettle();
@@ -113,6 +115,7 @@ void main() {
     await _openPanel(t, h);
     final later = find.byKey(const ValueKey('audio-delay-later'));
     await t.ensureVisible(later);
+    await t.pump();
     await t.tap(later);
     await t.pumpAndSettle();
     expect(h.engine.calls, contains('audiodelay:50'));

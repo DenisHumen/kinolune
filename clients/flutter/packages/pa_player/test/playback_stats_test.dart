@@ -564,6 +564,8 @@ void main() {
 
     testWidgets('no report row without diagnostics in the app', (t) async {
       await open(t);
+      await t.tap(find.byKey(const ValueKey('osd-settings')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('osd-info')));
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('info-stats')), findsOneWidget);
@@ -575,6 +577,8 @@ void main() {
       Map<String, String>? saved;
       PlayerScreen.statsExporter = (context, files) async => saved = files;
       final engine = await open(t);
+      await t.tap(find.byKey(const ValueKey('osd-settings')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('osd-info')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('info-stats-export')));

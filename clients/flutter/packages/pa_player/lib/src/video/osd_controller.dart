@@ -7,6 +7,10 @@ import 'package:flutter/foundation.dart';
 /// of one track panel (UI-014).
 enum OsdPanel {
   none,
+
+  /// What does not stand on the bar (DSN-047): sound, speed, picture,
+  /// sleep timer, details.
+  settings,
   audio,
   subtitles,
   video,
@@ -33,6 +37,13 @@ extension OsdPanelTabs on OsdPanel {
       this == OsdPanel.subtitles ||
       this == OsdPanel.video;
 
+  /// A page opened from [settings]: Back returns there.
+  bool get isSettingsPage =>
+      this == OsdPanel.speed ||
+      this == OsdPanel.zoom ||
+      this == OsdPanel.sleepTimer ||
+      this == OsdPanel.info;
+
   /// A page opened from the subtitles tab ("Find subtitles", a file):
   /// Back returns to the tab.
   bool get isSubtitlePage =>
@@ -48,6 +59,11 @@ class OsdController extends ChangeNotifier {
   bool _visible = true;
   bool _playing = false;
   OsdPanel _panel = OsdPanel.none;
+
+  /// The open page was reached through [OsdPanel.settings], not by a key:
+  /// Back returns there.
+  bool get fromSettings => _fromSettings;
+  bool _fromSettings = false;
   Timer? _timer;
 
   bool get visible => _visible;
@@ -99,6 +115,8 @@ class OsdController extends ChangeNotifier {
   }
 
   void openPanel(OsdPanel p) {
+    _fromSettings =
+        p.isSettingsPage && (_panel == OsdPanel.settings || _fromSettings);
     _panel = p;
     _visible = true;
     _timer?.cancel();

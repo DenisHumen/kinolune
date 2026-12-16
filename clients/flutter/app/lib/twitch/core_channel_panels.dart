@@ -25,6 +25,7 @@ ChannelPanelsData channelPanelsFromCore(core.CoreTwitchChannelPanels data) =>
     ChannelPanelsData(
       panels: [for (final p in data.panels) _panel(p)],
       extensionsHidden: data.extensionsHidden,
+      bannerUrl: data.bannerUrl,
     );
 
 ChannelPanel _panel(core.CoreTwitchPanel p) => ChannelPanel(

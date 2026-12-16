@@ -26,17 +26,19 @@ import '../system/media_session.dart';
 import '../system/pip.dart';
 import '../tracks/track_policy.dart';
 import '../ui/focus_button.dart';
+import '../ui/player_glyphs.dart';
 import '../ui/scrubber.dart';
 import '../ui/tokens.dart';
 import 'osd_controller.dart';
 import 'osd_model.dart';
 import 'osd_overlays.dart';
 import 'osd_panels.dart';
+import 'player_bar.dart';
+import 'player_bar_strings.dart';
 import 'player_unavailable.dart';
 import 'progress_reporter.dart';
 import 'screen_brightness.dart';
 import 'sleep_timer.dart';
-import 'sleep_timer_strings.dart';
 import 'sleep_timer_widgets.dart';
 import 'up_next.dart';
 
@@ -139,6 +141,7 @@ class PlayerScreen extends StatefulWidget {
     this.canSeek,
     this.onLiveSeek,
     this.onGoLive,
+    this.liveSkips,
     this.mediaSession,
     this.pip,
     this.pauseInBackground,
@@ -243,6 +246,9 @@ class PlayerScreen extends StatefulWidget {
   /// "В эфир" from the keyboard or remote (End, the remote's "next"),
   /// with [liveBar].
   final VoidCallback? onGoLive;
+
+  /// With [liveBar]: the bar has −/+ [seekStep] (DSN-047); null: never.
+  final bool Function()? liveSkips;
 
   /// The system media session; default [SystemMediaSession.instance].
   final SystemMediaSession? mediaSession;
@@ -960,7 +966,8 @@ class PlayerScreenState extends State<PlayerScreen>
       next = null;
     }
     if (!mounted || generation != _nextGeneration) return;
-    _next = next;
+    // The bar's «next» appears with it.
+    setState(() => _next = next);
     if (next != null &&
         _endHandled &&
         !_sleepHeldEnd &&
@@ -1641,9 +1648,43 @@ class PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+  /// The volume before [toggleMute], to come back to.
+  double _unmuted = 100;
+
+  void toggleMute() {
+    final v = engine.state.value.volume;
+    if (v > 0) _unmuted = v;
+    setVolume(v > 0 ? 0 : _unmuted);
+  }
+
+  /// The bar's «previous»: the chapter before, or the start of the film.
+  void previous() {
+    if (_engineUnavailable) return;
+    final s = engine.state.value;
+    chaptersOf(s).length > 1 ? previousChapter() : seekTo(Duration.zero);
+  }
+
+  /// What the bar's «next» does now; null: nothing follows.
+  ({String tooltip, VoidCallback run})? nextAction(BuildContext context) {
+    final s = engine.state.value;
+    final chapters = chaptersOf(s);
+    if (nextChapterStart(chapters, s.position) != null) {
+      return (
+        tooltip: PlayerBarStrings.of(context).nextChapter,
+        run: nextChapter,
+      );
+    }
+    final next = _next;
+    if (next == null) return null;
+    return (
+      tooltip: PaPlayerStrings.of(context).nextEpisode,
+      run: () => playNext(next),
+    );
+  }
+
   Future<void> toggleFullscreen() async {
     if (!_isDesktop) return;
-    _fullscreen = !_fullscreen;
+    setState(() => _fullscreen = !_fullscreen);
     _fullscreen
         ? await mkv.defaultEnterNativeFullscreen()
         : await mkv.defaultExitNativeFullscreen();
@@ -1659,6 +1700,10 @@ class PlayerScreenState extends State<PlayerScreen>
   void handleBack() {
     if (osd.panel.isSubtitlePage) {
       osd.openPanel(OsdPanel.subtitles);
+      return;
+    }
+    if (osd.panel.isSettingsPage && osd.fromSettings) {
+      osd.openPanel(OsdPanel.settings);
       return;
     }
     if (osd.panel != OsdPanel.none) {
@@ -1893,12 +1938,13 @@ class PlayerScreenState extends State<PlayerScreen>
         return KeyEventResult.handled;
       }
       final p = FocusManager.instance.primaryFocus;
-      if (k == LogicalKeyboardKey.arrowDown &&
+      // DSN-047: the buttons stand above the timeline.
+      if (k == LogicalKeyboardKey.arrowUp &&
           (p == _scrubberFocus || p == _rootFocus)) {
         _playFocus.requestFocus();
         return KeyEventResult.handled;
       }
-      if (k == LogicalKeyboardKey.arrowUp && p != _scrubberFocus) {
+      if (k == LogicalKeyboardKey.arrowDown && p != _scrubberFocus) {
         _scrubberFocus.requestFocus();
         return KeyEventResult.handled;
       }
@@ -1914,8 +1960,7 @@ class PlayerScreenState extends State<PlayerScreen>
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.keyM) {
-      final v = engine.state.value.volume;
-      setVolume(v > 0 ? 0 : 100);
+      toggleMute();
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.keyZ) {
@@ -2297,6 +2342,10 @@ class _SkipButtonLayer extends StatelessWidget {
   }
 }
 
+/// Phones upright: the skip button and the Up Next card stand closer to the
+/// edges, above the smaller bar.
+bool _isCompactOsd(double width) => width < 600;
+
 /// The Up Next card, bottom right above the OSD bar.
 class _UpNextCard extends StatelessWidget {
   const _UpNextCard({required this.state});
@@ -2605,9 +2654,14 @@ class _Osd extends StatelessWidget {
     final engine = state.engine;
     final req = state.request;
     final l = PaPlayerStrings.of(context);
-    final compact = _isCompactOsd(MediaQuery.sizeOf(context).width);
-    final placement = state.panelPlacement(MediaQuery.sizeOf(context));
-    final side = compact ? 16.0 : 48.0;
+    final size = MediaQuery.sizeOf(context);
+    final layout = PlayerBarLayout.of(
+      size,
+      tv: state.widget.tvLayout,
+      desktop: state._isDesktop,
+    );
+    final compact = layout == PlayerBarLayout.phone;
+    final placement = state.panelPlacement(size);
     // Reduce Motion: no slide, an instant fade (design 01 §4.7).
     final still = MediaQuery.of(context).disableAnimations;
     final fade = still ? Duration.zero : PaTokens.osdFade;
@@ -2674,36 +2728,47 @@ class _Osd extends StatelessWidget {
                       top: 16,
                       child: SafeArea(
                         bottom: false,
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            FocusIconButton(
-                              icon: Icons.arrow_back_rounded,
-                              tooltip: l.back,
-                              onPressed: state.exit,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    req.title,
-                                    key: const ValueKey('osd-title'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: PaTokens.text,
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: -.2,
-                                    ),
+                            Row(
+                              children: [
+                                FocusIconButton(
+                                  icon: Icons.arrow_back_rounded,
+                                  tooltip: l.back,
+                                  onPressed: state.exit,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        req.title,
+                                        key: const ValueKey('osd-title'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: PaTokens.text,
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: -.2,
+                                        ),
+                                      ),
+                                      _ChapterLine(state: state),
+                                    ],
                                   ),
-                                  _ChapterLine(state: state),
-                                ],
-                              ),
+                                ),
+                                ...?state.widget.osdActions?.call(context),
+                                if (compact && state.widget.osdActions == null)
+                                  _MoreButtons(state: state, layout: layout),
+                              ],
                             ),
-                            ...?state.widget.osdActions?.call(context),
+                            // The app's own buttons fill the title row.
+                            if (compact && state.widget.osdActions != null)
+                              _MoreButtons(state: state, layout: layout),
                           ],
                         ),
                       ),
@@ -2714,43 +2779,37 @@ class _Osd extends StatelessWidget {
                     bottom: 0,
                     child: SafeArea(
                       top: false,
+                      // DSN-047: one dark bar that floats over the picture.
                       child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          compact ? 8 : side - 16,
-                          0,
-                          compact ? 8 : side - 16,
-                          compact ? 12 : 20,
-                        ),
-                        // DSN-030: the controls on one bar of liquid glass.
-                        // The glass is a background, not a wrapper: in the
-                        // blur mode PaGlass clips its child, and the
-                        // scrubber's preview bubble rises above the bar.
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Positioned.fill(
-                              child: PaGlass(
-                                key: const ValueKey('osd-bar'),
-                                level: PaGlassLevel.thin,
-                                borderRadius: BorderRadius.circular(
-                                  PaTokens.panelRadius,
+                        padding: layout.margin(size),
+                        child: Center(
+                          heightFactor: 1,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: layout.maxWidth,
+                            ),
+                            // The surface is a background, not a wrapper:
+                            // the timeline's preview rises above the bar.
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Positioned.fill(
+                                  child: PlayerBarSurface(
+                                    key: const ValueKey('osd-bar'),
+                                    radius: layout.radius,
+                                  ),
                                 ),
-                              ),
+                                Padding(
+                                  padding: layout.padding,
+                                  child: _BottomBar(
+                                    state: state,
+                                    engine: engine,
+                                    layout: layout,
+                                  ),
+                                ),
+                              ],
                             ),
-                            Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                compact ? 12 : 20,
-                                compact ? 10 : 14,
-                                compact ? 12 : 20,
-                                compact ? 6 : 10,
-                              ),
-                              child: _BottomBar(
-                                state: state,
-                                engine: engine,
-                                compact: compact,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -2766,7 +2825,7 @@ class _Osd extends StatelessWidget {
               bottom: placement != OsdPanelPlacement.bottom,
               child: Align(
                 alignment: switch (placement) {
-                  OsdPanelPlacement.side => Alignment.centerRight,
+                  OsdPanelPlacement.side => Alignment.bottomRight,
                   OsdPanelPlacement.bottom => Alignment.bottomCenter,
                   OsdPanelPlacement.top => Alignment.topCenter,
                 },
@@ -2822,152 +2881,182 @@ class _Osd extends StatelessWidget {
   }
 }
 
-/// Narrow windows (phones in portrait): the OSD bottom bar puts transport
-/// and panel buttons on two centred rows instead of one.
-bool _isCompactOsd(double width) => width < 600;
+/// Chapters, picture in picture, fullscreen: at the right end of the bar,
+/// or at the top of a phone, where the bar has no room for them.
+class _MoreButtons extends StatelessWidget {
+  const _MoreButtons({required this.state, required this.layout});
 
-class _BottomBar extends StatelessWidget {
-  const _BottomBar({
-    required this.state,
-    required this.engine,
-    required this.compact,
-  });
   final PlayerScreenState state;
-  final PlayerEngine engine;
-  final bool compact;
+  final PlayerBarLayout layout;
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([engine.state, state.now]),
-      builder: (context, _) {
-        final s = engine.state.value;
-        final remaining = remainingOf(s);
-        final endsLabel = endsAtLabel(state.now.value, s);
-        final l = PaPlayerStrings.of(context);
-        final step = state.widget.seekStep.inSeconds;
-        final chapters = state.chaptersOf(s);
-        const gap = SizedBox(width: 8);
-        final liveBar = state.widget.liveBar;
-        final live = liveBar != null;
-        final transport = <Widget>[
-          if (!live) ...[
-            FocusIconButton(
-              key: const ValueKey('osd-back10'),
-              icon: _skipIcon(step, back: true),
-              tooltip: l.skipBackBy(step),
-              onPressed: () => state.seekBy(-state.widget.seekStep),
-            ),
-            gap,
-          ],
-          FocusIconButton(
-            key: const ValueKey('osd-play'),
-            focusNode: state._playFocus,
-            icon: s.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            tooltip: s.playing ? l.pause : l.play,
-            size: 60,
-            onPressed: state.togglePlay,
-          ),
-          if (!live) ...[
-            gap,
-            FocusIconButton(
-              key: const ValueKey('osd-fwd10'),
-              icon: _skipIcon(step, back: false),
-              tooltip: l.skipForwardBy(step),
-              onPressed: () => state.seekBy(state.widget.seekStep),
-            ),
-          ],
-        ];
-        final panels = <Widget>[
-          FocusIconButton(
-            key: const ValueKey('osd-audio'),
-            icon: Icons.graphic_eq_rounded,
-            tooltip: l.audio,
-            onPressed: () => state.osd.openPanel(OsdPanel.audio),
-          ),
-          gap,
-          FocusIconButton(
-            key: const ValueKey('osd-subtitles'),
-            icon: Icons.subtitles_rounded,
-            tooltip: l.subtitles,
-            active: s.subtitleTrack != null && !s.subtitleTrack!.isOff,
-            onPressed: () => state.osd.openPanel(OsdPanel.subtitles),
-          ),
-          gap,
-          FocusIconButton(
-            key: const ValueKey('osd-speed'),
-            icon: Icons.speed_rounded,
-            tooltip: l.speedWithRate(formatRate(s.rate)),
-            active: s.rate != 1.0,
-            onPressed: () => state.osd.openPanel(OsdPanel.speed),
-          ),
-          gap,
-          FocusIconButton(
-            key: const ValueKey('osd-zoom'),
-            icon: Icons.aspect_ratio_rounded,
-            tooltip: l.zoom,
-            active: state.zoom.value != VideoZoom.fit,
-            onPressed: () => state.osd.openPanel(OsdPanel.zoom),
-          ),
-          if (chapters.isNotEmpty) ...[
-            gap,
-            FocusIconButton(
-              key: const ValueKey('osd-chapters'),
-              icon: Icons.format_list_bulleted_rounded,
-              tooltip: l.chapters,
-              onPressed: () => state.osd.openPanel(OsdPanel.chapters),
-            ),
-          ],
-          gap,
-          ListenableBuilder(
-            listenable: state.sleepTimer,
-            builder: (context, _) {
-              final sleep = state.sleepTimer;
-              final left = sleep.remaining;
-              final name = SleepTimerStrings.of(context).sleepTimer;
-              return FocusIconButton(
-                key: const ValueKey('osd-sleep'),
-                icon: sleep.active
-                    ? Icons.bedtime_rounded
-                    : Icons.bedtime_outlined,
-                tooltip: sleep.active && left != null
-                    ? '$name · ${formatSleepRemaining(left)}'
-                    : name,
-                active: sleep.active,
-                onPressed: () => state.osd.openPanel(OsdPanel.sleepTimer),
-              );
-            },
-          ),
-          gap,
-          FocusIconButton(
-            key: const ValueKey('osd-info'),
-            icon: Icons.info_outline_rounded,
-            tooltip: l.info,
-            onPressed: () => state.osd.openPanel(OsdPanel.info),
-          ),
-          if (state.pipSupported) ...[
-            gap,
-            FocusIconButton(
+    final l = PaPlayerStrings.of(context);
+    return ValueListenableBuilder<EngineState>(
+      valueListenable: state.engine.state,
+      builder: (context, s, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (state.pipSupported)
+            sideButton(
+              layout,
               key: const ValueKey('osd-pip'),
               icon: Icons.picture_in_picture_alt_rounded,
               tooltip: l.pictureInPicture,
               onPressed: state.enterPip,
             ),
-          ],
-          if (state._isDesktop) ...[
-            gap,
-            FocusIconButton(
-              icon: Icons.fullscreen_rounded,
+          if (state._isDesktop)
+            sideButton(
+              layout,
+              key: const ValueKey('osd-fullscreen'),
+              glyph: state._fullscreen
+                  ? PlayerGlyph.shrink
+                  : PlayerGlyph.expand,
               tooltip: l.fullscreen,
               onPressed: state.toggleFullscreen,
             ),
-          ],
+          if (state.chaptersOf(s).isNotEmpty)
+            sideButton(
+              layout,
+              key: const ValueKey('osd-chapters'),
+              icon: Icons.video_library_outlined,
+              tooltip: l.chapters,
+              onPressed: () => state.osd.openPanel(OsdPanel.chapters),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({
+    required this.state,
+    required this.engine,
+    required this.layout,
+  });
+  final PlayerScreenState state;
+  final PlayerEngine engine;
+  final PlayerBarLayout layout;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        engine.state,
+        state.zoom,
+        state.sleepTimer,
+      ]),
+      builder: (context, _) {
+        final s = engine.state.value;
+        final l = PaPlayerStrings.of(context);
+        final bar = PlayerBarStrings.of(context);
+        final step = state.widget.seekStep.inSeconds;
+        final chapters = state.chaptersOf(s);
+        final liveBar = state.widget.liveBar;
+        final live = liveBar != null;
+        final phone = layout == PlayerBarLayout.phone;
+        final next = live ? null : state.nextAction(context);
+        // A broadcast with a DVR window goes back and forth too.
+        final skips = !live || (state.widget.liveSkips?.call() ?? false);
+        // A narrow phone keeps what is used most.
+        final ends =
+            !live && (!phone || MediaQuery.sizeOf(context).width >= 384);
+        final transport = <Widget>[
+          if (ends)
+            transportButton(
+              layout,
+              PlayerGlyph.previous,
+              key: const ValueKey('osd-previous'),
+              tooltip: chapters.length > 1
+                  ? bar.previousChapter
+                  : bar.fromStart,
+              onPressed: state.previous,
+            ),
+          if (skips)
+            transportButton(
+              layout,
+              PlayerGlyph.back,
+              key: const ValueKey('osd-back10'),
+              label: '$step',
+              tooltip: l.skipBackBy(step),
+              onPressed: () => state.seekBy(-state.widget.seekStep),
+            ),
+          transportButton(
+            layout,
+            s.playing ? PlayerGlyph.pause : PlayerGlyph.play,
+            key: const ValueKey('osd-play'),
+            focusNode: state._playFocus,
+            tooltip: s.playing ? l.pause : l.play,
+            onPressed: state.togglePlay,
+          ),
+          if (skips)
+            transportButton(
+              layout,
+              PlayerGlyph.forward,
+              key: const ValueKey('osd-fwd10'),
+              label: '$step',
+              tooltip: l.skipForwardBy(step),
+              onPressed: () => state.seekBy(state.widget.seekStep),
+            ),
+          if (ends)
+            transportButton(
+              layout,
+              PlayerGlyph.next,
+              key: const ValueKey('osd-next'),
+              // Greyed, not gone: play stays in the middle.
+              tooltip: next?.tooltip ?? l.nextEpisode,
+              onPressed: next?.run,
+            ),
         ];
+        final subtitles = sideButton(
+          layout,
+          key: const ValueKey('osd-subtitles'),
+          icon: Icons.subtitles_outlined,
+          tooltip: l.subtitles,
+          active: s.subtitleTrack != null && !s.subtitleTrack!.isOff,
+          onPressed: () => state.osd.openPanel(OsdPanel.subtitles),
+        );
+        final settings = sideButton(
+          layout,
+          key: const ValueKey('osd-settings'),
+          icon: Icons.settings_rounded,
+          tooltip: bar.settings,
+          // Something in there is not as usual.
+          active:
+              s.rate != 1.0 ||
+              state.zoom.value != VideoZoom.fit ||
+              state.sleepTimer.active,
+          onPressed: () => state.osd.openPanel(OsdPanel.settings),
+        );
+        final desktop = layout == PlayerBarLayout.desktop;
+        final more = _MoreButtons(state: state, layout: layout);
         return FocusTraversalGroup(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              PlayerBarRow(
+                layout: layout,
+                volume: desktop
+                    ? PlayerVolume(
+                        volume: s.volume,
+                        onChanged: (v) => state.setVolume(v),
+                        onMute: state.toggleMute,
+                      )
+                    : null,
+                leading: desktop
+                    ? const []
+                    : phone
+                    ? [subtitles]
+                    : [subtitles, settings],
+                transport: transport,
+                trailing: desktop
+                    ? [subtitles, settings, more]
+                    : phone
+                    ? [settings]
+                    : [more],
+              ),
               if (!live && state.widget.timelineHeader != null) ...[
                 state.widget.timelineHeader!(context, s),
                 const SizedBox(height: 6),
@@ -2975,38 +3064,22 @@ class _BottomBar extends StatelessWidget {
               if (live)
                 liveBar(context)
               else
-                Scrubber(
-                  key: const ValueKey('osd-scrubber'),
-                  focusNode: state._scrubberFocus,
-                  position: s.position,
-                  duration: s.duration,
-                  buffer: s.buffer,
-                  onSeek: state.seekTo,
-                  trickplay: state.request.trickplay,
-                  chapters: chapters,
-                  chapterName: (i) => chapterTitle(chapters, i, l),
-                  endLabel: s.duration > Duration.zero
-                      ? l.remainingEndsAt(formatDuration(remaining), endsLabel)
-                      : '',
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 4),
+                  child: Scrubber(
+                    key: const ValueKey('osd-scrubber'),
+                    inline: true,
+                    scale: layout.scale,
+                    focusNode: state._scrubberFocus,
+                    position: s.position,
+                    duration: s.duration,
+                    buffer: s.buffer,
+                    onSeek: state.seekTo,
+                    trickplay: state.request.trickplay,
+                    chapters: chapters,
+                    chapterName: (i) => chapterTitle(chapters, i, l),
+                  ),
                 ),
-              const SizedBox(height: 8),
-              if (compact) ...[
-                Row(
-                  key: const ValueKey('osd-transport'),
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: transport,
-                ),
-                const SizedBox(height: 4),
-                // Wraps to a second line when the chapters button does not
-                // fit a narrow phone.
-                Wrap(
-                  key: const ValueKey('osd-panels'),
-                  alignment: WrapAlignment.center,
-                  runSpacing: 4,
-                  children: panels,
-                ),
-              ] else
-                Row(children: [...transport, const Spacer(), ...panels]),
             ],
           ),
         );
@@ -3031,33 +3104,41 @@ String endsAtLabel(DateTime now, EngineState s) {
       '${endsAt.minute.toString().padLeft(2, '0')}';
 }
 
-/// Icon of the skip buttons for a step of [seconds].
-IconData _skipIcon(int seconds, {required bool back}) => switch (seconds) {
-  5 => back ? Icons.replay_5_rounded : Icons.forward_5_rounded,
-  10 => back ? Icons.replay_10_rounded : Icons.forward_10_rounded,
-  30 => back ? Icons.replay_30_rounded : Icons.forward_30_rounded,
-  _ => back ? Icons.fast_rewind_rounded : Icons.fast_forward_rounded,
-};
-
-/// The chapter playing now, under the title.
+/// Under the title: the chapter playing now and when the film ends.
 class _ChapterLine extends StatelessWidget {
   const _ChapterLine({required this.state});
   final PlayerScreenState state;
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<EngineState>(
-      valueListenable: state.engine.state,
-      builder: (context, s, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([state.engine.state, state.now]),
+      builder: (context, _) {
+        final s = state.engine.state.value;
         final chapters = state.chaptersOf(s);
         final i = chapterIndexAt(chapters, s.position);
-        if (i < 0 || chapters.length < 2) return const SizedBox.shrink();
-        return Text(
-          chapterTitle(chapters, i, PaPlayerStrings.of(context)),
-          key: const ValueKey('osd-chapter'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: PaTokens.textSecondary, fontSize: 15),
+        final style = TextStyle(color: PaTokens.textSecondary, fontSize: 15);
+        final ends = state.widget.liveBar == null && s.duration > Duration.zero;
+        return Wrap(
+          spacing: 14,
+          children: [
+            if (i >= 0 && chapters.length > 1)
+              Text(
+                chapterTitle(chapters, i, PaPlayerStrings.of(context)),
+                key: const ValueKey('osd-chapter'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
+            if (ends)
+              Text(
+                PlayerBarStrings.of(
+                  context,
+                ).endsAt(endsAtLabel(state.now.value, s)),
+                key: const ValueKey('osd-ends-at'),
+                style: style,
+              ),
+          ],
         );
       },
     );

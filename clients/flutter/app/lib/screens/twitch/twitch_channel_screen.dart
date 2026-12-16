@@ -14,6 +14,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../../flavor.dart';
 import '../../l10n/l10n.dart';
@@ -135,7 +136,10 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
     final live = data.live;
     final fav = twitch.isFavorite(c.login);
     final width = MediaQuery.sizeOf(context).width;
-    final bannerH = (width * (d.isPhone ? .42 : .22)).clamp(120.0, 300.0);
+    final bannerH = data.noBanner
+        // Room for «Back» only.
+        ? d.safeTop(context) + (d.isTv ? 24 : 64)
+        : (width * (d.isPhone ? .42 : .22)).clamp(120.0, 320.0);
     final avatar = d.isPhone ? 76.0 : (d.isTv ? 84.0 : 104.0);
     final last = c.lastLiveAt;
     final status = live != null
@@ -154,28 +158,33 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
+        AnimatedContainer(
+          key: const ValueKey('twitch-channel-banner'),
+          duration: PaMotion.of(context).normal,
           height: bannerH,
           child: Stack(
             fit: StackFit.expand,
             children: [
               // DSN-030: the banner fades into the page light, no seam.
-              ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (r) => LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    KColors.onArt.withValues(alpha: .7),
-                    KColors.onArt.withValues(alpha: 0),
-                  ],
-                ).createShader(r),
-                child: Artwork(
-                  url: c.bannerUrl,
-                  seed: 'banner-${c.login}',
-                  style: ArtStyle.backdrop,
+              if (data.bannerUrl case final banner?)
+                ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (r) => LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, .45, 1],
+                    colors: [
+                      KColors.onArt,
+                      KColors.onArt.withValues(alpha: .9),
+                      KColors.onArt.withValues(alpha: 0),
+                    ],
+                  ).createShader(r),
+                  child: Artwork(
+                    url: banner,
+                    seed: 'banner-${c.login}',
+                    style: ArtStyle.backdrop,
+                  ),
                 ),
-              ),
               if (Navigator.of(context).canPop() && !d.isTv)
                 SafeArea(
                   child: Align(

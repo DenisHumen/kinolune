@@ -97,7 +97,8 @@ void main() {
         t,
       ) async {
         final (_, sleep) = await _open(t, device, lang);
-        expect(find.byKey(const ValueKey('osd-sleep')), findsOneWidget);
+        await t.tap(find.byKey(const ValueKey('osd-settings')));
+        await t.pumpAndSettle();
         await t.tap(find.byKey(const ValueKey('osd-sleep')));
         await t.pumpAndSettle();
         expect(find.byKey(const ValueKey('osd-panel')), findsOneWidget);
@@ -143,6 +144,8 @@ void main() {
       t,
     ) async {
       final (_, sleep) = await _open(t, device, 'ru', live: true);
+      await t.tap(find.byKey(const ValueKey('osd-settings')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('osd-sleep')));
       await t.pumpAndSettle();
       expect(find.text('15 мин'), findsOneWidget);
@@ -156,6 +159,8 @@ void main() {
 
   testWidgets('Twitch VOD (sleepEndOfItem off): no «в конце серии»', (t) async {
     await _open(t, _Device.computer, 'uk', endOfItem: false);
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-sleep')));
     await t.pumpAndSettle();
     expect(find.text('90 хв'), findsOneWidget);
@@ -165,6 +170,8 @@ void main() {
   testWidgets('the chosen row shows the time left', (t) async {
     final (_, sleep) = await _open(t, _Device.computer, 'ru');
     sleep.set(SleepTimerOption.minutes60);
+    await t.tap(find.byKey(const ValueKey('osd-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('osd-sleep')));
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));

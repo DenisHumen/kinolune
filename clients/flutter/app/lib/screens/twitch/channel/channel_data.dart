@@ -103,6 +103,15 @@ class TwitchChannelData extends ChangeNotifier {
   int? get followers => _followers;
 
   ChannelPanelsData? _panels;
+  bool _bannerKnown = false;
+
+  /// The picture over the page (DSN-047): the channel's banner, else the
+  /// picture of its offline player, else what is on air.
+  String? get bannerUrl =>
+      _panels?.bannerUrl ?? channel.bannerUrl ?? live?.preview(1280, 720);
+
+  /// There is none, for certain: the page closes the gap.
+  bool get noBanner => _bannerKnown && bannerUrl == null;
 
   /// «Ссылки канала» (TWI-037): GQL panels in full builds with the flag,
   /// else the Helix description with its links.
@@ -288,8 +297,9 @@ class TwitchChannelData extends ChangeNotifier {
 
   Future<void> _loadPanels(String? id) async {
     final panels = await loadChannelPanels(id);
-    if (panels == null || _disposed) return;
-    _panels = panels;
+    if (_disposed) return;
+    _panels = panels ?? _panels;
+    _bannerKnown = true;
     _notify();
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import 'min_tap_target.dart';
+import 'player_glyphs.dart';
 import 'tokens.dart';
 
 /// Round icon button with a tvOS-style focus state (white fill, dark icon,
@@ -10,7 +11,9 @@ import 'tokens.dart';
 class FocusIconButton extends StatefulWidget {
   const FocusIconButton({
     super.key,
-    required this.icon,
+    this.icon,
+    this.glyph,
+    this.glyphLabel,
     required this.tooltip,
     required this.onPressed,
     this.size = 48,
@@ -19,9 +22,14 @@ class FocusIconButton extends StatefulWidget {
     this.focusNode,
     this.active = false,
     this.filled = false,
-  });
+  }) : assert(icon != null || glyph != null);
 
-  final IconData icon;
+  final IconData? icon;
+
+  /// A sign of the player bar instead of [icon] (DSN-047), and the number
+  /// inside it.
+  final PlayerGlyph? glyph;
+  final String? glyphLabel;
   final String tooltip;
   final VoidCallback? onPressed;
   final double size;
@@ -58,6 +66,8 @@ class _FocusIconButtonState extends State<FocusIconButton> {
         : widget.active
         ? PaTokens.accent
         : PaTokens.text;
+    final colour = widget.onPressed == null ? PaTokens.textSecondary : fg;
+    final glyphSize = widget.iconSize ?? widget.size * 0.55;
     // UI-021: at least 48×48 to touch and for a screen reader, whatever
     // [size] is drawn.
     return MinTapTarget(
@@ -96,12 +106,16 @@ class _FocusIconButtonState extends State<FocusIconButton> {
                   width: widget.size,
                   height: widget.size,
                   decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-                  child: Icon(
-                    widget.icon,
-                    color: widget.onPressed == null
-                        ? PaTokens.textSecondary
-                        : fg,
-                    size: widget.iconSize ?? widget.size * 0.55,
+                  child: Center(
+                    child: switch (widget.glyph) {
+                      final glyph? => PlayerGlyphIcon(
+                        glyph,
+                        color: colour,
+                        size: glyphSize,
+                        label: widget.glyphLabel,
+                      ),
+                      null => Icon(widget.icon, color: colour, size: glyphSize),
+                    },
                   ),
                 ),
               ),

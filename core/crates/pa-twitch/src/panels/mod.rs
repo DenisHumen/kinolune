@@ -42,7 +42,7 @@ use crate::cache::TtlCache;
 use crate::playback::Flavor;
 use crate::transport::{Clock, SystemClock, Transport};
 
-pub use gql::parse_response;
+pub use gql::{parse_banner, parse_response};
 pub use markdown::{Block, Inline, SafeLink, description_blocks, parse_markdown};
 
 /// Name of the GQL operation whose persisted-query hash the remote config
@@ -108,6 +108,9 @@ pub struct ChannelPanels {
     pub panels: Vec<Panel>,
     /// Extension panels that are not shown («Расширения — на Twitch»).
     pub extensions_hidden: usize,
+    /// The banner over the channel page (`https`; DSN-047). Helix only has
+    /// the picture of an offline player.
+    pub banner_url: Option<String>,
 }
 
 impl ChannelPanels {
@@ -331,7 +334,12 @@ impl PanelsClient {
         let PanelsGql::On(settings) = &self.gql else {
             return Err(PanelsError::Unavailable(PanelsGqlOff::FlagOff));
         };
-        gql::fetch_panels(&*self.transport, &self.gql_url, settings, channel_id).await
+        let mut panels =
+            gql::fetch_panels(&*self.transport, &self.gql_url, settings, channel_id).await?;
+        // Without it the page looks as before.
+        panels.banner_url =
+            gql::fetch_banner(&*self.transport, &self.gql_url, settings, channel_id).await;
+        Ok(panels)
     }
 
     #[cfg(not(pa_twitch_extras))]
@@ -391,7 +399,7 @@ mod tests {
                     ..panel
                 },
             ],
-            extensions_hidden: 0,
+            ..ChannelPanels::default()
         };
         assert_eq!(panels.link_count(), 2);
         assert_eq!(panels.panels[0].links().len(), 2);

@@ -171,17 +171,27 @@ void main() {
     expect(find.byKey(const ValueKey('cast-mini-bar')), findsOneWidget);
     expect(find.text('Дюна'), findsOneWidget);
     expect(find.text('Играет на «Гостиная»'), findsOneWidget);
-    expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+    expect(find.byTooltip('Пауза'), findsOneWidget);
+    // DSN-047: a wide window has the timeline on the bar itself.
+    expect(find.byKey(const ValueKey('cast-mini-seek')), findsOneWidget);
+    expect(find.text('-2:00:00'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('cast-mini-forward')));
+    expect(platform.calls, contains('seek'));
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('cast-mini-seek')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('cast-mini-play')));
     await tester.pump();
     expect(platform.calls, contains('pause'));
 
-    await tester.tap(find.byKey(const ValueKey('cast-mini-bar')));
+    await tester.tap(find.text('Дюна'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('cast-controls')), findsOneWidget);
     expect(find.text('30:00'), findsOneWidget);
-    expect(find.text('2:30:00'), findsOneWidget);
+    expect(find.text('-2:00:00'), findsOneWidget);
     await tester.tap(find.text('Остановить трансляцию'));
     await tester.pumpAndSettle();
     expect(platform.calls.last, 'stop');
