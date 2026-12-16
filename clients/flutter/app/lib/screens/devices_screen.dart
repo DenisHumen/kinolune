@@ -56,6 +56,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
   int _family = 0;
   SyncInvite? _invite;
   bool _busy = false;
+
+  /// «Передать источники и пароли» with the code; shown when there are any.
+  bool _share = true;
+  bool _canShare = false;
   DeviceSync? _sync;
   StreamSubscription<SyncEvent>? _sub;
 
@@ -63,6 +67,13 @@ class _DevicesScreenState extends State<DevicesScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _sync ??= Services.read(context).sync;
+    if (_sub == null) {
+      unawaited(
+        hasShareableSources(Services.read(context).sourceManager).then((can) {
+          if (mounted && can) setState(() => _canShare = true);
+        }),
+      );
+    }
     _sub ??= _sync!.events.listen(_onEvent);
   }
 
@@ -151,7 +162,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
   }
 
   Future<void> _showCode() => _run(() async {
-    final invite = await Services.read(context).sync.invite();
+    final services = Services.read(context);
+    if (_canShare && _share) await services.sync.shareSources();
+    final invite = await services.sync.invite();
     if (mounted) setState(() => _invite = invite);
   });
 
@@ -331,7 +344,14 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           children: [
                             if (_invite case final invite?)
                               _InviteView(invite: invite, onHide: _hideCode)
-                            else
+                            else ...[
+                              if (_canShare)
+                                ShareSourcesSwitch(
+                                  value: _share,
+                                  onChanged: _busy
+                                      ? null
+                                      : (v) => setState(() => _share = v),
+                                ),
                               Align(
                                 alignment: Alignment.centerLeft,
                                 child: KButton(
@@ -341,6 +361,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                                   onPressed: _busy ? null : _showCode,
                                 ),
                               ),
+                            ],
                           ],
                         ),
                         _Panel(

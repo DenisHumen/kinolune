@@ -64,6 +64,22 @@ pub trait SyncLibrary: Send + Sync + 'static {
     fn set_seal_key(&self, key: Option<SealKey>) {
         let _ = key;
     }
+    /// Queues everything this device has that syncs, each op with the time
+    /// of the change it repeats (BUG-155): a device is linked for the first
+    /// time, and the hub's journal holds only what changed lately. Returns
+    /// the number of ops queued.
+    fn restate(&self) -> std::result::Result<usize, String> {
+        Ok(0)
+    }
+}
+
+/// `shared.json`: the devices of a family this one has handed its whole
+/// state to (BUG-155). Without the file (a family older than it) everybody
+/// gets it once more.
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
+struct SharedWith {
+    family: String,
+    devices: std::collections::BTreeSet<String>,
 }
 
 /// The sealing key of a family: its id, epoch and family key.
@@ -120,6 +136,10 @@ impl ServiceConfig {
 
     fn roster_path(&self) -> PathBuf {
         self.dir.join("roster.json")
+    }
+
+    fn shared_path(&self) -> PathBuf {
+        self.dir.join("shared.json")
     }
 }
 
@@ -558,7 +578,12 @@ struct Inner {
     store: Arc<dyn SecretStore>,
     library: Arc<dyn SyncLibrary>,
     identity: DeviceIdentity,
+    /// Never held during a call to `store` (BUG-155): on iOS and Android the
+    /// store answers through the app's main thread, and that thread asks
+    /// for [`SyncService::devices`] and the like, which wait for this lock.
     state: Mutex<State>,
+    /// One change of the saved family at a time; taken before `state`.
+    family_io: Mutex<()>,
     mdns: Mutex<Option<Arc<Mdns>>>,
     subscribers: Mutex<Vec<std_mpsc::Sender<ServiceEvent>>>,
     flush: Notify,
@@ -671,6 +696,7 @@ impl SyncService {
                     family,
                     ..State::default()
                 }),
+                family_io: Mutex::new(()),
                 mdns: Mutex::new(None),
                 subscribers: Mutex::new(Vec::new()),
                 flush: Notify::new(),
@@ -1799,6 +1825,11 @@ impl Inner {
         )?)
     }
 
+    /// The family to change, save and put back (under `family_io`).
+    fn family_copy(&self) -> Option<Family> {
+        lock(&self.state).family.as_ref().map(Family::duplicate)
+    }
+
     fn save_family(&self, family: &Family) -> Result<()> {
         Ok(family.save(self.store.as_ref(), &self.config.roster_path())?)
     }
@@ -1973,6 +2004,50 @@ impl Inner {
         Ok(())
     }
 
+    /// Hands a device linked for the first time everything there was before
+    /// (BUG-155): its own history may be years old, and the journal of a LAN
+    /// hub lives in memory. Only direct links count: a hub passes the ops on.
+    fn restate_to_new(&self, node: &LanNode) {
+        let linked: Vec<String> = node.links().into_iter().chain(node.hub()).collect();
+        if linked.is_empty() {
+            return;
+        }
+        let Some(family) = lock(&self.state)
+            .family
+            .as_ref()
+            .map(|f| f.family_id().to_owned())
+        else {
+            return;
+        };
+        let path = self.config.shared_path();
+        let mut shared: SharedWith = std::fs::read(&path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        if shared.family != family {
+            shared = SharedWith {
+                family,
+                ..SharedWith::default()
+            };
+        }
+        if linked.iter().all(|id| shared.devices.contains(id)) {
+            return;
+        }
+        match self.library.restate() {
+            Ok(ops) => {
+                tracing::info!(ops, "sync: a new device gets the whole state");
+                shared.devices.extend(linked);
+                let saved = serde_json::to_vec(&shared)
+                    .map_err(std::io::Error::from)
+                    .and_then(|b| std::fs::write(&path, b));
+                if let Err(e) = saved {
+                    tracing::warn!(error = %e, "sync: shared.json not saved");
+                }
+            }
+            Err(e) => tracing::warn!(error = %e, "sync: state not queued"),
+        }
+    }
+
     /// Hands queued ops to the node.
     fn publish_pending(&self, node: &LanNode) {
         let ops = match self.library.pending() {
@@ -1998,8 +2073,8 @@ impl Inner {
     async fn invite(self: &Arc<Self>, purpose: InviteFor) -> Result<Invite> {
         lock(&self.state).host = None;
         let founded = {
-            let mut state = lock(&self.state);
-            if state.family.is_none() {
+            let _io = lock(&self.family_io);
+            if lock(&self.state).family.is_none() {
                 // A device alone founds its family on the first allowed
                 // join, too: its id is the one it offered (SYNC-015).
                 let family = Family::found(
@@ -2009,7 +2084,7 @@ impl Inner {
                     now_ms(),
                 )?;
                 self.save_family(&family)?;
-                state.family = Some(family);
+                lock(&self.state).family = Some(family);
                 true
             } else {
                 false
@@ -2044,19 +2119,20 @@ impl Inner {
             {
                 return Err(pa_pairing::Error::Refused("not the allowed device".into()));
             }
-            let mut state = lock(&inner.state);
-            let family = state.family.as_mut().ok_or(pa_pairing::Error::Expired)?;
-            let (_, welcome) = inviter.welcome(family, request, now_ms())?;
+            let _io = lock(&inner.family_io);
+            let mut family = inner.family_copy().ok_or(pa_pairing::Error::Expired)?;
+            let (_, welcome) = inviter.welcome(&mut family, request, now_ms())?;
             inner
-                .save_family(family)
+                .save_family(&family)
                 .map_err(|e| pa_pairing::Error::Io(std::io::Error::other(e.message)))?;
             // UI-046: the setup bundle, sealed for the device that just
             // joined with the family key it just got. Never logged.
             let extra = bundle.as_ref().and_then(|bundle| {
-                setup_proto::seal_frame(&seal_key(family), &request.device_id, bundle)
+                setup_proto::seal_frame(&seal_key(&family), &request.device_id, bundle)
                     .inspect_err(|e| tracing::warn!(error = %e, "setup: bundle not sealed"))
                     .ok()
             });
+            lock(&inner.state).family = Some(family);
             Ok((welcome, extra))
         });
         let (host, events) =
@@ -2187,12 +2263,14 @@ impl Inner {
         let family = joined.into_family(self.identity_copy()?)?;
         let key = seal_key(&family);
         {
-            let mut state = lock(&self.state);
-            if state.family.is_some() {
+            let _io = lock(&self.family_io);
+            let alone = lock(&self.state).family.is_some();
+            if alone {
                 // A family of this device alone (it showed a code before).
                 Family::forget(self.store.as_ref(), &self.config.roster_path())?;
             }
             self.save_family(&family)?;
+            let mut state = lock(&self.state);
             state.family = Some(family);
             state.setup = None;
             state.setup_refused.clear();
@@ -2983,13 +3061,13 @@ impl Inner {
             return Ok(());
         }
         {
-            let mut state = lock(&self.state);
-            let family = state
-                .family
-                .as_mut()
+            let _io = lock(&self.family_io);
+            let mut family = self
+                .family_copy()
                 .ok_or_else(|| ServiceError::new("unknown_device", "no family"))?;
             family.revoke(device_id, now_ms())?;
-            self.save_family(family)?;
+            self.save_family(&family)?;
+            lock(&self.state).family = Some(family);
         }
         let alone = !Self::paired(&lock(&self.state));
         if alone {
@@ -3055,15 +3133,12 @@ async fn event_loop(weak: Weak<Inner>, mut events: tokio::sync::mpsc::UnboundedR
             }
             LanEvent::HubChanged(_) => inner.emit(&ServiceEvent::DevicesChanged),
             LanEvent::FamilyChanged => {
-                let saved = {
-                    let state = lock(&inner.state);
-                    state.running.as_ref().map(|r| {
-                        r.node.with_family(|f| {
-                            f.save(inner.store.as_ref(), &inner.config.roster_path())
-                        })
-                    })
-                };
-                if let Some(Err(e)) = saved {
+                let _io = lock(&inner.family_io);
+                let family = lock(&inner.state)
+                    .running
+                    .as_ref()
+                    .map(|r| r.node.with_family(Family::duplicate));
+                if let Some(Err(e)) = family.map(|f| inner.save_family(&f)) {
                     tracing::warn!(error = %e, "sync: family not saved");
                 }
                 if let Ok(family) = inner.load_family() {
@@ -3125,6 +3200,7 @@ async fn flush_loop(weak: Weak<Inner>, node: Weak<LanNode>) {
         let (Some(inner), Some(node)) = (weak.upgrade(), node.upgrade()) else {
             return;
         };
+        inner.restate_to_new(&node);
         inner.publish_pending(&node);
         drop(node);
         let interval = inner.config.flush_interval;
