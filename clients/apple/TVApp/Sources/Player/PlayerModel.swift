@@ -67,6 +67,8 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var playing = false
     @Published private(set) var buffering = false
     @Published private(set) var rate: Double = 1
+    /// 0 to 100 (UI-050: the volume keys of a phone).
+    private(set) var volume: Double = 100
     @Published private(set) var audioTracks: [Track] = []
     @Published private(set) var subtitleTracks: [Track] = []
     @Published private(set) var audioTrack: String?
@@ -116,6 +118,8 @@ final class PlayerModel: ObservableObject {
     /// Called when the player should close (Menu at the top level, the end
     /// of the last episode).
     var onClose: (() -> Void)?
+    /// UI-050: the phones of the family that show and control this player.
+    private let remote: RemoteLink
 
     init(
         itemID: String,
@@ -123,8 +127,10 @@ final class PlayerModel: ObservableObject {
         makeBackend: @escaping ([String]) throws -> PlayerBackend = PlayerBackends.make(for:),
         now: @escaping () -> Date = Date.init,
         autosaveInterval: TimeInterval = 10,
-        osdHideDelay: TimeInterval = PaTokens.osdAutohideDelay
+        osdHideDelay: TimeInterval = PaTokens.osdAutohideDelay,
+        remote: RemoteLink? = nil
     ) {
+        self.remote = remote ?? .shared
         self.itemID = itemID
         self.library = library
         self.makeBackend = makeBackend
@@ -275,6 +281,7 @@ final class PlayerModel: ObservableObject {
             phase = .playing
             showOSD()
             let library = library
+            remote.attach(self, posterURL: target.posterUrl)
             Task.detached(priority: .utility) { [weak self] in
                 let previews = library.previews(for: target)
                 await MainActor.run {
@@ -322,6 +329,7 @@ final class PlayerModel: ObservableObject {
         hideTask?.cancel()
         countdownTask?.cancel()
         previewTask?.cancel()
+        remote.detach(self)
         guard backend != nil else { return }
         // At the end the position was saved as watched already.
         if !ended { saveProgress(force: true) }
@@ -368,6 +376,7 @@ final class PlayerModel: ObservableObject {
         bufferedMs = state.bufferedMs
         buffering = state.buffering
         rate = state.rate
+        volume = state.volume
         audioTracks = state.audioTracks
         subtitleTracks = state.subtitleTracks
         audioTrack = state.audioTrack
@@ -382,6 +391,7 @@ final class PlayerModel: ObservableObject {
                 scheduleHide()
             }
         }
+        remote.changed(self)
         switch event {
         case .position:
             // The end report is clamped to the duration; the ticks before
@@ -611,6 +621,25 @@ final class PlayerModel: ObservableObject {
         scrubRepeats = 0
         previewTask?.cancel()
         scrubPreview = nil
+    }
+
+    /// The timeline of a phone (UI-050).
+    func jump(to position: UInt64) {
+        guard phase == .playing else { return }
+        commitScrub(durationMs > 0 ? min(position, durationMs) : position)
+    }
+
+    /// «Play» or «pause» of a phone: the same key twice does not toggle.
+    func setPlaying(_ on: Bool) {
+        guard phase == .playing, let backend else { return }
+        if let scrub = scrubMs { commitScrub(scrub) }
+        if on { try? backend.play() } else { try? backend.pause() }
+        showOSD(autoHide: on)
+    }
+
+    func setVolume(_ volume: Double) {
+        guard phase == .playing else { return }
+        try? backend?.setVolume(min(max(volume, 0), 100))
     }
 
     private func commitScrub(_ position: UInt64) {

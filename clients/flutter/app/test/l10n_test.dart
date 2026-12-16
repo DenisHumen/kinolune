@@ -213,8 +213,8 @@ void main() {
         'updates',
         // UI-026: in-app notice banners.
         'notice',
-        // UI-027: typing on the TV from a phone.
-        'remoteInput',
+        // UI-027: typing on the TV from a phone; UI-050: its remote.
+        'remote',
         // UI-025: personal media and the content type of a source.
         'personal',
         'files',

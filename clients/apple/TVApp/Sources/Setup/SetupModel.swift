@@ -51,6 +51,9 @@ final class SetupModel: ObservableObject {
 
         func onChange(change: FamilyChange) { tell(change) }
         func onPlayingElsewhere(device: String, itemId: String) { elsewhere(device, itemId) }
+        func onRemote(command: FamilyRemoteCommand) {
+            Task { @MainActor in RemoteLink.shared.run(command) }
+        }
     }
 
     private final class Progress: FillListener, @unchecked Sendable {
@@ -86,6 +89,9 @@ final class SetupModel: ObservableObject {
         } elsewhere: { [weak self] device, item in
             Task { @MainActor in self?.onPlayingElsewhere?(device, item) }
         })
+        // In order: «closed» must not overtake the last state.
+        let queue = DispatchQueue(label: "app.kinolune.tv.remote", qos: .utility)
+        RemoteLink.shared.tell = { playing in queue.async { made.tellPlaying(playing) } }
         await foreground()
     }
 

@@ -17,6 +17,7 @@ abstract class Preferences {
   /// 'false' keeps playing here when another device takes the title over
   /// (SYNC-003); absent = pause.
   static const takeoverPause = 'sync_takeover_pause';
+  static const remoteAllowed = 'remote_allowed';
 
   /// BUG-072: milliseconds since the epoch until which the Home banner
   /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).

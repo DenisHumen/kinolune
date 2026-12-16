@@ -17,10 +17,11 @@ use pa_model::{MediaKey, MediaKind};
 use pa_secrets::{Backend, MemoryStore, SecretKey, SecretStore, SecretString};
 use pa_sync::input::{InputAction, InputField};
 use pa_sync::lan::service::{
-    InputRequest, RemoteInput, RemoteMusic, RemoteTwitchWatch, ServiceConfig, ServiceEvent,
-    SyncLibrary, SyncService,
+    InputRequest, RemoteControl, RemoteInput, RemoteMusic, RemoteTwitchWatch, ServiceConfig,
+    ServiceEvent, SyncLibrary, SyncService,
 };
 use pa_sync::music::MusicAction;
+use pa_sync::remote::RemoteAction;
 use pa_sync::twitch_watch::TwitchWatchAction;
 use pa_sync::{Op, OpId, Replica, outbox};
 
@@ -1408,6 +1409,90 @@ fn a_store_that_needs_the_main_thread_never_waits_for_a_lock() {
         assert!(
             !store.stuck.load(Ordering::Relaxed),
             "the store waited for the main thread, which waited for a lock"
+        );
+    }
+}
+
+/// Waits up to 5 s for a `remote` event of `action` and returns it.
+fn remote_event(events: &Receiver<ServiceEvent>, action: RemoteAction) -> RemoteControl {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match events.recv_timeout(left) {
+            Ok(ServiceEvent::Remote(r)) if r.action == action => return r,
+            Ok(_) => {}
+            Err(_) => panic!("no {action:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_phone_controls_the_tv() {
+    // UI-050: the TV tells the family what plays; the phone's command
+    // reaches the TV only, sealed, and neither is kept.
+    let tv = app("TV", DeviceClass::Tv, None);
+    let phone = app("Phone", DeviceClass::Mobile, None);
+    let state = r#"{"v":1,"title":"Night train","positionMs":61000,"playing":true}"#;
+    assert!(
+        !tv.service
+            .remote_send(RemoteAction::State, None, state)
+            .unwrap(),
+        "nobody to tell before pairing"
+    );
+    phone
+        .service
+        .join(&tv.service.invite().unwrap().qr)
+        .unwrap();
+    wait("tv running", Duration::from_secs(5), || {
+        tv.service.is_running()
+    });
+    introduce(&tv, &phone);
+    wait("phone links to the tv", Duration::from_secs(10), || {
+        phone.service.hub().as_deref() == Some(tv.service.device_id())
+    });
+    let tv_events = tv.service.subscribe();
+    let phone_events = phone.service.subscribe();
+
+    assert!(
+        tv.service
+            .remote_send(RemoteAction::State, None, state)
+            .unwrap()
+    );
+    let got = remote_event(&phone_events, RemoteAction::State);
+    assert_eq!(got.device_id, tv.service.device_id());
+    assert_eq!(got.device_name.as_deref(), Some("TV"));
+    assert_eq!(got.body.as_str(), state);
+    assert!(!format!("{got:?}").contains("Night train"));
+
+    let pause = r#"{"v":1,"do":"pause"}"#;
+    assert!(
+        phone
+            .service
+            .remote_send(RemoteAction::Command, None, pause)
+            .is_err(),
+        "a command names its device"
+    );
+    phone
+        .service
+        .remote_send(RemoteAction::Command, Some("someone-else"), pause)
+        .unwrap();
+    let seek = r#"{"v":1,"do":"seek","ms":90000}"#;
+    phone
+        .service
+        .remote_send(RemoteAction::Command, Some(tv.service.device_id()), seek)
+        .unwrap();
+    // The first command that arrives is the one for this device.
+    let command = remote_event(&tv_events, RemoteAction::Command);
+    assert_eq!(command.body.as_str(), seek);
+    assert_eq!(command.device_id, phone.service.device_id());
+
+    for a in [&tv, &phone] {
+        assert!(
+            a.service
+                .journal_frames()
+                .iter()
+                .all(|f| !f.contains("\"remote\"")),
+            "ephemeral"
         );
     }
 }

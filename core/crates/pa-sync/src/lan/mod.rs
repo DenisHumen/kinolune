@@ -56,6 +56,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use crate::input::InputFrame;
 use crate::music::MusicFrame;
 use crate::proto::{Message, PROTOCOL_VERSION, PlaybackUpdate, Takeover};
+use crate::remote::RemoteFrame;
 use crate::skew::ClusterTime;
 use crate::twitch_watch::TwitchWatchFrame;
 use crate::upload::UploadFrame;
@@ -147,6 +148,8 @@ pub enum LanEvent {
     Music(MusicFrame),
     /// A watched Twitch stream of another device (TWI-038).
     TwitchWatch(TwitchWatchFrame),
+    /// A player's state or a command of a remote (UI-050).
+    Remote(RemoteFrame),
     /// Live upload progress, a subscription or a cancel request of
     /// another device (LIB-028).
     Upload(UploadFrame),
@@ -290,6 +293,13 @@ impl LanNode {
     pub fn twitch_watch(&self, frame: TwitchWatchFrame) -> Result<(), Error> {
         let raw = crate::proto::encode(&Message::TwitchWatch(frame.clone()))?;
         self.shared.lock().on_twitch_watch(&raw, frame, Source::App);
+        Ok(())
+    }
+
+    /// Sends a frame of a remote (UI-050): a state or a command.
+    pub fn remote(&self, frame: RemoteFrame) -> Result<(), Error> {
+        let raw = crate::proto::encode(&Message::Remote(frame.clone()))?;
+        self.shared.lock().on_remote(&raw, frame, Source::App);
         Ok(())
     }
 

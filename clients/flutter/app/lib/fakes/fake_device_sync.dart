@@ -879,4 +879,48 @@ class FakeDeviceSync implements DeviceSync {
       twitch: frame,
     ),
   );
+
+  /// Remote frames this fake sent (UI-050).
+  final sentRemote = <({RemoteFrameKind kind, String body, String? to})>[];
+
+  int reconnects = 0;
+
+  @override
+  Future<void> reconnect() async => reconnects++;
+
+  /// What [syncProfile] answers.
+  String profile = 'default';
+
+  @override
+  Future<String> syncProfile() async => profile;
+
+  @override
+  Future<bool> sendRemote(
+    RemoteFrameKind kind,
+    String body, {
+    String? to,
+  }) async {
+    if (!paired) return false;
+    sentRemote.add((kind: kind, body: body, to: to));
+    final frame = RemoteControlFrame(
+      kind: kind,
+      deviceId: id,
+      deviceName: name,
+      body: body,
+    );
+    for (final peer in _peers) {
+      if (to == null || peer.id == to) peer.receiveRemote(frame);
+    }
+    return true;
+  }
+
+  /// A remote frame of another device arrives.
+  void receiveRemote(RemoteControlFrame frame) => _events.add(
+    SyncEvent(
+      SyncEventKind.remote,
+      deviceId: frame.deviceId,
+      name: frame.deviceName,
+      remote: frame,
+    ),
+  );
 }

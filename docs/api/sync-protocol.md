@@ -224,6 +224,18 @@ sequenceDiagram
 - Эфемерно, как `pb.*` и `music`: пересылка один раз на стамп (`hlc`), без журнала и без повтора новым связям. `watching`, не повторённый 30 с (`TTL_MS`), считается закончившимся.
 - Старые узлы отбрасывают неизвестное сообщение целиком (§2): работает при прямой связи или через узел этой версии.
 
+### 7.7. Пульт: плеер другого устройства (`remote`)
+
+> Задача `UI-050` · решение: ADR-NNNN (`docs/adr/0255-phone-as-remote.md`) · реализация: `core/crates/pa-sync/src/remote.rs`, `SyncService::remote_send`, `pa-frb` `CoreSync::remote_send`, `pa-ffi` `FamilySync::tell_playing`, `clients/flutter/app/lib/remote/`, `clients/apple/TVApp/Sources/Player/RemoteLink.swift` · тесты: `core/crates/pa-sync/tests/service.rs` (`a_phone_controls_the_tv`), `core/crates/pa-ffi/src/family_tests.rs`, `clients/flutter/app/test/remote_control_test.dart`, `TVApp/Tests/RemoteLinkTests.swift`.
+
+- Кадр `{"t":"remote","action","hlc","to"?,"sealed"}`. `action`: `state` — что делает плеер отправителя (сразу при изменении и каждые 5 с, `RESEND_MS`), `ended` — плеер закрыт, `command` — клавиша пульта (только с `to`); неизвестное значение читается как `other` и пропускается.
+- `sealed` обязателен: контейнер `sb1` (§7.3) с ключом семьи; контекст связывает действие, отправителя, стамп и адресата, поэтому кадр нельзя повторить, переадресовать или выдать за другой. Открытый текст — JSON приложения не длиннее 4 КиБ (`MAX_BODY_LEN`).
+  - `state`: `v`, `profile` (sync-id профиля, который смотрит), `title`, `subtitle`?, `poster`? (только `https`), `pos`, `dur` (мс, 0 — неизвестно), `playing`, `rate`, `volume` (0–100), `pad` (`false` — стрелки, OK и «Домой» там не работают).
+  - `command`: `v`, `profile`, `id`?, `do` (`play`, `pause`, `up`, `down`, `left`, `right`, `ok`, `back`, `home`, `volumeUp`, `volumeDown`, `seek`, `skip`), `ms` (для `seek` — куда, для `skip` — на сколько, со знаком). Один и тот же `id` выполняется один раз; ответ на команду — свежий `state`.
+- Телефон показывает состояние только своего профиля; устройство выполняет команды только своего профиля, только пока у него играет видео и только если включено «Управление с телефона». Личные видео не объявляются.
+- Эфемерно, как `pb.*`: без журнала и без повтора новым связям. Состояние старше 15 с (`STATE_TTL_MS`) забывается, команда старше 10 с (`COMMAND_TTL_MS`) отбрасывается.
+- Старые узлы отбрасывают неизвестное сообщение целиком (§2): работает при прямой связи или через узел этой версии.
+
 ## 8. Хаб на сервере пользователя (режим B)
 
 > Задача `SYNC-008` · реализация: `server/src/sync/` · тесты: `server/tests/sync_hub.rs`.

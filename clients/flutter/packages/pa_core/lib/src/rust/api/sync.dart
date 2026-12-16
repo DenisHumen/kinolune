@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `allowed_backend`, `app_item_id`, `catalog_error`, `folder_loop`, `folder_round`, `io`, `key`, `ms`, `name_of`, `of`, `of`, `others`, `parts`, `quick_pull`, `remote`, `setup_sources`, `take_mail`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CatalogSync`, `CloudAuth`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `ack`, `apply`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `disable`, `drop`, `enable`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `pending`, `proof`, `restate`, `set_seal_key`, `token`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `ack`, `apply`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `disable`, `drop`, `enable`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `pending`, `proof`, `restate`, `set_seal_key`, `token`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSync>>
 abstract class CoreSync implements RustOpaqueInterface {
@@ -182,6 +182,16 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// (the "Continue on this device" banner).
   Future<List<CoreRemotePlayback>> playingElsewhere();
 
+  /// A remote for another device (UI-050): `State` and `Ended` tell the
+  /// family what this device's player does (`to`: `None`), `Command` goes
+  /// to the device `to`. `body` is the app's JSON, sealed with the family
+  /// key on the way. `false` while sync does not run.
+  Future<bool> remoteSend({
+    required CoreRemoteAction action,
+    String? to,
+    required String body,
+  });
+
   /// Where the item continues: first pulls from the hub for at most
   /// `timeout_ms` (500–800 ms before playing; 0 skips the pull), then
   /// takes the newest point by HLC of the stored progress (with the
@@ -268,6 +278,10 @@ abstract class CoreSync implements RustOpaqueInterface {
 
   /// `host:port` of the running sync node, if any.
   String? syncAddr();
+
+  /// The profile that plays here, as other devices know it: a remote
+  /// (UI-050) shows only what its own profile watches.
+  Future<String> syncProfile();
 
   /// Tells the family which Twitch stream this device plays (TWI-038):
   /// `state` is the app's JSON (sealed with the family key on the way),
@@ -569,6 +583,18 @@ class CoreNearbyFamily {
 
 /// Player state in a heartbeat.
 enum CorePlayState { playing, paused, stopped }
+
+/// What a `remote` frame says (UI-050).
+enum CoreRemoteAction {
+  /// What this device's player does now (resend every 5 s).
+  state,
+
+  /// This device's player closed.
+  ended,
+
+  /// The addressed device does this.
+  command,
+}
 
 /// A frame of a remote input session from another device (UI-027).
 /// `Debug` never prints the text.
@@ -1041,6 +1067,11 @@ enum CoreSyncEventKind {
   /// of the sender, `message` = `watching`, `ended`, `link` or `sent`,
   /// `payload` = the sender app's state JSON.
   twitchWatch,
+
+  /// Another device's player, or a command for this one (UI-050):
+  /// `device_id` and `name` of the sender, `message` = `state`, `ended`
+  /// or `command`, `payload` = the sender app's JSON.
+  remote,
 }
 
 /// An open invitation.

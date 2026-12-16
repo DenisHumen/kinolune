@@ -160,6 +160,7 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
             kind: item.kind == .episode ? .episode : .movie,
             title: item.title,
             showTitle: item.showTitle,
+            posterUrl: nil,
             season: item.season.map(Int64.init),
             episode: item.episode.map(Int64.init),
             uris: [clipURI(episode: item.kind == .episode)],

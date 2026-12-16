@@ -125,7 +125,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
           SyncEventKind.joinRequests ||
           SyncEventKind.uploads ||
           SyncEventKind.uploadCancel ||
-          SyncEventKind.twitchWatch:
+          SyncEventKind.twitchWatch ||
+          SyncEventKind.remote:
         break;
     }
   }

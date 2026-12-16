@@ -15,6 +15,8 @@ protocol LibrarySetup: Sendable {
     func start()
     func stop()
     func listen(_ listener: FamilyListener)
+    /// UI-050: what plays here, for the phones; nil: the player closed.
+    func tellPlaying(_ playing: FamilyPlaying?)
     func offer() throws -> FamilySetupOffer
     /// nil: no phone yet.
     func wait() throws -> FamilySetupReceived?
@@ -53,6 +55,10 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
 
     func stop() { family.stop() }
     func listen(_ listener: FamilyListener) { family.listen(listener: listener) }
+    func tellPlaying(_ playing: FamilyPlaying?) {
+        do { try family.tellPlaying(playing: playing) } catch { print("Remote: not told: \(error)") }
+    }
+
     func offer() throws -> FamilySetupOffer { try family.setupOffer() }
     func wait() throws -> FamilySetupReceived? { try family.setupWait(timeoutMs: 3000) }
     func cancelOffer() { family.setupCancel() }
@@ -110,6 +116,7 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
     func start() {}
     func stop() {}
     func listen(_: FamilyListener) {}
+    func tellPlaying(_: FamilyPlaying?) {}
     func offer() throws -> FamilySetupOffer {
         FamilySetupOffer(code: "123456", qr: "kinolune://setup?v=1&c=123456&n=Apple%20TV")
     }

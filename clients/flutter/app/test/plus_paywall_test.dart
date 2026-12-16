@@ -10,6 +10,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/branding.dart';
 import 'package:kinolune/flavor.dart';
@@ -20,9 +21,13 @@ import 'package:kinolune/plus/plus_paywall.dart';
 import 'package:kinolune/plus/plus_purchase_controller.dart';
 import 'package:kinolune/plus/plus_store.dart';
 import 'package:kinolune/services/external_links.dart';
+import 'package:kinolune/theme/kinolune_theme.dart';
+import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart';
+
+import 'support/test_app.dart';
 
 final ru = lookupAppLocalizations(const Locale('ru'));
 final now = DateTime(2026, 12, 3, 12);
@@ -53,6 +58,7 @@ String _text(WidgetTester t, String key) => t
     .data!;
 
 void main() {
+  setUpAll(loadAppFonts);
   late FakePurchaseBackend store;
   late PlusEntitlements ents;
 
@@ -103,7 +109,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      t.widget<ListTile>(_key('plus-paywall-plan-annual')).selected,
+      t.widget<KFocusable>(_key('plus-paywall-plan-annual')).selected,
       isTrue,
     );
     expect(_text(t, 'plus-paywall-buy'), ru.plusPaywallStartTrial);
@@ -117,12 +123,72 @@ void main() {
     expect(_key('plus-paywall-privacy'), findsOneWidget);
   });
 
+  for (final (form, size) in [
+    (FormFactor.phone, const Size(393, 852)),
+    (FormFactor.desktop, const Size(1280, 900)),
+    (FormFactor.tv, const Size(1280, 720)),
+  ]) {
+    testWidgets('the look: no Material cards (${form.name})', (t) async {
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final c = PlusPurchaseController(backend: store, entitlements: ents);
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: screenshotKey,
+          child: FormFactorScope(
+            formFactor: form,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              locale: const Locale('ru'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: kLocalizationsDelegates,
+              theme: buildKinoluneTheme(form),
+              home: PlusPaywall(controller: c),
+            ),
+          ),
+        ),
+      );
+      await settle(t);
+      expect(t.takeException(), isNull);
+      expect(find.byType(Card), findsNothing);
+      expect(find.byType(ListTile), findsNothing);
+      await capture(t, 'plus-${form.name}');
+      if (form == FormFactor.tv) {
+        // The remote reaches a plan and picks it.
+        var steps = 0;
+        bool onMonthly() {
+          var found = false;
+          FocusManager.instance.primaryFocus?.context?.visitAncestorElements((
+            e,
+          ) {
+            found = e.widget.key == const ValueKey('plus-paywall-plan-monthly');
+            return !found;
+          });
+          return found;
+        }
+
+        while (!onMonthly() && steps++ < 6) {
+          await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+          await settle(t);
+        }
+        expect(onMonthly(), isTrue);
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settle(t);
+        expect(
+          t.widget<KFocusable>(_key('plus-paywall-plan-monthly')).selected,
+          isTrue,
+        );
+      }
+    });
+  }
+
   testWidgets('buying the chosen plan turns Kinolune+ on', (t) async {
     await open(t);
     await t.tap(_key('plus-paywall-plan-monthly'));
     await t.pump();
     expect(
-      t.widget<ListTile>(_key('plus-paywall-plan-monthly')).selected,
+      t.widget<KFocusable>(_key('plus-paywall-plan-monthly')).selected,
       isTrue,
     );
     await t.tap(_key('plus-paywall-buy'));

@@ -25,6 +25,10 @@ import UserNotifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinoluneTransparency") {
       SystemTransparency.shared.attach(registrar.messenger())
     }
+    // UI-050: the remote in the Dynamic Island.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinoluneRemoteIsland") {
+      RemoteIsland.shared.attach(registrar.messenger())
+    }
     // SUB-013: APNs token and the pushes received while the app was closed.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinolunePush") {
       PushBridge.shared.attach(registrar.messenger())

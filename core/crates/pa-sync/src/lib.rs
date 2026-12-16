@@ -42,6 +42,8 @@
 //!   offsets measured like NTP, the cluster time (median of the offsets),
 //!   the conflict log of ops from the future and «часы расходятся».
 //!
+//! - [`remote`]: a phone as the remote of another device (UI-050): the
+//!   `remote` message with the player's state and the commands, sealed.
 //! - [`twitch_auth`]: Twitch sign-in on all of the family's devices
 //!   (TWI-045): the `twitch_auth/<profile>` register with the token pair
 //!   sealed with the family key, the device flags and what a device does
@@ -104,6 +106,7 @@ pub mod op;
 pub mod outbox;
 pub mod profiles;
 pub mod proto;
+pub mod remote;
 pub mod seal;
 pub mod setup;
 pub mod skew;

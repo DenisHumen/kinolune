@@ -13,7 +13,7 @@
 //! announcing go through the system's Bonjour: [`PlatformBrowser`] and
 //! [`PlatformAnnouncer`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -24,6 +24,7 @@ use pa_discovery::DeviceClass;
 use pa_sync::lan::service::{
     PlatformBonjour, ServiceConfig, ServiceError, ServiceEvent, SyncLibrary, SyncService,
 };
+use pa_sync::remote::RemoteAction;
 use pa_sync::seal::SealKey;
 use pa_sync::{Op, OpId};
 
@@ -142,6 +143,101 @@ pub trait FamilyListener: Send + Sync {
     /// `device` of the active profile started a title this library has
     /// (TV-014).
     fn on_playing_elsewhere(&self, device: String, item_id: String);
+    /// A phone of the active profile pressed a key of its remote (UI-050).
+    fn on_remote(&self, command: FamilyRemoteCommand);
+}
+
+/// What the player here does, for the remote on a phone (UI-050).
+#[derive(Clone, PartialEq, uniffi::Record)]
+pub struct FamilyPlaying {
+    /// The movie, or the show of an episode.
+    pub title: String,
+    /// The episode.
+    pub subtitle: Option<String>,
+    /// Told only when it is `https`: a file of this device says nothing to
+    /// another one.
+    pub poster_url: Option<String>,
+    pub position_ms: u64,
+    /// 0 if unknown.
+    pub duration_ms: u64,
+    pub playing: bool,
+    pub rate: f64,
+    /// 0 to 100.
+    pub volume: f64,
+}
+
+impl FamilyPlaying {
+    /// The JSON of `clients/flutter/app/lib/remote/remote_protocol.dart`.
+    fn to_json(&self, profile: &str) -> String {
+        let poster = self.poster_url.as_deref();
+        serde_json::json!({
+            "v": 1,
+            "profile": profile,
+            "title": self.title,
+            "subtitle": self.subtitle,
+            "poster": poster.filter(|p| p.starts_with("https://")),
+            "pos": self.position_ms,
+            "dur": self.duration_ms,
+            "playing": self.playing,
+            "rate": self.rate,
+            "volume": self.volume.round(),
+        })
+        .to_string()
+    }
+}
+
+/// A key of the remote on a phone (UI-050).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FamilyRemoteCommand {
+    Play,
+    Pause,
+    Up,
+    Down,
+    Left,
+    Right,
+    Ok,
+    Back,
+    Home,
+    VolumeUp,
+    VolumeDown,
+    /// To this position.
+    Seek {
+        position_ms: u64,
+    },
+    /// By this much, back when negative.
+    Skip {
+        by_ms: i64,
+    },
+}
+
+impl FamilyRemoteCommand {
+    /// `None`: not a command, one this version does not know, or one of
+    /// another profile.
+    fn from_json(j: &serde_json::Value, profile: &str) -> Option<Self> {
+        if j["profile"].as_str() != Some(profile) {
+            return None;
+        }
+        Some(match j["do"].as_str()? {
+            "play" => Self::Play,
+            "pause" => Self::Pause,
+            "up" => Self::Up,
+            "down" => Self::Down,
+            "left" => Self::Left,
+            "right" => Self::Right,
+            "ok" => Self::Ok,
+            "back" => Self::Back,
+            "home" => Self::Home,
+            "volumeUp" => Self::VolumeUp,
+            "volumeDown" => Self::VolumeDown,
+            "seek" => Self::Seek {
+                position_ms: u64::try_from(j["ms"].as_i64()?).unwrap_or(0),
+            },
+            "skip" => Self::Skip {
+                by_ms: j["ms"].as_i64()?,
+            },
+            _ => return None,
+        })
+    }
 }
 
 struct Library(Arc<c::Catalog>);
@@ -287,6 +383,7 @@ impl FamilySync {
         let catalog = Arc::clone(&self.library.catalog);
         let service = Arc::downgrade(&self.service);
         std::thread::spawn(move || {
+            let mut done = VecDeque::<String>::new();
             while let Ok(event) = events.recv() {
                 match event {
                     ServiceEvent::LibraryChanged => listener.on_change(FamilyChange::Library),
@@ -309,10 +406,49 @@ impl FamilySync {
                             listener.on_playing_elsewhere(device.name, item.to_string());
                         }
                     }
+                    ServiceEvent::Remote(r) if r.action == RemoteAction::Command => {
+                        let Ok(profile) = catalog.sync_profile() else {
+                            continue;
+                        };
+                        let j = serde_json::from_str(&r.body).unwrap_or_default();
+                        let Some(command) = FamilyRemoteCommand::from_json(&j, &profile) else {
+                            continue;
+                        };
+                        // A key sent again because the answer was lost.
+                        if let Some(id) = j["id"].as_str() {
+                            if done.iter().any(|d| d == id) {
+                                continue;
+                            }
+                            done.push_back(id.to_owned());
+                            if done.len() > 32 {
+                                done.pop_front();
+                            }
+                        }
+                        listener.on_remote(command);
+                    }
                     _ => {}
                 }
             }
         });
+    }
+
+    /// Tells the phones of the family what plays here (UI-050): at once when
+    /// it changes and every five seconds. `None`: the player closed. Does
+    /// nothing without a family.
+    pub fn tell_playing(&self, playing: Option<FamilyPlaying>) -> Result<()> {
+        if !self.service.is_paired() {
+            return Ok(());
+        }
+        let (action, body) = match playing {
+            Some(p) => {
+                let catalog = &self.library.catalog;
+                let profile = catalog.sync_profile().map_err(FamilyError::failed)?;
+                (RemoteAction::State, p.to_json(&profile))
+            }
+            None => (RemoteAction::Ended, r#"{"v":1}"#.to_owned()),
+        };
+        self.service.remote_send(action, None, &body)?;
+        Ok(())
     }
 
     /// A fresh one-time code to show; an earlier one stops working.
