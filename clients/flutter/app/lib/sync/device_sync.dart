@@ -9,7 +9,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show debugPrint, immutable;
+import 'package:flutter/foundation.dart'
+    show debugPrint, immutable, visibleForTesting;
 import 'package:pa_core/pa_core.dart';
 
 export 'package:pa_core/pa_core.dart' show CoreDeviceClass;
@@ -199,6 +200,10 @@ class SyncException implements Exception {
 enum SyncEventKind {
   /// Changes from another device are in the library.
   libraryChanged,
+
+  /// This device has changes the cloud has not taken yet (SYNC-022); once,
+  /// until the next [DeviceSync.cloudSyncNow].
+  cloudPending,
 
   /// The device list or online states changed.
   devicesChanged,
@@ -926,6 +931,7 @@ class CoreDeviceSync implements DeviceSync {
     required String dataDir,
     required String deviceName,
     required CoreDeviceClass deviceClass,
+    @visibleForTesting bool loopback = false,
   }) async {
     try {
       return CoreDeviceSync._(
@@ -935,7 +941,7 @@ class CoreDeviceSync implements DeviceSync {
             dataDir: dataDir,
             deviceName: deviceName,
             deviceClass: deviceClass,
-            loopback: false,
+            loopback: loopback,
           ),
         ),
       );
@@ -947,6 +953,7 @@ class CoreDeviceSync implements DeviceSync {
   static SyncEvent _event(CoreSyncEvent e) => SyncEvent(
     switch (e.kind) {
       CoreSyncEventKind.libraryChanged => SyncEventKind.libraryChanged,
+      CoreSyncEventKind.cloudPending => SyncEventKind.cloudPending,
       CoreSyncEventKind.devicesChanged => SyncEventKind.devicesChanged,
       CoreSyncEventKind.paired => SyncEventKind.paired,
       CoreSyncEventKind.pairingFailed => SyncEventKind.pairingFailed,

@@ -8,10 +8,10 @@
 //! Directories are implicit on the server: a directory exists once it was
 //! created here or holds a file.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::io::Read;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use pa_vfs::{
     ByteSource, DirEntry, EntryKind, ErrorKind, Metadata, Vfs, VfsError, VfsPath, VfsWrite,
@@ -24,6 +24,12 @@ use crate::http::{Http, Request, encode, status_error};
 const CHUNK: usize = 192 * 1024;
 /// Largest read of one request (the backend serves 1 MiB).
 const READ: u64 = 1024 * 1024;
+/// Smallest read asked for.
+const READ_MIN: u64 = 16 * 1024;
+/// Largest piece kept between rounds, and how many of a file: its header
+/// and its tail.
+const KEEP_PIECE: usize = 64 * 1024;
+const KEEP_PIECES: usize = 4;
 
 /// Credentials of the requests: the service token and the device proof.
 pub trait SyncAuth: Send + Sync + fmt::Debug {
@@ -40,14 +46,96 @@ pub trait SyncAuth: Send + Sync + fmt::Debug {
     ) -> Result<String, VfsError>;
 }
 
-/// The sync storage of the signed-in account.
+/// What is kept between rounds (SYNC-022): the connection, and the pieces
+/// of journals already read. A round of a device with nothing new is one
+/// request (the listing), a round that writes two. Cheap to clone; one per
+/// account.
+#[derive(Debug, Clone, Default)]
+pub struct SyncCache {
+    http: Http,
+    files: Arc<Mutex<HashMap<String, CachedFile>>>,
+}
+
+/// Pieces of one file in one state of it.
+#[derive(Debug, Default)]
+struct CachedFile {
+    size: u64,
+    /// The server's time of that state; `None` after an own write, until
+    /// the next listing tells it.
+    updated_ms: Option<i64>,
+    /// `(offset, bytes)`, the newest last.
+    pieces: Vec<(u64, Vec<u8>)>,
+}
+
+impl CachedFile {
+    fn get(&self, offset: u64, len: usize) -> Option<&[u8]> {
+        self.pieces.iter().find_map(|(at, bytes)| {
+            let from = usize::try_from(offset.checked_sub(*at)?).ok()?;
+            bytes.get(from..from.checked_add(len)?)
+        })
+    }
+
+    fn put(&mut self, offset: u64, bytes: Vec<u8>) {
+        if bytes.len() > KEEP_PIECE {
+            return;
+        }
+        if self.pieces.len() >= KEEP_PIECES {
+            self.pieces.remove(0);
+        }
+        self.pieces.push((offset, bytes));
+    }
+
+    /// The file after an own write of `data` at `offset`: the piece it
+    /// continues (the tail the next write looks at) grows with it.
+    fn wrote(&mut self, offset: u64, data: &[u8], size: u64) {
+        if offset == 0 {
+            self.pieces.clear();
+            self.put(0, data.to_vec());
+        } else {
+            self.pieces.retain_mut(|(at, bytes)| {
+                let end = *at + bytes.len() as u64;
+                if end < offset {
+                    return true;
+                }
+                if end > offset {
+                    return false;
+                }
+                bytes.extend_from_slice(data);
+                // Only the end of a piece that grew too long is kept.
+                let cut = bytes.len().saturating_sub(KEEP_PIECE);
+                bytes.drain(..cut);
+                *at += cut as u64;
+                true
+            });
+        }
+        self.size = size;
+        self.updated_ms = None;
+    }
+}
+
+/// The sync storage of the signed-in account, for one round: the listing is
+/// taken once, what changes after it is for the next round.
 #[derive(Debug)]
 pub struct KinoluneSyncFs {
-    http: Http,
-    base: String,
-    auth: Arc<dyn SyncAuth>,
+    api: Arc<Api>,
+    listed: Mutex<HashMap<String, Files>>,
     dirs: Mutex<HashSet<String>>,
 }
+
+/// Files of a folder: name → size and the server's time of the last change
+/// (`None`: written by this round, the next listing tells).
+type Files = BTreeMap<String, (u64, Option<i64>)>;
+
+#[derive(Debug)]
+struct Api {
+    base: String,
+    auth: Arc<dyn SyncAuth>,
+    cache: SyncCache,
+}
+
+/// Folders of the journals (`pa_sync::folder::DIR`): the server has no
+/// folders to make, these always exist.
+const JOURNAL_DIRS: [&str; 2] = [".kinolune", ".kinolune/state"];
 
 #[derive(Deserialize)]
 struct FileInfo {
@@ -66,11 +154,11 @@ fn rel(path: &VfsPath) -> &str {
     path.as_str().trim_start_matches('/')
 }
 
-fn file_meta(size: u64, modified: i64) -> Metadata {
+fn file_meta(size: u64, modified_ms: Option<i64>) -> Metadata {
     Metadata {
         kind: EntryKind::File,
         size,
-        modified_ms: Some(modified),
+        modified_ms,
     }
 }
 
@@ -82,17 +170,7 @@ fn dir_meta() -> Metadata {
     }
 }
 
-impl KinoluneSyncFs {
-    /// `base`: the backend's origin (`https://…`, no trailing `/`).
-    pub fn new(base: impl Into<String>, auth: Arc<dyn SyncAuth>) -> Self {
-        Self {
-            http: Http::default(),
-            base: base.into().trim_end_matches('/').to_owned(),
-            auth,
-            dirs: Mutex::new(HashSet::new()),
-        }
-    }
-
+impl Api {
     /// One authenticated request; non-2xx answers become errors (storage
     /// full: [`ErrorKind::StorageFull`]; read-only after the subscription:
     /// [`ErrorKind::PermissionDenied`]).
@@ -113,7 +191,7 @@ impl KinoluneSyncFs {
             req.body = body;
         }
         req.limit = READ + 1024;
-        let r = self.http.send(req)?;
+        let r = self.cache.http.send(req)?;
         if r.ok() {
             return Ok(r);
         }
@@ -124,17 +202,100 @@ impl KinoluneSyncFs {
         })
     }
 
+    fn files(&self) -> MutexGuard<'_, HashMap<String, CachedFile>> {
+        self.cache
+            .files
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Folder and name of a server path.
+fn split(path: &str) -> (&str, &str) {
+    path.rsplit_once('/').unwrap_or(("", path))
+}
+
+impl KinoluneSyncFs {
+    /// `base`: the backend's origin (`https://…`, no trailing `/`).
+    pub fn new(base: impl Into<String>, auth: Arc<dyn SyncAuth>) -> Self {
+        Self::with_cache(base, auth, SyncCache::default())
+    }
+
+    /// One round that goes on from what earlier rounds of the same account
+    /// left in `cache`.
+    pub fn with_cache(base: impl Into<String>, auth: Arc<dyn SyncAuth>, cache: SyncCache) -> Self {
+        Self {
+            api: Arc::new(Api {
+                base: base.into().trim_end_matches('/').to_owned(),
+                auth,
+                cache,
+            }),
+            listed: Mutex::default(),
+            dirs: Mutex::new(JOURNAL_DIRS.map(str::to_owned).into()),
+        }
+    }
+
     fn known_dir(&self, path: &str) -> bool {
         path.is_empty() || self.dirs.lock().map(|d| d.contains(path)).unwrap_or(false)
     }
 
-    fn list_rel(&self, dir: &str) -> pa_vfs::Result<Vec<FileInfo>> {
-        let r = self.call(
+    /// The files of `dir`, asked once per round.
+    fn list_rel(&self, dir: &str) -> pa_vfs::Result<Files> {
+        let mut listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(files) = listed.get(dir) {
+            return Ok(files.clone());
+        }
+        let r = self.api.call(
             "GET",
             &format!("/v1/sync/files?dir={}", encode(dir)),
             Vec::new(),
         )?;
-        Ok(r.json::<Listing>("Kinolune+ cloud listing")?.files)
+        let files: Files = r
+            .json::<Listing>("Kinolune+ cloud listing")?
+            .files
+            .into_iter()
+            .map(|f| (split(&f.path).1.to_owned(), (f.size, Some(f.updated_ms))))
+            .collect();
+        listed.insert(dir.to_owned(), files.clone());
+        Ok(files)
+    }
+
+    /// An own write or removal (`None`) in the listing of this round.
+    fn note(&self, path: &str, size: Option<u64>) {
+        let (dir, name) = split(path);
+        let mut listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(files) = listed.get_mut(dir) {
+            match size {
+                Some(size) => {
+                    files.insert(name.to_owned(), (size, None));
+                }
+                None => {
+                    files.remove(name);
+                }
+            }
+        }
+    }
+
+    /// One `PUT`; keeps the listing and the cache in step.
+    fn put(&self, path: &str, offset: u64, data: Vec<u8>) -> pa_vfs::Result<()> {
+        let sent = self.api.call(
+            "PUT",
+            &format!("/v1/sync/file?path={}&offset={offset}", encode(path)),
+            data.clone(),
+        );
+        let mut files = self.api.files();
+        if let Err(e) = sent {
+            // Written or not, nobody knows: read it again.
+            files.remove(path);
+            return Err(e);
+        }
+        let file = files.entry(path.to_owned()).or_default();
+        let end = offset + data.len() as u64;
+        let size = if offset == 0 { end } else { file.size.max(end) };
+        file.wrote(offset, &data, size);
+        drop(files);
+        self.note(path, Some(size));
+        Ok(())
     }
 }
 
@@ -149,12 +310,11 @@ impl Vfs for KinoluneSyncFs {
         }
         files
             .into_iter()
-            .map(|f| {
-                let name = f.path.rsplit('/').next().unwrap_or(&f.path).to_owned();
+            .map(|(name, (size, updated))| {
                 Ok(DirEntry {
                     path: dir.join(&name)?,
                     name,
-                    metadata: file_meta(f.size, f.updated_ms),
+                    metadata: file_meta(size, updated),
                 })
             })
             .collect()
@@ -162,27 +322,20 @@ impl Vfs for KinoluneSyncFs {
 
     fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
         let p = rel(path);
-        if p.is_empty() {
+        if self.known_dir(p) {
             return Ok(dir_meta());
         }
-        match self.call(
-            "GET",
-            &format!("/v1/sync/stat?path={}", encode(p)),
-            Vec::new(),
-        ) {
-            Ok(r) => {
-                let f: FileInfo = r.json("Kinolune+ cloud stat")?;
-                Ok(file_meta(f.size, f.updated_ms))
-            }
-            Err(e) if e.kind() == ErrorKind::NotFound => {
-                if self.known_dir(p) || !self.list_rel(p)?.is_empty() {
-                    Ok(dir_meta())
-                } else {
-                    Err(e)
-                }
-            }
-            Err(e) => Err(e),
+        let (dir, name) = split(p);
+        if let Some((size, updated)) = self.list_rel(dir)?.get(name) {
+            return Ok(file_meta(*size, *updated));
         }
+        if !self.list_rel(p)?.is_empty() {
+            return Ok(dir_meta());
+        }
+        Err(VfsError::new(
+            ErrorKind::NotFound,
+            "no such file in the cloud",
+        ))
     }
 
     fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
@@ -193,9 +346,26 @@ impl Vfs for KinoluneSyncFs {
                 "a folder, not a file",
             ));
         }
+        let p = rel(path).to_owned();
+        {
+            let mut files = self.api.files();
+            let file = files.entry(p.clone()).or_default();
+            // What is kept counts only for the very same state: size and
+            // time. An own write is of unknown time until it is listed.
+            let same = file.size == meta.size
+                && match (file.updated_ms, meta.modified_ms) {
+                    (Some(had), Some(now)) => had == now,
+                    _ => true,
+                };
+            if !same {
+                file.pieces.clear();
+            }
+            file.size = meta.size;
+            file.updated_ms = meta.modified_ms;
+        }
         Ok(Box::new(CloudFile {
-            fs: self.clone_handle(),
-            path: rel(path).to_owned(),
+            api: Arc::clone(&self.api),
+            path: p,
             size: meta.size,
         }))
     }
@@ -205,27 +375,11 @@ impl Vfs for KinoluneSyncFs {
     }
 }
 
-impl KinoluneSyncFs {
-    fn clone_handle(&self) -> Arc<KinoluneSyncFs> {
-        Arc::new(KinoluneSyncFs {
-            http: self.http.clone(),
-            base: self.base.clone(),
-            auth: Arc::clone(&self.auth),
-            dirs: Mutex::new(HashSet::new()),
-        })
-    }
-}
-
 impl VfsWrite for KinoluneSyncFs {
+    /// Folders are implicit on the server: nothing to send.
     fn create_dir(&self, path: &VfsPath) -> pa_vfs::Result<()> {
-        let p = rel(path).to_owned();
-        self.call(
-            "POST",
-            &format!("/v1/sync/dir?path={}", encode(&p)),
-            Vec::new(),
-        )?;
         if let Ok(mut d) = self.dirs.lock() {
-            d.insert(p);
+            d.insert(rel(path).to_owned());
         }
         Ok(())
     }
@@ -237,40 +391,25 @@ impl VfsWrite for KinoluneSyncFs {
         data: &mut dyn Read,
         len: u64,
     ) -> pa_vfs::Result<u64> {
-        let p = encode(rel(path));
-        let mut written = 0u64;
-        let mut buf = vec![0u8; CHUNK];
+        let p = rel(path);
         // Offset 0 creates or truncates (an empty file too).
         if len == 0 {
-            self.call(
-                "PUT",
-                &format!("/v1/sync/file?path={p}&offset={offset}"),
-                Vec::new(),
-            )?;
+            self.put(p, offset, Vec::new())?;
             return Ok(0);
         }
+        let mut written = 0u64;
         while written < len {
-            let want = usize::try_from((len - written).min(CHUNK as u64)).unwrap_or(CHUNK);
-            let mut got = 0;
-            while got < want {
-                let n = data
-                    .read(&mut buf[got..want])
-                    .map_err(|e| VfsError::new(ErrorKind::Other, format!("read: {}", e.kind())))?;
-                if n == 0 {
-                    break;
-                }
-                got += n;
-            }
-            if got == 0 {
+            let mut piece = Vec::new();
+            let want = (len - written).min(CHUNK as u64);
+            data.take(want)
+                .read_to_end(&mut piece)
+                .map_err(|e| VfsError::new(ErrorKind::Other, format!("read: {}", e.kind())))?;
+            if piece.is_empty() {
                 break;
             }
-            let at = offset + written;
-            self.call(
-                "PUT",
-                &format!("/v1/sync/file?path={p}&offset={at}"),
-                buf[..got].to_vec(),
-            )?;
-            written += got as u64;
+            let got = piece.len() as u64;
+            self.put(p, offset + written, piece)?;
+            written += got;
         }
         Ok(written)
     }
@@ -283,11 +422,14 @@ impl VfsWrite for KinoluneSyncFs {
     }
 
     fn remove_file(&self, path: &VfsPath) -> pa_vfs::Result<()> {
-        self.call(
+        let p = rel(path);
+        self.api.files().remove(p);
+        self.api.call(
             "DELETE",
-            &format!("/v1/sync/file?path={}", encode(rel(path))),
+            &format!("/v1/sync/file?path={}", encode(p)),
             Vec::new(),
         )?;
+        self.note(p, None);
         Ok(())
     }
 
@@ -302,7 +444,7 @@ impl VfsWrite for KinoluneSyncFs {
 /// A file of the storage read by ranges.
 #[derive(Debug)]
 struct CloudFile {
-    fs: Arc<KinoluneSyncFs>,
+    api: Arc<Api>,
     path: String,
     size: u64,
 }
@@ -317,16 +459,35 @@ impl ByteSource for CloudFile {
             return Ok(0);
         }
         let len = (buf.len() as u64).min(READ).min(self.size - offset);
-        let r = self.fs.call(
+        let want = usize::try_from(len).unwrap_or(buf.len());
+        if let Some(bytes) = self
+            .api
+            .files()
+            .get(&self.path)
+            .and_then(|f| f.get(offset, want))
+        {
+            buf[..want].copy_from_slice(bytes);
+            return Ok(want);
+        }
+        // A little more than asked: the next reads are of the same place.
+        let ask = len.max(READ_MIN).min(self.size - offset);
+        let r = self.api.call(
             "GET",
             &format!(
-                "/v1/sync/file?path={}&start={offset}&len={len}",
+                "/v1/sync/file?path={}&start={offset}&len={ask}",
                 encode(&self.path)
             ),
             Vec::new(),
         )?;
-        let n = r.body.len().min(buf.len());
+        let n = r.body.len().min(want);
         buf[..n].copy_from_slice(&r.body[..n]);
+        // A short answer means the file changed under us: not kept.
+        if r.body.len() as u64 == ask
+            && let Some(f) = self.api.files().get_mut(&self.path)
+            && f.size == self.size
+        {
+            f.put(offset, r.body);
+        }
         Ok(n)
     }
 }

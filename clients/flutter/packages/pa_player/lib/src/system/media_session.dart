@@ -126,6 +126,10 @@ typedef MediaSessionHandler =
 /// the newest claim is shown and gets the commands, so a video on top of
 /// paused music takes over the notification and gives it back on close.
 ///
+/// On Windows it drives SystemMediaTransportControls (PLAY-DSK-006): the
+/// media panel of the volume flyout and the lock screen, and the media keys,
+/// also while another window is in front.
+///
 /// Elsewhere (and in tests, unless [enabled]) it does nothing.
 class SystemMediaSession {
   SystemMediaSession({
@@ -133,10 +137,17 @@ class SystemMediaSession {
     bool? enabled,
     Duration Function()? clock,
   }) : _channel = channel ?? const MethodChannel(channelName),
-       enabled = enabled ?? (!kIsWeb && Platform.isAndroid),
+       enabled = enabled ?? _platformHasSession,
        _clock = clock ?? _stopwatchClock() {
     if (this.enabled) _channel.setMethodCallHandler(_onCall);
   }
+
+  // Not in tests on a Windows host: nobody answers the channel there.
+  static bool get _platformHasSession =>
+      !kIsWeb &&
+      (Platform.isAndroid ||
+          (Platform.isWindows &&
+              !Platform.environment.containsKey('FLUTTER_TEST')));
 
   static const channelName = 'app.kinolune/media_session';
 

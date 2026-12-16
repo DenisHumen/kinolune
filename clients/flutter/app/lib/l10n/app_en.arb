@@ -3271,6 +3271,14 @@
   "@libraryDeleteFolders": {
     "description": "LIB-029: group of the folders deleted because they are left empty."
   },
+  "libraryDeleteForget": "Remove from library",
+  "@libraryDeleteForget": {
+    "description": "Button of the delete dialog when the files are already gone from the source (BUG-135)."
+  },
+  "libraryDeleteForgotten": "Removed from the library",
+  "@libraryDeleteForgotten": {
+    "description": "Snackbar after an entry whose files were already gone left the library (BUG-135)."
+  },
   "libraryDeleteMedia": "Media files",
   "@libraryDeleteMedia": {
     "description": "LIB-029: group of the media files in the delete confirmation."
@@ -3284,7 +3292,7 @@
       }
     }
   },
-  "libraryDeleteNothing": "No files to delete were found.",
+  "libraryDeleteNothing": "The files are already gone from the source: they were deleted from another device or by hand. You can remove the entry from the library.",
   "@libraryDeleteNothing": {
     "description": "LIB-029: an empty delete plan."
   },
@@ -5086,6 +5094,10 @@
   "personalAllVideos": "All videos",
   "personalCannotPlay": "This video cannot be played here.",
   "personalCategories": "Categories",
+  "personalCategoryAdd": "Add category",
+  "@personalCategoryAdd": {
+    "description": "Tooltip of the button that adds a category to the list (BUG-149)."
+  },
   "personalChangeLock": "Change the lock",
   "personalChooseLibrary": "Personal library",
   "personalClearProgress": "Remove from Continue watching",
@@ -5548,9 +5560,17 @@
   "@remoteInputNotificationTitle": {
     "description": "UI-027: local notification on the phone when the app is in the background."
   },
+  "remoteInputSecretHide": "Hide what is typed",
+  "@remoteInputSecretHide": {
+    "description": "Tooltip of the button that hides the typed password or PIN (BUG-149)."
+  },
   "remoteInputSecretHint": "Sent encrypted and not kept on this phone",
   "@remoteInputSecretHint": {
     "description": "UI-027: under a password field of the phone's input sheet."
+  },
+  "remoteInputSecretShow": "Show what is typed",
+  "@remoteInputSecretShow": {
+    "description": "Tooltip of the button that shows the typed password or PIN (BUG-149)."
   },
   "remoteInputSheetTitle": "Typing on {device}",
   "@remoteInputSheetTitle": {
@@ -5950,6 +5970,15 @@
     }
   },
   "reviewWhyAnimeDb": "found in the anime database",
+  "reviewWhyBeyondProvider": "the databases have no episode {episode}",
+  "@reviewWhyBeyondProvider": {
+    "description": "Review reason (META-038): an episode of the files no database has, e.g. S1E25.",
+    "placeholders": {
+      "episode": {
+        "type": "String"
+      }
+    }
+  },
   "reviewWhyButton": "Why?",
   "reviewWhyById": "found by its {site} ID",
   "@reviewWhyById": {
@@ -6010,6 +6039,15 @@
       }
     }
   },
+  "reviewWhySeasonCollision": "files of different seasons ({seasons}) landed on one episode",
+  "@reviewWhySeasonCollision": {
+    "description": "Review reason (META-038): files the folders put in different seasons landed on the same episode.",
+    "placeholders": {
+      "seasons": {
+        "type": "String"
+      }
+    }
+  },
   "reviewWhySeasonConflict": "season unclear: {scan} by the file layout, {name} by the file name",
   "@reviewWhySeasonConflict": {
     "description": "Review reason (BUG-075): the scan (folders, sequel number) and the episode renumbering read a different season for a file of the work.",
@@ -6023,6 +6061,10 @@
     }
   },
   "reviewWhySeries": "series",
+  "reviewWhySpecialGuessed": "unclear which special this is",
+  "@reviewWhySpecialGuessed": {
+    "description": "Review reason (META-039): the special is numbered by its release, the databases list more specials."
+  },
   "reviewWhyTied": "another title scores the same",
   "reviewWhyTitle": "title matches by {percent}%",
   "@reviewWhyTitle": {
@@ -6031,6 +6073,10 @@
         "type": "int"
       }
     }
+  },
+  "reviewWhyUnplaced": "some files have no place among the episodes",
+  "@reviewWhyUnplaced": {
+    "description": "Review reason (META-038): a numbered file has no episode in the matched series."
   },
   "reviewWhyYearDiffers": "year {fileYear} in the file, {year} here",
   "@reviewWhyYearDiffers": {
@@ -6470,6 +6516,10 @@
         "type": "String"
       }
     }
+  },
+  "serverSetupAlreadyAdded": "This server is already connected.",
+  "@serverSetupAlreadyAdded": {
+    "description": "Shown when the QR code of a server that is already a source is opened (SRV-026)."
   },
   "serverSetupBannerLine": "Kinolune server “{name}” found — set it up?",
   "@serverSetupBannerLine": {

@@ -57,6 +57,16 @@ MusicTrack track(
 );
 
 void main() {
+  test('the folder of a track, Windows paths too (BUG-144)', () {
+    expect(folderOfPath(r'C:\Music\Live\01 Intro.flac'), r'C:\Music\Live');
+    expect(folderOfPath('C:/Music/Live/01 Intro.flac'), 'C:/Music/Live');
+    expect(folderOfPath(r'\\nas\music\Live\a.flac'), r'\\nas\music\Live');
+    expect(folderOfPath('/music/Live/a.flac'), '/music/Live');
+    expect(folderOfPath(r'/music/Live/AC\DC.flac'), '/music/Live');
+    expect(folderOfPath('smb://nas/music/a.flac'), 'smb://nas/music');
+    expect(folderOfPath('a.flac'), 'a.flac');
+  });
+
   group('format badge', () {
     test('lossless with depth and rate, lossy with bitrate', () {
       expect(

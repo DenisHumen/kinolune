@@ -90,7 +90,7 @@ seasons = { 1 = "6-26" }
 | `files` | пути файлов с диапазонами `{a..b}` |
 | `[[moves]]` `from`, `to` | перемещения после первого прогона; затем скан и метаданные ещё раз |
 | `anime_lists` | строки `<anime …>` из `anime-list-master.xml` |
-| `[[tmdb.tv]]` | `id`, `name`, `original`, `year`, `aka`, `seasons` |
+| `[[tmdb.tv]]` | `id`, `name`, `original`, `year`, `aka`, `seasons`, `season_years` (год начала сезона), `groups` (группы эпизодов: `[["1x1-1x25", "1x26-1x50"]]`) |
 | `[[tmdb.movie]]` | `id`, `title`, `original`, `year`, `imdb`, `aka` |
 | `[[shikimori]]` | `id` (MAL id), `kind`, `russian`, `parent` |
 | `[[offline]]` | запись anime-offline-database: `anidb`, `mal`, `type`, `episodes` |

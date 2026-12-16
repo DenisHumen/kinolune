@@ -46,7 +46,8 @@ import '../screens/twitch/twitch_play.dart' show playTwitch;
 import '../services/app_services.dart';
 import '../shell/app_shell.dart';
 import '../sources/cloud_link.dart' show CloudRedirects;
-import '../sources/server_notice.dart' show serverIdOfSetupLink;
+import '../sources/server_notice.dart'
+    show serverAddressOfSetupLink, serverIdOfSetupLink;
 import '../twitch/twitch_models.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
 
@@ -96,7 +97,9 @@ sealed class AppLink {
       // family, `setup?v=1&c=…`, has no `server` and is not a link here).
       case 'setup':
         final id = serverIdOfSetupLink(link);
-        return id == null ? null : NewServerLink(id);
+        return id == null
+            ? null
+            : NewServerLink(id, address: serverAddressOfSetupLink(link));
     }
     return null;
   }
@@ -200,10 +203,13 @@ class OAuthLink extends AppLink {
 }
 
 /// `kinolune://setup?server=<id>`: set up the new server [id] (SRV-023).
-/// Only the id: the app finds the server on its LAN before anything.
+/// The app finds the server on its LAN before anything. With [address]
+/// (the QR code of the server's own web page, SRV-026) a server that is set
+/// up already is added, too.
 class NewServerLink extends AppLink {
-  const NewServerLink(this.id);
+  const NewServerLink(this.id, {this.address});
   final String id;
+  final String? address;
 }
 
 /// A media file to play as it is (outside the library).
@@ -325,11 +331,11 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
   switch (link) {
     case OAuthLink(link: final redirect):
       CloudRedirects.deliver(redirect);
-    case NewServerLink(:final id):
+    case NewServerLink(:final id, :final address):
       final nav = homeNav();
       final ctx = nav?.context;
       if (ctx == null || !ctx.mounted) return;
-      await openNewServer(ctx, id);
+      await openNewServer(ctx, id, address: address);
     case SearchLink(:final query):
       shell.select(Section.search);
       final nav = shell.navigatorOf(Section.search);

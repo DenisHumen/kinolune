@@ -96,6 +96,13 @@ struct Tv {
     aka: Vec<String>,
     /// Season number → episode count.
     seasons: BTreeMap<String, u32>,
+    /// Season number → the year it began.
+    #[serde(default)]
+    season_years: BTreeMap<String, u32>,
+    /// Episode groups: the seasons of each in TMDB episodes
+    /// (`"1x1-1x25"`).
+    #[serde(default)]
+    groups: Vec<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -367,6 +374,37 @@ impl Fake {
         let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
         let id = |s: &str| s.parse::<u64>().ok();
         match parts.as_slice() {
+            ["tv", "episode_group", g] => {
+                let group = tmdb.tv.iter().find_map(|t| {
+                    let i = g.strip_prefix(&format!("{}g", t.id))?;
+                    t.groups.get(i.parse::<usize>().ok()?)
+                });
+                let Some(group) = group else {
+                    return not_found(path);
+                };
+                let parts: Vec<Value> = group
+                    .iter()
+                    .enumerate()
+                    .map(|(i, range)| {
+                        let (from, to) = range.split_once('-').expect("`1x1-1x25`");
+                        let (season, first) = from.split_once('x').expect("`1x1`");
+                        let last = to.split_once('x').expect("`1x25`").1;
+                        let (first, last): (u32, u32) =
+                            (first.parse().unwrap(), last.parse().unwrap());
+                        let eps: Vec<Value> = (first..=last)
+                            .enumerate()
+                            .map(|(k, e)| {
+                                json!({
+                                    "id": e, "order": k, "episode_number": e,
+                                    "season_number": season.parse::<u32>().unwrap(),
+                                })
+                            })
+                            .collect();
+                        json!({ "id": format!("p{i}"), "name": format!("Season {}", i + 1), "order": i + 1, "episodes": eps })
+                    })
+                    .collect();
+                ok(json!({ "id": g, "name": "Seasons", "type": 6, "groups": parts }))
+            }
             ["tv", n, rest @ ..] => {
                 let Some(show) = id(n).and_then(|n| tmdb.tv.iter().find(|t| t.id == n)) else {
                     return not_found(path);
@@ -376,7 +414,10 @@ impl Fake {
                         let seasons: Vec<Value> = show
                             .seasons
                             .iter()
-                            .map(|(s, n)| json!({ "season_number": s.parse::<u32>().unwrap(), "episode_count": n }))
+                            .map(|(s, n)| json!({
+                                "season_number": s.parse::<u32>().unwrap(), "episode_count": n,
+                                "air_date": show.season_years.get(s).map(|y| format!("{y}-04-01")),
+                            }))
                             .collect();
                         ok(json!({
                             "id": show.id, "name": show.name, "original_name": show.original,
@@ -393,6 +434,20 @@ impl Fake {
                             .map(|a| json!({ "iso_3166_1": "US", "title": a }))
                             .collect();
                         ok(json!({ "id": show.id, "results": t }))
+                    }
+                    ["episode_groups"] => {
+                        let list: Vec<Value> = show
+                            .groups
+                            .iter()
+                            .enumerate()
+                            .map(|(i, g)| {
+                                json!({
+                                    "id": format!("{}g{i}", show.id), "name": "Seasons",
+                                    "type": 6, "group_count": g.len(), "episode_count": 0,
+                                })
+                            })
+                            .collect();
+                        ok(json!({ "id": show.id, "results": list }))
                     }
                     ["season", s] => {
                         let Some(count) = show.seasons.get(*s) else {

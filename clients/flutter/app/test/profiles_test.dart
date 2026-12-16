@@ -6,6 +6,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -109,6 +110,25 @@ void main() {
       await l.load();
       expect(l.remaining, const Duration(hours: 1));
     });
+  });
+
+  testWidgets('a profile made on another device shows without a restart', (
+    t,
+  ) async {
+    final sync = FakeDeviceSync.demo();
+    final store = FakeProfiles.demo();
+    final s = await demoServices(
+      preferences: _prefs(),
+      profiles: store,
+      sync: sync,
+    );
+    await s.startSync();
+    await _open(t, s);
+    expect(s.profileControl.all.map((p) => p.name), isNot(contains('Zoe')));
+    await store.createProfile(const ProfileSettings(name: 'Zoe'));
+    sync.changeElsewhere();
+    await settle(t);
+    expect(s.profileControl.all.map((p) => p.name), contains('Zoe'));
   });
 
   group('ProfileController', () {

@@ -45,6 +45,10 @@ getrandom.workspace = true
 # Pausing FFmpeg that runs ahead of the player (SIGSTOP/SIGCONT, SRV-008).
 libc.workspace = true
 futures-util.workspace = true
+# The web page (SRV-026): own LAN addresses and QR codes (MIT, no
+# dependencies).
+if-addrs.workspace = true
+qrcodegen = "1.8"
 pa-catalog = { path = "../core/crates/pa-catalog" }
 pa-discovery = { path = "../core/crates/pa-discovery", features = ["mdns", "tls"] }
 pa-endpoints = { path = "../core/crates/pa-endpoints" }

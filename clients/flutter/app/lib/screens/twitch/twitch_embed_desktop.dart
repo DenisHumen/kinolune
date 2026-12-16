@@ -62,6 +62,20 @@ class WindowsTwitchSurface implements TwitchEmbedSurface {
   final void Function(bool fullscreen)? onFullscreen;
   final VoidCallback? onBack;
 
+  /// WebView2 lets a video with sound start only after a click inside the
+  /// page; here the click was on our own button (BUG-139). Set once, before
+  /// the first view.
+  static Future<void>? _environment;
+
+  static Future<void> _prepareEnvironment() => _environment ??=
+      WebviewController.initializeEnvironment(
+        additionalArguments:
+            '--autoplay-policy=no-user-gesture-required', // l10n-ignore
+      ).catchError((Object e) {
+        // Without it the page still opens and waits for a click.
+        debugPrint('WebView2 environment: $e');
+      });
+
   final _controller = WebviewController();
   final _subscriptions = <StreamSubscription<Object?>>[];
   Directory? _folder;
@@ -74,6 +88,8 @@ class WindowsTwitchSurface implements TwitchEmbedSurface {
 
   Future<void> _init() async {
     try {
+      await _prepareEnvironment();
+      if (_disposed) return;
       await _controller.initialize();
       if (_disposed) return;
       final folder = await Directory.systemTemp.createTemp('kinolune-twitch-');

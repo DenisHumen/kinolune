@@ -92,6 +92,7 @@ on:
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - "packaging/server/**"
+      - "tools/qa/web-setup/**"
       - "tools/ffmpeg/**"
       - ".github/workflows/server.yml"
       - "!**/*.md"
@@ -160,6 +161,7 @@ jobs:
           PATTERNS: |
             server/**
             packaging/server/**
+            tools/qa/web-setup/**
             tools/ffmpeg/**
             .dockerignore
             Cargo.toml
@@ -211,14 +213,30 @@ jobs:
         with:
           persist-credentials: false
       - name: Install toolchain from rust-toolchain.toml
-        run: rustup toolchain install && rustup target add "$TARGET" && rustup show active-toolchain
-      - name: musl C toolchain
-        if: matrix.libc == 'musl'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+        run: rustup toolchain install && rustup show active-toolchain
       # No Rust cache on purpose: these binaries are published, so they are
       # built from scratch (no cache poisoning); a build takes a few minutes.
       - name: Build
+        if: matrix.libc == 'gnu'
         run: cargo build --locked --release -p pa-server --features twitch --bin alpha-media --target "$TARGET"
+      # The musl archive is the program of the image with its libraries and our
+      # LGPL FFmpeg, which the scanner needs (packaging/server/Dockerfile).
+      - name: Build with FFmpeg (musl)
+        if: matrix.libc == 'musl'
+        env:
+          IMAGE: ${{ needs.meta.outputs.image }}
+        run: |
+          # CI-014: a pull request that changes neither FFmpeg nor the packaging
+          # takes the FFmpeg files of the published image instead of building
+          # them for 15 minutes. What is published is always built here.
+          ffmpeg=()
+          if [[ $GITHUB_EVENT_NAME == pull_request && $IMAGE == false ]]; then
+            ffmpeg=(--build-context "ffmpeg-files=docker-image://$IMAGE_REPO:edge")
+          fi
+          docker buildx create --use --name kinolune >/dev/null
+          docker buildx build -f packaging/server/Dockerfile --target bundle "${ffmpeg[@]}" \
+            --provenance=false --output "type=local,dest=target/$TARGET/release" .
+          sudo cp -R "target/$TARGET/release/kinolune-server" /usr/local/lib/
       - name: Smoke test (/health)
         run: packaging/server/test/binary-smoke.sh bin "target/$TARGET/release/alpha-media"
       - name: systemd unit (systemctl start in a systemd container)
@@ -232,6 +250,7 @@ jobs:
           cp LICENSE "dist/$name/"
           cp packaging/server/README.md "dist/$name/"
           cp -r packaging/server/systemd "dist/$name/"
+          if [[ $TARGET == *-musl ]]; then cp -r "target/$TARGET/release/kinolune-server" "dist/$name/"; fi
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
           file "dist/$name/alpha-media"
@@ -298,6 +317,12 @@ jobs:
             --load -t "kinolune-server:ci" .
       - name: Smoke test (/health)
         run: packaging/server/test/binary-smoke.sh image kinolune-server:ci
+      - name: The scanner reads durations and tracks with the image's FFmpeg
+        run: |
+          docker run -d --name probe-check -e ALPHA_MEDIA_MDNS=off -e ALPHA_MEDIA_METADATA=off kinolune-server:ci >/dev/null
+          for _ in $(seq 30); do docker exec probe-check test -s /var/lib/kinolune-server/setup-code.txt && break; sleep 1; done
+          python3 -I packaging/server/test/probe-check.py probe-check || { docker logs probe-check | tail -n 40; exit 1; }
+          docker rm -f probe-check >/dev/null
       - name: Transcode tests with our FFmpeg (SRV-008, SRV-012)
         if: matrix.arch == 'amd64'
         run: |
@@ -309,12 +334,18 @@ jobs:
           docker cp "$id:/out/usr/lib/kinolune-server" "$RUNNER_TEMP/ffmpeg"
           docker rm "$id" >/dev/null
           rust_image="$(sed -n 's/^ARG RUST_IMAGE=//p' packaging/server/Dockerfile)"
-          docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP/ffmpeg:/ff:ro" \
-            -e KINOLUNE_TEST_FFMPEG=/ff/ffmpeg -e CARGO_TERM_COLOR=never -w /src "$rust_image" \
+          docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP/ffmpeg:/usr/local/lib/kinolune-server:ro" \
+            -e KINOLUNE_TEST_FFMPEG=/usr/local/lib/kinolune-server/ffmpeg -e CARGO_TERM_COLOR=never -w /src "$rust_image" \
             sh -c 'apk add --no-cache musl-dev >/dev/null && cargo test --locked -p pa-server --test transcode --test optimize -- --nocapture'
       - name: docker compose up -d (SRV-020, /health and mDNS from a neighbour container)
         if: matrix.arch == 'amd64'
         run: packaging/server/test/compose-smoke.sh kinolune-server:ci
+      - name: First-run wizard in a browser (SRV-026, Playwright)
+        if: matrix.arch == 'amd64'
+        run: tools/qa/web-setup/run.sh kinolune-server:ci "$RUNNER_TEMP/web-setup" ru chromium
+      - name: One-command install with Docker on a clean Ubuntu (SRV-026)
+        if: matrix.arch == 'amd64'
+        run: packaging/server/test/docker-install-smoke.sh kinolune-server:ci
       - name: Push by digest
         if: env.PUSH == 'true'
         env:

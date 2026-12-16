@@ -17,6 +17,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
 import '../../widgets/k_overlays.dart';
+import '../../widgets/k_slider.dart';
 
 /// Opens the book player over everything.
 void openBookPlayer(BuildContext context) {
@@ -250,8 +251,10 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 8),
-        Slider(
+        KSlider(
           key: const ValueKey('book-slider'),
+          semanticLabel: chapterTitle,
+          semanticFormatterCallback: (v) => formatTimecode(v.round()),
           value: shown.toDouble().clamp(0, length.toDouble()),
           max: length <= 0 ? 1 : length.toDouble(),
           onChanged: length <= 0 ? null : (v) => setState(() => _drag = v),

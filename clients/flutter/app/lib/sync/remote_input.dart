@@ -561,6 +561,9 @@ class _RemoteInputSheetState extends State<RemoteInputSheet> {
                   helperMaxLines: 2,
                   suffixIcon: secret
                       ? IconButton(
+                          tooltip: _obscured
+                              ? l.remoteInputSecretShow
+                              : l.remoteInputSecretHide,
                           icon: Icon(
                             _obscured ? Icons.visibility : Icons.visibility_off,
                           ),

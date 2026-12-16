@@ -11,6 +11,7 @@ import 'package:pa_player/pa_player.dart' show Equalizer, EqualizerPreset;
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
 import '../../services/external_links.dart';
+import '../../widgets/k_slider.dart';
 import '../../widgets/settings_tiles.dart';
 import 'scrobbling.dart';
 import '../../widgets/k_overlays.dart';
@@ -141,15 +142,15 @@ class _Slider extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
-          SizedBox(width: 88, child: Text(label)),
+          SizedBox(width: 112, child: Text(label)),
           Expanded(
-            child: Slider(
+            child: KSlider(
               value: v,
               min: Equalizer.minGainDb,
               max: Equalizer.maxGainDb,
               divisions: 48,
-              label: db,
-              semanticFormatterCallback: (_) => '$label $db',
+              semanticLabel: label,
+              semanticFormatterCallback: (v) => '${v.toStringAsFixed(1)} dB',
               onChanged: enabled ? onChanged : null,
             ),
           ),

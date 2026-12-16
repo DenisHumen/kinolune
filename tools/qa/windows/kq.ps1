@@ -72,8 +72,10 @@ $RunsDir = Join-Path $QaRoot 'runs'
 $CurrentFile = Join-Path $QaRoot 'current.json'
 $DefaultExe = Join-Path $env:LOCALAPPDATA 'Programs\Kinolune\Kinolune.exe'
 # Where the app keeps its data (path_provider on Windows: company "app.kinolune", product "Kinolune").
-$ProfileRoaming = Join-Path $env:APPDATA 'app.kinolune'
-$ProfileLocal = Join-Path $env:LOCALAPPDATA 'app.kinolune'
+# A test build with another CompanyName in Runner.rc has a profile of its own: KQ_COMPANY names it.
+$Company = if ($env:KQ_COMPANY) { $env:KQ_COMPANY } else { 'app.kinolune' }
+$ProfileRoaming = Join-Path $env:APPDATA $Company
+$ProfileLocal = Join-Path $env:LOCALAPPDATA $Company
 $DataDir = Join-Path $ProfileRoaming 'Kinolune'
 $DiagDir = Join-Path $DataDir 'diagnostics'
 
@@ -498,7 +500,7 @@ function Pick($run, $tree, [string]$text) {
     $idx = [int](Opt 'index' 1)
     if ($found.Count -gt 1 -and -not $Opt.ContainsKey('index')) {
         Log $run 'INFO' ("'$text' matches $($found.Count) elements, taking the first (use -Index n): " +
-            (($found | Select-Object -First 5 | ForEach-Object { "#$($_.Id) $(RoleName $_.Role) '$(($_.Name -split "`r?`n")[0])'" }) -join '; '))
+            (($found | Select-Object -First 5 | ForEach-Object { "#$($_.Id) $(RoleName $_.Role) '$(($_.Name -split "`r?`n")[0])'" }) -join '; ')) | Out-Host
     }
     if ($idx -lt 1 -or $idx -gt $found.Count) { throw "-Index ${idx}: only $($found.Count) matches" }
     $found[$idx - 1]
@@ -778,6 +780,7 @@ $Vk = @{
     left = 0x25; up = 0x26; right = 0x27; down = 0x28; home = 0x24; end = 0x23; pageup = 0x21; pagedown = 0x22
     f1 = 0x70; f2 = 0x71; f3 = 0x72; f4 = 0x73; f5 = 0x74; f6 = 0x75; f7 = 0x76; f8 = 0x77; f9 = 0x78; f10 = 0x79; f11 = 0x7A; f12 = 0x7B
     mediaplay = 0xB3; volumeup = 0xAF; volumedown = 0xAE; volumemute = 0xAD
+    apps = 0x5D; menu = 0x5D; ',' = 0xBC; '.' = 0xBE; '-' = 0xBD; '=' = 0xBB; '[' = 0xDB; ']' = 0xDD
 }
 $Mods = @{ ctrl = 0x11; control = 0x11; shift = 0x10; alt = 0x12; win = 0x5B }
 

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+# Римская цифра — сиквел, только когда у сериала есть такой сезон
+# (META-039). Названия выдуманы.
+title = "Римская цифра: третий сезон"
+source = "docs/research/10 §3 Г4"
+anime = true
+files = [
+  "Стальной сад/Стальной сад - S01E{01..13}.mkv",
+  "Стальной сад III/Стальной сад III - S01E{01..13}.mkv",
+]
+
+[[tmdb.tv]]
+id = 900104
+name = "Стальной сад"
+original = "鋼の庭"
+year = 2010
+aka = ["Steel Garden"]
+seasons = { 1 = 13, 2 = 13, 3 = 13 }
+
+[[expect]]
+work = "tv:900104"
+seasons = { 1 = "1-13", 3 = "1-13" }

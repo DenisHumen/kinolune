@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # SPDX-License-Identifier: MPL-2.0
 #
-# Kinolune media server image (SRV-018, ADR-0184): a static musl build of
+# Kinolune media server image (SRV-018, ADR-0184): a musl build of
 # `alpha-media` on Alpine, with our LGPL FFmpeg for transcoding (SRV-008). Build from the repository root:
 #
 #   docker build -f packaging/server/Dockerfile -t kinolune-server .
@@ -30,14 +30,24 @@ FROM ${RUST_IMAGE} AS build
 RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY . .
+# Not a static program: a static one cannot load shared libraries, and the
+# scanner reads durations and tracks with our LGPL FFmpeg, loaded at run time
+# (pa-probe, ADR-0034). It brings its own C library and looks for everything
+# in one directory, so the same files run in this image and, from the release
+# archive, on any Linux (install-server.sh puts them there).
+ENV KINOLUNE_HOME=/usr/local/lib/kinolune-server
 # --features twitch: Twitch recordings on the server (SRV-016; the image is
 # a full-flavour channel, ADR-0007).
 ENV CARGO_PROFILE_RELEASE_STRIP=symbols \
     CARGO_TERM_COLOR=never
 RUN --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=kinolune-server-target,target=/src/target \
-    cargo build --locked --release -p pa-server --features twitch --bin alpha-media \
+    RUSTFLAGS="-C target-feature=-crt-static" \
+    cargo rustc --locked --release -p pa-server --features twitch --bin alpha-media -- \
+      -C "link-arg=-Wl,-rpath,$KINOLUNE_HOME/lib" \
+      -C "link-arg=-Wl,--dynamic-linker,$KINOLUNE_HOME/lib/ld-musl.so.1" \
  && install -D -m 0755 target/release/alpha-media /out/usr/local/bin/alpha-media \
+ && mkdir -p /out/usr/local/lib && ln -s /usr/lib/kinolune-server "/out$KINOLUNE_HOME" \
  && mkdir -p /out/var/lib/kinolune-server /out/var/lib/kinolune-keys /out/media \
  && chmod 0700 /out/var/lib/kinolune-keys \
  && printf '%s\n' \
@@ -56,13 +66,30 @@ RUN --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/regist
 FROM ${RUNTIME_IMAGE} AS ffmpeg
 ARG FFMPEG_JOBS=4
 RUN apk add --no-cache bash build-base curl xz nasm pkgconf patch \
-      zlib-dev dav1d-dev openh264-dev zimg-dev libva-dev libdrm-dev
+      zlib-dev dav1d-dev openh264-dev zimg-dev libva-dev libdrm-dev patchelf
 WORKDIR /src
 COPY tools/ffmpeg tools/ffmpeg
 RUN --mount=type=cache,id=kinolune-ffmpeg-src,target=/src/tools/ffmpeg/.cache \
     PA_FF_JOBS=${FFMPEG_JOBS} tools/ffmpeg/server.sh /out/usr/lib/kinolune-server \
+ && cp /lib/ld-musl-*.so.1 /out/usr/lib/kinolune-server/lib/ld-musl.so.1 \
+ && mkdir -p /usr/local/lib && ln -s /out/usr/lib/kinolune-server /usr/local/lib/kinolune-server \
+ && for p in ffmpeg ffprobe; do \
+      patchelf --set-interpreter /usr/local/lib/kinolune-server/lib/ld-musl.so.1 \
+        /out/usr/lib/kinolune-server/$p || exit 1; \
+    done \
  && LD_LIBRARY_PATH=/out/usr/lib/kinolune-server/lib \
     /out/usr/lib/kinolune-server/ffmpeg -hide_banner -encoders | grep -q libopenh264
+
+# The finished files alone: a pull request that does not touch FFmpeg takes
+# them from the published image instead of building them again
+# (--build-context ffmpeg-files=…, .github/workflows/server.yml).
+FROM scratch AS ffmpeg-files
+COPY --from=ffmpeg /out/usr/lib/kinolune-server /usr/lib/kinolune-server
+
+# The release archive: `docker buildx build --target bundle --output <dir>`.
+FROM scratch AS bundle
+COPY --from=build /out/usr/local/bin/alpha-media /alpha-media
+COPY --from=ffmpeg-files /usr/lib/kinolune-server /kinolune-server
 
 FROM ${RUNTIME_IMAGE}
 ARG VERSION=dev
@@ -71,20 +98,21 @@ LABEL org.opencontainers.image.title="Kinolune server" \
       org.opencontainers.image.source="https://github.com/DenisHumen/kinolune" \
       org.opencontainers.image.licenses="MPL-2.0" \
       org.opencontainers.image.version="${VERSION}" \
+      app.kinolune.web-setup="1" \
       io.artifacthub.package.logo-url="https://raw.githubusercontent.com/DenisHumen/kinolune/main/design/brand/export/container/avatar-512.png"
 # Own passwd/group with the service user (uid/gid 10001). Hardware decoding
 # through /dev/dri needs the host's `render`/`video` group: `group_add` in
 # compose or `--group-add` in docker run (packaging/server/README.md).
 COPY --from=build /out/passwd /etc/passwd
 COPY --from=build /out/group /etc/group
-COPY --from=build /out/usr/local/bin/alpha-media /usr/local/bin/alpha-media
+COPY --from=build /out/usr/local/ /usr/local/
 COPY --from=build --chown=10001:10001 /out/var/lib/kinolune-server /var/lib/kinolune-server
 # Key of the secrets file (BUG-044): compose.yaml mounts a volume of its own
 # here and the server makes the key on the first start. A new named volume
 # takes this directory's owner and mode (uid 10001, 0700).
 COPY --from=build --chown=10001:10001 /out/var/lib/kinolune-keys /var/lib/kinolune-keys
 COPY --from=build /out/media /media
-COPY --from=ffmpeg /out/ /
+COPY --from=ffmpeg-files /usr/lib/kinolune-server /usr/lib/kinolune-server
 # NO_COLOR: plain log lines in `docker logs` (tracing-subscriber honours it).
 ENV ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server \
     ALPHA_MEDIA_LISTEN=0.0.0.0:8487 \

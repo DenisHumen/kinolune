@@ -30,6 +30,9 @@ const kServerNoticeKeep = Duration(days: 30);
 /// How long the app looks for the server of a link on the LAN.
 const kServerLookup = Duration(seconds: 15);
 
+/// The same when the link names an address to fall back to (SRV-026).
+const kServerLookupWithAddress = Duration(seconds: 4);
+
 /// The `kind` of the push "a new server appeared" (no server data in it).
 const kPushNewServer = 'server.new';
 
@@ -49,6 +52,28 @@ String? serverIdOfSetupLink(String link) {
   if (u == null || u.scheme != 'kinolune' || u.host != 'setup') return null;
   final id = u.queryParameters['server'];
   return id != null && _serverId.hasMatch(id) ? id : null;
+}
+
+/// The address of a setup link made by the server's web page
+/// (`…&address=192.168.1.10:8487`, SRV-026): `host:port` of a home network,
+/// where the app may look when mDNS does not find the server. Null for
+/// anything else: a link never sends the app to the internet. The user
+/// still sees the address and the certificate before signing in.
+String? serverAddressOfSetupLink(String link) {
+  final u = Uri.tryParse(link.trim());
+  if (u == null || serverIdOfSetupLink(link) == null) return null;
+  final at = Uri.tryParse('https://${u.queryParameters['address'] ?? ''}');
+  if (at == null || at.userInfo.isNotEmpty || at.path.isNotEmpty) return null;
+  final ip = InternetAddress.tryParse(at.host);
+  if (ip == null || ip.type != InternetAddressType.IPv4) return null;
+  final b = ip.rawAddress;
+  final home =
+      b[0] == 10 ||
+      (b[0] == 172 && b[1] >= 16 && b[1] < 32) ||
+      (b[0] == 192 && b[1] == 168);
+  return home && !at.hasQuery && !at.hasFragment
+      ? '${at.host}:${at.port}'
+      : null;
 }
 
 /// The servers already shown on this device.
@@ -102,12 +127,13 @@ class ServerNoticeSeen {
   }
 }
 
-/// Server [id], still waiting to be set up, as the LAN announces it;
-/// null when it does not show within [timeout].
+/// Server [id] as the LAN announces it — still waiting to be set up,
+/// unless [setUpToo]; null when it does not show within [timeout].
 Future<DiscoveredServer?> findNewServerOnLan(
   SourceDiscovery discovery,
   String id, {
   Duration timeout = kServerLookup,
+  bool setUpToo = false,
 }) async {
   if (!discovery.supported) return null;
   final found = Completer<DiscoveredServer?>();
@@ -115,7 +141,7 @@ Future<DiscoveredServer?> findNewServerOnLan(
   sub = discovery.watchServers().listen(
     (list) {
       for (final s in list) {
-        if (s.id == id && s.needsSetup && !found.isCompleted) {
+        if (s.id == id && (setUpToo || s.needsSetup) && !found.isCompleted) {
           found.complete(s);
         }
       }
