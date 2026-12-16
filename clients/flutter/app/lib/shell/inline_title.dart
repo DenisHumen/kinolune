@@ -15,18 +15,20 @@ import '../theme/kinolune_theme.dart';
 import 'section_active.dart';
 
 /// What the bar shows now: the title and the page it came from.
-class InlineTitleController extends ValueNotifier<(Object, String)?> {
+class InlineTitleController
+    extends ValueNotifier<({Object owner, String title, Widget? action})?> {
   InlineTitleController() : super(null);
 
   /// Pages report after their frame, when the shell may already be gone.
   bool _gone = false;
 
-  void show(Object owner, String title) {
-    if (!_gone && value != (owner, title)) value = (owner, title);
+  void show(Object owner, String title, [Widget? action]) {
+    final now = (owner: owner, title: title, action: action);
+    if (!_gone && value != now) value = now;
   }
 
   void hide(Object owner) {
-    if (!_gone && value?.$1 == owner) value = null;
+    if (!_gone && value?.owner == owner) value = null;
   }
 
   @override
@@ -58,9 +60,13 @@ class InlineTitleAnchor extends StatefulWidget {
     super.key,
     required this.title,
     required this.child,
+    this.action,
   });
 
   final String title;
+
+  /// The button of the header, kept at the end of the bar.
+  final Widget? action;
   final Widget child;
 
   @override
@@ -103,7 +109,9 @@ class _InlineTitleAnchorState extends State<InlineTitleAnchor>
   @override
   void didUpdateWidget(InlineTitleAnchor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.title != widget.title) _later();
+    if (oldWidget.title != widget.title || oldWidget.action != widget.action) {
+      _later();
+    }
   }
 
   void _later() =>
@@ -120,7 +128,7 @@ class _InlineTitleAnchorState extends State<InlineTitleAnchor>
     if (box is! RenderBox || !box.hasSize) return;
     // Scrolled past its own end, less the gap under the words.
     scroll.pixels > box.size.height - 24
-        ? controller.show(this, widget.title)
+        ? controller.show(this, widget.title, widget.action)
         : controller.hide(this);
   }
 
@@ -128,7 +136,7 @@ class _InlineTitleAnchorState extends State<InlineTitleAnchor>
   void dispose() {
     _scroll?.removeListener(_update);
     final controller = _controller;
-    if (controller?.value?.$1 == this) {
+    if (controller?.value?.owner == this) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => controller!.hide(this),
       );
@@ -167,16 +175,27 @@ class InlineTitleBar extends StatelessWidget {
       right: 0,
       top: 0,
       height: top + height,
-      child: IgnorePointer(
-        child: ValueListenableBuilder<(Object, String)?>(
-          valueListenable: controller,
-          builder: (context, value, _) => AnimatedSwitcher(
-            duration: Duration(milliseconds: still ? 0 : 180),
-            child: value == null || !enabled
-                ? const SizedBox.expand()
-                : _bar(context, top, value.$2),
-          ),
-        ),
+      child: ValueListenableBuilder(
+        valueListenable: controller,
+        builder: (context, value, _) {
+          final shown = enabled ? value : null;
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AnimatedSwitcher(
+                    duration: Duration(milliseconds: still ? 0 : 180),
+                    child: shown == null
+                        ? const SizedBox.expand()
+                        : _bar(context, top, shown.title),
+                  ),
+                ),
+              ),
+              if (shown?.action case final action?)
+                Positioned(right: 12, bottom: 0, top: top, child: action),
+            ],
+          );
+        },
       ),
     );
   }

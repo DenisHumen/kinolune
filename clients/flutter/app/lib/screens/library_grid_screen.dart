@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show toBeginningOfSentenceCase;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show PaAnimatedSwap, PaGlass, PaGlassLevel;
@@ -474,6 +475,20 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     ),
   );
 
+  /// The same widget while nothing changed: the bar is told only of news.
+  Widget get _barOptions {
+    final active = !_filter.isEmpty;
+    final last = _barOptionsButton;
+    return last != null && last.active == active
+        ? last
+        : _barOptionsButton = _BarOptionsButton(
+            active: active,
+            onTap: _openOptions,
+          );
+  }
+
+  _BarOptionsButton? _barOptionsButton;
+
   /// DSN-046: view, sorting and filters of the phone in one sheet; every
   /// pick applies at once, the page behind shows it.
   Future<void> _openOptions() => showKSheet<void>(
@@ -576,6 +591,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           SliverToBoxAdapter(
             child: InlineTitleAnchor(
               title: movies ? l.navMovies : l.navShows,
+              action: _barOptions,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   d.pageInsets.left,
@@ -1132,6 +1148,23 @@ class _OptionsButton extends StatelessWidget {
   );
 }
 
+/// [_OptionsButton] in the bar of a scrolled page: no glass of its own.
+class _BarOptionsButton extends StatelessWidget {
+  const _BarOptionsButton({required this.active, required this.onTap});
+
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    key: const ValueKey('library-options-bar'),
+    tooltip: context.l10n.libraryOptions,
+    onPressed: onTap,
+    color: active ? KColors.accentSoft : KColors.textPrimary,
+    icon: const Icon(CupertinoIcons.line_horizontal_3_decrease),
+  );
+}
+
 /// «12 фильмов» of the picked filters and the way back to all of them.
 class _ActiveFilters extends StatelessWidget {
   const _ActiveFilters({
@@ -1247,7 +1280,7 @@ class _OptionsSheet extends StatelessWidget {
                 selected: f == t.sort.field,
                 selectedColor: KColors.accentSoft,
                 title: Text(
-                  _sortLabel(l, f),
+                  toBeginningOfSentenceCase(_sortLabel(l, f)),
                   style: theme.textTheme.bodyLarge?.copyWith(
                     color: f == t.sort.field ? KColors.accentSoft : null,
                   ),

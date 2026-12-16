@@ -101,6 +101,20 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('a scrolled library keeps the button in the bar', (t) async {
+    await _pump(t, Section.movies);
+    final grid = t
+        .stateList<ScrollableState>(find.byType(Scrollable).hitTestable())
+        .firstWhere((s) => s.position.axis == Axis.vertical);
+    grid.position.jumpTo(300);
+    await settle(t, 4);
+    expect(find.byKey(const ValueKey('inline-title')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('library-options-bar')));
+    await settle(t, 10);
+    expect(find.byKey(const ValueKey('library-options-sheet')), findsOneWidget);
+    await _close(t);
+  });
+
   testWidgets('Android has the same chevron, push and springy lists', (
     t,
   ) async {

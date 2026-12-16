@@ -471,8 +471,9 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
       // DSN-046: the season's own line below counts its episodes.
       if (eps.episodes.isNotEmpty && !compact)
         l.showEpisodeCount(eps.episodes.length),
-      // UI-056: «всего 21 ч 40 мин · осталось 12 ч 5 мин».
-      formatShowRuntime(l, runtime.show),
+      // UI-056: «всего 21 ч 40 мин · осталось 12 ч 5 мин»; on a phone a
+      // single season says it in its own line.
+      if (!compact || seasons.length > 1) formatShowRuntime(l, runtime.show),
       if (details.genres.isNotEmpty)
         details.genres.take(compact ? 2 : 3).join(', '),
     ].where((s) => s.isNotEmpty).toList();

@@ -390,9 +390,14 @@ class _DetailHeroState extends State<DetailHero> {
     final d = KDensity.of(context);
     final l = context.l10n;
     final screen = MediaQuery.sizeOf(context);
+    // Whole pixels: the fade at the end left a thin line of the picture on
+    // a part of one.
     final heroHeight =
-        screen.height *
-        (d.isCompact(context) ? .58 : (d.isPhone ? .7 : (d.isTv ? .86 : .8)));
+        (screen.height *
+                (d.isCompact(context)
+                    ? .58
+                    : (d.isPhone ? .7 : (d.isTv ? .86 : .8))))
+            .floorToDouble();
     _heroHeight = heroHeight;
     // BUG-095: below the notch and the status bar (the back button sits in
     // a SafeArea), plus room for that button: a tall title column on a
