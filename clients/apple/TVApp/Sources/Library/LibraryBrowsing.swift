@@ -36,11 +36,13 @@ struct TVItem: Identifiable, Hashable, Sendable {
     var watched = false
     /// Continue Watching: the next episode after a finished one.
     var upNext = false
+    /// When its file was found (TV-010: the order of «New» in the Top Shelf).
+    var addedAt: Date?
 
     /// "S1 · E3" for episodes, nil otherwise.
     var episodeLabel: String? {
         guard kind == .episode, let episode else { return nil }
-        return "S\(season ?? 1) · E\(episode)"
+        return String(localized: "S\(Int(season ?? 1)) · E\(Int(episode))")
     }
 
     /// Title of a card: the show's for an episode ("Show"), else the item's.
@@ -112,7 +114,7 @@ struct SeasonGroup: Identifiable, Hashable, Sendable {
     var number: Int
     var episodes: [TVItem]
     var id: Int { number }
-    var title: String { number == 0 ? "Specials" : "Season \(number)" }
+    var title: String { number == 0 ? String(localized: "Specials") : String(localized: "Season \(Int(number))") }
 
     /// Episodes grouped by season: regular seasons in order, Specials (0)
     /// last; an episode without a season number counts as season 1.
@@ -264,6 +266,15 @@ extension TVItem {
             posterURL: TVItem.imageURL(item.posterUrl),
             backdropURL: TVItem.imageURL(item.backdropUrl)
         )
+        addedAt = Date(ms: item.addedAtMs)
+    }
+
+    /// The watched state, and the watched part of a started item.
+    mutating func apply(_ p: LibraryProgress) {
+        watched = p.watched
+        if p.durationMs > 0, !p.watched, p.positionMs > 0 {
+            progress = min(1, Double(p.positionMs) / Double(p.durationMs))
+        }
     }
 
     /// The watched state, and the watched part of a started item.

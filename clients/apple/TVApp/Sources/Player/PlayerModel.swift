@@ -159,7 +159,7 @@ final class PlayerModel: ObservableObject {
     /// "S1 · E2 · Title" for an episode.
     var subheading: String? {
         guard let target, target.kind == .episode else { return nil }
-        let se = "S\(target.season ?? 1) · E\(target.episode ?? 0)"
+        let se = String(localized: "S\(Int(target.season ?? 1)) · E\(Int(target.episode ?? 0))")
         return target.showTitle == nil ? se : "\(se) · \(target.title)"
     }
 
@@ -216,9 +216,9 @@ final class PlayerModel: ObservableObject {
                 sourceID: sourceId, sourceName: sourceName, username: username, refused: refused
             ))
         case let .unreachable(details):
-            phase = .failed("The source «\(target.sourceName)» does not answer. Check that it is on and on this network. (\(details))")
+            phase = .failed(String(localized: "The source «\(target.sourceName)» does not answer. Check that it is on and on this network. (\(details))"))
         case let .notFound(details):
-            phase = .failed("The file is no longer on «\(target.sourceName)». (\(details))")
+            phase = .failed(String(localized: "The file is no longer on «\(target.sourceName)». (\(details))"))
         case let .failed(details):
             phase = .failed(details)
         }
@@ -419,10 +419,12 @@ final class PlayerModel: ObservableObject {
         countdownTask?.cancel()
         upNextVisible = false
         let source = target?.sourceName ?? ""
-        let place = "Playback stopped at \(TimeText.clock(lastTickMs))"
-            + (durationMs > 0 ? " of \(TimeText.clock(durationMs))." : ".")
-        let why = reason ?? "«\(source)» stopped sending the file: check that it is on and on this network."
-        phase = .failed("\(place) \(why) Your place is saved.")
+        let at = TimeText.clock(lastTickMs)
+        let place = durationMs > 0
+            ? String(localized: "Playback stopped at \(at) of \(TimeText.clock(durationMs)).")
+            : String(localized: "Playback stopped at \(at).")
+        let why = reason ?? String(localized: "«\(source)» stopped sending the file: check that it is on and on this network.")
+        phase = .failed("\(place) \(why) " + String(localized: "Your place is saved."))
     }
 
     // MARK: Progress
@@ -713,7 +715,7 @@ final class PlayerModel: ObservableObject {
         switch error {
         case let .InvalidState(d), let .InvalidArgument(d), let .Unsupported(d), let .Source(d),
              let .Decoder(d), let .Internal(d): d
-        case .Closed: "The player was closed."
+        case .Closed: String(localized: "The player was closed.")
         }
     }
 }

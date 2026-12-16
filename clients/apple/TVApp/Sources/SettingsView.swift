@@ -3,7 +3,7 @@
 // TV-006: "Storage" section: library size, image cache, Clear Image Cache.
 // TV-007: the library count is the core's library (BrowseModel).
 // UI-065: "Sounds" section: the «Interface Sounds» switch.
-// TV-011: "Profile" section (switch profile, picker at launch, App Lock),
+// TV-011: String(localized: "Profile") section (switch profile, picker at launch, App Lock),
 // "Kinolune+" rows read through Entitlements, «Состояние» (Status). Settings
 // of a supervised profile are a parent-PIN pad until the PIN is entered
 // (ADR-0059).
@@ -58,7 +58,7 @@ struct SettingsView: View {
     private var list: some View {
         List {
             Section {
-                row("Profile", profiles.active?.displayName ?? "—", id: "settings-profile")
+                row(String(localized: "Profile"), profiles.active?.displayName ?? "—", id: "settings-profile")
                 if profiles.profiles.count > 1 {
                     Button("Switch Profile") { profiles.showPicker() }
                         .accessibilityIdentifier("settings-switch-profile")
@@ -72,17 +72,17 @@ struct SettingsView: View {
                 Text("Profile")
             } footer: {
                 Text(profiles.hasParentPin
-                    ? "App Lock asks a PIN when Kinolune opens and when you come back to it."
-                    : "App Lock and parental control need a parent PIN. Set one in Kinolune on a phone or a computer.")
+                    ? String(localized: "App Lock asks a PIN when Kinolune opens and when you come back to it.")
+                    : String(localized: "App Lock and parental control need a parent PIN. Set one in Kinolune on a phone or a computer."))
             }
             Section("About") {
-                row("Core version", BuildInfo.core, id: "settings-core-version")
-                row("Build flavour", BuildInfo.flavor.rawValue, id: "settings-flavor")
-                row("App version", Self.appVersion, id: "settings-app-version")
+                row(String(localized: "Core version"), BuildInfo.core, id: "settings-core-version")
+                row(String(localized: "Build flavour"), BuildInfo.flavor.rawValue, id: "settings-flavor")
+                row(String(localized: "App version"), Self.appVersion, id: "settings-app-version")
                 Button {
                     router.open(.status, in: .settings)
                 } label: {
-                    LabeledContent("Status", value: "Library, sources, versions")
+                    LabeledContent("Status", value: String(localized: "Library, sources, versions"))
                 }
                 .accessibilityIdentifier("settings-status")
             }
@@ -92,7 +92,7 @@ struct SettingsView: View {
                 Button {
                     router.open(.sources, in: .settings)
                 } label: {
-                    LabeledContent("Sources", value: "Connections and passwords")
+                    LabeledContent("Sources", value: String(localized: "Connections and passwords"))
                 }
                 .accessibilityIdentifier("settings-sources")
             } header: {
@@ -121,10 +121,10 @@ struct SettingsView: View {
             Section("Storage") {
                 // TV-007: the core's library (kinolune-core.db) that Home and
                 // the grids show.
-                row("Library", libraryText, id: "settings-library-items")
-                row("Database", bytes(library.databaseBytes), id: "settings-database-size")
-                row("Image cache", bytes(library.cacheBytes), id: "settings-cache-size")
-                row("Status", statusText, id: "settings-storage-status")
+                row(String(localized: "Library"), libraryText, id: "settings-library-items")
+                row(String(localized: "Database"), bytes(library.databaseBytes), id: "settings-database-size")
+                row(String(localized: "Image cache"), bytes(library.cacheBytes), id: "settings-cache-size")
+                row(String(localized: "Status"), statusText, id: "settings-storage-status")
                 Button("Clear Image Cache") {
                     Task { await library.clearImageCache() }
                 }
@@ -149,18 +149,18 @@ struct SettingsView: View {
                         .foregroundStyle(V2.palette.textFaint)
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(profiles.active?.displayName ?? "Settings")
+                    Text(profiles.active?.displayName ?? String(localized: "Settings"))
                         .font(.system(size: 44, weight: .bold))
                         .foregroundStyle(V2.palette.text)
                         .lineLimit(1)
-                    Text(profiles.active?.isKid == true ? "Kid profile" : "Profile")
+                    Text(profiles.active?.isKid == true ? String(localized: "Kid profile") : String(localized: "Profile"))
                         .font(.callout)
                         .foregroundStyle(V2.palette.accent2)
                 }
             }
             VStack(alignment: .leading, spacing: 14) {
                 fact(.library, libraryText)
-                fact(.hardDrive, bytes(library.databaseBytes + library.cacheBytes) + " on this Apple TV")
+                fact(.hardDrive, String(localized: "\(bytes(library.databaseBytes + library.cacheBytes)) on this Apple TV"))
                 fact(.info, "Kinolune " + Self.appVersion)
             }
         }
@@ -194,7 +194,7 @@ struct SettingsView: View {
     private var libraryText: String {
         let movies = browse.movies.count
         let shows = browse.shows.count
-        return "\(movies) " + (movies == 1 ? "movie" : "movies") + " · \(shows) " + (shows == 1 ? "show" : "shows")
+        return String(localized: "\(movies) movies") + " · " + String(localized: "\(shows) shows")
     }
 
     /// Turning the sounds on plays the «on» sound so it is heard; off is
@@ -219,10 +219,10 @@ struct SettingsView: View {
 
     private var statusText: String {
         switch library.status {
-        case .opening: "Opening…"
-        case .restoring: "Restoring images…"
-        case .ready: "Ready"
-        case .unavailable: "Unavailable"
+        case .opening: String(localized: "Opening…")
+        case .restoring: String(localized: "Restoring images…")
+        case .ready: String(localized: "Ready")
+        case .unavailable: String(localized: "Unavailable")
         }
     }
 

@@ -66,12 +66,12 @@ enum PlusSettings {
     /// What a TV may get from Kinolune+ (ADR-0136 §2): watching away from
     /// home and the cloud copy of progress and profiles.
     static let rows: [Row] = [
-        Row(feature: .remoteRelay, title: "Access Away from Home"),
-        Row(feature: .cloudSync, title: "Cloud Sync"),
+        Row(feature: .remoteRelay, title: String(localized: "Access Away from Home")),
+        Row(feature: .cloudSync, title: String(localized: "Cloud Sync")),
     ]
 
     /// The value shown next to a row.
     static func state(of feature: PlusFeature, in entitlements: any Entitlements) -> String {
-        entitlements.allows(feature) ? "Included" : "Needs Kinolune+"
+        entitlements.allows(feature) ? String(localized: "Included") : String(localized: "Needs Kinolune+")
     }
 }

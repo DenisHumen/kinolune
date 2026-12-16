@@ -39,11 +39,14 @@ targets:
     platform: tvOS
     sources:
       - path: Sources
+      # TV-010: the snapshot and links shared with the Top Shelf extension.
+      - path: Shared
       # App icon and Top Shelf (logo v2, DSN-027): layered brand assets copied from
       # design/brand/export/apple/tvos by `npm run brand:apply` in design/. Do not edit.
-      - path: Resources/Assets.xcassets
-      # TV-009: Russian strings of the player, the password sheet and Sources.
-      - path: Resources/ru.lproj
+      # BUG-132: and the strings in Russian and Ukrainian (English only has
+      # plurals). The folder, not each *.lproj: XcodeGen makes localized files
+      # only from a folder above them, a *.lproj listed itself is not bundled.
+      - path: Resources
       # TV-009: palette of the v2 redesign (palette-v2.md), read at run time
       # by RedesignPalette: changing the palette is changing this one file.
       - path: ../../../design/tokens/palettes/bordeaux-graphite.tokens.json
@@ -96,6 +99,13 @@ targets:
     dependencies:
       - package: PACore
       - package: AlphaPlayerKit
+      - target: TopShelf
+    # TV-010 (ADR-NNNN): the App Group through which the app hands the Top
+    # Shelf snapshot to the extension. Written by XcodeGen, not committed.
+    entitlements:
+      path: TVApp.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.kinolune.tv]
     # TV-009 (ADR-0033): libsmb2 (LGPL-2.1) is never linked; the core loads
     # smb2.framework at run time. Embed it when tools/libsmb2 has built it
     # for this platform (`tools/libsmb2/build.sh tvos-sim-arm64`,
@@ -143,6 +153,10 @@ targets:
         # plain HTTP to local addresses only, ATS stays on for the rest.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # TV-010: links of the Top Shelf cards (TopShelfLink).
+        CFBundleURLTypes:
+          - CFBundleURLName: app.kinolune.tv.top-shelf
+            CFBundleURLSchemes: [kinolune-tv]
     settings:
       base:
         PRODUCT_NAME: TVApp
@@ -163,6 +177,37 @@ targets:
         PA_FLAVOR_CONDITION_store: PA_FLAVOR_STORE
         PA_FLAVOR_CONDITION_full: PA_FLAVOR_FULL
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(PA_FLAVOR_CONDITION_$(PA_FLAVOR))"
+
+  # TV-010 (ADR-NNNN): «Continue Watching» and «New» above the app row of the
+  # Apple TV home screen. Reads the snapshot of the app, links neither the
+  # core nor the player.
+  TopShelf:
+    # Not tv-app-extension: its entry point (_TVExtensionMain) is for the old
+    # TVTopShelfProvider API and exits at once with TVTopShelfContentProvider.
+    type: app-extension
+    platform: tvOS
+    sources:
+      - path: TopShelf
+      - path: Shared
+    info:
+      path: TopShelf/Info.plist
+      properties:
+        CFBundleDisplayName: Kinolune
+        # The same version as the app (App Store rule).
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider
+    entitlements:
+      path: TopShelf/TopShelf.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.kinolune.tv]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kinolune.tv.topshelf
+        APPLICATION_EXTENSION_API_ONLY: YES
+        TARGETED_DEVICE_FAMILY: "3"
 
   TVAppTests:
     type: bundle.unit-test
@@ -187,6 +232,9 @@ schemes:
         TVApp: all
     test:
       config: Debug
+      # BUG-132: the tests read English texts, whatever the simulator speaks.
+      language: en
+      region: US
       targets:
         - TVAppTests
         - TVAppUITests

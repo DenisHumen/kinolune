@@ -15,6 +15,7 @@ struct RootView: View {
     @StateObject private var library = LibraryModel()
     @StateObject private var browse = BrowseModel()
     @StateObject private var profiles = ProfileModel()
+    @StateObject private var topShelf = TopShelfModel()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -25,10 +26,12 @@ struct RootView: View {
                 ProfileGateView(gate: gate)
                     .transition(.opacity)
             } else {
-                tabs
+                tabs.topShelfPlayer(topShelf, browse: browse)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: profiles.gate)
+        // TV-010: the Top Shelf of the home screen and its links.
+        .modifier(TopShelfSync(model: topShelf, browse: browse, profiles: profiles, router: router))
         // DSN-030: the v2 ambient light under every screen.
         .background(AmbientBackground())
         // UI-065: soft interface sounds (focus, Select, tabs, Back).

@@ -51,8 +51,8 @@ struct ItemDetailView: View {
                     if item.kind == .show { seasonSection }
                 } else if loaded {
                     EmptyLibraryNote(
-                        title: "This item is no longer in the library",
-                        detail: "Its file may have been removed or renamed.",
+                        title: String(localized: "This item is no longer in the library"),
+                        detail: String(localized: "Its file may have been removed or renamed."),
                         id: "detail-missing"
                     ) { router.pop() }
                 } else {
@@ -198,17 +198,17 @@ struct ItemDetailView: View {
     private func facts(_ item: TVItem) -> [String] {
         var parts: [String] = []
         switch item.kind {
-        case .movie: parts.append("Movie")
-        case .show: parts.append("Show")
+        case .movie: parts.append(String(localized: "Movie"))
+        case .show: parts.append(String(localized: "Show"))
         case .episode, .track: break
         }
         if let year = item.year { parts.append(String(year)) }
-        if let minutes = item.minutes { parts.append("\(minutes) min") }
+        if let minutes = item.minutes { parts.append(String(localized: "\(minutes) min")) }
         if item.kind == .show, !seasons.isEmpty {
             let regular = seasons.filter { $0.number != 0 }.count
-            parts.append(regular == 1 ? "1 season" : "\(regular) seasons")
+            parts.append(String(localized: "\(regular) seasons"))
         }
-        if item.watched { parts.append("Watched") }
+        if item.watched { parts.append(String(localized: "Watched")) }
         return parts
     }
 
@@ -259,9 +259,9 @@ struct ItemDetailView: View {
     }
 
     private func playTitle(_ item: TVItem) -> String {
-        if item.kind == .show { return "Play" }
-        if let progress = item.progress, progress > 0, !item.watched { return "Resume" }
-        return "Play"
+        if item.kind == .show { return String(localized: "Play") }
+        if let progress = item.progress, progress > 0, !item.watched { return String(localized: "Resume") }
+        return String(localized: "Play")
     }
 
     // MARK: Seasons
@@ -290,7 +290,7 @@ struct ItemDetailView: View {
                         // Beside the tabs, not as a line of its own: the
                         // episodes come right under the tabs.
                         if let current {
-                            Text("\(current.title) · \(current.episodes.count) episodes")
+                            Text(verbatim: current.title + " · " + String(localized: "\(current.episodes.count) episodes"))
                                 .font(.system(size: 26, weight: .medium))
                                 .foregroundStyle(V2.palette.textMuted)
                                 .accessibilityIdentifier("season-episodes")

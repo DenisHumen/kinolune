@@ -48,8 +48,8 @@ struct LibraryGridView: View {
                 }
                 if browse.phase == .ready, items.isEmpty {
                     EmptyLibraryNote(
-                        title: tab == .movies ? "No movies yet" : "No shows yet",
-                        detail: "They appear here after a source is scanned.",
+                        title: tab == .movies ? String(localized: "No movies yet") : String(localized: "No shows yet"),
+                        detail: String(localized: "They appear here after a source is scanned."),
                         id: "grid-empty"
                     ) { Task { await browse.load() } }
                 } else {

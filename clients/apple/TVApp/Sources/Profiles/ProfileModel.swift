@@ -61,8 +61,13 @@ final class ProfileModel: ObservableObject {
 
     @Published private(set) var profiles: [TVProfile] = []
     @Published private(set) var active: TVProfile?
+
+    /// The active profile in a sentence.
+    private var activeName: String { active?.displayName ?? String(localized: "this profile") }
     @Published private(set) var hasParentPin = false
     @Published private(set) var gate: Gate?
+    /// The profiles are read and the launch gate, if any, is up (TV-010).
+    @Published private(set) var started = false
     /// The pad shown in Settings (locked Settings, turning App Lock off).
     @Published private(set) var settingsRequest: PinRequest?
     @Published private(set) var settingsUnlocked = false
@@ -127,6 +132,7 @@ final class ProfileModel: ObservableObject {
         self.service = service
         await refresh()
         gate = launchGate()
+        started = service != nil
         if gate == nil { launching = false }
     }
 
@@ -138,8 +144,8 @@ final class ProfileModel: ObservableObject {
 
     private var appLockRequest: PinRequest {
         PinRequest(
-            purpose: .appLock, title: "Enter your PIN",
-            subtitle: "The PIN of \(active?.displayName ?? "this profile") or a parent PIN unlocks Kinolune.",
+            purpose: .appLock, title: String(localized: "Enter your PIN"),
+            subtitle: String(localized: "The PIN of \(activeName) or a parent PIN unlocks Kinolune."),
             cancellable: false
         )
     }
@@ -185,7 +191,7 @@ final class ProfileModel: ObservableObject {
             // At launch a profile with a PIN is not entered without it.
             if launching, profile.asksOwnPin {
                 gate = .pin(PinRequest(
-                    purpose: .confirm(profile), title: "Enter the PIN of \(profile.displayName)",
+                    purpose: .confirm(profile), title: String(localized: "Enter the PIN of \(profile.displayName)"),
                     subtitle: nil, cancellable: true
                 ))
             } else {
@@ -196,8 +202,8 @@ final class ProfileModel: ObservableObject {
         let leavesGuarded = !profile.parent && active.supervised && hasParentPin
         if leavesGuarded {
             gate = .pin(PinRequest(
-                purpose: .parent(then: profile), title: "Enter the parent PIN",
-                subtitle: "\(active.displayName) is a supervised profile: a parent unlocks the switch.",
+                purpose: .parent(then: profile), title: String(localized: "Enter the parent PIN"),
+                subtitle: String(localized: "\(active.displayName) is a supervised profile: a parent unlocks the switch."),
                 cancellable: true
             ))
         } else if profile.asksOwnPin {
@@ -210,7 +216,7 @@ final class ProfileModel: ObservableObject {
     private func profilePinRequest(_ profile: TVProfile, token: String?) -> PinRequest {
         PinRequest(
             purpose: .profile(profile, parentToken: token),
-            title: "Enter the PIN of \(profile.displayName)", subtitle: nil, cancellable: true
+            title: String(localized: "Enter the PIN of \(profile.displayName)"), subtitle: nil, cancellable: true
         )
     }
 
@@ -235,18 +241,18 @@ final class ProfileModel: ObservableObject {
             await onProfileChanged?()
         case .failure(.parentPinNeeded):
             // The parent token expired in between: ask it again.
-            pinError = "Enter the parent PIN again."
+            pinError = String(localized: "Enter the parent PIN again.")
             gate = .pin(PinRequest(
-                purpose: .parent(then: profile), title: "Enter the parent PIN", subtitle: nil, cancellable: true
+                purpose: .parent(then: profile), title: String(localized: "Enter the parent PIN"), subtitle: nil, cancellable: true
             ))
         case .failure(.wrongPin):
-            pinError = "Wrong PIN."
+            pinError = String(localized: "Wrong PIN.")
             await refresh()
         case let .failure(.locked(until)):
             lockedUntil = until
             pinError = nil
         case .failure(.notFound):
-            pinError = "This profile is gone."
+            pinError = String(localized: "This profile is gone.")
             await refresh()
         case let .failure(.failed(details)):
             pinError = details
@@ -329,14 +335,14 @@ final class ProfileModel: ObservableObject {
         defer { busy = false }
         let outcome = await Task.detached { try? body() }.value
         guard let outcome else {
-            pinError = "The PIN could not be checked."
+            pinError = String(localized: "The PIN could not be checked.")
             return nil
         }
         lockedUntil = outcome.lockedUntil
         if outcome.locked {
             pinError = nil
         } else if !outcome.ok {
-            pinError = "Wrong PIN."
+            pinError = String(localized: "Wrong PIN.")
         }
         return outcome
     }
@@ -353,8 +359,8 @@ final class ProfileModel: ObservableObject {
     var settingsPad: PinRequest? {
         if settingsLocked {
             return PinRequest(
-                purpose: .settings, title: "Settings are locked",
-                subtitle: "Enter the parent PIN to change the settings of \(active?.displayName ?? "this profile").",
+                purpose: .settings, title: String(localized: "Settings are locked"),
+                subtitle: String(localized: "Enter the parent PIN to change the settings of \(activeName)."),
                 cancellable: false
             )
         }
@@ -369,8 +375,8 @@ final class ProfileModel: ObservableObject {
             appLockEnabled = true
         } else if hasParentPin, !(active?.supervised ?? false) || !settingsUnlocked {
             settingsRequest = PinRequest(
-                purpose: .disableAppLock, title: "Enter the parent PIN",
-                subtitle: "A parent turns App Lock off.", cancellable: true
+                purpose: .disableAppLock, title: String(localized: "Enter the parent PIN"),
+                subtitle: String(localized: "A parent turns App Lock off."), cancellable: true
             )
         } else {
             appLockEnabled = false
