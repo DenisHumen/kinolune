@@ -277,6 +277,14 @@ extension TVItem {
         }
     }
 
+    /// The watched state, and the watched part of a started item.
+    mutating func apply(_ p: LibraryProgress) {
+        watched = p.watched
+        if p.durationMs > 0, !p.watched, p.positionMs > 0 {
+            progress = min(1, Double(p.positionMs) / Double(p.durationMs))
+        }
+    }
+
     /// Only http(s) images are shown: `file://` art of a Mac's local
     /// folder does not exist on the Apple TV.
     static func imageURL(_ string: String?) -> URL? {
