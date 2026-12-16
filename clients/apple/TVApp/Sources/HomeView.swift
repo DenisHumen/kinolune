@@ -15,14 +15,16 @@ struct HomeView: View {
     private var shown: TVItem? { dwell.shown ?? browse.home.hero }
 
     var body: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 36) {
-                header
-                content
+        ScrollViewReader { page in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 36) {
+                    header.id(Self.top)
+                    content { page.toTop(Self.top) }
+                }
+                .padding(.horizontal, Theme.safeHorizontal)
+                .padding(.bottom, Theme.safeVertical)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, Theme.safeHorizontal)
-            .padding(.bottom, Theme.safeVertical)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(alignment: .top) {
             ZStack {
@@ -35,8 +37,10 @@ struct HomeView: View {
         .background(ItemAmbientBackground(item: shown))
     }
 
+    private static let top = "home-top"
+
     @ViewBuilder
-    private var content: some View {
+    private func content(toTop: @escaping @MainActor () -> Void) -> some View {
         switch browse.phase {
         case .loading:
             ProgressView().frame(maxWidth: .infinity, minHeight: 300)
@@ -53,27 +57,32 @@ struct HomeView: View {
                 id: "home-empty"
             ) { reload() }
         case .ready:
-            rows
+            rows(toTop: toTop)
         }
     }
 
     @ViewBuilder
-    private var rows: some View {
+    private func rows(toTop: @escaping @MainActor () -> Void) -> some View {
         let home = browse.home
         let focus = CardFocus.from(dwell)
+        // BUG-120: the first row keeps the top of the page (and the tab
+        // bar) on screen, so Up goes to the tabs.
+        let first = focus.onFocus(toTop)
+        let moviesFirst = home.continueWatching.isEmpty
+        let showsFirst = moviesFirst && home.recentMovies.isEmpty
         if !home.continueWatching.isEmpty {
             CardRow(title: String(localized: "Continue Watching"), id: "row-continue", items: home.continueWatching) { item in
-                WideCard(item: item, focus: focus) { open(item) }
+                WideCard(item: item, focus: first) { open(item) }
             }
         }
         if !home.recentMovies.isEmpty {
             CardRow(title: String(localized: "Recently Added Movies"), id: "row-recent-movies", items: home.recentMovies) { item in
-                PosterCard(item: item, focus: focus) { open(item) }
+                PosterCard(item: item, focus: moviesFirst ? first : focus) { open(item) }
             }
         }
         if !home.recentShows.isEmpty {
             CardRow(title: String(localized: "Recently Added Shows"), id: "row-recent-shows", items: home.recentShows) { item in
-                PosterCard(item: item, focus: focus) { open(item) }
+                PosterCard(item: item, focus: showsFirst ? first : focus) { open(item) }
             }
         }
     }
@@ -107,7 +116,7 @@ struct HomeView: View {
             .animation(.easeInOut(duration: 0.25), value: shown?.id)
         }
         .padding(.top, Theme.safeVertical)
-        .frame(height: 470 + Theme.safeVertical, alignment: .topLeading)
+        .frame(height: 420 + Theme.safeVertical, alignment: .topLeading)
     }
 }
 
@@ -127,7 +136,7 @@ struct HeroBackdrop: View {
                         stops: [
                             .init(color: Theme.Color.bgBase.opacity(0.35), location: 0),
                             .init(color: Theme.Color.bgBase.opacity(0.75), location: 0.55),
-                            .init(color: Theme.Color.bgBase, location: 1),
+                            .init(color: Theme.Color.bgBase.opacity(0.85), location: 1),
                         ],
                         startPoint: .top, endPoint: .bottom
                     )
@@ -136,6 +145,18 @@ struct HeroBackdrop: View {
                     LinearGradient(
                         colors: [Theme.Color.bgBase.opacity(0.8), .clear],
                         startPoint: .leading, endPoint: .center
+                    )
+                }
+                // BUG-133: the picture itself fades out into whatever is
+                // behind it (the wash of the poster's colour): no seam.
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.5),
+                            .init(color: .clear, location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom
                     )
                 }
                 .ignoresSafeArea()

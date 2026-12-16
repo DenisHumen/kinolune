@@ -187,6 +187,15 @@ pub struct LibraryContinueItem {
     pub up_next: bool,
 }
 
+/// What a search found (TV-021), each list best first.
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
+pub struct LibrarySearchResults {
+    pub movies: Vec<LibraryItem>,
+    /// Shows and anime series.
+    pub shows: Vec<LibraryItem>,
+    pub episodes: Vec<LibraryItem>,
+}
+
 /// The library database, opened for reading by the screens.
 #[derive(uniffi::Object)]
 pub struct CoreLibraryBrowser {
@@ -335,6 +344,29 @@ impl CoreLibraryBrowser {
         Ok(self
             .catalog
             .record_ui_setting(&profile, &key, value.as_deref())?)
+    }
+
+    /// Movies, shows and episodes matching `text` (LIB-008: any language of
+    /// the title, typos, the wrong keyboard layout), at most `per_group` of
+    /// each; only what the active profile may see (TV-021).
+    pub fn search(
+        &self,
+        text: String,
+        per_group: u32,
+    ) -> Result<LibrarySearchResults, LibraryBrowseError> {
+        let mut out = LibrarySearchResults::default();
+        if text.trim().is_empty() {
+            return Ok(out);
+        }
+        for group in self.catalog.search_grouped(&text, limit(per_group))? {
+            match group.kind {
+                c::ItemKind::Movie => out.movies = list(group.items),
+                c::ItemKind::Show => out.shows = list(group.items),
+                c::ItemKind::Episode => out.episodes = list(group.items),
+                c::ItemKind::Track => {}
+            }
+        }
+        Ok(out)
     }
 
     /// Episodes of a show (`s<work>`), in season and episode order.

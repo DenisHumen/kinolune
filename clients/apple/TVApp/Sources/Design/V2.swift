@@ -381,7 +381,8 @@ struct SelectionPlaque: View {
         switch item.kind {
         case .movie: parts.append(String(localized: "Movie"))
         case .show: parts.append(String(localized: "Show"))
-        case .episode: if let label = item.episodeLabel { parts.append(label) }
+        // The line under the title has the code of the episode (BUG-133).
+        case .episode: parts.append(String(localized: "Episode"))
         case .track: break
         }
         if let year = item.year { parts.append(String(year)) }

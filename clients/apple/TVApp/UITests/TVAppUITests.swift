@@ -438,6 +438,65 @@ final class TVAppUITests: XCTestCase {
         XCTAssertLessThan(plainGain, 1.1, "an unwatched card is not dimmed")
     }
 
+    // BUG-120: Up from the first row reaches the tabs, from any place of
+    // the page.
+    func testUpFromTheFirstRowGoesToTheTabs() {
+        let app = launch()
+        let remote = XCUIRemote.shared
+        XCTAssertTrue(app.buttons["card-m3"].waitForExistence(timeout: 20))
+        for downs in [1, 2, 3] {
+            for _ in 0 ..< downs {
+                remote.press(.down)
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+            XCTAssertFalse(app.tabBars.buttons["Home"].hasFocus)
+            for _ in 0 ..< downs {
+                remote.press(.up)
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+            XCTAssertTrue(app.tabBars.buttons["Home"].hasFocus, "after \(downs) rows")
+        }
+    }
+
+    // BUG-133: Play of a show names and plays the episode after the watched
+    // one, and the row of episodes shows it.
+    func testShowPlaysTheNextEpisode() {
+        let app = launch()
+        let remote = XCUIRemote.shared
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        remote.press(.right)
+        remote.press(.right)
+        let show = app.buttons["card-s1"]
+        XCTAssertTrue(show.waitForExistence(timeout: 10))
+        remote.press(.down)
+        for _ in 0 ..< 6 where !show.hasFocus { remote.press(.left) }
+        XCTAssertTrue(show.hasFocus)
+        remote.press(.select)
+        let play = app.buttons["detail-play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 10))
+        XCTAssertEqual(play.label, "Play S1 · E2")
+        XCTAssertTrue(app.buttons["card-e112"].exists)
+    }
+
+    // TV-021: the tab has a search field and the profile's start screen.
+    func testSearchTabHasAField() {
+        let app = launch()
+        let remote = XCUIRemote.shared
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        for _ in 0 ..< 5 { remote.press(.right) }
+        XCTAssertTrue(app.tabBars.buttons["Search"].hasFocus)
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 10))
+        // Typing needs the on-screen keyboard to hold the focus.
+        remote.press(.down)
+        app.searchFields.firstMatch.typeText("Movie 3")
+        XCTAssertTrue(app.buttons["card-m3"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["card-m2"].exists)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "search"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     // TV-007: an empty library says so on Home instead of showing empty rows.
     func testEmptyLibraryHome() {
         let app = launch(["-fixture-library-empty"])

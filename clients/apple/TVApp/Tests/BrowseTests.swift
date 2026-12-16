@@ -182,6 +182,7 @@ private final class ShrinkingLibrary: LibraryBrowsing, @unchecked Sendable {
 
     func movies(watchedLast: Bool) throws -> [TVItem] { keep(try base.movies(watchedLast: watchedLast)) }
     func shows(watchedLast: Bool) throws -> [TVItem] { keep(try base.shows(watchedLast: watchedLast)) }
+    func search(_: String, limit _: Int) throws -> SearchResults { SearchResults() }
     func familySettings() throws -> [String: String?] { try base.familySettings() }
     func recordSetting(_ key: String, _ text: String?) throws -> Bool { try base.recordSetting(key, text) }
     func episodes(showID: String) throws -> [TVItem] { keep(try base.episodes(showID: showID)) }
