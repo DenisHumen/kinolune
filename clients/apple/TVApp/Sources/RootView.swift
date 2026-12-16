@@ -117,8 +117,8 @@ struct RootView: View {
         case .movies, .tvShows: LibraryGridView(tab: tab)
         case .twitch: TwitchView()
         case .music: MusicView()
+        case .search: SearchView()
         case .settings: SettingsView()
-        case .search: SectionPlaceholderView(tab: tab)
         }
     }
 }

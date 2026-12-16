@@ -66,7 +66,6 @@
 "Music" = "Музыка";
 "Search" = "Поиск";
 "Settings" = "Настройки";
-"Coming soon" = "Скоро появится";
 "The library could not be opened" = "Не удалось открыть медиатеку";
 "Your library is empty" = "Медиатека пуста";
 "Movies and shows appear here after a source is scanned." = "Фильмы и сериалы появятся здесь после проверки источника.";
@@ -260,3 +259,15 @@
 "%@ watching" = "Смотрят: %@";
 "In favorites" = "В избранном";
 "Add to favorites" = "В избранное";
+
+/* Search, the next episode of a show (TV-021, BUG-133) */
+"Resume %@" = "Продолжить %@";
+"Play %@" = "Смотреть %@";
+"Episode" = "Серия";
+"Episodes" = "Серии";
+"Check the spelling or try another word." = "Проверьте написание или попробуйте другое слово.";
+"Movies, shows and episodes" = "Фильмы, сериалы и серии";
+"Search your library" = "Поиск по медиатеке";
+"Any language of the title works. Hold the microphone button to speak." = "Название можно ввести на любом языке. Чтобы продиктовать, удерживайте кнопку микрофона.";
+"Recent Searches" = "Недавние запросы";
+"Clear" = "Очистить";

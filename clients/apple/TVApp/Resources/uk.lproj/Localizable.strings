@@ -52,7 +52,6 @@
 "Music" = "Музика";
 "Search" = "Пошук";
 "Settings" = "Налаштування";
-"Coming soon" = "Незабаром";
 "The library could not be opened" = "Не вдалося відкрити медіатеку";
 "Your library is empty" = "Медіатека порожня";
 "Movies and shows appear here after a source is scanned." = "Фільми й серіали з'являться тут після перевірки джерела.";
@@ -246,3 +245,14 @@
 "%@ watching" = "Дивляться: %@";
 "In favorites" = "В обраному";
 "Add to favorites" = "В обране";
+
+"Resume %@" = "Продовжити %@";
+"Play %@" = "Дивитися %@";
+"Episode" = "Серія";
+"Episodes" = "Серії";
+"Check the spelling or try another word." = "Перевірте написання або спробуйте інше слово.";
+"Movies, shows and episodes" = "Фільми, серіали й серії";
+"Search your library" = "Пошук у медіатеці";
+"Any language of the title works. Hold the microphone button to speak." = "Назву можна ввести будь-якою мовою. Щоб продиктувати, утримуйте кнопку мікрофона.";
+"Recent Searches" = "Недавні запити";
+"Clear" = "Очистити";

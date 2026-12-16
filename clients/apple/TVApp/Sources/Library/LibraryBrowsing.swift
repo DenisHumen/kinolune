@@ -38,6 +38,9 @@ struct TVItem: Identifiable, Hashable, Sendable {
     var upNext = false
     /// When its file was found (TV-010: the order of «New» in the Top Shelf).
     var addedAt: Date?
+    /// When it was last played here or on another device (the episode a
+    /// show goes on with, BUG-133).
+    var playedAtMs: Int64?
 
     /// "S1 · E3" for episodes, nil otherwise.
     var episodeLabel: String? {
@@ -93,6 +96,8 @@ protocol LibraryBrowsing: Sendable {
     func genres(id: String) throws -> [String]
     /// TV-019: the ratings and the age rating of an item.
     func facts(id: String) throws -> ItemFacts
+    /// TV-021: movies, shows and episodes matching `text`.
+    func search(_ text: String, limit: Int) throws -> SearchResults
     /// TV-020: the family's values of the interface settings of the active
     /// profile, by preference key (SYNC-021); nil is the default.
     func familySettings() throws -> [String: String?]
@@ -106,6 +111,14 @@ extension LibraryBrowsing {
     /// By title, whatever the setting (what does not depend on the order).
     func movies() throws -> [TVItem] { try movies(watchedLast: false) }
     func shows() throws -> [TVItem] { try shows(watchedLast: false) }
+}
+
+/// TV-021: what a search found, each list best first.
+struct SearchResults: Equatable, Sendable {
+    var movies: [TVItem] = []
+    var shows: [TVItem] = []
+    var episodes: [TVItem] = []
+    var isEmpty: Bool { movies.isEmpty && shows.isEmpty && episodes.isEmpty }
 }
 
 /// A season of a show and its episodes, in order.
@@ -131,6 +144,23 @@ struct SeasonGroup: Identifiable, Hashable, Sendable {
                 episodes: (bySeason[n] ?? []).sorted { ($0.episode ?? Int.max) < ($1.episode ?? Int.max) }
             )
         }
+    }
+
+    /// BUG-133: the episode a show goes on with, the rule of the phone app
+    /// (`showContinueTarget`). The last played one decides: not finished —
+    /// that one; finished — the next regular episode; nothing played, or
+    /// everything finished — the first regular episode.
+    static func next(in seasons: [SeasonGroup]) -> TVItem? {
+        let regular = seasons.filter { $0.number != 0 }.flatMap(\.episodes)
+        let all = seasons.flatMap(\.episodes)
+        let first = regular.first ?? all.first
+        guard let last = all.filter({ $0.playedAtMs != nil })
+            .max(by: { ($0.playedAtMs ?? 0) < ($1.playedAtMs ?? 0) })
+        else { return first }
+        let finished = last.watched || (last.progress ?? 0) > 0.95
+        if !finished { return last }
+        guard let at = regular.firstIndex(where: { $0.id == last.id }) else { return first }
+        return regular.indices.contains(at + 1) ? regular[at + 1] : first
     }
 }
 
@@ -204,6 +234,15 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
         }
     }
 
+    func search(_ text: String, limit: Int) throws -> SearchResults {
+        let found = try browser.search(text: text, perGroup: UInt32(clamping: limit))
+        return try SearchResults(
+            movies: marked(found.movies, .movie),
+            shows: marked(found.shows, .show),
+            episodes: found.episodes.map(TVItem.init).map(withShowTitle)
+        )
+    }
+
     func familySettings() throws -> [String: String?] { try browser.uiSettings() }
 
     func recordSetting(_ key: String, _ text: String?) throws -> Bool {
@@ -272,6 +311,7 @@ extension TVItem {
     /// The watched state, and the watched part of a started item.
     mutating func apply(_ p: LibraryProgress) {
         watched = p.watched
+        playedAtMs = p.updatedAtMs
         if p.durationMs > 0, !p.watched, p.positionMs > 0 {
             progress = min(1, Double(p.positionMs) / Double(p.durationMs))
         }

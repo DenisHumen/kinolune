@@ -2,8 +2,8 @@
 // TV-007: Detail of a movie, show or episode: backdrop hero with a
 // darkening gradient, title, facts, overview and actions; a show gets
 // season tabs and the episodes of the selected season.
-// TV-009: Play/Resume opens the player (PlayerView) over the app; a show
-// plays the first episode of the selected season.
+// TV-009: Play/Resume opens the player (PlayerView) over the app. BUG-133: a
+// show plays the episode it goes on with, the button names it.
 // DSN-030 (v2): the light of the screen is the colour of the poster
 // (ArtworkTint), the poster beside the title, facts as glass chips, Play as
 // the accent pill, season tabs as chips (the player's style).
@@ -71,9 +71,16 @@ struct ItemDetailView: View {
         .fullScreenCover(item: $playing, onDismiss: {
             // The player saved the position: new Resume, Continue Watching.
             Task {
+                let played = next?.id
                 let season = selectedSeason
                 await load()
-                if let season, seasons.contains(where: { $0.number == season }) { selectedSeason = season }
+                // BUG-133: the page follows to the season of the next episode
+                // only when that episode changed.
+                if next?.id != played, let number = next?.season {
+                    selectedSeason = number
+                } else if let season, seasons.contains(where: { $0.number == season }) {
+                    selectedSeason = season
+                }
                 await browse.load()
             }
         }) { request in
@@ -95,9 +102,8 @@ struct ItemDetailView: View {
             return
         }
         if item.kind == .show {
-            let season = seasons.first { $0.number == selectedSeason } ?? seasons.first
-            guard let first = season?.episodes.first else { return }
-            playing = PlayRequest(itemID: first.id)
+            guard let episode = next else { return }
+            playing = PlayRequest(itemID: episode.id)
         } else {
             playing = PlayRequest(itemID: item.id)
         }
@@ -125,6 +131,7 @@ struct ItemDetailView: View {
             let kept = selectedSeason.flatMap { n in seasons.first { $0.number == n }?.number }
             selectedSeason = kept
                 ?? initialSeason.flatMap { n in seasons.first { $0.number == n }?.number }
+                ?? next.flatMap { e in seasons.first { $0.episodes.contains { $0.id == e.id } }?.number }
                 ?? seasons.first?.number
             refocusEpisode = nil
             if let opened = openedEpisode,
@@ -259,12 +266,19 @@ struct ItemDetailView: View {
     }
 
     private func playTitle(_ item: TVItem) -> String {
-        if item.kind == .show { return String(localized: "Play") }
+        if item.kind == .show {
+            guard let next, let code = next.episodeLabel else { return String(localized: "Play") }
+            return (next.progress ?? 0) > 0
+                ? String(localized: "Resume \(code)") : String(localized: "Play \(code)")
+        }
         if let progress = item.progress, progress > 0, !item.watched { return String(localized: "Resume") }
         return String(localized: "Play")
     }
 
     // MARK: Seasons
+
+    /// BUG-133: what Play plays, and where the row of episodes opens.
+    private var next: TVItem? { SeasonGroup.next(in: seasons) }
 
     private var current: SeasonGroup? { seasons.first { $0.number == selectedSeason } }
 
@@ -311,7 +325,10 @@ struct ItemDetailView: View {
                 }
 
                 if let current {
-                    CardRow(items: current.episodes) { episode in
+                    CardRow(
+                        items: current.episodes,
+                        start: current.episodes.contains { $0.id == next?.id } ? next?.id : nil
+                    ) { episode in
                         WideCard(item: episode, inShow: true, refocus: refocusEpisode == episode.id) {
                             openedEpisode = episode.id
                             router.open(.item(id: episode.id))
