@@ -84,7 +84,7 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
                 d.pageInsets.left,
                 4,
                 d.pageInsets.right,
-                d.pageInsets.bottom + 24,
+                d.bottomOf(context) + 24,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

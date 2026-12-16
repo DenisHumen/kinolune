@@ -59,13 +59,16 @@ void main() {
       );
       await settle(t);
       expect(find.byKey(const ValueKey('nav-tabs-glass')), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('nav-tabs-glass')),
-          matching: find.byType(NavigationBar),
-        ),
-        findsOneWidget,
-      );
+      for (final label in ['Home', 'Library', 'Music']) {
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('nav-tabs-glass')),
+            matching: find.text(label),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(find.byKey(const ValueKey('nav-search-glass')), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });

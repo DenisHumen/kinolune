@@ -82,7 +82,7 @@ class _TwitchDownloadsScreenState extends State<TwitchDownloadsScreen> {
     return Scaffold(
       key: const ValueKey('twitch-downloads-page'),
       body: ListView(
-        padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
+        padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
         children: [
           PageTitle(l.twitchDownloads),
           if (items != null && items.isEmpty)

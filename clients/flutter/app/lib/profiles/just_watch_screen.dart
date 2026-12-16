@@ -94,7 +94,7 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                 }
 
                 return ListView(
-                  padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
+                  padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
                   children: [
                     Padding(
                       padding: EdgeInsets.fromLTRB(

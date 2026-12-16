@@ -158,7 +158,7 @@ class _TwitchArchiveScreenState extends State<TwitchArchiveScreen> {
     return Scaffold(
       key: const ValueKey('twitch-archive-page'),
       body: ListView(
-        padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
+        padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
         children: [
           PageTitle(
             l.twitchArchiveTitle,
@@ -763,7 +763,7 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
     return Scaffold(
       key: ValueKey('twitch-rule-page-${widget.userId}'),
       body: ListView(
-        padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
+        padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
         children: [
           PageTitle(l.twitchRuleTitle(widget.displayName)),
           if (rule != null) ...[
@@ -1089,7 +1089,7 @@ class _TwitchArchiveSettingsScreenState
     return Scaffold(
       key: const ValueKey('twitch-archive-settings-page'),
       body: ListView(
-        padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
+        padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
         children: [
           PageTitle(l.twitchArchiveSettings),
           if (s != null) ...[

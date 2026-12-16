@@ -475,7 +475,7 @@ class _DialogTitle extends StatelessWidget {
           IconButton(
             tooltip: context.l10n.commonBack,
             onPressed: onBack,
-            icon: const Icon(Icons.arrow_back),
+            icon: const BackButtonIcon(),
           ),
         Expanded(
           child: Text(text, style: Theme.of(context).textTheme.headlineSmall),
@@ -1079,7 +1079,7 @@ class _SourceFormState extends State<SourceForm> {
         ),
       ],
       if (type == SourceType.subsonic)
-        SwitchListTile(
+        SwitchListTile.adaptive(
           key: const ValueKey('source-subsonic-api-key'),
           contentPadding: EdgeInsets.zero,
           value: _apiKey,
@@ -1114,7 +1114,7 @@ class _SourceFormState extends State<SourceForm> {
           ),
         ),
         if (_editing && widget.initial!.hasPassword)
-          SwitchListTile(
+          SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
             value: _forgetPassword,
             title: Text(l.sourcesFormForgetPassword),
@@ -1152,7 +1152,7 @@ class _SourceFormState extends State<SourceForm> {
         decoration: InputDecoration(labelText: l.addSourceDisplayName),
       ),
       if (type.indexable)
-        SwitchListTile(
+        SwitchListTile.adaptive(
           key: const ValueKey('source-scan-into-library'),
           contentPadding: EdgeInsets.zero,
           value: _scanIntoLibrary,
@@ -1162,7 +1162,7 @@ class _SourceFormState extends State<SourceForm> {
         ),
       // LIB-005 watcher: events for local folders, a timer for the rest.
       if (type.indexable && _scanIntoLibrary)
-        SwitchListTile(
+        SwitchListTile.adaptive(
           key: const ValueKey('source-auto-scan'),
           contentPadding: EdgeInsets.zero,
           value: _autoScan,
@@ -1178,7 +1178,7 @@ class _SourceFormState extends State<SourceForm> {
           !type.openSource &&
           !_personal &&
           Services.read(context).sourceManager.canSync) ...[
-        SwitchListTile(
+        SwitchListTile.adaptive(
           key: const ValueKey('source-sync'),
           contentPadding: EdgeInsets.zero,
           value: _sync != SourceSyncMode.off,
@@ -1189,7 +1189,7 @@ class _SourceFormState extends State<SourceForm> {
           ),
         ),
         if (_sync != SourceSyncMode.off)
-          SwitchListTile(
+          SwitchListTile.adaptive(
             key: const ValueKey('source-sync-password'),
             contentPadding: EdgeInsets.zero,
             value: _sync == SourceSyncMode.password,
@@ -1304,7 +1304,7 @@ class _SourceFormState extends State<SourceForm> {
       },
       onChanged: (v) => setState(() => _smbEncryption = v),
     ),
-    SwitchListTile(
+    SwitchListTile.adaptive(
       contentPadding: EdgeInsets.zero,
       value: _signing,
       title: Text(l.sourcesFormSigning),
