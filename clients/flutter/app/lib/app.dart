@@ -382,6 +382,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
     theme: buildKinoluneTheme(widget.formFactor),
     darkTheme: buildKinoluneTheme(widget.formFactor),
     themeMode: ThemeMode.dark,
+    scrollBehavior: KScrollBehavior(widget.formFactor),
     shortcuts: {
       ...WidgetsApp.defaultShortcuts,
       // D-pad centre / remote OK.

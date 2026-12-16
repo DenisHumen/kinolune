@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/shell/phone_tab_bar.dart';
 import 'package:kinolune/errors/error_view.dart';
 import 'package:kinolune/errors/friendly_errors.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -278,7 +279,7 @@ void main() {
       await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
       await settle(t, 10);
       fake.clear();
-      final bar = find.byType(NavigationBar);
+      final bar = find.byType(PhoneTabBar);
       await t.tap(find.descendant(of: bar, matching: find.text('Home')).first);
       await settle(t, 4);
       expect(fake.events, isEmpty, reason: 'the tab that is already open');

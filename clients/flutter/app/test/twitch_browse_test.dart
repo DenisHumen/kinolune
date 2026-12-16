@@ -410,7 +410,7 @@ void main() {
         findsOneWidget,
       );
       expect(services.twitch.recentSearches, ['neon']);
-      await _tap(t, find.byIcon(Icons.arrow_back).last);
+      await _tap(t, find.byType(BackButtonIcon).last);
       await t.enterText(find.byKey(const ValueKey('twitch-search-field')), '');
       await settle(t, 6);
       expect(find.byKey(const ValueKey('twitch-search-recent')), findsOne);

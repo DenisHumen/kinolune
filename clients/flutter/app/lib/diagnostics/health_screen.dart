@@ -437,7 +437,7 @@ class _HealthScreenState extends State<HealthScreen> {
                 d.pageInsets.left,
                 4,
                 d.pageInsets.right,
-                d.pageInsets.bottom + 24,
+                d.bottomOf(context) + 24,
               ),
               children: [
                 Align(

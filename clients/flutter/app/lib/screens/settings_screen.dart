@@ -275,7 +275,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             // Not lazy: a few panels only, and every row stays reachable by
             // focus traversal (TV remote) and by `ensureVisible`.
             return SingleChildScrollView(
-              padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 90),
+              padding: EdgeInsets.only(bottom: d.bottomOf(context) + 90),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -315,7 +315,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final bottom = d.pageInsets.bottom + 90;
+    final bottom = d.bottomOf(context) + 90;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -400,7 +400,7 @@ class SettingsGroupScreen extends StatelessWidget {
             d.pageInsets.left,
             d.pageInsets.top,
             d.pageInsets.right,
-            d.pageInsets.bottom + 90,
+            d.bottomOf(context) + 90,
           ),
           child: Align(
             alignment: Alignment.topLeft,
@@ -415,7 +415,7 @@ class SettingsGroupScreen extends StatelessWidget {
                         IconButton(
                           tooltip: l.commonBack,
                           onPressed: () => Navigator.of(context).maybePop(),
-                          icon: const Icon(Icons.arrow_back),
+                          icon: const BackButtonIcon(),
                         ),
                         const SizedBox(width: 8),
                       ],
@@ -826,7 +826,10 @@ List<_Entry> _settingsEntries(BuildContext context) {
       ],
     ),
     // UI-062: haptic feedback, phones only.
-    if (FormFactorScope.of(context) == FormFactor.phone)
+    // DSN-045: an iPad has no vibration motor.
+    if (FormFactorScope.of(context) == FormFactor.phone &&
+        (defaultTargetPlatform != TargetPlatform.iOS ||
+            KDensity.of(context).isCompact(context)))
       _Entry(
         SettingsGroup.interface,
         const HapticsSettingsSection(),

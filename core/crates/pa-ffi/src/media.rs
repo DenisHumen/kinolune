@@ -327,7 +327,7 @@ impl CoreLibraryBrowser {
 
     /// URL of a file for the player: `file://` for a local source, else the
     /// stream proxy.
-    fn file_uri(
+    pub(crate) fn file_uri(
         &self,
         source_id: i64,
         rel_path: &str,

@@ -176,29 +176,33 @@ class ProfileAvatar extends StatelessWidget {
         ? ''
         : String.fromCharCode(runes.first).toUpperCase();
     final icon = avatar.icon;
-    final plain = CircleAvatar(
-      radius: size / 2,
-      backgroundColor:
-          kProfileAvatarColors[avatar.color.clamp(
-            0,
-            kProfileAvatarColors.length - 1,
-          )],
-      child: icon != null
-          ? Icon(
-              kProfileAvatarIcons[icon],
-              size: size * .55,
-              color: KColors.onArt,
-            )
-          : initial.isEmpty
-          ? Icon(Icons.person, size: size * .5, color: KColors.onArt)
-          : Text(
-              initial,
-              style: TextStyle(
-                fontSize: size * .42,
-                fontWeight: FontWeight.w600,
+    // The letter is a picture: the name beside it is what is read (VoiceOver
+    // said «Denis, D»).
+    final plain = ExcludeSemantics(
+      child: CircleAvatar(
+        radius: size / 2,
+        backgroundColor:
+            kProfileAvatarColors[avatar.color.clamp(
+              0,
+              kProfileAvatarColors.length - 1,
+            )],
+        child: icon != null
+            ? Icon(
+                kProfileAvatarIcons[icon],
+                size: size * .55,
                 color: KColors.onArt,
+              )
+            : initial.isEmpty
+            ? Icon(Icons.person, size: size * .5, color: KColors.onArt)
+            : Text(
+                initial,
+                style: TextStyle(
+                  fontSize: size * .42,
+                  fontWeight: FontWeight.w600,
+                  color: KColors.onArt,
+                ),
               ),
-            ),
+      ),
     );
     final twitchId = avatar.twitchUserId;
     final Widget circle = twitchId == null

@@ -187,7 +187,7 @@ class _MusicScreenState extends State<MusicScreen> {
             else
               ..._homeSlivers(context, index),
             SliverToBoxAdapter(
-              child: SizedBox(height: d.pageInsets.bottom + 90),
+              child: SizedBox(height: d.bottomOf(context) + 90),
             ),
           ],
         );

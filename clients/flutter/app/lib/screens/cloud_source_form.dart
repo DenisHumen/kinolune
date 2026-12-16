@@ -404,7 +404,7 @@ class _CloudSourceFormState extends State<CloudSourceForm> {
                   ),
                 ),
               if (Platform.isAndroid && _clientId.text.trim().isNotEmpty)
-                SwitchListTile(
+                SwitchListTile.adaptive(
                   key: const ValueKey('cloud-app-redirect'),
                   contentPadding: EdgeInsets.zero,
                   value: _appRedirect,
@@ -605,7 +605,7 @@ class _CloudSourceFormState extends State<CloudSourceForm> {
                           _stop();
                           widget.onBack!();
                         },
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const BackButtonIcon(),
                 ),
               Expanded(
                 child: Text(title, style: theme.textTheme.headlineSmall),

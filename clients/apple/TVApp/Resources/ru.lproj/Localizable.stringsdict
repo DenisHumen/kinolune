@@ -83,5 +83,25 @@
 			<string>%lld серии</string>
 		</dict>
 	</dict>
+	<key>%lld tracks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld трек</string>
+			<key>few</key>
+			<string>%lld трека</string>
+			<key>many</key>
+			<string>%lld треков</string>
+			<key>other</key>
+			<string>%lld трека</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

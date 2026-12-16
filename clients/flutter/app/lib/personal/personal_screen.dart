@@ -39,6 +39,7 @@ import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../profiles/pin_pad.dart';
 import '../profiles/profile_controller.dart' show PinCheck;
+import '../shell/above_tab_bar.dart';
 import '../screens/playback.dart' show offerMusicResume;
 import '../services/app_services.dart';
 import '../sources/source_browser.dart';
@@ -966,10 +967,13 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
             Expanded(child: content),
           ],
         ),
-        bottomNavigationBar: switch (Services.of(context).filesControl) {
-          final f? => UploadsPanel(controller: f),
-          null => null,
-        },
+        extendBody: true,
+        bottomNavigationBar: AboveTabBar(
+          child: switch (Services.of(context).filesControl) {
+            final f? => UploadsPanel(controller: f),
+            null => null,
+          },
+        ),
         floatingActionButton: Services.of(context).filesControl == null
             ? null
             : FloatingActionButton.extended(

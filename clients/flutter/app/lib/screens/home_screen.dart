@@ -21,6 +21,7 @@ import '../review/frame_search_notice.dart';
 import '../review/hash_notices.dart';
 import '../review/review_inbox_screen.dart';
 import '../services/app_services.dart';
+import '../shell/breakpoints.dart';
 import '../shell/shell_bleed.dart';
 import '../sources/server_family.dart';
 import '../sync/family_join.dart' show HomeFamilyBanner;
@@ -249,7 +250,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final books = Services.of(context).audiobooks;
     final list = ListView(
       key: const ValueKey('home-list'),
-      padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
+      padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
       clipBehavior: Clip.none,
       children: [
         if (initial != null)
@@ -411,7 +412,11 @@ class _HomeScreenState extends State<HomeScreen> {
     // Phone: the profile, Downloads and network buttons float over the
     // top right corner of Home (shell); a row's header and its «Все»
     // scrolled up under them fade out instead of hiding behind them.
-    return d.isPhone ? _PhoneTopFade(child: list) : list;
+    // Only where buttons float over the list (the tabs layout): beside a
+    // rail the fade ended at the rail's edge as a vertical seam (BUG-124).
+    return NavLayout.of(context) == NavLayout.tabs
+        ? _PhoneTopFade(child: list)
+        : list;
   }
 
   void _featureItem(LibraryItem item, bool focused) =>

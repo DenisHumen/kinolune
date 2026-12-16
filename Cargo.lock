@@ -4194,6 +4194,8 @@ dependencies = [
  "pa-discovery",
  "pa-flavor",
  "pa-library",
+ "pa-lyrics",
+ "pa-metadata",
  "pa-playback",
  "pa-proxy",
  "pa-runtime",
@@ -4351,6 +4353,7 @@ version = "0.1.0"
 dependencies = [
  "lofty",
  "pa-vfs",
+ "serde_json",
  "tempfile",
 ]
 

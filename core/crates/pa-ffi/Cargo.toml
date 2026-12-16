@@ -33,6 +33,9 @@ pa-discovery = { path = "../pa-discovery", default-features = false }
 pa-flavor = { path = "../pa-flavor" }
 # TV-009: skip segments of a file (`pa_library::skip`).
 pa-library = { path = "../pa-library" }
+# TV-013: lyrics of a track (tags, .lrc, LRCLIB).
+pa-lyrics = { path = "../pa-lyrics" }
+pa-metadata = { path = "../pa-metadata" }
 pa-playback = { path = "../pa-playback" }
 # PLAY-AND-003: files behind proxy URLs, read in-process by Media3.
 pa-proxy = { path = "../pa-proxy" }

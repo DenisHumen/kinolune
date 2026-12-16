@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -88,6 +89,22 @@ Future<void> loadAppFonts() async {
     'Roboto-Light.ttf',
   ]);
   await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
+  // DSN-046: the glyphs of the touch layout, from the package's own folder.
+  final config = File('.dart_tool/package_config.json');
+  if (!config.existsSync()) return;
+  final packages =
+      (jsonDecode(config.readAsStringSync()) as Map)['packages'] as List;
+  final root = packages
+      .cast<Map<dynamic, dynamic>>()
+      .where((p) => p['name'] == 'cupertino_icons')
+      .map((p) => config.absolute.uri.resolve('${p['rootUri']}/'))
+      .firstOrNull;
+  if (root == null) return;
+  final glyphs = File.fromUri(root.resolve('assets/CupertinoIcons.ttf'));
+  if (!glyphs.existsSync()) return;
+  await (FontLoader('packages/cupertino_icons/CupertinoIcons')
+        ..addFont(Future.value(ByteData.sublistView(glyphs.readAsBytesSync()))))
+      .load();
 }
 
 Directory? _materialFontsDir() {
@@ -528,3 +545,8 @@ Future<void> openSourceMenu(WidgetTester tester, [String? id]) async {
   await tester.tap(more);
   await settle(tester, 8);
 }
+
+/// Scrolls [f] to the middle of the page: at its very top it would lie
+/// under the tab bar of a tablet, which the page runs under (DSN-046).
+Future<void> bringIntoView(WidgetTester t, Finder f) =>
+    Scrollable.ensureVisible(t.element(f.first), alignment: .5);

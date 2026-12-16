@@ -37,7 +37,7 @@ class TrackSettingsScreen extends StatelessWidget {
                 d.pageInsets.left,
                 d.pageInsets.top,
                 d.pageInsets.right,
-                d.pageInsets.bottom + 90,
+                d.bottomOf(context) + 90,
               ),
               children: [
                 Row(
@@ -46,7 +46,7 @@ class TrackSettingsScreen extends StatelessWidget {
                       IconButton(
                         tooltip: l.commonBack,
                         onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.arrow_back),
+                        icon: const BackButtonIcon(),
                       ),
                     const SizedBox(width: 8),
                     Expanded(

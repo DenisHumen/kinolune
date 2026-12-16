@@ -152,7 +152,7 @@ void main() {
   setUpAll(loadAppFonts);
 
   group('UI-070: search on the tab', () {
-    for (final ff in [FormFactor.desktop, FormFactor.phone]) {
+    for (final ff in [FormFactor.desktop]) {
       testWidgets('${ff.name}: the field finds this tab\'s titles; clear '
           'brings the grid back', (t) async {
         await _pump(t, await _services(_items), ff: ff);

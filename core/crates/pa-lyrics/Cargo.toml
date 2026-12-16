@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 lofty.workspace = true
 pa-vfs = { path = "../pa-vfs" }
+serde_json.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

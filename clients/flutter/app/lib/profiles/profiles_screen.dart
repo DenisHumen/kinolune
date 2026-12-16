@@ -82,7 +82,7 @@ class ProfilesScreen extends StatelessWidget {
             d.pageInsets.left,
             8,
             d.pageInsets.right,
-            d.pageInsets.bottom + 24,
+            d.bottomOf(context) + 24,
           ),
           children: [
             Align(
@@ -428,7 +428,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
           d.pageInsets.left,
           8,
           d.pageInsets.right,
-          d.pageInsets.bottom + 32,
+          d.bottomOf(context) + 32,
         ),
         children: [
           Align(
