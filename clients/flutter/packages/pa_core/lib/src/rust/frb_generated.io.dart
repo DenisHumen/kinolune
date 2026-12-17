@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/achievements.dart';
 import 'api/airing.dart';
 import 'api/anime_db.dart';
 import 'api/app_update.dart';
@@ -1108,6 +1109,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CloudDeviceKeyInfo dco_decode_cloud_device_key_info(dynamic raw);
 
   @protected
+  CoreAchievement dco_decode_core_achievement(dynamic raw);
+
+  @protected
   CoreAiringStatus dco_decode_core_airing_status(dynamic raw);
 
   @protected
@@ -2098,6 +2102,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<CoreAchievement> dco_decode_list_core_achievement(dynamic raw);
 
   @protected
   List<CoreAlphabetEntry> dco_decode_list_core_alphabet_entry(dynamic raw);
@@ -3936,6 +3943,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreAchievement sse_decode_core_achievement(SseDeserializer deserializer);
+
+  @protected
   CoreAiringStatus sse_decode_core_airing_status(SseDeserializer deserializer);
 
   @protected
@@ -5154,6 +5164,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<CoreAchievement> sse_decode_list_core_achievement(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<CoreAlphabetEntry> sse_decode_list_core_alphabet_entry(
@@ -7552,6 +7567,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_achievement(
+    CoreAchievement self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_airing_status(
     CoreAiringStatus self,
     SseSerializer serializer,
@@ -9260,6 +9281,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_core_achievement(
+    List<CoreAchievement> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_core_alphabet_entry(

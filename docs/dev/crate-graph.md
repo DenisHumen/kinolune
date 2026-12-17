@@ -12,6 +12,7 @@
 ```mermaid
 flowchart LR
   subgraph g0["core/crates — ядро"]
+    pa_achievements["pa-achievements"]
     pa_ai["pa-ai"]
     pa_anime_mappings["pa-anime-mappings"]
     pa_audio["pa-audio"]
@@ -78,10 +79,12 @@ flowchart LR
     pa_eval["pa-eval"]
     pa_recognition_eval["pa-recognition-eval"]
   end
+  pa_achievements --> pa_remote_config
   pa_ai --> pa_metadata
   pa_ai --> pa_runtime
   pa_audio --> pa_probe
   pa_audio --> pa_vfs
+  pa_catalog --> pa_achievements
   pa_catalog --> pa_ai
   pa_catalog --> pa_anime_mappings
   pa_catalog -. dev .-> pa_discovery
@@ -326,6 +329,7 @@ flowchart LR
 
 | Крейт | Каталог | Внешних зависимостей | Описание |
 |---|---|---|---|
+| `pa-achievements` | `core/crates/pa-achievements` | 3 | Achievements computed on the device: definitions (signed document, built-in sets), conditions over what was watched, progress and unlocking (SUB-020) |
 | `pa-ai` | `core/crates/pa-ai` | 3 | AiProvider: the one seam for AI features (SUB-007, ADR-0136 §2): off by default, the user's own key, a local OpenAI-compatible model, later our service behind Entitlements; names leave the device only with consent, paths never |
 | `pa-anime-mappings` | `core/crates/pa-anime-mappings` | 5 | Anime cross-ID and episode mappings: bundled ODbL data plus runtime-downloaded upstream lists (META-008) |
 | `pa-audio` | `core/crates/pa-audio` | 5 | Own music engine (MUS-008): LGPL FFmpeg decoding through pa-probe, rubato resampling, a lock-free ring buffer to a pluggable output; sample-exact gapless, crossfade outside albums, ReplayGain and R128 |

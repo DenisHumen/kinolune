@@ -43,6 +43,8 @@ pub const USER_TABLES: &[&str] = &[
     "sources",
     "progress",
     "personal_progress",
+    "achievement_unlocks",
+    "achievement_plays",
     "favorites",
     "collections",
     "collection_items",

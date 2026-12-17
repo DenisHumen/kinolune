@@ -13,6 +13,9 @@ use pa_model::{
 };
 
 const TABLES: &[&str] = &[
+    "achievement_plays",
+    "achievement_profiles",
+    "achievement_unlocks",
     "anidb_client",
     "anidb_files",
     "anime_entries",
@@ -570,6 +573,11 @@ fn build_graph(conn: &Connection) -> Graph {
             VALUES (2, '141981764', '[\"509658\"]', {now}, {now});
 
         INSERT INTO work_genres (work_id, provider, name) VALUES (30, 'tmdb', 'Drama');
+        INSERT INTO achievement_unlocks (profile_id, achievement_id, unlocked_at_ms)
+            VALUES (1, 'first-film', {now});
+        INSERT INTO achievement_plays (profile_id, media_key, ended_at_ms, utc_offset_min)
+            VALUES (1, 'tmdb:movie:1', {now}, 120);
+        INSERT INTO achievement_profiles (profile_id, started_at_ms) VALUES (1, {now});
         INSERT INTO work_credits (work_id, provider, role, position, person_ref, name, character)
             VALUES (30, 'tmdb', 'cast', 0, '17419', 'Actor', 'Hero');
         INSERT INTO work_ratings (work_id, provider, value, votes) VALUES (30, 'tmdb', 8.4, 1200);

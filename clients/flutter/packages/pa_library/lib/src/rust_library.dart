@@ -10,6 +10,7 @@ import 'package:pa_core/pa_core.dart';
 import 'package:pa_core/pa_core.dart' as bridge show subdlHasProjectKey;
 import 'package:path/path.dart' as p;
 
+import 'achievements.dart';
 import 'ai_fallback.dart';
 import 'airing.dart';
 import 'anime_db.dart';
@@ -67,6 +68,7 @@ import 'untitled_episode.dart';
 class RustLibrary
     implements
         Library,
+        LibraryAchievements,
         LibraryAiFallback,
         LibraryLists,
         LibraryLabels,
@@ -191,6 +193,52 @@ class RustLibrary
       // The core logged it; the next start repairs the file on open.
       return false;
     }
+  }
+
+  static Achievement _achievement(CoreAchievement a) => Achievement(
+    id: a.id,
+    title: a.title,
+    text: a.text,
+    icon: a.icon,
+    level:
+        AchievementLevel.values.asNameMap()[a.level] ?? AchievementLevel.common,
+    have: a.have,
+    need: a.need,
+    hidden: a.hidden,
+    ladder: a.ladder,
+    unlockedAt: switch (a.unlockedAtMs) {
+      final ms? => DateTime.fromMillisecondsSinceEpoch(ms),
+      null => null,
+    },
+  );
+
+  @override
+  Future<List<Achievement>> achievements(String language) async => [
+    for (final a in await _core.achievements(language: language))
+      _achievement(a),
+  ];
+
+  @override
+  Future<List<Achievement>> itemAchievements(
+    String itemId,
+    String language,
+  ) async => [
+    for (final a in await _core.itemAchievements(
+      itemId: itemId,
+      language: language,
+    ))
+      _achievement(a),
+  ];
+
+  @override
+  Future<List<Achievement>> checkAchievements(String language) async => [
+    for (final a in await _core.checkAchievements(language: language))
+      _achievement(a),
+  ];
+
+  @override
+  void updateTimeZone(Duration offset) {
+    if (!_closed) _core.setUtcOffset(minutes: offset.inMinutes);
   }
 
   final _repairs = StreamController<void>.broadcast();

@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'achievements.dart';
 import 'airing.dart';
 import 'audiobooks.dart';
 import 'content_kind.dart';
@@ -57,6 +58,9 @@ Future<CoreRepairSummary> repairLibraryFile({
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreLibrary>>
 abstract class CoreLibrary implements RustOpaqueInterface {
+  /// Every achievement with the progress of the active profile.
+  Future<List<CoreAchievement>> achievements({required String language});
+
   /// The active profile: every other call of this library runs for it.
   Future<CoreProfile> activeProfile();
 
@@ -144,6 +148,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// Content ratings of a movie or show, the parent's own first.
   Future<List<CoreCertification>> certifications({required String itemId});
+
+  /// Unlocks what is done now; returns what is new and worth a banner.
+  /// Call it when something was watched, after a scan and on start.
+  Future<List<CoreAchievement>> checkAchievements({required String language});
 
   /// Checks the database for damage and repairs it in place if it is
   /// damaged (BUG-076). Without `force` only when the last check is a day
@@ -440,6 +448,12 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// One item; `None` if unknown or its file is missing.
   Future<CoreItem?> item({required String id});
+
+  /// The achievements about the title of `item_id`; usually none.
+  Future<List<CoreAchievement>> itemAchievements({
+    required String itemId,
+    required String language,
+  });
 
   /// Categories that hold an item (or a `file:` key, as for every
   /// label call).
@@ -1043,6 +1057,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     int? minAge,
     String? parentToken,
   });
+
+  /// Minutes the local time is ahead of UTC, for conditions like «at
+  /// night». Set it on start and when the app comes back.
+  void setUtcOffset({required int minutes});
 
   Future<void> setViewPrefs({required CoreViewPrefs prefs});
 
