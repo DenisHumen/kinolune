@@ -615,6 +615,20 @@ impl Libraries {
         if self.inner.metadata.enabled {
             self.provider_run();
         }
+        // BUG-152: the later episodes of every show and the extras, left by
+        // the scan for after the titles and posters (LIB-023).
+        if !self.inner.cancel.is_cancelled()
+            && let Err(e) = self
+                .inner
+                .catalog
+                .probe_deferred(&self.inner.cancel, &mut |u| {
+                    if let Some(e) = &u.error {
+                        tracing::warn!(source = ?u.source_id, error = %e, "deferred probe");
+                    }
+                })
+        {
+            tracing::warn!(error = %e, "deferred probe");
+        }
         let anidb = self.inner.anidb.enabled();
         // ed2k (AniDB) reads whole files: in the background, without the
         // activity guard too (it resumes where it stopped).

@@ -231,6 +231,23 @@ impl CoreLibraryBrowser {
                 report.errors.push(e);
             }
         }
+        if !token.is_cancelled() {
+            // BUG-152: the later episodes of every show and the extras are
+            // probed after the titles and posters (LIB-023). What cannot be
+            // read now is tried again on the next scan: no error here.
+            let files = report.files;
+            self.catalog.probe_deferred(&token, &mut |u| {
+                if u.error.is_some() {
+                    return;
+                }
+                listener.on_progress(FillProgress {
+                    stage: FillStage::Reading,
+                    files,
+                    done: u.processed,
+                    total: u.total.unwrap_or(0),
+                });
+            })?;
+        }
         report.cancelled = token.is_cancelled();
         Ok(report)
     }
