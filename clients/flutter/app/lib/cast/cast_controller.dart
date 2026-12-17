@@ -17,6 +17,7 @@ import 'cast_plan.dart';
 import 'cast_platform.dart';
 import 'cast_progress.dart';
 import 'cast_relay.dart';
+import 'cast_stream.dart';
 
 /// What to cast: one library item and where its progress goes.
 class CastRequest {
@@ -121,6 +122,7 @@ class CastController extends ChangeNotifier {
     List<CastTech>? techs,
     Future<InternetAddress?> Function(InternetAddress? receiver)? lanAddress,
     this.pollInterval = const Duration(seconds: 1),
+    this.openStream = openCoreCastStream,
   }) : platform = platform ?? MethodChannelCastPlatform(),
        techs =
            techs ??
@@ -160,6 +162,9 @@ class CastController extends ChangeNotifier {
     receiver: receiver,
   );
   final Duration pollInterval;
+
+  /// Repacks a film for AirPlay (BUG-081).
+  final CastStreamOpener openStream;
   late final List<StreamSubscription<Object?>> _subs;
 
   bool get offered => techs.isNotEmpty;
@@ -266,6 +271,8 @@ class CastController extends ChangeNotifier {
       tech: request.tech,
       receiver: receiver,
       serverItem: request.serverItem && request.serverStream != null,
+      // «Всё равно попробовать» sends the file itself.
+      repack: airPlay && !force,
     );
     if (plan case CastUnsupported u) {
       if (!force) return giveUp(CastResult(CastOutcome.unsupported, u));
@@ -311,6 +318,37 @@ class CastController extends ChangeNotifier {
           );
           url = relay.url;
         }
+      case CastRepack(:final problem, :final detail):
+        mime = hlsMime;
+        final CastStream stream;
+        try {
+          stream = await openStream(request.playbackUri);
+        } on CastStreamException catch (e) {
+          debugPrint('Repacking for AirPlay: $e');
+          return giveUp(
+            CastResult(CastOutcome.unsupported, switch (e.refusal) {
+              CastStreamRefusal.video => CastUnsupported(
+                CastProblem.videoCodec,
+                detail: e.detail.toUpperCase(),
+              ),
+              CastStreamRefusal.audio => CastUnsupported(
+                CastProblem.audioCodec,
+                detail: e.detail.toUpperCase(),
+              ),
+              CastStreamRefusal.file => CastUnsupported(
+                problem,
+                detail: detail,
+              ),
+            }),
+          );
+        }
+        final address = await _lanAddress(null);
+        if (address == null) {
+          stream.close();
+          return giveUp(const CastResult(CastOutcome.noNetwork));
+        }
+        relay = await CastRelay.startStream(address: address, stream: stream);
+        url = relay.url;
       case CastUnsupported():
         throw StateError('handled above');
     }

@@ -732,7 +732,7 @@ pub struct PcmFormat {
 
 /// Appends the decoded `frame` to `out`, interleaved; the number of
 /// frames (0 for a frame that cannot be read safely).
-fn interleave(frame: *const AVFrame, channels: usize, out: &mut Vec<f32>) -> usize {
+pub(crate) fn interleave(frame: *const AVFrame, channels: usize, out: &mut Vec<f32>) -> usize {
     // SAFETY: `frame` holds a decoded audio frame.
     let fr = unsafe { &*frame };
     let n = usize::try_from(fr.nb_samples).unwrap_or(0);

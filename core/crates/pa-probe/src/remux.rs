@@ -245,7 +245,7 @@ impl RemuxApi {
 /// # Safety
 ///
 /// The symbol must have type `T`.
-unsafe fn get<T: Copy>(lib: &libloading::Library, name: &str) -> Result<T, String> {
+pub(crate) unsafe fn get<T: Copy>(lib: &libloading::Library, name: &str) -> Result<T, String> {
     // SAFETY: forwarded to the caller.
     match unsafe { lib.get::<T>(name.as_bytes()) } {
         Ok(symbol) => Ok(*symbol),
@@ -722,7 +722,7 @@ unsafe fn set_extradata(api: &RemuxApi, par: *mut AVCodecParameters, data: &[u8]
     Some(())
 }
 
-unsafe fn dict_set(
+pub(crate) unsafe fn dict_set(
     f: &crate::sys::Functions,
     dict: *mut Dict,
     key: &str,
