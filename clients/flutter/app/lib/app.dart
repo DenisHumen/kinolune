@@ -59,6 +59,7 @@ import 'twitch/twitch_service.dart' show TwitchPlayTarget;
 import 'twitch/twitch_watch_host.dart';
 import 'widgets/focusable.dart';
 import 'widgets/popup_route_watch.dart';
+import 'widgets/semantics_restart.dart';
 import 'tv_mode/gamepad_input.dart';
 import 'tv_mode/pad_actions.dart';
 import 'tv_mode/tv_mode.dart';
@@ -334,8 +335,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
             return ValueListenableBuilder<Locale?>(
               valueListenable: _services.locale,
               // BUG-134: iOS «Reduce Motion» for every screen and route.
-              builder: (context, locale, _) =>
-                  SystemReduceMotion(child: _app(tv, locale)),
+              builder: (context, locale, _) => SemanticsRestart(
+                tag: _services.tvMode.on,
+                child: SystemReduceMotion(child: _app(tv, locale)),
+              ),
             );
           },
         ),

@@ -17,6 +17,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_library/pa_library.dart' show PersonalLock;
 
 import 'support/test_app.dart';
 
@@ -36,6 +37,43 @@ Finder _key(String k) => find.byKey(ValueKey(k));
 
 void main() {
   setUpAll(loadAppFonts);
+
+  testWidgets('after a wrong password the next one is typed at once '
+      '(BUG-201)', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final personal = FakePersonalMedia.demo();
+    final made = await personal.createLibrary(
+      'Home',
+      lock: PersonalLock.password,
+      secret: 'right-one',
+    );
+    await personal.lockLibrary(made.id);
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-library-${made.id}'));
+    await settle(t, 4);
+    bool typing() => t
+        .state<EditableTextState>(
+          find.descendant(
+            of: _key('personal-password'),
+            matching: find.byType(EditableText),
+          ),
+        )
+        .widget
+        .focusNode
+        .hasFocus;
+    expect(typing(), isTrue);
+    await t.enterText(_key('personal-password'), 'wrong-one');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await settle(t, 4);
+    expect(find.text('Wrong password'), findsOneWidget);
+    expect(typing(), isTrue);
+    await t.enterText(_key('personal-password'), 'right-one');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await settle(t, 4);
+    expect(_key('personal-library-page-${made.id}'), findsOneWidget);
+  });
 
   testWidgets('a locked library opens only with its PIN', (t) async {
     setSurface(t, const Size(1280, 800));

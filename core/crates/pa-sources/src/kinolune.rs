@@ -13,7 +13,7 @@
 //! source's `tls_pin`.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use pa_remote::{Client, Config, Fingerprint, Probe, ServerFs, Trust};
@@ -23,10 +23,37 @@ use pa_vfs::{ErrorKind, VfsError};
 use crate::manager::Stored;
 use crate::{Error, NewSource, Result, Source, SourceKind, SourceManager, SourceOptions, scrub};
 
-/// Cached trees: source id → (settings, refresh token the client holds,
-/// tree). The token is shared with the client's sink, so a rotation does
-/// not look like a new sign-in.
-pub(crate) type Trees = HashMap<i64, (String, Arc<Mutex<String>>, Arc<ServerFs>)>;
+/// The signed-in tree of one source.
+struct Tree {
+    /// The settings it was made with.
+    key: String,
+    /// The refresh token its client holds, shared with the client's sink, so
+    /// a rotation does not look like a new sign-in.
+    held: Arc<Mutex<String>>,
+    fs: Arc<ServerFs>,
+}
+
+type Slot = Arc<Mutex<Option<Tree>>>;
+
+/// The trees of this process by credential reference (BUG-197). A refresh
+/// token works once and the server ends the session when it comes again, so
+/// there must be one client per sign-in, not one per [`SourceManager`]: the
+/// library, the sources screen and the availability checks each have their
+/// own manager, and they start at the same moment.
+static TREES: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(Mutex::default);
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn slot(credential_ref: &str) -> Slot {
+    Arc::clone(lock(&TREES).entry(credential_ref.to_owned()).or_default())
+}
+
+/// Forgets the tree of a source that was deleted or signed in again.
+pub(crate) fn forget(credential_ref: &str) {
+    lock(&TREES).remove(credential_ref);
+}
 
 /// Default name of a new source.
 const DEFAULT_NAME: &str = "Kinolune";
@@ -183,10 +210,9 @@ impl SourceManager {
                 ..crate::SourceUpdate::default()
             },
         )?;
-        self.kinolune
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
+        if let Some(key) = self.stored(id)?.credential_ref {
+            forget(&key);
+        }
         Ok(source)
     }
 
@@ -199,12 +225,15 @@ impl SourceManager {
         secret: Option<SecretString>,
     ) -> pa_vfs::Result<Arc<ServerFs>> {
         let s = &stored.source;
-        let secret = secret.ok_or_else(|| {
+        let signed_out = || {
             VfsError::new(
                 ErrorKind::AuthenticationFailed,
                 "not signed in to the Kinolune server; sign in again",
             )
-        })?;
+        };
+        let (Some(_), Some(credential_ref)) = (secret, &stored.credential_ref) else {
+            return Err(signed_out());
+        };
         // SRV-013: with remote access on, the route is chosen again after
         // the device changed networks; what the server said at home does
         // not count as a change of settings.
@@ -218,15 +247,27 @@ impl SourceManager {
             serde_json::to_string(&settings).unwrap_or_default(),
             remote.map_or(0, |_| crate::remote::epoch()),
         );
-        {
-            let trees = self.kinolune.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some((k, held, fs)) = trees.get(&s.id)
-                && *k == key
-                && *held.lock().unwrap_or_else(PoisonError::into_inner) == secret.expose()
-            {
-                return Ok(Arc::clone(fs));
+        // Held until the tree is made: two callers at once share one.
+        let slot = slot(credential_ref);
+        let mut slot = lock(&slot);
+        // The caller's copy of the token may have been used by now. With
+        // `held` locked no rotation is half way between it and the store.
+        let read = || {
+            self.password_of(stored)
+                .map_err(|e| VfsError::new(ErrorKind::Other, e.to_string()))?
+                .ok_or_else(signed_out)
+        };
+        let secret = match &*slot {
+            Some(tree) => {
+                let held = lock(&tree.held);
+                let secret = read()?;
+                if tree.key == key && *held == secret.expose() {
+                    return Ok(Arc::clone(&tree.fs));
+                }
+                secret
             }
-        }
+            None => read()?,
+        };
         let invalid = |m: String| VfsError::new(ErrorKind::InvalidPath, m);
         let trust =
             trust(&s.uri, s.options.tls_pin.as_deref()).map_err(|e| invalid(e.to_string()))?;
@@ -255,10 +296,11 @@ impl SourceManager {
             // A failed write only means the old token is tried next time
             // (and the user is asked to sign in again).
             Arc::new(move |token: &str| {
-                *held.lock().unwrap_or_else(PoisonError::into_inner) = token.to_owned();
+                let mut held = lock(&held);
                 if let Some(key) = &key {
                     let _ = store.set(key, &SecretString::new(token.to_owned()));
                 }
+                *held = token.to_owned();
             })
         };
         let mut client = Client::new(&config)
@@ -272,10 +314,11 @@ impl SourceManager {
             fs = fs.with_read_ahead(usize::try_from(b).unwrap_or(usize::MAX));
         }
         let fs = Arc::new(fs);
-        self.kinolune
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(s.id, (key, held, Arc::clone(&fs)));
+        *slot = Some(Tree {
+            key,
+            held,
+            fs: Arc::clone(&fs),
+        });
         Ok(fs)
     }
 

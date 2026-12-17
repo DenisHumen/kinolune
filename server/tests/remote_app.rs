@@ -148,3 +148,67 @@ async fn a_source_reaches_its_server_through_the_relay_away_from_home() {
         .unwrap()
         .unwrap();
 }
+
+/// BUG-197: the parts of the app have their own source managers over one
+/// library and one secret store, and they reach for a new source at the same
+/// moment. The single-use refresh token must not be sent twice: the server
+/// takes that for a stolen token and ends the session.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn managers_of_one_app_share_the_session() {
+    let tmp = tempfile::tempdir().unwrap();
+    let config = Config {
+        listen: "127.0.0.1:0".parse().unwrap(),
+        metadata: MetadataConfig {
+            enabled: false,
+            ..Default::default()
+        },
+        ..Config::default()
+    };
+    let server = Server::bind(&config, tmp.path()).await.unwrap();
+    let pin = server.fingerprint().unwrap();
+    let home = format!("https://{}", server.local_addr().unwrap());
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+
+    let app = tempfile::tempdir().unwrap();
+    let db = app.path().join("library.db");
+    blocking(move || {
+        Client::new(&pa_remote::Config::new(&home, Trust::Pinned(pin)).unwrap())
+            .unwrap()
+            .setup("Admin", PASSWORD, None)
+            .unwrap();
+        let secrets: Arc<dyn pa_secrets::SecretStore> = Arc::new(pa_secrets::MemoryStore::new());
+        let managers: Vec<SourceManager> = (0..4)
+            .map(|_| SourceManager::open(&db, Arc::clone(&secrets)).unwrap())
+            .collect();
+        for round in 0..5 {
+            let account = pa_sources::kinolune_sign_in(
+                &home,
+                Some(&pin.to_string()),
+                "Admin",
+                &SecretString::new(PASSWORD),
+            )
+            .unwrap();
+            let id = managers[0].create_kinolune(account, None).unwrap().id;
+            let start = std::sync::Barrier::new(managers.len());
+            std::thread::scope(|s| {
+                for m in &managers {
+                    s.spawn(|| {
+                        start.wait();
+                        for _ in 0..3 {
+                            let fs = m.kinolune(id).unwrap();
+                            fs.list(&VfsPath::root())
+                                .unwrap_or_else(|e| panic!("round {round}: {e}"));
+                        }
+                    });
+                }
+            });
+            managers[1].delete(id).unwrap();
+        }
+    })
+    .await;
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
+}

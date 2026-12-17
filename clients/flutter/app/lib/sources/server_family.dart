@@ -410,11 +410,15 @@ class ServerFamily extends ChangeNotifier {
       if (!base.any((i) => _same(i, t))) t.toItem(),
   ];
 
+  /// Whether [t] is one of the app's library [items].
+  bool has(List<LibraryItem> items, FamilyTitle t) =>
+      items.any((i) => _same(i, t));
+
   /// An item of the app's library is the same work as [t]: same TMDB id,
-  /// or (no id) the same file of the same server.
+  /// or (one of them has no id) the same file of the same server.
   bool _same(LibraryItem i, FamilyTitle t) {
     if (i.kind != t.kind) return false;
-    if (t.tmdbId != null) return i.tmdbId == t.tmdbId;
+    if (t.tmdbId != null && i.tmdbId != null) return i.tmdbId == t.tmdbId;
     return t.sources.any((s) {
       final server = _servers.where((x) => x.serverId == s.serverId);
       return server.any(

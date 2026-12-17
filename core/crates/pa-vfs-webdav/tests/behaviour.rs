@@ -155,6 +155,24 @@ fn missing_server_is_unavailable() {
     assert!(e.kind().is_transient());
 }
 
+/// BUG-196: a server that goes away in the middle of a request is
+/// unavailable, not «something went wrong».
+#[test]
+fn a_dropped_connection_is_unavailable() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/dav/", l.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for c in l.incoming() {
+            // Takes the start of the request and hangs up.
+            let mut c = c.unwrap();
+            let _ = std::io::Read::read(&mut c, &mut [0u8; 64]);
+        }
+    });
+    let fs = WebDavFs::new(WebDavConfig::new(&url)).unwrap();
+    let e = fs.stat(&p("/film.mkv")).unwrap_err();
+    assert_eq!(e.kind(), ErrorKind::Unavailable, "{e}");
+}
+
 #[test]
 fn bad_urls_are_rejected() {
     for url in ["ftp://h/", "http://user:secret@h/", "nonsense"] {
