@@ -213,6 +213,17 @@ final class CastServerStream extends CastPlan {
   final CastProblem? problem;
 }
 
+/// The file repacked by this device into an HLS stream (BUG-081): the
+/// picture and the sound as they are, in a container the receiver opens.
+final class CastRepack extends CastPlan {
+  const CastRepack(this.problem, {this.detail});
+
+  /// Why the file is not sent as it is, for the message when repacking
+  /// turns out to be impossible.
+  final CastProblem problem;
+  final String? detail;
+}
+
 /// Neither: the user is told why (and may try the file anyway).
 final class CastUnsupported extends CastPlan {
   const CastUnsupported(this.problem, {this.detail, this.mime = 'video/mp4'});
@@ -233,21 +244,36 @@ final class CastUnsupported extends CastPlan {
 ///    only);
 /// 2. else the media server's transcode when the item is on one
 ///    ([serverItem]);
-/// 3. else [CastUnsupported] with the reason.
+/// 3. else, with [repack], the file repacked here when only its container
+///    or its first sound track is in the way ([CastRepack]);
+/// 4. else [CastUnsupported] with the reason.
 CastPlan planCast({
   required String playbackUri,
   required String fileName,
   required TechInfo? tech,
   required ReceiverProfile receiver,
   required bool serverItem,
+  bool repack = false,
 }) {
+  final container = playbackUri.startsWith('edl://')
+      ? null
+      : containerOf(tech?.container, fileName);
+  // What the container holds must be playable: the core looks at the file
+  // itself when it was not probed.
+  final video = tech?.videoCodec?.toLowerCase();
+  final repacks =
+      repack &&
+      const {'mkv', 'mpegts', 'mp4', 'mov'}.contains(container) &&
+      (video == null || receiver.videoCodecs.contains(video));
+
   CastPlan refuse(CastProblem p, [String? detail, String mime = 'video/mp4']) =>
       serverItem
       ? CastServerStream(p)
+      : repacks && (p == CastProblem.container || p == CastProblem.audioCodec)
+      ? CastRepack(p, detail: detail)
       : CastUnsupported(p, detail: detail, mime: mime);
 
   if (playbackUri.startsWith('edl://')) return refuse(CastProblem.parts);
-  final container = containerOf(tech?.container, fileName);
   if (container == 'hls') return const CastDirect(hlsMime);
   if (container == null) return refuse(CastProblem.unknown);
   final mime = mimeOf(container);
@@ -258,7 +284,6 @@ CastPlan planCast({
     // No probe yet: MP4 and WebM files are nearly always H.264/VP8 + AAC.
     return CastDirect(mime);
   }
-  final video = tech.videoCodec?.toLowerCase();
   if (video != null && !receiver.videoCodecs.contains(video)) {
     return refuse(CastProblem.videoCodec, video.toUpperCase(), mime);
   }

@@ -56,21 +56,27 @@
 //! [`Ffmpeg::remux`] (TWI-017) copies downloaded HLS segments into one MKV
 //! or MP4 with tags, chapters (from an `ffmetadata` file) and attachments,
 //! without re-encoding; its functions are loaded on first use too.
+//!
+//! [`HlsRemux`] (BUG-081) gives a film to a receiver that takes only HLS
+//! (AirPlay), repacked segment by segment while it is watched.
 
 mod audio;
 mod bitstream;
+mod cast;
 mod decode;
 mod error;
 mod frames;
 mod library;
 mod model;
 mod probe;
+mod recode;
 mod remux;
 pub mod store;
 mod sys;
 mod window;
 
 pub use audio::{AudioOptions, AudioReader, PcmFormat};
+pub use cast::{CastRefusal, HlsRemux};
 pub use error::{ProbeError, ProbeErrorKind};
 pub use frames::{FrameGrabber, Grab, GrabOptions, VideoFrame};
 pub use library::{Ffmpeg, LIB_DIR_ENV, file_name};

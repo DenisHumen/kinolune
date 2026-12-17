@@ -5,8 +5,10 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+use crate::cast::CastApi;
 use crate::decode::DecodeApi;
 use crate::error::{ProbeError, ProbeErrorKind};
+use crate::recode::RecodeApi;
 use crate::remux::RemuxApi;
 use crate::sys::{self, Functions, Libraries};
 
@@ -109,6 +111,10 @@ pub struct Ffmpeg {
     decode: OnceLock<Result<DecodeApi, String>>,
     /// Muxing functions (TWI-017), resolved on first use.
     remux: OnceLock<Result<RemuxApi, String>>,
+    /// Repacking for a receiver (BUG-081), resolved on first use.
+    cast: OnceLock<Result<CastApi, String>>,
+    /// The sound encoder of the same.
+    recode: OnceLock<Result<RecodeApi, String>>,
 }
 
 impl fmt::Debug for Ffmpeg {
@@ -319,6 +325,8 @@ impl Ffmpeg {
             swscale_file,
             decode: OnceLock::new(),
             remux: OnceLock::new(),
+            cast: OnceLock::new(),
+            recode: OnceLock::new(),
         })
     }
 
@@ -358,6 +366,36 @@ impl Ffmpeg {
 }
 
 impl Ffmpeg {
+    /// The functions of [`crate::HlsRemux`], loaded on first use.
+    pub(crate) fn cast_api(&self) -> Result<&CastApi, ProbeError> {
+        self.cast
+            .get_or_init(|| {
+                let n = self.libs.len();
+                // SAFETY: the libraries are the FFmpeg release line this
+                // instance was loaded and version-checked with.
+                unsafe { CastApi::load(&self.libs[0], &self.libs[n - 2], &self.libs[n - 1]) }
+            })
+            .as_ref()
+            .map_err(|e| {
+                ProbeError::new(
+                    ProbeErrorKind::LibraryUnavailable,
+                    format!("FFmpeg muxing unavailable in {}: {e}", self.origin),
+                )
+            })
+    }
+
+    /// The sound encoder of [`crate::HlsRemux`], loaded on first use.
+    pub(crate) fn recode_api(&self) -> Result<&RecodeApi, &String> {
+        self.recode
+            .get_or_init(|| {
+                let n = self.libs.len();
+                // SAFETY: the libraries are the FFmpeg release line this
+                // instance was loaded and version-checked with.
+                unsafe { RecodeApi::load(&self.libs[0], &self.libs[n - 2]) }
+            })
+            .as_ref()
+    }
+
     /// The muxing functions of [`Ffmpeg::remux`], loaded on first use.
     pub(crate) fn remux_api(&self) -> Result<&RemuxApi, ProbeError> {
         self.remux

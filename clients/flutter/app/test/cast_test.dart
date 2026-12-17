@@ -18,6 +18,7 @@ import 'package:kinolune/cast/cast_plan.dart';
 import 'package:kinolune/cast/cast_platform.dart';
 import 'package:kinolune/cast/cast_progress.dart';
 import 'package:kinolune/cast/cast_relay.dart';
+import 'package:kinolune/cast/cast_stream.dart';
 import 'package:kinolune/integration/library.dart';
 
 TechInfo _tech({
@@ -42,6 +43,7 @@ CastPlan _plan(
   TechInfo? tech,
   ReceiverProfile receiver = ReceiverProfile.chromecast,
   bool server = false,
+  bool repack = false,
   String? uri,
 }) => planCast(
   playbackUri: uri ?? file,
@@ -49,7 +51,30 @@ CastPlan _plan(
   tech: tech,
   receiver: receiver,
   serverItem: server,
+  repack: repack,
 );
+
+/// A film of two segments (BUG-081).
+class _Stream implements CastStream {
+  bool closed = false;
+  final asked = <int>[];
+
+  @override
+  String get master => '#EXTM3U\nindex.m3u8\n';
+  @override
+  String get playlist => '#EXTM3U\n0.m4s\n1.m4s\n';
+  @override
+  Future<Uint8List> init() async => Uint8List.fromList([1, 2, 3]);
+  @override
+  Future<Uint8List> segment(int n) async {
+    asked.add(n);
+    if (n > 1) throw const CastStreamException(CastStreamRefusal.file);
+    return Uint8List.fromList(List.generate(10, (i) => n * 10 + i));
+  }
+
+  @override
+  void close() => closed = true;
+}
 
 /// An address of an interface with its subnet.
 class _Addr implements InterfaceAddress {
@@ -365,6 +390,42 @@ void main() {
       );
     });
 
+    test('AirPlay: an MKV is repacked here; what is inside must play', () {
+      const airPlay = ReceiverProfile.airPlay;
+      const mkv = 'matroska,webm';
+      CastPlan plan(TechInfo? tech, {String file = '/m/a.mkv'}) =>
+          _plan(file, tech: tech, receiver: airPlay, repack: true);
+      expect(plan(_tech(container: mkv)), isA<CastRepack>());
+      expect(
+        plan(_tech(container: 'mpegts'), file: '/m/a.ts'),
+        isA<CastRepack>(),
+      );
+      // Not probed yet: the core looks into the file.
+      expect(plan(null), isA<CastRepack>());
+      // DTS first: there may be a track the TV plays.
+      expect(plan(_tech(audio: ['dts'])), isA<CastRepack>());
+      expect(
+        (plan(_tech(container: mkv, video: 'vp9')) as CastUnsupported).problem,
+        CastProblem.container,
+      );
+      expect(plan(_tech(), file: '/m/a.mp4'), isA<CastDirect>());
+      expect(
+        plan(_tech(container: 'avi'), file: '/m/a.avi'),
+        isA<CastUnsupported>(),
+      );
+      // A media server has its own way.
+      expect(
+        _plan(
+          '/m/a.mkv',
+          tech: _tech(container: mkv),
+          receiver: airPlay,
+          repack: true,
+          server: true,
+        ),
+        isA<CastServerStream>(),
+      );
+    });
+
     test('a movie of several parts: the server, or only here', () {
       expect(
         (_plan(
@@ -662,6 +723,59 @@ void main() {
     });
   });
 
+  group('relay of a repacked film', () {
+    late _Stream stream;
+    late CastRelay relay;
+    late String base;
+
+    setUp(() async {
+      stream = _Stream();
+      relay = await CastRelay.startStream(
+        address: InternetAddress.loopbackIPv4,
+        stream: stream,
+      );
+      base = relay.url.substring(0, relay.url.lastIndexOf('/'));
+    });
+    tearDown(() => relay.close());
+
+    test('playlists, the header and segments', () async {
+      final (status, body, headers) = await _get(relay.url);
+      expect(status, 200);
+      expect(utf8.decode(body), stream.master);
+      expect(headers.contentType?.mimeType, hlsMime.toLowerCase());
+      expect(utf8.decode((await _get('$base/index.m3u8')).$2), stream.playlist);
+      expect((await _get('$base/init.mp4')).$2, [1, 2, 3]);
+      final (_, segment, type) = await _get('$base/1.m4s');
+      expect(segment, List.generate(10, (i) => 10 + i));
+      expect(type.contentType?.mimeType, 'video/mp4');
+      final (part, bytes, _) = await _get('$base/0.m4s', range: 'bytes=2-4');
+      expect(part, 206);
+      expect(bytes, [2, 3, 4]);
+    });
+
+    test('nothing else, and nothing without the token', () async {
+      final host = Uri.parse(relay.url).resolve('/');
+      for (final url in [
+        '${host}master.m3u8',
+        '${host}0123456789abcdef/0.m4s',
+        '$base/movie.mkv',
+        '$base/../0.m4s',
+        '$base/-1.m4s',
+      ]) {
+        expect((await _get(url)).$1, 404, reason: url);
+      }
+      expect((await _get('$base/0.m4s', method: 'POST')).$1, 405);
+      // A segment that cannot be read is an error, not an empty one.
+      expect((await _get('$base/7.m4s')).$1, 502);
+      expect(stream.asked, [7]);
+    });
+
+    test('closing it closes the film', () async {
+      await relay.close();
+      expect(stream.closed, isTrue);
+    });
+  });
+
   group('controller', () {
     late Directory dir;
     late File file;
@@ -673,12 +787,20 @@ void main() {
     });
     tearDown(() => dir.delete(recursive: true));
 
-    CastController controller(_FakePlatform p, {List<CastTech>? techs}) {
+    CastController controller(
+      _FakePlatform p, {
+      List<CastTech>? techs,
+      CastStreamOpener? stream,
+    }) {
       final c = CastController(
         platform: p,
         techs: techs ?? const [CastTech.googleCast, CastTech.airPlay],
         lanAddress: (_) async => InternetAddress.loopbackIPv4,
         pollInterval: const Duration(hours: 1),
+        openStream:
+            stream ??
+            (_) async =>
+                throw const CastStreamException(CastStreamRefusal.file),
       );
       addTearDown(c.dispose);
       return c;
@@ -869,7 +991,7 @@ void main() {
       final r2 = await controller(p2)
           .cast(request(tech: _tech()), _airPlay, anchor: anchor);
       expect(r2.outcome, CastOutcome.cancelled);
-      // An MKV is refused before the picker opens.
+      // An MKV that cannot be repacked is refused before the picker opens.
       final r3 = await controller(_FakePlatform()).cast(
         request(
           tech: _tech(container: 'matroska,webm'),
@@ -878,6 +1000,46 @@ void main() {
         _airPlay,
       );
       expect(r3.outcome, CastOutcome.unsupported);
+    });
+
+    test('AirPlay: an MKV plays as a stream; why it cannot is told', () async {
+      final mkv = request(
+        tech: _tech(container: 'matroska,webm'),
+        fileName: '/m/movie.mkv',
+      );
+      final p = _FakePlatform();
+      final film = _Stream();
+      String? opened;
+      final c = controller(
+        p,
+        stream: (uri) async {
+          opened = uri;
+          return film;
+        },
+      );
+      final r = await c.cast(mkv, _airPlay);
+      expect(r.outcome, CastOutcome.started);
+      expect(opened, file.path);
+      expect(p.loaded!.contentType, hlsMime);
+      expect(p.loaded!.url, endsWith('/master.m3u8'));
+      expect(p.loaded!.positionMs, 250);
+      await c.stop();
+      await pumpEventQueue();
+      expect(film.closed, isTrue);
+
+      final dts = await controller(
+        _FakePlatform(),
+        stream: (_) async =>
+            throw const CastStreamException(CastStreamRefusal.audio, 'dts'),
+      ).cast(mkv, _airPlay);
+      expect(dts.outcome, CastOutcome.unsupported);
+      expect(dts.unsupported!.problem, CastProblem.audioCodec);
+      expect(dts.unsupported!.detail, 'DTS');
+      // «Всё равно попробовать»: the file itself.
+      final p3 = _FakePlatform();
+      final forced = await controller(p3).cast(mkv, _airPlay, force: true);
+      expect(forced.outcome, CastOutcome.started);
+      expect(p3.loaded!.url, isNot(endsWith('.m3u8')));
     });
 
     test('the session ends when the device ends it', () async {
