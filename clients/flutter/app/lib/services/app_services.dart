@@ -18,6 +18,7 @@ import 'package:pa_player/pa_player.dart'
         kSkipStepsSeconds;
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import '../tv_mode/tv_mode.dart';
 import '../build_info.dart';
 import '../errors/friendly_errors.dart' show errorDetailOf;
 import '../features/audiobooks/audiobook_service.dart';
@@ -142,7 +143,9 @@ class AppServices extends ChangeNotifier {
     Notifier? notifier,
     SystemTransparency? systemTransparency,
     UiSettingsReplica? uiSettings,
-  }) : haptics = haptics ?? Haptics.instance,
+    TvMode? tvMode,
+  }) : _tvModeOverride = tvMode,
+       haptics = haptics ?? Haptics.instance,
        // SYNC-021: interface settings on the profile's other devices.
        uiSettings =
            uiSettings ??
@@ -1122,6 +1125,13 @@ class AppServices extends ChangeNotifier {
     preferences: preferences,
     hasMusic: () async => (await library.tracks().first).isNotEmpty,
   );
+
+  final TvMode? _tvModeOverride;
+
+  /// «Режим ТВ» of a computer (TV-005).
+  late final TvMode tvMode =
+      _tvModeOverride ??
+      TvMode(preferences: preferences, fullscreen: setWindowFullscreen);
 
   /// Achievements (SUB-023): the unlock window and the page.
   late final AchievementsController achievements = AchievementsController(
@@ -2550,6 +2560,7 @@ class AppServices extends ChangeNotifier {
 
   @override
   void dispose() {
+    tvMode.dispose();
     achievements.dispose();
     serverFamily?.dispose();
     unawaited(_syncSub?.cancel());

@@ -114,6 +114,9 @@ abstract class AppMenuActions {
   /// The window fills the screen or leaves it (F11 on Windows and Linux).
   void toggleFullscreen();
 
+  /// «Режим ТВ» on and off (TV-005).
+  void toggleTvMode();
+
   /// Quits the app (Ctrl+Q on Linux).
   void quit();
   void playback(MediaSessionCommand command);
@@ -185,6 +188,9 @@ class ShellMenuActions implements AppMenuActions {
   }
 
   @override
+  void toggleTvMode() => _shell?.toggleTvMode();
+
+  @override
   void quit() => unawaited(quitApp());
 
   /// Cancelable: the app may still save its state as on closing the window.
@@ -222,10 +228,10 @@ const kSectionShortcuts = <Section, LogicalKeyboardKey>{
   Section.home: LogicalKeyboardKey.digit1,
   Section.movies: LogicalKeyboardKey.digit2,
   Section.shows: LogicalKeyboardKey.digit3,
-  Section.twitch: LogicalKeyboardKey.digit4,
-  Section.music: LogicalKeyboardKey.digit5,
-  Section.audiobooks: LogicalKeyboardKey.digit6,
-  Section.personal: LogicalKeyboardKey.digit7,
+  Section.music: LogicalKeyboardKey.digit4,
+  Section.audiobooks: LogicalKeyboardKey.digit5,
+  Section.personal: LogicalKeyboardKey.digit6,
+  Section.twitch: LogicalKeyboardKey.digit7,
 };
 
 /// A group of the system's own items, those the platform has.
@@ -331,12 +337,6 @@ List<PlatformMenuItem> buildAppMenus({
               shortcut: key(Section.shows),
               onSelected: open(Section.shows),
             ),
-            if (shown(Section.twitch))
-              PlatformMenuItem(
-                label: l.navTwitch,
-                shortcut: key(Section.twitch),
-                onSelected: open(Section.twitch),
-              ),
             if (shown(Section.music))
               PlatformMenuItem(
                 label: l.navMusic,
@@ -355,6 +355,12 @@ List<PlatformMenuItem> buildAppMenus({
                 shortcut: key(Section.personal),
                 onSelected: open(Section.personal),
               ),
+            if (shown(Section.twitch))
+              PlatformMenuItem(
+                label: l.navTwitch,
+                shortcut: key(Section.twitch),
+                onSelected: open(Section.twitch),
+              ),
           ],
         ),
         PlatformMenuItemGroup(
@@ -363,6 +369,19 @@ List<PlatformMenuItem> buildAppMenus({
               label: l.menuBack,
               shortcut: _cmd(LogicalKeyboardKey.bracketLeft),
               onSelected: on(actions.back),
+            ),
+          ],
+        ),
+        PlatformMenuItemGroup(
+          members: [
+            PlatformMenuItem(
+              label: l.tvModeTitle,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyT,
+                meta: true,
+                shift: true,
+              ),
+              onSelected: on(actions.toggleTvMode),
             ),
           ],
         ),
@@ -449,6 +468,8 @@ Map<ShortcutActivator, VoidCallback> buildDesktopShortcuts({
   _ctrl(LogicalKeyboardKey.keyF): actions.search,
   _ctrl(LogicalKeyboardKey.comma): actions.openSettings,
   _ctrl(LogicalKeyboardKey.keyO): actions.openSources,
+  const SingleActivator(LogicalKeyboardKey.keyT, control: true, shift: true):
+      actions.toggleTvMode,
   if (os != DesktopOs.macos)
     const SingleActivator(LogicalKeyboardKey.f11): actions.toggleFullscreen,
   if (os == DesktopOs.linux) _ctrl(LogicalKeyboardKey.keyQ): actions.quit,

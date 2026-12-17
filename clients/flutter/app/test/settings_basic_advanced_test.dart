@@ -34,7 +34,7 @@ final _ru = lookupAppLocalizations(const Locale('ru'));
 const _simple = {
   'library': ['library'],
   'playback': ['playback'],
-  'interface': ['language', 'appearance'],
+  'interface': ['language', 'tv-mode', 'appearance'],
   'profile': ['recommendations'],
   'devices': ['devices'],
   'twitch': ['twitch'],

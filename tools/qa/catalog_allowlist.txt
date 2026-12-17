@@ -169,6 +169,7 @@ settings-section-shows  # settings section container
 settings-section-storage  # settings section container
 settings-section-trailers  # settings section container
 settings-section-trakt  # settings section container
+settings-section-tv-mode  # TV-005: section container; its rows are cited as DESK-22
 settings-section-twitch  # settings section container
 settings-server-none  # «Сервера пока нет» text (SRV-021)
 smb-browser  # container of the SMB folder browser step

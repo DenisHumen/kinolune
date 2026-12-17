@@ -46,6 +46,8 @@ class _Recorder implements AppMenuActions {
   @override
   void toggleFullscreen() => calls.add('fullscreen');
   @override
+  void toggleTvMode() => calls.add('tvMode');
+  @override
   void quit() => calls.add('quit');
   @override
   void playback(MediaSessionCommand command) =>
@@ -181,7 +183,7 @@ void main() {
         'Home': '⌘1',
         'Movies': '⌘2',
         'TV Shows': '⌘3',
-        'Music': '⌘5',
+        'Music': '⌘4',
         'Back': '⌘[',
         'Play/Pause': '⌘P',
         'Stop': '⌘.',
@@ -202,7 +204,7 @@ void main() {
           sections: sections,
         );
         return _items((menus[2] as PlatformMenu).menus).keys
-            .where((k) => k != 'Back')
+            .where((k) => k != 'Back' && k != 'TV mode')
             .toList();
       }
 
@@ -211,9 +213,9 @@ void main() {
         'Home',
         'Movies',
         'TV Shows',
-        'Streams',
         'Music',
         'Personal',
+        'Streams',
       ]);
     });
 
@@ -406,7 +408,9 @@ void main() {
       final s = a as SingleActivator;
       // F11 is F11 alone, as everywhere on Windows and Linux.
       expect(s.control, s.trigger != LogicalKeyboardKey.f11);
-      expect(s.meta || s.alt || s.shift, isFalse);
+      // TV-005: the TV mode is the only one with Shift.
+      expect(s.shift, s.trigger == LogicalKeyboardKey.keyT);
+      expect(s.meta || s.alt, isFalse);
       return s.trigger.keyLabel;
     }
 
@@ -421,10 +425,11 @@ void main() {
         '1',
         '2',
         '3',
-        '5',
+        '4',
         'F',
         ',',
         'O',
+        'T',
         'F11',
       });
       for (final entry in keys.entries) {
@@ -438,6 +443,7 @@ void main() {
         'search',
         'settings',
         'sources',
+        'tvMode',
         'fullscreen',
       ]);
 
@@ -445,7 +451,7 @@ void main() {
         actions: _Recorder(),
         sections: const [...Section.values],
       );
-      expect(all.keys.map(label), containsAll(['4', '6', '7']));
+      expect(all.keys.map(label), containsAll(['5', '6', '7']));
     });
 
     testWidgets('Ctrl+2, Ctrl+F, Ctrl+, and Ctrl+O act on the shell', (
@@ -478,10 +484,10 @@ void main() {
       expect(shell.section, Section.settings);
       await ctrl(LogicalKeyboardKey.keyO);
       expect(find.byType(SourcesScreen), findsOneWidget);
-      // Streams are off: Ctrl+4 does nothing.
+      // Streams are off: Ctrl+7 does nothing.
       await ctrl(LogicalKeyboardKey.digit1);
       expect(shell.section, Section.home);
-      await ctrl(LogicalKeyboardKey.digit4);
+      await ctrl(LogicalKeyboardKey.digit7);
       expect(shell.section, Section.home);
     });
 

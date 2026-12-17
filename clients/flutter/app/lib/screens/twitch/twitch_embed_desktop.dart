@@ -376,7 +376,12 @@ class _RenderRectReporter extends RenderProxyBox {
       _watching = false;
       return;
     }
-    if (hasSize) onRect(localToGlobal(Offset.zero) & size);
+    // With the scale of the TV mode (TV-005).
+    if (hasSize) {
+      onRect(
+        MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size),
+      );
+    }
     SchedulerBinding.instance.addPostFrameCallback(_afterFrame);
   }
 }

@@ -134,6 +134,9 @@ abstract class Preferences {
   /// off elsewhere (`UiSounds.onByDefault`).
   static const uiSounds = 'ui_sounds';
 
+  /// TV-005: 'true' — this computer starts in the TV mode.
+  static const tvModeOnStart = 'tv_mode_on_start';
+
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';
 
