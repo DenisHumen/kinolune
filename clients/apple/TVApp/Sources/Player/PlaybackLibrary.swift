@@ -164,6 +164,8 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
             season: item.season.map(Int64.init),
             episode: item.episode.map(Int64.init),
             uris: [clipURI(episode: item.kind == .episode)],
+            // An MP4 clip stands for a film the core gives to AVPlayer.
+            systemPlayer: clipURI(episode: item.kind == .episode).hasSuffix(".mp4"),
             startPositionMs: item.progress != nil ? 4000 : 0,
             durationMs: item.kind == .episode || hasClip ? 20000 : 600_000,
             sourceId: 1,

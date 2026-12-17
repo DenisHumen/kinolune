@@ -27,6 +27,7 @@ final class FakePlayerBackend: PlayerBackend {
     /// The file does not open, with this message.
     var refuses: String?
     var fallback: (() throws -> PlayerBackend)?
+    var isSystemPlayer = false
 
     func emit(_ event: EngineEvent) { hub.onEvent(event: event) }
 
@@ -87,6 +88,8 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
     private var _saves: [Save] = []
     private var _passwords: [Int64: String] = [:]
     var resumeMs: UInt64 = 0
+    /// Items the core picked the system player for.
+    var systemPlayer: Set<String> = []
     var askPassword = false
     var segments: [PlaySkipSegment] = []
     var seekPreviews: SeekPreviews?
@@ -101,7 +104,7 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
         return PlayTarget(
             itemId: itemID, kind: episode ? .episode : .movie, title: "Title \(itemID)",
             showTitle: episode ? "Show" : nil, posterUrl: "https://example.invalid/p.jpg", season: episode ? 1 : nil, episode: episode ? 1 : nil,
-            uris: ["http://127.0.0.1:1/token/1/\(itemID).mkv"], startPositionMs: resumeMs, durationMs: 3_000_000,
+            uris: ["http://127.0.0.1:1/token/1/\(itemID).mkv"], systemPlayer: systemPlayer.contains(itemID), startPositionMs: resumeMs, durationMs: 3_000_000,
             sourceId: 7, relPath: "\(itemID).mkv", sourceName: "NAS",
             passwordMissing: false,
             subtitles: [PlaySubtitle(uri: "http://127.0.0.1:1/token/1/\(itemID).en.srt", title: "\(itemID).en.srt",
@@ -508,6 +511,38 @@ final class PlayerModelTests: XCTestCase {
         backend.emit(.ended)
         await settle()
         XCTAssertEqual(m.phase, .playing)
+    }
+
+    /// PLAY-APL-002: also when the film goes on from the middle; the next
+    /// engine starts at the same place.
+    func testTheNextEngineTakesOverFromTheMiddle() async {
+        let next = FakePlayerBackend()
+        library.resumeMs = 900_000
+        backend.refuses = "no picture in this file"
+        backend.fallback = { next }
+        let m = await started()
+        await settle()
+        XCTAssertTrue(backend.closed)
+        XCTAssertEqual(next.opened.first?.startPositionMs, 900_000)
+        XCTAssertEqual(m.phase, .playing)
+    }
+
+    /// PLAY-APL-002: an episode the system player does not take is not given
+    /// to it, and one it shows better does not stay with libmpv.
+    func testTheEngineFollowsTheNextEpisode() async {
+        let second = FakePlayerBackend()
+        backend.isSystemPlayer = true
+        library.systemPlayer = ["e1"]
+        var made = [backend!, second]
+        let m = PlayerModel(itemID: "e1", library: library, makeBackend: { _ in made.removeFirst() })
+        await m.start()
+        await settle()
+        XCTAssertEqual(backend.opened.count, 1)
+        m.playNext()
+        await settle()
+        XCTAssertTrue(backend.closed)
+        XCTAssertEqual(second.opened.count, 1)
+        XCTAssertTrue(m.backend === second)
     }
 
     func testTimesAndEndsAt() async {

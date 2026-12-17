@@ -88,7 +88,7 @@ final class PlayerModel: ObservableObject {
 
     private(set) var itemID: String
     let library: PlaybackLibrary
-    private let makeBackend: ([String]) throws -> PlayerBackend
+    private let makeBackend: (PlayTarget) throws -> PlayerBackend
     private(set) var backend: PlayerBackend?
     private var hubToken: Int?
     private let now: () -> Date
@@ -110,6 +110,11 @@ final class PlayerModel: ObservableObject {
     /// After `open` on an engine that played another file: its reports
     /// until `loaded` are about the old file.
     private var waitingForLoad = false
+    /// The engine opened the current file: an error after that is not a
+    /// file it cannot open.
+    private var fileOpened = false
+    /// The item the engine was picked for; a fallback keeps it.
+    private var engineItem: String?
     /// `stop` was called: nothing may open after it.
     private var cancelled = false
     private var previewTask: Task<Void, Never>?
@@ -124,7 +129,7 @@ final class PlayerModel: ObservableObject {
     init(
         itemID: String,
         library: PlaybackLibrary,
-        makeBackend: @escaping ([String]) throws -> PlayerBackend = PlayerBackends.make(for:),
+        makeBackend: @escaping (PlayTarget) throws -> PlayerBackend = PlayerBackends.make(for:),
         now: @escaping () -> Date = Date.init,
         autosaveInterval: TimeInterval = 10,
         osdHideDelay: TimeInterval = PaTokens.osdAutohideDelay,
@@ -253,8 +258,13 @@ final class PlayerModel: ObservableObject {
     private func open(_ target: PlayTarget) {
         guard !cancelled else { return }
         do {
+            if let old = backend, engineItem != target.itemId, !PlayerBackends.fits(old, target) {
+                drop(old)
+            }
+            engineItem = target.itemId
+            fileOpened = false
             let reused = backend != nil
-            let backend = try backend ?? makeBackend(target.uris)
+            let backend = try backend ?? makeBackend(target)
             if self.backend == nil {
                 self.backend = backend
                 hubToken = backend.hub.add { [weak self] event, state in
@@ -296,10 +306,7 @@ final class PlayerModel: ObservableObject {
 
     /// The engine could not open the file: the next one takes it over.
     private func fallBack(to make: () throws -> PlayerBackend, for target: PlayTarget, reason: String) {
-        if let hubToken { backend?.hub.remove(hubToken) }
-        hubToken = nil
-        backend?.close()
-        backend = nil
+        if let backend { drop(backend) }
         do {
             let next = try make()
             backend = next
@@ -310,6 +317,13 @@ final class PlayerModel: ObservableObject {
         } catch {
             phase = .failed(reason)
         }
+    }
+
+    private func drop(_ old: PlayerBackend) {
+        if let hubToken { old.hub.remove(hubToken) }
+        hubToken = nil
+        old.close()
+        backend = nil
     }
 
     /// One URI for the engine: the file, or the parts of a split movie as
@@ -371,6 +385,7 @@ final class PlayerModel: ObservableObject {
             default: return
             }
         }
+        if case .loaded = event { fileOpened = true }
         positionMs = state.positionMs
         if state.durationMs > 0 { durationMs = state.durationMs }
         bufferedMs = state.bufferedMs
@@ -419,7 +434,7 @@ final class PlayerModel: ObservableObject {
             // The engine reports only errors it cannot play on from.
             let message = Self.describe(error)
             lastError = message
-            if lastTickMs == 0, !playing, let target, let next = backend?.fallback {
+            if !fileOpened, let target, let next = backend?.fallback {
                 fallBack(to: next, for: target, reason: message)
             } else if lastTickMs == 0, !playing {
                 phase = .failed(message)

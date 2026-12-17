@@ -280,3 +280,32 @@ fn network_files_go_through_the_stream_proxy_in_process() {
     let missing = lib.check_play(t.source_id, "Shows/Dark/Season 1/none.mkv".into());
     assert!(matches!(missing, PlayCheck::NotFound { .. }), "{missing:?}");
 }
+
+/// PLAY-APL-002: HDR in MP4 goes to the system player, which shows it as it
+/// is; SDR, an unknown file and one with subtitles only libmpv draws do not.
+#[test]
+fn hdr_in_mp4_is_for_the_system_player() {
+    let l = library();
+    let lib = CoreLibraryBrowser::open(l.path.clone()).unwrap();
+    let eps = episodes(&lib);
+    let system = |i: usize| lib.play_target(eps[i].clone()).unwrap().system_player;
+    assert!(!system(0), "not probed");
+
+    // What the probe would write for HEVC Dolby Vision with Atmos.
+    let probed = |hdr: &str| {
+        let conn = pa_library::open(&l.path).unwrap();
+        conn.execute(
+            "UPDATE files SET container = 'mov,mp4,m4a,3gp,3g2,mj2', probed_at_ms = 1,
+                 audio_formats = '[\"eac3\",\"atmos\"]', video_json = ?1",
+            [format!(
+                r#"{{"codec":"hevc","width":3840,"height":2160,"hdr":{hdr}}}"#
+            )],
+        )
+        .unwrap();
+    };
+    probed(r#"["dolby_vision","hdr10"]"#);
+    assert!(system(0));
+    assert!(system(1), "its subtitle file is SRT");
+    probed("[]");
+    assert!(!system(0), "SDR stays with libmpv");
+}
