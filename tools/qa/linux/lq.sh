@@ -7,7 +7,7 @@
 # bundle. The app keeps its own data dir, so a run never touches a real
 # library. Commands run inside the live container:
 #
-#   lq.sh start <bundle> <data dir> [media dir] [WxH]  # sway + the app;
+#   [LQ_LIBS=<dir>] lq.sh start <bundle> <data dir> [media dir] [WxH]  # sway + the app;
 #                                           # media is mounted read-only at /srv/media
 #   lq.sh app [args...]                     # (re)start only the app
 #   lq.sh stop
@@ -37,7 +37,7 @@ start)
         docker build -q -t "$image" -f "$here/Dockerfile" "$here" >/dev/null
     fi
     docker rm -f "$name" >/dev/null 2>&1 || true
-    docker run -d --name "$name" -u "$(id -u):$(id -g)" -e LQ_DATA="$data" -e LQ_BUNDLE="$bundle" \
+    docker run -d --name "$name" -u "$(id -u):$(id -g)" -e LQ_DATA="$data" -e LQ_BUNDLE="$bundle" -e LQ_LIBS="${LQ_LIBS:-}" -e LQ_SYSTEM_MPV="${LQ_SYSTEM_MPV:-}" \
         -v "$HOME:$HOME" "${media[@]}" -v "$here:/lq:ro" --cpus 8 --shm-size 1g "$image" sleep infinity >/dev/null
     inside "mkdir -p -m 700 /tmp/lq
         dbus-daemon --session --address=\$DBUS_SESSION_BUS_ADDRESS --fork --nopidfile
@@ -55,7 +55,13 @@ start)
     "$0" app
     ;;
 app)
+    # LQ_LIBS: our libmpv + FFmpeg (native_libs.sh cache, lib/), as the
+    # release ships them; without it the app takes the system libmpv and
+    # cannot probe files (FFmpeg 7-9 only). LQ_SYSTEM_MPV=1 keeps the
+    # system libmpv and gives our FFmpeg to the file analysis only.
     inside "pkill -f \"\$LQ_BUNDLE/kinolune\" || true; sleep 0.5
+        if [ -n \"\$LQ_LIBS\" ]; then export PA_FFMPEG_LIB_DIR=\$LQ_LIBS; fi
+        if [ -n \"\$LQ_LIBS\" ] && [ -z \"\$LQ_SYSTEM_MPV\" ]; then export LD_LIBRARY_PATH=\$LQ_LIBS; fi
         cd \$HOME && setsid \"\$LQ_BUNDLE/kinolune\" $* >>\$LQ_DATA/app.log 2>&1 &"
     sleep 6
     ;;
