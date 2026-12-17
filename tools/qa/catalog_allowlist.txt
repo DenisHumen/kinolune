@@ -178,6 +178,7 @@ source-smb-folder  # status text: chosen SMB share/folder in the edit form
 subsearch-*  # subtitle search panel view keyed by the file uri
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
+trailer-frame-fade  # fade of the player over the picture of the trailer's frame (UI-074)
 tv-focus-ring  # BUG-063: focus ring decoration over a sheet row on TV, not interactive
 twitch-archive-calendar-dialog  # day picker dialog container, opened by twitch-archive-calendar (TWI-189)
 twitch-archive-library-empty  # empty-state text of the archive library (TWI-186)

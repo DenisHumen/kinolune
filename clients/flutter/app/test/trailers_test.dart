@@ -24,6 +24,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/trailers/trailer_banner.dart';
 import 'package:kinolune/trailers/trailer_controller.dart';
 import 'package:kinolune/trailers/trailer_platform.dart';
+import 'package:kinolune/trailers/trailer_preparer.dart';
 import 'package:kinolune/trailers/trailer_settings.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
@@ -72,7 +73,8 @@ const _youtube = Trailer(
 );
 
 class _FakeSurface implements TrailerSurface {
-  _FakeSurface(this.trailer, {required this.muted});
+  _FakeSurface(this.trailer, {required this.muted, this.silent = false});
+  final bool silent;
 
   final Trailer trailer;
   final bool muted;
@@ -94,7 +96,7 @@ class _FakeSurface implements TrailerSurface {
   @override
   Future<void> play() async {
     playing = true;
-    showing.value = true;
+    showing.value = !silent;
   }
 
   @override
@@ -116,6 +118,9 @@ class _FakePlatform extends TrailerPlatform {
   bool web = true;
   bool saver = false;
 
+  /// Online players never get to a picture.
+  bool silent = false;
+
   @override
   bool get webEmbed => web;
 
@@ -134,7 +139,7 @@ class _FakePlatform extends TrailerPlatform {
     String language = 'en',
   }) {
     if (trailer.source.online && !web) return null;
-    final s = _FakeSurface(trailer, muted: muted);
+    final s = _FakeSurface(trailer, muted: muted, silent: silent);
     surfaces.add(s);
     return s;
   }
@@ -275,12 +280,11 @@ void main() {
     });
   });
 
-  testWidgets('own trailer: still, then muted autoplay after ~1.5 s', (
+  testWidgets('own trailer: muted autoplay once the page has opened', (
     t,
   ) async {
     final (s, _) = await _services();
     await _open(t, s, 'Arrival');
-    expect(_platform.surfaces, isEmpty, reason: 'still backdrop first');
     expect(find.byKey(trailerButtonKey), findsOneWidget);
     await settle(t, 12);
     final banner = _platform.banner!;
@@ -403,7 +407,71 @@ void main() {
       );
     }
     await capture(t, 'banner_online_frame_desktop');
+    // DSN-047: a paused video gives the page back to its artwork.
+    double opacity() => t
+        .widget<AnimatedOpacity>(
+          find.byKey(const ValueKey('trailer-frame-fade')),
+        )
+        .opacity;
+    expect(opacity(), 1);
+    banner.showing.value = false;
+    await t.pump();
+    expect(opacity(), lessThan(.05));
+    banner.showing.value = true;
+    await t.pump();
+    expect(opacity(), 1);
     await _close(t);
+  });
+
+  // UI-074: the frame is on the page before the video, with the picture of
+  // the title; a tap on it opens the trailer.
+  testWidgets('the frame stands on the page from the start', (t) async {
+    final (s, _) = await _services();
+    _platform.silent = true;
+    await _open(t, s, 'Dune');
+    final poster = find.byKey(const ValueKey('trailer-frame-poster'));
+    expect(poster, findsOneWidget);
+    await settle(t, 12);
+    expect(_platform.banner!.playing, isTrue);
+    // The player has not shown anything yet: still the picture.
+    expect(
+      t
+          .widget<AnimatedOpacity>(
+            find.byKey(const ValueKey('trailer-frame-fade')),
+          )
+          .opacity,
+      lessThan(.05),
+    );
+    await t.tap(poster);
+    await settle(t, 6);
+    expect(find.byType(TrailerFullScreen), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('trailers are picked ahead of time, in batches', (t) async {
+    final (s, lib) = await _services();
+    s.locale.value = const Locale('ru');
+    lib.trailerBatches.addAll([40, 3]);
+    final p = TrailerPreparer(s)..start();
+    await t.pump(const Duration(seconds: 10));
+    expect(lib.preparedLanguages, isEmpty, reason: 'waits for a quiet time');
+    await t.pump(const Duration(seconds: 6));
+    await t.pump(const Duration(seconds: 2));
+    await t.pump(const Duration(seconds: 2));
+    expect(lib.preparedLanguages, ['ru', 'ru', 'ru']);
+    p.stop();
+    await t.pump(const Duration(minutes: 5));
+    expect(lib.preparedLanguages, hasLength(3));
+  });
+
+  testWidgets('internet trailers off: nothing is asked', (t) async {
+    final (s, lib) = await _services(
+      prefs: {TrailerSettings.internetKey: 'false'},
+    );
+    final p = TrailerPreparer(s)..start();
+    await t.pump(const Duration(seconds: 20));
+    expect(lib.preparedLanguages, isEmpty);
+    p.stop();
   });
 
   // UI-054: without a web view the online video is not offered at all —

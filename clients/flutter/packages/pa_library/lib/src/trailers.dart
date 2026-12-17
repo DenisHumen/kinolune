@@ -79,4 +79,9 @@ abstract interface class LibraryTrailers {
     required bool internet,
     String? serverUrl,
   });
+
+  /// UI-074: finds the internet trailers of up to [limit] titles ahead of
+  /// time, so their pages show them at once. How many were looked up; 0:
+  /// nothing is left to do, or TMDB does not answer.
+  Future<int> prepareTrailers({required String uiLanguage, int limit = 40});
 }

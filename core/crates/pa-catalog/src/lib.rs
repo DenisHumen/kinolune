@@ -172,6 +172,7 @@ mod sources;
 pub mod subtitle_search;
 mod subtitles;
 mod sync;
+mod trailer_choice;
 mod twitch_auth;
 mod twitch_source;
 mod ui_settings;
@@ -257,6 +258,7 @@ pub use subtitle_search::{
     SubtitleTarget,
 };
 pub use subtitles::Sidecar;
+pub use trailer_choice::{StoredTrailer, TrailerChoice, TrailerDue};
 pub use twitch_source::{Reach, Route, TwitchResume, TwitchSource};
 
 /// Device id written with local progress changes until profiles and

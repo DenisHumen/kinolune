@@ -685,6 +685,17 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// Video playlists, most recently changed first.
   Future<List<CorePlaylist>> playlists();
 
+  /// UI-074: picks the internet trailers of up to `limit` titles that
+  /// have none stored yet (or an old one), so their pages show them at
+  /// once. Returns how many were answered: 0 means nothing is left or
+  /// TMDB does not answer. Asks TMDB only; never YouTube or Vimeo.
+  Future<int> prepareTrailers({
+    required String uiLanguage,
+    String? tmdbApiKey,
+    required String cacheDir,
+    required int limit,
+  });
+
   /// Probes the files the scans left for later (LIB-023): the later
   /// episodes of series folders and files that could not be read. Run it
   /// after [`fetch_metadata`](Self::fetch_metadata);

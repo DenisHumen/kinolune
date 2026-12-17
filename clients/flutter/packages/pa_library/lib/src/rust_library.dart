@@ -1538,6 +1538,15 @@ class RustLibrary
   }
 
   @override
+  Future<int> prepareTrailers({required String uiLanguage, int limit = 40}) =>
+      _core.prepareTrailers(
+        uiLanguage: uiLanguage,
+        tmdbApiKey: _tmdbKey,
+        cacheDir: _metadataCacheDir,
+        limit: limit,
+      );
+
+  @override
   Future<String?> originalLanguage(String itemId) =>
       _core.originalLanguage(itemId: itemId);
 

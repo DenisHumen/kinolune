@@ -513,9 +513,7 @@ class _DetailHeroState extends State<DetailHero> {
         if (trailer != null && frame != null)
           ListenableBuilder(
             listenable: trailer,
-            builder: (context, _) =>
-                trailer.mode == TrailerBannerMode.framed &&
-                    trailer.surface != null
+            builder: (context, _) => trailer.mode == TrailerBannerMode.framed
                 ? Positioned.fromRect(
                     rect: frame!,
                     child: TrailerFrame(trailer: trailer),

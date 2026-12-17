@@ -80,6 +80,7 @@ pub const MIGRATIONS: &[MigrationFile] = &[
     migration!(202701280900, "202701280900_SYNC-021_ui_setting_sync"),
     migration!(202701291000, "202701291000_SUB-012_cloud_sync"),
     migration!(202701301000, "202701301000_SYNC-022_cloud_state"),
+    migration!(202701310900, "202701310900_UI-074_trailer_choice"),
 ];
 
 impl MigrationFile {
