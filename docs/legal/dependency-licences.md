@@ -3,7 +3,7 @@
 
 # Лицензии зависимостей (сгенерированная таблица)
 
-Политика, чек-лист ассетов и решения — в [`licence-audit.md`](licence-audit.md) (LEGAL-009). Эта таблица — снимок на момент генерации; в каждом релизе свежая версия и тексты лицензий Rust-крейтов кладутся в `kinolune-<версия>-licenses.tar.gz`. Cargo.lock: `f602d7966ddb`.
+Политика, чек-лист ассетов и решения — в [`licence-audit.md`](licence-audit.md) (LEGAL-009). Эта таблица — снимок на момент генерации; в каждом релизе свежая версия и тексты лицензий Rust-крейтов кладутся в `kinolune-<версия>-licenses.tar.gz`. Cargo.lock: `645efd8a982e`.
 
 ## Сводка
 
@@ -14,7 +14,7 @@
 | Rust: Только сборка, тесты и инструменты | 62 | MIT OR Apache-2.0 — 31, MIT — 15, Apache-2.0 OR MIT — 8, Apache-2.0 — 3, Zlib OR Apache-2.0 OR MIT — 3, BSD-2-Clause OR MIT OR Apache-2.0 — 1, MIT-0 — 1 |
 | Dart/Flutter: пакеты pub.dev | 192 | BSD-3-Clause — 134, MIT — 43, Apache-2.0 — 6, Apache-2.0 AND BSD-3-Clause — 3, MPL-2.0 — 2, Apache-2.0 AND MIT AND BSD-3-Clause — 1, BSD-2-Clause — 1, MIT AND BSD-3-Clause — 1, MIT AND Zlib AND BSD-3-Clause — 1 |
 | Нативные библиотеки | 27 | LGPL-2.1-or-later — 5, MIT — 4, Apache-2.0 — 2, BSD-2-Clause — 2, BSD-3-Clause — 2, BSD-3-Clause (build-time only) — 2, Apache-2.0 OR MIT — 1, BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 — 1, FTL — 1, GPL-3.0-or-later WITH GCC-exception-3.1 — 1, ISC — 1, LicenseRef-MSVC-Redistributable — 1, MIT (PNP ID data: XFree86-1.0) — 1, MIT (generator); generated loader: CC0-1.0 / Apache-2.0 — 1, MIT OR Apache-2.0 OR BSL-1.0 — 1, Zlib — 1 |
-| Референсы `LicenseRef-Reference-Only` | 4 | только в `docs/design/references/`, в сборки не входят |
+| Референсы `LicenseRef-Reference-Only` | 3 | только в `docs/design/references/`, в сборки не входят |
 
 ## Нативные библиотеки
 

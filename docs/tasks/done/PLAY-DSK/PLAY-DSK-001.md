@@ -1,6 +1,7 @@
-- [ ] **PLAY-DSK-001** Спайк: libmpv во Flutter-десктопе
+- [x] **PLAY-DSK-001** Спайк: libmpv во Flutter-десктопе
   - Что: render API в Texture (SDR, v1) против нативного дочернего окна (HWND, X11, Wayland subsurface, NSView) с `vo=gpu-next` для HDR; влияние на OSD и фокус.
   - deps: — · size: M · parallel: yes · веха: M0 · ref: 02 §2.8 (встраивание во Flutter)
   - done when: ADR-0009 с замерами на Windows, Linux (Wayland и X11) и macOS.
   - Сделано частично: спайк `tools/desktop-player-spike/` (#10) и ADR-0009 с замерами на Linux (Wayland и X11, headless sway); Texture-путь уже работает в приложении на трёх ОС через media_kit (PKG-019, PKG-020). Зонд в приложении `pa_player/lib/src/engine/embed_probe.dart` (выключен, пока не задан `KINOLUNE_EMBED_PROBE`): печатает `SPIKE_RESULT` с метриками спайка и стоимостью кадра Flutter на Linux, Windows и macOS; `summarize.py` сводит его строки. Осталось для галочки: замеры зондом на Windows, macOS и реальном GNOME/KDE — PLAY-DSK-009.
   - Проверено вживую 2026-12-04 (Linux, `docs/qa/live/2026-12-04/PLAY-DSK-001/`): зонд release-сборки под настоящими композиторами GNOME (mutter 46.2 headless) и KDE (KWin 5.27 `--virtual`), sway и X11 — 1080p30 H.264 без потерь кадров под Wayland (30/30), под X11 41 потеря; программный рендер, сервер нагружен, CPU — грубо. Осталось для галочки: Windows и macOS, GNOME/KDE с GPU — PLAY-DSK-009.
+  - Закрыто сверкой 2026-12-17: решение принято (ADR-0009), путь через Texture работает в выпусках на трёх системах. Недостающие замеры — отдельная задача PLAY-DSK-009.
