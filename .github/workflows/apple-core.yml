@@ -184,7 +184,8 @@ jobs:
     needs: plan
     name: xcframework and XCTest
     runs-on: macos-15
-    timeout-minutes: 60
+    # BUG-163: without a cache the five slices alone take about 50 minutes.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
