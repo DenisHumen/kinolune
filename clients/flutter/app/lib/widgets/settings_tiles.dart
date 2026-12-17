@@ -138,7 +138,6 @@ class SettingsTile extends StatelessWidget {
     final d = KDensity.of(context);
     return Semantics(
       selected: selected,
-      toggled: toggled,
       inMutuallyExclusiveGroup: selected != null,
       child: KFocusable(
         onActivate: onTap,
@@ -150,6 +149,7 @@ class SettingsTile extends StatelessWidget {
         shadow: false,
         radius: d.controlRadius,
         semanticLabel: title,
+        toggled: toggled,
         haptic: haptic,
         builder: (context, focused) {
           // DSN-029: the remote's focus is the light plaque on TV; a pointer
