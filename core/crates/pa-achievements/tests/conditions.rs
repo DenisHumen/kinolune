@@ -181,7 +181,10 @@ fn titles_franchises_and_steps_of_a_show() {
     assert_eq!(at(any, &h), (1, 1));
     assert_eq!(at(r#"{"type":"titles","ids":["tmdb:tv:20"]}"#, &h), (0, 1));
     assert_eq!(
-        at(r#"{"type":"titles","ids":["tmdb:tv:20"],"seasons":[2]}"#, &h),
+        at(
+            r#"{"type":"titles","ids":["tmdb:tv:20"],"seasons":[2]}"#,
+            &h
+        ),
         (1, 1)
     );
     assert_eq!(

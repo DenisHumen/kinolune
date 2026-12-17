@@ -30,15 +30,20 @@ struct Device {
     _dir: tempfile::TempDir,
 }
 
-/// Three films and a show of one season with five episodes.
+/// Three made-up films and a show of one season with five episodes.
 fn files(root: &Path) {
-    for n in 1..=3u8 {
-        media(root, &format!("Movies/Sample Film {n} (200{n})/Sample.Film.{n}.200{n}.mkv"), n);
+    for (n, name) in (1..).zip(["Amber Harbor", "Blue Lantern Road", "Copper Meadow"]) {
+        let file = name.replace(' ', ".");
+        media(
+            root,
+            &format!("Movies/{name} (200{n})/{file}.200{n}.1080p.mkv"),
+            n,
+        );
     }
     for e in 1..=5u8 {
         media(
             root,
-            &format!("Shows/Sample Show/Season 1/Sample.Show.S01E0{e}.mkv"),
+            &format!("Shows/Windmill Street/Season 1/Windmill.Street.S01E0{e}.1080p.mkv"),
             10 + e,
         );
     }
@@ -64,7 +69,11 @@ fn films(c: &Catalog) -> Vec<ItemRef> {
 
 fn episodes(c: &Catalog) -> Vec<ItemRef> {
     let show = c.shows().unwrap()[0].id;
-    c.episodes(show).unwrap().into_iter().map(|e| e.id).collect()
+    c.episodes(show)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.id)
+        .collect()
 }
 
 /// Plays `item` to the end at `at`.
@@ -140,7 +149,8 @@ fn a_play_counts_once_and_again_later() {
     let t = now() - 10 * 24 * HOUR;
     play(c, f[0], t);
     // Reports go on through the credits.
-    c.save_progress(f[0], FILM, FILM, t + 5 * MIN, true).unwrap();
+    c.save_progress(f[0], FILM, FILM, t + 5 * MIN, true)
+        .unwrap();
     let plays = || -> i64 {
         Connection::open(c.path())
             .unwrap()

@@ -248,10 +248,11 @@ impl Catalog {
                     position_ms,
                     duration_ms,
                     updated_at_ms,
-                    self.utc_offset_min.load(std::sync::atomic::Ordering::Relaxed),
+                    self.utc_offset_min
+                        .load(std::sync::atomic::Ordering::Relaxed),
                 )?;
             }
-            Ok(())
+            Ok::<(), Error>(())
         })?;
         Ok(true)
     }

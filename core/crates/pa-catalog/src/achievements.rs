@@ -106,7 +106,9 @@ fn genre_in_english(name: &str) -> String {
         | "наукова фантастика"
         | "нф та фентезі"
         | "sci-fi & fantasy" => "science fiction",
-        "документальный" | "документальное" | "документальний" => "documentary",
+        "документальный" | "документальное" | "документальний" => {
+            "documentary"
+        }
         _ => return name,
     }
     .to_owned()
@@ -262,8 +264,8 @@ fn history(conn: &Connection, profile_id: i64) -> Result<History, Error> {
 
     // The season new episodes still come to.
     let mut running: HashMap<usize, Option<u32>> = HashMap::new();
-    let mut stmt =
-        conn.prepare_cached("SELECT work_id, next_season FROM work_airing WHERE status = 'airing'")?;
+    let mut stmt = conn
+        .prepare_cached("SELECT work_id, next_season FROM work_airing WHERE status = 'airing'")?;
     let mut rows = stmt.query([])?;
     while let Some(r) = rows.next()? {
         if let Some(&i) = at.get(&r.get(0)?) {
@@ -518,11 +520,10 @@ impl Catalog {
                 }
             }
             tx.commit()?;
-            let sync_id: String = conn.query_row(
-                "SELECT sync_id FROM profiles WHERE id = ?1",
-                [me],
-                |r| r.get(0),
-            )?;
+            let sync_id: String =
+                conn.query_row("SELECT sync_id FROM profiles WHERE id = ?1", [me], |r| {
+                    r.get(0)
+                })?;
             let untold: Vec<(String, i64)> = conn
                 .prepare_cached(
                     "SELECT achievement_id, unlocked_at_ms FROM achievement_unlocks

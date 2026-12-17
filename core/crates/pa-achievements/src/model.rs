@@ -125,18 +125,35 @@ pub enum When {
         hours: u32,
     },
     /// A season of at least `episodes` played within `days`.
-    SeasonWithin { days: u32, episodes: u32 },
+    SeasonWithin {
+        days: u32,
+        episodes: u32,
+    },
     /// `at_least` plays that ended between these local hours (`from` 23,
     /// `to` 4 goes over midnight).
-    Hours { from: u8, to: u8, at_least: u32 },
+    Hours {
+        from: u8,
+        to: u8,
+        at_least: u32,
+    },
     /// Something was watched on each of `days` days in a row.
-    Streak { days: u32 },
+    Streak {
+        days: u32,
+    },
     /// A show went on after a break of `days`.
-    Comeback { days: u32 },
+    Comeback {
+        days: u32,
+    },
     /// `at_least` different titles were played to the end again.
-    Again { at_least: u32 },
-    All { of: Vec<When> },
-    Any { of: Vec<When> },
+    Again {
+        at_least: u32,
+    },
+    All {
+        of: Vec<When>,
+    },
+    Any {
+        of: Vec<When>,
+    },
     /// A condition of a newer version: never unlocks here.
     #[serde(other)]
     Unknown,

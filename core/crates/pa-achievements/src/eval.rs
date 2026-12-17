@@ -90,10 +90,7 @@ impl<'a> Facts<'a> {
                     What::Episodes => p.episode.is_some(),
                     _ => true,
                 });
-                Progress::new(
-                    best_window(&plays, i64::from(*hours) * HOUR_MS),
-                    *at_least,
-                )
+                Progress::new(best_window(&plays, i64::from(*hours) * HOUR_MS), *at_least)
             }
             When::SeasonWithin { days, episodes } => self.season_within(*days, *episodes),
             When::Hours { from, to, at_least } => {
