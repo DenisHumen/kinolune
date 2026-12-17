@@ -574,14 +574,16 @@ class NoticeFeeds {
 
   static const _downloadsNotice = 'offline-downloads';
 
-  /// Downloads on the card that is up or waits.
-  int _ready = 0;
+  /// Items on the card that is up or waits: one download is seen twice, as
+  /// a finished job and as a copy.
+  final Set<String> _ready = {};
 
   /// One card for a season or an album, not one per episode (BUG-192).
   void _downloaded(OfflineDownload d) {
-    if (!services.notices.contains(_downloadsNotice)) _ready = 0;
-    final n = ++_ready;
+    if (!services.notices.contains(_downloadsNotice)) _ready.clear();
     final itemId = d.itemId;
+    _ready.add(itemId);
+    final n = _ready.length;
     // `t7` is a track: nothing to watch.
     final watch = n == 1 && !itemId.startsWith('t');
     _post(
