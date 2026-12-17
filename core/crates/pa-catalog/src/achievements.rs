@@ -114,19 +114,22 @@ fn genre_in_english(name: &str) -> String {
     .to_owned()
 }
 
+/// A movie or an episode: index of the work, season and number.
+type Item = (usize, Option<(u32, u32)>);
+
 /// Where a key of `progress` leads.
 #[derive(Default)]
 struct Keys {
     /// `tmdb:movie:<id>`, `tmdb:tv:<id>`: index of the work.
     ids: HashMap<String, usize>,
     /// What a file holds.
-    files: HashMap<String, Vec<(usize, Option<(u32, u32)>)>>,
+    files: HashMap<String, Vec<Item>>,
 }
 
 impl Keys {
     /// The items of a key. A title whose files are gone still counts: it
     /// becomes a work without anything else known.
-    fn resolve(&mut self, key: &str, works: &mut Vec<Work>) -> Vec<(usize, Option<(u32, u32)>)> {
+    fn resolve(&mut self, key: &str, works: &mut Vec<Work>) -> Vec<Item> {
         let mut known = |id: String, kind: Kind| {
             *self.ids.entry(id.clone()).or_insert_with(|| {
                 works.push(Work {

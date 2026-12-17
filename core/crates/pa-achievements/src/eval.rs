@@ -12,6 +12,9 @@ const DAY_MS: i64 = 24 * HOUR_MS;
 /// couple of files.
 const SEASON_MIN: usize = 4;
 
+/// A movie or an episode: its work, season and number.
+type Item = (usize, Option<(u32, u32)>);
+
 /// How far a profile got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Progress {
@@ -241,7 +244,7 @@ impl<'a> Facts<'a> {
     }
 
     /// Plays that pass `keep`, one per item: again is not another one.
-    fn plays(&self, keep: impl Fn(&Play) -> bool) -> Vec<(i64, (usize, Option<(u32, u32)>))> {
+    fn plays(&self, keep: impl Fn(&Play) -> bool) -> Vec<(i64, Item)> {
         self.history
             .plays
             .iter()
