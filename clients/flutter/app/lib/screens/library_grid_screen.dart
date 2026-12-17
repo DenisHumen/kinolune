@@ -28,6 +28,7 @@ import '../services/preferences.dart';
 import '../shell/app_shell.dart';
 import '../shell/breakpoints.dart';
 import '../shell/inline_title.dart';
+import '../shell/section_active.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/alphabet_scrubber.dart';
 import '../widgets/artwork.dart';
@@ -403,14 +404,32 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _onSearch('');
   }
 
+  /// Whether this tab is what the user sees: its shell section is the one
+  /// on screen and every route around it, up to the root navigator, is the
+  /// top one.
+  bool _onScreen() {
+    final section = context.getInheritedWidgetOfExactType<SectionActive>();
+    if (section != null && !section.active) return false;
+    BuildContext? at = context;
+    while (at != null) {
+      final route = ModalRoute.of(at);
+      if (route == null) return true;
+      if (!route.isCurrent) return false;
+      at = route.navigator?.context;
+    }
+    return true;
+  }
+
   /// UI-070: on a computer, typing on the tab starts its search: the first
   /// printable key goes into the field. Esc in the field clears it.
   bool _typeToSearch(KeyEvent e) {
     if (e is! KeyDownEvent || _searchFocus.hasFocus || !mounted) return false;
     if (KDensity.of(context).isTv) return false;
     // Only while this tab is the page on screen and no text field has the
-    // keyboard.
-    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    // keyboard. BUG-170: the shell keeps every section alive, each with its
+    // own navigator, so the page of a hidden section and a page under a
+    // dialog of the root navigator are "current" too.
+    if (!_onScreen()) return false;
     if (!TickerMode.valuesOf(context).enabled) return false;
     final focused = FocusManager.instance.primaryFocus?.context;
     if (focused != null &&
