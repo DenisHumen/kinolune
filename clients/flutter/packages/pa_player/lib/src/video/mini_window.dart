@@ -4,7 +4,9 @@ part of 'player_screen.dart';
 /// PLAY-DSK-005: what a computer's mini window shows over the picture while
 /// the mouse is in it: close, play or pause, back to the large window. The
 /// window has no frame: it is moved by the picture itself. (A phone's
-/// picture-in-picture window has the system's own buttons.)
+/// picture-in-picture window has the system's own buttons.) Where the
+/// desktop draws no frame ([SystemPip.edges], Linux), thin edges along the
+/// sides size it.
 class _MiniWindowControls extends StatefulWidget {
   const _MiniWindowControls({required this.state});
 
@@ -51,7 +53,7 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
         ),
       ),
     );
-    return MouseRegion(
+    final controls = MouseRegion(
       onEnter: (_) => setState(() => _inside = true),
       onExit: (_) => setState(() => _inside = false),
       child: GestureDetector(
@@ -135,6 +137,109 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+    if (!s.pip.edges) return controls;
+    return Stack(
+      fit: StackFit.expand,
+      children: [controls, for (final e in MiniWindowEdge.values) _edge(e)],
+    );
+  }
+
+  /// A thin strip (a square at a corner) where the desktop takes the window
+  /// by its edge [e].
+  Widget _edge(MiniWindowEdge e) {
+    const side = 6.0;
+    const corner = 14.0;
+    final (cursor, left, top, right, bottom, width, height) = switch (e) {
+      MiniWindowEdge.topLeft => (
+        SystemMouseCursors.resizeUpLeft,
+        0.0,
+        0.0,
+        null,
+        null,
+        corner,
+        corner,
+      ),
+      MiniWindowEdge.top => (
+        SystemMouseCursors.resizeUp,
+        corner,
+        0.0,
+        corner,
+        null,
+        null,
+        side,
+      ),
+      MiniWindowEdge.topRight => (
+        SystemMouseCursors.resizeUpRight,
+        null,
+        0.0,
+        0.0,
+        null,
+        corner,
+        corner,
+      ),
+      MiniWindowEdge.left => (
+        SystemMouseCursors.resizeLeft,
+        0.0,
+        corner,
+        null,
+        corner,
+        side,
+        null,
+      ),
+      MiniWindowEdge.right => (
+        SystemMouseCursors.resizeRight,
+        null,
+        corner,
+        0.0,
+        corner,
+        side,
+        null,
+      ),
+      MiniWindowEdge.bottomLeft => (
+        SystemMouseCursors.resizeDownLeft,
+        0.0,
+        null,
+        null,
+        0.0,
+        corner,
+        corner,
+      ),
+      MiniWindowEdge.bottom => (
+        SystemMouseCursors.resizeDown,
+        corner,
+        null,
+        corner,
+        0.0,
+        null,
+        side,
+      ),
+      MiniWindowEdge.bottomRight => (
+        SystemMouseCursors.resizeDownRight,
+        null,
+        null,
+        0.0,
+        0.0,
+        corner,
+        corner,
+      ),
+    };
+    return Positioned(
+      left: left,
+      top: top,
+      right: right,
+      bottom: bottom,
+      width: width,
+      height: height,
+      child: MouseRegion(
+        cursor: cursor,
+        child: GestureDetector(
+          key: ValueKey('mini-window-edge-${e.name}'),
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onPanStart: (_) => widget.state.pip.resize(e),
         ),
       ),
     );

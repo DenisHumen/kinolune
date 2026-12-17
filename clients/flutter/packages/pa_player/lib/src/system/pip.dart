@@ -17,13 +17,16 @@ import 'package:flutter/services.dart';
 /// On a computer (PLAY-DSK-005) it is the app's own window, made small and
 /// kept above the others; the player draws its buttons, [drag] moves it and
 /// [leave] makes it large again. [dimOthers] darkens the other monitors.
+/// Where the window has no frame of the desktop's ([edges], Linux), its
+/// edges are the app's: [resize] lets the desktop size it from one.
 ///
 /// Elsewhere (and in tests, unless [enabled]) nothing happens and
 /// [supported] is false.
 class SystemPip {
-  SystemPip({MethodChannel? channel, bool? enabled, bool? window})
+  SystemPip({MethodChannel? channel, bool? enabled, bool? window, bool? edges})
     : _channel = channel ?? const MethodChannel(channelName),
       window = window ?? (_desktop && enabled != true),
+      edges = edges ?? (_desktop && enabled != true && Platform.isLinux),
       enabled = enabled ?? (!kIsWeb && (Platform.isAndroid || _desktop)) {
     if (this.enabled) _channel.setMethodCallHandler(_onCall);
   }
@@ -44,6 +47,11 @@ class SystemPip {
 
   /// It is a window of this app (a computer), not one of the system.
   final bool window;
+
+  /// The mini window is sized from edges the player draws: GTK hides the
+  /// desktop's frame with the title bar (KDE, sway), and Wayland lets no
+  /// app size its window by itself. Windows and macOS keep their own edges.
+  final bool edges;
 
   /// «Затемнять другие мониторы»: while a film fills one, the others are
   /// dark. A computer's setting.
@@ -106,6 +114,14 @@ class SystemPip {
     if (enabled && window) await _call<void>('drag');
   }
 
+  /// A computer: the desktop sizes the window from [edge] until the button
+  /// is let go.
+  Future<void> resize(MiniWindowEdge edge) async {
+    if (enabled && window && edges) {
+      await _call<void>('resize', {'edge': edge.index});
+    }
+  }
+
   /// A film fills the screen ([on]) or does not any more.
   Future<void> fullscreen(bool on) async {
     final dim = on && dimOthers.value;
@@ -141,4 +157,16 @@ class SystemPip {
     active.value = inPip;
     if (dismissed) dismissals.value++;
   }
+}
+
+/// An edge or a corner of the mini window, in GDK's `GdkWindowEdge` order.
+enum MiniWindowEdge {
+  topLeft,
+  top,
+  topRight,
+  left,
+  right,
+  bottomLeft,
+  bottom,
+  bottomRight,
 }
