@@ -275,6 +275,14 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// The item is ready and at its start position.
     private func finishLoad(_ generation: Int) {
         guard !closed, let pending = load, pending.generation == generation, let item = player.currentItem else { return }
+        // HEVC marked `hev1`: AVPlayer is «ready», plays the sound and shows
+        // nothing. That is a file it cannot open; Auto goes to the next engine.
+        let pictures = item.tracks.compactMap(\.assetTrack).filter { $0.mediaType == .video }
+        if !pictures.isEmpty, !pictures.contains(where: \.isPlayable) {
+            player.replaceCurrentItem(with: nil)
+            failed(generation, EngineError.Unsupported(details: "the system cannot show the picture of this file"))
+            return
+        }
         load = nil
         let durationMs = Self.durationMs(item)
         let size = Self.videoSize(item)

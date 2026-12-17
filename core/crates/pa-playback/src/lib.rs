@@ -42,7 +42,7 @@ pub use engine::{
     TrackKind, UNITY_VOLUME,
 };
 pub use mock::{MockEngine, MockMedia};
-pub use probe::{ProbeFacts, profile_from_probe, select_for_file};
+pub use probe::{ProbeFacts, profile_from_probe, select_for_file, system_player_is_better};
 pub use select::{
     EnginePreference, Evaluation, Limitation, SelectError, Selection, evaluate, select_engine,
 };

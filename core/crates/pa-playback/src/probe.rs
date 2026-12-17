@@ -15,9 +15,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::caps::{
     AudioCodec, Container, DynamicRange, EngineKind, MediaProfile, Platform, VideoCodec,
-    default_candidates,
+    default_candidates, default_capabilities,
 };
-use crate::select::{EnginePreference, Selection, select_engine};
+use crate::select::{EnginePreference, Selection, evaluate, select_engine};
 
 /// What the library knows about a file, as the probe names it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,6 +80,40 @@ pub fn select_for_file(
         }
     }
     select_engine(&candidates, &profile, EnginePreference::Auto).ok()
+}
+
+/// Whether the system player (AVPlayer, PLAY-APL-002) shows a file of the
+/// library better than libmpv on an Apple `platform`: it plays the file with
+/// nothing missing, and libmpv does not — HDR10, HLG and Dolby Vision, which
+/// libmpv tone-maps there. `subtitle_files` are the names of the subtitle
+/// files next to the video: our overlay for AVPlayer draws SRT and WebVTT.
+///
+/// SDR stays with libmpv, which shows it just as well and takes every
+/// subtitle and audio track.
+pub fn system_player_is_better<'a>(
+    facts: &ProbeFacts,
+    platform: Platform,
+    subtitle_files: impl IntoIterator<Item = &'a str>,
+) -> bool {
+    let Some(profile) = profile_from_probe(facts) else {
+        return false;
+    };
+    // Not probed: nothing is known about its picture and sound.
+    if profile.video_codec.is_none() {
+        return false;
+    }
+    let drawn = |name: &str| {
+        name.rsplit_once('.').is_some_and(|(_, ext)| {
+            matches!(ext.to_ascii_lowercase().as_str(), "srt" | "vtt" | "webvtt")
+        })
+    };
+    if !subtitle_files.into_iter().all(drawn) {
+        return false;
+    }
+    let full = |engine| {
+        default_capabilities(engine, platform).is_some_and(|c| evaluate(&c, &profile).is_full())
+    };
+    full(EngineKind::AvFoundation) && !full(EngineKind::Mpv)
 }
 
 /// Container of a libavformat demuxer name.
@@ -207,6 +241,35 @@ mod tests {
         assert_eq!(wmv.container, Container::Other);
         assert_eq!(wmv.video_codec, Some(VideoCodec::Other));
         assert_eq!(wmv.audio_codecs, [AudioCodec::Other]);
+    }
+
+    #[test]
+    fn the_system_player_takes_hdr_in_mp4() {
+        let file = |container, hdr: &[&str], audio: &[&str]| ProbeFacts {
+            hdr: hdr.iter().map(|s| (*s).to_owned()).collect(),
+            ..facts(Some(container), Some("hevc"), audio)
+        };
+        let mp4 = "mov,mp4,m4a,3gp,3g2,mj2";
+        let better = |f: &ProbeFacts, subs: &[&str]| {
+            system_player_is_better(f, Platform::TvOs, subs.iter().copied())
+        };
+        let dv = file(mp4, &["dolby_vision", "hdr10"], &["eac3", "atmos"]);
+        assert!(better(&dv, &[]));
+        assert!(better(&dv, &["/Film.en.srt", "/Film.ru.VTT"]));
+        assert!(better(&file(mp4, &["hdr10"], &["aac"]), &[]));
+        // A subtitle file only libmpv draws.
+        assert!(!better(&dv, &["/Film.en.srt", "/Film.ru.ass"]));
+        // SDR gains nothing; MKV and TrueHD are not for AVPlayer.
+        assert!(!better(&file(mp4, &[], &["aac"]), &[]));
+        assert!(!better(&file("matroska,webm", &["hdr10"], &["eac3"]), &[]));
+        assert!(!better(&file(mp4, &["hdr10"], &["truehd", "ac3"]), &[]));
+        // Not probed yet, and a platform without AVPlayer.
+        let unread = ProbeFacts {
+            file_name: Some("Film.mp4".into()),
+            ..ProbeFacts::default()
+        };
+        assert!(!better(&unread, &[]));
+        assert!(!system_player_is_better(&dv, Platform::Linux, []));
     }
 
     #[test]

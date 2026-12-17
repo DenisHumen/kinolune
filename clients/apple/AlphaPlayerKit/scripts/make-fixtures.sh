@@ -82,5 +82,15 @@ make contract-1.mkv 12
 make contract-2.mkv 10
 make_mp4 contract-1.mp4 12
 make_mp4 contract-2.mp4 10
+# PLAY-APL-002: the same HEVC under both marks; AVPlayer shows only hvc1.
+hevc=(-c:v libx265 -x265-params log-level=error)
+ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libx265 || hevc=(-c:v hevc_videotoolbox -b:v 1M)
+for tag in hvc1 hev1; do
+  ffmpeg -hide_banner -nostdin -loglevel error -y \
+    -f lavfi -i "testsrc2=size=320x240:rate=24:duration=6" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=6" \
+    "${hevc[@]}" -pix_fmt yuv420p -tag:v "$tag" -c:a aac -b:a 96k \
+    -movflags +faststart -shortest "$out/hevc-$tag.mp4"
+done
 rm -f "$out/embedded.srt"
 ls -l "$out"
