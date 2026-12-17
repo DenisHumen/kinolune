@@ -148,16 +148,34 @@
   },
   "accountBannedForever": "Cloud features are off; everything local works. If this is a mistake, write to us.",
   "accountBannedReason": "Reason: {reason}",
-  "@accountBannedReason": {"placeholders": {"reason": {"type": "String"}}},
+  "@accountBannedReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "accountBannedStoreHow": "We cannot stop it for you. iPhone, iPad: Settings → your name → Subscriptions → Kinolune+ → Cancel. Mac: App Store → your name → Account Settings → Subscriptions.",
   "accountBannedStoreTitle": "Cancel the App Store subscription",
   "accountBannedTitle": "Account blocked",
   "accountBannedUntil": "Until {date}. Cloud features are off; everything local works.",
-  "@accountBannedUntil": {"placeholders": {"date": {"type": "String"}}},
+  "@accountBannedUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "accountCloudSync": "Sync through the cloud",
   "accountCloudSyncBusy": "Syncing…",
   "accountCloudSyncDone": "{count, plural, one{Synced with {count} device} other{Synced with {count} devices}}",
-  "@accountCloudSyncDone": {"placeholders": {"count": {"type": "int"}}},
+  "@accountCloudSyncDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "accountCloudSyncDoneAlone": "Synced",
   "accountCloudSyncFailed": "Could not reach the cloud; we will try again",
   "accountCloudSyncHint": "Progress, marks and settings on all your devices, also away from home. Encrypted with your device family's key: we only see ciphertext.",
@@ -232,6 +250,10 @@
   "@accountExportSaved": {
     "description": "Snackbar after the export file was saved."
   },
+  "accountFeatureAchievements": "achievements",
+  "@accountFeatureAchievements": {
+    "description": "SUB-023: achievements"
+  },
   "accountFeatureAi": "AI features",
   "@accountFeatureAi": {
     "description": "Feature name in the list of included features."
@@ -275,7 +297,13 @@
   },
   "accountGiftActivate": "Redeem",
   "accountGiftDone": "Kinolune+ is on until {date}",
-  "@accountGiftDone": {"placeholders": {"date": {"type": "String"}}},
+  "@accountGiftDone": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "accountGiftExpired": "This code has expired",
   "accountGiftField": "Code",
   "accountGiftHint": "A code from a giveaway or a gift — Kinolune+ for 1–3 months",
@@ -419,6 +447,118 @@
   "accountWaitingHint": "The sign-in page is open in the browser. On a TV, scan the QR code with your phone.",
   "@accountWaitingHint": {
     "description": "Hint under the QR code of the sign-in page."
+  },
+  "achievementLevelCommon": "Common",
+  "@achievementLevelCommon": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementLevelEpic": "Epic",
+  "@achievementLevelEpic": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementLevelLegendary": "Legendary",
+  "@achievementLevelLegendary": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementLevelRare": "Rare",
+  "@achievementLevelRare": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementLevelUncommon": "Uncommon",
+  "@achievementLevelUncommon": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementProgress": "{have} of {need}",
+  "@achievementProgress": {
+    "description": "SUB-023: achievements",
+    "placeholders": {
+      "have": {
+        "type": "int"
+      },
+      "need": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementUnlocked": "Achievement unlocked",
+  "@achievementUnlocked": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsAhead": "Locked",
+  "@achievementsAhead": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsCount": "{have} of {need} unlocked",
+  "@achievementsCount": {
+    "description": "SUB-023: achievements",
+    "placeholders": {
+      "have": {
+        "type": "int"
+      },
+      "need": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementsHidden": "{count, plural, one{{count} hidden achievement remaining} other{{count} hidden achievements remaining}}",
+  "@achievementsHidden": {
+    "description": "SUB-023: achievements",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementsHiddenText": "Details of each appear once you unlock it",
+  "@achievementsHiddenText": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsInviteText": "Kinolune already counts them on this device. With the subscription you see every achievement and a window when a new one unlocks.",
+  "@achievementsInviteText": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsInviteTitle": "Watching unlocks achievements",
+  "@achievementsInviteTitle": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsSoundSwitch": "Sound when one unlocks",
+  "@achievementsSoundSwitch": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsSummary": "{have} of {need} unlocked ({percent}%)",
+  "@achievementsSummary": {
+    "description": "SUB-023: achievements",
+    "placeholders": {
+      "have": {
+        "type": "int"
+      },
+      "need": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementsTitle": "Achievements",
+  "@achievementsTitle": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsUnlocked": "Unlocked",
+  "@achievementsUnlocked": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsWindowSwitch": "Show a window when one unlocks",
+  "@achievementsWindowSwitch": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsWindowSwitchSubtitle": "Appears in the corner and goes away by itself; the video keeps playing",
+  "@achievementsWindowSwitchSubtitle": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsWindowTitle": "When an achievement unlocks",
+  "@achievementsWindowTitle": {
+    "description": "SUB-023: achievements"
   },
   "addSourceBrowse": "Browse…",
   "addSourceDisplayName": "Display name (optional)",
@@ -2306,7 +2446,7 @@
   "@familyNoticeChannel": {
     "description": "BUG-072: Android notification channel name for these notices."
   },
-  "familyNoticeTitle": "Found your device \u201c{device}\u201d",
+  "familyNoticeTitle": "Found your device “{device}”",
   "@familyNoticeTitle": {
     "description": "BUG-072: system notification title; another Kinolune device of the user, not joined yet, appeared on the LAN.",
     "placeholders": {
@@ -3548,7 +3688,11 @@
   "libraryRepairedFromCopy": "Its file was damaged, so a copy made {ago} is back. Newer marks may be missing.",
   "@libraryRepairedFromCopy": {
     "description": "LIB-030: banner text after a rollback to a backup; {ago} is for example \"3 h ago\".",
-    "placeholders": { "ago": { "type": "String" } }
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
   },
   "libraryRepairedTitle": "Library restored",
   "@libraryRepairedTitle": {
@@ -6986,7 +7130,7 @@
   },
   "settingsAppearanceTitle": "Appearance",
   "@settingsAppearanceTitle": {
-    "description": "Settings \u2192 Interface: title of the appearance section (DSN-030)."
+    "description": "Settings → Interface: title of the appearance section (DSN-030)."
   },
   "settingsAudioOutput": "Sound",
   "@settingsAudioOutput": {
@@ -7108,7 +7252,7 @@
   },
   "settingsDimWatchedSubtitle": "Watched movies, shows and episodes look a little greyer, so it's easy to see what's left. In full colour when selected.",
   "@settingsDimWatchedSubtitle": {
-    "description": "Explanation under the \u00abDim watched\u00bb switch."
+    "description": "Explanation under the «Dim watched» switch."
   },
   "settingsDynamicRangeMatch": "Match dynamic range",
   "@settingsDynamicRangeMatch": {
@@ -7120,6 +7264,18 @@
   },
   "settingsEpisodeOrder": "Default episode order",
   "settingsEpisodeOrderSubtitle": "For shows whose order you have not picked on their page. Without the data a show stays in TMDB order.",
+  "settingsExperimentalAchievements": "A page in the profile and a window when one unlocks",
+  "@settingsExperimentalAchievements": {
+    "description": "Experimental features (SUB-023)"
+  },
+  "settingsExperimentalSubtitle": "Not finished yet and may change. Turned on for this device only",
+  "@settingsExperimentalSubtitle": {
+    "description": "Experimental features (SUB-023)"
+  },
+  "settingsExperimentalTitle": "Experimental features",
+  "@settingsExperimentalTitle": {
+    "description": "Experimental features (SUB-023)"
+  },
   "settingsExtraKeysSaved": "Keys saved",
   "@settingsExtraKeysSaved": {
     "description": "Settings: snack bar after saving the TheTVDB and Fanart.tv keys."
@@ -7289,11 +7445,11 @@
   "settingsOnboardingSubtitle": "Language, sources on the network and device pairing",
   "settingsPalette": "Palette (comparison)",
   "@settingsPalette": {
-    "description": "DSN-036: hidden row in Settings \u2192 Appearance (advanced settings on) that switches the colour palette of the whole app to compare palettes."
+    "description": "DSN-036: hidden row in Settings → Appearance (advanced settings on) that switches the colour palette of the whole app to compare palettes."
   },
   "settingsPaletteBordeauxGraphite": "Bordeaux and graphite",
   "@settingsPaletteBordeauxGraphite": {
-    "description": "DSN-036: name of palette \u211612 (burgundy and graphite), the current default."
+    "description": "DSN-036: name of palette №12 (burgundy and graphite), the current default."
   },
   "settingsPaletteDefault": "{name} (default)",
   "@settingsPaletteDefault": {
@@ -7394,7 +7550,7 @@
   },
   "settingsReduceTransparencySubtitle": "Panels become solid, without blur or background light — easier to read and lighter on slow devices.",
   "@settingsReduceTransparencySubtitle": {
-    "description": "Explanation in the \u00abReduce transparency\u00bb choice dialog."
+    "description": "Explanation in the «Reduce transparency» choice dialog."
   },
   "settingsReduceTransparencySystem": "As in the system",
   "@settingsReduceTransparencySystem": {
@@ -7806,11 +7962,11 @@
   "settingsUpdatesAboutTitle": "Updates and about",
   "settingsWatchedLast": "Watched at the end",
   "@settingsWatchedLast": {
-    "description": "Settings \u2192 Appearance switch: list fully watched movies and shows last (UI-069)."
+    "description": "Settings → Appearance switch: list fully watched movies and shows last (UI-069)."
   },
   "settingsWatchedLastSubtitle": "In Movies, Shows and smart shelves, fully watched titles come after the rest, whatever the sort order. Continue Watching and search stay as they are.",
   "@settingsWatchedLastSubtitle": {
-    "description": "Explanation under the \u00abWatched at the end\u00bb switch."
+    "description": "Explanation under the «Watched at the end» switch."
   },
   "shellScanningLibrary": "Scanning library…",
   "showAllEpisodes": "Episodes",
@@ -9240,10 +9396,22 @@
   },
   "twitchArchiveDelete": "Delete recording",
   "twitchArchiveDeleteError": "Could not delete: {error}",
-  "@twitchArchiveDeleteError": {"placeholders": {"error": {"type": "String"}}},
+  "@twitchArchiveDeleteError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "twitchArchiveDeleteMessage": "The video, chat and cover are deleted from disk. This cannot be undone.",
   "twitchArchiveDeleteTitle": "Delete “{title}”?",
-  "@twitchArchiveDeleteTitle": {"placeholders": {"title": {"type": "String"}}},
+  "@twitchArchiveDeleteTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "twitchArchiveDeleted": "Recording deleted",
   "twitchArchiveDownloads": "Downloads",
   "twitchArchiveDownloadsFolder": "Downloads folder",

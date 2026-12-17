@@ -287,6 +287,25 @@ def long_press() -> list[float]:
     return finish(s, -20)
 
 
+def unlock() -> list[float]:
+    """An achievement (SUB-023), heard over a film: a light drop and a small
+    round bell a fifth above it. Short, soft enough for a quiet scene."""
+    s = silence(0.62)
+    tone(
+        s, start=0, freq=520, amp=0.55, attack=0.004, tau=0.035,
+        glide_to=784, glide=0.05,
+    )
+    tone(
+        s, start=0.075, freq=1174.7, amp=0.9, attack=0.004, tau=0.15,
+        fm_ratio=2.0, fm_index=0.45, fm_tau=0.02,
+    )
+    tone(s, start=0.075, freq=587.3, amp=0.3, attack=0.006, tau=0.11)
+    tone(s, start=0.080, freq=2349.3, amp=0.10, attack=0.003, tau=0.06)
+    s = lowpass(s, 4600)
+    s = reverb(s, 0.20)
+    return finish(s, -19)
+
+
 SOUNDS = {
     "focus.wav": lambda: focus(1.0),
     "focus_2.wav": lambda: focus(1.03),
@@ -298,6 +317,7 @@ SOUNDS = {
     "page.wav": page,
     "error.wav": error,
     "long_press.wav": long_press,
+    "unlock.wav": unlock,
 }
 
 

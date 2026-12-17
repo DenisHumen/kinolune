@@ -184,6 +184,8 @@ void main() {
     test('keys carry a feature prefix', () {
       const prefixes = [
         'common',
+        // SUB-023.
+        'achievement',
         'nav',
         'app',
         'shell',

@@ -26,6 +26,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show MediaKitEngine;
 
+import '../achievements/foreign_player.dart';
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
@@ -468,7 +469,10 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
                 valueListenable: s.failed,
                 builder: (context, failed, _) => failed
                     ? Center(child: Text(l.detailTrailerUnavailable))
-                    : s.build(context),
+                    : ForeignPlayerScope(
+                        active: widget.trailer.source.online,
+                        child: s.build(context),
+                      ),
               ),
       ),
     );

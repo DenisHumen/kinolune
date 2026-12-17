@@ -45,11 +45,13 @@ pub enum Feature {
     BetaChannel,
     /// Cosmetics (themes, icons).
     Cosmetics,
+    /// Achievements in full: names, the unlock window, rarity (SUB-023).
+    Achievements,
 }
 
 impl Feature {
     /// Every candidate, in the order of ADR-0136 §2.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::RemoteRelay,
         Self::CloudSync,
         Self::Push,
@@ -57,6 +59,7 @@ impl Feature {
         Self::Ai,
         Self::BetaChannel,
         Self::Cosmetics,
+        Self::Achievements,
     ];
 
     /// Stable name (`remote_relay`, `push`…), as in ADR-0136.
@@ -69,6 +72,7 @@ impl Feature {
             Self::Ai => "ai",
             Self::BetaChannel => "beta_channel",
             Self::Cosmetics => "cosmetics",
+            Self::Achievements => "achievements",
         }
     }
 
@@ -392,7 +396,8 @@ mod tests {
                 "provider_quota",
                 "ai",
                 "beta_channel",
-                "cosmetics"
+                "cosmetics",
+                "achievements"
             ]
         );
     }

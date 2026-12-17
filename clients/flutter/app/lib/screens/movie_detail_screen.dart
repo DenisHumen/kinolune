@@ -17,6 +17,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_library/pa_library.dart' show watchMarksOf;
 
+import '../achievements/achievements_ui.dart';
 import '../cast/cast_controller.dart';
 import '../cast/cast_platform.dart' show CastDevice;
 import '../cast/cast_play.dart';
@@ -500,6 +501,14 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
         body: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(child: hero),
+            // SUB-023: only where this title has achievements.
+            SliverToBoxAdapter(
+              child: ItemAchievements(
+                itemId: item.id,
+                section: (title, strip) =>
+                    DetailSection(title: title, child: strip),
+              ),
+            ),
             if (cast.isNotEmpty)
               SliverToBoxAdapter(
                 child: DetailSection(

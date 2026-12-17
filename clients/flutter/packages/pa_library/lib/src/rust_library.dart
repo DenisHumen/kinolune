@@ -195,6 +195,11 @@ class RustLibrary
     }
   }
 
+  final _achievementsDue = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get achievementsDue => _achievementsDue.stream;
+
   static Achievement _achievement(CoreAchievement a) => Achievement(
     id: a.id,
     title: a.title,
@@ -613,6 +618,7 @@ class RustLibrary
         done.complete();
         _images.clear();
         _notify();
+        if (!_closed) _achievementsDue.add(null);
         await c.close();
       }
     }();
@@ -1204,6 +1210,9 @@ class RustLibrary
       updatedAtMs: pr.updatedAt.millisecondsSinceEpoch,
       watched: pr.watched,
     );
+    if (pr.watched || pr.positionMs >= pr.durationMs * .9) {
+      _achievementsDue.add(null);
+    }
     _notifyProgress();
   }
 
@@ -3350,6 +3359,7 @@ class RustLibrary
     _airingTimer?.cancel();
     _integrityTimer?.cancel();
     await _repairs.close();
+    await _achievementsDue.close();
     await _airingChanges.close();
     _trickplay?.dispose();
     _skip?.dispose();
