@@ -387,11 +387,8 @@ void main() {
       await s.pip.fullscreen(true);
       await s.pip.fullscreen(false);
       expect(
-        [for (final c in s.pipCalls) (c.method, c.arguments)],
-        [
-          ('dim', {'on': true}),
-          ('dim', {'on': false}),
-        ],
+        [for (final c in s.pipCalls) '${c.method} ${c.arguments}'],
+        ['dim {on: true}', 'dim {on: false}'],
       );
     });
 
