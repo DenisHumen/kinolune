@@ -81,15 +81,33 @@ void leave(MiniWindow* self) {
   gtk_window_present(self->window);
 }
 
-void drag(MiniWindow* self) {
+void pointer_position(MiniWindow* self, gint* x, gint* y) {
   GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(self->window));
   GdkDevice* pointer =
       gdk_seat_get_pointer(gdk_display_get_default_seat(display));
+  gdk_device_get_position(pointer, nullptr, x, y);
+}
+
+void drag(MiniWindow* self) {
   gint x = 0;
   gint y = 0;
-  gdk_device_get_position(pointer, nullptr, &x, &y);
+  pointer_position(self, &x, &y);
   gtk_window_begin_move_drag(self->window, GDK_BUTTON_PRIMARY, x, y,
                              gtk_get_current_event_time());
+}
+
+// With the title bar the desktop's frame is gone too (KDE, sway): the player
+// draws thin edges and the desktop sizes the window from them.
+void resize(MiniWindow* self, gint64 edge) {
+  if (edge < GDK_WINDOW_EDGE_NORTH_WEST || edge > GDK_WINDOW_EDGE_SOUTH_EAST) {
+    return;
+  }
+  gint x = 0;
+  gint y = 0;
+  pointer_position(self, &x, &y);
+  gtk_window_begin_resize_drag(self->window, static_cast<GdkWindowEdge>(edge),
+                               GDK_BUTTON_PRIMARY, x, y,
+                               gtk_get_current_event_time());
 }
 
 gboolean draw_shade(GtkWidget*, cairo_t* cr, gpointer) {
@@ -171,6 +189,8 @@ void method_cb(FlMethodChannel*, FlMethodCall* call, gpointer user_data) {
     leave(self);
   } else if (g_strcmp0(method, "drag") == 0) {
     drag(self);
+  } else if (g_strcmp0(method, "resize") == 0) {
+    resize(self, integer(args, "edge"));
   } else if (g_strcmp0(method, "dim") == 0) {
     dim(self, flag(args, "on"));
   } else {

@@ -7,7 +7,9 @@ import 'package:pa_player/testing.dart';
 
 /// A [SystemMediaSession] / [SystemPip] pair on mocked channels.
 class _System {
-  _System({bool window = false}) : _window = window {
+  _System({bool window = false, bool edges = false})
+    : _window = window,
+      _edges = edges {
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     m.setMockMethodCallHandler(const MethodChannel('test/session'), (c) async {
       session.add(c);
@@ -24,6 +26,7 @@ class _System {
   }
 
   final bool _window;
+  final bool _edges;
   final session = <MethodCall>[];
   final pipCalls = <MethodCall>[];
   Duration now = Duration.zero;
@@ -37,6 +40,7 @@ class _System {
     channel: const MethodChannel('test/pip'),
     enabled: true,
     window: _window,
+    edges: _edges,
   );
 
   List<Map<Object?, Object?>> get updates => [
@@ -235,8 +239,9 @@ void main() {
       Widget Function(BuildContext)? liveBar,
       bool pauseInBackground = false,
       bool window = false,
+      bool edges = false,
     }) async {
-      final s = _System(window: window);
+      final s = _System(window: window, edges: edges);
       final engine = FakePlayerEngine(
         loadedDuration: const Duration(minutes: 30),
       );
@@ -358,6 +363,41 @@ void main() {
       await t.pump();
       await t.pumpWidget(const SizedBox());
       expect(calls().last, 'leave');
+    });
+
+    testWidgets('PLAY-DSK-005: its edges size a frameless mini window', (
+      t,
+    ) async {
+      Finder key(String k) => find.byKey(ValueKey(k));
+      // Windows and macOS keep the system's edges.
+      var (s, _) = await open(t, window: true);
+      await t.tap(key('osd-pip'));
+      await t.pump();
+      expect(key('mini-window-edge-bottomRight'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+
+      (s, _) = await open(t, window: true, edges: true);
+      await t.tap(key('osd-pip'));
+      await t.pump();
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith(
+                'mini-window-edge-',
+              ),
+        ),
+        findsNWidgets(MiniWindowEdge.values.length),
+      );
+      await t.drag(key('mini-window-edge-bottomRight'), const Offset(30, 20));
+      expect(s.pipCalls.last.method, 'resize');
+      expect(s.pipCalls.last.arguments, {'edge': 7});
+      await t.drag(key('mini-window-edge-left'), const Offset(-30, 0));
+      expect(s.pipCalls.last.arguments, {'edge': 3});
+      // The picture still moves it.
+      await t.drag(key('mini-window'), const Offset(60, 40));
+      expect(s.pipCalls.last.method, 'drag');
+      await t.pumpWidget(const SizedBox());
     });
 
     testWidgets('J, K and L: back, pause, forward', (t) async {
