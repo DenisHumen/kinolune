@@ -4,7 +4,7 @@
 //!
 //! **Rules we keep** (AniDB bans clients that break them):
 //! - one packet every [`PACKET_INTERVAL`] (four seconds, AniDB's long-term
-//!   limit), whatever the caller does: [`AnidbUdp`] is a queue — calls
+//!   limit) and a little more ([`PACKET_SLACK`]), whatever the caller does: [`AnidbUdp`] is a queue — calls
 //!   from several threads wait for their turn under one lock;
 //! - one session: `AUTH` once, reused until AniDB says it expired (`501`,
 //!   `506`), then one new `AUTH`; [`AnidbUdp::logout`] ends it;
@@ -38,6 +38,12 @@ pub const DEFAULT_SERVER: &str = "api.anidb.net:9000";
 /// Minimum time between two packets: AniDB's long-term limit of one
 /// packet every four seconds.
 pub const PACKET_INTERVAL: Duration = Duration::from_secs(4);
+
+/// What the client waits on top of [`PACKET_INTERVAL`]. AniDB counts from
+/// arrival to arrival: a packet that was late on its way stands closer to
+/// the next one than they were sent, and that alone must not look like a
+/// flood.
+pub const PACKET_SLACK: Duration = Duration::from_millis(500);
 
 /// How long to wait for a reply.
 pub const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
@@ -178,7 +184,7 @@ impl Default for UdpConfig {
     fn default() -> Self {
         Self {
             client: ClientId::default(),
-            packet_interval: PACKET_INTERVAL,
+            packet_interval: PACKET_INTERVAL + PACKET_SLACK,
             reply_timeout: REPLY_TIMEOUT,
         }
     }
