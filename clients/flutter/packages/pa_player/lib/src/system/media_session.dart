@@ -141,7 +141,8 @@ class SystemMediaSession {
     MethodChannel? channel,
     bool? enabled,
     Duration Function()? clock,
-  }) : _channel = channel ?? const MethodChannel(channelName),
+  }) : _ownChannel = channel != null,
+       _channel = channel ?? const MethodChannel(channelName),
        enabled = enabled ?? _platformHasSession,
        _clock = clock ?? _stopwatchClock() {
     if (this.enabled) _channel.setMethodCallHandler(_onCall);
@@ -162,10 +163,12 @@ class SystemMediaSession {
   static const positionTolerance = Duration(milliseconds: 1500);
 
   final MethodChannel _channel;
+  final bool _ownChannel;
   final bool enabled;
 
-  /// Linux has no native side: the session bus is spoken from Dart.
-  late final MprisSession? _mpris = !kIsWeb && Platform.isLinux
+  /// Linux has no native side: the session bus is spoken from Dart (not
+  /// when a test brings a channel of its own).
+  late final MprisSession? _mpris = !kIsWeb && Platform.isLinux && !_ownChannel
       ? MprisSession(onCommand: _onAction)
       : null;
   final Duration Function() _clock;
