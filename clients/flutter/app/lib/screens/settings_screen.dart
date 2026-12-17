@@ -29,6 +29,7 @@ import '../diagnostics/health_screen.dart' show openHealthScreen;
 import '../features/music/music_extras_settings.dart';
 import '../files/storage_settings.dart';
 import '../flavor.dart';
+import '../platform/app_menu.dart' show DesktopOs, currentDesktopOs;
 import '../platform/form_factor.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -1579,6 +1580,21 @@ class _PlaybackSection extends StatelessWidget {
               subtitle: l.settingsRemoteAllowedSubtitle,
               value: on,
               onChanged: services.setRemoteAllowed,
+            ),
+          ),
+        // UI-051: the notch or the menu bar of a Mac.
+        if (services.sync.available &&
+            FormFactorScope.of(context) == FormFactor.desktop &&
+            currentDesktopOs == DesktopOs.macos)
+          ValueListenableBuilder<bool>(
+            valueListenable: services.remotePanel,
+            builder: (context, on, _) => SettingsSwitchTile(
+              key: const ValueKey('settings-remote-panel'),
+              icon: Icons.picture_in_picture_alt_outlined,
+              title: l.settingsRemotePanel,
+              subtitle: l.settingsRemotePanelSubtitle,
+              value: on,
+              onChanged: services.setRemotePanel,
             ),
           ),
       ],

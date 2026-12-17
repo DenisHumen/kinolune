@@ -9,6 +9,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../widgets/format.dart';
 import '../integration/library.dart';
+import 'remote_island.dart';
 import 'remote_target.dart';
 
 class RemoteTargetHost extends StatefulWidget {
@@ -50,6 +51,13 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
     }
     _target?.dispose();
     _start();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // This host is under the localizations: the Mac's panel gets its words.
+    widget.services.remoteIsland.labels = RemoteIsland.labelsOf(context.l10n);
   }
 
   void _start() {

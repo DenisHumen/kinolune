@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// The remote outside the app on an iPhone (UI-050): a Live Activity in the
-// Dynamic Island and on the Lock Screen (ios/RemoteActivity, channel
-// `app.kinolune/remote_island`).
+// The remote outside the app, on the channel `app.kinolune/remote_island`:
+// on an iPhone a Live Activity in the Dynamic Island and on the Lock Screen
+// (UI-050, ios/RemoteActivity), on a Mac a panel of the notch or of an icon
+// in the menu bar (UI-051, macos/Runner/RemotePanel.swift).
 //
 // iOS lets an activity start only while the app is in front and gives a
 // background app no network. So the island appears for what plays when the
@@ -18,6 +19,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../l10n/l10n.dart';
 import '../widgets/artwork_image.dart';
 import 'remote_controller.dart';
 import 'remote_protocol.dart';
@@ -31,7 +33,8 @@ class RemoteIsland {
     bool? supported,
   }) : _poster = poster ?? _loadPoster,
        _asleep = asleep ?? _iosAsleep,
-       supported = supported ?? (!kIsWeb && Platform.isIOS);
+       supported =
+           supported ?? (!kIsWeb && (Platform.isIOS || Platform.isMacOS));
 
   final RemoteController remote;
   final MethodChannel channel;
@@ -54,8 +57,43 @@ class RemoteIsland {
     _waking = Timer(const Duration(seconds: 8), _onChange);
   }
 
-  /// iPhones and iPads; iOS below 17 answers and does nothing.
+  /// iPhones, iPads and Macs; iOS below 17 answers and does nothing.
   final bool supported;
+
+  /// Off: nothing outside the app (the Mac's setting).
+  bool get enabled => _enabled;
+  bool _enabled = true;
+  set enabled(bool value) {
+    if (value == _enabled) return;
+    _enabled = value;
+    _onChange();
+  }
+
+  /// Names of the keys for the Mac's tooltips and VoiceOver: the extension
+  /// of iOS has its own strings.
+  Map<String, String> labels = const {};
+
+  static Map<String, String> labelsOf(AppLocalizations l) => {
+    'remote': l.remotePlaysElsewhere,
+    'open': l.remoteOpenFull,
+    'devices': l.remoteChooseDevice,
+    'play': l.castPlay,
+    'pause': l.castPause,
+    'skip-back': l.castBack(10),
+    'skip-forward': l.castForward(10),
+    'up': l.remoteUp,
+    'down': l.remoteDown,
+    'left': l.remoteLeft,
+    'right': l.remoteRight,
+    'ok': l.remoteOk,
+    'back': l.remoteBack,
+    'home': l.remoteHome,
+    'volumeUp': l.remoteVolumeUp,
+    'volumeDown': l.remoteVolumeDown,
+  };
+
+  /// The device picked in the panel; else the latest to start.
+  String? _picked;
 
   Object? _shown;
   String? _artUrl;
@@ -81,7 +119,10 @@ class RemoteIsland {
   }
 
   void _onChange() {
-    final p = remote.players.firstOrNull;
+    final players = _enabled ? remote.players : const <RemotePlayer>[];
+    final p =
+        players.where((p) => p.deviceId == _picked).firstOrNull ??
+        players.firstOrNull;
     if (p == null) {
       if (remote.fellSilent && _asleep()) return;
       if (_shown != null) unawaited(_call('end'));
@@ -105,6 +146,7 @@ class RemoteIsland {
       s.rate,
       s.playing ? (end / 2000).round() : s.positionMs,
       _art != null,
+      [for (final o in players) o.deviceId].join(' '),
     );
     if (shown == _shown) return;
     _shown = shown;
@@ -120,6 +162,12 @@ class RemoteIsland {
         'rate': s.rate,
         'pad': s.pad,
         'art': _art,
+        'labels': labels,
+        'others': [
+          for (final o in players)
+            if (o.deviceId != p.deviceId)
+              {'id': o.deviceId, 'name': o.deviceName ?? ''},
+        ],
       }),
     );
   }
@@ -165,10 +213,16 @@ class RemoteIsland {
 
   /// A key of the island: answers when the device did it, or with false.
   Future<Object?> _onCall(MethodCall call) async {
-    if (call.method != 'key') return null;
-    final args = call.arguments as Map;
+    final args = call.arguments;
+    if (args is! Map) return null;
     final device = args['device'] as String?;
-    final command = keyOf(args['key'] as String? ?? '');
+    if (call.method == 'select') {
+      _picked = device;
+      _onChange();
+      return null;
+    }
+    if (call.method != 'key') return null;
+    final command = keyOf(args['key'] as String? ?? '', args['ms'] as int?);
     if (device == null || command == null) return false;
     final done = await remote.sendSurely(device, command);
     // The native side takes a dead remote away.
@@ -177,7 +231,8 @@ class RemoteIsland {
   }
 
   /// `skip-back`, `up`, …: the names of `RemoteKeyIntent`.
-  static RemoteCommand? keyOf(String key) => switch (key) {
+  static RemoteCommand? keyOf(String key, [int? ms]) => switch (key) {
+    'seek' when ms != null => RemoteCommand(RemoteButton.seek, ms: ms),
     'skip-back' => const RemoteCommand(RemoteButton.skip, ms: -10000),
     'skip-forward' => const RemoteCommand(RemoteButton.skip, ms: 10000),
     _ => switch (RemoteButton.values.asNameMap()[key]) {

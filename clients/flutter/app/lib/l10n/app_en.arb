@@ -5631,6 +5631,14 @@
   "@remoteOk": {
     "description": "Remote (UI-050): the middle key."
   },
+  "remoteOpenFull": "Open the remote in Kinolune",
+  "@remoteOpenFull": {
+    "description": "Mac panel of the remote (UI-051)."
+  },
+  "remotePlaysElsewhere": "Remote",
+  "@remotePlaysElsewhere": {
+    "description": "Name of the menu bar icon (UI-051)."
+  },
   "remoteRight": "Right",
   "@remoteRight": {
     "description": "Remote (UI-050): arrow key."
@@ -7382,6 +7390,14 @@
   "settingsRemoteAllowedSubtitle": "While a video plays here, the phones of this profile show a remote for it.",
   "@settingsRemoteAllowedSubtitle": {
     "description": "Setting (UI-050)."
+  },
+  "settingsRemotePanel": "Remote outside the window",
+  "@settingsRemotePanel": {
+    "description": "Setting on a Mac (UI-051)."
+  },
+  "settingsRemotePanelSubtitle": "While another device plays a video, its remote is in the MacBook notch or in the menu bar.",
+  "@settingsRemotePanelSubtitle": {
+    "description": "Setting on a Mac (UI-051)."
   },
   "settingsRemove": "Remove",
   "settingsRemoveSource": "Remove source",
