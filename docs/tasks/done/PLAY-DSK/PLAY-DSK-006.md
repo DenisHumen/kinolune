@@ -1,0 +1,5 @@
+- [x] **PLAY-DSK-006** Системные медиаконтролы
+  - Что: SMTC (Windows), MPRIS2 (Linux), MPNowPlayingInfoCenter (macOS); запрет скринсейвера во время воспроизведения.
+  - deps: PLAY-DSK-002 · size: S · parallel: yes · веха: M1 · ref: 02 §5.3, 01 §1.5
+  - done when: медиаклавиши и системные виджеты управляют плеером на трёх ОС.
+  - Сделано 2026-12-17: Windows — SMTC (#974); Linux — MPRIS 2 из Dart; macOS, iPhone и iPad — `MPNowPlayingInfoCenter` и команды (пакет `pa_media_session`). На iPhone звонок ставит на паузу и потом продолжает, выдернутые наушники — пауза. Экран не гаснет во время просмотра — media_kit и раннеры. Живые проверки: `docs/checks/{ios,macos,linux}/PLAY-DSK-006.md`.

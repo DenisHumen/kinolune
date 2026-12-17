@@ -54,6 +54,10 @@ abstract interface class LibraryAchievements {
   /// Unlocks what is done now: what is new and worth a banner.
   Future<List<Achievement>> checkAchievements(String language);
 
+  /// Something that can unlock one happened: watched to the end, marked,
+  /// scanned. May come often; the app thins it out.
+  Stream<void> get achievementsDue;
+
   /// Tells the core the local time zone («at night» is the clock on the
   /// wall). On start and when the app comes back.
   void updateTimeZone(Duration offset);

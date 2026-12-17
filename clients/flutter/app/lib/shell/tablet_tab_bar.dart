@@ -30,36 +30,65 @@ class TabletTabBar extends StatelessWidget {
   static const height = 48.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: 1.3,
+    child: LayoutBuilder(
+      builder: (context, box) =>
+          _bar(context, words: _wordsWidth(context) <= box.maxWidth),
+    ),
+  );
+
+  /// BUG-174: how wide the bar is with its words. On a small tablet they do
+  /// not fit, and a tab past the edge is a tab nobody finds.
+  double _wordsWidth(BuildContext context) {
+    final style = Theme.of(context).textTheme.titleSmall
+        ?.copyWith(fontWeight: FontWeight.w600);
+    var width = 8.0;
+    for (final (i, t) in tabs.indexed) {
+      if (iconOnly.contains(i)) {
+        width += 21 + 24;
+        continue;
+      }
+      final text = TextPainter(
+        text: TextSpan(text: t.label, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      width += text.width.ceilToDouble() + 32;
+      text.dispose();
+    }
+    return width;
+  }
+
+  /// Without [words] every tab is its glyph, the name in the tooltip.
+  Widget _bar(BuildContext context, {required bool words}) {
     final radius = BorderRadius.circular(height / 2);
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.3,
-      child: PaGlass(
-        key: const ValueKey('nav-top-glass'),
-        level: PaGlassLevel.thick,
-        borderRadius: radius,
-        // BUG-124: the words keep their contrast over any picture.
-        child: ChromeVeil(
-          radius: height / 2,
-          child: SizedBox(
-            height: height,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.all(4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final (i, t) in tabs.indexed)
-                    _TopTab(
-                      tab: t,
-                      selected: i == selected,
-                      index: i,
-                      count: tabs.length,
-                      iconOnly: iconOnly.contains(i),
-                      onTap: () => onSelected(i),
-                    ),
-                ],
-              ),
+    return PaGlass(
+      key: const ValueKey('nav-top-glass'),
+      level: PaGlassLevel.thick,
+      borderRadius: radius,
+      // BUG-124: the words keep their contrast over any picture.
+      child: ChromeVeil(
+        radius: height / 2,
+        child: SizedBox(
+          height: height,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.all(4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (i, t) in tabs.indexed)
+                  _TopTab(
+                    tab: t,
+                    selected: i == selected,
+                    index: i,
+                    count: tabs.length,
+                    iconOnly: !words || iconOnly.contains(i),
+                    onTap: () => onSelected(i),
+                  ),
+              ],
             ),
           ),
         ),

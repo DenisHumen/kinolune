@@ -691,6 +691,8 @@ Future<void> main(List<String> args) async {
   if (kinolunePlusActive && !AppConfig.demo) {
     unawaited(startPlusStoreSync());
   }
+  // TV-005: «Режим ТВ» by the setting or `--tv`.
+  await services.tvMode.load(arguments: args);
   // QA-006: cold-start timing, only with KINOLUNE_STARTUP_PROBE set.
   armStartupProbe();
   runApp(

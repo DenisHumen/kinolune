@@ -1,0 +1,5 @@
+- [x] **PLAY-DSK-002** Плагин `pa_player_desktop`
+  - Что: хост libmpv (Rust или C++) по схеме из ADR, `stream_cb` для ByteSource, `PlayerEngine` через FRB, события и треки.
+  - deps: PLAY-DSK-001, PLAY-002, PLAY-003, NET-008, UI-001 · size: L · parallel: no · веха: M1 · ref: 02 §2.2, §2.8
+  - done when: на Linux, Windows и macOS воспроизводятся MKV, MP4 и TS из QA-002, с SMB и WebDAV.
+  - Закрыто сверкой 2026-12-17: отдельный плагин не понадобился, его работу делает `pa_player` на media_kit с нашей LGPL libmpv (ADR-0009, PKG-019, PKG-020); файлы источников читаются через `pa-proxy`. MKV и MP4 с сетевой папки проверены вживую (`docs/qa/live*`). HDR, passthrough, окна — PLAY-DSK-003…007.

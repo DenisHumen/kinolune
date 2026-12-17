@@ -1,4 +1,0 @@
-- [ ] **PLAY-DSK-006** Системные медиаконтролы
-  - Что: SMTC (Windows), MPRIS2 (Linux), MPNowPlayingInfoCenter (macOS); запрет скринсейвера во время воспроизведения.
-  - deps: PLAY-DSK-002 · size: S · parallel: yes · веха: M1 · ref: 02 §5.3, 01 §1.5
-  - done when: медиаклавиши и системные виджеты управляют плеером на трёх ОС.

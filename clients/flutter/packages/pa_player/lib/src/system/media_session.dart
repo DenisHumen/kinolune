@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:pa_media_session/pa_media_session.dart' show MprisSession;
 
 /// What plays, as the system media session shows it (PLAY-AND-008).
 enum MediaSessionKind { music, video, live }
@@ -130,24 +131,27 @@ typedef MediaSessionHandler =
 /// media panel of the volume flyout and the lock screen, and the media keys,
 /// also while another window is in front.
 ///
+/// On iPhone, iPad and Mac it is Now Playing — the lock screen, Control
+/// Center, headphones, the media keys — and on Linux MPRIS, the widget of
+/// GNOME and KDE (PLAY-DSK-006, package `pa_media_session`).
+///
 /// Elsewhere (and in tests, unless [enabled]) it does nothing.
 class SystemMediaSession {
   SystemMediaSession({
     MethodChannel? channel,
     bool? enabled,
     Duration Function()? clock,
-  }) : _channel = channel ?? const MethodChannel(channelName),
+  }) : _ownChannel = channel != null,
+       _channel = channel ?? const MethodChannel(channelName),
        enabled = enabled ?? _platformHasSession,
        _clock = clock ?? _stopwatchClock() {
     if (this.enabled) _channel.setMethodCallHandler(_onCall);
   }
 
-  // Not in tests on a Windows host: nobody answers the channel there.
+  // Not in tests on a desktop host: nobody answers the channel there.
   static bool get _platformHasSession =>
       !kIsWeb &&
-      (Platform.isAndroid ||
-          (Platform.isWindows &&
-              !Platform.environment.containsKey('FLUTTER_TEST')));
+      (Platform.isAndroid || !Platform.environment.containsKey('FLUTTER_TEST'));
 
   static const channelName = 'app.kinolune/media_session';
 
@@ -159,7 +163,14 @@ class SystemMediaSession {
   static const positionTolerance = Duration(milliseconds: 1500);
 
   final MethodChannel _channel;
+  final bool _ownChannel;
   final bool enabled;
+
+  /// Linux has no native side: the session bus is spoken from Dart (not
+  /// when a test brings a channel of its own).
+  late final MprisSession? _mpris = !kIsWeb && Platform.isLinux && !_ownChannel
+      ? MprisSession(onCommand: _onAction)
+      : null;
   final Duration Function() _clock;
   final List<MediaSessionClaim> _claims = [];
   MediaSessionInfo? _sent;
@@ -221,7 +232,8 @@ class SystemMediaSession {
     _sentAt = _clock();
     _cleared = false;
     if (!enabled) return;
-    unawaited(_invoke('update', info.toMap()));
+    final map = info.toMap();
+    unawaited(_mpris?.update(map) ?? _invoke('update', map));
   }
 
   void _clear() {
@@ -229,7 +241,7 @@ class SystemMediaSession {
     if (_cleared) return;
     _cleared = true;
     if (!enabled) return;
-    unawaited(_invoke('clear', null));
+    unawaited(_mpris?.clear() ?? _invoke('clear', null));
   }
 
   Future<void> _invoke(String method, Object? args) async {
@@ -245,14 +257,16 @@ class SystemMediaSession {
   Future<Object?> _onCall(MethodCall call) async {
     if (call.method != 'command') return null;
     final args = (call.arguments as Map?)?.cast<String, Object?>() ?? const {};
-    final name = args['action'];
+    final ms = args['positionMs'];
+    _onAction(args['action'], ms is int ? Duration(milliseconds: ms) : null);
+    return null;
+  }
+
+  void _onAction(Object? name, Duration? position) {
     final command = MediaSessionCommand.values
         .where((c) => c.name == name)
         .firstOrNull;
-    if (command == null) return null;
-    final ms = args['positionMs'];
-    dispatch(command, ms is int ? Duration(milliseconds: ms) : null);
-    return null;
+    if (command != null) dispatch(command, position);
   }
 
   /// Delivers [command] to the active claim (the native side, tests).

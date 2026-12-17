@@ -10,6 +10,9 @@
 *-more-*  # dynamic prefix; «Ещё» button of a personal video tile, cited as PERS-12
 *-progress-*  # dynamic prefix; progress bar on a personal video tile, cited as PERS-11
 *-watched-*  # dynamic prefix; watched check on a personal video tile, cited as PERS-11
+achievement-*  # SUB-023: row of the achievements page, read only
+achievements-count  # SUB-023: «Открыто N из M» text
+achievements-of-*  # SUB-023: reader of a title's achievements, draws nothing itself
 art-placeholder  # decoration: what is drawn without art
 audiobooks-grid  # audiobooks grid sliver container
 audiobooks-screen  # audiobooks page scroll view
@@ -149,6 +152,7 @@ settings-section-connections  # UI-053: settings section container
 settings-section-devices  # settings section container
 settings-section-diagnostics  # settings section container
 settings-section-downloads  # settings section container
+settings-section-experimental  # SUB-023: section container; its switch is cited as PROF-43
 settings-section-language  # settings section container
 settings-section-library  # settings section container
 settings-section-metadata  # settings section container
@@ -165,6 +169,7 @@ settings-section-shows  # settings section container
 settings-section-storage  # settings section container
 settings-section-trailers  # settings section container
 settings-section-trakt  # settings section container
+settings-section-tv-mode  # TV-005: section container; its rows are cited as DESK-22
 settings-section-twitch  # settings section container
 settings-server-none  # «Сервера пока нет» text (SRV-021)
 smb-browser  # container of the SMB folder browser step

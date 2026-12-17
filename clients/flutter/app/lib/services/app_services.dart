@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Directory, Platform;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:path_provider/path_provider.dart'
@@ -17,6 +18,7 @@ import 'package:pa_player/pa_player.dart'
         kSkipStepsSeconds;
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import '../tv_mode/tv_mode.dart';
 import '../build_info.dart';
 import '../errors/friendly_errors.dart' show errorDetailOf;
 import '../features/audiobooks/audiobook_service.dart';
@@ -39,6 +41,7 @@ import '../library/watched_episodes.dart';
 import '../library/watched_titles.dart';
 import '../library/live_uploads.dart';
 import '../network/network_controller.dart';
+import '../achievements/achievements_controller.dart';
 import '../notices/in_app_notices.dart';
 import '../notices/notifier.dart';
 import '../offline/offline_downloads.dart';
@@ -140,7 +143,9 @@ class AppServices extends ChangeNotifier {
     Notifier? notifier,
     SystemTransparency? systemTransparency,
     UiSettingsReplica? uiSettings,
-  }) : haptics = haptics ?? Haptics.instance,
+    TvMode? tvMode,
+  }) : _tvModeOverride = tvMode,
+       haptics = haptics ?? Haptics.instance,
        // SYNC-021: interface settings on the profile's other devices.
        uiSettings =
            uiSettings ??
@@ -1120,6 +1125,38 @@ class AppServices extends ChangeNotifier {
     preferences: preferences,
     hasMusic: () async => (await library.tracks().first).isNotEmpty,
   );
+
+  final TvMode? _tvModeOverride;
+
+  /// «Режим ТВ» of a computer (TV-005).
+  late final TvMode tvMode =
+      _tvModeOverride ??
+      TvMode(preferences: preferences, fullscreen: setWindowFullscreen);
+
+  /// Achievements (SUB-023): the unlock window and the page.
+  late final AchievementsController achievements = AchievementsController(
+    library: library,
+    preferences: preferences,
+    language: () => (locale.value ?? systemLocale()).toLanguageTag(),
+    kid: () => profileControl.active?.isKid ?? false,
+    sound: _achievementSound,
+  );
+
+  /// Android has its sound pool. Elsewhere a small player of its own; on
+  /// iOS only over our video: alone it would stop the music of another app.
+  void _achievementSound() {
+    const sound = UiSound.unlock;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      uiSounds.playOver(sound);
+    } else if (defaultTargetPlatform != TargetPlatform.iOS ||
+        PlayerScreen.anyOpen.value) {
+      unawaited(
+        playShortSound(
+          'packages/pa_ui_sounds/${UiSound.asset(sound.files.first)}',
+        ),
+      );
+    }
+  }
 
   // ----- Twitch avatar of profiles (TWI-032) -----------------------------
 
@@ -2523,6 +2560,8 @@ class AppServices extends ChangeNotifier {
 
   @override
   void dispose() {
+    tvMode.dispose();
+    achievements.dispose();
     serverFamily?.dispose();
     unawaited(_syncSub?.cancel());
     unawaited(_uiSettingsSub?.cancel());

@@ -3,7 +3,7 @@
 
 # Лицензии зависимостей (сгенерированная таблица)
 
-Политика, чек-лист ассетов и решения — в [`licence-audit.md`](licence-audit.md) (LEGAL-009). Эта таблица — снимок на момент генерации; в каждом релизе свежая версия и тексты лицензий Rust-крейтов кладутся в `kinolune-<версия>-licenses.tar.gz`. Cargo.lock: `f602d7966ddb`.
+Политика, чек-лист ассетов и решения — в [`licence-audit.md`](licence-audit.md) (LEGAL-009). Эта таблица — снимок на момент генерации; в каждом релизе свежая версия и тексты лицензий Rust-крейтов кладутся в `kinolune-<версия>-licenses.tar.gz`. Cargo.lock: `645efd8a982e`.
 
 ## Сводка
 
@@ -12,9 +12,9 @@
 | Rust: В приложениях (pa-frb, pa-ffi) | 643 | MIT OR Apache-2.0 — 344, MIT — 118, Apache-2.0 OR MIT — 87, Unicode-3.0 — 18, MPL-2.0 — 9, Apache-2.0 — 7, Zlib OR Apache-2.0 OR MIT — 7, Unlicense OR MIT — 6, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT — 5, BSD-3-Clause — 5, ISC — 5, Apache-2.0 OR ISC OR MIT — 3, Unlicense — 3, Zlib — 3, (MIT OR Apache-2.0) AND Unicode-3.0 — 2, BSD-2-Clause OR Apache-2.0 OR MIT — 2, BSD-3-Clause OR MIT OR Apache-2.0 — 2, CDLA-Permissive-2.0 — 2, MIT OR Apache-2.0 OR LGPL-2.1-or-later — 2, (MIT OR Apache-2.0) AND IJG — 1, 0BSD OR MIT OR Apache-2.0 — 1, Apache-2.0 (license-file) — 1, Apache-2.0 AND ISC — 1, Apache-2.0 OR BSL-1.0 — 1, BSD-2-Clause — 1, CC0-1.0 — 1, CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception — 1, CC0-1.0 OR MIT-0 OR Apache-2.0 — 1, MIT OR Apache-2.0 OR BSD-1-Clause — 1, MIT OR Apache-2.0 OR Zlib — 1, MIT OR BSD-3-Clause — 1, MIT OR Zlib OR Apache-2.0 — 1 |
 | Rust: Только в сервере (pa-server) | 12 | MIT OR Apache-2.0 — 7, MIT — 4, MIT AND BSD-3-Clause — 1 |
 | Rust: Только сборка, тесты и инструменты | 62 | MIT OR Apache-2.0 — 31, MIT — 15, Apache-2.0 OR MIT — 8, Apache-2.0 — 3, Zlib OR Apache-2.0 OR MIT — 3, BSD-2-Clause OR MIT OR Apache-2.0 — 1, MIT-0 — 1 |
-| Dart/Flutter: пакеты pub.dev | 192 | BSD-3-Clause — 134, MIT — 43, Apache-2.0 — 6, Apache-2.0 AND BSD-3-Clause — 3, MPL-2.0 — 2, Apache-2.0 AND MIT AND BSD-3-Clause — 1, BSD-2-Clause — 1, MIT AND BSD-3-Clause — 1, MIT AND Zlib AND BSD-3-Clause — 1 |
+| Dart/Flutter: пакеты pub.dev | 198 | BSD-3-Clause — 134, MIT — 49, Apache-2.0 — 6, Apache-2.0 AND BSD-3-Clause — 3, MPL-2.0 — 2, Apache-2.0 AND MIT AND BSD-3-Clause — 1, BSD-2-Clause — 1, MIT AND BSD-3-Clause — 1, MIT AND Zlib AND BSD-3-Clause — 1 |
 | Нативные библиотеки | 27 | LGPL-2.1-or-later — 5, MIT — 4, Apache-2.0 — 2, BSD-2-Clause — 2, BSD-3-Clause — 2, BSD-3-Clause (build-time only) — 2, Apache-2.0 OR MIT — 1, BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 — 1, FTL — 1, GPL-3.0-or-later WITH GCC-exception-3.1 — 1, ISC — 1, LicenseRef-MSVC-Redistributable — 1, MIT (PNP ID data: XFree86-1.0) — 1, MIT (generator); generated loader: CC0-1.0 / Apache-2.0 — 1, MIT OR Apache-2.0 OR BSL-1.0 — 1, Zlib — 1 |
-| Референсы `LicenseRef-Reference-Only` | 4 | только в `docs/design/references/`, в сборки не входят |
+| Референсы `LicenseRef-Reference-Only` | 3 | только в `docs/design/references/`, в сборки не входят |
 
 ## Нативные библиотеки
 
@@ -118,6 +118,12 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | flutter_svg | 2.4.0 | MIT | direct main | app |
 | flutter_zxing | 3.1.1 | MIT | direct main | app |
 | frontend_server_client | 4.2.0 | BSD-3-Clause | transitive | pa_library |
+| gamepads | 0.1.15 | MIT | direct main | app |
+| gamepads_darwin | 0.1.4 | MIT | transitive | app |
+| gamepads_linux | 0.1.4 | MIT | transitive | app |
+| gamepads_platform_interface | 0.1.4 | MIT | transitive | app |
+| gamepads_web | 0.1.3 | MIT | transitive | app |
+| gamepads_windows | 0.3.3 | MIT | transitive | app |
 | glob | 2.2.0 | BSD-3-Clause | transitive | app, pa_library |
 | hooks | 2.2.0 | BSD-3-Clause | transitive | app, pa_library |
 | http | 1.6.0 | BSD-3-Clause | transitive | app, pa_library |

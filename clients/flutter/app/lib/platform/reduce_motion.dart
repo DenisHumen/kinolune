@@ -3,6 +3,8 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
+import 'tooltip_names.dart';
+
 /// BUG-134: the system's «Reduce Motion» of iOS for every screen.
 ///
 /// Flutter reports Android's «Remove animations» as
@@ -46,7 +48,8 @@ mixin ReduceMotionBinding on SemanticsBinding {
 }
 
 /// The app's binding; `main` creates it before anything else.
-class KinoluneBinding extends WidgetsFlutterBinding with ReduceMotionBinding {
+class KinoluneBinding extends WidgetsFlutterBinding
+    with ReduceMotionBinding, TooltipNamesBinding {
   /// Creates the binding unless there is one (an integration test brings its
   /// own before it calls `main`).
   static WidgetsBinding ensureInitialized() {

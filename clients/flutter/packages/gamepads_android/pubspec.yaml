@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MPL-2.0
+name: gamepads_android
+description: "Empty stand-in for the Android part of `gamepads` (TV-005): Android already turns a gamepad into keys, the app listens to those."
+publish_to: 'none'
+version: 0.1.12
+
+environment:
+  sdk: ^3.9.0
+  flutter: ">=3.35.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    implements: gamepads
+    platforms:
+      android:
+        dartPluginClass: NoAndroidGamepads

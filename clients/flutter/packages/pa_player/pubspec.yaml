@@ -23,6 +23,9 @@ dependencies:
   # UI-062: play/pause, scrub ticks and long press haptics (our package).
   pa_haptics:
     path: ../pa_haptics
+  # PLAY-DSK-006: what plays, shown by iOS, macOS and Linux (our package).
+  pa_media_session:
+    path: ../pa_media_session
   # DSN-030: the liquid glass of the OSD panels (our design system).
   pa_design:
     path: ../../../../design/flutter/pa_design
