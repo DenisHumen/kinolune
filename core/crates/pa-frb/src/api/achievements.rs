@@ -54,12 +54,12 @@ impl CoreLibrary {
     /// night». Set it on start and when the app comes back.
     #[flutter_rust_bridge::frb(sync)]
     pub fn set_utc_offset(&self, minutes: i32) {
-        self.catalog.set_utc_offset(minutes);
+        self.catalog().set_utc_offset(minutes);
     }
 
     /// Every achievement with the progress of the active profile.
     pub fn achievements(&self, language: String) -> Result<Vec<CoreAchievement>> {
-        Ok(views(self.catalog.achievements(&language)?))
+        Ok(views(self.catalog().achievements(&language)?))
     }
 
     /// The achievements about the title of `item_id`; usually none.
@@ -69,7 +69,7 @@ impl CoreLibrary {
         language: String,
     ) -> Result<Vec<CoreAchievement>> {
         Ok(views(
-            self.catalog
+            self.catalog()
                 .item_achievements(item_ref(&item_id)?, &language)?,
         ))
     }
@@ -77,6 +77,6 @@ impl CoreLibrary {
     /// Unlocks what is done now; returns what is new and worth a banner.
     /// Call it when something was watched, after a scan and on start.
     pub fn check_achievements(&self, language: String) -> Result<Vec<CoreAchievement>> {
-        Ok(views(self.catalog.check_achievements(&language)?))
+        Ok(views(self.catalog().check_achievements(&language)?))
     }
 }
