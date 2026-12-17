@@ -15,15 +15,30 @@ final class TopShelfUITests: XCTestCase {
         return app
     }
 
-    private func open(_ link: String, in app: XCUIApplication) throws {
-        app.open(try XCTUnwrap(URL(string: link)))
+    /// The system opens a link in the running app, as it does for a card of
+    /// the Top Shelf. BUG-164: not `XCUIApplication.open`, which with
+    /// Xcode 16 starts the app again without the link. The first time the
+    /// system asks whether another program (here the test) may:
+    /// «Open in “Kinolune”?», with the focus on Open. Waits for that or for
+    /// `arrived`: the player hides its title after a few seconds.
+    private func open(_ link: String, until arrived: () -> Bool = { false }) throws {
+        XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: link)))
+        let board = XCUIApplication(bundleIdentifier: "com.apple.PineBoard")
+        let deadline = Date().addingTimeInterval(6)
+        while Date() < deadline, !arrived() {
+            if board.buttons["Open"].exists {
+                remote.press(.select)
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
     }
 
     func testALinkOpensThePageAndAPlayLinkThePlayer() throws {
         let app = launch()
         XCTAssertTrue(app.buttons["card-m3"].waitForExistence(timeout: 20))
-        try open("kinolune-tv://item/m5", in: app)
         let title = app.staticTexts["detail-title"]
+        try open("kinolune-tv://item/m5") { title.exists }
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.label, "Sample Movie 5")
 
@@ -35,8 +50,8 @@ final class TopShelfUITests: XCTestCase {
         remote.press(.select)
         let surface = app.buttons["player-surface"]
         XCTAssertTrue(surface.waitForExistence(timeout: 20))
-        try open("kinolune-tv://play/m3", in: app)
         let playing = app.staticTexts["player-title"]
+        try open("kinolune-tv://play/m3") { playing.exists && playing.label == "Sample Movie 3" }
         let third = expectation(for: NSPredicate(format: "label == 'Sample Movie 3'"), evaluatedWith: playing)
         wait(for: [third], timeout: 20)
 
@@ -48,10 +63,24 @@ final class TopShelfUITests: XCTestCase {
         XCTAssertTrue(app.buttons["card-m3"].exists)
     }
 
+    /// BUG-164: the app is not running: it starts with the link.
+    func testALinkThatStartsTheAppOpensThePage() throws {
+        #if compiler(>=6.2)
+        let app = XCUIApplication()
+        app.launchArguments += ["-fixture-library"]
+        app.terminate()
+        app.open(try XCTUnwrap(URL(string: "kinolune-tv://item/m5")))
+        XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 20))
+        #else
+        // Opened by the system the app would start without its arguments.
+        throw XCTSkip("XCTest of Xcode 16 does not start the app with a link")
+        #endif
+    }
+
     func testALinkWaitsForAppLock() throws {
         let app = launch(["-fixture-profiles", "-fixture-app-lock"])
         XCTAssertTrue(app.otherElements["pin-pad"].waitForExistence(timeout: 20))
-        try open("kinolune-tv://play/m3", in: app)
+        try open("kinolune-tv://play/m3")
         XCTAssertFalse(app.buttons["player-surface"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.otherElements["pin-pad"].exists)
     }
