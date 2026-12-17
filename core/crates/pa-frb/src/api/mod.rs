@@ -7,6 +7,7 @@ pub mod anime_db;
 pub mod app_update;
 pub mod audiobooks;
 pub mod availability;
+pub mod cast_stream;
 pub mod cloud;
 pub mod cloud_device;
 pub mod content_kind;

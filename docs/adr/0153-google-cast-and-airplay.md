@@ -81,3 +81,11 @@ AirPlay:
 - [Android Sender: custom device selection](https://developers.google.com/cast/docs/android_sender/integrate)
 - [AVRoutePickerView](https://developer.apple.com/documentation/avkit/avroutepickerview), [AVRouteDetector](https://developer.apple.com/documentation/avfoundation/avroutedetector)
 - `clients/flutter/app/lib/cast/`, `clients/flutter/app/android/app/src/{cast,nocast}/`, `clients/flutter/app/macos/Runner/MainFlutterWindow.swift`
+
+## Дополнение 2026-12-17: перепаковка для AirPlay (BUG-081)
+
+Вместо отказа «телевизор не открывает MKV» устройство само отдаёт фильм как HLS: сегменты fMP4 режутся по ключевым кадрам из индекса файла и собираются в памяти, когда их просит приёмник. Картинка не кодируется никогда; звук — только если приёмник его не играет. Без сервера, без временных файлов, через тот же ретранслятор с одноразовым адресом (`CastRelay.startStream`). FFmpeg — наша LGPL-сборка из приложения (кодировщики `aac` и `ac3`).
+
+- Дорожка звука: та, с которой начал бы плеер; если приёмник её не играет — другая на том же языке; иначе пересчёт. Дорожку на другом языке берём только когда иначе звука не будет.
+- MP3 в fMP4 AVPlayer не открывает, поэтому он тоже пересчитывается.
+- Google Cast пока по-прежнему получает файл или поток сервера.

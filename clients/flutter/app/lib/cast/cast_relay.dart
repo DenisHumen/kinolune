@@ -8,10 +8,14 @@
 // token, and stops with the cast session.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+
+import 'cast_plan.dart' show hlsMime;
+import 'cast_stream.dart';
 
 /// The bytes of the one file a [CastRelay] serves.
 abstract class CastBody {
@@ -193,8 +197,14 @@ int _commonPrefixBits(List<int> a, List<int> b) {
 
 /// A running relay for one file; [close] it when the cast session ends.
 class CastRelay {
-  CastRelay._(this._server, this._body, this._token, this._name, this.mime)
-    : url = 'http://${_server.address.address}:${_server.port}/$_token/$_name';
+  CastRelay._(
+    this._server,
+    this._body,
+    this._token,
+    this._name,
+    this.mime, [
+    this._stream,
+  ]) : url = 'http://${_server.address.address}:${_server.port}/$_token/$_name';
 
   /// Listens on [address] (a port the system picks) and serves [body] at
   /// `/<token>/<name>`; every other path gets `404`, other methods `405`.
@@ -222,8 +232,34 @@ class CastRelay {
     return relay;
   }
 
+  /// Serves [stream] (BUG-081): `/<token>/master.m3u8` and the names its
+  /// playlists give.
+  static Future<CastRelay> startStream({
+    required InternetAddress address,
+    required CastStream stream,
+    Random? random,
+  }) async {
+    final server = await HttpServer.bind(address, 0);
+    final relay = CastRelay._(
+      server,
+      null,
+      newRelayToken(random),
+      'master.m3u8',
+      hlsMime,
+      stream,
+    );
+    server.listen(
+      relay._handle,
+      onError: (Object e) => debugPrint('Cast relay: $e'),
+    );
+    return relay;
+  }
+
   final HttpServer _server;
-  final CastBody _body;
+
+  /// The file, or null for a [_stream].
+  final CastBody? _body;
+  final CastStream? _stream;
   final String _token;
   final String _name;
 
@@ -248,6 +284,10 @@ class CastRelay {
       res.headers
         ..set('Access-Control-Allow-Origin', '*')
         ..set(HttpHeaders.acceptRangesHeader, 'bytes');
+      if (_stream case final stream?) {
+        await _serveStream(stream, request, res);
+        return;
+      }
       if (request.uri.path != '/$_token/$_name') {
         res.statusCode = HttpStatus.notFound;
         return;
@@ -257,7 +297,8 @@ class CastRelay {
         res.statusCode = HttpStatus.methodNotAllowed;
         return;
       }
-      final length = await _body.length();
+      final body = _body!;
+      final length = await body.length();
       (int, int)? range;
       try {
         range = parseRange(
@@ -281,7 +322,7 @@ class CastRelay {
         );
       }
       if (head || length == 0) return;
-      await res.addStream(await _body.read(start, end));
+      await res.addStream(await body.read(start, end));
     } catch (e) {
       // The receiver closed the connection (a seek), or the source failed.
       debugPrint('Cast relay request failed: $e');
@@ -300,11 +341,71 @@ class CastRelay {
     }
   }
 
+  static final _segment = RegExp(r'^(\d{1,6})\.m4s$');
+
+  Future<void> _serveStream(
+    CastStream stream,
+    HttpRequest request,
+    HttpResponse res,
+  ) async {
+    final path = request.uri.path;
+    final name = path.startsWith('/$_token/')
+        ? path.substring(_token.length + 2)
+        : '';
+    final n = int.tryParse(_segment.firstMatch(name)?.group(1) ?? '');
+    final known =
+        n != null ||
+        const {'master.m3u8', 'index.m3u8', 'init.mp4'}.contains(name);
+    if (!known) {
+      res.statusCode = HttpStatus.notFound;
+      return;
+    }
+    if (request.method != 'GET' && request.method != 'HEAD') {
+      res.statusCode = HttpStatus.methodNotAllowed;
+      return;
+    }
+    final bytes = switch (name) {
+      'master.m3u8' => utf8.encode(stream.master),
+      'index.m3u8' => utf8.encode(stream.playlist),
+      'init.mp4' => await stream.init(),
+      _ => await stream.segment(n!),
+    };
+    (int, int)? range;
+    try {
+      range = parseRange(
+        request.headers.value(HttpHeaders.rangeHeader),
+        bytes.length,
+      );
+    } on RangeError {
+      res
+        ..statusCode = HttpStatus.requestedRangeNotSatisfiable
+        ..headers.set(
+          HttpHeaders.contentRangeHeader,
+          'bytes */${bytes.length}',
+        );
+      return;
+    }
+    final (start, end) = range ?? (0, bytes.length - 1);
+    res.headers.contentType = name.endsWith('.m3u8')
+        ? ContentType.parse(hlsMime)
+        : ContentType('video', 'mp4');
+    res.contentLength = end - start + 1;
+    if (range != null) {
+      res.statusCode = HttpStatus.partialContent;
+      res.headers.set(
+        HttpHeaders.contentRangeHeader,
+        'bytes $start-$end/${bytes.length}',
+      );
+    }
+    if (request.method == 'GET') res.add(bytes.sublist(start, end + 1));
+  }
+
   /// Stops listening and drops open connections.
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
     await _server.close(force: true);
-    await _body.close();
+    await _body?.close();
+    _stream?.close();
   }
 }
