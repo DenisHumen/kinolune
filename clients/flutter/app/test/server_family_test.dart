@@ -20,6 +20,8 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/family_sources_sheet.dart';
+import 'package:kinolune/screens/search_sources.dart';
+import 'package:kinolune/screens/search_model.dart';
 import 'package:kinolune/screens/server_family_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/image_cache_control.dart';
@@ -378,4 +380,47 @@ void main() {
       family.dispose();
     },
   );
+
+  test('search: a film of the server without a TMDB id is one card '
+      '(BUG-198)', () async {
+    const own = LibraryItem(
+      id: 'm5',
+      kind: ItemKind.movie,
+      title: 'Impact',
+      filePath: 'https://nas:8487/Movies/Impact (1949).mkv',
+    );
+    final family = ServerFamily(
+      FakeServerFamilyLink([
+        FakeFamilyServer(
+          sourceId: 'src-1',
+          serverId: 'srv-nas',
+          name: 'NAS',
+          address: 'https://nas:8487',
+          titles: [
+            FakeFamilyTitle(
+              'Impact',
+              path: 'Movies/Impact (1949).mkv',
+              addedAt: DateTime(2026),
+            ),
+            FakeFamilyTitle(
+              'Impact Zone',
+              path: 'Movies/Impact Zone.mkv',
+              addedAt: DateTime(2026),
+            ),
+          ],
+        ),
+      ]),
+    );
+    await family.refreshAll();
+    final found = await familyLibrarySearchSource(
+      FakeLibrary.items(const [own]),
+      family,
+    ).search('impact', 10);
+    final movies = found.singleWhere((h) => h.section == SearchSection.movies);
+    expect(
+      [for (final i in movies.items.cast<LibraryItem>()) i.title],
+      ['Impact', 'Impact Zone'],
+    );
+    family.dispose();
+  });
 }

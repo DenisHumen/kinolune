@@ -136,9 +136,9 @@ SearchSource familyLibrarySearchSource(
         final items = family.visible([...h.items.cast<LibraryItem>()]);
         final extra = [
           for (final t in found.titles)
-            if (t.kind == kind &&
-                !items.any((i) => i.tmdbId != null && i.tmdbId == t.tmdbId))
-              t.toItem(),
+            // BUG-198: the same rule as in the library, so a title without
+            // a TMDB id is not shown twice.
+            if (t.kind == kind && !family.has(items, t)) t.toItem(),
         ];
         out.add(cutHits(h.section, [...items, ...extra], limit));
       }
