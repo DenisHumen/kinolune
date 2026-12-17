@@ -1879,6 +1879,8 @@
   "settingsDiagnosticsShareFailed": "Не удалось открыть меню «Поделиться»",
   "settingsDiagnosticsSubtitle": "Для сообщений об ошибках. Ничего не отправляется: отчёт вы прикладываете к issue на GitHub сами.",
   "settingsDiagnosticsTitle": "Диагностика",
+  "settingsDimDisplays": "Затемнять другие мониторы",
+  "settingsDimDisplaysSubtitle": "Пока фильм идёт на весь экран",
   "settingsDimWatched": "Приглушать просмотренное",
   "settingsDimWatchedSubtitle": "Просмотренные фильмы, сериалы и серии чуть серее — сразу видно, что ещё не смотрели. При выборе карточка снова в полном цвете.",
   "settingsDynamicRangeMatch": "Совпадение динамического диапазона",

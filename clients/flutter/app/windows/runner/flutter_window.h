@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "mini_window.h"
 #include "system_media.h"
 #include "win32_window.h"
 
@@ -55,6 +56,11 @@ class FlutterWindow : public Win32Window {
   void SendMediaCommand(SystemMedia::Command command, int64_t position_ms);
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       media_channel_;
+  // PLAY-DSK-005: the mini window (`app.kinolune/pip`).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      pip_channel_;
+  std::unique_ptr<MiniWindow> mini_window_;
+
   // Made with the first playback.
   std::unique_ptr<SystemMedia> system_media_;
 };

@@ -18,7 +18,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart'
-    show ReplayGainMode, SkipMode, kSkipStepsSeconds;
+    show SystemPip, ReplayGainMode, SkipMode, kSkipStepsSeconds;
 
 import '../achievements/achievements_controller.dart';
 import '../achievements/achievements_ui.dart';
@@ -1540,6 +1540,18 @@ class _PlaybackSection extends StatelessWidget {
         ...audioOutputTiles(context),
         // PLAY-AND-003: Media3 (beta) in place of the standard player.
         ...androidPlayerTiles(context),
+        if (currentDesktopOs != null)
+          ValueListenableBuilder<bool>(
+            valueListenable: SystemPip.instance.dimOthers,
+            builder: (context, on, _) => SettingsSwitchTile(
+              key: const ValueKey('settings-dim-displays'),
+              icon: Icons.desktop_windows_outlined,
+              title: l.settingsDimDisplays,
+              subtitle: l.settingsDimDisplaysSubtitle,
+              value: on,
+              onChanged: services.setDimOtherDisplays,
+            ),
+          ),
         ValueListenableBuilder<int>(
           valueListenable: services.skipSeconds,
           builder: (context, seconds, _) => SettingsChoiceTile<int>(

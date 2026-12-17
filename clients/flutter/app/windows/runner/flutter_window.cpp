@@ -184,6 +184,39 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  // PLAY-DSK-005: the window made small over the others.
+  mini_window_ = std::make_unique<MiniWindow>(GetHandle());
+  pip_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "app.kinolune/pip",
+          &flutter::StandardMethodCodec::GetInstance());
+  pip_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        const auto* map = std::get_if<flutter::EncodableMap>(call.arguments());
+        const std::string& method = call.method_name();
+        if (method == "isSupported") {
+          result->Success(flutter::EncodableValue(true));
+        } else if (method == "enter") {
+          mini_window_->Enter(
+              map ? static_cast<int>(Integer(*map, "width")) : 0,
+              map ? static_cast<int>(Integer(*map, "height")) : 0);
+          result->Success(flutter::EncodableValue(true));
+        } else if (method == "leave") {
+          mini_window_->Leave();
+          result->Success();
+        } else if (method == "drag") {
+          mini_window_->Drag();
+          result->Success();
+        } else if (method == "dim") {
+          mini_window_->Dim(map != nullptr && Flag(*map, "on"));
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });

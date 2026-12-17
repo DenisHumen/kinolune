@@ -315,6 +315,16 @@ class MediaKitEngine
       debugPrint('pa_player: mpv option failed: $e');
     }
     if (!video) return;
+    // PLAY-DSK-007: recordings of TV and old discs come in half-frames.
+    // `auto` puts bwdif in only for frames marked so; a film is not touched.
+    // A system libmpv before 0.39 does not know the word: left as it was.
+    if (!mpvOptions.containsKey('deinterlace')) {
+      try {
+        await p.setProperty('deinterlace', 'auto');
+      } catch (e) {
+        debugPrint('pa_player: no automatic deinterlacing: $e');
+      }
+    }
     // libass on Android has no system font provider: give it the system
     // fonts through a directory of links (PLAY-006).
     final fonts = _fonts = await SubtitleFontDir.android();

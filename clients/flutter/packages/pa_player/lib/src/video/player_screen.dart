@@ -42,6 +42,8 @@ import 'sleep_timer.dart';
 import 'sleep_timer_widgets.dart';
 import 'up_next.dart';
 
+part 'mini_window.dart';
+
 /// Fullscreen video player with a tvOS-style OSD.
 ///
 /// Texts come from [PaPlayerStrings.of] (English and Russian).
@@ -49,6 +51,7 @@ import 'up_next.dart';
 /// Controls: mouse/touch; keyboard (Space play/pause, ←/→ ±[seekStep],
 /// ↑/↓ show OSD and move focus (with [arrowChapters] and the OSD hidden:
 /// previous/next chapter), PageUp/PageDown or media prev/next chapter,
+/// J / K / L back, pause, forward, P the mini window of a computer,
 /// [ / ] slower/faster, Z zoom, S statistics, C chapters, F fullscreen,
 /// I info, M mute, Esc back); Android TV remote (Select play/pause or
 /// activate, Skip Intro while the OSD is hidden; ←/→ seek; Back closes
@@ -604,7 +607,14 @@ class PlayerScreenState extends State<PlayerScreen>
     final h = s.videoHeight ?? 0;
     if (w > 0 && h > 0) _videoSize = (w, h);
     osd.hide();
+    if (_fullscreen) await toggleFullscreen();
     await pip.enter(width: _videoSize?.$1, height: _videoSize?.$2);
+  }
+
+  /// A computer's mini window becomes the large one again.
+  Future<void> leaveMiniWindow() async {
+    await pip.leave();
+    if (mounted) _rootFocus.requestFocus();
   }
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
@@ -1268,6 +1278,8 @@ class PlayerScreenState extends State<PlayerScreen>
     _sessionClaim.release();
     pip.dismissals.removeListener(_onPipDismissed);
     unawaited(pip.configure(autoEnter: false));
+    unawaited(pip.leave());
+    unawaited(pip.fullscreen(false));
     osd.removeListener(_onOsd);
     widget.subtitleSettings?.removeListener(_onSubtitleSettings);
     widget.audioProcessing?.removeListener(_applyAudioProcessing);
@@ -1688,6 +1700,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _fullscreen
         ? await mkv.defaultEnterNativeFullscreen()
         : await mkv.defaultExitNativeFullscreen();
+    await pip.fullscreen(_fullscreen);
   }
 
   void closePanel() {
@@ -1708,6 +1721,10 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     if (osd.panel != OsdPanel.none) {
       closePanel();
+      return;
+    }
+    if (pip.window && pip.active.value) {
+      leaveMiniWindow();
       return;
     }
     if (_fullscreen) {
@@ -1950,8 +1967,26 @@ class PlayerScreenState extends State<PlayerScreen>
       }
       return KeyEventResult.handled;
     }
+    // As on video sites: J and L jump, K pauses.
+    if (k == LogicalKeyboardKey.keyJ || k == LogicalKeyboardKey.keyL) {
+      seekBy(k == LogicalKeyboardKey.keyJ ? -widget.seekStep : widget.seekStep);
+      return KeyEventResult.handled;
+    }
     if (repeat) return KeyEventResult.ignored;
+    if (k == LogicalKeyboardKey.keyK) {
+      togglePlay();
+      osd.show();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.keyP && pipSupported && _isDesktop) {
+      pip.active.value ? leaveMiniWindow() : enterPip();
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.keyF) {
+      if (pip.window && pip.active.value) {
+        leaveMiniWindow().then((_) => toggleFullscreen());
+        return KeyEventResult.handled;
+      }
       toggleFullscreen();
       return KeyEventResult.handled;
     }
@@ -2132,7 +2167,8 @@ class PlayerScreenState extends State<PlayerScreen>
                           ),
                           _SleepTimerLayer(state: this),
                           _PlaybackErrorLayer(state: this),
-                        ],
+                        ] else if (pip.window)
+                          _MiniWindowControls(state: this),
                       ],
                     ),
                   ),

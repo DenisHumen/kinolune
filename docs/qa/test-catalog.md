@@ -2688,8 +2688,11 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | DESK-21 | Linux: Ctrl+Q закрывает Kinolune, как другие приложения GNOME и KDE; на Windows Ctrl+Q ничего не делает (там Alt+F4) | — | — | — | — | — | — | ✅ 2026-12-16 | 🤖 |
 | DESK-22 | «Режим ТВ» (`nav-tv-mode`, `settings-tv-mode`, меню «Вид» `menu:tvModeTitle`, Ctrl+Shift+T / ⌘⇧T, ключ запуска --tv): весь экран, меню сверху, крупные карточки; раздел и страница те же; выход (`nav-tv-mode-leave`) → обычное окно; «Открывать при запуске» (`settings-tv-mode-on-start`) | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
 | DESK-23 | Геймпад: LB/RB — разделы, крестовина и стик — по карточкам, зажатие повторяет, A — открыть, B — назад, Y — меню, X — пауза, LT/RT — перемотка; окно не впереди → ничего | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
+| DESK-24 | Плеер: «Картинка в картинке» (`osd-pip`) или P → мини-окно (`mini-window`) без заголовка поверх других программ; тянется за картинку; кнопки «Закрыть» (`mini-window-close`), пауза (`mini-window-play`), «Вернуть большое окно» (`mini-window-expand`); Esc и двойной щелчок → прежние размер и место | — | — | — | — | — | 🤖 | 🤖 | ✅ 2026-12-17 |
+| DESK-25 | Настройки → «Затемнять другие мониторы» (`settings-dim-displays`): фильм на весь экран → остальные мониторы тёмные, ими можно пользоваться; выход → обычные | — | — | — | — | — | ⬜ | ⬜ | ⬜ |
+| DESK-26 | Плеер: J — назад, K — пауза, L — вперёд | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
 
-Автотесты: DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`; DESK-18…DESK-21 — `test/app_menu_test.dart`; DESK-22, DESK-23 — `test/tv_mode_test.dart`.
+Автотесты: DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`; DESK-18…DESK-21 — `test/app_menu_test.dart`; DESK-22, DESK-23 — `test/tv_mode_test.dart`; DESK-24, DESK-26 — `pa_player/test/media_session_test.dart`.
 
 ### Меню-бар macOS
 
