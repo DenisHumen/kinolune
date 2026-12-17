@@ -5,12 +5,29 @@
 /// Use of this source code is governed by MIT license that can be found in the LICENSE file.
 import 'dart:ffi';
 import 'dart:collection';
+
 import 'package:synchronized/synchronized.dart';
 // ignore_for_file: unused_import, implementation_imports
 import 'package:media_kit/ffi/ffi.dart';
 import 'package:media_kit/src/player/native/core/native_library.dart';
 
 import 'package:media_kit/generated/libmpv/bindings.dart';
+
+/// The libmpv the player was initialized with (Kinolune, BUG-172).
+///
+/// `NativeLibrary.ensureInitialized()` without a path searches again and
+/// opens `libmpv.so` first: with a system libmpv next to the bundled one
+/// (`libmpv-dev`, or Arch's `mpv`), a second libmpv came into the process
+/// and the first video crashed it. Only a player not initialized yet
+/// searches.
+String libmpvInUse() {
+  try {
+    return NativeLibrary.path;
+  } catch (_) {
+    NativeLibrary.ensureInitialized();
+    return NativeLibrary.path;
+  }
+}
 
 /// Returns the list of available decoders available in libavcodec.
 /// Takes raw address to `mpv_handle*` as [handle].
@@ -22,8 +39,7 @@ Future<HashSet<String>> queryDecoders(int handle) {
       return _decoders;
     }
 
-    NativeLibrary.ensureInitialized();
-    final mpv = MPV(DynamicLibrary.open(NativeLibrary.path));
+    final mpv = MPV(DynamicLibrary.open(libmpvInUse()));
 
     if (_decoders.isEmpty) {
       final name = 'decoder-list'.toNativeUtf8();
