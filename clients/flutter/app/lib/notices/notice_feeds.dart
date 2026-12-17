@@ -103,6 +103,9 @@ class NoticeFeeds {
     _profileId = services.profileControl.active?.id;
     _listen(services.profileControl, _onProfile);
     _followLibrary();
+    if (services.personal case final p?) {
+      _subs.add(p.changes.listen((_) => unawaited(_dropHidden())));
+    }
     _followRepairs();
     unawaited(services.achievements.start());
     _subs.add(services.sync.events.listen(_onSync, onError: (_) {}));
@@ -115,6 +118,30 @@ class NoticeFeeds {
     if (services.twitchDownloads != null || services.twitchArchive != null) {
       unawaited(_pollTwitch());
       _poll = Timer.periodic(twitchQueuePoll, (_) => unawaited(_pollTwitch()));
+    }
+  }
+
+  /// BUG-199: a card of new titles goes when one of them is not in the
+  /// library any more: it moved to «Personal», maybe behind a password.
+  Future<void> _dropHidden() async {
+    final cards = [
+      ?services.notices.current,
+      ...services.notices.queued,
+    ].where((n) => n.kind == InAppNoticeKind.library);
+    for (final n in cards) {
+      final ids = {
+        ?n.itemId,
+        for (final m in n.media) ...[
+          m.item.id,
+          for (final e in m.episodes) e.id,
+        ],
+      };
+      for (final id in ids) {
+        if (await services.library.item(id) == null) {
+          services.notices.remove(n.id);
+          break;
+        }
+      }
     }
   }
 
