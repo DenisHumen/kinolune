@@ -12,14 +12,27 @@ import 'package:flutter/services.dart';
 ///
 /// The activity handles orientation and size changes itself
 /// (`configChanges`), so the PiP window, the engine and its surface live
-/// through a rotation. Elsewhere (and in tests, unless [enabled]) nothing
-/// happens and [supported] is false.
+/// through a rotation.
+///
+/// On a computer (PLAY-DSK-005) it is the app's own window, made small and
+/// kept above the others; the player draws its buttons, [drag] moves it and
+/// [leave] makes it large again. [dimOthers] darkens the other monitors.
+///
+/// Elsewhere (and in tests, unless [enabled]) nothing happens and
+/// [supported] is false.
 class SystemPip {
-  SystemPip({MethodChannel? channel, bool? enabled})
+  SystemPip({MethodChannel? channel, bool? enabled, bool? window})
     : _channel = channel ?? const MethodChannel(channelName),
-      enabled = enabled ?? (!kIsWeb && Platform.isAndroid) {
+      window = window ?? (_desktop && enabled != true),
+      enabled = enabled ?? (!kIsWeb && (Platform.isAndroid || _desktop)) {
     if (this.enabled) _channel.setMethodCallHandler(_onCall);
   }
+
+  static bool get _desktop =>
+      !kIsWeb &&
+      (Platform.isMacOS || Platform.isWindows || Platform.isLinux) &&
+      // Nobody answers the channel on a test host.
+      !Platform.environment.containsKey('FLUTTER_TEST');
 
   static const channelName = 'app.kinolune/pip';
 
@@ -28,6 +41,14 @@ class SystemPip {
 
   final MethodChannel _channel;
   final bool enabled;
+
+  /// It is a window of this app (a computer), not one of the system.
+  final bool window;
+
+  /// «Затемнять другие мониторы»: while a film fills one, the others are
+  /// dark. A computer's setting.
+  final ValueNotifier<bool> dimOthers = ValueNotifier(false);
+  bool _dimmed = false;
 
   /// The app is in a PiP window now: the player shows only the picture.
   final ValueNotifier<bool> active = ValueNotifier(false);
@@ -53,7 +74,7 @@ class SystemPip {
     int? width,
     int? height,
   }) async {
-    if (!enabled) return;
+    if (!enabled || window) return;
     final key = '$autoEnter:$width:$height';
     if (key == _configured) return;
     _configured = key;
@@ -67,8 +88,30 @@ class SystemPip {
   /// Enters PiP now; false when the system refused.
   Future<bool> enter({int? width, int? height}) async {
     if (!enabled) return false;
-    return await _call<bool>('enter', {'width': width, 'height': height}) ??
-        false;
+    final entered =
+        await _call<bool>('enter', {'width': width, 'height': height}) ?? false;
+    if (window && entered) active.value = true;
+    return entered;
+  }
+
+  /// A computer: the window is as it was.
+  Future<void> leave() async {
+    if (!enabled || !window || !active.value) return;
+    await _call<void>('leave');
+    active.value = false;
+  }
+
+  /// A computer: the window follows the mouse until the button is let go.
+  Future<void> drag() async {
+    if (enabled && window) await _call<void>('drag');
+  }
+
+  /// A film fills the screen ([on]) or does not any more.
+  Future<void> fullscreen(bool on) async {
+    final dim = on && dimOthers.value;
+    if (!enabled || !window || dim == _dimmed) return;
+    _dimmed = dim;
+    await _call<void>('dim', {'on': dim});
   }
 
   Future<T?> _call<T>(String method, [Object? args]) async {

@@ -308,6 +308,9 @@ class MediaKitEngine
       // unless the library passes them (open(autoLoadSubtitles: false)).
       await p.setProperty('sub-auto', 'fuzzy');
       if (!video) await p.setProperty('vid', 'no');
+      // PLAY-DSK-007: recordings of TV and old discs come in half-frames.
+      // `auto` puts bwdif in only for frames marked so; a film is not touched.
+      if (video) await p.setProperty('deinterlace', 'auto');
       for (final e in mpvOptions.entries) {
         await p.setProperty(e.key, e.value);
       }

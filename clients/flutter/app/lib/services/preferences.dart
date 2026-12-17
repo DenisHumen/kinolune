@@ -148,6 +148,10 @@ abstract class Preferences {
   /// (UI-013); absent = 10.
   static const skipSeconds = 'playback_skip_seconds';
 
+  /// PLAY-DSK-005: 'true' — the other monitors go dark while a film fills
+  /// one of them.
+  static const dimOtherDisplays = 'playback_dim_other_displays';
+
   /// What the player does in intros and credits (PLAY-011), a `SkipMode`
   /// name; absent = button.
   static const skipMode = 'playback_skip_mode';

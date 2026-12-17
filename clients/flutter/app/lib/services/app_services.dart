@@ -1344,6 +1344,8 @@ class AppServices extends ChangeNotifier {
       await preferences.read(Preferences.skipSeconds) ?? '',
     );
     skipSeconds.value = kSkipStepsSeconds.contains(skip) ? skip! : 10;
+    SystemPip.instance.dimOthers.value =
+        await preferences.read(Preferences.dimOtherDisplays) == 'true';
     final after = int.tryParse(
       await preferences.read(Preferences.stillWatchingAfter) ?? '',
     );
@@ -2127,6 +2129,15 @@ class AppServices extends ChangeNotifier {
     await preferences.write(
       Preferences.hapticsIntensity,
       value == HapticIntensity.medium ? null : value.name,
+    );
+  }
+
+  /// «Затемнять другие мониторы» (PLAY-DSK-005).
+  Future<void> setDimOtherDisplays(bool value) async {
+    SystemPip.instance.dimOthers.value = value;
+    await preferences.write(
+      Preferences.dimOtherDisplays,
+      value ? 'true' : null,
     );
   }
 

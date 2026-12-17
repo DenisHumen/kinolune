@@ -19,6 +19,8 @@ class MainFlutterWindow: NSWindow {
     AirPlayBridge.shared.attach(messenger, view: flutterViewController.view)
     // UI-051: the remote in the notch or the menu bar.
     RemotePanel.shared.attach(messenger, window: self)
+    // PLAY-DSK-005: the mini window and the other monitors.
+    MiniWindow.shared.attach(messenger, window: self)
     // DSN-031: the system «Reduce transparency» flag for the glass.
     SystemTransparency.shared.attach(messenger)
     let windowChannel = FlutterMethodChannel(
@@ -34,6 +36,137 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+  }
+}
+
+/// PLAY-DSK-005 on the channel `app.kinolune/pip` (pa_player, pip.dart):
+/// `enter` makes the window small, without a title bar and above all others,
+/// on every desktop; `leave` puts it back as it was; `drag` moves it with the
+/// mouse; `dim` darkens the other displays while a film fills one.
+final class MiniWindow: NSObject {
+  static let shared = MiniWindow()
+
+  private struct Saved {
+    let frame: NSRect
+    let level: NSWindow.Level
+    let style: NSWindow.StyleMask
+    let behavior: NSWindow.CollectionBehavior
+    let minSize: NSSize
+  }
+
+  private weak var window: NSWindow?
+  private var channel: FlutterMethodChannel?
+  private var saved: Saved?
+  private var shades: [NSWindow] = []
+
+  func attach(_ messenger: FlutterBinaryMessenger, window: NSWindow) {
+    self.window = window
+    let channel = FlutterMethodChannel(
+      name: "app.kinolune/pip", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { return result(nil) }
+      let args = call.arguments as? [String: Any] ?? [:]
+      switch call.method {
+      case "isSupported":
+        result(true)
+      case "enter":
+        let width = (args["width"] as? NSNumber)?.doubleValue ?? 16
+        let height = (args["height"] as? NSNumber)?.doubleValue ?? 9
+        self.whenNotFullscreen {
+          self.enter(aspect: width > 0 && height > 0 ? width / height : 16 / 9)
+          result(true)
+        }
+      case "leave":
+        self.leave()
+        result(nil)
+      case "drag":
+        if let event = NSApp.currentEvent { self.window?.performDrag(with: event) }
+        result(nil)
+      case "dim":
+        self.dim(args["on"] as? Bool ?? false)
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+  }
+
+  /// Leaving full screen is an animation: a window cannot change under it.
+  private func whenNotFullscreen(_ work: @escaping () -> Void) {
+    guard let window, window.styleMask.contains(.fullScreen) else { return work() }
+    var observer: NSObjectProtocol?
+    observer = NotificationCenter.default.addObserver(
+      forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main
+    ) { _ in
+      if let observer { NotificationCenter.default.removeObserver(observer) }
+      work()
+    }
+  }
+
+  private func enter(aspect: Double) {
+    guard let window, saved == nil else { return }
+    saved = Saved(
+      frame: window.frame, level: window.level, style: window.styleMask,
+      behavior: window.collectionBehavior, minSize: window.minSize)
+    window.styleMask.insert(.fullSizeContentView)
+    window.titlebarAppearsTransparent = true
+    window.titleVisibility = .hidden
+    setButtons(window, hidden: true)
+    let width = aspect >= 1 ? 420.0 : 420.0 * aspect
+    let size = NSSize(width: width, height: width / aspect)
+    window.minSize = NSSize(width: size.width * 0.6, height: size.height * 0.6)
+    window.contentAspectRatio = size
+    let area = (window.screen ?? NSScreen.main)?.visibleFrame ?? window.frame
+    window.level = .floating
+    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    window.setFrame(
+      NSRect(
+        x: area.maxX - size.width - 20, y: area.minY + 20,
+        width: size.width, height: size.height),
+      display: true, animate: true)
+  }
+
+  private func leave() {
+    guard let window, let saved else { return }
+    self.saved = nil
+    // Any size again: an aspect is taken back by setting increments.
+    window.contentResizeIncrements = NSSize(width: 1, height: 1)
+    window.minSize = saved.minSize
+    window.level = saved.level
+    window.collectionBehavior = saved.behavior
+    window.styleMask = saved.style
+    window.titlebarAppearsTransparent = false
+    window.titleVisibility = .visible
+    setButtons(window, hidden: false)
+    window.setFrame(saved.frame, display: true, animate: true)
+    window.makeKeyAndOrderFront(nil)
+  }
+
+  private func setButtons(_ window: NSWindow, hidden: Bool) {
+    for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+      window.standardWindowButton(kind)?.isHidden = hidden
+    }
+  }
+
+  private func dim(_ on: Bool) {
+    shades.forEach { $0.orderOut(nil) }
+    shades = []
+    guard on, let window else { return }
+    for screen in NSScreen.screens where screen != window.screen {
+      let shade = NSWindow(
+        contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+      shade.isReleasedWhenClosed = false
+      shade.backgroundColor = .black
+      shade.alphaValue = 0.85
+      shade.level = .floating
+      // What is under it can still be used.
+      shade.ignoresMouseEvents = true
+      shade.collectionBehavior = [.canJoinAllSpaces, .stationary]
+      shade.setFrame(screen.frame, display: true)
+      shade.orderFrontRegardless()
+      shades.append(shade)
+    }
   }
 }
 

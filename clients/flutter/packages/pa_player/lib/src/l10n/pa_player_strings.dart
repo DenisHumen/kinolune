@@ -30,6 +30,7 @@ class PaPlayerStrings {
     required this.info,
     required this.fullscreen,
     required this.pictureInPicture,
+    required this.miniWindowLeave,
     required this.close,
     required this.noAudioTracks,
     required this.off,
@@ -201,6 +202,9 @@ class PaPlayerStrings {
 
   /// The OSD button that puts the video in a PiP window (PLAY-AND-008).
   final String pictureInPicture;
+
+  /// The button of a computer's mini window (PLAY-DSK-005).
+  final String miniWindowLeave;
   final String close;
   final String noAudioTracks;
   final String off;
@@ -490,6 +494,7 @@ class PaPlayerStrings {
     info: 'Info',
     fullscreen: 'Fullscreen (F)',
     pictureInPicture: 'Picture in picture',
+    miniWindowLeave: 'Back to the window',
     close: 'Close',
     noAudioTracks: 'No audio tracks',
     off: 'Off',
@@ -612,6 +617,7 @@ class PaPlayerStrings {
     info: 'Информация',
     fullscreen: 'Полный экран (F)',
     pictureInPicture: 'Картинка в картинке',
+    miniWindowLeave: 'Вернуть большое окно',
     close: 'Закрыть',
     noAudioTracks: 'Нет звуковых дорожек',
     off: 'Выкл.',
@@ -808,6 +814,7 @@ class PaPlayerStrings {
     info: 'Інформація',
     fullscreen: 'На весь екран (F)',
     pictureInPicture: 'Картинка в картинці',
+    miniWindowLeave: 'Повернути велике вікно',
     close: 'Закрити',
     noAudioTracks: 'Немає звукових доріжок',
     off: 'Вимк.',

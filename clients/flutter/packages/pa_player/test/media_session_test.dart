@@ -7,7 +7,7 @@ import 'package:pa_player/testing.dart';
 
 /// A [SystemMediaSession] / [SystemPip] pair on mocked channels.
 class _System {
-  _System() {
+  _System({bool window = false}) : _window = window {
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     m.setMockMethodCallHandler(const MethodChannel('test/session'), (c) async {
       session.add(c);
@@ -23,6 +23,7 @@ class _System {
     });
   }
 
+  final bool _window;
   final session = <MethodCall>[];
   final pipCalls = <MethodCall>[];
   Duration now = Duration.zero;
@@ -35,6 +36,7 @@ class _System {
   late final pip = SystemPip(
     channel: const MethodChannel('test/pip'),
     enabled: true,
+    window: _window,
   );
 
   List<Map<Object?, Object?>> get updates => [
@@ -232,8 +234,9 @@ void main() {
       WidgetTester t, {
       Widget Function(BuildContext)? liveBar,
       bool pauseInBackground = false,
+      bool window = false,
     }) async {
-      final s = _System();
+      final s = _System(window: window);
       final engine = FakePlayerEngine(
         loadedDuration: const Duration(minutes: 30),
       );
@@ -316,6 +319,80 @@ void main() {
       await t.pump();
       expect(engine.calls.last, 'pause');
       await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('PLAY-DSK-005: a computer\'s mini window', (t) async {
+      final (s, engine) = await open(t, window: true);
+      List<String> calls() => [for (final c in s.pipCalls) c.method];
+      Finder key(String k) => find.byKey(ValueKey(k));
+      await t.tap(key('osd-pip'));
+      await t.pump();
+      final enter = s.pipCalls.last;
+      expect(enter.method, 'enter');
+      expect(enter.arguments, {'width': 1920, 'height': 800});
+      expect(calls(), isNot(contains('configure')), reason: 'a phone thing');
+      expect(key('osd'), findsNothing);
+      expect(key('mini-window'), findsOneWidget);
+      // The picture moves the window, the buttons do their work.
+      await t.drag(key('mini-window'), const Offset(60, 40));
+      expect(calls().last, 'drag');
+      expect(engine.state.value.playing, isTrue);
+      await t.tap(key('mini-window-play'));
+      await t.pump(const Duration(milliseconds: 400));
+      expect(engine.state.value.playing, isFalse);
+      // Esc goes back to the large window, not out of the film.
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pump();
+      expect(calls().last, 'leave');
+      expect(key('osd'), findsOneWidget);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      // P both ways.
+      await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await t.pump();
+      expect(key('mini-window'), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await t.pump();
+      expect(key('mini-window'), findsNothing);
+      // A closed player leaves no small window behind.
+      await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await t.pump();
+      await t.pumpWidget(const SizedBox());
+      expect(calls().last, 'leave');
+    });
+
+    testWidgets('J, K and L: back, pause, forward', (t) async {
+      final (_, engine) = await open(t);
+      engine.emit((v) => v.copyWith(position: const Duration(minutes: 5)));
+      await t.sendKeyEvent(LogicalKeyboardKey.keyL);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await t.pump();
+      expect(engine.state.value.playing, isFalse);
+      expect(
+        engine.state.value.position,
+        const Duration(minutes: 5, seconds: 10),
+      );
+      await t.sendKeyEvent(LogicalKeyboardKey.keyJ);
+      await t.pump();
+      expect(engine.state.value.position, const Duration(minutes: 5));
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the other monitors are dark only when asked', (t) async {
+      final s = _System(window: true);
+      await s.pip.fullscreen(true);
+      expect(s.pipCalls, isEmpty);
+      s.pip.dimOthers.value = true;
+      await s.pip.fullscreen(true);
+      await s.pip.fullscreen(true);
+      await s.pip.fullscreen(false);
+      expect(
+        [for (final c in s.pipCalls) (c.method, c.arguments)],
+        [
+          ('dim', {'on': true}),
+          ('dim', {'on': false}),
+        ],
+      );
     });
 
     testWidgets('pauses in the background without a PiP window', (t) async {

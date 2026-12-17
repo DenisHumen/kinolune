@@ -77,6 +77,8 @@ export 'package:pa_player/pa_player.dart'
         // UI-022 the macOS Playback menu
         MediaSessionCommand,
         SystemMediaSession,
+        // PLAY-DSK-005 the mini window and the other monitors
+        SystemPip,
         // PKG-024 silent updates wait for playback
         PlaybackActivity,
         // PLAY-AND-005 auto frame rate and HDR on TV
