@@ -397,6 +397,7 @@ void main() {
       // The picture still moves it.
       await t.drag(key('mini-window'), const Offset(60, 40));
       expect(s.pipCalls.last.method, 'drag');
+      await t.pump(const Duration(milliseconds: 400));
       await t.pumpWidget(const SizedBox());
     });
 

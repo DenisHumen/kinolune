@@ -23,15 +23,11 @@ import 'package:flutter/services.dart';
 /// Elsewhere (and in tests, unless [enabled]) nothing happens and
 /// [supported] is false.
 class SystemPip {
-  SystemPip({
-    MethodChannel? channel,
-    bool? enabled,
-    bool? window,
-    bool? edges,
-  }) : _channel = channel ?? const MethodChannel(channelName),
-       window = window ?? (_desktop && enabled != true),
-       edges = edges ?? (_desktop && enabled != true && Platform.isLinux),
-       enabled = enabled ?? (!kIsWeb && (Platform.isAndroid || _desktop)) {
+  SystemPip({MethodChannel? channel, bool? enabled, bool? window, bool? edges})
+    : _channel = channel ?? const MethodChannel(channelName),
+      window = window ?? (_desktop && enabled != true),
+      edges = edges ?? (_desktop && enabled != true && Platform.isLinux),
+      enabled = enabled ?? (!kIsWeb && (Platform.isAndroid || _desktop)) {
     if (this.enabled) _channel.setMethodCallHandler(_onCall);
   }
 
