@@ -864,11 +864,15 @@ class _SmbFolderBrowserState extends State<SmbFolderBrowser> {
               place.folder,
             );
       if (!mounted) return;
-      final folders = [...entries]
-        ..sort((a, b) {
-          if (a.isFolder != b.isFolder) return a.isFolder ? -1 : 1;
-          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-        });
+      final folders =
+          [
+            // Kinolune's own folders (trash, sync journal) are not for media.
+            for (final e in entries)
+              if (!(e.isFolder && e.name.startsWith('.kinolune'))) e,
+          ]..sort((a, b) {
+            if (a.isFolder != b.isFolder) return a.isFolder ? -1 : 1;
+            return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          });
       setState(() {
         if (typed) _note = null;
         _at = place;

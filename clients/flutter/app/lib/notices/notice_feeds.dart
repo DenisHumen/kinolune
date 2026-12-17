@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../files/library_upload.dart' show openDownloadsScreen;
 import '../offline/offline_downloads.dart';
 import '../screens/playback.dart';
 import '../screens/routes.dart';
@@ -561,26 +562,45 @@ class NoticeFeeds {
       _offline[key] = d.state;
       final finished =
           d.state == OfflineState.done && (prev == null || prev.isActive);
-      if (_offlineSeeded && finished && prev != OfflineState.done) {
-        final itemId = d.itemId;
-        final title = d.title;
-        _post(
-          InAppNotice(
-            id: 'download-$itemId',
-            kind: InAppNoticeKind.download,
-            itemId: itemId,
-            title: (_) => title,
-            body: (l) => l.noticeDownloadOffline,
-            actionLabel: (l) => l.noticePlay,
-            onAction: (ctx) async {
-              final item = await services.library.item(itemId);
-              if (item != null && ctx.mounted) await playVideo(ctx, item);
-            },
-          ),
-        );
+      if (_offlineSeeded &&
+          finished &&
+          prev != OfflineState.done &&
+          off.isVisible(d)) {
+        _downloaded(d);
       }
     }
     _offlineSeeded = true;
+  }
+
+  static const _downloadsNotice = 'offline-downloads';
+
+  /// Items on the card that is up or waits: one download is seen twice, as
+  /// a finished job and as a copy.
+  final Set<String> _ready = {};
+
+  /// One card for a season or an album, not one per episode (BUG-192).
+  void _downloaded(OfflineDownload d) {
+    if (!services.notices.contains(_downloadsNotice)) _ready.clear();
+    final itemId = d.itemId;
+    _ready.add(itemId);
+    final n = _ready.length;
+    // `t7` is a track: nothing to watch.
+    final watch = n == 1 && !itemId.startsWith('t');
+    _post(
+      InAppNotice(
+        id: _downloadsNotice,
+        kind: InAppNoticeKind.download,
+        itemId: itemId,
+        title: (l) => n == 1 ? d.title : l.noticeDownloadsOffline(n),
+        body: (l) => l.noticeDownloadOffline,
+        actionLabel: (l) => watch ? l.noticePlay : l.offlineScreenTitle,
+        onAction: (ctx) async {
+          if (!watch) return openDownloadsScreen(ctx);
+          final item = await services.library.item(itemId);
+          if (item != null && ctx.mounted) await playVideo(ctx, item);
+        },
+      ),
+    );
   }
 
   final Map<String, TwitchDownloadState> _twitch = {};

@@ -58,6 +58,9 @@ class FakeSourceFiles implements SourceFiles {
   /// Sources that cannot be written.
   final Set<int> readOnly;
 
+  /// Sources that do not answer now (tests).
+  final Set<int> unreachable = {};
+
   /// Size of a local file to upload; 4 MiB by default.
   final int Function(String localPath)? sizeOf;
   final DateTime Function()? now;
@@ -202,7 +205,12 @@ class FakeSourceFiles implements SourceFiles {
       FileOutcome(relPath: path, touched: touched);
 
   @override
-  Future<bool> writable(int sourceId) async => !readOnly.contains(sourceId);
+  Future<bool> writable(int sourceId) async {
+    if (unreachable.contains(sourceId)) {
+      throw const FilesException(FilesError.unavailable, 'timed out');
+    }
+    return !readOnly.contains(sourceId);
+  }
 
   @override
   Future<List<FileEntry>> list(int sourceId, String dir) async {

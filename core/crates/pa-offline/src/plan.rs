@@ -133,6 +133,31 @@ fn group(catalog: &Catalog, item: &Item) -> Result<String, Error> {
     })
 }
 
+/// The name of a copy in the download list, the notice and its folder. An
+/// episode says little by itself, and without metadata it has no title at
+/// all (BUG-185): `Dark · S1 · E2 · Lies`.
+pub(crate) fn display_title(catalog: &Catalog, found: &Item) -> Result<String, Error> {
+    if found.kind != ItemKind::Episode {
+        return Ok(found.title.clone());
+    }
+    let show = match found.show_id {
+        Some(id) => catalog.item(id)?.map(|s| s.title),
+        None => None,
+    };
+    let parts = [
+        show,
+        found.season.map(|s| format!("S{s}")),
+        found.episode.map(|e| format!("E{e}")),
+        Some(found.title.clone()),
+    ];
+    Ok(parts
+        .into_iter()
+        .flatten()
+        .filter(|p| !p.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join(" · "))
+}
+
 /// The copy plan of a movie, an episode or a track: the version
 /// `version_file_id` (else the default one) with all its parts, their
 /// sidecar subtitles and the item's local poster.
@@ -232,7 +257,7 @@ pub(crate) fn plan_in_group(
     }
     Ok(CopyPlan {
         item: item.to_string(),
-        title: found.title.clone(),
+        title: display_title(catalog, &found)?,
         source_id,
         file_id,
         version,

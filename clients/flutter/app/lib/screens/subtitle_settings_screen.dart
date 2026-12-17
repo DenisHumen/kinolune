@@ -348,41 +348,39 @@ class _SwitchTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Semantics(
+    return KFocusable(
       toggled: value,
-      child: KFocusable(
-        onActivate: () => onChanged(!value),
-        focusScale: 1.0,
-        light: false,
-        radius: 12,
-        semanticLabel: title,
-        builder: (context, focused) => AnimatedContainer(
-          duration: KMotion.focus,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          color: focused
-              ? KColors.onArt.withValues(alpha: .09)
-              : Colors.transparent,
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ExcludeSemantics(
-                      child: Text(title, style: theme.textTheme.titleMedium),
-                    ),
-                    if (subtitle != null)
-                      Text(subtitle!, style: theme.textTheme.labelSmall),
-                  ],
-                ),
+      onActivate: () => onChanged(!value),
+      focusScale: 1.0,
+      light: false,
+      radius: 12,
+      semanticLabel: title,
+      builder: (context, focused) => AnimatedContainer(
+        duration: KMotion.focus,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        color: focused
+            ? KColors.onArt.withValues(alpha: .09)
+            : Colors.transparent,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Text(title, style: theme.textTheme.titleMedium),
+                  ),
+                  if (subtitle != null)
+                    Text(subtitle!, style: theme.textTheme.labelSmall),
+                ],
               ),
-              ExcludeFocus(
-                child: ExcludeSemantics(
-                  child: Switch.adaptive(value: value, onChanged: onChanged),
-                ),
+            ),
+            ExcludeFocus(
+              child: ExcludeSemantics(
+                child: Switch.adaptive(value: value, onChanged: onChanged),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -124,7 +124,10 @@ Future<void> pickAndUploadToLibrary(
   PersonalLibrary library, {
   required bool media,
 }) async {
-  final picked = await pickUploads(media: media);
+  final picked = await pickUploads(
+    media: media,
+    title: context.l10n.filesUpload,
+  );
   if (picked.isEmpty || !context.mounted) return;
   await uploadToLibrary(context, library, picked);
 }

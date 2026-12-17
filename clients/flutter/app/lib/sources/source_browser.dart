@@ -15,6 +15,7 @@
 // look the same.
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import '../integration/library.dart';
 import '../platform/local_path.dart';
@@ -258,7 +259,7 @@ class MemorySourceBrowser implements SourceBrowser {
     final out = <String, LibraryItem>{};
     void add(Iterable<LibraryItem> items) {
       for (final i in items) {
-        out[i.filePath] = i;
+        out[_slashes(i.filePath)] = i;
       }
     }
 
@@ -270,6 +271,11 @@ class MemorySourceBrowser implements SourceBrowser {
     return out;
   }();
 
+  /// Paths are compared with `/`: a root has native separators and the
+  /// demo's files do not (BUG-180, Windows).
+  static String _slashes(String p) =>
+      Platform.isWindows ? p.replaceAll(r'\', '/') : p;
+
   static String _trim(String p) =>
       p.length > 1 && (p.endsWith('/') || p.endsWith(r'\'))
       ? p.substring(0, p.length - 1)
@@ -278,9 +284,11 @@ class MemorySourceBrowser implements SourceBrowser {
   @override
   Future<BrowseListing> list(ManagedSource source, String dir) async {
     final items = await _items();
-    final root = _trim(localRootOf(source) ?? source.address);
+    final root = _slashes(_trim(localRootOf(source) ?? source.address));
     BrowseEntry withItem(BrowseEntry e) {
-      final item = e.isFolder ? null : items[joinLocal(root, e.relPath)];
+      final item = e.isFolder
+          ? null
+          : items[_slashes(joinLocal(root, e.relPath))];
       if (item == null) return e;
       return BrowseEntry(
         name: e.name,
@@ -301,7 +309,8 @@ class MemorySourceBrowser implements SourceBrowser {
     } on SourceException catch (e) {
       final paths = [
         ...items.keys,
-        if (library case LibraryLooseFiles(:final looseFiles)) ...looseFiles,
+        if (library case LibraryLooseFiles(:final looseFiles))
+          ...looseFiles.map(_slashes),
       ];
       return BrowseListing([
         for (final e in treeListing(root, dir, paths)) withItem(e),

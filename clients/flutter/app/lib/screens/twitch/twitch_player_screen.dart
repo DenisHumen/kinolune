@@ -1793,16 +1793,20 @@ class TwitchLatencyIndicator extends StatelessWidget {
               shape: BoxShape.circle,
             ),
           ),
-          SizedBox(width: tv ? 10 : 8),
+          // The gap gives way with the text: at 200 % text on a phone only the
+          // dot has room.
           Flexible(
-            child: Text(
-              label,
-              key: const ValueKey('twitch-latency'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: KColors.onArt.withValues(alpha: .7),
-                fontSize: size,
+            child: Padding(
+              padding: EdgeInsets.only(left: tv ? 10 : 8),
+              child: Text(
+                label,
+                key: const ValueKey('twitch-latency'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: KColors.onArt.withValues(alpha: .7),
+                  fontSize: size,
+                ),
               ),
             ),
           ),

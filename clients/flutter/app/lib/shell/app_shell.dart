@@ -936,7 +936,7 @@ class _DownloadsEntry extends StatelessWidget {
   }
 
   Widget _build(BuildContext context, OfflineController offline) {
-    if (offline.downloads.isEmpty) return const SizedBox.shrink();
+    if (offline.visible.isEmpty) return const SizedBox.shrink();
     final l = context.l10n;
     final theme = Theme.of(context);
     final active = offline.activeCount;

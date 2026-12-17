@@ -68,7 +68,7 @@ use lexicon::RootKind;
 /// anime numbering (META-037). Bump when any of them changes what a file
 /// is: every automatic decision made by an older version is reviewed on the
 /// next scan (`pa-catalog` `replan_outdated`).
-pub const PARSER_VERSION: &str = "0.4.1";
+pub const PARSER_VERSION: &str = "0.4.2";
 
 /// Longest input we look at, in bytes. Longer paths are truncated from the
 /// left (folders), keeping the name: protects against pathological input.
@@ -827,6 +827,30 @@ mod tests {
         // A bracket in the same script is not a title.
         let r = parse("12 Monkeys [Remastered Edition] (1995).mkv");
         assert!(r.best().parsed.alt_titles.is_empty());
+    }
+
+    /// BUG-191: the dot of the last letter before a space or a bracket.
+    #[test]
+    fn acronyms_keep_their_dots() {
+        for (path, title) in [
+            ("Movies/D.O.A. (1950)/D.O.A. (1950).mkv", "D.O.A."),
+            ("Movies/R.I.P.D. (2013).mkv", "R.I.P.D."),
+            ("S.W.A.T. (2003) 1080p.mkv", "S.W.A.T."),
+            ("S.W.A.T.2003.1080p.BluRay.mkv", "S.W.A.T."),
+            (
+                "The Man from U.N.C.L.E. (2015).mkv",
+                "The Man from U.N.C.L.E.",
+            ),
+            (
+                "TV/S.W.A.T. (2017)/Season 1/S.W.A.T. - S01E02.mkv",
+                "S.W.A.T.",
+            ),
+            ("Movies/Plan A (2021).mkv", "Plan A"),
+            ("Movies/Mr. T. Story (1990).mkv", "Mr. T. Story"),
+        ] {
+            let r = parse(path);
+            assert_eq!(r.best().parsed.title.as_deref(), Some(title), "{path}");
+        }
     }
 
     /// BUG-086: `<Show> <tag> <specials word>/` holds the specials of `<Show>`.

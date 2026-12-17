@@ -309,12 +309,18 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
     );
   }
 
+  /// BUG-188: the profile made on the first start has no name of its own and
+  /// shows as «Main profile»; a PIN or a limit can be set without one.
+  bool get _mayStayUnnamed => widget.profile?.name.trim().isEmpty ?? false;
+
+  /// The message under the empty name field.
+  String? _nameError;
+
   Future<void> _save() async {
     final l = context.l10n;
     final name = _name.text.trim();
-    if (name.isEmpty) {
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(l.profilesNameRequired)));
+    if (name.isEmpty && !_mayStayUnnamed) {
+      setState(() => _nameError = l.profilesNameRequired);
       return;
     }
     final s = _settings.copyWith(name: name, avatar: _avatar.ref);
@@ -455,8 +461,20 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
                           key: const ValueKey('profile-name'),
                           controller: _name,
                           maxLength: 40,
+                          onChanged: (_) {
+                            if (_nameError != null) {
+                              setState(() => _nameError = null);
+                            }
+                          },
                           decoration: InputDecoration(
                             labelText: l.profilesName,
+                            hintText: _mayStayUnnamed
+                                ? l.profilesDefaultName
+                                : null,
+                            floatingLabelBehavior: _mayStayUnnamed
+                                ? FloatingLabelBehavior.always
+                                : null,
+                            errorText: _nameError,
                           ),
                         ),
                       ),
@@ -471,6 +489,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
                       onChanged: (a) => setState(() => _avatar = a),
                     ),
                   ),
+                  const SizedBox(height: 16),
                   // TWI-032: the Twitch avatar of the signed-in account
                   // instead of the colour or picture (they come back when
                   // it is off).

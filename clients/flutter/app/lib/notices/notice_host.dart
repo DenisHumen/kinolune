@@ -33,6 +33,7 @@ class InAppNoticeHost extends StatefulWidget {
     required this.navigatorKey,
     required this.child,
     this.held,
+    this.popups,
   });
 
   final InAppNotices notices;
@@ -40,6 +41,11 @@ class InAppNoticeHost extends StatefulWidget {
   /// While true no card shows and none hides by itself: they wait for it
   /// to turn false (a video player is open, BUG-016).
   final ValueListenable<bool>? held;
+
+  /// Open dialogs, sheets and menus: a card would lie on their buttons, so
+  /// it waits for them to close (BUG-177). «Typing from phone» does not: the
+  /// field it is about is often in a dialog.
+  final ValueListenable<int>? popups;
 
   /// The app's navigator: button actions run in its context.
   final GlobalKey<NavigatorState> navigatorKey;
@@ -67,7 +73,14 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
 
   InAppNotices get _notices => widget.notices;
 
-  bool get _held => widget.held?.value ?? false;
+  bool get _held =>
+      (widget.held?.value ?? false) ||
+      ((widget.popups?.value ?? 0) > 0 && !_typingFromPhone);
+
+  bool get _typingFromPhone => [
+    ?_notices.current,
+    ..._notices.queued,
+  ].any((n) => n.kind == InAppNoticeKind.remoteInput);
 
   /// The current notice was announced (not while [_held]).
   int _announced = -1;
@@ -77,17 +90,22 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     super.initState();
     _notices.addListener(_onChange);
     widget.held?.addListener(_onChange);
+    widget.popups?.addListener(_onChange);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onChange());
   }
 
   @override
   void didUpdateWidget(InAppNoticeHost old) {
     super.didUpdateWidget(old);
-    if (old.notices != widget.notices || old.held != widget.held) {
+    if (old.notices != widget.notices ||
+        old.held != widget.held ||
+        old.popups != widget.popups) {
       old.notices.removeListener(_onChange);
       old.held?.removeListener(_onChange);
+      old.popups?.removeListener(_onChange);
       widget.notices.addListener(_onChange);
       widget.held?.addListener(_onChange);
+      widget.popups?.addListener(_onChange);
       _onChange();
     }
   }
@@ -97,6 +115,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     _timer?.cancel();
     _notices.removeListener(_onChange);
     widget.held?.removeListener(_onChange);
+    widget.popups?.removeListener(_onChange);
     super.dispose();
   }
 

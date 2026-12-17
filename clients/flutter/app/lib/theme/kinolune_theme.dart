@@ -344,7 +344,14 @@ ThemeData buildKinoluneTheme(
   final scheme = base.copyWith(
     primary: KColors.accent,
     onPrimary: KColors.onAccent,
+    // BUG-181: these resolve to Material's own lilac and teal otherwise
+    // (copyWith copies the resolved value, not «same as primary»).
+    primaryContainer: KColors.accent,
+    onPrimaryContainer: KColors.onAccent,
     secondary: c.textLink,
+    secondaryContainer: c.bgElevated2,
+    onSecondaryContainer: c.textPrimary,
+    surfaceTint: Colors.transparent,
     surface: c.bgBase,
     surfaceContainerLowest: c.bgBase,
     surfaceContainerLow: c.bgElevated,
@@ -366,6 +373,9 @@ ThemeData buildKinoluneTheme(
       defaultTargetPlatform == TargetPlatform.iOS;
   final apple = ios || defaultTargetPlatform == TargetPlatform.macOS;
   final family = apple ? 'CupertinoSystemText' : kFontFamily;
+  // BUG-193: the player speaks the same typeface.
+  player.PaTokens.fontFamily = family;
+  player.PaTokens.fontFamilyFallback = kFontFallback;
   TextStyle s(double size, FontWeight w, {double? height, Color? color}) =>
       TextStyle(
         fontFamily: apple && size >= 20 ? 'CupertinoSystemDisplay' : family,

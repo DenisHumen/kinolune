@@ -36,6 +36,7 @@ class KFocusable extends StatefulWidget {
     this.light = true,
     this.onContextMenu,
     this.selected,
+    this.toggled,
     this.focusable = true,
     this.haptic = HapticEvent.tap,
     this.lift = false,
@@ -76,6 +77,11 @@ class KFocusable extends StatefulWidget {
   /// Selected state for screen readers (a navigation item, a chosen chip);
   /// null when the element is not selectable.
   final bool? selected;
+
+  /// On or off of a switch, for screen readers; null when it is not one.
+  /// A switch is not a «button» too: Flutter's bridge for Windows and macOS
+  /// would drop its state (BUG-190).
+  final bool? toggled;
 
   /// False for a row that only holds other focusable controls: the row
   /// itself is then no Tab stop (UI-021: Shift+Tab got stuck on a row
@@ -285,7 +291,8 @@ class _KFocusableState extends State<KFocusable>
     return MinTapTarget(
       enabled: d.isPhone && widget.onActivate != null,
       child: Semantics(
-        button: widget.onActivate != null,
+        button: widget.onActivate != null && widget.toggled == null,
+        toggled: widget.toggled,
         selected: widget.selected,
         label: widget.semanticLabel,
         // Sees the key events of the detector's node first only for the

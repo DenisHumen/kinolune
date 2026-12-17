@@ -97,7 +97,8 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         ),
         actions: [
           // No file pickers on a TV: files come from a phone or a computer.
-          if (files != null && !d.isTv) const AddToLibraryButton(),
+          if (files != null && !d.isTv && !_locked(context))
+            const AddToLibraryButton(),
         ],
       ),
       body: offline == null
@@ -138,6 +139,11 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     );
   }
 
+  /// The folder, the cleanup and uploads are settings: a profile that needs
+  /// the parent PIN for Settings does not get them here (BUG-189).
+  static bool _locked(BuildContext context) =>
+      Services.of(context).profileControl.settingsLocked;
+
   List<OfflineDownload> _shown(List<OfflineDownload> list) => [
     for (final i in list)
       if (!_removing.contains(i.itemId)) i,
@@ -158,11 +164,13 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             child: DownloadsSpaceCard(offline: offline),
           ),
           ..._lists(context, offline),
-          const SizedBox(height: 16),
-          Padding(
-            padding: side,
-            child: OfflineSettingsSection(offline: offline),
-          ),
+          if (!_locked(context)) ...[
+            const SizedBox(height: 16),
+            Padding(
+              padding: side,
+              child: OfflineSettingsSection(offline: offline),
+            ),
+          ],
         ],
       ),
     );
@@ -197,8 +205,10 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               ),
               children: [
                 DownloadsSpaceCard(offline: offline),
-                const SizedBox(height: 16),
-                OfflineSettingsSection(offline: offline),
+                if (!_locked(context)) ...[
+                  const SizedBox(height: 16),
+                  OfflineSettingsSection(offline: offline),
+                ],
               ],
             ),
           ),
@@ -216,7 +226,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final copies = _shown(offline.copies);
     final files = Services.of(context).filesControl;
     final uploads = [
-      if (files != null && files.libraryUploads.isNotEmpty)
+      if (files != null && files.libraryUploads.isNotEmpty && !_locked(context))
         LibraryUploadsSection(files: files),
     ];
     if (queue.isEmpty && copies.isEmpty) {

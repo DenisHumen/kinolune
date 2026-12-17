@@ -4,19 +4,27 @@
 // (FakeProfiles: a parent with PIN 1234, a second adult, a kid profile).
 // The same flow on the real core: profiles_rust_test.dart.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
+import 'package:kinolune/fakes/fake_source_files.dart';
+import 'package:kinolune/files/library_upload.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/pin_limiter.dart';
 import 'package:kinolune/profiles/profile_controller.dart';
+import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -491,6 +499,80 @@ void main() {
     expect(leo.hideUnrated, isTrue);
     expect(leo.restrictFolders, isTrue);
     expect(s.profileControl.hidesTwitch(leo), isTrue);
+  });
+
+  testWidgets('Downloads show a kid only what the kid may see, without the '
+      'settings (BUG-189)', (t) async {
+    final backend = FakeOfflineBackend(titles: const {});
+    final s = await demoServices(
+      preferences: _prefs(),
+      profiles: FakeProfiles.demo(),
+      files: FakeSourceFiles(),
+      offline: OfflineController(backend),
+    );
+    final movie = (await s.library.movies().first).first;
+    backend
+      ..addCopy(movie.id, movie.title, 1000)
+      // The fake library, as the core's, does not give a hidden item.
+      ..addCopy('hidden', 'Not for kids', 1000);
+    await s.offline!.refresh();
+    await _open(t, s);
+    expect(s.offline!.copies, hasLength(2));
+
+    final mia = s.profileControl.all.firstWhere((p) => p.isKid);
+    expect(await s.profileControl.switchTo(mia), PinCheck.ok);
+    await settle(t, 6);
+    expect([for (final c in s.offline!.copies) c.title], [movie.title]);
+    expect(s.offline!.downloads, hasLength(2), reason: 'the queue goes on');
+
+    final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(builder: (_) => const DownloadsScreen()),
+      ),
+    );
+    await settle(t, 6);
+    expect(find.text(movie.title), findsWidgets);
+    expect(find.text('Not for kids'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('settings-downloads-folder')),
+      findsNothing,
+    );
+    expect(find.byType(AddToLibraryButton), findsNothing);
+  });
+
+  testWidgets('the unnamed main profile takes a limit without a name '
+      '(BUG-188); the chosen colour is said (BUG-187)', (t) async {
+    final s = await _services(profiles: FakeProfiles());
+    await _open(t, s);
+    await _select(t, Section.settings);
+    await openSettingsGroup(t, 'profile');
+    await t.tap(find.byKey(const ValueKey('settings-profiles-manage')));
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('profiles-item-1')));
+    await settle(t, 6);
+    final colour = find.byKey(const ValueKey('profile-avatar-color-3'));
+    await t.tap(colour);
+    await settle(t, 2);
+    expect(t.widget<KFocusable>(colour).selected, isTrue);
+    final save = find.byKey(const ValueKey('profile-save'));
+    await t.ensureVisible(save);
+    await settle(t, 2);
+    await t.tap(save);
+    await settle(t, 6);
+    expect(save, findsNothing, reason: 'saved and closed');
+
+    // A new one still needs a name, and says so at the field.
+    await t.tap(find.byKey(const ValueKey('profiles-add')));
+    await settle(t, 6);
+    await t.ensureVisible(save);
+    await settle(t, 2);
+    await t.tap(save);
+    await settle(t, 4);
+    final field = t.widget<TextField>(
+      find.byKey(const ValueKey('profile-name')),
+    );
+    expect(field.decoration!.errorText, isNotNull);
   });
 
   testWidgets('each profile has its own search history', (t) async {

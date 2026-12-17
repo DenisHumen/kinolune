@@ -440,6 +440,16 @@ class AppServices extends ChangeNotifier {
       await off.backend.setWifiOnly(
         await preferences.read(Preferences.offlineWifiOnly) != 'false',
       );
+      off.maySee = (id) async =>
+          !profileControl.restricted || await library.item(id) != null;
+      var seen = profileControl.active?.id;
+      profileControl.addListener(() {
+        final now = profileControl.active;
+        // The same profile may have other limits now.
+        if (now?.id == seen && !profileControl.restricted) return;
+        seen = now?.id;
+        unawaited(off.refresh());
+      });
       await off.start();
       // UI-018: auto-cleanup is on by default (watched copies go a week
       // after watching); applied once, the user's choice stays. Only on

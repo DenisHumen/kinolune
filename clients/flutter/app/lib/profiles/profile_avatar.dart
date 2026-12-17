@@ -268,6 +268,8 @@ class AvatarPicker extends StatelessWidget {
     radius: 999,
     light: false,
     semanticLabel: label,
+    // BUG-187: screen readers hear which one is chosen.
+    selected: selected,
     builder: (context, focused) => Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(

@@ -138,26 +138,29 @@ class _NowPlayingBarState extends State<NowPlayingBar> {
         if (controller.current == null || _hidden) {
           return const SizedBox.shrink();
         }
-        return Semantics(
-          container: true,
-          label: PaPlayerStrings.of(context).miniPlayer,
-          child: switch (widget.style) {
-            MiniPlayerStyle.capsule => _Capsule(
-              surface: widget.surface,
-              controller: controller,
-              onOpen: () => _open(context),
-            ),
-            MiniPlayerStyle.bar => _DesktopBar(
-              surface: widget.surface,
-              controller: controller,
-              onOpen: () => _open(context),
-            ),
-            MiniPlayerStyle.tv => _TvPlate(
-              surface: widget.surface,
-              controller: controller,
-              onOpen: () => _open(context),
-            ),
-          },
+        return Theme(
+          data: PaTokens.theme,
+          child: Semantics(
+            container: true,
+            label: PaPlayerStrings.of(context).miniPlayer,
+            child: switch (widget.style) {
+              MiniPlayerStyle.capsule => _Capsule(
+                surface: widget.surface,
+                controller: controller,
+                onOpen: () => _open(context),
+              ),
+              MiniPlayerStyle.bar => _DesktopBar(
+                surface: widget.surface,
+                controller: controller,
+                onOpen: () => _open(context),
+              ),
+              MiniPlayerStyle.tv => _TvPlate(
+                surface: widget.surface,
+                controller: controller,
+                onOpen: () => _open(context),
+              ),
+            },
+          ),
         );
       },
     );

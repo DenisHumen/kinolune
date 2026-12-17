@@ -697,7 +697,12 @@ fn article_first(title: &str) -> String {
 /// dots (`S.H.I.E.L.D.S01E06`); a dot after the last letter stays.
 fn restore_acronyms(title: &str, name: &str) -> String {
     let words: Vec<&str> = title.split(' ').collect();
-    let single = |w: &str| w.chars().count() == 1 && w.chars().all(char::is_uppercase);
+    // The last letter may still have its dot (`D O A.` of `D.O.A. (1950)`).
+    let letter = |w: &str| w.strip_suffix('.').unwrap_or(w).to_owned();
+    let single = |w: &str| {
+        let l = letter(w);
+        l.chars().count() == 1 && l.chars().all(char::is_uppercase)
+    };
     let mut out: Vec<String> = Vec::with_capacity(words.len());
     let mut i = 0;
     while i < words.len() {
@@ -706,7 +711,8 @@ fn restore_acronyms(title: &str, name: &str) -> String {
             j += 1;
         }
         if j - i >= 2 {
-            let dotted = words[i..j].join(".");
+            let letters: Vec<String> = words[i..j].iter().map(|w| letter(w)).collect();
+            let dotted = letters.join(".");
             if let Some(pos) = name.find(&dotted) {
                 let mut w = dotted.clone();
                 if name[pos + dotted.len()..].starts_with('.') {

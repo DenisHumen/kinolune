@@ -39,6 +39,7 @@ import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'detail_sections.dart' show formatSize;
 import '../widgets/glass_pill.dart' show FilterPill;
+import '../widgets/undo_snack.dart' show kUndoSnackDuration;
 import 'own_videos.dart' show contentKindsOf;
 import 'playback.dart' show playLooseFile, playTracks, showUnplayable;
 import 'routes.dart';
@@ -254,6 +255,9 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
           l.browserNotThisDone(contentKindLabel(l, kind)),
           style: Theme.of(context).textTheme.bodyMedium,
         ),
+        // BUG-178: with an action Flutter keeps it until it is pressed.
+        persist: false,
+        duration: kUndoSnackDuration,
         action: SnackBarAction(
           label: l.browserNotThisUndo,
           onPressed: () => unawaited(_notThis(folder, undo: true)),

@@ -57,6 +57,9 @@ class FakeSmbServer {
       'Movies/Arrival (2016).mkv',
       'TV Shows/Severance/Season 1/S01E01.mkv',
       'Music/Album/01.flac',
+      // What Kinolune itself keeps on a source.
+      '.kinolune/state/device.jsonl',
+      '.kinolune-trash/1-a/old.mkv',
     ],
     'smb_shared': [
       'torrents/downloads/Dune (2021).mkv',

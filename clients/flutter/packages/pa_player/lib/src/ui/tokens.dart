@@ -41,18 +41,29 @@ abstract final class PaTokens {
   /// `accent.default`.
   static Color get accent => scheme.accentDefault;
 
+  /// The typeface of the app and its fallbacks; null: the system's. Set by
+  /// the app with its own theme.
+  static String? fontFamily;
+  static List<String>? fontFamilyFallback;
+
   /// The theme of the player's screens: always dark, with the accent of the
   /// palette. BUG-151: Material's own dark theme makes the main buttons
-  /// («Play now», «Retry») lilac.
-  static ThemeData get theme {
-    final base = ThemeData.dark(useMaterial3: true);
-    return base.copyWith(
-      colorScheme: base.colorScheme.copyWith(
-        primary: accent,
-        onPrimary: scheme.textOnAccent,
-      ),
-    );
-  }
+  /// («Play now», «Retry») lilac. BUG-193: the app's theme cannot be read
+  /// here — the app is on the `material_ui` package and the player on
+  /// `flutter/material`, two different [Theme] classes.
+  static ThemeData get theme => ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    colorScheme: ColorScheme.dark(
+      primary: accent,
+      onPrimary: scheme.textOnAccent,
+      surface: surface,
+      onSurface: text,
+      onSurfaceVariant: textSecondary,
+    ),
+  );
 
   /// `state.progress-track`.
   static Color get track => scheme.stateProgressTrack;

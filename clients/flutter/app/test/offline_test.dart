@@ -181,7 +181,7 @@ void main() {
       find.byKey(const ValueKey('download-j100-progress')),
     );
     expect(bar.value, closeTo(.25, .01));
-    expect(find.textContaining('256 MB of 1 GB'), findsOneWidget);
+    expect(find.textContaining('268 MB of 1.1 GB'), findsOneWidget);
 
     await t.tap(find.byKey(const ValueKey('download-j100-pause')));
     await settle(t, 4);

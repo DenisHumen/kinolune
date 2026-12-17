@@ -32,18 +32,25 @@ import 'file_size.dart';
 import 'files_trash_screen.dart';
 import 'uploads_panel.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/undo_snack.dart' show kUndoSnackDuration;
 
 /// Picks local files to upload: `media` (gallery: photos and videos) or
 /// any file. Tests replace it.
 typedef PickUploads = Future<List<UploadRequest>> Function({
   required bool media,
+  String? title,
 });
 
 /// The system pickers (several files at once). On Android and iOS the
 /// picker hands copies in the app's cache, so they are deleted after the
 /// upload.
-Future<List<UploadRequest>> systemPickUploads({required bool media}) async {
+Future<List<UploadRequest>> systemPickUploads({
+  required bool media,
+  String? title,
+}) async {
   final picked = await FilePicker.pickFiles(
+    // BUG-183: «Select File» on Windows and Linux otherwise.
+    dialogTitle: title,
     type: media ? FileType.media : FileType.any,
   );
   final copies = Platform.isAndroid || Platform.isIOS;
@@ -170,7 +177,17 @@ class _FilesScreenState extends State<FilesScreen> {
   void _snack(String text, {SnackBarAction? action}) {
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text), action: action));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(text),
+          // BUG-178: with an action Flutter keeps it until it is pressed.
+          persist: false,
+          duration: action == null
+              ? const Duration(seconds: 4)
+              : kUndoSnackDuration,
+          action: action,
+        ),
+      );
   }
 
   Future<void> _run(Future<void> Function() op) async {
@@ -195,7 +212,7 @@ class _FilesScreenState extends State<FilesScreen> {
   Future<void> _upload({required bool media}) async {
     final List<UploadRequest> picked;
     try {
-      picked = await pickUploads(media: media);
+      picked = await pickUploads(media: media, title: context.l10n.filesUpload);
     } catch (e) {
       if (mounted) _snack(filesErrorText(context.l10n, e));
       return;
@@ -729,17 +746,14 @@ Future<void> uploadInto(
   );
   if (conflict == null || !context.mounted) return;
   await files.enqueue(picked, sourceId: sourceId, dir: dir, conflict: conflict);
-  if (!context.mounted) return;
-  final l = context.l10n;
+  // Without a place it is the folder on screen: the queue below shows the
+  // same, and a snack bar would lie on its progress (BUG-182).
+  if (!context.mounted || placeName == null) return;
   ScaffoldMessenger.maybeOf(context)
     ?..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(
-          placeName == null
-              ? l.filesUploadingCount(picked.length)
-              : l.filesUploadingTo(picked.length, placeName),
-        ),
+        content: Text(context.l10n.filesUploadingTo(picked.length, placeName)),
       ),
     );
 }

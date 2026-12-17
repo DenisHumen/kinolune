@@ -14,9 +14,10 @@
 //! `invalid` or `other`.
 //!
 //! Uploads and transfers stream [`CoreTransferEvent`]s and can be
-//! cancelled by their task id ([`CoreLibrary::files_cancel`]); a cancelled
-//! upload keeps its `.part` file and continues where it stopped the next
-//! time the same file is uploaded to the same place.
+//! cancelled by their task id ([`CoreLibrary::files_cancel`]): what was
+//! written so far is removed (BUG-176). An upload that breaks by itself
+//! keeps its `.part` file and continues where it stopped the next time the
+//! same file is uploaded to the same place.
 //!
 //! An operation does not update the library itself: it returns the
 //! folders it touched, and [`CoreLibrary::files_refresh`] re-lists only
@@ -470,7 +471,7 @@ impl CoreLibrary {
     /// Uploads the local file `local_path` as `name` into folder `dir` of
     /// source `source_id`, resuming an earlier attempt of the same file.
     /// Progress comes as events; [`files_cancel`](Self::files_cancel)
-    /// with `task_id` stops it and keeps what was sent.
+    /// with `task_id` stops it and removes what was sent.
     #[allow(clippy::too_many_arguments)]
     pub fn files_upload(
         &self,
@@ -753,7 +754,7 @@ mod tests {
             .unwrap();
         assert!(skipped.skipped);
 
-        // A cancelled upload keeps its part and resumes.
+        // A cancelled upload leaves nothing; the next one starts again.
         let err = lib
             .upload_file(
                 &local.to_string_lossy(),
@@ -765,6 +766,7 @@ mod tests {
             )
             .unwrap_err();
         assert!(err.message.starts_with("cancelled"), "{}", err.message);
+        assert!(lib.files_stat(id, "big.mp4.part".into()).unwrap().is_none());
         let done = lib
             .upload_file(
                 &local.to_string_lossy(),
