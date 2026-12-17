@@ -174,7 +174,7 @@ void main() {
     expect(status, findsOneWidget);
     final text = t.widget<Text>(status).data!;
     expect(text, startsWith('Recording 1:23:4'));
-    expect(text, endsWith(' · 2.1 GB'));
+    expect(text, endsWith(' · 2.3 GB'));
     expect(record, findsNothing);
     await capture(t, 'twi-035/02-recording-desktop');
 
@@ -262,7 +262,7 @@ void main() {
         .widget<Text>(find.byKey(const ValueKey('twitch-record-live-status')))
         .data!;
     expect(text, startsWith('1:23:4'));
-    expect(text, endsWith(' · 2.1 GB'));
+    expect(text, endsWith(' · 2.3 GB'));
     expect(find.byKey(const ValueKey('twitch-record-live-stop')), findsOne);
     expect(t.takeException(), isNull);
     await capture(t, 'twi-035/04-recording-phone');
