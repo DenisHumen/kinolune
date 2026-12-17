@@ -469,6 +469,37 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "DELETE /api/v1/family",
             vec![call("DELETE", "/api/v1/family", 204)],
         ),
+        // Not Kinolune OS here; with its agent: tests/os_update.rs.
+        (
+            "GET /api/v1/system/update",
+            vec![call("GET", "/api/v1/system/update", 404)],
+        ),
+        (
+            "POST /api/v1/system/update",
+            vec![
+                json(
+                    "POST",
+                    "/api/v1/system/update",
+                    r#"{"action":"explode"}"#,
+                    400,
+                ),
+                json(
+                    "POST",
+                    "/api/v1/system/update",
+                    r#"{"action":"check"}"#,
+                    404,
+                ),
+            ],
+        ),
+        (
+            "PUT /api/v1/system/update",
+            vec![json(
+                "PUT",
+                "/api/v1/system/update",
+                r#"{"auto":"off"}"#,
+                404,
+            )],
+        ),
         ("GET /api/v1/anidb", vec![call("GET", "/api/v1/anidb", 200)]),
         // Hardware transcoding (SRV-009): read and test again; the runs
         // themselves are tests/hwaccel.rs.

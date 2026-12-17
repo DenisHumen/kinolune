@@ -55,6 +55,8 @@
 //!                           # file) and show the advice in /health
 //! channel = "stable"        # or "beta"
 //! check_hours = 12          # how often
+//! os_agent = "/run/alpha-updated/api.sock"  # DIST-035: updates of Kinolune
+//!                           # OS from the app; nothing where it is absent
 //!
 //! [remote]                  # SRV-013: access from outside the home over
 //! enabled = false           # iroh (off by default; node id in /health)
@@ -132,6 +134,8 @@ pub const ENV_FFMPEG: &str = "ALPHA_MEDIA_FFMPEG";
 pub const ENV_TRANSCODE: &str = "ALPHA_MEDIA_TRANSCODE";
 /// See [`ENV_LISTEN`]: [`UpdatesConfig::compat_check`] (`on` or `off`).
 pub const ENV_COMPAT_CHECK: &str = "ALPHA_MEDIA_COMPAT_CHECK";
+/// See [`ENV_LISTEN`]: [`UpdatesConfig::os_agent`].
+pub const ENV_OS_UPDATE_SOCKET: &str = "ALPHA_MEDIA_OS_UPDATE_SOCKET";
 /// See [`ENV_LISTEN`]: [`TranscodeConfig::hwaccel`] (SRV-009).
 pub const ENV_HWACCEL: &str = "ALPHA_MEDIA_HWACCEL";
 /// See [`ENV_LISTEN`]: [`SecretsConfig::key_file`].
@@ -307,6 +311,9 @@ pub struct UpdatesConfig {
     pub check_hours: u64,
     /// Another manifest URL (a mirror); the signature is read next to it.
     pub manifest_url: Option<String>,
+    /// Socket of the update agent of Kinolune OS (DIST-035). Where there is
+    /// none, the server offers no updates of the system.
+    pub os_agent: PathBuf,
 }
 
 impl Default for UpdatesConfig {
@@ -316,6 +323,7 @@ impl Default for UpdatesConfig {
             channel: "stable".to_owned(),
             check_hours: 12,
             manifest_url: None,
+            os_agent: PathBuf::from(crate::os_update::DEFAULT_SOCKET),
         }
     }
 }
@@ -814,6 +822,9 @@ impl Config {
         }
         if let Some(value) = var(ENV_TLS) {
             self.tls.enabled = parse_switch(ENV_TLS, &value)?;
+        }
+        if let Some(value) = var(ENV_OS_UPDATE_SOCKET) {
+            self.updates.os_agent = PathBuf::from(value);
         }
         if let Some(value) = var(ENV_COMPAT_CHECK) {
             self.updates.compat_check = parse_switch(ENV_COMPAT_CHECK, &value)?;

@@ -6627,6 +6627,209 @@
   "@serverManageStatusScanning": {
     "description": "Server status: a scan runs."
   },
+  "serverOsAuto": "Update automatically",
+  "@serverOsAuto": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsAutoDownload": "Download only",
+  "@serverOsAutoDownload": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsAutoInstall": "Download and install between {from} and {to}",
+  "@serverOsAutoInstall": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035).",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "serverOsAutoOff": "Only tell me",
+  "@serverOsAutoOff": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsAvailable": "An update is available",
+  "@serverOsAvailable": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsAvailableVersion": "Update {version} is available",
+  "@serverOsAvailableVersion": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverOsBusy": "Another operation is running. Wait until it finishes.",
+  "@serverOsBusy": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsCancel": "Cancel the installation",
+  "@serverOsCancel": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsChannel": "Update channel",
+  "@serverOsChannel": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsChannelBeta": "Beta",
+  "@serverOsChannelBeta": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsChannelHint": "Beta gets new things earlier, with more bugs",
+  "@serverOsChannelHint": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsChannelStable": "Stable",
+  "@serverOsChannelStable": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsCheck": "Check for updates",
+  "@serverOsCheck": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsChecked": "Checked: {when}",
+  "@serverOsChecked": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035).",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "serverOsChecking": "Checking for updates…",
+  "@serverOsChecking": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsDownloading": "Downloading the update…",
+  "@serverOsDownloading": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsInstall": "Install now",
+  "@serverOsInstall": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsInstallConfirm": "Install update {version}?",
+  "@serverOsInstallConfirm": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverOsInstallLater": "Install between {from} and {to}",
+  "@serverOsInstallLater": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035).",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "serverOsInstalling": "Installing the update…",
+  "@serverOsInstalling": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsLastError": "The last attempt failed: {error}",
+  "@serverOsLastError": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035).",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "serverOsRestartNote": "The server will restart and be unavailable for a few minutes.",
+  "@serverOsRestartNote": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsRestarting": "The server is restarting…",
+  "@serverOsRestarting": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsRollback": "Go back to {version}",
+  "@serverOsRollback": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverOsRollbackConfirm": "Go back to version {version}?",
+  "@serverOsRollbackConfirm": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverOsRollbackDo": "Go back",
+  "@serverOsRollbackDo": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsRollbackQueued": "The previous version returns after a restart",
+  "@serverOsRollbackQueued": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsRollingBack": "Going back to the previous version…",
+  "@serverOsRollingBack": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsScheduled": "Update {version} will be installed between {from} and {to}",
+  "@serverOsScheduled": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035).",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverOsStaged": "The update is installed and needs a restart",
+  "@serverOsStaged": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsUnknown": "The state of updates is unknown",
+  "@serverOsUnknown": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsUpToDate": "The latest version is installed",
+  "@serverOsUpToDate": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035)."
+  },
+  "serverOsVersion": "Version {version}",
+  "@serverOsVersion": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverOsWatching": "{count, plural, one{{count} device is playing from this server now.} other{{count} devices are playing from this server now.}}",
+  "@serverOsWatching": {
+    "description": "Updates of Kinolune OS on the server screen (DIST-035).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "serverRemoteCheck": "Check",
   "@serverRemoteCheck": {
     "description": "Button: check remote access to the server now (SRV-013)."

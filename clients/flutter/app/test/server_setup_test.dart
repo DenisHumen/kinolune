@@ -74,6 +74,21 @@ class FakeSession implements ServerSession {
     '/media/Shows': <String>[],
   };
 
+  // Not Kinolune OS (DIST-035: server_os_test.dart).
+  @override
+  Future<ServerOsUpdate?> osUpdate() async => null;
+
+  @override
+  Future<ServerOsUpdate> osUpdateDo(ServerOsAction action) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ServerOsUpdate> setOsUpdate({
+    String? channel,
+    String? auto,
+    String? window,
+  }) => throw UnimplementedError();
+
   @override
   Future<List<ServerFolder>> roots() async => const [
     ServerFolder(name: 'media', path: '/media'),

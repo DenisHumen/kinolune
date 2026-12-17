@@ -385,6 +385,65 @@ pub struct AnidbStatus {
     pub unseen_notices: u64,
 }
 
+/// Updates of the operating system of a server on Kinolune OS
+/// (`GET /api/v1/system/update`, DIST-035).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct OsUpdate {
+    /// `up-to-date`, `available`, `downloaded`, `staged`, `rollback-queued`
+    /// or `unknown`.
+    pub state: String,
+    pub version: Option<String>,
+    pub available_version: Option<String>,
+    /// The version «go back» returns to.
+    pub previous_version: Option<String>,
+    /// `check`, `download`, `apply`, `rollback` or `switch` while it runs.
+    pub operation: Option<String>,
+    pub error: Option<String>,
+    /// It will be installed in the next maintenance window.
+    pub install_later: bool,
+    /// RFC 3339.
+    pub next_window: Option<String>,
+    /// RFC 3339.
+    pub last_check: Option<String>,
+    /// `stable` or `beta`.
+    pub channel: String,
+    /// `off`, `download` or `install`.
+    pub auto: String,
+    /// `HH:MM-HH:MM` by the server's clock.
+    pub window: String,
+    /// Devices playing something of this server now.
+    pub watching: u32,
+}
+
+/// What [`Client::os_update_do`] asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OsUpdateAction {
+    Check,
+    Download,
+    /// Installs the update and restarts the machine now.
+    Install,
+    /// Installs it in the next maintenance window.
+    InstallLater,
+    /// Not in the window after all.
+    Cancel,
+    /// Goes back to the previous version and restarts now.
+    Rollback,
+}
+
+impl OsUpdateAction {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Check => "check",
+            Self::Download => "download",
+            Self::Install => "install",
+            Self::InstallLater => "install_later",
+            Self::Cancel => "cancel",
+            Self::Rollback => "rollback",
+        }
+    }
+}
+
 /// `true` for `http(s)://` addresses of this machine.
 fn loopback(address: &str) -> bool {
     let rest = address.split_once("://").map_or(address, |(_, r)| r);
@@ -401,6 +460,49 @@ fn loopback(address: &str) -> bool {
 }
 
 impl Client {
+    /// Updates of the operating system (DIST-035, API 1.16); `None` for a
+    /// server that does not run on Kinolune OS or does not know them yet.
+    pub fn os_update(&self) -> Result<Option<OsUpdate>> {
+        match self.get_json("/api/v1/system/update") {
+            Ok(s) => Ok(Some(s)),
+            Err(Error::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Starts `action`; the answer is the state right after.
+    pub fn os_update_do(&self, action: OsUpdateAction) -> Result<OsUpdate> {
+        let url = self.url("/api/v1/system/update");
+        let body = serde_json::json!({ "action": action.as_str() }).to_string();
+        read_json(self.send(&|h| {
+            h.post(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)
+    }
+
+    /// Changes what is given; `None` stays as it is.
+    pub fn set_os_update(
+        &self,
+        channel: Option<&str>,
+        auto: Option<&str>,
+        window: Option<&str>,
+    ) -> Result<OsUpdate> {
+        let mut body = serde_json::Map::new();
+        for (key, value) in [("channel", channel), ("auto", auto), ("window", window)] {
+            if let Some(value) = value {
+                body.insert(key.to_owned(), value.into());
+            }
+        }
+        let body = serde_json::Value::Object(body).to_string();
+        let url = self.url("/api/v1/system/update");
+        read_json(self.send(&|h| {
+            h.put(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)
+    }
+
     /// The AniDB account of this server (SRV-024, API 1.9); `None` for a
     /// server that does not know AniDB yet.
     pub fn anidb_status(&self) -> Result<Option<AnidbStatus>> {

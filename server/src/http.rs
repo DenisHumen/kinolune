@@ -99,6 +99,7 @@ pub(crate) struct AppState {
     storage: crate::storage::Storage,
     twitch: crate::twitch::TwitchControl,
     compat: crate::compat::CompatWatch,
+    os_updater: crate::os_update::OsUpdater,
     remote: crate::remote::RemoteInfo,
     web: crate::web::Web,
 }
@@ -118,6 +119,12 @@ impl FromRef<AppState> for crate::remote::RemoteInfo {
 impl FromRef<AppState> for crate::compat::CompatWatch {
     fn from_ref(state: &AppState) -> Self {
         state.compat.clone()
+    }
+}
+
+impl FromRef<AppState> for crate::os_update::OsUpdater {
+    fn from_ref(state: &AppState) -> Self {
+        state.os_updater.clone()
     }
 }
 
@@ -286,6 +293,11 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
             crate::anidb::set,
             crate::anidb::remove
         ))
+        .routes(routes!(
+            crate::os_update::status,
+            crate::os_update::act,
+            crate::os_update::configure
+        ))
         .routes(routes!(crate::twitch::status, crate::twitch::sign_out))
         .routes(routes!(crate::twitch::login))
         .routes(routes!(crate::twitch::rules))
@@ -333,6 +345,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             previews: server.previews().clone(),
             storage: server.storage().clone(),
             compat: server.compat().clone(),
+            os_updater: server.os_updater().clone(),
             remote: server.remote_info().clone(),
             web: web.clone(),
         })

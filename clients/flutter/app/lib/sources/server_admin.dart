@@ -257,6 +257,82 @@ class ServerAnidb {
   final int unseenNotices;
 }
 
+/// What the updates of the server's system are doing (DIST-035).
+enum ServerOsState {
+  upToDate,
+  available,
+
+  /// On the disk; a restart does not install it yet.
+  downloaded,
+
+  /// The next restart starts it.
+  staged,
+
+  /// The next restart goes back to the previous version.
+  rollbackQueued,
+  unknown;
+
+  static ServerOsState parse(String s) => switch (s) {
+    'up-to-date' => upToDate,
+    'available' => available,
+    'downloaded' => downloaded,
+    'staged' => staged,
+    'rollback-queued' => rollbackQueued,
+    _ => unknown,
+  };
+}
+
+/// What to do with the server's system. [install] and [rollback] restart
+/// the machine.
+enum ServerOsAction { check, download, install, installLater, cancel, rollback }
+
+/// Updates of the operating system of a server on Kinolune OS (DIST-035).
+class ServerOsUpdate {
+  const ServerOsUpdate({
+    required this.state,
+    this.version,
+    this.availableVersion,
+    this.previousVersion,
+    this.operation,
+    this.error,
+    this.installLater = false,
+    this.lastCheck,
+    this.channel = 'stable',
+    this.auto = 'off',
+    this.window = '',
+    this.watching = 0,
+  });
+
+  final ServerOsState state;
+  final String? version;
+  final String? availableVersion;
+
+  /// What «go back» returns to; null when there is nothing.
+  final String? previousVersion;
+
+  /// `check`, `download`, `apply`, `rollback` or `switch` while it runs.
+  final String? operation;
+
+  /// Why the last operation failed, as the system says it.
+  final String? error;
+
+  /// It will be installed in the next maintenance window.
+  final bool installLater;
+  final DateTime? lastCheck;
+
+  /// `stable` or `beta`.
+  final String channel;
+
+  /// What happens by itself: `off`, `download` or `install`.
+  final String auto;
+
+  /// The maintenance window, `HH:MM-HH:MM` by the server's clock.
+  final String window;
+
+  /// Devices playing something of this server now.
+  final int watching;
+}
+
 /// The owner's session on one server.
 abstract class ServerSession {
   /// `https://host:port`.
@@ -277,6 +353,20 @@ abstract class ServerSession {
 
   /// Scans library [id] again; null: every library.
   Future<void> rescan([int? id]);
+
+  /// Updates of the server's system (DIST-035); null for a server that
+  /// does not run on Kinolune OS.
+  Future<ServerOsUpdate?> osUpdate();
+
+  /// Starts [action]; the state right after.
+  Future<ServerOsUpdate> osUpdateDo(ServerOsAction action);
+
+  /// Changes what is given.
+  Future<ServerOsUpdate> setOsUpdate({
+    String? channel,
+    String? auto,
+    String? window,
+  });
 
   /// The AniDB account of the server (SRV-024); null for a server that
   /// does not know AniDB yet.
