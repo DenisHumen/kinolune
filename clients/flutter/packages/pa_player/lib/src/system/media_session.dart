@@ -150,8 +150,7 @@ class SystemMediaSession {
   // Not in tests on a desktop host: nobody answers the channel there.
   static bool get _platformHasSession =>
       !kIsWeb &&
-      (Platform.isAndroid ||
-          !Platform.environment.containsKey('FLUTTER_TEST'));
+      (Platform.isAndroid || !Platform.environment.containsKey('FLUTTER_TEST'));
 
   static const channelName = 'app.kinolune/media_session';
 
