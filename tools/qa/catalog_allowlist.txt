@@ -147,12 +147,12 @@ settings-content  # DSN-029: the scrolling content of a settings group (right pa
 settings-group-title  # DSN-029: heading of the open group in the right pane
 settings-groups  # DSN-029: the glass list of settings groups (rows are settings-group-*, SET-784)
 settings-search-empty  # «nothing found» text of the settings search, cited as SET-98
-settings-section-experimental  # SUB-023: section container; its switch is cited as PROF-43
 settings-section-about  # settings section container
 settings-section-connections  # UI-053: settings section container
 settings-section-devices  # settings section container
 settings-section-diagnostics  # settings section container
 settings-section-downloads  # settings section container
+settings-section-experimental  # SUB-023: section container; its switch is cited as PROF-43
 settings-section-language  # settings section container
 settings-section-library  # settings section container
 settings-section-metadata  # settings section container
