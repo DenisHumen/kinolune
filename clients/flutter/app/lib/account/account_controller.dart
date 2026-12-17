@@ -85,6 +85,7 @@ class MemoryEntitlements implements EntitlementsPort {
     'ai',
     'beta_channel',
     'cosmetics',
+    'achievements',
   ];
 
   /// What [allFeatures] reports.

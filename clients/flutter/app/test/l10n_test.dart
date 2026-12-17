@@ -186,6 +186,8 @@ void main() {
         'common',
         // TV-005.
         'tvMode',
+        // SUB-023.
+        'achievement',
         'nav',
         'app',
         'shell',

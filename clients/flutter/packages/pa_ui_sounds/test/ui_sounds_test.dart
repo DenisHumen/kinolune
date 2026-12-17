@@ -163,7 +163,9 @@ void main() {
         final rate = data.getUint32(24, Endian.little);
         final pcm = bytes.length - 44;
         final ms = pcm / 2 / rate * 1000;
-        expect(ms, inInclusiveRange(30, 250), reason: f);
+        // The bell of an achievement rings on: not an answer to a key.
+        final longest = sound == UiSound.unlock ? 700 : 250;
+        expect(ms, inInclusiveRange(30, longest), reason: f);
         var peak = 0;
         for (var i = 44; i + 1 < bytes.length; i += 2) {
           peak = math.max(peak, data.getInt16(i, Endian.little).abs());

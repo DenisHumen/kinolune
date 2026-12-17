@@ -39,6 +39,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../achievements/achievements_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../review/frame_search_notice.dart';
@@ -887,6 +888,14 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                   ),
                 ),
               ),
+            // SUB-023: only where this title has achievements.
+            SliverToBoxAdapter(
+              child: ItemAchievements(
+                itemId: _show.id,
+                section: (title, strip) =>
+                    DetailSection(title: title, child: strip),
+              ),
+            ),
             if (cast.isNotEmpty)
               SliverToBoxAdapter(
                 child: DetailSection(

@@ -5,6 +5,10 @@
 
 export 'package:pa_library/pa_library.dart'
     show
+        // SUB-023 achievements
+        Achievement,
+        AchievementLevel,
+        LibraryAchievements,
         ArtworkCache,
         Library,
         LibraryItem,

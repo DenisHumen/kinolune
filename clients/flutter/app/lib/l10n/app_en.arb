@@ -250,6 +250,10 @@
   "@accountExportSaved": {
     "description": "Snackbar after the export file was saved."
   },
+  "accountFeatureAchievements": "achievements",
+  "@accountFeatureAchievements": {
+    "description": "SUB-023: achievements"
+  },
   "accountFeatureAi": "AI features",
   "@accountFeatureAi": {
     "description": "Feature name in the list of included features."
@@ -443,6 +447,118 @@
   "accountWaitingHint": "The sign-in page is open in the browser. On a TV, scan the QR code with your phone.",
   "@accountWaitingHint": {
     "description": "Hint under the QR code of the sign-in page."
+  },
+  "achievementLevelCommon": "Common",
+  "@achievementLevelCommon": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementLevelEpic": "Epic",
+  "@achievementLevelEpic": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementLevelLegendary": "Legendary",
+  "@achievementLevelLegendary": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementLevelRare": "Rare",
+  "@achievementLevelRare": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementLevelUncommon": "Uncommon",
+  "@achievementLevelUncommon": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementProgress": "{have} of {need}",
+  "@achievementProgress": {
+    "description": "SUB-023: achievements",
+    "placeholders": {
+      "have": {
+        "type": "int"
+      },
+      "need": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementUnlocked": "Achievement unlocked",
+  "@achievementUnlocked": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsAhead": "Locked",
+  "@achievementsAhead": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsCount": "{have} of {need} unlocked",
+  "@achievementsCount": {
+    "description": "SUB-023: achievements",
+    "placeholders": {
+      "have": {
+        "type": "int"
+      },
+      "need": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementsHidden": "{count, plural, one{{count} hidden achievement remaining} other{{count} hidden achievements remaining}}",
+  "@achievementsHidden": {
+    "description": "SUB-023: achievements",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementsHiddenText": "Details of each appear once you unlock it",
+  "@achievementsHiddenText": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsInviteText": "Kinolune already counts them on this device. With the subscription you see every achievement and a window when a new one unlocks.",
+  "@achievementsInviteText": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsInviteTitle": "Watching unlocks achievements",
+  "@achievementsInviteTitle": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsSoundSwitch": "Sound when one unlocks",
+  "@achievementsSoundSwitch": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsSummary": "{have} of {need} unlocked ({percent}%)",
+  "@achievementsSummary": {
+    "description": "SUB-023: achievements",
+    "placeholders": {
+      "have": {
+        "type": "int"
+      },
+      "need": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "achievementsTitle": "Achievements",
+  "@achievementsTitle": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsUnlocked": "Unlocked",
+  "@achievementsUnlocked": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsWindowSwitch": "Show a window when one unlocks",
+  "@achievementsWindowSwitch": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsWindowSwitchSubtitle": "Appears in the corner and goes away by itself; the video keeps playing",
+  "@achievementsWindowSwitchSubtitle": {
+    "description": "SUB-023: achievements"
+  },
+  "achievementsWindowTitle": "When an achievement unlocks",
+  "@achievementsWindowTitle": {
+    "description": "SUB-023: achievements"
   },
   "addSourceBrowse": "Browse…",
   "addSourceDisplayName": "Display name (optional)",
@@ -7148,6 +7264,18 @@
   },
   "settingsEpisodeOrder": "Default episode order",
   "settingsEpisodeOrderSubtitle": "For shows whose order you have not picked on their page. Without the data a show stays in TMDB order.",
+  "settingsExperimentalAchievements": "A page in the profile and a window when one unlocks",
+  "@settingsExperimentalAchievements": {
+    "description": "Experimental features (SUB-023)"
+  },
+  "settingsExperimentalSubtitle": "Not finished yet and may change. Turned on for this device only",
+  "@settingsExperimentalSubtitle": {
+    "description": "Experimental features (SUB-023)"
+  },
+  "settingsExperimentalTitle": "Experimental features",
+  "@settingsExperimentalTitle": {
+    "description": "Experimental features (SUB-023)"
+  },
   "settingsExtraKeysSaved": "Keys saved",
   "@settingsExtraKeysSaved": {
     "description": "Settings: snack bar after saving the TheTVDB and Fanart.tv keys."
