@@ -95,6 +95,7 @@ async fn connect(addr: SocketAddr, device: &str) -> Ws {
             head: None,
             nonce: None,
             vv: None,
+            restored: None,
         }),
     )
     .await;

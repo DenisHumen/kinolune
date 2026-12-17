@@ -116,6 +116,10 @@ pub(crate) struct State {
     pub(crate) upload_traffic: crate::upload::Traffic,
     /// Offsets to the peers go here (SYNC-018).
     time: crate::skew::ClusterTime,
+    /// When our library last lost user data (LIB-030), 0: never.
+    restored: u64,
+    /// The same of the peers, from their `hello`.
+    peers_restored: HashMap<String, u64>,
 }
 
 /// An open `input` request as received.
@@ -173,6 +177,8 @@ impl Shared {
             seen_uploads: HashSet::new(),
             upload_traffic: crate::upload::Traffic::default(),
             time: config.time.clone(),
+            restored: config.restored,
+            peers_restored: HashMap::new(),
         };
         Ok(Self {
             tls_server: Arc::new(super::tls::server_config()?),
@@ -239,7 +245,25 @@ impl State {
             head: Some(self.journal.head()),
             nonce: Some(nonce),
             vv: Some(self.nodes.vector()),
+            restored: (self.restored > 0).then_some(self.restored),
         }
+    }
+
+    /// Our library lost user data at `ms` (LIB-030). The links are made
+    /// again: the peers learn it from our `hello`.
+    pub(crate) fn set_restored(&mut self, ms: u64) {
+        if self.restored == ms {
+            return;
+        }
+        self.restored = ms;
+        for link in self.links.values() {
+            let _ = link.tx.send(None);
+        }
+    }
+
+    /// When the library of `device_id` last lost user data, by its `hello`.
+    pub(crate) fn peer_restored(&self, device_id: &str) -> u64 {
+        self.peers_restored.get(device_id).copied().unwrap_or(0)
     }
 
     /// Checks a peer's `auth` against the roster.
@@ -262,6 +286,9 @@ impl State {
     pub(crate) fn register(&mut self, side: Side, peer: &Hello, tx: LinkTx) -> u64 {
         let id = self.next_link;
         self.next_link += 1;
+        if let Some(ms) = peer.restored {
+            self.peers_restored.insert(peer.device_id.clone(), ms);
+        }
         let log = match &side {
             Side::Up { .. } => peer.head.as_ref().map(|h| h.log.clone()),
             Side::Down => None,
@@ -899,6 +926,7 @@ mod tests {
             head: None,
             nonce: None,
             vv: None,
+            restored: None,
         }
     }
 

@@ -182,7 +182,7 @@ pub mod video_frames;
 pub mod watch;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicI32;
+use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -271,6 +271,8 @@ pub const LOCAL_DEVICE_ID: &str = "local";
 #[derive(Debug)]
 pub struct Catalog {
     path: PathBuf,
+    /// [`Catalog::restored_at`].
+    restored_at: AtomicI64,
     conn: Mutex<Connection>,
     /// Scans are serialized; queries keep running on `conn` meanwhile.
     scan_lock: Mutex<()>,
@@ -343,8 +345,10 @@ impl Catalog {
         let opened_at = Instant::now();
         if let Some(r) = &repair {
             log_repair(r, "on open");
+            mark_loss(&path, r);
         }
         Ok(Self {
+            restored_at: AtomicI64::new(pa_library::backups::restored_at(&path)),
             path,
             conn: Mutex::new(conn),
             scan_lock: Mutex::new(()),
@@ -427,6 +431,11 @@ impl Catalog {
         })?;
         *self.index.lock().unwrap_or_else(|e| e.into_inner()) = None;
         log_repair(&report, "while open");
+        mark_loss(&self.path, &report);
+        self.restored_at.store(
+            pa_library::backups::restored_at(&self.path),
+            Ordering::Relaxed,
+        );
         Ok(Some(report))
     }
 
@@ -440,6 +449,12 @@ impl Catalog {
             .unwrap_or_else(|e| e.into_inner())
             .untold
             .take()
+    }
+
+    /// When the library last lost user data in a repair (Unix ms), 0 if
+    /// never (LIB-030): the family is asked for what it still has.
+    pub fn restored_at(&self) -> i64 {
+        self.restored_at.load(Ordering::Relaxed)
     }
 
     /// Path of the database file.
@@ -471,6 +486,15 @@ impl Catalog {
         // A panic while holding the lock leaves SQLite consistent
         // (transactions roll back on drop), so a poisoned lock is usable.
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Remembers a repair that lost user data ([`Catalog::restored_at`]).
+fn mark_loss(path: &Path, r: &RepairReport) {
+    if (r.restored.is_some() || r.user_data_lost)
+        && let Err(e) = pa_library::backups::mark_restored(path, now_ms())
+    {
+        tracing::warn!(target: "pa_catalog::repair", "the loss is not remembered: {e}");
     }
 }
 

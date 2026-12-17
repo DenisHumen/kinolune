@@ -17,6 +17,8 @@ use pa_catalog::pa_sync::seal::SealKey;
 use pa_catalog::pa_sync::{Op, OpId};
 use pa_catalog::{Catalog, FolderSyncMode, ItemRef, ProfileSettings};
 use pa_discovery::DeviceClass;
+use pa_library::backups::{self, CopyKind};
+use pa_library::rusqlite::Connection;
 use pa_scanner::CancelToken;
 use pa_secrets::MemoryStore;
 
@@ -45,6 +47,9 @@ impl SyncLibrary for Lib {
     }
     fn restate(&self) -> Result<usize, String> {
         self.0.restate().map_err(|e| e.to_string())
+    }
+    fn restored_at(&self) -> u64 {
+        u64::try_from(self.0.restored_at()).unwrap_or(0)
     }
 }
 
@@ -326,4 +331,98 @@ fn history_from_before_the_family_reaches_a_new_device() {
     let tablet = device("Tablet", DeviceClass::Mobile);
     join(&tablet);
     has_it(&tablet, "history reaches the third device");
+}
+
+/// Breaks the root page of `table` under an open library.
+fn break_table(db: &Path, table: &str) {
+    use std::io::{Seek, SeekFrom, Write};
+    let (page_size, root): (i64, i64) = {
+        let conn = Connection::open(db).unwrap();
+        conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+            .unwrap();
+        (
+            conn.query_row("PRAGMA page_size", [], |r| r.get(0))
+                .unwrap(),
+            conn.query_row(
+                "SELECT rootpage FROM sqlite_schema WHERE name = ?1",
+                [table],
+                |r| r.get(0),
+            )
+            .unwrap(),
+        )
+    };
+    let mut f = std::fs::OpenOptions::new().write(true).open(db).unwrap();
+    f.seek(SeekFrom::Start(((root - 1) * page_size) as u64))
+        .unwrap();
+    f.write_all(&[0x42, 0xff, 0xff, 0xff]).unwrap();
+    f.sync_all().unwrap();
+}
+
+/// LIB-030: the library of a device went back to a copy. What it had sent
+/// to the family since comes back from the others, once.
+#[test]
+fn what_a_rollback_lost_comes_back_from_the_family() {
+    let phone = device("Phone", DeviceClass::Mobile);
+    let tv = device("TV", DeviceClass::Tv);
+    tv.catalog.adopt_family_profiles().unwrap();
+    let code = phone.service.invite().unwrap().qr;
+    tv.service.join(&code).unwrap();
+    let at = |d: &Device| {
+        d.catalog
+            .progress(matrix(&d.catalog))
+            .unwrap()
+            .map(|p| p.position_ms)
+    };
+    let save = |position: i64, ago_ms: i64| {
+        let now = pa_catalog::pa_sync::hlc::system_ms() as i64;
+        phone
+            .catalog
+            .save_progress(
+                matrix(&phone.catalog),
+                position,
+                8_160_000,
+                now - ago_ms,
+                false,
+            )
+            .unwrap();
+        phone.service.flush();
+    };
+    save(1_000_000, 60_000);
+    wait("the first place reaches the TV", || {
+        link(&phone, &tv);
+        at(&tv) == Some(1_000_000)
+    });
+    // The copy of the phone, then it is watched on.
+    let db = phone.catalog.path().to_path_buf();
+    {
+        let conn = pa_library::open(&db).unwrap();
+        backups::make_copy(&conn, &db, CopyKind::Daily).unwrap();
+    }
+    save(5_000_000, 0);
+    wait("the second place reaches the TV", || {
+        link(&phone, &tv);
+        at(&tv) == Some(5_000_000)
+    });
+    wait("the TV acknowledged it", || {
+        phone.catalog.outbox_len().unwrap() == 0
+    });
+
+    // Both were closed meanwhile: nobody holds the change in memory.
+    phone.service.stop();
+    tv.service.stop();
+    break_table(&db, "profiles");
+    let report = phone
+        .catalog
+        .check_integrity(true)
+        .unwrap()
+        .expect("repaired");
+    assert!(report.restored.is_some(), "{report:?}");
+    assert!(phone.catalog.restored_at() > 0);
+    assert_eq!(at(&phone), Some(1_000_000));
+    assert!(phone.service.start().unwrap());
+    assert!(tv.service.start().unwrap());
+    wait("the second place comes back", || {
+        link(&phone, &tv);
+        at(&phone) == Some(5_000_000)
+    });
 }

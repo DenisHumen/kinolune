@@ -73,6 +73,7 @@ fn golden() -> Vec<(Message, String)> {
                 head: None,
                 nonce: None,
                 vv: None,
+                restored: None,
             }),
             r#"{"t":"hello","proto":{"min":1,"max":1},"device_id":"phone","role":"device","cursor":{"log":"j1","seq":41}}"#.into(),
         ),
@@ -85,6 +86,7 @@ fn golden() -> Vec<(Message, String)> {
                 head: None,
                 nonce: Some("0a1b".into()),
                 vv: None,
+                restored: None,
             }),
             r#"{"t":"hello","proto":{"min":1,"max":1},"device_id":"tv","role":"device","nonce":"0a1b"}"#.into(),
         ),
@@ -188,6 +190,7 @@ fn golden_v2() -> Vec<(Message, String)> {
                 head: None,
                 nonce: None,
                 vv: Some(vv.clone()),
+                restored: None,
             }),
             r#"{"t":"hello","proto":{"min":1,"max":2},"device_id":"phone","role":"device","vv":{"phone":7,"srv":3}}"#.into(),
         ),
@@ -537,6 +540,7 @@ fn phone_hands_playback_over_to_tv_through_a_hub() {
         head: Some(hub.head()),
         nonce: None,
         vv: None,
+        restored: None,
     })) else {
         panic!("not a hello");
     };
