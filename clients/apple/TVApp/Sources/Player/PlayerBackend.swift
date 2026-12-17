@@ -7,6 +7,8 @@
 // for UI tests without media; unit tests have their own fake.
 // `SampleBufferBackend` is our own engine (PLAY-APL-005), a beta choice in
 // Settings; a file it cannot open goes on in libmpv.
+// `SystemPlayerBackend` is AVPlayer (PLAY-APL-002): the core picks it for HDR
+// and Dolby Vision in MP4 and MOV, which libmpv only tone-maps here.
 import AlphaPlayerKit
 import Foundation
 import os
@@ -36,16 +38,20 @@ protocol PlayerBackend: AnyObject {
     func close()
     /// Another engine for a file this one could not open; nil: none.
     var fallback: (() throws -> PlayerBackend)? { get }
+    /// AVPlayer, which takes only what the core picked for it.
+    var isSystemPlayer: Bool { get }
 }
 
 extension PlayerBackend {
     var fallback: (() throws -> PlayerBackend)? { nil }
+    var isSystemPlayer: Bool { false }
 }
 
-/// Picks the engine for a request: the simulated clip of the fixture, or
-/// libmpv.
+/// Picks the engine for an item: the simulated clip of the fixture, the
+/// system player where the core says it shows more, or libmpv.
 enum PlayerBackends {
-    static func make(for uris: [String]) throws -> PlayerBackend {
+    static func make(for target: PlayTarget) throws -> PlayerBackend {
+        let uris = target.uris
         if let uri = uris.first, uri.hasPrefix(FixturePlayback.simulatedURI) {
             let ms = URLComponents(string: uri)?.queryItems?.first { $0.name == "ms" }?.value.flatMap(UInt64.init)
             return SimulatedBackend(durationMs: ms ?? 20000)
@@ -55,36 +61,97 @@ enum PlayerBackends {
         if uris.count == 1, UserDefaults.standard.bool(forKey: ownEngineKey) {
             return SampleBufferBackend()
         }
+        if target.systemPlayer { return SystemPlayerBackend() }
         return try MPVBackend()
+    }
+
+    /// Whether the next item needs another engine than `backend`: libmpv and
+    /// our engine take every file, AVPlayer only its own, and only the core
+    /// knows which those are.
+    static func fits(_ backend: PlayerBackend, _ target: PlayTarget) -> Bool {
+        if backend.isSystemPlayer { return target.systemPlayer }
+        return !target.systemPlayer || UserDefaults.standard.bool(forKey: ownEngineKey)
     }
 
     /// `UserDefaults`: «Kinolune engine (beta)».
     static let ownEngineKey = "player_own_engine"
 }
 
-/// The own engine (PLAY-APL-005): FFmpeg reads the file, the system decodes
-/// and shows it, with Match Content, HDR and Atmos of the system's players.
-/// Text subtitles are a label over the picture.
-final class SampleBufferBackend: PlayerBackend {
+/// Between an engine of the system and the hub of the player.
+/// Subtitle files are known before the film is open, and these engines take
+/// them only after that: they wait here for `Loaded`.
+private final class LoadGate: EngineListener, @unchecked Sendable {
+    private let hub: EngineEventHub
+    private let lock = NSLock()
+    private var loaded = false
+    private var waiting: [() -> Void] = []
+    /// Runs after `Loaded`, on the main queue.
+    var onLoaded: (() -> Void)?
+
+    init(hub: EngineEventHub) { self.hub = hub }
+
+    /// A new file: what waited for the old one is dropped.
+    func reset() {
+        lock.withLock {
+            loaded = false
+            waiting = []
+        }
+    }
+
+    func whenLoaded(_ work: @escaping () -> Void) {
+        let now = lock.withLock {
+            if !loaded { waiting.append(work) }
+            return loaded
+        }
+        if now { work() }
+    }
+
+    func onEvent(event: EngineEvent) {
+        hub.onEvent(event: event)
+        guard case .loaded = event else { return }
+        let work = lock.withLock {
+            loaded = true
+            defer { waiting = [] }
+            return waiting
+        }
+        // Not inside the engine's own report.
+        DispatchQueue.global(qos: .userInitiated).async { work.forEach { $0() } }
+        if let onLoaded { DispatchQueue.main.async(execute: onLoaded) }
+    }
+}
+
+/// AVPlayer (PLAY-APL-002): HDR10, HLG and Dolby Vision as they are, with
+/// Match Content. Subtitle files are a label over the picture; embedded
+/// subtitles are drawn by the system.
+final class SystemPlayerBackend: PlayerBackend {
     let hub = EngineEventHub()
-    private let engine: SampleBufferEngine
-    private let surface: Surface
+    private let engine: AVPlayerEngine
+    private let gate: LoadGate
+    private let surface: CaptionedSurface
     var videoView: UIView? { surface }
     var fallback: (() throws -> PlayerBackend)? { { try MPVBackend() } }
+    var isSystemPlayer: Bool { true }
 
     init() {
-        let logger = Logger(subsystem: "app.kinolune.tv", category: "engine")
-        engine = SampleBufferEngine(configuration: SampleBufferEngineConfiguration(
+        let logger = Logger(subsystem: "app.kinolune.tv", category: "avplayer")
+        engine = AVPlayerEngine(configuration: AVPlayerEngineConfiguration(
             log: { line in logger.notice("\(line, privacy: .private)") }
         ))
-        surface = Surface(engine: engine)
-        engine.setListener(listener: hub)
+        let video = AVPlayerVideoView(engine: engine)
+        surface = CaptionedSurface(video: video)
+        gate = LoadGate(hub: hub)
+        // The mode of the display follows the film.
+        gate.onLoaded = { [weak video] in video?.updateDisplayCriteria() }
+        engine.setListener(listener: gate)
         engine.setSubtitleTextHandler { [weak surface] text in
             DispatchQueue.main.async { surface?.show(text) }
         }
     }
 
-    func open(_ request: OpenRequest) throws { try engine.openMedia(request: request) }
+    func open(_ request: OpenRequest) throws {
+        gate.reset()
+        try engine.openMedia(request: request)
+    }
     func play() throws { try engine.play() }
     func pause() throws { try engine.pause() }
     func seek(to positionMs: UInt64) throws { try engine.seek(positionMs: positionMs) }
@@ -93,7 +160,60 @@ final class SampleBufferBackend: PlayerBackend {
     func setAudioTrack(_ id: String?) throws { try engine.setAudioTrack(id: id) }
     func setSubtitleTrack(_ id: String?) throws { try engine.setSubtitleTrack(id: id) }
     func addSidecarSubtitle(uri: String, title: String, language: String?) throws {
-        try engine.addSidecarSubtitle(uri: uri, title: title, language: language)
+        gate.whenLoaded { [engine] in
+            try? engine.addSidecarSubtitle(uri: uri, title: title, language: language)
+        }
+    }
+    func setSubtitleDelay(milliseconds: Int64) throws { engine.setSubtitleDelay(milliseconds: milliseconds) }
+    /// The system stops the layer of a hidden app by itself.
+    func setVideoSuspended(_: Bool) {}
+
+    func close() {
+        engine.setSubtitleTextHandler(nil)
+        engine.setListener(listener: nil)
+        try? engine.closeEngine()
+    }
+}
+
+/// The own engine (PLAY-APL-005): FFmpeg reads the file, the system decodes
+/// and shows it, with Match Content, HDR and Atmos of the system's players.
+/// Text subtitles are a label over the picture.
+final class SampleBufferBackend: PlayerBackend {
+    let hub = EngineEventHub()
+    private let engine: SampleBufferEngine
+    private let gate: LoadGate
+    private let surface: CaptionedSurface
+    var videoView: UIView? { surface }
+    var fallback: (() throws -> PlayerBackend)? { { try MPVBackend() } }
+
+    init() {
+        let logger = Logger(subsystem: "app.kinolune.tv", category: "engine")
+        engine = SampleBufferEngine(configuration: SampleBufferEngineConfiguration(
+            log: { line in logger.notice("\(line, privacy: .private)") }
+        ))
+        surface = CaptionedSurface(video: SampleBufferVideoView(engine: engine))
+        gate = LoadGate(hub: hub)
+        engine.setListener(listener: gate)
+        engine.setSubtitleTextHandler { [weak surface] text in
+            DispatchQueue.main.async { surface?.show(text) }
+        }
+    }
+
+    func open(_ request: OpenRequest) throws {
+        gate.reset()
+        try engine.openMedia(request: request)
+    }
+    func play() throws { try engine.play() }
+    func pause() throws { try engine.pause() }
+    func seek(to positionMs: UInt64) throws { try engine.seek(positionMs: positionMs) }
+    func setRate(_ rate: Double) throws { try engine.setRate(rate: rate) }
+    func setVolume(_ volume: Double) throws { try engine.setVolume(volume: volume) }
+    func setAudioTrack(_ id: String?) throws { try engine.setAudioTrack(id: id) }
+    func setSubtitleTrack(_ id: String?) throws { try engine.setSubtitleTrack(id: id) }
+    func addSidecarSubtitle(uri: String, title: String, language: String?) throws {
+        gate.whenLoaded { [engine] in
+            try? engine.addSidecarSubtitle(uri: uri, title: title, language: language)
+        }
     }
     func setSubtitleDelay(milliseconds: Int64) throws { engine.setSubtitleDelay(milliseconds: milliseconds) }
     /// The system stops a display layer of a hidden app by itself.
@@ -104,49 +224,49 @@ final class SampleBufferBackend: PlayerBackend {
         engine.setListener(listener: nil)
         try? engine.closeEngine()
     }
+}
 
-    /// The picture and the subtitles over it.
-    private final class Surface: UIView {
-        private let video: SampleBufferVideoView
-        private let label = UILabel()
-        private let plate = UIView()
+/// The picture and the subtitles over it.
+private final class CaptionedSurface: UIView {
+    private let video: UIView
+    private let label = UILabel()
+    private let plate = UIView()
 
-        init(engine: SampleBufferEngine) {
-            video = SampleBufferVideoView(engine: engine)
-            super.init(frame: .zero)
-            backgroundColor = .black
-            label.numberOfLines = 0
-            label.textAlignment = .center
-            label.textColor = .white
-            label.font = .systemFont(ofSize: 48, weight: .semibold)
-            plate.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-            plate.layer.cornerRadius = 12
-            plate.isHidden = true
-            plate.addSubview(label)
-            addSubview(video)
-            addSubview(plate)
-        }
+    init(video: UIView) {
+        self.video = video
+        super.init(frame: .zero)
+        backgroundColor = .black
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.textColor = .white
+        label.font = .systemFont(ofSize: 48, weight: .semibold)
+        plate.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        plate.layer.cornerRadius = 12
+        plate.isHidden = true
+        plate.addSubview(label)
+        addSubview(video)
+        addSubview(plate)
+    }
 
-        required init?(coder: NSCoder) { nil }
+    required init?(coder: NSCoder) { nil }
 
-        func show(_ text: String?) {
-            label.text = text
-            plate.isHidden = (text ?? "").isEmpty
-            setNeedsLayout()
-        }
+    func show(_ text: String?) {
+        label.text = text
+        plate.isHidden = (text ?? "").isEmpty
+        setNeedsLayout()
+    }
 
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            video.frame = bounds
-            let fit = label.sizeThatFits(CGSize(width: bounds.width * 0.8, height: bounds.height / 3))
-            let size = CGSize(width: ceil(fit.width) + 36, height: ceil(fit.height) + 16)
-            plate.frame = CGRect(
-                x: (bounds.width - size.width) / 2,
-                y: bounds.height * 0.93 - size.height,
-                width: size.width, height: size.height
-            )
-            label.frame = plate.bounds.insetBy(dx: 18, dy: 8)
-        }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        video.frame = bounds
+        let fit = label.sizeThatFits(CGSize(width: bounds.width * 0.8, height: bounds.height / 3))
+        let size = CGSize(width: ceil(fit.width) + 36, height: ceil(fit.height) + 16)
+        plate.frame = CGRect(
+            x: (bounds.width - size.width) / 2,
+            y: bounds.height * 0.93 - size.height,
+            width: size.width, height: size.height
+        )
+        label.frame = plate.bounds.insetBy(dx: 18, dy: 8)
     }
 }
 

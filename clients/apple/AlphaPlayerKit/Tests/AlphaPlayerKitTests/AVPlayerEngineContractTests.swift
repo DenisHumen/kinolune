@@ -2,9 +2,6 @@
 // PLAY-APL-002: AVPlayerEngine against the PlayerEngine contract of the core
 // (pa_playback::contract::CASES, run from Rust over UniFFI), on the MP4
 // fixtures of scripts/make-fixtures.sh.
-//
-// Opt-in until the first run on a Mac: PA_AVPLAYER_CONTRACT=1 (simulators:
-// TEST_RUNNER_PA_AVPLAYER_CONTRACT=1) together with PA_PLAYER_FIXTURES.
 
 #if canImport(AVFoundation)
 import AlphaPlayerKit
@@ -16,10 +13,6 @@ extension TestMedia {
     /// The contract fixture as MP4 (H.264, AAC eng default + AAC rus,
     /// mov_text eng off): what AVPlayer plays.
     static func avPlayerContractFixture() throws -> ContractFixture {
-        let env = ProcessInfo.processInfo.environment
-        guard env["PA_AVPLAYER_CONTRACT"] == "1" else {
-            throw XCTSkip("PA_AVPLAYER_CONTRACT is not 1; the AVPlayer contract run is opt-in (PLAY-APL-002)")
-        }
         let dir = try directory("PA_PLAYER_FIXTURES")
         let item = { (name: String) in MediaSource(uri: dir.appendingPathComponent(name).absoluteString, title: name) }
         return ContractFixture(
@@ -85,10 +78,17 @@ final class AVPlayerHarness: PlayerEngineHarness, @unchecked Sendable {
 final class AVPlayerEngineContractTests: XCTestCase {
     private func run(_ name: String) throws {
         let harness = try AVPlayerHarness(fixture: TestMedia.avPlayerContractFixture())
-        defer { try? harness.player.closeEngine() }
-        if let failure = playerEngineContractRun(name: name, harness: harness) {
-            XCTFail("\(name): \(failure)")
+        // AVPlayer reports «ready» on the main queue: the case waits on
+        // another thread, the main run loop turns meanwhile, as in an app.
+        let done = expectation(description: name)
+        var failure: String?
+        DispatchQueue.global(qos: .userInitiated).async {
+            failure = playerEngineContractRun(name: name, harness: harness)
+            try? harness.player.closeEngine()
+            done.fulfill()
         }
+        wait(for: [done], timeout: 300)
+        if let failure { XCTFail("\(name): \(failure)") }
     }
 
     func testKind() {
@@ -127,6 +127,28 @@ final class AVPlayerEngineContractTests: XCTestCase {
     func testPlaylistAdvanceAndJump() throws { try run("playlist_advance_and_jump") }
     func testRepeatOne() throws { try run("repeat_one") }
     func testStats() throws { try run("stats") }
+    /// HEVC marked `hvc1` has a picture. AVPlayer opens `hev1` (parameter
+    /// sets inside the stream) as well, but with sound only: that must be an
+    /// error, so the player goes on in libmpv.
+    func testHEVCTags() throws {
+        let dir = try TestMedia.directory("PA_PLAYER_FIXTURES")
+        for (name, shown) in [("hevc-hvc1.mp4", true), ("hevc-hev1.mp4", false)] {
+            let url = dir.appendingPathComponent(name)
+            let engine = AVPlayerEngine(configuration: AVPlayerEngineConfiguration(muted: true))
+            defer { try? engine.closeEngine() }
+            try engine.openMedia(request: OpenRequest(
+                items: [MediaSource(uri: url.absoluteString, title: nil)], index: 0, startPositionMs: 0, play: true
+            ))
+            let until = Date().addingTimeInterval(10)
+            while Date() < until, !engine.state().loaded, engine.state().error == nil {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            let s = engine.state()
+            XCTAssertEqual(s.loaded && s.error == nil, shown, name)
+        }
+    }
+
     func testClose() throws { try run("close") }
 }
 #endif
