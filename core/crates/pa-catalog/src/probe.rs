@@ -25,6 +25,9 @@
 //!   few unreachable files slowed the probe of the rest to a crawl and 32 of
 //!   them stopped it.
 //!
+//! BUG-152: extras in a folder of their own (`Featurettes/`) have no `files`
+//! row; [`ProbeScope::All`] reads their duration last, into `group_assets`.
+//!
 //! FFmpeg is loaded at run time; without it the step is skipped and the
 //! files stay pending for a later scan.
 
@@ -32,7 +35,7 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 
-use pa_library::rusqlite::Connection;
+use pa_library::rusqlite::{Connection, params};
 use pa_probe::store::{mark_unreadable, store};
 use pa_probe::{Ffmpeg, MediaInfo, ProbeError, ProbeErrorKind, ProbeOptions};
 use pa_scanner::CancelToken;
@@ -130,7 +133,11 @@ pub(crate) fn run(
         let later = deferred(conn, source_id)?;
         files.retain(|(_, path)| !later.contains(path));
     }
-    if files.is_empty() {
+    let extras = match scope {
+        ProbeScope::First => Vec::new(),
+        ProbeScope::All => pending_extras(conn, source_id)?,
+    };
+    if files.is_empty() && extras.is_empty() {
         return Ok(None);
     }
     let ffmpeg = match Ffmpeg::shared() {
@@ -141,7 +148,7 @@ pub(crate) fn run(
             // loader does not look loses every duration silently (BUG-088).
             tracing::warn!(
                 target: "pa_catalog::probe",
-                pending = files.len(),
+                pending = files.len() + extras.len(),
                 "probe skipped, FFmpeg not loaded: {e}"
             );
             return Ok(None);
@@ -153,18 +160,89 @@ pub(crate) fn run(
         ..ProbeOptions::default()
     };
     let probe = |path: &str| probe_one(vfs, ffmpeg, &options, path);
-    run_with(conn, &probe, &stop, &files, cancel, on_progress)
+    let total = files.len() + extras.len();
+    let message = run_with(
+        conn,
+        &probe,
+        &save_file,
+        &stop,
+        &files,
+        cancel,
+        &mut |d, _| {
+            on_progress(d, total);
+        },
+    )?;
+    // FFmpeg itself failed, or the run was cancelled: the rest is for later.
+    if stop.load(Ordering::Relaxed) || cancel.is_cancelled() {
+        return Ok(message);
+    }
+    let of_extras = run_with(
+        conn,
+        &probe,
+        &save_extra,
+        &stop,
+        &extras,
+        cancel,
+        &mut |d, _| on_progress(files.len() + d, total),
+    )?;
+    Ok(message.or(of_extras))
+}
+
+/// Writes what a probe found; `Later` and `Stop` write nothing.
+type Save = dyn Fn(&Connection, i64, Probed, i64) -> Result<(), Error>;
+
+fn save_file(conn: &Connection, id: i64, probed: Probed, now_ms: i64) -> Result<(), Error> {
+    match probed {
+        Probed::Info(info) => store(conn, id, &info, now_ms)?,
+        Probed::Unreadable => mark_unreadable(conn, id, now_ms)?,
+        Probed::Later | Probed::Stop(_) => {}
+    }
+    Ok(())
+}
+
+/// An extra without a `files` row: its duration is all the card shows.
+fn save_extra(conn: &Connection, id: i64, probed: Probed, now_ms: i64) -> Result<(), Error> {
+    let duration = match probed {
+        Probed::Info(info) => info
+            .duration_ms
+            .and_then(|ms| i64::try_from(ms).ok())
+            .filter(|ms| *ms > 0),
+        Probed::Unreadable => None,
+        Probed::Later | Probed::Stop(_) => return Ok(()),
+    };
+    conn.prepare_cached(
+        "UPDATE group_assets SET duration_ms = ?2, probed_at_ms = ?3 WHERE id = ?1",
+    )?
+    .execute(params![id, duration, now_ms])?;
+    Ok(())
+}
+
+const PENDING_EXTRAS: &str = "FROM group_assets ga JOIN file_groups g ON g.id = ga.group_id
+     WHERE g.source_id = ?1 AND ga.role = 'extra' AND ga.file_id IS NULL
+       AND ga.probed_at_ms IS NULL";
+
+/// Extras of `source_id` the probe has not read.
+fn pending_extras(conn: &Connection, source_id: i64) -> Result<Vec<(i64, String)>, Error> {
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT ga.id, ga.path {PENDING_EXTRAS} ORDER BY ga.id"
+    ))?;
+    let rows = stmt.query_map([source_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 fn run_with(
     conn: &Connection,
     probe: &(dyn Fn(&str) -> Probed + Sync),
+    save: &Save,
     stop: &AtomicBool,
     files: &[(i64, String)],
     cancel: &CancelToken,
     on_progress: &mut dyn FnMut(usize, usize),
 ) -> Result<Option<String>, Error> {
     let total = files.len();
+    if total == 0 {
+        return Ok(None);
+    }
     let next = AtomicUsize::new(0);
     let (tx, rx) = mpsc::channel::<(usize, Probed)>();
     on_progress(0, total);
@@ -196,16 +274,14 @@ fn run_with(
             }
             let now = crate::now_ms();
             conn.execute_batch("BEGIN")?;
-            let result = pending.drain(..).try_for_each(|(id, p)| match p {
-                Probed::Info(info) => store(conn, id, &info, now),
-                Probed::Unreadable => mark_unreadable(conn, id, now),
-                Probed::Later | Probed::Stop(_) => Ok(()),
-            });
+            let result = pending
+                .drain(..)
+                .try_for_each(|(id, p)| save(conn, id, p, now));
             match result {
                 Ok(()) => conn.execute_batch("COMMIT")?,
                 Err(e) => {
                     let _ = conn.execute_batch("ROLLBACK");
-                    return Err(e.into());
+                    return Err(e);
                 }
             }
             Ok(())
@@ -247,20 +323,26 @@ fn run_with(
     })
 }
 
-/// Number of files of `source_id` waiting for a probe.
+/// Number of files and extras of `source_id` waiting for a probe.
 fn pending_count(conn: &Connection, source_id: i64) -> Result<i64, Error> {
-    Ok(conn.query_row(
+    let files: i64 = conn.query_row(
         "SELECT count(*) FROM files
          WHERE source_id = ?1 AND probed_at_ms IS NULL AND missing_since_ms IS NULL",
         [source_id],
         |r| r.get(0),
-    )?)
+    )?;
+    let extras: i64 = conn.query_row(
+        &format!("SELECT count(*) {PENDING_EXTRAS}"),
+        [source_id],
+        |r| r.get(0),
+    )?;
+    Ok(files + extras)
 }
 
 impl Catalog {
     /// Probes what the scans left for later ([`ProbeScope::First`]): the
-    /// later episodes of series folders, and files that could not be read
-    /// last time. Run it after the metadata run; serialized with scans.
+    /// later episodes of series folders, extras without a `files` row, and
+    /// files that could not be read last time. Run it after the metadata run; serialized with scans.
     /// Updates are [`ScanStep::Probing`]; a source that cannot be reached
     /// is reported and skipped.
     pub fn probe_deferred(
@@ -317,10 +399,57 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pa_library::rusqlite::params;
     use pa_vfs::{ErrorKind, VfsError};
     use std::sync::Mutex;
     use std::time::Duration;
+
+    /// BUG-152: an extra in its own folder gets a duration; a file that
+    /// cannot be read is not tried again, one that timed out is.
+    #[test]
+    fn extras_without_a_files_row_get_a_duration() {
+        let (conn, _) = library(0, 0);
+        conn.execute_batch(
+            "INSERT INTO file_groups (id, source_id, kind, root_path, skeleton)
+             VALUES (1, 1, 'movie_folder', '/M', 'm');
+             INSERT INTO group_assets (id, group_id, path, role, extra_type) VALUES
+                 (1, 1, '/M/Featurettes/a.mkv', 'extra', 'featurette'),
+                 (2, 1, '/M/Featurettes/b.mkv', 'extra', 'featurette'),
+                 (3, 1, '/M/Featurettes/c.mkv', 'extra', 'featurette'),
+                 (4, 1, '/M/poster.jpg', 'art', NULL);",
+        )
+        .unwrap();
+        let extras = pending_extras(&conn, 1).unwrap();
+        assert_eq!(extras.len(), 3, "art is not probed");
+        assert_eq!(pending_count(&conn, 1).unwrap(), 3);
+        let probe = |path: &str| match path {
+            "/M/Featurettes/a.mkv" => Probed::Info(Box::new(MediaInfo {
+                duration_ms: Some(95_000),
+                ..MediaInfo::default()
+            })),
+            "/M/Featurettes/b.mkv" => Probed::Unreadable,
+            _ => Probed::Later,
+        };
+        run_with(
+            &conn,
+            &probe,
+            &save_extra,
+            &AtomicBool::new(false),
+            &extras,
+            &CancelToken::new(),
+            &mut |_, _| {},
+        )
+        .unwrap();
+        let duration: i64 = conn
+            .query_row(
+                "SELECT duration_ms FROM group_assets WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(duration, 95_000);
+        let left = pending_extras(&conn, 1).unwrap();
+        assert_eq!(left, [(3, "/M/Featurettes/c.mkv".to_owned())]);
+    }
 
     fn library(n_slow: usize, n_ok: usize) -> (Connection, Vec<(i64, String)>) {
         let conn = pa_library::open_in_memory().unwrap();
@@ -368,6 +497,7 @@ mod tests {
         let message = run_with(
             &conn,
             &probe,
+            &save_file,
             &AtomicBool::new(false),
             &files,
             &CancelToken::new(),
@@ -399,6 +529,7 @@ mod tests {
         let message = run_with(
             &conn,
             &probe,
+            &save_file,
             &AtomicBool::new(false),
             &files,
             &CancelToken::new(),
@@ -423,7 +554,16 @@ mod tests {
             cancel.cancel();
             Probed::Unreadable
         };
-        run_with(&conn, &probe, &stop, &files, &cancel, &mut |_, _| {}).unwrap();
+        run_with(
+            &conn,
+            &probe,
+            &save_file,
+            &stop,
+            &files,
+            &cancel,
+            &mut |_, _| {},
+        )
+        .unwrap();
         let left = pa_probe::store::pending_files(&conn, 1, usize::MAX).unwrap();
         assert!(left.len() > 30, "stopped early, {} left", left.len());
     }

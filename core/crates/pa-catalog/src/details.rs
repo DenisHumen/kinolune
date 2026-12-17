@@ -228,7 +228,8 @@ fn tech(conn: &Connection, file_id: i64) -> Result<Option<TechInfo>, Error> {
 fn group_assets(conn: &Connection, file_id: i64) -> Result<(Vec<Extra>, Option<FileRef>), Error> {
     let mut stmt = conn.prepare_cached(
         "SELECT g.source_id, s.uri, ga.path, ga.role, ga.extra_type, ga.art_kind,
-                ga.season_number, coalesce(f.size_bytes, ga.size_bytes), f.duration_ms
+                ga.season_number, coalesce(f.size_bytes, ga.size_bytes),
+                coalesce(f.duration_ms, ga.duration_ms)
          FROM file_group_members me
          JOIN file_groups g ON g.id = me.group_id
          JOIN sources s ON s.id = g.source_id

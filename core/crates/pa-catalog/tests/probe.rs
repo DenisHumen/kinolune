@@ -120,3 +120,54 @@ fn non_ascii_names_are_probed_and_recognized() {
         eprintln!("no FFmpeg: the probe path was not exercised");
     }
 }
+
+/// BUG-152: an extra in a folder of its own has no `files` row, so nothing
+/// read its duration. The deferred probe does (with FFmpeg), and a later
+/// analysis of the folder keeps it.
+#[test]
+fn an_extra_in_its_own_folder_gets_a_duration() {
+    let dir = tempfile::tempdir().unwrap();
+    let movie = dir.path().join("media/Arrival (2016)");
+    std::fs::create_dir_all(movie.join("Featurettes")).unwrap();
+    std::fs::write(movie.join("Arrival.2016.1080p.mkv"), wav()).unwrap();
+    std::fs::write(movie.join("Featurettes/Making Of.mkv"), wav()).unwrap();
+    let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+    let root = dir.path().join("media");
+    cat.add_source(None, "local", "Videos", root.to_str().unwrap(), None)
+        .unwrap();
+    let cancel = CancelToken::new();
+    cat.scan(None, &cancel, &mut |_| {}).unwrap();
+    let extra = || {
+        let movies = cat.movies().unwrap();
+        assert_eq!(movies.len(), 1);
+        let mut d = cat.details(movies[0].id).unwrap();
+        assert_eq!(d.extras.len(), 1);
+        d.extras.remove(0).duration_ms
+    };
+    assert_eq!(extra(), None, "extras wait for the deferred probe");
+
+    cat.probe_deferred(&cancel, &mut |_| {}).unwrap();
+    let conn = pa_library::open(cat.path()).unwrap();
+    if pa_probe::Ffmpeg::shared().is_ok() {
+        let d = extra().expect("duration probed");
+        assert!((1900..=2100).contains(&d), "{d}");
+    } else {
+        eprintln!("no FFmpeg: what the probe would write");
+        conn.execute(
+            "UPDATE group_assets SET duration_ms = 2000, probed_at_ms = 1 WHERE role = 'extra'",
+            [],
+        )
+        .unwrap();
+    }
+    let before = extra();
+
+    // The folder changed: its group is written again, the probe is not lost.
+    std::fs::write(movie.join("poster.jpg"), b"jpg").unwrap();
+    cat.scan(None, &cancel, &mut |_| {}).unwrap();
+    assert_eq!(extra(), before);
+
+    // Another file under the same name is probed again.
+    std::fs::write(movie.join("Featurettes/Making Of.mkv"), b"other").unwrap();
+    cat.scan(None, &cancel, &mut |_| {}).unwrap();
+    assert_eq!(extra(), None);
+}
