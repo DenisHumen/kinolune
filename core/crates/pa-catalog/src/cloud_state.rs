@@ -117,6 +117,30 @@ impl Catalog {
         Ok(ops.len())
     }
 
+    /// LIB-030: the library lost user data after the last good round of
+    /// `table` (`sync_folder` or `sync_cloud`): what this device wrote to
+    /// its own journal since is read back, too.
+    pub(crate) fn read_own_after_loss(
+        &self,
+        table: &str,
+        me: &str,
+        cursors: &mut pa_sync::folder::Cursors,
+    ) -> Result<(), Error> {
+        let lost = self.restored_at();
+        if lost == 0 {
+            return Ok(());
+        }
+        let last: Option<i64> = self.lock().query_row(
+            &format!("SELECT last_sync_ms FROM {table} WHERE id = 1"),
+            [],
+            |r| r.get(0),
+        )?;
+        if last.unwrap_or(0) < lost {
+            cursors.entry(me.to_owned()).or_default();
+        }
+        Ok(())
+    }
+
     /// Everything of this device that syncs, as ops of `me` (see the
     /// module). Passwords, PINs and tokens are sealed with `seal`, as in the
     /// outbox; what may go to the cloud the journal decides.

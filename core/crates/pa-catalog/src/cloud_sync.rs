@@ -285,6 +285,7 @@ impl Catalog {
             }
         }
         let mut cursors: Cursors = serde_json::from_str(&cursors).unwrap_or_default();
+        self.read_own_after_loss("sync_cloud", device_id, &mut cursors)?;
         let now_u = u64::try_from(now_ms()).unwrap_or(0);
         let folder = Folder::with_trust(vfs, trust).with_seal(seal);
         let mut backend = FolderBackend::new(folder, snapshot.unsigned_abs());

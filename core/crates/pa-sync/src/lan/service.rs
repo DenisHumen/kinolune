@@ -72,6 +72,11 @@ pub trait SyncLibrary: Send + Sync + 'static {
     fn restate(&self) -> std::result::Result<usize, String> {
         Ok(0)
     }
+    /// When the library last lost user data (Unix ms), 0 if never (LIB-030):
+    /// the other devices then [`restate`](Self::restate).
+    fn restored_at(&self) -> u64 {
+        0
+    }
 }
 
 /// `shared.json`: the devices of a family this one has handed its whole
@@ -81,6 +86,9 @@ pub trait SyncLibrary: Send + Sync + 'static {
 struct SharedWith {
     family: String,
     devices: std::collections::BTreeSet<String>,
+    /// The loss of data (`hello.restored`) a device was last helped with.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    restored: std::collections::BTreeMap<String, u64>,
 }
 
 /// The sealing key of a family: its id, epoch and family key.
@@ -2044,6 +2052,7 @@ impl Inner {
             ..self.config.lan.clone()
         };
         lan.class = self.config.class;
+        lan.restored = self.library.restored_at();
         let (node, events) = match LanNode::start(lan.clone(), family).await {
             Ok(started) => started,
             Err(_) if port != 0 => {
@@ -2116,6 +2125,7 @@ impl Inner {
     /// Hands a device linked for the first time everything there was before
     /// (BUG-155): its own history may be years old, and the journal of a LAN
     /// hub lives in memory. Only direct links count: a hub passes the ops on.
+    /// The same for a device whose library lost data (LIB-030), once per loss.
     fn restate_to_new(&self, node: &LanNode) {
         let linked: Vec<String> = node.links().into_iter().chain(node.hub()).collect();
         if linked.is_empty() {
@@ -2139,13 +2149,23 @@ impl Inner {
                 ..SharedWith::default()
             };
         }
-        if linked.iter().all(|id| shared.devices.contains(id)) {
+        let losses: Vec<(String, u64)> = linked
+            .iter()
+            .map(|id| (id.clone(), node.peer_restored(id)))
+            .filter(|(id, ms)| *ms > 0 && shared.restored.get(id) != Some(ms))
+            .collect();
+        if losses.is_empty() && linked.iter().all(|id| shared.devices.contains(id)) {
             return;
         }
         match self.library.restate() {
             Ok(ops) => {
-                tracing::info!(ops, "sync: a new device gets the whole state");
+                tracing::info!(
+                    ops,
+                    after_loss = losses.len(),
+                    "sync: a new device, or one that lost data, gets the whole state"
+                );
                 shared.devices.extend(linked);
+                shared.restored.extend(losses);
                 let saved = serde_json::to_vec(&shared)
                     .map_err(std::io::Error::from)
                     .and_then(|b| std::fs::write(&path, b));
@@ -3314,6 +3334,7 @@ async fn flush_loop(weak: Weak<Inner>, node: Weak<LanNode>) {
         let (Some(inner), Some(node)) = (weak.upgrade(), node.upgrade()) else {
             return;
         };
+        node.set_restored(inner.library.restored_at());
         inner.restate_to_new(&node);
         inner.publish_pending(&node);
         drop(node);

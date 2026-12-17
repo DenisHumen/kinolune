@@ -1051,6 +1051,10 @@ impl<'a> Folder<'a> {
     /// `now_ms` is not used since SYNC-018 (ops with a clock far ahead are
     /// applied, the replica flags them); it stays for the callers.
     ///
+    /// The own journal is read too when `cursors` has an entry for `me`, to
+    /// its end, and the entry is taken out (LIB-030): a library that went
+    /// back to a copy lost what it had written here since.
+    ///
     /// Only signed lines of active members of the family are applied
     /// (BUG-040); without the family's keys ([`Self::with_trust`]) nothing
     /// is read. Refusals are counted in the report.
@@ -1088,12 +1092,14 @@ impl<'a> Folder<'a> {
             .filter(|e| e.metadata.is_file())
             .filter_map(|e| {
                 let device = journal_device(&e.name)?.to_owned();
-                (device != me).then_some((device, e))
+                (device != me || cursors.contains_key(me)).then_some((device, e))
             })
             .collect();
         journals.sort_by(|a, b| a.0.cmp(&b.0));
         for (device, file) in journals {
-            report.devices.push(device.clone());
+            if device != me {
+                report.devices.push(device.clone());
+            }
             // A stranger's journal, or every journal without a family: not
             // read, the cursor stays (BUG-040).
             let Some(trust) = self.trust else {
@@ -1117,6 +1123,9 @@ impl<'a> Folder<'a> {
             // sign of a compaction (a snapshot may keep the size, and many
             // servers give the time in whole seconds).
             match self.read_journal(&device, &file.path, cursor, &mut sink) {
+                Ok(()) if device == me => {
+                    cursors.remove(me);
+                }
                 Ok(()) => {}
                 // The source as a whole is away or refuses us.
                 Err(e) if is_source_down(&e) => return Err(e.into()),

@@ -676,6 +676,7 @@ where
             head: None,
             nonce: Some(nonce.clone()),
             vv: Some(hub.vector()),
+            restored: None,
         }),
     )
     .await?;

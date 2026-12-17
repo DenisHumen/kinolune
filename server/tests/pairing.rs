@@ -126,6 +126,7 @@ fn hello(device: &str, nonce: Option<String>) -> Message {
         head: None,
         nonce,
         vv: None,
+        restored: None,
     })
 }
 
