@@ -669,7 +669,14 @@ impl Offline {
             if matches!(item, ItemRef::Track(_)) {
                 continue;
             }
-            let progress = self.inner.catalog.progress(item)?;
+            let progress = match self.inner.catalog.progress(item) {
+                Ok(p) => p,
+                // Hidden from the active profile or gone from the library
+                // (BUG-195): nothing is known, so its mark stays, and the
+                // other copies are still cleaned up.
+                Err(pa_catalog::Error::NotFound(_)) => continue,
+                Err(e) => return Err(e.into()),
+            };
             let watched_at = progress.filter(|p| p.watched).map(|p| p.updated_at_ms);
             if watched_at.is_some() != copy.watched_at_ms.is_some() {
                 self.inner

@@ -41,6 +41,7 @@ import '../profiles/profile_picker.dart';
 import '../profiles/profiles_screen.dart';
 import '../services/app_services.dart';
 import '../services/image_cache_control.dart';
+import '../sources/source_address.dart' show playlistDisplay;
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_settings_section.dart';
 import '../trakt/trakt_settings.dart';
@@ -1295,7 +1296,7 @@ class _SourceTile extends StatelessWidget {
       icon: smb ? Icons.lan_outlined : Icons.folder_outlined,
       title: smb ? '${source.name}  ${l.settingsSourceSmbSuffix}' : source.name,
       subtitle: [
-        displayFilePath(l, source.path),
+        displayFilePath(l, playlistDisplay(source.path)),
         if (source.username != null) l.settingsSourceUser(source.username!),
       ].join('  ·  '),
       trailing: Row(

@@ -412,6 +412,49 @@ fn a_killed_process_resumes_from_the_part_file() {
     assert_eq!(std::fs::read(copy.folder.join(MOVIE)).unwrap(), data);
 }
 
+/// BUG-195: a copy whose film left the library does not stop the cleanup of
+/// the others.
+#[test]
+fn cleanup_goes_on_when_an_item_is_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = open(dir.path(), test_copy_config());
+    for (name, seed) in [("Alien (1979)", 1), ("Heat (1995)", 2)] {
+        put(
+            &env.share,
+            &format!("Movies/{name}/{name}.mkv"),
+            &content(100_000, seed),
+        );
+    }
+    env.scan();
+    let movies = env.catalog.movies().unwrap();
+    assert_eq!(movies.len(), 2);
+    for m in &movies {
+        let job = env
+            .offline
+            .download(&Selection::Item(m.id), &DownloadOptions::default())
+            .unwrap()[0];
+        wait_for(&env, job, JobState::Done);
+    }
+    let heat = movies.iter().find(|m| m.title == "Heat").unwrap();
+    env.catalog
+        .save_progress(
+            heat.id,
+            3_000_000,
+            3_000_000,
+            pa_jobs::system_now_ms() - 1000,
+            true,
+        )
+        .unwrap();
+    std::fs::remove_dir_all(env.share.join("Movies/Alien (1979)")).unwrap();
+    env.scan();
+    env.offline.set_delete_watched(Some(0)).unwrap();
+    let report = env.offline.cleanup().unwrap();
+    assert_eq!(report.trashed.len(), 1, "{report:?}");
+    let left = env.offline.copies().unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].title, "Alien");
+}
+
 #[test]
 fn a_season_queues_one_job_per_episode_and_retention_deletes_watched() {
     let dir = tempfile::tempdir().unwrap();
