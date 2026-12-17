@@ -194,6 +194,19 @@ class AppShellState extends State<AppShell> {
     Section.settings,
   ];
 
+  void toggleTvMode() => _services?.tvMode.toggle();
+
+  /// TV-005: the section [by] places further in the menu (a gamepad's
+  /// bumpers); not under a dialog or the player.
+  void stepSection(int by) {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final all = menuSections;
+    final to = (all.indexOf(_section) + by).clamp(0, all.length - 1);
+    if (all[to] == _section) return;
+    select(all[to]);
+    if (KDensity.of(context).isTv) _menuFocus[all[to]]!.requestFocus();
+  }
+
   void select(Section s) {
     if (s == Section.twitch && !_showTwitch) s = Section.home;
     if (s == Section.music && !_showMusic) s = Section.home;
@@ -1346,9 +1359,67 @@ class _SidebarPanel extends StatelessWidget {
           ),
           _DownloadsEntry(shell: shell, compact: iconOnly),
           _ScanProgress(compact: iconOnly),
+          _TvModeEntry(compact: iconOnly),
           const SizedBox(height: 6),
         ],
       ),
+    );
+  }
+}
+
+/// TV-005: «Режим ТВ» at the bottom of a computer's sidebar.
+class _TvModeEntry extends StatelessWidget {
+  const _TvModeEntry({required this.compact});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final tv = Services.of(context).tvMode;
+    if (!tv.supported || FormFactorScope.of(context) != FormFactor.desktop) {
+      return const SizedBox.shrink();
+    }
+    final label = context.l10n.tvModeTitle;
+    final icon = Icon(Icons.tv_rounded, size: 17, color: KColors.textSecondary);
+    final item = KFocusable(
+      key: const ValueKey('nav-tv-mode'),
+      onActivate: tv.toggle,
+      focusScale: 1,
+      light: false,
+      radius: 8,
+      semanticLabel: label,
+      builder: (context, hovered) => ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: hovered ? KColors.overlay(.06) : null,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: compact
+              ? icon
+              : Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: KColors.textSecondary),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: compact
+          ? Tooltip(message: label, excludeFromSemantics: true, child: item)
+          : item,
     );
   }
 }
@@ -1762,8 +1833,8 @@ class _TabletLayout extends StatelessWidget {
                         tabs: [
                           for (final s in sections)
                             PhoneTab(
-                              icon: _phoneIcons(s).$1,
-                              selectedIcon: _phoneIcons(s).$2,
+                              icon: _tabletIcon(s),
+                              selectedIcon: _tabletIcon(s),
                               label: s.label(l),
                             ),
                         ],
@@ -1952,6 +2023,14 @@ class _PhoneLayout extends StatelessWidget {
 }
 
 /// Outline and filled glyphs of a phone tab.
+/// BUG-174: a small tablet shows the tabs without words, so films and
+/// shows need signs of their own.
+IconData _tabletIcon(Section s) => switch (s) {
+  Section.movies => CupertinoIcons.film,
+  Section.shows => CupertinoIcons.tv,
+  _ => _phoneIcons(s).$1,
+};
+
 (IconData, IconData) _phoneIcons(Section s) => switch (s) {
   Section.home => (CupertinoIcons.house, CupertinoIcons.house_fill),
   Section.movies || Section.shows => (
@@ -2035,6 +2114,10 @@ class _TvLayout extends StatelessWidget {
                     section: Section.settings,
                     iconOnly: true,
                   ),
+                  if (Services.of(context).tvMode.on) ...[
+                    const SizedBox(width: 6),
+                    const _LeaveTvMode(),
+                  ],
                 ],
               ),
             ),
@@ -2064,6 +2147,34 @@ class _TvLayout extends StatelessWidget {
   }
 }
 
+/// TV-005: back to the window, at the end of the menu.
+class _LeaveTvMode extends StatelessWidget {
+  const _LeaveTvMode();
+
+  @override
+  Widget build(BuildContext context) => KFocusable(
+    key: const ValueKey('nav-tv-mode-leave'),
+    onActivate: Services.of(context).tvMode.toggle,
+    radius: 999,
+    light: false,
+    focusScale: 1.1,
+    semanticLabel: context.l10n.tvModeLeave,
+    builder: (context, focused) => AnimatedContainer(
+      duration: KMotion.focus,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: focused ? KColors.focusFill : Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Icon(
+        Icons.close_fullscreen_rounded,
+        size: 20,
+        color: focused ? KColors.focusLabel : KColors.textSecondary,
+      ),
+    ),
+  );
+}
+
 class _TvTab extends StatelessWidget {
   const _TvTab({
     required this.shell,
@@ -2082,7 +2193,7 @@ class _TvTab extends StatelessWidget {
     return KFocusable(
       selected: selected,
       focusNode: shell._menuFocus[section],
-      autofocus: section == shell.widget.initialSection,
+      autofocus: section == shell.section,
       onActivate: () => shell.select(section),
       onFocusChange: (f) {
         if (f && shell.section != section) shell.select(section);

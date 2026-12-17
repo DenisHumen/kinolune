@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MPL-2.0
+name: pa_media_session
+description: "What plays, shown by the system (PLAY-DSK-006): Now Playing and the remote commands on iPhone, iPad and Mac, MPRIS on Linux."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.9.0
+  flutter: ">=3.35.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # MPL-2.0, pure Dart: the session bus of Linux.
+  dbus: ^0.8.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: PaMediaSessionPlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: PaMediaSessionPlugin
+        sharedDarwinSource: true

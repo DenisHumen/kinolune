@@ -9357,6 +9357,26 @@
   "@traktWhatSyncs": {
     "description": "Trakt (SYNC-011)."
   },
+  "tvModeLeave": "Leave TV mode",
+  "@tvModeLeave": {
+    "description": "TV-005: the TV mode of a computer"
+  },
+  "tvModeOnStart": "Open on start",
+  "@tvModeOnStart": {
+    "description": "TV-005: the TV mode of a computer"
+  },
+  "tvModeOpen": "Open TV mode",
+  "@tvModeOpen": {
+    "description": "TV-005: the TV mode of a computer"
+  },
+  "tvModeSubtitle": "Full screen, large cards, a gamepad or the arrow keys",
+  "@tvModeSubtitle": {
+    "description": "TV-005: the TV mode of a computer"
+  },
+  "tvModeTitle": "TV mode",
+  "@tvModeTitle": {
+    "description": "TV-005: the TV mode of a computer"
+  },
   "twitchAccountRefresh": "Update name and avatar",
   "@twitchAccountRefresh": {
     "description": "TWI-032: fetches the Twitch account's display name and avatar again."
