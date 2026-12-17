@@ -40,8 +40,10 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # PLAY-DSK-006: the Windows media panel. A target of its own: C++/WinRT needs
 # C++ exceptions, which the standard settings turn off.
+# BUG-161: C++20, so that the WinRT headers use <coroutine>: in C++17 they take
+# <experimental/coroutine>, which MSVC 14.52 refuses (STL1011).
 add_library(kinolune_system_media STATIC "system_media.cpp")
-target_compile_features(kinolune_system_media PUBLIC cxx_std_17)
+target_compile_features(kinolune_system_media PRIVATE cxx_std_20)
 target_compile_options(kinolune_system_media PRIVATE /W4 /EHsc)
 target_compile_definitions(kinolune_system_media PRIVATE
   NOMINMAX UNICODE _UNICODE)
