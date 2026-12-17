@@ -37,6 +37,9 @@ void enter(MiniWindow* self, gint64 width, gint64 height) {
     return;
   }
   self->small = TRUE;
+  // The desktop itself may have it on the full screen (its own key, a
+  // tiling one's rule).
+  gtk_window_unfullscreen(self->window);
   self->maximized = gtk_window_is_maximized(self->window);
   if (self->maximized) {
     gtk_window_unmaximize(self->window);

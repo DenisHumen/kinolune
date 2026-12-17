@@ -23,7 +23,7 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
     final l = PaPlayerStrings.of(context);
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     Widget button(
-      String key,
+      Key key,
       Widget sign,
       String name,
       VoidCallback onPressed, {
@@ -40,7 +40,7 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
           shape: const CircleBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            key: ValueKey(key),
+            key: key,
             excludeFromSemantics: true,
             onTap: onPressed,
             child: SizedBox.square(
@@ -72,7 +72,7 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
                   Align(
                     alignment: Alignment.topLeft,
                     child: button(
-                      'mini-window-close',
+                      const ValueKey('mini-window-close'),
                       Icon(Icons.close_rounded, size: 20, color: PaTokens.text),
                       l.close,
                       s.exit,
@@ -81,7 +81,7 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
                   Align(
                     alignment: Alignment.topRight,
                     child: button(
-                      'mini-window-expand',
+                      const ValueKey('mini-window-expand'),
                       PlayerGlyphIcon(
                         PlayerGlyph.expand,
                         size: 18,
@@ -95,7 +95,7 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
                     child: ValueListenableBuilder<EngineState>(
                       valueListenable: s.engine.state,
                       builder: (context, e, _) => button(
-                        'mini-window-play',
+                        const ValueKey('mini-window-play'),
                         PlayerGlyphIcon(
                           e.playing ? PlayerGlyph.pause : PlayerGlyph.play,
                           size: 26,
