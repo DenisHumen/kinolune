@@ -48,6 +48,15 @@ final class TopShelfUITests: XCTestCase {
         XCTAssertTrue(app.buttons["card-m3"].exists)
     }
 
+    /// BUG-164: the app is not running: the system starts it with the link.
+    func testALinkThatStartsTheAppOpensThePage() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-fixture-library"]
+        app.terminate()
+        try open("kinolune-tv://item/m5", in: app)
+        XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 20))
+    }
+
     func testALinkWaitsForAppLock() throws {
         let app = launch(["-fixture-profiles", "-fixture-app-lock"])
         XCTAssertTrue(app.otherElements["pin-pad"].waitForExistence(timeout: 20))

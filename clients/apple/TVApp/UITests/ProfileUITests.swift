@@ -105,12 +105,12 @@ final class ProfileUITests: XCTestCase {
         // (an immediate check failed now and then, also on main).
         waitForFocus(settingsTab)
         XCUIRemote.shared.press(.left)
-        waitForFocus(app.tabBars.buttons["Search"])
-        // Select makes Search the shown section, then back to Settings.
-        XCUIRemote.shared.press(.select)
-        // Search may take the focus into its own screen (its keyboard). Up
-        // brings it back to the tab bar; Menu is not used here, as Menu on
-        // the tab bar sends the app to the background.
+        // BUG-164: the section shown is the proof that Settings were left. The
+        // focus itself is not: after a moment on the tab the system's search
+        // field takes it to its keyboard. Up brings it back to the tab bar;
+        // Menu is not used here, as Menu on the tab bar sends the app to the
+        // background.
+        XCTAssertTrue(app.staticTexts["search-start"].waitForExistence(timeout: 10))
         focusSettingsTab(in: app)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.otherElements["settings-locked"].waitForExistence(timeout: 10))
