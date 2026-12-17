@@ -228,8 +228,8 @@ void main() {
     backend.job(
       100,
       core.CoreJobChange.progress,
-      done: 256 << 20,
-      total: 1 << 30,
+      done: 256 * 1000 * 1000,
+      total: 1000 * 1000 * 1000,
     );
     await settle(t, 2);
     expect(
@@ -263,8 +263,8 @@ void main() {
     backend.job(
       100,
       core.CoreJobChange.progress,
-      done: 768 << 20,
-      total: 1 << 30,
+      done: 750 * 1000 * 1000,
+      total: 1000 * 1000 * 1000,
     );
     await settle(t, 2);
     expect(
@@ -304,9 +304,9 @@ void main() {
     expect(s.offline!.settings.deleteWatchedAfterDays, 7);
     expect(await prefs.read(Preferences.offlineCleanupDefault), '1');
     backend
-      ..addCopy('m1', 'Arrival', 3 << 30, watched: true)
-      ..addCopy('e1', 'Dark · S1 · E1', 1 << 30, watched: true)
-      ..addCopy('e2', 'Dark · S1 · E2', 1 << 30);
+      ..addCopy('m1', 'Arrival', 3 * 1000 * 1000 * 1000, watched: true)
+      ..addCopy('e1', 'Dark · S1 · E1', 1000 * 1000 * 1000, watched: true)
+      ..addCopy('e2', 'Dark · S1 · E2', 1000 * 1000 * 1000);
     await s.offline!.refresh();
     setSurface(t, const Size(1280, 860));
     await _open(t, s);

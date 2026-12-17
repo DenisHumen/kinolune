@@ -15,14 +15,15 @@ import '../widgets/focusable.dart';
 import 'offline_downloads.dart';
 import '../widgets/k_overlays.dart';
 
-/// `700 MB`, `4.2 GB`: binary units.
+/// `700 MB`, `4.2 GB`: decimal units, as on the film's page and in «Files»
+/// (BUG-184: one file was 743 MB there and 708 MB here).
 String formatOfflineSize(AppLocalizations l, Locale locale, int bytes) {
   final tag = locale.toLanguageTag();
-  const gib = 1 << 30;
-  if (bytes >= gib) {
-    return l.detailSizeGb(NumberFormat('0.#', tag).format(bytes / gib));
+  const gb = 1000 * 1000 * 1000;
+  if (bytes >= gb) {
+    return l.detailSizeGb(NumberFormat('0.#', tag).format(bytes / gb));
   }
-  return l.detailSizeMb(NumberFormat('0', tag).format(bytes / (1 << 20)));
+  return l.detailSizeMb(NumberFormat('0', tag).format(bytes / 1e6));
 }
 
 /// `45 %` in the locale's format.

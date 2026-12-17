@@ -443,6 +443,12 @@ fn a_season_queues_one_job_per_episode_and_retention_deletes_watched() {
     }
     let copies = env.offline.copies().unwrap();
     assert_eq!(copies.len(), 3);
+    // BUG-185: an episode is named with its show, with or without a title.
+    let mut titles: Vec<String> = copies.iter().map(|c| c.title.clone()).collect();
+    titles.sort();
+    for (t, n) in titles.iter().zip(1..) {
+        assert!(t.starts_with(&format!("Dark · S1 · E{n}")), "{titles:?}");
+    }
     // The whole show: only the missing episode is new.
     let more = env
         .offline

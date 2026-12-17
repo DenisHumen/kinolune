@@ -577,6 +577,14 @@ impl Offline {
                 optimize_kbps: None,
             });
         }
+        // Episodes downloaded before BUG-185 were saved without a name.
+        for d in out.iter_mut().filter(|d| d.title.is_empty()) {
+            if let Ok(id) = d.item.parse::<ItemRef>()
+                && let Some(found) = self.inner.catalog.item(id)?
+            {
+                d.title = crate::plan::display_title(&self.inner.catalog, &found)?;
+            }
+        }
         out.sort_by_key(|d| std::cmp::Reverse(d.created_at_ms));
         Ok(out)
     }

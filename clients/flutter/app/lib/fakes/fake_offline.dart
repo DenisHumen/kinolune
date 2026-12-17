@@ -55,8 +55,8 @@ class FakeOfflineBackend implements OfflineBackend {
   OfflineSettings _settings = const OfflineSettings(
     folder: '/storage/emulated/0/Android/data/app/files/downloads/offline',
     usedBytes: 6442450944,
-    availableBytes: 48318382080,
-    totalBytes: 128849018880,
+    availableBytes: 45000000000,
+    totalBytes: 120000000000,
   );
   OfflineNetwork network = OfflineNetwork.unmetered;
   int _nextJob = 100;
