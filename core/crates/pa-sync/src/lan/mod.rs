@@ -104,6 +104,9 @@ pub struct LanConfig {
     /// The cluster time the offsets go to ([`ClusterTime::global`] unless a
     /// test simulates a node with another clock).
     pub time: ClusterTime,
+    /// When the library of this device last lost user data (Unix ms,
+    /// LIB-030), 0: never. Told to the peers in `hello`.
+    pub restored: u64,
 }
 
 impl LanConfig {
@@ -125,6 +128,7 @@ impl LanConfig {
             anti_entropy: Duration::from_millis(crate::nodelog::DIGEST_INTERVAL_MS),
             measure: Duration::from_millis(crate::skew::MEASURE_INTERVAL_MS),
             time: ClusterTime::global().clone(),
+            restored: 0,
         }
     }
 }
@@ -342,6 +346,17 @@ impl LanNode {
     /// Device ids of the live links (upstream and downstream).
     pub fn links(&self) -> Vec<String> {
         self.shared.lock().link_ids()
+    }
+
+    /// The library lost user data at `ms` while the node runs (LIB-030).
+    pub fn set_restored(&self, ms: u64) {
+        self.shared.lock().set_restored(ms);
+    }
+
+    /// When the library of a peer last lost user data (Unix ms), 0: never,
+    /// or the peer was not linked yet.
+    pub fn peer_restored(&self, device_id: &str) -> u64 {
+        self.shared.lock().peer_restored(device_id)
     }
 
     /// The journal of this node as wire frames (`op` messages), oldest

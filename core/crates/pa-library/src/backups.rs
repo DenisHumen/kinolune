@@ -275,6 +275,28 @@ pub fn restore(db: &Path, copy: &Path) -> Result<(), Error> {
     std::fs::rename(&staged, db).map_err(io)
 }
 
+/// The file that remembers the last loss of user data. Not in the database:
+/// that is what goes back in time.
+fn restored_mark(db: &Path) -> PathBuf {
+    backups_dir(db).join(format!("{}.restored", db_name(db)))
+}
+
+/// Remembers that the library at `db` lost what was written last: it went
+/// back to a copy, or rows could not be read. The other devices of the family
+/// are asked for it ([`restored_at`]).
+pub fn mark_restored(db: &Path, now_ms: i64) -> Result<(), Error> {
+    std::fs::create_dir_all(backups_dir(db)).map_err(io)?;
+    std::fs::write(restored_mark(db), now_ms.to_string()).map_err(io)
+}
+
+/// When the library at `db` last lost user data (Unix ms); 0: never.
+pub fn restored_at(db: &Path) -> i64 {
+    std::fs::read_to_string(restored_mark(db))
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(0)
+}
+
 /// `true` if the database rebuilt at `rebuilt` lost user data: a table of
 /// [`USER_TABLES`] could not be read whole, or has fewer rows than were
 /// copied into it (rows dropped with a lost parent).

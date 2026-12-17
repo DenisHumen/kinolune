@@ -382,6 +382,7 @@ impl Hub {
             nonce: Some(nonce.to_owned()),
             // Protocol 1 devices ignore it.
             vv: Some(vv),
+            restored: None,
         })
     }
 

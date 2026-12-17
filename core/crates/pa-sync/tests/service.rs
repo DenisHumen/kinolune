@@ -1376,7 +1376,16 @@ fn a_store_that_needs_the_main_thread_never_waits_for_a_lock() {
     let host = app_with("Mac", DeviceClass::Desktop, None, stores[0].clone());
     let phone = app_with("Phone", DeviceClass::Mobile, None, stores[1].clone());
     let over = std::sync::atomic::AtomicBool::new(false);
+    /// Lets the "main threads" go also when an assertion fails: the scope
+    /// would wait for them for ever.
+    struct Over<'a>(&'a std::sync::atomic::AtomicBool);
+    impl Drop for Over<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Relaxed);
+        }
+    }
     std::thread::scope(|s| {
+        let _over = Over(&over);
         for (store, app) in stores.iter().zip([&host, &phone]) {
             let (tx, calls) = std::sync::mpsc::channel::<std::sync::mpsc::Sender<()>>();
             *store.main.lock().unwrap() = Some(tx);
@@ -1396,14 +1405,16 @@ fn a_store_that_needs_the_main_thread_never_waits_for_a_lock() {
         }
         let invite = host.service.invite().unwrap();
         phone.service.join(&invite.qr).unwrap();
-        wait("the phone is in", Duration::from_secs(10), || {
-            host.service.is_paired() && phone.service.is_paired()
+        // Paired comes before the node listens.
+        wait("both are in and listen", Duration::from_secs(10), || {
+            [&host, &phone]
+                .iter()
+                .all(|a| a.service.is_paired() && a.service.sync_addr().is_some())
         });
         introduce(&host, &phone);
         host.service.unpair(phone.service.device_id()).unwrap();
         assert!(!host.service.is_paired());
         phone.service.unpair(phone.service.device_id()).unwrap();
-        over.store(true, Ordering::Relaxed);
     });
     for store in &stores {
         assert!(
