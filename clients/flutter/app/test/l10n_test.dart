@@ -245,6 +245,7 @@ void main() {
         'serverManage',
         'serverCompat',
         // SRV-013: reaching the own server outside the home.
+        'serverOs',
         'serverRemote',
         // PLAY-012: Google Cast and AirPlay.
         'cast',

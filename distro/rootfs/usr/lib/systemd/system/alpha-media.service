@@ -11,6 +11,8 @@ Type=simple
 ExecStart=/usr/libexec/alpha/alpha-stub alpha-media 8487
 DynamicUser=yes
 StateDirectory=alpha-media
+# /run/alpha-updated/api.sock: updates of the system from the app (DIST-035).
+SupplementaryGroups=alpha-admin
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

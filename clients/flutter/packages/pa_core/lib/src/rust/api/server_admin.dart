@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `client`, `content_name`, `content`, `follow`, `from_client`, `invalid`, `is_timeout`, `of`, `plain`, `wait`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
 /// Asks the server at `address` who it is and whether it is set up, sending
 /// nothing secret. `expected_fingerprint` (the mDNS TXT `fp`): the
@@ -78,6 +78,13 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
   /// anything outside).
   Future<CoreServerFolderListing> folders({required String path});
 
+  /// Updates of the operating system (DIST-035); `None` for a server that
+  /// does not run on Kinolune OS.
+  Future<CoreOsUpdate?> osUpdate();
+
+  /// Starts `action`; returns the state right after.
+  Future<CoreOsUpdate> osUpdateDo({required CoreOsUpdateAction action});
+
   /// `host:port` of this server, as other members link to it.
   String peerAddress();
 
@@ -99,6 +106,13 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
   Future<CoreServerAnidb> setAnidb({
     required String username,
     required String password,
+  });
+
+  /// Changes what is given; `None` stays as it is.
+  Future<CoreOsUpdate> setOsUpdate({
+    String? channel,
+    String? auto,
+    String? window,
   });
 
   /// Creates the owner of a server that is not set up yet and signs in as
@@ -141,6 +155,112 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
 
   /// The signed-in owner's name.
   String user();
+}
+
+/// Updates of the operating system of a server on Kinolune OS (DIST-035).
+class CoreOsUpdate {
+  /// `up-to-date`, `available`, `downloaded`, `staged`, `rollback-queued`
+  /// or `unknown`.
+  final String state;
+  final String? version;
+  final String? availableVersion;
+
+  /// The version «go back» returns to.
+  final String? previousVersion;
+
+  /// `check`, `download`, `apply`, `rollback` or `switch` while it runs.
+  final String? operation;
+  final String? error;
+
+  /// It will be installed in the next maintenance window.
+  final bool installLater;
+
+  /// RFC 3339.
+  final String? nextWindow;
+
+  /// RFC 3339.
+  final String? lastCheck;
+
+  /// `stable` or `beta`.
+  final String channel;
+
+  /// `off`, `download` or `install`.
+  final String auto;
+
+  /// `HH:MM-HH:MM` by the server's clock.
+  final String window;
+
+  /// Devices playing something of this server now.
+  final int watching;
+
+  const CoreOsUpdate({
+    required this.state,
+    this.version,
+    this.availableVersion,
+    this.previousVersion,
+    this.operation,
+    this.error,
+    required this.installLater,
+    this.nextWindow,
+    this.lastCheck,
+    required this.channel,
+    required this.auto,
+    required this.window,
+    required this.watching,
+  });
+
+  @override
+  int get hashCode =>
+      state.hashCode ^
+      version.hashCode ^
+      availableVersion.hashCode ^
+      previousVersion.hashCode ^
+      operation.hashCode ^
+      error.hashCode ^
+      installLater.hashCode ^
+      nextWindow.hashCode ^
+      lastCheck.hashCode ^
+      channel.hashCode ^
+      auto.hashCode ^
+      window.hashCode ^
+      watching.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreOsUpdate &&
+          runtimeType == other.runtimeType &&
+          state == other.state &&
+          version == other.version &&
+          availableVersion == other.availableVersion &&
+          previousVersion == other.previousVersion &&
+          operation == other.operation &&
+          error == other.error &&
+          installLater == other.installLater &&
+          nextWindow == other.nextWindow &&
+          lastCheck == other.lastCheck &&
+          channel == other.channel &&
+          auto == other.auto &&
+          window == other.window &&
+          watching == other.watching;
+}
+
+/// What to do with the operating system of the server.
+enum CoreOsUpdateAction {
+  check,
+  download,
+
+  /// Installs the update and restarts the machine now.
+  install,
+
+  /// Installs it in the next maintenance window.
+  installLater,
+
+  /// Not in the window after all.
+  cancel,
+
+  /// Goes back to the previous version and restarts now.
+  rollback,
 }
 
 /// Error of a server call; Dart receives it as an exception.

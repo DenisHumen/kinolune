@@ -43,6 +43,7 @@ pub mod logging;
 pub mod media;
 pub mod net;
 pub mod notice;
+pub mod os_update;
 pub mod pairing;
 mod remote;
 pub mod storage;
@@ -245,6 +246,7 @@ pub struct Server {
     twitch: twitch::TwitchControl,
     /// Compatibility with the current apps (PKG-001).
     compat: compat::CompatWatch,
+    os_updater: os_update::OsUpdater,
     /// Access from outside the home over iroh (SRV-013), until `run`.
     remote: Option<remote::Remote>,
     remote_info: remote::RemoteInfo,
@@ -448,6 +450,7 @@ impl Server {
             remote,
             remote_info,
             compat: compat::CompatWatch::new(&config.updates),
+            os_updater: os_update::OsUpdater::new(config.updates.os_agent.clone()),
             anidb,
             previews,
             storage,
@@ -563,6 +566,11 @@ impl Server {
     /// The server family (SRV-022, SRV-025).
     pub fn family(&self) -> &family_admin::FamilyControl {
         &self.family
+    }
+
+    /// Updates of Kinolune OS, where the server runs on it (DIST-035).
+    pub fn os_updater(&self) -> &os_update::OsUpdater {
+        &self.os_updater
     }
 
     /// Compatibility with the current apps (PKG-001): the last check.

@@ -381,6 +381,70 @@ impl From<pa_remote::admin::LibraryInfo> for CoreServerLibrary {
     }
 }
 
+/// Updates of the operating system of a server on Kinolune OS (DIST-035).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreOsUpdate {
+    /// `up-to-date`, `available`, `downloaded`, `staged`, `rollback-queued`
+    /// or `unknown`.
+    pub state: String,
+    pub version: Option<String>,
+    pub available_version: Option<String>,
+    /// The version «go back» returns to.
+    pub previous_version: Option<String>,
+    /// `check`, `download`, `apply`, `rollback` or `switch` while it runs.
+    pub operation: Option<String>,
+    pub error: Option<String>,
+    /// It will be installed in the next maintenance window.
+    pub install_later: bool,
+    /// RFC 3339.
+    pub next_window: Option<String>,
+    /// RFC 3339.
+    pub last_check: Option<String>,
+    /// `stable` or `beta`.
+    pub channel: String,
+    /// `off`, `download` or `install`.
+    pub auto: String,
+    /// `HH:MM-HH:MM` by the server's clock.
+    pub window: String,
+    /// Devices playing something of this server now.
+    pub watching: u32,
+}
+
+impl From<pa_remote::admin::OsUpdate> for CoreOsUpdate {
+    fn from(u: pa_remote::admin::OsUpdate) -> Self {
+        Self {
+            state: u.state,
+            version: u.version,
+            available_version: u.available_version,
+            previous_version: u.previous_version,
+            operation: u.operation,
+            error: u.error,
+            install_later: u.install_later,
+            next_window: u.next_window,
+            last_check: u.last_check,
+            channel: u.channel,
+            auto: u.auto,
+            window: u.window,
+            watching: u.watching,
+        }
+    }
+}
+
+/// What to do with the operating system of the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreOsUpdateAction {
+    Check,
+    Download,
+    /// Installs the update and restarts the machine now.
+    Install,
+    /// Installs it in the next maintenance window.
+    InstallLater,
+    /// Not in the window after all.
+    Cancel,
+    /// Goes back to the previous version and restarts now.
+    Rollback,
+}
+
 /// The AniDB account of a server and its last run (SRV-024, UI-064). The
 /// password never comes back.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -630,6 +694,39 @@ impl CoreServerAdmin {
     /// Takes this server out of its family.
     pub fn family_leave(&self) -> AdminResult<()> {
         Ok(self.client.leave_family()?)
+    }
+
+    /// Updates of the operating system (DIST-035); `None` for a server that
+    /// does not run on Kinolune OS.
+    pub fn os_update(&self) -> AdminResult<Option<CoreOsUpdate>> {
+        Ok(self.client.os_update()?.map(Into::into))
+    }
+
+    /// Starts `action`; returns the state right after.
+    pub fn os_update_do(&self, action: CoreOsUpdateAction) -> AdminResult<CoreOsUpdate> {
+        use pa_remote::admin::OsUpdateAction as A;
+        let action = match action {
+            CoreOsUpdateAction::Check => A::Check,
+            CoreOsUpdateAction::Download => A::Download,
+            CoreOsUpdateAction::Install => A::Install,
+            CoreOsUpdateAction::InstallLater => A::InstallLater,
+            CoreOsUpdateAction::Cancel => A::Cancel,
+            CoreOsUpdateAction::Rollback => A::Rollback,
+        };
+        Ok(self.client.os_update_do(action)?.into())
+    }
+
+    /// Changes what is given; `None` stays as it is.
+    pub fn set_os_update(
+        &self,
+        channel: Option<String>,
+        auto: Option<String>,
+        window: Option<String>,
+    ) -> AdminResult<CoreOsUpdate> {
+        let u =
+            self.client
+                .set_os_update(channel.as_deref(), auto.as_deref(), window.as_deref())?;
+        Ok(u.into())
     }
 
     /// The AniDB account of this server (SRV-024); `None` for a server

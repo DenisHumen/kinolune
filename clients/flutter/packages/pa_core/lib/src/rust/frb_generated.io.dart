@@ -941,6 +941,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreOsUpdate dco_decode_box_autoadd_core_os_update(dynamic raw);
+
+  @protected
   CorePersonalFilter dco_decode_box_autoadd_core_personal_filter(dynamic raw);
 
   @protected
@@ -1519,6 +1522,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreOpenSubtitlesAccount dco_decode_core_open_subtitles_account(dynamic raw);
+
+  @protected
+  CoreOsUpdate dco_decode_core_os_update(dynamic raw);
+
+  @protected
+  CoreOsUpdateAction dco_decode_core_os_update_action(dynamic raw);
 
   @protected
   CoreOwnVideo dco_decode_core_own_video(dynamic raw);
@@ -2653,6 +2662,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreOsUpdate? dco_decode_opt_box_autoadd_core_os_update(dynamic raw);
+
+  @protected
   CorePersonalProgress? dco_decode_opt_box_autoadd_core_personal_progress(
     dynamic raw,
   );
@@ -3701,6 +3713,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreOsUpdate sse_decode_box_autoadd_core_os_update(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CorePersonalFilter sse_decode_box_autoadd_core_personal_filter(
     SseDeserializer deserializer,
   );
@@ -4439,6 +4456,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreOpenSubtitlesAccount sse_decode_core_open_subtitles_account(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreOsUpdate sse_decode_core_os_update(SseDeserializer deserializer);
+
+  @protected
+  CoreOsUpdateAction sse_decode_core_os_update_action(
     SseDeserializer deserializer,
   );
 
@@ -6001,6 +6026,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreOsUpdate? sse_decode_opt_box_autoadd_core_os_update(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CorePersonalProgress? sse_decode_opt_box_autoadd_core_personal_progress(
     SseDeserializer deserializer,
   );
@@ -7264,6 +7294,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_os_update(
+    CoreOsUpdate self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_personal_filter(
     CorePersonalFilter self,
     SseSerializer serializer,
@@ -8268,6 +8304,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_open_subtitles_account(
     CoreOpenSubtitlesAccount self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_os_update(CoreOsUpdate self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_os_update_action(
+    CoreOsUpdateAction self,
     SseSerializer serializer,
   );
 
@@ -10305,6 +10350,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_offline_download(
     CoreOfflineDownload? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_os_update(
+    CoreOsUpdate? self,
     SseSerializer serializer,
   );
 

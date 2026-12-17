@@ -20,6 +20,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'server_anidb_section.dart';
+import 'server_os_section.dart';
 import 'server_compat_notice.dart';
 import 'server_family_screen.dart';
 import 'server_remote_section.dart';
@@ -495,6 +496,8 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
             ),
         // UI-064: the server's AniDB account (SRV-024).
         ServerAnidbSection(session: session, revision: _revision),
+        // DIST-035: only on a server with Kinolune OS.
+        ServerOsSection(session: session, revision: _revision),
       ]);
     }
     // SRV-013: this device reaching the server outside the home; no owner

@@ -5,6 +5,8 @@
 
 export 'package:pa_core/pa_core.dart'
     show
+        CoreOsUpdate,
+        CoreOsUpdateAction,
         CoreServerAdmin,
         CoreServerAdminError,
         CoreServerAdminStreams,

@@ -165,6 +165,54 @@ class _CoreSession implements ServerSession {
   @override
   Future<void> rescan([int? id]) => _guard(() => _core.rescan(id: id));
 
+  static ServerOsUpdate _os(CoreOsUpdate u) => ServerOsUpdate(
+    state: ServerOsState.parse(u.state),
+    version: u.version,
+    availableVersion: u.availableVersion,
+    previousVersion: u.previousVersion,
+    operation: u.operation,
+    error: u.error,
+    installLater: u.installLater,
+    lastCheck: DateTime.tryParse(u.lastCheck ?? ''),
+    channel: u.channel,
+    auto: u.auto,
+    window: u.window,
+    watching: u.watching,
+  );
+
+  @override
+  Future<ServerOsUpdate?> osUpdate() => _guard(() async {
+    final u = await _core.osUpdate();
+    return u == null ? null : _os(u);
+  });
+
+  @override
+  Future<ServerOsUpdate> osUpdateDo(ServerOsAction action) => _guard(
+    () async => _os(
+      await _core.osUpdateDo(
+        action: switch (action) {
+          ServerOsAction.check => CoreOsUpdateAction.check,
+          ServerOsAction.download => CoreOsUpdateAction.download,
+          ServerOsAction.install => CoreOsUpdateAction.install,
+          ServerOsAction.installLater => CoreOsUpdateAction.installLater,
+          ServerOsAction.cancel => CoreOsUpdateAction.cancel,
+          ServerOsAction.rollback => CoreOsUpdateAction.rollback,
+        },
+      ),
+    ),
+  );
+
+  @override
+  Future<ServerOsUpdate> setOsUpdate({
+    String? channel,
+    String? auto,
+    String? window,
+  }) => _guard(
+    () async => _os(
+      await _core.setOsUpdate(channel: channel, auto: auto, window: window),
+    ),
+  );
+
   static ServerAnidb _anidb(CoreServerAnidb a) => ServerAnidb(
     enabled: a.enabled,
     username: a.username,
