@@ -134,39 +134,48 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
     return false;
   }
 
+  static const _shortcuts = <ShortcutActivator, Intent>{
+    SingleActivator(LogicalKeyboardKey.arrowUp): _LeaveFieldIntent(
+      TraversalDirection.up,
+    ),
+    SingleActivator(LogicalKeyboardKey.arrowDown): _LeaveFieldIntent(
+      TraversalDirection.down,
+    ),
+    SingleActivator(LogicalKeyboardKey.arrowLeft): _LeaveFieldIntent(
+      TraversalDirection.left,
+    ),
+    SingleActivator(LogicalKeyboardKey.arrowRight): _LeaveFieldIntent(
+      TraversalDirection.right,
+    ),
+    // Gamepad B closes a dialog or a sheet as Esc does (the shell maps it
+    // to its own Back first).
+    SingleActivator(LogicalKeyboardKey.gameButtonB): DismissIntent(),
+  };
+
+  /// Always the same tree: a computer turns the TV mode on and off while
+  /// pages are open (TV-005).
   @override
-  Widget build(BuildContext context) => widget.enabled
-      ? NotificationListener<ScrollNotification>(
-          onNotification: _scrolled,
-          child: NotificationListener<ScrollMetricsNotification>(
-            onNotification: _contentChanged,
-            child: Shortcuts(
-              shortcuts: const {
-                SingleActivator(LogicalKeyboardKey.arrowUp): _LeaveFieldIntent(
-                  TraversalDirection.up,
-                ),
-                SingleActivator(LogicalKeyboardKey.arrowDown):
-                    _LeaveFieldIntent(TraversalDirection.down),
-                SingleActivator(LogicalKeyboardKey.arrowLeft):
-                    _LeaveFieldIntent(TraversalDirection.left),
-                SingleActivator(LogicalKeyboardKey.arrowRight):
-                    _LeaveFieldIntent(TraversalDirection.right),
-                // Gamepad B closes a dialog or a sheet as Esc does (the
-                // shell maps it to its own Back first).
-                SingleActivator(LogicalKeyboardKey.gameButtonB):
-                    DismissIntent(),
-              },
-              child: Actions(
-                actions: <Type, Action<Intent>>{
-                  DirectionalFocusIntent: _action,
-                  _LeaveFieldIntent: _LeaveFieldAction(_action),
-                },
-                child: widget.child,
-              ),
-            ),
+  Widget build(BuildContext context) {
+    final on = widget.enabled;
+    return NotificationListener<ScrollNotification>(
+      onNotification: on ? _scrolled : null,
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: on ? _contentChanged : null,
+        child: Shortcuts(
+          shortcuts: on ? _shortcuts : const {},
+          child: Actions(
+            actions: on
+                ? <Type, Action<Intent>>{
+                    DirectionalFocusIntent: _action,
+                    _LeaveFieldIntent: _LeaveFieldAction(_action),
+                  }
+                : const {},
+            child: widget.child,
           ),
-        )
-      : widget.child;
+        ),
+      ),
+    );
+  }
 }
 
 /// The last focused element of each row.

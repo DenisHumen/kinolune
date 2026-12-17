@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:pa_player/pa_player.dart' show EngineState, PlayerEngine;
 
+import '../platform/key_press.dart';
 import '../sync/device_sync.dart';
 import '../sync/handoff.dart';
 import 'remote_protocol.dart';
@@ -216,17 +217,17 @@ class RemoteTarget {
       case RemoteButton.volumeDown:
         await _volume(-remoteVolumeStep);
       case RemoteButton.up:
-        _key(LogicalKeyboardKey.arrowUp, PhysicalKeyboardKey.arrowUp);
+        pressKey(LogicalKeyboardKey.arrowUp, PhysicalKeyboardKey.arrowUp);
       case RemoteButton.down:
-        _key(LogicalKeyboardKey.arrowDown, PhysicalKeyboardKey.arrowDown);
+        pressKey(LogicalKeyboardKey.arrowDown, PhysicalKeyboardKey.arrowDown);
       case RemoteButton.left:
-        _key(LogicalKeyboardKey.arrowLeft, PhysicalKeyboardKey.arrowLeft);
+        pressKey(LogicalKeyboardKey.arrowLeft, PhysicalKeyboardKey.arrowLeft);
       case RemoteButton.right:
-        _key(LogicalKeyboardKey.arrowRight, PhysicalKeyboardKey.arrowRight);
+        pressKey(LogicalKeyboardKey.arrowRight, PhysicalKeyboardKey.arrowRight);
       case RemoteButton.ok:
-        _key(LogicalKeyboardKey.select, PhysicalKeyboardKey.select);
+        pressKey(LogicalKeyboardKey.select, PhysicalKeyboardKey.select);
       case RemoteButton.back:
-        if (!_key(LogicalKeyboardKey.goBack, PhysicalKeyboardKey.escape)) {
+        if (!pressKey(LogicalKeyboardKey.goBack, PhysicalKeyboardKey.escape)) {
           await navigator.currentState?.maybePop();
         }
       case RemoteButton.home:
@@ -251,33 +252,5 @@ class RemoteTarget {
     final engine = _engine;
     if (engine == null) return;
     await engine.setVolume((engine.state.value.volume + by).clamp(0, 100));
-  }
-
-  /// A press of a key as from a hardware remote: the focused widget first,
-  /// then those around it. True when one of them took it.
-  static bool _key(LogicalKeyboardKey key, PhysicalKeyboardKey physical) {
-    final focus = FocusManager.instance;
-    final node = focus.primaryFocus;
-    if (node == null) return false;
-    final down = KeyDownEvent(
-      physicalKey: physical,
-      logicalKey: key,
-      timeStamp: Duration.zero,
-    );
-    final up = KeyUpEvent(
-      physicalKey: physical,
-      logicalKey: key,
-      timeStamp: Duration.zero,
-    );
-    var handled = false;
-    for (final event in [down, up]) {
-      for (final n in [node, ...node.ancestors]) {
-        if (n.context == null && n != focus.rootScope) continue;
-        final result = n.onKeyEvent?.call(n, event) ?? KeyEventResult.ignored;
-        if (result == KeyEventResult.handled) handled = true;
-        if (result != KeyEventResult.ignored) break;
-      }
-    }
-    return handled;
   }
 }

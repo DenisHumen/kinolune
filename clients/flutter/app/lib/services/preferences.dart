@@ -134,6 +134,9 @@ abstract class Preferences {
   /// off elsewhere (`UiSounds.onByDefault`).
   static const uiSounds = 'ui_sounds';
 
+  /// TV-005: 'true' — this computer starts in the TV mode.
+  static const tvModeOnStart = 'tv_mode_on_start';
+
   /// Seconds the player's skip buttons, arrow keys and double tap jump
   /// (UI-013); absent = 10.
   static const skipSeconds = 'playback_skip_seconds';

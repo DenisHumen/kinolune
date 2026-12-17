@@ -57,6 +57,9 @@ import 'twitch/twitch_service.dart' show TwitchPlayTarget;
 import 'twitch/twitch_watch_host.dart';
 import 'widgets/focusable.dart';
 import 'widgets/popup_route_watch.dart';
+import 'tv_mode/gamepad_input.dart';
+import 'tv_mode/pad_actions.dart';
+import 'tv_mode/tv_mode.dart';
 import 'widgets/secret_storage_text.dart';
 
 class KinoluneApp extends StatefulWidget {
@@ -129,9 +132,17 @@ class _KinoluneAppState extends State<KinoluneApp> {
     },
   );
 
+  /// TV-005: a computer in «Режим ТВ» is a TV.
+  FormFactor get _formFactor => _services.tvMode.formFactor(widget.formFactor);
+
+  late final GamepadInput? _gamepad = _services.tvMode.supported
+      ? GamepadInput(actions: ShellPadActions(() => _services.tvMode))
+      : null;
+
   @override
   void initState() {
     super.initState();
+    _gamepad?.start();
     registerAppLicenses();
     _lifecycle;
     _noticeFeeds.start();
@@ -263,6 +274,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   void dispose() {
     NotificationTaps.instance.unlisten(_onNotificationTap);
     _noticeFeeds.dispose();
+    _gamepad?.stop();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -301,10 +313,15 @@ class _KinoluneAppState extends State<KinoluneApp> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final tv = widget.formFactor == FormFactor.tv;
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _services.tvMode,
+    builder: (context, _) => _build(context),
+  );
+
+  Widget _build(BuildContext context) {
+    final tv = _formFactor == FormFactor.tv;
     return FormFactorScope(
-      formFactor: widget.formFactor,
+      formFactor: _formFactor,
       child: Services(
         services: _services,
         // DSN-036: the palette picked for comparison in «Оформление».
@@ -328,7 +345,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   /// typing on the TV from a phone.
   Widget _notices(Widget child) => TvIdleWatcher(
     // TV-003: idle dim on a TV after a few seconds without the remote.
-    enabled: widget.formFactor == FormFactor.tv,
+    enabled: _formFactor == FormFactor.tv,
     child: _noticesInner(child),
   );
 
@@ -337,23 +354,23 @@ class _KinoluneAppState extends State<KinoluneApp> {
       sync: _services.sync,
       notices: _services.notices,
       navigatorKey: _navigatorKey,
-      tv: widget.formFactor == FormFactor.tv,
-      phone: widget.formFactor == FormFactor.phone,
+      tv: _formFactor == FormFactor.tv,
+      phone: _formFactor == FormFactor.phone,
       // SUB-005: the TV's card and the phone's notice (UI-027).
       appNotifier: _services.notifier,
       // UI-050: a phone controls the player here.
       child: RemoteTargetHost(
         services: _services,
         navigatorKey: _navigatorKey,
-        enabled: widget.formFactor != FormFactor.phone,
+        enabled: _formFactor != FormFactor.phone,
         goHome: _goHome,
         // SYNC-015: «“TV” wants to join» on every trusted device.
         child: TwitchWatchHost(
           controller: _services.twitchWatch,
           notifier: _services.notifier,
           navigatorKey: _navigatorKey,
-          phone: widget.formFactor == FormFactor.phone,
-          tv: widget.formFactor == FormFactor.tv,
+          phone: _formFactor == FormFactor.phone,
+          tv: _formFactor == FormFactor.tv,
           child: FamilyJoinHost(
             sync: _services.sync,
             canShareSources: () => hasShareableSources(_services.sourceManager),
@@ -411,10 +428,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: kLocalizationsDelegates,
     debugShowCheckedModeBanner: false,
-    theme: buildKinoluneTheme(widget.formFactor),
-    darkTheme: buildKinoluneTheme(widget.formFactor),
+    theme: buildKinoluneTheme(_formFactor),
+    darkTheme: buildKinoluneTheme(_formFactor),
     themeMode: ThemeMode.dark,
-    scrollBehavior: KScrollBehavior(widget.formFactor),
+    scrollBehavior: KScrollBehavior(_formFactor),
     shortcuts: {
       ...WidgetsApp.defaultShortcuts,
       // D-pad centre / remote OK.
@@ -422,7 +439,8 @@ class _KinoluneAppState extends State<KinoluneApp> {
     },
     // On TV, the focus highlight must always be visible.
     builder: (context, child) {
-      if (tv) {
+      // TV-005: in the TV mode of a computer TvMode has done it already.
+      if (tv && !_services.tvMode.on) {
         FocusManager.instance.highlightStrategy =
             FocusHighlightStrategy.alwaysTraditional;
       }
@@ -435,7 +453,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
       // DSN-031: by default it follows the system «reduce transparency»
       // flag (iOS, iPadOS, macOS, Windows), live; AppServices gives the
       // value in effect.
-      return ValueListenableBuilder<bool>(
+      final Widget page = ValueListenableBuilder<bool>(
         valueListenable: _services.reduceTransparency,
         builder: (context, reduceTransparency, _) => PaGlassSettings(
           // DSN-030: the glass of the active palette (№12 by default).
@@ -445,13 +463,14 @@ class _KinoluneAppState extends State<KinoluneApp> {
           // DSN-030: PaCard / PaCardHover in the palette and this density.
           child: PaCardTheme(
             style: PaCardStyle(
-              radius: KDensity.forFactor(widget.formFactor).cardRadius,
+              radius: KDensity.forFactor(_formFactor).cardRadius,
               progressFill: KColors.accent,
               progressTrack: KColors.scheme.cardProgressTrack,
             ),
             child: AppMenuBar(
               enabled: widget.menuBar,
-              shortcuts: tv ? false : widget.shortcuts,
+              // TV-005: a computer keeps its keyboard.
+              shortcuts: tv && !_services.tvMode.on ? false : widget.shortcuts,
               os: widget.desktopOs,
               child: KeepFocusVisible(
                 enabled: !tv,
@@ -607,6 +626,9 @@ class _KinoluneAppState extends State<KinoluneApp> {
           ),
         ),
       );
+      return _services.tvMode.supported
+          ? TvModeScale(enabled: _services.tvMode.on, child: page)
+          : page;
     },
     home: ListenableBuilder(
       listenable: _services,

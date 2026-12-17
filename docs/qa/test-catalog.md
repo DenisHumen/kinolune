@@ -2668,8 +2668,10 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | DESK-19 | Боковая кнопка мыши «Назад» → как «Назад»: сначала закрывается плеер, диалог или страница поверх приложения, затем страница раздела, затем открывается «Главная»; на «Главной» ничего не происходит, приложение не закрывается; на ТВ и до выбора профиля — ничего | — | — | — | — | — | 🤖 | ✅ 2026-12-16 | 🤖 |
 | DESK-20 | Windows и Linux: F11 → окно на весь экран (без заголовка и панели задач), ещё раз F11 → обычное окно; в плеере F по-прежнему работает | — | — | — | — | — | — | ✅ 2026-12-16 | 🤖 |
 | DESK-21 | Linux: Ctrl+Q закрывает Kinolune, как другие приложения GNOME и KDE; на Windows Ctrl+Q ничего не делает (там Alt+F4) | — | — | — | — | — | — | ✅ 2026-12-16 | 🤖 |
+| DESK-22 | «Режим ТВ» (`nav-tv-mode`, `settings-tv-mode`, меню «Вид» `menu:tvModeTitle`, Ctrl+Shift+T / ⌘⇧T, ключ запуска --tv): весь экран, меню сверху, крупные карточки; раздел и страница те же; выход (`nav-tv-mode-leave`) → обычное окно; «Открывать при запуске» (`settings-tv-mode-on-start`) | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
+| DESK-23 | Геймпад: LB/RB — разделы, крестовина и стик — по карточкам, зажатие повторяет, A — открыть, B — назад, Y — меню, X — пауза, LT/RT — перемотка; окно не впереди → ничего | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
 
-Автотесты: DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`; DESK-18…DESK-21 — `test/app_menu_test.dart`.
+Автотесты: DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`; DESK-18…DESK-21 — `test/app_menu_test.dart`; DESK-22, DESK-23 — `test/tv_mode_test.dart`.
 
 ### Меню-бар macOS
 

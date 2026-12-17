@@ -75,6 +75,7 @@ import 'server_manage_screen.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_play.dart' show showTwitchSignIn;
 import 'twitch/twitch_widgets.dart' show TwitchAccountAvatar;
+import 'tv_mode_settings.dart';
 import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
 import '../services/settings_group.dart';
@@ -815,6 +816,19 @@ List<_Entry> _settingsEntries(BuildContext context) {
       ],
     ),
     // DSN-030: «Уменьшить прозрачность» for the v2 glass.
+    // TV-005: a computer as a TV.
+    if (services.tvMode.supported)
+      _Entry(
+        SettingsGroup.interface,
+        const TvModeSettingsSection(),
+        terms: [
+          l.tvModeTitle,
+          l.tvModeSubtitle,
+          l.tvModeOpen,
+          l.tvModeOnStart,
+          'Big Picture',
+        ],
+      ),
     _Entry(
       SettingsGroup.interface,
       const AppearanceSettingsSection(),

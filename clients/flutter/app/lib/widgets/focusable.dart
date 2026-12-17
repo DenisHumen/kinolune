@@ -590,7 +590,10 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
     final box = list.context.findRenderObject();
     final scope = Focus.maybeOf(list.context, scopeOk: true)?.nearestScope;
     if (box is! RenderBox || !box.hasSize || scope == null) return null;
-    final view = box.localToGlobal(Offset.zero) & box.size;
+    final view = MatrixUtils.transformRect(
+      box.getTransformTo(null),
+      Offset.zero & box.size,
+    );
     final nodes = [
       for (final n in scope.traversalDescendants)
         if (n is! FocusScopeNode &&

@@ -184,6 +184,8 @@ void main() {
     test('keys carry a feature prefix', () {
       const prefixes = [
         'common',
+        // TV-005.
+        'tvMode',
         'nav',
         'app',
         'shell',
