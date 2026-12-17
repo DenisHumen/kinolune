@@ -113,6 +113,7 @@ fn hello(device: &str, cursor: Option<Cursor>) -> Message {
         head: None,
         nonce: None,
         vv: None,
+        restored: None,
     })
 }
 
@@ -201,6 +202,7 @@ async fn handshake_rules() {
             head: None,
             nonce: None,
             vv: None,
+            restored: None,
         }),
     )
     .await;
@@ -639,6 +641,7 @@ async fn connect_as(
             head: None,
             nonce: None,
             vv,
+            restored: None,
         }),
     )
     .await;

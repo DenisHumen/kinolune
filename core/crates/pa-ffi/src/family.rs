@@ -263,6 +263,16 @@ impl SyncLibrary for Library {
         // or start of the sync does it.
         let _ = self.0.set_seal_key(key);
     }
+
+    // LIB-030: BUG-155 was missing here: what was watched on this TV before
+    // the family never reached the others.
+    fn restate(&self) -> std::result::Result<usize, String> {
+        self.0.restate().map_err(|e| e.to_string())
+    }
+
+    fn restored_at(&self) -> u64 {
+        u64::try_from(self.0.restored_at()).unwrap_or(0)
+    }
 }
 
 /// Pairing and sync of one library.

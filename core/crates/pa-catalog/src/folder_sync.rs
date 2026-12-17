@@ -388,6 +388,7 @@ impl Catalog {
             (ops, last)
         };
         let mut cursors: Cursors = serde_json::from_str(&row.cursors).unwrap_or_default();
+        self.read_own_after_loss("sync_folder", device_id, &mut cursors)?;
         let now = now_ms();
         let now_u = u64::try_from(now).unwrap_or(0);
         let f = match trust {

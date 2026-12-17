@@ -172,6 +172,10 @@ pub struct Hello {
     /// sends the log entries it lacks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vv: Option<VersionVector>,
+    /// When the sender's library last lost user data (Unix ms, LIB-030): the
+    /// receiver sends its whole state once for each new value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restored: Option<u64>,
 }
 
 /// `auth`: proof that the sender holds the key of its paired device: an

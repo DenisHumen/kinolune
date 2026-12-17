@@ -121,6 +121,36 @@ void main() {
       expect(t!.resume, isFalse);
     });
 
+    test('BUG-173: episodes marked together: after the last of them', () {
+      // «Отметить все предыдущие» before e3 marks e1 and e2 at one moment.
+      final t = showContinueTarget(
+        show({
+          'e1': at('e1', 120000, 5, watched: true),
+          'e2': at('e2', 120000, 5, watched: true),
+        }),
+      );
+      expect(id(t), 'e3');
+      // In whatever order the episodes come.
+      final reversed = showContinueTarget(
+        show({
+          'e1': at('e1', 120000, 5, watched: true),
+          'e2': at('e2', 120000, 5, watched: true),
+        }).reversed.toList(),
+      );
+      expect(id(reversed), 'e3');
+    });
+
+    test('BUG-173: a whole season marked together: the first one again', () {
+      final t = showContinueTarget(
+        show({
+          for (final e in ['e1', 'e2', 'e3', 'e4'])
+            e: at(e, 120000, 5, watched: true),
+        }),
+      );
+      expect(id(t), 'e1');
+      expect(t!.resume, isFalse);
+    });
+
     test('the last episode watched and started again resumes', () {
       final t = showContinueTarget(
         show({'e4': at('e4', 30000, 4, watched: true)}),

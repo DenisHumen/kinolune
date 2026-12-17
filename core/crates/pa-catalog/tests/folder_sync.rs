@@ -204,3 +204,54 @@ fn an_unreachable_folder_is_a_status_not_an_error() {
     assert!(run.status.last_error.is_some(), "{:?}", run.status);
     assert_eq!(run.status.last_sync_ms, None);
 }
+
+/// LIB-030: a library that went back to a copy reads back what it had
+/// written to the folder itself since; nobody else is there to ask.
+#[test]
+fn a_rolled_back_library_reads_its_own_journal() {
+    let nas = tempfile::tempdir().unwrap();
+    media(nas.path(), "Movies/The Matrix 1999.mkv", 2);
+    let mut d = device("phone", nas.path());
+    d.catalog.set_folder_sync(Some(d.source), &d.id).unwrap();
+    let save = |d: &Device, position: i64| {
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        let now = pa_catalog::pa_sync::hlc::system_ms() as i64;
+        d.catalog
+            .save_progress(matrix(&d.catalog), position, 8_160_000, now, false)
+            .unwrap();
+        d.catalog
+            .run_folder_sync(&d.id, family::trust(&d.id))
+            .unwrap();
+    };
+    save(&d, 1_000_000);
+    let db = d.catalog.path().to_path_buf();
+    let copy = {
+        let conn = pa_library::open(&db).unwrap();
+        pa_library::backups::make_copy(&conn, &db, pa_library::backups::CopyKind::Daily).unwrap()
+    };
+    save(&d, 5_000_000);
+
+    // The header is gone: the copy takes the place of the library.
+    d.catalog = Catalog::open(d._dir.path().join("other.db")).unwrap();
+    for suffix in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", db.display()));
+    }
+    let mut bytes = std::fs::read(&db).unwrap();
+    bytes[..100].fill(0);
+    std::fs::write(&db, bytes).unwrap();
+    d.catalog = Catalog::open(&db).unwrap();
+    let report = d.catalog.take_repair().unwrap();
+    assert_eq!(report.restored.unwrap().copy, copy);
+    assert_eq!(state(&d), Some((1_000_000, false)));
+
+    let sync = |d: &Device| {
+        d.catalog
+            .run_folder_sync(&d.id, family::trust(&d.id))
+            .unwrap()
+    };
+    let run = sync(&d);
+    assert_eq!(state(&d), Some((5_000_000, false)));
+    assert_eq!(run.status.devices, 0, "the own journal is not a device");
+    // Once: the next round has nothing to read.
+    assert_eq!(sync(&d).changed, 0);
+}
