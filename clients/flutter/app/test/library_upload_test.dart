@@ -365,6 +365,21 @@ void main() {
     LibraryDropZoneState zone(WidgetTester t) =>
         t.state<LibraryDropZoneState>(find.byType(LibraryDropZone));
 
+    testWidgets('a source kept out of the library is not offered '
+        '(BUG-186)', (t) async {
+      await open(t);
+      await s.createSource(
+        const SourceDraft(
+          type: SourceType.webdav,
+          name: 'Не в медиатеку',
+          address: 'https://dav.example/other',
+          scanIntoLibrary: false,
+        ),
+      );
+      final to = await librarySources(s.filesControl!, personal: s.personal);
+      expect([for (final x in to) x.id], ['$nas']);
+    });
+
     testWidgets('desktop: a drop asks the source once and shows progress', (
       t,
     ) async {

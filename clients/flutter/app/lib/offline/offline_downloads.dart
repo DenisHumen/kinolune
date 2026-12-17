@@ -480,25 +480,46 @@ class OfflineController extends ChangeNotifier {
   Timer? _reload;
   bool _disposed = false;
 
-  /// Downloads in the queue and copies on the device, newest first.
+  /// Downloads in the queue and copies on the device, newest first: those
+  /// of every profile. Screens show [visible].
   List<OfflineDownload> get downloads => _downloads;
+
+  /// Whether the active profile may see an item; null: everything. Set by
+  /// the app (BUG-189: a child saw and could delete what is hidden).
+  Future<bool> Function(String itemId)? maySee;
+  Set<String> _hidden = const {};
+
+  bool isVisible(OfflineDownload d) => !_hidden.contains(d.itemId);
+
+  /// [downloads] the active profile may see.
+  Iterable<OfflineDownload> get visible => _downloads.where(isVisible);
+
+  Future<Set<String>> _hiddenOf(List<OfflineDownload> all) async {
+    final ask = maySee;
+    if (ask == null) return const {};
+    return {
+      for (final id in {for (final d in all) d.itemId})
+        if (!await ask(id)) id,
+    };
+  }
+
   OfflineSettings get settings => _settings;
 
   /// The copy (else the newest download) of an item.
   OfflineDownload? stateOf(String itemId) => _byItem[itemId];
 
   /// Downloads that are not finished.
-  int get activeCount => _downloads.where((d) => d.state.isActive).length;
+  int get activeCount => visible.where((d) => d.state.isActive).length;
 
   /// The queue: unfinished, failed and cancelled downloads.
   List<OfflineDownload> get queue => [
-    for (final d in _downloads)
+    for (final d in visible)
       if (d.state != OfflineState.done) d,
   ];
 
   /// Copies on the device.
   List<OfflineDownload> get copies => [
-    for (final d in _downloads)
+    for (final d in visible)
       if (d.state == OfflineState.done) d,
   ];
 
@@ -515,7 +536,7 @@ class OfflineController extends ChangeNotifier {
   /// 0–1 over the unfinished downloads with a known size; null when none.
   double? get activeProgress {
     var done = 0, total = 0;
-    for (final d in _downloads) {
+    for (final d in visible) {
       final t = d.bytesTotal;
       if (!d.state.isActive || t == null || t <= 0) continue;
       done += d.bytesDone.clamp(0, t);
@@ -526,11 +547,10 @@ class OfflineController extends ChangeNotifier {
 
   /// Some download runs or waits (not paused): «Pause all» applies.
   bool get canPauseAll =>
-      _downloads.any((d) => d.state.isActive && d.state != OfflineState.paused);
+      visible.any((d) => d.state.isActive && d.state != OfflineState.paused);
 
   /// Some download is paused: «Resume all» applies.
-  bool get canResumeAll =>
-      _downloads.any((d) => d.state == OfflineState.paused);
+  bool get canResumeAll => visible.any((d) => d.state == OfflineState.paused);
 
   /// Loads the list and follows the core's events.
   Future<void> start() async {
@@ -589,7 +609,9 @@ class OfflineController extends ChangeNotifier {
 
   Future<void> refresh() async {
     try {
-      _downloads = await backend.downloads();
+      final all = await backend.downloads();
+      _hidden = await _hiddenOf(all);
+      _downloads = all;
       _settings = await backend.settings();
     } catch (e) {
       debugPrint('Downloads not read: $e');
@@ -654,7 +676,7 @@ class OfflineController extends ChangeNotifier {
     OfflineAction a,
   ) async {
     var n = 0;
-    for (final d in _downloads.where(test).toList()) {
+    for (final d in visible.where(test).toList()) {
       try {
         await backend.control(d, a);
         n++;

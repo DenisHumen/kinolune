@@ -561,7 +561,10 @@ class NoticeFeeds {
       _offline[key] = d.state;
       final finished =
           d.state == OfflineState.done && (prev == null || prev.isActive);
-      if (_offlineSeeded && finished && prev != OfflineState.done) {
+      if (_offlineSeeded &&
+          finished &&
+          prev != OfflineState.done &&
+          off.isVisible(d)) {
         final itemId = d.itemId;
         final title = d.title;
         _post(

@@ -547,6 +547,8 @@ Future<List<ManagedSource>> librarySources(
   final out = <ManagedSource>[];
   for (final s in await files.writableSources()) {
     if (s.id == '$device') continue;
+    // BUG-186: a source kept out of the library would swallow the files.
+    if (!s.scanIntoLibrary) continue;
     final id = int.tryParse(s.id);
     if (personal != null && id != null) {
       try {
