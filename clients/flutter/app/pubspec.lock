@@ -882,6 +882,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  pa_media_session:
+    dependency: transitive
+    description:
+      path: "../packages/pa_media_session"
+      relative: true
+    source: path
+    version: "0.1.0"
   pa_platform_secrets:
     dependency: "direct main"
     description:
