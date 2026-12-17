@@ -307,6 +307,8 @@ pub struct Catalog {
 struct Integrity {
     checked: Instant,
     repaired: Option<Instant>,
+    /// For [`Catalog::take_repair`].
+    untold: Option<RepairReport>,
 }
 
 /// How often the open database is checked for damage (BUG-076).
@@ -332,6 +334,7 @@ impl Catalog {
         // A damaged file is kept aside and rebuilt from what is readable
         // (BUG-076); the next scan recomputes what was lost.
         let (conn, repair) = pa_library::open_repairing(&path)?;
+        let opened_at = Instant::now();
         if let Some(r) = &repair {
             log_repair(r, "on open");
         }
@@ -350,8 +353,9 @@ impl Catalog {
             folder_vfs: Mutex::new(folder_probe::FolderVfs::default()),
             // `open_repairing` has just checked it.
             integrity: Mutex::new(Integrity {
-                checked: Instant::now(),
+                checked: opened_at,
                 repaired: None,
+                untold: repair,
             }),
         })
     }
@@ -400,10 +404,13 @@ impl Catalog {
         let mut conn = self.lock();
         let report = pa_library::repair_open(&mut conn, &self.path, problems);
         drop(conn);
-        self.integrity
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .repaired = Some(Instant::now());
+        {
+            let mut state = self.integrity.lock().unwrap_or_else(|e| e.into_inner());
+            state.repaired = Some(Instant::now());
+            if let Ok(r) = &report {
+                state.untold = Some(r.clone());
+            }
+        }
         let report = report.inspect_err(|e| {
             tracing::error!(
                 target: "pa_catalog::repair",
@@ -413,6 +420,18 @@ impl Catalog {
         *self.index.lock().unwrap_or_else(|e| e.into_inner()) = None;
         log_repair(&report, "while open");
         Ok(Some(report))
+    }
+
+    /// The last repair of the database, on open or by
+    /// [`check_integrity`](Self::check_integrity), that the user was not
+    /// told of yet (LIB-030); once. Scan the sources after it: the rows of
+    /// the damaged derived tables come back with a scan.
+    pub fn take_repair(&self) -> Option<RepairReport> {
+        self.integrity
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .untold
+            .take()
     }
 
     /// Path of the database file.

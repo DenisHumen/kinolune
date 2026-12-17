@@ -38,6 +38,9 @@ enum InAppNoticeKind {
   /// A source or server went down for a while (UI-053).
   availability,
 
+  /// The damaged library file was mended (LIB-030).
+  repair,
+
   /// A Twitch stream on another device: its chat here, or a link sent to
   /// this phone (TWI-038).
   twitchChat,

@@ -1165,6 +1165,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// Tags of the items the active profile may see, by name.
   Future<List<CoreTag>> tags();
 
+  /// The last repair, on open or by [`check_integrity`](Self::check_integrity),
+  /// that was not taken yet (LIB-030): tell the user, then scan.
+  CoreRepairSummary? takeRepair();
+
   /// The lyrics stored with the file `rel_path` of source `source_id`
   /// (as in `CoreItem`): embedded tags and the `.lrc` next to it. A file
   /// without lyrics gives an empty result; fails with `unavailable` when
@@ -1908,11 +1912,20 @@ class CoreRepairSummary {
   /// Rows dropped because their parent row was lost.
   final BigInt orphansDropped;
 
+  /// LIB-030: rolled back to the copy made then (Unix ms); null when the
+  /// file was rebuilt.
+  final PlatformInt64? restoredFromMs;
+
+  /// Some of the user's own data is gone, with no copy to take it from.
+  final bool userDataLost;
+
   const CoreRepairSummary({
     required this.keptPath,
     required this.problems,
     required this.damagedTables,
     required this.orphansDropped,
+    this.restoredFromMs,
+    required this.userDataLost,
   });
 
   @override
@@ -1920,7 +1933,9 @@ class CoreRepairSummary {
       keptPath.hashCode ^
       problems.hashCode ^
       damagedTables.hashCode ^
-      orphansDropped.hashCode;
+      orphansDropped.hashCode ^
+      restoredFromMs.hashCode ^
+      userDataLost.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1930,7 +1945,9 @@ class CoreRepairSummary {
           keptPath == other.keptPath &&
           problems == other.problems &&
           damagedTables == other.damagedTables &&
-          orphansDropped == other.orphansDropped;
+          orphansDropped == other.orphansDropped &&
+          restoredFromMs == other.restoredFromMs &&
+          userDataLost == other.userDataLost;
 }
 
 /// Stage of a scan.

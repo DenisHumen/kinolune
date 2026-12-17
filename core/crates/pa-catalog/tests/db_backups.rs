@@ -269,3 +269,70 @@ fn an_open_library_rolls_back_to_a_copy() {
     let conn = Connection::open(&db).unwrap();
     assert!(pa_library::quick_check(&conn).is_empty());
 }
+
+/// LIB-030: a file without its header, or emptied, has nothing to rebuild
+/// from; the copy next to it is the library, not a new empty one.
+#[test]
+fn a_file_without_its_header_rolls_back_to_the_copy() {
+    for damage in ["header", "empty"] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = library_with(dir.path(), "Sam");
+        let intact = copy(&db, CopyKind::Daily);
+        let mut bytes = std::fs::read(&db).unwrap();
+        if damage == "header" {
+            bytes[..100].fill(0);
+        } else {
+            bytes.clear();
+        }
+        std::fs::write(&db, bytes).unwrap();
+
+        let cat = Catalog::open(&db).unwrap();
+        assert!(
+            cat.profiles().unwrap().iter().any(|p| p.name == "Sam"),
+            "{damage}"
+        );
+        let report = cat.take_repair().expect("the user is told");
+        assert_eq!(report.restored.unwrap().copy, intact, "{damage}");
+        assert!(!report.user_data_lost);
+        assert!(report.kept.exists(), "the damaged file is kept");
+        assert!(cat.take_repair().is_none(), "told once");
+    }
+}
+
+/// BUG-078 stands: without a copy a file that is no database is refused and
+/// left as it is.
+#[test]
+fn a_file_without_its_header_and_without_a_copy_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    std::fs::write(&db, vec![7u8; 8192]).unwrap();
+    assert!(Catalog::open(&db).is_err());
+    assert_eq!(std::fs::read(&db).unwrap(), vec![7u8; 8192]);
+}
+
+/// A damaged index costs nothing: it is built again.
+#[test]
+fn a_damaged_index_is_rebuilt_without_loss() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = library_with(dir.path(), "Sam");
+    copy(&db, CopyKind::Daily);
+    let index: String = Connection::open(&db)
+        .unwrap()
+        .query_row(
+            "SELECT name FROM sqlite_schema
+             WHERE type = 'index' AND tbl_name = 'progress' AND rootpage > 0
+             ORDER BY name LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    break_table(&db, &index, false);
+
+    let cat = Catalog::open(&db).unwrap();
+    let report = cat.take_repair().expect("repaired");
+    assert!(report.restored.is_none(), "{report:?}");
+    assert!(!report.user_data_lost, "{report:?}");
+    assert!(cat.profiles().unwrap().iter().any(|p| p.name == "Sam"));
+    let conn = Connection::open(&db).unwrap();
+    assert!(pa_library::quick_check(&conn).is_empty());
+}
