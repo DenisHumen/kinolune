@@ -96,7 +96,9 @@ impl Catalog {
             .collect::<Result<Vec<(String, Option<String>)>, _>>()?;
         Ok(rows
             .into_iter()
-            .filter(|(name, _)| ui_settings::is_synced(name))
+            .filter(|(name, _)| {
+                ui_settings::is_synced(name) && !name.starts_with(ui_settings::ACHIEVEMENT_PREFIX)
+            })
             .collect())
     }
 

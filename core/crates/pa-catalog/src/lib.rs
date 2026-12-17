@@ -107,6 +107,7 @@
 //! Item ids are strings, stable while the catalog rows live: `m<work>` (a
 //! movie), `s<work>` (a show or anime), `e<episode>`, `t<track>`.
 
+pub mod achievements;
 pub mod airing;
 pub mod anidb;
 pub mod anime_db;
@@ -181,6 +182,7 @@ pub mod video_frames;
 pub mod watch;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicI32;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -300,6 +302,10 @@ pub struct Catalog {
     /// When the database was last checked for damage and last repaired
     /// while open (BUG-076, [`Catalog::check_integrity`]).
     integrity: Mutex<Integrity>,
+    /// The definitions of achievements in use (SUB-020).
+    achievement_defs: RwLock<achievements::Definitions>,
+    /// [`Catalog::set_utc_offset`].
+    utc_offset_min: AtomicI32,
 }
 
 /// State of [`Catalog::check_integrity`].
@@ -351,6 +357,8 @@ impl Catalog {
             personal: Mutex::new(personal::PersonalSession::default()),
             folder_sync: Mutex::new(()),
             folder_vfs: Mutex::new(folder_probe::FolderVfs::default()),
+            achievement_defs: RwLock::default(),
+            utc_offset_min: AtomicI32::new(0),
             // `open_repairing` has just checked it.
             integrity: Mutex::new(Integrity {
                 checked: opened_at,

@@ -50,12 +50,27 @@ pub const KEYS: &[&str] = &[
     "sync_takeover_pause",
 ];
 
+/// Names of what a profile unlocked (SUB-020): `achievement.<id>`, the value
+/// is the time (Unix ms). They are registers like the settings, so they need
+/// no op of their own; the app's list of settings does not have them.
+pub const ACHIEVEMENT_PREFIX: &str = "achievement.";
+
+fn is_achievement(name: &str) -> bool {
+    name.strip_prefix(ACHIEVEMENT_PREFIX).is_some_and(|id| {
+        !id.is_empty()
+            && id.len() <= 64
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    })
+}
+
 /// Longest value of an interface setting, in bytes.
 pub const MAX_VALUE_LEN: usize = 4 * 1024;
 
 /// Whether `name` is an interface setting that syncs.
 pub fn is_synced(name: &str) -> bool {
-    KEYS.contains(&name)
+    KEYS.contains(&name) || is_achievement(name)
 }
 
 /// The register key of `name` for `profile` (`profiles.sync_id`).

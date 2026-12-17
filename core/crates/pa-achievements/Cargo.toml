@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "pa-achievements"
+version = "0.1.0"
+description = "Achievements computed on the device: definitions (signed document, built-in sets), conditions over what was watched, progress and unlocking (SUB-020)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The minisign key and check of signed public documents (CORE-014).
+pa-remote-config = { path = "../pa-remote-config", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

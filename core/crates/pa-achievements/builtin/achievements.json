@@ -1,0 +1,831 @@
+{
+  "schema": 1,
+  "serial": 1,
+  "achievements": [
+    {
+      "id": "first-film",
+      "title": {
+        "en": "Lights down",
+        "ru": "Гаснет свет",
+        "uk": "Гасне світло"
+      },
+      "text": {
+        "en": "Watch your first film to the end.",
+        "ru": "Досмотрите первый фильм до конца.",
+        "uk": "Додивіться перший фільм до кінця."
+      },
+      "icon": "film",
+      "level": "common",
+      "ladder": "films",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 1
+      }
+    },
+    {
+      "id": "films-10",
+      "title": {
+        "en": "A regular",
+        "ru": "Завсегдатай",
+        "uk": "Постійний глядач"
+      },
+      "text": {
+        "en": "Watch 10 films.",
+        "ru": "Посмотрите 10 фильмов.",
+        "uk": "Перегляньте 10 фільмів."
+      },
+      "icon": "film",
+      "level": "common",
+      "ladder": "films",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 10
+      }
+    },
+    {
+      "id": "films-50",
+      "title": {
+        "en": "Own seat in the hall",
+        "ru": "Своё место в зале",
+        "uk": "Власне місце в залі"
+      },
+      "text": {
+        "en": "Watch 50 films.",
+        "ru": "Посмотрите 50 фильмов.",
+        "uk": "Перегляньте 50 фільмів."
+      },
+      "icon": "film",
+      "level": "uncommon",
+      "ladder": "films",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 50
+      }
+    },
+    {
+      "id": "films-200",
+      "title": {
+        "en": "Film archive",
+        "ru": "Фильмофонд",
+        "uk": "Фільмофонд"
+      },
+      "text": {
+        "en": "Watch 200 films.",
+        "ru": "Посмотрите 200 фильмов.",
+        "uk": "Перегляньте 200 фільмів."
+      },
+      "icon": "film",
+      "level": "rare",
+      "ladder": "films",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 200
+      }
+    },
+    {
+      "id": "films-500",
+      "title": {
+        "en": "Walking encyclopedia",
+        "ru": "Ходячая энциклопедия",
+        "uk": "Ходяча енциклопедія"
+      },
+      "text": {
+        "en": "Watch 500 films.",
+        "ru": "Посмотрите 500 фильмов.",
+        "uk": "Перегляньте 500 фільмів."
+      },
+      "icon": "film",
+      "level": "epic",
+      "ladder": "films",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 500
+      }
+    },
+    {
+      "id": "first-season",
+      "title": {
+        "en": "Season finale",
+        "ru": "Финал сезона",
+        "uk": "Фінал сезону"
+      },
+      "text": {
+        "en": "Watch a whole season.",
+        "ru": "Досмотрите сезон целиком.",
+        "uk": "Додивіться сезон повністю."
+      },
+      "icon": "seasons",
+      "level": "common",
+      "ladder": "seasons",
+      "when": {
+        "type": "watched",
+        "what": "seasons",
+        "at_least": 1
+      }
+    },
+    {
+      "id": "seasons-10",
+      "title": {
+        "en": "Previously on…",
+        "ru": "В предыдущих сериях",
+        "uk": "У попередніх серіях"
+      },
+      "text": {
+        "en": "Watch 10 whole seasons.",
+        "ru": "Досмотрите 10 сезонов.",
+        "uk": "Додивіться 10 сезонів."
+      },
+      "icon": "seasons",
+      "level": "uncommon",
+      "ladder": "seasons",
+      "when": {
+        "type": "watched",
+        "what": "seasons",
+        "at_least": 10
+      }
+    },
+    {
+      "id": "seasons-50",
+      "title": {
+        "en": "Never skips the recap",
+        "ru": "Помнит всех героев",
+        "uk": "Пам’ятає всіх героїв"
+      },
+      "text": {
+        "en": "Watch 50 whole seasons.",
+        "ru": "Досмотрите 50 сезонов.",
+        "uk": "Додивіться 50 сезонів."
+      },
+      "icon": "seasons",
+      "level": "rare",
+      "ladder": "seasons",
+      "when": {
+        "type": "watched",
+        "what": "seasons",
+        "at_least": 50
+      }
+    },
+    {
+      "id": "first-show",
+      "title": {
+        "en": "The very end",
+        "ru": "До самого конца",
+        "uk": "До самого кінця"
+      },
+      "text": {
+        "en": "Watch a show from the first episode to the last.",
+        "ru": "Посмотрите сериал от первой серии до последней.",
+        "uk": "Перегляньте серіал від першої серії до останньої."
+      },
+      "icon": "show",
+      "level": "common",
+      "ladder": "shows",
+      "when": {
+        "type": "watched",
+        "what": "shows",
+        "at_least": 1
+      }
+    },
+    {
+      "id": "shows-10",
+      "title": {
+        "en": "Knows how it ends",
+        "ru": "Знает, чем всё кончилось",
+        "uk": "Знає, чим усе скінчилося"
+      },
+      "text": {
+        "en": "Watch 10 shows to the last episode.",
+        "ru": "Досмотрите 10 сериалов до последней серии.",
+        "uk": "Додивіться 10 серіалів до останньої серії."
+      },
+      "icon": "show",
+      "level": "rare",
+      "ladder": "shows",
+      "when": {
+        "type": "watched",
+        "what": "shows",
+        "at_least": 10
+      }
+    },
+    {
+      "id": "episodes-100",
+      "title": {
+        "en": "Just one more",
+        "ru": "Ну ещё одну",
+        "uk": "Ну ще одну"
+      },
+      "text": {
+        "en": "Watch 100 episodes.",
+        "ru": "Посмотрите 100 серий.",
+        "uk": "Перегляньте 100 серій."
+      },
+      "icon": "episodes",
+      "level": "common",
+      "ladder": "episodes",
+      "when": {
+        "type": "watched",
+        "what": "episodes",
+        "at_least": 100
+      }
+    },
+    {
+      "id": "episodes-1000",
+      "title": {
+        "en": "One thousand and one nights",
+        "ru": "Тысяча и одна серия",
+        "uk": "Тисяча й одна серія"
+      },
+      "text": {
+        "en": "Watch 1,000 episodes.",
+        "ru": "Посмотрите 1000 серий.",
+        "uk": "Перегляньте 1000 серій."
+      },
+      "icon": "episodes",
+      "level": "rare",
+      "ladder": "episodes",
+      "when": {
+        "type": "watched",
+        "what": "episodes",
+        "at_least": 1000
+      }
+    },
+    {
+      "id": "episodes-3000",
+      "title": {
+        "en": "No end credits",
+        "ru": "Титров не будет",
+        "uk": "Титрів не буде"
+      },
+      "text": {
+        "en": "Watch 3,000 episodes.",
+        "ru": "Посмотрите 3000 серий.",
+        "uk": "Перегляньте 3000 серій."
+      },
+      "icon": "episodes",
+      "level": "epic",
+      "ladder": "episodes",
+      "when": {
+        "type": "watched",
+        "what": "episodes",
+        "at_least": 3000
+      }
+    },
+    {
+      "id": "hours-100",
+      "title": {
+        "en": "A hundred hours",
+        "ru": "Сто часов",
+        "uk": "Сто годин"
+      },
+      "text": {
+        "en": "Watch 100 hours of films and shows.",
+        "ru": "Посмотрите 100 часов фильмов и сериалов.",
+        "uk": "Перегляньте 100 годин фільмів і серіалів."
+      },
+      "icon": "clock",
+      "level": "common",
+      "ladder": "hours",
+      "when": {
+        "type": "watched",
+        "what": "minutes",
+        "at_least": 6000
+      }
+    },
+    {
+      "id": "hours-1000",
+      "title": {
+        "en": "A thousand hours",
+        "ru": "Тысяча часов",
+        "uk": "Тисяча годин"
+      },
+      "text": {
+        "en": "Watch 1,000 hours of films and shows.",
+        "ru": "Посмотрите 1000 часов фильмов и сериалов.",
+        "uk": "Перегляньте 1000 годин фільмів і серіалів."
+      },
+      "icon": "clock",
+      "level": "epic",
+      "ladder": "hours",
+      "when": {
+        "type": "watched",
+        "what": "minutes",
+        "at_least": 60000
+      }
+    },
+    {
+      "id": "anime-season",
+      "title": {
+        "en": "First arc",
+        "ru": "Первая арка",
+        "uk": "Перша арка"
+      },
+      "text": {
+        "en": "Watch a whole season of anime.",
+        "ru": "Досмотрите сезон аниме целиком.",
+        "uk": "Додивіться сезон аніме повністю."
+      },
+      "icon": "anime",
+      "level": "common",
+      "ladder": "anime",
+      "when": {
+        "type": "watched",
+        "what": "seasons",
+        "at_least": 1,
+        "where": {
+          "anime": true
+        }
+      }
+    },
+    {
+      "id": "anime-seasons-20",
+      "title": {
+        "en": "Opening not skipped",
+        "ru": "Не пропускает опенинги",
+        "uk": "Не пропускає опенінги"
+      },
+      "text": {
+        "en": "Watch 20 whole seasons of anime.",
+        "ru": "Досмотрите 20 сезонов аниме.",
+        "uk": "Додивіться 20 сезонів аніме."
+      },
+      "icon": "anime",
+      "level": "rare",
+      "ladder": "anime",
+      "when": {
+        "type": "watched",
+        "what": "seasons",
+        "at_least": 20,
+        "where": {
+          "anime": true
+        }
+      }
+    },
+    {
+      "id": "black-and-white",
+      "title": {
+        "en": "Older than colour TV",
+        "ru": "Старше телевизора",
+        "uk": "Старше за телевізор"
+      },
+      "text": {
+        "en": "Watch 5 films made before 1960.",
+        "ru": "Посмотрите 5 фильмов, снятых до 1960 года.",
+        "uk": "Перегляньте 5 фільмів, знятих до 1960 року."
+      },
+      "icon": "vintage",
+      "level": "uncommon",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 5,
+        "where": {
+          "year_to": 1959
+        }
+      }
+    },
+    {
+      "id": "eighties",
+      "title": {
+        "en": "Be kind, rewind",
+        "ru": "Перемотай кассету",
+        "uk": "Перемотай касету"
+      },
+      "text": {
+        "en": "Watch 10 films from the 1980s.",
+        "ru": "Посмотрите 10 фильмов 1980-х.",
+        "uk": "Перегляньте 10 фільмів 1980-х."
+      },
+      "icon": "cassette",
+      "level": "uncommon",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 10,
+        "where": {
+          "year_from": 1980,
+          "year_to": 1989
+        }
+      }
+    },
+    {
+      "id": "nineties",
+      "title": {
+        "en": "Rental shop days",
+        "ru": "Из видеопроката",
+        "uk": "З відеопрокату"
+      },
+      "text": {
+        "en": "Watch 10 films from the 1990s.",
+        "ru": "Посмотрите 10 фильмов 1990-х.",
+        "uk": "Перегляньте 10 фільмів 1990-х."
+      },
+      "icon": "cassette",
+      "level": "uncommon",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 10,
+        "where": {
+          "year_from": 1990,
+          "year_to": 1999
+        }
+      }
+    },
+    {
+      "id": "all-eras",
+      "title": {
+        "en": "Time traveller",
+        "ru": "Путешественник во времени",
+        "uk": "Мандрівник у часі"
+      },
+      "text": {
+        "en": "Watch a film from every decade since the 1960s.",
+        "ru": "Посмотрите по фильму из каждого десятилетия с 1960-х.",
+        "uk": "Перегляньте по фільму з кожного десятиліття від 1960-х."
+      },
+      "icon": "hourglass",
+      "level": "rare",
+      "when": {
+        "type": "all",
+        "of": [
+          {
+            "type": "watched",
+            "what": "movies",
+            "at_least": 1,
+            "where": {
+              "year_from": 1960,
+              "year_to": 1969
+            }
+          },
+          {
+            "type": "watched",
+            "what": "movies",
+            "at_least": 1,
+            "where": {
+              "year_from": 1970,
+              "year_to": 1979
+            }
+          },
+          {
+            "type": "watched",
+            "what": "movies",
+            "at_least": 1,
+            "where": {
+              "year_from": 1980,
+              "year_to": 1989
+            }
+          },
+          {
+            "type": "watched",
+            "what": "movies",
+            "at_least": 1,
+            "where": {
+              "year_from": 1990,
+              "year_to": 1999
+            }
+          },
+          {
+            "type": "watched",
+            "what": "movies",
+            "at_least": 1,
+            "where": {
+              "year_from": 2000,
+              "year_to": 2009
+            }
+          },
+          {
+            "type": "watched",
+            "what": "movies",
+            "at_least": 1,
+            "where": {
+              "year_from": 2010,
+              "year_to": 2019
+            }
+          },
+          {
+            "type": "watched",
+            "what": "movies",
+            "at_least": 1,
+            "where": {
+              "year_from": 2020,
+              "year_to": 2029
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "long-film",
+      "title": {
+        "en": "Comfortable chair",
+        "ru": "Удобное кресло",
+        "uk": "Зручне крісло"
+      },
+      "text": {
+        "en": "Watch 5 films of three hours or longer.",
+        "ru": "Посмотрите 5 фильмов длиной от трёх часов.",
+        "uk": "Перегляньте 5 фільмів від трьох годин."
+      },
+      "icon": "mountain",
+      "level": "uncommon",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 5,
+        "where": {
+          "minutes_from": 180
+        }
+      }
+    },
+    {
+      "id": "horror-10",
+      "title": {
+        "en": "Sleeps with the light on",
+        "ru": "Спит со светом",
+        "uk": "Спить зі світлом"
+      },
+      "text": {
+        "en": "Watch 10 horror films.",
+        "ru": "Посмотрите 10 фильмов ужасов.",
+        "uk": "Перегляньте 10 фільмів жахів."
+      },
+      "icon": "ghost",
+      "level": "uncommon",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 10,
+        "where": {
+          "genres": [
+            "horror"
+          ]
+        }
+      }
+    },
+    {
+      "id": "comedy-20",
+      "title": {
+        "en": "Laugh track",
+        "ru": "Смех за кадром",
+        "uk": "Сміх за кадром"
+      },
+      "text": {
+        "en": "Watch 20 comedies.",
+        "ru": "Посмотрите 20 комедий.",
+        "uk": "Перегляньте 20 комедій."
+      },
+      "icon": "laugh",
+      "level": "uncommon",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 20,
+        "where": {
+          "genres": [
+            "comedy"
+          ]
+        }
+      }
+    },
+    {
+      "id": "scifi-20",
+      "title": {
+        "en": "To the far stars",
+        "ru": "К далёким звёздам",
+        "uk": "До далеких зірок"
+      },
+      "text": {
+        "en": "Watch 20 science fiction films.",
+        "ru": "Посмотрите 20 фантастических фильмов.",
+        "uk": "Перегляньте 20 фантастичних фільмів."
+      },
+      "icon": "rocket",
+      "level": "uncommon",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 20,
+        "where": {
+          "genres": [
+            "science fiction",
+            "sci-fi"
+          ]
+        }
+      }
+    },
+    {
+      "id": "documentary-10",
+      "title": {
+        "en": "Based on life",
+        "ru": "Основано на жизни",
+        "uk": "Засновано на житті"
+      },
+      "text": {
+        "en": "Watch 10 documentaries.",
+        "ru": "Посмотрите 10 документальных фильмов.",
+        "uk": "Перегляньте 10 документальних фільмів."
+      },
+      "icon": "globe",
+      "level": "uncommon",
+      "when": {
+        "type": "watched",
+        "what": "movies",
+        "at_least": 10,
+        "where": {
+          "genres": [
+            "documentary"
+          ]
+        }
+      }
+    },
+    {
+      "id": "night-owl",
+      "title": {
+        "en": "Night owl",
+        "ru": "Ночной сеанс",
+        "uk": "Нічний сеанс"
+      },
+      "text": {
+        "en": "Finish 5 films or episodes between 1 and 5 in the morning.",
+        "ru": "Досмотрите 5 фильмов или серий между часом и пятью утра.",
+        "uk": "Додивіться 5 фільмів або серій між першою та п’ятою ранку."
+      },
+      "icon": "moon",
+      "level": "uncommon",
+      "when": {
+        "type": "hours",
+        "from": 1,
+        "to": 5,
+        "at_least": 5
+      }
+    },
+    {
+      "id": "early-bird",
+      "title": {
+        "en": "Before breakfast",
+        "ru": "До завтрака",
+        "uk": "До сніданку"
+      },
+      "text": {
+        "en": "Finish 3 films or episodes before 8 in the morning.",
+        "ru": "Досмотрите 3 фильма или серии до восьми утра.",
+        "uk": "Додивіться 3 фільми або серії до восьмої ранку."
+      },
+      "icon": "sunrise",
+      "level": "uncommon",
+      "hidden": true,
+      "when": {
+        "type": "hours",
+        "from": 5,
+        "to": 8,
+        "at_least": 3
+      }
+    },
+    {
+      "id": "double-feature",
+      "title": {
+        "en": "Double feature",
+        "ru": "Двойной сеанс",
+        "uk": "Подвійний сеанс"
+      },
+      "text": {
+        "en": "Watch 2 films in one evening.",
+        "ru": "Посмотрите 2 фильма за вечер.",
+        "uk": "Перегляньте 2 фільми за вечір."
+      },
+      "icon": "tickets",
+      "level": "common",
+      "when": {
+        "type": "marathon",
+        "what": "movies",
+        "at_least": 2,
+        "hours": 8
+      }
+    },
+    {
+      "id": "binge-8",
+      "title": {
+        "en": "The sofa knows me",
+        "ru": "Диван меня помнит",
+        "uk": "Диван мене пам’ятає"
+      },
+      "text": {
+        "en": "Watch 8 episodes within a day.",
+        "ru": "Посмотрите 8 серий за сутки.",
+        "uk": "Перегляньте 8 серій за добу."
+      },
+      "icon": "sofa",
+      "level": "uncommon",
+      "when": {
+        "type": "marathon",
+        "what": "episodes",
+        "at_least": 8,
+        "hours": 24
+      }
+    },
+    {
+      "id": "season-in-a-weekend",
+      "title": {
+        "en": "Season in a weekend",
+        "ru": "Сезон за выходные",
+        "uk": "Сезон за вихідні"
+      },
+      "text": {
+        "en": "Watch a season of 8 or more episodes in two days.",
+        "ru": "Досмотрите сезон от 8 серий за два дня.",
+        "uk": "Додивіться сезон від 8 серій за два дні."
+      },
+      "icon": "lightning",
+      "level": "rare",
+      "when": {
+        "type": "season_within",
+        "days": 2,
+        "episodes": 8
+      }
+    },
+    {
+      "id": "streak-7",
+      "title": {
+        "en": "Every evening",
+        "ru": "Каждый вечер",
+        "uk": "Щовечора"
+      },
+      "text": {
+        "en": "Watch something seven days in a row.",
+        "ru": "Смотрите что-нибудь семь дней подряд.",
+        "uk": "Дивіться щось сім днів поспіль."
+      },
+      "icon": "calendar",
+      "level": "uncommon",
+      "ladder": "streak",
+      "when": {
+        "type": "streak",
+        "days": 7
+      }
+    },
+    {
+      "id": "streak-30",
+      "title": {
+        "en": "A month without a break",
+        "ru": "Месяц без перерыва",
+        "uk": "Місяць без перерви"
+      },
+      "text": {
+        "en": "Watch something thirty days in a row.",
+        "ru": "Смотрите что-нибудь тридцать дней подряд.",
+        "uk": "Дивіться щось тридцять днів поспіль."
+      },
+      "icon": "calendar",
+      "level": "epic",
+      "ladder": "streak",
+      "when": {
+        "type": "streak",
+        "days": 30
+      }
+    },
+    {
+      "id": "comeback",
+      "title": {
+        "en": "Where were we?",
+        "ru": "Так на чём мы остановились?",
+        "uk": "То на чому ми зупинилися?"
+      },
+      "text": {
+        "en": "Go on with a show after a break of three months.",
+        "ru": "Продолжите сериал после трёх месяцев перерыва.",
+        "uk": "Продовжте серіал після трьох місяців перерви."
+      },
+      "icon": "return",
+      "level": "uncommon",
+      "hidden": true,
+      "when": {
+        "type": "comeback",
+        "days": 90
+      }
+    },
+    {
+      "id": "again",
+      "title": {
+        "en": "Old friends",
+        "ru": "Старые друзья",
+        "uk": "Старі друзі"
+      },
+      "text": {
+        "en": "Watch something again from start to finish.",
+        "ru": "Пересмотрите что-нибудь до конца.",
+        "uk": "Передивіться щось до кінця."
+      },
+      "icon": "heart",
+      "level": "common",
+      "when": {
+        "type": "again",
+        "at_least": 1
+      }
+    }
+  ]
+}

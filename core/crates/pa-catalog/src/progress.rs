@@ -228,6 +228,7 @@ impl Catalog {
         let Some((key, kind)) = key_of(&guard, item)? else {
             return Ok(false);
         };
+        let played = key.clone();
         pa_library::durably(&mut guard, |conn| {
             self.save_keyed(
                 conn,
@@ -238,7 +239,19 @@ impl Catalog {
                 duration_ms,
                 updated_at_ms,
                 watched,
-            )
+            )?;
+            if matches!(item, ItemRef::Movie(_) | ItemRef::Episode(_)) {
+                crate::achievements::note_play(
+                    conn,
+                    profile(conn)?,
+                    &played,
+                    position_ms,
+                    duration_ms,
+                    updated_at_ms,
+                    self.utc_offset_min.load(std::sync::atomic::Ordering::Relaxed),
+                )?;
+            }
+            Ok(())
         })?;
         Ok(true)
     }
