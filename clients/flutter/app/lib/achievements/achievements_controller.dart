@@ -3,6 +3,8 @@
 // SUB-023: what the app does with achievements. The core counts them for
 // everybody (SUB-020); this asks it to check when something could have
 // changed, keeps the queue of the unlock window and the two settings.
+// An experimental feature, off until the user turns it on in Settings
+// (owner 2026-12-17): while off nothing is checked and nothing is shown.
 // Showing them in full is Kinolune+ (ADR-0228 §1): without it what unlocks
 // stays quiet, and where Kinolune+ is not on sale nothing is shown at all.
 
@@ -57,6 +59,8 @@ class AchievementsController extends ChangeNotifier
   /// second.
   final Duration gap;
 
+  /// «Экспериментальные функции» → «Достижения».
+  final ValueNotifier<bool> enabled = ValueNotifier(false);
   final ValueNotifier<bool> windowEnabled = ValueNotifier(true);
   final ValueNotifier<bool> soundEnabled = ValueNotifier(true);
 
@@ -66,6 +70,9 @@ class AchievementsController extends ChangeNotifier
   bool _checking = false;
   bool _again = false;
   bool _started = false;
+
+  /// The next check tells nobody: it finds what was done while they were off.
+  bool _quiet = false;
   bool _disposed = false;
 
   LibraryAchievements? get _core => switch (library) {
@@ -73,7 +80,12 @@ class AchievementsController extends ChangeNotifier
     _ => null,
   };
 
-  AchievementsView get view {
+  /// There is something to turn on here.
+  bool get available => _offered != AchievementsView.none;
+
+  AchievementsView get view => enabled.value ? _offered : AchievementsView.none;
+
+  AchievementsView get _offered {
     if (_core == null) return AchievementsView.none;
     if (kinolunePlusAllows(kAchievementsFeature)) return AchievementsView.full;
     return kinolunePlusLaunched && !kid()
@@ -88,6 +100,8 @@ class AchievementsController extends ChangeNotifier
     final core = _core;
     if (core == null || _started || _disposed) return;
     _started = true;
+    enabled.value =
+        await preferences.read(Preferences.experimentalAchievements) == 'true';
     windowEnabled.value =
         await preferences.read(Preferences.achievementWindow) != 'false';
     soundEnabled.value =
@@ -96,9 +110,39 @@ class AchievementsController extends ChangeNotifier
     WidgetsBinding.instance.addObserver(this);
     plusEntitlements.addListener(_onPlus);
     plusAvailability.addListener(_onPlus);
+    if (enabled.value) _follow(core);
+    notifyListeners();
+  }
+
+  void _follow(LibraryAchievements core) {
     _tellTimeZone(core);
-    _sub = core.achievementsDue.listen((_) => due());
+    _sub ??= core.achievementsDue.listen((_) => due());
     due();
+  }
+
+  void _unfollow() {
+    _timer?.cancel();
+    _timer = null;
+    unawaited(_sub?.cancel());
+    _sub = null;
+    _queue.clear();
+  }
+
+  Future<void> setEnabled(bool on) async {
+    if (enabled.value == on) return;
+    enabled.value = on;
+    final core = _core;
+    if (!on) {
+      _unfollow();
+    } else if (core != null && _started) {
+      _quiet = true;
+      _follow(core);
+    }
+    notifyListeners();
+    await preferences.write(
+      Preferences.experimentalAchievements,
+      on ? 'true' : null,
+    );
   }
 
   void _tellTimeZone(LibraryAchievements core) =>
@@ -126,7 +170,7 @@ class AchievementsController extends ChangeNotifier
 
   /// Something that could unlock happened: checks now, or after [gap].
   void due() {
-    if (!_started || _core == null) return;
+    if (!_started || !enabled.value || _core == null) return;
     if (_checking || _timer != null) {
       _again = true;
       return;
@@ -145,7 +189,11 @@ class AchievementsController extends ChangeNotifier
       debugPrint('Achievements: $e');
     }
     _checking = false;
-    if (!_started) return;
+    if (!_started || !enabled.value) return;
+    if (_quiet) {
+      _quiet = false;
+      fresh = const [];
+    }
     _timer = Timer(gap, () {
       _timer = null;
       if (_again) due();
@@ -198,17 +246,14 @@ class AchievementsController extends ChangeNotifier
     WidgetsBinding.instance.removeObserver(this);
     plusEntitlements.removeListener(_onPlus);
     plusAvailability.removeListener(_onPlus);
-    _timer?.cancel();
-    _timer = null;
-    unawaited(_sub?.cancel());
-    _sub = null;
-    _queue.clear();
+    _unfollow();
   }
 
   @override
   void dispose() {
     stop();
     _disposed = true;
+    enabled.dispose();
     windowEnabled.dispose();
     soundEnabled.dispose();
     super.dispose();

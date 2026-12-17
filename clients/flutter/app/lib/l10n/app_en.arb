@@ -7264,6 +7264,18 @@
   },
   "settingsEpisodeOrder": "Default episode order",
   "settingsEpisodeOrderSubtitle": "For shows whose order you have not picked on their page. Without the data a show stays in TMDB order.",
+  "settingsExperimentalAchievements": "A page in the profile and a window when one unlocks",
+  "@settingsExperimentalAchievements": {
+    "description": "Experimental features (SUB-023)"
+  },
+  "settingsExperimentalSubtitle": "Not finished yet and may change. Turned on for this device only",
+  "@settingsExperimentalSubtitle": {
+    "description": "Experimental features (SUB-023)"
+  },
+  "settingsExperimentalTitle": "Experimental features",
+  "@settingsExperimentalTitle": {
+    "description": "Experimental features (SUB-023)"
+  },
   "settingsExtraKeysSaved": "Keys saved",
   "@settingsExtraKeysSaved": {
     "description": "Settings: snack bar after saving the TheTVDB and Fanart.tv keys."

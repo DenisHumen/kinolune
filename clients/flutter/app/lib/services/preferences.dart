@@ -134,6 +134,9 @@ abstract class Preferences {
   /// off elsewhere (`UiSounds.onByDefault`).
   static const uiSounds = 'ui_sounds';
 
+  /// SUB-023: 'true' — the experimental achievements are on, on this device.
+  static const experimentalAchievements = 'experimental_achievements';
+
   /// SUB-023: 'false' — no window / no sound of an unlocked achievement.
   static const achievementWindow = 'achievement_window';
   static const achievementSound = 'achievement_sound';

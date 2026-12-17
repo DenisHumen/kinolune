@@ -65,6 +65,7 @@ import 'audio_output_settings.dart';
 import 'playback_media3.dart';
 import 'display_match_settings.dart';
 import 'downloads_screen.dart';
+import 'experimental_settings.dart';
 import 'haptics_settings.dart';
 import 'home_live_shelf.dart' show HomeLiveRefresh, homeLiveRefreshOptions;
 import 'onboarding_screen.dart';
@@ -1041,6 +1042,17 @@ List<_Entry> _settingsEntries(BuildContext context) {
         const PersonalStorageSettingsSection(),
         advanced: true,
         terms: [l.filesStorageTitle, l.filesStorageHint],
+      ),
+    if (services.achievements.available)
+      _Entry(
+        SettingsGroup.about,
+        const ExperimentalSettingsSection(),
+        advanced: true,
+        terms: [
+          l.settingsExperimentalTitle,
+          l.settingsExperimentalSubtitle,
+          l.achievementsTitle,
+        ],
       ),
     _Entry(
       SettingsGroup.about,

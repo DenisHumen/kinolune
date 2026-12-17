@@ -15,6 +15,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/plus/plus_entitlements.dart';
 import 'package:kinolune/plus/plus_store.dart';
+import 'package:kinolune/screens/experimental_settings.dart';
 import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/playback.dart';
@@ -100,12 +101,14 @@ void main() {
     FormFactor ff = FormFactor.desktop,
     Size size = const Size(1280, 800),
     bool kid = false,
+    bool on = true,
     PlayerEngine? engine,
     void Function(FakeLibrary l)? fill,
   }) async {
     setSurface(t, size);
     final prefs = MemoryPreferences()
       ..values[Preferences.profilesPickerOnStart] = 'false';
+    if (on) prefs.values[Preferences.experimentalAchievements] = 'true';
     final s = await demoServices(
       preferences: prefs,
       engineFactory: engine == null ? null : ({bool video = true}) => engine,
@@ -310,6 +313,50 @@ void main() {
     await settle(t);
     expect(find.byType(AchievementsScreen), findsOneWidget);
     expect(find.text('Сезон за выходные'), findsOneWidget);
+    await end(t);
+  });
+
+  testWidgets('an experiment: off at first, without a check, a row or a '
+      'window; turned on it starts quietly, turned off it is gone', (t) async {
+    plus(true);
+    final (s, l) = await open(
+      t,
+      on: false,
+      fill: (l) => l.freshAchievements = [sample()[3]],
+    );
+    l.achievementsDueEvents.add(null);
+    await t.pump(const Duration(seconds: 20));
+    expect(l.achievementChecks, 0);
+    expect(window, findsNothing);
+    await push(
+      t,
+      const Scaffold(
+        body: Column(
+          children: [AchievementsSettingsTile(), ExperimentalSettingsSection()],
+        ),
+      ),
+    );
+    final tile = find.byKey(const ValueKey('settings-achievements'));
+    final toggle = find.byKey(
+      const ValueKey('settings-experimental-achievements'),
+    );
+    expect(tile, findsNothing);
+    await t.tap(toggle);
+    await settle(t);
+    expect(tile, findsOneWidget);
+    expect(l.achievementChecks, 1);
+    expect(window, findsNothing, reason: 'old news');
+    await capture(t, 'sub-023-experimental');
+    await t.tap(toggle);
+    await settle(t);
+    expect(tile, findsNothing);
+    l.achievementsDueEvents.add(null);
+    await t.pump(const Duration(seconds: 20));
+    expect(l.achievementChecks, 1);
+    expect(
+      await s.preferences.read(Preferences.experimentalAchievements),
+      isNull,
+    );
     await end(t);
   });
 
