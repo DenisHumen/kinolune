@@ -352,6 +352,15 @@ fn save_in(
              ids_json, size_bytes)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
     )?;
+    // BUG-152: what the probe read stays with the same file.
+    let mut probed = tx.prepare_cached(
+        "SELECT path, size_bytes, duration_ms, probed_at_ms FROM group_assets
+         WHERE group_id = ?1 AND probed_at_ms IS NOT NULL",
+    )?;
+    let mut keep_probe = tx.prepare_cached(
+        "UPDATE group_assets SET duration_ms = ?4, probed_at_ms = ?5
+         WHERE group_id = ?1 AND path = ?2 AND size_bytes = ?3",
+    )?;
 
     for group in groups {
         let mut ids = Vec::with_capacity(group.entries.len());
@@ -380,6 +389,11 @@ fn save_in(
             ],
             |r| r.get(0),
         )?;
+        let known: Vec<(String, i64, Option<i64>, i64)> = probed
+            .query_map([group_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })?
+            .collect::<Result<_, _>>()?;
         clear_members.execute([group_id])?;
         clear_assets.execute([group_id])?;
         for (e, file_id) in group.entries.iter().zip(&ids) {
@@ -413,6 +427,9 @@ fn save_in(
                     ])?;
                 }
             }
+        }
+        for (path, size, duration, at) in known {
+            keep_probe.execute(params![group_id, path, size, duration, at])?;
         }
         report.written += 1;
     }
