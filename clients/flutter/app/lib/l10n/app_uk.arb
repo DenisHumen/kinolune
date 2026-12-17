@@ -647,7 +647,6 @@
   "filesUploadDone": "Завантажено",
   "filesUploadFailed": "Не вдалося: {reason}",
   "filesUploadWaiting": "У черзі",
-  "filesUploadingCount": "{count, plural, one{Завантажується {count} файл} few{Завантажуються {count} файли} many{Завантажується {count} файлів} other{Завантажується {count} файлу}}",
   "filesUploadingTo": "{count, plural, one{{count} файл завантажується в «{place}»} few{{count} файли завантажуються в «{place}»} many{{count} файлів завантажується в «{place}»} other{{count} файлу завантажується в «{place}»}}",
   "filesUploadsDone": "Завантаження завершено",
   "filesUploadsLeft": "{count, plural, one{Завантажується {count} файл} few{Завантажуються {count} файли} many{Завантажується {count} файлів} other{Завантажується {count} файлу}}",

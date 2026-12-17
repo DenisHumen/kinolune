@@ -29,6 +29,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/undo_snack.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_library/pa_library.dart'
     show FilesError, NameConflict, PersonalLock;
@@ -158,7 +159,7 @@ void main() {
 
       final hold = Completer<void>();
       env.files.holdUploads = hold;
-      pickUploads = ({required bool media}) async => [
+      pickUploads = ({required bool media, String? title}) async => [
         const UploadRequest('/pick/IMG_0001.mp4'),
         const UploadRequest('/pick/IMG_0002.mp4'),
         const UploadRequest('/pick/IMG_0003.mp4'),
@@ -195,7 +196,7 @@ void main() {
       final env = await _open(t);
       await _openFiles(t, env);
       env.files.failNextUpload = FilesError.unavailable;
-      pickUploads = ({required bool media}) async => [
+      pickUploads = ({required bool media, String? title}) async => [
         const UploadRequest('/pick/a.mp4'),
       ];
       await _tapKey(t, 'files-upload', 10);
@@ -215,7 +216,7 @@ void main() {
       );
       await _openFiles(t, env);
       bool? asked;
-      pickUploads = ({required bool media}) async {
+      pickUploads = ({required bool media, String? title}) async {
         asked = media;
         return [const UploadRequest('/pick/v.mp4', ownedCopy: true)];
       };
@@ -319,6 +320,26 @@ void main() {
       expect(_key('files-trash-empty'), findsOneWidget);
     });
 
+    testWidgets('«Отменить» goes away by itself (BUG-178)', (t) async {
+      final env = await _open(t);
+      await _openFiles(t, env);
+      await _menu(t, 'clip.mp4', 'trash');
+      final snack = find.text(ru.filesMovedToTrash('clip.mp4'));
+      expect(snack, findsOneWidget);
+      await t.pump(kUndoSnackDuration);
+      await settle(t, 8);
+      expect(snack, findsNothing);
+    });
+
+    testWidgets('a source that was away is asked again (BUG-175)', (t) async {
+      final env = await _open(t);
+      final control = env.s.filesControl!;
+      env.files.unreachable.add(env.nas);
+      expect(await control.writable(env.nas, fresh: true), isFalse);
+      env.files.unreachable.clear();
+      expect(await control.writable(env.nas), isTrue);
+    });
+
     testWidgets('a read-only source has no «Файлы» in the browser', (t) async {
       final env = await _open(t, readOnly: {101});
       final ro = await env.s.createSource(
@@ -336,7 +357,7 @@ void main() {
 
   group('name conflict', () {
     Future<void> uploadClip(WidgetTester t) async {
-      pickUploads = ({required bool media}) async => [
+      pickUploads = ({required bool media, String? title}) async => [
         const UploadRequest('/pick/clip.mp4'),
       ];
       await _tapKey(t, 'files-upload', 6);
@@ -398,7 +419,7 @@ void main() {
       // «Домашнее видео» (id 2) has no lock.
       await _tapKey(t, 'personal-library-2', 8);
       expect(_key('personal-library-page-2'), findsOneWidget);
-      pickUploads = ({required bool media}) async => [
+      pickUploads = ({required bool media, String? title}) async => [
         const UploadRequest('/cache/VID_1.mp4', ownedCopy: true),
         const UploadRequest('/cache/VID_2.mp4', ownedCopy: true),
         const UploadRequest('/cache/VID_3.mp4', ownedCopy: true),

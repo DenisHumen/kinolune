@@ -517,7 +517,7 @@ void main() {
       await open(t, formFactor: FormFactor.phone, size: const Size(412, 900));
       libraryLocalFs = _Fs({_bluRay: _bluRayFiles});
       var asked = <bool>[];
-      pickLibrary = ({required bool folder}) async {
+      pickLibrary = ({required bool folder, String? title}) async {
         asked = [...asked, folder];
         return folder ? [const UploadRequest(_bluRay)] : const [];
       };

@@ -147,7 +147,7 @@ fn dedup(mut v: Vec<Touched>) -> Vec<Touched> {
 
 /// Progress of a transfer: `(bytes done, bytes total)` of the current
 /// file. Return `false` to cancel; the operation then fails with
-/// [`ErrorKind::Cancelled`] and an upload can be resumed later.
+/// [`ErrorKind::Cancelled`] and removes what it has written.
 pub type OnProgress<'a> = &'a mut dyn FnMut(u64, u64) -> bool;
 
 /// Data to upload: anything readable and seekable (a local file, a
@@ -249,6 +249,9 @@ pub fn create_folder(
 /// end; otherwise it starts again. A backend that cannot append starts
 /// again as well. `on_progress` sees the whole file, including the part
 /// already uploaded.
+///
+/// An upload that `on_progress` cancels removes its `.part`: the user does
+/// not want it, and nothing would show it (BUG-176).
 pub fn upload(
     vfs: &dyn Vfs,
     dir: &VfsPath,
@@ -267,7 +270,8 @@ pub fn upload(
         .seek(SeekFrom::End(0))
         .map_err(|e| VfsError::from_io(e, "upload data"))?;
     let part = part_of(&target)?;
-    write_part(vfs, w, &part, data, total, on_progress)?;
+    write_part(vfs, w, &part, data, total, on_progress)
+        .map_err(|e| drop_cancelled_part(w, &part, e))?;
     finish_part(vfs, w, &part, &target, replace)?;
     Ok(Outcome::done(target, vec![Touched::shallow(dir.clone())]))
 }
@@ -330,13 +334,15 @@ pub fn copy_within(
     else {
         return Ok(Outcome::skipped(to_dir.join(name)?));
     };
-    if replace {
-        trash(vfs, &target)?;
-    }
+    let replaced = match replace {
+        true => Some(trash(vfs, &target)?),
+        false => None,
+    };
     match w.server_copy(from, &target) {
         Ok(()) => {}
         Err(e) if e.kind() == ErrorKind::Unsupported => {
-            copy_tree(vfs, from, vfs, w, &target, 0, on_progress)?;
+            copy_tree(vfs, from, vfs, w, &target, 0, on_progress)
+                .map_err(|e| clean_cancelled(vfs, w, &target, replaced.as_ref(), e))?;
         }
         Err(e) => return Err(e),
     }
@@ -364,10 +370,12 @@ pub fn copy_between(
     else {
         return Ok(Outcome::skipped(to_dir.join(name)?));
     };
-    if replace {
-        trash(dst, &target)?;
-    }
-    copy_tree(src, from, dst, wd, &target, 0, on_progress)?;
+    let replaced = match replace {
+        true => Some(trash(dst, &target)?),
+        false => None,
+    };
+    copy_tree(src, from, dst, wd, &target, 0, on_progress)
+        .map_err(|e| clean_cancelled(dst, wd, &target, replaced.as_ref(), e))?;
     Ok(Outcome::done(
         target.clone(),
         vec![landed(to_dir, &target, &meta)],
@@ -1029,6 +1037,45 @@ fn copy_tree(
         }
         _ => Ok(()),
     }
+}
+
+/// Removes `part` if `e` is a cancel (BUG-176); after any other error it
+/// stays and the next try resumes it. Best effort; returns `e`.
+fn drop_cancelled_part(w: &dyn VfsWrite, part: &VfsPath, e: VfsError) -> VfsError {
+    if e.kind() == ErrorKind::Cancelled {
+        let _ = w.remove_file(part);
+    }
+    e
+}
+
+/// After a copy the user cancelled (BUG-176): removes what it has written
+/// to `target`, its `.part` included, and puts back the entry it replaced.
+/// Nothing shows a `.part`, so gigabytes would stay on the source unseen.
+/// A copy that broke by itself keeps its parts and resumes. Best effort;
+/// returns `e`.
+fn clean_cancelled(
+    vfs: &dyn Vfs,
+    w: &dyn VfsWrite,
+    target: &VfsPath,
+    replaced: Option<&Outcome>,
+    e: VfsError,
+) -> VfsError {
+    if e.kind() != ErrorKind::Cancelled {
+        return e;
+    }
+    // The target was free when the copy began, so all of it is ours.
+    if let Ok(Some(_)) = stat_opt(vfs, target) {
+        let _ = delete_tree(vfs, w, target, 0);
+    }
+    let e = match part_of(target) {
+        Ok(part) => drop_cancelled_part(w, &part, e),
+        Err(_) => e,
+    };
+    // `/.kinolune-trash/<id>/<name>`
+    if let Some(id) = replaced.and_then(|o| o.path.components().nth(1)) {
+        let _ = restore(vfs, id, Conflict::Skip);
+    }
+    e
 }
 
 /// Deletes a file, a link or a folder tree. Links are removed, never

@@ -230,6 +230,8 @@ void offerMusicResume(
         key: const ValueKey('music-resume-offer'),
         content: Text(l.musicPausedByVideo),
         duration: const Duration(seconds: 8),
+        // BUG-178: with an action Flutter keeps it until it is pressed.
+        persist: false,
         action: SnackBarAction(
           key: const ValueKey('music-resume'),
           label: l.musicResume,

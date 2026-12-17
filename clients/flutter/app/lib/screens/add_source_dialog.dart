@@ -785,6 +785,7 @@ class _SourceFormState extends State<SourceForm> {
     final l = context.l10n;
     try {
       final picked = await FilePicker.pickFiles(
+        dialogTitle: l.sourcesPlaylistPick,
         type: FileType.custom,
         allowedExtensions: const ['m3u', 'm3u8'],
       );

@@ -2703,15 +2703,6 @@
   "@filesUploadWaiting": {
     "description": "Upload state."
   },
-  "filesUploadingCount": "{count, plural, one{{count} file is uploading} other{{count} files are uploading}}",
-  "@filesUploadingCount": {
-    "description": "Snack bar after picking files.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "filesUploadingTo": "{count, plural, one{{count} file is uploading to “{place}”} other{{count} files are uploading to “{place}”}}",
   "@filesUploadingTo": {
     "description": "Snack bar after picking or sharing files.",

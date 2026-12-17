@@ -45,6 +45,7 @@ import 'files_controller.dart';
 import 'files_dialogs.dart';
 import 'personal_files.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/undo_snack.dart' show kUndoSnackDuration;
 
 // --- what an item is ---------------------------------------------------------
 
@@ -638,7 +639,17 @@ class _SourceDialog extends StatelessWidget {
 void _snack(BuildContext context, String text, {SnackBarAction? action}) =>
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text), action: action));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(text),
+          // BUG-178: with an action Flutter keeps it until it is pressed.
+          persist: false,
+          duration: action == null
+              ? const Duration(seconds: 4)
+              : kUndoSnackDuration,
+          action: action,
+        ),
+      );
 
 /// Opens «Загрузки» over the current page.
 void openDownloadsScreen(BuildContext context) =>
@@ -790,16 +801,23 @@ Future<List<LiveUpload>> liveCardsFor(
 /// Picks files or a folder to add to the library. Tests replace it.
 typedef PickLibrary = Future<List<UploadRequest>> Function({
   required bool folder,
+  String? title,
 });
 
 /// The system pickers. On Android and iOS picked files are copies in the
 /// app's cache, deleted after the upload.
-Future<List<UploadRequest>> systemPickLibrary({required bool folder}) async {
+Future<List<UploadRequest>> systemPickLibrary({
+  required bool folder,
+  String? title,
+}) async {
   if (folder) {
-    final dir = await FilePicker.getDirectoryPath();
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: title);
     return dir == null ? const [] : [UploadRequest(dir)];
   }
-  final picked = await FilePicker.pickFiles(type: FileType.any);
+  final picked = await FilePicker.pickFiles(
+    type: FileType.any,
+    dialogTitle: title,
+  );
   final copies = Platform.isAndroid || Platform.isIOS;
   return [
     for (final f in picked)
@@ -816,7 +834,10 @@ Future<void> pickAndAddToLibrary(
   BuildContext context, {
   required bool folder,
 }) async {
-  final picked = await pickLibrary(folder: folder);
+  final picked = await pickLibrary(
+    folder: folder,
+    title: context.l10n.libUploadAdd,
+  );
   if (picked.isEmpty || !context.mounted) return;
   await addToLibrary(context, picked);
 }

@@ -338,6 +338,8 @@ pub fn upload_cancel(vfs: &dyn Vfs, base: &VfsPath) {
     .expect_err("cancelled");
     assert_eq!(err.kind(), ErrorKind::Cancelled, "{err}");
     assert!(!exists(vfs, &at(&dir, "c.bin")));
+    let part = at(&dir, &format!("c.bin{PART_SUFFIX}"));
+    assert!(!exists(vfs, &part), "the cancelled part is gone");
     let mut d = data.clone();
     let out = files::upload(
         vfs,

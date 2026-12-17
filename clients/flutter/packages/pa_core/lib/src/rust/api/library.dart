@@ -393,7 +393,7 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// Uploads the local file `local_path` as `name` into folder `dir` of
   /// source `source_id`, resuming an earlier attempt of the same file.
   /// Progress comes as events; [`files_cancel`](Self::files_cancel)
-  /// with `task_id` stops it and keeps what was sent.
+  /// with `task_id` stops it and removes what was sent.
   Stream<CoreTransferEvent> filesUpload({
     required String taskId,
     required String localPath,

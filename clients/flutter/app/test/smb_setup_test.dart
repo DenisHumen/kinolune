@@ -266,6 +266,8 @@ void main() {
       expect(use.onPressed, isNull, reason: 'a share must be opened first');
       expect(find.text(en.sourcesSmbSetupPickShareFirst), findsOneWidget);
       await _tapKey(t, 'smb-share-Media');
+      // BUG-179: not the app's own folders.
+      expect(find.textContaining('.kinolune'), findsNothing);
       await _tapKey(t, 'smb-folder-Movies');
       expect(find.text('192.168.1.10 › Media › Movies'), findsOneWidget);
       await _tapKey(t, 'smb-up');

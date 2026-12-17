@@ -363,6 +363,8 @@ class _KinoluneAppState extends State<KinoluneApp> {
               navigatorKey: _navigatorKey,
               // BUG-016: cards wait while a video plays.
               held: PlayerScreen.anyOpen,
+              // BUG-177: and while a dialog or a menu is open.
+              popups: PopupRouteWatch.open,
               child: child,
             ),
           ),

@@ -624,17 +624,18 @@ class FilesController extends ChangeNotifier {
   // --- writable ----------------------------------------------------------
 
   /// Whether [sourceId] can be written (asked once per session, unless
-  /// [fresh]); false when it cannot be reached.
+  /// [fresh]); false when it cannot be reached, and then the next call asks
+  /// again (BUG-175): a NAS that was asleep is not read-only.
   Future<bool> writable(int sourceId, {bool fresh = false}) async {
     if (!fresh && _writable.containsKey(sourceId)) return _writable[sourceId]!;
-    var w = false;
     try {
-      w = await files.writable(sourceId).timeout(const Duration(seconds: 15));
+      return _writable[sourceId] = await files
+          .writable(sourceId)
+          .timeout(const Duration(seconds: 15));
     } catch (_) {
-      w = false;
+      _writable.remove(sourceId);
+      return false;
     }
-    _writable[sourceId] = w;
-    return w;
   }
 
   /// Ids of the sources whose protocol can write, in list order.

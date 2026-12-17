@@ -647,7 +647,6 @@
   "filesUploadDone": "[Ûþļóáðéð····]",
   "filesUploadFailed": "[Ƒáíļéð:··· {reason}]",
   "filesUploadWaiting": "[Ŵáíţíñĝ···]",
-  "filesUploadingCount": "{count, plural, one{{count} ƒíļé íš úþļóáðíñĝ·······} other{{count} ƒíļéš áŕé úþļóáðíñĝ········}}",
   "filesUploadingTo": "{count, plural, one{{count} ƒíļé íš úþļóáðíñĝ ţó “·········{place}”} other{{count} ƒíļéš áŕé úþļóáðíñĝ ţó “··········{place}”}}",
   "filesUploadsDone": "[Ûþļóáðš ƒíñíšĥéð·······]",
   "filesUploadsLeft": "{count, plural, one{Ûþļóáðíñĝ···· {count} ƒíļé··} other{Ûþļóáðíñĝ···· {count} ƒíļéš··}}",

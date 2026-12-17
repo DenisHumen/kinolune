@@ -85,6 +85,43 @@ fn between_two_local_sources() {
 }
 
 /// A stale `.part` of another file is not resumed.
+/// BUG-176: a cancelled copy leaves nothing on the target, and the entry it
+/// was replacing is back.
+#[test]
+fn a_cancelled_copy_leaves_nothing_behind() {
+    let (a, src) = source();
+    let (b, dst) = source();
+    let film = a.path().join("Film (1940)");
+    std::fs::create_dir_all(&film).expect("mkdir");
+    std::fs::write(film.join("a.nfo"), b"small").expect("write");
+    std::fs::write(film.join("film.mkv"), vec![7u8; 8 << 20]).expect("write");
+    let from = VfsPath::parse("/Film (1940)").expect("path");
+    let names = |dir: &std::path::Path| -> Vec<String> {
+        std::fs::read_dir(dir)
+            .expect("read_dir")
+            .map(|e| e.expect("entry").file_name().into_string().expect("utf-8"))
+            .filter(|n| n != files::TRASH_DIR)
+            .collect()
+    };
+    // Stops in the middle of the big file.
+    let mut stop = |done: u64, total: u64| total < 1 << 20 || done < 1 << 20;
+
+    let root = VfsPath::root();
+    let e = files::copy_between(&src, &from, &dst, &root, Conflict::KeepBoth, &mut stop)
+        .expect_err("cancelled");
+    assert_eq!(e.kind(), pa_vfs::ErrorKind::Cancelled);
+    assert!(names(b.path()).is_empty(), "{:?}", names(b.path()));
+
+    let old = b.path().join("Film (1940)");
+    std::fs::create_dir_all(&old).expect("mkdir");
+    std::fs::write(old.join("old.mkv"), b"the old one").expect("write");
+    files::copy_between(&src, &from, &dst, &root, Conflict::Replace, &mut stop)
+        .expect_err("cancelled");
+    assert_eq!(names(b.path()), ["Film (1940)"]);
+    assert_eq!(names(&old), ["old.mkv"]);
+    assert!(film.join("film.mkv").exists(), "the original stays");
+}
+
 #[test]
 fn foreign_part_is_not_resumed() {
     let (dir, vfs) = source();

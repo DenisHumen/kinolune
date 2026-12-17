@@ -7,6 +7,8 @@
 //   KINOLUNE_SCREENSHOTS_DIR=$PWD/../../../docs/screenshots/progress/ui-026 \
 //     flutter test test/in_app_notices_test.dart
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,6 +140,39 @@ void main() {
   });
 
   group('card', () {
+    testWidgets('waits while a dialog is open (BUG-177)', (t) async {
+      final s = await _app(t);
+      s.notices.post(_n('a new film'));
+      await settle(t);
+      expect(_card, findsOneWidget);
+
+      final context = t.element(find.byType(Scaffold).first);
+      unawaited(
+        showDialog<void>(
+          context: context,
+          builder: (_) => const AlertDialog(title: Text('A dialog')),
+        ),
+      );
+      await settle(t, 8);
+      expect(_card, findsNothing);
+      // Its time does not run while nobody sees it.
+      await t.pump(InAppNotice.defaultDuration * 2);
+
+      // The field a phone types into is often in a dialog.
+      s.notices.post(_n('phone', kind: InAppNoticeKind.remoteInput));
+      await settle(t, 8);
+      expect(_card, findsOneWidget);
+      s.notices.remove('phone');
+      await settle(t, 8);
+      expect(_card, findsNothing);
+
+      Navigator.of(t.element(find.text('A dialog'))).pop();
+      await settle(t, 8);
+      expect(find.text('a new film'), findsOneWidget);
+      s.notices.clear();
+      await settle(t);
+    });
+
     testWidgets('shows over the app without taking focus and hides by itself', (
       t,
     ) async {

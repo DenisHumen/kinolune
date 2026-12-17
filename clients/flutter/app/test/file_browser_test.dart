@@ -43,6 +43,9 @@ BrowseEntry _d(String name) =>
 
 List<String> _names(List<BrowseEntry> e) => [for (final x in e) x.name];
 
+/// Native separators, whatever system the test runs on.
+String _native(String p) => p.replaceAll('/', Platform.pathSeparator);
+
 final _en = lookupAppLocalizations(const Locale('en'));
 
 Finder _entry(String relPath) => find.byKey(ValueKey('browser-entry-$relPath'));
@@ -236,13 +239,16 @@ void main() {
   test('local roots: plain paths and file URIs; network has none', () {
     ManagedSource src(SourceType t, String a) =>
         ManagedSource(id: '1', type: t, name: 'S', address: a);
-    expect(localRootOf(src(SourceType.local, '/data/films')), '/data/films');
+    expect(
+      localRootOf(src(SourceType.local, '/data/films')),
+      _native('/data/films'),
+    );
     expect(
       localRootOf(src(SourceType.local, 'file:///data/my%20films')),
-      '/data/my films',
+      _native('/data/my films'),
     );
     expect(localRootOf(src(SourceType.smb, 'smb://nas/media')), isNull);
-    expect(joinLocal('/data/', 'a/b.mkv'), '/data/a/b.mkv');
+    expect(joinLocal('/data/', 'a/b.mkv'), _native('/data/a/b.mkv'));
   });
 
   group('v0 fallback: local folders through dart:io', () {
@@ -301,7 +307,7 @@ void main() {
       expect(sorted.first.itemId, isNull);
       expect(
         browser.fileUri(source, 'Movies/Heat (1995)/clip.mp4'),
-        '${tmp.path}/Movies/Heat (1995)/clip.mp4',
+        _native('${tmp.path}/Movies/Heat (1995)/clip.mp4'),
       );
 
       await expectLater(
@@ -451,7 +457,10 @@ void main() {
       await t.tap(_entry('Home Videos/Beach day 2019.mp4'));
       await settle(t);
       final player = t.widget<PlayerScreen>(find.byType(PlayerScreen));
-      expect(player.request.uri, '/media/Home Videos/Beach day 2019.mp4');
+      expect(
+        player.request.uri,
+        _native('/media/Home Videos/Beach day 2019.mp4'),
+      );
       expect(player.request.title, 'Beach day 2019.mp4');
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
