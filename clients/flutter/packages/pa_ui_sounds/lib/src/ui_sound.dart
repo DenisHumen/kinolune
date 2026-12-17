@@ -32,7 +32,11 @@ enum UiSound {
   toggleOff(['toggle_off.wav'], 5),
 
   /// Something is unavailable or failed: gentle, never harsh.
-  error(['error.wav'], 6);
+  error(['error.wav'], 6),
+
+  /// An achievement unlocked (SUB-023): has its own setting and plays over
+  /// a film too, see `UiSounds.playOver`.
+  unlock(['unlock.wav'], 7);
 
   const UiSound(
     this.files,

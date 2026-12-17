@@ -30,6 +30,7 @@ const kPlusFeatures = <String>[
   'ai',
   'beta_channel',
   'cosmetics',
+  'achievements',
 ];
 
 /// Where the current grant comes from.

@@ -38,6 +38,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
+import '../../achievements/foreign_player.dart';
 import '../../features/twitch/chat/chat_host.dart';
 import '../../features/twitch/chat/chat_model.dart';
 import '../../flavor.dart';
@@ -640,7 +641,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
             )
           : KeyedSubtree(
               key: ValueKey('twitch-embed-surface-$_attempt'),
-              child: _surface.build(context),
+              child: ForeignPlayerScope(child: _surface.build(context)),
             ),
     );
     final feed = _chat;

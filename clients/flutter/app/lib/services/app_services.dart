@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Directory, Platform;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:path_provider/path_provider.dart'
@@ -39,6 +40,7 @@ import '../library/watched_episodes.dart';
 import '../library/watched_titles.dart';
 import '../library/live_uploads.dart';
 import '../network/network_controller.dart';
+import '../achievements/achievements_controller.dart';
 import '../notices/in_app_notices.dart';
 import '../notices/notifier.dart';
 import '../offline/offline_downloads.dart';
@@ -1120,6 +1122,31 @@ class AppServices extends ChangeNotifier {
     preferences: preferences,
     hasMusic: () async => (await library.tracks().first).isNotEmpty,
   );
+
+  /// Achievements (SUB-023): the unlock window and the page.
+  late final AchievementsController achievements = AchievementsController(
+    library: library,
+    preferences: preferences,
+    language: () => (locale.value ?? systemLocale()).toLanguageTag(),
+    kid: () => profileControl.active?.isKid ?? false,
+    sound: _achievementSound,
+  );
+
+  /// Android has its sound pool. Elsewhere a small player of its own; on
+  /// iOS only over our video: alone it would stop the music of another app.
+  void _achievementSound() {
+    const sound = UiSound.unlock;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      uiSounds.playOver(sound);
+    } else if (defaultTargetPlatform != TargetPlatform.iOS ||
+        PlayerScreen.anyOpen.value) {
+      unawaited(
+        playShortSound(
+          'packages/pa_ui_sounds/${UiSound.asset(sound.files.first)}',
+        ),
+      );
+    }
+  }
 
   // ----- Twitch avatar of profiles (TWI-032) -----------------------------
 
@@ -2523,6 +2550,7 @@ class AppServices extends ChangeNotifier {
 
   @override
   void dispose() {
+    achievements.dispose();
     serverFamily?.dispose();
     unawaited(_syncSub?.cancel());
     unawaited(_uiSettingsSub?.cancel());

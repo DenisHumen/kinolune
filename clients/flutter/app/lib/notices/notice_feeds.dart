@@ -104,6 +104,7 @@ class NoticeFeeds {
     _listen(services.profileControl, _onProfile);
     _followLibrary();
     _followRepairs();
+    unawaited(services.achievements.start());
     _subs.add(services.sync.events.listen(_onSync, onError: (_) {}));
     if (services.offline case final off?) _listen(off, _onOffline, seed: true);
     _listen(services.liveNotifications, _onLive, seed: true);
@@ -125,6 +126,7 @@ class NoticeFeeds {
 
   void dispose() {
     _disposed = true;
+    services.achievements.stop();
     services.removeListener(_waitLoaded);
     _poll?.cancel();
     _availability?.dispose();
@@ -159,6 +161,7 @@ class NoticeFeeds {
     // What the new profile sees is its starting point.
     _seen.clear();
     _since = null;
+    services.achievements.profileChanged();
   }
 
   // --------------------------------------------------------------- repair

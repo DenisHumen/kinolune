@@ -20,6 +20,8 @@ import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart'
     show ReplayGainMode, SkipMode, kSkipStepsSeconds;
 
+import '../achievements/achievements_controller.dart';
+import '../achievements/achievements_ui.dart';
 import '../review/review_inbox_screen.dart';
 import '../branding.dart';
 import '../build_info.dart';
@@ -63,6 +65,7 @@ import 'audio_output_settings.dart';
 import 'playback_media3.dart';
 import 'display_match_settings.dart';
 import 'downloads_screen.dart';
+import 'experimental_settings.dart';
 import 'haptics_settings.dart';
 import 'home_live_shelf.dart' show HomeLiveRefresh, homeLiveRefreshOptions;
 import 'onboarding_screen.dart';
@@ -769,6 +772,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         terms: [
           l.profilesTitle,
           l.profilesSectionSubtitle,
+          if (services.achievements.view != AchievementsView.none)
+            l.achievementsTitle,
           l.profilesSwitch,
           l.profilesManage,
           l.profilesPickerOnStart,
@@ -1038,6 +1043,17 @@ List<_Entry> _settingsEntries(BuildContext context) {
         advanced: true,
         terms: [l.filesStorageTitle, l.filesStorageHint],
       ),
+    if (services.achievements.available)
+      _Entry(
+        SettingsGroup.about,
+        const ExperimentalSettingsSection(),
+        advanced: true,
+        terms: [
+          l.settingsExperimentalTitle,
+          l.settingsExperimentalSubtitle,
+          l.achievementsTitle,
+        ],
+      ),
     _Entry(
       SettingsGroup.about,
       const _StorageSection(),
@@ -1158,6 +1174,7 @@ class _ProfilesSection extends StatelessWidget {
                   ],
                 ),
               ),
+            const AchievementsSettingsTile(),
             if (ctl.all.length > 1)
               SettingsTile(
                 key: const ValueKey('settings-profiles-switch'),

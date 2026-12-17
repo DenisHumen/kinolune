@@ -26,6 +26,8 @@ import 'integration/library.dart' show UntitledEpisode;
 import 'integration/player.dart' show PlayerScreen;
 import 'l10n/l10n.dart';
 import 'licenses.dart';
+import 'achievements/achievement_window.dart';
+import 'achievements/foreign_player.dart';
 import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
 import 'personal/personal_screen.dart' show PersonalPrivacy;
@@ -365,7 +367,12 @@ class _KinoluneAppState extends State<KinoluneApp> {
               held: PlayerScreen.anyOpen,
               // BUG-177: and while a dialog or a menu is open.
               popups: PopupRouteWatch.open,
-              child: child,
+              // SUB-023: unlocked achievements, over a playing video too.
+              child: AchievementWindowHost(
+                controller: _services.achievements,
+                held: ForeignPlayer.open,
+                child: child,
+              ),
             ),
           ),
         ),

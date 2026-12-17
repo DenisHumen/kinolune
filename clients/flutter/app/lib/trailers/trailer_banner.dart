@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
+import '../achievements/foreign_player.dart';
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
@@ -208,7 +209,10 @@ class TrailerFrame extends StatelessWidget {
                     // of the window and never starts.
                     opacity: shown ? 1 : .01,
                     duration: PaMotion.of(context).slow,
-                    child: s.build(context),
+                    child: ForeignPlayerScope(
+                      active: shown,
+                      child: s.build(context),
+                    ),
                   ),
                 ),
               ),
