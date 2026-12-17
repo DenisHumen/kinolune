@@ -284,11 +284,13 @@ class _PasswordDialog extends StatefulWidget {
 
 class _PasswordDialogState extends State<_PasswordDialog> {
   final _field = TextEditingController();
+  final _focus = FocusNode(debugLabel: 'personal-password');
   String? _error;
   bool _busy = false;
 
   @override
   void dispose() {
+    _focus.dispose();
     _field.dispose();
     super.dispose();
   }
@@ -310,6 +312,9 @@ class _PasswordDialogState extends State<_PasswordDialog> {
           ? l.personalWait(formatPinWait(until.difference(DateTime.now())))
           : l.personalPasswordWrong;
     });
+    // BUG-201: Enter and the button take the keyboard away; the next try is
+    // typed right here.
+    _focus.requestFocus();
   }
 
   @override
@@ -321,6 +326,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       content: TextField(
         key: const ValueKey('personal-password'),
         controller: _field,
+        focusNode: _focus,
         autofocus: true,
         obscureText: true,
         enableSuggestions: false,
