@@ -104,6 +104,14 @@ class UiSounds {
     unawaited(_play(sound, 0));
   }
 
+  /// Plays [sound] over a video and whatever «Звуки интерфейса» says: it has
+  /// a setting of its own.
+  void playOver(UiSound sound) {
+    if (!supported) return;
+    _load();
+    unawaited(_play(sound, 0));
+  }
+
   void _flush() {
     if (_pending.isEmpty) return;
     var sound = _pending.first;
@@ -132,7 +140,11 @@ class UiSounds {
   }
 
   void _maybePreload() {
-    if (_loaded || !supported || !enabled.value) return;
+    if (supported && enabled.value) _load();
+  }
+
+  void _load() {
+    if (_loaded) return;
     _loaded = true;
     unawaited(
       backend.preload().catchError((Object e) {

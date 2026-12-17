@@ -30,6 +30,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart';
 
+import '../../achievements/foreign_player.dart';
 import '../../features/twitch/chat/chat_model.dart';
 import '../../features/twitch/chat/chat_panel.dart';
 import '../../l10n/l10n.dart';
@@ -425,7 +426,8 @@ class EmbedMultiviewStream implements MultiviewStream {
   }
 
   @override
-  Widget build(BuildContext context) => _surface.build(context);
+  Widget build(BuildContext context) =>
+      ForeignPlayerScope(child: _surface.build(context));
 
   @override
   void dispose() {

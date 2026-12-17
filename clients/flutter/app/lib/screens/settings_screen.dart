@@ -20,6 +20,8 @@ import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart'
     show ReplayGainMode, SkipMode, kSkipStepsSeconds;
 
+import '../achievements/achievements_controller.dart';
+import '../achievements/achievements_ui.dart';
 import '../review/review_inbox_screen.dart';
 import '../branding.dart';
 import '../build_info.dart';
@@ -769,6 +771,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         terms: [
           l.profilesTitle,
           l.profilesSectionSubtitle,
+          if (services.achievements.view != AchievementsView.none)
+            l.achievementsTitle,
           l.profilesSwitch,
           l.profilesManage,
           l.profilesPickerOnStart,
@@ -1158,6 +1162,7 @@ class _ProfilesSection extends StatelessWidget {
                   ],
                 ),
               ),
+            const AchievementsSettingsTile(),
             if (ctl.all.length > 1)
               SettingsTile(
                 key: const ValueKey('settings-profiles-switch'),

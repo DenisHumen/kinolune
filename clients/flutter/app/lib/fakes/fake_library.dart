@@ -43,6 +43,7 @@ class FakeLibrary
         LibraryAutoRecognition,
         LibraryContentKinds,
         LibraryTrailers,
+        LibraryAchievements,
         LibraryAudiobooks,
         LibraryWatchMarks,
         LibraryMediaDelete,
@@ -678,6 +679,38 @@ class FakeLibrary
       removed: gone.where((id) => !shows.contains(id)).length,
     );
   }
+
+  /// SUB-023: what [achievements] and [itemAchievements] answer; what the
+  /// next [checkAchievements] unlocks.
+  List<Achievement> achievementList = [];
+  final Map<String, List<Achievement>> achievementsByItem = {};
+  List<Achievement> freshAchievements = [];
+  final achievementsDueEvents = StreamController<void>.broadcast();
+  int achievementChecks = 0;
+
+  @override
+  Stream<void> get achievementsDue => achievementsDueEvents.stream;
+
+  @override
+  Future<List<Achievement>> achievements(String language) async =>
+      List.of(achievementList);
+
+  @override
+  Future<List<Achievement>> itemAchievements(
+    String itemId,
+    String language,
+  ) async => List.of(achievementsByItem[itemId] ?? const []);
+
+  @override
+  Future<List<Achievement>> checkAchievements(String language) async {
+    achievementChecks++;
+    final fresh = freshAchievements;
+    freshAchievements = [];
+    return fresh;
+  }
+
+  @override
+  void updateTimeZone(Duration offset) {}
 
   @override
   Future<void> saveProgress(Progress p) async {
