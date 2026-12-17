@@ -11,6 +11,25 @@ struct FixtureLibrary: LibraryBrowsing {
     static let launchArgument = "-fixture-library"
     /// Launch argument for an empty library (the empty Home).
     static let emptyLaunchArgument = "-fixture-library-empty"
+    /// BUG-100: movie 3 leaves the library while Home is open: its card is
+    /// there until its page is asked for.
+    static let vanishingLaunchArgument = "-fixture-movie-vanishes"
+
+    /// Whether movie 3 is gone; one for the launch, read off the main actor.
+    private final class Vanished: @unchecked Sendable {
+        private let lock = NSLock()
+        private var gone = false
+        private let on = ProcessInfo.processInfo.arguments.contains(vanishingLaunchArgument)
+
+        func asked(_ id: String) {
+            guard on, id == "m3" else { return }
+            lock.withLock { gone = true }
+        }
+
+        func contains(_ id: String) -> Bool { id == "m3" && lock.withLock { gone } }
+    }
+
+    private static let vanished = Vanished()
 
     var empty = false
     /// Profiles of this library (TV-011).
@@ -25,6 +44,7 @@ struct FixtureLibrary: LibraryBrowsing {
     private var kid: Bool { profiles.kidIsActive }
 
     private func visible(_ item: TVItem) -> Bool {
+        guard !Self.vanished.contains(item.id) else { return false }
         guard kid else { return true }
         let id = item.kind == .episode ? (item.showID ?? item.id) : item.id
         let number = Int(id.dropFirst()) ?? Int.max
@@ -142,6 +162,7 @@ struct FixtureLibrary: LibraryBrowsing {
 
     func item(id: String) throws -> TVItem? {
         guard !empty else { return nil }
+        Self.vanished.asked(id)
         if let found = (Self.movieList + Self.showList).first(where: { $0.id == id }) {
             return visible(found) ? found : nil
         }

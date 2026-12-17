@@ -130,6 +130,24 @@ final class TVAppUITests: XCTestCase {
 
     // TV-007: Movies is a poster grid of the whole library; the remote moves
     // through it and Select opens the movie.
+    /// BUG-100: a movie gone from the library says so on its page, and its
+    /// card is not on Home after Menu.
+    func testACardOfAGoneMovieLeavesHome() {
+        let app = launch(["-fixture-library", "-fixture-movie-vanishes"])
+        let card = app.buttons["card-m3"]
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        let remote = XCUIRemote.shared
+        for _ in 0 ..< 3 where !card.hasFocus { remote.press(.down) }
+        XCTAssertTrue(card.hasFocus)
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["detail-missing"].waitForExistence(timeout: 10))
+
+        remote.press(.menu)
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["card-m14"].waitForExistence(timeout: 10))
+        XCTAssertFalse(card.exists)
+    }
+
     func testMoviesGridOpensDetail() {
         let app = launch()
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))

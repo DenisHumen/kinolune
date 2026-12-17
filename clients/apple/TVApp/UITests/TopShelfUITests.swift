@@ -15,8 +15,19 @@ final class TopShelfUITests: XCTestCase {
         return app
     }
 
+    /// Opens a link in the running app. BUG-164: XCTest of tvOS 18 starts the
+    /// app again without the link, so there the system opens it, as a card
+    /// of the Top Shelf does. It asks the first time whether another program
+    /// (here the test) may: «Open in “Kinolune”?», Open has the focus.
     private func open(_ link: String, in app: XCUIApplication) throws {
-        app.open(try XCTUnwrap(URL(string: link)))
+        let url = try XCTUnwrap(URL(string: link))
+        if #available(tvOS 26.0, *) {
+            app.open(url)
+            return
+        }
+        XCUIDevice.shared.system.open(url)
+        let board = XCUIApplication(bundleIdentifier: "com.apple.PineBoard")
+        if board.buttons["Open"].waitForExistence(timeout: 5) { remote.press(.select) }
     }
 
     func testALinkOpensThePageAndAPlayLinkThePlayer() throws {
@@ -50,6 +61,9 @@ final class TopShelfUITests: XCTestCase {
 
     /// BUG-164: the app is not running: the system starts it with the link.
     func testALinkThatStartsTheAppOpensThePage() throws {
+        guard #available(tvOS 26.0, *) else {
+            throw XCTSkip("the system starts the app without the arguments of the made-up library")
+        }
         let app = XCUIApplication()
         app.launchArguments += ["-fixture-library"]
         app.terminate()
