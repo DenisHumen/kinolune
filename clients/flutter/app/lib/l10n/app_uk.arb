@@ -1164,6 +1164,7 @@
   "nextcloudWaiting": "Чекаємо, поки ви дозволите доступ…",
   "noticeDownloadOffline": "Завантажено: доступно без мережі",
   "noticeDownloadTwitch": "Завантаження завершено",
+  "noticeDownloadsOffline": "{count, plural, one{Готове {count} завантаження} few{Готові {count} завантаження} many{Готово {count} завантажень} other{Готово {count} завантаження}}",
   "noticeHandoffBody": "Дивляться на {device}",
   "noticeMediaNext": "Наступне",
   "noticeMediaPosition": "{index} з {count}",

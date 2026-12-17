@@ -1164,6 +1164,7 @@
   "nextcloudWaiting": "[Ŵáíţíñĝ ƒóŕ áççéšš ţó ƀé ĝŕáñţéð…··············]",
   "noticeDownloadOffline": "[Ðóŵñļóáðéð: áṽáíļáƀļé óƒƒļíñé············]",
   "noticeDownloadTwitch": "[Ðóŵñļóáð ƒíñíšĥéð·······]",
+  "noticeDownloadsOffline": "{count, plural, one{{count} ðóŵñļóáð íš ŕéáðý·······} other{{count} ðóŵñļóáðš áŕé ŕéáðý········}}",
   "noticeHandoffBody": "[Ŵáţçĥíñĝ óñ····· {device}]",
   "noticeMediaNext": "[Ñéẋţ ţíţļé····]",
   "noticeMediaPosition": "{index} óƒ· {count}",

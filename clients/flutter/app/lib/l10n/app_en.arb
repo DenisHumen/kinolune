@@ -4905,6 +4905,14 @@
   "nextcloudWaiting": "Waiting for access to be granted…",
   "noticeDownloadOffline": "Downloaded: available offline",
   "noticeDownloadTwitch": "Download finished",
+  "noticeDownloadsOffline": "{count, plural, one{{count} download is ready} other{{count} downloads are ready}}",
+  "@noticeDownloadsOffline": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "noticeHandoffBody": "Watching on {device}",
   "@noticeHandoffBody": {
     "description": "UI-026: another device of the profile started this title.",

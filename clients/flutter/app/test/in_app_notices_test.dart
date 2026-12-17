@@ -13,9 +13,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/notices/in_app_notices.dart';
+import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -140,6 +142,33 @@ void main() {
   });
 
   group('card', () {
+    testWidgets('a downloaded season is one card (BUG-192)', (t) async {
+      final backend = FakeOfflineBackend(titles: const {});
+      setSurface(t, const Size(1280, 800));
+      final s = await demoServices(offline: OfflineController(backend));
+      s.locale.value = const Locale('ru');
+      await t.pumpWidget(testApp(s));
+      await settle(t);
+      for (final (i, title) in ['Dark · S1 · E1', 'E2', 'E3'].indexed) {
+        backend.addCopy('e$i', title, 1000);
+        await s.offline!.refresh();
+      }
+      await settle(t);
+      expect(s.notices.current!.title(ru), 'Готовы 3 загрузки');
+      expect(s.notices.queued, isEmpty);
+      expect(s.notices.current!.actionLabel!(ru), ru.offlineScreenTitle);
+
+      // The next one, later, is a card of its own.
+      s.notices.clear();
+      backend.addCopy('e9', 'Dark · S1 · E9', 1000);
+      await s.offline!.refresh();
+      await settle(t);
+      expect(s.notices.current!.title(ru), 'Dark · S1 · E9');
+      expect(s.notices.current!.actionLabel!(ru), ru.noticePlay);
+      s.notices.clear();
+      await settle(t);
+    });
+
     testWidgets('waits while a dialog is open (BUG-177)', (t) async {
       final s = await _app(t);
       s.notices.post(_n('a new film'));

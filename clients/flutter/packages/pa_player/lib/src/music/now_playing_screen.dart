@@ -142,22 +142,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       shown: _showLyrics,
       onToggle: _toggleLyrics,
     );
-    // DSN-030: the app's dark theme (palette colours of menus, sliders and
-    // dialogs), not Material's default purple; a light app theme gets a
-    // dark one made from the palette, the player is always dark.
-    final parent = Theme.of(context);
-    final theme = parent.brightness == Brightness.dark
-        ? parent
-        : ThemeData.dark(useMaterial3: true).copyWith(
-            colorScheme: ColorScheme.dark(
-              primary: PaTokens.accent,
-              surface: PaTokens.surface,
-              onSurface: PaTokens.text,
-              onSurfaceVariant: PaTokens.textSecondary,
-            ),
-          );
     return Theme(
-      data: theme,
+      // DSN-030: the palette in menus, sliders and dialogs; always dark.
+      data: PaTokens.theme,
       child: Focus(
         onKeyEvent: _onKey,
         child: Scaffold(

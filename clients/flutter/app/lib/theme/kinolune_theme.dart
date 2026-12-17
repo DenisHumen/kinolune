@@ -373,6 +373,9 @@ ThemeData buildKinoluneTheme(
       defaultTargetPlatform == TargetPlatform.iOS;
   final apple = ios || defaultTargetPlatform == TargetPlatform.macOS;
   final family = apple ? 'CupertinoSystemText' : kFontFamily;
+  // BUG-193: the player speaks the same typeface.
+  player.PaTokens.fontFamily = family;
+  player.PaTokens.fontFamilyFallback = kFontFallback;
   TextStyle s(double size, FontWeight w, {double? height, Color? color}) =>
       TextStyle(
         fontFamily: apple && size >= 20 ? 'CupertinoSystemDisplay' : family,
