@@ -3545,6 +3545,23 @@
   "@libraryRepairTitle": {
     "description": "BUG-078: title of the confirmation before the repair."
   },
+  "libraryRepairedFromCopy": "Its file was damaged, so a copy made {ago} is back. Newer marks may be missing.",
+  "@libraryRepairedFromCopy": {
+    "description": "LIB-030: banner text after a rollback to a backup; {ago} is for example \"3 h ago\".",
+    "placeholders": { "ago": { "type": "String" } }
+  },
+  "libraryRepairedTitle": "Library restored",
+  "@libraryRepairedTitle": {
+    "description": "LIB-030: title of the banner after the damaged library file mended itself."
+  },
+  "libraryRepairedWhole": "Its file was damaged. Your marks and progress are safe.",
+  "@libraryRepairedWhole": {
+    "description": "LIB-030: banner text when nothing the user made was lost."
+  },
+  "libraryRepairedWithLoss": "Its file was damaged. Some marks and progress may be missing.",
+  "@libraryRepairedWithLoss": {
+    "description": "LIB-030: banner text when some user data could not be read and there was no backup."
+  },
   "librarySearchClear": "Clear search",
   "librarySearchMovies": "Search movies",
   "librarySearchShows": "Search TV shows",

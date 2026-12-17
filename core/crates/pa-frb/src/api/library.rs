@@ -434,6 +434,11 @@ pub struct CoreRepairSummary {
     pub damaged_tables: Vec<String>,
     /// Rows dropped because their parent row was lost.
     pub orphans_dropped: u64,
+    /// LIB-030: rolled back to the copy made then (Unix ms); null when the
+    /// file was rebuilt.
+    pub restored_from_ms: Option<i64>,
+    /// Some of the user's own data is gone, with no copy to take it from.
+    pub user_data_lost: bool,
 }
 
 impl From<pa_library::RepairReport> for CoreRepairSummary {
@@ -448,6 +453,8 @@ impl From<pa_library::RepairReport> for CoreRepairSummary {
                 .map(|t| t.name)
                 .collect(),
             orphans_dropped: signed_u64(r.orphans_dropped),
+            restored_from_ms: r.restored.map(|c| c.made_at_ms),
+            user_data_lost: r.user_data_lost,
         }
     }
 }
@@ -495,6 +502,9 @@ pub fn repair_library_file(path: String, mode: CoreRepairMode) -> Result<CoreRep
                 problems: Vec::new(),
                 damaged_tables: Vec::new(),
                 orphans_dropped: 0,
+                // The user asked for this copy: nothing to tell.
+                restored_from_ms: None,
+                user_data_lost: false,
             }
         }
     })
@@ -1130,6 +1140,13 @@ impl CoreLibrary {
     /// did; rescan the sources afterwards to recompute what it lost.
     pub fn check_integrity(&self, force: bool) -> Result<Option<CoreRepairSummary>> {
         Ok(self.catalog.check_integrity(force)?.map(Into::into))
+    }
+
+    /// The last repair, on open or by [`check_integrity`](Self::check_integrity),
+    /// that was not taken yet (LIB-030): tell the user, then scan.
+    #[frb(sync)]
+    pub fn take_repair(&self) -> Option<CoreRepairSummary> {
+        self.catalog.take_repair().map(Into::into)
     }
 
     /// Stops the running scan (it keeps what it wrote).

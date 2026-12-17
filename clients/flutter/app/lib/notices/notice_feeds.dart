@@ -28,6 +28,7 @@ import '../screens/twitch/twitch_archive_screens.dart';
 import '../screens/twitch/twitch_downloads_screen.dart';
 import '../screens/twitch/twitch_play.dart';
 import '../services/app_services.dart';
+import '../sources/source_text.dart' show formatAgo;
 import '../sync/device_sync.dart';
 import '../twitch/live_notifications.dart' show LiveAlertInfo;
 import '../twitch/twitch_archive.dart' show TwitchRecordingItem;
@@ -102,6 +103,7 @@ class NoticeFeeds {
     _profileId = services.profileControl.active?.id;
     _listen(services.profileControl, _onProfile);
     _followLibrary();
+    _followRepairs();
     _subs.add(services.sync.events.listen(_onSync, onError: (_) {}));
     if (services.offline case final off?) _listen(off, _onOffline, seed: true);
     _listen(services.liveNotifications, _onLive, seed: true);
@@ -157,6 +159,41 @@ class NoticeFeeds {
     // What the new profile sees is its starting point.
     _seen.clear();
     _since = null;
+  }
+
+  // --------------------------------------------------------------- repair
+
+  /// LIB-030: the damaged library file mended itself, on start or while the
+  /// app runs. Said once, with what the user may miss; on start the folders
+  /// are read again here (a repair of the open library does it itself).
+  void _followRepairs() {
+    final library = services.library;
+    if (library is! LibraryRepairs) return;
+    final repairs = library as LibraryRepairs;
+    _subs.add(repairs.repairs.listen((_) => _tellRepair(repairs)));
+    if (_tellRepair(repairs)) unawaited(services.scan());
+  }
+
+  bool _tellRepair(LibraryRepairs repairs) {
+    final done = repairs.takeRepair();
+    if (done == null) return false;
+    final from = done.restoredFrom;
+    _post(
+      InAppNotice(
+        id: 'library-repair',
+        kind: InAppNoticeKind.repair,
+        title: (l) => l.libraryRepairedTitle,
+        body: (l) => from != null
+            ? l.libraryRepairedFromCopy(
+                formatAgo(l, from, now: services.clock()),
+              )
+            : done.userDataLost
+            ? l.libraryRepairedWithLoss
+            : l.libraryRepairedWhole,
+        duration: const Duration(seconds: 20),
+      ),
+    );
+    return true;
   }
 
   // -------------------------------------------------------------- library

@@ -26,6 +26,7 @@ export 'src/library_labels.dart';
 export 'src/library_lists.dart';
 export 'src/library_profiles.dart';
 export 'src/library_query.dart';
+export 'src/library_repair.dart';
 export 'src/models.dart';
 export 'src/playback_session.dart'
     show

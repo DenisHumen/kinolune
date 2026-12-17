@@ -24,6 +24,7 @@ import 'library_labels.dart';
 import 'library_lists.dart';
 import 'library_profiles.dart';
 import 'library_query.dart';
+import 'library_repair.dart';
 import 'lyrics.dart';
 import 'models.dart';
 import 'music.dart';
@@ -82,6 +83,7 @@ class RustLibrary
         LibraryPreviewFrames,
         LibraryAnimeDb,
         LibraryProfiles,
+        LibraryRepairs,
         LibrarySkipSegments,
         LibraryMusicMetadata,
         LibraryAutoRecognition,
@@ -178,6 +180,7 @@ class RustLibrary
     try {
       final repair = await _core.checkIntegrity(force: force);
       if (repair == null || _closed) return false;
+      _repairs.add(null);
       // The repair keeps what was readable; a scan recomputes the files,
       // matches and content kinds it lost.
       _images.clear();
@@ -188,6 +191,25 @@ class RustLibrary
       // The core logged it; the next start repairs the file on open.
       return false;
     }
+  }
+
+  final _repairs = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get repairs => _repairs.stream;
+
+  @override
+  LibraryRepaired? takeRepair() {
+    if (_closed) return null;
+    final r = _core.takeRepair();
+    if (r == null) return null;
+    return LibraryRepaired(
+      restoredFrom: switch (r.restoredFromMs) {
+        final ms? => DateTime.fromMillisecondsSinceEpoch(ms),
+        null => null,
+      },
+      userDataLost: r.userDataLost,
+    );
   }
 
   static bool _isCorrupt(Object e) =>
@@ -3279,6 +3301,7 @@ class RustLibrary
     await _bookChanges.close();
     _airingTimer?.cancel();
     _integrityTimer?.cancel();
+    await _repairs.close();
     await _airingChanges.close();
     _trickplay?.dispose();
     _skip?.dispose();

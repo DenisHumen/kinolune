@@ -49,6 +49,9 @@ pub struct RepairReport {
     /// LIB-030: the rebuild lost user data (or failed), so the newest
     /// intact copy from `backups/` was put in place instead.
     pub restored: Option<Restored>,
+    /// LIB-030: some of what the user made is gone and no intact copy was
+    /// there to take it from.
+    pub user_data_lost: bool,
 }
 
 /// The copy a repair rolled back to (LIB-030).
@@ -93,7 +96,7 @@ pub fn open_repairing(path: impl AsRef<Path>) -> Result<(Connection, Option<Repa
     let existed = std::fs::metadata(path).is_ok_and(|m| m.len() > 0);
     let report = match check_file(path) {
         Some(problems) => Some(repair_or_roll_back(path, problems)?),
-        None => None,
+        None => roll_back_unreadable(path)?,
     };
     backup_before_migrations(path)?;
     let conn = crate::open(path)?;
@@ -112,10 +115,12 @@ pub fn open_repairing(path: impl AsRef<Path>) -> Result<(Connection, Option<Repa
 fn repair_or_roll_back(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error> {
     match repair(path, problems.clone()) {
         Ok(mut report) => {
-            if backups::user_data_lost(path, &report.tables)
+            report.user_data_lost = backups::user_data_lost(path, &report.tables);
+            if report.user_data_lost
                 && let Some(copy) = backups::newest_intact(path)
                 && backups::restore(path, &copy.path).is_ok()
             {
+                report.user_data_lost = false;
                 report.restored = Some(Restored {
                     copy: copy.path,
                     made_at_ms: copy.made_at_ms,
@@ -129,24 +134,56 @@ fn repair_or_roll_back(path: &Path, problems: Vec<String>) -> Result<RepairRepor
             let Some(copy) = backups::newest_intact(path) else {
                 return Err(e);
             };
-            let kept = sibling(path, &format!(".corrupt-{}", unix_ms()));
-            move_db(path, &kept)?;
-            if let Err(e) = backups::restore(path, &copy.path) {
-                let _ = move_db(&kept, path);
-                return Err(e);
-            }
-            Ok(RepairReport {
-                problems,
-                kept,
-                tables: Vec::new(),
-                orphans_dropped: 0,
-                restored: Some(Restored {
-                    copy: copy.path,
-                    made_at_ms: copy.made_at_ms,
-                }),
-            })
+            roll_back(path, problems, copy)
         }
     }
+}
+
+/// Keeps the file at `path` aside and puts `copy` in its place.
+fn roll_back(
+    path: &Path,
+    problems: Vec<String>,
+    copy: backups::DbCopy,
+) -> Result<RepairReport, Error> {
+    let kept = sibling(path, &format!(".corrupt-{}", unix_ms()));
+    move_db(path, &kept)?;
+    if let Err(e) = backups::restore(path, &copy.path) {
+        let _ = move_db(&kept, path);
+        return Err(e);
+    }
+    Ok(RepairReport {
+        problems,
+        kept,
+        tables: Vec::new(),
+        orphans_dropped: 0,
+        restored: Some(Restored {
+            copy: copy.path,
+            made_at_ms: copy.made_at_ms,
+        }),
+        user_data_lost: false,
+    })
+}
+
+/// LIB-030: the file is there, but empty or without the SQLite header, so
+/// nothing can be read from it. With an intact copy next to it this was a
+/// library: the copy goes in place. An empty file would otherwise open as a
+/// new, empty library. Without a copy nothing is done (BUG-078).
+fn roll_back_unreadable(path: &Path) -> Result<Option<RepairReport>, Error> {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return Ok(None);
+    };
+    if meta.len() > 0 && has_sqlite_header(path) {
+        return Ok(None);
+    }
+    let Some(copy) = backups::newest_intact(path) else {
+        return Ok(None);
+    };
+    let problem = if meta.len() == 0 {
+        "the file is empty"
+    } else {
+        "the file has no SQLite header"
+    };
+    roll_back(path, vec![problem.to_owned()], copy).map(Some)
 }
 
 /// The problems `quick_check` finds in the file at `path`, on a connection
@@ -278,11 +315,13 @@ pub fn repair_open(
         // LIB-030: a rebuild that lost user data gives way to the newest
         // intact copy, migrated to this build's schema first.
         let mut restored = None;
-        if backups::user_data_lost(&fresh, &rebuilt.0)
+        let mut lost = backups::user_data_lost(&fresh, &rebuilt.0);
+        if lost
             && let Some(copy) = backups::newest_intact(path)
             && stage_copy(&copy.path, &staged).is_ok()
         {
             write_over(conn, &staged)?;
+            lost = false;
             restored = Some(Restored {
                 copy: copy.path,
                 made_at_ms: copy.made_at_ms,
@@ -290,12 +329,12 @@ pub fn repair_open(
         } else {
             write_over(conn, &fresh)?;
         }
-        Ok((rebuilt, restored))
+        Ok((rebuilt, restored, lost))
     })();
     remove_db(&work);
     remove_db(&fresh);
     remove_db(&staged);
-    let ((tables, orphans_dropped), restored) = match result {
+    let ((tables, orphans_dropped), restored, user_data_lost) = match result {
         Ok(r) => r,
         Err(e) => {
             remove_db(&kept);
@@ -308,6 +347,7 @@ pub fn repair_open(
         tables,
         orphans_dropped,
         restored,
+        user_data_lost,
     })
 }
 
@@ -431,6 +471,7 @@ pub fn repair(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error>
         tables,
         orphans_dropped,
         restored: None,
+        user_data_lost: false,
     })
 }
 
