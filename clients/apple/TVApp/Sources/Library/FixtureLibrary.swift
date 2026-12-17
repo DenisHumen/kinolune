@@ -47,22 +47,35 @@ struct FixtureLibrary: LibraryBrowsing {
     static let watchedMovies: Set<Int> = [2, 7, 13]
     static let watchedShow = 3
 
-    static let movieList: [TVItem] = (1 ... 14).map { n in
-        TVItem(
+    // BUG-162: one typed step at a time; as single expressions these lists were
+    // at the limit of what Xcode 16.4 type-checks "in reasonable time".
+    static let movieList: [TVItem] = (1 ... 14).map { movie($0) }
+
+    private static func movie(_ n: Int) -> TVItem {
+        let short = "Overview of sample movie \(n). A short line that stands in for the plot."
+        let minutes = Int64(90 + n)
+        return TVItem(
             id: "m\(n)", kind: .movie, title: "Sample Movie \(n)", year: 2000 + n,
-            overview: n == 3 ? longOverview
-                : "Overview of sample movie \(n). A short line that stands in for the plot.",
-            durationMs: Int64(90 + n) * 60000, watched: watchedMovies.contains(n)
+            overview: n == 3 ? longOverview : short,
+            durationMs: minutes * 60000, watched: watchedMovies.contains(n)
         )
     }
 
-    static let showList: [TVItem] = (1 ... 4).map { n in
-        TVItem(
-            id: "s\(n)", kind: .show,
-            title: n == 4 ? "Sample Show 4 with a Title So Long That It Never Fits on One Line of the Page" : "Sample Show \(n)",
-            originalTitle: n == 4 ? "The Original Title of Sample Show 4" : nil, year: 2010 + n,
-            overview: n == 4 ? tallOverview : n == 1 ? longOverview : "Overview of sample show \(n).",
-            watched: n == watchedShow
+    static let showList: [TVItem] = (1 ... 4).map { show($0) }
+
+    private static func show(_ n: Int) -> TVItem {
+        var title = "Sample Show \(n)"
+        var originalTitle: String?
+        var text = "Overview of sample show \(n)."
+        if n == 1 { text = longOverview }
+        if n == 4 {
+            title = "Sample Show 4 with a Title So Long That It Never Fits on One Line of the Page"
+            originalTitle = "The Original Title of Sample Show 4"
+            text = tallOverview
+        }
+        return TVItem(
+            id: "s\(n)", kind: .show, title: title, originalTitle: originalTitle,
+            year: 2010 + n, overview: text, watched: n == watchedShow
         )
     }
 
