@@ -1024,7 +1024,11 @@ void main() {
       expect(p.loaded!.url, endsWith('/master.m3u8'));
       expect(p.loaded!.positionMs, 250);
       await c.stop();
-      await pumpEventQueue();
+      // The relay closes its HTTP server (real I/O) before the film, so
+      // the microtask queue alone can run out first on a loaded CI runner.
+      for (var i = 0; i < 200 && !film.closed; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
       expect(film.closed, isTrue);
 
       final dts = await controller(

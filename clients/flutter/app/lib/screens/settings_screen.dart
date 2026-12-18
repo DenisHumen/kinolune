@@ -688,7 +688,12 @@ class _GroupBody extends StatelessWidget {
                     padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
                     child: KPanel(
                       borderRadius: BorderRadius.circular(d.panelRadius * .75),
-                      padding: const EdgeInsets.all(6),
+                      // The row's icon and title sit in the same columns as
+                      // the rows of the sections above (section padding).
+                      padding: EdgeInsets.symmetric(
+                        horizontal: d.isTv ? 16 : 18,
+                        vertical: 6,
+                      ),
                       child: SettingsSwitchTile(
                         key: const ValueKey('settings-advanced'),
                         icon: Icons.tune,
