@@ -56,9 +56,11 @@ struct RatingChip: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            // DSN-051: the accent means «act» or «selected»; the star takes
+            // the colour of the text.
             Image(systemName: "star.fill")
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(V2.palette.accent)
+                .foregroundStyle(V2.palette.text)
             Text(verbatim: rating.service)
                 .foregroundStyle(V2.palette.textMuted)
             Text(verbatim: rating.valueText())
@@ -115,14 +117,19 @@ struct DetailFactsRow: View {
         Array((0 ... min(3, count)).reversed())
     }
 
+    /// DSN-051: kind, year, length and genres are one line of text, as in
+    /// Apple's TV app; only the age rating and the ratings are badges.
     private func row(genres: [String], ratings: [TVRating]) -> some View {
-        HStack(spacing: 14) {
-            ForEach(Array(facts.enumerated()), id: \.offset) { index, fact in
-                FactChip(text: fact, accent: index == 0)
+        HStack(spacing: 18) {
+            let text = (facts + genres).joined(separator: " · ")
+            if !text.isEmpty {
+                Text(verbatim: text)
+                    .font(.system(size: 26, weight: .medium))
+                    .foregroundStyle(V2.palette.text.opacity(0.9))
+                    .shadow(color: .black.opacity(0.6), radius: 8)
             }
             if let age = details.age { AgeChip(label: age) }
             ForEach(ratings, id: \.provider) { RatingChip(rating: $0) }
-            ForEach(genres, id: \.self) { FactChip(text: $0) }
         }
         .lineLimit(1)
         .fixedSize()

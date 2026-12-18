@@ -2107,12 +2107,30 @@ class _TvLayout extends StatelessWidget {
                   // DIST-032: Wi-Fi and network (Linux with NetworkManager).
                   const NetworkStatusButton(size: 20),
                   const SizedBox(width: 6),
-                  _TvTab(shell: shell, section: Section.search, iconOnly: true),
-                  const SizedBox(width: 6),
-                  _TvTab(
-                    shell: shell,
-                    section: Section.settings,
-                    iconOnly: true,
+                  // DSN-051: search and settings sit in a capsule of the
+                  // same glass as the tabs, the same height, so they read as
+                  // part of the bar rather than loose icons.
+                  PaGlass(
+                    key: const ValueKey('nav-top-tools'),
+                    level: PaGlassLevel.thin,
+                    borderRadius: BorderRadius.circular(999),
+                    padding: const EdgeInsets.all(4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _TvTab(
+                          shell: shell,
+                          section: Section.search,
+                          iconOnly: true,
+                        ),
+                        const SizedBox(width: 4),
+                        _TvTab(
+                          shell: shell,
+                          section: Section.settings,
+                          iconOnly: true,
+                        ),
+                      ],
+                    ),
                   ),
                   if (Services.of(context).tvMode.on) ...[
                     const SizedBox(width: 6),
@@ -2222,10 +2240,14 @@ class _TvTab extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
           ),
           child: iconOnly
-              ? Icon(
-                  selected ? section.selectedIcon : section.icon,
-                  size: 20,
-                  color: fg,
+              // As tall as a label of the tabs beside it (DSN-051).
+              ? SizedBox(
+                  height: (theme.textTheme.titleMedium?.fontSize ?? 16) * 1.4,
+                  child: Icon(
+                    selected ? section.selectedIcon : section.icon,
+                    size: 22,
+                    color: fg,
+                  ),
                 )
               // The item is already named (QA-009).
               : ExcludeSemantics(

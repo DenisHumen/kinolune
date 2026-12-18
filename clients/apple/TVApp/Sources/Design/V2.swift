@@ -249,21 +249,6 @@ private struct PillBody: View {
     }
 }
 
-/// A small glass label (year, length, genre, «4K HDR»).
-struct FactChip: View {
-    let text: String
-    var accent = false
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 24, weight: .semibold))
-            .foregroundStyle(accent ? V2.palette.accent2 : V2.palette.text.opacity(0.9))
-            .padding(.horizontal, 18)
-            .padding(.vertical, 8)
-            .glass(.thin, cornerRadius: 999)
-    }
-}
-
 // MARK: - Focus dwell
 
 /// Which card has the focus and whether it has kept it for `V2.dwellDelay`.

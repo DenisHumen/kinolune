@@ -1458,7 +1458,8 @@ class _ScanStatus extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l.settingsLibrarySubtitle, style: theme.textTheme.bodySmall),
+        // DSN-051: no paragraph about scanning here; the section's own
+        // subtitle says it, and the line below says what happens by itself.
         // LIB-024: recognition runs on its own; the button stays.
         _AutoRecognitionStatus(status: services.recognitionStatus),
         const SizedBox(height: 10),

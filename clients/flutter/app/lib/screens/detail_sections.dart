@@ -101,8 +101,8 @@ List<String> techBadges(TechInfo? tech, MediaVersion? version) {
   return out;
 }
 
-/// A monochrome text badge (4K, HDR10, Atmos): a thin outlined capsule
-/// among the fact chips (DSN-030), no logos.
+/// A monochrome text badge (4K, HDR10, Atmos): a quiet filled capsule
+/// in bold (DSN-030; no outline since DSN-051: it is not a button), no logos.
 class TechBadge extends StatelessWidget {
   const TechBadge(this.text, {super.key});
   final String text;
@@ -146,15 +146,16 @@ class FactChip extends StatelessWidget {
         // the hero fades out towards the right, the chips do not.
         color: KColors.sunken.withValues(alpha: _veil),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: KColors.onArt.withValues(alpha: outlined ? .55 : .14),
-        ),
+        // DSN-051: no outline — a capsule with a frame reads as a button
+        // (layout.md, progressive disclosure).
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: d.type.caption + 3, color: KColors.accent),
+            // DSN-051: the accent means «act» or «selected»; a rating
+            // star takes the colour of its text (color.md).
+            Icon(icon, size: d.type.caption + 3, color: KColors.onArt),
             const SizedBox(width: 4),
           ],
           Flexible(
@@ -231,13 +232,39 @@ class DetailFacts extends StatelessWidget {
         ],
       );
     }
+    // DSN-051: on larger screens too the facts are a line of text, and
+    // only quality and ratings are capsules: seven framed chips read as
+    // buttons and wrapped onto a second row on the TV.
+    final d = KDensity.of(context);
     return Wrap(
       key: factsKey,
-      spacing: 8,
+      spacing: 12,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        for (final f in facts) FactChip(f),
+        if (facts.isNotEmpty)
+          Text(
+            // A length stays whole («17 h 50 min»); a list of genres may
+            // break after its commas.
+            [
+              for (final f in facts)
+                f.contains(',') ? f : f.replaceAll(' ', '\u00a0'),
+            ].join(' · '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              fontSize: d.type.caption + 2,
+              fontWeight: FontWeight.w500,
+              color: KColors.onArt,
+              // Over the artwork beside the title, as the title itself.
+              shadows: [
+                Shadow(
+                  color: KColors.sunken.withValues(alpha: .6),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+          ),
         for (final b in badges) TechBadge(b),
         ...ratingChips(context, ratings),
       ],

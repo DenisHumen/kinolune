@@ -1512,13 +1512,15 @@ class _NewLabel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     decoration: BoxDecoration(
-      color: KColors.accent,
+      // DSN-051: the accent means «act» or «selected»; «New» is news,
+      // a quiet neutral tag (color.md).
+      color: KColors.textPrimary.withValues(alpha: .14),
       borderRadius: BorderRadius.circular(4),
     ),
     child: Text(
       context.l10n.libraryBadgeNew,
       style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(color: KColors.onAccent, fontWeight: FontWeight.w700),
+          ?.copyWith(color: KColors.textPrimary, fontWeight: FontWeight.w700),
     ),
   );
 }
