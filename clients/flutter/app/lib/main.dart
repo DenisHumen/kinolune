@@ -5,6 +5,8 @@ import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' as core;
+import 'package:pa_design/pa_design.dart'
+    show PaLiquidGlass, PaPerformanceProfile;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_platform_secrets/pa_platform_secrets.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
@@ -124,6 +126,10 @@ Future<void> main(List<String> args) async {
   final formFactor = await detectFormFactor();
   // DSN-012: Fire TV and weak TV boxes get the liquid glass without blur.
   final performance = await detectPerformanceProfile();
+  // DSN-050: the liquid glass lens; without it (Skia, an old GPU) PaGlass
+  // keeps the frosted recipe. Loaded before the first frame so the glass
+  // does not change under the eye.
+  if (performance == PaPerformanceProfile.full) await PaLiquidGlass.preload();
   // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
   Haptics.instance.supported = formFactor == FormFactor.phone;
   // UI-065: soft interface sounds, on by default on TV only (Android plays
