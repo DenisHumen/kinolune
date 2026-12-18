@@ -104,7 +104,20 @@ New users are added in the admin page → Users: each gets their own folder and 
 
 The admin page → Disks lists every disk, its health (SMART: temperature, hours on, bad sectors) and its partitions. A data disk can be mounted or unmounted. The admin page never touches the system's own partitions.
 
-A wizard for pools of several disks (mirror, RAID) and replacing a disk in a pool are still in the works. For now data lives on the "rest for data" partition of the system disk and on separate disks mounted under Disks.
+### A pool of several disks
+
+Free disks can be joined into a pool: admin page → Disks → Create pool. Choose what matters more and the disks: the wizard shows at once how much space you get and how many disks may fail:
+
+| What matters more | Disks | What you get |
+|---|---|---|
+| Most space | 1 or more | all the space, no copy: a failed disk loses files |
+| Mirror | 2 or more | every file on two disks, half the space |
+| Balance | 3 or more | the space of all disks but one; one may fail |
+| Safe | 3 or more | two disks may fail, the least space |
+
+The chosen disks are **erased**. Films on the pool appear in the `Media` share, in a folder named after the pool, and the Kinolune server sees them by itself. If a pool disk fails or doesn't show up, the system still starts.
+
+Replacing a failed disk in a pool is still in the works.
 
 ## Updates and going back
 
