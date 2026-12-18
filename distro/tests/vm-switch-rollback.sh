@@ -100,8 +100,11 @@ check_services() {
         || die "alpha-updated does not answer on its socket"
     vm "curl -fsS --unix-socket /run/alpha-updated/api.sock http://localhost/v1/status | grep -q '\"booted\"'" \
         || die "alpha-updated status has no booted deployment"
-    [[ "$(vm stat -c '%a %U %G' /run/alpha-updated/api.sock)" == "660 root alpha-admin" ]] \
-        || die "alpha-updated socket permissions are wrong"
+    local sock
+    # One string: ssh joins its arguments, so the format must stay quoted remotely.
+    sock="$(vm "stat -c '%a %U %G' /run/alpha-updated/api.sock")"
+    [[ "${sock}" == "660 root alpha-admin" ]] \
+        || die "alpha-updated socket permissions are '${sock}', expected '660 root alpha-admin'"
     # This scenario drives bootc by hand: keep the agent from checking or
     # downloading at the same time (it starts again on the next boot).
     vm systemctl stop alpha-updated.service
