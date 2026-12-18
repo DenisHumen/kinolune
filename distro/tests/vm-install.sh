@@ -76,6 +76,7 @@ if [[ "${VM_SECURE_BOOT:-0}" == 1 ]]; then
     [[ -n "${OVMF_SB_CODE:-}" ]] || die "Secure Boot OVMF not found, set OVMF_SB_CODE and OVMF_SB_VARS"
     OVMF_CODE="${OVMF_SB_CODE}"; OVMF_VARS="${OVMF_SB_VARS}"
     # The Secure Boot firmware needs SMM and a secure flash.
+    # shellcheck disable=SC2054 # commas are QEMU's, inside single arguments
     SB_ARGS=(-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on)
 fi
 HDDS="${VM_HDDS:-0}"
@@ -109,6 +110,7 @@ cleanup() {
 trap cleanup EXIT
 
 # vm_start NAME DRIVE_ARGS... : UEFI VM with one NVRAM shared by both boots, as on real hardware.
+# shellcheck disable=SC2054 # commas are QEMU's, inside single arguments
 vm_start() {
     local name="$1"; shift
     log "Starting ${name} VM (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), ssh on 127.0.0.1:${VM_SSH_PORT}"
