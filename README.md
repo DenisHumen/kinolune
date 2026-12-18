@@ -57,7 +57,7 @@
 | 🪟 **Windows** · 🍎 **macOS** · 🤖 **Android / Android TV** | [последний выпуск](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true) |
 | 🐧 **Linux** | apt, dnf или AppImage — [как установить](docs/user/ru/01-install.md#linux) |
 | 📱 **iPhone, iPad** · 📺 **Apple TV** | скоро |
-| 🖥 **Свой сервер** (Docker, NAS) | по желанию — [одна команда](docs/user/ru/13-server.md) |
+| 🖥 **Свой сервер** (Docker, NAS) | по желанию — [одна команда](docs/user/ru/13-server.md) или [Kinolune OS](docs/user/ru/14-nas-os.md) на отдельный компьютер (альфа) |
 
 > 🚧 Это ранние альфа-версии. Нашли ошибку — [напишите нам](https://github.com/DenisHumen/kinolune/issues).
 

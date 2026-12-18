@@ -1,0 +1,144 @@
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+
+# Kinolune OS: a system of its own for your NAS
+
+Kinolune OS is a system for a separate computer that stays on at home: a mini PC, an old laptop, a self-built NAS. It takes the whole disk and turns the computer into a home media server:
+
+- the Kinolune server, which the apps find on their own;
+- shared folders for Mac, Windows and Linux (Samba);
+- updates that never restart the machine in the middle of a film, and a way back to the previous version;
+- an admin page in the browser.
+
+This is an alpha. Install it on a computer with nothing valuable on it: the installer **erases the chosen disk completely**.
+
+If you already have a NAS or a Linux computer, you don't need this system: [your own server in one command](13-server.md) is enough.
+
+## What you need
+
+| What | Minimum |
+|---|---|
+| Computer | x86-64 (Intel or AMD) with UEFI. Old BIOS-only machines are not supported |
+| Memory | 4 GB |
+| System disk | 20 GB or more, preferably SSD or NVMe. It will be erased |
+| Network | a cable. Wi-Fi can be turned on later in the admin page, but a server is better on a cable |
+| USB stick | 4 GB or more, it will be erased too |
+
+You can leave Secure Boot on: the system boots with it.
+
+The server converts 4K video with Intel graphics (built into the processor). AMD and NVIDIA graphics are not used for converting yet: the processor does it.
+
+## Download the ISO
+
+Until there is a release, the image comes from the automatic build:
+
+1. Open [Actions → distro-iso](https://github.com/DenisHumen/kinolune/actions/workflows/distro-iso.yml) and sign in to GitHub.
+2. Pick the latest green run on `main`.
+3. At the bottom of the page, under "Artifacts", download `kinolune-os-iso-<number>` and unpack it: inside is an `.iso` file smaller than 2 GB.
+
+Builds from `main` are alpha builds and are not signed with the project key.
+
+## Write it to a USB stick
+
+- **Mac, Windows, Linux:** [balenaEtcher](https://etcher.balena.io): "Flash from file" → the ISO → the stick → "Flash".
+- **Windows:** [Rufus](https://rufus.ie); when it asks for the write mode, choose "DD".
+- **Linux:** `sudo dd if=kinolune-os.iso of=/dev/sdX bs=4M status=progress conv=fsync`, where `/dev/sdX` is the stick (check with `lsblk`: a mistake erases another disk).
+
+## Installing
+
+1. Plug in the stick and turn the computer on. Open the boot menu (usually F12, F11, F8 or Esc at power-on) and choose the stick marked UEFI.
+2. The installer starts. Arrows and Tab move between fields, Enter goes on, Esc goes back.
+3. Go through the screens:
+
+| Screen | What to choose |
+|---|---|
+| Language | Ukrainian, English or Russian |
+| Disk | the disk for the system. The installer shows its model, size and what is on it now. It does not offer the USB stick or disks that are too small |
+| Layout | "whole disk for the system" or "rest for data": the system takes the size you set (20 GB or more), the rest becomes a partition for your films |
+| Name | the computer's name on the network, `kinolune` by default. The admin page will then open at `https://kinolune.local` |
+| Administrator | a name (`admin` by default) and a password of at least 8 characters. The same password opens the shared folders |
+| Network | usually DHCP. A static address if your network needs one |
+| Summary | check and confirm by typing the name of the disk that will be erased |
+
+4. Installation takes 5–15 minutes; the screen shows every step and the time left.
+5. Afterwards you can save the answer file to the stick: the next installation (on a second computer, say) fills in the screens by itself.
+6. Remove the stick and choose "Restart".
+
+## First sign-in
+
+After it starts, the computer's screen shows a sign-in prompt. You don't need the monitor any more.
+
+1. On another computer or a phone on the same network, open `https://kinolune.local` (or `https://<name>.local` if you changed the name).
+2. The browser warns about the certificate once: the system made it itself, not a certificate authority. Continue.
+3. Sign in with the administrator's name and password.
+
+If `.local` does not open (this happens on some networks with Windows), use the IP address: your router lists it with its devices.
+
+The admin page opens only from your home network.
+
+## Films and shows
+
+Put your films into the **Media** shared folder (below). The Kinolune server is already running on this system and watches it.
+
+1. Open `https://kinolune.local:8487` and create the server's administrator, as on the page of [your own server](13-server.md).
+2. Open Kinolune on a TV, phone or computer: it finds the server by itself. Sign in with the same name and password.
+
+## Shared folders
+
+| Folder | What for | Who sees it |
+|---|---|---|
+| `Media` | films, shows and music for the Kinolune server | every user of the system |
+| `Users/<name>` | a personal folder | only that user |
+| `TimeMachine` | Mac backups | turned on in the admin page, a separate one for everyone |
+
+Connecting:
+
+- **Mac:** Finder → Go → Connect to Server → `smb://kinolune.local`.
+- **Windows:** type `\\kinolune.local` in File Explorer's address bar.
+- **Linux:** `smb://kinolune.local` in the file manager.
+
+Use the name and password of a user of the system. The folders don't open without a password; reading `Media` without one can be turned on in the admin page (Shared folders).
+
+New users are added in the admin page → Users: each gets their own folder and access to `Media`.
+
+## Disks
+
+The admin page → Disks lists every disk, its health (SMART: temperature, hours on, bad sectors) and its partitions. A data disk can be mounted or unmounted. The admin page never touches the system's own partitions.
+
+A wizard for pools of several disks (mirror, RAID) and replacing a disk in a pool are still in the works. For now data lives on the "rest for data" partition of the system disk and on separate disks mounted under Disks.
+
+## Updates and going back
+
+The system updates as a whole, like a phone: the new version downloads next to the current one and takes over after a restart. If something goes wrong, the previous version is still on the disk.
+
+In the admin page → Updates:
+
+- **Check**, **Download**, **Install now** or **in the maintenance window**.
+- **Channel:** `stable` (default) or `beta` (gets new things earlier).
+- **On its own:** `only tell me`, `download` or `install in the maintenance window` (by default at night, 03:00–05:00).
+- **Roll back:** return to the previous version. Your files, users and settings stay.
+
+The system never restarts on its own while someone is watching on the server, even paused: it waits for the next window.
+
+Before an update the system takes a snapshot of its settings and databases. If you had to roll back after the update, they return to how they were before it, the Kinolune server's library too.
+
+New versions don't reach everyone at once: a small share of systems first, then the rest. If a version turns out to be broken, its rollout is stopped and it won't install, not even with the button.
+
+**If the system does not start after an update:** restart the computer and choose the previous entry in the boot menu. Then press Roll back in the admin page so it stays the default.
+
+## SSH and advanced mode
+
+SSH is off by default. It turns on by itself if the installation (its answer file) had keys, and you can turn it on or off in the admin page. Sign-in is by key only.
+
+For fine tuning there is Cockpit: admin page → Advanced mode. It is off by default.
+
+## If something does not work
+
+| What happened | What to do |
+|---|---|
+| The computer doesn't see the stick | write the ISO again (Rufus in DD mode); allow booting from USB in the UEFI settings |
+| The installer doesn't offer the disk you want | the Disk screen says at the bottom why a disk isn't offered: too small, it's the boot stick, it's mounted |
+| `kinolune.local` doesn't open | use the IP address from your router's device list; check that the phone or computer is on the same network, not the guest one |
+| Shared folders don't open | check the name and password; in the admin page → Network and access, SMB must be open |
+| The app doesn't see the server | open `https://kinolune.local:8487`: if the page opens, add the server by that address in Kinolune on the device |
+
+For the rest see [Troubleshooting](12-troubleshooting.md).
