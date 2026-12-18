@@ -336,3 +336,90 @@ fn a_damaged_index_is_rebuilt_without_loss() {
     let conn = Connection::open(&db).unwrap();
     assert!(pa_library::quick_check(&conn).is_empty());
 }
+
+/// A file, a film and two matches: one set by the user, one automatic;
+/// the content kind of the second file was changed by the user.
+const HAND_MADE: &str = "
+    INSERT INTO sources (id, kind, name, uri, created_at_ms) VALUES (91, 'local', 'Films', 'file:///films', 1);
+    INSERT INTO files (id, source_id, path, size_bytes, added_at_ms)
+        VALUES (91, 91, 'Film.mkv', 1, 1), (92, 91, 'Other.mkv', 1, 1);
+    INSERT INTO works (id, kind, title, created_at_ms, updated_at_ms) VALUES (91, 'movie', 'A film', 1, 1);
+    INSERT INTO matches (file_id, work_id, confidence, state, decided_by, created_at_ms, updated_at_ms)
+        VALUES (91, 91, 1.0, 'user_set', 'user', 1, 1), (92, 91, 0.9, 'auto', 'scorer', 1, 1);
+    INSERT INTO file_content_kinds (file_id, kind, detected, version, score, reasons_json, classified_at_ms)
+        VALUES (92, 'music', 'video', 1, 0.5, '[]', 1);";
+
+/// LIB-030 (4): a match the user set and a content kind the user changed
+/// are not recomputed by a scan. A repair that loses them rolls back to the
+/// copy that has them; a damaged `matches` table that keeps them does not.
+#[test]
+fn hand_made_matches_and_kinds_survive_a_repair() {
+    for table in ["matches", "files", "file_content_kinds"] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = library_with(dir.path(), "Sam");
+        Connection::open(&db)
+            .unwrap()
+            .execute_batch(HAND_MADE)
+            .unwrap();
+        let intact = copy(&db, CopyKind::Daily);
+        break_table(&db, table, false);
+
+        let (conn, report) = pa_library::open_repairing(&db).unwrap();
+        drop(conn);
+        let report = report.expect("the damage was repaired");
+        assert_eq!(
+            report.restored.map(|r| r.copy),
+            Some(intact),
+            "{table}: rolled back to the copy"
+        );
+        assert_eq!(
+            count(&db, "SELECT count(*) FROM matches WHERE state = 'user_set'"),
+            1,
+            "{table}: the user's match is back"
+        );
+        assert_eq!(
+            count(
+                &db,
+                "SELECT count(*) FROM file_content_kinds WHERE kind <> detected"
+            ),
+            1,
+            "{table}: the user's content kind is back"
+        );
+    }
+}
+
+/// Only automatic matches in the damaged table: the rebuild stands, data
+/// newer than the copy stays.
+#[test]
+fn a_damaged_matches_table_without_hand_made_rows_does_not_roll_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = library_with(dir.path(), "Sam");
+    Connection::open(&db)
+        .unwrap()
+        .execute_batch(
+            &HAND_MADE
+                .replace("'user_set', 'user'", "'auto', 'scorer'")
+                .replace("'music', 'video'", "'video', 'video'"),
+        )
+        .unwrap();
+    copy(&db, CopyKind::Daily);
+    {
+        let cat = Catalog::open(&db).unwrap();
+        cat.create_profile(
+            &ProfileSettings {
+                name: "Kim".into(),
+                ..ProfileSettings::default()
+            },
+            None,
+        )
+        .unwrap();
+    }
+    break_table(&db, "matches", false);
+    let (conn, report) = pa_library::open_repairing(&db).unwrap();
+    drop(conn);
+    assert!(report.expect("repaired").restored.is_none());
+    assert!(
+        has_profile(&db, "Kim"),
+        "data newer than the copy is not lost"
+    );
+}

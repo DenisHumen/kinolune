@@ -8,6 +8,7 @@ import 'package:pa_core/pa_core.dart'
     show
         CoreRepairMode,
         CoreV0Source,
+        LibraryError,
         libraryHasPreMigrationCopy,
         repairLibraryFile;
 import 'package:path/path.dart' as p;
@@ -65,6 +66,15 @@ class LibraryOpenFailure implements Exception {
   @override
   String toString() => 'LibraryOpenFailure after $attempts attempt(s): $cause'; // l10n-ignore
 }
+
+/// `true` if [error] (or the cause of a [LibraryOpenFailure]) says the
+/// library is open in another Kinolune process (LIB-030): closing that one
+/// is the fix, and a repair must not run under it.
+bool isLibraryInUse(Object error) => switch (error) {
+  LibraryOpenFailure(:final cause) => isLibraryInUse(cause),
+  LibraryError(:final code) => code == 'in_use',
+  _ => false,
+};
 
 /// Pauses between attempts to open the core database: another process (a
 /// second app that is closing, an antivirus, a backup) may hold the file

@@ -32,7 +32,7 @@ import 'twitch_sources.dart';
 import 'ui_settings.dart';
 import 'watch_marks.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ai_fallback`, `ai_settings`, `anidb_account`, `anime_lists`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
+// These functions are ignored because they are not marked as `pub`: `ai_fallback`, `ai_settings`, `anidb_account`, `anime_lists`, `app_lock`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// `true` if `path` is a database of the Dart `pa_library` v0.
@@ -2241,7 +2241,8 @@ class CoreWatchSettings {
 /// Error of a library call; Dart receives it as an exception.
 class LibraryError implements FrbException {
   /// Stable code (CORE-009, ADR-0121): `not_found`, `invalid`, `denied`,
-  /// `io`, `unreachable`, `database`, `database_version`,
+  /// `io`, `unreachable`, `database`, `database_version`, `in_use` (the
+  /// library is open in another Kinolune process, LIB-030),
   /// `database_corrupt` (a damaged page: call
   /// [`CoreLibrary::check_integrity`] with `force`, BUG-076),
   /// `foreign_database`, `sync`, `provider`, `secrets`, `internal`; file

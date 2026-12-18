@@ -68,6 +68,18 @@ pub const USER_TABLES: &[&str] = &[
     "sync_outbox",
 ];
 
+/// Rows of derived tables that the user made by hand: a match confirmed,
+/// set or rejected, a file whose content kind was changed. A scan does not
+/// recompute them, so a repair that loses one is worth a rollback too.
+/// Each entry: the table and the condition of such a row.
+pub const USER_ROWS: &[(&str, &str)] = &[
+    (
+        "matches",
+        "decided_by = 'user' OR state IN ('user_confirmed', 'user_set', 'rejected')",
+    ),
+    ("file_content_kinds", "kind <> detected"),
+];
+
 /// What a copy was made for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CopyKind {
@@ -299,30 +311,81 @@ pub fn restored_at(db: &Path) -> i64 {
         .unwrap_or(0)
 }
 
-/// `true` if the database rebuilt at `rebuilt` lost user data: a table of
-/// [`USER_TABLES`] could not be read whole, or has fewer rows than were
-/// copied into it (rows dropped with a lost parent).
-pub fn user_data_lost(rebuilt: &Path, tables: &[TableRepair]) -> bool {
+/// `true` if the database rebuilt at `rebuilt` from the library at `db`
+/// lost user data: a table of [`USER_TABLES`] could not be read whole, or
+/// has fewer rows than were copied into it (rows dropped with a lost
+/// parent); or a row of [`USER_ROWS`] that the newest intact copy of `db`
+/// has is gone, its table (or `files`, whose loss cascades) being damaged.
+pub fn user_data_lost(db: &Path, rebuilt: &Path, tables: &[TableRepair]) -> bool {
     let conn = Connection::open_with_flags(
         rebuilt,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
     .ok();
-    tables
+    let rows = |t: &TableRepair| {
+        conn.as_ref().and_then(|c| {
+            c.query_row(&format!("SELECT count(*) FROM \"{}\"", t.name), [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .ok()
+        })
+    };
+    let shrunk = |t: &TableRepair| {
+        t.damaged || rows(t).is_none_or(|n| usize::try_from(n).unwrap_or(0) < t.copied)
+    };
+    if tables
         .iter()
         .filter(|t| USER_TABLES.contains(&t.name.as_str()))
-        .any(|t| {
-            if t.damaged {
-                return true;
-            }
-            let rows = conn.as_ref().and_then(|c| {
-                c.query_row(&format!("SELECT count(*) FROM \"{}\"", t.name), [], |r| {
-                    r.get::<_, i64>(0)
-                })
-                .ok()
-            });
-            rows.is_none_or(|n| usize::try_from(n).unwrap_or(0) < t.copied)
+        .any(shrunk)
+    {
+        return true;
+    }
+    let suspect = tables.iter().any(|t| {
+        (t.name == "files" || USER_ROWS.iter().any(|(name, _)| *name == t.name)) && shrunk(t)
+    });
+    if !suspect {
+        return false;
+    }
+    let (Some(conn), Some(copy)) = (conn.as_ref(), newest_intact(db)) else {
+        return false;
+    };
+    user_rows_lost(conn, &copy.path)
+}
+
+/// `true` if a row of [`USER_ROWS`] in the copy at `copy` is missing from
+/// `rebuilt` or is no longer the user's. Rows keep their `rowid` in a
+/// rebuild, so the same `rowid` is the same row.
+fn user_rows_lost(rebuilt: &Connection, copy: &Path) -> bool {
+    let Ok(copy) = Connection::open_with_flags(
+        copy,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) else {
+        return false;
+    };
+    USER_ROWS.iter().any(|(table, cond)| {
+        // An older copy may not have the table yet: nothing of it to lose.
+        let Ok(mut stmt) = copy.prepare(&format!("SELECT rowid FROM \"{table}\" WHERE {cond}"))
+        else {
+            return false;
+        };
+        let Ok(ids) = stmt
+            .query_map([], |r| r.get::<_, i64>(0))
+            .and_then(Iterator::collect::<rusqlite::Result<Vec<i64>>>)
+        else {
+            return false;
+        };
+        ids.iter().any(|id| {
+            !rebuilt
+                .query_row(
+                    &format!(
+                        "SELECT EXISTS (SELECT 1 FROM \"{table}\" WHERE rowid = ?1 AND ({cond}))"
+                    ),
+                    [id],
+                    |r| r.get::<_, bool>(0),
+                )
+                .unwrap_or(false)
         })
+    })
 }
 
 #[cfg(test)]
@@ -343,6 +406,15 @@ mod tests {
         restore(&db, &copy).unwrap();
         assert!(is_intact(&db));
         assert!(copy.exists());
+    }
+
+    #[test]
+    fn user_rows_conditions_are_valid() {
+        let conn = crate::open_in_memory().unwrap();
+        for (table, cond) in USER_ROWS {
+            conn.prepare(&format!("SELECT rowid FROM \"{table}\" WHERE {cond}"))
+                .unwrap_or_else(|e| panic!("{table}: {e}"));
+        }
     }
 
     #[test]

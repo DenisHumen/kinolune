@@ -11,6 +11,7 @@
 //! (`just core frb`); do not edit it by hand.
 
 pub mod api;
+mod app_lock;
 mod bus;
 mod folder_pace;
 mod shared;

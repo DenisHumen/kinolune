@@ -41,6 +41,7 @@ export 'src/open_library.dart'
         LibraryOpenFailure,
         LibraryRepairMode,
         canRestorePreMigrationCopy,
+        isLibraryInUse,
         defaultOpenRetryDelays,
         openAppLibrary,
         repairAppLibrary,

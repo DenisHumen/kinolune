@@ -13,7 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../errors/error_view.dart';
 import '../errors/friendly_errors.dart' show ErrorFix;
-import '../integration/library.dart' show LibraryRepairMode;
+import '../integration/library.dart' show LibraryRepairMode, isLibraryInUse;
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../theme/kinolune_theme.dart';
@@ -132,6 +132,7 @@ class _LibraryOpenErrorScreenState extends State<LibraryOpenErrorScreen> {
     final l = context.l10n;
     final theme = Theme.of(context);
     final repairError = _repairError;
+    final inUse = isLibraryInUse(widget.reason);
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -151,7 +152,9 @@ class _LibraryOpenErrorScreenState extends State<LibraryOpenErrorScreen> {
                     ),
                     const SizedBox(height: 12),
                     FriendlyErrorView(
-                      text: l.libraryOpenFailedText,
+                      text: inUse
+                          ? l.libraryOpenInUseText
+                          : l.libraryOpenFailedText,
                       fix: ErrorFix.retry,
                       fixKey: const ValueKey('library-open-retry'),
                       onFix: _busy ? null : _retry,
@@ -159,7 +162,8 @@ class _LibraryOpenErrorScreenState extends State<LibraryOpenErrorScreen> {
                           ? '${widget.reason}'
                           : '${widget.reason}\n\n$repairError',
                     ),
-                    if (widget.onRepair != null && !_busy) ...[
+                    // A repair under another running app would fight it.
+                    if (widget.onRepair != null && !_busy && !inUse) ...[
                       const SizedBox(height: 8),
                       Align(
                         alignment: AlignmentDirectional.centerStart,
