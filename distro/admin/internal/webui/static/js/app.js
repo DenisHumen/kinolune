@@ -109,7 +109,7 @@ function renderDock() {
 function header(page) {
   const host = state.system?.hostname || 'Kinolune OS';
   return h('header.head.glass.bend',
-    h('button.ghost.menu-btn', { type: 'button', 'aria-label': t('nav.label'), onclick: () => document.querySelector('.tree')?.classList.toggle('open') }, icon('menu')),
+    h('button.ghost.menu-btn', { type: 'button', 'data-testid': 'menu', 'aria-label': t('nav.label'), onclick: () => document.querySelector('.tree')?.classList.toggle('open') }, icon('menu')),
     h('a.brand', { href: '#/dashboard' }, icon('mark'), 'Kinolune OS'),
     h('nav.crumbs', { 'aria-label': t('shell.where') },
       h('span', t('shell.cluster')), h('span.sep', '›'), h('span', host), h('span.sep', '›'), h('span', t(PAGES[page].title))),

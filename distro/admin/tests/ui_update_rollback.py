@@ -123,8 +123,9 @@ def run(page):
             shot(page, f"{pid}-error")
             raise AssertionError(f"{pid}: {page.locator('main .alert.bad').first.inner_text()}")
         shot(page, f"page-{pid}")
-    # Narrow window (phone): the menu goes on top.
+    # Narrow window (phone): the resource tree is a drawer behind the menu button.
     page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_test_id("menu").click()
     page.get_by_test_id("nav-updates").click()
     page.wait_for_selector('main[data-page="updates"] section.panel', timeout=60_000)
     shot(page, "phone-updates")
