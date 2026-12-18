@@ -204,6 +204,7 @@ func newSetup(t *testing.T, fixture, js string) setup {
 	n := 0
 	in.NewUUID = func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
 	in.WaitDevice = func(context.Context, string) error { return nil }
+	in.WaitUUID = func(context.Context, string) error { return nil }
 	in.Chown = func(p string, uid, gid int) error {
 		if uid != gid {
 			t.Errorf("chown %s %d:%d", p, uid, gid)
