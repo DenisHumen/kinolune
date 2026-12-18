@@ -37,6 +37,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 )
 
 // Operations.
@@ -51,6 +52,9 @@ const (
 	OpSharingSet   = "sharing_set"
 	OpSSHGet       = "ssh_get"
 	OpSSHSet       = "ssh_set"
+	// OpPoolCreate wipes the chosen disks and builds a data pool (DIST-015);
+	// needs an administrator's password.
+	OpPoolCreate = "pool_create"
 )
 
 // Error codes of Response.Error.
@@ -82,6 +86,10 @@ type Request struct {
 	Admin         *bool           `json:"admin,omitempty"`
 	Settings      *samba.Settings `json:"settings,omitempty"`
 	Enabled       *bool           `json:"enabled,omitempty"`
+	// Pool, Goal, Disks: OpPoolCreate (name, storage goal, /dev paths).
+	Pool  string   `json:"pool,omitempty"`
+	Goal  string   `json:"goal,omitempty"`
+	Disks []string `json:"disks,omitempty"`
 }
 
 // User is a person's account on the NAS.
@@ -114,6 +122,7 @@ type Response struct {
 	Users    []User          `json:"users,omitempty"`
 	Settings *samba.Settings `json:"settings,omitempty"`
 	SSH      *SSHState       `json:"ssh,omitempty"`
+	Plan     *storage.Plan   `json:"plan,omitempty"`
 }
 
 // Runner runs a system command without a shell; stdin carries secrets and
@@ -195,12 +204,19 @@ type Helper struct {
 	RootUID int
 	Now     func() time.Time
 	Log     *slog.Logger
+	// Storage: where pools are built (DIST-015).
+	Storage storage.Paths
+	// Only: the operations this process may do (nil: all but Refuse);
+	// Refuse: operations it never does. The users helper runs sandboxed
+	// without disks; pools have their own helper unit (DIST-015).
+	Only, Refuse []string
 }
 
 // New returns a helper for the real system.
 func New(a authhelper.Authenticator, log *slog.Logger) *Helper {
 	return &Helper{Auth: a, Run: ExecRunner{}, Paths: DefaultPaths,
-		AdminGroups: []string{"wheel", "alpha-admin"}, MinUID: 1000, Log: log}
+		AdminGroups: []string{"wheel", "alpha-admin"}, MinUID: 1000, Log: log,
+		Storage: storage.DefaultPaths}
 }
 
 func (h *Helper) now() time.Time {
@@ -263,6 +279,9 @@ func (h *Helper) handleLine(ctx context.Context, r io.Reader) Response {
 
 // Handle executes one request.
 func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
+	if slices.Contains(h.Refuse, req.Op) || (h.Only != nil && !slices.Contains(h.Only, req.Op)) {
+		return Response{}, fail(CodeBadRequest, "operation %q is not done by this helper", req.Op)
+	}
 	switch req.Op {
 	case OpUsers:
 		users, err := h.users(ctx)
@@ -297,6 +316,12 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		}
 		st, err := h.ssh(ctx)
 		return Response{SSH: &st}, err
+	case OpPoolCreate:
+		plan, err := h.createPool(ctx, req)
+		if err != nil {
+			return Response{}, err
+		}
+		return Response{Plan: &plan}, nil
 	default:
 		return Response{}, fail(CodeBadRequest, "unknown operation %q", req.Op)
 	}
@@ -549,6 +574,37 @@ func (h *Helper) verifyAdmin(req Request) error {
 		return fail(CodeDenied, "not an administrator")
 	}
 	return nil
+}
+
+// createPool: the administrator's password, then the disks checked again
+// here as root (never trusting the daemon's list), then the pool.
+func (h *Helper) createPool(ctx context.Context, req Request) (storage.Plan, error) {
+	if err := h.verifyAdmin(req); err != nil {
+		return storage.Plan{}, err
+	}
+	if err := storage.ValidName(req.Pool); err != nil {
+		return storage.Plan{}, fail(CodeBadRequest, "%v", err)
+	}
+	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks)
+	if err != nil {
+		return storage.Plan{}, fail(CodeConflict, "%v", err)
+	}
+	sizes := make([]uint64, len(disks))
+	for i, d := range disks {
+		sizes[i] = d.Size
+	}
+	if _, err := storage.Compute(req.Goal, sizes); err != nil {
+		return storage.Plan{}, fail(CodeBadRequest, "%v", err)
+	}
+	h.log().Info("creating a pool", "pool", req.Pool, "goal", req.Goal, "disks", req.Disks, "actor", req.Actor)
+	c := &storage.Creator{Run: h.Run, Paths: h.Storage, Chown: os.Lchown}
+	plan, err := c.Create(ctx, req.Pool, req.Goal, disks)
+	if err != nil {
+		h.log().Error("pool not created", "pool", req.Pool, "err", err)
+		return storage.Plan{}, fail(CodeFailed, "%v", err)
+	}
+	h.log().Info("pool created", "pool", req.Pool, "layout", plan.Layout.Describe(), "capacity", plan.Capacity)
+	return plan, nil
 }
 
 // CheckPassword validates a new password: length and no control characters

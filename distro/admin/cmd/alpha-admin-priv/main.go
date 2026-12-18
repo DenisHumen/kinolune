@@ -32,9 +32,19 @@ import (
 func main() {
 	allowUser := flag.String("allow-user", "alpha-admin", "the only non-root user that may ask (the web daemon)")
 	timeout := flag.Duration("timeout", 100*time.Second, "time limit for one request")
+	ops := flag.String("ops", "accounts", "what this helper does: accounts (users, Samba, SSH) or storage (pools, DIST-015: its own unit with access to disks)")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	h := privhelper.New(authhelper.NewSystem(), log)
+	switch *ops {
+	case "accounts":
+		h.Refuse = []string{privhelper.OpPoolCreate}
+	case "storage":
+		h.Only = []string{privhelper.OpPoolCreate}
+	default:
+		fmt.Fprintf(os.Stderr, "unknown -ops %q\n", *ops)
+		os.Exit(2)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
 

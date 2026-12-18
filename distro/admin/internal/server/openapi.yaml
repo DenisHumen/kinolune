@@ -69,6 +69,25 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
   schemas:
+    PoolRequest:
+      type: object
+      required: [goal, disks]
+      properties:
+        goal: {type: string, enum: [max_space, mirror, balanced, safe]}
+        disks: {type: array, items: {type: string}, description: ids from GET /api/v1/storage}
+    PoolPlan:
+      type: object
+      properties:
+        goal: {type: string}
+        layout:
+          type: object
+          properties:
+            md_level: {type: string, enum: [raid5, raid6]}
+            data: {type: string}
+            metadata: {type: string}
+        capacity: {type: integer, description: bytes for files}
+        tolerates: {type: integer, description: disks that may fail}
+        unused: {type: integer, description: bytes of the disks the layout cannot use}
     Error:
       type: object
       required: [error]
@@ -684,6 +703,93 @@ paths:
       summary: Unmount a data file system mounted under /var/srv, /srv, /run/media or /media
       responses:
         "200": {description: Unmounted}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/storage:
+    get:
+      summary: Storage goals, existing pools and the disks a pool may use (DIST-015)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  goals: {type: array, items: {type: string, enum: [max_space, mirror, balanced, safe]}}
+                  pools:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: {type: string}
+                        layout: {type: string, example: "mdadm raid5, btrfs single/dup"}
+                        mounted: {type: boolean}
+                        size: {type: integer}
+                        free: {type: integer}
+                  disks:
+                    type: array
+                    description: Whole disks without the OS, mounts or arrays; a pool erases them
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}
+                        device: {type: string}
+                        model: {type: string}
+                        size: {type: integer}
+                        has_data: {type: boolean}
+  /api/v1/storage/plan:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: What a goal gives on the chosen disks (layout, space, disks that may fail)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PoolRequest"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  layout: {type: string}
+                  plan: {$ref: "#/components/schemas/PoolPlan"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/v1/storage/pools:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Erase the chosen disks and build a pool (administrator's password)
+      description: >-
+        mdadm RAID 5/6 when the goal needs it, btrfs with the plan's profiles,
+        subvolumes media, photos and backups, mount units for every boot; the
+        media subvolume appears as /var/srv/media/<name> for Samba and the
+        media server.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: "#/components/schemas/PoolRequest"}
+                - type: object
+                  required: [name, admin_password]
+                  properties:
+                    name: {type: string, pattern: "^[a-z][a-z0-9]{0,15}$"}
+                    admin_password: {type: string, format: password}
+      responses:
+        "201":
+          description: Built
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pool: {type: string}
+                  plan: {$ref: "#/components/schemas/PoolPlan"}
+        "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "409": {$ref: "#/components/responses/Error"}
   /api/v1/power:

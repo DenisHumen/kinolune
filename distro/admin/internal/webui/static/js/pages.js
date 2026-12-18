@@ -424,8 +424,74 @@ async function disks(main) {
   const blocks = (list) => (list && list.length ? h('div.scroll', h('table.table',
     h('thead', h('tr', [t('disk.device'), t('disk.size'), t('disk.fs'), t('disk.mount_point'), ''].map((x) => h('th', x)))),
     h('tbody', list.map(blockRow)))) : null);
+  // Pools by goal (DIST-015): the panel on top, the wizard in a dialog.
+  const goalText = (g) => t(`pool.goal_${g}`);
+  const createPool = async (st) => {
+    const name = h('input', { autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', value: (st.pools || []).length ? '' : 'media', 'data-testid': 'pool-name' });
+    let goal = 'balanced';
+    const picked = new Set();
+    const planBox = h('div.stack', { 'data-testid': 'pool-plan' });
+    const err = h('div.alert.bad', { hidden: true });
+    const refresh = async () => {
+      if (!picked.size) { planBox.replaceChildren(h('p.muted', t('pool.pick_disks'))); return; }
+      try {
+        const r = await post('/api/v1/storage/plan', { goal, disks: [...picked] });
+        const p = r.plan;
+        planBox.replaceChildren(kv([
+          [t('pool.capacity'), bytes(p.capacity)],
+          [t('pool.tolerates'), t('pool.tolerates_n', { n: p.tolerates })],
+          p.unused ? [t('pool.unused'), bytes(p.unused)] : null,
+          [t('pool.layout'), r.layout],
+        ]));
+      } catch (e) { planBox.replaceChildren(h('div.alert.warn', errText(e))); }
+    };
+    const goals = h('div.stack', (st.goals || []).map((g) => h('label.row',
+      h('input', { type: 'radio', name: 'pool-goal', value: g, checked: g === goal, onchange: () => { goal = g; refresh(); } }),
+      h('div', h('strong', goalText(g)), h('div.caption', t(`pool.goal_${g}_text`))))));
+    const disksList = h('div.stack', (st.disks || []).map((d) => h('label.row',
+      h('input', { type: 'checkbox', 'data-testid': `pool-disk-${d.id}`, onchange: (e) => { if (e.target.checked) picked.add(d.id); else picked.delete(d.id); refresh(); } }),
+      h('div', h('strong', d.model || d.id), h('div.caption', [bytes(d.size), d.device, d.has_data ? t('pool.has_data') : null].filter(Boolean).join(' · '))),
+      healthChip(d.health || {}))));
+    await refresh();
+    const ok = await dialog({
+      title: t('pool.create'),
+      testid: 'pool-wizard',
+      body: h('div.stack', h('label.field', t('pool.name'), name), h('p.caption', t('pool.name_hint')),
+        h('h4', t('pool.goal')), goals, h('h4', t('pool.disks')), disksList, planBox,
+        h('div.alert.warn', t('pool.erase_warning')), err),
+      buttons: [{ label: t('common.cancel'), kind: 'ghost', value: null }, {
+        label: t('pool.create'), kind: 'danger', testid: 'confirm', onClick: () => {
+          const bad = !/^[a-z][a-z0-9]{0,15}$/.test(name.value) ? t('pool.bad_name') : !picked.size ? t('pool.pick_disks') : '';
+          err.textContent = bad; err.hidden = !bad;
+          return !bad;
+        },
+      }],
+    });
+    if (!ok) return;
+    const pw = await askAdminPassword(t('pool.erase_confirm', { n: picked.size }));
+    if (!pw) return;
+    toast(t('pool.creating'), 'info', 15000);
+    try {
+      await post('/api/v1/storage/pools', { name: name.value, goal, disks: [...picked], admin_password: pw });
+      toast(t('pool.created', { name: name.value }), 'ok');
+    } catch (e) { fail(e); }
+    draw().catch(fail);
+  };
+  const poolsPanel = (st) => {
+    if (failed(st)) return null;
+    const pools = st.pools || [];
+    const add = (st.disks || []).length ? h('button.primary', { type: 'button', 'data-testid': 'pool-add', onclick: () => createPool(st).catch(fail) }, t('pool.create')) : null;
+    return panel(t('pool.title'),
+      pools.length ? h('div.stack', pools.map((p) => h('div.stack',
+        h('div.row.between', h('div', h('strong', p.name), h('div.caption', p.layout)),
+          p.mounted ? chip(t('pool.mounted'), 'ok') : chip(t('pool.not_mounted'), 'bad')),
+        p.size ? h('div', meter(1 - p.free / p.size), h('div.caption', t('pool.usage', { free: bytes(p.free), size: bytes(p.size) }))) : null)))
+        : h('p.muted', (st.disks || []).length ? t('pool.none') : t('pool.no_disks')),
+      add ? h('div.row', add) : null);
+  };
+
   async function draw() {
-    const d = await tryGet('/api/v1/disks');
+    const [d, st] = await Promise.all([tryGet('/api/v1/disks'), tryGet('/api/v1/storage')]);
     if (failed(d)) { body.replaceChildren(errBox(d)); return; }
     const drives = (d.drives || []).map((x) => {
       const hl = x.health || {};
@@ -440,7 +506,7 @@ async function disks(main) {
         (hl.problems || []).length ? h('div.alert.warn', h('ul', hl.problems.map((p) => h('li', p)))) : null,
         blocks(x.blocks));
     });
-    body.replaceChildren(...(drives.length ? drives : [panel(null, h('p.muted', t('disk.none')))]), (d.other || []).length ? panel(t('disk.other'), blocks(d.other)) : null);
+    body.replaceChildren(poolsPanel(st), ...(drives.length ? drives : [panel(null, h('p.muted', t('disk.none')))]), (d.other || []).length ? panel(t('disk.other'), blocks(d.other)) : null);
   }
   await draw();
 }

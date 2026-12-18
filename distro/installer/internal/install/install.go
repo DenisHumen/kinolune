@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -68,6 +69,9 @@ type Installer struct {
 	Now        func() time.Time
 	NewUUID    func() string
 	WaitDevice func(ctx context.Context, path string) error
+	// WaitUUID waits until udev reports the UUID of a new file system
+	// (tests replace it).
+	WaitUUID func(ctx context.Context, path string) error
 
 	progMu   sync.Mutex
 	started  time.Time
@@ -110,6 +114,9 @@ func (in *Installer) defaults() {
 	}
 	if in.WaitDevice == nil {
 		in.WaitDevice = waitDevice
+	}
+	if in.WaitUUID == nil {
+		in.WaitUUID = waitUUID
 	}
 	if in.Ticker == nil {
 		in.Ticker = newRealTicker
@@ -267,6 +274,22 @@ func (in *Installer) format(ctx context.Context) error {
 		}
 		in.unitDone(StepFormat, p.FS+" "+p.Label)
 	}
+	// bootc reads the UUIDs of /boot and the root from udev's database:
+	// right after mkfs it may not have them yet ("No UUID found for /boot",
+	// now and then). Ask udev to look at the new file systems, then wait
+	// until it reports each UUID.
+	trigger := []string{"trigger", "--action=change", "--settle"}
+	for _, p := range in.Layout.Parts {
+		trigger = append(trigger, p.Device)
+	}
+	if _, err := in.run(ctx, "udevadm", trigger...); err != nil {
+		return err
+	}
+	for _, p := range in.Layout.Parts {
+		if err := in.WaitUUID(ctx, p.Device); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -343,6 +366,8 @@ func (in *Installer) BootcCommand() Cmd {
 	pod := []string{"run", "--rm", "--privileged", "--pid=host", "--pull=never",
 		"--security-opt", "label=type:unconfined_t",
 		"-v", "/dev:/dev",
+		// udev's database: lsblk in the container reads the UUIDs there.
+		"-v", "/run/udev:/run/udev:ro",
 		"-v", "/var/lib/containers:/var/lib/containers",
 		"-v", in.Root + ":" + in.Root}
 	if keys != "" {
@@ -418,6 +443,26 @@ func (in *Installer) resolveSignaturePolicy(ctx context.Context) error {
 }
 
 // waitDevice waits until udev has created a partition node.
+// waitUUID waits up to 30 s until `lsblk` (udev's view) shows the UUID of
+// the file system on path.
+func waitUUID(ctx context.Context, path string) error {
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		out, err := exec.CommandContext(ctx, "lsblk", "-dno", "UUID", path).Output()
+		if err == nil && strings.TrimSpace(string(out)) != "" {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("udev does not report the UUID of %s", path)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+}
+
 func waitDevice(ctx context.Context, path string) error {
 	deadline := time.Now().Add(30 * time.Second)
 	for {

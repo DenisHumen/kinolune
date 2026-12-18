@@ -204,6 +204,7 @@ func newSetup(t *testing.T, fixture, js string) setup {
 	n := 0
 	in.NewUUID = func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
 	in.WaitDevice = func(context.Context, string) error { return nil }
+	in.WaitUUID = func(context.Context, string) error { return nil }
 	in.Chown = func(p string, uid, gid int) error {
 		if uid != gid {
 			t.Errorf("chown %s %d:%d", p, uid, gid)
@@ -347,7 +348,7 @@ func TestRunFullInstall(t *testing.T) {
 		names = append(names, c.Name)
 	}
 	got := strings.Join(names, " ")
-	want := "podman wipefs sfdisk udevadm wipefs mkfs.vfat wipefs mkfs.ext4 wipefs mkfs.btrfs mount mount mount podman " +
+	want := "podman wipefs sfdisk udevadm wipefs mkfs.vfat wipefs mkfs.ext4 wipefs mkfs.btrfs udevadm mount mount mount podman " +
 		"blkid blkid blkid btrfs cp mount chpasswd setfiles umount umount umount umount sync"
 	if got != want {
 		t.Errorf("command order:\n got %s\nwant %s", got, want)
@@ -357,7 +358,7 @@ func TestRunFullInstall(t *testing.T) {
 	if probe != "podman run --rm --pull=never --entrypoint cat ghcr.io/denishumen/alpha-os:stable /usr/share/alpha/version" {
 		t.Errorf("payload probe: %s", probe)
 	}
-	bootc := s.fake.cmds[13]
+	bootc := s.fake.cmds[14]
 	line := bootc.String()
 	for _, w := range []string{"--pull=never", "--target-imgref ghcr.io/denishumen/alpha-os:stable",
 		"--enforce-container-sigpolicy", "--skip-finalize", "--karg console=ttyS0,115200", "--root-ssh-authorized-keys"} {
@@ -464,7 +465,7 @@ func TestRunFullInstall(t *testing.T) {
 	}
 
 	// SELinux relabel covers what we wrote.
-	sf := s.fake.cmds[21]
+	sf := s.fake.cmds[22]
 	if sf.Name != "setfiles" || sf.Args[2] != dep || !strings.Contains(strings.Join(sf.Args, " "), "etc/shadow") ||
 		sf.Args[len(sf.Args)-1] != filepath.Join(dep, "var") {
 		t.Errorf("setfiles: %s", sf)

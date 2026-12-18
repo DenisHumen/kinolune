@@ -77,6 +77,12 @@ func (s *Server) doAsAdmin(w http.ResponseWriter, r *http.Request, sess *auth.Se
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "user management is not available")
 		return privhelper.Response{}, false
 	}
+	return s.doWith(w, r, sess, s.Accounts, req)
+}
+
+// doWith asks helper h for req as the session's administrator (password
+// required, attempts limited, audited).
+func (s *Server) doWith(w http.ResponseWriter, r *http.Request, sess *auth.Session, h Accounts, req privhelper.Request) (privhelper.Response, bool) {
 	if req.ActorPassword == "" {
 		writeError(w, http.StatusBadRequest, "bad_request", "admin_password is required")
 		return privhelper.Response{}, false
@@ -87,8 +93,8 @@ func (s *Server) doAsAdmin(w http.ResponseWriter, r *http.Request, sess *auth.Se
 		return privhelper.Response{}, false
 	}
 	req.Actor = sess.User
-	resp, err := s.Accounts.Do(r.Context(), req)
-	s.audit(r, sess, req.Op, err, "target", req.User)
+	resp, err := h.Do(r.Context(), req)
+	s.audit(r, sess, req.Op, err, "target", req.User+req.Pool)
 	if err != nil {
 		s.accountsError(w, r, sess, err)
 		return resp, false

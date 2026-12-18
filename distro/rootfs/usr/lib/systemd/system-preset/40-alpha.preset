@@ -4,6 +4,7 @@ enable alpha-media.service
 enable alpha-admin.service
 enable alpha-admin-auth.socket
 enable alpha-admin-priv.socket
+enable alpha-admin-storage.socket
 enable alpha-samba-config.service
 enable alpha-ssh-firstboot.service
 enable alpha-updated.service
