@@ -462,6 +462,19 @@ impl Catalog {
         &self.path
     }
 
+    /// LIB-030 (1): moves the write-ahead log into the database file and
+    /// empties it, before the app quits or goes to the background (where a
+    /// phone may end the process without a word). A writer of another
+    /// connection holding the log only makes it partial: `true` if the whole
+    /// log was moved.
+    pub fn checkpoint(&self) -> Result<bool, Error> {
+        let conn = self.lock();
+        let busy: i64 = conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))
+            .map_err(pa_library::Error::from)?;
+        Ok(busy == 0)
+    }
+
     /// The query index, rebuilt first if the database changed since it was
     /// built. `conn` is the locked catalog connection.
     fn index(&self, conn: &Connection) -> Result<Arc<index::Index>, Error> {

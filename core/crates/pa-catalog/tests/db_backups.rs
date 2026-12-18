@@ -423,3 +423,31 @@ fn a_damaged_matches_table_without_hand_made_rows_does_not_roll_back() {
         "data newer than the copy is not lost"
     );
 }
+
+/// LIB-030 (1): before the app quits or goes to the background the log is
+/// written into the file and emptied.
+#[test]
+fn a_checkpoint_empties_the_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let cat = Catalog::open(&db).unwrap();
+    cat.create_profile(
+        &ProfileSettings {
+            name: "Sam".into(),
+            ..ProfileSettings::default()
+        },
+        None,
+    )
+    .unwrap();
+    let wal = dir.path().join("library.db-wal");
+    assert!(
+        std::fs::metadata(&wal).unwrap().len() > 0,
+        "writes went to the log"
+    );
+    assert!(cat.checkpoint().unwrap(), "the whole log was written");
+    assert_eq!(std::fs::metadata(&wal).unwrap().len(), 0);
+    // The file alone has the data.
+    let copy = dir.path().join("alone.db");
+    std::fs::copy(&db, &copy).unwrap();
+    assert!(has_profile(&copy, "Sam"));
+}

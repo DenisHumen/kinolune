@@ -860,10 +860,9 @@ pub struct CoreLibrary {
 /// process has it open (LIB-030).
 fn app_lock(path: &Path) -> Result<Arc<crate::app_lock::AppLock>> {
     crate::app_lock::lock(path).map_err(|e| match e {
-        crate::app_lock::LockError::InUse => LibraryError::new(
-            "in_use",
-            "the library is open in another Kinolune process",
-        ),
+        crate::app_lock::LockError::InUse => {
+            LibraryError::new("in_use", "the library is open in another Kinolune process")
+        }
         crate::app_lock::LockError::Io(e) => LibraryError::new("io", format!("library lock: {e}")),
     })
 }
@@ -886,6 +885,13 @@ impl CoreLibrary {
             sync: Mutex::new(None),
             proxy: Mutex::new(None),
         })
+    }
+
+    /// LIB-030: writes the database's log into the file before the app
+    /// quits (desktop) or goes to the background (phones, which may end it
+    /// there). `true` if the whole log was written.
+    pub fn checkpoint(&self) -> Result<bool> {
+        Ok(self.catalog.checkpoint()?)
     }
 
     /// Reaches SMB and WebDAV sources through the source manager

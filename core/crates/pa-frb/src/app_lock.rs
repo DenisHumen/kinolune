@@ -106,6 +106,8 @@ mod tests {
         let again = OpenOptions::new().write(true).open(lock_path(&db)).unwrap();
         assert!(matches!(again.try_lock(), Err(TryLockError::WouldBlock)));
         drop(mine);
-        again.try_lock().expect("released when the last handle is gone");
+        again
+            .try_lock()
+            .expect("released when the last handle is gone");
     }
 }

@@ -3339,6 +3339,18 @@ class RustLibrary
   @override
   Stream<void> get airingChanges => _airingChanges.stream;
 
+  /// LIB-030: writes the database's log into its file, before the app
+  /// quits or goes to the background (phones may end it there). True if
+  /// the whole log was written; a failure is only logged by the core.
+  Future<bool> checkpoint() async {
+    if (_closed) return false;
+    try {
+      return await _core.checkpoint();
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   Future<void> close() async {
     if (_closed) return;
