@@ -313,5 +313,26 @@
   "pool.goal_balanced": "Balance",
   "pool.goal_balanced_text": "Three disks or more: one disk's space goes, one disk may fail.",
   "pool.goal_safe": "Safe",
-  "pool.goal_safe_text": "Three disks or more: two may fail, the least space."
+  "pool.goal_safe_text": "Three disks or more: two may fail, the least space.",
+
+  "notice.title": "Notices",
+  "notice.read": "Mark read",
+  "notice.count": "happened {n} times",
+  "notice.level.critical": "urgent",
+  "notice.level.warning": "attention",
+  "notice.level.info": "info",
+  "notice.raid_disk_failed.title": "A disk of pool {array} failed",
+  "notice.raid_disk_failed.text": "Disk {disk} dropped out of the array. Files are safe, but there is no spare left: replace the disk.",
+  "notice.raid_degraded.title": "Pool {array} has no spare",
+  "notice.raid_degraded.text": "The array is missing a disk. Files are safe, but the next failure loses them: replace the disk.",
+  "notice.raid_rebuilt.title": "Pool {array} is whole again",
+  "notice.raid_rebuilt.text": "The array has its full redundancy again.",
+  "notice.disk_smart.title": "Disk {disk} reports a problem",
+  "notice.disk_smart.text": "{message}",
+  "notice.space_low.title": "Running out of space: {path}",
+  "notice.space_low.text": "{percent} % used, {free} free.",
+  "notice.space_full.title": "Almost no space: {path}",
+  "notice.space_full.text": "{percent} % used, {free} free. Writing will stop soon.",
+  "notice.scrub_errors.title": "The check of pool {pool} found errors",
+  "notice.scrub_errors.text": "Errors: {errors}. Details in the alpha-scrub log."
 }

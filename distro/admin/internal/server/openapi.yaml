@@ -705,6 +705,43 @@ paths:
         "200": {description: Unmounted}
         "403": {$ref: "#/components/responses/Forbidden"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/notices:
+    get:
+      summary: Notices of the system (DIST-016), newest first
+      description: >-
+        A failed or missing disk of a pool (mdadm --monitor), SMART warnings
+        (smartd), scrub errors, free space under 15 % or 5 %. The same problem
+        is one notice, counted. Code and params are worded by the client.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notices:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}
+                        key: {type: string}
+                        code: {type: string, enum: [raid_disk_failed, raid_degraded, raid_rebuilt, disk_smart, space_low, space_full, scrub_errors]}
+                        level: {type: string, enum: [info, warning, critical]}
+                        params: {type: object, additionalProperties: {type: string}}
+                        first: {type: string, format: date-time}
+                        last: {type: string, format: date-time}
+                        count: {type: integer}
+                        read: {type: boolean}
+  /api/v1/notices/{id}/read:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Mark a notice read
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        "204": {description: Marked}
+        "404": {$ref: "#/components/responses/Error"}
   /api/v1/storage:
     get:
       summary: Storage goals, existing pools and the disks a pool may use (DIST-015)
