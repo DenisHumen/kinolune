@@ -764,6 +764,21 @@ paths:
                         mounted: {type: boolean}
                         size: {type: integer}
                         free: {type: integer}
+                        health:
+                          type: object
+                          description: DIST-017; absent when the storage helper did not answer
+                          properties:
+                            state: {type: string, enum: [ok, degraded, rebuilding, unknown]}
+                            rebuild: {type: number, description: 0–1 of a running rebuild, -1 none}
+                            members:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  device: {type: string}
+                                  devid: {type: integer}
+                                  state: {type: string, enum: [ok, failed, missing, rebuilding, spare]}
+                                  errors: {type: integer}
                   disks:
                     type: array
                     description: Whole disks without the OS, mounts or arrays; a pool erases them
@@ -775,6 +790,31 @@ paths:
                         model: {type: string}
                         size: {type: integer}
                         has_data: {type: boolean}
+  /api/v1/storage/pools/{name}/replace:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: A new disk takes the place of a failed or missing one (DIST-017)
+      description: >-
+        mdadm arrays: what failed or vanished is removed, the new disk added;
+        btrfs: `btrfs replace` of the missing device. The rebuild runs on;
+        GET /api/v1/storage shows pools[].health with its progress.
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [disk, admin_password]
+              properties:
+                disk: {type: string, description: a candidate id from GET /api/v1/storage}
+                admin_password: {type: string, format: password}
+      responses:
+        "202": {description: Replacing started}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/v1/storage/plan:
     post:
       security: [{session: [], csrf: []}]
