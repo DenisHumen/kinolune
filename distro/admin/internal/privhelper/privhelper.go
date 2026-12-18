@@ -643,7 +643,7 @@ func (h *Helper) replaceDisk(ctx context.Context, req Request) error {
 	if !known {
 		return fail(CodeNotFound, "no pool %q", req.Pool)
 	}
-	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks)
+	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks, storage.PoolUUIDs(h.Storage))
 	if err != nil {
 		return fail(CodeConflict, "%v", err)
 	}
@@ -665,7 +665,7 @@ func (h *Helper) createPool(ctx context.Context, req Request) (storage.Plan, err
 	if err := storage.ValidName(req.Pool); err != nil {
 		return storage.Plan{}, fail(CodeBadRequest, "%v", err)
 	}
-	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks)
+	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks, storage.PoolUUIDs(h.Storage))
 	if err != nil {
 		return storage.Plan{}, fail(CodeConflict, "%v", err)
 	}

@@ -147,7 +147,7 @@ func TestCheckDisksRefusesBusyOnes(t *testing.T) {
 		return p
 	}
 	// Paths must start with /dev/: the check refuses anything else first.
-	if _, err := CheckDisks(context.Background(), &fakeRun{}, []string{mk("sdb")}); err == nil {
+	if _, err := CheckDisks(context.Background(), &fakeRun{}, []string{mk("sdb")}, nil); err == nil {
 		t.Fatal("a path outside /dev accepted")
 	}
 	free := lsblkDev{Type: "disk", Size: gib(8)}
@@ -158,5 +158,9 @@ func TestCheckDisksRefusesBusyOnes(t *testing.T) {
 	inArray := lsblkDev{Type: "disk", Children: []lsblkDev{{Type: "raid5"}}}
 	if !mounted.busy() || !inArray.busy() {
 		t.Fatal("busy disk not seen")
+	}
+	member := lsblkDev{Type: "disk", UUID: "pool-uuid"}
+	if !member.inPool(map[string]bool{"pool-uuid": true}) || member.inPool(nil) {
+		t.Fatal("pool member not seen")
 	}
 }

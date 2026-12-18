@@ -599,7 +599,10 @@ if (( HDDS >= 7 )); then
     admin POST /api/v1/storage/pools \
         '{"name":"mirror","goal":"mirror","disks":["QEMU-HARDDISK-kinolunehdd5","QEMU-HARDDISK-kinolunehdd6"],"admin_password":"kinolune-test-pw"}' \
         | tee -a "${W}/admin.log" || die "FAILED: mirror pool (see ${W}/admin.log)"
-    check "mirror is btrfs raid1" grep -q 'btrfs raid1/raid1' <<< "$(admin GET /api/v1/storage)"
+    wait_pool mirror ok 60
+    admin GET /api/v1/storage > "${W}/storage-mirror.json"
+    check "mirror is btrfs raid1" grep -q 'btrfs raid1/raid1' "${W}/storage-mirror.json"
+    check "the mirror's disks are not offered for a new pool" sh -c "! grep -q 'kinolunehdd6' '${W}/storage-mirror.json'"
     vm "head -c 50M /dev/urandom > /var/srv/media/mirror/big.bin && sha256sum /var/srv/media/mirror/big.bin | cut -d' ' -f1 > /root/big.sha && sync"
     victim="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd5/ {print \$1}'")"
     vm "echo 1 > /sys/block/${victim}/device/delete"

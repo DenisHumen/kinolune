@@ -26,14 +26,24 @@ type StorageCandidate struct {
 	HasData bool `json:"has_data"`
 }
 
-// candidates: whole disks that hold no part of the OS and nothing mounted.
-func candidates(rep system.DiskReport) []StorageCandidate {
+// candidates: whole disks that hold no part of the OS, nothing mounted and
+// no member of a pool (a btrfs pool is mounted through one of its disks:
+// the others show its filesystem, unmounted).
+func candidates(rep system.DiskReport, pools []storage.Pool) []StorageCandidate {
+	inPool := map[string]bool{}
+	for _, p := range pools {
+		if p.UUID != "" {
+			inPool[p.UUID] = true
+		}
+	}
 	var out []StorageCandidate
 	for _, d := range rep.Drives {
 		if d.System || d.Removable || len(d.Devices) == 0 || d.Size < storage.MinDiskSize {
 			continue
 		}
-		busy := slices.ContainsFunc(d.Blocks, func(b system.Block) bool { return len(b.MountPoints) > 0 || b.Usage == "raid" })
+		busy := slices.ContainsFunc(d.Blocks, func(b system.Block) bool {
+			return len(b.MountPoints) > 0 || b.Usage == "raid" || inPool[b.UUID]
+		})
 		if busy {
 			continue
 		}
@@ -53,7 +63,7 @@ func (s *Server) storageInfo(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 	writeJSON(w, http.StatusOK, map[string]any{
 		"goals": storage.Goals,
 		"pools": s.poolsWithHealth(r),
-		"disks": candidates(rep),
+		"disks": candidates(rep, storage.List(storage.DefaultPaths)),
 	})
 }
 
@@ -137,7 +147,7 @@ func (s *Server) chosen(w http.ResponseWriter, r *http.Request, ids []string) ([
 		s.systemError(w, err)
 		return nil, false
 	}
-	all := candidates(rep)
+	all := candidates(rep, storage.List(storage.DefaultPaths))
 	var out []StorageCandidate
 	for _, id := range ids {
 		i := slices.IndexFunc(all, func(c StorageCandidate) bool { return c.ID == id })

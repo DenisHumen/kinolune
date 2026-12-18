@@ -78,6 +78,7 @@ type lsblkDev struct {
 	Type        string     `json:"type"`
 	Size        uint64     `json:"size"`
 	RO          bool       `json:"ro"`
+	UUID        string     `json:"uuid"`
 	MountPoints []string   `json:"mountpoints"`
 	Children    []lsblkDev `json:"children"`
 }
@@ -98,9 +99,34 @@ func (d lsblkDev) busy() bool {
 	return false
 }
 
+func (d lsblkDev) inPool(uuids map[string]bool) bool {
+	if d.UUID != "" && uuids[d.UUID] {
+		return true
+	}
+	for _, c := range d.Children {
+		if c.inPool(uuids) {
+			return true
+		}
+	}
+	return false
+}
+
+// PoolUUIDs are the filesystem UUIDs of the pools.
+func PoolUUIDs(p Paths) map[string]bool {
+	out := map[string]bool{}
+	for _, x := range List(p) {
+		if x.UUID != "" {
+			out[x.UUID] = true
+		}
+	}
+	return out
+}
+
 // CheckDisks reads the disks at paths with lsblk and refuses any that is
-// not a whole disk, is read-only, mounted or in use. Returns their sizes.
-func CheckDisks(ctx context.Context, run Runner, paths []string) ([]Disk, error) {
+// not a whole disk, is read-only, mounted, in use or a member of a pool
+// (its filesystem UUID in poolUUIDs: the other disks of a btrfs pool show
+// it unmounted). Returns their sizes.
+func CheckDisks(ctx context.Context, run Runner, paths []string, poolUUIDs map[string]bool) ([]Disk, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("no disks chosen")
 	}
@@ -118,7 +144,7 @@ func CheckDisks(ctx context.Context, run Runner, paths []string) ([]Disk, error)
 			return nil, fmt.Errorf("%s chosen twice", p)
 		}
 		seen[real] = true
-		js, err := run.Run(ctx, "", "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,RO,MOUNTPOINTS", real)
+		js, err := run.Run(ctx, "", "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,RO,UUID,MOUNTPOINTS", real)
 		if err != nil {
 			return nil, fmt.Errorf("lsblk %s: %w", real, err)
 		}
@@ -136,6 +162,8 @@ func CheckDisks(ctx context.Context, run Runner, paths []string) ([]Disk, error)
 			return nil, fmt.Errorf("%s is read-only", p)
 		case d.busy():
 			return nil, fmt.Errorf("%s is in use (mounted or part of an array)", p)
+		case d.inPool(poolUUIDs):
+			return nil, fmt.Errorf("%s belongs to a pool", p)
 		case d.Size < MinDiskSize:
 			return nil, fmt.Errorf("%s is too small", p)
 		}
