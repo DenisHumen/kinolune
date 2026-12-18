@@ -391,5 +391,8 @@
   "dash.up_for": "up {d}",
   "dash.services_count": "{n} of {all} running",
   "upd.whats_new": "What’s new in {v}",
-  "upd.size": "Download size: {size}."
+  "upd.size": "Download size: {size}.",
+  "dash.why_notices": "notices: {n}",
+  "dash.why_services": "failed services: {n}",
+  "dash.why_disks": "disks with problems: {n}"
 }

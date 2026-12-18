@@ -391,5 +391,8 @@
   "dash.up_for": "працює {d}",
   "dash.services_count": "Працює {n} з {all}",
   "upd.whats_new": "Що нового в {v}",
-  "upd.size": "Завантажити потрібно {size}."
+  "upd.size": "Завантажити потрібно {size}.",
+  "dash.why_notices": "сповіщення: {n}",
+  "dash.why_services": "служби зі збоєм: {n}",
+  "dash.why_disks": "диски з проблемами: {n}"
 }

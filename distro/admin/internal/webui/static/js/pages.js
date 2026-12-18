@@ -11,6 +11,8 @@ const RELEASES_URL = 'https://github.com/DenisHumen/kinolune/releases';
 
 const head = (title, sub, ...actions) => h('div.page-head', h('div', h('h1', title), sub ? h('p.muted', sub) : null), actions.length ? h('div.row', actions) : null);
 const panel = (title, ...kids) => h('section.panel', title ? h('h3', title) : null, ...kids);
+/** A panel whose title opens the page with the details (no extra «more» buttons). */
+const linkPanel = (title, href, testid, ...kids) => h('section.panel', h('h3', h('a.title-link', { href, 'data-testid': testid }, title)), ...kids);
 const tryGet = (p) => get(p).catch((e) => (e instanceof ApiError && e.status !== 401 ? { __error: e } : Promise.reject(e)));
 const failed = (x) => x && x.__error;
 const errBox = (x) => h('div.alert.bad', errText(x.__error));
@@ -50,7 +52,7 @@ async function waitReboot(main, text) {
 
 async function dashboard(main) {
   const body = h('div.stack');
-  main.append(head(t('dash.title'), t('dash.subtitle')), body);
+  main.append(head(t('dash.title')), body);
   const draw = async () => {
     const [sys, disks, svcs, upd, net, nts] = await Promise.all([
       tryGet('/api/v1/system'), tryGet('/api/v1/disks'), tryGet('/api/v1/services'), tryGet('/api/v1/system/update'), tryGet('/api/v1/network'),
@@ -69,6 +71,9 @@ async function dashboard(main) {
     parts.push(h(`div.health${worst ? '.' + worst : ''}`, { 'data-testid': 'health' },
       h('span.lamp', { 'aria-hidden': 'true' }),
       h('strong', issues ? t('dash.health_issues', { n: issues }) : t('dash.health_ok')),
+      issues ? h('span.why', [unread.length ? t('dash.why_notices', { n: unread.length }) : null,
+        badSvcs.length ? t('dash.why_services', { n: badSvcs.length }) : null,
+        sick.length ? t('dash.why_disks', { n: sick.length }) : null].filter(Boolean).join('  ·  ')) : null,
       failed(sys) ? null : h('span.meta', [sys.os_version ? `Kinolune OS ${sys.os_version}` : null, sys.uptime_seconds ? t('dash.up_for', { d: duration(sys.uptime_seconds) }) : null].filter(Boolean).join('  ·  '))));
 
     // Notices (DIST-016): unread ones, worded here from their code.
@@ -112,7 +117,7 @@ async function dashboard(main) {
     if (failed(disks)) parts.push(panel(t('dash.disks'), errBox(disks)));
     else {
       const lamp = (d) => ({ ok: 'ok', warning: 'warn', failing: 'bad' }[d.health?.status] || '');
-      parts.push(panel(t('dash.disks'),
+      parts.push(linkPanel(t('dash.disks'), '#/disks', null,
         drives.length ? h('div.bays', { 'data-testid': 'bays' }, drives.map((d) => h(`a.bay${lamp(d) ? '.' + lamp(d) : ''}`, { href: '#/disks', title: t(`disk.health.${d.health?.status || 'unknown'}`) },
           h('span.lamp', { 'aria-hidden': 'true' }),
           h('b', [d.vendor, d.model].filter(Boolean).join(' ') || d.id),
@@ -125,30 +130,27 @@ async function dashboard(main) {
     const bottom = h('div.grid');
     if (failed(upd)) bottom.append(panel(t('dash.updates'), errBox(upd)));
     else {
-      bottom.append(panel(t('dash.updates'),
+      bottom.append(linkPanel(t('dash.updates'), '#/updates', 'dash-updates',
         h('div.stack',
           h('div.row', updateStateChip(upd), upd.operation ? chip(t(`upd.op.${upd.operation.kind}`), 'warn') : null),
           kv([
             [t('upd.current'), h('span.mono', upd.current_version || '—')],
             upd.available ? [t('upd.available'), h('span.mono', upd.available.version || upd.available.digest)] : null,
             [t('upd.last_check'), dateTime(upd.last_check)],
-          ]),
-          h('div', h('a.btn', { href: '#/updates', 'data-testid': 'dash-updates' }, t('dash.more'))))));
+          ]))));
     }
     if (!failed(svcs)) {
-      bottom.append(panel(t('dash.services'),
+      bottom.append(linkPanel(t('dash.services'), '#/system', null,
         h('div.stack',
           h('div.row', chip(t('dash.services_count', { n: list.filter((u) => u.active_state === 'active').length, all: list.length }), badSvcs.length ? 'bad' : 'ok')),
-          badSvcs.length ? h('table.table', h('tbody', badSvcs.map((u) => h('tr', h('td', u.title || u.name), h('td.actions', activeChip(u)))))) : null,
-          h('div', h('a.btn', { href: '#/system' }, t('dash.more'))))));
+          badSvcs.length ? h('table.table', h('tbody', badSvcs.map((u) => h('tr', h('td', u.title || u.name), h('td.actions', activeChip(u)))))) : null)));
     }
     if (!failed(net)) {
       const devs = (net.devices || []).filter((d) => (d.ipv4 || []).length);
-      bottom.append(panel(t('dash.network'),
+      bottom.append(linkPanel(t('dash.network'), '#/network', null,
         h('div.stack',
           h('div.row', chip(t(`net.conn.${net.connectivity || 'unknown'}`), net.connectivity === 'full' ? 'ok' : net.connectivity === 'none' ? 'bad' : 'warn')),
-          kv(devs.map((d) => [h('span.mono', d.interface), h('span.mono', (d.ipv4 || []).join(', '))])),
-          h('div', h('a.btn', { href: '#/network' }, t('dash.more'))))));
+          kv(devs.map((d) => [h('span.mono', d.interface), h('span.mono', (d.ipv4 || []).join(', '))])))));
     }
     parts.push(bottom);
     body.replaceChildren(...parts);
