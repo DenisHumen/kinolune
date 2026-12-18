@@ -3603,13 +3603,13 @@
   "@libraryOpenFailedText": {
     "description": "BUG-078: what happened and what to do, under the title; the data is not lost."
   },
-  "libraryOpenInUseText": "Your library is already open in another Kinolune window. Close it and select Try again.",
-  "@libraryOpenInUseText": {
-    "description": "LIB-030: the library database is held by another running Kinolune process; instead of libraryOpenFailedText."
-  },
   "libraryOpenFailedTitle": "Couldn't open the library",
   "@libraryOpenFailedTitle": {
     "description": "BUG-078: title of the screen shown when the core library database exists but cannot be opened."
+  },
+  "libraryOpenInUseText": "Your library is already open in another Kinolune window. Close it and select Try again.",
+  "@libraryOpenInUseText": {
+    "description": "LIB-030: the library database is held by another running Kinolune process; instead of libraryOpenFailedText."
   },
   "libraryOptions": "View, sorting and filters",
   "@libraryOptions": {
