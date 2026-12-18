@@ -23,6 +23,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/netpolicy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
@@ -102,6 +103,9 @@ func run(o options, log *slog.Logger) error {
 	}
 	defer bus.Close()
 
+	// The summary graphs (DIST-040): an hour of load, sampled in memory.
+	sampler := &metrics.Sampler{}
+
 	srv := &server.Server{
 		Verifier:    &authhelper.Client{Socket: o.authSocket, Timeout: 15 * time.Second},
 		Sessions:    auth.NewStore(),
@@ -117,6 +121,7 @@ func run(o options, log *slog.Logger) error {
 		// Building a pool: wiping, an array, mkfs (minutes on big disks).
 		Storage: &privhelper.Client{Socket: o.storageSocket, Timeout: 330 * time.Second},
 		Notices: &notify.Store{Dir: notify.DefaultDir},
+		Metrics: sampler,
 		AdminNow: func(user string) bool {
 			return auth.DefaultGroupFiles.IsAdminNow(user, splitList(o.adminGroups))
 		},
@@ -175,6 +180,7 @@ func run(o options, log *slog.Logger) error {
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	go sampler.Run(ctx)
 	defer stop()
 	select {
 	case err := <-errs:

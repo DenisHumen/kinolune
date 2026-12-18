@@ -110,6 +110,7 @@ def run(page):
     log(f"booted {V1} again, previous {V2}")
 
     # 5. The other pages open without errors (English this time).
+    page.get_by_test_id("user-menu").click()  # language and sign-out live in the user menu
     page.get_by_test_id("lang").select_option("en")
     for pid in ["dashboard", "network", "users", "sharing", "disks", "system", "advanced"]:
         nav = page.get_by_test_id(f"nav-{pid}")
@@ -123,12 +124,14 @@ def run(page):
             shot(page, f"{pid}-error")
             raise AssertionError(f"{pid}: {page.locator('main .alert.bad').first.inner_text()}")
         shot(page, f"page-{pid}")
-    # Narrow window (phone): the menu goes on top.
+    # Narrow window (phone): the resource tree is a drawer behind the menu button.
     page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_test_id("menu").click()
     page.get_by_test_id("nav-updates").click()
     page.wait_for_selector('main[data-page="updates"] section.panel', timeout=60_000)
     shot(page, "phone-updates")
     page.set_viewport_size({"width": 1366, "height": 900})
+    page.get_by_test_id("user-menu").click()
     page.get_by_test_id("logout").click()
     expect(page.get_by_test_id("login-user")).to_be_visible()
 

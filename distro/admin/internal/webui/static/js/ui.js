@@ -96,12 +96,22 @@ const ICONS = {
   advanced: svg('<path d="M4 17l6-6-6-6"/><path d="M12 19h8"/>'),
   logout: svg('<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>'),
   power: svg('<path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>'),
+  chevron: svg('<path d="M6 15l6-6 6 6"/>'),
+  refresh: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),
+  download: svg('<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>'),
+  install: svg('<path d="M12 3v9"/><path d="M8.5 8.5L12 12l3.5-3.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/>'),
+  clock: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  undo: svg('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
+  stop: svg('<rect x="6" y="6" width="12" height="12" rx="1.5"/>'),
+  menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+  user: svg('<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>'),
+  cluster: svg('<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/>'),
 };
 
 /** Shows a short message in the corner. kind: ok | bad | info. */
 export function toast(text, kind = 'info', ms = 5000) {
   const box = document.getElementById('toasts');
-  const el = h(`div.toast.${kind}`, { role: kind === 'bad' ? 'alert' : 'status' }, text);
+  const el = h(`div.toast.glass.${kind}`, { role: kind === 'bad' ? 'alert' : 'status' }, text);
   box.append(el);
   setTimeout(() => el.remove(), ms);
 }
@@ -139,7 +149,7 @@ export function dialog({ title, body, buttons, testid }) {
       }, b.label);
       return el;
     });
-    const box = h('div.dialog', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, 'data-testid': testid }, h('h2', title), body, h('div.buttons', btns));
+    const box = h('div.dialog.glass', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, 'data-testid': testid }, h('h2', title), body, h('div.buttons', btns));
     const modal = h('div.modal', { onclick: (e) => { if (e.target === modal) close(null); } }, box);
     document.body.append(modal);
     document.addEventListener('keydown', onKey);
@@ -197,4 +207,53 @@ export function meter(fraction, warnAt = 0.8, badAt = 0.92) {
 
 export function kv(pairs) {
   return h('dl.kv', pairs.filter(Boolean).map(([k, v]) => [h('dt', k), h('dd', v ?? '—')]));
+}
+
+/**
+ * A resource graph (DIST-040), like the ones of Proxmox: the first series is
+ * an area in the accent, the second a thin line; a quiet grid, the time
+ * along the bottom, the value under the pointer. `points` = [{t, ...}],
+ * `series` = [{key, label}], `fmt` formats a value, `max` fixes the top.
+ */
+export function graph({ points, series, fmt, max, testid }) {
+  const W = 600, H = 140, P = { l: 0, r: 0, t: 8, b: 18 };
+  const ns = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+  const box = h('div.graph', { 'data-testid': testid });
+  if (!points || points.length < 2) {
+    box.append(h('p.caption.graph-empty', t('graph.collecting')));
+    return box;
+  }
+  const t0 = points[0].t, t1 = points[points.length - 1].t;
+  const top = max || Math.max(1e-9, ...series.flatMap((s) => points.map((p) => p[s.key] || 0))) * 1.15;
+  const x = (tm) => P.l + ((tm - t0) / Math.max(1, t1 - t0)) * (W - P.l - P.r);
+  const y = (v) => P.t + (1 - Math.min(1, (v || 0) / top)) * (H - P.t - P.b);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': series.map((s) => s.label).join(', ') });
+  for (const f of [0.25, 0.5, 0.75]) svg.append(el('line', { x1: 0, x2: W, y1: y(top * f), y2: y(top * f), class: 'grid' }));
+  series.forEach((s, i) => {
+    const d = points.map((p, j) => `${j ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p[s.key]).toFixed(1)}`).join(' ');
+    if (i === 0) svg.append(el('path', { d: `${d} L${x(t1)} ${H - P.b} L${x(t0)} ${H - P.b} Z`, class: 'area' }));
+    svg.append(el('path', { d, class: i === 0 ? 'line' : 'line second', 'vector-effect': 'non-scaling-stroke' }));
+  });
+  const cursor = el('line', { x1: 0, x2: 0, y1: P.t, y2: H - P.b, class: 'cursor' });
+  svg.append(cursor);
+  const mins = Math.round((t1 - t0) / 60000);
+  const axis = h('div.graph-axis', h('span', t('graph.ago', { n: mins })), h('span', t('graph.ago', { n: Math.round(mins / 2) })), h('span', t('graph.now')));
+  const tip = h('div.graph-tip', { hidden: true });
+  const legend = series.length > 1 ? h('div.graph-legend', series.map((s, i) => h(`span${i ? '.second' : ''}`, s.label))) : null;
+  box.append(...[legend, h('div.graph-plot', svg, tip), axis].filter(Boolean));
+  const plot = box.querySelector('.graph-plot');
+  plot.addEventListener('pointermove', (ev) => {
+    const r = plot.getBoundingClientRect();
+    const f = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+    const p = points[Math.round(f * (points.length - 1))];
+    const cx = x(p.t);
+    cursor.setAttribute('x1', cx); cursor.setAttribute('x2', cx);
+    cursor.classList.add('on');
+    tip.hidden = false;
+    tip.textContent = `${new Date(p.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}  ${series.map((s) => `${s.label} ${fmt(p[s.key])}`).join('  ')}`;
+    tip.style.left = `${Math.min(r.width - tip.offsetWidth, Math.max(0, f * r.width - tip.offsetWidth / 2))}px`;
+  });
+  plot.addEventListener('pointerleave', () => { tip.hidden = true; cursor.classList.remove('on'); });
+  return box;
 }

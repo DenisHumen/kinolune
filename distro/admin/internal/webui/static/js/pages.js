@@ -4,13 +4,15 @@
 // from DIST-018 when /api/v1/openapi.yaml lists them).
 
 import { ApiError, del, get, post, put, waitForService } from './api.js';
-import { bytes, dateTime, duration, num, t } from './i18n.js';
-import { askAdminPassword, chip, confirmDialog, dialog, errText, every, fail, h, kv, meter, stopTimer, switchEl, toast } from './ui.js';
+import { bytes, currentLang, dateTime, duration, num, t } from './i18n.js';
+import { askAdminPassword, chip, confirmDialog, dialog, errText, every, fail, graph, h, icon, kv, meter, stopTimer, switchEl, toast } from './ui.js';
 
 const RELEASES_URL = 'https://github.com/DenisHumen/kinolune/releases';
 
 const head = (title, sub, ...actions) => h('div.page-head', h('div', h('h1', title), sub ? h('p.muted', sub) : null), actions.length ? h('div.row', actions) : null);
 const panel = (title, ...kids) => h('section.panel', title ? h('h3', title) : null, ...kids);
+/** A panel whose title opens the page with the details (no extra «more» buttons). */
+const linkPanel = (title, href, testid, ...kids) => h('section.panel', h('h3', h('a.title-link', { href, 'data-testid': testid }, title)), ...kids);
 const tryGet = (p) => get(p).catch((e) => (e instanceof ApiError && e.status !== 401 ? { __error: e } : Promise.reject(e)));
 const failed = (x) => x && x.__error;
 const errBox = (x) => h('div.alert.bad', errText(x.__error));
@@ -46,93 +48,150 @@ async function waitReboot(main, text) {
   else status.replaceWith(h('div.alert.warn', t('reboot.timeout')));
 }
 
+/** Reboot or power off with the server's one-time confirmation (also on the node summary). */
+async function powerAction(main, action) {
+  // Step 1 without a token: the server answers 409 with a one-time token and the inhibitors.
+  let first;
+  try {
+    await post(`/api/v1/power/${action}`);
+    return waitReboot(main, t(`power.${action}_going`));
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.body.error !== 'confirmation_required') return fail(e);
+    first = e.body;
+  }
+  const inh = (first.inhibitors || []);
+  const ok = await confirmDialog({
+    title: t(`power.${action}`), text: t(`power.${action}_text`), ok: t(`power.${action}`), danger: true,
+    extra: inh.length ? h('div.alert.warn', t('power.inhibitors'), h('ul', inh.map((i) => h('li', `${i.who}: ${i.why}`)))) : null,
+  });
+  if (!ok) return;
+  try {
+    await post(`/api/v1/power/${action}`, { confirm: first.confirm_token });
+  } catch (e) { return fail(e); }
+  if (action === 'reboot') await waitReboot(main, t('power.reboot_going'));
+  else main.replaceChildren(head(t('power.poweroff')), panel(null, h('p', t('power.poweroff_done'))));
+}
+
 // --- dashboard ---------------------------------------------------------------------------
 
 async function dashboard(main) {
-  const body = h('div.grid');
-  main.append(head(t('dash.title'), t('dash.subtitle')), body);
+  const body = h('div.stack');
+  const nodeBtn = (action, ic, kind = '') => h(`button${kind}`, { type: 'button', 'data-testid': `node-${action}`, onclick: () => powerAction(main, action) }, icon(ic), t(`power.${action}`));
+  main.append(head(t('dash.title'), null, nodeBtn('reboot', 'refresh'), nodeBtn('poweroff', 'power', '.danger')), body);
+  body.append(...[1, 2, 3].map(() => h('div.skeleton')));
   const draw = async () => {
-    const [sys, disks, svcs, upd, net, nts] = await Promise.all([
+    const [sys, disks, svcs, upd, net, nts, hist] = await Promise.all([
       tryGet('/api/v1/system'), tryGet('/api/v1/disks'), tryGet('/api/v1/services'), tryGet('/api/v1/system/update'), tryGet('/api/v1/network'),
-      tryGet('/api/v1/notices'),
+      tryGet('/api/v1/notices'), tryGet('/api/v1/system/history'),
     ]);
-    const cards = [];
-    // Notices (DIST-016): unread ones first, on top, worded here from their code.
+    const parts = [];
     const unread = failed(nts) ? [] : (nts.notices || []).filter((n) => !n.read);
+    const list = failed(svcs) ? [] : (svcs.services || []);
+    const badSvcs = list.filter((u) => u.active_state === 'failed');
+    const drives = failed(disks) ? [] : (disks.drives || []);
+    const sick = drives.filter((d) => d.health && (d.health.status === 'warning' || d.health.status === 'failing'));
+
+    // The focal point: is this machine all right?
+    const issues = unread.length + badSvcs.length + sick.length;
+    const worst = unread.some((n) => n.level === 'critical') || drives.some((d) => d.health?.status === 'failing') ? 'bad' : issues ? 'warn' : '';
+    parts.push(h(`div.health${worst ? '.' + worst : ''}`, { 'data-testid': 'health' },
+      h('span.lamp', { 'aria-hidden': 'true' }),
+      h('strong', issues ? t('dash.health_issues', { n: issues }) : t('dash.health_ok')),
+      issues ? h('span.why', [unread.length ? t('dash.why_notices', { n: unread.length }) : null,
+        badSvcs.length ? t('dash.why_services', { n: badSvcs.length }) : null,
+        sick.length ? t('dash.why_disks', { n: sick.length }) : null].filter(Boolean).join('  ·  ')) : null,
+      failed(sys) ? null : h('span.meta', [sys.os_version ? `Kinolune OS ${sys.os_version}` : null, sys.uptime_seconds ? t('dash.up_for', { d: duration(sys.uptime_seconds) }) : null].filter(Boolean).join('  ·  '))));
+
+    // Notices (DIST-016): unread ones, worded here from their code.
     if (unread.length) {
       const level = { critical: 'bad', warning: 'warn', info: 'ok' };
-      cards.push(h('section.panel', { 'data-testid': 'notices', style: 'grid-column: 1 / -1' },
-        h('h3', t('notice.title')),
-        h('div.stack', unread.map((n) => h('div.row.between', { 'data-notice': n.code },
-          h('div',
+      parts.push(panel(t('notice.title'),
+        h('ul.notices', { 'data-testid': 'notices' }, unread.map((n) => h(`li.${level[n.level] || 'info'}`, { 'data-notice': n.code },
+          h('span.lamp', { 'aria-hidden': 'true' }),
+          h('div.what',
             h('strong', t(`notice.${n.code}.title`, n.params || {})),
-            h('div.caption', t(`notice.${n.code}.text`, n.params || {})),
-            h('div.caption', [dateTime(n.last), n.count > 1 ? t('notice.count', { n: n.count }) : null].filter(Boolean).join(' · '))),
-          h('div.row', chip(t(`notice.level.${n.level}`), level[n.level] || ''),
-            h('button.small.ghost', { type: 'button', onclick: async () => {
-              try { await post(`/api/v1/notices/${encodeURIComponent(n.id)}/read`); } catch (e) { fail(e); }
-              draw().catch(fail);
-            } }, t('notice.read'))))))));
+            h('span', t(`notice.${n.code}.text`, n.params || {}))),
+          h('span.when', [dateTime(n.last), n.count > 1 ? t('notice.count', { n: n.count }) : null].filter(Boolean).join(' · ')),
+          h('button.small.ghost', { type: 'button', onclick: async () => {
+            try { await post(`/api/v1/notices/${encodeURIComponent(n.id)}/read`); } catch (e) { fail(e); }
+            draw().catch(fail);
+          } }, t('notice.read')))))));
     }
-    if (failed(sys)) cards.push(panel(t('dash.system'), errBox(sys)));
+
+    const top = h('div.stack');
+    let sysPanel = null;
+    if (failed(sys)) top.append(panel(t('dash.system'), errBox(sys)));
     else {
       const load = (sys.load || [0, 0, 0]);
       const cpuFrac = sys.cpus ? load[0] / sys.cpus : 0;
       const used = sys.memory_total ? (sys.memory_total - sys.memory_available) : 0;
-      cards.push(panel(t('dash.system'), kv([
+      const gauge = (label, value, frac, testid, warn, bad) => h('div.gauge', h('div.label', h('span', label), h('b', { 'data-testid': testid }, value)), meter(frac, warn, bad));
+      const pts = failed(hist) ? [] : (hist.points || []);
+      const last = pts[pts.length - 1] || {};
+      const rate = (v) => `${v >= 1 ? bytes(v) : `0 ${t('graph.b')}`}/${t('graph.sec')}`;
+      const card = (title, now, g) => h('div.graph-card', h('div.graph-head', h('span', title), h('b', now)), g);
+      top.append(panel(t('dash.load_hour'),
+        h('div.graphs',
+          card(t('dash.cpu'), h('span', { 'data-testid': 'cpu' }, `${num(Math.min(cpuFrac, 9.99) * 100)} %`),
+            graph({ points: pts, series: [{ key: 'cpu', label: t('graph.cpu') }], fmt: (v) => `${num((v || 0) * 100)} %`, max: 1, testid: 'graph-cpu' })),
+          card(t('dash.ram'), h('span', { 'data-testid': 'ram' }, `${bytes(used)} / ${bytes(sys.memory_total)}`),
+            graph({ points: pts, series: [{ key: 'mem_used', label: t('graph.used') }], fmt: (v) => bytes(v || 0), max: sys.memory_total || last.mem_total, testid: 'graph-ram' })),
+          card(t('dash.network'), `↑ ${rate(last.net_tx)}  ↓ ${rate(last.net_rx)}`,
+            graph({ points: pts, series: [{ key: 'net_tx', label: t('graph.out') }, { key: 'net_rx', label: t('graph.in') }], fmt: rate, testid: 'graph-net' })),
+          card(t('dash.disks'), `${t('graph.read').toLowerCase()} ${rate(last.disk_read)} · ${t('graph.write').toLowerCase()} ${rate(last.disk_write)}`,
+            graph({ points: pts, series: [{ key: 'disk_read', label: t('graph.read') }, { key: 'disk_write', label: t('graph.write') }], fmt: rate, testid: 'graph-disk' }))),
+        h('p.caption', t('dash.load', { a: num(load[0], 2), b: num(load[1], 2), c: num(load[2], 2), n: sys.cpus || '?' }))));
+      sysPanel = panel(t('dash.system'), kv([
         [t('dash.host'), sys.hostname],
         [t('dash.os'), sys.os_version ? `Kinolune OS ${sys.os_version}` : '—'],
-        [t('dash.kernel'), sys.kernel],
+        [t('dash.kernel'), h('span.mono', sys.kernel || '—')],
         [t('dash.uptime'), duration(sys.uptime_seconds)],
-      ])));
-      cards.push(panel(t('dash.cpu'),
-        h('div.big.num', { 'data-testid': 'cpu' }, `${num(Math.min(cpuFrac, 9.99) * 100)} %`),
-        meter(cpuFrac, 0.7, 0.95),
-        h('p.caption', t('dash.load', { a: num(load[0], 2), b: num(load[1], 2), c: num(load[2], 2), n: sys.cpus || '?' }))));
-      cards.push(panel(t('dash.ram'),
-        h('div.big.num', { 'data-testid': 'ram' }, bytes(used)),
-        meter(sys.memory_total ? used / sys.memory_total : 0),
-        h('p.caption', t('dash.ram_of', { total: bytes(sys.memory_total), free: bytes(sys.memory_available) }))));
+      ]));
     }
-    if (failed(disks)) cards.push(panel(t('dash.disks'), errBox(disks)));
+    parts.push(top);
+
+    // The signature: the node's drive bays with their lamps.
+    if (failed(disks)) parts.push(panel(t('dash.disks'), errBox(disks)));
     else {
-      const drives = disks.drives || [];
-      cards.push(panel(t('dash.disks'),
-        drives.length ? h('div.stack', drives.map((d) => h('div.row.between',
-          h('div', h('div', [d.vendor, d.model].filter(Boolean).join(' ') || d.id), h('div.caption', [bytes(d.size), d.system ? t('disk.system') : null].filter(Boolean).join(' · '))),
-          h('div.row', d.health && Number.isFinite(d.health.temperature_c) && d.health.temperature_c > 0 ? h('span.num', { 'data-testid': 'disk-temp' }, `${num(d.health.temperature_c)} °C`) : null, healthChip(d.health)))))
-          : h('p.muted', t('disk.none')),
-        h('p.caption', t('dash.temps_note')),
-        h('a', { href: '#/disks' }, t('dash.more'))));
+      const lamp = (d) => ({ ok: 'ok', warning: 'warn', failing: 'bad' }[d.health?.status] || '');
+      parts.push(linkPanel(t('dash.disks'), '#/disks', null,
+        drives.length ? h('div.bays', { 'data-testid': 'bays' }, drives.map((d) => h(`a.bay${lamp(d) ? '.' + lamp(d) : ''}`, { href: '#/disks', title: t(`disk.health.${d.health?.status || 'unknown'}`) },
+          h('span.lamp', { 'aria-hidden': 'true' }),
+          h('b', [d.vendor, d.model].filter(Boolean).join(' ') || d.id),
+          h('small', [bytes(d.size), d.system ? t('disk.system') : null,
+            d.health && Number.isFinite(d.health.temperature_c) && d.health.temperature_c > 0 ? `${num(d.health.temperature_c)} °C` : null,
+            t(`disk.health.${d.health?.status || 'unknown'}`)].filter(Boolean).join(' · ')))))
+          : h('p.muted', t('disk.none'))));
     }
-    if (failed(upd)) cards.push(panel(t('dash.updates'), errBox(upd)));
+
+    const bottom = h('div.grid');
+    if (sysPanel) bottom.append(sysPanel);
+    if (failed(upd)) bottom.append(panel(t('dash.updates'), errBox(upd)));
     else {
-      cards.push(panel(t('dash.updates'),
-        h('div.row', updateStateChip(upd), upd.operation ? chip(t(`upd.op.${upd.operation.kind}`), 'warn') : null),
-        kv([
-          [t('upd.current'), upd.current_version],
-          upd.available ? [t('upd.available'), upd.available.version || upd.available.digest] : null,
-          [t('upd.last_check'), dateTime(upd.last_check)],
-        ]),
-        h('a', { href: '#/updates', 'data-testid': 'dash-updates' }, t('dash.more'))));
+      bottom.append(linkPanel(t('dash.updates'), '#/updates', 'dash-updates',
+        h('div.stack',
+          h('div.row', updateStateChip(upd), upd.operation ? chip(t(`upd.op.${upd.operation.kind}`), 'warn') : null),
+          kv([
+            [t('upd.current'), h('span.mono', upd.current_version || '—')],
+            upd.available ? [t('upd.available'), h('span.mono', upd.available.version || upd.available.digest)] : null,
+            [t('upd.last_check'), dateTime(upd.last_check)],
+          ]))));
     }
     if (!failed(svcs)) {
-      const list = svcs.services || [];
-      const bad = list.filter((u) => u.active_state === 'failed');
-      cards.push(panel(t('dash.services'),
-        h('div.big.num', `${list.filter((u) => u.active_state === 'active').length} / ${list.length}`),
-        h('p.caption', t('dash.services_active')),
-        bad.length ? h('div.stack', bad.map((u) => h('div.row.between', h('span', u.title || u.name), activeChip(u)))) : null,
-        h('a', { href: '#/system' }, t('dash.more'))));
+      bottom.append(linkPanel(t('dash.services'), '#/system', null,
+        h('div.stack',
+          h('div.row', chip(t('dash.services_count', { n: list.filter((u) => u.active_state === 'active').length, all: list.length }), badSvcs.length ? 'bad' : 'ok')),
+          badSvcs.length ? h('table.table', h('tbody', badSvcs.map((u) => h('tr', h('td', u.title || u.name), h('td.actions', activeChip(u)))))) : null)));
     }
     if (!failed(net)) {
       const devs = (net.devices || []).filter((d) => (d.ipv4 || []).length);
-      cards.push(panel(t('dash.network'),
-        h('div.row', chip(t(`net.conn.${net.connectivity || 'unknown'}`), net.connectivity === 'full' ? 'ok' : net.connectivity === 'none' ? 'bad' : 'warn')),
-        kv(devs.map((d) => [d.interface, (d.ipv4 || []).join(', ')])),
-        h('a', { href: '#/network' }, t('dash.more'))));
+      bottom.append(linkPanel(t('dash.network'), '#/network', null,
+        h('div.stack',
+          h('div.row', chip(t(`net.conn.${net.connectivity || 'unknown'}`), net.connectivity === 'full' ? 'ok' : net.connectivity === 'none' ? 'bad' : 'warn')),
+          kv(devs.map((d) => [h('span.mono', d.interface), h('span.mono', (d.ipv4 || []).join(', '))])))));
     }
-    body.replaceChildren(...cards);
+    parts.push(bottom);
+    body.replaceChildren(...parts);
   };
   await draw();
   every(5000, () => draw().catch(fail));
@@ -204,7 +263,7 @@ async function updates(main) {
       },
     }, t('common.save'));
     return panel(t('upd.settings'),
-      h('div.grid', h('label.field', t('upd.channel'), channel), h('label.field', t('upd.auto'), auto), h('label.field', t('upd.window'), win)),
+      h('div.form-row', h('label.field', t('upd.channel'), channel), h('label.field', t('upd.auto'), auto), h('label.field', t('upd.window'), win)),
       h('p.caption', t('upd.settings_hint')),
       h('div.row', save));
   };
@@ -225,9 +284,18 @@ async function updates(main) {
     const op = u.operation;
     const busy = Boolean(op) || Date.now() < busyUntil;
     const canInstall = ['available', 'downloaded', 'staged'].includes(u.state);
-    const btn = (label, testid, onclick, kind = '') => h(`button${kind}`, { type: 'button', disabled: busy, 'data-testid': testid, onclick }, label);
+    const btn = (label, testid, onclick, kind = '', ic = null) => h(`button${kind}`, { type: 'button', disabled: busy, 'data-testid': testid, onclick }, ic ? icon(ic) : null, label);
 
+    const notes = u.rollout?.notes || {};
+    const noteText = notes[currentLang()] || notes.en || Object.values(notes)[0] || '';
     const status = panel(t('upd.status'),
+      h('div.toolbar', { role: 'toolbar', 'aria-label': t('upd.status') },
+        btn(t('upd.check'), 'upd-check', () => act(() => post('/api/v1/system/update/check'), t('upd.checking')), '', 'refresh'),
+        u.state === 'available' ? btn(t('upd.download'), 'upd-download', () => act(() => post('/api/v1/system/update/download'), t('upd.downloading')), '', 'download') : null,
+        canInstall ? btn(t('upd.apply_now'), 'upd-apply', applyNow, '.primary', 'install') : null,
+        canInstall && !u.pending_apply ? btn(t('upd.apply_window'), 'upd-apply-window', () => act(() => post('/api/v1/system/update/apply', { when: 'maintenance' }), t('upd.scheduled')), '', 'clock') : null,
+        u.pending_apply ? btn(t('upd.cancel_window'), 'upd-cancel-window', () => act(() => del('/api/v1/system/update/apply'), t('common.done')), '', 'stop') : null,
+        s.rollback ? btn(t('upd.rollback'), 'upd-rollback', () => rollback(s), '.danger', 'undo') : null),
       h('div.row', { 'data-testid': 'upd-state', 'data-state': u.state || 'unknown' }, updateStateChip(u),
         op ? h('span.muted.busy', { 'data-testid': 'upd-op' }, t(`upd.op.${op.kind}`)) : null,
         u.pending_apply ? chip(t('upd.pending'), 'warn') : null),
@@ -243,15 +311,12 @@ async function updates(main) {
       ]),
       u.last_error ? h('div.alert.bad', { 'data-testid': 'upd-error' }, `${t(`upd.op.${u.last_error.op}`)}: ${u.last_error.message}`) : null,
       s.bootc_error ? h('div.alert.warn', s.bootc_error) : null,
-      u.state === 'rollback-queued' ? h('div.alert.warn', t('upd.rollback_queued')) : null,
-      h('div.steps',
-        btn(t('upd.check'), 'upd-check', () => act(() => post('/api/v1/system/update/check'), t('upd.checking'))),
-        u.state === 'available' ? btn(t('upd.download'), 'upd-download', () => act(() => post('/api/v1/system/update/download'), t('upd.downloading'))) : null,
-        canInstall ? btn(t('upd.apply_now'), 'upd-apply', applyNow, '.primary') : null,
-        canInstall && !u.pending_apply ? btn(t('upd.apply_window'), 'upd-apply-window', () => act(() => post('/api/v1/system/update/apply', { when: 'maintenance' }), t('upd.scheduled'))) : null,
-        u.pending_apply ? btn(t('upd.cancel_window'), 'upd-cancel-window', () => act(() => del('/api/v1/system/update/apply'), t('common.done'))) : null,
-        s.rollback ? btn(t('upd.rollback'), 'upd-rollback', () => rollback(s), '.danger') : null));
-    body.replaceChildren(status, settingsForm(s.settings || {}), panel(t('upd.about'), h('p.muted', t('upd.about_text'))));
+      u.state === 'rollback-queued' ? h('div.alert.warn', t('upd.rollback_queued')) : null
+    );
+    const whatsNew = noteText && u.available ? panel(t('upd.whats_new', { v: u.available.version || '' }),
+      h('p', { 'data-testid': 'upd-notes' }, noteText),
+      u.rollout?.size ? h('p.caption.after', t('upd.size', { size: bytes(u.rollout.size) })) : null) : null;
+    body.replaceChildren(h('div.grid.two', status, h('div.stack', whatsNew, panel(t('upd.about'), h('p.muted', t('upd.about_text'))))), settingsForm(s.settings || {}));
   }
 
   await draw(true);
@@ -275,7 +340,7 @@ async function network(main) {
           h('thead', h('tr', [t('net.iface'), t('net.type'), t('net.state'), 'IPv4', t('net.gateway'), 'DNS'].map((x) => h('th', x)))),
           h('tbody', (st.devices || []).filter((d) => d.type !== 'loopback').map((d) => h('tr',
             h('td', h('div', d.interface), h('div.caption.mono', d.hw_address || '')),
-            h('td', d.type), h('td', d.state === 'activated' ? chip(t('net.up'), 'ok') : chip(d.state || '—')),
+            h('td', d.type), h('td', d.state === 'activated' ? chip(t('net.up'), 'ok') : chip(((k) => (t(k) === k ? d.state : t(k)))(`net.dev_state.${d.state || 'unknown'}`))),
             h('td.mono', (d.ipv4 || []).join(', ') || '—'), h('td.mono', d.gateway4 || '—'), h('td.mono', (d.dns4 || []).join(', ') || '—'))))))));
     }
     if (!failed(conns)) {
@@ -546,23 +611,39 @@ async function disks(main) {
       add ? h('div.row', add) : null);
   };
 
+  const openDrives = new Set();
   async function draw() {
     const [d, st] = await Promise.all([tryGet('/api/v1/disks'), tryGet('/api/v1/storage')]);
     if (failed(d)) { body.replaceChildren(errBox(d)); return; }
-    const drives = (d.drives || []).map((x) => {
+    const lampOf = (hl) => ({ ok: 'ok', warning: 'warn', failing: 'bad' }[hl.status] || '');
+    const rows = (d.drives || []).flatMap((x) => {
       const hl = x.health || {};
-      return panel(null,
-        h('div.row.between', h('div', h('h3', [x.vendor, x.model].filter(Boolean).join(' ') || x.id), h('div.caption', [bytes(x.size), x.bus, x.rotation_rpm ? `${x.rotation_rpm} rpm` : 'SSD', x.removable ? t('disk.removable') : null, x.system ? t('disk.system') : null].filter(Boolean).join(' · '))), healthChip(hl)),
-        kv([
-          [t('disk.serial'), x.serial],
-          hl.temperature_c ? [t('disk.temp'), `${num(hl.temperature_c)} °C`] : null,
-          hl.power_on_hours ? [t('disk.hours'), num(hl.power_on_hours)] : null,
-          hl.smart_supported ? [t('disk.bad_sectors'), num(hl.bad_sectors || 0)] : [t('disk.smart'), t('disk.smart_off')],
-        ]),
-        (hl.problems || []).length ? h('div.alert.warn', h('ul', hl.problems.map((p) => h('li', p)))) : null,
-        blocks(x.blocks));
+      const id = x.id || x.serial || x.model;
+      const isOpen = openDrives.has(id);
+      const toggle = () => { if (isOpen) openDrives.delete(id); else openDrives.add(id); draw().catch(fail); };
+      const main = h(`tr.drive${isOpen ? '.open' : ''}`, { tabindex: 0, 'aria-expanded': String(isOpen), 'data-testid': `drive-${id}`, onclick: toggle, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } } },
+        h('td', h('span.drive-name', h(`span.lamp${lampOf(hl) ? '.' + lampOf(hl) : ''}`, { 'aria-hidden': 'true' }), h('span.chev', icon('chevron')),
+          h('b', [x.vendor, x.model].filter(Boolean).join(' ') || x.id), x.system ? h('span.tag', t('disk.system')) : null, x.removable ? h('span.tag', t('disk.removable')) : null)),
+        h('td.num', bytes(x.size)),
+        h('td', [x.bus, x.rotation_rpm ? `${x.rotation_rpm} rpm` : 'SSD'].filter(Boolean).join(' · ')),
+        h('td.num', hl.temperature_c ? `${num(hl.temperature_c)} °C` : '—'),
+        h('td.num', hl.power_on_hours ? num(hl.power_on_hours) : '—'),
+        h('td.num', hl.smart_supported ? num(hl.bad_sectors || 0) : '—'),
+        h('td', healthChip(hl)));
+      if (!isOpen) return [main];
+      return [main, h('tr.drive-detail', h('td', { colspan: 7 },
+        h('div.stack',
+          kv([
+            [t('disk.serial'), h('span.mono', x.serial || '—')],
+            hl.smart_supported ? null : [t('disk.smart'), t('disk.smart_off')],
+          ]),
+          (hl.problems || []).length ? h('div.alert.warn', h('ul', hl.problems.map((p) => h('li', p)))) : null,
+          blocks(x.blocks))))];
     });
-    body.replaceChildren(poolsPanel(st), ...(drives.length ? drives : [panel(null, h('p.muted', t('disk.none')))]), (d.other || []).length ? panel(t('disk.other'), blocks(d.other)) : null);
+    const drives = rows.length ? [panel(t('disk.drives'),
+      h('div.scroll', h('table.table.drives', h('thead', h('tr', [t('disk.model'), t('disk.size'), t('disk.type'), t('disk.temp'), t('disk.hours'), t('disk.bad_sectors'), t('disk.state')].map((x, i) => h(i && i > 0 && i < 6 && i !== 2 ? 'th.num' : 'th', x)))),
+        h('tbody', rows))))] : [];
+    body.replaceChildren(...[poolsPanel(st), ...(drives.length ? drives : [panel(null, h('p.muted', t('disk.none')))]), (d.other || []).length ? panel(t('disk.other'), blocks(d.other)) : null].filter(Boolean));
   }
   await draw();
   // A rebuild moves on by itself: follow it.
@@ -576,28 +657,7 @@ async function system(main) {
   const powerBtn = (action) => h(`button${action === 'poweroff' ? '.danger' : ''}`, { type: 'button', 'data-testid': `power-${action}`, onclick: () => power(action) }, t(`power.${action}`));
   main.append(head(t('sys.title'), t('sys.subtitle'), powerBtn('reboot'), powerBtn('poweroff')), body);
 
-  async function power(action) {
-    // Step 1 without a token: the server answers 409 with a one-time token and the inhibitors.
-    let first;
-    try {
-      await post(`/api/v1/power/${action}`);
-      return waitReboot(main, t(`power.${action}_going`));
-    } catch (e) {
-      if (!(e instanceof ApiError) || e.body.error !== 'confirmation_required') return fail(e);
-      first = e.body;
-    }
-    const inh = (first.inhibitors || []);
-    const ok = await confirmDialog({
-      title: t(`power.${action}`), text: t(`power.${action}_text`), ok: t(`power.${action}`), danger: true,
-      extra: inh.length ? h('div.alert.warn', t('power.inhibitors'), h('ul', inh.map((i) => h('li', `${i.who}: ${i.why}`)))) : null,
-    });
-    if (!ok) return;
-    try {
-      await post(`/api/v1/power/${action}`, { confirm: first.confirm_token });
-    } catch (e) { return fail(e); }
-    if (action === 'reboot') await waitReboot(main, t('power.reboot_going'));
-    else main.replaceChildren(head(t('power.poweroff')), panel(null, h('p', t('power.poweroff_done'))));
-  }
+  const power = (action) => powerAction(main, action);
 
   const journal = async (u) => {
     const box = h('div.journal', { tabindex: 0 }, t('common.loading'));

@@ -22,6 +22,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
@@ -116,6 +117,8 @@ type Server struct {
 	Storage Accounts
 	// Notices: disk failures, SMART, scrub, free space (DIST-016).
 	Notices *notify.Store
+	// Metrics: the last hour of load for the summary graphs (DIST-040).
+	Metrics *metrics.Sampler
 	// AdminNow re-checks on every request that the session's user still
 	// exists and is an administrator (nil: no check, tests).
 	AdminNow func(user string) bool
@@ -173,6 +176,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /healthz", s.health)
 	m.HandleFunc("GET /{$}", webui.Index)
 	m.HandleFunc("GET "+webui.Prefix, webui.Static)
+	m.HandleFunc("GET /static/fonts/inter.ttf", webui.Font)
 	m.HandleFunc("GET /api/v1/info", s.info)
 	m.HandleFunc("GET /api/v1/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
@@ -183,6 +187,7 @@ func (s *Server) routes() {
 	m.HandleFunc("DELETE /api/v1/session", s.admin(s.logout))
 
 	m.HandleFunc("GET /api/v1/system", s.admin(s.systemInfo))
+	m.HandleFunc("GET /api/v1/system/history", s.admin(s.systemHistory))
 
 	m.HandleFunc("GET /api/v1/services", s.admin(s.listServices))
 	m.HandleFunc("GET /api/v1/services/{unit}", s.admin(s.getService))

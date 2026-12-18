@@ -381,6 +381,32 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/System"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+  /api/v1/system/history:
+    get:
+      summary: The last hour of CPU, memory, network and disk load (graphs of the node summary, DIST-040)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  interval_s: {type: integer}
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        t: {type: integer, description: unix ms}
+                        cpu: {type: number, description: 0..1 of all cores}
+                        mem_used: {type: integer}
+                        mem_total: {type: integer}
+                        net_rx: {type: number, description: bytes/s}
+                        net_tx: {type: number, description: bytes/s}
+                        disk_read: {type: number, description: bytes/s}
+                        disk_write: {type: number, description: bytes/s}
+        "401": {$ref: "#/components/responses/Unauthorized"}
   /api/v1/services:
     get:
       summary: Status of the OS services the admin UI knows

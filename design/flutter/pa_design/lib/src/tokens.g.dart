@@ -668,7 +668,135 @@ final class PaColorScheme {
     buttonPrimaryLabel: Color(0xFFF2F3F7),
   );
 
-  static const values = <String, PaColorScheme>{'dark': dark, 'light': light, 'bordeaux-graphite': bordeauxGraphite, 'bordeaux-graphite-light': bordeauxGraphiteLight, 'graphite-silver': graphiteSilver, 'graphite-silver-light': graphiteSilverLight};
+  /// `onyx`
+  static const onyx = PaColorScheme._(
+    brightness: Brightness.dark,
+    bgBase: Color(0xFF08080A),
+    bgElevated: Color(0xFF141416),
+    bgElevated2: Color(0xFF1F1F21),
+    bgHover: Color(0x14F4F4F5),
+    bgSelected: Color(0x29F4F4F5),
+    textPrimary: Color(0xFFF4F4F5),
+    textSecondary: Color(0xFF96969C),
+    textTertiary: Color(0xFF8F8F95),
+    textLink: Color(0xFFC7C7CC),
+    iconPrimary: Color(0xFFF4F4F5),
+    iconSecondary: Color(0xFF96969C),
+    iconDisabled: Color(0xFF8F8F95),
+    borderSubtle: Color(0x1FF4F4F5),
+    borderStrong: Color(0x3DF4F4F5),
+    accentSubtle: Color(0xFF3F3F41),
+    statusSuccess: Color(0xFF7FBF8E),
+    statusWarning: Color(0xFFD9B36A),
+    statusDanger: Color(0xFFE07A7A),
+    stateProgressTrack: Color(0x3DF4F4F5),
+    focusFill: Color(0xFFF4F4F5),
+    focusLabel: Color(0xFF08080A),
+    focusRing: Color(0xFFF4F4F5),
+    glassThinTint: Color(0x6108080A),
+    glassThinSheen: Color(0x1AF4F4F5),
+    glassThinShadowColor: Color(0x59040406),
+    glassThinShadow: BoxShadow(color: Color(0x59040406), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
+    glassThinHighlight: Color(0x38F4F4F5),
+    glassThinFallback: Color(0xD9141416),
+    glassRegularTint: Color(0x7508080A),
+    glassRegularSheen: Color(0x1FF4F4F5),
+    glassRegularShadowColor: Color(0x73040406),
+    glassRegularShadow: BoxShadow(color: Color(0x73040406), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
+    glassRegularHighlight: Color(0x42F4F4F5),
+    glassRegularFallback: Color(0xEB141416),
+    glassThickTint: Color(0x8A08080A),
+    glassThickSheen: Color(0x24F4F4F5),
+    glassThickShadowColor: Color(0x8C040406),
+    glassThickShadow: BoxShadow(color: Color(0x8C040406), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
+    glassThickHighlight: Color(0x4DF4F4F5),
+    glassThickFallback: Color(0xF2141416),
+    posterProgressTrack: Color(0x3DF4F4F5),
+    cardProgressTrack: Color(0x3DF4F4F5),
+    buttonSecondaryBg: Color(0x7508080A),
+    buttonSecondaryLabel: Color(0xFFF4F4F5),
+    buttonFocusedBg: Color(0xFFF4F4F5),
+    buttonFocusedLabel: Color(0xFF08080A),
+    osdMaterialTint: Color(0x6108080A),
+    osdMaterialFallback: Color(0xD9141416),
+    dialogBg: Color(0xF2141416),
+    bgSunken: Color(0xFF040406),
+    textOnAccent: Color(0xFF08080A),
+    accentDefault: Color(0xFFF4F4F5),
+    accentPressed: Color(0xFFF4F4F5),
+    stateWatched: Color(0xFFF4F4F5),
+    badgeNew: Color(0xFFF4F4F5),
+    posterProgressFill: Color(0xFFF4F4F5),
+    cardProgressFill: Color(0xFFF4F4F5),
+    buttonPrimaryBg: Color(0xFFF4F4F5),
+    buttonPrimaryLabel: Color(0xFF08080A),
+  );
+
+  /// `onyx-light`
+  static const onyxLight = PaColorScheme._(
+    brightness: Brightness.light,
+    bgBase: Color(0xFFF3F3F7),
+    bgElevated: Color(0xFFFDFDFF),
+    bgElevated2: Color(0xFFEEEEEF),
+    bgHover: Color(0x141A1A1B),
+    bgSelected: Color(0x291A1A1B),
+    textPrimary: Color(0xFF1A1A1B),
+    textSecondary: Color(0xFF5D5D62),
+    textTertiary: Color(0xFF626268),
+    textLink: Color(0xFF6D6D71),
+    iconPrimary: Color(0xFF1A1A1B),
+    iconSecondary: Color(0xFF5D5D62),
+    iconDisabled: Color(0xFF626268),
+    borderSubtle: Color(0x1F1A1A1B),
+    borderStrong: Color(0x3D1A1A1B),
+    accentSubtle: Color(0xFFCCCCCF),
+    statusSuccess: Color(0xFF3B794C),
+    statusWarning: Color(0xFF8B6819),
+    statusDanger: Color(0xFFB05052),
+    stateProgressTrack: Color(0x3D1A1A1B),
+    focusFill: Color(0xFF1A1A1B),
+    focusLabel: Color(0xFFF3F3F7),
+    focusRing: Color(0xFF6E6E6F),
+    glassThinTint: Color(0x61F3F3F7),
+    glassThinSheen: Color(0x1A1A1A1B),
+    glassThinShadowColor: Color(0x59040406),
+    glassThinShadow: BoxShadow(color: Color(0x59040406), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
+    glassThinHighlight: Color(0x381A1A1B),
+    glassThinFallback: Color(0xD9FDFDFF),
+    glassRegularTint: Color(0x75F3F3F7),
+    glassRegularSheen: Color(0x1F1A1A1B),
+    glassRegularShadowColor: Color(0x73040406),
+    glassRegularShadow: BoxShadow(color: Color(0x73040406), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
+    glassRegularHighlight: Color(0x421A1A1B),
+    glassRegularFallback: Color(0xEBFDFDFF),
+    glassThickTint: Color(0x8AF3F3F7),
+    glassThickSheen: Color(0x241A1A1B),
+    glassThickShadowColor: Color(0x8C040406),
+    glassThickShadow: BoxShadow(color: Color(0x8C040406), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
+    glassThickHighlight: Color(0x4D1A1A1B),
+    glassThickFallback: Color(0xF2FDFDFF),
+    posterProgressTrack: Color(0x3D1A1A1B),
+    cardProgressTrack: Color(0x3D1A1A1B),
+    buttonSecondaryBg: Color(0x75F3F3F7),
+    buttonSecondaryLabel: Color(0xFF1A1A1B),
+    buttonFocusedBg: Color(0xFF1A1A1B),
+    buttonFocusedLabel: Color(0xFFF3F3F7),
+    osdMaterialTint: Color(0x61F3F3F7),
+    osdMaterialFallback: Color(0xD9FDFDFF),
+    dialogBg: Color(0xF2FDFDFF),
+    bgSunken: Color(0xFF040406),
+    textOnAccent: Color(0xFFF3F3F7),
+    accentDefault: Color(0xFF6E6E6F),
+    accentPressed: Color(0xFF616162),
+    stateWatched: Color(0xFF6E6E6F),
+    badgeNew: Color(0xFF6E6E6F),
+    posterProgressFill: Color(0xFF6E6E6F),
+    cardProgressFill: Color(0xFF6E6E6F),
+    buttonPrimaryBg: Color(0xFF6E6E6F),
+    buttonPrimaryLabel: Color(0xFFF3F3F7),
+  );
+
+  static const values = <String, PaColorScheme>{'dark': dark, 'light': light, 'bordeaux-graphite': bordeauxGraphite, 'bordeaux-graphite-light': bordeauxGraphiteLight, 'graphite-silver': graphiteSilver, 'graphite-silver-light': graphiteSilverLight, 'onyx': onyx, 'onyx-light': onyxLight};
 
   /// Whether the scheme is dark or light.
   final Brightness brightness;
@@ -816,7 +944,16 @@ final class PaPalette {
     glassLight: PaGlassScheme.graphiteSilverLight,
   );
 
-  static const values = <String, PaPalette>{'bordeaux-graphite': bordeauxGraphite, 'graphite-silver': graphiteSilver};
+  /// `onyx`
+  static const onyx = PaPalette._(
+    name: 'onyx',
+    dark: PaColorScheme.onyx,
+    light: PaColorScheme.onyxLight,
+    glassDark: PaGlassScheme.onyx,
+    glassLight: PaGlassScheme.onyxLight,
+  );
+
+  static const values = <String, PaPalette>{'bordeaux-graphite': bordeauxGraphite, 'graphite-silver': graphiteSilver, 'onyx': onyx};
 
   /// File name of the palette (`palettes/<name>.tokens.json`).
   final String name;
@@ -1357,7 +1494,81 @@ final class PaGlassScheme {
     ),
   );
 
-  static const values = <String, PaGlassScheme>{'dark': dark, 'light': light, 'bordeaux-graphite': bordeauxGraphite, 'bordeaux-graphite-light': bordeauxGraphiteLight, 'graphite-silver': graphiteSilver, 'graphite-silver-light': graphiteSilverLight};
+  /// `onyx`
+  static const onyx = PaGlassScheme._(
+    thin: PaGlassTokens(
+      blur: 30.0,
+      saturation: 1.6,
+      opacity: 0.38,
+      tint: Color(0x6108080A),
+      sheen: Color(0x1AF4F4F5),
+      shadowColor: Color(0x59040406),
+      shadow: BoxShadow(color: Color(0x59040406), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
+      highlight: Color(0x38F4F4F5),
+      fallback: Color(0xD9141416),
+    ),
+    regular: PaGlassTokens(
+      blur: 45.0,
+      saturation: 1.7,
+      opacity: 0.46,
+      tint: Color(0x7508080A),
+      sheen: Color(0x1FF4F4F5),
+      shadowColor: Color(0x73040406),
+      shadow: BoxShadow(color: Color(0x73040406), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
+      highlight: Color(0x42F4F4F5),
+      fallback: Color(0xEB141416),
+    ),
+    thick: PaGlassTokens(
+      blur: 60.0,
+      saturation: 1.8,
+      opacity: 0.54,
+      tint: Color(0x8A08080A),
+      sheen: Color(0x24F4F4F5),
+      shadowColor: Color(0x8C040406),
+      shadow: BoxShadow(color: Color(0x8C040406), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
+      highlight: Color(0x4DF4F4F5),
+      fallback: Color(0xF2141416),
+    ),
+  );
+
+  /// `onyx-light`
+  static const onyxLight = PaGlassScheme._(
+    thin: PaGlassTokens(
+      blur: 30.0,
+      saturation: 1.6,
+      opacity: 0.38,
+      tint: Color(0x61F3F3F7),
+      sheen: Color(0x1A1A1A1B),
+      shadowColor: Color(0x59040406),
+      shadow: BoxShadow(color: Color(0x59040406), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
+      highlight: Color(0x381A1A1B),
+      fallback: Color(0xD9FDFDFF),
+    ),
+    regular: PaGlassTokens(
+      blur: 45.0,
+      saturation: 1.7,
+      opacity: 0.46,
+      tint: Color(0x75F3F3F7),
+      sheen: Color(0x1F1A1A1B),
+      shadowColor: Color(0x73040406),
+      shadow: BoxShadow(color: Color(0x73040406), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
+      highlight: Color(0x421A1A1B),
+      fallback: Color(0xEBFDFDFF),
+    ),
+    thick: PaGlassTokens(
+      blur: 60.0,
+      saturation: 1.8,
+      opacity: 0.54,
+      tint: Color(0x8AF3F3F7),
+      sheen: Color(0x241A1A1B),
+      shadowColor: Color(0x8C040406),
+      shadow: BoxShadow(color: Color(0x8C040406), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
+      highlight: Color(0x4D1A1A1B),
+      fallback: Color(0xF2FDFDFF),
+    ),
+  );
+
+  static const values = <String, PaGlassScheme>{'dark': dark, 'light': light, 'bordeaux-graphite': bordeauxGraphite, 'bordeaux-graphite-light': bordeauxGraphiteLight, 'graphite-silver': graphiteSilver, 'graphite-silver-light': graphiteSilverLight, 'onyx': onyx, 'onyx-light': onyxLight};
 
   /// `glass.thin.*`
   final PaGlassTokens thin;

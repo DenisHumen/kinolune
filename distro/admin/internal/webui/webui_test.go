@@ -32,9 +32,11 @@ func TestTokensUpToDate(t *testing.T) {
 }
 
 // Colours only through semantic tokens, so the palette can be swapped.
+// color-mix() of tokens is allowed (DIST-040): it follows the palette; a
+// literal inside it is still caught by the hex and rgb/hsl/oklch patterns.
 func TestNoColorLiterals(t *testing.T) {
 	css, _ := File("app.css")
-	lit := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch|color-mix)\(|:\s*(white|black)\b`)
+	lit := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch)\(|:\s*(white|black)\b`)
 	for i, line := range strings.Split(string(css), "\n") {
 		if lit.MatchString(line) {
 			t.Errorf("app.css:%d has a colour literal: %s", i+1, strings.TrimSpace(line))
