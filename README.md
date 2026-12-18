@@ -3,41 +3,37 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="design/brand/export/logo/lockup-dark.png">
-    <img alt="Kinolune" src="design/brand/export/logo/lockup-light.png" width="380">
+    <img alt="Kinolune" src="design/brand/export/logo/lockup-light.png" width="340">
   </picture>
 </p>
 
-<h3 align="center">Медиаплеер для дома — свободный и без облака</h3>
-<p align="center">Фильмы · сериалы · аниме · музыка · Twitch — на компьютере, телефоне и телевизоре</p>
+<p align="center"><b>Домашний медиаплеер, который сам разбирает вашу медиатеку и играет её на всех экранах дома.</b><br>
+Бесплатный, с открытым кодом, работает без облака и аккаунта.</p>
 
 <p align="center">
-  <a href="https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true"><img alt="release" src="https://img.shields.io/github/v/release/DenisHumen/kinolune?include_prereleases&amp;label=%D0%B2%D1%8B%D0%BF%D1%83%D1%81%D0%BA&amp;color=8b2942"></a>
-  <a href="LICENSE"><img alt="MPL-2.0" src="https://img.shields.io/badge/license-MPL--2.0-blue.svg"></a>
+  <a href="https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true">Скачать</a> &nbsp;·&nbsp;
+  <a href="https://kinolune.com">kinolune.com</a> &nbsp;·&nbsp;
+  <a href="docs/user/README.md">Руководство</a> &nbsp;·&nbsp;
+  <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true"><img alt="release" src="https://img.shields.io/github/v/release/DenisHumen/kinolune?include_prereleases&amp;label=%D0%B2%D1%8B%D0%BF%D1%83%D1%81%D0%BA&amp;color=3a3a3d"></a>
+  <a href="LICENSE"><img alt="MPL-2.0" src="https://img.shields.io/badge/license-MPL--2.0-3a3a3d.svg"></a>
   <a href="https://github.com/DenisHumen/kinolune/actions/workflows/flutter.yml"><img alt="Flutter" src="https://github.com/DenisHumen/kinolune/actions/workflows/flutter.yml/badge.svg"></a>
   <a href="https://github.com/DenisHumen/kinolune/actions/workflows/rust.yml"><img alt="Rust" src="https://github.com/DenisHumen/kinolune/actions/workflows/rust.yml/badge.svg"></a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true"><b>⬇️ Скачать</b></a> ·
-  <a href="https://kinolune.com">🌐 kinolune.com</a> ·
-  <a href="docs/user/README.md">📖 Руководство</a> ·
-  <a href="README.en.md">English</a>
-</p>
+<p align="center"><img alt="Главная Kinolune на компьютере" src="docs/screenshots/readme/desktop-home.png" width="900"></p>
 
-<p align="center"><img alt="Kinolune" src="docs/screenshots/readme/desktop-home.png" width="900"></p>
+## Что он делает
 
-<table>
-  <tr>
-    <td align="center" width="33%">🎬<br><b>Узнаёт сам</b><br><sub>фильмы, сериалы и аниме по именам файлов</sub></td>
-    <td align="center" width="33%">▶️<br><b>Играет всё</b><br><sub>4K, HDR, субтитры, пропуск заставок</sub></td>
-    <td align="center" width="33%">📂<br><b>Любые источники</b><br><sub>папки, NAS, SMB, облака, Plex, Jellyfin</sub></td>
-  </tr>
-  <tr>
-    <td align="center">🎵<br><b>Музыка</b><br><sub>FLAC, без пауз, тексты песен</sub></td>
-    <td align="center">📺<br><b>Twitch</b><br><sub>эфиры с чатом, записи, несколько сразу</sub></td>
-    <td align="center">🔒<br><b>Всё у вас</b><br><sub>без аккаунта, рекламы и слежки</sub></td>
-  </tr>
-</table>
+- **Узнаёт фильмы, сериалы и аниме по именам файлов** и сам подтягивает постеры, описания, сезоны и серии. Ничего не нужно переименовывать.
+- **Берёт файлы откуда угодно:** папки на компьютере, NAS по SMB, WebDAV, облака, медиатеки Plex, Jellyfin и Emby.
+- **Играет всё, что лежит в медиатеке:** 4K и HDR, внешние и встроенные субтитры, пропуск заставок, продолжение с того же места на другом устройстве.
+- **Музыка** — FLAC без пауз между треками, тексты песен.
+- **Twitch** — эфиры с чатом и записи, несколько эфиров сразу.
+- **Ваши данные остаются у вас:** без аккаунта, рекламы и слежки. Устройства в доме находят друг друга и делят прогресс просмотра напрямую.
 
 <table>
   <tr>
@@ -50,25 +46,40 @@
   </tr>
 </table>
 
-## ⬇️ Скачать
+## Скачать
 
-| | |
+| Где | Как |
 |---|---|
-| 🪟 **Windows** · 🍎 **macOS** · 🤖 **Android / Android TV** | [последний выпуск](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true) |
-| 🐧 **Linux** | apt, dnf или AppImage — [как установить](docs/user/ru/01-install.md#linux) |
-| 📱 **iPhone, iPad** · 📺 **Apple TV** | скоро |
-| 🖥 **Свой сервер** (Docker, NAS) | по желанию — [одна команда](docs/user/ru/13-server.md) или [Kinolune OS](docs/user/ru/14-nas-os.md) на отдельный компьютер (альфа) |
+| Windows, macOS, Android, Android TV | [последний выпуск](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true) |
+| Linux | apt, dnf или AppImage — [инструкция](docs/user/ru/01-install.md#linux) |
+| iPhone, iPad, Apple TV | готовятся |
+| Свой сервер | [Docker одной командой](docs/user/ru/13-server.md) или [Kinolune OS](docs/user/ru/14-nas-os.md) — система для отдельного компьютера с дисками |
 
-> 🚧 Это ранние альфа-версии. Нашли ошибку — [напишите нам](https://github.com/DenisHumen/kinolune/issues).
+Это ранние альфа-версии: что-то может не работать. Если нашли ошибку, [расскажите о ней](https://github.com/DenisHumen/kinolune/issues).
 
-## ✨ Kinolune+
+## Kinolune OS
 
-Всё локальное бесплатно навсегда. Подписка нужна только тому, что работает через наш сервер: уведомления, доступ к своему серверу вне дома, облачная синхронизация.
+Kinolune OS — система для домашнего сервера. Её ставят на отдельный компьютер с дисками, и она становится хранилищем медиатеки для всех экранов дома.
 
-## 🤝 Участвовать
+- Диски объединяются в пулы по цели: «больше места», «зеркало», «надёжнее».
+- Система сама следит за здоровьем дисков и помогает заменить отказавший.
+- Обновляется целиком; если что-то пошло не так, возвращается к прошлой версии.
+- Настраивается из браузера.
 
-[Как помочь](.github/CONTRIBUTING.md) · [задачи](docs/tasks/) · [план](docs/roadmap/plan.md) · [обсуждения](https://github.com/DenisHumen/kinolune/discussions) · [для разработчиков](docs/dev/architecture.md) · [AI-агентам](AGENTS.md)
+Статус — альфа: [что уже есть и как поставить](docs/user/ru/14-nas-os.md).
+
+## Kinolune+
+
+Всё, что работает у вас дома, бесплатно навсегда. Подписка Kinolune+ нужна только для того, что идёт через наш сервер:
+
+- мгновенные уведомления;
+- доступ к своему серверу вне дома;
+- синхронизация через облако.
+
+## Участвовать
+
+[Как помочь](.github/CONTRIBUTING.md) · [задачи](docs/tasks/) · [план и прогресс](docs/roadmap/plan.md) · [обсуждения](https://github.com/DenisHumen/kinolune/discussions) · [устройство проекта](docs/dev/architecture.md) · [правила для AI-агентов](AGENTS.md)
 
 ---
 
-<sub>Код — [MPL-2.0](LICENSE), [REUSE](https://reuse.software/). Снимки — демо-медиатека с открытыми фильмами © Blender Foundation ([CC BY](https://creativecommons.org/licenses/)). Kinolune не связан с Plex, Jellyfin, Emby, Twitch и TMDB.</sub>
+<sub>Код — [MPL-2.0](LICENSE), лицензии файлов по [REUSE](https://reuse.software/). На снимках — демо-медиатека с открытыми фильмами © Blender Foundation ([CC BY](https://creativecommons.org/licenses/)). Kinolune не связан с Plex, Jellyfin, Emby, Twitch и TMDB.</sub>
