@@ -464,3 +464,19 @@ option { background: var(--tray); color: var(--ink); }
 input:hover:not(:focus) { border-color: color-mix(in oklab, var(--seam-strong) 140%, transparent); }
 input::placeholder { color: var(--ink-3); }
 .toolbar button .icon { width: 15px; height: 15px; opacity: 0.85; }
+
+/* Drives table: a lamp per disk, details under the row (DIST-040). */
+.table.drives tr.drive { cursor: pointer; }
+.table.drives tr.drive:focus-visible td { background: var(--hover); }
+.table.drives tr.drive:focus-visible { outline: none; }
+.drive-name { display: inline-flex; align-items: center; gap: var(--s2); }
+.drive-name .lamp { width: 4px; height: 16px; border-radius: 2px; background: var(--led-off); flex: none; }
+.drive-name .lamp.ok { background: var(--led-ok); }
+.drive-name .lamp.warn { background: var(--led-warn); }
+.drive-name .lamp.bad { background: var(--led-bad); }
+.drive-name .chev .icon { width: 12px; height: 12px; color: var(--ink-3); transform: rotate(90deg); transition: transform 150ms var(--ease); }
+.drive.open .drive-name .chev .icon { transform: rotate(180deg); }
+.drive-name b { font-weight: 500; }
+.tag { padding: 1px 6px; border-radius: 4px; border: 1px solid var(--seam-strong); color: var(--ink-2); font-size: var(--t-xs); }
+.table tr.drive-detail > td { padding: var(--s3) var(--s4) var(--s4) calc(var(--s4) + 24px); background: var(--well); }
+.table tr.drive-detail .table { background: transparent; }

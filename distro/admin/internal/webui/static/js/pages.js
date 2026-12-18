@@ -585,23 +585,39 @@ async function disks(main) {
       add ? h('div.row', add) : null);
   };
 
+  const openDrives = new Set();
   async function draw() {
     const [d, st] = await Promise.all([tryGet('/api/v1/disks'), tryGet('/api/v1/storage')]);
     if (failed(d)) { body.replaceChildren(errBox(d)); return; }
-    const drives = (d.drives || []).map((x) => {
+    const lampOf = (hl) => ({ ok: 'ok', warning: 'warn', failing: 'bad' }[hl.status] || '');
+    const rows = (d.drives || []).flatMap((x) => {
       const hl = x.health || {};
-      return panel(null,
-        h('div.row.between', h('div', h('h3', [x.vendor, x.model].filter(Boolean).join(' ') || x.id), h('div.caption', [bytes(x.size), x.bus, x.rotation_rpm ? `${x.rotation_rpm} rpm` : 'SSD', x.removable ? t('disk.removable') : null, x.system ? t('disk.system') : null].filter(Boolean).join(' · '))), healthChip(hl)),
-        kv([
-          [t('disk.serial'), x.serial],
-          hl.temperature_c ? [t('disk.temp'), `${num(hl.temperature_c)} °C`] : null,
-          hl.power_on_hours ? [t('disk.hours'), num(hl.power_on_hours)] : null,
-          hl.smart_supported ? [t('disk.bad_sectors'), num(hl.bad_sectors || 0)] : [t('disk.smart'), t('disk.smart_off')],
-        ]),
-        (hl.problems || []).length ? h('div.alert.warn', h('ul', hl.problems.map((p) => h('li', p)))) : null,
-        blocks(x.blocks));
+      const id = x.id || x.serial || x.model;
+      const isOpen = openDrives.has(id);
+      const toggle = () => { if (isOpen) openDrives.delete(id); else openDrives.add(id); draw().catch(fail); };
+      const main = h(`tr.drive${isOpen ? '.open' : ''}`, { tabindex: 0, 'aria-expanded': String(isOpen), 'data-testid': `drive-${id}`, onclick: toggle, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } } },
+        h('td', h('span.drive-name', h(`span.lamp${lampOf(hl) ? '.' + lampOf(hl) : ''}`, { 'aria-hidden': 'true' }), h('span.chev', icon('chevron')),
+          h('b', [x.vendor, x.model].filter(Boolean).join(' ') || x.id), x.system ? h('span.tag', t('disk.system')) : null, x.removable ? h('span.tag', t('disk.removable')) : null)),
+        h('td.num', bytes(x.size)),
+        h('td', [x.bus, x.rotation_rpm ? `${x.rotation_rpm} rpm` : 'SSD'].filter(Boolean).join(' · ')),
+        h('td.num', hl.temperature_c ? `${num(hl.temperature_c)} °C` : '—'),
+        h('td.num', hl.power_on_hours ? num(hl.power_on_hours) : '—'),
+        h('td.num', hl.smart_supported ? num(hl.bad_sectors || 0) : '—'),
+        h('td', healthChip(hl)));
+      if (!isOpen) return [main];
+      return [main, h('tr.drive-detail', h('td', { colspan: 7 },
+        h('div.stack',
+          kv([
+            [t('disk.serial'), h('span.mono', x.serial || '—')],
+            hl.smart_supported ? null : [t('disk.smart'), t('disk.smart_off')],
+          ]),
+          (hl.problems || []).length ? h('div.alert.warn', h('ul', hl.problems.map((p) => h('li', p)))) : null,
+          blocks(x.blocks))))];
     });
-    body.replaceChildren(poolsPanel(st), ...(drives.length ? drives : [panel(null, h('p.muted', t('disk.none')))]), (d.other || []).length ? panel(t('disk.other'), blocks(d.other)) : null);
+    const drives = rows.length ? [panel(t('disk.drives'),
+      h('div.scroll', h('table.table.drives', h('thead', h('tr', [t('disk.model'), t('disk.size'), t('disk.type'), t('disk.temp'), t('disk.hours'), t('disk.bad_sectors'), t('disk.state')].map((x, i) => h(i && i > 0 && i < 6 && i !== 2 ? 'th.num' : 'th', x)))),
+        h('tbody', rows))))] : [];
+    body.replaceChildren(...[poolsPanel(st), ...(drives.length ? drives : [panel(null, h('p.muted', t('disk.none')))]), (d.other || []).length ? panel(t('disk.other'), blocks(d.other)) : null].filter(Boolean));
   }
   await draw();
   // A rebuild moves on by itself: follow it.

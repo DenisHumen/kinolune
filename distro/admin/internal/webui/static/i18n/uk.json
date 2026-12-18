@@ -407,5 +407,9 @@
   "graph.out": "Віддача",
   "graph.read": "Читання",
   "graph.write": "Запис",
-  "graph.b": "Б"
+  "graph.b": "Б",
+  "disk.drives": "Накопичувачі",
+  "disk.model": "Модель",
+  "disk.type": "Тип",
+  "disk.state": "Стан"
 }

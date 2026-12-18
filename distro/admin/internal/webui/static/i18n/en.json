@@ -407,5 +407,9 @@
   "graph.out": "Out",
   "graph.read": "Read",
   "graph.write": "Write",
-  "graph.b": "B"
+  "graph.b": "B",
+  "disk.drives": "Drives",
+  "disk.model": "Model",
+  "disk.type": "Type",
+  "disk.state": "State"
 }
