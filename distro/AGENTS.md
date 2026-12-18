@@ -13,6 +13,7 @@
 distro/scripts/build-image.sh localhost/alpha-os:dev   # сборка образа + bootc container lint
 distro/tests/branding.sh localhost/alpha-os:dev        # брендинг Kinolune OS в образе, fastfetch (DIST-003)
 distro/tests/vm-switch-rollback.sh                     # ~10 мин: switch → rollback → upgrade → digest-пин
+distro/tests/vm-greenboot.sh                           # ~30 мин: проверки greenboot и автооткат плохого обновления (DIST-011)
 distro/tests/vm-os-update.sh                           # ~15 мин: обновление и откат ОС через API медиасервера (DIST-035, DIST-019)
 (cd distro/admin && go vet ./... && go test -race ./...) # alpha-admin: нужен dbus-daemon (иначе D-Bus-тесты пропускаются)
 distro/admin/tests/pam-container.sh                    # alpha-admin с настоящим PAM в контейнере Fedora

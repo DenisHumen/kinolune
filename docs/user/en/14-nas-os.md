@@ -123,7 +123,9 @@ Before an update the system takes a snapshot of its settings and databases. If y
 
 New versions don't reach everyone at once: a small share of systems first, then the rest. If a version turns out to be broken, its rollout is stopped and it won't install, not even with the button.
 
-**If the system does not start after an update:** restart the computer and choose the previous entry in the boot menu. Then press Roll back in the admin page so it stays the default.
+**If a new version does not work**, the system goes back by itself. After every update it checks that the admin page, the Kinolune server, the shared folders and the network work. If the check fails three boots in a row, the previous version starts, and `/var/lib/alpha/failed-updates` keeps a description of what broke: attach it to a bug report.
+
+If the computer does not start at all, choose the previous entry in the boot menu, then press Roll back in the admin page.
 
 ## SSH and advanced mode
 

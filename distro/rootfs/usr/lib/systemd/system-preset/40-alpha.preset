@@ -15,6 +15,9 @@ enable avahi-daemon.service
 enable firewalld.service
 enable smartd.service
 enable chronyd.service
+# DIST-011: health checks of an update and the rollback trigger.
+enable greenboot-healthcheck.service
+enable greenboot-set-rollback-trigger.service
 # SSH is off by default (DIST-018); alpha-ssh-firstboot turns it on when keys were installed.
 disable sshd.service
 disable cockpit.socket

@@ -28,6 +28,7 @@
 | `tests/iso-boot.sh` | DIST-007: загрузка ISO в QEMU/OVMF до установщика (TUI, затем текстовое меню), проверки на последовательной консоли, пробная установка через все экраны TUI |
 | `tests/build-iso-helper.sh` | DIST-007: `build-iso.sh` на фейковом движке контейнеров — helper, оставленный `KEEP=1`, переиспользуется только с теми же монтированиями, с другим `OUT_DIR` пересоздаётся (секунды, без контейнеров) |
 | `tests/vm-switch-rollback.sh` | сценарий фазы 0: switch → rollback → upgrade → rollback → digest-пин и возврат на тег |
+| `tests/vm-greenboot.sh` | DIST-011: обновление N-1 → N проходит проверки greenboot; плохое обновление (медиасервер не стартует) три раза не проходит их, система сама возвращается на прошлую версию, остаётся на ней после ещё одной перезагрузки, диагностика сохранена. В CI — job `vm-greenboot` в `distro.yml` (ночью, на main, вручную) |
 | `tests/vm-os-update.sh` | DIST-035, DIST-019: установленная система с v1; первый администратор медиасервера; через `/api/v1/system/update` — проверка видит v2, «установить» перезагружает в v2, «откатить» — обратно в v1 |
 | `tests/vm-install.sh` | DIST-005, DIST-008: установка `alpha-installer` по файлу ответов на виртуальный NVMe (UEFI), загрузка установленной системы, проверки по SSH (`bootc status`, `/health` медиасервера и `/healthz` админки, `smbclient`), `bootc upgrade --check` против реестра. `VM_SECURE_BOOT=1` — OVMF с Secure Boot и ключами Microsoft, `VM_TPM=1` — TPM 2.0 из swtpm, `VM_HDDS=3` — три пустых SATA-диска рядом с NVMe (установщик их не трогает). В CI — job `vm-install` в `distro.yml`: ночью, на main и вручную |
 | `tests/wifi-hwsim.sh`, `tests/wifi-hwsim-vm.sh` | DIST-032: Wi-Fi приложения (клиент NetworkManager, `tool/nm_probe.dart`) в VM Fedora Cloud с `mac80211_hwsim` — точки WPA2 и открытая, пользователь группы `kinolune` без root |
@@ -45,7 +46,12 @@
 - **firewalld**: зона по умолчанию `home`; открыты http, https, 445/tcp, 8487/tcp, mdns, ws-discovery и стандартный dhcpv6-client. `ssh`, `samba-client` и NetBIOS 137–139 закрыты (DIST-018).
 - **SSH выключен по умолчанию** и принимает только ключи (`/etc/ssh/sshd_config.d/40-kinolune.conf`). Только на свежей установке с ключами (метка установщика `/var/lib/alpha/ssh-keys-at-install` или `bootc install --root-ssh-authorized-keys` без установщика) `alpha-ssh-firstboot.service` один раз включает `sshd` и открывает порт; на обновлённой системе состояние SSH не меняется. Дальше — `PUT /api/v1/ssh` в админке.
 - **NetworkManager** с Wi-Fi (`NetworkManager-wifi`, `wpa_supplicant`): группа `kinolune` (`sysusers.d`) по polkit-правилу `50-kinolune-network.rules` подключает сети, сканирует, включает и выключает Wi-Fi, сохраняет и забывает профили без root — для панели «Сеть» на главной Kinolune (DIST-032, ADR-0167).
-- **smartd**, **chronyd**, **greenboot** (проверки появятся в DIST-011), **Cockpit** установлен, `cockpit.socket` выключен.
+- **smartd**, **chronyd**, **Cockpit** установлен, `cockpit.socket` выключен.
+- **greenboot** (DIST-011): проверки после каждой загрузки нового деплоймента.
+  - Обязательные, `usr/lib/greenboot/check/required.d/4*_kinolune_*.sh`: `/var` на запись, NetworkManager работает (не «в сети»: NAS без кабеля после обновления не откатывается), админка отвечает `/healthz`, медиасервер — `/health`, работает `smb.service`. Каждая ждёт свой сервис до 180 с (`ALPHA_HEALTH_WAIT` в `/etc/alpha/health.conf`).
+  - Желательные, `wanted.d`: смонтирован раздел с данными из `install.json`, есть видеокарта. Их провал откат не вызывает.
+  - Обязательная проверка не прошла: `red.d` сохраняет диагностику в `/var/lib/alpha/failed-updates/<время>/` (версия, `bootc status`, упавшие юниты, журналы медиасервера, админки, Samba, NetworkManager, grubenv; хранятся последние 10) и перезагружает. После `GREENBOOT_MAX_BOOT_ATTEMPTS=3` неудачных загрузок GRUB загружает прошлый деплоймент.
+  - Стоковая проверка DNS репозиториев выключена (`/etc/greenboot/greenboot.conf`): NAS без интернета откатывал бы каждое обновление.
 - `bootc-fetch-apply-updates.timer` и его `.service` **замаскированы**: обновлениями управляет `alpha-updated` (DIST-009) — скачивает в фоне, ставит в окне обслуживания и не перезагружает NAS во время просмотра.
 - Версия образа — `/usr/share/alpha/version` (`ALPHA_OS_VERSION`, build-arg).
 
@@ -176,7 +182,7 @@ bootc хранит в origin развёртывания, как проверят
 
 ## Ограничения прототипа
 
-- Нет health-check-ов greenboot (DIST-011). Вето перезагрузки — адрес медиасервера `/api/v1/system/activity` (SRV-019) по HTTPS с пиннингом сертификата.
+- Вето перезагрузки — адрес медиасервера `/api/v1/system/activity` (SRV-019) по HTTPS с пиннингом сертификата.
 - Аппаратный транскод на AMD без H.264/HEVC, пока нет Mesa «freeworld» (LEGAL-010); NVIDIA — отдельный вариант образа (05 §4.3).
 - Пакеты не залочены по версиям (lockfile — отдельной задачей).
 - Офлайн-обновления с USB (`oci-archive`) политикой пока отклоняются: проверку подписи для них решим вместе с офлайн-обновлением.
