@@ -263,6 +263,10 @@ pub struct Functions {
     /// smb2_share_info_level` (7.x), the same values.
     pub share_enum_async: unsafe extern "C" fn(Ctx, c_int, smb2_command_cb, *mut c_void) -> c_int,
     pub free_data: unsafe extern "C" fn(Ctx, *mut c_void),
+    /// The synchronous close and disconnect wait without a deadline: a
+    /// server that vanished hangs them forever (the app froze on quit).
+    pub close_async: unsafe extern "C" fn(Ctx, *mut smb2fh, smb2_command_cb, *mut c_void) -> c_int,
+    pub disconnect_share_async: unsafe extern "C" fn(Ctx, smb2_command_cb, *mut c_void) -> c_int,
 }
 
 /// A function only 7.x exports, next to its new share-enumeration API: its
@@ -310,6 +314,8 @@ pub const SYMBOLS: &[&str] = &[
     "smb2_service",
     "smb2_share_enum_async",
     "smb2_free_data",
+    "smb2_close_async",
+    "smb2_disconnect_share_async",
 ];
 
 impl Functions {
@@ -370,6 +376,8 @@ impl Functions {
             service: sym!("smb2_service"),
             share_enum_async: sym!("smb2_share_enum_async"),
             free_data: sym!("smb2_free_data"),
+            close_async: sym!("smb2_close_async"),
+            disconnect_share_async: sym!("smb2_disconnect_share_async"),
         })
     }
 }

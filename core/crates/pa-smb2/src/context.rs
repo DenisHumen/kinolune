@@ -191,6 +191,31 @@ unsafe extern "C" fn enum_cb(
     reply.data = data;
 }
 
+/// Requests still running, counted by their callback. Boxed, so its address
+/// stays valid while libsmb2 holds it; freed only after the context is
+/// destroyed (destroying calls the callbacks of what is still pending).
+struct Pending {
+    left: usize,
+}
+
+unsafe extern "C" fn pending_cb(
+    _smb2: *mut sys::smb2_context,
+    _status: c_int,
+    _data: *mut c_void,
+    cb_data: *mut c_void,
+) {
+    // SAFETY: `cb_data` is the `Pending` passed with the request, alive
+    // until the context is destroyed.
+    let p = unsafe { &mut *cb_data.cast::<Pending>() };
+    p.left = p.left.saturating_sub(1);
+}
+
+/// How long closing a file or the share may take before it is given up: a
+/// server that went away must not hang the caller (BUG: the app froze on
+/// quit with the NAS off; closing runs on the thread that drops the last
+/// handle, the main thread then).
+const CLOSE_WAIT: Duration = Duration::from_secs(3);
+
 /// An open file on a [`Context`]. Only valid with the context that opened it;
 /// using it with another context, or after `close`, fails with an error
 /// instead of touching a dangling handle.
@@ -220,6 +245,9 @@ pub struct Context {
     /// Replies of share enumerations that did not finish; libsmb2 may
     /// still write to them, so they live until the context is destroyed.
     abandoned: Vec<*mut EnumReply>,
+    /// Close counters of requests given up on (the server did not answer);
+    /// freed when the context is destroyed.
+    abandoned_pending: Vec<*mut Pending>,
 }
 
 // SAFETY: a libsmb2 context is plain heap state plus a socket, with no
@@ -284,6 +312,7 @@ impl Context {
             connected: false,
             timeout: 0,
             abandoned: Vec::new(),
+            abandoned_pending: Vec::new(),
         };
         // SAFETY: valid context.
         unsafe { (lib.functions.set_authentication)(ctx.raw(), sys::SMB2_SEC_NTLMSSP) };
@@ -643,17 +672,37 @@ impl Context {
         Ok(())
     }
 
-    /// Closes an open file. The id is invalid afterwards.
+    /// Closes an open file. The id is invalid afterwards. Bounded: when the
+    /// server does not answer within a few seconds the handle is dropped on
+    /// this side and an error is returned.
     pub fn close(&mut self, file: FileId) -> Result<(), Error> {
         let fh = self.handle(Op::Close, file)?;
         self.files.remove(&file.id);
         self.clear_error();
-        // SAFETY: open handle of this context, removed from the map first.
-        let rc = unsafe { (self.f().close)(self.raw(), fh.as_ptr()) };
+        let pending = Box::into_raw(Box::new(Pending { left: 1 }));
+        // SAFETY: open handle of this context, removed from the map first;
+        // `pending` lives until the request finished or the context is gone.
+        let rc =
+            unsafe { (self.f().close_async)(self.raw(), fh.as_ptr(), pending_cb, pending.cast()) };
         if rc < 0 {
+            // SAFETY: libsmb2 did not take the pointer.
+            drop(unsafe { Box::from_raw(pending) });
             return Err(self.error(Op::Close, rc));
         }
-        Ok(())
+        // SAFETY: valid context and request counter.
+        if unsafe { drive(self.f(), self.raw(), pending, Instant::now() + CLOSE_WAIT) } {
+            // SAFETY: finished: libsmb2 no longer holds it.
+            drop(unsafe { Box::from_raw(pending) });
+            Ok(())
+        } else {
+            self.abandoned_pending.push(pending);
+            Err(Error::new(
+                Op::Close,
+                0,
+                0,
+                "the server did not answer the close".into(),
+            ))
+        }
     }
 
     /// Shares of the server (srvsvc `NetShareEnum`, level 1), in the
@@ -786,19 +835,42 @@ impl Drop for Context {
     fn drop(&mut self) {
         let raw = self.raw();
         let f = *self.f();
-        for (_, fh) in self.files.drain() {
-            // SAFETY: open handles of this context, each closed once.
-            unsafe { (f.close)(raw, fh.as_ptr()) };
-        }
-        // SAFETY: valid context, destroyed once; destroy also disconnects.
-        // The disconnect is network I/O on this context only, so it runs
+        // Polite close of the files and the share, all requests at once and
+        // bounded together: a server that went away costs a few seconds
+        // here, never a hang (the synchronous calls wait without a
+        // deadline). The network I/O is on this context only, so it runs
         // outside the lifecycle lock.
-        unsafe {
-            if self.connected {
-                (f.disconnect_share)(raw);
+        let deadline = Instant::now() + CLOSE_WAIT;
+        let pending = Box::into_raw(Box::new(Pending { left: 0 }));
+        let mut alive = true;
+        for (_, fh) in self.files.drain() {
+            // SAFETY: open handles of this context, each closed once;
+            // `pending` outlives the context.
+            if unsafe { (f.close_async)(raw, fh.as_ptr(), pending_cb, pending.cast()) } >= 0 {
+                // SAFETY: the callback runs only inside `service` below.
+                unsafe { (*pending).left += 1 };
             }
+        }
+        // SAFETY: valid context and counter.
+        alive &= unsafe { drive(&f, raw, pending, deadline) };
+        if self.connected && alive {
+            // SAFETY: as above.
+            if unsafe { (f.disconnect_share_async)(raw, pending_cb, pending.cast()) } >= 0 {
+                unsafe { (*pending).left += 1 };
+                // SAFETY: as above.
+                unsafe { drive(&f, raw, pending, deadline) };
+            }
+        }
+        // SAFETY: valid context, destroyed once: it closes the socket and
+        // calls the callbacks of requests still pending.
+        unsafe {
             let _lifecycle = lifecycle_lock();
             (f.destroy_context)(raw);
+        }
+        // SAFETY: the context that could write to them is gone.
+        drop(unsafe { Box::from_raw(pending) });
+        for p in self.abandoned_pending.drain(..) {
+            drop(unsafe { Box::from_raw(p) });
         }
         for reply in self.abandoned.drain(..) {
             // SAFETY: allocated by `list_shares` with `Box::into_raw`; the
@@ -892,6 +964,39 @@ unsafe fn read_shares(rep: &sys::srvsvc_NetrShareEnum_rep) -> Vec<ShareInfo> {
         })
         .filter(|s| !s.name.is_empty())
         .collect()
+}
+
+/// Services the context until the requests counted by `pending` finished
+/// (`true`) or `deadline` passed or the connection failed (`false`).
+///
+/// # Safety
+///
+/// `raw` is a valid context of `f`; `pending` is a live counter that only
+/// callbacks of this context decrement.
+unsafe fn drive(
+    f: &sys::Functions,
+    raw: *mut sys::smb2_context,
+    pending: *mut Pending,
+    deadline: Instant,
+) -> bool {
+    // SAFETY (reads of `*pending`): callbacks run only inside `service` on
+    // this thread.
+    while unsafe { std::ptr::read_volatile(&raw const (*pending).left) } > 0 {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        // SAFETY: valid context.
+        let (fd, events) = unsafe { ((f.get_fd)(raw), (f.which_events)(raw)) };
+        let revents = wait_socket(fd, events, Duration::from_millis(100));
+        if revents == 0 {
+            continue;
+        }
+        // SAFETY: valid context; `revents` are the poll results.
+        if unsafe { (f.service)(raw, revents) } < 0 {
+            return false;
+        }
+    }
+    true
 }
 
 /// Waits until the socket is ready for `events` (libsmb2's poll flags) or
