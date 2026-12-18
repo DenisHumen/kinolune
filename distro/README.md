@@ -28,6 +28,7 @@
 | `tests/iso-boot.sh` | DIST-007: загрузка ISO в QEMU/OVMF до установщика (TUI, затем текстовое меню), проверки на последовательной консоли, пробная установка через все экраны TUI |
 | `tests/build-iso-helper.sh` | DIST-007: `build-iso.sh` на фейковом движке контейнеров — helper, оставленный `KEEP=1`, переиспользуется только с теми же монтированиями, с другим `OUT_DIR` пересоздаётся (секунды, без контейнеров) |
 | `tests/vm-switch-rollback.sh` | сценарий фазы 0: switch → rollback → upgrade → rollback → digest-пин и возврат на тег |
+| `tests/vm-os-update.sh` | DIST-035, DIST-019: установленная система с v1; первый администратор медиасервера; через `/api/v1/system/update` — проверка видит v2, «установить» перезагружает в v2, «откатить» — обратно в v1 |
 | `tests/vm-install.sh` | DIST-005: установка `alpha-installer` по файлу ответов на виртуальный NVMe (UEFI), загрузка установленной системы, проверки по SSH, `bootc upgrade --check` против реестра |
 | `tests/wifi-hwsim.sh`, `tests/wifi-hwsim-vm.sh` | DIST-032: Wi-Fi приложения (клиент NetworkManager, `tool/nm_probe.dart`) в VM Fedora Cloud с `mac80211_hwsim` — точки WPA2 и открытая, пользователь группы `kinolune` без root |
 | `.work/` | локальные артефакты (диски, ключи SSH, логи); в git не попадает |
@@ -37,7 +38,8 @@
 ## Что в образе
 
 - **`alpha-updated` — настоящий агент обновлений** (Go, DIST-009): бинарник `/usr/libexec/alpha/alpha-updated` собирается в стадии `go-build` `Containerfile`, API — только на unix-сокете `/run/alpha-updated/api.sock` (`root:alpha-admin 0660`, `alpha-updated.socket`), состояние — `/var/lib/alpha/updated`. Подробно — [updated/README.md](updated/README.md).
-- **`alpha-media` пока заглушка** (`/usr/libexec/alpha/alpha-stub`, Python): `alpha-media` (:8487). Отвечает `GET /health` и `/healthz` JSON-ом с версией образа. Юниты с `DynamicUser=yes` и `ProtectSystem=strict`.
+- **`alpha-media` — настоящий медиасервер Kinolune** (DIST-019): тот же сервер, что в `packaging/server`, собирается вместе с образом в стадии `media-build` (Rust из той же базы Fedora; исходники воркспейса `build-image.sh` кладёт в контекст `media-src`, параллельность — `MEDIA_JOBS`). Бинарник — `/usr/libexec/alpha/alpha-media`, HTTPS на :8487 с самоподписанным сертификатом, состояние — `/var/lib/alpha-media` (сертификат там же: его пиннит `alpha-updated` для вето перезагрузки). Медиатеки выбираются из шары `Media` (`ALPHA_MEDIA_ROOTS=/var/srv/media`), свои настройки — `/etc/alpha-media/env`. Юнит с `DynamicUser=yes`, `ProtectSystem=strict` и группами `render`, `video`, `alpha-users`, `alpha-admin`.
+- **FFmpeg медиасервера** — наша LGPL-сборка (`tools/ffmpeg/server.sh`, стадия `media-ffmpeg`) в `/usr/lib/alpha-media`, собрана против библиотек образа (`PA_FF_SYSTEM_LIBS=1`), поэтому в её libva загружаются драйверы VA-API образа. **OpenH264 в ОС нет**: бинарник Cisco можно брать только у Cisco, поэтому H.264 ОС кодирует аппаратно (`h264_vaapi`), а без GPU — только копирует поток. Драйверы: Intel — `libva-intel-media-driver`, `libvpl`, `intel-vpl-gpu-rt`; AMD — Mesa из Fedora (без H.264/HEVC; Mesa «freeworld» из RPM Fusion ждёт LEGAL-010). Что умеет машина — `vainfo`.
 - **`alpha-admin`** (DIST-013) — настоящий бэкенд админки: HTTPS на :443 с самоподписанным сертификатом, :80 перенаправляет и отвечает `/health`; только LAN; работает от пользователя `alpha-admin`, права на D-Bus — через polkit-правило, пароли проверяет PAM-помощник `alpha-admin-auth`. Подробно — [admin/README.md](admin/README.md).
 - **Samba** (DIST-018, ADR-0172): SMB3 только на 445 (NetBIOS выключен), `vfs_fruit` для macOS, `server string = Kinolune OS (%h)`. Статический `/etc/samba/smb.conf` подключает `/etc/samba/smb.conf.d/kinolune.conf`, который `alpha-samba-config.service` рендерит при каждой загрузке из настроек админки (`/var/lib/alpha/samba/settings.json`). Шары: `Media` → `/var/srv/media` (пользователи NAS читают и пишут), `Users` → `/var/srv/users/<имя>` (каждый видит только свою папку), `TimeMachine` → `/var/srv/timemachine/<имя>` (резервные копии Mac). **Анонимного доступа по умолчанию нет**; чтение `Media` без пароля (для телевизоров) включается в админке, записи для гостя нет никогда. Пользователи NAS — люди в группах `alpha-users`, `wheel`, `alpha-admin`; пароль Samba = пароль пользователя (ставится при создании и смене пароля в админке, при входе в админку, из установщика). Типы SELinux шар — `samba_share_t` (`file_contexts.local`). **wsdd** (Windows), **Avahi** + nss-mdns (`<hostname>.local`, Samba сама анонсирует `_smb._tcp` и `_adisk._tcp`).
 - **firewalld**: зона по умолчанию `home`; открыты http, https, 445/tcp, 8487/tcp, mdns, ws-discovery и стандартный dhcpv6-client. `ssh`, `samba-client` и NetBIOS 137–139 закрыты (DIST-018).
@@ -174,8 +176,8 @@ bootc хранит в origin развёртывания, как проверят
 
 ## Ограничения прототипа
 
-- Нет брендинга (DIST-003), `alpha-admin` и медиасервер — заглушки (DIST-013), нет health-check-ов greenboot (DIST-011). Вето перезагрузки — адрес медиасервера `/api/v1/system/activity` (SRV-019) по HTTPS с пиннингом сертификата.
-- Нет настоящих сервисов (DIST-009, DIST-013), нет health-check-ов greenboot (DIST-011).
+- Нет health-check-ов greenboot (DIST-011). Вето перезагрузки — адрес медиасервера `/api/v1/system/activity` (SRV-019) по HTTPS с пиннингом сертификата.
+- Аппаратный транскод на AMD без H.264/HEVC, пока нет Mesa «freeworld» (LEGAL-010); NVIDIA — отдельный вариант образа (05 §4.3).
 - Пакеты не залочены по версиям (lockfile — отдельной задачей).
 - Офлайн-обновления с USB (`oci-archive`) политикой пока отклоняются: проверку подписи для них решим вместе с офлайн-обновлением.
 - Проверено только в QEMU/KVM; железо (Intel N100, AMD APU, `vainfo`, QSV/VAAPI) — отдельно.

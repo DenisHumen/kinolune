@@ -37,3 +37,16 @@ cockpit-ws
 
 # System summary with the Kinolune OS logo (DIST-003, /etc/xdg/fastfetch/config.jsonc)
 fastfetch
+
+# Media server (DIST-019): libraries of its FFmpeg (/usr/lib/alpha-media) and
+# hardware video. Intel: iHD driver and oneVPL runtime; AMD: Mesa's VA-API
+# driver (Fedora builds it without H.264/HEVC; the RPM Fusion "freeworld" Mesa
+# with them waits for LEGAL-010). vainfo shows what a machine can do.
+libdav1d
+zimg
+libva
+libva-intel-media-driver
+libvpl
+intel-vpl-gpu-rt
+mesa-dri-drivers
+libva-utils

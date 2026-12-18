@@ -333,7 +333,7 @@ REPL="$(python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["snapshot"
 check "replaced /var kept with schema 2" test "$(top "cat /run/t/@var-snapshots/${REPL}${DB#/var}")" = schema=2
 check "no pending marker left" test -z "$(top "ls /run/t/@var-snapshots/pending.json 2>/dev/null || true")"
 check "SELinux labels survived the restore" vm "ls -Zd /var/lib | grep -q var_lib_t"
-check "media server (old version) answers" vm "curl -fsS http://127.0.0.1:8487/health"
+check "media server (old version) answers" vm "curl -fsSk https://127.0.0.1:8487/health"
 check "agent status shows the restore" python3 -c \
     'import json,sys; v=json.load(sys.stdin)["var_snapshots"]; assert v["last_restore"]["version"]=="0.0.1-install.2", v' \
     <<< "$(api http://localhost/v1/status)"
