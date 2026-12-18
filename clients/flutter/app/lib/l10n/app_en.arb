@@ -5274,6 +5274,7 @@
     }
   },
   "onboardingTryDemo": "Try the demo library",
+  "osUpdateCurrent": "Installed now: {version}",
   "@osUpdateCurrent": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036).",
     "placeholders": {
@@ -5282,15 +5283,15 @@
       }
     }
   },
-  "osUpdateCurrent": "Installed now: {version}",
+  "osUpdateDo": "Update",
   "@osUpdateDo": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
   },
-  "osUpdateDo": "Update",
+  "osUpdateDuration": "The download takes a few minutes, and you can keep watching meanwhile. The restart takes about two minutes.",
   "@osUpdateDuration": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
   },
-  "osUpdateDuration": "The download takes a few minutes, and you can keep watching meanwhile. The restart takes about two minutes.",
+  "osUpdateFailed": "That did not work: {error}",
   "@osUpdateFailed": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036).",
     "placeholders": {
@@ -5299,19 +5300,19 @@
       }
     }
   },
-  "osUpdateFailed": "That did not work: {error}",
+  "osUpdateForbidden": "The system can only be updated from the device's own screen.",
   "@osUpdateForbidden": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
   },
-  "osUpdateForbidden": "The system can only be updated from the device's own screen.",
+  "osUpdateHalted": "This version is on hold. Try again later.",
   "@osUpdateHalted": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
   },
-  "osUpdateHalted": "This version is on hold. Try again later.",
+  "osUpdateNotes": "What's new",
   "@osUpdateNotes": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
   },
-  "osUpdateNotes": "What's new",
+  "osUpdateNotice": "Kinolune OS {version} is available",
   "@osUpdateNotice": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036).",
     "placeholders": {
@@ -5320,7 +5321,7 @@
       }
     }
   },
-  "osUpdateNotice": "Kinolune OS {version} is available",
+  "osUpdateReady": "Update {version} is downloaded",
   "@osUpdateReady": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036).",
     "placeholders": {
@@ -5329,27 +5330,27 @@
       }
     }
   },
-  "osUpdateReady": "Update {version} is downloaded",
+  "osUpdateRebootLater": "Later",
   "@osUpdateRebootLater": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
   },
-  "osUpdateRebootLater": "Later",
+  "osUpdateRebootNote": "The device restarts into the new version; it takes a couple of minutes.",
   "@osUpdateRebootNote": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
   },
-  "osUpdateRebootNote": "The device restarts into the new version; it takes a couple of minutes.",
+  "osUpdateRebootNow": "Restart now",
   "@osUpdateRebootNow": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
   },
-  "osUpdateRebootNow": "Restart now",
+  "osUpdateRestarting": "Restarting…",
   "@osUpdateRestarting": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
   },
-  "osUpdateRestarting": "Restarting…",
+  "osUpdateRollbackNote": "The device restarts into the previous version.",
   "@osUpdateRollbackNote": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
   },
-  "osUpdateRollbackNote": "The device restarts into the previous version.",
+  "osUpdateSize": "Size: {size}.",
   "@osUpdateSize": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036).",
     "placeholders": {
@@ -5358,11 +5359,10 @@
       }
     }
   },
-  "osUpdateSize": "Size: {size}.",
+  "osUpdateTitle": "Kinolune OS update",
   "@osUpdateTitle": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
   },
-  "osUpdateTitle": "Kinolune OS update",
   "personalAddFolder": "Add a folder",
   "personalAllVideos": "All videos",
   "personalCannotPlay": "This video cannot be played here.",
