@@ -87,8 +87,18 @@ void main() {
     // The movie page: «2022 · 4 мин».
     // DSN-030: the facts are chips.
     final facts = find.byKey(const ValueKey('detail-meta'));
-    expect(find.descendant(of: facts, matching: find.text('2022')), findsOne);
-    expect(find.descendant(of: facts, matching: find.text('4 min')), findsOne);
+    // DSN-051: the facts are one line of text («2022 · 4 min · …»).
+    expect(
+      find.descendant(of: facts, matching: find.textContaining('2022')),
+      findsOne,
+    );
+    expect(
+      find.descendant(
+        of: facts,
+        matching: find.textContaining(RegExp('4[ \u00a0]min')),
+      ),
+      findsOne,
+    );
 
     // «Техническая информация» → «Длительность 4 мин».
     await t.scrollUntilVisible(
@@ -129,7 +139,10 @@ void main() {
     await settle(t, 10);
     await t.tap(find.text('Charge').first);
     await settle(t, 10);
-    expect(_inDetail(find.textContaining('3 min left')), findsOneWidget);
+    expect(
+      _inDetail(find.textContaining(RegExp('3[ \u00a0]min[ \u00a0]left'))),
+      findsOneWidget,
+    );
 
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);

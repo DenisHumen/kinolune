@@ -24,6 +24,9 @@ class MatchBadge extends StatelessWidget {
         ?.reviewInbox;
     if (inbox != null) return const SizedBox.shrink();
     final low = c < .75;
+    // DSN-051: a sure match says nothing (writing.md: no jargon); only an
+    // unsure one asks to be checked.
+    if (!low) return const SizedBox.shrink();
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
