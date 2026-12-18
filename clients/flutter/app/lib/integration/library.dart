@@ -22,6 +22,7 @@ export 'package:pa_library/pa_library.dart'
         OpenedLibrary,
         LibraryOpenFailure,
         LibraryRepairMode,
+        isLibraryInUse,
         // LIB-030 the library mended itself
         LibraryRepaired,
         LibraryRepairs,

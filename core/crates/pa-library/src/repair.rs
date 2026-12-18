@@ -115,7 +115,7 @@ pub fn open_repairing(path: impl AsRef<Path>) -> Result<(Connection, Option<Repa
 fn repair_or_roll_back(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error> {
     match repair(path, problems.clone()) {
         Ok(mut report) => {
-            report.user_data_lost = backups::user_data_lost(path, &report.tables);
+            report.user_data_lost = backups::user_data_lost(path, path, &report.tables);
             if report.user_data_lost
                 && let Some(copy) = backups::newest_intact(path)
                 && backups::restore(path, &copy.path).is_ok()
@@ -315,7 +315,7 @@ pub fn repair_open(
         // LIB-030: a rebuild that lost user data gives way to the newest
         // intact copy, migrated to this build's schema first.
         let mut restored = None;
-        let mut lost = backups::user_data_lost(&fresh, &rebuilt.0);
+        let mut lost = backups::user_data_lost(path, &fresh, &rebuilt.0);
         if lost
             && let Some(copy) = backups::newest_intact(path)
             && stage_copy(&copy.path, &staged).is_ok()

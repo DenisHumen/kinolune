@@ -8,6 +8,8 @@ import 'package:kinolune/integration/library.dart' show LibraryRepairMode;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/library_open_error.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_core/pa_core.dart' show LibraryError;
+import 'package:pa_library/pa_library.dart' show LibraryOpenFailure;
 
 void main() {
   for (final ff in FormFactor.values) {
@@ -35,6 +37,35 @@ void main() {
       // Busy until the app replaces the screen: no second press.
       expect(find.byKey(const ValueKey('library-open-retry')), findsNothing);
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    });
+
+    // LIB-030: another Kinolune process has the library open: close it
+    // and try again; no repair under the running app.
+    testWidgets('${ff.name}: open in another window', (t) async {
+      var retries = 0;
+      await t.pumpWidget(
+        LibraryOpenErrorApp(
+          formFactor: ff,
+          reason: const LibraryOpenFailure(
+            LibraryError(
+              code: 'in_use',
+              message: 'the library is open in another Kinolune process',
+            ),
+            attempts: 4,
+          ),
+          onRetry: () => retries++,
+          onRepair: (_) async => fail('no repair under another app'),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('already open in another Kinolune window'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('library-open-repair')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('library-open-retry')));
+      await t.pump();
+      expect(retries, 1);
     });
 
     testWidgets('${ff.name}: «Repair» asks first, repairs, opens again', (

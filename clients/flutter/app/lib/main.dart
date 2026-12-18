@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:ui' show AppExitResponse;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' as core;
@@ -203,6 +204,7 @@ Future<void> main(List<String> args) async {
     // with the passwords of the store opened above.
     final lib = library;
     if (lib is RustLibrary) await lib.connectSources(dir.path);
+    if (lib is RustLibrary) _checkpointOnLeave(lib);
     // Posters and backdrops through the core's disk cache (LIB-013); without
     // the core they load straight from the network.
     try {
@@ -781,6 +783,20 @@ Future<OpenedLibrary> _openLibrary(String dir, FormFactor formFactor) async {
       await retry.future;
     }
   }
+}
+
+/// LIB-030 (1): the database's log goes into its file when the app quits
+/// (desktop asks first) or leaves the screen (a phone or a TV box may end a
+/// background app without a word), so an ended process leaves a whole file.
+/// The listener lives as long as the app.
+void _checkpointOnLeave(RustLibrary library) {
+  AppLifecycleListener(
+    onHide: () => unawaited(library.checkpoint()),
+    onExitRequested: () async {
+      await library.checkpoint();
+      return AppExitResponse.exit;
+    },
+  );
 }
 
 void _checkCoreFlavor() {

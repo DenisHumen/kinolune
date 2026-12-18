@@ -49,7 +49,8 @@ use crate::frb_generated::StreamSink;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryError {
     /// Stable code (CORE-009, ADR-0121): `not_found`, `invalid`, `denied`,
-    /// `io`, `unreachable`, `database`, `database_version`,
+    /// `io`, `unreachable`, `database`, `database_version`, `in_use` (the
+    /// library is open in another Kinolune process, LIB-030),
     /// `database_corrupt` (a damaged page: call
     /// [`CoreLibrary::check_integrity`] with `force`, BUG-076),
     /// `foreign_database`, `sync`, `provider`, `secrets`, `internal`; file
@@ -486,6 +487,8 @@ pub fn library_has_pre_migration_copy(path: String) -> bool {
 /// next scan recomputes what the repair lost.
 pub fn repair_library_file(path: String, mode: CoreRepairMode) -> Result<CoreRepairSummary> {
     let path = std::path::Path::new(&path);
+    // Never under another Kinolune process that has it open (LIB-030).
+    let _lock = app_lock(path)?;
     // The app writes the outcome to its diagnostics log.
     Ok(match mode {
         CoreRepairMode::Rebuild => pa_library::repair_file(path, true)
@@ -849,14 +852,31 @@ pub struct CoreLibrary {
     sync: Mutex<Option<Weak<SyncService>>>,
     proxy: Mutex<Option<pa_proxy::Proxy>>,
     opener: Arc<c::SourceOpener>,
+    /// LIB-030: this process's lock on the database, held while open.
+    _lock: Arc<crate::app_lock::AppLock>,
+}
+
+/// The lock of the database at `path`, or `in_use` when another Kinolune
+/// process has it open (LIB-030).
+fn app_lock(path: &Path) -> Result<Arc<crate::app_lock::AppLock>> {
+    crate::app_lock::lock(path).map_err(|e| match e {
+        crate::app_lock::LockError::InUse => {
+            LibraryError::new("in_use", "the library is open in another Kinolune process")
+        }
+        crate::app_lock::LockError::Io(e) => LibraryError::new("io", format!("library lock: {e}")),
+    })
 }
 
 impl CoreLibrary {
     /// Opens (creating and migrating) the database file at `path`. A
     /// `pa_library` v0 file is refused: open a new file and import it.
     pub fn open(path: String) -> Result<CoreLibrary> {
+        // Before the file is touched: a second app must not migrate or
+        // repair a database the first one is writing (LIB-030).
+        let lock = app_lock(Path::new(&path))?;
         let catalog = Arc::new(c::Catalog::open(path)?);
         Ok(Self {
+            _lock: lock,
             opener: Arc::new(c::SourceOpener::new(Arc::clone(&catalog))),
             catalog,
             cancel: Mutex::new(None),
@@ -865,6 +885,13 @@ impl CoreLibrary {
             sync: Mutex::new(None),
             proxy: Mutex::new(None),
         })
+    }
+
+    /// LIB-030: writes the database's log into the file before the app
+    /// quits (desktop) or goes to the background (phones, which may end it
+    /// there). `true` if the whole log was written.
+    pub fn checkpoint(&self) -> Result<bool> {
+        Ok(self.catalog.checkpoint()?)
     }
 
     /// Reaches SMB and WebDAV sources through the source manager
