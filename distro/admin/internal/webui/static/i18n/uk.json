@@ -411,5 +411,10 @@
   "disk.drives": "Накопичувачі",
   "disk.model": "Модель",
   "disk.type": "Тип",
-  "disk.state": "Стан"
+  "disk.state": "Стан",
+  "net.dev_state.disconnected": "не підключено",
+  "net.dev_state.unavailable": "недоступно",
+  "net.dev_state.unmanaged": "не керується",
+  "net.dev_state.connecting": "підключається",
+  "net.dev_state.unknown": "—"
 }

@@ -340,7 +340,7 @@ async function network(main) {
           h('thead', h('tr', [t('net.iface'), t('net.type'), t('net.state'), 'IPv4', t('net.gateway'), 'DNS'].map((x) => h('th', x)))),
           h('tbody', (st.devices || []).filter((d) => d.type !== 'loopback').map((d) => h('tr',
             h('td', h('div', d.interface), h('div.caption.mono', d.hw_address || '')),
-            h('td', d.type), h('td', d.state === 'activated' ? chip(t('net.up'), 'ok') : chip(d.state || '—')),
+            h('td', d.type), h('td', d.state === 'activated' ? chip(t('net.up'), 'ok') : chip(((k) => (t(k) === k ? d.state : t(k)))(`net.dev_state.${d.state || 'unknown'}`))),
             h('td.mono', (d.ipv4 || []).join(', ') || '—'), h('td.mono', d.gateway4 || '—'), h('td.mono', (d.dns4 || []).join(', ') || '—'))))))));
     }
     if (!failed(conns)) {
