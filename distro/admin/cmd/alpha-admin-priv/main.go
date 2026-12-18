@@ -38,9 +38,9 @@ func main() {
 	h := privhelper.New(authhelper.NewSystem(), log)
 	switch *ops {
 	case "accounts":
-		h.Refuse = []string{privhelper.OpPoolCreate}
+		h.Refuse = privhelper.StorageOps
 	case "storage":
-		h.Only = []string{privhelper.OpPoolCreate}
+		h.Only = privhelper.StorageOps
 	default:
 		fmt.Fprintf(os.Stderr, "unknown -ops %q\n", *ops)
 		os.Exit(2)

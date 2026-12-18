@@ -334,5 +334,24 @@
   "notice.space_full.title": "Места почти нет: {path}",
   "notice.space_full.text": "Занято {percent} %, свободно {free}. Запись скоро остановится.",
   "notice.scrub_errors.title": "Проверка пула {pool} нашла ошибки",
-  "notice.scrub_errors.text": "Ошибок: {errors}. Подробности — в журнале alpha-scrub."
+  "notice.scrub_errors.text": "Ошибок: {errors}. Подробности — в журнале alpha-scrub.",
+
+  "pool.health_ok": "всё в порядке",
+  "pool.health_degraded": "не хватает диска",
+  "pool.health_rebuilding": "восстанавливается",
+  "pool.health_unknown": "состояние неизвестно",
+  "pool.member_failed": "Диск {disk} отказал",
+  "pool.member_missing": "Диск {disk} пропал",
+  "pool.member_rebuilding": "Диск {disk} заполняется",
+  "pool.member_spare": "Диск {disk} в запасе",
+  "pool.unknown_disk": "без имени",
+  "pool.rebuild": "Восстановлено {p} %",
+  "pool.replace": "Заменить диск",
+  "pool.replace_title": "Замена диска в пуле {name}",
+  "pool.replace_text": "Выберите новый диск — он займёт место отказавшего. Файлы перенесутся на него сами; пулом можно пользоваться и во время восстановления.",
+  "pool.replace_erase": "Всё, что есть на новом диске, будет стёрто.",
+  "pool.pick_one": "Выберите новый диск",
+  "pool.replace_confirm": "Новый диск будет стёрт. Введите пароль администратора, чтобы продолжить.",
+  "pool.replace_started": "Замена началась, восстановление идёт в фоне",
+  "pool.replace_need_disk": "Подключите новый диск, чтобы заменить отказавший."
 }

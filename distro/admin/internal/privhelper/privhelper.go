@@ -55,7 +55,15 @@ const (
 	// OpPoolCreate wipes the chosen disks and builds a data pool (DIST-015);
 	// needs an administrator's password.
 	OpPoolCreate = "pool_create"
+	// OpPoolStatus reports the health of every pool (DIST-017).
+	OpPoolStatus = "pool_status"
+	// OpPoolReplace puts a new disk in place of a failed one (DIST-017);
+	// needs an administrator's password.
+	OpPoolReplace = "pool_replace"
 )
+
+// StorageOps are done by the storage helper only.
+var StorageOps = []string{OpPoolCreate, OpPoolStatus, OpPoolReplace}
 
 // Error codes of Response.Error.
 const (
@@ -123,6 +131,8 @@ type Response struct {
 	Settings *samba.Settings `json:"settings,omitempty"`
 	SSH      *SSHState       `json:"ssh,omitempty"`
 	Plan     *storage.Plan   `json:"plan,omitempty"`
+	// Health of each pool by name (OpPoolStatus, OpPoolReplace).
+	Health map[string]storage.Health `json:"health,omitempty"`
 }
 
 // Runner runs a system command without a shell; stdin carries secrets and
@@ -317,11 +327,19 @@ func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 		st, err := h.ssh(ctx)
 		return Response{SSH: &st}, err
 	case OpPoolCreate:
-		plan, err := h.createPool(ctx, req)
+		var plan storage.Plan
+		err := h.storageLocked(func() (err error) { plan, err = h.createPool(ctx, req); return err })
 		if err != nil {
 			return Response{}, err
 		}
 		return Response{Plan: &plan}, nil
+	case OpPoolStatus:
+		return Response{Health: h.poolHealth(ctx)}, nil
+	case OpPoolReplace:
+		if err := h.storageLocked(func() error { return h.replaceDisk(ctx, req) }); err != nil {
+			return Response{}, err
+		}
+		return Response{Health: h.poolHealth(ctx)}, nil
 	default:
 		return Response{}, fail(CodeBadRequest, "unknown operation %q", req.Op)
 	}
@@ -576,6 +594,68 @@ func (h *Helper) verifyAdmin(req Request) error {
 	return nil
 }
 
+// storageLocked runs f holding the storage lock: one change to disks at a
+// time across the helper processes.
+func (h *Helper) storageLocked(f func() error) error {
+	dir := h.Storage.Work
+	if dir == "" {
+		dir = storage.DefaultPaths.Work
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	lf, err := os.OpenFile(filepath.Join(dir, "storage.lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	defer lf.Close()
+	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	return f()
+}
+
+// poolHealth is the health of every pool.
+func (h *Helper) poolHealth(ctx context.Context) map[string]storage.Health {
+	out := map[string]storage.Health{}
+	for _, p := range storage.List(h.Storage) {
+		out[p.Name] = storage.Status(ctx, h.Run, h.Storage, p.Name, nil)
+	}
+	return out
+}
+
+// replaceDisk: the administrator's password, the new disk checked as root,
+// then `mdadm --add` or `btrfs replace` (DIST-017).
+func (h *Helper) replaceDisk(ctx context.Context, req Request) error {
+	if err := h.verifyAdmin(req); err != nil {
+		return err
+	}
+	if err := storage.ValidName(req.Pool); err != nil {
+		return fail(CodeBadRequest, "%v", err)
+	}
+	if len(req.Disks) != 1 {
+		return fail(CodeBadRequest, "one new disk expected")
+	}
+	known := false
+	for _, p := range storage.List(h.Storage) {
+		known = known || p.Name == req.Pool
+	}
+	if !known {
+		return fail(CodeNotFound, "no pool %q", req.Pool)
+	}
+	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks, storage.PoolUUIDs(h.Storage))
+	if err != nil {
+		return fail(CodeConflict, "%v", err)
+	}
+	h.log().Info("replacing a disk", "pool", req.Pool, "disk", disks[0].Path, "actor", req.Actor)
+	c := &storage.Creator{Run: h.Run, Paths: h.Storage}
+	if err := c.Replace(ctx, req.Pool, disks[0]); err != nil {
+		h.log().Error("disk not replaced", "pool", req.Pool, "err", err)
+		return fail(CodeFailed, "%v", err)
+	}
+	return nil
+}
+
 // createPool: the administrator's password, then the disks checked again
 // here as root (never trusting the daemon's list), then the pool.
 func (h *Helper) createPool(ctx context.Context, req Request) (storage.Plan, error) {
@@ -585,7 +665,7 @@ func (h *Helper) createPool(ctx context.Context, req Request) (storage.Plan, err
 	if err := storage.ValidName(req.Pool); err != nil {
 		return storage.Plan{}, fail(CodeBadRequest, "%v", err)
 	}
-	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks)
+	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks, storage.PoolUUIDs(h.Storage))
 	if err != nil {
 		return storage.Plan{}, fail(CodeConflict, "%v", err)
 	}

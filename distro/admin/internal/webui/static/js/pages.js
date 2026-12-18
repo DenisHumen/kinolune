@@ -495,6 +495,43 @@ async function disks(main) {
     } catch (e) { fail(e); }
     draw().catch(fail);
   };
+  // Replacing a failed or missing disk (DIST-017).
+  const replaceDisk = async (st, p) => {
+    let picked = null;
+    const list = h('div.stack', (st.disks || []).map((d) => h('label.row',
+      h('input', { type: 'radio', name: 'replace-disk', 'data-testid': `replace-disk-${d.id}`, onchange: () => { picked = d.id; } }),
+      h('div', h('strong', d.model || d.id), h('div.caption', [bytes(d.size), d.device, d.has_data ? t('pool.has_data') : null].filter(Boolean).join(' · '))),
+      healthChip(d.health || {}))));
+    const err = h('div.alert.bad', { hidden: true });
+    const ok = await dialog({
+      title: t('pool.replace_title', { name: p.name }),
+      testid: 'replace-wizard',
+      body: h('div.stack', h('p', t('pool.replace_text')), list, h('div.alert.warn', t('pool.replace_erase')), err),
+      buttons: [{ label: t('common.cancel'), kind: 'ghost', value: null }, {
+        label: t('pool.replace'), kind: 'danger', testid: 'confirm', onClick: () => { err.textContent = t('pool.pick_one'); err.hidden = !!picked; return !!picked; },
+      }],
+    });
+    if (!ok) return;
+    const pw = await askAdminPassword(t('pool.replace_confirm'));
+    if (!pw) return;
+    try {
+      await post(`/api/v1/storage/pools/${encodeURIComponent(p.name)}/replace`, { disk: picked, admin_password: pw });
+      toast(t('pool.replace_started'), 'ok');
+    } catch (e) { fail(e); }
+    draw().catch(fail);
+  };
+  const healthBox = (st, p) => {
+    const hl = p.health;
+    if (!hl) return null;
+    const kind = { ok: 'ok', degraded: 'bad', rebuilding: 'warn', unknown: '' }[hl.state] || '';
+    const bad = (hl.members || []).filter((m) => m.state !== 'ok');
+    return h('div.stack', { 'data-testid': `pool-health-${p.name}` },
+      h('div.row', chip(t(`pool.health_${hl.state}`), kind)),
+      bad.length ? h('ul', bad.map((m) => h('li', t(`pool.member_${m.state}`, { disk: m.device || t('pool.unknown_disk') })))) : null,
+      hl.rebuild >= 0 ? h('div', meter(hl.rebuild, 2, 2), h('div.caption', t('pool.rebuild', { p: num(hl.rebuild * 100) }))) : null,
+      hl.state === 'degraded' && (st.disks || []).length ? h('div.row', h('button.danger', { type: 'button', 'data-testid': `pool-replace-${p.name}`, onclick: () => replaceDisk(st, p).catch(fail) }, t('pool.replace'))) : null,
+      hl.state === 'degraded' && !(st.disks || []).length ? h('p.caption', t('pool.replace_need_disk')) : null);
+  };
   const poolsPanel = (st) => {
     if (failed(st)) return null;
     const pools = st.pools || [];
@@ -503,7 +540,8 @@ async function disks(main) {
       pools.length ? h('div.stack', pools.map((p) => h('div.stack',
         h('div.row.between', h('div', h('strong', p.name), h('div.caption', p.layout)),
           p.mounted ? chip(t('pool.mounted'), 'ok') : chip(t('pool.not_mounted'), 'bad')),
-        p.size ? h('div', meter(1 - p.free / p.size), h('div.caption', t('pool.usage', { free: bytes(p.free), size: bytes(p.size) }))) : null)))
+        p.size ? h('div', meter(1 - p.free / p.size), h('div.caption', t('pool.usage', { free: bytes(p.free), size: bytes(p.size) }))) : null,
+        healthBox(st, p))))
         : h('p.muted', (st.disks || []).length ? t('pool.none') : t('pool.no_disks')),
       add ? h('div.row', add) : null);
   };
@@ -527,6 +565,8 @@ async function disks(main) {
     body.replaceChildren(poolsPanel(st), ...(drives.length ? drives : [panel(null, h('p.muted', t('disk.none')))]), (d.other || []).length ? panel(t('disk.other'), blocks(d.other)) : null);
   }
   await draw();
+  // A rebuild moves on by itself: follow it.
+  every(10000, () => draw().catch(fail));
 }
 
 // --- system: services, journal, power ----------------------------------------------------

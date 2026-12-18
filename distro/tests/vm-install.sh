@@ -129,11 +129,15 @@ vm_start() {
                 -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0)
     fi
     if (( HDDS > 0 )); then
-        extra+=(-device ahci,id=sata)
-        local i
+        # Six ports per AHCI controller: a second one past six disks.
+        local i ctl
         for i in $(seq 1 "${HDDS}"); do
+            ctl="sata$(( (i - 1) / 6 ))"
+            if (( (i - 1) % 6 == 0 )); then
+                extra+=(-device "ahci,id=${ctl}")
+            fi
             extra+=(-drive "file=${W}/hdd${i}.raw,format=raw,if=none,id=hdd${i},cache=unsafe"
-                    -device "ide-hd,drive=hdd${i},bus=sata.$((i - 1)),serial=kinolunehdd${i}")
+                    -device "ide-hd,drive=hdd${i},bus=${ctl}.$(( (i - 1) % 6 )),serial=kinolunehdd${i}")
         done
     fi
     nice -n 10 "${QEMU_EXEC_ARR[@]}" qemu-system-x86_64 \
@@ -330,7 +334,7 @@ csrf="$("${c[@]}" --data '{"username":"admin","password":"kinolune-test-pw"}' "$
     grep -o '"csrf_token":"[^"]*"' | cut -d'"' -f4)"
 [[ -n "${csrf}" ]] || { echo "no admin session" >&2; exit 1; }
 info="$("${c[@]}" "${A}/api/v1/storage")"
-ids="$(grep -o '"disks":\[.*' <<< "${info}" | grep -o '"id":"[^"]*"' | cut -d'"' -f4 | sed 's/.*/"&"/' | paste -sd, -)"
+ids="$(grep -o '"disks":\[.*' <<< "${info}" | grep -oE '"id":"[^"]*kinolunehdd[123]"' | cut -d'"' -f4 | sed 's/.*/"&"/' | paste -sd, -)"
 echo "candidates: ${ids}"
 [[ "$(tr -cd , <<< "${ids}" | wc -c)" == 2 ]] || { echo "expected 3 candidate disks: ${info}" >&2; exit 1; }
 "${c[@]}" -H "X-CSRF-Token: ${csrf}" --data "{\"goal\":\"balanced\",\"disks\":[${ids}]}" "${A}/api/v1/storage/plan"
@@ -533,6 +537,87 @@ NOTICES
     check "a notice about the pool within 5 minutes (${got:-none} s)" test -n "${got}"
     check "the notice is critical" grep -q '"level":"critical"' "${W}/notices.json"
     check "the pool still mounted, degraded" test "$(vm findmnt -no FSTYPE /var/srv/pools/media)" = btrfs
+fi
+
+# --- 10, 11. replacing a disk through the admin (DIST-017) ----------------------------------
+# admin.sh METHOD PATH [JSON]: one call to the admin API as admin; prints the
+# body, fails on an HTTP error.
+cat > "${W}/admin.sh" <<'ADMIN'
+#!/bin/bash
+set -euo pipefail
+A=https://127.0.0.1
+c=(curl -sSk -b /root/admin.cookie -c /root/admin.cookie -H 'Content-Type: application/json' -H "Origin: ${A}")
+# The session of the last call if it is still there: a log-in per call would
+# run into the admin's limit on log-ins (10 a minute).
+csrf="$("${c[@]}" "${A}/api/v1/session" | grep -o '"csrf_token":"[^"]*"' | cut -d'"' -f4 || true)"
+if [[ -z "${csrf}" ]]; then
+    csrf="$("${c[@]}" --data '{"username":"admin","password":"kinolune-test-pw"}' "${A}/api/v1/session" |
+        grep -o '"csrf_token":"[^"]*"' | cut -d'"' -f4)"
+fi
+args=(-X "$1")
+[[ -n "${3:-}" ]] && args+=(-H "X-CSRF-Token: ${csrf}" --data "$3")
+code="$("${c[@]}" -o /root/admin-out.json -w '%{http_code}' --max-time 340 "${args[@]}" "${A}$2")"
+cat /root/admin-out.json
+echo
+[[ "${code}" =~ ^2 ]] || { echo "HTTP ${code}" >&2; exit 1; }
+ADMIN
+# admin METHOD PATH [JSON]: admin.sh on the VM, the JSON quoted for its shell
+# (ssh joins the arguments into one command line).
+admin() { vm "bash /root/admin.sh $1 $2 $(printf '%q' "${3:-}")"; }
+# pool_state NAME: the pool's health state from the admin API.
+pool_state() {
+    admin GET /api/v1/storage | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+p = [x for x in d["pools"] if x["name"] == sys.argv[1]]
+print((p[0].get("health") or {}).get("state", "none") if p else "none")' "$1"
+}
+wait_pool() { # wait_pool NAME STATE SECONDS
+    local start s=""
+    start=$(date +%s)
+    while (( $(date +%s) - start < $3 )); do
+        s="$(pool_state "$1" 2>/dev/null || true)"
+        [[ "${s}" == "$2" ]] && return 0
+        sleep 5
+    done
+    die "pool $1 is '${s}', expected '$2' (see ${W}/admin.log)"
+}
+if (( HDDS >= 7 )); then
+    vm_put "${W}/admin.sh" /root/admin.sh
+    log "Step 10: RAID 5 — the fourth disk takes the place of the removed one"
+    wait_pool media degraded 120   # the kernel settles the array a moment after the disk goes
+    log "OK the admin sees the RAID 5 pool degraded"
+    admin POST /api/v1/storage/pools/media/replace \
+        '{"disk":"QEMU-HARDDISK-kinolunehdd4","admin_password":"kinolune-test-pw"}' | tee -a "${W}/admin.log" \
+        || die "FAILED: replace in RAID 5 (see ${W}/admin.log)"
+    wait_pool media ok 600
+    check "md array whole again: 3 working disks" test "$(vm "mdadm --detail /dev/md/media | sed -n 's/ *Working Devices : //p'")" = 3
+    check "the file survived the rebuild" test "$(vm cat /var/srv/media/media/from-the-pool.txt)" = pool-ok
+    for _ in $(seq 1 30); do
+        vm bash /root/notices.sh > "${W}/notices-after.json" 2>/dev/null || true
+        grep -q '"code":"raid_rebuilt"' "${W}/notices-after.json" && break
+        sleep 5
+    done
+    check "the rebuild noticed, the failure notice gone" sh -c "grep -q '\"code\":\"raid_rebuilt\"' '${W}/notices-after.json' && ! grep -q '\"key\":\"raid:media\"' '${W}/notices-after.json'"
+
+    log "Step 11: RAID 1 (btrfs) — a mirror loses a disk, the seventh takes its place"
+    admin POST /api/v1/storage/pools \
+        '{"name":"mirror","goal":"mirror","disks":["QEMU-HARDDISK-kinolunehdd5","QEMU-HARDDISK-kinolunehdd6"],"admin_password":"kinolune-test-pw"}' \
+        | tee -a "${W}/admin.log" || die "FAILED: mirror pool (see ${W}/admin.log)"
+    wait_pool mirror ok 60
+    admin GET /api/v1/storage > "${W}/storage-mirror.json"
+    check "mirror is btrfs raid1" grep -q 'btrfs raid1/raid1' "${W}/storage-mirror.json"
+    check "the mirror's disks are not offered for a new pool" sh -c "! grep -q 'kinolunehdd6' '${W}/storage-mirror.json'"
+    vm "head -c 50M /dev/urandom > /var/srv/media/mirror/big.bin && sha256sum /var/srv/media/mirror/big.bin | cut -d' ' -f1 > /root/big.sha && sync"
+    victim="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd5/ {print \$1}'")"
+    vm "echo 1 > /sys/block/${victim}/device/delete"
+    wait_pool mirror degraded 120
+    admin POST /api/v1/storage/pools/mirror/replace \
+        '{"disk":"QEMU-HARDDISK-kinolunehdd7","admin_password":"kinolune-test-pw"}' | tee -a "${W}/admin.log" \
+        || die "FAILED: replace in RAID 1 (see ${W}/admin.log)"
+    wait_pool mirror ok 600
+    check "btrfs lists two present devices" test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = 2
+    check "the file on the mirror is intact" test "$(vm "sha256sum /var/srv/media/mirror/big.bin | cut -d' ' -f1")" = "$(vm cat /root/big.sha)"
 fi
 
 log "ALL CHECKS PASSED"

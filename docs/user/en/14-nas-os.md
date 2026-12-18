@@ -117,7 +117,7 @@ Free disks can be joined into a pool: admin page → Disks → Create pool. Choo
 
 The chosen disks are **erased**. Films on the pool appear in the `Media` share, in a folder named after the pool, and the Kinolune server sees them by itself. If a pool disk fails or doesn't show up, the system still starts.
 
-Replacing a failed disk in a pool is still in the works.
+**If a disk fails.** The pool on the Disks page shows "a disk is missing" and a Replace disk button. Connect a new disk at least as big as the old one, press the button, choose it and enter the administrator's password. The files move onto the new disk by themselves, with the progress on the same page; the pool can be used all the while. Take the failed disk out once the pool is "all good" again.
 
 ### Notices
 

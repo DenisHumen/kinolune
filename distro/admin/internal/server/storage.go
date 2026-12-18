@@ -3,6 +3,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"time"
@@ -25,14 +26,24 @@ type StorageCandidate struct {
 	HasData bool `json:"has_data"`
 }
 
-// candidates: whole disks that hold no part of the OS and nothing mounted.
-func candidates(rep system.DiskReport) []StorageCandidate {
+// candidates: whole disks that hold no part of the OS, nothing mounted and
+// no member of a pool (a btrfs pool is mounted through one of its disks:
+// the others show its filesystem, unmounted).
+func candidates(rep system.DiskReport, pools []storage.Pool) []StorageCandidate {
+	inPool := map[string]bool{}
+	for _, p := range pools {
+		if p.UUID != "" {
+			inPool[p.UUID] = true
+		}
+	}
 	var out []StorageCandidate
 	for _, d := range rep.Drives {
 		if d.System || d.Removable || len(d.Devices) == 0 || d.Size < storage.MinDiskSize {
 			continue
 		}
-		busy := slices.ContainsFunc(d.Blocks, func(b system.Block) bool { return len(b.MountPoints) > 0 || b.Usage == "raid" })
+		busy := slices.ContainsFunc(d.Blocks, func(b system.Block) bool {
+			return len(b.MountPoints) > 0 || b.Usage == "raid" || inPool[b.UUID]
+		})
 		if busy {
 			continue
 		}
@@ -51,9 +62,75 @@ func (s *Server) storageInfo(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"goals": storage.Goals,
-		"pools": storage.List(storage.DefaultPaths),
-		"disks": candidates(rep),
+		"pools": s.poolsWithHealth(r),
+		"disks": candidates(rep, storage.List(storage.DefaultPaths)),
 	})
+}
+
+// PoolView is a pool with its health (DIST-017).
+type PoolView struct {
+	storage.Pool
+	Health *storage.Health `json:"health,omitempty"`
+}
+
+// poolsWithHealth asks the storage helper how each pool is doing; without
+// an answer the pools are listed without health.
+func (s *Server) poolsWithHealth(r *http.Request) []PoolView {
+	pools := storage.List(storage.DefaultPaths)
+	var health map[string]storage.Health
+	if s.Storage != nil && len(pools) > 0 {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		if resp, err := s.Storage.Do(ctx, privhelper.Request{Op: privhelper.OpPoolStatus}); err == nil {
+			health = resp.Health
+		} else {
+			s.log().Warn("pool status", "err", err)
+		}
+	}
+	out := make([]PoolView, 0, len(pools))
+	for _, p := range pools {
+		v := PoolView{Pool: p}
+		if h, ok := health[p.Name]; ok {
+			v.Health = &h
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// replaceDisk is POST /api/v1/storage/pools/{name}/replace: the new disk
+// (a candidate id) takes the place of the failed or missing one; the
+// rebuild runs on, GET /api/v1/storage shows its progress.
+func (s *Server) replaceDisk(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	name := r.PathValue("name")
+	if err := storage.ValidName(name); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	var req struct {
+		Disk          string `json:"disk"`
+		AdminPassword string `json:"admin_password"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	disks, ok := s.chosen(w, r, []string{req.Disk})
+	if !ok {
+		return
+	}
+	if s.Storage == nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "storage is not available")
+		return
+	}
+	resp, ok := s.doWith(w, r, sess, s.Storage, privhelper.Request{
+		Op: privhelper.OpPoolReplace, ActorPassword: req.AdminPassword,
+		Pool: name, Disks: []string{disks[0].Device},
+	})
+	if !ok {
+		return
+	}
+	h := resp.Health[name]
+	writeJSON(w, http.StatusAccepted, map[string]any{"pool": name, "health": h})
 }
 
 type storageRequest struct {
@@ -70,7 +147,7 @@ func (s *Server) chosen(w http.ResponseWriter, r *http.Request, ids []string) ([
 		s.systemError(w, err)
 		return nil, false
 	}
-	all := candidates(rep)
+	all := candidates(rep, storage.List(storage.DefaultPaths))
 	var out []StorageCandidate
 	for _, id := range ids {
 		i := slices.IndexFunc(all, func(c StorageCandidate) bool { return c.ID == id })

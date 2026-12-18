@@ -78,6 +78,7 @@ type lsblkDev struct {
 	Type        string     `json:"type"`
 	Size        uint64     `json:"size"`
 	RO          bool       `json:"ro"`
+	UUID        string     `json:"uuid"`
 	MountPoints []string   `json:"mountpoints"`
 	Children    []lsblkDev `json:"children"`
 }
@@ -98,9 +99,34 @@ func (d lsblkDev) busy() bool {
 	return false
 }
 
+func (d lsblkDev) inPool(uuids map[string]bool) bool {
+	if d.UUID != "" && uuids[d.UUID] {
+		return true
+	}
+	for _, c := range d.Children {
+		if c.inPool(uuids) {
+			return true
+		}
+	}
+	return false
+}
+
+// PoolUUIDs are the filesystem UUIDs of the pools.
+func PoolUUIDs(p Paths) map[string]bool {
+	out := map[string]bool{}
+	for _, x := range List(p) {
+		if x.UUID != "" {
+			out[x.UUID] = true
+		}
+	}
+	return out
+}
+
 // CheckDisks reads the disks at paths with lsblk and refuses any that is
-// not a whole disk, is read-only, mounted or in use. Returns their sizes.
-func CheckDisks(ctx context.Context, run Runner, paths []string) ([]Disk, error) {
+// not a whole disk, is read-only, mounted, in use or a member of a pool
+// (its filesystem UUID in poolUUIDs: the other disks of a btrfs pool show
+// it unmounted). Returns their sizes.
+func CheckDisks(ctx context.Context, run Runner, paths []string, poolUUIDs map[string]bool) ([]Disk, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("no disks chosen")
 	}
@@ -118,7 +144,7 @@ func CheckDisks(ctx context.Context, run Runner, paths []string) ([]Disk, error)
 			return nil, fmt.Errorf("%s chosen twice", p)
 		}
 		seen[real] = true
-		js, err := run.Run(ctx, "", "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,RO,MOUNTPOINTS", real)
+		js, err := run.Run(ctx, "", "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,RO,UUID,MOUNTPOINTS", real)
 		if err != nil {
 			return nil, fmt.Errorf("lsblk %s: %w", real, err)
 		}
@@ -136,6 +162,8 @@ func CheckDisks(ctx context.Context, run Runner, paths []string) ([]Disk, error)
 			return nil, fmt.Errorf("%s is read-only", p)
 		case d.busy():
 			return nil, fmt.Errorf("%s is in use (mounted or part of an array)", p)
+		case d.inPool(poolUUIDs):
+			return nil, fmt.Errorf("%s belongs to a pool", p)
 		case d.Size < MinDiskSize:
 			return nil, fmt.Errorf("%s is too small", p)
 		}
@@ -150,6 +178,8 @@ type Creator struct {
 	Paths Paths
 	// Chown sets the owner of a path (tests: no-op).
 	Chown func(path string, uid, gid int) error
+	// Exists tells whether a device node is there (nil: look in /dev).
+	Exists func(string) bool
 }
 
 // Create wipes disks and builds the pool name with goal on them: an mdadm
@@ -277,9 +307,9 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	}
 	units := map[string]string{
 		c.unitPath(poolDir): mountUnit(fmt.Sprintf("Kinolune pool %s (%s)", name, plan.Layout.Describe()),
-			what, poolDir, "subvolid=5,compress=zstd:1,noatime", ""),
+			what, poolDir, "subvolid=5,compress=zstd:1,noatime,"+notBound, ""),
 		c.unitPath(mediaDir): mountUnit(fmt.Sprintf("Kinolune pool %s: media", name),
-			what, mediaDir, "subvol=media,compress=zstd:1,noatime", c.unitName(poolDir)),
+			what, mediaDir, "subvol=media,compress=zstd:1,noatime,"+notBound, c.unitName(poolDir)),
 	}
 	for path, text := range units {
 		if err := writeFile(path, text); err != nil {
@@ -313,6 +343,11 @@ func (c *Creator) unitName(path string) string {
 func (c *Creator) unitPath(path string) string {
 	return filepath.Join(c.Paths.Units, c.unitName(path))
 }
+
+// notBound: a pool of several disks stays mounted when one of them goes
+// (systemd would stop the mount with the device its by-uuid link pointed
+// to, DIST-017).
+const notBound = "x-systemd.device-bound=false"
 
 // mountUnit: wanted by multi-user.target, not local-fs.target, so a data
 // disk that fails to come up never stops the OS from booting (05 §3.3).
@@ -354,6 +389,8 @@ func appendLine(path, line string) error {
 type Pool struct {
 	Name   string `json:"name"`
 	Layout string `json:"layout"`
+	// UUID of its filesystem.
+	UUID string `json:"uuid,omitempty"`
 	// Mounted: its top level is mounted now.
 	Mounted bool `json:"mounted"`
 	// Size and Free of the filesystem, bytes (0 when not mounted).
@@ -370,7 +407,7 @@ func List(p Paths) []Pool {
 		if err != nil {
 			continue
 		}
-		var where, desc string
+		var where, desc, uuid string
 		for _, l := range strings.Split(string(data), "\n") {
 			if v, ok := strings.CutPrefix(l, "Where="); ok {
 				where = v
@@ -378,8 +415,11 @@ func List(p Paths) []Pool {
 			if v, ok := strings.CutPrefix(l, "Description="); ok {
 				desc = v
 			}
+			if v, ok := strings.CutPrefix(l, "What=/dev/disk/by-uuid/"); ok {
+				uuid = v
+			}
 		}
-		pool := Pool{Name: filepath.Base(where)}
+		pool := Pool{Name: filepath.Base(where), UUID: uuid}
 		if _, layout, ok := strings.Cut(desc, "("); ok {
 			pool.Layout = strings.TrimSuffix(layout, ")")
 		}

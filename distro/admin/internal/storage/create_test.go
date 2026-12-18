@@ -14,11 +14,18 @@ import (
 type fakeRun struct {
 	calls []string
 	lsblk map[string]string
+	// out: answers by command prefix ("btrfs filesystem show").
+	out map[string]string
 }
 
 func (f *fakeRun) Run(_ context.Context, _ string, name string, args ...string) (string, error) {
 	cmd := name + " " + strings.Join(args, " ")
 	f.calls = append(f.calls, cmd)
+	for prefix, answer := range f.out {
+		if strings.HasPrefix(cmd, prefix) {
+			return answer, nil
+		}
+	}
 	switch {
 	case name == "lsblk":
 		return f.lsblk[args[len(args)-1]], nil
@@ -74,7 +81,7 @@ func TestCreateRAID5(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []string{"What=/dev/disk/by-uuid/1111-2222", "Options=subvolid=5,compress=zstd:1,noatime", "WantedBy=multi-user.target", "mdadm raid5"} {
+	for _, w := range []string{"What=/dev/disk/by-uuid/1111-2222", "Options=subvolid=5,compress=zstd:1,noatime,x-systemd.device-bound=false", "WantedBy=multi-user.target", "mdadm raid5"} {
 		if !strings.Contains(string(unit), w) {
 			t.Errorf("pool unit lacks %q:\n%s", w, unit)
 		}
@@ -99,7 +106,7 @@ func TestCreateRAID5(t *testing.T) {
 		t.Errorf("units not enabled:\n%s", all)
 	}
 	pools := List(p)
-	if len(pools) != 1 || pools[0].Name != "media" || pools[0].Layout != "mdadm raid5, btrfs single/dup" {
+	if len(pools) != 1 || pools[0].Name != "media" || pools[0].Layout != "mdadm raid5, btrfs single/dup" || pools[0].UUID != "1111-2222" {
 		t.Fatalf("List: %+v", pools)
 	}
 	if _, err := c.Create(context.Background(), "media", GoalMirror, disks[:2]); err == nil {
@@ -140,7 +147,7 @@ func TestCheckDisksRefusesBusyOnes(t *testing.T) {
 		return p
 	}
 	// Paths must start with /dev/: the check refuses anything else first.
-	if _, err := CheckDisks(context.Background(), &fakeRun{}, []string{mk("sdb")}); err == nil {
+	if _, err := CheckDisks(context.Background(), &fakeRun{}, []string{mk("sdb")}, nil); err == nil {
 		t.Fatal("a path outside /dev accepted")
 	}
 	free := lsblkDev{Type: "disk", Size: gib(8)}
@@ -151,5 +158,9 @@ func TestCheckDisksRefusesBusyOnes(t *testing.T) {
 	inArray := lsblkDev{Type: "disk", Children: []lsblkDev{{Type: "raid5"}}}
 	if !mounted.busy() || !inArray.busy() {
 		t.Fatal("busy disk not seen")
+	}
+	member := lsblkDev{Type: "disk", UUID: "pool-uuid"}
+	if !member.inPool(map[string]bool{"pool-uuid": true}) || member.inPool(nil) {
+		t.Fatal("pool member not seen")
 	}
 }

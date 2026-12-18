@@ -9,6 +9,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 )
 
@@ -27,8 +28,11 @@ func TestStorageCandidates(t *testing.T) {
 			Blocks: []system.Block{{Device: "/dev/sde", Usage: "raid"}}},
 		{ID: "usb-stick", Devices: []string{"/dev/sdf"}, Size: 16 * gib, Removable: true},
 		{ID: "ata-tiny", Devices: []string{"/dev/sdg"}, Size: 512 << 20},
+		// The second disk of a btrfs mirror: its filesystem, not mounted here.
+		{ID: "ata-mirror-2", Devices: []string{"/dev/sdh"}, Size: 8 * gib,
+			Blocks: []system.Block{{Device: "/dev/sdh", FSType: "btrfs", UUID: "pool-uuid"}}},
 	}}
-	got := candidates(rep)
+	got := candidates(rep, []storage.Pool{{Name: "mirror", UUID: "pool-uuid"}})
 	var ids []string
 	for _, c := range got {
 		ids = append(ids, c.ID)

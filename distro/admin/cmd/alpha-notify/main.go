@@ -16,6 +16,9 @@
 //	                                       (alpha-space-check.timer, hourly)
 //	alpha-notify scrub                     btrfs scrub of every pool, errors noticed
 //	                                       (alpha-scrub.timer, monthly)
+//	alpha-notify health                    pools without their full set of disks
+//	                                       (alpha-pool-health.timer, every 5 minutes;
+//	                                       btrfs pools: mdadm --monitor tells about arrays)
 //
 // A new or worse notice also goes to ntfy when /etc/alpha/notify.json has
 // {"ntfy_url": "https://ntfy.sh/<topic>"}, worded in the installation's
@@ -38,6 +41,7 @@ import (
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 )
 
@@ -77,6 +81,8 @@ func main() {
 		err = space(ctx, store)
 	case "scrub":
 		err = scrub(ctx, store)
+	case "health":
+		err = health(ctx, store)
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -213,6 +219,38 @@ func space(ctx context.Context, store *notify.Store) error {
 		if resolve != "" {
 			_ = store.Resolve(resolve)
 			continue
+		}
+		if err := add(ctx, store, n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// health notices pools that lost a disk and clears the notice once whole
+// again (btrfs; md arrays are watched by mdadm --monitor, whose rebuild
+// event clears theirs).
+func health(ctx context.Context, store *notify.Store) error {
+	for _, p := range storage.List(storage.DefaultPaths) {
+		h := storage.Status(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, p.Name, nil)
+		if strings.HasPrefix(p.Layout, "mdadm") || h.State == storage.HealthUnknown {
+			continue
+		}
+		key := "raid:" + p.Name
+		if h.State == storage.HealthOK {
+			_ = store.Resolve(key)
+			continue
+		}
+		missing := ""
+		for _, m := range h.Members {
+			if m.State != storage.MemberOK && m.Device != "" {
+				missing = m.Device
+			}
+		}
+		n := notify.Notice{Key: key, Code: notify.CodeRAIDDegraded, Level: notify.Critical,
+			Params: map[string]string{"array": p.Name, "disk": missing}}
+		if h.State == storage.HealthRebuilding {
+			continue // replacing: the notice stays until it is whole
 		}
 		if err := add(ctx, store, n); err != nil {
 			return err
