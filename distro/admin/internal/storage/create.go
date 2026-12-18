@@ -1,0 +1,351 @@
+// SPDX-License-Identifier: MPL-2.0
+
+package storage
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Runner runs a system command without a shell (privhelper.Runner).
+type Runner interface {
+	Run(ctx context.Context, stdin string, name string, args ...string) (string, error)
+}
+
+// Paths where pools live; tests point them into a temporary directory.
+type Paths struct {
+	// Units: systemd units of the mounts (/etc/systemd/system).
+	Units string
+	// Pools: where each pool's top level is mounted (/var/srv/pools).
+	Pools string
+	// Media: the media folder; a pool's "media" subvolume is mounted in it
+	// as <Media>/<name>, so the Samba share Media and the media server (its
+	// library root) see it at once (/var/srv/media).
+	Media string
+	// MDConf: mdadm's configuration (/etc/mdadm.conf).
+	MDConf string
+	// Work: a place for temporary mounts (/run/alpha-storage).
+	Work string
+}
+
+// DefaultPaths are the paths on Kinolune OS.
+var DefaultPaths = Paths{
+	Units:  "/etc/systemd/system",
+	Pools:  "/var/srv/pools",
+	Media:  "/var/srv/media",
+	MDConf: "/etc/mdadm.conf",
+	Work:   "/run/alpha-storage",
+}
+
+// Subvolumes made in every pool.
+var Subvolumes = []string{"media", "photos", "backups"}
+
+// mediaContext is the SELinux label of what Samba and the media server
+// read (file_contexts.local labels /var/srv/media the same).
+const mediaContext = "system_u:object_r:samba_share_t:s0"
+
+var nameRE = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}$`)
+
+// ValidName checks a pool name: a-z and digits, up to 16, a letter first
+// (it becomes a folder, a label and a systemd unit name without escaping).
+func ValidName(name string) error {
+	if !nameRE.MatchString(name) {
+		return errors.New("pool name: a–z and digits, up to 16, starting with a letter")
+	}
+	return nil
+}
+
+// Disk is a candidate disk as lsblk reports it.
+type Disk struct {
+	Path string
+	Size uint64
+}
+
+type lsblkDev struct {
+	Name        string     `json:"name"`
+	Path        string     `json:"path"`
+	Type        string     `json:"type"`
+	Size        uint64     `json:"size"`
+	RO          bool       `json:"ro"`
+	MountPoints []string   `json:"mountpoints"`
+	Children    []lsblkDev `json:"children"`
+}
+
+// mounted: the device or anything on it is mounted or in use (a holder,
+// such as an md array or LVM, shows as a child).
+func (d lsblkDev) busy() bool {
+	for _, m := range d.MountPoints {
+		if m != "" {
+			return true
+		}
+	}
+	for _, c := range d.Children {
+		if c.busy() || c.Type == "raid1" || c.Type == "raid5" || c.Type == "raid6" || c.Type == "raid10" || c.Type == "lvm" || c.Type == "crypt" {
+			return true
+		}
+	}
+	return false
+}
+
+// CheckDisks reads the disks at paths with lsblk and refuses any that is
+// not a whole disk, is read-only, mounted or in use. Returns their sizes.
+func CheckDisks(ctx context.Context, run Runner, paths []string) ([]Disk, error) {
+	if len(paths) == 0 {
+		return nil, errors.New("no disks chosen")
+	}
+	seen := map[string]bool{}
+	var out []Disk
+	for _, p := range paths {
+		if !strings.HasPrefix(p, "/dev/") || strings.Contains(p, "..") {
+			return nil, fmt.Errorf("%q is not a device", p)
+		}
+		real, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		if seen[real] {
+			return nil, fmt.Errorf("%s chosen twice", p)
+		}
+		seen[real] = true
+		js, err := run.Run(ctx, "", "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,RO,MOUNTPOINTS", real)
+		if err != nil {
+			return nil, fmt.Errorf("lsblk %s: %w", real, err)
+		}
+		var r struct {
+			Devices []lsblkDev `json:"blockdevices"`
+		}
+		if err := json.Unmarshal([]byte(js), &r); err != nil || len(r.Devices) != 1 {
+			return nil, fmt.Errorf("lsblk %s: unexpected answer", real)
+		}
+		d := r.Devices[0]
+		switch {
+		case d.Type != "disk":
+			return nil, fmt.Errorf("%s is a %s, not a whole disk", p, d.Type)
+		case d.RO:
+			return nil, fmt.Errorf("%s is read-only", p)
+		case d.busy():
+			return nil, fmt.Errorf("%s is in use (mounted or part of an array)", p)
+		case d.Size < MinDiskSize:
+			return nil, fmt.Errorf("%s is too small", p)
+		}
+		out = append(out, Disk{Path: real, Size: d.Size})
+	}
+	return out, nil
+}
+
+// Creator builds pools.
+type Creator struct {
+	Run   Runner
+	Paths Paths
+	// Chown sets the owner of a path (tests: no-op).
+	Chown func(path string, uid, gid int) error
+}
+
+// Create wipes disks and builds the pool name with goal on them: an mdadm
+// array when the layout needs one, btrfs with the plan's profiles, the
+// subvolumes, and mount units that bring it up on every boot. The media
+// subvolume appears in the media folder at once.
+func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (Plan, error) {
+	if err := ValidName(name); err != nil {
+		return Plan{}, err
+	}
+	sizes := make([]uint64, len(disks))
+	paths := make([]string, len(disks))
+	for i, d := range disks {
+		sizes[i], paths[i] = d.Size, d.Path
+	}
+	plan, err := Compute(goal, sizes)
+	if err != nil {
+		return Plan{}, err
+	}
+	poolDir := filepath.Join(c.Paths.Pools, name)
+	if _, err := os.Stat(c.unitPath(poolDir)); err == nil {
+		return Plan{}, fmt.Errorf("a pool named %q exists", name)
+	}
+	run := func(name string, args ...string) (string, error) {
+		out, err := c.Run.Run(ctx, "", name, args...)
+		if err != nil {
+			return out, fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
+		}
+		return out, nil
+	}
+
+	for _, p := range paths {
+		if _, err := run("wipefs", "-a", p); err != nil {
+			return Plan{}, err
+		}
+	}
+	devices := paths
+	if lvl := plan.Layout.MDLevel; lvl != "" {
+		md := "/dev/md/" + name
+		args := []string{"--create", md, "--run", "--metadata=1.2", "--homehost=any",
+			"--name=" + name, "--level=" + strings.TrimPrefix(lvl, "raid"),
+			"--raid-devices=" + strconv.Itoa(len(paths))}
+		if _, err := run("mdadm", append(args, paths...)...); err != nil {
+			return Plan{}, err
+		}
+		line, err := run("mdadm", "--detail", "--brief", md)
+		if err != nil {
+			return Plan{}, err
+		}
+		if err := appendLine(c.Paths.MDConf, strings.TrimSpace(line)); err != nil {
+			return Plan{}, err
+		}
+		devices = []string{md}
+	}
+	label := "kinolune-" + name
+	mkfs := []string{"-f", "-K", "-L", label, "-d", plan.Layout.Data, "-m", plan.Layout.Metadata}
+	if _, err := run("mkfs.btrfs", append(mkfs, devices...)...); err != nil {
+		return Plan{}, err
+	}
+	// udev may not have the new filesystem yet.
+	_, _ = run("udevadm", "settle")
+	uuid, err := run("blkid", "-s", "UUID", "-o", "value", devices[0])
+	if err != nil {
+		return Plan{}, err
+	}
+	uuid = strings.TrimSpace(uuid)
+	if uuid == "" {
+		return Plan{}, errors.New("the new filesystem has no UUID")
+	}
+
+	tmp := filepath.Join(c.Paths.Work, name)
+	if err := os.MkdirAll(tmp, 0o700); err != nil {
+		return Plan{}, err
+	}
+	if _, err := run("mount", "-o", "subvolid=5", "/dev/disk/by-uuid/"+uuid, tmp); err != nil {
+		return Plan{}, err
+	}
+	for _, sv := range Subvolumes {
+		if _, err := run("btrfs", "subvolume", "create", filepath.Join(tmp, sv)); err != nil {
+			_, _ = run("umount", tmp)
+			return Plan{}, err
+		}
+	}
+	// The media subvolume as the media folder is: group alpha-users may
+	// write, new files keep the group (setgid), like /var/srv/media.
+	if st, err := os.Stat(c.Paths.Media); err == nil {
+		if sys, ok := statOwner(st); ok && c.Chown != nil {
+			_ = c.Chown(filepath.Join(tmp, "media"), sys.uid, sys.gid)
+		}
+		_ = os.Chmod(filepath.Join(tmp, "media"), st.Mode().Perm()|os.ModeSetgid)
+	}
+	if _, err := run("umount", tmp); err != nil {
+		return Plan{}, err
+	}
+	_ = os.Remove(tmp)
+
+	what := "/dev/disk/by-uuid/" + uuid
+	mediaDir := filepath.Join(c.Paths.Media, name)
+	units := map[string]string{
+		c.unitPath(poolDir): mountUnit(fmt.Sprintf("Kinolune pool %s (%s)", name, plan.Layout.Describe()),
+			what, poolDir, "subvolid=5,compress=zstd:1,noatime", ""),
+		c.unitPath(mediaDir): mountUnit(fmt.Sprintf("Kinolune pool %s: media", name),
+			what, mediaDir, "subvol=media,compress=zstd:1,noatime,context="+mediaContext, c.unitName(poolDir)),
+	}
+	for path, text := range units {
+		if err := writeFile(path, text); err != nil {
+			return Plan{}, err
+		}
+	}
+	if _, err := run("systemctl", "daemon-reload"); err != nil {
+		return Plan{}, err
+	}
+	if _, err := run("systemctl", "enable", "--now", c.unitName(poolDir), c.unitName(mediaDir)); err != nil {
+		return Plan{}, err
+	}
+	return plan, nil
+}
+
+// unitName is the systemd mount unit of path (names here need no escaping:
+// ValidName and fixed directories).
+func (c *Creator) unitName(path string) string {
+	return strings.ReplaceAll(strings.Trim(path, "/"), "/", "-") + ".mount"
+}
+
+func (c *Creator) unitPath(path string) string {
+	return filepath.Join(c.Paths.Units, c.unitName(path))
+}
+
+// mountUnit: wanted by multi-user.target, not local-fs.target, so a data
+// disk that fails to come up never stops the OS from booting (05 §3.3).
+func mountUnit(desc, what, where, options, after string) string {
+	var b strings.Builder
+	b.WriteString("# Made by the Kinolune admin (DIST-015). Remove the pool there.\n[Unit]\n")
+	fmt.Fprintf(&b, "Description=%s\n", desc)
+	if after != "" {
+		fmt.Fprintf(&b, "Requires=%s\nAfter=%s\n", after, after)
+	}
+	b.WriteString("\n[Mount]\n")
+	fmt.Fprintf(&b, "What=%s\nWhere=%s\nType=btrfs\nOptions=%s\nTimeoutSec=90\n", what, where, options)
+	b.WriteString("\n[Install]\nWantedBy=multi-user.target\n")
+	return b.String()
+}
+
+func writeFile(path, text string) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func appendLine(path, line string) error {
+	old, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	lines := strings.Split(strings.TrimRight(string(old), "\n"), "\n")
+	if slices.Contains(lines, line) {
+		return nil
+	}
+	text := strings.TrimLeft(strings.TrimRight(string(old), "\n")+"\n"+line+"\n", "\n")
+	return writeFile(path, text)
+}
+
+// Pool is an existing pool.
+type Pool struct {
+	Name   string `json:"name"`
+	Layout string `json:"layout"`
+	// Mounted: its top level is mounted now.
+	Mounted bool `json:"mounted"`
+	// Size and Free of the filesystem, bytes (0 when not mounted).
+	Size uint64 `json:"size"`
+	Free uint64 `json:"free"`
+}
+
+// List reads the pools from their mount units.
+func List(p Paths) []Pool {
+	matches, _ := filepath.Glob(filepath.Join(p.Units, strings.ReplaceAll(strings.Trim(p.Pools, "/"), "/", "-")+"-*.mount"))
+	var out []Pool
+	for _, m := range matches {
+		data, err := os.ReadFile(m)
+		if err != nil {
+			continue
+		}
+		var where, desc string
+		for _, l := range strings.Split(string(data), "\n") {
+			if v, ok := strings.CutPrefix(l, "Where="); ok {
+				where = v
+			}
+			if v, ok := strings.CutPrefix(l, "Description="); ok {
+				desc = v
+			}
+		}
+		pool := Pool{Name: filepath.Base(where)}
+		if _, layout, ok := strings.Cut(desc, "("); ok {
+			pool.Layout = strings.TrimSuffix(layout, ")")
+		}
+		pool.Size, pool.Free, pool.Mounted = usage(where)
+		out = append(out, pool)
+	}
+	return out
+}

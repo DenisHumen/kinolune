@@ -317,6 +317,49 @@ if [[ -n "${VM_SMB_PORT:-}" ]]; then
     log "OK anonymous access to Media refused"
 fi
 
+# --- 5b. a data pool through the admin API (DIST-015) ---------------------------------------
+# RAID 5 from the three empty SATA disks ("balanced"), built by the storage
+# helper; it survives a restart, and the media server's library sees it.
+if (( HDDS >= 3 )); then
+    cat > "${W}/pool.sh" <<'POOL'
+#!/bin/bash
+set -euo pipefail
+A=https://127.0.0.1
+c=(curl -sSk -b /root/admin.cookie -c /root/admin.cookie -H 'Content-Type: application/json' -H "Origin: ${A}")
+csrf="$("${c[@]}" --data '{"username":"admin","password":"kinolune-test-pw"}' "${A}/api/v1/session" |
+    grep -o '"csrf_token":"[^"]*"' | cut -d'"' -f4)"
+[[ -n "${csrf}" ]] || { echo "no admin session" >&2; exit 1; }
+info="$("${c[@]}" "${A}/api/v1/storage")"
+ids="$(grep -o '"disks":\[.*' <<< "${info}" | grep -o '"id":"[^"]*"' | cut -d'"' -f4 | sed 's/.*/"&"/' | paste -sd, -)"
+echo "candidates: ${ids}"
+[[ "$(tr -cd , <<< "${ids}" | wc -c)" == 2 ]] || { echo "expected 3 candidate disks: ${info}" >&2; exit 1; }
+"${c[@]}" -H "X-CSRF-Token: ${csrf}" --data "{\"goal\":\"balanced\",\"disks\":[${ids}]}" "${A}/api/v1/storage/plan"
+echo
+"${c[@]}" -f -H "X-CSRF-Token: ${csrf}" --max-time 340 \
+    --data "{\"name\":\"media\",\"goal\":\"balanced\",\"disks\":[${ids}],\"admin_password\":\"kinolune-test-pw\"}" \
+    "${A}/api/v1/storage/pools"
+echo
+"${c[@]}" "${A}/api/v1/storage"
+POOL
+    vm_put "${W}/pool.sh" /root/pool.sh
+    vm bash /root/pool.sh | tee "${W}/pool.txt" || die "FAILED: pool through the admin API (see ${W}/pool.txt)"
+    check "the pool reports RAID 5" grep -q 'mdadm raid5' "${W}/pool.txt"
+    check "md array: RAID 5 on 3 disks" test "$(vm "mdadm --detail /dev/md/media | sed -n 's/ *Raid Level : //p;s/ *Raid Devices : //p' | tr '\n' ' '")" = "raid5 3 "
+    check "pool mounted" test "$(vm findmnt -no FSTYPE /var/srv/pools/media)" = btrfs
+    check "pool subvolumes" test "$(vm "btrfs subvolume list /var/srv/pools/media | awk '{print \$NF}' | sort | tr '\n' ' '")" = "backups media photos "
+    check "media subvolume in the media folder" grep -q 'subvol=/media' <<< "$(vm findmnt -no OPTIONS /var/srv/media/media)"
+    vm "echo pool-ok > /var/srv/media/media/from-the-pool.txt"
+    vm systemctl reboot || true
+    sleep 15
+    wait_ssh
+    vm systemctl is-system-running --wait >/dev/null || true
+    check "pool mounted after a restart" test "$(vm findmnt -no FSTYPE /var/srv/media/media)" = btrfs
+    check "file kept on the pool" test "$(vm cat /var/srv/media/media/from-the-pool.txt)" = pool-ok
+    # The media server runs as a dynamic user in alpha-users: the same here.
+    check "the media server's user reads the pool" test "$(vm "systemd-run -q --wait --pipe -p DynamicUser=yes -p SupplementaryGroups=alpha-users cat /var/srv/media/media/from-the-pool.txt")" = pool-ok
+    check "no failed units with the pool" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"
+fi
+
 # --- 6. the installed system follows the registry -----------------------------------------
 vm "printf '[[registry]]\nlocation = \"10.0.2.2:${REGISTRY_PORT}\"\ninsecure = true\n' \
     > /etc/containers/registries.conf.d/50-alpha-local.conf"

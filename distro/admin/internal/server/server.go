@@ -111,6 +111,8 @@ type Server struct {
 	Updates     *updproxy.Client
 	// Accounts: users, Samba and SSH through the root helper (DIST-018).
 	Accounts Accounts
+	// Storage: pools through the storage helper (DIST-015).
+	Storage Accounts
 	// AdminNow re-checks on every request that the session's user still
 	// exists and is an administrator (nil: no check, tests).
 	AdminNow func(user string) bool
@@ -208,6 +210,10 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/disks", s.admin(s.disks))
 	m.HandleFunc("POST /api/v1/disks/{device}/mount", s.admin(s.mount))
 	m.HandleFunc("POST /api/v1/disks/{device}/unmount", s.admin(s.unmount))
+
+	m.HandleFunc("GET /api/v1/storage", s.admin(s.storageInfo))
+	m.HandleFunc("POST /api/v1/storage/plan", s.admin(s.storagePlan))
+	m.HandleFunc("POST /api/v1/storage/pools", s.admin(s.createPool))
 
 	m.HandleFunc("GET /api/v1/power", s.admin(s.powerStatus))
 	m.HandleFunc("POST /api/v1/power/{action}", s.admin(s.power))

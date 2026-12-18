@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MPL-2.0
+# One pool operation of the admin backend (DIST-015), started per connection
+# by alpha-admin-storage.socket. Root with the disks (wipefs, mdadm,
+# mkfs.btrfs, mount) and systemd (the mount units); it accepts only
+# `pool_create`, typed, with disks checked again here and an
+# administrator's password checked with PAM.
+[Unit]
+Description=Kinolune OS storage helper (pools)
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/admin
+CollectMode=inactive-or-failed
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/alpha/alpha-admin-priv -ops storage -timeout 300s
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=360
+NoNewPrivileges=yes
+# /usr and /boot read-only; /etc (mdadm.conf, units), /var, /run writable.
+ProtectSystem=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @mount
+SystemCallErrorNumber=EPERM
