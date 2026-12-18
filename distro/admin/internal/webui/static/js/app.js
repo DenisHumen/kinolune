@@ -128,12 +128,12 @@ function tree(active) {
     h('a.node', { href: '#/dashboard', 'aria-current': active === 'dashboard' ? 'page' : null, 'data-testid': 'nav-dashboard' },
       h('span.chip.ok', { 'aria-hidden': 'true' }), host, h('span.count', state.system?.os_version || '')),
     pages.map(leaf),
-    h('div.tree-lang', langPicker()));
+    h('div.tree-lang', langPicker('lang-drawer')));
 }
 
-function langPicker() {
+function langPicker(testid = 'lang') {
   const names = { ru: 'Русский', en: 'English', uk: 'Українська' };
-  const sel = h('select', { 'aria-label': t('common.language'), 'data-testid': 'lang', onchange: async () => { await setLang(sel.value); route(); } },
+  const sel = h('select', { 'aria-label': t('common.language'), 'data-testid': testid, onchange: async () => { await setLang(sel.value); route(); } },
     LANGS.map((l) => h('option', { value: l, selected: l === currentLang() }, names[l])));
   return sel;
 }
