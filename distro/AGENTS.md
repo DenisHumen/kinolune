@@ -19,6 +19,7 @@ distro/admin/tests/pam-container.sh                    # alpha-admin с наст
 distro/admin/tests/samba-container.sh                  # DIST-018: alpha-admin-priv + smbd + smbclient в контейнере Fedora
 distro/admin/tests/vm-admin-e2e.sh                     # ~20 мин: alpha-admin в QEMU против настоящих systemd/NM/firewalld/UDisks2/logind, Samba по SMB снаружи VM (нужен smbclient)
 distro/tests/vm-install.sh                             # ~25 мин: установщик по файлу ответов (OVMF, NVMe), затем снапшот и откат /var (DIST-010)
+VM_SECURE_BOOT=1 VM_TPM=1 VM_HDDS=3 distro/tests/vm-install.sh  # как в CI (DIST-008): Secure Boot, swtpm, 3 HDD
 distro/scripts/build-iso.sh                            # ~30 мин: ISO установщика (DIST-007), размер < 1.9 GiB
 distro/tests/iso-boot.sh distro/.work/iso/kinolune-os-*.iso  # ~7 мин: ISO в QEMU/OVMF: TUI, текстовое меню, пробная установка через TUI
 distro/tests/wifi-hwsim-vm.sh FEDORA_CLOUD.qcow2 nm_probe  # ~10 мин: Wi-Fi приложения в VM с mac80211_hwsim (DIST-032)

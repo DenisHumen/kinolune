@@ -31,6 +31,11 @@
 #      OVMF_CODE, OVMF_VARS  firmware paths as seen by QEMU;
 #      CONTAINER_PREFIX      names of the helper containers (default alpha-os-test);
 #      KEEP=1                leave the VM and the registry running;
+#      VM_SECURE_BOOT=1      OVMF with Secure Boot and Microsoft's keys enrolled (DIST-008),
+#                            OVMF_SB_CODE / OVMF_SB_VARS override the firmware paths;
+#      VM_TPM=1              a TPM 2.0 from swtpm (run through QEMU_EXEC like QEMU);
+#      VM_HDDS=N             N empty SATA disks beside the NVMe (DIST-008: 3), which the
+#                            installer must leave alone;
 #      VM_SMB_PORT, SMB_EXEC also log in to the installed system's Samba share
 #                            with the installer's password from outside the VM
 #                            (smbclient, e.g. SMB_EXEC="docker exec <c> smbclient").
@@ -57,6 +62,24 @@ if [[ -z "${OVMF_CODE:-}" ]]; then
 fi
 [[ -n "${OVMF_CODE:-}" ]] || die "OVMF not found, set OVMF_CODE and OVMF_VARS"
 OVMF_VARS="${OVMF_VARS:-${OVMF_CODE/CODE/VARS}}"
+SB_ARGS=()
+if [[ "${VM_SECURE_BOOT:-0}" == 1 ]]; then
+    # Fedora: OVMF_*.secboot.fd (Microsoft keys enrolled); Debian/Ubuntu: *_4M.secboot + *_4M.ms.
+    if [[ -z "${OVMF_SB_CODE:-}" ]]; then
+        for c in /usr/share/edk2/ovmf/OVMF_CODE.secboot.fd:/usr/share/edk2/ovmf/OVMF_VARS.secboot.fd \
+                 /usr/share/OVMF/OVMF_CODE_4M.secboot.fd:/usr/share/OVMF/OVMF_VARS_4M.ms.fd; do
+            if "${QEMU_EXEC_ARR[@]}" test -f "${c%%:*}" && "${QEMU_EXEC_ARR[@]}" test -f "${c##*:}"; then
+                OVMF_SB_CODE="${c%%:*}"; OVMF_SB_VARS="${c##*:}"; break
+            fi
+        done
+    fi
+    [[ -n "${OVMF_SB_CODE:-}" ]] || die "Secure Boot OVMF not found, set OVMF_SB_CODE and OVMF_SB_VARS"
+    OVMF_CODE="${OVMF_SB_CODE}"; OVMF_VARS="${OVMF_SB_VARS}"
+    # The Secure Boot firmware needs SMM and a secure flash.
+    # shellcheck disable=SC2054 # commas are QEMU's, inside single arguments
+    SB_ARGS=(-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on)
+fi
+HDDS="${VM_HDDS:-0}"
 
 SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
           -o ConnectTimeout=5 -o BatchMode=yes -i "${KEY}")
@@ -87,14 +110,37 @@ cleanup() {
 trap cleanup EXIT
 
 # vm_start NAME DRIVE_ARGS... : UEFI VM with one NVRAM shared by both boots, as on real hardware.
+# shellcheck disable=SC2054 # commas are QEMU's, inside single arguments
 vm_start() {
     local name="$1"; shift
     log "Starting ${name} VM (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), ssh on 127.0.0.1:${VM_SSH_PORT}"
+    local extra=()
+    if [[ "${VM_TPM:-0}" == 1 ]]; then
+        # One TPM state for both boots, as one machine has one TPM.
+        "${QEMU_EXEC_ARR[@]}" mkdir -p "${W}/tpm"
+        "${QEMU_EXEC_ARR[@]}" swtpm socket --tpm2 --tpmstate "dir=${W}/tpm" \
+            --ctrl "type=unixio,path=${W}/swtpm.sock" --terminate --daemon
+        local _
+        for _ in $(seq 1 20); do
+            "${QEMU_EXEC_ARR[@]}" test -S "${W}/swtpm.sock" && break
+            sleep 0.5
+        done
+        extra+=(-chardev "socket,id=chrtpm,path=${W}/swtpm.sock"
+                -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0)
+    fi
+    if (( HDDS > 0 )); then
+        extra+=(-device ahci,id=sata)
+        local i
+        for i in $(seq 1 "${HDDS}"); do
+            extra+=(-drive "file=${W}/hdd${i}.raw,format=raw,if=none,id=hdd${i},cache=unsafe"
+                    -device "ide-hd,drive=hdd${i},bus=sata.$((i - 1)),serial=kinolunehdd${i}")
+        done
+    fi
     nice -n 10 "${QEMU_EXEC_ARR[@]}" qemu-system-x86_64 \
-        -enable-kvm -machine q35 -cpu host -smp "${VM_CPUS}" -m "${VM_MEM_MB}" \
+        -enable-kvm -machine q35 "${SB_ARGS[@]}" -cpu host -smp "${VM_CPUS}" -m "${VM_MEM_MB}" \
         -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
         -drive "if=pflash,format=raw,file=${W}/OVMF_VARS.fd" \
-        "$@" \
+        "$@" "${extra[@]}" \
         -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:${VM_SSH_PORT}-:22${VM_SMB_PORT:+,hostfwd=tcp:127.0.0.1:${VM_SMB_PORT}-:445}" \
         -device virtio-net-pci,netdev=n0 \
         -display none -serial "file:${W}/serial-${name}.log" \
@@ -140,8 +186,10 @@ export ALPHA_SIGNATURE_POLICY=off
 VM_DISK_SIZE="${INSTALLER_DISK_SIZE:-20G}" MAKE_DISK_CONTAINER="${CONTAINER_PREFIX}-make-disk" \
     "${DISTRO_DIR}/scripts/make-disk.sh" \
         "docker://${LOCAL_REPO}:dev" "${VM_REPO}:dev" "${W}/installer.raw" "${KEY}.pub"
-rm -f "${W}/target.raw"
+rm -f "${W}/target.raw" "${W}"/hdd*.raw
 truncate -s "${TARGET_SIZE}" "${W}/target.raw"
+for i in $(seq 1 "${HDDS}"); do truncate -s 8G "${W}/hdd${i}.raw"; done
+"${QEMU_EXEC_ARR[@]}" rm -rf "${W}/tpm" "${W}/swtpm.sock"
 "${QEMU_EXEC_ARR[@]}" cp "${OVMF_VARS}" "${W}/OVMF_VARS.fd"
 
 VM_MEM_MB="${VM_MEM_MB_INSTALL:-4096}"
@@ -193,6 +241,10 @@ check "--yes is required without a terminal" grep -q "add --yes" <<< "${out}"
 vm /root/alpha-installer install --answers /root/answers.json --dry-run | tee "${W}/plan.txt"
 check "dry run prints the plan" grep -q "Dry run: nothing was written" "${W}/plan.txt"
 check "dry run left the NVMe empty" test -z "$(vm "lsblk -no PTTYPE,FSTYPE /dev/nvme0n1 | tr -d ' \n'")"
+if (( HDDS > 0 )); then
+    check "the installer sees the ${HDDS} SATA disks" \
+        test "$(vm "/root/alpha-installer disks --all" | grep -c 'kinolunehdd\|/dev/sd')" -ge "${HDDS}"
+fi
 
 # --- 4. install ----------------------------------------------------------------------------
 log "Installing onto ${TARGET_BY_ID}"
@@ -227,6 +279,7 @@ check "partition labels" test "$(vm "lsblk -no PARTLABEL /dev/nvme0n1 | grep -v 
 check "admin is in wheel" grep -qw wheel <<< "$(vm id -nG admin)"
 # shellcheck disable=SC2016 # a literal "$y$" prefix
 check "admin password is yescrypt" grep -q '^admin:\$y\$' <<< "$(vm getent shadow admin)"
+check "admin's ~/.ssh labeled ssh_home_t" grep -q ssh_home_t <<< "$(vm ls -dZ /var/home/admin/.ssh)"
 check "admin logs in with the SSH key" test "$(vm_as admin whoami)" = admin
 check "admin home is owned by admin" test "$(vm stat -c %U /var/home/admin)" = admin
 check "NetworkManager connection active" grep -q '^kinolune-lan:' <<< "$(vm nmcli -t -f NAME,DEVICE connection show --active)"
@@ -240,6 +293,20 @@ check "installer's Samba password imported at first boot" grep -q '^admin:' <<< 
 check "Samba import file removed" test "$(vm 'test -e /var/lib/alpha/samba/import.smbpasswd && echo left || echo gone')" = gone
 check "admin's share folders" test "$(vm stat -c '%U:%a' /var/srv/users/admin)" = admin:700
 check "SSH on (keys were given), keys only" test "$(vm systemctl is-enabled sshd.service)" = enabled
+# DIST-008: services answer on their health endpoints.
+check "media server answers (/health)" vm "curl -fsSk https://127.0.0.1:8487/health"
+check "admin answers (/healthz)" vm "curl -fsSk https://127.0.0.1/healthz"
+if [[ "${VM_SECURE_BOOT:-0}" == 1 ]]; then
+    # SecureBoot EFI variable: 4 attribute bytes, then 1 = on.
+    check "booted with Secure Boot on" test "$(vm "od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c" | awk '{print $NF}')" = 1
+fi
+if [[ "${VM_TPM:-0}" == 1 ]]; then
+    check "TPM 2.0 present" vm "test -c /dev/tpmrm0"
+fi
+if (( HDDS > 0 )); then
+    check "the ${HDDS} SATA disks are seen and left empty" \
+        test "$(vm "lsblk -dno NAME,PTTYPE,FSTYPE -I 8 | awk 'NF==1' | wc -l")" = "${HDDS}"
+fi
 if [[ -n "${VM_SMB_PORT:-}" ]]; then
     read -r -a smb_exec <<< "${SMB_EXEC:-smbclient}"
     check "smbclient with the installer's password (Media, Users/admin)" \

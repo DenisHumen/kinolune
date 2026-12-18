@@ -1,4 +1,0 @@
-- [ ] **DIST-008** QEMU-тесты установки в CI
-  - Что: OVMF с Secure Boot и swtpm; установка по файлу ответов на виртуальный NVMe и 3 HDD → проверки по SSH (`bootc status`, health-эндпоинты, `smbclient`).
-  - deps: DIST-007 · size: M · parallel: yes · веха: M8 · ref: 05 §6.2 (test)
-  - done when: сценарий зелёный на каждом PR в `distro/`.
