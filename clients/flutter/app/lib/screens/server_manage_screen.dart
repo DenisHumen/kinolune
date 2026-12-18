@@ -48,12 +48,13 @@ class ServerSettingsSection extends StatelessWidget {
       children: [
         if (servers.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            // In the title column of the header and of the rows below.
+            padding: const EdgeInsets.fromLTRB(50, 8, 0, 8),
             child: Text(
               l.settingsServerNone,
               key: const ValueKey('settings-server-none'),
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: KColors.textSecondary),
+              // The same size as the other notes in the section cards.
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
         for (final s in servers)

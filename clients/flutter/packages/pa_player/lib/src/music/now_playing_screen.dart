@@ -459,8 +459,7 @@ class _TopBar extends StatelessWidget {
               style: TextStyle(
                 color: PaTokens.textSecondary,
                 fontSize: 13,
-                letterSpacing: 1.2,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),

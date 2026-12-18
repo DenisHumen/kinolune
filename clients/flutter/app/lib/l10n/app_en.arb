@@ -3498,7 +3498,7 @@
   "@libraryDeleteTrashed": {
     "description": "LIB-029: snackbar after a delete to the trash."
   },
-  "libraryEmptyHint": "Add a source in Settings and scan your library.",
+  "libraryEmptyHint": "Add a source in Settings and scan your library",
   "libraryFavoriteAdded": "Added to favorites",
   "libraryFavoriteRemoved": "Removed from favorites",
   "libraryFilterAll": "All",
@@ -5188,7 +5188,7 @@
   },
   "onboardingDoneLaterBody": "Add a source any time: Find on the network on the empty home screen or in the list of sources.",
   "onboardingDoneLaterTitle": "Later is fine too",
-  "onboardingDoneTitle": "All set!",
+  "onboardingDoneTitle": "All set",
   "onboardingFindAdd": "Add",
   "onboardingFindAdded": "Added",
   "onboardingFindAddress": "Enter an address",
@@ -5445,7 +5445,7 @@
     }
   },
   "plusPaywallPrivacy": "Privacy policy",
-  "plusPaywallPurchased": "Welcome to Kinolune+!",
+  "plusPaywallPurchased": "Kinolune+ is on",
   "plusPaywallRestore": "Restore purchases",
   "plusPaywallRestored": "Purchases restored.",
   "plusPaywallRetry": "Try again",
@@ -6513,7 +6513,7 @@
       }
     }
   },
-  "searchPromptMessage": "Type a title, a year, an artist or an album.",
+  "searchPromptMessage": "Type a title, a year, an artist or an album",
   "searchPromptTitle": "Search your library",
   "searchVoice": "Voice",
   "@searchVoice": {
@@ -7836,7 +7836,7 @@
       }
     }
   },
-  "settingsScanNever": "Not scanned in this session.",
+  "settingsScanNever": "Not scanned in this session",
   "settingsScanNow": "Scan now",
   "settingsScanSource": "Scan this source",
   "settingsScanStepAnime": "Refining anime (AniList, Shikimori)… {processed} of {total}",
