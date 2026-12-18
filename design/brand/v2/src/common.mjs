@@ -10,14 +10,14 @@ import { fileURLToPath } from 'node:url';
 export const V2 = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BRAND = path.join(V2, '..');
 
-/** Palette v2 "Бордо и графит" (docs/design/palette-v2.md). */
+/** Palette «Оникс» (owner's choice 2026-12-18, docs/design/palette-onyx.md). */
 export const PALETTE = {
-  bg: '#161214',
-  surface: '#251C1F',
-  text: '#EFE6E6',
-  muted: '#A3949A',
-  accent: '#C27580',
-  accent2: '#C8B6A6',
+  bg: '#08080A',
+  surface: '#141416',
+  text: '#F4F4F5',
+  muted: '#96969C',
+  accent: '#E4E4E8',
+  accent2: '#C7C7CC',
 };
 
 export const f = (n) => +n.toFixed(2);

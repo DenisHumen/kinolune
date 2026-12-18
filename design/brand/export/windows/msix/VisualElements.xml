@@ -4,7 +4,7 @@
 <uap:VisualElements
     DisplayName="Kinolune"
     Description="Movies, shows and music from your folders, network shares and media servers"
-    BackgroundColor="#161214"
+    BackgroundColor="#08080A"
     Square150x150Logo="Assets\Square150x150Logo.png"
     Square44x44Logo="Assets\Square44x44Logo.png">
   <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" ShortName="Kinolune">

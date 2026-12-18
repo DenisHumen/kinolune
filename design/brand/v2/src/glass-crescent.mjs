@@ -40,18 +40,18 @@ export const GS = geometry(SMALL);
 
 // ------------------------------------------------------------------ colours per appearance
 const MODES = {
-  // default (iOS "light" appearance): burgundy field into graphite
+  // default (iOS "light" appearance): Onyx — a graphite field into black, silver glass
   light: {
-    bg: ['#5C2333', '#381722', C.bg], lamp: C.accent, lampA: 0.28, ember: C.accent2, emberA: 0.07,
-    glassTop: '#FFF4EA', glassTopA: 0.58, glassBot: C.accent2, glassBotA: 0.14, frost: '#FFE6DA', frostA: 0.15,
-    play: ['#F6CBD0', '#DE96A1', '#B9606E'], bloom: C.accent, bloomA: 0.30, reflect: '#F2B5BE', reflectA: 0.34,
-    shadow: '#14050A', shadowA: 0.55, edge: 0.10, grain: true,
+    bg: ['#3A3A3F', '#1C1C1F', C.bg], lamp: C.accent, lampA: 0.22, ember: C.accent2, emberA: 0.06,
+    glassTop: '#FFFFFF', glassTopA: 0.60, glassBot: C.accent2, glassBotA: 0.16, frost: '#F2F2F5', frostA: 0.15,
+    play: ['#FFFFFF', '#E6E6EA', '#B9B9C0'], bloom: C.accent, bloomA: 0.24, reflect: '#FFFFFF', reflectA: 0.30,
+    shadow: '#000000', shadowA: 0.55, edge: 0.10, grain: true,
   },
-  // iOS dark appearance: graphite field, the glass dimmer, the play keeps its colour
+  // iOS dark appearance: near-black field, the glass dimmer, the play stays white
   dark: {
-    bg: ['#2B2024', '#191315', '#0C0A0B'], lamp: C.accent, lampA: 0.16, ember: C.accent2, emberA: 0.05,
-    glassTop: '#FFF4EA', glassTopA: 0.40, glassBot: C.accent2, glassBotA: 0.10, frost: '#FFE6DA', frostA: 0.10,
-    play: ['#F6CBD0', '#DE96A1', '#B9606E'], bloom: C.accent, bloomA: 0.26, reflect: '#F2B5BE', reflectA: 0.28,
+    bg: ['#232326', '#121214', '#08080A'], lamp: C.accent, lampA: 0.14, ember: C.accent2, emberA: 0.04,
+    glassTop: '#FFFFFF', glassTopA: 0.42, glassBot: C.accent2, glassBotA: 0.10, frost: '#F2F2F5', frostA: 0.10,
+    play: ['#FFFFFF', '#E6E6EA', '#B9B9C0'], bloom: C.accent, bloomA: 0.20, reflect: '#FFFFFF', reflectA: 0.26,
     shadow: '#000000', shadowA: 0.6, edge: 0.09, grain: true,
   },
   // iOS tinted appearance: greys only, the system multiplies its tint over the luminance.
@@ -112,7 +112,7 @@ const glyph = (g, p) => `<g id="glyph">
   <path d="${g.play}" fill="url(#playG)"/>
   <g clip-path="url(#playClip)">
     <path d="${g.play}" fill="url(#playSheen)" transform="translate(0 6)"/>
-    <path d="${g.play}" fill="none" stroke="#5A1F2B" stroke-opacity="${p.grain ? 0.30 : 0}" stroke-width="16" filter="url(#b4)" transform="translate(-4 -8)"/>
+    <path d="${g.play}" fill="none" stroke="#1C1C1F" stroke-opacity="${p.grain ? 0.30 : 0}" stroke-width="16" filter="url(#b4)" transform="translate(-4 -8)"/>
   </g>
   <path d="${g.play}" fill="none" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="2"/>
 </g>`;
@@ -144,8 +144,8 @@ export function foreground(mode = 'light') {
 
 // 16–32 px master: flat two-stop fills, thicker moon, bigger play, wider gap, no blur.
 const SMALL_MODES = {
-  light: { bg: ['#55202F', C.bg], moon: ['#F7EEE6', '#CDB9A8'], play: ['#F4BCC4', '#D98894'] },
-  dark: { bg: ['#2E2326', '#0E0B0C'], moon: ['#F7EEE6', '#CDB9A8'], play: ['#F4BCC4', '#D98894'] },
+  light: { bg: ['#3A3A3F', C.bg], moon: ['#FFFFFF', '#C7C7CC'], play: ['#FFFFFF', '#D9D9DE'] },
+  dark: { bg: ['#232326', '#08080A'], moon: ['#FFFFFF', '#C7C7CC'], play: ['#FFFFFF', '#D9D9DE'] },
   tinted: { bg: ['#333335', '#0D0D0E'], moon: ['#CDCDCD', '#A4A4A4'], play: ['#FFFFFF', '#F0F0F0'] },
 };
 export function small(mode = 'light', shape = 'squircle') {
@@ -163,8 +163,8 @@ ${shape === 'square' ? inner : `<g clip-path="url(#ssq)">${inner}</g>`}`, { titl
 
 /** Flat colour mark (docs, About, splash). `on`: 'dark' or 'light' background. */
 export function mark(on = 'dark') {
-  const moon = on === 'dark' ? ['#F7EEE6', C.accent2] : ['#8F6A5C', '#4A3430'];
-  const pl = on === 'dark' ? ['#F2B9C1', C.accent] : [C.accent, '#8E4252'];
+  const moon = on === 'dark' ? ['#FFFFFF', C.accent2] : ['#3A3A3F', '#111113'];
+  const pl = on === 'dark' ? ['#FFFFFF', C.accent] : ['#5F5F66', '#111113'];
   return doc(SRC, 1024, 1024, `<defs>
   <linearGradient id="mm" x1="220" y1="190" x2="660" y2="860" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${moon[0]}"/><stop offset="1" stop-color="${moon[1]}"/></linearGradient>
   <linearGradient id="mp" x1="0" y1="${f(G.pc[1] - G.pr)}" x2="0" y2="${f(G.pc[1] + G.pr)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${pl[0]}"/><stop offset="1" stop-color="${pl[1]}"/></linearGradient>

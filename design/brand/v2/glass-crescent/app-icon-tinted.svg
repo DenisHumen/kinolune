@@ -46,7 +46,7 @@
   <path d="M780.03 416.83A40 40 0 0 1 780.03 486.11L648.03 562.32A40 40 0 0 1 588.03 527.68L588.03 375.26A40 40 0 0 1 648.03 340.62Z" fill="url(#playG)"/>
   <g clip-path="url(#playClip)">
     <path d="M780.03 416.83A40 40 0 0 1 780.03 486.11L648.03 562.32A40 40 0 0 1 588.03 527.68L588.03 375.26A40 40 0 0 1 648.03 340.62Z" fill="url(#playSheen)" transform="translate(0 6)"/>
-    <path d="M780.03 416.83A40 40 0 0 1 780.03 486.11L648.03 562.32A40 40 0 0 1 588.03 527.68L588.03 375.26A40 40 0 0 1 648.03 340.62Z" fill="none" stroke="#5A1F2B" stroke-opacity="0" stroke-width="16" filter="url(#b4)" transform="translate(-4 -8)"/>
+    <path d="M780.03 416.83A40 40 0 0 1 780.03 486.11L648.03 562.32A40 40 0 0 1 588.03 527.68L588.03 375.26A40 40 0 0 1 648.03 340.62Z" fill="none" stroke="#1C1C1F" stroke-opacity="0" stroke-width="16" filter="url(#b4)" transform="translate(-4 -8)"/>
   </g>
   <path d="M780.03 416.83A40 40 0 0 1 780.03 486.11L648.03 562.32A40 40 0 0 1 588.03 527.68L588.03 375.26A40 40 0 0 1 648.03 340.62Z" fill="none" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="2"/>
 </g>
