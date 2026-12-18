@@ -192,13 +192,32 @@ func Status(ctx context.Context, run Runner, p Paths, pool string, exists func(s
 		return MDHealth("/sys/block", md)
 	}
 	mnt := filepath.Join(p.Pools, pool)
-	show, err := run.Run(ctx, "", "btrfs", "filesystem", "show", mnt)
+	// By UUID: a pool that lost a disk at boot is not mounted, and its
+	// mount point would show the filesystem under it.
+	target := mnt
+	if uuid := poolUUID(p, pool); uuid != "" {
+		target = uuid
+	}
+	show, err := run.Run(ctx, "", "btrfs", "filesystem", "show", target)
 	if err != nil {
 		return Health{State: HealthUnknown, Rebuild: -1}
 	}
-	stats, _ := run.Run(ctx, "", "btrfs", "device", "stats", mnt)
-	replace, _ := run.Run(ctx, "", "btrfs", "replace", "status", "-1", mnt)
+	var stats, replace string
+	if _, _, mounted := usage(mnt); mounted {
+		stats, _ = run.Run(ctx, "", "btrfs", "device", "stats", mnt)
+		replace, _ = run.Run(ctx, "", "btrfs", "replace", "status", "-1", mnt)
+	}
 	return BtrfsHealth(show, stats, replace, exists)
+}
+
+// poolUUID is the filesystem UUID of pool from its mount unit.
+func poolUUID(p Paths, pool string) string {
+	for _, x := range List(p) {
+		if x.Name == pool {
+			return x.UUID
+		}
+	}
+	return ""
 }
 
 // Replace puts the new disk in place of the failed or missing one of the
@@ -238,6 +257,22 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 	if devid == 0 {
 		return errors.New("no failed or missing disk to replace in this pool")
 	}
-	_, err := run("btrfs", "replace", "start", "-f", strconv.Itoa(devid), disk.Path, filepath.Join(c.Paths.Pools, pool))
-	return err
+	mnt := filepath.Join(c.Paths.Pools, pool)
+	if _, _, mounted := usage(mnt); !mounted && c.Exists == nil {
+		// Lost a disk before this boot: btrfs mounts it only degraded.
+		uuid := poolUUID(c.Paths, pool)
+		if uuid == "" {
+			return errors.New("the pool's filesystem is unknown")
+		}
+		if _, err := run("mount", "-o", "degraded,subvolid=5,compress=zstd:1,noatime", "UUID="+uuid, mnt); err != nil {
+			return err
+		}
+	}
+	if _, err := run("btrfs", "replace", "start", "-f", strconv.Itoa(devid), disk.Path, mnt); err != nil {
+		return err
+	}
+	// The media subvolume too, if it went down with the pool.
+	media := c.unitName(filepath.Join(c.Paths.Media, pool))
+	_, _ = run("systemctl", "start", media)
+	return nil
 }

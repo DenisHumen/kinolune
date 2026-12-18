@@ -556,9 +556,12 @@ cat /root/admin-out.json
 echo
 [[ "${code}" =~ ^2 ]] || { echo "HTTP ${code}" >&2; exit 1; }
 ADMIN
+# admin METHOD PATH [JSON]: admin.sh on the VM, the JSON quoted for its shell
+# (ssh joins the arguments into one command line).
+admin() { vm "bash /root/admin.sh $1 $2 $(printf '%q' "${3:-}")"; }
 # pool_state NAME: the pool's health state from the admin API.
 pool_state() {
-    vm bash /root/admin.sh GET /api/v1/storage | python3 -c '
+    admin GET /api/v1/storage | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 p = [x for x in d["pools"] if x["name"] == sys.argv[1]]
@@ -577,8 +580,9 @@ wait_pool() { # wait_pool NAME STATE SECONDS
 if (( HDDS >= 7 )); then
     vm_put "${W}/admin.sh" /root/admin.sh
     log "Step 10: RAID 5 — the fourth disk takes the place of the removed one"
-    check "the admin sees the RAID 5 pool degraded" test "$(pool_state media)" = degraded
-    vm bash /root/admin.sh POST /api/v1/storage/pools/media/replace \
+    wait_pool media degraded 120   # the kernel settles the array a moment after the disk goes
+    log "OK the admin sees the RAID 5 pool degraded"
+    admin POST /api/v1/storage/pools/media/replace \
         '{"disk":"QEMU-HARDDISK-kinolunehdd4","admin_password":"kinolune-test-pw"}' | tee -a "${W}/admin.log" \
         || die "FAILED: replace in RAID 5 (see ${W}/admin.log)"
     wait_pool media ok 600
@@ -592,15 +596,15 @@ if (( HDDS >= 7 )); then
     check "the rebuild noticed, the failure notice gone" sh -c "grep -q '\"code\":\"raid_rebuilt\"' '${W}/notices-after.json' && ! grep -q '\"key\":\"raid:media\"' '${W}/notices-after.json'"
 
     log "Step 11: RAID 1 (btrfs) — a mirror loses a disk, the seventh takes its place"
-    vm bash /root/admin.sh POST /api/v1/storage/pools \
+    admin POST /api/v1/storage/pools \
         '{"name":"mirror","goal":"mirror","disks":["QEMU-HARDDISK-kinolunehdd5","QEMU-HARDDISK-kinolunehdd6"],"admin_password":"kinolune-test-pw"}' \
         | tee -a "${W}/admin.log" || die "FAILED: mirror pool (see ${W}/admin.log)"
-    check "mirror is btrfs raid1" grep -q 'btrfs raid1/raid1' <<< "$(vm bash /root/admin.sh GET /api/v1/storage)"
+    check "mirror is btrfs raid1" grep -q 'btrfs raid1/raid1' <<< "$(admin GET /api/v1/storage)"
     vm "head -c 50M /dev/urandom > /var/srv/media/mirror/big.bin && sha256sum /var/srv/media/mirror/big.bin | cut -d' ' -f1 > /root/big.sha && sync"
     victim="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd5/ {print \$1}'")"
     vm "echo 1 > /sys/block/${victim}/device/delete"
     wait_pool mirror degraded 120
-    vm bash /root/admin.sh POST /api/v1/storage/pools/mirror/replace \
+    admin POST /api/v1/storage/pools/mirror/replace \
         '{"disk":"QEMU-HARDDISK-kinolunehdd7","admin_password":"kinolune-test-pw"}' | tee -a "${W}/admin.log" \
         || die "FAILED: replace in RAID 1 (see ${W}/admin.log)"
     wait_pool mirror ok 600
