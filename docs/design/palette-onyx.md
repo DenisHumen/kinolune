@@ -27,7 +27,7 @@
   - тесты — `theme_tokens_test.dart`, `palette_compare*_test.dart`; голдены пересобираются полностью: `--dart-define=KINOLUNE_FLAVOR=full`;
   - 16 файлов с зашитым бордо: `assets/brand/mark.svg` и `assets/empty-states/{dark,light}/*.svg` — перерисовать.
 - **Apple TV (SwiftUI):** `clients/apple/TVApp/Sources/Design/RedesignPalette.swift`, тесты `PlayerModelTests.swift`, иконки в `design/brand/export/apple/` (Icon Composer, iOS, macOS, tvOS).
-- **Логотип и иконки** (`design/brand/`):
+- **Логотип и иконки** (`design/brand/`) — **сделано** (полумесяц в серебре на графите; `PALETTE` в `design/brand/v2/src/common.mjs`, режимы в `glass-crescent.mjs`, затем `brand-build-v2`, `brand:v2:export`, `brand-apply`):
   - `v2/glass-crescent/*` — около 27 SVG с бордо;
   - `export/logo` — `mark`, `lockup-dark`/`light`, `monochrome`;
   - `export/web` — favicon, apple-touch, icon-192/512;
