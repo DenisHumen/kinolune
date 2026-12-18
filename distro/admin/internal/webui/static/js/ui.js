@@ -105,7 +105,7 @@ const ICONS = {
 /** Shows a short message in the corner. kind: ok | bad | info. */
 export function toast(text, kind = 'info', ms = 5000) {
   const box = document.getElementById('toasts');
-  const el = h(`div.toast.${kind}`, { role: kind === 'bad' ? 'alert' : 'status' }, text);
+  const el = h(`div.toast.glass.${kind}`, { role: kind === 'bad' ? 'alert' : 'status' }, text);
   box.append(el);
   setTimeout(() => el.remove(), ms);
 }
@@ -143,7 +143,7 @@ export function dialog({ title, body, buttons, testid }) {
       }, b.label);
       return el;
     });
-    const box = h('div.dialog', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, 'data-testid': testid }, h('h2', title), body, h('div.buttons', btns));
+    const box = h('div.dialog.glass', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, 'data-testid': testid }, h('h2', title), body, h('div.buttons', btns));
     const modal = h('div.modal', { onclick: (e) => { if (e.target === modal) close(null); } }, box);
     document.body.append(modal);
     document.addEventListener('keydown', onKey);

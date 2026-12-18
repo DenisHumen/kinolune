@@ -84,7 +84,10 @@ func demoUpdated(t *testing.T) string {
 		mu.Lock()
 		defer mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		op := func(kind string) { w.WriteHeader(http.StatusAccepted); _ = json.NewEncoder(w).Encode(map[string]any{"operation": map[string]any{"kind": kind}}) }
+		op := func(kind string) {
+			w.WriteHeader(http.StatusAccepted)
+			_ = json.NewEncoder(w).Encode(map[string]any{"operation": map[string]any{"kind": kind}})
+		}
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/status":
 			_ = json.NewEncoder(w).Encode(status())

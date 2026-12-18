@@ -395,3 +395,16 @@ label.field > input, label.field > select, label.field > textarea { width: 100%;
 .title-link:hover { color: var(--accent); }
 .title-link::after { content: " ›"; color: var(--ink-3); }
 .health .why { color: var(--ink-2); font-size: var(--t-sm); }
+.defs { position: absolute; }
+
+/* Choices in dialogs (pool goal, disks): one row each, the picked one lit. */
+label.row { flex-wrap: nowrap; align-items: flex-start; gap: var(--s3); cursor: pointer; }
+label.row > div { flex: 1; min-width: 0; }
+label.row > input { margin-top: 3px; flex: none; }
+.dialog label.row { padding: var(--s2) var(--s3); border: 1px solid var(--seam); border-radius: var(--r-ctl); }
+.dialog label.row:hover { border-color: var(--seam-strong); }
+.dialog label.row:has(input:checked) { border-color: var(--accent); background: var(--hover); }
+.dialog h4 { margin-top: var(--s2); font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); }
+.dialog .stack { gap: var(--s2); }
+.dialog[data-testid="pool-wizard"], .dialog[data-testid="replace-wizard"] { width: min(560px, 100%); }
+button.primary:hover, .btn.primary:hover { background: color-mix(in oklab, var(--accent) 86%, var(--floor)); }
