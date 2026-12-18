@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/updated/internal/bootc"
+	"github.com/DenisHumen/kinolune/distro/updated/internal/rollout"
 	"github.com/DenisHumen/kinolune/distro/updated/internal/settings"
 	"github.com/DenisHumen/kinolune/distro/updated/internal/varsnap"
 )
@@ -51,7 +52,15 @@ var (
 	ErrNoUpdate   = errors.New("no update to apply")
 	ErrNoRollback = errors.New("no previous deployment to roll back to")
 	ErrInvalid    = errors.New("invalid request")
+	// ErrHalted: the rollout of this update is stopped (DIST-012).
+	ErrHalted = errors.New("the rollout of this update is halted")
 )
+
+// Rollout decides whether this device installs an update now (DIST-012,
+// rollout.Source). Nil: every update is installed as soon as it is found.
+type Rollout interface {
+	Decide(ctx context.Context, channel, digest string) rollout.Decision
+}
 
 // Update phases (Status.Update.State).
 const (
@@ -91,6 +100,9 @@ type Config struct {
 	// BootHealthy tells that the booted deployment passed its health checks
 	// (boot-complete.target); the /var marker is dropped only then.
 	BootHealthy func(ctx context.Context) bool
+	// Rollout gates automatic updates by the signed channel manifest
+	// (DIST-012); nil turns the staged rollout off.
+	Rollout Rollout
 	// Now is the clock (tests replace it).
 	Now func() time.Time
 }
@@ -155,8 +167,10 @@ type Agent struct {
 	lastPostpone time.Time
 	varState     *varsnap.State
 	varErr       error
-	ctx          context.Context
-	wg           sync.WaitGroup
+	// lastRollout: the last rollout decision, for the status and the log.
+	lastRollout *rollout.Decision
+	ctx         context.Context
+	wg          sync.WaitGroup
 }
 
 // New loads settings and state from cfg.StateDir.
@@ -585,6 +599,9 @@ func (a *Agent) Download() (Operation, error) {
 func (a *Agent) Apply(when string) (*Operation, error) {
 	switch when {
 	case "", "now":
+		if a.halted() {
+			return nil, ErrHalted
+		}
 		op, err := a.async(OpApply, func(ctx context.Context) error { return a.doApply(ctx, false) })
 		return &op, err
 	case "maintenance":
@@ -597,6 +614,29 @@ func (a *Agent) Apply(when string) (*Operation, error) {
 	default:
 		return nil, fmt.Errorf("%w: when must be \"now\" or \"maintenance\"", ErrInvalid)
 	}
+}
+
+// halted: the update an explicit apply would install has its rollout
+// stopped. A failed status or manifest read does not stop the user.
+func (a *Agent) halted() bool {
+	if a.cfg.Rollout == nil {
+		return false
+	}
+	h := a.refresh(a.ctx)
+	if h == nil {
+		return false
+	}
+	digest := ""
+	switch {
+	case h.Status.Staged != nil:
+		digest = h.Status.Staged.Digest()
+	case h.Available() != nil:
+		digest = h.Available().ImageDigest
+	}
+	a.mu.Lock()
+	channel := a.settings.Channel
+	a.mu.Unlock()
+	return digest != "" && !a.released(a.ctx, channel, digest, true)
 }
 
 // CancelPending drops a "maintenance" apply request.
@@ -731,7 +771,8 @@ func (a *Agent) Tick(ctx context.Context, now time.Time) {
 	pending := a.st.PendingApply
 	a.mu.Unlock()
 
-	if ph == PhaseAvailable && (s.Auto != settings.AutoOff || pending) && retry(OpDownload) {
+	if ph == PhaseAvailable && (s.Auto != settings.AutoOff || pending) && retry(OpDownload) &&
+		a.released(ctx, s.Channel, h.Available().ImageDigest, pending) {
 		if err := a.run(ctx, OpDownload, true, a.doDownload); err != nil {
 			return
 		}
@@ -747,6 +788,13 @@ func (a *Agent) Tick(ctx context.Context, now time.Time) {
 		return
 	}
 	if ph != PhaseDownloaded && ph != PhaseStaged {
+		return
+	}
+	// The manifest may have halted it since the download; a downloaded
+	// update also waits for its share. A staged one was let through before
+	// (or the user staged it): only a halt stops it.
+	if h.Status.Staged != nil &&
+		!a.released(ctx, s.Channel, h.Status.Staged.Digest(), pending || ph == PhaseStaged) {
 		return
 	}
 	w, err := settings.ParseWindow(s.Window)
@@ -769,6 +817,29 @@ func (a *Agent) Tick(ctx context.Context, now time.Time) {
 		return
 	}
 	_ = a.run(ctx, OpApply, true, func(ctx context.Context) error { return a.doApply(ctx, true) })
+}
+
+// released asks the rollout whether the update with digest is for this
+// device now. byUser (the user asked for it): only a halt says no.
+func (a *Agent) released(ctx context.Context, channel, digest string, byUser bool) bool {
+	if a.cfg.Rollout == nil || digest == "" {
+		return true
+	}
+	d := a.cfg.Rollout.Decide(ctx, channel, digest)
+	a.mu.Lock()
+	prev := a.lastRollout
+	a.lastRollout = &d
+	a.mu.Unlock()
+	ok := d.Allowed || (byUser && d.Reason != rollout.ReasonHalted)
+	if prev == nil || prev.Reason != d.Reason || prev.Percent != d.Percent || prev.Allowed != d.Allowed {
+		if ok {
+			a.log.Info("update released for this device", "digest", digest, "cohort", d.Cohort, "percent", d.Percent, "by_user", byUser && !d.Allowed)
+		} else {
+			a.log.Info("update held by the rollout", "digest", digest, "reason", d.Reason,
+				"cohort", d.Cohort, "percent", d.Percent, "note", d.Note, "err", d.Error)
+		}
+	}
+	return ok
 }
 
 // vetoed asks the media server; an error counts as busy (never reboot blind).
@@ -827,6 +898,9 @@ type UpdateInfo struct {
 	LastCheck      *time.Time  `json:"last_check,omitempty"`
 	Operation      *Operation  `json:"operation"`
 	LastError      *OpError    `json:"last_error,omitempty"`
+	// Rollout: the last decision of the staged rollout (DIST-012) about
+	// the available update; absent when the rollout is off.
+	Rollout *rollout.Decision `json:"rollout,omitempty"`
 }
 
 // Status is GET /v1/status.
@@ -861,6 +935,10 @@ func (a *Agent) Status(ctx context.Context) Status {
 	h := a.host
 	s := Status{OSVersion: a.cfg.OSVersion, Settings: a.settings, LastApply: a.st.LastApply}
 	s.Update = UpdateInfo{State: a.phase(h), PendingApply: a.st.PendingApply, LastError: a.st.LastError}
+	if a.lastRollout != nil && s.Update.State != PhaseUpToDate {
+		d := *a.lastRollout
+		s.Update.Rollout = &d
+	}
 	if a.op != nil {
 		op := *a.op
 		s.Update.Operation = &op

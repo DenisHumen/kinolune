@@ -7,7 +7,9 @@
 #       the second mirror of pa-remote-config after raw.githubusercontent.com;
 #   /updates/app/{stable,beta}/releases.json(.minisig)
 #       the release manifest of the newest app release of each channel,
-#       signed in release-app.yml with the release key.
+#       signed in release-app.yml with the release key;
+#   /updates/os/<channel>.json(.minisig)
+#       the staged rollout of the OS image (DIST-012), signed offline.
 # Nothing is signed here: files are copied byte for byte, and each is checked
 # first with the public key the clients use, so Pages never serves a pair that
 # clients would refuse. Needs gh (GH_TOKEN), jq and minisign.
@@ -44,7 +46,29 @@ else
   echo "- \`config/remote-config.json\`: **not published** (bad signature)" >> "$summary"
 fi
 
-# 2. Release manifests, verified with the release key from the remote config.
+# 2. OS channel manifests (DIST-012): config/os-channels/<channel>.json,
+# written by distro/scripts/channel-manifest.sh and signed offline by the
+# owner, verified with the key the OS image carries.
+os_key_file="$root/distro/keys/channels.pub"
+for f in "$cfg"/os-channels/*.json; do
+  [ -e "$f" ] || break
+  name=$(basename "$f")
+  if [ ! -s "$os_key_file" ]; then
+    echo "::warning::$name: no distro/keys/channels.pub, OS channel manifests are not published"
+    break
+  fi
+  if verify "$(grep -v '^untrusted comment:' "$os_key_file" | sed -n 1p)" "$f" "$f.minisig" "$name"; then
+    mkdir -p "$site/updates/os"
+    cp "$f" "$f.minisig" "$site/updates/os/"
+    echo "updates/os/$name: $(jq -r '"\(.digest) \(.percent)% halt=\(.halt)"' "$f")"
+    echo "- \`updates/os/$name\`: $(jq -r '"\(.percent)%, halt \(.halt)"' "$f")" >> "$summary"
+  else
+    echo "::error::$name does not verify with distro/keys/channels.pub"
+    exit 1
+  fi
+done
+
+# 3. Release manifests, verified with the release key from the remote config.
 release_key=$(jq -r '.updates.release_public_key // empty' "$cfg/remote-config.json")
 if [ -z "$release_key" ]; then
   echo "::warning::No updates.release_public_key in config/remote-config.json: release manifests are not published"
