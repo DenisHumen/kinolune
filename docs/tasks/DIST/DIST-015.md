@@ -1,4 +1,0 @@
-- [ ] **DIST-015** Сервис хранилища и мастер пулов
-  - Что: выбор по цели («Максимум места», «Зеркало», «Баланс», «Надёжно») с расчётом ёмкости по логике `btrfs filesystem usage`; btrfs single, raid1, raid1c3, raid10; mdadm raid5 и raid6 с btrfs поверх; предупреждения SMART и SMR; сабволюмы media, photos, backups; systemd `.mount`; автоподключение библиотеки медиасервера.
-  - deps: DIST-013 · size: L · parallel: yes · веха: M8 · ref: 05 §3.1–3.2
-  - done when: QEMU-тест создаёт RAID5 из 3 дисков через API, переживает перезагрузку, библиотека видна серверу.
