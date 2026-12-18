@@ -6,11 +6,12 @@
  * floating layer alone (header, dock, dialogs, toasts, menus). Rules:
  * docs/design/distro-ui-bar.md, decisions: docs/design/admin-v2.md. */
 
-/* Inter 4.1 (OFL-1.1), subset shipped in the binary: the same type on
- * every machine instead of whatever sans the browser falls back to. */
+/* Inter 4.1 (OFL-1.1) from the OS (rsms-inter-vf-fonts), served by the
+ * daemon: the same type on every machine instead of whatever sans the
+ * browser falls back to. */
 @font-face {
   font-family: "Inter";
-  src: url("/static/fonts/inter.woff2") format("woff2");
+  src: url("/static/fonts/inter.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;

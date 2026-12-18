@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"os"
 	"path"
 	"strings"
 	"time"
@@ -49,8 +50,6 @@ var assets = func() map[string]asset {
 			ct = "text/javascript; charset=utf-8"
 		case ".json":
 			ct = "application/json"
-		case ".woff2":
-			ct = "font/woff2"
 		case ".svg":
 			ct = "image/svg+xml"
 		}
@@ -108,4 +107,28 @@ func Static(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serve(w, r, a)
+}
+
+// FontFile is Inter (OFL-1.1) as the OS ships it, package rsms-inter-vf-fonts
+// (DIST-040): served as /static/fonts/inter.ttf so every browser shows the
+// same type. Font files are not committed (design/fonts); without the file
+// the page falls back to the system sans.
+var FontFile = "/usr/share/fonts/rsms-inter-vf-fonts/InterVariable.ttf"
+
+// Font serves FontFile.
+func Font(w http.ResponseWriter, r *http.Request) {
+	f, err := os.Open(FontFile)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "font/ttf")
+	w.Header().Set("Cache-Control", "public, max-age=604800")
+	http.ServeContent(w, r, "inter.ttf", st.ModTime(), f)
 }

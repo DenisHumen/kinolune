@@ -176,6 +176,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /healthz", s.health)
 	m.HandleFunc("GET /{$}", webui.Index)
 	m.HandleFunc("GET "+webui.Prefix, webui.Static)
+	m.HandleFunc("GET /static/fonts/inter.ttf", webui.Font)
 	m.HandleFunc("GET /api/v1/info", s.info)
 	m.HandleFunc("GET /api/v1/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")

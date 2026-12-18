@@ -1,5 +1,5 @@
 {
-  "$description": "Palette v2 «Оникс» (owner's choice 2026-12-18, replaces №12 «Бордо и графит» as the look of every app, site and admin): near-black base, white-silver accent with a near-black label, cool grey secondary text, muted statuses. Base colours: bg #08080A, surface #141416, text #F4F4F5, muted #86868C, accent #F4F4F5, accent 2 #C7C7CC (text.link); every other role, the glass and the light variant (onyx-light) are derived by palette.derive.json. CSS: data-palette=\"onyx\".",
+  "$description": "Palette v2 «Оникс» (owner's choice 2026-12-18, replaces №12 «Бордо и графит» as the look of every app, site and admin): near-black base, white-silver accent with a near-black label, cool grey secondary text, muted statuses. Base colours: bg #08080A, surface #141416, text #F4F4F5, muted #96969C, accent #F4F4F5, accent 2 #C7C7CC (text.link); every other role, the glass and the light variant (onyx-light) are derived by palette.derive.json. CSS: data-palette=\"onyx\".",
   "bg": {
     "$type": "color",
     "base": {
@@ -45,11 +45,11 @@
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.5255,
-          0.5255,
-          0.549
+          0.5882,
+          0.5882,
+          0.6118
         ],
-        "hex": "#86868c"
+        "hex": "#96969c"
       },
       "$description": "muted"
     },

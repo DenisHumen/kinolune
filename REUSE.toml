@@ -269,11 +269,3 @@ path = "docs/qa/ui-051/*.png"
 precedence = "override"
 SPDX-FileCopyrightText = "project_alpha contributors"
 SPDX-License-Identifier = "MPL-2.0"
-
-# Inter 4.1 (design/fonts/fonts.lock.json), subset for the Kinolune OS admin
-# (DIST-040): Latin, Cyrillic and punctuation, variable weight.
-[[annotations]]
-path = ["distro/admin/internal/webui/static/fonts/inter.woff2", "distro/admin/internal/webui/static/fonts/Inter-LICENSE.txt"]
-precedence = "override"
-SPDX-FileCopyrightText = "2016 The Inter Project Authors"
-SPDX-License-Identifier = "OFL-1.1"
