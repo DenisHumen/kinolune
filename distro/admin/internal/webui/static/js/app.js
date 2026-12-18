@@ -146,7 +146,9 @@ export async function route() {
   state.page = page;
   app.className = 'app';
   const main = h('main.main', { 'data-page': page });
-  app.replaceChildren(header(page), tree(page), main, h('div#dock'));
+  main.id = 'main';
+  main.tabIndex = -1;
+  app.replaceChildren(h('a.skip', { href: '#main', onclick: (e) => { e.preventDefault(); main.focus(); } }, t('shell.skip')), header(page), tree(page), main, h('div#dock'));
   renderDock();
   document.title = `${t(PAGES[page].title)} — ${state.system?.hostname || 'Kinolune OS'}`;
   try {

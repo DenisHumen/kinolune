@@ -394,5 +394,6 @@
   "upd.size": "Завантажити потрібно {size}.",
   "dash.why_notices": "сповіщення: {n}",
   "dash.why_services": "служби зі збоєм: {n}",
-  "dash.why_disks": "диски з проблемами: {n}"
+  "dash.why_disks": "диски з проблемами: {n}",
+  "shell.skip": "До вмісту"
 }

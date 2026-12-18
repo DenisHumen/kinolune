@@ -394,5 +394,6 @@
   "upd.size": "Download size: {size}.",
   "dash.why_notices": "notices: {n}",
   "dash.why_services": "failed services: {n}",
-  "dash.why_disks": "disks with problems: {n}"
+  "dash.why_disks": "disks with problems: {n}",
+  "shell.skip": "Skip to content"
 }

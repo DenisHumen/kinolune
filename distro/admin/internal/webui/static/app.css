@@ -408,3 +408,10 @@ label.row > input { margin-top: 3px; flex: none; }
 .dialog .stack { gap: var(--s2); }
 .dialog[data-testid="pool-wizard"], .dialog[data-testid="replace-wizard"] { width: min(560px, 100%); }
 button.primary:hover, .btn.primary:hover { background: color-mix(in oklab, var(--accent) 86%, var(--floor)); }
+
+/* Web interface guidelines pass (DIST-040). */
+button, .btn, a, label.row, .tree a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.dialog, .tree, .dock .log, .journal { overscroll-behavior: contain; }
+.skip { position: fixed; z-index: 20; left: var(--s3); top: var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-ctl); background: var(--accent); color: var(--accent-ink); transform: translateY(-200%); }
+.skip:focus { transform: none; }
+.main:focus { outline: none; }
