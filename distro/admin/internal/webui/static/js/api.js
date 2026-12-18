@@ -20,8 +20,31 @@ export function onLoggedOut(fn) { listeners.add(fn); }
 
 export function setCsrf(token) { csrf = token || ''; }
 
+/**
+ * Every change made through the API, for the task dock (DIST-040): fired as
+ * "task" events with {id, method, path, state: running|ok|failed, code, at}.
+ * Sign-in and sign-out are not tasks.
+ */
+export const activity = new EventTarget();
+let taskSeq = 0;
+const isTask = (method, path) => method !== 'GET' && method !== 'HEAD' && path !== '/api/v1/session';
+
 /** Calls the API. `body` is sent as JSON. Returns the parsed body (or null). */
-export async function api(method, path, body, { quiet401 = false } = {}) {
+export async function api(method, path, body, opts = {}) {
+  if (!isTask(method, path)) return call(method, path, body, opts);
+  const task = { id: ++taskSeq, method, path, state: 'running', at: Date.now() };
+  activity.dispatchEvent(new CustomEvent('task', { detail: { ...task } }));
+  try {
+    const r = await call(method, path, body, opts);
+    activity.dispatchEvent(new CustomEvent('task', { detail: { ...task, state: 'ok', end: Date.now() } }));
+    return r;
+  } catch (e) {
+    activity.dispatchEvent(new CustomEvent('task', { detail: { ...task, state: 'failed', code: e.code || '', end: Date.now() } }));
+    throw e;
+  }
+}
+
+async function call(method, path, body, { quiet401 = false } = {}) {
   const headers = { Accept: 'application/json' };
   const opts = { method, headers, credentials: 'same-origin', cache: 'no-store' };
   if (method !== 'GET' && method !== 'HEAD') headers['X-CSRF-Token'] = csrf;

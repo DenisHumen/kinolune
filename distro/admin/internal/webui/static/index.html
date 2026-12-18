@@ -13,7 +13,15 @@
 <script type="module" src="/static/js/app.js"></script>
 </head>
 <body>
-<div class="backdrop" aria-hidden="true"><i class="glow glow-a"></i><i class="glow glow-b"></i><i class="glow glow-c"></i></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <!-- Liquid glass (DIST-040): the edge of a floating panel bends what lies behind it,
+       the web port of the app's liquid_glass shader. Chromium only; elsewhere frosted glass. -->
+  <filter id="lg-bend" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="noise"/>
+    <feGaussianBlur in="noise" stdDeviation="2" result="soft"/>
+    <feDisplacementMap in="SourceGraphic" in2="soft" scale="18" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
 <div id="app" class="app" aria-live="polite">
   <noscript><p class="panel">Kinolune OS: включите JavaScript, чтобы открыть админку. API: <a href="/api/v1/openapi.yaml">/api/v1/openapi.yaml</a>.</p></noscript>
 </div>
