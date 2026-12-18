@@ -5447,7 +5447,7 @@
   "plusPaywallPrivacy": "Privacy policy",
   "plusPaywallPurchased": "Kinolune+ is on",
   "plusPaywallRestore": "Restore purchases",
-  "plusPaywallRestored": "Purchases restored.",
+  "plusPaywallRestored": "Purchases restored",
   "plusPaywallRetry": "Try again",
   "plusPaywallStartTrial": "Try free",
   "plusPaywallSubscribe": "Subscribe",
@@ -7378,7 +7378,7 @@
   },
   "settingsAutoCheckNotYet": "Automatic check: at start, when you come back to the app and every 15 minutes",
   "settingsContinuousPlayback": "Continuous playback",
-  "settingsContinuousPlaybackSubtitle": "Offers the next episode when one ends.",
+  "settingsContinuousPlaybackSubtitle": "Offers the next episode when one ends",
   "settingsDevicesCount": "{count, plural, =0{No paired devices} =1{1 paired device} other{{count} paired devices}}",
   "@settingsDevicesCount": {
     "placeholders": {
@@ -7645,7 +7645,7 @@
   "settingsMusicLyricsOnline": "Look up lyrics online",
   "settingsMusicLyricsOnlineSubtitle": "Lyrics the files do not have are looked up on LRCLIB: the artist, title, album and length of the track are sent.",
   "settingsMusicReplayGain": "Volume levelling (ReplayGain)",
-  "settingsMusicSubtitle": "How albums and tracks play.",
+  "settingsMusicSubtitle": "How albums and tracks play",
   "settingsMusicTitle": "Music",
   "settingsNavigationTitle": "Navigation",
   "settingsNetworkSubtitle": "How the app connects to network sources",
@@ -7678,7 +7678,7 @@
   "@settingsPaletteHint": {
     "description": "DSN-036: hint under the palette options."
   },
-  "settingsPlaybackSubtitle": "Subtitles, the next episode and watching across your devices.",
+  "settingsPlaybackSubtitle": "Subtitles, the next episode and watching across your devices",
   "settingsPlaybackTitle": "Playback",
   "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others).",
   "@settingsPrivacyBody": {
@@ -7977,7 +7977,7 @@
   },
   "settingsShowTwitch": "Show Twitch",
   "settingsShowTwitchSubtitle": "Adds the Twitch section to the tab bar and the sidebar.",
-  "settingsShowsSubtitle": "Episodes of TV shows and anime.",
+  "settingsShowsSubtitle": "Episodes of TV shows and anime",
   "settingsShowsTitle": "Shows",
   "settingsSkipInterval": "Skip interval",
   "settingsSkipIntervalSubtitle": "How far the skip buttons, arrow keys and a double tap on the video jump.",
@@ -8023,7 +8023,7 @@
   },
   "settingsStorageSubtitle": "Posters and backdrops are kept on this device so they open fast and work offline.",
   "settingsStorageTitle": "Storage",
-  "settingsSubtitlesSubtitle": "How subtitles look in the player.",
+  "settingsSubtitlesSubtitle": "How subtitles look in the player",
   "settingsSubtitlesTitle": "Subtitles",
   "settingsTakeoverPause": "Pause when another device takes over",
   "settingsTakeoverPauseSubtitle": "Starting the same title on another device of the family pauses it here.",
@@ -9877,7 +9877,7 @@
   "@twitchCategoryKind": {
     "description": "TWI-034: caption of a category found by search."
   },
-  "twitchCategoryNoLive": "Nobody is streaming in this category right now.",
+  "twitchCategoryNoLive": "Nobody is streaming in this category right now",
   "@twitchCategoryNoLive": {
     "description": "TWI-034: category page without live streams."
   },
@@ -9937,7 +9937,7 @@
   "twitchChannelLastStream": "Last broadcast",
   "twitchChannelNextStream": "Next stream",
   "twitchChannelNoCategories": "No categories yet: they come from the chapters of the channel's broadcasts.",
-  "twitchChannelNoDescription": "The channel has no description.",
+  "twitchChannelNoDescription": "The channel has no description",
   "twitchChannelOnAirFor": "On air for {duration}",
   "@twitchChannelOnAirFor": {
     "placeholders": {
@@ -10761,7 +10761,7 @@
   "@twitchLinkSentToPhone": {
     "description": "Note after the link was sent."
   },
-  "twitchLinksEmpty": "The channel has no links.",
+  "twitchLinksEmpty": "The channel has no links",
   "@twitchLinksEmpty": {
     "description": "Channel links tab without panels or links."
   },
@@ -10941,7 +10941,7 @@
   "@twitchMultiviewPhone": {
     "description": "Multiview on a phone (TWI-022)."
   },
-  "twitchMultiviewPickEmpty": "None of your favorites or followed channels is live now.",
+  "twitchMultiviewPickEmpty": "None of your favorites or followed channels is live now",
   "@twitchMultiviewPickEmpty": {
     "description": "Multiview picker: nothing live (TWI-022)."
   },
@@ -11975,7 +11975,7 @@
   },
   "updatesTitle": "Updates",
   "updatesTryAgain": "Try again",
-  "updatesUpToDate": "You have the latest version ({version}).",
+  "updatesUpToDate": "You have the latest version ({version})",
   "@updatesUpToDate": {
     "placeholders": {
       "version": {

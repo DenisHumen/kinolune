@@ -569,8 +569,8 @@ class _MiniFrame extends StatelessWidget {
                         style: const TextStyle(
                           color: KColors.onArt,
                           fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.4,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: .2,
                         ),
                       ),
                     ),

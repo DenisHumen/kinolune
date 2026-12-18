@@ -64,10 +64,7 @@ class SettingsSection extends StatelessWidget {
                           const SizedBox(width: 14),
                         ],
                         Expanded(
-                          child: Text(
-                            title,
-                            style: theme.textTheme.titleLarge,
-                          ),
+                          child: Text(title, style: theme.textTheme.titleLarge),
                         ),
                       ],
                     ),
