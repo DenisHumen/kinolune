@@ -43,6 +43,7 @@ import '../files/share_intake.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../network/network_panel.dart';
+import '../os_update/os_update_ui.dart';
 import '../offline/offline_downloads.dart';
 import '../offline/offline_ui.dart' show formatOfflinePercent;
 import '../personal/personal_screen.dart';
@@ -712,7 +713,11 @@ class AppShellState extends State<AppShell> {
             onOpenDownloads: openDownloads,
             // BUG-015: under the fullscreen player the shell is out of the
             // semantics tree (its route is offstage, tickers off).
-            child: HiddenSemantics(hidden: false, child: body),
+            child: HiddenSemantics(
+              hidden: false,
+              // DIST-036: «a Kinolune OS update is out», top right.
+              child: OsUpdateNoticeHost(child: body),
+            ),
           ),
         ),
       ),
@@ -1264,7 +1269,9 @@ class _SidebarLayout extends StatelessWidget {
                         Positioned(
                           right: 20,
                           top: MediaQuery.paddingOf(context).top + 14,
-                          child: const NetworkStatusButton(),
+                          child: SystemStatusButtons(
+                            network: NetworkStatusButton(),
+                          ),
                         ),
                       const Positioned(
                         left: 24,
@@ -1688,7 +1695,9 @@ class _RailLayout extends StatelessWidget {
                     Positioned(
                       right: 20,
                       top: MediaQuery.paddingOf(context).top + 14,
-                      child: const NetworkStatusButton(),
+                      child: SystemStatusButtons(
+                        network: NetworkStatusButton(),
+                      ),
                     ),
                   const Positioned(
                     left: 16,
@@ -1991,7 +2000,9 @@ class _PhoneLayout extends StatelessWidget {
             Positioned(
               right: 100,
               top: MediaQuery.paddingOf(context).top + 8,
-              child: const NetworkStatusButton(size: 20),
+              child: SystemStatusButtons(
+                network: NetworkStatusButton(size: 20),
+              ),
             ),
           Positioned(
             left: 8,
@@ -2104,8 +2115,11 @@ class _TvLayout extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // DIST-032: Wi-Fi and network (Linux with NetworkManager).
-                  const NetworkStatusButton(size: 20),
+                  // DIST-032 / DIST-036: Kinolune OS update, Wi-Fi and
+                  // network (Linux).
+                  const SystemStatusButtons(
+                    network: NetworkStatusButton(size: 20),
+                  ),
                   const SizedBox(width: 6),
                   // DSN-051: search and settings sit in a capsule of the
                   // same glass as the tabs, the same height, so they read as

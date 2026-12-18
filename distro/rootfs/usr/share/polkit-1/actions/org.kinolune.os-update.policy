@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Kinolune OS (DIST-036): updating the system from the device's own screen.
+     Nobody gets it by default and nothing asks a password; the rule
+     rules.d/50-kinolune-os-update.rules grants it to the active local
+     session of the Kinolune user. Remote administration goes through the
+     admin backend with its own sign-in. -->
+<policyconfig>
+  <vendor>Kinolune</vendor>
+  <vendor_url>https://github.com/DenisHumen/kinolune</vendor_url>
+  <action id="org.kinolune.os-update.manage">
+    <description>Update Kinolune OS</description>
+    <description xml:lang="ru">Обновить Kinolune OS</description>
+    <description xml:lang="uk">Оновити Kinolune OS</description>
+    <message>Check, download, install or roll back a Kinolune OS update</message>
+    <message xml:lang="ru">Проверить, скачать, установить или откатить обновление Kinolune OS</message>
+    <message xml:lang="uk">Перевірити, завантажити, встановити або відкотити оновлення Kinolune OS</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>no</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

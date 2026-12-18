@@ -145,6 +145,22 @@ func TestDecide(t *testing.T) {
 	}
 }
 
+// DIST-036: the release notes and size go with the released image only.
+func TestDecideCarriesNotesOfTheReleasedImage(t *testing.T) {
+	m, err := Parse([]byte(`{"version":1,"channel":"stable","digest":"sha256:new","percent":100,
+		"issued_at":"2026-12-18T10:00:00Z","size":734003200,"notes":{"ru":"Быстрее сканирование","en":"Faster scans"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := m.Decide("device", "sha256:new")
+	if d.Size != 734003200 || d.Notes["ru"] != "Быстрее сканирование" || d.Notes["en"] != "Faster scans" {
+		t.Fatalf("released image: %+v", d)
+	}
+	if d := m.Decide("device", "sha256:other"); d.Notes != nil || d.Size != 0 {
+		t.Fatalf("another image got the notes: %+v", d)
+	}
+}
+
 // signedServer serves the test manifest and its signature; body can be
 // changed between requests.
 type signedServer struct {
@@ -219,6 +235,8 @@ func TestParseRejectsBadManifests(t *testing.T) {
 		`{"version":1,"channel":"stable","digest":"md5:1","percent":1,"issued_at":"2026-12-18T10:00:00Z"}`,
 		`{"version":1,"channel":"stable","digest":"sha256:1","percent":101,"issued_at":"2026-12-18T10:00:00Z"}`,
 		`{"version":1,"channel":"stable","digest":"sha256:1","percent":1}`,
+		`{"version":1,"channel":"stable","digest":"sha256:1","percent":1,"issued_at":"2026-12-18T10:00:00Z","size":-1}`,
+		`{"version":1,"channel":"stable","digest":"sha256:1","percent":1,"issued_at":"2026-12-18T10:00:00Z","notes":{"ru":"` + strings.Repeat("x", 9000) + `"}}`,
 	} {
 		if _, err := Parse([]byte(body)); err == nil {
 			t.Errorf("accepted %s", body)

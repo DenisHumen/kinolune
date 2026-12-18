@@ -37,6 +37,7 @@ import 'network/network_setup.dart';
 import 'offline/background_downloads.dart';
 import 'offline/network_watch.dart';
 import 'offline/offline_downloads.dart';
+import 'os_update/os_update_controller.dart';
 import 'platform/app_links.dart';
 import 'platform/notice_agent.dart';
 import 'platform/form_factor.dart';
@@ -543,6 +544,8 @@ Future<void> main(List<String> args) async {
         : CoreScrobbleBackend.open('${dir.path}/scrobble'),
     // DIST-032: Wi-Fi and network from Home, Linux with NetworkManager only.
     network: openNetwork(demo: AppConfig.demo),
+    // DIST-036: Kinolune OS updates from the device's own screen.
+    osUpdates: openOsUpdates(demo: AppConfig.demo),
     liveNotifier: pluginNotifier,
     // UI-027: "Type from your phone" while a phone app is in the background.
     remoteInputNotifier: platformRemoteInputNotifier(

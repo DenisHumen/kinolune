@@ -45,6 +45,7 @@ import '../achievements/achievements_controller.dart';
 import '../notices/in_app_notices.dart';
 import '../notices/notifier.dart';
 import '../offline/offline_downloads.dart';
+import '../os_update/os_update_controller.dart';
 import '../profiles/profile_avatar.dart' show AvatarRef, isStandardAvatar;
 import '../profiles/profile_controller.dart';
 import '../sources/availability.dart';
@@ -137,6 +138,7 @@ class AppServices extends ChangeNotifier {
     bool? filesAppFolder,
     this.scrobbleBackend,
     this.network,
+    this.osUpdates,
     this.liveUploadLink,
     Haptics? haptics,
     UiSounds? uiSounds,
@@ -228,6 +230,10 @@ class AppServices extends ChangeNotifier {
   /// Wi-Fi and network from Home (DIST-032): NetworkManager on Linux;
   /// null elsewhere (the system settings handle it).
   final NetworkController? network;
+
+  /// Updates of Kinolune OS from the device's own screen (DIST-036): the
+  /// update agent's session socket; null off Kinolune OS.
+  final OsUpdateController? osUpdates;
 
   /// The periodic Trakt sync; null without [trakt].
   TraktAutoSync? traktSync;
@@ -2596,6 +2602,7 @@ class AppServices extends ChangeNotifier {
     remoteAllowed.dispose();
     remotePanel.dispose();
     network?.dispose();
+    osUpdates?.dispose();
     unawaited(library.stopWatching());
     locale.dispose();
     reduceTransparencyMode.removeListener(_applyReduceTransparency);

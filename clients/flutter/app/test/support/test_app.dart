@@ -17,6 +17,7 @@ import 'package:kinolune/integration/library.dart'
     show Library, LibraryProfiles, PersonalMedia, ReviewInbox, SourceFiles;
 import 'package:kinolune/library/live_uploads.dart' show LiveUploadLink;
 import 'package:kinolune/network/network_controller.dart';
+import 'package:kinolune/os_update/os_update_controller.dart';
 import 'package:kinolune/notices/notifier.dart';
 import 'package:kinolune/offline/offline_downloads.dart' show OfflineController;
 import 'package:kinolune/platform/form_factor.dart';
@@ -165,6 +166,8 @@ Future<AppServices> demoServices({
   AvailabilityService? availability,
   // DIST-032: Wi-Fi and network from Home, when a test gives it.
   NetworkController? network,
+  // DIST-036: Kinolune OS updates on this device, when a test gives them.
+  OsUpdateController? osUpdates,
   // TWI-035: system notifications, when a test records them.
   LiveNotifier? liveNotifier,
   // LIB-028: live cards of uploads, when a test plays the other devices.
@@ -233,6 +236,7 @@ Future<AppServices> demoServices({
     deviceFolder: deviceFolder,
     filesAppFolder: filesAppFolder,
     network: network,
+    osUpdates: osUpdates,
     liveNotifier: liveNotifier ?? const NoLiveNotifier(),
     liveUploadLink: liveUploadLink,
     offline: offline,

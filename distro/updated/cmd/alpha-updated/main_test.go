@@ -29,9 +29,9 @@ func TestListenCreatesPrivateSocket(t *testing.T) {
 	path := filepath.Join(dir, "run", "api.sock")
 	os.Unsetenv("LISTEN_PID")
 	for i := 0; i < 2; i++ { // the second run replaces a stale socket
-		ln, activated, err := listen(path, "")
-		if err != nil || activated {
-			t.Fatalf("listen: %v activated=%v", err, activated)
+		ln, err := listen(path, "")
+		if err != nil {
+			t.Fatalf("listen: %v", err)
 		}
 		fi, err := os.Stat(path)
 		if err != nil || fi.Mode().Perm() != 0o660 || fi.Mode()&os.ModeSocket == 0 {
@@ -43,6 +43,32 @@ func TestListenCreatesPrivateSocket(t *testing.T) {
 		}
 		ln.Close()
 	}
+}
+
+// DIST-036: without systemd both sockets are created; no session socket
+// unless asked for.
+func TestListenersCreateTheSessionSocket(t *testing.T) {
+	dir, err := os.MkdirTemp("", "au")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	os.Unsetenv("LISTEN_PID")
+	api, session := filepath.Join(dir, "api.sock"), filepath.Join(dir, "session.sock")
+	s, err := listeners(api, "", session, "")
+	if err != nil || s.activated || s.api == nil || s.session == nil {
+		t.Fatalf("listeners: %+v %v", s, err)
+	}
+	if fi, err := os.Stat(session); err != nil || fi.Mode().Perm() != 0o660 {
+		t.Fatalf("session socket: %v %v", fi, err)
+	}
+	s.api.Close()
+	s.session.Close()
+	s, err = listeners(api, "", "", "")
+	if err != nil || s.session != nil {
+		t.Fatalf("no session socket asked: %+v %v", s, err)
+	}
+	s.api.Close()
 }
 
 // DIST-012: the rollout is on only with a key and a machine id.

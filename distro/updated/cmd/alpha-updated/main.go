@@ -3,7 +3,9 @@
 // Command alpha-updated is the update agent of the NAS OS: it checks,
 // downloads and applies OS images with bootc, rolls back, and reboots only
 // in the maintenance window when nobody is watching. API: JSON over the unix
-// socket /run/alpha-updated/api.sock. See distro/updated/README.md.
+// socket /run/alpha-updated/api.sock; the user of the Kinolune session gets
+// a narrower one, /run/alpha-updated/session.sock, authorized by polkit
+// (DIST-036). See distro/updated/README.md.
 package main
 
 import (
@@ -68,7 +70,11 @@ func run() error {
 			"signed channel manifest, {channel} replaced (DIST-012)")
 		chanKey = flag.String("channels-key", "/usr/share/alpha/keys/channels.pub",
 			"minisign key of the channel manifests; without it the staged rollout is off")
-		machineID = flag.String("machine-id", "/etc/machine-id", "file with this device's id (rollout cohort)")
+		machineID     = flag.String("machine-id", "/etc/machine-id", "file with this device's id (rollout cohort)")
+		sessionSocket = flag.String("session-socket", "",
+			"socket for the user of the Kinolune session when not socket-activated (DIST-036); empty: none")
+		sessionGroup = flag.String("session-group", "kinolune", "group that may use the session socket (when not socket-activated)")
+		pkcheckPath  = flag.String("pkcheck", "/usr/bin/pkcheck", "pkcheck binary that authorizes session requests")
 	)
 	flag.Parse()
 
@@ -119,17 +125,27 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	ln, activated, err := listen(*socketPath, *socketGroup)
+	lns, err := listeners(*socketPath, *socketGroup, *sessionSocket, *sessionGroup)
 	if err != nil {
 		return err
 	}
-	log.Info("alpha-updated started", "socket", ln.Addr().String(), "socket_activated", activated,
-		"state_dir", *state, "os_version", ver["ALPHA_OS_VERSION"], "media_veto", *mediaURL != "")
+	attrs := []any{"socket", lns.api.Addr().String(), "socket_activated", lns.activated,
+		"state_dir", *state, "os_version", ver["ALPHA_OS_VERSION"], "media_veto", *mediaURL != ""}
+	if lns.session != nil {
+		attrs = append(attrs, "session_socket", lns.session.Addr().String())
+	}
+	log.Info("alpha-updated started", attrs...)
 
 	a.Start(ctx)
-	srv := (&api.Server{A: a, Log: log}).NewHTTPServer()
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
+	apiSrv := &api.Server{A: a, Log: log}
+	srv := apiSrv.NewHTTPServer()
+	errc := make(chan error, 2)
+	go func() { errc <- srv.Serve(lns.api) }()
+	var sessionSrv *http.Server
+	if lns.session != nil {
+		sessionSrv = apiSrv.NewSessionHTTPServer(api.Pkcheck{Path: *pkcheckPath})
+		go func() { errc <- sessionSrv.Serve(lns.session) }()
+	}
 	go a.Run(ctx, *delay, *tick)
 
 	select {
@@ -143,6 +159,9 @@ func run() error {
 	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(sctx)
+	if sessionSrv != nil {
+		_ = sessionSrv.Shutdown(sctx)
+	}
 	a.Wait()
 	return nil
 }
@@ -187,33 +206,77 @@ func envOr(k, def string) string {
 	return def
 }
 
-// listen takes the socket from systemd (LISTEN_FDS) or creates it.
-func listen(path, group string) (net.Listener, bool, error) {
+// sockets are the listeners of the agent: the API of the admin backend and,
+// on Kinolune OS, the session socket of the device's own screen (DIST-036).
+type sockets struct {
+	api, session net.Listener
+	activated    bool
+}
+
+// listeners takes the sockets from systemd (LISTEN_FDS, by
+// FileDescriptorName: "api" and "session"; one unnamed socket is the API)
+// or creates them.
+func listeners(apiPath, apiGroup, sessionPath, sessionGroup string) (sockets, error) {
 	if pid, _ := strconv.Atoi(os.Getenv("LISTEN_PID")); pid == os.Getpid() {
 		if n, _ := strconv.Atoi(os.Getenv("LISTEN_FDS")); n >= 1 {
+			names := strings.Split(os.Getenv("LISTEN_FDNAMES"), ":")
 			os.Unsetenv("LISTEN_PID")
 			os.Unsetenv("LISTEN_FDS")
 			os.Unsetenv("LISTEN_FDNAMES")
-			f := os.NewFile(3, "alpha-updated.socket")
-			ln, err := net.FileListener(f)
-			f.Close()
-			if err != nil {
-				return nil, false, fmt.Errorf("socket activation: %w", err)
+			s := sockets{activated: true}
+			for i := range n {
+				f := os.NewFile(uintptr(3+i), "alpha-updated.socket")
+				ln, err := net.FileListener(f)
+				f.Close()
+				if err != nil {
+					return sockets{}, fmt.Errorf("socket activation: %w", err)
+				}
+				name := ""
+				if i < len(names) {
+					name = names[i]
+				}
+				switch {
+				case name == "session":
+					s.session = ln
+				case s.api == nil:
+					s.api = ln
+				default:
+					ln.Close()
+				}
 			}
-			return ln, true, nil
+			if s.api == nil {
+				return sockets{}, errors.New("socket activation: no API socket")
+			}
+			return s, nil
 		}
 	}
+	var s sockets
+	var err error
+	if s.api, err = listen(apiPath, apiGroup); err != nil {
+		return sockets{}, err
+	}
+	if sessionPath != "" {
+		if s.session, err = listen(sessionPath, sessionGroup); err != nil {
+			s.api.Close()
+			return sockets{}, err
+		}
+	}
+	return s, nil
+}
+
+// listen creates a unix socket that only root and group may use.
+func listen(path, group string) (net.Listener, error) {
 	if err := os.MkdirAll(dirOf(path), 0o755); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	_ = os.Remove(path) // stale socket of a previous run
 	ln, err := net.Listen("unix", path)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err := os.Chmod(path, 0o660); err != nil {
 		ln.Close()
-		return nil, false, err
+		return nil, err
 	}
 	if group != "" {
 		if g, err := user.LookupGroup(group); err == nil {
@@ -222,7 +285,7 @@ func listen(path, group string) (net.Listener, bool, error) {
 			}
 		}
 	}
-	return ln, false, nil
+	return ln, nil
 }
 
 func dirOf(p string) string {

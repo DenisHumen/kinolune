@@ -5274,6 +5274,95 @@
     }
   },
   "onboardingTryDemo": "Try the demo library",
+  "osUpdateCurrent": "Installed now: {version}",
+  "@osUpdateCurrent": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "osUpdateDo": "Update",
+  "@osUpdateDo": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036)."
+  },
+  "osUpdateDuration": "The download takes a few minutes, and you can keep watching meanwhile. The restart takes about two minutes.",
+  "@osUpdateDuration": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036)."
+  },
+  "osUpdateFailed": "That did not work: {error}",
+  "@osUpdateFailed": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036).",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "osUpdateForbidden": "The system can only be updated from the device's own screen.",
+  "@osUpdateForbidden": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036)."
+  },
+  "osUpdateHalted": "This version is on hold. Try again later.",
+  "@osUpdateHalted": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036)."
+  },
+  "osUpdateNotes": "What's new",
+  "@osUpdateNotes": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036)."
+  },
+  "osUpdateNotice": "Kinolune OS {version} is available",
+  "@osUpdateNotice": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "osUpdateReady": "Update {version} is downloaded",
+  "@osUpdateReady": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "osUpdateRebootLater": "Later",
+  "@osUpdateRebootLater": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036)."
+  },
+  "osUpdateRebootNote": "The device restarts into the new version; it takes a couple of minutes.",
+  "@osUpdateRebootNote": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036)."
+  },
+  "osUpdateRebootNow": "Restart now",
+  "@osUpdateRebootNow": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036)."
+  },
+  "osUpdateRestarting": "Restarting…",
+  "@osUpdateRestarting": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036)."
+  },
+  "osUpdateRollbackNote": "The device restarts into the previous version.",
+  "@osUpdateRollbackNote": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036)."
+  },
+  "osUpdateSize": "Size: {size}.",
+  "@osUpdateSize": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036).",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "osUpdateTitle": "Kinolune OS update",
+  "@osUpdateTitle": {
+    "description": "Kinolune OS updates on the device's own screen (DIST-036)."
+  },
   "personalAddFolder": "Add a folder",
   "personalAllVideos": "All videos",
   "personalCannotPlay": "This video cannot be played here.",

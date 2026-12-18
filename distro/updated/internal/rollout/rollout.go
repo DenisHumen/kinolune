@@ -45,7 +45,18 @@ type Manifest struct {
 	IssuedAt time.Time `json:"issued_at"`
 	// Note says why, for the log and the admin UI.
 	Note string `json:"note,omitempty"`
+	// Notes are the release notes of the image, by language ("ru", "en",
+	// "uk"; DIST-036): shown on the device's own screen before an update.
+	Notes map[string]string `json:"notes,omitempty"`
+	// Size of the image download in bytes, for people; 0 when unknown.
+	Size int64 `json:"size,omitempty"`
 }
+
+// Limits of the release notes: a manifest is fetched every few hours.
+const (
+	maxNotesLangs = 8
+	maxNotesLen   = 8 << 10
+)
 
 // Parse reads and checks a manifest.
 func Parse(data []byte) (*Manifest, error) {
@@ -64,6 +75,15 @@ func Parse(data []byte) (*Manifest, error) {
 		return nil, fmt.Errorf("manifest: percent %d is not 0–100", m.Percent)
 	case m.IssuedAt.IsZero():
 		return nil, errors.New("manifest: no issued_at")
+	case m.Size < 0:
+		return nil, errors.New("manifest: negative size")
+	case len(m.Notes) > maxNotesLangs:
+		return nil, fmt.Errorf("manifest: notes in %d languages, at most %d", len(m.Notes), maxNotesLangs)
+	}
+	for lang, text := range m.Notes {
+		if len(lang) == 0 || len(lang) > 8 || len(text) > maxNotesLen {
+			return nil, fmt.Errorf("manifest: notes %q are too long", lang)
+		}
 	}
 	return &m, nil
 }
@@ -97,11 +117,18 @@ type Decision struct {
 	Digest  string `json:"released_digest,omitempty"`
 	Note    string `json:"note,omitempty"`
 	Error   string `json:"error,omitempty"`
+	// Notes and Size of the released image (DIST-036); only when the
+	// decision is about that image.
+	Notes map[string]string `json:"notes,omitempty"`
+	Size  int64             `json:"size,omitempty"`
 }
 
 // Decide answers for digest on the device machineID.
 func (m *Manifest) Decide(machineID, digest string) Decision {
 	d := Decision{Cohort: Cohort(machineID, digest), Percent: m.Percent, Digest: m.Digest, Note: m.Note}
+	if digest == m.Digest {
+		d.Notes, d.Size = m.Notes, m.Size
+	}
 	switch {
 	case m.Halt:
 		d.Reason = ReasonHalted
