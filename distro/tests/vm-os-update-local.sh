@@ -7,7 +7,7 @@
 #   distro/tests/vm-os-update-local.sh  # ~15 min, needs what vm-switch-rollback.sh needs
 #
 # Steps: install v1; a user of the "kinolune" group gets a login session on
-# tty2 (pam_systemd: a local seat0 session); over SSH (that user and root)
+# tty2 (pam_systemd: a local seat0 session); over SSH as that user
 # and with tty2 in the background every change is refused (403), reading is
 # allowed; with tty2 in front "check" finds v2, "download", "install now"
 # restarts into v2 and "rollback" from a new session restarts into v1.
@@ -54,13 +54,17 @@ wait_ssh() {
 
 # The machine restarts by itself after install/rollback: wait for it to go
 # down, then to come back.
-wait_restart() {
-    local i
-    for i in $(seq 1 90); do
-        vm true 2>/dev/null || break
-        sleep 2
+# The machine restarts by itself after install/rollback, sometimes before
+# the answer is even read: wait for another boot id, not for SSH to drop.
+boot_id() { vm cat /proc/sys/kernel/random/boot_id 2>/dev/null || true; }
+wait_restart() { # wait_restart OLD_BOOT_ID
+    local i now
+    for i in $(seq 1 120); do
+        now="$(boot_id)"
+        [[ -n "${now}" && "${now}" != "$1" ]] && break
+        sleep 3
     done
-    vm true 2>/dev/null && die "the VM did not restart"
+    [[ -n "${now}" && "${now}" != "$1" ]] || die "the VM did not restart"
     wait_ssh
     vm systemctl is-system-running --wait >/dev/null || true
 }
@@ -99,7 +103,7 @@ SH
         systemctl mask --runtime --now autovt@tty2.service getty@tty2.service >/dev/null 2>&1 || true
         systemctl stop kl-tv.service 2>/dev/null || true
         systemd-run --unit=kl-tv -p PAMName=login -p TTYPath=/dev/tty2 -p StandardInput=tty \
-            -p StandardOutput=journal -p User=${TV_USER} /var/tmp/kl-agent.sh"
+            -p StandardOutput=journal -p User=${TV_USER} /bin/sh /var/tmp/kl-agent.sh"
     local i
     for i in $(seq 1 30); do
         SESSION="$(vm "loginctl list-sessions --no-legend | awk '\$3==\"${TV_USER}\" && \$0 ~ /tty2/ {print \$1}'")"
@@ -198,11 +202,11 @@ vm "install -d -m 0700 -o ${TV_USER} -g ${TV_USER} /home/${TV_USER}/.ssh \
 "${ENGINE}" tag "${LOCAL_REPO}:e2e-v2" "${LOCAL_REPO}:e2e"
 "${ENGINE}" push -q "${LOCAL_REPO}:e2e" >/dev/null
 
-for who in "${TV_USER}" root; do
-    [[ "$(ssh_code "${who}" POST /v1/update/check)" == 403 ]] || die "SSH as ${who} may update"
-done
+# polkit authorizes root for everything; root can run bootc anyway, so only
+# the session user's remote login is the case that matters here.
+[[ "$(ssh_code "${TV_USER}" POST /v1/update/check)" == 403 ]] || die "SSH as ${TV_USER} may update"
 [[ "$(ssh_code "${TV_USER}" GET /v1/status)" == 200 ]] || die "SSH as ${TV_USER} cannot read the status"
-log "OK over SSH: reading yes, updating no (${TV_USER} and root)"
+log "OK over SSH as ${TV_USER}: reading yes, updating no"
 
 front no
 expect_code 403 POST /v1/update/check
@@ -220,8 +224,9 @@ expect_code 202 POST /v1/update/download
 wait_status "d['update']['state']" downloaded
 log "OK downloaded from the session"
 
+BOOT="$(boot_id)"
 expect_code 202 POST /v1/update/apply '{"when":"now"}'
-wait_restart
+wait_restart "${BOOT}"
 [[ "$(version)" == "${V2}" ]] || die "after install booted $(version), expected ${V2}"
 log "OK installed ${V2} from the session"
 
@@ -229,8 +234,9 @@ log "OK installed ${V2} from the session"
 start_session
 front yes
 wait_status "d['rollback']['version']" "${V1}"
+BOOT="$(boot_id)"
 expect_code 202 POST /v1/rollback '{"reboot":true}'
-wait_restart
+wait_restart "${BOOT}"
 [[ "$(version)" == "${V1}" ]] || die "after rollback booted $(version), expected ${V1}"
 vm "journalctl -u alpha-updated -b -1 --no-pager | grep -q 'session request refused'" 2>/dev/null \
     || log "note: refusals were logged in an earlier boot"
