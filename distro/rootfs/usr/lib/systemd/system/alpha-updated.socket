@@ -7,6 +7,7 @@ Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/updated
 
 [Socket]
 ListenStream=/run/alpha-updated/api.sock
+FileDescriptorName=api
 SocketUser=root
 SocketGroup=alpha-admin
 SocketMode=0660

@@ -7,11 +7,14 @@
 Description=NAS OS update agent (alpha-updated)
 Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/updated
 Requires=alpha-updated.socket
-After=alpha-updated.socket network-online.target
+Wants=alpha-updated-session.socket
+After=alpha-updated.socket alpha-updated-session.socket network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
+# The admin API and the session socket (DIST-036), told apart by name.
+Sockets=alpha-updated.socket alpha-updated-session.socket
 ExecStart=/usr/libexec/alpha/alpha-updated
 # bootc needs root and the real mount namespace (/sysroot, /boot, ostree), so
 # no ProtectSystem/PrivateTmp here; the agent itself only writes its state dir.

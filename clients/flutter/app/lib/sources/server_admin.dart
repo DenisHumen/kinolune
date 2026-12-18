@@ -301,6 +301,8 @@ class ServerOsUpdate {
     this.auto = 'off',
     this.window = '',
     this.watching = 0,
+    this.notes = const {},
+    this.downloadSize,
   });
 
   final ServerOsState state;
@@ -331,6 +333,13 @@ class ServerOsUpdate {
 
   /// Devices playing something of this server now.
   final int watching;
+
+  /// Release notes of [availableVersion] by language (`ru`, `en`, `uk`),
+  /// from the channel manifest (DIST-036); empty when there are none.
+  final Map<String, String> notes;
+
+  /// Download size of [availableVersion] in bytes; null when unknown.
+  final int? downloadSize;
 }
 
 /// The owner's session on one server.

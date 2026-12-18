@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Kinolune OS (DIST-036): the person in front of the screen updates the
+// system with a button, without a password. Only our action, only a member
+// of the "kinolune" group (the Kinolune session user, DIST-029), only from
+// an active local session: not over SSH, not from a session in the
+// background. Everything else keeps the action's default, "no".
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.kinolune.os-update.manage") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (subject.local && subject.active && subject.isInGroup("kinolune")) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NO;
+});
