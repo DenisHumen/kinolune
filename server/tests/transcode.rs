@@ -229,6 +229,11 @@ impl Ffmpeg {
                 "400k",
                 "-g",
                 "48",
+                // Keyframes only every 48 frames: libx264 (the encoder of
+                // FFmpeg builds without OpenH264, Homebrew's) also puts
+                // them at scene cuts, and the remux segments grew (BUG-089).
+                "-sc_threshold",
+                "0",
                 "-c:a",
                 "ac3",
             ])
