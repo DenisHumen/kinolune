@@ -82,6 +82,20 @@ Map<String, String> mpvVersions({String? mpv, String? ffmpeg}) => {
   if (ffmpeg != null && ffmpeg.trim().isNotEmpty) 'ffmpeg': ffmpeg.trim(),
 };
 
+/// Whether a libmpv of [mpvVersion] (the `mpv-version` property) knows
+/// `deinterlace=auto` (mpv 0.39; BUG-202). A system libmpv 0.37 turns the
+/// word into an error event, which the player would show as a playback
+/// error. A version that cannot be read (a git build) is taken as new.
+bool mpvKnowsAutoDeinterlace(String? mpvVersion) {
+  final v = mpvVersions(mpv: mpvVersion)['mpv'];
+  if (v == null) return false;
+  final m = RegExp(r'^(\d+)\.(\d+)').firstMatch(v);
+  if (m == null) return true;
+  final major = int.parse(m.group(1)!);
+  final minor = int.parse(m.group(2)!);
+  return major > 0 || minor >= 39;
+}
+
 /// The model from libmpv properties. [buffer] adds the source, the
 /// measured network speed, the read-ahead target and the stalls.
 Future<PlaybackStats> readMpvStats(
