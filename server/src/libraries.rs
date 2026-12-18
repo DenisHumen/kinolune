@@ -222,6 +222,11 @@ struct Inner {
     state: Mutex<RunState>,
     /// Pending scans: `None` in the set means every library.
     pending: Mutex<BTreeSet<Option<i64>>>,
+    /// A scan thread runs (or is about to). Changed only under `pending`'s
+    /// lock, so a request either finds the thread still taking work or
+    /// starts a new one (BUG-089: a library added while the last thread
+    /// restarted the watcher was never scanned).
+    scan_running: std::sync::atomic::AtomicBool,
     scanner: Mutex<Option<JoinHandle<()>>>,
     watcher: Mutex<Option<LibraryWatcher>>,
     /// Kicks the metadata worker.
@@ -287,6 +292,7 @@ impl Libraries {
                 events,
                 state: Mutex::new(RunState::default()),
                 pending: Mutex::new(BTreeSet::new()),
+                scan_running: std::sync::atomic::AtomicBool::new(false),
                 scanner: Mutex::new(None),
                 watcher: Mutex::new(None),
                 kick: Mutex::new(None),
@@ -369,6 +375,15 @@ impl Libraries {
     }
 
     /// The state of scans and metadata runs.
+    /// A scan thread runs: scans are queued or running, or the change
+    /// watcher is being started again after them. Once false, new files
+    /// are seen by the watcher.
+    pub fn scanning(&self) -> bool {
+        self.inner
+            .scan_running
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     pub fn progress(
         &self,
     ) -> (
@@ -392,7 +407,7 @@ impl Libraries {
         if self.inner.cancel.is_cancelled() {
             return;
         }
-        {
+        let start = {
             let mut pending = lock(&self.inner.pending);
             if !pending.contains(&None) {
                 if id.is_none() {
@@ -401,12 +416,19 @@ impl Libraries {
                 pending.insert(id);
             }
             lock(&self.inner.state).queued = pending.len();
-        }
-        let mut scanner = lock(&self.inner.scanner);
-        if scanner.as_ref().is_some_and(|h| !h.is_finished()) {
+            // A running thread takes this request before it may leave.
+            !self
+                .inner
+                .scan_running
+                .swap(true, std::sync::atomic::Ordering::SeqCst)
+        };
+        if !start {
             return;
         }
-        if let Some(h) = scanner.take() {
+        let mut scanner = lock(&self.inner.scanner);
+        if let Some(h) = scanner.take()
+            && h.is_finished()
+        {
             let _ = h.join();
         }
         let this = self.clone();
@@ -419,6 +441,25 @@ impl Libraries {
 
     fn scan_loop(&self) {
         let _guard = self.inner.activity.begin(ActivityKind::Scan);
+        loop {
+            self.scan_pending();
+            if !self.inner.cancel.is_cancelled() {
+                self.restart_watcher();
+            }
+            // Leave only with nothing queued, deciding under the queue's lock:
+            // a request that came while the watcher restarted is taken here.
+            let pending = lock(&self.inner.pending);
+            if pending.is_empty() || self.inner.cancel.is_cancelled() {
+                self.inner
+                    .scan_running
+                    .store(false, std::sync::atomic::Ordering::SeqCst);
+                return;
+            }
+        }
+    }
+
+    /// Scans what is queued, one library after another.
+    fn scan_pending(&self) {
         // The watcher is stopped while scans run: the sources may change
         // and its own rescans would only wait for the scan lock.
         if let Some(w) = lock(&self.inner.watcher).take() {
@@ -475,9 +516,6 @@ impl Libraries {
                 error,
             });
             self.kick_metadata();
-        }
-        if !self.inner.cancel.is_cancelled() {
-            self.restart_watcher();
         }
     }
 

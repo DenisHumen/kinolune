@@ -568,7 +568,14 @@ async fn libraries_are_managed_through_the_api() {
         .await;
     assert_eq!(r.status, 409, "{}", r.text());
 
-    // The watcher sees a new movie without a scan request.
+    // The watcher sees a new movie without a scan request. It is started
+    // again after the scans above; on macOS (FSEvents) that takes a moment,
+    // and a file written before it would only be seen by the next scan.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while s.libraries.scanning() {
+        assert!(Instant::now() < deadline, "the scans did not end");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
     media(&root, "Movies/Heat 2 (2027)/Heat.2.2027.mkv", 6);
     wait_for(&server, &kira, "new file picked up by the watcher", |v| {
         v["libraries"]

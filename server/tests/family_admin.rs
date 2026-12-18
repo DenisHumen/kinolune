@@ -276,17 +276,23 @@ async fn the_owner_merges_two_servers_from_the_app() {
     assert_eq!(sa.family_id, sb.family_id, "one family");
 
     // Both see each other as connected members.
-    let seen_a = eventually("A sees B", linked(&owner_a, &b.id)).await;
+    eventually("A sees B", linked(&owner_a, &b.id)).await;
     eventually("B sees A", linked(&owner_b, &a.id)).await;
-    let member = seen_a
-        .members
-        .iter()
-        .find(|m| m.server_id.as_deref() == Some(b.id.as_str()))
-        .unwrap();
-    assert_eq!(
-        member.address.as_deref(),
-        Some(b.addr().to_string().as_str())
-    );
+    // B's address is known once A's own link to it is up; B's link to A may
+    // come first (it does on macOS), so wait for the address too.
+    let (oa, bid, baddr) = (Arc::clone(&owner_a), b.id.clone(), b.addr().to_string());
+    eventually("A sees B at its address", move || {
+        let status = oa.family_status().ok()?;
+        status
+            .members
+            .iter()
+            .any(|m| {
+                m.server_id.as_deref() == Some(bid.as_str())
+                    && m.address.as_deref() == Some(baddr.as_str())
+            })
+            .then_some(())
+    })
+    .await;
 
     // The library screens: one card for Dune with two sources.
     let family = Family::new(vec![Arc::clone(&owner_a), Arc::clone(&owner_b)]);

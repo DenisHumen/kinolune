@@ -232,6 +232,15 @@ impl Ffmpeg {
                 "-c:a",
                 "ac3",
             ])
+            // Keyframes only every 48 frames: libx264 (the encoder of FFmpeg
+            // builds without OpenH264, Homebrew's) also puts them at scene
+            // cuts, and the remux segments grew (BUG-089). OpenH264 knows no
+            // such option.
+            .args(if self.encoder() == "libx264" {
+                &["-sc_threshold", "0"][..]
+            } else {
+                &[][..]
+            })
             .arg(path)
             .output()
             .unwrap();
