@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+# Records the notices that mdadm --monitor and smartd send to the journal
+# (DIST-016): their programs run in confined SELinux domains that may log
+# but not write the notices themselves.
+[Unit]
+Description=Kinolune OS notices (RAID, SMART)
+After=systemd-journald.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/alpha/alpha-notify collect
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

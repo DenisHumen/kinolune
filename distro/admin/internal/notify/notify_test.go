@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: MPL-2.0
+
+package notify
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestStoreAddsCountsResolves(t *testing.T) {
+	now := time.Unix(1000, 0)
+	s := &Store{Dir: t.TempDir(), Now: func() time.Time { return now }}
+	a, fresh, err := s.Add(Notice{Key: "raid:md127", Code: CodeRAIDDegraded, Level: Warning})
+	if err != nil || !fresh || a.Count != 1 {
+		t.Fatalf("%+v %v %v", a, fresh, err)
+	}
+	if err := s.MarkRead(a.ID); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Minute)
+	b, fresh, _ := s.Add(Notice{Key: "raid:md127", Code: CodeRAIDFailed, Level: Critical})
+	if !fresh || b.ID != a.ID || b.Count != 2 || b.Read || b.Level != Critical || b.Code != CodeRAIDFailed {
+		t.Fatalf("raised: %+v fresh %v", b, fresh)
+	}
+	// The same again: counted, not sent out again.
+	if _, fresh, _ := s.Add(Notice{Key: "raid:md127", Code: CodeRAIDFailed, Level: Warning}); fresh {
+		t.Fatal("a repeat is not news")
+	}
+	if l, _ := s.List(); len(l) != 1 || l[0].Level != Critical {
+		t.Fatalf("level went down: %+v", l)
+	}
+	if err := s.Resolve("raid:md127"); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := s.List(); len(l) != 0 {
+		t.Fatalf("resolved: %+v", l)
+	}
+	if s.MarkRead("nope") == nil {
+		t.Fatal("unknown id accepted")
+	}
+}
+
+func TestStoreKeepsMax(t *testing.T) {
+	s := &Store{Dir: t.TempDir(), Max: 3}
+	for _, k := range []string{"a", "b", "c", "d"} {
+		if _, _, err := s.Add(Notice{Key: k, Code: CodeSMART}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l, _ := s.List()
+	if len(l) != 3 {
+		t.Fatalf("%d kept", len(l))
+	}
+}
+
+func TestMdadmEvents(t *testing.T) {
+	n, _, ok := FromMdadm("Fail", "/dev/md/media", "/dev/sdb")
+	if !ok || n.Code != CodeRAIDFailed || n.Level != Critical || n.Params["disk"] != "/dev/sdb" || n.Key != "raid:media" {
+		t.Fatalf("%+v", n)
+	}
+	n, resolve, ok := FromMdadm("RebuildFinished", "/dev/md/media", "")
+	if !ok || n.Code != CodeRAIDRebuilt || resolve != "raid:media" {
+		t.Fatalf("%+v %s", n, resolve)
+	}
+	if _, _, ok := FromMdadm("NewArray", "/dev/md/media", ""); ok {
+		t.Fatal("NewArray is not news")
+	}
+}
+
+func TestSmartd(t *testing.T) {
+	env := map[string]string{"SMARTD_DEVICE": "/dev/sdc", "SMARTD_FAILTYPE": "Health", "SMARTD_MESSAGE": "FAILURE PREDICTION"}
+	n, ok := FromSmartd(func(k string) string { return env[k] })
+	if !ok || n.Level != Critical || n.Params["message"] != "FAILURE PREDICTION" {
+		t.Fatalf("%+v", n)
+	}
+	env["SMARTD_FAILTYPE"] = "EmailTest"
+	if _, ok := FromSmartd(func(k string) string { return env[k] }); ok {
+		t.Fatal("test mail is not a notice")
+	}
+}
+
+func TestSpace(t *testing.T) {
+	if n, _, _ := FromSpace("/var/srv/pools/media", 0.9, 5e11); n.Code != CodeSpaceLow || n.Params["percent"] != "90" || n.Params["free"] != "500.0 GB" {
+		t.Fatalf("%+v", n)
+	}
+	if n, _, _ := FromSpace("/", 0.97, 1e9); n.Level != Critical {
+		t.Fatalf("%+v", n)
+	}
+	if _, resolve, _ := FromSpace("/", 0.5, 1e12); resolve != "space:/" {
+		t.Fatal("room again resolves")
+	}
+}
+
+func TestTextAndNtfy(t *testing.T) {
+	n := Notice{Code: CodeRAIDFailed, Level: Critical, Params: map[string]string{"array": "media", "disk": "/dev/sdb"}}
+	title, body := Text(n, "ru")
+	if title != "Отказал диск пула media" || !strings.Contains(body, "/dev/sdb") {
+		t.Fatalf("%q %q", title, body)
+	}
+	var got http.Header
+	var payload string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header
+		b := new(strings.Builder)
+		_, _ = strings.NewReader("").WriteTo(b)
+		buf := make([]byte, 1024)
+		k, _ := r.Body.Read(buf)
+		payload = string(buf[:k])
+	}))
+	defer srv.Close()
+	if err := SendNtfy(context.Background(), srv.URL, n, "en"); err != nil {
+		t.Fatal(err)
+	}
+	if got.Get("Title") != "A disk of pool media failed" || got.Get("Priority") != "urgent" || !strings.Contains(payload, "/dev/sdb") {
+		t.Fatalf("%v %q", got, payload)
+	}
+}

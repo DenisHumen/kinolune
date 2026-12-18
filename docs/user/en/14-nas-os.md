@@ -119,6 +119,12 @@ The chosen disks are **erased**. Films on the pool appear in the `Media` share, 
 
 Replacing a failed disk in a pool is still in the works.
 
+### Notices
+
+The system watches its disks by itself: it checks their health (SMART) every week, verifies all data of the pools once a month and looks at the free space every hour. When a pool disk fails or goes missing, space nearly runs out or a check finds errors, a notice appears on the admin home page (for a missing disk, within a couple of minutes).
+
+To get notices on your phone, install the [ntfy](https://ntfy.sh) app, subscribe to a topic of your own and put it in `/etc/alpha/notify.json` on the server: `{"ntfy_url": "https://ntfy.sh/<topic>"}`.
+
 ## Updates and going back
 
 The system updates as a whole, like a phone: the new version downloads next to the current one and takes over after a restart. If something goes wrong, the previous version is still on the disk.

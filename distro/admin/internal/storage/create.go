@@ -45,6 +45,9 @@ var DefaultPaths = Paths{
 	Work:   "/run/alpha-storage",
 }
 
+// NotifyProgram is mdadm's PROGRAM: it turns a failed disk into a notice.
+const NotifyProgram = "/usr/libexec/alpha/alpha-notify-mdadm"
+
 // Subvolumes made in every pool.
 var Subvolumes = []string{"media", "photos", "backups"}
 
@@ -184,6 +187,7 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 		}
 	}
 	devices := paths
+	monitor := false
 	if lvl := plan.Layout.MDLevel; lvl != "" {
 		md := "/dev/md/" + name
 		args := []string{"--create", md, "--run", "--metadata=1.2",
@@ -196,9 +200,15 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 		if err != nil {
 			return Plan{}, err
 		}
+		// mdadm --monitor tells about a failed disk through this program
+		// (DIST-016); the ARRAY line lets it watch the new array.
+		if err := appendLine(c.Paths.MDConf, "PROGRAM "+NotifyProgram); err != nil {
+			return Plan{}, err
+		}
 		if err := appendLine(c.Paths.MDConf, strings.TrimSpace(line)); err != nil {
 			return Plan{}, err
 		}
+		monitor = true
 		devices = []string{md}
 	}
 	label := "kinolune-" + name
@@ -281,6 +291,15 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	}
 	if _, err := run("systemctl", "enable", "--now", c.unitName(poolDir), c.unitName(mediaDir)); err != nil {
 		return Plan{}, err
+	}
+	if monitor {
+		// It reads /etc/mdadm.conf at start: the new array, the program.
+		if _, err := run("systemctl", "enable", "mdmonitor.service"); err != nil {
+			return Plan{}, err
+		}
+		if _, err := run("systemctl", "restart", "mdmonitor.service"); err != nil {
+			return Plan{}, err
+		}
 	}
 	return plan, nil
 }

@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: MPL-2.0
+
+// Command alpha-notify records the notices of Kinolune OS (DIST-016) and
+// runs the maintenance checks that make them:
+//
+//	alpha-notify mdadm EVENT ARRAY [DISK]  mdadm --monitor's PROGRAM (/etc/mdadm.conf)
+//	alpha-notify smartd                    smartd's -M exec (SMARTD_* environment)
+//	alpha-notify collect                   alpha-notify.service: records what the two
+//	                                       above sent to the journal
+//
+// mdadm and smartd run their programs in their own SELinux domains, which
+// may log but not write under /var/lib: there the event goes to the journal
+// (identifier alpha-notify-event, JSON), and `collect` records it.
+//
+//	alpha-notify space                     /var and every pool against 85 % and 95 %
+//	                                       (alpha-space-check.timer, hourly)
+//	alpha-notify scrub                     btrfs scrub of every pool, errors noticed
+//	                                       (alpha-scrub.timer, monthly)
+//
+// A new or worse notice also goes to ntfy when /etc/alpha/notify.json has
+// {"ntfy_url": "https://ntfy.sh/<topic>"}, worded in the installation's
+// language. The admin page lists the notices (/var/lib/alpha/notify).
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"log/syslog"
+	"os"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
+)
+
+var log = slog.New(slog.NewJSONHandler(os.Stderr, nil))
+
+type config struct {
+	NtfyURL string `json:"ntfy_url"`
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: alpha-notify mdadm|smartd|space|scrub …")
+		os.Exit(2)
+	}
+	limit := 12 * time.Hour
+	if os.Args[1] == "collect" {
+		limit = 100 * 365 * 24 * time.Hour // a service: until stopped
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	store := &notify.Store{Dir: notify.DefaultDir}
+	var err error
+	switch os.Args[1] {
+	case "mdadm":
+		args := append(os.Args[2:], "", "", "")
+		n, resolve, ok := notify.FromMdadm(args[0], args[1], args[2])
+		if ok || resolve != "" {
+			err = emit(event{Notice: n, Resolve: resolve, Add: ok})
+		}
+	case "smartd":
+		if n, ok := notify.FromSmartd(os.Getenv); ok {
+			err = emit(event{Notice: n, Add: true})
+		}
+	case "collect":
+		err = collect(ctx, store)
+	case "space":
+		err = space(ctx, store)
+	case "scrub":
+		err = scrub(ctx, store)
+	default:
+		err = fmt.Errorf("unknown command %q", os.Args[1])
+	}
+	if err != nil {
+		log.Error("alpha-notify", "cmd", os.Args[1], "err", err)
+		os.Exit(1)
+	}
+}
+
+// event is what a confined producer hands to `collect` through the journal.
+type event struct {
+	Notice  notify.Notice `json:"notice"`
+	Resolve string        `json:"resolve,omitempty"`
+	Add     bool          `json:"add"`
+}
+
+const eventTag = "alpha-notify-event"
+
+// emit writes ev to the journal for `collect`.
+func emit(ev event) error {
+	data, err := json.Marshal(ev)
+	if err != nil {
+		return err
+	}
+	w, err := syslog.New(syslog.LOG_WARNING|syslog.LOG_DAEMON, eventTag)
+	if err != nil {
+		return err
+	}
+	defer w.Close()
+	return w.Warning(string(data))
+}
+
+// collect follows the journal for events from emit and records them; the
+// cursor in the notices directory makes a restart neither lose nor repeat
+// one.
+func collect(ctx context.Context, store *notify.Store) error {
+	cursorFile := notify.DefaultDir + "/journal.cursor"
+	args := []string{"-f", "-o", "json", "SYSLOG_IDENTIFIER=" + eventTag}
+	if c, err := os.ReadFile(cursorFile); err == nil && len(c) > 0 {
+		args = append(args, "--after-cursor="+strings.TrimSpace(string(c)))
+	} else {
+		args = append(args, "-b")
+	}
+	cmd := exec.CommandContext(ctx, "journalctl", args...)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	sc := bufio.NewScanner(out)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for sc.Scan() {
+		var entry struct {
+			Message any    `json:"MESSAGE"`
+			Cursor  string `json:"__CURSOR"`
+		}
+		if json.Unmarshal(sc.Bytes(), &entry) != nil {
+			continue
+		}
+		msg, _ := entry.Message.(string)
+		var ev event
+		if json.Unmarshal([]byte(msg), &ev) == nil {
+			if ev.Resolve != "" {
+				_ = store.Resolve(ev.Resolve)
+			}
+			if ev.Add {
+				if err := add(ctx, store, ev.Notice); err != nil {
+					log.Error("record", "err", err)
+				}
+			}
+		}
+		if entry.Cursor != "" {
+			_ = os.WriteFile(cursorFile, []byte(entry.Cursor), 0o660)
+		}
+	}
+	return cmd.Wait()
+}
+
+// add records n and sends it out when it is new or worse.
+func add(ctx context.Context, store *notify.Store, n notify.Notice) error {
+	got, fresh, err := store.Add(n)
+	if err != nil {
+		return err
+	}
+	title, _ := notify.Text(got, "en")
+	log.Info("notice", "code", got.Code, "level", got.Level, "key", got.Key, "count", got.Count, "title", title)
+	if !fresh {
+		return nil
+	}
+	var cfg config
+	if data, err := os.ReadFile("/etc/alpha/notify.json"); err == nil {
+		_ = json.Unmarshal(data, &cfg)
+	}
+	if cfg.NtfyURL != "" {
+		if err := notify.SendNtfy(ctx, cfg.NtfyURL, got, language()); err != nil {
+			log.Warn("ntfy", "err", err)
+		}
+	}
+	return nil
+}
+
+// language of the installation (install.json), for ntfy.
+func language() string {
+	var inst struct {
+		Language string `json:"language"`
+	}
+	if data, err := os.ReadFile("/var/lib/alpha/install.json"); err == nil {
+		_ = json.Unmarshal(data, &inst)
+	}
+	if inst.Language == "" {
+		return "en"
+	}
+	return inst.Language
+}
+
+func space(ctx context.Context, store *notify.Store) error {
+	paths := []string{"/var"}
+	for _, p := range storage.List(storage.DefaultPaths) {
+		if p.Mounted {
+			paths = append(paths, storage.DefaultPaths.Pools+"/"+p.Name)
+		}
+	}
+	for _, p := range paths {
+		var fs syscall.Statfs_t
+		if err := syscall.Statfs(p, &fs); err != nil || fs.Blocks == 0 {
+			continue
+		}
+		bs := uint64(fs.Bsize)
+		total, avail := fs.Blocks*bs, fs.Bavail*bs
+		used := 1 - float64(avail)/float64(total)
+		n, resolve, _ := notify.FromSpace(p, used, avail)
+		if resolve != "" {
+			_ = store.Resolve(resolve)
+			continue
+		}
+		if err := add(ctx, store, n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var statRE = regexp.MustCompile(`(?m)^\s*(\w+_errors):\s*(\d+)`)
+
+func scrub(ctx context.Context, store *notify.Store) error {
+	for _, p := range storage.List(storage.DefaultPaths) {
+		if !p.Mounted {
+			continue
+		}
+		dir := storage.DefaultPaths.Pools + "/" + p.Name
+		out, err := exec.CommandContext(ctx, "btrfs", "scrub", "start", "-B", "-R", dir).CombinedOutput()
+		errs, fixed := 0, 0
+		uncorrectable := 0
+		for _, m := range statRE.FindAllStringSubmatch(string(out), -1) {
+			v, _ := strconv.Atoi(m[2])
+			switch m[1] {
+			case "corrected_errors":
+				fixed += v
+			case "uncorrectable_errors":
+				uncorrectable += v
+			case "read_errors", "csum_errors", "verify_errors", "super_errors":
+				errs += v
+			}
+		}
+		log.Info("scrub", "pool", p.Name, "errors", errs, "corrected", fixed, "uncorrectable", uncorrectable, "err", err)
+		key := "scrub:" + p.Name
+		if errs+uncorrectable == 0 && err == nil {
+			_ = store.Resolve(key)
+			continue
+		}
+		// Errors fixed from a copy are a warning; what could not be fixed is critical.
+		level := notify.Warning
+		if uncorrectable > 0 || err != nil {
+			level = notify.Critical
+		}
+		n := notify.Notice{Key: key, Code: notify.CodeScrubErrors, Level: level,
+			Params: map[string]string{"pool": p.Name, "errors": strconv.Itoa(errs + uncorrectable)}}
+		if e := add(ctx, store, n); e != nil {
+			return e
+		}
+	}
+	return nil
+}

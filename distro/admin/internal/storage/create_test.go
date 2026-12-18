@@ -66,7 +66,7 @@ func TestCreateRAID5(t *testing.T) {
 		}
 	}
 	conf, _ := os.ReadFile(p.MDConf)
-	if !strings.Contains(string(conf), "ARRAY /dev/md/media") {
+	if !strings.Contains(string(conf), "PROGRAM /usr/libexec/alpha/alpha-notify-mdadm\nARRAY /dev/md/media") {
 		t.Errorf("mdadm.conf: %q", conf)
 	}
 	pool := strings.ReplaceAll(strings.Trim(p.Pools, "/"), "/", "-") + "-media.mount"
@@ -91,6 +91,9 @@ func TestCreateRAID5(t *testing.T) {
 		if !strings.Contains(string(unit), w) {
 			t.Errorf("media unit lacks %q:\n%s", w, unit)
 		}
+	}
+	if !strings.Contains(all, "systemctl restart mdmonitor.service") {
+		t.Errorf("mdmonitor not restarted:\n%s", all)
 	}
 	if !strings.Contains(all, "systemctl enable --now "+pool+" "+media) {
 		t.Errorf("units not enabled:\n%s", all)

@@ -313,5 +313,26 @@
   "pool.goal_balanced": "Баланс",
   "pool.goal_balanced_text": "От трёх дисков: теряется место одного диска, один может отказать.",
   "pool.goal_safe": "Надёжно",
-  "pool.goal_safe_text": "От трёх дисков: могут отказать два, места меньше всего."
+  "pool.goal_safe_text": "От трёх дисков: могут отказать два, места меньше всего.",
+
+  "notice.title": "Уведомления",
+  "notice.read": "Прочитано",
+  "notice.count": "повторялось {n} раз",
+  "notice.level.critical": "срочно",
+  "notice.level.warning": "внимание",
+  "notice.level.info": "сведения",
+  "notice.raid_disk_failed.title": "Отказал диск пула {array}",
+  "notice.raid_disk_failed.text": "Диск {disk} выбыл из массива. Файлы целы, но запаса больше нет: замените диск.",
+  "notice.raid_degraded.title": "Пул {array} без запаса",
+  "notice.raid_degraded.text": "В массиве не хватает диска. Файлы целы, но следующий отказ их погубит: замените диск.",
+  "notice.raid_rebuilt.title": "Пул {array} восстановлен",
+  "notice.raid_rebuilt.text": "Массив снова с полным запасом.",
+  "notice.disk_smart.title": "Диск {disk} сообщает о проблеме",
+  "notice.disk_smart.text": "{message}",
+  "notice.space_low.title": "Место заканчивается: {path}",
+  "notice.space_low.text": "Занято {percent} %, свободно {free}.",
+  "notice.space_full.title": "Места почти нет: {path}",
+  "notice.space_full.text": "Занято {percent} %, свободно {free}. Запись скоро остановится.",
+  "notice.scrub_errors.title": "Проверка пула {pool} нашла ошибки",
+  "notice.scrub_errors.text": "Ошибок: {errors}. Подробности — в журнале alpha-scrub."
 }

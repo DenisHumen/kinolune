@@ -24,6 +24,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/netpolicy"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/server"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
@@ -115,6 +116,7 @@ func run(o options, log *slog.Logger) error {
 		Accounts:    &privhelper.Client{Socket: o.privSocket},
 		// Building a pool: wiping, an array, mkfs (minutes on big disks).
 		Storage: &privhelper.Client{Socket: o.storageSocket, Timeout: 330 * time.Second},
+		Notices: &notify.Store{Dir: notify.DefaultDir},
 		AdminNow: func(user string) bool {
 			return auth.DefaultGroupFiles.IsAdminNow(user, splitList(o.adminGroups))
 		},

@@ -22,6 +22,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/webui"
@@ -113,6 +114,8 @@ type Server struct {
 	Accounts Accounts
 	// Storage: pools through the storage helper (DIST-015).
 	Storage Accounts
+	// Notices: disk failures, SMART, scrub, free space (DIST-016).
+	Notices *notify.Store
 	// AdminNow re-checks on every request that the session's user still
 	// exists and is an administrator (nil: no check, tests).
 	AdminNow func(user string) bool
@@ -211,6 +214,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/disks/{device}/mount", s.admin(s.mount))
 	m.HandleFunc("POST /api/v1/disks/{device}/unmount", s.admin(s.unmount))
 
+	m.HandleFunc("GET /api/v1/notices", s.admin(s.notices))
+	m.HandleFunc("POST /api/v1/notices/{id}/read", s.admin(s.readNotice))
 	m.HandleFunc("GET /api/v1/storage", s.admin(s.storageInfo))
 	m.HandleFunc("POST /api/v1/storage/plan", s.admin(s.storagePlan))
 	m.HandleFunc("POST /api/v1/storage/pools", s.admin(s.createPool))

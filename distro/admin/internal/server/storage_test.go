@@ -3,8 +3,12 @@
 package server
 
 import (
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 )
 
@@ -34,5 +38,33 @@ func TestStorageCandidates(t *testing.T) {
 	}
 	if got[0].HasData || !got[1].HasData {
 		t.Fatalf("has_data: %+v", got)
+	}
+}
+
+// DIST-016: the notices of the store, newest first; marking one read.
+func TestNoticesAPI(t *testing.T) {
+	store := &notify.Store{Dir: t.TempDir()}
+	n, _, err := store.Add(notify.Notice{Key: "raid:media", Code: notify.CodeRAIDDegraded, Level: notify.Critical})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Notices: store}
+	w := httptest.NewRecorder()
+	s.notices(w, httptest.NewRequest("GET", "/api/v1/notices", nil), &auth.Session{User: "admin"})
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"code":"raid_degraded"`) {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if err := store.MarkRead(n.ID); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := store.List()
+	if !list[0].Read {
+		t.Fatal("not read")
+	}
+	empty := &Server{}
+	w = httptest.NewRecorder()
+	empty.notices(w, httptest.NewRequest("GET", "/api/v1/notices", nil), &auth.Session{})
+	if !strings.Contains(w.Body.String(), `"notices":[]`) {
+		t.Fatalf("%s", w.Body)
 	}
 }

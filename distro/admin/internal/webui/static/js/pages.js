@@ -52,10 +52,28 @@ async function dashboard(main) {
   const body = h('div.grid');
   main.append(head(t('dash.title'), t('dash.subtitle')), body);
   const draw = async () => {
-    const [sys, disks, svcs, upd, net] = await Promise.all([
+    const [sys, disks, svcs, upd, net, nts] = await Promise.all([
       tryGet('/api/v1/system'), tryGet('/api/v1/disks'), tryGet('/api/v1/services'), tryGet('/api/v1/system/update'), tryGet('/api/v1/network'),
+      tryGet('/api/v1/notices'),
     ]);
     const cards = [];
+    // Notices (DIST-016): unread ones first, on top, worded here from their code.
+    const unread = failed(nts) ? [] : (nts.notices || []).filter((n) => !n.read);
+    if (unread.length) {
+      const level = { critical: 'bad', warning: 'warn', info: 'ok' };
+      cards.push(h('section.panel', { 'data-testid': 'notices', style: 'grid-column: 1 / -1' },
+        h('h3', t('notice.title')),
+        h('div.stack', unread.map((n) => h('div.row.between', { 'data-notice': n.code },
+          h('div',
+            h('strong', t(`notice.${n.code}.title`, n.params || {})),
+            h('div.caption', t(`notice.${n.code}.text`, n.params || {})),
+            h('div.caption', [dateTime(n.last), n.count > 1 ? t('notice.count', { n: n.count }) : null].filter(Boolean).join(' · '))),
+          h('div.row', chip(t(`notice.level.${n.level}`), level[n.level] || ''),
+            h('button.small.ghost', { type: 'button', onclick: async () => {
+              try { await post(`/api/v1/notices/${encodeURIComponent(n.id)}/read`); } catch (e) { fail(e); }
+              draw().catch(fail);
+            } }, t('notice.read'))))))));
+    }
     if (failed(sys)) cards.push(panel(t('dash.system'), errBox(sys)));
     else {
       const load = (sys.load || [0, 0, 0]);
