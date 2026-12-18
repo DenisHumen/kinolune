@@ -21,6 +21,9 @@ dev_dependencies:
 # `node design/scripts/fonts-fetch.mjs`) before building — it downloads Inter,
 # verifies SHA-256 and copies the files into fonts/ here.
 flutter:
+  # Liquid glass lens (DSN-050), see lib/src/liquid_glass.dart.
+  shaders:
+    - shaders/liquid_glass.frag
   fonts:
     - family: Inter
       fonts:

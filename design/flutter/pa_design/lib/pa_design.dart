@@ -18,6 +18,7 @@ export 'src/card_row.dart';
 export 'src/glass.dart';
 export 'src/icon_view.dart';
 export 'src/icons.g.dart';
+export 'src/liquid_glass.dart';
 export 'src/motion.dart';
 export 'src/performance.dart';
 export 'src/source_badge.dart';

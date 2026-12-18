@@ -17,6 +17,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/widgets.dart';
 
+import 'liquid_glass.dart';
 import 'tokens.g.dart';
 
 /// Thickness of the glass: `thin` for OSD and chips, `regular` for panels
@@ -172,11 +173,42 @@ class PaGlass extends StatelessWidget {
     );
   }
 
+  /// Lens of [level] for liquid glass with refraction (DSN-050).
+  static PaLiquidOptics opticsOf(PaGlassLevel level) => switch (level) {
+        PaGlassLevel.thin => PaLiquidOptics.thin,
+        PaGlassLevel.regular => PaLiquidOptics.regular,
+        PaGlassLevel.thick => PaLiquidOptics.thick,
+      };
+
   @override
   Widget build(BuildContext context) {
     final t = PaGlassSettings.schemeOf(context).level(level);
     final opaque =
         (mode ?? PaGlassSettings.modeOf(context)) == PaGlassMode.opaque;
+
+    // Liquid glass (DSN-050): the backdrop seen through a lens that
+    // magnifies the middle, bends the rim and catches the light on it,
+    // with a little of the frost and the veil of the tokens. One corner
+    // radius for the lens; panels with mixed corners keep the recipe below.
+    final radius = borderRadius.topLeft;
+    final uniform = radius.x == radius.y &&
+        borderRadius.topRight == radius &&
+        borderRadius.bottomLeft == radius &&
+        borderRadius.bottomRight == radius;
+    if (!opaque && uniform && PaLiquidGlass.available) {
+      final optics = opticsOf(level);
+      return CustomPaint(
+        painter: _OutsideShadowPainter(t.shadow, borderRadius),
+        child: PaLiquidBackdrop(
+          radius: radius.x,
+          optics: optics,
+          blurSigma: sigmaOf(t.blur) * optics.frost,
+          saturation: t.saturation,
+          tint: t.tint,
+          child: Padding(padding: padding, child: child),
+        ),
+      );
+    }
 
     // DSN-034 recipe, back to front: soft shadow outside; the blurred,
     // saturated content beneath; a thin veil of the page colour (no warm
