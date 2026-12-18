@@ -67,6 +67,13 @@ HELPER_MOUNTS=(
     "${WORK_DIR}/iso-cache:/var/cache/image-builder"
     "${WORK_DIR}/iso-tmp:/var/tmp"
     "${DISTRO_DIR}:/src/distro:ro"
+)
+# The OS image needs the media server sources as its "media-src" context.
+if [[ -z "${PAYLOAD_IMAGE}" ]]; then
+    stage_media_src
+    HELPER_MOUNTS+=("${MEDIA_SRC}:/src/media-src:ro")
+fi
+HELPER_MOUNTS+=(
     "${OUT_DIR}:/out"
 )
 HELPER_LABEL=io.kinolune.iso-helper.spec
@@ -111,6 +118,8 @@ if [[ -z "${PAYLOAD_IMAGE}" ]]; then
         --build-arg "ALPHA_OS_VERSION=${VERSION}" \
         --build-arg "ALPHA_SIGNATURE_POLICY=${ALPHA_SIGNATURE_POLICY:-auto}" \
         ${ALPHA_IMAGE_REPO:+--build-arg "ALPHA_IMAGE_REPO=${ALPHA_IMAGE_REPO}"} \
+        --build-context media-src=/src/media-src \
+        --build-arg "MEDIA_JOBS=${MEDIA_JOBS:-4}" \
         -f /src/distro/Containerfile -t "${PAYLOAD_TARGET}" /src/distro
 else
     log "Payload: ${PAYLOAD_IMAGE} -> ${PAYLOAD_TARGET}"
