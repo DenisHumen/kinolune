@@ -57,7 +57,7 @@
 | 🪟 **Windows** · 🍎 **macOS** · 🤖 **Android / Android TV** | [latest release](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true) |
 | 🐧 **Linux** | apt, dnf or AppImage — [how to install](docs/user/en/01-install.md#linux) |
 | 📱 **iPhone, iPad** · 📺 **Apple TV** | coming soon |
-| 🖥 **Your own server** (Docker, NAS) | optional — [one command](docs/user/en/13-server.md) |
+| 🖥 **Your own server** (Docker, NAS) | optional — [one command](docs/user/en/13-server.md) or [Kinolune OS](docs/user/en/14-nas-os.md) on a separate computer (alpha) |
 
 > 🚧 These are early alpha builds. Found a bug? [Tell us](https://github.com/DenisHumen/kinolune/issues).
 

@@ -21,8 +21,9 @@ Kinolune is a free media player for movies, shows, music and audiobooks. It runs
 | [Конфиденциальность и внешние сервисы](ru/11-privacy.md) | [Privacy and external services](en/11-privacy.md) |
 | [Если что-то не работает](ru/12-troubleshooting.md) | [Troubleshooting](en/12-troubleshooting.md) |
 | [Свой сервер одной командой](ru/13-server.md) | [Your own server in one command](en/13-server.md) |
+| [Kinolune OS: своя система для NAS](ru/14-nas-os.md) | [Kinolune OS: a system of its own for your NAS](en/14-nas-os.md) |
 
-Українською: [Музика й аудіокниги](uk/07-music-and-audiobooks.md), [Twitch](uk/08-twitch.md), [Власний сервер однією командою](uk/13-server.md).
+Українською: [Музика й аудіокниги](uk/07-music-and-audiobooks.md), [Twitch](uk/08-twitch.md), [Власний сервер однією командою](uk/13-server.md), [Kinolune OS: власна система для NAS](uk/14-nas-os.md).
 
 На сайте с поиском: [denishumen.github.io/kinolune/ru/docs/](https://denishumen.github.io/kinolune/ru/docs/) · [en](https://denishumen.github.io/kinolune/en/docs/) · [uk](https://denishumen.github.io/kinolune/uk/docs/). Сайт пересобирается при каждом мерже в `main`.
 
