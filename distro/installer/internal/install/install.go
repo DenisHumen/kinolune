@@ -267,6 +267,11 @@ func (in *Installer) format(ctx context.Context) error {
 		}
 		in.unitDone(StepFormat, p.FS+" "+p.Label)
 	}
+	// bootc reads the UUIDs of /boot and the root from udev's database:
+	// right after mkfs it may not have them yet ("No UUID found for /boot").
+	if _, err := in.run(ctx, "udevadm", "settle", "--timeout=30"); err != nil {
+		return err
+	}
 	return nil
 }
 
