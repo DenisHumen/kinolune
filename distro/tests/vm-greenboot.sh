@@ -44,8 +44,8 @@ cleanup() {
 trap cleanup EXIT
 
 wait_ssh() {
-    local i
-    for i in $(seq 1 90); do
+    local _
+    for _ in $(seq 1 90); do
         if vm true 2>/dev/null; then return 0; fi
         sleep 5
     done
@@ -55,8 +55,8 @@ wait_ssh() {
 # reboot_vm: restart and wait until the system finished starting.
 reboot_vm() {
     vm systemctl reboot || true
-    local i
-    for i in $(seq 1 90); do
+    local _
+    for _ in $(seq 1 90); do
         vm true 2>/dev/null || break
         sleep 2
     done

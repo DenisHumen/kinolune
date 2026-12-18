@@ -1,4 +1,0 @@
-- [ ] **DIST-011** greenboot и тесты обновления и отката
-  - Что: `required.d` (сеть, alpha-admin `/healthz`, медиасервер `/health`, smbd, root смонтирован rw), `wanted.d` (пулы, GPU — отказ диска с данными не откатывает ОС), `red.d` (диагностика в `/var/lib/alpha/failed-updates` и уведомление); QEMU-сценарии «N-1 → N» и «плохое обновление → автооткат».
-  - deps: DIST-009, DIST-008 · size: M · parallel: yes · веха: M8 · ref: 05 §4.2 п.5, §6.2
-  - done when: оба сценария зелёные в CI.
