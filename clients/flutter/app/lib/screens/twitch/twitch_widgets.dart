@@ -180,9 +180,9 @@ class LiveBadge extends StatelessWidget {
       context.l10n.twitchLiveBadge,
       style: Theme.of(context).textTheme.labelSmall?.copyWith(
         color: KColors.onArt,
-        fontWeight: FontWeight.w800,
-        fontSize: small ? 9 : null,
-        letterSpacing: .4,
+        fontWeight: FontWeight.w600,
+        fontSize: small ? 10 : null,
+        letterSpacing: .2,
       ),
     ),
   );

@@ -88,9 +88,9 @@ check_services() {
     for svc in alpha-media alpha-admin alpha-updated smb wsdd avahi-daemon firewalld chronyd; do
         vm systemctl is-active --quiet "${svc}" || die "service ${svc} is not active"
     done
-    for port in 8487 80; do
-        vm "curl -fsS http://127.0.0.1:${port}/health" >/dev/null || die "no /health on :${port}"
-    done
+    # The media server (DIST-019) serves HTTPS with its self-signed certificate.
+    vm "curl -fsSk https://127.0.0.1:8487/health" >/dev/null || die "media server: no /health on :8487"
+    vm "curl -fsS http://127.0.0.1:80/health" >/dev/null || die "no /health on :80"
     # alpha-admin (DIST-013): HTTPS with the self-signed certificate, :80 redirects.
     vm "curl -fsSk https://127.0.0.1/healthz" >/dev/null || die "alpha-admin: no HTTPS on :443"
     vm "curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1/" | grep -qx 301 \
@@ -100,8 +100,11 @@ check_services() {
         || die "alpha-updated does not answer on its socket"
     vm "curl -fsS --unix-socket /run/alpha-updated/api.sock http://localhost/v1/status | grep -q '\"booted\"'" \
         || die "alpha-updated status has no booted deployment"
-    [[ "$(vm stat -c '%a %U %G' /run/alpha-updated/api.sock)" == "660 root alpha-admin" ]] \
-        || die "alpha-updated socket permissions are wrong"
+    local sock
+    # One string: ssh joins its arguments, so the format must stay quoted remotely.
+    sock="$(vm "stat -c '%a %U %G' /run/alpha-updated/api.sock")"
+    [[ "${sock}" == "660 root alpha-admin" ]] \
+        || die "alpha-updated socket permissions are '${sock}', expected '660 root alpha-admin'"
     # This scenario drives bootc by hand: keep the agent from checking or
     # downloading at the same time (it starts again on the next boot).
     vm systemctl stop alpha-updated.service

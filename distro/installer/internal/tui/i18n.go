@@ -170,7 +170,7 @@ var texts = map[string][3]string{
 	"done.dry":        {"Пробний запуск завершено", "Dry run finished", "Пробный запуск завершён"},
 	"done.dry1":       {"Файл відповідей правильний, диск не змінювався.", "The answers are valid, the disk was not changed.", "Ответы правильные, диск не менялся."},
 	"done.next":       {"Що далі:", "Next steps:", "Что дальше:"},
-	"done.n1":         {"1. Вийміть флешку інсталятора й перезавантажте комп'ютер.", "1. Remove the installer USB stick and reboot the computer.", "1. Извлеките флешку установщика и перезагрузите компьютер."},
+	"done.n1":         {"1. Виберіть «Перезавантажити» й вийміть флешку, коли екран згасне.", "1. Choose «Reboot» and remove the USB stick when the screen goes dark.", "1. Выберите «Перезагрузить» и выньте флешку, когда экран погаснет."},
 	"done.n2":         {"2. Панель керування: %s у браузері в тій самій мережі.", "2. Admin panel: %s in a browser on the same network.", "2. Панель управления: %s в браузере в той же сети."},
 	"done.n2b":        {"Якщо адреса .local не відкривається, IP сервера є в списку пристроїв роутера.", "If the .local address does not open, find the server IP in the router's device list.", "Если адрес .local не открывается, IP сервера есть в списке устройств роутера."},
 	"done.n3":         {"3. Вхід: користувач %s і пароль, який ви задали.", "3. Sign in as %s with the password you set.", "3. Вход: пользователь %s и пароль, который вы задали."},

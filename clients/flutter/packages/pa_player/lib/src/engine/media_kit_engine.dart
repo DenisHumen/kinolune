@@ -317,10 +317,17 @@ class MediaKitEngine
     if (!video) return;
     // PLAY-DSK-007: recordings of TV and old discs come in half-frames.
     // `auto` puts bwdif in only for frames marked so; a film is not touched.
-    // A system libmpv before 0.39 does not know the word: left as it was.
+    // A system libmpv before 0.39 does not know the word and reports it as
+    // an error event, which reached the player's errors (BUG-202): there
+    // the option is left as it was.
     if (!mpvOptions.containsKey('deinterlace')) {
       try {
-        await p.setProperty('deinterlace', 'auto');
+        final version = await p.getProperty('mpv-version');
+        if (mpvKnowsAutoDeinterlace(version)) {
+          await p.setProperty('deinterlace', 'auto');
+        } else {
+          debugPrint('pa_player: $version has no automatic deinterlacing');
+        }
       } catch (e) {
         debugPrint('pa_player: no automatic deinterlacing: $e');
       }

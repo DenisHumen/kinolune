@@ -50,24 +50,34 @@ class SettingsSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // A header with an icon puts the icon and the title in the
+              // columns of the rows below it (SettingsTile: 12 + 24 + 14).
               if (!headless)
                 Semantics(
                   header: true,
-                  child: Row(
-                    children: [
-                      if (icon != null) ...[
-                        Icon(icon, size: 22, color: KColors.accentSoft),
-                        const SizedBox(width: 10),
+                  child: Padding(
+                    padding: EdgeInsets.only(left: icon != null ? 12 : 0),
+                    child: Row(
+                      children: [
+                        if (icon != null) ...[
+                          Icon(icon, size: 24, color: KColors.accentSoft),
+                          const SizedBox(width: 14),
+                        ],
+                        Expanded(
+                          child: Text(title, style: theme.textTheme.titleLarge),
+                        ),
                       ],
-                      Expanded(
-                        child: Text(title, style: theme.textTheme.titleLarge),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               if (subtitle != null) ...[
                 if (!headless) const SizedBox(height: 2),
-                Text(subtitle!, style: theme.textTheme.bodySmall),
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: !headless && icon != null ? 50 : 0,
+                  ),
+                  child: Text(subtitle!, style: theme.textTheme.bodySmall),
+                ),
               ],
               const SizedBox(height: 12),
               ...children,
