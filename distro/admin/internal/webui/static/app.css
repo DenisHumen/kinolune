@@ -372,7 +372,7 @@ label.field > input, label.field > select, label.field > textarea { width: 100%;
   .head .brand .icon { width: 22px; height: 22px; }
   .head .crumbs { flex: 1; overflow: hidden; }
   .head .crumbs span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .head .who, .head select { display: none; }
+  .head .user-menu .who { display: none; }
   .head [data-testid="logout"] { font-size: 0; gap: 0; }
   .health { flex-wrap: wrap; }
   .health .meta { margin-left: 0; width: 100%; padding-left: calc(10px + var(--s3)); }
@@ -480,3 +480,24 @@ input::placeholder { color: var(--ink-3); }
 .tag { padding: 1px 6px; border-radius: 4px; border: 1px solid var(--seam-strong); color: var(--ink-2); font-size: var(--t-xs); }
 .table tr.drive-detail > td { padding: var(--s3) var(--s4) var(--s4) calc(var(--s4) + 24px); background: var(--well); }
 .table tr.drive-detail .table { background: transparent; }
+
+/* User menu in the header (DIST-040): name → language and sign-out. */
+.user-menu { position: relative; }
+.user-menu summary { display: flex; align-items: center; gap: var(--s2); height: 30px; padding: 0 var(--s2) 0 4px; border-radius: 15px; cursor: pointer; list-style: none; color: var(--ink-2); font-size: var(--t-sm); }
+.user-menu summary::-webkit-details-marker { display: none; }
+.user-menu summary:hover, .user-menu[open] summary { background: var(--hover); color: var(--ink); }
+.user-menu summary .icon { width: 12px; height: 12px; transform: rotate(180deg); }
+.user-menu .avatar { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--tray); border: 1px solid var(--seam-strong); color: var(--ink); font-size: var(--t-xs); font-weight: 600; }
+.user-menu .menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 6; width: 240px; display: grid; gap: var(--s3); padding: var(--s3); border-radius: var(--r-float); animation: rise 160ms var(--ease); }
+.user-menu .menu select { width: 100%; }
+.user-menu .menu button { justify-content: flex-start; }
+/* A second neutral layer for the navigation. */
+.tree { background: color-mix(in oklab, var(--floor) 70%, var(--shelf)); }
+/* Skeletons while a page loads. */
+.skeletons { display: grid; gap: var(--s3); }
+.skeleton { height: 120px; border-radius: var(--r-panel); background: linear-gradient(90deg, var(--shelf) 0%, var(--tray) 50%, var(--shelf) 100%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; border: 1px solid var(--seam); }
+.skeleton.head { height: 28px; width: 220px; border: 0; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (max-width: 860px) { .user-menu .who { display: none; } }
+.user-menu .menu { background: var(--pa-glass-thick-fallback); }
+.head .user-menu .menu select { height: var(--ctl); border-color: var(--seam-strong); background-color: var(--well); color: var(--ink); font-size: var(--t-md); }

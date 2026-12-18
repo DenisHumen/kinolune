@@ -48,11 +48,37 @@ async function waitReboot(main, text) {
   else status.replaceWith(h('div.alert.warn', t('reboot.timeout')));
 }
 
+/** Reboot or power off with the server's one-time confirmation (also on the node summary). */
+async function powerAction(main, action) {
+  // Step 1 without a token: the server answers 409 with a one-time token and the inhibitors.
+  let first;
+  try {
+    await post(`/api/v1/power/${action}`);
+    return waitReboot(main, t(`power.${action}_going`));
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.body.error !== 'confirmation_required') return fail(e);
+    first = e.body;
+  }
+  const inh = (first.inhibitors || []);
+  const ok = await confirmDialog({
+    title: t(`power.${action}`), text: t(`power.${action}_text`), ok: t(`power.${action}`), danger: true,
+    extra: inh.length ? h('div.alert.warn', t('power.inhibitors'), h('ul', inh.map((i) => h('li', `${i.who}: ${i.why}`)))) : null,
+  });
+  if (!ok) return;
+  try {
+    await post(`/api/v1/power/${action}`, { confirm: first.confirm_token });
+  } catch (e) { return fail(e); }
+  if (action === 'reboot') await waitReboot(main, t('power.reboot_going'));
+  else main.replaceChildren(head(t('power.poweroff')), panel(null, h('p', t('power.poweroff_done'))));
+}
+
 // --- dashboard ---------------------------------------------------------------------------
 
 async function dashboard(main) {
   const body = h('div.stack');
-  main.append(head(t('dash.title')), body);
+  const nodeBtn = (action, ic, kind = '') => h(`button${kind}`, { type: 'button', 'data-testid': `node-${action}`, onclick: () => powerAction(main, action) }, icon(ic), t(`power.${action}`));
+  main.append(head(t('dash.title'), null, nodeBtn('reboot', 'refresh'), nodeBtn('poweroff', 'power', '.danger')), body);
+  body.append(...[1, 2, 3].map(() => h('div.skeleton')));
   const draw = async () => {
     const [sys, disks, svcs, upd, net, nts, hist] = await Promise.all([
       tryGet('/api/v1/system'), tryGet('/api/v1/disks'), tryGet('/api/v1/services'), tryGet('/api/v1/system/update'), tryGet('/api/v1/network'),
@@ -631,28 +657,7 @@ async function system(main) {
   const powerBtn = (action) => h(`button${action === 'poweroff' ? '.danger' : ''}`, { type: 'button', 'data-testid': `power-${action}`, onclick: () => power(action) }, t(`power.${action}`));
   main.append(head(t('sys.title'), t('sys.subtitle'), powerBtn('reboot'), powerBtn('poweroff')), body);
 
-  async function power(action) {
-    // Step 1 without a token: the server answers 409 with a one-time token and the inhibitors.
-    let first;
-    try {
-      await post(`/api/v1/power/${action}`);
-      return waitReboot(main, t(`power.${action}_going`));
-    } catch (e) {
-      if (!(e instanceof ApiError) || e.body.error !== 'confirmation_required') return fail(e);
-      first = e.body;
-    }
-    const inh = (first.inhibitors || []);
-    const ok = await confirmDialog({
-      title: t(`power.${action}`), text: t(`power.${action}_text`), ok: t(`power.${action}`), danger: true,
-      extra: inh.length ? h('div.alert.warn', t('power.inhibitors'), h('ul', inh.map((i) => h('li', `${i.who}: ${i.why}`)))) : null,
-    });
-    if (!ok) return;
-    try {
-      await post(`/api/v1/power/${action}`, { confirm: first.confirm_token });
-    } catch (e) { return fail(e); }
-    if (action === 'reboot') await waitReboot(main, t('power.reboot_going'));
-    else main.replaceChildren(head(t('power.poweroff')), panel(null, h('p', t('power.poweroff_done'))));
-  }
+  const power = (action) => powerAction(main, action);
 
   const journal = async (u) => {
     const box = h('div.journal', { tabindex: 0 }, t('common.loading'));

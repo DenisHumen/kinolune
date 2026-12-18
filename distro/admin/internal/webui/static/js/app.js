@@ -114,9 +114,12 @@ function header(page) {
     h('nav.crumbs', { 'aria-label': t('shell.where') },
       h('span', t('shell.cluster')), h('span.sep', '›'), h('span', host), h('span.sep', '›'), h('span', t(PAGES[page].title))),
     h('div.tools',
-      h('div.who', icon('user'), h('span', state.session.user)),
-      langPicker(),
-      h('button.ghost.small', { type: 'button', 'data-testid': 'logout', onclick: async () => { await logout(); state.session = null; renderLogin(); } }, icon('logout'), t('nav.logout'))));
+      h('details.user-menu',
+        h('summary', { 'data-testid': 'user-menu', 'aria-label': t('nav.signed_in', { user: state.session.user }) }, h('span.avatar', (state.session.user || '?').slice(0, 1).toUpperCase()), h('span.who', state.session.user), icon('chevron')),
+        h('div.menu.glass',
+          h('p.caption', t('nav.signed_in', { user: state.session.user })),
+          h('label.field', t('common.language'), langPicker()),
+          h('button.ghost', { type: 'button', 'data-testid': 'logout', onclick: async () => { await logout(); state.session = null; renderLogin(); } }, icon('logout'), t('nav.logout'))))));
 }
 
 function tree(active) {
@@ -151,6 +154,10 @@ export async function route() {
   app.replaceChildren(h('a.skip', { href: '#main', onclick: (e) => { e.preventDefault(); main.focus(); } }, t('shell.skip')), header(page), tree(page), main, h('div#dock'));
   renderDock();
   document.title = `${t(PAGES[page].title)} — ${state.system?.hostname || 'Kinolune OS'}`;
+  // Skeletons until the page puts in its first part: never a blank page.
+  const skel = h('div.skeletons', { 'aria-hidden': 'true' }, h('div.skeleton.head'), h('div.skeleton'), h('div.skeleton'));
+  main.append(skel);
+  new MutationObserver((_, o) => { if (main.childElementCount > 1) { skel.remove(); o.disconnect(); } }).observe(main, { childList: true });
   try {
     await PAGES[page].render(main, { state, route });
   } catch (e) {
