@@ -100,6 +100,68 @@ jobs:
           path: sbom.spdx.json
           retention-days: 14
 
+  vm-install:
+    name: install in QEMU (Secure Boot, TPM, 3 HDD)
+    # DIST-008: the installer by answer file onto a virtual NVMe beside 3 empty SATA disks,
+    # with OVMF Secure Boot (Microsoft keys) and a swtpm TPM 2.0, then the installed system
+    # over SSH: bootc status, health endpoints, Samba with smbclient, an update and a
+    # rollback. Heavy (CI-017): nightly, on main changes in distro/, and by hand on any
+    # branch (Actions → distro → Run workflow).
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.promote == 'none')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift
+          sudo docker image prune -af >/dev/null
+          df -h /
+
+      - name: KVM for this user
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -w /dev/kvm
+
+      - name: QEMU, OVMF, swtpm, smbclient
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools smbclient
+
+      - name: Install test
+        env:
+          ENGINE: docker
+          MEDIA_JOBS: "4"
+          VM_SECURE_BOOT: "1"
+          VM_TPM: "1"
+          VM_HDDS: "3"
+          VM_SMB_PORT: "22445"
+        run: distro/tests/vm-install.sh
+
+      - name: Logs of the VMs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vm-install-logs
+          path: |
+            distro/.work/install/*.log
+            distro/.work/install/*.txt
+            distro/.work/install/*.json
+          retention-days: 7
+
   publish:
     name: build, push, sign
     # Publishing only from main and os-v* tags: a manual run on another branch builds nothing.

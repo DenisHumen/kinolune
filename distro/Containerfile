@@ -82,8 +82,19 @@ COPY packages.txt /usr/share/alpha/packages.txt
 
 # hadolint ignore=DL3041
 RUN set -eux; \
+    subs=/etc/selinux/targeted/contexts/files/file_contexts.subs_dist; \
+    cp -a "${subs}" /tmp/subs_dist.base; \
     dnf -y install --setopt=install_weak_deps=False \
         $(grep -Ev '^\s*(#|$)' /usr/share/alpha/packages.txt); \
+    # An updated selinux-policy brings its stock path substitutions back over the
+    # ones the bootc base image ships (/home -> /var/home, rpm-ostree#1754). With
+    # "/var/home /home" home rules never match and ~/.ssh gets default_t: sshd then
+    # cannot read anyone's authorized_keys (DIST-008). Keep the base's file.
+    if ! cmp -s /tmp/subs_dist.base "${subs}"; then cp -a /tmp/subs_dist.base "${subs}"; fi; \
+    rm -f /tmp/subs_dist.base; \
+    if command -v matchpathcon >/dev/null; then \
+        matchpathcon /var/home/someone/.ssh/authorized_keys | grep -q ssh_home_t; \
+    fi; \
     dnf clean all; \
     rm -rf /var/cache/dnf /var/lib/dnf /var/log/dnf* /var/log/hawkey.log
 

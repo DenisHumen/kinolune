@@ -277,6 +277,7 @@ check "partition labels" test "$(vm "lsblk -no PARTLABEL /dev/nvme0n1 | grep -v 
 check "admin is in wheel" grep -qw wheel <<< "$(vm id -nG admin)"
 # shellcheck disable=SC2016 # a literal "$y$" prefix
 check "admin password is yescrypt" grep -q '^admin:\$y\$' <<< "$(vm getent shadow admin)"
+check "admin's ~/.ssh labeled ssh_home_t" grep -q ssh_home_t <<< "$(vm ls -dZ /var/home/admin/.ssh)"
 check "admin logs in with the SSH key" test "$(vm_as admin whoami)" = admin
 check "admin home is owned by admin" test "$(vm stat -c %U /var/home/admin)" = admin
 check "NetworkManager connection active" grep -q '^kinolune-lan:' <<< "$(vm nmcli -t -f NAME,DEVICE connection show --active)"
