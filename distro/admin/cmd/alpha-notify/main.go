@@ -5,6 +5,13 @@
 //
 //	alpha-notify mdadm EVENT ARRAY [DISK]  mdadm --monitor's PROGRAM (/etc/mdadm.conf)
 //	alpha-notify smartd                    smartd's -M exec (SMARTD_* environment)
+//	alpha-notify collect                   alpha-notify.service: records what the two
+//	                                       above sent to the journal
+//
+// mdadm and smartd run their programs in their own SELinux domains, which
+// may log but not write under /var/lib: there the event goes to the journal
+// (identifier alpha-notify-event, JSON), and `collect` records it.
+//
 //	alpha-notify space                     /var and every pool against 85 % and 95 %
 //	                                       (alpha-space-check.timer, hourly)
 //	alpha-notify scrub                     btrfs scrub of every pool, errors noticed
@@ -16,14 +23,17 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"log/syslog"
 	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -42,7 +52,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: alpha-notify mdadm|smartd|space|scrub …")
 		os.Exit(2)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
+	limit := 12 * time.Hour
+	if os.Args[1] == "collect" {
+		limit = 100 * 365 * 24 * time.Hour // a service: until stopped
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	store := &notify.Store{Dir: notify.DefaultDir}
 	var err error
@@ -50,16 +64,15 @@ func main() {
 	case "mdadm":
 		args := append(os.Args[2:], "", "", "")
 		n, resolve, ok := notify.FromMdadm(args[0], args[1], args[2])
-		if resolve != "" {
-			_ = store.Resolve(resolve)
-		}
-		if ok {
-			err = add(ctx, store, n)
+		if ok || resolve != "" {
+			err = emit(event{Notice: n, Resolve: resolve, Add: ok})
 		}
 	case "smartd":
 		if n, ok := notify.FromSmartd(os.Getenv); ok {
-			err = add(ctx, store, n)
+			err = emit(event{Notice: n, Add: true})
 		}
+	case "collect":
+		err = collect(ctx, store)
 	case "space":
 		err = space(ctx, store)
 	case "scrub":
@@ -71,6 +84,77 @@ func main() {
 		log.Error("alpha-notify", "cmd", os.Args[1], "err", err)
 		os.Exit(1)
 	}
+}
+
+// event is what a confined producer hands to `collect` through the journal.
+type event struct {
+	Notice  notify.Notice `json:"notice"`
+	Resolve string        `json:"resolve,omitempty"`
+	Add     bool          `json:"add"`
+}
+
+const eventTag = "alpha-notify-event"
+
+// emit writes ev to the journal for `collect`.
+func emit(ev event) error {
+	data, err := json.Marshal(ev)
+	if err != nil {
+		return err
+	}
+	w, err := syslog.New(syslog.LOG_WARNING|syslog.LOG_DAEMON, eventTag)
+	if err != nil {
+		return err
+	}
+	defer w.Close()
+	return w.Warning(string(data))
+}
+
+// collect follows the journal for events from emit and records them; the
+// cursor in the notices directory makes a restart neither lose nor repeat
+// one.
+func collect(ctx context.Context, store *notify.Store) error {
+	cursorFile := notify.DefaultDir + "/journal.cursor"
+	args := []string{"-f", "-o", "json", "SYSLOG_IDENTIFIER=" + eventTag}
+	if c, err := os.ReadFile(cursorFile); err == nil && len(c) > 0 {
+		args = append(args, "--after-cursor="+strings.TrimSpace(string(c)))
+	} else {
+		args = append(args, "-b")
+	}
+	cmd := exec.CommandContext(ctx, "journalctl", args...)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	sc := bufio.NewScanner(out)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for sc.Scan() {
+		var entry struct {
+			Message any    `json:"MESSAGE"`
+			Cursor  string `json:"__CURSOR"`
+		}
+		if json.Unmarshal(sc.Bytes(), &entry) != nil {
+			continue
+		}
+		msg, _ := entry.Message.(string)
+		var ev event
+		if json.Unmarshal([]byte(msg), &ev) == nil {
+			if ev.Resolve != "" {
+				_ = store.Resolve(ev.Resolve)
+			}
+			if ev.Add {
+				if err := add(ctx, store, ev.Notice); err != nil {
+					log.Error("record", "err", err)
+				}
+			}
+		}
+		if entry.Cursor != "" {
+			_ = os.WriteFile(cursorFile, []byte(entry.Cursor), 0o660)
+		}
+	}
+	return cmd.Wait()
 }
 
 // add records n and sends it out when it is new or worse.

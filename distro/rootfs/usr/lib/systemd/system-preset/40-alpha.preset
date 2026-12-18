@@ -24,6 +24,7 @@ enable alpha-space-check.timer
 enable alpha-scrub.timer
 enable raid-check.timer
 enable mdmonitor.service
+enable alpha-notify.service
 # SSH is off by default (DIST-018); alpha-ssh-firstboot turns it on when keys were installed.
 disable sshd.service
 disable cockpit.socket
