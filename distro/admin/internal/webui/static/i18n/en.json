@@ -74,7 +74,7 @@
 
   "upd.title": "Updates",
   "upd.subtitle": "The whole system updates at once; if something goes wrong, you can go back to the previous version.",
-  "upd.notes": "What's new",
+  "upd.notes": "All releases",
   "upd.status": "Status",
   "upd.current": "Installed",
   "upd.available": "Available",
@@ -389,5 +389,7 @@
   "dash.health_ok": "All good",
   "dash.health_issues": "Needs attention: {n}",
   "dash.up_for": "up {d}",
-  "dash.services_count": "{n} of {all} running"
+  "dash.services_count": "{n} of {all} running",
+  "upd.whats_new": "What’s new in {v}",
+  "upd.size": "Download size: {size}."
 }

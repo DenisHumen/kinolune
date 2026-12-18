@@ -4,7 +4,7 @@
 // from DIST-018 when /api/v1/openapi.yaml lists them).
 
 import { ApiError, del, get, post, put, waitForService } from './api.js';
-import { bytes, dateTime, duration, num, t } from './i18n.js';
+import { bytes, currentLang, dateTime, duration, num, t } from './i18n.js';
 import { askAdminPassword, chip, confirmDialog, dialog, errText, every, fail, h, kv, meter, stopTimer, switchEl, toast } from './ui.js';
 
 const RELEASES_URL = 'https://github.com/DenisHumen/kinolune/releases';
@@ -223,7 +223,7 @@ async function updates(main) {
       },
     }, t('common.save'));
     return panel(t('upd.settings'),
-      h('div.grid', h('label.field', t('upd.channel'), channel), h('label.field', t('upd.auto'), auto), h('label.field', t('upd.window'), win)),
+      h('div.form-row', h('label.field', t('upd.channel'), channel), h('label.field', t('upd.auto'), auto), h('label.field', t('upd.window'), win)),
       h('p.caption', t('upd.settings_hint')),
       h('div.row', save));
   };
@@ -246,7 +246,16 @@ async function updates(main) {
     const canInstall = ['available', 'downloaded', 'staged'].includes(u.state);
     const btn = (label, testid, onclick, kind = '') => h(`button${kind}`, { type: 'button', disabled: busy, 'data-testid': testid, onclick }, label);
 
+    const notes = u.rollout?.notes || {};
+    const noteText = notes[currentLang()] || notes.en || Object.values(notes)[0] || '';
     const status = panel(t('upd.status'),
+      h('div.toolbar', { role: 'toolbar', 'aria-label': t('upd.status') },
+        btn(t('upd.check'), 'upd-check', () => act(() => post('/api/v1/system/update/check'), t('upd.checking'))),
+        u.state === 'available' ? btn(t('upd.download'), 'upd-download', () => act(() => post('/api/v1/system/update/download'), t('upd.downloading'))) : null,
+        canInstall ? btn(t('upd.apply_now'), 'upd-apply', applyNow, '.primary') : null,
+        canInstall && !u.pending_apply ? btn(t('upd.apply_window'), 'upd-apply-window', () => act(() => post('/api/v1/system/update/apply', { when: 'maintenance' }), t('upd.scheduled'))) : null,
+        u.pending_apply ? btn(t('upd.cancel_window'), 'upd-cancel-window', () => act(() => del('/api/v1/system/update/apply'), t('common.done'))) : null,
+        s.rollback ? btn(t('upd.rollback'), 'upd-rollback', () => rollback(s), '.danger') : null),
       h('div.row', { 'data-testid': 'upd-state', 'data-state': u.state || 'unknown' }, updateStateChip(u),
         op ? h('span.muted.busy', { 'data-testid': 'upd-op' }, t(`upd.op.${op.kind}`)) : null,
         u.pending_apply ? chip(t('upd.pending'), 'warn') : null),
@@ -262,15 +271,12 @@ async function updates(main) {
       ]),
       u.last_error ? h('div.alert.bad', { 'data-testid': 'upd-error' }, `${t(`upd.op.${u.last_error.op}`)}: ${u.last_error.message}`) : null,
       s.bootc_error ? h('div.alert.warn', s.bootc_error) : null,
-      u.state === 'rollback-queued' ? h('div.alert.warn', t('upd.rollback_queued')) : null,
-      h('div.steps',
-        btn(t('upd.check'), 'upd-check', () => act(() => post('/api/v1/system/update/check'), t('upd.checking'))),
-        u.state === 'available' ? btn(t('upd.download'), 'upd-download', () => act(() => post('/api/v1/system/update/download'), t('upd.downloading'))) : null,
-        canInstall ? btn(t('upd.apply_now'), 'upd-apply', applyNow, '.primary') : null,
-        canInstall && !u.pending_apply ? btn(t('upd.apply_window'), 'upd-apply-window', () => act(() => post('/api/v1/system/update/apply', { when: 'maintenance' }), t('upd.scheduled'))) : null,
-        u.pending_apply ? btn(t('upd.cancel_window'), 'upd-cancel-window', () => act(() => del('/api/v1/system/update/apply'), t('common.done'))) : null,
-        s.rollback ? btn(t('upd.rollback'), 'upd-rollback', () => rollback(s), '.danger') : null));
-    body.replaceChildren(status, settingsForm(s.settings || {}), panel(t('upd.about'), h('p.muted', t('upd.about_text'))));
+      u.state === 'rollback-queued' ? h('div.alert.warn', t('upd.rollback_queued')) : null
+    );
+    const whatsNew = noteText && u.available ? panel(t('upd.whats_new', { v: u.available.version || '' }),
+      h('p', { 'data-testid': 'upd-notes' }, noteText),
+      u.rollout?.size ? h('p.caption.after', t('upd.size', { size: bytes(u.rollout.size) })) : null) : null;
+    body.replaceChildren(h('div.grid.two', status, h('div.stack', whatsNew, panel(t('upd.about'), h('p.muted', t('upd.about_text'))))), settingsForm(s.settings || {}));
   }
 
   await draw(true);

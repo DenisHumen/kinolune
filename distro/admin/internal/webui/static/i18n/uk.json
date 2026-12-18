@@ -74,7 +74,7 @@
 
   "upd.title": "Оновлення",
   "upd.subtitle": "Система оновлюється повністю; якщо щось піде не так, можна повернутися до попередньої версії.",
-  "upd.notes": "Що нового",
+  "upd.notes": "Усі випуски",
   "upd.status": "Стан",
   "upd.current": "Встановлена",
   "upd.available": "Доступна",
@@ -389,5 +389,7 @@
   "dash.health_ok": "Усе гаразд",
   "dash.health_issues": "Потребує уваги: {n}",
   "dash.up_for": "працює {d}",
-  "dash.services_count": "Працює {n} з {all}"
+  "dash.services_count": "Працює {n} з {all}",
+  "upd.whats_new": "Що нового в {v}",
+  "upd.size": "Завантажити потрібно {size}."
 }

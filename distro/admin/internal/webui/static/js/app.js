@@ -127,7 +127,8 @@ function tree(active) {
     h('div.group', icon('cluster'), t('shell.cluster')),
     h('a.node', { href: '#/dashboard', 'aria-current': active === 'dashboard' ? 'page' : null, 'data-testid': 'nav-dashboard' },
       h('span.chip.ok', { 'aria-hidden': 'true' }), host, h('span.count', state.system?.os_version || '')),
-    pages.map(leaf));
+    pages.map(leaf),
+    h('div.tree-lang', langPicker()));
 }
 
 function langPicker() {
