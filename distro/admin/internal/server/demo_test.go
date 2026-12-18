@@ -4,6 +4,7 @@ package server
 
 import (
 	"encoding/json"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
 )
@@ -37,6 +39,7 @@ func TestDemoServer(t *testing.T) {
 		Params: map[string]string{"path": "/srv/media", "percent": "87", "free": "512 GB"}})
 	e.srv.Notices = store
 	e.srv.Updates = updproxy.New(demoUpdated(t))
+	e.srv.Metrics = demoMetrics()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
@@ -124,4 +127,36 @@ func demoUpdated(t *testing.T) string {
 	go func() { _ = srv.Serve(l) }()
 	t.Cleanup(func() { srv.Close() })
 	return sock
+}
+
+// demoMetrics is an evening hour of a home server: a film streams for a
+// while, a library scan reads the disks, the CPU follows.
+func demoMetrics() *metrics.Sampler {
+	s := &metrics.Sampler{}
+	now := time.Now()
+	var pts []metrics.Point
+	for i := 0; i < 360; i++ {
+		x := float64(i)
+		wave := 0.5 + 0.5*math.Sin(x/23)
+		stream := 0.0
+		if i > 120 && i < 300 {
+			stream = 1
+		}
+		scan := 0.0
+		if i > 200 && i < 240 {
+			scan = 1
+		}
+		pts = append(pts, metrics.Point{
+			T:         now.Add(time.Duration(i-360) * 10 * time.Second).UnixMilli(),
+			CPU:       0.06 + 0.05*wave + 0.18*scan + 0.08*stream*math.Abs(math.Sin(x/7)),
+			MemUsed:   uint64((4.1 + 0.6*scan + 0.3*wave) * 1e9),
+			MemTotal:  16e9,
+			NetRx:     2e4 + 1.5e5*wave,
+			NetTx:     3e4 + stream*(2.4e6+6e5*math.Sin(x/5)),
+			DiskRead:  stream*(2.6e6+4e5*math.Sin(x/9)) + scan*9e7,
+			DiskWrite: 5e4 + scan*4e6 + 2e5*wave,
+		})
+	}
+	s.Seed(pts)
+	return s
 }

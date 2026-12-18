@@ -5,7 +5,7 @@
 
 import { ApiError, del, get, post, put, waitForService } from './api.js';
 import { bytes, currentLang, dateTime, duration, num, t } from './i18n.js';
-import { askAdminPassword, chip, confirmDialog, dialog, errText, every, fail, h, kv, meter, stopTimer, switchEl, toast } from './ui.js';
+import { askAdminPassword, chip, confirmDialog, dialog, errText, every, fail, graph, h, kv, meter, stopTimer, switchEl, toast } from './ui.js';
 
 const RELEASES_URL = 'https://github.com/DenisHumen/kinolune/releases';
 
@@ -54,9 +54,9 @@ async function dashboard(main) {
   const body = h('div.stack');
   main.append(head(t('dash.title')), body);
   const draw = async () => {
-    const [sys, disks, svcs, upd, net, nts] = await Promise.all([
+    const [sys, disks, svcs, upd, net, nts, hist] = await Promise.all([
       tryGet('/api/v1/system'), tryGet('/api/v1/disks'), tryGet('/api/v1/services'), tryGet('/api/v1/system/update'), tryGet('/api/v1/network'),
-      tryGet('/api/v1/notices'),
+      tryGet('/api/v1/notices'), tryGet('/api/v1/system/history'),
     ]);
     const parts = [];
     const unread = failed(nts) ? [] : (nts.notices || []).filter((n) => !n.read);
@@ -92,24 +92,35 @@ async function dashboard(main) {
           } }, t('notice.read')))))));
     }
 
-    const top = h('div.grid.two');
+    const top = h('div.stack');
+    let sysPanel = null;
     if (failed(sys)) top.append(panel(t('dash.system'), errBox(sys)));
     else {
       const load = (sys.load || [0, 0, 0]);
       const cpuFrac = sys.cpus ? load[0] / sys.cpus : 0;
       const used = sys.memory_total ? (sys.memory_total - sys.memory_available) : 0;
       const gauge = (label, value, frac, testid, warn, bad) => h('div.gauge', h('div.label', h('span', label), h('b', { 'data-testid': testid }, value)), meter(frac, warn, bad));
-      top.append(panel(t('dash.resources'),
-        h('div.gauges',
-          gauge(t('dash.cpu'), `${num(Math.min(cpuFrac, 9.99) * 100)} %`, cpuFrac, 'cpu', 0.7, 0.95),
-          gauge(t('dash.ram'), `${bytes(used)} / ${bytes(sys.memory_total)}`, sys.memory_total ? used / sys.memory_total : 0, 'ram')),
-        h('p.caption.after', t('dash.load', { a: num(load[0], 2), b: num(load[1], 2), c: num(load[2], 2), n: sys.cpus || '?' }))));
-      top.append(panel(t('dash.system'), kv([
+      const pts = failed(hist) ? [] : (hist.points || []);
+      const last = pts[pts.length - 1] || {};
+      const rate = (v) => `${v >= 1 ? bytes(v) : `0 ${t('graph.b')}`}/${t('graph.sec')}`;
+      const card = (title, now, g) => h('div.graph-card', h('div.graph-head', h('span', title), h('b', now)), g);
+      top.append(panel(t('dash.load_hour'),
+        h('div.graphs',
+          card(t('dash.cpu'), h('span', { 'data-testid': 'cpu' }, `${num(Math.min(cpuFrac, 9.99) * 100)} %`),
+            graph({ points: pts, series: [{ key: 'cpu', label: t('graph.cpu') }], fmt: (v) => `${num((v || 0) * 100)} %`, max: 1, testid: 'graph-cpu' })),
+          card(t('dash.ram'), h('span', { 'data-testid': 'ram' }, `${bytes(used)} / ${bytes(sys.memory_total)}`),
+            graph({ points: pts, series: [{ key: 'mem_used', label: t('graph.used') }], fmt: (v) => bytes(v || 0), max: sys.memory_total || last.mem_total, testid: 'graph-ram' })),
+          card(t('dash.network'), `↑ ${rate(last.net_tx)}  ↓ ${rate(last.net_rx)}`,
+            graph({ points: pts, series: [{ key: 'net_tx', label: t('graph.out') }, { key: 'net_rx', label: t('graph.in') }], fmt: rate, testid: 'graph-net' })),
+          card(t('dash.disks'), `${t('graph.read').toLowerCase()} ${rate(last.disk_read)} · ${t('graph.write').toLowerCase()} ${rate(last.disk_write)}`,
+            graph({ points: pts, series: [{ key: 'disk_read', label: t('graph.read') }, { key: 'disk_write', label: t('graph.write') }], fmt: rate, testid: 'graph-disk' }))),
+        h('p.caption', t('dash.load', { a: num(load[0], 2), b: num(load[1], 2), c: num(load[2], 2), n: sys.cpus || '?' }))));
+      sysPanel = panel(t('dash.system'), kv([
         [t('dash.host'), sys.hostname],
         [t('dash.os'), sys.os_version ? `Kinolune OS ${sys.os_version}` : '—'],
         [t('dash.kernel'), h('span.mono', sys.kernel || '—')],
         [t('dash.uptime'), duration(sys.uptime_seconds)],
-      ])));
+      ]));
     }
     parts.push(top);
 
@@ -128,6 +139,7 @@ async function dashboard(main) {
     }
 
     const bottom = h('div.grid');
+    if (sysPanel) bottom.append(sysPanel);
     if (failed(upd)) bottom.append(panel(t('dash.updates'), errBox(upd)));
     else {
       bottom.append(linkPanel(t('dash.updates'), '#/updates', 'dash-updates',

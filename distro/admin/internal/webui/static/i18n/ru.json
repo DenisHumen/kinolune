@@ -395,5 +395,17 @@
   "dash.why_notices": "уведомления: {n}",
   "dash.why_services": "службы со сбоем: {n}",
   "dash.why_disks": "диски с проблемами: {n}",
-  "shell.skip": "К содержимому"
+  "shell.skip": "К содержимому",
+  "dash.load_hour": "Нагрузка за час",
+  "graph.collecting": "Собираем данные — график появится через минуту.",
+  "graph.ago": "{n} мин назад",
+  "graph.now": "сейчас",
+  "graph.sec": "с",
+  "graph.cpu": "Процессор",
+  "graph.used": "Занято",
+  "graph.in": "Приём",
+  "graph.out": "Отдача",
+  "graph.read": "Чтение",
+  "graph.write": "Запись",
+  "graph.b": "Б"
 }

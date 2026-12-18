@@ -6,6 +6,16 @@
  * floating layer alone (header, dock, dialogs, toasts, menus). Rules:
  * docs/design/distro-ui-bar.md, decisions: docs/design/admin-v2.md. */
 
+/* Inter 4.1 (OFL-1.1), subset shipped in the binary: the same type on
+ * every machine instead of whatever sans the browser falls back to. */
+@font-face {
+  font-family: "Inter";
+  src: url("/static/fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* --- the system ---------------------------------------------------------------- */
 :root {
   /* Surfaces: one hue, small lightness steps (the bay at night). */
@@ -415,3 +425,26 @@ button, .btn, a, label.row, .tree a { touch-action: manipulation; -webkit-tap-hi
 .skip { position: fixed; z-index: 20; left: var(--s3); top: var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-ctl); background: var(--accent); color: var(--accent-ink); transform: translateY(-200%); }
 .skip:focus { transform: none; }
 .main:focus { outline: none; }
+
+/* --- resource graphs (DIST-040) ------------------------------------------------------ */
+.graphs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s5); }
+.graph-card { display: grid; gap: var(--s2); min-width: 0; }
+.graph-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
+.graph-head span { color: var(--ink-2); font-size: var(--t-sm); }
+.graph-head b { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.graph { display: grid; gap: 4px; }
+.graph-plot { position: relative; height: 120px; border-radius: var(--r-ctl); background: var(--well); box-shadow: inset 0 0 0 1px var(--seam); overflow: hidden; }
+.graph-plot svg { display: block; width: 100%; height: 100%; }
+.graph .grid { stroke: var(--seam); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.graph .area { fill: color-mix(in oklab, var(--accent) 14%, transparent); }
+.graph .line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.graph .line.second { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.graph .cursor { stroke: var(--seam-strong); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0; }
+.graph .cursor.on { opacity: 1; }
+.graph-axis { display: flex; justify-content: space-between; color: var(--ink-3); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.graph-legend { display: flex; gap: var(--s3); color: var(--ink-2); font-size: var(--t-xs); }
+.graph-legend span::before { content: ""; display: inline-block; width: 10px; height: 2px; margin: 0 6px 3px 0; background: var(--accent); vertical-align: middle; }
+.graph-legend span.second::before { background: var(--ink-2); }
+.graph-tip { position: absolute; top: 6px; padding: 3px 8px; border-radius: var(--r-ctl); background: var(--tray); border: 1px solid var(--seam-strong); font-size: var(--t-xs); white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+.graph-empty { padding: var(--s6) 0; text-align: center; }
+@media (max-width: 860px) { .graphs { grid-template-columns: 1fr; } }

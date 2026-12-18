@@ -395,5 +395,17 @@
   "dash.why_notices": "notices: {n}",
   "dash.why_services": "failed services: {n}",
   "dash.why_disks": "disks with problems: {n}",
-  "shell.skip": "Skip to content"
+  "shell.skip": "Skip to content",
+  "dash.load_hour": "Load over the last hour",
+  "graph.collecting": "Collecting data — the graph appears in a minute.",
+  "graph.ago": "{n} min ago",
+  "graph.now": "now",
+  "graph.sec": "s",
+  "graph.cpu": "CPU",
+  "graph.used": "Used",
+  "graph.in": "In",
+  "graph.out": "Out",
+  "graph.read": "Read",
+  "graph.write": "Write",
+  "graph.b": "B"
 }

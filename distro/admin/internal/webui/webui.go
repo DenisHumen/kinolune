@@ -49,6 +49,8 @@ var assets = func() map[string]asset {
 			ct = "text/javascript; charset=utf-8"
 		case ".json":
 			ct = "application/json"
+		case ".woff2":
+			ct = "font/woff2"
 		case ".svg":
 			ct = "image/svg+xml"
 		}

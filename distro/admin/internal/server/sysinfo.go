@@ -165,3 +165,13 @@ func boolInt(b bool) int {
 	}
 	return 0
 }
+
+// systemHistory is GET /api/v1/system/history: the summary graphs.
+func (s *Server) systemHistory(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
+	resp := map[string]any{"interval_s": 10, "points": []any{}}
+	if s.Metrics != nil {
+		resp["interval_s"] = s.Metrics.IntervalSeconds()
+		resp["points"] = s.Metrics.Points()
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
