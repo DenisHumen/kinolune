@@ -22,7 +22,12 @@
 #      INSTALL=tui     the same through the TUI screens (DIST-006), plus the saved
 #                      repeat-install answer file (yescrypt hash, valid for --dry-run);
 #      INSTALL=1       then install offline from the ISO onto the NVMe (unsigned payload,
-#                      ~10 min more) and boot the installed disk up to its login prompt.
+#                      ~10 min more), eject the ISO through QMP and reboot with the live
+#                      system's own `live_power` (BUG-032: no squashfs errors without the
+#                      medium), and boot the installed disk up to its login prompt;
+#      QMP_PORT        TCP port of the QEMU monitor on 127.0.0.1 (default 22542);
+#      SHOT            write a PNG of the VGA screen (tty1) when the first installer screen
+#                      is up (BUG-033: Cyrillic on the first screen).
 set -euo pipefail
 source "$(dirname "$0")/../scripts/lib.sh"
 
@@ -30,6 +35,7 @@ ISO="$(realpath "${1:?ISO path required}")"
 LOG="${2:-${ISO%.iso}-serial.log}"
 PAYLOAD_TARGET="${PAYLOAD_TARGET:-ghcr.io/denishumen/alpha-os:stable}"
 SERIAL_PORT="${SERIAL_PORT:-22541}"
+QMP_PORT="${QMP_PORT:-22542}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"
 INSTALL="${INSTALL:-0}"
 W="$(dirname "${ISO}")/iso-boot"
@@ -66,20 +72,38 @@ nice -n 10 "${QEMU_EXEC_ARR[@]}" qemu-system-x86_64 \
     -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
     -drive "if=pflash,format=raw,file=${W}/OVMF_VARS.fd" \
     -drive "file=${ISO},media=cdrom,readonly=on,if=none,id=cd" \
-    -device ide-cd,drive=cd,bootindex=0 \
+    -device ide-cd,drive=cd,id=cdrom0,bootindex=0 \
     -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
     -device nvme,serial=kinolunetarget,drive=nvm \
     -nic none -display none \
     -chardev "socket,id=s0,host=127.0.0.1,port=${SERIAL_PORT},server=on,wait=off" \
     -serial chardev:s0 \
+    -qmp "tcp:127.0.0.1:${QMP_PORT},server=on,wait=off" \
     -daemonize -pidfile "${W}/qemu.pid"
 
 # Drive the serial console: wait for a pattern, then type. The transcript goes to LOG.
-python3 - "${SERIAL_PORT}" "${LOG}" "${BOOT_TIMEOUT}" "${PAYLOAD_TARGET}" "${INSTALL}" <<'EOF'
-import codecs, re, socket, sys, time
+python3 - "${SERIAL_PORT}" "${LOG}" "${BOOT_TIMEOUT}" "${PAYLOAD_TARGET}" "${INSTALL}" "${QMP_PORT}" "${SHOT:-}" <<'EOF'
+import codecs, json, re, socket, sys, time
 
 port, log_path, boot_timeout, payload = int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4]
 mode = sys.argv[5]
+qmp_port, shot = int(sys.argv[6]), sys.argv[7]
+
+def qmp(command, **arguments):
+    """One command on the QEMU monitor (QMP); returns its reply."""
+    q = socket.create_connection(("127.0.0.1", qmp_port), timeout=10)
+    f = q.makefile("rwb")
+    f.readline()  # greeting
+    for cmd in ({"execute": "qmp_capabilities"}, {"execute": command, "arguments": arguments}):
+        f.write(json.dumps(cmd).encode() + b"\n"); f.flush()
+        while True:
+            reply = json.loads(f.readline())
+            if "return" in reply or "error" in reply:
+                break
+    q.close()
+    if "error" in reply:
+        sys.exit(f"FAILED: QMP {command}: {reply['error']}")
+    return reply["return"]
 install = mode in ("1", "tui")
 log = open(log_path, "wb")
 dec = codecs.getincrementaldecoder("utf-8")("replace")
@@ -126,6 +150,12 @@ DOWN, ENTER, CTRL_C = "\x1b[B", "\r", "\x03"
 wait(r"Install Kinolune OS", 120, "GRUB menu shows 'Install Kinolune OS'")
 # The full-screen installer (DIST-006) owns the console: language first, Ukrainian on top.
 wait(r"Мова / Language / Язык", boot_timeout, "live system booted to the full-screen installer")
+if shot:
+    # BUG-033: the VGA console (tty1) shows the same first screen; its picture is
+    # checked by eye in the PR (Cyrillic, not transliteration). PPM from QEMU.
+    time.sleep(10)
+    qmp("screendump", filename=shot)
+    print(f"==> OK VGA screen of the first installer screen: {shot}", flush=True)
 wait(r"Українська", 30, "language list")
 send(DOWN)
 send(ENTER)
@@ -262,13 +292,25 @@ elif install:
     m = wait(r"INSTALL=(\d+)\r?\n", 1800, "offline installation from the ISO finished")
     if m.group(1) != "0":
         sys.exit("FAILED: alpha-installer install from the ISO")
-    send("systemctl poweroff\r")
+    # BUG-032: what a user does after the install: the medium goes out first, then
+    # «Reboot». The live system must restart without reading its removed squashfs.
+    send(". /usr/libexec/alpha/alpha-live-power.sh; echo PO\"\"WER=$(type -t live_power)\r")
+    wait(r"POWER=function\r?\n", 30, "live_power loaded in the shell")
+    qmp("eject", id="cdrom0", force=True)
+    print("==> OK installer medium ejected (QMP)", flush=True)
+    send("live_power reboot\r")
+    seen = wait(r"kinolune-iso login:", 600, "rebooted without the medium into the installed system")
+    if "SQUASHFS error" in buf or "SQUASHFS error" in open(log_path, "rb").read().decode("utf-8", "replace"):
+        sys.exit("FAILED: squashfs errors after the medium was ejected (BUG-032)")
+    print("==> OK no squashfs errors after the eject (BUG-032)", flush=True)
+    send("\x04")
 else:
     send("exit\r")
     wait(r"Choose an action \[1-9\]", 60, "back in the menu after the shell")
 EOF
 
-if [[ "${INSTALL}" == 1 || "${INSTALL}" == tui ]]; then
+# INSTALL=1 already booted the installed disk in the same VM (BUG-032 above).
+if [[ "${INSTALL}" == tui ]]; then
     for _ in $(seq 1 60); do
         pid="$("${QEMU_EXEC_ARR[@]}" cat "${W}/qemu.pid" 2>/dev/null || echo 0)"
         "${QEMU_EXEC_ARR[@]}" kill -0 "${pid}" 2>/dev/null || break

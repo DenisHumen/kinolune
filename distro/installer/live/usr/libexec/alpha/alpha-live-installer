@@ -20,6 +20,9 @@ LANG_FILE=/run/alpha-live/language
 ACTION_FILE="/run/alpha-live/action-$(basename "$(tty 2>/dev/null || echo console)")"
 mkdir -p /run/alpha-live "$(realpath /root 2>/dev/null || echo /root)"
 export LANG=C.UTF-8
+# BUG-032: reboot and power off that need nothing of the removed installer medium.
+# shellcheck source=alpha-live-power.sh
+. /usr/libexec/alpha/alpha-live-power.sh
 
 # --- texts: en, uk, ru ---------------------------------------------------------------------
 declare -A T
@@ -75,9 +78,9 @@ T[ru.which]="Найдено несколько файлов, введите но
 T[en.busy]="An installation is already running on another console."
 T[uk.busy]="Встановлення вже йде на іншій консолі."
 T[ru.busy]="Установка уже идёт на другой консоли."
-T[en.finished]="Kinolune OS is installed. Remove the USB stick and press Enter to reboot."
-T[uk.finished]="Kinolune OS встановлено. Вийміть флешку й натисніть Enter для перезавантаження."
-T[ru.finished]="Kinolune OS установлена. Извлеките флешку и нажмите Enter для перезагрузки."
+T[en.finished]="Kinolune OS is installed. Press Enter to reboot, and remove the USB stick when the screen goes dark."
+T[uk.finished]="Kinolune OS встановлено. Натисніть Enter для перезавантаження й вийміть флешку, коли екран згасне."
+T[ru.finished]="Kinolune OS установлена. Нажмите Enter для перезагрузки и выньте флешку, когда экран погаснет."
 T[en.failed]="The installation did not finish, see the messages above. The disk may be partly written."
 T[uk.failed]="Встановлення не завершилося, див. повідомлення вище. Диск міг бути частково записаний."
 T[ru.failed]="Установка не завершилась, см. сообщения выше. Диск мог быть частично записан."
@@ -159,7 +162,7 @@ do_install() {
     if alpha-installer install --answers "${ANSWERS}"; then
         printf '\n%s ' "$(t finished)"
         read -r _ || true
-        systemctl reboot
+        live_power reboot
     else
         echo
         say failed
@@ -184,8 +187,8 @@ run_tui() {
         return 1
     fi
     case "$(cat "${ACTION_FILE}" 2>/dev/null)" in
-        reboot) systemctl reboot; sleep 60 ;;
-        poweroff) systemctl poweroff; sleep 60 ;;
+        reboot) live_power reboot ;;
+        poweroff) live_power poweroff ;;
     esac
     return 0
 }
@@ -227,8 +230,8 @@ while true; do
         4) need_answers && alpha-installer install --answers "${ANSWERS}" --dry-run; pause ;;
         5) do_install; pause ;;
         6) bash -l || true ;;
-        7) systemctl reboot ;;
-        8) systemctl poweroff ;;
+        7) live_power reboot ;;
+        8) live_power poweroff ;;
         9) run_tui || pause
            [[ -s "${LANG_FILE}" ]] && UI_LANG="$(cat "${LANG_FILE}")" ;;
     esac
