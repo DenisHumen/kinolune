@@ -150,6 +150,8 @@ type Creator struct {
 	Paths Paths
 	// Chown sets the owner of a path (tests: no-op).
 	Chown func(path string, uid, gid int) error
+	// Exists tells whether a device node is there (nil: look in /dev).
+	Exists func(string) bool
 }
 
 // Create wipes disks and builds the pool name with goal on them: an mdadm

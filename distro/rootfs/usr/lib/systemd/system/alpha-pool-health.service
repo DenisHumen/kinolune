@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+[Unit]
+Description=Kinolune OS: pools without a disk (DIST-017)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alpha/alpha-notify health

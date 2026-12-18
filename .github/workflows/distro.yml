@@ -147,7 +147,9 @@ jobs:
           MEDIA_JOBS: "4"
           VM_SECURE_BOOT: "1"
           VM_TPM: "1"
-          VM_HDDS: "3"
+          # 3 for the RAID 5 pool, one to replace a disk of it, 3 for the
+          # mirror and its replacement (DIST-015, DIST-016, DIST-017).
+          VM_HDDS: "7"
           VM_SMB_PORT: "22445"
         run: distro/tests/vm-install.sh
 

@@ -334,5 +334,24 @@
   "notice.space_full.title": "Almost no space: {path}",
   "notice.space_full.text": "{percent} % used, {free} free. Writing will stop soon.",
   "notice.scrub_errors.title": "The check of pool {pool} found errors",
-  "notice.scrub_errors.text": "Errors: {errors}. Details in the alpha-scrub log."
+  "notice.scrub_errors.text": "Errors: {errors}. Details in the alpha-scrub log.",
+
+  "pool.health_ok": "all good",
+  "pool.health_degraded": "a disk is missing",
+  "pool.health_rebuilding": "rebuilding",
+  "pool.health_unknown": "state unknown",
+  "pool.member_failed": "Disk {disk} failed",
+  "pool.member_missing": "Disk {disk} is gone",
+  "pool.member_rebuilding": "Disk {disk} is being filled",
+  "pool.member_spare": "Disk {disk} is a spare",
+  "pool.unknown_disk": "unnamed",
+  "pool.rebuild": "{p} % rebuilt",
+  "pool.replace": "Replace disk",
+  "pool.replace_title": "Replace a disk in pool {name}",
+  "pool.replace_text": "Choose a new disk: it takes the place of the failed one. The files move onto it by themselves; the pool can be used while it rebuilds.",
+  "pool.replace_erase": "Everything on the new disk will be erased.",
+  "pool.pick_one": "Choose the new disk",
+  "pool.replace_confirm": "The new disk will be erased. Enter the administrator's password to go on.",
+  "pool.replace_started": "Replacing started, the rebuild runs in the background",
+  "pool.replace_need_disk": "Connect a new disk to replace the failed one."
 }

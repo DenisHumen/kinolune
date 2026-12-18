@@ -14,11 +14,18 @@ import (
 type fakeRun struct {
 	calls []string
 	lsblk map[string]string
+	// out: answers by command prefix ("btrfs filesystem show").
+	out map[string]string
 }
 
 func (f *fakeRun) Run(_ context.Context, _ string, name string, args ...string) (string, error) {
 	cmd := name + " " + strings.Join(args, " ")
 	f.calls = append(f.calls, cmd)
+	for prefix, answer := range f.out {
+		if strings.HasPrefix(cmd, prefix) {
+			return answer, nil
+		}
+	}
 	switch {
 	case name == "lsblk":
 		return f.lsblk[args[len(args)-1]], nil
