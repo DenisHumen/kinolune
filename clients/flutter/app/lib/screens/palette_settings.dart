@@ -23,6 +23,7 @@ class PaletteCompareTile extends StatelessWidget {
   static String nameOf(AppLocalizations l, String palette) => switch (palette) {
     'bordeaux-graphite' => l.settingsPaletteBordeauxGraphite,
     'graphite-silver' => l.settingsPaletteGraphiteSilver,
+    'onyx' => l.settingsPaletteOnyx,
     _ => palette,
   };
 
