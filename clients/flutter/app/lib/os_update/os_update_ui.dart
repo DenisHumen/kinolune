@@ -154,9 +154,12 @@ class _Notice extends StatelessWidget {
 /// The icon by the network icon on Home while an update waits; nothing
 /// otherwise. A remote reaches it with focus.
 class OsUpdateButton extends StatelessWidget {
-  const OsUpdateButton({super.key, this.size = 22});
+  const OsUpdateButton({super.key, this.size = 22, this.gap = 0});
 
   final double size;
+
+  /// Space after the icon, only while it is shown.
+  final double gap;
 
   @override
   Widget build(BuildContext context) {
@@ -168,7 +171,7 @@ class OsUpdateButton extends StatelessWidget {
         if (!c.hasUpdate) return const SizedBox.shrink();
         final l = context.l10n;
         final label = l.osUpdateNotice(c.state?.availableVersion ?? '');
-        return Tooltip(
+        final icon = Tooltip(
           message: label,
           child: KFocusable(
             key: const ValueKey('os-update-icon'),
@@ -194,6 +197,11 @@ class OsUpdateButton extends StatelessWidget {
             ),
           ),
         );
+        if (gap == 0) return icon;
+        return Padding(
+          padding: EdgeInsetsDirectional.only(end: gap),
+          child: icon,
+        );
       },
     );
   }
@@ -212,8 +220,9 @@ class SystemStatusButtons extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const OsUpdateButton(size: 20),
-        const SizedBox(width: 8),
+        // The gap belongs to the update icon: without an update the corner
+        // looks exactly as before.
+        const OsUpdateButton(size: 20, gap: 8),
         network,
       ],
     );
