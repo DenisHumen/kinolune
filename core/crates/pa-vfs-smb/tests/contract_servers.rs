@@ -305,3 +305,92 @@ fn stream_bench() {
         .and_then(|v| v.parse().ok());
     stream("PA_SMB_BENCH_SERVER", min);
 }
+
+/// The NAS goes silent while a file is open (powered off, cable pulled):
+/// closing the file and dropping the context give up within seconds. The
+/// synchronous close waited forever: the app froze on quit.
+mod server_goes_silent {
+    use std::io::{Read, Write};
+    use std::net::{Shutdown, TcpListener, TcpStream};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use pa_smb2::{Context, Smb2Lib};
+
+    use super::*;
+
+    /// A TCP relay to `upstream` that stops passing bytes (but keeps the
+    /// connection open) once `silent` is set.
+    fn relay(upstream: String, silent: Arc<AtomicBool>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        std::thread::spawn(move || {
+            for client in listener.incoming().flatten() {
+                let server = TcpStream::connect(&upstream).unwrap();
+                for (mut from, mut to) in [
+                    (client.try_clone().unwrap(), server.try_clone().unwrap()),
+                    (server.try_clone().unwrap(), client.try_clone().unwrap()),
+                ] {
+                    let silent = Arc::clone(&silent);
+                    std::thread::spawn(move || {
+                        let mut buf = [0u8; 64 * 1024];
+                        while let Ok(n) = from.read(&mut buf) {
+                            if n == 0 {
+                                break;
+                            }
+                            if !silent.load(Ordering::SeqCst) && to.write_all(&buf[..n]).is_err() {
+                                break;
+                            }
+                        }
+                        let _ = to.shutdown(Shutdown::Write);
+                    });
+                }
+            }
+        });
+        addr
+    }
+
+    fn opened(silent: &Arc<AtomicBool>) -> (Context, pa_smb2::FileId) {
+        let lib = Smb2Lib::shared().expect("libsmb2");
+        let server = relay(var("PA_SMB_SERVER"), Arc::clone(silent));
+        let mut ctx = Context::new(lib).unwrap();
+        ctx.set_timeout(20);
+        ctx.set_credentials(&var("PA_SMB_USER"), &var("PA_SMB_PASS"), None)
+            .unwrap();
+        ctx.connect(&server, "media", None)
+            .expect("connect through the relay");
+        let file = ctx.open("other.txt").expect("open");
+        let mut buf = [0u8; 4096];
+        ctx.pread(file, 0, &mut buf)
+            .expect("read before the server goes silent");
+        silent.store(true, Ordering::SeqCst);
+        (ctx, file)
+    }
+
+    #[test]
+    fn dropping_a_context_with_an_open_file_does_not_hang() {
+        let silent = Arc::new(AtomicBool::new(false));
+        let (ctx, _file) = opened(&silent);
+        let started = Instant::now();
+        drop(ctx);
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "drop took {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn closing_a_file_gives_up() {
+        let silent = Arc::new(AtomicBool::new(false));
+        let (mut ctx, file) = opened(&silent);
+        let started = Instant::now();
+        assert!(ctx.close(file).is_err(), "no answer: an error");
+        drop(ctx);
+        assert!(
+            started.elapsed() < Duration::from_secs(12),
+            "close + drop took {:?}",
+            started.elapsed()
+        );
+    }
+}
