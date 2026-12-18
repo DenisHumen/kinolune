@@ -5,7 +5,7 @@
 
 import { ApiError, del, get, post, put, waitForService } from './api.js';
 import { bytes, currentLang, dateTime, duration, num, t } from './i18n.js';
-import { askAdminPassword, chip, confirmDialog, dialog, errText, every, fail, graph, h, kv, meter, stopTimer, switchEl, toast } from './ui.js';
+import { askAdminPassword, chip, confirmDialog, dialog, errText, every, fail, graph, h, icon, kv, meter, stopTimer, switchEl, toast } from './ui.js';
 
 const RELEASES_URL = 'https://github.com/DenisHumen/kinolune/releases';
 
@@ -258,18 +258,18 @@ async function updates(main) {
     const op = u.operation;
     const busy = Boolean(op) || Date.now() < busyUntil;
     const canInstall = ['available', 'downloaded', 'staged'].includes(u.state);
-    const btn = (label, testid, onclick, kind = '') => h(`button${kind}`, { type: 'button', disabled: busy, 'data-testid': testid, onclick }, label);
+    const btn = (label, testid, onclick, kind = '', ic = null) => h(`button${kind}`, { type: 'button', disabled: busy, 'data-testid': testid, onclick }, ic ? icon(ic) : null, label);
 
     const notes = u.rollout?.notes || {};
     const noteText = notes[currentLang()] || notes.en || Object.values(notes)[0] || '';
     const status = panel(t('upd.status'),
       h('div.toolbar', { role: 'toolbar', 'aria-label': t('upd.status') },
-        btn(t('upd.check'), 'upd-check', () => act(() => post('/api/v1/system/update/check'), t('upd.checking'))),
-        u.state === 'available' ? btn(t('upd.download'), 'upd-download', () => act(() => post('/api/v1/system/update/download'), t('upd.downloading'))) : null,
-        canInstall ? btn(t('upd.apply_now'), 'upd-apply', applyNow, '.primary') : null,
-        canInstall && !u.pending_apply ? btn(t('upd.apply_window'), 'upd-apply-window', () => act(() => post('/api/v1/system/update/apply', { when: 'maintenance' }), t('upd.scheduled'))) : null,
-        u.pending_apply ? btn(t('upd.cancel_window'), 'upd-cancel-window', () => act(() => del('/api/v1/system/update/apply'), t('common.done'))) : null,
-        s.rollback ? btn(t('upd.rollback'), 'upd-rollback', () => rollback(s), '.danger') : null),
+        btn(t('upd.check'), 'upd-check', () => act(() => post('/api/v1/system/update/check'), t('upd.checking')), '', 'refresh'),
+        u.state === 'available' ? btn(t('upd.download'), 'upd-download', () => act(() => post('/api/v1/system/update/download'), t('upd.downloading')), '', 'download') : null,
+        canInstall ? btn(t('upd.apply_now'), 'upd-apply', applyNow, '.primary', 'install') : null,
+        canInstall && !u.pending_apply ? btn(t('upd.apply_window'), 'upd-apply-window', () => act(() => post('/api/v1/system/update/apply', { when: 'maintenance' }), t('upd.scheduled')), '', 'clock') : null,
+        u.pending_apply ? btn(t('upd.cancel_window'), 'upd-cancel-window', () => act(() => del('/api/v1/system/update/apply'), t('common.done')), '', 'stop') : null,
+        s.rollback ? btn(t('upd.rollback'), 'upd-rollback', () => rollback(s), '.danger', 'undo') : null),
       h('div.row', { 'data-testid': 'upd-state', 'data-state': u.state || 'unknown' }, updateStateChip(u),
         op ? h('span.muted.busy', { 'data-testid': 'upd-op' }, t(`upd.op.${op.kind}`)) : null,
         u.pending_apply ? chip(t('upd.pending'), 'warn') : null),

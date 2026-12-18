@@ -448,3 +448,19 @@ button, .btn, a, label.row, .tree a { touch-action: manipulation; -webkit-tap-hi
 .graph-tip { position: absolute; top: 6px; padding: 3px 8px; border-radius: var(--r-ctl); background: var(--tray); border: 1px solid var(--seam-strong); font-size: var(--t-xs); white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
 .graph-empty { padding: var(--s6) 0; text-align: center; }
 @media (max-width: 860px) { .graphs { grid-template-columns: 1fr; } }
+
+/* Our own select: the platform arrow differs per OS and reads as unfinished. */
+select {
+  -webkit-appearance: none; appearance: none;
+  padding-right: 28px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+select:hover { border-color: var(--seam-strong); }
+option { background: var(--tray); color: var(--ink); }
+input:hover:not(:focus) { border-color: color-mix(in oklab, var(--seam-strong) 140%, transparent); }
+input::placeholder { color: var(--ink-3); }
+.toolbar button .icon { width: 15px; height: 15px; opacity: 0.85; }
