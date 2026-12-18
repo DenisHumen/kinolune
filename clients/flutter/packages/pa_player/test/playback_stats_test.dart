@@ -239,6 +239,18 @@ void main() {
   });
 
   group('libmpv mapping', () {
+    test('automatic deinterlacing only where libmpv knows it (BUG-202)', () {
+      expect(mpvKnowsAutoDeinterlace('mpv v0.42.0'), isTrue);
+      expect(mpvKnowsAutoDeinterlace('mpv 0.39.0-dirty'), isTrue);
+      expect(mpvKnowsAutoDeinterlace('mpv v1.0.0'), isTrue);
+      // Ubuntu 24.04 and other system packages: the word is an error there.
+      expect(mpvKnowsAutoDeinterlace('mpv 0.37.0'), isFalse);
+      expect(mpvKnowsAutoDeinterlace('mpv v0.38.0-1ubuntu1'), isFalse);
+      // A git build without a number is taken as new; nothing read: no.
+      expect(mpvKnowsAutoDeinterlace('mpv git-2026.12.01'), isTrue);
+      expect(mpvKnowsAutoDeinterlace(''), isFalse);
+      expect(mpvKnowsAutoDeinterlace(null), isFalse);
+    });
     test('engine versions for the status screen (UI-017)', () {
       expect(mpvVersions(mpv: 'mpv v0.40.0', ffmpeg: 'n7.1'), {
         'mpv': '0.40.0',

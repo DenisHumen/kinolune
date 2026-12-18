@@ -1,24 +1,55 @@
 # SPDX-License-Identifier: MPL-2.0
-# Phase-0 placeholder (DIST-001): replaced by the real media server later.
+# Kinolune media server in Kinolune OS (DIST-019): the same server as
+# packaging/server, built with the image (distro/Containerfile). Its state,
+# self-signed TLS certificate included, is in /var/lib/alpha-media; alpha-updated
+# pins that certificate for the reboot veto (DIST-009).
 [Unit]
-Description=project_alpha media server (stub)
+Description=Kinolune media server
 Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/libexec/alpha/alpha-stub alpha-media 8487
+ExecStart=/usr/libexec/alpha/alpha-media
 DynamicUser=yes
 StateDirectory=alpha-media
-# /run/alpha-updated/api.sock: updates of the system from the app (DIST-035).
-SupplementaryGroups=alpha-admin
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/alpha-media
+Environment=ALPHA_MEDIA_DATA_DIR=/var/lib/alpha-media
+# Our LGPL FFmpeg, built against the image's libva (hardware transcoding).
+Environment=ALPHA_MEDIA_FFMPEG=/usr/lib/alpha-media/ffmpeg
+# Libraries are picked from the Media share; the Users shares stay private.
+Environment=ALPHA_MEDIA_ROOTS=/var/srv/media
+Environment=NO_COLOR=1
+# Local overrides of the administrator (ALPHA_MEDIA_* variables).
+EnvironmentFile=-/etc/alpha-media/env
+# render/video: the GPU for hardware transcoding (05 §4.3); alpha-users: the
+# Media share (/var/srv/media, 2775 root:alpha-users); alpha-admin:
+# /run/alpha-updated/api.sock, updates of the system from the app (DIST-035).
+SupplementaryGroups=render video alpha-users alpha-admin
+ReadWritePaths=/var/srv/media
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+LimitNOFILE=65536
+UMask=0002
 Restart=on-failure
 RestartSec=5
+TimeoutStopSec=30
 
 [Install]
 WantedBy=multi-user.target

@@ -1,0 +1,4 @@
+- [ ] **DIST-038** AMD: H.264 и HEVC в VA-API через Mesa «freeworld» и проверка версий Mesa в CI
+  - Что: выделено из DIST-019. В Fedora драйвер VA-API Mesa собран без H.264 и HEVC, поэтому медиасервер Kinolune OS на AMD их аппаратно не кодирует и не декодирует. Пакет `mesa-va-drivers-freeworld` из RPM Fusion их даёт, но должен совпадать с версией Mesa Fedora; CI сверяет версии и не публикует образ при расхождении (research 05 §4.3).
+  - deps: DIST-019, LEGAL-010 · size: S · parallel: yes · веха: M8 · ref: 05 §4.3, DEC-005
+  - done when: на AMD APU `vainfo` показывает H.264 и HEVC, сервер транскодирует аппаратно; CI падает при разных версиях Mesa и freeworld.

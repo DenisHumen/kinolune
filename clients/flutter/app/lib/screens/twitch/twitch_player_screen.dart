@@ -1729,8 +1729,9 @@ class _LiveBadge extends StatelessWidget {
         style: const TextStyle(
           color: KColors.onArt,
           fontSize: 13,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.5,
+          // DSN-049: the weight and tracking of LiveBadge.
+          fontWeight: FontWeight.w600,
+          letterSpacing: .2,
         ),
       ),
     );

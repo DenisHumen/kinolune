@@ -40,6 +40,42 @@ RUN cd /src/admin && \
     CGO_ENABLED=1 go build -tags pam -ldflags=-s -o /out/alpha-admin-auth ./cmd/alpha-admin-auth && \
     CGO_ENABLED=1 go build -tags pam -ldflags=-s -o /out/alpha-admin-priv ./cmd/alpha-admin-priv
 
+# Media server (DIST-019, research 05 §5.2: natively in the image, released and
+# rolled back together with the OS). The Kinolune server is built from this
+# repository with the Rust toolchain of the same pinned Fedora base;
+# scripts/build-image.sh stages the Cargo workspace as the "media-src" build
+# context. Only the binary reaches the OS image.
+FROM ${BASE_IMAGE} AS media-build
+# hadolint ignore=DL3041
+RUN dnf -y install --setopt=install_weak_deps=False rust cargo gcc && dnf clean all
+COPY --from=media-src / /src/
+ARG MEDIA_JOBS=4
+RUN --mount=type=cache,id=alpha-media-cargo,target=/tmp/cargo \
+    --mount=type=cache,id=alpha-media-target,target=/src/target \
+    cd /src && \
+    CARGO_HOME=/tmp/cargo CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_TERM_COLOR=never \
+    cargo build --locked --release -j "${MEDIA_JOBS}" -p pa-server --features twitch --bin alpha-media && \
+    install -D -m 0755 target/release/alpha-media /out/alpha-media
+
+# Our LGPL FFmpeg for the server (tools/ffmpeg/server.sh), built against the
+# libraries of the same base and linked to them, so the VA-API drivers of the
+# image load into its libva. No OpenH264: Cisco's binary may only come from
+# Cisco, so the OS encodes H.264 in hardware (VA-API) and copies otherwise.
+FROM ${BASE_IMAGE} AS media-ffmpeg
+# hadolint ignore=DL3041
+RUN dnf -y install --setopt=install_weak_deps=False \
+        gcc make nasm pkgconf-pkg-config curl xz patch diffutils findutils \
+        zlib-ng-compat-devel libdav1d-devel zimg-devel libva-devel libdrm-devel && \
+    dnf clean all
+COPY --from=media-src /tools/ffmpeg /src/tools/ffmpeg
+ARG MEDIA_JOBS=4
+RUN --mount=type=cache,id=alpha-media-ffmpeg-src,target=/src/tools/ffmpeg/.cache \
+    PA_FF_JOBS="${MEDIA_JOBS}" PA_FF_SYSTEM_LIBS=1 PA_FF_EXTRA_FLAGS=--disable-libopenh264 \
+    /src/tools/ffmpeg/server.sh /out/alpha-media && \
+    encoders="$(LD_LIBRARY_PATH=/out/alpha-media/lib /out/alpha-media/ffmpeg -hide_banner -encoders)" && \
+    case "${encoders}" in *libopenh264*) echo "OpenH264 must not be in the OS build"; exit 1 ;; esac && \
+    case "${encoders}" in *h264_vaapi*) ;; *) echo "no h264_vaapi encoder"; exit 1 ;; esac
+
 FROM ${BASE_IMAGE}
 
 COPY packages.txt /usr/share/alpha/packages.txt
@@ -56,6 +92,9 @@ COPY rootfs/ /
 COPY --from=go-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
 # Admin backend (DIST-013), see distro/admin/README.md.
 COPY --from=admin-build /out/alpha-admin /out/alpha-admin-auth /out/alpha-admin-priv /usr/libexec/alpha/
+# Media server and its FFmpeg (DIST-019), see the stages above.
+COPY --from=media-build /out/alpha-media /usr/libexec/alpha/alpha-media
+COPY --from=media-ffmpeg /out/alpha-media /usr/lib/alpha-media
 # Public cosign key of the project (distro/keys/alpha-os.pub, committed by the owner).
 COPY keys/ /usr/share/alpha/keys/
 
