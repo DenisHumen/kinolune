@@ -28,6 +28,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/updated/internal/agent"
 	"github.com/DenisHumen/kinolune/distro/updated/internal/api"
 	"github.com/DenisHumen/kinolune/distro/updated/internal/bootc"
+	"github.com/DenisHumen/kinolune/distro/updated/internal/rollout"
 	"github.com/DenisHumen/kinolune/distro/updated/internal/varsnap"
 )
 
@@ -63,6 +64,11 @@ func run() error {
 		logLevel  = flag.String("log-level", "info", "debug, info, warn or error")
 		varSnaps  = flag.Bool("var-snapshots", true, "snapshot the @var subvolume before an update and restore it after a failed one (DIST-010)")
 		varKeep   = flag.Int("var-keep", 3, "how many /var snapshots to keep")
+		chanURL   = flag.String("channels-url", envOr("ALPHA_CHANNELS_URL", "https://denishumen.github.io/kinolune/updates/os/{channel}.json"),
+			"signed channel manifest, {channel} replaced (DIST-012)")
+		chanKey = flag.String("channels-key", "/usr/share/alpha/keys/channels.pub",
+			"minisign key of the channel manifests; without it the staged rollout is off")
+		machineID = flag.String("machine-id", "/etc/machine-id", "file with this device's id (rollout cohort)")
 	)
 	flag.Parse()
 
@@ -100,6 +106,12 @@ func run() error {
 		cfg.VarSnap = &lockedVarSnap{m: &varsnap.Manager{Keep: *varKeep, Log: log}}
 		cfg.BootHealthy = bootComplete
 	}
+	if src, err := rolloutSource(*chanURL, *chanKey, *machineID); err != nil {
+		log.Warn("staged rollout off", "reason", err)
+	} else {
+		cfg.Rollout = src
+		log.Info("staged rollout on", "manifests", *chanURL)
+	}
 	bc := bootc.Client{R: bootc.ExecRunner{Path: *bootcPath},
 		EnforceSignaturePolicy: ver["ALPHA_SIGNATURE_POLICY"] == "enforce"}
 	a := agent.New(cfg, bc, veto, rebooter)
@@ -133,6 +145,39 @@ func run() error {
 	_ = srv.Shutdown(sctx)
 	a.Wait()
 	return nil
+}
+
+// rolloutSource is the staged rollout (DIST-012): the signed manifests at
+// url, verified with the minisign keys in keyFile (one per line; comment
+// lines skipped). An error turns the rollout off.
+func rolloutSource(url, keyFile, machineFile string) (*rollout.Source, error) {
+	if url == "" {
+		return nil, errors.New("no manifest URL")
+	}
+	data, err := os.ReadFile(keyFile)
+	if err != nil {
+		return nil, fmt.Errorf("no manifest key: %w", err)
+	}
+	var keys []rollout.PublicKey
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "untrusted comment:") || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, err := rollout.ParsePublicKey(line)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", keyFile, err)
+		}
+		keys = append(keys, k)
+	}
+	if len(keys) == 0 {
+		return nil, fmt.Errorf("%s: no key", keyFile)
+	}
+	id, err := os.ReadFile(machineFile)
+	if err != nil || strings.TrimSpace(string(id)) == "" {
+		return nil, fmt.Errorf("no machine id in %s", machineFile)
+	}
+	return &rollout.Source{URL: url, Keys: keys, MachineID: strings.TrimSpace(string(id))}, nil
 }
 
 func envOr(k, def string) string {

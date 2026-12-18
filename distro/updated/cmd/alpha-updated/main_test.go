@@ -44,3 +44,37 @@ func TestListenCreatesPrivateSocket(t *testing.T) {
 		ln.Close()
 	}
 }
+
+// DIST-012: the rollout is on only with a key and a machine id.
+func TestRolloutSource(t *testing.T) {
+	dir := t.TempDir()
+	key := filepath.Join(dir, "channels.pub")
+	id := filepath.Join(dir, "machine-id")
+	if _, err := rolloutSource("https://x/{channel}.json", key, id); err == nil {
+		t.Fatal("on without a key")
+	}
+	pub, err := os.ReadFile("../../internal/rollout/testdata/test.pub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := os.ReadFile("../../internal/rollout/testdata/other.pub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(key, append(pub, other...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rolloutSource("https://x/{channel}.json", key, id); err == nil {
+		t.Fatal("on without a machine id")
+	}
+	if err := os.WriteFile(id, []byte("0123456789abcdef\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src, err := rolloutSource("https://x/{channel}.json", key, id)
+	if err != nil || len(src.Keys) != 2 || src.MachineID != "0123456789abcdef" {
+		t.Fatalf("%+v %v", src, err)
+	}
+	if _, err := rolloutSource("", key, id); err == nil {
+		t.Fatal("on without a URL")
+	}
+}
