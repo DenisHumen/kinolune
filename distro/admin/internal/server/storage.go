@@ -5,6 +5,7 @@ package server
 import (
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
@@ -127,6 +128,8 @@ func (s *Server) createPool(w http.ResponseWriter, r *http.Request, sess *auth.S
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "storage is not available")
 		return
 	}
+	// Building takes longer than the server's write timeout allows others.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(6 * time.Minute))
 	resp, ok := s.doWith(w, r, sess, s.Storage, privhelper.Request{
 		Op: privhelper.OpPoolCreate, ActorPassword: req.AdminPassword,
 		Pool: req.Name, Goal: req.Goal, Disks: devices,

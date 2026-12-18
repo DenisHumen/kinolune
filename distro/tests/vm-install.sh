@@ -335,10 +335,16 @@ echo "candidates: ${ids}"
 [[ "$(tr -cd , <<< "${ids}" | wc -c)" == 2 ]] || { echo "expected 3 candidate disks: ${info}" >&2; exit 1; }
 "${c[@]}" -H "X-CSRF-Token: ${csrf}" --data "{\"goal\":\"balanced\",\"disks\":[${ids}]}" "${A}/api/v1/storage/plan"
 echo
-"${c[@]}" -f -H "X-CSRF-Token: ${csrf}" --max-time 340 \
+code="$("${c[@]}" -o /root/pool-create.json -w '%{http_code}' -H "X-CSRF-Token: ${csrf}" --max-time 340 \
     --data "{\"name\":\"media\",\"goal\":\"balanced\",\"disks\":[${ids}],\"admin_password\":\"kinolune-test-pw\"}" \
-    "${A}/api/v1/storage/pools"
+    "${A}/api/v1/storage/pools")"
+cat /root/pool-create.json
 echo
+if [[ "${code}" != 201 ]]; then
+    echo "create: HTTP ${code}" >&2
+    journalctl -u 'alpha-admin-storage@*' -u alpha-admin --no-pager -n 40 -o cat >&2
+    exit 1
+fi
 "${c[@]}" "${A}/api/v1/storage"
 POOL
     vm_put "${W}/pool.sh" /root/pool.sh

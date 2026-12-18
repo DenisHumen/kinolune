@@ -55,7 +55,7 @@ func TestCreateRAID5(t *testing.T) {
 	}
 	want := []string{
 		"wipefs -a /dev/vdb", "wipefs -a /dev/vdc", "wipefs -a /dev/vdd",
-		"mdadm --create /dev/md/media --run --metadata=1.2 --homehost=any --name=media --level=5 --raid-devices=3 /dev/vdb /dev/vdc /dev/vdd",
+		"mdadm --create /dev/md/media --run --metadata=1.2 --name=media --level=5 --raid-devices=3 /dev/vdb /dev/vdc /dev/vdd",
 		"mkfs.btrfs -f -K -L kinolune-media -d single -m dup /dev/md/media",
 		"btrfs subvolume create " + filepath.Join(p.Work, "media", "photos"),
 	}

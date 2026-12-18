@@ -186,7 +186,7 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	devices := paths
 	if lvl := plan.Layout.MDLevel; lvl != "" {
 		md := "/dev/md/" + name
-		args := []string{"--create", md, "--run", "--metadata=1.2", "--homehost=any",
+		args := []string{"--create", md, "--run", "--metadata=1.2",
 			"--name=" + name, "--level=" + strings.TrimPrefix(lvl, "raid"),
 			"--raid-devices=" + strconv.Itoa(len(paths))}
 		if _, err := run("mdadm", append(args, paths...)...); err != nil {
@@ -221,7 +221,7 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
 		return Plan{}, err
 	}
-	if _, err := run("mount", "-o", "subvolid=5", "/dev/disk/by-uuid/"+uuid, tmp); err != nil {
+	if _, err := run("mount", "-o", "subvolid=5", devices[0], tmp); err != nil {
 		return Plan{}, err
 	}
 	for _, sv := range Subvolumes {
