@@ -245,6 +245,13 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 
 	what := "/dev/disk/by-uuid/" + uuid
 	mediaDir := filepath.Join(c.Paths.Media, name)
+	// The mount points are made here: systemd may not create a folder in
+	// the media folder (SELinux: samba_share_t), and the mount would fail.
+	for _, dir := range []string{poolDir, mediaDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return Plan{}, err
+		}
+	}
 	units := map[string]string{
 		c.unitPath(poolDir): mountUnit(fmt.Sprintf("Kinolune pool %s (%s)", name, plan.Layout.Describe()),
 			what, poolDir, "subvolid=5,compress=zstd:1,noatime", ""),

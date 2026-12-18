@@ -21,7 +21,7 @@ NoNewPrivileges=yes
 ProtectSystem=yes
 PrivateTmp=yes
 PrivateNetwork=yes
-ProtectKernelTunables=yes
+# mdadm sets the array up through /sys: no ProtectKernelTunables.
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
