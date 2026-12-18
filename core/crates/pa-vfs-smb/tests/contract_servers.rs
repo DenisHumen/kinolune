@@ -359,7 +359,7 @@ mod server_goes_silent {
             .unwrap();
         ctx.connect(&server, "media", None)
             .expect("connect through the relay");
-        let file = ctx.open("other.txt").expect("open");
+        let file = ctx.open("media/other.txt").expect("open");
         let mut buf = [0u8; 4096];
         ctx.pread(file, 0, &mut buf)
             .expect("read before the server goes silent");
