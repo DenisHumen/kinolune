@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MPL-2.0
+[Unit]
+Description=Kinolune OS: free space of /var and the pools (DIST-016)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alpha/alpha-notify space
+Nice=10

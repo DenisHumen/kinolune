@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: MPL-2.0
+# PROGRAM of mdadm --monitor (/etc/mdadm.conf, DIST-016): EVENT ARRAY [DISK].
+exec /usr/libexec/alpha/alpha-notify mdadm "$@"

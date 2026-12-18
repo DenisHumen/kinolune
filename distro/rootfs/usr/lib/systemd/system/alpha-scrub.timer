@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MPL-2.0
+[Unit]
+Description=Kinolune OS: monthly btrfs scrub of the pools (DIST-016)
+
+[Timer]
+# The second Sunday night of the month: away from the self-tests.
+OnCalendar=Sun *-*-08..14 02:00
+Persistent=true
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

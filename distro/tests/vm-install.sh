@@ -506,4 +506,33 @@ vm systemctl stop alpha-updated.service
 vm bootc rollback
 BOOT="$(boot_id)"; vm systemctl reboot || true; wait_reboot "${BOOT}"
 check "bootc rollback: v1 booted again" test "$(version)" = 0.0.1-install.1
+# --- 9. a disk of the pool goes away: a notice within 5 minutes (DIST-016) ------------------
+if (( HDDS >= 3 )); then
+    victim="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd2/ {print \$1}'")"
+    [[ -n "${victim}" ]] || die "the second SATA disk is not there"
+    log "Step 9: removing ${victim} from the pool (as if its cable were pulled)"
+    cat > "${W}/notices.sh" <<'NOTICES'
+#!/bin/bash
+set -euo pipefail
+A=https://127.0.0.1
+c=(curl -sSk -b /root/admin.cookie -c /root/admin.cookie -H 'Content-Type: application/json' -H "Origin: ${A}")
+"${c[@]}" --data '{"username":"admin","password":"kinolune-test-pw"}' "${A}/api/v1/session" >/dev/null
+"${c[@]}" "${A}/api/v1/notices"
+NOTICES
+    vm_put "${W}/notices.sh" /root/notices.sh
+    vm "echo 1 > /sys/block/${victim}/device/delete"
+    start=$(date +%s)
+    got=""
+    while (( $(date +%s) - start < 300 )); do
+        if vm bash /root/notices.sh 2>/dev/null | tee "${W}/notices.json" | grep -q '"code":"raid_'; then
+            got=$(( $(date +%s) - start ))
+            break
+        fi
+        sleep 10
+    done
+    check "a notice about the pool within 5 minutes (${got:-none} s)" test -n "${got}"
+    check "the notice is critical" grep -q '"level":"critical"' "${W}/notices.json"
+    check "the pool still mounted, degraded" test "$(vm findmnt -no FSTYPE /var/srv/pools/media)" = btrfs
+fi
+
 log "ALL CHECKS PASSED"

@@ -19,6 +19,11 @@ enable chronyd.service
 # DIST-011: health checks of an update and the rollback trigger.
 enable greenboot-healthcheck.service
 enable greenboot-set-rollback-trigger.service
+# DIST-016: maintenance and notices.
+enable alpha-space-check.timer
+enable alpha-scrub.timer
+enable raid-check.timer
+enable mdmonitor.service
 # SSH is off by default (DIST-018); alpha-ssh-firstboot turns it on when keys were installed.
 disable sshd.service
 disable cockpit.socket

@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: MPL-2.0
+# smartd's -M exec (DIST-016): the warning is in the SMARTD_* environment.
+exec /usr/libexec/alpha/alpha-notify smartd

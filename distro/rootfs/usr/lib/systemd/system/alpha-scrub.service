@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MPL-2.0
+[Unit]
+Description=Kinolune OS: btrfs scrub of the pools (DIST-016)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alpha/alpha-notify scrub
+Nice=19
+IOSchedulingClass=idle
