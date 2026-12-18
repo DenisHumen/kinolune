@@ -547,8 +547,13 @@ cat > "${W}/admin.sh" <<'ADMIN'
 set -euo pipefail
 A=https://127.0.0.1
 c=(curl -sSk -b /root/admin.cookie -c /root/admin.cookie -H 'Content-Type: application/json' -H "Origin: ${A}")
-csrf="$("${c[@]}" --data '{"username":"admin","password":"kinolune-test-pw"}' "${A}/api/v1/session" |
-    grep -o '"csrf_token":"[^"]*"' | cut -d'"' -f4)"
+# The session of the last call if it is still there: a log-in per call would
+# run into the admin's limit on log-ins (10 a minute).
+csrf="$("${c[@]}" "${A}/api/v1/session" | grep -o '"csrf_token":"[^"]*"' | cut -d'"' -f4 || true)"
+if [[ -z "${csrf}" ]]; then
+    csrf="$("${c[@]}" --data '{"username":"admin","password":"kinolune-test-pw"}' "${A}/api/v1/session" |
+        grep -o '"csrf_token":"[^"]*"' | cut -d'"' -f4)"
+fi
 args=(-X "$1")
 [[ -n "${3:-}" ]] && args+=(-H "X-CSRF-Token: ${csrf}" --data "$3")
 code="$("${c[@]}" -o /root/admin-out.json -w '%{http_code}' --max-time 340 "${args[@]}" "${A}$2")"
