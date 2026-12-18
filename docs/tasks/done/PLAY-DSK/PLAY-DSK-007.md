@@ -1,0 +1,6 @@
+- [x] **PLAY-DSK-007** Субтитры, зум, деинтерлейсинг и stats в mpv
+  - Что: применение настроек PLAY-004 и PLAY-007 к mpv; режимы зума (Fit, Fill, Crop, 4:3); bwdif; заполнение модели stats из свойств mpv.
+  - deps: PLAY-DSK-002, PLAY-010 · size: M · parallel: yes · веха: M1 · ref: 01 §1.5 (плеер)
+  - done when: тесты свойств mpv на тест-сэмплах.
+  - Сделано 2026-12-17: `deinterlace=auto` — bwdif включается сам, только для чересстрочных кадров. Субтитры, масштаб и статистика сделаны раньше (PLAY-004, PLAY-007, PLAY-010, PLAY-006). Осталось: тесты свойств mpv на настоящих файлах.
+  - Сделано (2026-12-18): тест свойств mpv на настоящем libmpv — `clients/flutter/packages/pa_player/test/props_libmpv_test.dart` (сэмпл: MPEG-2 с ASS и SRT, чересстрочный и прогрессивный, из ffmpeg). SRT рисует наш оверлей (`sub-visibility`/`sub-ass` = no, строки доходят до оверлея), ASS — libmpv со своими стилями (yes), «свои стили вместо ASS» переводит его в оверлей; `sub-hdr-peak`, `image-subs-hdr-peak`, `sub-delay` (+0,25 и −1,5 с), выключение субтитров; `deinterlace=auto`, bwdif активен только на чересстрочных кадрах (`deinterlace-active`). Режимы масштаба — `BoxFit` во Flutter, их проверяет `osd_test.dart`. Для теста у `MediaKitEngine` появился параметр `videoTexture: false` (видео-путь без текстуры Flutter, `vo=null`). Прогон — `docs/checks/linux/PLAY-DSK-007.md`.

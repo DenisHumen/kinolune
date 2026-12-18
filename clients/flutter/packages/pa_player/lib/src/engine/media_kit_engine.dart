@@ -106,10 +106,17 @@ class MediaKitEngine
         AudioProcessingEngine,
         AudioPassthroughEngine,
         VideoTrackEngine {
-  MediaKitEngine({bool video = true, this.mpvOptions = const {}})
-    : _isVideo = video,
-      _player = _newPlayer() {
-    if (video) {
+  ///
+  /// [videoTexture]: `false` plays video without a Flutter texture (no
+  /// VideoController), for tests on real libmpv with `vo=null`: the video
+  /// settings (subtitles, deinterlacing) are applied as in the app.
+  MediaKitEngine({
+    bool video = true,
+    this.mpvOptions = const {},
+    @visibleForTesting bool videoTexture = true,
+  }) : _isVideo = video,
+       _player = _newPlayer() {
+    if (video && videoTexture) {
       _controller = mkv.VideoController(
         _player,
         // PKG-021: the CPU output where macOS has no accelerated OpenGL
