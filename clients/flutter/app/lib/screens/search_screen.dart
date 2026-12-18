@@ -27,7 +27,7 @@ import '../widgets/watched_dim.dart' show WatchedEpisodeBuilder;
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
-import '../widgets/glass_pill.dart' show FrostedSurface, GlassPillSurface;
+import '../widgets/glass_pill.dart' show GlassPillSurface;
 import 'music/music_pages.dart' show openAlbum, openArtist;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
@@ -820,29 +820,18 @@ class _HistoryList extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              // DSN-030: recent searches are glass chips, one tap away;
-              // the «×» sits inside the capsule. A long query is cut to
-              // the width of the page (a phone is 358 px wide here).
-              LayoutBuilder(
-                builder: (context, c) => BackdropGroup(
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 10,
-                    children: [
-                      for (final q in entries)
-                        ConstrainedBox(
-                          key: ValueKey('search-history-$q'),
-                          constraints: BoxConstraints(maxWidth: c.maxWidth),
-                          child: _HistoryChip(
-                            query: q,
-                            onPick: () => onPick(q),
-                            onRemove: () => onRemove(q),
-                          ),
-                        ),
-                    ],
-                  ),
+              // DSN-051: recent searches are rows of a list, as in Apple's
+              // apps (searching.md): the query fills the row, its «×» sits
+              // at the end. Content, not controls, so no glass.
+              for (final (i, q) in entries.indexed) ...[
+                if (i > 0) const Divider(height: 1, thickness: .5),
+                _HistoryChip(
+                  key: ValueKey('search-history-$q'),
+                  query: q,
+                  onPick: () => onPick(q),
+                  onRemove: () => onRemove(q),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -851,11 +840,11 @@ class _HistoryList extends StatelessWidget {
   }
 }
 
-/// A recent search: the query (tap to search again) and its «×» in one
-/// frosted capsule. Both are focusable on their own (the remote reaches
-/// the «×» with Right).
+/// A recent search as a row: the query (tap to search again) and its «×».
+/// Both are focusable on their own (the remote reaches the «×» with Right).
 class _HistoryChip extends StatelessWidget {
   const _HistoryChip({
+    super.key,
     required this.query,
     required this.onPick,
     required this.onRemove,
@@ -870,17 +859,16 @@ class _HistoryChip extends StatelessWidget {
     final d = KDensity.of(context);
     final l = context.l10n;
     final theme = Theme.of(context);
-    return FrostedSurface(
-      borderRadius: BorderRadius.circular(999),
+    return SizedBox(
+      height: 48,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Flexible(
+          Expanded(
             child: KFocusable(
               onActivate: onPick,
-              radius: 999,
+              radius: 10,
               light: false,
-              focusScale: d.focusScaleButton,
+              focusScale: 1,
               semanticLabel: query,
               builder: (context, focused) {
                 final fg = GlassPillSurface.foreground(
@@ -889,27 +877,30 @@ class _HistoryChip extends StatelessWidget {
                 );
                 return AnimatedContainer(
                   duration: KMotion.focus,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 12,
+                  ),
                   decoration: BoxDecoration(
                     color: focused ? KColors.focusFill : Colors.transparent,
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.history, size: 18, color: fg),
+                      Icon(
+                        Icons.history,
+                        size: 18,
+                        color: KColors.textSecondary,
+                      ),
                       const SizedBox(width: 8),
-                      Flexible(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 280),
-                          child: ExcludeSemantics(
-                            child: Text(
-                              query,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: fg,
-                              ),
+                      Expanded(
+                        child: ExcludeSemantics(
+                          child: Text(
+                            query,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: fg,
                             ),
                           ),
                         ),
