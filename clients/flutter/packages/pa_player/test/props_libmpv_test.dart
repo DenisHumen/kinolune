@@ -204,7 +204,7 @@ void main() {
     } finally {
       await e.dispose();
     }
-  });
+  }, skip: skip);
 
   test('deinterlacing: bwdif only for interlaced frames', () async {
     for (final interlaced in [true, false]) {
@@ -222,5 +222,5 @@ void main() {
         await e.dispose();
       }
     }
-  });
+  }, skip: skip);
 }
