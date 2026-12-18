@@ -81,7 +81,13 @@ func TestCreateRAID5(t *testing.T) {
 	}
 	media := strings.ReplaceAll(strings.Trim(p.Media, "/"), "/", "-") + "-media.mount"
 	unit, _ = os.ReadFile(filepath.Join(p.Units, media))
-	for _, w := range []string{"subvol=media", "context=system_u:object_r:samba_share_t:s0", "Requires=" + pool, "Where=" + filepath.Join(p.Media, "media")} {
+	if strings.Contains(string(unit), "context=") {
+		t.Errorf("context= on a second mount of one superblock fails under SELinux:\n%s", unit)
+	}
+	if !strings.Contains(all, "chcon system_u:object_r:samba_share_t:s0 "+filepath.Join(p.Work, "media", "media")) {
+		t.Errorf("media subvolume not labeled:\n%s", all)
+	}
+	for _, w := range []string{"subvol=media", "Requires=" + pool, "Where=" + filepath.Join(p.Media, "media")} {
 		if !strings.Contains(string(unit), w) {
 			t.Errorf("media unit lacks %q:\n%s", w, unit)
 		}

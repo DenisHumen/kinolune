@@ -238,6 +238,19 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 		}
 		_ = os.Chmod(filepath.Join(tmp, "media"), st.Mode().Perm()|os.ModeSetgid)
 	}
+	// SELinux labels live on the filesystem (one superblock cannot be
+	// mounted twice with different context= options): the subvolumes are
+	// what Samba and the media server read; new files inherit the label.
+	if _, err := run("chcon", "system_u:object_r:var_t:s0", tmp); err != nil {
+		_, _ = run("umount", tmp)
+		return Plan{}, err
+	}
+	for _, sv := range Subvolumes {
+		if _, err := run("chcon", mediaContext, filepath.Join(tmp, sv)); err != nil {
+			_, _ = run("umount", tmp)
+			return Plan{}, err
+		}
+	}
 	if _, err := run("umount", tmp); err != nil {
 		return Plan{}, err
 	}
@@ -256,7 +269,7 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 		c.unitPath(poolDir): mountUnit(fmt.Sprintf("Kinolune pool %s (%s)", name, plan.Layout.Describe()),
 			what, poolDir, "subvolid=5,compress=zstd:1,noatime", ""),
 		c.unitPath(mediaDir): mountUnit(fmt.Sprintf("Kinolune pool %s: media", name),
-			what, mediaDir, "subvol=media,compress=zstd:1,noatime,context="+mediaContext, c.unitName(poolDir)),
+			what, mediaDir, "subvol=media,compress=zstd:1,noatime", c.unitName(poolDir)),
 	}
 	for path, text := range units {
 		if err := writeFile(path, text); err != nil {
