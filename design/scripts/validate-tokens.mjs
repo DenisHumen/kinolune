@@ -31,10 +31,36 @@ const listFiles = async (dir, sub) =>
 
 const listOptional = async (dir, sub) => listFiles(dir, sub).catch((e) => (e.code === 'ENOENT' ? [] : Promise.reject(e)));
 
-/** Composites a stack of colour tokens (top first) over an opaque backdrop. */
-function flattenStack(tokens, stack, backdrop) {
+/**
+ * One layer of a contrast stack: a colour token name, or (DSN-052, glass of
+ * ADR-0258) a literal `{ "color": "#rrggbb", "alpha": a }`, a backdrop cap
+ * `{ "cap": k }` (multiplies the sRGB-encoded values below it, as the glass
+ * caps the brightness of what it covers) or a flat highlight
+ * `{ "highlight": a }` (white at alpha a over what is below).
+ */
+export function layerColor(tokens, layer) {
+  if (typeof layer === 'string') return resolve(tokens, layer);
+  if (layer.color) return { components: hexToRgb(layer.color), alpha: layer.alpha ?? 1 };
+  return null;
+}
+
+export const layerName = (layer) =>
+  typeof layer === 'string'
+    ? layer
+    : layer.color
+      ? `${layer.color}${layer.alpha != null && layer.alpha !== 1 ? ` ${Math.round(layer.alpha * 100)}%` : ''}`
+      : layer.cap != null
+        ? `cap ${layer.cap}`
+        : `highlight ${layer.highlight}`;
+
+/** Composites a stack of layers (top first) over an opaque backdrop. */
+export function flattenStack(tokens, stack, backdrop) {
   let base = backdrop;
-  for (const p of [...stack].reverse()) base = over(resolve(tokens, p), base);
+  for (const layer of [...stack].reverse()) {
+    if (typeof layer === 'object' && layer.cap != null) base = base.map((c) => c * layer.cap);
+    else if (typeof layer === 'object' && layer.highlight != null) base = over({ components: [1, 1, 1], alpha: layer.highlight }, base);
+    else base = over(layerColor(tokens, layer), base);
+  }
   return base;
 }
 
@@ -121,7 +147,7 @@ export async function validate({ report = false, dir = TOKENS_DIR } = {}) {
   const pairs = JSON.parse(await readFile(path.join(dir, 'contrast.pairs.json'), 'utf8')).pairs;
   // Lowering a pair below WCAG AA for normal text needs a written reason; nothing goes below 3:1.
   for (const pair of pairs) {
-    const id = `${pair.fg} on ${pair.bg.join(' / ')}`;
+    const id = `${layerName(pair.fg)} on ${pair.bg.map(layerName).join(' / ')}`;
     if (!(typeof pair.min === 'number' && pair.min >= 3)) errors.push(`contrast.pairs.json: ${id}: min must be ≥ 3 (4.5 for normal text)`);
     else if (pair.min < 4.5 && !pair.note) errors.push(`contrast.pairs.json: ${id}: min ${pair.min} < 4.5 needs a "note" (large/inactive text or non-text UI)`);
   }
@@ -132,17 +158,22 @@ export async function validate({ report = false, dir = TOKENS_DIR } = {}) {
       for (const pair of pairs) {
         const backdrops = (pair.backdrops ?? [null]).map((h) => (h ? hexToRgb(h) : null));
         for (const bd of backdrops) {
-          const bottom = resolve(all, pair.bg.at(-1));
-          if (!bd && (bottom.alpha ?? 1) < 1) {
-            errors.push(`contrast ${tn}: ${pair.bg.at(-1)} is translucent; add "backdrops" to the pair`);
+          const bottom = layerColor(all, pair.bg.at(-1));
+          if (!bd && (!bottom || (bottom.alpha ?? 1) < 1)) {
+            errors.push(`contrast ${tn}: ${layerName(pair.bg.at(-1))} is translucent; add "backdrops" to the pair`);
             continue;
           }
           const bg = flattenStack(all, pair.bg, bd ?? [0, 0, 0]);
-          const fg = over(resolve(all, pair.fg), bg);
+          const fg = over(layerColor(all, pair.fg), bg);
           const ratio = contrast(fg, bg);
-          const on = pair.bg.join(' / ') + (pair.backdrops ? ` over ${pair.backdrops[backdrops.indexOf(bd)]}` : '');
-          rows.push({ theme: tn, fg: pair.fg, on, ratio, min: pair.min });
-          if (ratio + 1e-9 < pair.min) errors.push(`contrast ${tn}: ${pair.fg} on ${on} = ${ratio.toFixed(2)}:1 < ${pair.min}:1`);
+          const fgName = layerName(pair.fg);
+          const on = pair.bg.map(layerName).join(' / ') + (pair.backdrops ? ` over ${pair.backdrops[backdrops.indexOf(bd)]}` : '');
+          rows.push({ theme: tn, fg: fgName, on, ratio, min: pair.min });
+          if (ratio + 1e-9 < pair.min) errors.push(`contrast ${tn}: ${fgName} on ${on} = ${ratio.toFixed(2)}:1 < ${pair.min}:1`);
+          // A pair that carries the figure the design decision computed must reproduce it (DSN-052).
+          const expected = Array.isArray(pair.expect) ? pair.expect[backdrops.indexOf(bd)] : pair.expect;
+          if (expected != null && Math.abs(Number(ratio.toFixed(2)) - expected) > 0.0001)
+            errors.push(`contrast ${tn}: ${fgName} on ${on} = ${ratio.toFixed(2)}:1, the decision says ${expected}:1`);
         }
       }
     }
