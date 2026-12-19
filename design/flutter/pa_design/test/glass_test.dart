@@ -176,14 +176,16 @@ void main() {
       ]) {
         // DSN-034: the tint is a veil of the page colour at the level's
         // opacity (not the warm surface colour); without blur it is the
-        // surface, opaque-ish.
+        // surface lifted by 5 % of the text colour, solid (ADR-0258).
         expect(t.tint.withAlpha(255), c.bgBase, reason: '$level');
-        expect(t.fallback.withAlpha(255), c.bgElevated, reason: '$level');
+        expect(t.fallback.computeLuminance(),
+            greaterThan(c.bgElevated.computeLuminance()),
+            reason: '$level');
         expect(t.tint.a, closeTo(t.opacity, 0.01), reason: '$level');
         expect(t.tint.a, lessThan(0.6), reason: '$level');
         // The content beneath comes through more saturated.
         expect(t.saturation, greaterThanOrEqualTo(1.6), reason: '$level');
-        expect(t.fallback.a, greaterThanOrEqualTo(0.85), reason: '$level');
+        expect(t.fallback.a, 1.0, reason: '$level');
         // Edge and sheen are the palette text colour.
         expect(t.highlight.withAlpha(255), t.sheen.withAlpha(255),
             reason: '$level');

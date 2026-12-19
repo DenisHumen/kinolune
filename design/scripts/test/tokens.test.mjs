@@ -144,13 +144,13 @@ test('glass is derived from each palette: swapping one palette file changes it (
     const glass = (name) => Object.fromEntries(m.palettes.find((x) => x.name === name).entries.filter((e) => e.p.startsWith('glass.')).map((e) => [e.p, e.value]));
     const red = glass('bordeaux-graphite');
     const blue = glass('test-blue');
-    // tint = page bg @ opacity (DSN-034), fallback = surface @ 85–95 %, rim and sheen = text.
+    // tint = page bg @ opacity (DSN-034), fallback = surface + 5 % text, solid (ADR-0258), rim and sheen = text.
     assert.equal(red['glass.thin.tint'].hex, '#161214');
     assert.equal(blue['glass.thin.tint'].hex, '#0c1016');
     assert.equal(blue['glass.thin.tint'].alpha, 0.38);
     assert.equal(blue['glass.regular.tint'].alpha, 0.46);
-    assert.equal(blue['glass.thick.fallback'].hex, '#121820');
-    assert.equal(blue['glass.thick.fallback'].alpha, 0.95);
+    assert.equal(blue['glass.thick.fallback'].hex, '#1a2129');
+    assert.equal(blue['glass.thick.fallback'].alpha ?? 1, 1);
     assert.equal(red['glass.regular.highlight'].hex, '#efe6e6');
     assert.equal(blue['glass.regular.highlight'].hex, '#e6eef7');
     assert.equal(blue['glass.regular.sheen'].hex, '#e6eef7');

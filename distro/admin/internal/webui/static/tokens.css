@@ -476,19 +476,19 @@
   --pa-glass-thin-shadow-color: #0e0b0d59;
   --pa-glass-thin-shadow: 0px 4px 12px 0px #0e0b0d59;
   --pa-glass-thin-highlight: #efe6e638;
-  --pa-glass-thin-fallback: #251c1fd9;
+  --pa-glass-thin-fallback: #2d2427;
   --pa-glass-regular-tint: #16121475;
   --pa-glass-regular-sheen: #efe6e61f;
   --pa-glass-regular-shadow-color: #0e0b0d73;
   --pa-glass-regular-shadow: 0px 8px 24px 0px #0e0b0d73;
   --pa-glass-regular-highlight: #efe6e642;
-  --pa-glass-regular-fallback: #251c1feb;
+  --pa-glass-regular-fallback: #2d2427;
   --pa-glass-thick-tint: #1612148a;
   --pa-glass-thick-sheen: #efe6e624;
   --pa-glass-thick-shadow-color: #0e0b0d8c;
   --pa-glass-thick-shadow: 0px 16px 40px 0px #0e0b0d8c;
   --pa-glass-thick-highlight: #efe6e64d;
-  --pa-glass-thick-fallback: #251c1ff2;
+  --pa-glass-thick-fallback: #2d2427;
   --pa-poster-progress-track: #efe6e63d;
   --pa-card-progress-track: #efe6e63d;
   --pa-button-secondary-bg: #16121475;
@@ -496,8 +496,8 @@
   --pa-button-focused-bg: #efe6e6;
   --pa-button-focused-label: #161214;
   --pa-osd-material-tint: #16121461;
-  --pa-osd-material-fallback: #251c1fd9;
-  --pa-dialog-bg: #251c1ff2;
+  --pa-osd-material-fallback: #2d2427;
+  --pa-dialog-bg: #2d2427;
 }
 
 [data-palette="bordeaux-graphite-light"] {
@@ -538,19 +538,19 @@
   --pa-glass-thin-shadow-color: #0e0b0d59;
   --pa-glass-thin-shadow: 0px 4px 12px 0px #0e0b0d59;
   --pa-glass-thin-highlight: #21181838;
-  --pa-glass-thin-fallback: #fffdfdd9;
+  --pa-glass-thin-fallback: #f2f0f0;
   --pa-glass-regular-tint: #f8f1f575;
   --pa-glass-regular-sheen: #2118181f;
   --pa-glass-regular-shadow-color: #0e0b0d73;
   --pa-glass-regular-shadow: 0px 8px 24px 0px #0e0b0d73;
   --pa-glass-regular-highlight: #21181842;
-  --pa-glass-regular-fallback: #fffdfdeb;
+  --pa-glass-regular-fallback: #f2f0f0;
   --pa-glass-thick-tint: #f8f1f58a;
   --pa-glass-thick-sheen: #21181824;
   --pa-glass-thick-shadow-color: #0e0b0d8c;
   --pa-glass-thick-shadow: 0px 16px 40px 0px #0e0b0d8c;
   --pa-glass-thick-highlight: #2118184d;
-  --pa-glass-thick-fallback: #fffdfdf2;
+  --pa-glass-thick-fallback: #f2f0f0;
   --pa-poster-progress-track: #2118183d;
   --pa-card-progress-track: #2118183d;
   --pa-button-secondary-bg: #f8f1f575;
@@ -558,8 +558,8 @@
   --pa-button-focused-bg: #211818;
   --pa-button-focused-label: #f8f1f5;
   --pa-osd-material-tint: #f8f1f561;
-  --pa-osd-material-fallback: #fffdfdd9;
-  --pa-dialog-bg: #fffdfdf2;
+  --pa-osd-material-fallback: #f2f0f0;
+  --pa-dialog-bg: #f2f0f0;
 }
 
 [data-palette="graphite-silver"] {
@@ -600,19 +600,19 @@
   --pa-glass-thin-shadow-color: #0a0b0d59;
   --pa-glass-thin-shadow: 0px 4px 12px 0px #0a0b0d59;
   --pa-glass-thin-highlight: #eceef038;
-  --pa-glass-thin-fallback: #1d1f22d9;
+  --pa-glass-thin-fallback: #25272b;
   --pa-glass-regular-tint: #11121475;
   --pa-glass-regular-sheen: #eceef01f;
   --pa-glass-regular-shadow-color: #0a0b0d73;
   --pa-glass-regular-shadow: 0px 8px 24px 0px #0a0b0d73;
   --pa-glass-regular-highlight: #eceef042;
-  --pa-glass-regular-fallback: #1d1f22eb;
+  --pa-glass-regular-fallback: #25272b;
   --pa-glass-thick-tint: #1112148a;
   --pa-glass-thick-sheen: #eceef024;
   --pa-glass-thick-shadow-color: #0a0b0d8c;
   --pa-glass-thick-shadow: 0px 16px 40px 0px #0a0b0d8c;
   --pa-glass-thick-highlight: #eceef04d;
-  --pa-glass-thick-fallback: #1d1f22f2;
+  --pa-glass-thick-fallback: #25272b;
   --pa-poster-progress-track: #eceef03d;
   --pa-card-progress-track: #eceef03d;
   --pa-button-secondary-bg: #11121475;
@@ -620,8 +620,8 @@
   --pa-button-focused-bg: #eceef0;
   --pa-button-focused-label: #111214;
   --pa-osd-material-tint: #11121461;
-  --pa-osd-material-fallback: #1d1f22d9;
-  --pa-dialog-bg: #1d1f22f2;
+  --pa-osd-material-fallback: #25272b;
+  --pa-dialog-bg: #25272b;
 }
 
 [data-palette="graphite-silver-light"] {
@@ -662,19 +662,19 @@
   --pa-glass-thin-shadow-color: #0a0b0d59;
   --pa-glass-thin-shadow: 0px 4px 12px 0px #0a0b0d59;
   --pa-glass-thin-highlight: #191b1d38;
-  --pa-glass-thin-fallback: #fcfdffd9;
+  --pa-glass-thin-fallback: #eff1f2;
   --pa-glass-regular-tint: #f2f3f775;
   --pa-glass-regular-sheen: #191b1d1f;
   --pa-glass-regular-shadow-color: #0a0b0d73;
   --pa-glass-regular-shadow: 0px 8px 24px 0px #0a0b0d73;
   --pa-glass-regular-highlight: #191b1d42;
-  --pa-glass-regular-fallback: #fcfdffeb;
+  --pa-glass-regular-fallback: #eff1f2;
   --pa-glass-thick-tint: #f2f3f78a;
   --pa-glass-thick-sheen: #191b1d24;
   --pa-glass-thick-shadow-color: #0a0b0d8c;
   --pa-glass-thick-shadow: 0px 16px 40px 0px #0a0b0d8c;
   --pa-glass-thick-highlight: #191b1d4d;
-  --pa-glass-thick-fallback: #fcfdfff2;
+  --pa-glass-thick-fallback: #eff1f2;
   --pa-poster-progress-track: #191b1d3d;
   --pa-card-progress-track: #191b1d3d;
   --pa-button-secondary-bg: #f2f3f775;
@@ -682,8 +682,8 @@
   --pa-button-focused-bg: #191b1d;
   --pa-button-focused-label: #f2f3f7;
   --pa-osd-material-tint: #f2f3f761;
-  --pa-osd-material-fallback: #fcfdffd9;
-  --pa-dialog-bg: #fcfdfff2;
+  --pa-osd-material-fallback: #eff1f2;
+  --pa-dialog-bg: #eff1f2;
 }
 
 [data-palette="onyx"] {
@@ -724,19 +724,19 @@
   --pa-glass-thin-shadow-color: #04040659;
   --pa-glass-thin-shadow: 0px 4px 12px 0px #04040659;
   --pa-glass-thin-highlight: #f4f4f538;
-  --pa-glass-thin-fallback: #141416d9;
+  --pa-glass-thin-fallback: #1d1d1f;
   --pa-glass-regular-tint: #08080a75;
   --pa-glass-regular-sheen: #f4f4f51f;
   --pa-glass-regular-shadow-color: #04040673;
   --pa-glass-regular-shadow: 0px 8px 24px 0px #04040673;
   --pa-glass-regular-highlight: #f4f4f542;
-  --pa-glass-regular-fallback: #141416eb;
+  --pa-glass-regular-fallback: #1d1d1f;
   --pa-glass-thick-tint: #08080a8a;
   --pa-glass-thick-sheen: #f4f4f524;
   --pa-glass-thick-shadow-color: #0404068c;
   --pa-glass-thick-shadow: 0px 16px 40px 0px #0404068c;
   --pa-glass-thick-highlight: #f4f4f54d;
-  --pa-glass-thick-fallback: #141416f2;
+  --pa-glass-thick-fallback: #1d1d1f;
   --pa-poster-progress-track: #f4f4f53d;
   --pa-card-progress-track: #f4f4f53d;
   --pa-button-secondary-bg: #08080a75;
@@ -744,8 +744,8 @@
   --pa-button-focused-bg: #f4f4f5;
   --pa-button-focused-label: #08080a;
   --pa-osd-material-tint: #08080a61;
-  --pa-osd-material-fallback: #141416d9;
-  --pa-dialog-bg: #141416f2;
+  --pa-osd-material-fallback: #1d1d1f;
+  --pa-dialog-bg: #1d1d1f;
 }
 
 [data-palette="onyx-light"] {
@@ -786,19 +786,19 @@
   --pa-glass-thin-shadow-color: #04040659;
   --pa-glass-thin-shadow: 0px 4px 12px 0px #04040659;
   --pa-glass-thin-highlight: #1a1a1b38;
-  --pa-glass-thin-fallback: #fdfdffd9;
+  --pa-glass-thin-fallback: #f0f0f2;
   --pa-glass-regular-tint: #f3f3f775;
   --pa-glass-regular-sheen: #1a1a1b1f;
   --pa-glass-regular-shadow-color: #04040673;
   --pa-glass-regular-shadow: 0px 8px 24px 0px #04040673;
   --pa-glass-regular-highlight: #1a1a1b42;
-  --pa-glass-regular-fallback: #fdfdffeb;
+  --pa-glass-regular-fallback: #f0f0f2;
   --pa-glass-thick-tint: #f3f3f78a;
   --pa-glass-thick-sheen: #1a1a1b24;
   --pa-glass-thick-shadow-color: #0404068c;
   --pa-glass-thick-shadow: 0px 16px 40px 0px #0404068c;
   --pa-glass-thick-highlight: #1a1a1b4d;
-  --pa-glass-thick-fallback: #fdfdfff2;
+  --pa-glass-thick-fallback: #f0f0f2;
   --pa-poster-progress-track: #1a1a1b3d;
   --pa-card-progress-track: #1a1a1b3d;
   --pa-button-secondary-bg: #f3f3f775;
@@ -806,6 +806,6 @@
   --pa-button-focused-bg: #1a1a1b;
   --pa-button-focused-label: #f3f3f7;
   --pa-osd-material-tint: #f3f3f761;
-  --pa-osd-material-fallback: #fdfdffd9;
-  --pa-dialog-bg: #fdfdfff2;
+  --pa-osd-material-fallback: #f0f0f2;
+  --pa-dialog-bg: #f0f0f2;
 }

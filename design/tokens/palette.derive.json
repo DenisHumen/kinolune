@@ -153,10 +153,9 @@
       },
       "fallback": {
         "$derive": {
-          "color": "{bg.elevated}",
-          "alpha": 0.85
+          "mix": ["{bg.elevated}", "{text.primary}", 0.05]
         },
-        "$description": "no blur: surface @ 85 %"
+        "$description": "no blur: solid raised surface (surface + 5 % text in OKLab ≈ #1F1F21 in Onyx; ADR-0258, os-v3 §10)"
       },
       "shadow-color": {
         "$derive": {
@@ -190,10 +189,9 @@
       },
       "fallback": {
         "$derive": {
-          "color": "{bg.elevated}",
-          "alpha": 0.92
+          "mix": ["{bg.elevated}", "{text.primary}", 0.05]
         },
-        "$description": "no blur: surface @ 92 %"
+        "$description": "no blur: solid raised surface (surface + 5 % text in OKLab ≈ #1F1F21 in Onyx; ADR-0258, os-v3 §10)"
       },
       "shadow-color": {
         "$derive": {
@@ -227,10 +225,9 @@
       },
       "fallback": {
         "$derive": {
-          "color": "{bg.elevated}",
-          "alpha": 0.95
+          "mix": ["{bg.elevated}", "{text.primary}", 0.05]
         },
-        "$description": "no blur: surface @ 95 %"
+        "$description": "no blur: solid raised surface (surface + 5 % text in OKLab ≈ #1F1F21 in Onyx; ADR-0258, os-v3 §10)"
       },
       "shadow-color": {
         "$derive": {
