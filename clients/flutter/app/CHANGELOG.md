@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.1.0-alpha.30](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.29...app-v0.1.0-alpha.30) (2026-12-19)
+
+
+### Новое · Features
+
+* **app:** achievements as an experimental feature, off by default [SUB-023] ([#1010](https://github.com/DenisHumen/kinolune/issues/1010)) ([352854f](https://github.com/DenisHumen/kinolune/commit/352854f9603b86bb659f37f8b6ac80605f0b8872))
+* **dist:** Kinolune OS admin rewritten, Proxmox-like, Onyx palette [DIST-040] ([#1045](https://github.com/DenisHumen/kinolune/issues/1045)) ([38232f9](https://github.com/DenisHumen/kinolune/commit/38232f9633bb35d99c87f6e020b8b33691088dc8))
+* **dist:** update Kinolune OS from the device's own screen [DIST-036] ([#1044](https://github.com/DenisHumen/kinolune/issues/1044)) ([7bf30ec](https://github.com/DenisHumen/kinolune/commit/7bf30eca7aae4c1fa6dabc3e45f511b58b67f565))
+* **dsn:** Apple HIG pass — detail facts, one accent, settings copy, search rows, TV tools [DSN-051] ([#1023](https://github.com/DenisHumen/kinolune/issues/1023)) ([e5795e2](https://github.com/DenisHumen/kinolune/commit/e5795e2b7a83c13144705538b6c706bd112dfdee))
+* **dsn:** liquid glass with refraction, ported from Liquid Glass UI [DSN-050] ([#1022](https://github.com/DenisHumen/kinolune/issues/1022)) ([97e9981](https://github.com/DenisHumen/kinolune/commit/97e99818d00dfadf1c15934347c831cde6a13693))
+* **dsn:** logo and app icons in the Onyx palette [DSN-036] ([#1047](https://github.com/DenisHumen/kinolune/issues/1047)) ([bcaf1db](https://github.com/DenisHumen/kinolune/commit/bcaf1db1da97e4687f5f0fec00572628c84f4cb3))
+* **dsn:** one dark floating player bar, casting, update card and Twitch in its look [DSN-047] ([#982](https://github.com/DenisHumen/kinolune/issues/982)) ([ce4b63b](https://github.com/DenisHumen/kinolune/commit/ce4b63ba8b93250405421884ba7789e626e63729))
+* **dsn:** Onyx is the default palette everywhere [DSN-036] ([#1049](https://github.com/DenisHumen/kinolune/issues/1049)) ([7a0f773](https://github.com/DenisHumen/kinolune/commit/7a0f773f841e514ec9484246a084383722884b19))
+* **dsn:** the Kinolune+ screen in the look of the player bar [DSN-041] ([#989](https://github.com/DenisHumen/kinolune/issues/989)) ([cedaba0](https://github.com/DenisHumen/kinolune/commit/cedaba00f344c542cbbed16e51f4ed6b0cfafbc8))
+* **lib:** hand-made matches survive a repair, one app process per library [LIB-030] ([#1030](https://github.com/DenisHumen/kinolune/issues/1030)) ([7634115](https://github.com/DenisHumen/kinolune/commit/76341150acad22ac33fb98116e0eaae182e05fa5))
+* **lib:** say that a damaged library was restored, and never open an emptied one as new [LIB-030] ([#998](https://github.com/DenisHumen/kinolune/issues/998)) ([59e0448](https://github.com/DenisHumen/kinolune/commit/59e0448a4d0157e04276ae7c2a3edc1cc59b38be))
+* **meta:** seasons from the whole release folder, letters, years and episode groups [META-038] [META-039] ([#959](https://github.com/DenisHumen/kinolune/issues/959)) ([6eded81](https://github.com/DenisHumen/kinolune/commit/6eded8195d0035c01f7b10a1ff8058119b4db5df))
+* **play-dsk:** Windows media panel and media keys [PLAY-DSK-006] [BUG-145] ([#967](https://github.com/DenisHumen/kinolune/issues/967)) ([20805a4](https://github.com/DenisHumen/kinolune/commit/20805a4bb8d60278ee1fe8ca4c0ba3e6ba1d372e))
+* **play:** mini window over the others and dark second monitors on computers [PLAY-DSK-005] [PLAY-DSK-007] ([#1016](https://github.com/DenisHumen/kinolune/issues/1016)) ([2255d31](https://github.com/DenisHumen/kinolune/commit/2255d31f3a06a556e46e404ab09d68c8dd25d705))
+* **play:** MKV over AirPlay without a server [BUG-081] ([#1012](https://github.com/DenisHumen/kinolune/issues/1012)) ([9ef0541](https://github.com/DenisHumen/kinolune/commit/9ef0541319884fa459105ad716572bba70910c60))
+* **play:** the player in Now Playing on iPhone and Mac and in MPRIS on Linux [PLAY-DSK-006] ([#1013](https://github.com/DenisHumen/kinolune/issues/1013)) ([7737342](https://github.com/DenisHumen/kinolune/commit/77373428306f9f0f33ff3c6c53c29853f42c3c5e))
+* **srv:** one-command server install and web setup wizard [SRV-026] ([#960](https://github.com/DenisHumen/kinolune/issues/960)) ([28ae48c](https://github.com/DenisHumen/kinolune/commit/28ae48c3a0564b7cebbcdd6ca613fe6f5cfe2ae4))
+* **srv:** updates of Kinolune OS from the app [DIST-035] ([#1018](https://github.com/DenisHumen/kinolune/issues/1018)) ([eeb6f8a](https://github.com/DenisHumen/kinolune/commit/eeb6f8a316fd2cc3029df7a23276145d5676f629))
+* **sync:** cloud sync in seconds, proven against a live backend [SUB-012] [SYNC-022] [BUG-128] ([#955](https://github.com/DenisHumen/kinolune/issues/955)) ([08e810c](https://github.com/DenisHumen/kinolune/commit/08e810c57cdc9f71c92806fb20c5427662e43d4a))
+* **tv:** TV mode and gamepads on computers [TV-005] [BUG-174] [BUG-142] [BUG-171] ([#1011](https://github.com/DenisHumen/kinolune/issues/1011)) ([bc4dc73](https://github.com/DenisHumen/kinolune/commit/bc4dc73c85ae3f7b4325eee97a3223c439fed0e2))
+* **ui:** an Apple-like touch layout on phones and tablets [DSN-046] ([#956](https://github.com/DenisHumen/kinolune/issues/956)) ([e906e91](https://github.com/DenisHumen/kinolune/commit/e906e913f123009c9698e4b9a122f50aed59abad))
+* **ui:** the phone is a remote of the TV, also in the Dynamic Island [UI-050] ([#987](https://github.com/DenisHumen/kinolune/issues/987)) ([c2214dd](https://github.com/DenisHumen/kinolune/commit/c2214dde53a3f0ee2ead6cffff6796eb6dfe1352))
+* **ui:** the remote in the MacBook notch and the menu bar [UI-051] ([#991](https://github.com/DenisHumen/kinolune/issues/991)) ([7f0aa49](https://github.com/DenisHumen/kinolune/commit/7f0aa498582919189fef9f7252165fcbc119c9cc))
+* **ui:** the search shows the seasons of a show [UI-071] ([#988](https://github.com/DenisHumen/kinolune/issues/988)) ([d031656](https://github.com/DenisHumen/kinolune/commit/d0316561f283bac413c81597c857b37a25d94e13))
+* **ui:** the trailer stands on the page at once, its pick is kept in the library [UI-074] ([#984](https://github.com/DenisHumen/kinolune/issues/984)) ([01249ad](https://github.com/DenisHumen/kinolune/commit/01249ad1e41946bf1b30a4017e1ffb9b7d06f85c))
+
+
+### Исправления · Bug Fixes
+
+* **app:** 21 bugs from the Windows catalog run [BUG-175] [BUG-176] [BUG-177] [BUG-178] [BUG-179] [BUG-180] [BUG-181] [BUG-182] [BUG-183] [BUG-184] [BUG-185] [BUG-186] [BUG-187] [BUG-188] [BUG-189] [BUG-190] [BUG-191] [BUG-192] [BUG-193] [BUG-194] [BUG-195] ([#1014](https://github.com/DenisHumen/kinolune/issues/1014)) ([ea79e36](https://github.com/DenisHumen/kinolune/commit/ea79e36777da65f368731856abac8f3d29638f40))
+* **app:** build the Windows media panel as C++20 for MSVC 14.52 [BUG-161] ([#994](https://github.com/DenisHumen/kinolune/issues/994)) ([82d2e3f](https://github.com/DenisHumen/kinolune/commit/82d2e3f57931a5f4ac3bc59efdc1050753a9b94f))
+* **app:** demo streams may be listened to again, no red screen without an engine [BUG-125] [BUG-159] ([#990](https://github.com/DenisHumen/kinolune/issues/990)) ([530e313](https://github.com/DenisHumen/kinolune/commit/530e313e772ba7bbdbf3a9230fad780ad411080f))
+* **app:** labels for two icon buttons [BUG-149] ([#971](https://github.com/DenisHumen/kinolune/issues/971)) ([7490ffa](https://github.com/DenisHumen/kinolune/commit/7490ffabb64382770e1536e415bc013d0d9bc2f4))
+* **app:** let media whose files are gone leave the library [BUG-135] [BUG-136] [BUG-137] ([#963](https://github.com/DenisHumen/kinolune/issues/963)) ([4abda84](https://github.com/DenisHumen/kinolune/commit/4abda846418ef72b720ee1518f0ca29f77edcf69))
+* **app:** letters typed elsewhere stay out of the hidden Movies search [BUG-170] ([#1003](https://github.com/DenisHumen/kinolune/issues/1003)) ([929ddad](https://github.com/DenisHumen/kinolune/commit/929ddadc9f26b6f3edc7d54500802309f2250f71))
+* **app:** no bright line under the hero picture [BUG-141] ([#964](https://github.com/DenisHumen/kinolune/issues/964)) ([2934072](https://github.com/DenisHumen/kinolune/commit/293407284c1e58eb1bcae2815a8801db602bfa49))
+* **app:** online trailer on Windows stays on the page, starts by itself and closes with Esc [BUG-138] [BUG-139] [BUG-140] ([#962](https://github.com/DenisHumen/kinolune/issues/962)) ([404374a](https://github.com/DenisHumen/kinolune/commit/404374a4101a2873c424cdda67b0383aa7d33c30))
+* **app:** own server session and 5 more bugs from the Windows run [BUG-196] [BUG-197] [BUG-198] [BUG-199] [BUG-200] [BUG-201] [QA-017] ([#1015](https://github.com/DenisHumen/kinolune/issues/1015)) ([2bcb68a](https://github.com/DenisHumen/kinolune/commit/2bcb68ae5870ab6afb9f6f5c194c436459f2b152))
+* **app:** pages with a slider reach Windows screen readers [BUG-146] ([#969](https://github.com/DenisHumen/kinolune/issues/969)) ([69fd995](https://github.com/DenisHumen/kinolune/commit/69fd995f340e5fbd157c0ce18e3d41b7aebbda9e))
+* **app:** rows that move do not take a stray tap, sign-in code first on a phone [BUG-157] ([#983](https://github.com/DenisHumen/kinolune/issues/983)) ([d4a2723](https://github.com/DenisHumen/kinolune/commit/d4a272372507c1dc422ef466c50620c78a8ee582))
+* **app:** sheets open above the mini player, segmented buttons in the palette [BUG-147] [BUG-148] ([#970](https://github.com/DenisHumen/kinolune/issues/970)) ([8266711](https://github.com/DenisHumen/kinolune/commit/826671115094168e3c2e6152c0e20385b0657eef))
+* **app:** SMB sources open on the iPhone and iPad [BUG-156] ([#977](https://github.com/DenisHumen/kinolune/issues/977)) ([4399e1b](https://github.com/DenisHumen/kinolune/commit/4399e1b0aa069ecf8e8f40481dc1d9a831b24dfb))
+* **app:** Windows paths in the music folders and the subtitle browser [BUG-143] [BUG-144] ([#968](https://github.com/DenisHumen/kinolune/issues/968)) ([4722980](https://github.com/DenisHumen/kinolune/commit/47229805a53788491d8f748a4bcd291e09f4b6b1))
+* **dsn:** settings rows share their columns, calmer copy and labels [DSN-049] ([#1020](https://github.com/DenisHumen/kinolune/issues/1020)) ([c8c36e1](https://github.com/DenisHumen/kinolune/commit/c8c36e1d2103486740b97494365fd47f27e86212))
+* **play-dsk:** Linux mini window is sized from its edges [PLAY-DSK-005] [BUG-202] ([#1019](https://github.com/DenisHumen/kinolune/issues/1019)) ([5a9407d](https://github.com/DenisHumen/kinolune/commit/5a9407d8d8c7def19e72bf709f3b06843cd62b0e))
+* **play:** one libmpv in the process on Linux with a system libmpv.so [BUG-172] ([#1007](https://github.com/DenisHumen/kinolune/issues/1007)) ([93c4e8f](https://github.com/DenisHumen/kinolune/commit/93c4e8fea880990c854a12127fea0574e33877a7))
+* **sync:** a new device gets the history from before it [BUG-155] ([#965](https://github.com/DenisHumen/kinolune/issues/965)) ([c131f63](https://github.com/DenisHumen/kinolune/commit/c131f63081a3cb9f0cf6e887d7f4bc40be746d28))
+* **twi:** live catch-up plays only what is loaded over a reserve [BUG-158] ([#980](https://github.com/DenisHumen/kinolune/issues/980)) ([6a678b7](https://github.com/DenisHumen/kinolune/commit/6a678b790c273bbac85d1b8457ad99a690aba481))
+
 ## [0.1.0-alpha.29](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.28...app-v0.1.0-alpha.29) (2026-12-16)
 
 
