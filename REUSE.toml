@@ -269,3 +269,11 @@ path = "docs/qa/ui-051/*.png"
 precedence = "override"
 SPDX-FileCopyrightText = "project_alpha contributors"
 SPDX-License-Identifier = "MPL-2.0"
+
+# Design council for Kinolune OS v3 (DSN-022, ADR-0258): decision, papers,
+# HTML mockups and their PNG renders; fonts are not committed.
+[[annotations]]
+path = "docs/design/os-v3/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "project_alpha contributors"
+SPDX-License-Identifier = "MPL-2.0"
