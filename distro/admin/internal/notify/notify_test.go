@@ -84,7 +84,7 @@ func TestSmartd(t *testing.T) {
 }
 
 func TestSpace(t *testing.T) {
-	if n, _, _ := FromSpace("/var/srv/pools/media", 0.9, 5e11); n.Code != CodeSpaceLow || n.Params["percent"] != "90" || n.Params["free"] != "500.0 GB" {
+	if n, _, _ := FromSpace("/var/srv/pools/media", 0.9, 5e11); n.Code != CodeSpaceLow || n.Params["percent"] != "90" || n.Params["free"] != "500.0 GB" || n.Params["free_bytes"] != "500000000000" {
 		t.Fatalf("%+v", n)
 	}
 	if n, _, _ := FromSpace("/", 0.97, 1e9); n.Level != Critical {

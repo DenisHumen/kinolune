@@ -3,7 +3,7 @@
 <html lang="ru" data-palette="onyx">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#08080a">
 <meta name="referrer" content="no-referrer">
@@ -15,18 +15,13 @@
 <script type="module" src="/static/js/app.js"></script>
 </head>
 <body>
-<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
-  <!-- Liquid glass (DIST-040): the edge of a floating panel bends what lies behind it,
-       the web port of the app's liquid_glass shader. Chromium only; elsewhere frosted glass. -->
-  <filter id="lg-bend" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-    <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="noise"/>
-    <feGaussianBlur in="noise" stdDeviation="2" result="soft"/>
-    <feDisplacementMap in="SourceGraphic" in2="soft" scale="18" xChannelSelector="R" yChannelSelector="G"/>
-  </filter>
-</svg>
-<div id="app" class="app" aria-live="polite">
-  <noscript><p class="panel">Kinolune OS: включите JavaScript, чтобы открыть админку. API: <a href="/api/v1/openapi.yaml">/api/v1/openapi.yaml</a>.</p></noscript>
+<div id="app" class="app bare">
+  <noscript><p class="noscript">Kinolune OS: JavaScript is required. API: <a href="/api/v1/openapi.yaml">/api/v1/openapi.yaml</a>.</p></noscript>
 </div>
-<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="alerts" class="sr-only" role="alert"></div>
+<div id="announce" class="sr-only" aria-live="polite"></div>
+<!-- Liquid-glass lens filters (spec §3.9) are built here by js/glass.js. -->
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs id="lg-defs"></defs></svg>
 </body>
 </html>

@@ -305,7 +305,7 @@ paths:
   /api/v1/info:
     get:
       security: []
-      summary: Version and TLS fingerprint (for pinning)
+      summary: Version, TLS fingerprint (for pinning), install language and host name
       responses:
         "200":
           description: OK
@@ -318,6 +318,14 @@ paths:
                   api_version: {type: integer}
                   os_version: {type: string}
                   tls_fingerprint: {type: string, example: "ab:cd:…"}
+                  language:
+                    type: string
+                    description: Install language from install.json ("" if unknown), for the login screen
+                    example: ru
+                  hostname:
+                    type: string
+                    description: Host name ("" if it cannot be read), for the login screen
+                    example: kinolune
   /api/v1/openapi.yaml:
     get:
       security: []

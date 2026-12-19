@@ -28,7 +28,7 @@ const (
 // Unit is a unit the admin UI shows.
 type Unit struct {
 	Name string `json:"name"`
-	// Title is a human name for the UI (Russian; the UI translates by name).
+	// Title is an English fallback name; the UI localizes by unit name.
 	Title string `json:"title"`
 	// Restartable: the restart button is offered.
 	Restartable bool `json:"restartable"`
@@ -38,18 +38,18 @@ type Unit struct {
 // be queried, restarted or have their journal read: the polkit rule allows
 // manage-units for exactly the restartable ones.
 var OurUnits = []Unit{
-	{"alpha-media.service", "Медиасервер", true},
-	{"alpha-admin.service", "Админка", true},
-	{"alpha-updated.service", "Обновления", true},
-	{"smb.service", "Общие папки (SMB)", true},
-	{"wsdd.service", "Обнаружение в сети Windows", true},
-	{"avahi-daemon.service", "Обнаружение в сети (mDNS)", true},
-	{"smartd.service", "Мониторинг дисков (SMART)", true},
-	{"chronyd.service", "Время", true},
-	{"NetworkManager.service", "Сеть", false},
-	{"firewalld.service", "Файрвол", false},
+	{"alpha-media.service", "Media server", true},
+	{"alpha-admin.service", "Admin panel", true},
+	{"alpha-updated.service", "Updates", true},
+	{"smb.service", "Shared folders (SMB)", true},
+	{"wsdd.service", "Windows network discovery", true},
+	{"avahi-daemon.service", "Network discovery (mDNS)", true},
+	{"smartd.service", "Disk monitoring (SMART)", true},
+	{"chronyd.service", "Time", true},
+	{"NetworkManager.service", "Network", false},
+	{"firewalld.service", "Firewall", false},
 	{"sshd.service", "SSH", false},
-	{"cockpit.socket", "Расширенный режим (Cockpit)", false},
+	{"cockpit.socket", "Advanced mode (Cockpit)", false},
 }
 
 func findUnit(name string) (Unit, bool) {

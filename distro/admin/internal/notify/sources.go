@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -61,7 +62,7 @@ const (
 // used, or the key to resolve when it has room again.
 func FromSpace(path string, used float64, free uint64) (n Notice, resolve string, ok bool) {
 	key := "space:" + path
-	params := map[string]string{"path": path, "percent": fmt.Sprintf("%.0f", used*100), "free": humanBytes(free)}
+	params := map[string]string{"path": path, "percent": fmt.Sprintf("%.0f", used*100), "free": humanBytes(free), "free_bytes": strconv.FormatUint(free, 10)}
 	switch {
 	case used >= SpaceCritical:
 		return Notice{Key: key, Code: CodeSpaceFull, Level: Critical, Params: params}, "", true

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -313,13 +314,24 @@ func TestUnauthenticated(t *testing.T) {
 	if ui.code != 200 || !strings.Contains(ui.raw, "/static/js/app.js") || !strings.Contains(ui.header.Get("Content-Security-Policy"), "default-src 'self'") {
 		t.Fatalf("index: %d %s", ui.code, ui.header.Get("Content-Security-Policy"))
 	}
-	if r := c.do("GET", "/static/i18n/uk.json", nil); r.code != 200 || r.body["nav.updates"] != "Оновлення" {
+	if r := c.do("GET", "/static/i18n/uk.json", nil); r.code != 200 || r.body["tab.updates"] != "Оновлення" {
 		t.Fatalf("static: %d %.80s", r.code, r.raw)
 	}
 	want(t, c.do("GET", "/static/missing.js", nil), 404, "")
 	r := c.do("GET", "/api/v1/info", nil)
 	want(t, r, 200, "")
-	if r.body["tls_fingerprint"] != "ab:cd" {
+	if r.body["tls_fingerprint"] != "ab:cd" || r.body["language"] != "uk" || r.body["hostname"] != "kinolune" {
+		t.Fatalf("%s", r.raw)
+	}
+	// Without install.json and a readable host name both are empty, not missing.
+	e.srv.Info.Install = nil
+	e.srv.Info.Hostname = func() (string, error) { return "", errors.New("no host name") }
+	r = c.do("GET", "/api/v1/info", nil)
+	want(t, r, 200, "")
+	if l, ok := r.body["language"]; !ok || l != "" {
+		t.Fatalf("%s", r.raw)
+	}
+	if h, ok := r.body["hostname"]; !ok || h != "" {
 		t.Fatalf("%s", r.raw)
 	}
 	// A forged cookie does not work.
@@ -399,7 +411,7 @@ func TestNonAdminCannotLogIn(t *testing.T) {
 	c := e.client()
 	r := c.login("boris", "battery staple")
 	want(t, r, 403, "not_admin")
-	if r.body["message"] != NotAdminMessage || NotAdminMessage != "Нет прав администратора" {
+	if r.body["error"] != NotAdminCode || NotAdminCode != "not_admin" || r.body["message"] != NotAdminMessage || NotAdminMessage != "Нет прав администратора" {
 		t.Fatalf("%s", r.raw)
 	}
 	if strings.Contains(r.header.Get("Set-Cookie"), CookieName) || e.srv.Sessions.Len() != 0 {
@@ -449,7 +461,7 @@ func TestServicesAPI(t *testing.T) {
 	c := e.admin()
 	r := c.do("GET", "/api/v1/services/alpha-media.service", nil)
 	want(t, r, 200, "")
-	if r.body["active_state"] != "active" || r.body["title"] != "Медиасервер" {
+	if r.body["active_state"] != "active" || r.body["title"] != "Media server" {
 		t.Fatalf("%s", r.raw)
 	}
 	want(t, c.do("GET", "/api/v1/services/getty@tty1.service", nil), 404, "not_found")

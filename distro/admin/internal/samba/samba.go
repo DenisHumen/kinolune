@@ -52,6 +52,13 @@ type Settings struct {
 // TimeMachine reports whether the TimeMachine share is on.
 func (s Settings) TimeMachine() bool { return !s.TimeMachineOff }
 
+// Share comments are English fallbacks: Windows clients show them as is and
+// the admin UI localizes by share name.
+const (
+	mediaComment = "Media library"
+	usersComment = "Personal folders"
+)
+
 // Share describes one share for the API.
 type Share struct {
 	Name    string `json:"name"`
@@ -64,8 +71,8 @@ type Share struct {
 // Shares lists the shares s renders.
 func Shares(s Settings) []Share {
 	out := []Share{
-		{Name: "Media", Comment: "Медиатека", Path: MediaDir, Guest: s.MediaGuestRead},
-		{Name: "Users", Comment: "Личные папки", Path: UsersDir},
+		{Name: "Media", Comment: mediaComment, Path: MediaDir, Guest: s.MediaGuestRead},
+		{Name: "Users", Comment: usersComment, Path: UsersDir},
 	}
 	if s.TimeMachine() {
 		out = append(out, Share{Name: "TimeMachine", Comment: "Time Machine", Path: TimeMachDir})
@@ -101,7 +108,7 @@ func Render(s Settings) string {
 	}
 	w("")
 	w("[Media]")
-	w("    comment = Медиатека")
+	w("    comment = %s", mediaComment)
 	w("    path = %s", MediaDir)
 	w("    browseable = yes")
 	w("    read only = no")
@@ -120,7 +127,7 @@ func Render(s Settings) string {
 	w("    force directory mode = 2775")
 	w("")
 	w("[Users]")
-	w("    comment = Личные папки")
+	w("    comment = %s", usersComment)
 	w("    path = %s", UsersDir)
 	w("    browseable = yes")
 	w("    read only = no")

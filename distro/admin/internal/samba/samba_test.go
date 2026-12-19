@@ -103,3 +103,19 @@ func TestSettingsRoundTrip(t *testing.T) {
 		t.Fatal("broken file accepted")
 	}
 }
+
+// Share comments are English fallbacks (Windows clients show them as is; the
+// admin UI localizes by share name), and the rendered config uses the same.
+func TestShareCommentsAreEnglish(t *testing.T) {
+	conf := lines(Render(Settings{}))
+	for _, sh := range Shares(Settings{}) {
+		for _, r := range sh.Comment {
+			if r > 0x7e {
+				t.Fatalf("share %s: comment %q is not English", sh.Name, sh.Comment)
+			}
+		}
+		if !conf["comment = "+sh.Comment] {
+			t.Fatalf("share %s: comment %q not in the rendered config", sh.Name, sh.Comment)
+		}
+	}
+}

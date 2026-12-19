@@ -111,11 +111,7 @@ func (s *Server) systemInfo(w http.ResponseWriter, r *http.Request, _ *auth.Sess
 		proc = "/proc"
 	}
 	resp := systemResponse{OSVersion: s.Info.OSVersion, TLSFingerprint: s.Info.TLSFingerprint}
-	hn := s.Info.Hostname
-	if hn == nil {
-		hn = os.Hostname
-	}
-	resp.Hostname, _ = hn()
+	resp.Hostname = s.hostname()
 	if b, err := os.ReadFile(filepath.Join(proc, "sys/kernel/osrelease")); err == nil {
 		resp.Kernel = strings.TrimSpace(string(b))
 	}
