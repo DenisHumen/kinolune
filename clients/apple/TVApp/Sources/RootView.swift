@@ -96,7 +96,13 @@ struct RootView: View {
             if phase == .background { lockSettings { profiles.enteredBackground() } }
             // BUG-100: back in the app, the rows and counts are read again
             // (files may have come and gone meanwhile).
-            if phase == .background { setup.background() }
+            if phase == .background {
+                setup.background()
+                // LIB-030: the log goes into the file, in background time
+                // and off the main thread; tvOS may end the app in the
+                // background without a word.
+                if let library = browse.library { BackgroundCheckpoint.start { library.checkpoint() } }
+            }
             if phase == .active, old == .background {
                 Task {
                     await setup.foreground()

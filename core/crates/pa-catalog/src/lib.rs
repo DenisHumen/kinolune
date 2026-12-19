@@ -120,6 +120,7 @@ mod cloud_state;
 mod cloud_sync;
 mod connect;
 mod content_kind;
+mod db_settings;
 mod delete;
 mod details;
 pub mod disc;
@@ -196,6 +197,7 @@ pub use book_metadata::{BookMetadataOptions, BookMetadataReport, BookProviders};
 pub use cloud_sync::{CloudSyncRun, CloudSyncStatus};
 pub use connect::{Connector, LocalConnector, SourceOpener, SourcesConnector};
 pub use content_kind::{FolderKind, OwnVideo};
+pub use db_settings::DbSettings;
 pub use delete::{DeleteReport, SourceDeletion};
 pub use details::{Credit, ExternalId, Extra, FileRef, ItemDetails, Rating, TechInfo};
 pub use ed2k::{

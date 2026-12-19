@@ -126,12 +126,71 @@ pub enum Error {
     },
 }
 
+/// How far before the copy a rollback went to the journal is applied
+/// again from (LIB-030): an op received just before the copy was made may
+/// have reached the library after it.
+const REPLAY_MARGIN_MS: i64 = 5 * 60 * 1000;
+
+/// LIB-030: what the server does after a repair of the library database.
+///
+/// - The library connection (shared with the sync hub) is opened anew.
+/// - After a rollback to a copy (or a rebuild that lost user data) the
+///   ops the sync hub journaled since the copy go into the library again:
+///   devices do not send them again, as the hub's vector counts them. The
+///   rollback is remembered in the journal (`restored_at` of the backups),
+///   so one that a crash interrupted is replayed at the next start.
+fn repair_follower(
+    library: Library,
+    hub: sync::Hub,
+    catalog: std::sync::Arc<pa_catalog::Catalog>,
+) -> libraries::RepairFollower {
+    std::sync::Arc::new(move |report: Option<&pa_catalog::RepairReport>| {
+        let since = match report {
+            Some(r) => {
+                if let Err(e) = library.reopen() {
+                    tracing::error!(error = %e, "library connection not reopened after a repair");
+                }
+                match (&r.restored, r.user_data_lost) {
+                    (Some(copy), _) => Some((
+                        copy.made_at_ms.saturating_sub(REPLAY_MARGIN_MS),
+                        Some(copy.made_at_ms),
+                    )),
+                    (None, true) => Some((0, None)),
+                    (None, false) => None,
+                }
+            }
+            None => None,
+        };
+        let restored_at = catalog.restored_at();
+        // A rollback not yet followed (the server stopped before it was):
+        // its copy is not known any more, the whole journal goes again.
+        let since = since.or((restored_at > hub.replayed_rollback()).then_some((0, None)));
+        let Some((since, copy_ms)) = since else {
+            return;
+        };
+        match hub.replay_into_library(since, copy_ms) {
+            Ok(_) => {
+                if let Err(e) = hub.set_replayed_rollback(restored_at) {
+                    tracing::warn!(error = %e, "sync: the replay after a rollback is not remembered");
+                }
+            }
+            Err(e) => tracing::error!(error = %e, "sync: journal not applied after a rollback"),
+        }
+    })
+}
+
 /// The library database shared by request handlers. SQLite allows one
 /// writer; the mutex serializes access, and handlers run queries in
 /// `spawn_blocking` so the async workers never wait on it.
+///
+/// Every clone (the request handlers, the sync hub, the background runs)
+/// shares one connection: [`reopen`](Self::reopen) swaps it for all of them
+/// after a repair of the file (LIB-030), and requests in flight wait on the
+/// mutex instead of failing.
 #[derive(Clone)]
 pub struct Library {
     conn: Arc<Mutex<Connection>>,
+    path: Arc<PathBuf>,
 }
 
 impl Library {
@@ -143,7 +202,26 @@ impl Library {
         })?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
+            path: Arc::new(path.to_owned()),
         })
+    }
+
+    /// LIB-030: opens the database file anew and puts the new connection in
+    /// place of the old one for every clone, after a repair of the file (a
+    /// connection opened before it may hold a file that is no longer the
+    /// database). Waits for the query in flight; queries that come meanwhile
+    /// wait too. On failure the old connection stays. Blocking.
+    pub fn reopen(&self) -> Result<(), Error> {
+        let fresh = pa_library::open(self.path.as_path()).map_err(|source| Error::Library {
+            path: self.path.as_ref().clone(),
+            source,
+        })?;
+        let old = {
+            let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            std::mem::replace(&mut *conn, fresh)
+        };
+        drop(old);
+        Ok(())
     }
 
     /// Runs `f` with the connection on the blocking thread pool.
@@ -299,8 +377,11 @@ impl Server {
             let activity = activity.clone();
             let events = events.clone();
             tokio::task::spawn_blocking(move || {
-                let library = Library::open(&path)?;
+                // LIB-030: check/repair/roll back and the pre-migration copy
+                // run before any other connection opens the file; a rollback
+                // renames files under an open connection otherwise.
                 let media = media::Media::open(&path, &data_dir)?;
+                let library = Library::open(&path)?;
                 let hub = sync::Hub::open(
                     &journal,
                     library.clone(),
@@ -411,6 +492,16 @@ impl Server {
             &data_dir.join("cache"),
             anidb.clone(),
         );
+        // LIB-030: every repair of the library database is followed by the
+        // library connection and the sync hub; a repair on open is followed
+        // here, before anyone is served.
+        {
+            let follower = repair_follower(library.clone(), hub.clone(), media.catalog().clone());
+            let libraries = libraries.clone();
+            tokio::task::spawn_blocking(move || libraries.follow_repairs(follower))
+                .await
+                .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+        }
         // Transcoding (SRV-008): working files in the cache, emptied now.
         let transcoder = transcode::Transcoder::new(
             config.transcode.clone(),

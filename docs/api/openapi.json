@@ -7404,6 +7404,17 @@
             "description": "Scans waiting.",
             "minimum": 0
           },
+          "repair": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RepairNotice",
+                "description": "LIB-030: the library database was repaired since the server started."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "scan": {
             "oneOf": [
               {
@@ -9023,6 +9034,41 @@
               "null"
             ],
             "description": "The relay the server is reachable through; absent without one."
+          }
+        }
+      },
+      "RepairNotice": {
+        "type": "object",
+        "description": "LIB-030: the library database was repaired; kept until the server restarts.",
+        "required": [
+          "repaired_at_ms",
+          "damaged_tables",
+          "user_data_lost"
+        ],
+        "properties": {
+          "damaged_tables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tables with rows that could not be read; a scan brings back what\nthey derive from the files."
+          },
+          "repaired_at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the repair was made (ms since the epoch)."
+          },
+          "restored_from_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The intact copy the database was rolled back to (ms since the\nepoch); what was written after it is gone."
+          },
+          "user_data_lost": {
+            "type": "boolean",
+            "description": "Some marks or progress are lost and no intact copy had them."
           }
         }
       },

@@ -280,3 +280,132 @@ fn family_letters_go_along_and_only_when_they_changed() {
     round(&phone, "m2", "two");
     assert!(file.exists());
 }
+
+/// LIB-030 (5): a device with one film on a local source of its own, for
+/// the rollback tests: progress needs a fingerprinted file.
+fn device_with_a_film(id: &'static str, media: &std::path::Path) -> Device {
+    let path = media.join("Movies/The Matrix 1999.mkv");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let data: Vec<u8> = (0..150_000u32)
+        .map(|i| (i as u8).wrapping_mul(31).wrapping_add(2))
+        .collect();
+    std::fs::write(&path, data).unwrap();
+    let d = device(id);
+    d.catalog
+        .add_source(None, "local", "Films", media.to_str().unwrap(), None)
+        .unwrap();
+    d.catalog
+        .scan(None, &pa_scanner::CancelToken::new(), &mut |_| {})
+        .unwrap();
+    d
+}
+
+fn the_film(cat: &Catalog) -> pa_catalog::ItemRef {
+    cat.movies()
+        .unwrap()
+        .iter()
+        .find(|m| m.title.contains("Matrix"))
+        .unwrap()
+        .id
+}
+
+fn position(d: &Device) -> Option<i64> {
+    d.catalog
+        .progress(the_film(&d.catalog))
+        .unwrap()
+        .map(|p| p.position_ms)
+}
+
+fn save(d: &Device, position: i64) {
+    std::thread::sleep(std::time::Duration::from_millis(3));
+    let now = pa_catalog::pa_sync::hlc::system_ms() as i64;
+    assert!(
+        d.catalog
+            .save_progress(the_film(&d.catalog), position, 8_160_000, now, false)
+            .unwrap()
+    );
+}
+
+/// Makes a daily copy of the device's library; returns its path.
+fn copy(d: &Device) -> std::path::PathBuf {
+    let db = d.catalog.path().to_path_buf();
+    let conn = pa_library::open(&db).unwrap();
+    pa_library::backups::make_copy(&conn, &db, pa_library::backups::CopyKind::Daily).unwrap()
+}
+
+/// Breaks the header of the device's database and opens it again: the
+/// newest copy takes its place.
+fn roll_back(d: &mut Device) -> pa_catalog::RepairReport {
+    let db = d.catalog.path().to_path_buf();
+    d.catalog = Catalog::open(d._dir.path().join("other.db")).unwrap();
+    for suffix in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", db.display()));
+    }
+    let mut bytes = std::fs::read(&db).unwrap();
+    bytes[..100].fill(0);
+    std::fs::write(&db, bytes).unwrap();
+    d.catalog = Catalog::open(&db).unwrap();
+    d.catalog.take_repair().unwrap()
+}
+
+/// LIB-030 (5): what was saved after the copy comes back from the device's
+/// own journal in the cloud, once.
+#[test]
+fn a_rolled_back_library_reads_its_own_cloud_journal() {
+    let cloud_dir = tempfile::tempdir().unwrap();
+    let cloud = LocalFs::new(cloud_dir.path()).unwrap();
+    let key = SealKey::new("fam", 1, &[3; 32]);
+    let media = tempfile::tempdir().unwrap();
+    let mut d = device_with_a_film("phone", media.path());
+    save(&d, 1_000_000);
+    d.round(&cloud, &key);
+    let copy = copy(&d);
+    save(&d, 5_000_000);
+    d.round(&cloud, &key);
+
+    let report = roll_back(&mut d);
+    assert_eq!(report.restored.unwrap().copy, copy);
+    assert_eq!(position(&d), Some(1_000_000));
+
+    let run = d.round(&cloud, &key);
+    assert_eq!(run.status.last_error, None, "{:?}", run.status);
+    assert_eq!(position(&d), Some(5_000_000));
+    // Once: the next round has nothing to read.
+    assert_eq!(d.round(&cloud, &key).changed, 0);
+    assert_eq!(position(&d), Some(5_000_000));
+}
+
+/// LIB-030 (5): the family key changed after the copy (a device left the
+/// family), and the journal was written anew with the new key. The copy
+/// still names the old key; what was saved after it is read from the
+/// journal before the journal is written anew.
+#[test]
+fn a_rollback_after_a_key_change_keeps_what_came_after_the_copy() {
+    let cloud_dir = tempfile::tempdir().unwrap();
+    let cloud = LocalFs::new(cloud_dir.path()).unwrap();
+    let old = SealKey::new("fam", 1, &[3; 32]);
+    let new = SealKey::new("fam", 2, &[4; 32]);
+    let media = tempfile::tempdir().unwrap();
+    let mut d = device_with_a_film("phone", media.path());
+    save(&d, 1_000_000);
+    d.round(&cloud, &old);
+    copy(&d);
+    d.round(&cloud, &new);
+    save(&d, 5_000_000);
+    let run = d.round(&cloud, &new);
+    assert_eq!(run.status.last_error, None, "{:?}", run.status);
+
+    let report = roll_back(&mut d);
+    assert!(report.restored.is_some());
+    assert_eq!(position(&d), Some(1_000_000));
+
+    let run = d.round(&cloud, &new);
+    assert_eq!(run.status.last_error, None, "{:?}", run.status);
+    assert_eq!(position(&d), Some(5_000_000));
+    // The journal is the new key's, and the next device reads 5_000_000.
+    let text =
+        std::fs::read_to_string(cloud_dir.path().join(".kinolune/state/phone.jsonl")).unwrap();
+    assert!(text.contains("sb1.2.") && !text.contains("sb1.1."));
+    assert_eq!(d.round(&cloud, &new).changed, 0);
+    assert_eq!(position(&d), Some(5_000_000));
+}

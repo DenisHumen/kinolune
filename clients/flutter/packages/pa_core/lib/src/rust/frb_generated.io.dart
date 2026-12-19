@@ -1254,6 +1254,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreCredit dco_decode_core_credit(dynamic raw);
 
   @protected
+  CoreDbSettings dco_decode_core_db_settings(dynamic raw);
+
+  @protected
   CoreDeleteEntry dco_decode_core_delete_entry(dynamic raw);
 
   @protected
@@ -4143,6 +4146,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreCredit sse_decode_core_credit(SseDeserializer deserializer);
+
+  @protected
+  CoreDbSettings sse_decode_core_db_settings(SseDeserializer deserializer);
 
   @protected
   CoreDeleteEntry sse_decode_core_delete_entry(SseDeserializer deserializer);
@@ -7870,6 +7876,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_core_credit(CoreCredit self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_db_settings(
+    CoreDbSettings self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_core_delete_entry(

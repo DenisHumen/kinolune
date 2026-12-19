@@ -309,3 +309,9 @@
 /* UI-050 */
 "Control from a phone" = "Керування з телефона";
 "While a video plays here, the phones of this profile show a remote for it." = "Поки тут іде відео, на телефонах цього профілю є пульт до нього.";
+
+/* LIB-030 */
+"Library restored" = "Медіатеку відновлено";
+"Its file was damaged, so a copy made %@ is back. Newer marks may be missing." = "Файл був пошкоджений, повернулася копія (%@). Новіші позначки могли зникнути.";
+"Its file was damaged. Some marks and progress may be missing." = "Файл був пошкоджений. Частина позначок і прогресу могла зникнути.";
+"Its file was damaged. Your marks and progress are safe." = "Файл був пошкоджений. Позначки й прогрес на місці.";

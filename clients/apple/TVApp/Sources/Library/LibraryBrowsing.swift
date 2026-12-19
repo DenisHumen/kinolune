@@ -107,10 +107,26 @@ protocol LibraryBrowsing: Sendable {
     func recordSetting(_ key: String, _ text: String?) throws -> Bool
     /// TV-011: the profiles of this library; they filter every list above.
     var profileService: ProfileService? { get }
+    /// LIB-030: the last repair of the library file the user was not told
+    /// of yet; once.
+    func takeRepair() -> LibraryRepairNotice?
+    /// LIB-030: moves the write-ahead log into the file before tvOS
+    /// suspends the app (it may end it without a word).
+    func checkpoint()
+}
+
+/// LIB-030: the library file was damaged and mended itself.
+struct LibraryRepairNotice: Equatable, Sendable {
+    /// When the copy it rolled back to was made; nil: rebuilt in place.
+    let restoredFrom: Date?
+    /// Some marks or progress may be gone (no intact copy had them).
+    let userDataLost: Bool
 }
 
 extension LibraryBrowsing {
     func newest(limit _: Int) throws -> [NewTitle] { [] }
+    func takeRepair() -> LibraryRepairNotice? { nil }
+    func checkpoint() {}
     /// By title, whatever the setting (what does not depend on the order).
     func movies() throws -> [TVItem] { try movies(watchedLast: false) }
     func shows() throws -> [TVItem] { try shows(watchedLast: false) }
@@ -289,6 +305,17 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
     }
 
     var profileService: ProfileService? { self }
+
+    func takeRepair() -> LibraryRepairNotice? {
+        browser.takeRepair().map {
+            LibraryRepairNotice(
+                restoredFrom: $0.restoredFromMs.map { Date(timeIntervalSince1970: Double($0) / 1000) },
+                userDataLost: $0.userDataLost
+            )
+        }
+    }
+
+    func checkpoint() { _ = try? browser.checkpoint() }
 }
 
 extension TVItem {

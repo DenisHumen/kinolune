@@ -834,3 +834,81 @@ async fn protocol_2_devices_exchange_logs_and_damaged_entries_are_asked_again() 
     assert_eq!(n, 3);
     hub.stop().await;
 }
+
+/// LIB-030 (5), the own-server half: a device that rolled its database
+/// back comes with an empty vector (`hello{vv: {}}`) and gets back every
+/// op it had sent before the rollback; a device with its full vector gets
+/// nothing. This pins the hub's `missing_for`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_device_gets_its_own_ops_back_after_a_rollback() {
+    const N: u32 = 5;
+    let tmp = tempfile::tempdir().unwrap();
+    let hub = Running::start(tmp.path()).await;
+    let (mut phone, _) = connect_as(
+        hub.addr,
+        "phone",
+        ProtoRange::LOCAL,
+        Some(VersionVector::default()),
+    )
+    .await;
+    drain(&mut phone).await;
+
+    let mut log = NodeLog::new("phone").unwrap();
+    let ops: Vec<Op> = (0..N)
+        .map(|i| {
+            progress_op(
+                "phone",
+                700 + i,
+                1_000 * u64::from(i + 1),
+                1_763_000_000_000 + u64::from(i),
+            )
+        })
+        .collect();
+    for op in &ops {
+        let entry = log.append_frame(&OpFrame::plain(op).unwrap());
+        send(&mut phone, &Message::Op(entry.frame())).await;
+    }
+    let acked: Vec<OpId> = drain(&mut phone)
+        .await
+        .into_iter()
+        .filter_map(|m| match m {
+            Message::Ack(a) => Some(a.op_id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(acked.len(), N as usize, "every op acked: {acked:?}");
+    drop(phone);
+
+    // Rolled back: the device knows nothing of its own ops any more.
+    let (mut phone, h) = connect_as(
+        hub.addr,
+        "phone",
+        ProtoRange::LOCAL,
+        Some(VersionVector::default()),
+    )
+    .await;
+    assert_eq!(h.vv.as_ref().unwrap().get("phone"), u64::from(N));
+    let mut back: Vec<OpId> = drain(&mut phone)
+        .await
+        .into_iter()
+        .filter_map(|m| match m {
+            Message::Op(f) if f.log.is_some() => Some(f.open().unwrap().op_id),
+            _ => None,
+        })
+        .collect();
+    let mut sent: Vec<OpId> = ops.iter().map(|op| op.op_id).collect();
+    back.sort();
+    sent.sort();
+    assert_eq!(back, sent, "its own ops come back");
+    drop(phone);
+
+    // With its full vector the device gets nothing.
+    let (mut phone, _) = connect_as(hub.addr, "phone", ProtoRange::LOCAL, Some(log.vector())).await;
+    let again = drain(&mut phone)
+        .await
+        .into_iter()
+        .filter(|m| matches!(m, Message::Op(_)))
+        .count();
+    assert_eq!(again, 0, "nothing it already has");
+    hub.stop().await;
+}

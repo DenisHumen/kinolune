@@ -33,7 +33,7 @@ import 'ui_settings.dart';
 import 'watch_marks.dart';
 
 // These functions are ignored because they are not marked as `pub`: `ai_fallback`, `ai_settings`, `anidb_account`, `anime_lists`, `app_lock`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// `true` if `path` is a database of the Dart `pa_library` v0.
 Future<bool> isLegacyV0Library({required String path}) =>
@@ -222,6 +222,11 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required CoreLibraryQuery query,
     required bool pinnedHome,
   });
+
+  /// LIB-030 (1): the SQLite settings of the library connection (journal
+  /// mode, `synchronous`, autocheckpoint, Apple full sync, SQLite
+  /// version), for tests on each OS.
+  Future<CoreDbSettings> dbSettings();
 
   /// Deletes a category; its items stay in the library.
   Future<void> deleteCategory({required PlatformInt64 id});
@@ -1313,6 +1318,59 @@ class CoreContinueItem {
           item == other.item &&
           progress == other.progress &&
           upNext == other.upNext;
+}
+
+/// LIB-030 (1): what the durability of writes rests on, for tests on each
+/// OS ([`CoreLibrary::db_settings`]).
+class CoreDbSettings {
+  /// `PRAGMA journal_mode`: `wal` for a library.
+  final String journalMode;
+
+  /// `PRAGMA synchronous`: 1 (NORMAL) outside durable writes, 2 (FULL)
+  /// during them.
+  final PlatformInt64 synchronous;
+
+  /// `PRAGMA wal_autocheckpoint`, in pages; 0 means never.
+  final PlatformInt64 walAutocheckpoint;
+
+  /// `PRAGMA fullfsync` (Apple platforms).
+  final bool fullfsync;
+
+  /// `PRAGMA checkpoint_fullfsync` (Apple platforms).
+  final bool checkpointFullfsync;
+
+  /// `select sqlite_version()`.
+  final String sqliteVersion;
+
+  const CoreDbSettings({
+    required this.journalMode,
+    required this.synchronous,
+    required this.walAutocheckpoint,
+    required this.fullfsync,
+    required this.checkpointFullfsync,
+    required this.sqliteVersion,
+  });
+
+  @override
+  int get hashCode =>
+      journalMode.hashCode ^
+      synchronous.hashCode ^
+      walAutocheckpoint.hashCode ^
+      fullfsync.hashCode ^
+      checkpointFullfsync.hashCode ^
+      sqliteVersion.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreDbSettings &&
+          runtimeType == other.runtimeType &&
+          journalMode == other.journalMode &&
+          synchronous == other.synchronous &&
+          walAutocheckpoint == other.walAutocheckpoint &&
+          fullfsync == other.fullfsync &&
+          checkpointFullfsync == other.checkpointFullfsync &&
+          sqliteVersion == other.sqliteVersion;
 }
 
 /// What [`CoreLibrary::import_v0`] did.

@@ -112,5 +112,22 @@
   "people.newpassword": "Новий пароль, щонайменше 8 символів",
   "people.savepassword": "Змінити пароль",
   "people.remove": "Прибрати {name}? Увійти на цей сервер більше не вийде.",
-  "people.exists": "Це ім’я вже зайняте."
+  "people.exists": "Це ім’я вже зайняте.",
+  "library.restoredTitle": "Медіатеку відновлено",
+  "library.restoredFromCopy": "Файл бази був пошкоджений, повернулася копія від {time} (відкат {window}). Папки перескановуються.",
+  "library.restoredWithLoss": "Файл бази був пошкоджений. Частина позначок і прогресу могла зникнути. Папки перескановуються.",
+  "library.restoredWhole": "Файл бази був пошкоджений і перебудований. Позначки й прогрес на місці. Папки перескановуються.",
+  "library.window.underMinute": "менше ніж на хвилину",
+  "library.window.minutes.one": "приблизно на {n} хвилину",
+  "library.window.minutes.few": "приблизно на {n} хвилини",
+  "library.window.minutes.many": "приблизно на {n} хвилин",
+  "library.window.minutes.other": "приблизно на {n} хвилини",
+  "library.window.hours.one": "приблизно на {n} годину",
+  "library.window.hours.few": "приблизно на {n} години",
+  "library.window.hours.many": "приблизно на {n} годин",
+  "library.window.hours.other": "приблизно на {n} години",
+  "library.window.days.one": "приблизно на {n} день",
+  "library.window.days.few": "приблизно на {n} дні",
+  "library.window.days.many": "приблизно на {n} днів",
+  "library.window.days.other": "приблизно на {n} дня"
 }

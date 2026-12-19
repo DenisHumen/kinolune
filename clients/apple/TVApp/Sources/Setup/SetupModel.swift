@@ -34,6 +34,8 @@ final class SetupModel: ObservableObject {
     /// Asked to be read since the app came to the front: a server that is
     /// off is not asked at every change of the family.
     private var asked: Set<Int64> = []
+    /// LIB-030: a repair at launch came before the service was open.
+    private var fillWhenOpen = false
     /// Files or profiles came: the screens read the library again.
     var onLibraryChanged: (() async -> Void)?
     /// TV-014: the name of another device and the title it started.
@@ -93,6 +95,20 @@ final class SetupModel: ObservableObject {
         let queue = DispatchQueue(label: "app.kinolune.tv.remote", qos: .utility)
         RemoteLink.shared.tell = { playing in queue.async { made.tellPlaying(playing) } }
         await foreground()
+        if fillWhenOpen {
+            fillWhenOpen = false
+            fill()
+        }
+    }
+
+    /// LIB-030: the library file was repaired at launch: every folder is
+    /// read again (what the damaged tables lost comes back with a scan).
+    func fillAfterRepair() {
+        guard service != nil else {
+            fillWhenOpen = true
+            return
+        }
+        fill()
     }
 
     func foreground() async {

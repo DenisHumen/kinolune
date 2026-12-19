@@ -112,5 +112,22 @@
   "people.newpassword": "Новый пароль, не короче 8 символов",
   "people.savepassword": "Сменить пароль",
   "people.remove": "Убрать {name}? Войти на этот сервер больше не получится.",
-  "people.exists": "Это имя уже занято."
+  "people.exists": "Это имя уже занято.",
+  "library.restoredTitle": "Медиатека восстановлена",
+  "library.restoredFromCopy": "Файл базы был повреждён, вернулась копия от {time} (откат {window}). Папки пересканируются.",
+  "library.restoredWithLoss": "Файл базы был повреждён. Часть отметок и прогресса могла пропасть. Папки пересканируются.",
+  "library.restoredWhole": "Файл базы был повреждён и пересобран. Отметки и прогресс на месте. Папки пересканируются.",
+  "library.window.underMinute": "меньше чем на минуту",
+  "library.window.minutes.one": "примерно на {n} минуту",
+  "library.window.minutes.few": "примерно на {n} минуты",
+  "library.window.minutes.many": "примерно на {n} минут",
+  "library.window.minutes.other": "примерно на {n} минуты",
+  "library.window.hours.one": "примерно на {n} час",
+  "library.window.hours.few": "примерно на {n} часа",
+  "library.window.hours.many": "примерно на {n} часов",
+  "library.window.hours.other": "примерно на {n} часа",
+  "library.window.days.one": "примерно на {n} день",
+  "library.window.days.few": "примерно на {n} дня",
+  "library.window.days.many": "примерно на {n} дней",
+  "library.window.days.other": "примерно на {n} дня"
 }
