@@ -2,3 +2,4 @@
   - Что: домен (по DEC-004), HTTPS, `download.<domain>` → Cloudflare R2.
   - deps: DEC-004 · size: S · parallel: yes · веха: M8 · ref: 05 §6.3, S §4
   - done when: домен и поддомен работают по HTTPS.
+  - Состояние (2026-12-19): kinolune.com работает по HTTPS. Ждём: поддомен загрузок `download.kinolune.com` (сейчас не отвечает) — владелец.
