@@ -24,6 +24,16 @@ final class NoticeFeeds: ObservableObject {
     /// New titles of the notice on the screen: a scan adds to them.
     private var batch: [TVItem] = []
     private var live: Set<String>?
+    /// LIB-030: a repair taken while the profile gate was up; the core
+    /// tells it only once, so it waits here.
+    private(set) var pendingRepair: LibraryRepairNotice?
+    /// The repair on the screen or waiting, kept if the gate comes up.
+    private var postedRepair: LibraryRepairNotice?
+    /// The library was asked for a repair once since launch.
+    private var repairAsked = false
+    /// A repair found at launch: the folders are read again (a repair of
+    /// the open library has the core scan by itself).
+    var onRepairAtLaunch: (() -> Void)?
 
     init(center: NoticeCenter? = nil) { self.center = center ?? NoticeCenter() }
 
@@ -88,6 +98,71 @@ final class NoticeFeeds: ObservableObject {
         return Notice(
             id: libraryID, icon: .movie, title: String(localized: "New in the library"),
             detail: names.count > 3 ? String(localized: "\(shown) and \(names.count - 3) more") : shown
+        )
+    }
+
+    // MARK: Repair (LIB-030)
+
+    nonisolated static let repairID = "library-repair"
+    /// As long as on the phone.
+    nonisolated static let repairSeconds: Double = 20
+
+    /// The profile gate comes up or goes: nothing about the library shows
+    /// over it, a repair is told after it.
+    func setMuted(_ up: Bool) {
+        if up, center.current?.id == Self.repairID || center.waiting.contains(where: { $0.id == Self.repairID }) {
+            pendingRepair = pendingRepair ?? postedRepair
+        }
+        center.muted = up
+        if !up { flushPendingRepair() }
+    }
+
+    func flushPendingRepair() {
+        guard !center.muted, let repair = pendingRepair else { return }
+        pendingRepair = nil
+        repaired(repair)
+    }
+
+    /// Asks `library` for a repair not told yet (off the main actor).
+    func readRepair(from library: LibraryBrowsing) async {
+        let repair = await Task.detached(priority: .utility) { library.takeRepair() }.value
+        took(repair)
+    }
+
+    /// What one ask for a repair gave; the first ask is the launch.
+    func took(_ repair: LibraryRepairNotice?) {
+        let atLaunch = !repairAsked
+        repairAsked = true
+        guard let repair else { return }
+        repaired(repair)
+        if atLaunch { onRepairAtLaunch?() }
+    }
+
+    func repaired(_ repair: LibraryRepairNotice, now: Date = .now) {
+        guard !center.muted else {
+            pendingRepair = repair
+            return
+        }
+        postedRepair = repair
+        center.post(Self.notice(for: repair, now: now))
+    }
+
+    nonisolated static func notice(for repair: LibraryRepairNotice, now: Date = .now) -> Notice {
+        let detail: String
+        if let from = repair.restoredFrom {
+            let format = RelativeDateTimeFormatter()
+            format.unitsStyle = .full
+            format.locale = Locale.current
+            let ago = format.localizedString(for: from, relativeTo: now)
+            detail = String(localized: "Its file was damaged, so a copy made \(ago) is back. Newer marks may be missing.")
+        } else if repair.userDataLost {
+            detail = String(localized: "Its file was damaged. Some marks and progress may be missing.")
+        } else {
+            detail = String(localized: "Its file was damaged. Your marks and progress are safe.")
+        }
+        return Notice(
+            id: repairID, icon: .history, title: String(localized: "Library restored"),
+            detail: detail, seconds: repairSeconds
         )
     }
 

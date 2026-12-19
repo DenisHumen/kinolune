@@ -3,7 +3,7 @@
 // phone opens from the QR code.
 
 import * as api from './api.js';
-import { t, tn } from './i18n.js';
+import { lang, t, tn } from './i18n.js';
 import { el, every, show, svg } from './ui.js';
 
 const DOWNLOADS = 'https://github.com/DenisHumen/kinolune/releases';
@@ -43,14 +43,52 @@ export function linkPanel(user) {
   return node;
 }
 
+/** When the copy a repair rolled back to was made: the time, and the day if not today. */
+function copyTime(ms) {
+  const at = new Date(ms);
+  const today = at.toDateString() === new Date().toDateString();
+  return new Intl.DateTimeFormat(lang, today ? { hour: '2-digit', minute: '2-digit' }
+    : { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(at);
+}
+
+/**
+ * How much a rollback took back: minutes under an hour, hours under two
+ * days, then days; under a minute is said so, never rounded up to one.
+ */
+export function lossWindow(ms) {
+  const minutes = Math.round(Math.max(0, ms) / 60000);
+  if (minutes < 1) return t('library.window.underMinute');
+  if (minutes < 60) return tn('library.window.minutes', minutes);
+  const hours = Math.round(ms / 3600000);
+  if (hours < 48) return tn('library.window.hours', hours);
+  return tn('library.window.days', Math.round(ms / 86400000));
+}
+
+/** LIB-030: the library database was repaired since the server started. */
+function repairNotice(r) {
+  const text = r.restored_from_ms != null
+    ? t('library.restoredFromCopy', { time: copyTime(r.restored_from_ms), window: lossWindow(r.repaired_at_ms - r.restored_from_ms) })
+    : r.user_data_lost ? t('library.restoredWithLoss') : t('library.restoredWhole');
+  const notice = status('wait', t('library.restoredTitle'), text);
+  notice.dataset.test = 'repair';
+  return notice;
+}
+
 /** The panel with the running scan; `onchange` gets every answer. */
 export function scanPanel(onchange) {
+  const repair = el('div', { hidden: true });
   const title = el('p', {});
   const detail = el('p', { class: 'small muted' });
   const bar = el('progress', { max: 1 });
-  const node = el('section', { class: 'panel', 'data-test': 'scan', 'aria-live': 'polite' }, title, bar, detail);
+  const node = el('section', { class: 'panel', 'data-test': 'scan', 'aria-live': 'polite' }, repair, title, bar, detail);
+  let shown = null;
   every(1000, node, async () => {
     const s = await api.libraries();
+    if (shown !== (s.repair?.repaired_at_ms ?? null)) {
+      shown = s.repair?.repaired_at_ms ?? null;
+      repair.replaceChildren(...(s.repair ? [repairNotice(s.repair)] : []));
+      repair.hidden = !s.repair;
+    }
     const files = s.libraries.reduce((n, l) => n + l.files, 0);
     const running = s.scan || s.queued_scans > 0;
     node.dataset.state = running ? 'running' : 'done';

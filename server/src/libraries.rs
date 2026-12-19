@@ -232,10 +232,32 @@ struct Inner {
     /// Kicks the metadata worker.
     kick: Mutex<Option<mpsc::Sender<()>>>,
     worker: Mutex<Option<JoinHandle<()>>>,
+    /// LIB-030: the last repair of the library database, for the admin
+    /// page; kept until the server restarts.
+    last_repair: Mutex<Option<RepairNotice>>,
+    /// LIB-030: what the rest of the server does after a repair
+    /// ([`Libraries::follow_repairs`]).
+    follower: Mutex<Option<RepairFollower>>,
 }
+
+/// [`Libraries::follow_repairs`]: called with the report of a repair, or
+/// with `None` to check that nothing of an earlier one is left undone.
+pub type RepairFollower = Arc<dyn Fn(Option<&pa_catalog::RepairReport>) + Send + Sync>;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// When the core repaired the database: the time in the name of the
+/// damaged file it kept (`<name>.corrupt-<unix ms>`), else now.
+fn repaired_at_ms(report: &pa_catalog::RepairReport) -> i64 {
+    report
+        .kept
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| n.rsplit_once(".corrupt-"))
+        .and_then(|(_, ms)| ms.parse().ok())
+        .unwrap_or_else(now_ms)
 }
 
 fn now_ms() -> i64 {
@@ -297,8 +319,70 @@ impl Libraries {
                 watcher: Mutex::new(None),
                 kick: Mutex::new(None),
                 worker: Mutex::new(None),
+                last_repair: Mutex::new(None),
+                follower: Mutex::new(None),
             }),
         }
+    }
+
+    /// LIB-030: takes the catalog's report of a repair of the library
+    /// database (on open or while open), keeps it for the admin page and
+    /// queues a scan of every library: the rows of the damaged derived
+    /// tables come back with a scan. Called at start, after each scan and
+    /// by the status handler, so the rescan does not wait for the admin.
+    ///
+    /// Blocking: the follower ([`follow_repairs`](Self::follow_repairs))
+    /// reopens the library connection and replays the sync journal.
+    pub fn absorb_repair(&self) {
+        if self.take_repair() {
+            self.request_scan(None);
+        }
+    }
+
+    /// LIB-030: `follower` runs after every repair of the library database,
+    /// before the admin is told of it: the rest of the server follows the
+    /// repaired file (its library connection, what the sync hub applied).
+    /// Takes a repair made on open now, so it is followed before the server
+    /// serves anyone. Blocking.
+    pub fn follow_repairs(&self, follower: RepairFollower) {
+        *lock(&self.inner.follower) = Some(Arc::clone(&follower));
+        self.take_repair();
+        follower(None);
+    }
+
+    /// Takes the catalog's report of a repair, has it followed and keeps
+    /// the notice; `true` if there was one.
+    fn take_repair(&self) -> bool {
+        let Some(report) = self.inner.catalog.take_repair() else {
+            return false;
+        };
+        let follower = lock(&self.inner.follower).clone();
+        if let Some(follow) = follower {
+            follow(Some(&report));
+        }
+        let notice = RepairNotice {
+            repaired_at_ms: repaired_at_ms(&report),
+            restored_from_ms: report.restored.as_ref().map(|r| r.made_at_ms),
+            damaged_tables: report
+                .tables
+                .iter()
+                .filter(|t| t.damaged)
+                .map(|t| t.name.clone())
+                .collect(),
+            user_data_lost: report.user_data_lost,
+        };
+        tracing::info!(
+            restored_from_ms = ?notice.restored_from_ms,
+            user_data_lost = notice.user_data_lost,
+            "library database was repaired: scanning every library again"
+        );
+        *lock(&self.inner.last_repair) = Some(notice);
+        true
+    }
+
+    /// The last repair of the library database since the server started.
+    pub fn last_repair(&self) -> Option<RepairNotice> {
+        lock(&self.inner.last_repair).clone()
     }
 
     /// The library views the scans and runs work on.
@@ -339,6 +423,8 @@ impl Libraries {
             }
         }
         self.start_worker();
+        // LIB-030: a repair on open queues the full scan itself.
+        self.absorb_repair();
         let any = self
             .inner
             .catalog
@@ -516,6 +602,8 @@ impl Libraries {
                 error,
             });
             self.kick_metadata();
+            // LIB-030: the scan runs the daily check, which may repair.
+            self.absorb_repair();
         }
     }
 
@@ -1238,6 +1326,24 @@ pub struct LibrariesStatus {
     pub last_metadata: Option<MetadataSummary>,
     /// Metadata from providers is on (`[metadata] enabled`).
     pub metadata_enabled: bool,
+    /// LIB-030: the library database was repaired since the server started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repair: Option<RepairNotice>,
+}
+
+/// LIB-030: the library database was repaired; kept until the server restarts.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct RepairNotice {
+    /// When the repair was made (ms since the epoch).
+    pub repaired_at_ms: i64,
+    /// The intact copy the database was rolled back to (ms since the
+    /// epoch); what was written after it is gone.
+    pub restored_from_ms: Option<i64>,
+    /// Tables with rows that could not be read; a scan brings back what
+    /// they derive from the files.
+    pub damaged_tables: Vec<String>,
+    /// Some marks or progress are lost and no intact copy had them.
+    pub user_data_lost: bool,
 }
 
 /// A new library.
@@ -1339,6 +1445,12 @@ pub(crate) async fn status(
     who: Who,
 ) -> Result<Json<LibrariesStatus>, AuthError> {
     admin(&auth, who, peer)?;
+    {
+        let libraries = libraries.clone();
+        tokio::task::spawn_blocking(move || libraries.absorb_repair())
+            .await
+            .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+    }
     let infos = libraries.infos().await?;
     let (scan, queued, metadata, last_metadata) = libraries.progress();
     Ok(Json(LibrariesStatus {
@@ -1348,6 +1460,7 @@ pub(crate) async fn status(
         metadata,
         last_metadata,
         metadata_enabled: libraries.inner.metadata.enabled,
+        repair: libraries.last_repair(),
     }))
 }
 

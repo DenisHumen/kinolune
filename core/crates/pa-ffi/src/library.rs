@@ -196,6 +196,65 @@ pub struct LibrarySearchResults {
     pub episodes: Vec<LibraryItem>,
 }
 
+/// LIB-030 (6): a repair of the library database the user is told of. No
+/// file paths: the screen says what happened, the details are in the log.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LibraryRepair {
+    /// When the copy the library rolled back to was made (Unix ms); `None`
+    /// if the file was rebuilt in place.
+    pub restored_from_ms: Option<i64>,
+    /// Some of what the user made is gone and no intact copy had it.
+    pub user_data_lost: bool,
+    /// Tables that could not be read whole (rows may be missing until the
+    /// next scan or the family brings them back).
+    pub damaged_tables: Vec<String>,
+}
+
+impl From<c::RepairReport> for LibraryRepair {
+    fn from(r: c::RepairReport) -> Self {
+        Self {
+            restored_from_ms: r.restored.map(|x| x.made_at_ms),
+            user_data_lost: r.user_data_lost,
+            damaged_tables: r
+                .tables
+                .into_iter()
+                .filter(|t| t.damaged)
+                .map(|t| t.name)
+                .collect(),
+        }
+    }
+}
+
+/// LIB-030 (1): the SQLite settings the durability of writes rests on, as
+/// the library connection has them (checked by a test on each OS).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DbSettingsInfo {
+    /// `"wal"` for the library.
+    pub journal_mode: String,
+    /// 0 off, 1 normal, 2 full, 3 extra.
+    pub synchronous: i64,
+    /// Pages of log after which a commit moves it into the file; 0 never.
+    pub wal_autocheckpoint: i64,
+    /// `F_FULLFSYNC` on commit (Apple platforms).
+    pub fullfsync: bool,
+    /// `F_FULLFSYNC` on checkpoint (Apple platforms).
+    pub checkpoint_fullfsync: bool,
+    pub sqlite_version: String,
+}
+
+impl From<c::DbSettings> for DbSettingsInfo {
+    fn from(d: c::DbSettings) -> Self {
+        Self {
+            journal_mode: d.journal_mode,
+            synchronous: d.synchronous,
+            wal_autocheckpoint: d.wal_autocheckpoint,
+            fullfsync: d.fullfsync,
+            checkpoint_fullfsync: d.checkpoint_fullfsync,
+            sqlite_version: d.sqlite_version,
+        }
+    }
+}
+
 /// The library database, opened for reading by the screens.
 #[derive(uniffi::Object)]
 pub struct CoreLibraryBrowser {
@@ -247,6 +306,28 @@ impl CoreLibraryBrowser {
             family: Mutex::default(),
             filling: Mutex::new(None),
         }))
+    }
+
+    /// LIB-030: the last repair of the database the user was not told of
+    /// yet; once. After a repair at launch the core does not scan again by
+    /// itself: the client scans the sources then, so the rows of damaged
+    /// derived tables come back (the TV app: `NoticeFeeds.onRepairAtLaunch`
+    /// -> `SetupModel.fillAfterRepair`). A scan that meets damage while
+    /// running repairs the database and runs once more on its own.
+    pub fn take_repair(&self) -> Option<LibraryRepair> {
+        self.catalog.take_repair().map(Into::into)
+    }
+
+    /// LIB-030 (1): moves the write-ahead log into the database file and
+    /// empties it; call it when the app goes to the background, where the
+    /// system may end it without a word. `true` if the whole log was moved.
+    pub fn checkpoint(&self) -> Result<bool, LibraryBrowseError> {
+        Ok(self.catalog.checkpoint()?)
+    }
+
+    /// LIB-030 (1): the SQLite settings of the library connection.
+    pub fn db_settings(&self) -> Result<DbSettingsInfo, LibraryBrowseError> {
+        Ok(self.catalog.db_settings()?.into())
     }
 
     /// Continue Watching with Up Next, latest first.

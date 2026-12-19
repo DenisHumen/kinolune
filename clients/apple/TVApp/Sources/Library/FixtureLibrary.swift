@@ -31,7 +31,37 @@ struct FixtureLibrary: LibraryBrowsing {
 
     private static let vanished = Vanished()
 
+    /// LIB-030: launch argument for a library that was repaired on open
+    /// (the notice of UI tests and screenshots).
+    static let repairArgument = "-fixtureRepair"
+
+    /// A repair told once, like the core's.
+    final class RepairOnce: @unchecked Sendable {
+        private let lock = NSLock()
+        private var repair: LibraryRepairNotice?
+
+        init(_ repair: LibraryRepairNotice?) { self.repair = repair }
+
+        func take() -> LibraryRepairNotice? {
+            lock.withLock {
+                defer { repair = nil }
+                return repair
+            }
+        }
+    }
+
+    /// Rolled back to a copy of two hours ago.
+    static let sampleRepair = LibraryRepairNotice(restoredFrom: Date(timeIntervalSinceNow: -2 * 3600), userDataLost: false)
+    static let launchRepair = RepairOnce(
+        ProcessInfo.processInfo.arguments.contains(repairArgument) ? sampleRepair : nil
+    )
+
     var empty = false
+    var repairs: RepairOnce = FixtureLibrary.launchRepair
+
+    func takeRepair() -> LibraryRepairNotice? { repairs.take() }
+
+    func checkpoint() {}
     /// Profiles of this library (TV-011).
     var profiles: FixtureProfiles = .single()
 

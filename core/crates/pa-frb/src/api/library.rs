@@ -219,6 +219,38 @@ impl From<c::Item> for CoreItem {
     }
 }
 
+/// LIB-030 (1): what the durability of writes rests on, for tests on each
+/// OS ([`CoreLibrary::db_settings`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreDbSettings {
+    /// `PRAGMA journal_mode`: `wal` for a library.
+    pub journal_mode: String,
+    /// `PRAGMA synchronous`: 1 (NORMAL) outside durable writes, 2 (FULL)
+    /// during them.
+    pub synchronous: i64,
+    /// `PRAGMA wal_autocheckpoint`, in pages; 0 means never.
+    pub wal_autocheckpoint: i64,
+    /// `PRAGMA fullfsync` (Apple platforms).
+    pub fullfsync: bool,
+    /// `PRAGMA checkpoint_fullfsync` (Apple platforms).
+    pub checkpoint_fullfsync: bool,
+    /// `select sqlite_version()`.
+    pub sqlite_version: String,
+}
+
+impl From<c::DbSettings> for CoreDbSettings {
+    fn from(s: c::DbSettings) -> Self {
+        Self {
+            journal_mode: s.journal_mode,
+            synchronous: s.synchronous,
+            wal_autocheckpoint: s.wal_autocheckpoint,
+            fullfsync: s.fullfsync,
+            checkpoint_fullfsync: s.checkpoint_fullfsync,
+            sqlite_version: s.sqlite_version,
+        }
+    }
+}
+
 /// Playback state of an item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreProgress {
@@ -892,6 +924,13 @@ impl CoreLibrary {
     /// there). `true` if the whole log was written.
     pub fn checkpoint(&self) -> Result<bool> {
         Ok(self.catalog.checkpoint()?)
+    }
+
+    /// LIB-030 (1): the SQLite settings of the library connection (journal
+    /// mode, `synchronous`, autocheckpoint, Apple full sync, SQLite
+    /// version), for tests on each OS.
+    pub fn db_settings(&self) -> Result<CoreDbSettings> {
+        Ok(self.catalog.db_settings()?.into())
     }
 
     /// Reaches SMB and WebDAV sources through the source manager

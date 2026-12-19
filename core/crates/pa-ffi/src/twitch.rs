@@ -194,7 +194,7 @@ enum Api {
 /// Twitch for one library database.
 #[derive(uniffi::Object)]
 pub struct TwitchService {
-    conn: Mutex<Connection>,
+    conn: Mutex<LiveDb>,
     rt: tokio::runtime::Runtime,
     api: Option<Api>,
     pending: Mutex<Option<tw::DeviceAuthorization>>,
@@ -214,6 +214,79 @@ fn now_ms() -> i64 {
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Identity of the file at a path: another file put in its place by a
+/// rename has another one. `None` where it cannot be told (there a file
+/// another process has open is not renamed over either).
+#[cfg(unix)]
+fn file_id(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(path).ok().map(|m| (m.dev(), m.ino()))
+}
+
+#[cfg(not(unix))]
+fn file_id(_path: &Path) -> Option<(u64, u64)> {
+    None
+}
+
+/// The Twitch connection to the library database (LIB-030). When the
+/// library is repaired on open it may put a rebuilt file or an intact copy
+/// in place of the damaged one (a rename): a connection opened before
+/// would keep reading and writing the file kept aside. So the connection
+/// is opened again when the file at the path is another one. A repair
+/// while the library is open writes over the same file and needs nothing.
+struct LiveDb {
+    path: PathBuf,
+    conn: Connection,
+    id: Option<(u64, u64)>,
+}
+
+impl LiveDb {
+    fn open(path: PathBuf) -> Result<Self> {
+        // Told before opening: a file replaced in between is reopened on
+        // the next use instead of never.
+        let id = file_id(&path);
+        let conn = pa_library::open(&path)?;
+        Ok(Self { path, conn, id })
+    }
+
+    /// Follows the file now at the path. A failed reopen keeps the old
+    /// connection (its error shows on use) and is tried again next time.
+    fn follow(&mut self) {
+        let now = file_id(&self.path);
+        if now.is_some()
+            && now != self.id
+            && let Ok(conn) = pa_library::open(&self.path)
+        {
+            self.conn = conn;
+            self.id = now;
+        }
+    }
+}
+
+/// The locked Twitch connection ([`LiveDb`]).
+struct Db<'a>(MutexGuard<'a, LiveDb>);
+
+impl std::ops::Deref for Db<'_> {
+    type Target = Connection;
+    fn deref(&self) -> &Connection {
+        &self.0.conn
+    }
+}
+
+impl std::ops::DerefMut for Db<'_> {
+    fn deref_mut(&mut self) -> &mut Connection {
+        &mut self.0.conn
+    }
+}
+
+impl TwitchService {
+    fn db(&self) -> Db<'_> {
+        let mut guard = lock(&self.conn);
+        guard.follow();
+        Db(guard)
+    }
 }
 
 fn non_empty(s: &str) -> Option<String> {
@@ -392,7 +465,7 @@ impl TwitchService {
             }
         })?;
         let now = now_ms();
-        let conn = lock(&self.conn);
+        let conn = self.db();
         Ok(users
             .iter()
             .map(|u| {
@@ -449,7 +522,7 @@ impl TwitchService {
     }
 
     fn favorites(&self) -> Result<Vec<TwitchChannel>> {
-        let found = lt::favorites(&lock(&self.conn), PROFILE)?;
+        let found = lt::favorites(&self.db(), PROFILE)?;
         Ok(found
             .into_iter()
             .filter_map(|f| f.streamer)
@@ -461,7 +534,7 @@ impl TwitchService {
     }
 
     fn is_favorite(&self, user_id: &str) -> Result<bool> {
-        let found = lt::favorites(&lock(&self.conn), PROFILE)?;
+        let found = lt::favorites(&self.db(), PROFILE)?;
         Ok(found.iter().any(|f| f.user_id == user_id))
     }
 
@@ -477,7 +550,7 @@ impl TwitchService {
             async move { h.followed_overview(&id, 500).await }
         })?;
         let now = now_ms();
-        let conn = lock(&self.conn);
+        let conn = self.db();
         Ok(found
             .into_iter()
             .filter_map(|f| f.user)
@@ -570,7 +643,7 @@ impl TwitchService {
             Arc::new(rc::UreqFetcher::new(USER_AGENT)),
         );
         Ok(Arc::new(Self {
-            conn: Mutex::new(pa_library::open(&db_path)?),
+            conn: Mutex::new(LiveDb::open(PathBuf::from(db_path))?),
             rt,
             api,
             pending: Mutex::new(None),
@@ -593,7 +666,7 @@ impl TwitchService {
 
     /// Kid and restricted profiles have no Twitch (UI-015).
     pub fn allowed(&self) -> Result<bool> {
-        let p = pa_library::profiles::activate_recent(&lock(&self.conn))?;
+        let p = pa_library::profiles::activate_recent(&self.db())?;
         Ok(!p.is_kid && !p.is_restricted())
     }
 
@@ -757,7 +830,7 @@ impl TwitchService {
             return Err(TwitchError::SignedOut);
         }
         let now = now_ms();
-        let mut conn = lock(&self.conn);
+        let mut conn = self.db();
         if lt::streamer(&conn, &channel.user_id)?.is_none() {
             let model = pa_model::Streamer {
                 user_id: channel.user_id.clone(),
@@ -797,13 +870,13 @@ impl TwitchService {
                 async move { h.get_videos(&q).await }
             })?;
             let now = now_ms();
-            let conn = lock(&self.conn);
+            let conn = self.db();
             for v in &page.items {
                 tw::chapters::store::store_video(&conn, v, now)?;
             }
         }
         let query = lt::VideoQuery::default();
-        let found = lt::channel_videos(&lock(&self.conn), PROFILE, &user_id, &query)?;
+        let found = lt::channel_videos(&self.db(), PROFILE, &user_id, &query)?;
         Ok(found
             .into_iter()
             .map(|e| {
@@ -825,7 +898,7 @@ impl TwitchService {
 
     /// Chapters of a recording the library has stored.
     pub fn chapters(&self, video_id: String) -> Result<Vec<TwitchChapter>> {
-        let conn = lock(&self.conn);
+        let conn = self.db();
         let mut out = Vec::new();
         for s in lt::segments(&conn, &lt::SegmentOwner::Video(video_id))? {
             if let Some(category) = lt::category(&conn, &s.game_id)? {
@@ -884,7 +957,7 @@ impl TwitchService {
             duration_ms: (duration_ms > 0).then_some(duration_ms),
         };
         progress::report_position(
-            &mut lock(&self.conn),
+            &mut self.db(),
             &mut LocalOnly::new("local"),
             &Thresholds::default(),
             &report,

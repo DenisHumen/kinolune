@@ -306,6 +306,63 @@ impl SqliteJournal {
         Ok((frames, end))
     }
 
+    /// LIB-030: the stored ops received at `since_ms` or later, oldest
+    /// first, each with when it was received (to apply them again after the
+    /// library was rolled back).
+    pub fn received_since(&self, since_ms: i64) -> Result<Vec<(OpFrame, i64)>, JournalError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT seq, op_id, enc, body, received_ms FROM journal
+             WHERE received_ms >= ?1 ORDER BY seq",
+        )?;
+        let rows = stmt.query_map(params![since_ms], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)?,
+            ))
+        })?;
+        let mut frames = Vec::new();
+        for row in rows {
+            let (seq, op_id, enc, body, received_ms) = row?;
+            frames.push((
+                OpFrame {
+                    op_id: op_id
+                        .parse::<OpId>()
+                        .map_err(|_| JournalError::Corrupt("op id"))?,
+                    seq: Some(u64::try_from(seq).map_err(|_| JournalError::Corrupt("seq"))?),
+                    log: None,
+                    payload: Payload { enc, body },
+                },
+                received_ms,
+            ));
+        }
+        Ok(frames)
+    }
+
+    /// A value of the hub's own state (`hub_meta`).
+    pub fn meta(&self, key: &str) -> Result<Option<String>, JournalError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT value FROM hub_meta WHERE key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Sets a value of the hub's own state (`hub_meta`).
+    pub fn set_meta(&self, key: &str, value: &str) -> Result<(), JournalError> {
+        self.conn.execute(
+            "INSERT INTO hub_meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
     /// Moves the WAL into the main file (on shutdown).
     pub fn checkpoint(&self) -> Result<(), JournalError> {
         self.conn

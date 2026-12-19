@@ -35,6 +35,7 @@
 pub mod journal;
 mod playback;
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -78,6 +79,9 @@ pub(crate) struct Event {
     pub(crate) from: u64,
     pub(crate) frame: Utf8Bytes,
 }
+
+/// `hub_meta` key of [`Hub::replayed_rollback`].
+const REPLAYED_ROLLBACK: &str = "library_rollback_replayed";
 
 /// `from` of the ops this server makes itself (no connection has it).
 const OWN: u64 = 0;
@@ -347,6 +351,77 @@ impl Hub {
         if let Ok(Err(e)) = done {
             tracing::warn!(error = %e, "sync journal checkpoint failed");
         }
+    }
+
+    /// LIB-030: applies the journaled ops received at `since_ms` or later
+    /// to the library again, oldest first, after the library was rolled back
+    /// to an older copy: devices do not send them again (the hub's vector
+    /// counts them), so only the journal still has them. Ops of this server
+    /// (Media API progress) are in the journal too. Blocking. Returns how
+    /// many ops changed the library.
+    ///
+    /// `copy_ms`: when the copy the library went back to was made, if known.
+    /// The copy holds what the library had then, so an op received at that
+    /// time or later goes through the same rule as live ([`apply_remote`],
+    /// in journal order: a `Watched` wins even over a newer position, as it
+    /// did live). An op received before it may already be in the copy: it
+    /// is applied only if the library holds nothing newer for its title, so
+    /// a replay never takes a newer change back. A title the library holds
+    /// nothing for when the replay starts is not in the copy: all of its
+    /// ops go through the live rule.
+    ///
+    /// [`apply_remote`]: pa_library::progress::apply_remote
+    pub fn replay_into_library(
+        &self,
+        since_ms: i64,
+        copy_ms: Option<i64>,
+    ) -> Result<usize, JournalError> {
+        let frames = self.journal().received_since(since_ms)?;
+        let conn = self
+            .inner
+            .library
+            .conn
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let tx = conn.unchecked_transaction()?;
+        let mut replay = Replay {
+            copy_ms,
+            received_ms: 0,
+            fresh: HashMap::new(),
+        };
+        let mut applied = 0;
+        for (frame, received_ms) in &frames {
+            replay.received_ms = *received_ms;
+            if apply_to_conn(&tx, frame, Some(&mut replay)) {
+                applied += 1;
+            }
+        }
+        tx.commit()?;
+        tracing::info!(
+            since_ms,
+            journaled = frames.len(),
+            applied,
+            "sync: journal applied to the rolled back library again"
+        );
+        Ok(applied)
+    }
+
+    /// LIB-030: the library rollback (`pa_library::backups::restored_at`)
+    /// the journal was last applied again after; 0: none.
+    pub fn replayed_rollback(&self) -> i64 {
+        self.journal()
+            .meta(REPLAYED_ROLLBACK)
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    }
+
+    /// Remembers that the journal was applied again after the library
+    /// rollback of `restored_at`.
+    pub fn set_replayed_rollback(&self, restored_at: i64) -> Result<(), JournalError> {
+        self.journal()
+            .set_meta(REPLAYED_ROLLBACK, &restored_at.to_string())
     }
 
     fn journal(&self) -> std::sync::MutexGuard<'_, SqliteJournal> {
@@ -999,19 +1074,43 @@ pub(crate) enum Stored {
 /// read (encrypted, newer schema) are only journaled. Runs on a blocking
 /// thread.
 fn apply_to_library(library: &Library, frame: &OpFrame) {
+    let conn = library.conn.lock().unwrap_or_else(|e| e.into_inner());
+    apply_to_conn(&conn, frame, None);
+}
+
+/// LIB-030: where a replay of the journal ([`Hub::replay_into_library`])
+/// is, for [`apply_to_conn`].
+struct Replay {
+    /// When the copy the library went back to was made, if known.
+    copy_ms: Option<i64>,
+    /// When the op being applied was received.
+    received_ms: i64,
+    /// Titles (profile, key) met so far: `true` if the library held
+    /// nothing for one when the replay started.
+    fresh: HashMap<(String, String), bool>,
+}
+
+/// [`apply_to_library`] on a locked connection. With `replay` (LIB-030, the
+/// journal applied again after a rollback) an op that may already be in the
+/// copy is skipped if the library holds a newer change for its title (see
+/// [`Hub::replay_into_library`]). Returns `true` if the op was applied.
+fn apply_to_conn(
+    conn: &pa_library::rusqlite::Connection,
+    frame: &OpFrame,
+    replay: Option<&mut Replay>,
+) -> bool {
     if frame.payload.enc != proto::ENC_PLAIN {
-        return;
+        return false;
     }
     let Ok(op) = frame.open() else {
-        return;
+        return false;
     };
     let Some(change) = pa_sync::library::progress_change(&op.body) else {
-        return;
+        return false;
     };
     let Ok(at_ms) = i64::try_from(op.hlc.wall_ms) else {
-        return;
+        return false;
     };
-    let conn = library.conn.lock().unwrap_or_else(|e| e.into_inner());
     // SRV-022: progress of an account of the server family reaches this
     // server before the person ever signed in here; keep it.
     let profile = match &change {
@@ -1029,7 +1128,37 @@ fn apply_to_library(library: &Library, frame: &OpFrame) {
     {
         tracing::warn!(error = %e, "sync: profile of a family account not created");
     }
-    if let Err(e) = pa_library::progress::apply_remote(&conn, &change, at_ms, &op.hlc.device) {
-        tracing::warn!(error = %e, "sync: progress not written to the library");
+    if let Some(replay) = replay {
+        let (key, profile) = match &change {
+            pa_library::progress::ProgressChange::Position { key, profile, .. }
+            | pa_library::progress::ProgressChange::Watched { key, profile }
+            | pa_library::progress::ProgressChange::Unwatched { key, profile } => (key, profile),
+        };
+        let key = key.to_string();
+        let held = |newer_than: i64| {
+            conn.query_row(
+                "SELECT 1 FROM progress p JOIN profiles f ON f.id = p.profile_id
+                 WHERE f.sync_id = ?1 AND p.media_key = ?2 AND p.updated_at_ms > ?3",
+                pa_library::rusqlite::params![profile, key, newer_than],
+                |_| Ok(()),
+            )
+            .is_ok()
+        };
+        // The first op of a title in this replay sees what the copy holds.
+        let fresh = *replay
+            .fresh
+            .entry((profile.clone(), key.clone()))
+            .or_insert_with(|| !held(i64::MIN));
+        let after_copy = replay.copy_ms.is_some_and(|c| replay.received_ms >= c);
+        if !fresh && !after_copy && held(at_ms) {
+            return false;
+        }
+    }
+    match pa_library::progress::apply_remote(conn, &change, at_ms, &op.hlc.device) {
+        Ok(applied) => applied,
+        Err(e) => {
+            tracing::warn!(error = %e, "sync: progress not written to the library");
+            false
+        }
     }
 }

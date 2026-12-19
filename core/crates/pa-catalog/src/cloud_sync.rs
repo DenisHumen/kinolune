@@ -274,7 +274,26 @@ impl Catalog {
             Folder::journal(device_id)
                 .is_ok_and(|p| matches!(vfs.stat(&p), Err(e) if e.kind() == ErrorKind::NotFound))
         };
+        let mut changed = 0;
         if family.as_deref() != Some(ours.as_str()) || gone() {
+            // LIB-030 (5): a library back on a copy that still names an
+            // older family key would write its journal anew from the copy
+            // and lose what the journal holds since the copy. When the key
+            // changed after the copy, the journal was already written anew
+            // with the current key: its own ops are read first.
+            if self.lost_since_last_cloud_sync()? {
+                let folder = Folder::with_trust(vfs, trust).with_seal(seal);
+                match folder.own_ops(device_id) {
+                    Ok(own) => {
+                        for op in &own {
+                            if let Ok(true) = self.apply_remote(op) {
+                                changed += 1;
+                            }
+                        }
+                    }
+                    Err(e) => return self.cloud_failed(BackendError::from(e).code()),
+                }
+            }
             match self.start_cloud_journal(device_id, seal, &ours, vfs) {
                 Ok(true) => (cursors, snapshot) = ("{}".to_owned(), 0),
                 Ok(false) => {}
@@ -328,7 +347,7 @@ impl Catalog {
         // watched in it last year.
         let late = |op: &Op| !matches!(op.body, OpBody::ProfileUpsert { .. });
         ops.sort_by(|a, b| (late(a), &a.hlc, a.op_id).cmp(&(late(b), &b.hlc, b.op_id)));
-        let (mut changed, mut refused) = (0, 0);
+        let mut refused = 0;
         for op in &ops {
             match self.apply_remote(op) {
                 Ok(true) => changed += 1,
@@ -365,6 +384,21 @@ impl Catalog {
             written,
             changed,
         })
+    }
+
+    /// LIB-030 (5): the library lost user data in a repair after the last
+    /// cloud round (it went back to a copy).
+    fn lost_since_last_cloud_sync(&self) -> Result<bool, Error> {
+        let lost = self.restored_at();
+        if lost == 0 {
+            return Ok(false);
+        }
+        let last: Option<i64> = self.lock().query_row(
+            "SELECT last_sync_ms FROM sync_cloud WHERE id = 1",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(last.unwrap_or(0) < lost)
     }
 
     /// The oldest own ops the cloud has not taken, at most [`WRITE_BATCH`],

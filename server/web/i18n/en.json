@@ -112,5 +112,22 @@
   "people.newpassword": "New password, at least 8 characters",
   "people.savepassword": "Change password",
   "people.remove": "Remove {name}? They can no longer sign in to this server.",
-  "people.exists": "This name is taken."
+  "people.exists": "This name is taken.",
+  "library.restoredTitle": "Library restored",
+  "library.restoredFromCopy": "The database file was damaged, so the copy from {time} is back ({window} of changes rolled back). Folders are being rescanned.",
+  "library.restoredWithLoss": "The database file was damaged. Some marks and progress may be missing. Folders are being rescanned.",
+  "library.restoredWhole": "The database file was damaged and has been rebuilt. Marks and progress are safe. Folders are being rescanned.",
+  "library.window.underMinute": "less than a minute",
+  "library.window.minutes.one": "about {n} minute",
+  "library.window.minutes.few": "about {n} minutes",
+  "library.window.minutes.many": "about {n} minutes",
+  "library.window.minutes.other": "about {n} minutes",
+  "library.window.hours.one": "about {n} hour",
+  "library.window.hours.few": "about {n} hours",
+  "library.window.hours.many": "about {n} hours",
+  "library.window.hours.other": "about {n} hours",
+  "library.window.days.one": "about {n} day",
+  "library.window.days.few": "about {n} days",
+  "library.window.days.many": "about {n} days",
+  "library.window.days.other": "about {n} days"
 }

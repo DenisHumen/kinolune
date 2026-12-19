@@ -216,6 +216,12 @@ pub fn open_in_memory() -> Result<Connection, Error> {
 pub fn configure(conn: &Connection) -> Result<(), Error> {
     conn.pragma_update(None, "foreign_keys", true)?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
+    // LIB-030 (1): on Apple systems a plain fsync does not reach the disk
+    // platter/flash, only F_FULLFSYNC does. Checkpoints (WAL -> database file)
+    // always use it, so the database file itself survives a power loss; other
+    // systems ignore the setting. Per-commit F_FULLFSYNC is only paid by
+    // [`durably`] writes.
+    conn.pragma_update(None, "checkpoint_fullfsync", true)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
     Ok(())
 }
@@ -225,7 +231,9 @@ pub fn configure(conn: &Connection) -> Result<(), Error> {
 /// WAL mode survives a crash of the app but not a power loss; `FULL`
 /// syncs the WAL at each commit of `f`, so a progress save survives
 /// pulling the plug. Only the few writes that need it pay for the sync:
-/// scans and other bulk writes stay on `NORMAL`.
+/// scans and other bulk writes stay on `NORMAL`. On Apple systems `f` also
+/// runs with `fullfsync`, because there `FULL` alone stops at the drive's
+/// cache (LIB-030): a progress save once a second can afford it.
 pub fn durably<T, E: From<rusqlite::Error>>(
     conn: &mut Connection,
     f: impl FnOnce(&mut Connection) -> Result<T, E>,
@@ -235,8 +243,10 @@ pub fn durably<T, E: From<rusqlite::Error>>(
         return f(conn);
     }
     conn.pragma_update(None, "synchronous", 2)?;
+    conn.pragma_update(None, "fullfsync", true)?;
     let out = f(conn);
     // A failed restore leaves the connection on FULL: slower, still safe.
+    let _ = conn.pragma_update(None, "fullfsync", false);
     let _ = conn.pragma_update(None, "synchronous", before);
     out
 }

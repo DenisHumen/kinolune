@@ -11,6 +11,8 @@ struct Notice: Identifiable, Equatable {
     var icon: PaIcon
     var title: String
     var detail: String
+    /// How long it stays at least; nil: the usual time.
+    var seconds: Double? = nil
 }
 
 @MainActor
@@ -69,8 +71,9 @@ final class NoticeCenter: ObservableObject {
         current = notice
         UIAccessibility.post(notification: .announcement, argument: notice.title + ". " + notice.detail)
         timer?.cancel()
-        timer = Task { [seconds, pause] in
-            try? await Task.sleep(for: .seconds(seconds()))
+        let shown = max(notice.seconds ?? 0, seconds())
+        timer = Task { [pause] in
+            try? await Task.sleep(for: .seconds(shown))
             guard !Task.isCancelled else { return }
             current = nil
             // The card leaves before the next one comes.
