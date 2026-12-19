@@ -61,7 +61,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} ${top} ${w
   <!-- Kinolune wordmark (DSN-006): Inter Display SemiBold (OFL-1.1) outlined by
        scripts/brand-wordmark.mjs; size ${SIZE}, tracking ${TRACKING} em, baseline y=0,
        cap height ${ascent.toFixed(1)}, x-height ${xHeight.toFixed(1)}. Do not edit by hand. -->
-  <path id="wordmark" fill="#f3efe4" d="${parts.join('')}"/>
+  <path id="wordmark" fill="#f4f4f5" d="${parts.join('')}"/>
 </svg>
 `;
 const out = values.out ?? join(ROOT, 'brand/src/wordmark.svg');

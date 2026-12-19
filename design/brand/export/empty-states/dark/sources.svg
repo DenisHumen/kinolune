@@ -8,8 +8,8 @@
 </defs>
 <rect width="512" height="384" fill="url(#glow)"/>
 <ellipse cx="256" cy="330" rx="170" ry="17" fill="url(#floor)"/>
-<path d="M150 132 a16 16 0 0 1 16 -16 h52 a16 16 0 0 1 12 6 l14 16 h102 a16 16 0 0 1 16 16 v128 a16 16 0 0 1 -16 16 h-180 a16 16 0 0 1 -16 -16 z" fill="#141416" stroke="#3B2E33" stroke-width="3"/>
-<path d="M150 160 H362" stroke="#3B2E33" stroke-width="3"/>
+<path d="M150 132 a16 16 0 0 1 16 -16 h52 a16 16 0 0 1 12 6 l14 16 h102 a16 16 0 0 1 16 16 v128 a16 16 0 0 1 -16 16 h-180 a16 16 0 0 1 -16 -16 z" fill="#141416" stroke="#2C2C30" stroke-width="3"/>
+<path d="M150 160 H362" stroke="#2C2C30" stroke-width="3"/>
 <g transform="translate(210 176) scale(0.08984375)">
 <defs>
   <linearGradient id="mm" x1="220" y1="190" x2="660" y2="860" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#C7C7CC"/></linearGradient>

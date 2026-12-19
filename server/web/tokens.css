@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /* The design tokens the page uses, copied from design/tokens/generated/web/tokens.css
-   (palette bordeaux-graphite, phone sizes); the test tokens_are_current checks the copy. */
+   (palette onyx, phone sizes); the test tokens_are_current checks the copy. */
 :root {
   --pa-focus-ring-width: 3px;
   --pa-motion-press: 100ms cubic-bezier(0, 0, 0.2, 1) 0ms;
@@ -21,25 +21,25 @@
   --pa-shape-card: 12px;
   --pa-shape-panel: 24px;
   --pa-control-height-md: 44px;
-  --pa-bg-sunken: #0e0b0d;
-  --pa-text-on-accent: #161214;
-  --pa-accent-default: #c27580;
-  --pa-accent-pressed: #c9858e;
-  --pa-bg-base: #161214;
-  --pa-bg-elevated: #251c1f;
-  --pa-bg-elevated-2: #2f2629;
-  --pa-bg-hover: #efe6e614;
-  --pa-bg-selected: #efe6e629;
-  --pa-text-primary: #efe6e6;
-  --pa-text-secondary: #a3949a;
-  --pa-text-tertiary: #9d8e94;
-  --pa-text-link: #c8b6a6;
-  --pa-border-subtle: #efe6e61f;
-  --pa-border-strong: #efe6e63d;
-  --pa-accent-subtle: #412b2f;
-  --pa-status-success: #8fc29a;
-  --pa-status-warning: #ddb46e;
-  --pa-status-danger: #e8838a;
-  --pa-state-progress-track: #efe6e63d;
-  --pa-focus-ring: #c27580;
+  --pa-bg-sunken: #040406;
+  --pa-text-on-accent: #08080a;
+  --pa-accent-default: #f4f4f5;
+  --pa-accent-pressed: #f4f4f5;
+  --pa-bg-base: #08080a;
+  --pa-bg-elevated: #141416;
+  --pa-bg-elevated-2: #1f1f21;
+  --pa-bg-hover: #f4f4f514;
+  --pa-bg-selected: #f4f4f529;
+  --pa-text-primary: #f4f4f5;
+  --pa-text-secondary: #96969c;
+  --pa-text-tertiary: #8f8f95;
+  --pa-text-link: #c7c7cc;
+  --pa-border-subtle: #f4f4f51f;
+  --pa-border-strong: #f4f4f53d;
+  --pa-accent-subtle: #3f3f41;
+  --pa-status-success: #7fbf8e;
+  --pa-status-warning: #d9b36a;
+  --pa-status-danger: #e07a7a;
+  --pa-state-progress-track: #f4f4f53d;
+  --pa-focus-ring: #f4f4f5;
 }

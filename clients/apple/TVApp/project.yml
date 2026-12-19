@@ -52,10 +52,15 @@ targets:
       - path: Resources
       # TV-009: palette of the v2 redesign (palette-v2.md), read at run time
       # by RedesignPalette: changing the palette is changing this one file.
+      # DSN-036: «Оникс» is the default (owner 2026-12-18).
+      - path: ../../../design/tokens/palettes/onyx.tokens.json
+        group: Design
+        buildPhase: resources
+      # DSN-036: the former №12 and «Графит и серебро» for comparison
+      # (RedesignPalette.overrideKey).
       - path: ../../../design/tokens/palettes/bordeaux-graphite.tokens.json
         group: Design
         buildPhase: resources
-      # DSN-036: «Графит и серебро» for comparison (RedesignPalette.overrideKey).
       - path: ../../../design/tokens/palettes/graphite-silver.tokens.json
         group: Design
         buildPhase: resources

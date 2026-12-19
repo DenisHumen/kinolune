@@ -25,7 +25,7 @@ case "${VERSION}" in
     *) RELEASE_TYPE=stable ;;
 esac
 
-# os-release(5). Accent colour lune.400 #49D1D8 (design/brand/README.md).
+# os-release(5). Accent: silver #C7C7CC of the «Оникс» palette (DSN-036).
 # VERSION_ID is the release of the base (dnf, bootc and image builders read it), the
 # version of Kinolune OS itself is VERSION / IMAGE_VERSION. No comment lines in the file:
 # image-builder (osbuild/images, DIST-007) rejects any line without "=".
@@ -42,7 +42,7 @@ VARIANT="NAS"
 VARIANT_ID=nas
 IMAGE_ID=kinolune-os
 IMAGE_VERSION="${VERSION}"
-ANSI_COLOR="0;38;2;73;209;216"
+ANSI_COLOR="0;38;2;199;199;204"
 LOGO=kinolune-logo-icon
 DEFAULT_HOSTNAME="kinolune"
 HOME_URL="${URL}"

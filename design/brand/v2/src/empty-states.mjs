@@ -3,7 +3,7 @@
 // Empty-state illustrations (DSN-016) in the language of logo v2 "glass-crescent":
 // flat shapes on a transparent 512×384 canvas, one soft lamp glow, line work in the glass
 // tone, the brand mark as the "hero" of each scene. Two schemes: for dark and light UI.
-// Palette v2 «Бордо и графит» (docs/design/palette-v2.md). No text: the app draws the
+// Palette «Оникс» (docs/design/palette-v2.md). No text: the app draws the
 // title and the hint under the picture in the current language.
 
 import { PALETTE as C, doc } from './common.mjs';
@@ -18,9 +18,9 @@ export const SCENES = ['library', 'sources', 'search', 'watchlist', 'offline', '
 
 const SCHEMES = {
   // dark UI (default): surface on graphite, lines in the glass tone
-  dark: { line: C.accent2, lineA: 0.55, surface: C.surface, edge: '#3B2E33', glow: C.accent, glowA: 0.2, accent: C.accent, floorA: 0.18, floor: '#000000' },
+  dark: { line: C.accent2, lineA: 0.55, surface: C.surface, edge: '#2C2C30', glow: C.accent, glowA: 0.2, accent: C.accent, floorA: 0.18, floor: '#000000' },
   // light UI
-  light: { line: '#8F6A5C', lineA: 0.6, surface: '#F4ECE8', edge: '#DDCBC4', glow: C.accent, glowA: 0.14, accent: '#B9606E', floorA: 0.1, floor: '#4A3430' },
+  light: { line: '#6E6E74', lineA: 0.6, surface: '#F2F2F4', edge: '#D6D6DA', glow: C.accent, glowA: 0.14, accent: '#3A3A3E', floorA: 0.1, floor: '#1A1A1C' },
 };
 
 const defs = (p) => `<defs>
@@ -90,7 +90,7 @@ ${brand(s, 256, 174, 74, ' opacity=".7"')}
   music: (p, s) => `<circle cx="256" cy="190" r="112" fill="${p.surface}" stroke="${p.edge}" stroke-width="3"/>
 <circle cx="256" cy="190" r="92" ${stroke(p, 2, 0.35)}/><circle cx="256" cy="190" r="76" ${stroke(p, 2, 0.3)}/><circle cx="256" cy="190" r="60" ${stroke(p, 2, 0.25)}/>
 <path d="M190 120 a96 96 0 0 1 60 -26" ${stroke(p, 5)}/>
-<circle cx="256" cy="190" r="44" fill="${s === 'dark' ? '#2E2226' : '#FFFFFF'}" stroke="${p.edge}" stroke-width="2"/>
+<circle cx="256" cy="190" r="44" fill="${s === 'dark' ? '#1F1F21' : '#FFFFFF'}" stroke="${p.edge}" stroke-width="2"/>
 ${brand(s, 256, 190, 62)}
 <circle cx="352" cy="166" r="14" fill="${p.accent}"/><path d="M364 166 V102 l28 -8 v18 l-28 8" fill="none" stroke="${p.accent}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`,
 };
