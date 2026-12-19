@@ -22,43 +22,64 @@ export function setCsrf(token) { csrf = token || ''; }
 
 /**
  * Every change made through the API, for the task dock (DIST-040): fired as
- * "task" events with {id, method, path, state: running|ok|failed, code, at}.
- * Sign-in and sign-out are not tasks.
+ * "task" events with {id, method, path, label, state: running|ok|failed,
+ * status, code, message, at, end}. Sign-in and sign-out are not tasks.
+ * `label` is opts.label of the call (a localized sentence naming the object,
+ * e.g. "Restart Media server"); without it the dock words the path itself.
  */
 export const activity = new EventTarget();
 let taskSeq = 0;
 const isTask = (method, path) => method !== 'GET' && method !== 'HEAD' && path !== '/api/v1/session';
+const emit = (detail) => activity.dispatchEvent(new CustomEvent('task', { detail }));
 
-/** Calls the API. `body` is sent as JSON. Returns the parsed body (or null). */
+/** Reads stay short; changes may take a while on the server (pool creation, updates). */
+export const TIMEOUT_READ = 15000;
+export const TIMEOUT_WRITE = 120000;
+
+/**
+ * Calls the API. `body` is sent as JSON. Returns the parsed body (or null).
+ * opts: {label, timeout (ms), quiet401, signal, task}. `task: false` keeps a
+ * change out of the task log (previews such as the storage plan, and the first
+ * step of a two-step confirmation, which always answers 409).
+ */
 export async function api(method, path, body, opts = {}) {
-  if (!isTask(method, path)) return call(method, path, body, opts);
-  const task = { id: ++taskSeq, method, path, state: 'running', at: Date.now() };
-  activity.dispatchEvent(new CustomEvent('task', { detail: { ...task } }));
+  if (opts.task === false || !isTask(method, path)) return call(method, path, body, opts);
+  const task = { id: `api-${++taskSeq}`, method, path, label: opts.label || '', state: 'running', at: Date.now() };
+  emit({ ...task });
   try {
     const r = await call(method, path, body, opts);
-    activity.dispatchEvent(new CustomEvent('task', { detail: { ...task, state: 'ok', end: Date.now() } }));
+    emit({ ...task, state: 'ok', status: 200, end: Date.now() });
     return r;
   } catch (e) {
-    activity.dispatchEvent(new CustomEvent('task', { detail: { ...task, state: 'failed', code: e.code || '', end: Date.now() } }));
+    emit({ ...task, state: 'failed', status: e.status || 0, code: e.code || '', message: e.message || '', error: e, end: Date.now() });
     throw e;
   }
 }
 
-async function call(method, path, body, { quiet401 = false } = {}) {
+async function call(method, path, body, { quiet401 = false, timeout, signal } = {}) {
   const headers = { Accept: 'application/json' };
-  const opts = { method, headers, credentials: 'same-origin', cache: 'no-store' };
+  const ctl = new AbortController();
+  const ms = timeout || (method === 'GET' || method === 'HEAD' ? TIMEOUT_READ : TIMEOUT_WRITE);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, ms);
+  if (signal) signal.addEventListener('abort', () => ctl.abort(), { once: true });
+  const opts = { method, headers, credentials: 'same-origin', cache: 'no-store', signal: ctl.signal };
   if (method !== 'GET' && method !== 'HEAD') headers['X-CSRF-Token'] = csrf;
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(body);
   }
-  let res;
+  let res, text;
   try {
     res = await fetch(path, opts);
+    text = await res.text();
   } catch (e) {
+    if (timedOut) throw new ApiError(0, 'timeout', 'timeout');
+    if (signal && signal.aborted) throw new ApiError(0, 'aborted', 'aborted');
     throw new ApiError(0, 'network', String(e && e.message || e));
+  } finally {
+    clearTimeout(timer);
   }
-  const text = await res.text();
   let data = null;
   if (text) {
     try { data = JSON.parse(text); } catch { data = { raw: text }; }
@@ -73,9 +94,14 @@ async function call(method, path, body, { quiet401 = false } = {}) {
 }
 
 export const get = (p, o) => api('GET', p, undefined, o);
-export const post = (p, b) => api('POST', p, b);
-export const put = (p, b) => api('PUT', p, b);
-export const del = (p, b) => api('DELETE', p, b);
+export const post = (p, b, o) => api('POST', p, b, o);
+export const put = (p, b, o) => api('PUT', p, b, o);
+export const del = (p, b, o) => api('DELETE', p, b, o);
+
+/** The unauthenticated /api/v1/info (hostname and install language once the server sends them). */
+export async function info() {
+  try { return await call('GET', '/api/v1/info', undefined, { quiet401: true, timeout: 5000 }); } catch { return {}; }
+}
 
 /** Logs in; returns the session ({user, role, csrf_token}). */
 export async function login(username, password) {

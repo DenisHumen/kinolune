@@ -349,3 +349,29 @@ func TestPower(t *testing.T) {
 		t.Fatalf("calls %q", got)
 	}
 }
+
+// Titles are English fallbacks: the UI localizes by unit and opening name,
+// so a raw title must never reach an English or Ukrainian page in Russian.
+func TestTitlesAreEnglishFallbacks(t *testing.T) {
+	check := func(kind, name, title string) {
+		t.Helper()
+		if title == "" {
+			t.Errorf("%s %s: empty title", kind, name)
+		}
+		for _, r := range title {
+			if r > 0x7e {
+				t.Errorf("%s %s: title %q is not an English fallback", kind, name, title)
+				break
+			}
+		}
+	}
+	for _, u := range OurUnits {
+		check("unit", u.Name, u.Title)
+	}
+	for _, o := range OurOpenings {
+		check("opening", o.Name, o.Title)
+	}
+	if u, _ := findUnit("alpha-media.service"); u.Title != "Media server" {
+		t.Fatalf("%+v", u)
+	}
+}

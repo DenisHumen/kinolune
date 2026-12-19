@@ -23,7 +23,7 @@ const (
 // from the admin UI (that would lock the user out).
 type Opening struct {
 	Name     string   `json:"name"`
-	Title    string   `json:"title"`
+	Title    string   `json:"title"` // English fallback; the UI localizes by name
 	Services []string `json:"services,omitempty"`
 	Ports    []string `json:"ports,omitempty"` // "8487/tcp"
 	// Legacy services that meant the same in older images: they count as
@@ -35,10 +35,10 @@ type Opening struct {
 // OurOpenings: media server, file sharing (SMB on 445 only, NetBIOS is
 // off), discovery, Cockpit, SSH (05 §5.1–5.2, DIST-018).
 var OurOpenings = []Opening{
-	{Name: "media", Title: "Медиасервер", Ports: []string{"8487/tcp"}},
-	{Name: "smb", Title: "Общие папки (SMB)", Ports: []string{"445/tcp"}, Legacy: []string{"samba"}},
-	{Name: "discovery", Title: "Обнаружение в сети", Services: []string{"mdns", "ws-discovery"}},
-	{Name: "cockpit", Title: "Расширенный режим (Cockpit)", Services: []string{"cockpit"}},
+	{Name: "media", Title: "Media server", Ports: []string{"8487/tcp"}},
+	{Name: "smb", Title: "Shared folders (SMB)", Ports: []string{"445/tcp"}, Legacy: []string{"samba"}},
+	{Name: "discovery", Title: "Network discovery", Services: []string{"mdns", "ws-discovery"}},
+	{Name: "cockpit", Title: "Advanced mode (Cockpit)", Services: []string{"cockpit"}},
 	{Name: "ssh", Title: "SSH", Services: []string{"ssh"}},
 }
 

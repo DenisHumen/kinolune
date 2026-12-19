@@ -284,7 +284,7 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request, needAdmin bool) (
 	if needAdmin && s.AdminNow != nil && !s.AdminNow(sess.User) {
 		s.Sessions.Delete(c.Value)
 		s.log().Warn("session ended: no longer an administrator", "user", sess.User, "addr", peerIP(r))
-		writeError(w, http.StatusForbidden, "not_admin", NotAdminMessage)
+		writeError(w, http.StatusForbidden, NotAdminCode, NotAdminMessage)
 		return nil, false
 	}
 	return sess, true

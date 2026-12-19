@@ -3,18 +3,23 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
 )
 
@@ -40,6 +45,8 @@ func TestDemoServer(t *testing.T) {
 	e.srv.Notices = store
 	e.srv.Updates = updproxy.New(demoUpdated(t))
 	e.srv.Metrics = demoMetrics()
+	demoPool(t, e)
+	demoJournal(t, e)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
@@ -71,12 +78,19 @@ func demoUpdated(t *testing.T) string {
 	state, current, next, prev := "available", "45.20261201.1", "45.20261218.1", "45.20261120.1"
 	settings := map[string]any{"channel": "stable", "auto": "download", "window": "03:00-05:00"}
 	checked := time.Now().Add(-2 * time.Hour)
+	// A download stays "running" for a while, so the task dock shows a live operation.
+	var opKind string
+	var opStart time.Time
+	const opFor = 25 * time.Second
 	dep := func(v string) map[string]any { return map[string]any{"version": v, "digest": "sha256:" + v} }
 	status := func() map[string]any {
 		u := map[string]any{"state": state, "current_version": current, "pending_apply": false, "last_check": checked, "operation": nil,
 			"rollout": map[string]any{"allowed": true, "notes": map[string]string{
 				"ru": "Быстрее сканирование медиатеки. Исправлен звук по HDMI.", "en": "Faster library scans. HDMI audio fixed.",
 				"uk": "Швидше сканування медіатеки. Виправлено звук через HDMI."}, "size": 734003200}}
+		if opKind != "" && time.Since(opStart) < opFor {
+			u["operation"] = map[string]any{"kind": opKind, "progress": float64(time.Since(opStart)) / float64(opFor)}
+		}
 		if state != "up-to-date" {
 			u["available"] = dep(next)
 		}
@@ -110,6 +124,7 @@ func demoUpdated(t *testing.T) string {
 			op("check")
 		case "POST /v1/update/download":
 			state = "downloaded"
+			opKind, opStart = "download", time.Now()
 			op("download")
 		case "POST /v1/update/apply":
 			current, prev, state = next, current, "up-to-date"
@@ -159,4 +174,70 @@ func demoMetrics() *metrics.Sampler {
 	}
 	s.Seed(pts)
 	return s
+}
+
+// demoPool lists one storage pool "media" (a mirror that lost a disk) by
+// pointing the pool list at a temporary units directory. Its size is real
+// only when the stand mounts something at /var/srv/pools/media.
+func demoPool(t *testing.T, e *env) {
+	units := t.TempDir()
+	unit := "[Mount]\nWhat=/dev/disk/by-uuid/demo-media\nWhere=/var/srv/pools/media\n[Unit]\nDescription=Storage pool media (btrfs raid1/raid1)\n"
+	if err := os.WriteFile(filepath.Join(units, "var-srv-pools-media.mount"), []byte(unit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := storage.DefaultPaths
+	storage.DefaultPaths.Units = units
+	t.Cleanup(func() { storage.DefaultPaths = old })
+	e.srv.Storage = demoStorage{}
+	if in := e.srv.Info.Install; in != nil {
+		in.DataPool = &struct {
+			Name       string `json:"name"`
+			Mountpoint string `json:"mountpoint"`
+			UUID       string `json:"uuid"`
+		}{Name: "media", Mountpoint: "/var/srv/pools/media", UUID: "demo-media"}
+	}
+}
+
+type demoStorage struct{}
+
+func (demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.Response, error) {
+	return privhelper.Response{Health: map[string]storage.Health{"media": {
+		State: storage.HealthDegraded, Rebuild: -1,
+		Members: []storage.Member{{Device: "/dev/sdb1", Devid: 1, State: storage.MemberOK}, {Devid: 2, State: storage.MemberMissing}},
+	}}}, nil
+}
+
+// demoJournal is a journalctl stand-in: a few lines of a media server's
+// log, one warning and one error, in journalctl's JSON output.
+func demoJournal(t *testing.T, e *env) {
+	sd, ok := e.srv.Services.(*system.Systemd)
+	if !ok {
+		return
+	}
+	now := time.Now()
+	lines := []struct {
+		ago  time.Duration
+		prio int
+		msg  string
+	}{
+		{50 * time.Minute, 6, "Started media server."},
+		{49 * time.Minute, 6, "Library scan started: 1 204 items"},
+		{41 * time.Minute, 4, "Slow disk read on /var/srv/media: 2.4 s"},
+		{40 * time.Minute, 6, "Library scan finished in 9 min"},
+		{12 * time.Minute, 3, "Transcoder exited with code 1, retrying"},
+		{11 * time.Minute, 6, "Playback started: client 192.0.2.10"},
+	}
+	var out []byte
+	for _, l := range lines {
+		b, _ := json.Marshal(map[string]string{"MESSAGE": l.msg, "PRIORITY": strconv.Itoa(l.prio), "_PID": "1234",
+			"__REALTIME_TIMESTAMP": strconv.FormatInt(now.Add(-l.ago).UnixMicro(), 10)})
+		out = append(append(out, b...), '\n')
+	}
+	dir := t.TempDir()
+	data := filepath.Join(dir, "journal.json")
+	bin := filepath.Join(dir, "journalctl")
+	if os.WriteFile(data, out, 0o644) != nil || os.WriteFile(bin, []byte("#!/bin/sh\ncat "+data+"\n"), 0o755) != nil {
+		return
+	}
+	sd.Journalctl = bin
 }

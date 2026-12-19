@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -23,13 +24,39 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 		"api_version":     1,
 		"os_version":      s.Info.OSVersion,
 		"tls_fingerprint": s.Info.TLSFingerprint,
+		// The login screen shows the install language and the host name
+		// before anyone logs in; neither is secret (mDNS and SMB announce
+		// the host name).
+		"language": s.installLanguage(),
+		"hostname": s.hostname(),
 	})
+}
+
+// installLanguage is the language chosen in the installer ("" if unknown).
+func (s *Server) installLanguage() string {
+	if s.Info.Install == nil {
+		return ""
+	}
+	return s.Info.Install.Language
+}
+
+// hostname is the current host name ("" if it cannot be read).
+func (s *Server) hostname() string {
+	hn := s.Info.Hostname
+	if hn == nil {
+		hn = os.Hostname
+	}
+	name, _ := hn()
+	return name
 }
 
 // --- sessions ---
 
-// NotAdminMessage is shown to a user whose password is right but who is not
-// in an admin group (the UI shows it as is; DIST-014 may translate by code).
+// NotAdminCode is the stable error code for a user whose password is right
+// but who is not in an admin group; the UI localizes by it.
+const NotAdminCode = "not_admin"
+
+// NotAdminMessage is the fallback text next to NotAdminCode.
 const NotAdminMessage = "Нет прав администратора"
 
 type loginRequest struct {
@@ -93,7 +120,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	// ordinary user gets a clear answer, not a session.
 	if !auth.IsAdmin(id.Groups, s.AdminGroups) {
 		s.log().Warn("login refused: not an administrator", "user", id.User, "addr", addr)
-		writeError(w, http.StatusForbidden, "not_admin", NotAdminMessage)
+		writeError(w, http.StatusForbidden, NotAdminCode, NotAdminMessage)
 		return
 	}
 	role := auth.RoleAdmin
