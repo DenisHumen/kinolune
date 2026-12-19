@@ -309,3 +309,13 @@ test('motion tokens become one PaMotionTokens set; a token edit changes it (DSN-
   assert.match(outputs.Swift, /motionPreviewDelay/);
   assert.match(outputs.Kotlin, /motionPreviewDelay/);
 });
+
+// DSN-052: glass layers of ADR-0258 in the contrast stack.
+test('a contrast stack composites literal colours, a backdrop cap and a highlight', async () => {
+  const { flattenStack } = await import('../validate-tokens.mjs');
+  const close = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-9);
+  assert.ok(close(flattenStack(new Map(), [{ cap: 0.5 }], [1, 1, 1]), [0.5, 0.5, 0.5]));
+  assert.ok(close(flattenStack(new Map(), [{ highlight: 0.1 }], [0, 0, 0]), [0.1, 0.1, 0.1]));
+  // top first: a black veil at 50 % over a capped white backdrop
+  assert.ok(close(flattenStack(new Map(), [{ color: '#000000', alpha: 0.5 }, { cap: 0.6 }], [1, 1, 1]), [0.3, 0.3, 0.3]));
+});
