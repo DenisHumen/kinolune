@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // TV-009: the full-screen player of the tvOS app in the v2 redesign style
 // (docs/design/vision-v2.md, palette-v2.md): «жидкое стекло» panels over
-// the picture, the bordeaux-and-graphite palette, soft motion (motion/osd:
+// the picture, the app palette («Оникс»), soft motion (motion/osd:
 // fade and an 8 pt slide in 0.25 s, auto-hide after 4 s).
 //
 // Layout (01 §2.2, Player OSD; DSN-048): the title and «ends at», under them

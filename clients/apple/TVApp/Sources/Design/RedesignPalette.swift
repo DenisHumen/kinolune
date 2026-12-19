@@ -31,18 +31,18 @@ struct RedesignPalette: Equatable {
     var focusFill: Color
     var focusLabel: Color
 
-    /// Name of the palette file the app uses now (owner 2026-11-26:
-    /// tentative «Бордо и графит»).
-    static let defaultName = "bordeaux-graphite"
+    /// Name of the palette file the app uses now (owner 2026-12-18:
+    /// «Оникс», DSN-036).
+    static let defaultName = "onyx"
 
     /// DSN-036: a hidden developer setting to compare palettes on the TV —
     /// the user default (or launch argument) `-KinolunePalette <name>`, e.g.
-    /// `graphite-silver` («Графит и серебро»). It does not change
+    /// `bordeaux-graphite` (the former №12). It does not change
     /// [defaultName]; an unknown name falls back to it.
     static let overrideKey = "KinolunePalette"
 
     /// Palette files bundled with the app (project.yml).
-    static let bundledNames = ["bordeaux-graphite", "graphite-silver"]
+    static let bundledNames = ["onyx", "bordeaux-graphite", "graphite-silver"]
 
     /// The palette to use: the developer override if set, else [defaultName].
     static var selectedName: String {

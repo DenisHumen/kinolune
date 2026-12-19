@@ -8,7 +8,7 @@
 </defs>
 <rect width="512" height="384" fill="url(#glow)"/>
 <ellipse cx="256" cy="330" rx="170" ry="17" fill="url(#floor)"/>
-<path d="M196 96 a14 14 0 0 1 14 -14 h92 a14 14 0 0 1 14 14 v206 l-60 -44 l-60 44 z" fill="#141416" stroke="#3B2E33" stroke-width="3"/>
+<path d="M196 96 a14 14 0 0 1 14 -14 h92 a14 14 0 0 1 14 14 v206 l-60 -44 l-60 44 z" fill="#141416" stroke="#2C2C30" stroke-width="3"/>
 <g transform="translate(212 122) scale(0.0859375)">
 <defs>
   <linearGradient id="mm" x1="220" y1="190" x2="660" y2="860" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#C7C7CC"/></linearGradient>

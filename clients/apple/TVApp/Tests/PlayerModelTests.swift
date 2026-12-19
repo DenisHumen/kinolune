@@ -572,10 +572,10 @@ final class PlayerModelTests: XCTestCase {
         let silver = json.replacingOccurrences(of: "[0.76,0.46,0.5]", with: "[0.79,0.81,0.84]")
         let s = try XCTUnwrap(RedesignPalette.parse(Data(silver.utf8)))
         XCTAssertEqual(s.onAccent, Color(.sRGB, red: 0.1, green: 0.1, blue: 0.1, opacity: 1))
-        // The bundled palette is the owner's «Бордо и графит».
+        // The bundled palette is the owner's «Оникс».
         XCTAssertNotNil(RedesignPalette.load(named: RedesignPalette.defaultName))
-        // DSN-036: every bundled palette loads; the default is unchanged.
-        XCTAssertEqual(RedesignPalette.defaultName, "bordeaux-graphite")
+        // DSN-036: every bundled palette loads; the default is «Оникс».
+        XCTAssertEqual(RedesignPalette.defaultName, "onyx")
         for name in RedesignPalette.bundledNames {
             XCTAssertNotNil(RedesignPalette.load(named: name), name)
         }

@@ -12,7 +12,7 @@ import 'package:pa_design/pa_design.dart'
 abstract final class PaTokens {
   /// The palette the player draws with (its dark scheme). Widgets read the
   /// colours while they build, so set it before (re)building.
-  static PaPalette palette = PaPalette.bordeauxGraphite;
+  static PaPalette palette = PaPalette.onyx;
 
   /// The dark token scheme of [palette].
   static PaColorScheme get scheme => palette.dark;

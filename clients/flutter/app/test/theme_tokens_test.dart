@@ -154,16 +154,16 @@ Future<void> _pumpWithoutErrors(WidgetTester t, Widget app) async {
 void main() {
   tearDown(() => KColors.use(Brightness.dark));
 
-  test('palette №12 «Бордо и графит», dark, is the default (DSN-030)', () {
+  test('palette «Оникс», dark, is the default (DSN-036)', () {
     expect(KColors.brightness, Brightness.dark);
-    expect(KColors.palette, PaPalette.bordeauxGraphite);
-    final c = PaColorScheme.bordeauxGraphite;
+    expect(KColors.palette, PaPalette.onyx);
+    final c = PaColorScheme.onyx;
     expect(KColors.scheme, c);
-    expect(KColors.bgBase, const Color(0xFF161214));
-    expect(KColors.textPrimary, const Color(0xFFEFE6E6));
-    expect(KColors.accent, const Color(0xFFC27580));
-    expect(KColors.accentSoft, const Color(0xFFC8B6A6));
-    // The label on the accent is chosen by contrast: dark on №12.
+    expect(KColors.bgBase, const Color(0xFF08080A));
+    expect(KColors.textPrimary, const Color(0xFFF4F4F5));
+    expect(KColors.accent, const Color(0xFFF4F4F5));
+    expect(KColors.accentSoft, const Color(0xFFC7C7CC));
+    // The label on the accent is chosen by contrast: dark on the silver one.
     expect(KColors.onAccent, c.bgBase);
     // Tertiary text: the palette's opaque one (≥ 4.3:1, UI-021).
     expect(KColors.textTertiary, c.textTertiary);
@@ -176,11 +176,11 @@ void main() {
     expect(theme.colorScheme.primary, c.accentDefault);
     expect(theme.colorScheme.onPrimary, c.textOnAccent);
     expect(theme.chipTheme.selectedColor, c.focusFill);
-    expect(KColors.glass, PaGlassScheme.bordeauxGraphite);
+    expect(KColors.glass, PaGlassScheme.onyx);
   });
 
   test('the light theme is derived from the same palette', () {
-    final c = PaColorScheme.bordeauxGraphiteLight;
+    final c = PaColorScheme.onyxLight;
     final theme = buildKinoluneTheme(
       FormFactor.phone,
       brightness: Brightness.light,
@@ -196,14 +196,14 @@ void main() {
     expect(KColors.textPrimary, c.textPrimary);
     expect(KColors.focusFill, c.focusFill);
     expect(KColors.accent, c.accentDefault);
-    expect(KColors.glass, PaGlassScheme.bordeauxGraphiteLight);
+    expect(KColors.glass, PaGlassScheme.onyxLight);
     // Over artwork it stays white in both themes.
     expect(KColors.onArt, PaTokens.textOnScrim);
   });
 
   test('another palette is one assignment', () {
     addTearDown(() => KColors.palette = KColors.defaultPalette);
-    // The only palette today; swapping keeps the brightness.
+    // Swapping keeps the brightness.
     KColors.use(Brightness.light);
     KColors.palette = PaPalette.bordeauxGraphite;
     expect(KColors.brightness, Brightness.light);

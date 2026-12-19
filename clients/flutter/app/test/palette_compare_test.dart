@@ -28,8 +28,8 @@ String _option(String palette) =>
 void main() {
   tearDown(() => KColors.palette = KColors.defaultPalette);
 
-  test('the default palette is still №12 «Бордо и графит»', () {
-    expect(KColors.defaultPalette, PaPalette.bordeauxGraphite);
+  test('the default palette is «Оникс» (owner 2026-12-18)', () {
+    expect(KColors.defaultPalette, PaPalette.onyx);
     expect(PaPalette.values.keys, contains('graphite-silver'));
   });
 
@@ -89,11 +89,11 @@ void main() {
       // «по умолчанию» clears the choice.
       await t.tap(find.byKey(_tile));
       await settle(t, 3);
-      await t.tap(find.byKey(ValueKey(_option('bordeaux-graphite'))));
+      await t.tap(find.byKey(ValueKey(_option('onyx'))));
       await settle(t, 4);
       expect(s.designPalette.value, isNull);
       expect(prefs.values[Preferences.designPalette], isNull);
-      expect(KColors.palette, PaPalette.bordeauxGraphite);
+      expect(KColors.palette, PaPalette.onyx);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });

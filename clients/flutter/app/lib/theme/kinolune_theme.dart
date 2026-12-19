@@ -28,14 +28,14 @@ const _tertiaryAlpha = 0x78 / 0xFF;
 /// (docs/design/palette-v2.md, «Требование 1»).
 ///
 /// Since the redesign v2 (DSN-030) the roles come from the [palette], by
-/// default №12 «Бордо и графит» (`design/tokens/palettes/bordeaux-graphite`):
+/// default «Оникс» (`design/tokens/palettes/onyx`, owner 2026-12-18):
 /// its dark variant by default (UI-003), the light variant derived from the
 /// same base colours after [use] with [Brightness.light]. The app picks
 /// them once, before it builds `MaterialApp` with [buildKinoluneTheme] for
 /// the same brightness. Another palette is one line: [palette].
 abstract final class KColors {
   /// The default palette of the app (redesign v2, DSN-030).
-  static const defaultPalette = PaPalette.bordeauxGraphite;
+  static const defaultPalette = PaPalette.onyx;
 
   static PaPalette _palette = defaultPalette;
   static PaColorScheme _c = defaultPalette.dark;
