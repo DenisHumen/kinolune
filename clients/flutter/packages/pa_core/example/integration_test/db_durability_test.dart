@@ -28,7 +28,11 @@ void main() {
     expect(s.journalMode, 'wal');
     expect(s.synchronous, 1, reason: 'NORMAL outside durable writes');
     expect(s.walAutocheckpoint, greaterThan(0));
-    expect(s.checkpointFullfsync, isTrue, reason: 'checkpoints use F_FULLFSYNC');
+    expect(
+      s.checkpointFullfsync,
+      isTrue,
+      reason: 'checkpoints use F_FULLFSYNC',
+    );
     expect(s.sqliteVersion, matches(RegExp(r'^\d+\.\d+\.\d+')));
     // ignore: avoid_print
     print(
