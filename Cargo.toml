@@ -115,7 +115,7 @@ socket2 = "0.6"
 spake2 = { version = "=0.5.0-pre.0", features = ["getrandom"] }
 # FTP/FTPS backend (pa-vfs-ftp, NET-006): blocking client, rustls with ring;
 # `deprecated` enables implicit FTPS (port 990).
-suppaftp = { version = "12.2", default-features = false, features = ["rustls-ring", "deprecated"] }
+suppaftp = { version = "13.1", default-features = false, features = ["rustls-ring", "deprecated"] }
 tempfile = "3.27"
 thiserror = "2.0.21"
 tokio-rustls = { version = "0.26", default-features = false }
