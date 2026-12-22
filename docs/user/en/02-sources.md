@@ -14,7 +14,7 @@ One source can hold everything mixed together: movies, shows, anime, music, audi
 2. At the top, under "On this network", Kinolune lists the shared folders and servers it found. Pick one and the address is filled in. If the list is empty, choose a type under "Add manually".
 3. Fill in the form and press "Add and scan". Kinolune checks the connection, scans the files and starts recognising titles. Progress is shown in the side menu, in Settings and on the Sources screen.
 
-Supported: folder on this device, SMB (Windows, NAS), WebDAV, SFTP, FTP/FTPS, Jellyfin, Emby, Subsonic (Navidrome), DLNA/UPnP servers and M3U playlists. NFS and Plex are marked "soon" and cannot be added yet.
+Supported: folder on this device, SMB (Windows, NAS), WebDAV, SFTP, FTP/FTPS, NFS, Plex, Jellyfin, Emby, Subsonic (Navidrome), DLNA/UPnP servers and M3U playlists.
 
 ### Common form fields
 
@@ -66,6 +66,16 @@ Do not put the user name into the address; it has its own field.
 **SFTP.** Instead of a password you can give a private key. The "Server key" field can stay empty: the server's key is remembered on the first connection, and if it changes later Kinolune refuses to connect and warns you. Old RSA keys are rejected by default; if your server only offers them, turn on Settings → Library & sources → RSA keys for SFTP.
 
 **WebDAV and FTPS with a self-signed certificate.** Enter the certificate fingerprint under "Advanced", and Kinolune trusts only that certificate.
+
+## NFS
+
+Enter the server and the path of the export: `nfs://nas.local/volume1/Video`. `nas.local:/volume1/Video` works too. NFSv3 and NFSv4 are supported; the version is picked automatically. The source is read-only.
+
+1. Turn on NFS on the NAS and allow the folder for your device's address (Synology: Control Panel → Shared Folder → Edit → NFS Permissions).
+2. NFS has no passwords: the server decides by the device's address and a user number. If access is denied, fill in **User number** — `1000`, or with the group `1000:100`. `id` on the server shows them.
+3. If the server refuses this device, allow connections from ports above 1024 for the export (the `insecure` option; on Synology "Allow connections from non-privileged ports"). Android and Linux almost always need it.
+
+Exports with Kerberos (`sec=krb5`) are not supported yet. NFS does not encrypt data: use it only in your home network.
 
 ## Jellyfin and Emby
 

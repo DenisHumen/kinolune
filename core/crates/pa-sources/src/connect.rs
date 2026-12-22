@@ -9,6 +9,7 @@ use pa_secrets::SecretString;
 use pa_vfs::{EntryKind, LocalFs, Vfs, VfsError, VfsPath};
 use pa_vfs_ftp::{FtpConfig, FtpFs, Security};
 use pa_vfs_http::{PlaylistFs, PlaylistLocation};
+use pa_vfs_nfs::{NfsConfig, NfsFs};
 use pa_vfs_sftp::{HostKeyTrust, SftpConfig, SftpFs};
 use pa_vfs_smb::{SmbConfig, SmbFs};
 use pa_vfs_webdav::{TlsTrust, WebDavConfig, WebDavFs};
@@ -216,6 +217,25 @@ fn backend(
                 c = c.with_read_ahead(usize::try_from(b).unwrap_or(usize::MAX));
             }
             Ok(Box::new(FtpFs::new(c)?))
+        }
+        SourceKind::Nfs => {
+            let a = ServerAddress::parse(&s.uri, "nfs", &["nfs"])
+                .map_err(|e| invalid(e.to_string()))?;
+            let mut c = NfsConfig::new(a.host)
+                .with_port(a.port.unwrap_or(2049))
+                .with_root(a.path);
+            if let Some(user) = &s.username {
+                let (uid, gid) =
+                    crate::address::nfs_user(user).map_err(|e| invalid(e.to_string()))?;
+                c = c.with_user(uid, gid);
+            }
+            if let Some(t) = o.timeout_secs {
+                c = c.with_timeout(Duration::from_secs(t.into()));
+            }
+            if let Some(b) = o.read_ahead_bytes {
+                c = c.with_read_ahead(usize::try_from(b).unwrap_or(usize::MAX));
+            }
+            Ok(Box::new(NfsFs::new(c)?))
         }
         SourceKind::Subsonic => Ok(Box::new(manager.subsonic_tree(stored, password)?)),
         SourceKind::Plex => Ok(Box::new(manager.plex_tree(stored, password)?)),

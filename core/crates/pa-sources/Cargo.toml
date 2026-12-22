@@ -29,6 +29,7 @@ pa-subsonic = { path = "../pa-subsonic" }
 pa-sync = { path = "../pa-sync" }
 pa-vfs = { path = "../pa-vfs" }
 pa-vfs-ftp = { path = "../pa-vfs-ftp" }
+pa-vfs-nfs = { path = "../pa-vfs-nfs" }
 pa-vfs-http = { path = "../pa-vfs-http" }
 pa-vfs-sftp = { path = "../pa-vfs-sftp" }
 pa-vfs-smb = { path = "../pa-vfs-smb" }

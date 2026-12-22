@@ -188,6 +188,10 @@ fn invalid_input_is_refused() {
         }),
         NewSource::new(SourceKind::Sftp, "Scheme", "ftp://nas/"),
         NewSource::new(SourceKind::Ftp, "Scheme", "sftp://nas/"),
+        NewSource::new(SourceKind::Nfs, "Scheme", "smb://nas/media"),
+        NewSource::new(SourceKind::Nfs, "Name", "nfs://nas/media").with_login("anna", "".into()),
+        NewSource::new(SourceKind::Nfs, "Password", "nfs://nas/media")
+            .with_login("1000", "pw".into()),
         NewSource::new(SourceKind::Sftp, "Key", "sftp://nas/").with_options(SourceOptions {
             ssh_host_key: Some("not a key".into()),
             ..Default::default()

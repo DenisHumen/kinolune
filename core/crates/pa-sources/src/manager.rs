@@ -155,6 +155,9 @@ fn username(kind: SourceKind, username: Option<&str>) -> Result<Option<String>> 
     if username.is_some() && kind.is_open() {
         return Err(Error::Invalid(format!("a {kind} source has no login")));
     }
+    if let (SourceKind::Nfs, Some(user)) = (kind, username) {
+        address::nfs_user(user)?;
+    }
     Ok(username.map(str::to_owned))
 }
 
@@ -163,6 +166,9 @@ fn password(kind: SourceKind, password: Option<&SecretString>) -> Result<Option<
     let password = password.filter(|p| !p.is_empty());
     if password.is_some() && kind.is_open() {
         return Err(Error::Invalid(format!("a {kind} source has no login")));
+    }
+    if password.is_some() && kind == SourceKind::Nfs {
+        return Err(Error::Invalid("NFS has no passwords".into()));
     }
     Ok(password)
 }
@@ -457,6 +463,7 @@ impl SourceManager {
                     | SourceKind::WebDav
                     | SourceKind::Sftp
                     | SourceKind::Ftp
+                    | SourceKind::Nfs
                     | SourceKind::Dlna
             )
         {

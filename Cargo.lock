@@ -4742,6 +4742,7 @@ dependencies = [
  "pa-vfs",
  "pa-vfs-ftp",
  "pa-vfs-http",
+ "pa-vfs-nfs",
  "pa-vfs-sftp",
  "pa-vfs-smb",
  "pa-vfs-webdav",
@@ -4965,6 +4966,14 @@ dependencies = [
  "thiserror 2.0.21",
  "ureq",
  "url",
+]
+
+[[package]]
+name = "pa-vfs-nfs"
+version = "0.1.0"
+dependencies = [
+ "pa-vfs",
+ "socket2",
 ]
 
 [[package]]

@@ -84,6 +84,7 @@ on:
       - "core/crates/pa-vfs/**"
       - "core/crates/pa-vfs-ftp/**"
       - "core/crates/pa-vfs-http/**"
+      - "core/crates/pa-vfs-nfs/**"
       - "core/crates/pa-vfs-sftp/**"
       - "core/crates/pa-vfs-smb/**"
       - "core/crates/pa-vfs-webdav/**"

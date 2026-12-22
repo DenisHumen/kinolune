@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# NFS servers for the pa-vfs contract suite (NET-005): NFS-Ganesha 6 with
+# NFSv3 and NFSv4, and the Linux kernel server (`nfsd`, what NAS boxes run)
+# where the kernel module can be loaded. Started by run.sh, which seeds
+# $PA_NFS_DATA first. Ports are bound to 127.0.0.1 only and mapped 1:1: the
+# port mapper names the ports inside the container. The exports need a file
+# system with file handles, which overlayfs is not: an anonymous volume for
+# Ganesha (it leaves tmpfs out), removed by run.sh, tmpfs for the kernel.
+
+services:
+  ganesha:
+    image: debian:trixie-slim
+    init: true
+    command: [bash, /etc/pa/ganesha.sh]
+    # Ganesha opens files by handle.
+    cap_add: [DAC_READ_SEARCH, SYS_ADMIN, SYS_RESOURCE]
+    security_opt: ["apparmor:unconfined"]
+    volumes:
+      - /srv
+      - ./ganesha.sh:/etc/pa/ganesha.sh:ro
+      - ./ganesha.conf:/etc/pa/ganesha.conf:ro
+      - ./seed.sh:/etc/pa/seed.sh:ro
+      - ${PA_NFS_DATA}:/data:ro
+    ports:
+      - 127.0.0.1:18649:18649
+      - 127.0.0.1:18648:18648
+
+  kernel:
+    profiles: [kernel]
+    image: debian:trixie-slim
+    init: true
+    command: [bash, /etc/pa/kernel.sh]
+    privileged: true
+    tmpfs: ["/srv:mode=755"]
+    volumes:
+      - ./kernel.sh:/etc/pa/kernel.sh:ro
+      - ./seed.sh:/etc/pa/seed.sh:ro
+      - ${PA_NFS_DATA}:/data:ro
+    ports:
+      - 127.0.0.1:18612:111
+      - 127.0.0.1:18659:18659
+      - 127.0.0.1:18658:18658
