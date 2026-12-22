@@ -16,27 +16,35 @@ enum AudioOutputMode {
   auto,
   decode;
 
-  /// `auto` / `decode`; anything else is [auto].
+  /// Before the user chooses: a box under a TV passes through; a computer
+  /// decodes, since a bitstream takes the device away from the other apps
+  /// and does not follow the volume (PLAY-DSK-004).
+  static AudioOutputMode get standard =>
+      defaultTargetPlatform == TargetPlatform.windows ? decode : auto;
+
+  /// `auto` / `decode`; anything else is [standard].
   static AudioOutputMode fromName(String? name) =>
-      name == decode.name ? decode : auto;
+      values.asNameMap()[name] ?? standard;
 }
 
-/// Passthrough for one video (PLAY-AND-004): [prepare] asks Android which
+/// Passthrough for one video (PLAY-AND-004): [prepare] asks the system which
 /// codecs the current output (HDMI EDID of the TV or receiver, the
 /// system's surround setting) takes untouched, and [wrap] gives that list
-/// to every video engine (mpv `audio-spdif`). Android only; elsewhere (and
-/// in tests, unless [enabled]) the engine keeps decoding everything.
+/// to every video engine (mpv `audio-spdif`). Android and Windows
+/// (PLAY-DSK-004); elsewhere (and in tests, unless [enabled]) the engine
+/// keeps decoding everything.
 class AudioPassthrough {
   AudioPassthrough({required this.mode, MethodChannel? channel, bool? enabled})
     : _channel = channel ?? const MethodChannel(channelName),
-      enabled = enabled ?? (!kIsWeb && Platform.isAndroid);
+      enabled =
+          enabled ?? (!kIsWeb && (Platform.isAndroid || Platform.isWindows));
 
   static const channelName = 'app.kinolune/audio_passthrough';
 
   final AudioOutputMode mode;
   final MethodChannel _channel;
 
-  /// False off Android.
+  /// False where the system is not asked.
   final bool enabled;
 
   /// mpv's `audio-spdif` after [prepare]: `ac3,eac3,dts,dts-hd,truehd` or a
@@ -56,7 +64,7 @@ class AudioPassthrough {
       debugPrint('pa_player: audio passthrough capabilities failed: $e');
       _codecs = '';
     } on MissingPluginException {
-      // No Android side (tests, other hosts).
+      // No native side (tests, other hosts).
       _codecs = '';
     }
     return _codecs;

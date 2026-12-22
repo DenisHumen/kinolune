@@ -15,9 +15,12 @@ import '../widgets/settings_tiles.dart';
 
 /// Whether the player can pass sound through on this platform.
 bool get audioPassthroughAvailable =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.windows);
 
-/// The «Звук» tile of the playback section, on Android.
+/// The «Звук» tile of the playback section, on Android and Windows
+/// (PLAY-DSK-004).
 List<Widget> audioOutputTiles(BuildContext context) {
   if (!audioPassthroughAvailable) return const [];
   final services = Services.of(context);
@@ -29,7 +32,9 @@ List<Widget> audioOutputTiles(BuildContext context) {
         key: const ValueKey('settings-audio-output'),
         icon: Icons.surround_sound_outlined,
         title: l.settingsAudioOutput,
-        hint: l.settingsAudioOutputHint,
+        hint: defaultTargetPlatform == TargetPlatform.windows
+            ? l.settingsAudioOutputHintWindows
+            : l.settingsAudioOutputHint,
         value: mode,
         options: AudioOutputMode.values,
         label: (m) => switch (m) {
