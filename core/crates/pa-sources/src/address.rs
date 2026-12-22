@@ -11,6 +11,7 @@
 //! | `plex` | `http(s)://host[:port]` (the best connection of the sign-in) | without trailing `/` |
 //! | `sftp` | `sftp://host[:port][/path]`, `host[/path]` | `sftp://…`, see [`ServerAddress`] |
 //! | `ftp` | `ftp://`, `ftpes://` (explicit TLS), `ftps://` (implicit TLS), `host[/path]` | as given, see [`ServerAddress`] |
+//! | `nfs` | `nfs://host[:port][/path]`, `host[/path]` | `nfs://…`, see [`ServerAddress`] |
 //! | `subsonic` | `http(s)://host[:port][/base][/rest]` | without `/rest` and trailing `/` |
 //! | `dlna` | `http(s)://host:port/description.xml` (from the LAN search) | as given |
 //! | `playlist` | `http(s)://…/list.m3u[8]`, absolute path, `file://` URI | as given; files as `m3u+file:///…` |
@@ -68,6 +69,17 @@ pub(crate) fn normalize(kind: SourceKind, address: &str) -> Result<String> {
         SourceKind::Ftp => {
             ServerAddress::parse(address, "ftp", &["ftp", "ftpes", "ftps"]).map(|a| a.to_uri())
         }
+        SourceKind::Nfs => {
+            // `nas:/volume1/video`, as in fstab and `mount`.
+            let fstab = match address.split_once(":/") {
+                Some((host, path)) if !host.contains(['/', ':', '[']) && !path.starts_with('/') => {
+                    Some(format!("{host}/{path}"))
+                }
+                _ => None,
+            };
+            ServerAddress::parse(fstab.as_deref().unwrap_or(address), "nfs", &["nfs"])
+                .map(|a| a.to_uri())
+        }
         SourceKind::Subsonic => {
             if address.contains('@') {
                 return Err(Error::Invalid(CREDENTIALS_IN_ADDRESS.into()));
@@ -120,6 +132,18 @@ pub(crate) fn normalize(kind: SourceKind, address: &str) -> Result<String> {
         SourceKind::Mega | SourceKind::GoogleDrive | SourceKind::OneDrive | SourceKind::Dropbox => {
             cloud_address(kind, address)
         }
+    }
+}
+
+/// The user and group number of an NFS source from its user name: `uid` or
+/// `uid:gid` (the group is the user's number when it is not given).
+pub(crate) fn nfs_user(user: &str) -> Result<(u32, u32)> {
+    let (uid, gid) = user.split_once(':').unwrap_or((user, user));
+    match (uid.trim().parse(), gid.trim().parse()) {
+        (Ok(uid), Ok(gid)) => Ok((uid, gid)),
+        _ => Err(Error::Invalid(
+            "an NFS user is a number, `1000` or `1000:100`".into(),
+        )),
     }
 }
 
@@ -255,11 +279,13 @@ impl SmbAddress {
     }
 }
 
-/// Parts of an `sftp://` or `ftp://` / `ftpes://` / `ftps://` address.
+/// Parts of an `sftp://`, `nfs://` or `ftp://` / `ftpes://` / `ftps://`
+/// address.
 ///
 /// The path is a folder on the server, as curl reads it: for SFTP it is
 /// absolute, `/~/…` is under the home folder and an empty path is the home
-/// folder; for FTP it is relative to the login folder (RFC 1738), an empty
+/// folder; for NFS it is the path on the server, starting with the export;
+/// for FTP it is relative to the login folder (RFC 1738), an empty
 /// path is the login folder and `/%2F…` is absolute. `%XX` escapes are
 /// decoded; the stored URI escapes only `%` itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -536,6 +562,37 @@ mod tests {
         invalid(SourceKind::Sftp, "sftp://nas/a/../b");
         invalid(SourceKind::Sftp, "sftp://nas/%zz");
         invalid(SourceKind::Ftp, "ftp://nas/a?x=1");
+    }
+
+    #[test]
+    fn nfs_addresses_and_users() {
+        for typed in [
+            "nfs://nas.local/volume1/Video",
+            "NFS://nas.local/volume1/Video/",
+            "nas.local/volume1/Video",
+            "nas.local:/volume1/Video",
+        ] {
+            assert_eq!(
+                ok(SourceKind::Nfs, typed),
+                "nfs://nas.local/volume1/Video",
+                "{typed}"
+            );
+        }
+        assert_eq!(ok(SourceKind::Nfs, "nas"), "nfs://nas");
+        assert_eq!(
+            ok(SourceKind::Nfs, "nfs://[fd00::5]:12049/srv"),
+            "nfs://[fd00::5]:12049/srv"
+        );
+        assert_eq!(ok(SourceKind::Nfs, "nas:2050/srv"), "nfs://nas:2050/srv");
+        invalid(SourceKind::Nfs, "smb://nas/media");
+        invalid(SourceKind::Nfs, "nfs://");
+        invalid(SourceKind::Nfs, "nfs://1000@nas/srv");
+
+        assert_eq!(nfs_user("1026:100").unwrap(), (1026, 100));
+        assert_eq!(nfs_user("1000").unwrap(), (1000, 1000));
+        for bad in ["anna", "1000:", "1000:users", "-1", "1:2:3"] {
+            assert!(nfs_user(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

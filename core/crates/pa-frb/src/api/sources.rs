@@ -786,7 +786,7 @@ mod tests {
         sources.delete(created.id).unwrap();
         let err = sources.get(created.id).unwrap_err();
         assert_eq!(err.code, "not_found");
-        let err = sources.create(input("nfs", "nfs://x", None)).unwrap_err();
+        let err = sources.create(input("afp", "afp://x", None)).unwrap_err();
         assert_eq!(err.code, "invalid");
         let mut synced = input("smb", "smb://nas/media", Some("pw-frb"));
         synced.sync = "password".into();

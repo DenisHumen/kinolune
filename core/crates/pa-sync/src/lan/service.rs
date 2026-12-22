@@ -708,6 +708,20 @@ impl Drop for SyncService {
     }
 }
 
+impl crate::folder::FolderPeer for SyncService {
+    fn device_id(&self) -> &str {
+        self.device_id()
+    }
+
+    fn folder_trust(&self) -> Option<Box<dyn crate::folder::FolderTrust>> {
+        Some(Box::new(self.folder_trust()?))
+    }
+
+    fn library_changed(&self) {
+        self.library_changed();
+    }
+}
+
 impl SyncService {
     /// Loads (or creates) this device's keys from `store` and its family
     /// from `config.dir`. Nothing runs until [`start`](Self::start),

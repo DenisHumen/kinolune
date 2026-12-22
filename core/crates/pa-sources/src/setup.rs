@@ -46,6 +46,7 @@ const KINDS: &[SourceKind] = &[
     SourceKind::WebDav,
     SourceKind::Sftp,
     SourceKind::Ftp,
+    SourceKind::Nfs,
     SourceKind::Subsonic,
     SourceKind::Dlna,
     SourceKind::Playlist,

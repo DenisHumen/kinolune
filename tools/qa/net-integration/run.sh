@@ -10,6 +10,7 @@
 #   webdav  core/crates/pa-vfs-webdav/tests/servers/run.sh  nginx, Apache, rclone serve, Nextcloud
 #   sftp    core/crates/pa-vfs-sftp/tests/servers/run.sh    OpenSSH
 #   ftp     core/crates/pa-vfs-ftp/tests/servers/run.sh     vsftpd: FTP, explicit and implicit FTPS
+#   nfs     core/crates/pa-vfs-nfs/tests/servers/run.sh     NFS-Ganesha and the kernel's nfsd, NFSv3 and NFSv4
 #
 #   tools/qa/net-integration/run.sh [--network PROFILE] BACKEND [cargo test args]
 #
@@ -69,7 +70,7 @@ case "$backend" in
         skip=(--skip stream_bench --skip stream_wifi_netem_80_mbit)
         [ "$profile" = clean ] || skip+=(--skip stream_lan)
         ;;
-    webdav|sftp|ftp) ;;
+    webdav|sftp|ftp|nfs) ;;
     *) echo "unknown backend: $backend" >&2; usage ;;
 esac
 

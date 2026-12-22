@@ -55,8 +55,14 @@ abstract class TrailerSurface {
   /// The video cannot play (removed, blocked, no network).
   ValueListenable<bool> get failed;
 
+  /// A video that does not loop has played to its end (BUG-203).
+  ValueListenable<bool> get ended;
+
   Future<void> play();
   Future<void> pause();
+
+  /// Sound of a banner that started without it (BUG-203).
+  Future<void> setMuted(bool muted);
   Future<void> dispose();
 }
 
@@ -176,6 +182,8 @@ class EngineTrailerSurface implements TrailerSurface {
   final ValueNotifier<bool> showing = ValueNotifier(false);
   @override
   final ValueNotifier<bool> failed = ValueNotifier(false);
+  @override
+  final ValueNotifier<bool> ended = ValueNotifier(false);
 
   Future<void> _open() async {
     try {
@@ -196,6 +204,7 @@ class EngineTrailerSurface implements TrailerSurface {
     final ending =
         s.duration > Duration.zero && left < const Duration(milliseconds: 900);
     showing.value = s.playing && s.position > Duration.zero && !ending;
+    if (ending && !loop) ended.value = true;
   }
 
   @override
@@ -212,6 +221,12 @@ class EngineTrailerSurface implements TrailerSurface {
   Future<void> pause() async {
     await _ready;
     if (!_disposed) await _engine.pause();
+  }
+
+  @override
+  Future<void> setMuted(bool muted) async {
+    await _ready;
+    if (!_disposed) await _engine.setVolume(muted ? 0 : 100);
   }
 
   @override
@@ -278,14 +293,27 @@ const _page = r'''<!DOCTYPE html>
   if (o.site === 'vimeo') {
     var f = document.createElement('iframe');
     var q = 'autoplay=1&dnt=1&title=0&byline=0&portrait=0' +
-      (o.muted ? '&muted=1&background=1' : '') + (o.loop ? '&loop=1' : '');
+      (o.muted ? (o.loop ? '&muted=1&background=1' : '&muted=1&controls=0') : '') +
+      (o.loop ? '&loop=1' : '');
     f.src = 'https://player.vimeo.com/video/' + encodeURIComponent(o.key) + '?' + q;
     f.allow = 'autoplay; fullscreen; picture-in-picture';
     document.getElementById('player').replaceWith(f);
-    f.onload = function () { post('ready'); post('playing'); };
+    f.onload = function () {
+      f.contentWindow.postMessage('{"method":"addEventListener","value":"ended"}', '*');
+      post('ready'); post('playing');
+    };
+    window.addEventListener('message', function (e) {
+      if (e.source !== f.contentWindow) return;
+      var m = e.data;
+      try { if (typeof m === 'string') m = JSON.parse(m); } catch (x) { return; }
+      if (m && (m.event === 'ended' || m.event === 'finish')) post('ended');
+    });
     window.kinolune = {
       play: function () { f.contentWindow.postMessage('{"method":"play"}', '*'); },
-      pause: function () { f.contentWindow.postMessage('{"method":"pause"}', '*'); }
+      pause: function () { f.contentWindow.postMessage('{"method":"pause"}', '*'); },
+      mute: function (m) {
+        f.contentWindow.postMessage('{"method":"setMuted","value":' + !!m + '}', '*');
+      }
     };
     return;
   }
@@ -309,7 +337,7 @@ const _page = r'''<!DOCTYPE html>
           if (e.data === 1) post('playing');
           // Loading on the way shows the site's own screen too.
           else if (e.data === 2 || e.data === 3) post('paused');
-          else if (e.data === 0) post('ended');
+          else if (e.data === 0) { if (!o.loop) want = false; post('ended'); }
           if (o.muted && want && (e.data === 0 || e.data === 2)) {
             setTimeout(function () {
               if (!want) return;
@@ -328,7 +356,11 @@ const _page = r'''<!DOCTYPE html>
   document.head.appendChild(s);
   window.kinolune = {
     play: function () { want = true; if (player && player.playVideo) player.playVideo(); },
-    pause: function () { want = false; if (player && player.pauseVideo) player.pauseVideo(); }
+    pause: function () { want = false; if (player && player.pauseVideo) player.pauseVideo(); },
+    mute: function (m) {
+      if (!player || !player.mute) return;
+      if (m) player.mute(); else { player.unMute(); player.setVolume(100); }
+    }
   };
 })();
 </script></body></html>''';
@@ -387,6 +419,8 @@ class WebTrailerSurface implements TrailerSurface {
   final ValueNotifier<bool> showing = ValueNotifier(false);
   @override
   final ValueNotifier<bool> failed = ValueNotifier(false);
+  @override
+  final ValueNotifier<bool> ended = ValueNotifier(false);
 
   /// A message of the page.
   @visibleForTesting
@@ -394,8 +428,11 @@ class WebTrailerSurface implements TrailerSurface {
     switch (message) {
       case 'playing':
         showing.value = true;
-      case 'paused' || 'ended':
+      case 'paused':
         showing.value = false;
+      case 'ended':
+        showing.value = false;
+        ended.value = true;
       case 'error':
         failed.value = true;
         showing.value = false;
@@ -418,6 +455,10 @@ class WebTrailerSurface implements TrailerSurface {
 
   @override
   Future<void> pause() => _run('window.kinolune && window.kinolune.pause()');
+
+  @override
+  Future<void> setMuted(bool muted) =>
+      _run('window.kinolune && window.kinolune.mute($muted)');
 
   @override
   Future<void> dispose() => pause();
@@ -480,6 +521,8 @@ class DesktopWebTrailerSurface implements TrailerSurface {
   final ValueNotifier<bool> showing = ValueNotifier(false);
   @override
   final ValueNotifier<bool> failed = ValueNotifier(false);
+  @override
+  final ValueNotifier<bool> ended = ValueNotifier(false);
 
   /// Who holds the one native view (tests).
   @visibleForTesting
@@ -519,8 +562,11 @@ class DesktopWebTrailerSurface implements TrailerSurface {
     switch (message) {
       case 'playing':
         showing.value = true;
-      case 'paused' || 'ended':
+      case 'paused':
         showing.value = false;
+      case 'ended':
+        showing.value = false;
+        ended.value = true;
       case 'error':
         failed.value = true;
         showing.value = false;
@@ -550,6 +596,10 @@ class DesktopWebTrailerSurface implements TrailerSurface {
 
   @override
   Future<void> pause() => _run('window.kinolune && window.kinolune.pause()');
+
+  @override
+  Future<void> setMuted(bool muted) =>
+      _run('window.kinolune && window.kinolune.mute($muted)');
 
   @override
   Future<void> dispose() async {

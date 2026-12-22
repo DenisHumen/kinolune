@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Screenshots of the stills strip in a card's glass preview (DSN-037): a
-// show poster of the demo library under the mouse on a desktop (1440×900)
-// and under the remote's focus on a TV (960×540 logical, 1920×1080
+// Screenshots of the stills strip of a title (DSN-037): in the quick look
+// at a show of the demo library on a desktop (1440×900; BUG-203: Space on
+// the poster under the mouse) and in the glass preview of a card of
+// «Continue» in the remote's focus on a TV (960×540 logical, 1920×1080
 // pixels), before and after the strip moves on. A phone has no preview
 // (a long press opens the card menu, UI-063). The images go to
 // $KINOLUNE_SCREENSHOTS_DIR when it is set (docs/qa/redesign-2026-12-10/
@@ -38,10 +39,13 @@ void main() {
     testWidgets('show preview with stills, $name', (t) async {
       setSurface(t, size, dpr: dpr);
       await t.pumpWidget(
-        testApp(await demoServices(), formFactor: ff, section: Section.shows),
+        testApp(
+          await demoServices(),
+          formFactor: ff,
+          section: ff == FormFactor.tv ? Section.home : Section.shows,
+        ),
       );
       await settle(t, 20);
-      final card = find.byType(PosterCard).at(1);
       if (ff == FormFactor.desktop) {
         FocusManager.instance.highlightStrategy =
             FocusHighlightStrategy.alwaysTraditional;
@@ -52,16 +56,17 @@ void main() {
         final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
         await mouse.addPointer(location: Offset.zero);
         addTearDown(mouse.removePointer);
-        await mouse.moveTo(t.getCenter(card));
+        await mouse.moveTo(t.getCenter(find.byType(PosterCard).at(1)));
+        await settle(t, 3);
+        await t.sendKeyEvent(LogicalKeyboardKey.space);
       } else {
         await pressKey(t, LogicalKeyboardKey.arrowDown);
         await pressKey(t, LogicalKeyboardKey.arrowDown);
         await pressKey(t, LogicalKeyboardKey.arrowRight);
       }
-      // The TV plaque shows at once and its strip once the focus has
-      // rested 1.5 s, the desktop popup after 3 s; both captured between
-      // two steps of the strip.
-      await settle(t, ff == FormFactor.tv ? 30 : 40);
+      // The quick look shows at once, the TV popup after 3 s; captured
+      // between two steps of the strip.
+      await settle(t, 40);
       expect(find.byKey(const ValueKey('card-preview')), findsOneWidget);
       if (!before) {
         expect(

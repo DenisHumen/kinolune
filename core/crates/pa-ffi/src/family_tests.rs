@@ -13,6 +13,8 @@ use pa_sources::setup::SetupBundle;
 use pa_sources::{NewSource, SourceKind, SourceManager, SourceSync};
 use pa_sync::setup::Zeroizing;
 
+use c::Catalog;
+
 use super::*;
 use crate::{FillListener, FillProgress, FillStage, LibrarySource};
 
@@ -68,6 +70,7 @@ impl FillListener for Seen {
 struct Heard(
     Mutex<Vec<(String, String)>>,
     Mutex<Vec<FamilyRemoteCommand>>,
+    Mutex<Vec<FamilyPlayback>>,
 );
 
 impl FamilyListener for Heard {
@@ -78,6 +81,14 @@ impl FamilyListener for Heard {
     fn on_remote(&self, command: FamilyRemoteCommand) {
         self.1.lock().unwrap().push(command);
     }
+    fn on_playback(&self, playback: FamilyPlayback) {
+        self.2.lock().unwrap().push(playback);
+    }
+}
+
+fn progress_of(catalog: &Catalog, item: c::ItemRef) -> i64 {
+    let progress = catalog.progress(item).unwrap();
+    progress.map_or(0, |p| p.position_ms)
 }
 
 #[test]
@@ -106,6 +117,7 @@ fn a_phone_sets_up_the_tv() {
         Arc::new(Library(Arc::clone(&catalog))),
     )
     .unwrap();
+    let phone = Arc::new(phone);
 
     let (lib, family) = tv(tv_dir.path());
     assert!(!family.is_paired());
@@ -178,7 +190,43 @@ fn a_phone_sets_up_the_tv() {
         phone.start_playing_keys(&profile, &keys).unwrap();
         !heard.0.lock().unwrap().is_empty()
     });
-    assert_eq!(heard.0.lock().unwrap()[0], ("Phone".to_owned(), item));
+    assert_eq!(
+        heard.0.lock().unwrap()[0],
+        ("Phone".to_owned(), item.clone())
+    );
+    // SYNC-023: the position of the phone moves on the TV while it plays,
+    // and the other way round.
+    phone
+        .heartbeat_keys(&profile, &keys, 61_000, Some(5_400_000), PlayState::Playing)
+        .unwrap();
+    wait("the TV sees where the phone is", || {
+        heard.2.lock().unwrap().iter().any(|p| {
+            *p == FamilyPlayback {
+                item_id: item.clone(),
+                position_ms: 61_000,
+                duration_ms: Some(5_400_000),
+                playing: true,
+            }
+        })
+    });
+    let positions = phone.subscribe();
+    assert!(
+        family
+            .heartbeat(item.clone(), 62_000, Some(5_400_000), true)
+            .unwrap()
+    );
+    wait("the phone sees where the TV is", || {
+        positions.try_iter().any(|e| {
+            matches!(e, ServiceEvent::Playback(u)
+                if u.position_ms == 62_000 && u.state == PlayState::Playing)
+        })
+    });
+    assert!(
+        !family
+            .heartbeat("m999999".into(), 1, None, true)
+            .unwrap_or(false),
+        "an item without a synced key tells nobody"
+    );
     // The phone as a remote (UI-050): it sees what plays here, and its keys
     // come back, but not those of another profile.
     let events = phone.subscribe();
@@ -256,9 +304,49 @@ fn a_phone_sets_up_the_tv() {
     let names: Vec<_> = family.devices().into_iter().map(|d| d.name).collect();
     assert_eq!(names, ["Living room", "Phone"]);
 
+    // SYNC-023: without the home network the progress goes through a folder
+    // both reach, within seconds, on the loop of the app itself.
+    family.stop();
+    phone.stop();
+    let shared = tempfile::tempdir().unwrap();
+    let folder = |catalog: &Catalog, device: &str| {
+        let at = shared.path().to_str().unwrap();
+        let added = catalog
+            .add_source(None, "local", "Shared", at, None)
+            .unwrap();
+        catalog.set_folder_sync(Some(added.id), device).unwrap();
+    };
+    folder(&lib.catalog, family.service.device_id());
+    folder(&catalog, phone.device_id());
+    assert!(family.folder_sync().unwrap().source_id.is_some());
+    let media = catalog
+        .add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    catalog
+        .scan(Some(media.id), &c::CancelToken::new(), &mut |_| {})
+        .unwrap();
+    let there = catalog.item_for_keys(&keys.key, &[]).unwrap().unwrap();
+    let _loop = FolderSyncer::start(&catalog, &phone);
+    let start = Instant::now();
+    let mut at = 600_000;
+    wait_for(20, "the progress of the TV through the folder", || {
+        at += 1_000;
+        lib.save_progress(item.clone(), at, 5_400_000, false)
+            .unwrap();
+        family
+            .heartbeat(item.clone(), at, Some(5_400_000), true)
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        progress_of(&catalog, there) >= 600_000
+    });
+    eprintln!("through the folder after {:?}", start.elapsed());
+    let status = family.folder_sync().unwrap();
+    assert_eq!(status.last_error, None);
+    assert!(status.last_sync_ms.is_some());
+
     family.leave().unwrap();
     assert!(!family.is_paired());
-    assert_eq!(lib.sources().unwrap().len(), 3);
+    assert_eq!(lib.sources().unwrap().len(), 4);
 }
 
 #[test]

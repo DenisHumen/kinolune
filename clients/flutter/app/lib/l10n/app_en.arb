@@ -572,7 +572,7 @@
   },
   "addSourceFolderTip": "Tip: a network share mounted by your system (e.g. via the file manager) also works as a folder.",
   "addSourcePassword": "Password (optional)",
-  "addSourcePasswordHelper": "Stored in the system keystore. It leaves this device only if you turn on password sync, and then only end-to-end encrypted.",
+  "addSourcePasswordHelper": "Kept in the system keychain",
   "addSourcePickerTitle": "Choose a media folder",
   "addSourcePickerUnavailable": "Folder picker is not available: {error}. Type the path instead.",
   "@addSourcePickerUnavailable": {
@@ -2347,7 +2347,7 @@
   "@familyJoinOfferAction": {
     "description": "SYNC-015: button."
   },
-  "familyJoinOfferBody": "Nearby: {devices}. Join them and profiles and watch progress show up here by themselves, no codes.",
+  "familyJoinOfferBody": "Nearby: {devices}",
   "@familyJoinOfferBody": {
     "description": "SYNC-015: names of the nearby devices, comma separated.",
     "placeholders": {
@@ -2356,7 +2356,7 @@
       }
     }
   },
-  "familyJoinOfferBodyMany": "Your devices are nearby. Join one of them, and profiles and watch progress show up here by themselves, no codes.",
+  "familyJoinOfferBodyMany": "Your devices are nearby",
   "@familyJoinOfferBodyMany": {
     "description": "BUG-157: one text above the rows of several nearby devices."
   },
@@ -3209,7 +3209,7 @@
   },
   "homeContinueWatching": "Continue Watching",
   "homeDetails": "Details",
-  "homeEmptyMessage": "Add a folder with movies and shows — on this device, on the network or on a server. The app does the rest.",
+  "homeEmptyMessage": "Add a folder with movies and shows",
   "homeEmptyTitle": "Your library is empty",
   "homeEpisodes": "Episodes",
   "homeFavorites": "Favorites",
@@ -3274,6 +3274,14 @@
   "homeSources": "Sources",
   "@homeSources": {
     "description": "Home row with the library sources (folders, network shares)."
+  },
+  "homeTrailerSoundOff": "Turn off the sound",
+  "@homeTrailerSoundOff": {
+    "description": "Tooltip and screen reader label of the round button on a banner whose trailer plays with sound."
+  },
+  "homeTrailerSoundOn": "Turn on the sound",
+  "@homeTrailerSoundOn": {
+    "description": "Tooltip and screen reader label of the round button on a banner whose trailer plays without sound."
   },
   "homeTraktWatchlist": "Trakt: want to watch",
   "@homeTraktWatchlist": {
@@ -4756,7 +4764,7 @@
       }
     }
   },
-  "newDeviceQrBody": "On your phone open {appName} → Settings → Devices → «Set up a new device» and point the camera at this code. Sources with their passwords, profiles and settings come over by themselves.",
+  "newDeviceQrBody": "On the phone: {appName} → Settings → Devices",
   "@newDeviceQrBody": {
     "description": "New device (UI-046): how to use the QR code.",
     "placeholders": {
@@ -4765,7 +4773,7 @@
       }
     }
   },
-  "newDeviceQrCode": "No camera? Type this code on the phone: {code}",
+  "newDeviceQrCode": "Or the code {code}",
   "@newDeviceQrCode": {
     "description": "New device (UI-046): the 6-digit fallback code, formatted as «123 456».",
     "placeholders": {
@@ -4774,7 +4782,7 @@
       }
     }
   },
-  "newDeviceQrTitle": "Transfer settings from your phone",
+  "newDeviceQrTitle": "Transfer from a phone",
   "@newDeviceQrTitle": {
     "description": "First run on a new device (UI-046): title of the QR code a phone scans to transfer sources, profiles and settings."
   },
@@ -5176,15 +5184,6 @@
     }
   },
   "onboardingBack": "Back",
-  "onboardingBody": "Point {appName} at a folder or a network share. It recognises titles from file names, fetches posters and remembers where you stopped. Everything stays on your devices.",
-  "@onboardingBody": {
-    "placeholders": {
-      "appName": {
-        "type": "String"
-      }
-    }
-  },
-  "onboardingDevicesBody": "Pair this device with it: progress, Continue Watching and watched marks sync over your home network. No account, no cloud.",
   "onboardingDevicesPair": "Pair a device",
   "onboardingDevicesTitle": "Already use {appName} on another device?",
   "@onboardingDevicesTitle": {
@@ -5194,35 +5193,18 @@
       }
     }
   },
-  "onboardingDoneBody": "Home is filling up right now: movies and shows appear while {appName} goes through the folders. You can start watching at once.",
-  "@onboardingDoneBody": {
-    "placeholders": {
-      "appName": {
-        "type": "String"
-      }
-    }
-  },
-  "onboardingDoneLaterBody": "Add a source any time: Find on the network on the empty home screen or in the list of sources.",
   "onboardingDoneLaterTitle": "Later is fine too",
   "onboardingDoneTitle": "All set",
   "onboardingFindAdd": "Add",
   "onboardingFindAdded": "Added",
   "onboardingFindAddress": "Enter an address",
   "onboardingFindAgain": "Find on the network",
-  "onboardingFindBody": "{appName} looks for NAS and shared folders, Plex, Jellyfin, Emby and DLNA on your network by itself. Tap Add — movies, shows and music sort themselves out.",
-  "@onboardingFindBody": {
-    "placeholders": {
-      "appName": {
-        "type": "String"
-      }
-    }
-  },
   "onboardingFindFound": "Found:",
-  "onboardingFindNone": "Nothing found on the network yet. Add a folder on this device or enter an address.",
+  "onboardingFindNone": "Nothing found on the network yet",
   "onboardingFindSearching": "Looking on your network…",
   "onboardingFindTitle": "Where are your movies?",
   "onboardingFinish": "Done",
-  "onboardingHeadline": "Your movies, shows and music.\nBeautifully, on every screen.",
+  "onboardingHeadline": "Movies, shows and music\non every screen",
   "onboardingLanguageTitle": "Language",
   "onboardingModeApp": "Just this app",
   "onboardingModeAppBody": "Folders on this device and network shares (SMB, WebDAV). No server needed.",
@@ -5285,6 +5267,7 @@
       }
     }
   },
+  "onboardingTransfer": "Transfer from another device",
   "onboardingTryDemo": "Try the demo library",
   "osUpdateCurrent": "Installed now: {version}",
   "@osUpdateCurrent": {
@@ -7744,6 +7727,22 @@
   "settingsMetadataLanguageSubtitle": "Titles and descriptions are fetched again in the new language on the next scan.",
   "settingsMetadataLanguageUi": "Same as the interface",
   "settingsMetadataTitle": "Metadata",
+  "settingsMonitorFrameRate": "Match the monitor to the video",
+  "@settingsMonitorFrameRate": {
+    "description": "Playback settings on Windows: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
+  },
+  "settingsMonitorFrameRateSubtitle": "In full screen the monitor switches to the film’s frame rate, so motion is smoother. The screen goes dark for a second or two.",
+  "@settingsMonitorFrameRateSubtitle": {
+    "description": "Explanation under the monitor frame rate switch (PLAY-DSK-008)."
+  },
+  "settingsMusicExclusive": "Exclusive output (bit-perfect)",
+  "@settingsMusicExclusive": {
+    "description": "Music settings on Windows: the switch of WASAPI exclusive output (MUS-009). Keep the term bit-perfect."
+  },
+  "settingsMusicExclusiveSubtitle": "Other apps are silent while music plays. Marked “bit-perfect” when the volume is 100% and ReplayGain and the equalizer are off.",
+  "@settingsMusicExclusiveSubtitle": {
+    "description": "Under the switch of exclusive output (MUS-009)."
+  },
   "settingsMusicGapless": "Gapless playback",
   "settingsMusicGaplessSubtitle": "The next track starts without a pause, as on the album.",
   "settingsMusicLyricsOnline": "Look up lyrics online",
@@ -8172,7 +8171,7 @@
   "@settingsTrailersNever": {
     "description": "Autoplay option."
   },
-  "settingsTrailersSubtitle": "Video banner on movie and show pages",
+  "settingsTrailersSubtitle": "Video banner on movie and show pages and above the lists",
   "@settingsTrailersSubtitle": {
     "description": "Subtitle of the trailers settings section."
   },
@@ -8736,6 +8735,7 @@
   "sourcesFormErrorCredentials": "Do not put the user name or password into the address — use the fields below.",
   "sourcesFormErrorFolderNotAbsolute": "Enter the full path of the folder, for example /home/me/Videos.",
   "sourcesFormErrorHostEmpty": "Enter the server name or IP address.",
+  "sourcesFormErrorNfsUser": "Use numbers: 1000 or 1000:100. Empty: the server's “nobody” user.",
   "sourcesFormErrorPlaylist": "Enter an http:// or https:// link or the full path of an .m3u file.",
   "sourcesFormErrorServerScheme": "Use an address like the example: the protocol, the server and an optional folder.",
   "sourcesFormErrorShareEmpty": "Enter the name of the shared folder.",
@@ -8755,6 +8755,16 @@
   "sourcesFormHostHint": "nas.local or 192.168.1.10",
   "@sourcesFormHostHint": {
     "description": "Example server name in the empty field."
+  },
+  "sourcesFormNfsUrlHelper": "The folder is the path on the server, starting with the export: /volume1/Video. No folder shows all exports (NFSv4). The source is read-only.",
+  "sourcesFormNfsUrlHint": "nfs://nas.local/volume1/Video",
+  "@sourcesFormNfsUrlHint": {
+    "description": "Example NFS address in the empty field."
+  },
+  "sourcesFormNfsUser": "User number (optional)",
+  "sourcesFormNfsUserHelper": "NFS has no passwords: the server decides by your device's address. If it still denies access, enter the number of a user who may read the folder: 1000, or with the group 1000:100 (“id” on the server shows them).",
+  "@sourcesFormNfsUserHelper": {
+    "description": "Keep the numbers and the command name id as they are."
   },
   "sourcesFormPasswordKeep": "Leave empty to keep the saved password.",
   "sourcesFormScanIntoLibrary": "Add files to the library",

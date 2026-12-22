@@ -226,6 +226,27 @@ class RenderTest(unittest.TestCase):
         md = pp.render_markdown(page)
         self.assertIn(roadmap.CLOUD_LABEL, md)
 
+    def test_json_covers_the_plan_up_to_1_0(self):
+        text = ROADMAP + section(
+            "SUB",
+            task("SUB-001", mark="x", title="[cloud] Accounts", milestone=13),
+            task("SUB-003", mark="x", title="Seam", milestone=2),
+        )
+        page = pp.build(
+            roadmap.parse(text), None, None, repo=REPO, sha=SHA, generated="2026-11-20 10:00 UTC",
+        )
+        data = json.loads(pp.render_json(page))
+        # UI 4/7, DOC 1/1, SUB-003; neither the bug nor the M13 task.
+        self.assertEqual(data["overall"], {"done": 6, "total": 9})
+        self.assertEqual([t["id"] for t in data["themes"]], ["interface", "docs", "plus"])
+        self.assertNotIn("M13", [m["id"] for m in data["milestones"]])
+        for key in ("milestones", "themes"):
+            self.assertEqual(sum(b["total"] for b in data[key]), 9)
+            self.assertEqual(sum(b["done"] for b in data[key]), 6)
+
+    def test_every_theme_has_an_id(self):
+        self.assertEqual(set(pp.THEME_IDS), {name for name, _ in roadmap.THEMES})
+
 
 class CommandTest(unittest.TestCase):
     def test_page_command_writes_files(self):
@@ -242,7 +263,10 @@ class CommandTest(unittest.TestCase):
                     "--sha", SHA, "--now", "2026-11-20 10:00 UTC",
                 ])
             self.assertEqual(rc, 0)
-            self.assertEqual(sorted(p.name for p in out.iterdir()), ["NOTE.txt", "README.md", "index.html"])
+            self.assertEqual(sorted(p.name for p in out.iterdir()), ["NOTE.txt", "README.md", "index.html", "progress.json"])
+            data = json.loads((out / "progress.json").read_text(encoding="utf-8"))
+            self.assertEqual((data["schema"], data["commit"]), (1, SHA))
+            self.assertEqual(data["generated_at"], "2026-11-20T10:00Z")
             md = (out / "README.md").read_text(encoding="utf-8")
             html = (out / "index.html").read_text(encoding="utf-8")
             d1 = pp.DIGEST_RE.search(md).group(1)

@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
 
+import '../music/audio_format.dart' show BitPerfectEngine;
 import '../play_request.dart';
 import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
@@ -18,6 +19,7 @@ import 'adaptive_buffer.dart';
 import 'audio_processing.dart';
 import 'audio_profile.dart';
 import 'embed_probe.dart';
+import 'exclusive_output.dart';
 import 'macos_gl.dart';
 import 'mpv_stats.dart';
 import 'native_heap.dart';
@@ -105,6 +107,7 @@ class MediaKitEngine
         PlaylistEditingEngine,
         AudioProcessingEngine,
         AudioPassthroughEngine,
+        BitPerfectEngine,
         VideoTrackEngine {
   ///
   /// [videoTexture]: `false` plays video without a Flutter texture (no
@@ -475,7 +478,12 @@ class MediaKitEngine
         }),
       )
       ..add(s.buffer.listen((v) => _set(_state.value.copyWith(buffer: v))))
-      ..add(s.playing.listen((v) => _set(_state.value.copyWith(playing: v))))
+      ..add(
+        s.playing.listen((v) {
+          _set(_state.value.copyWith(playing: v));
+          _onPlaying(v);
+        }),
+      )
       ..add(
         s.buffering.listen((v) {
           _onBuffering(v);
@@ -519,6 +527,15 @@ class MediaKitEngine
   void _onLog(mk.PlayerLog log) {
     final s = _state.value;
     final tracks = _player.state.tracks;
+    // MUS-009: the device is not to be had for this player alone.
+    // Not an error yet: the shared output may work.
+    if (_exclusive.active && _isOutput(log.prefix)) {
+      if (_exclusive.refusedBy(prefix: log.prefix, text: log.text)) {
+        debugPrint('pa_player: no exclusive audio output, sharing it');
+        unawaited(_shareOutput());
+      }
+      return;
+    }
     final error = _errors.onLog(
       prefix: log.prefix,
       level: log.level,
@@ -532,6 +549,10 @@ class MediaKitEngine
     _errorAt = s.position;
     _set(s.copyWith(error: error));
   }
+
+  /// The part of mpv that logs under [prefix] is the audio output.
+  static bool _isOutput(String prefix) =>
+      prefix == 'ao' || prefix.startsWith('ao/');
 
   void _onPosition(Duration v) {
     final s = _state.value;
@@ -742,6 +763,9 @@ class MediaKitEngine
     );
   }
 
+  /// What the display does for this video; the `DisplayMatcher` knows.
+  AfrStatus afr = AfrStatus.off;
+
   /// Live numbers for the stats overlay, from mpv properties: the
   /// [PlaybackStats] model (PLAY-010) and a few libmpv-only extras.
   Future<void> _readStats() async {
@@ -758,6 +782,7 @@ class MediaKitEngine
       },
       buffer: _buffer,
       duration: _state.value.duration,
+      afr: afr,
     );
     if (_disposed) return;
     final avsync = double.tryParse(
@@ -919,6 +944,7 @@ class MediaKitEngine
     _flagsGeneration++;
     _chapterGeneration++;
     _errors.reset();
+    _retryExclusive();
     await _ready;
     await _startBuffer(_opened);
     final p = _player.platform;
@@ -949,7 +975,10 @@ class MediaKitEngine
   }
 
   @override
-  Future<void> play() => _player.play();
+  Future<void> play() {
+    _retryExclusive();
+    return _player.play();
+  }
 
   @override
   Future<void> pause() => _player.pause();
@@ -996,7 +1025,10 @@ class MediaKitEngine
   Future<void> setVolume(double volume) => _player.setVolume(volume);
 
   @override
-  Future<void> jump(int index) => _player.jump(index);
+  Future<void> jump(int index) {
+    _retryExclusive();
+    return _player.jump(index);
+  }
 
   @override
   Future<void> insertAt(int index, String uri) async {
@@ -1032,11 +1064,105 @@ class MediaKitEngine
     for (final e in profile.mpvProperties.entries) {
       // Diagnostics overrides (mpvOptions) win over the profile.
       if (mpvOptions.containsKey(e.key)) continue;
+      if (e.key == 'audio-exclusive') continue; // _applyExclusive
       try {
         await p.setProperty(e.key, e.value);
       } catch (err) {
         debugPrint('pa_player: mpv ${e.key}=${e.value} failed: $err');
       }
+    }
+    _exclusive
+      ..wanted = profile.exclusive
+      ..retry();
+    await _applyExclusive();
+  }
+
+  /// MUS-009: whether the audio device is this player's alone.
+  final ExclusiveOutput _exclusive = ExclusiveOutput();
+  bool _exclusiveSet = false;
+  bool _watchesOutput = false;
+  bool _unchanged = false;
+
+  /// Known only for an exclusive output; [MusicPlayerController] adds what
+  /// it does itself (ReplayGain, ducking).
+  @override
+  bool get bitPerfect {
+    final s = _state.value;
+    return _exclusiveSet && _unchanged && s.volume == 100 && s.rate == 1;
+  }
+
+  /// The device is given back a moment later: a new track, too, starts with
+  /// a short «not playing».
+  Timer? _release;
+
+  void _onPlaying(bool playing) {
+    _release?.cancel();
+    if (playing) {
+      _exclusive.playing = true;
+      unawaited(_applyExclusive());
+    } else {
+      _release = Timer(const Duration(milliseconds: 300), () {
+        _exclusive.playing = false;
+        unawaited(_applyExclusive());
+      });
+    }
+  }
+
+  /// The user starts something: the device may be free by now.
+  void _retryExclusive() {
+    _exclusive.retry();
+    unawaited(_applyExclusive());
+  }
+
+  Future<void> _applyExclusive() async {
+    final p = _player.platform;
+    final on = _exclusive.active;
+    if (_disposed || p is! mk.NativePlayer || on == _exclusiveSet) return;
+    if (mpvOptions.containsKey('audio-exclusive')) return;
+    _exclusiveSet = on;
+    try {
+      if (on && !_watchesOutput) {
+        _watchesOutput = true;
+        for (final name in ExclusiveOutput.properties) {
+          await p.observeProperty(name, (_) => _readOutput(p));
+        }
+      }
+      await p.setProperty('audio-exclusive', on ? 'yes' : 'no');
+    } catch (e) {
+      debugPrint('pa_player: audio-exclusive failed: $e');
+    }
+  }
+
+  /// After a refused device libmpv has closed the track (nothing is left to
+  /// play in it): open it again, from the same place, on the shared output.
+  Future<void> _shareOutput() async {
+    final at = _state.value.position;
+    final index = _state.value.playlistIndex;
+    await _applyExclusive();
+    if (_disposed) return;
+    try {
+      await _player.jump(index);
+      await _player.play();
+      if (at > const Duration(seconds: 1)) {
+        await _player.stream.duration
+            .firstWhere((d) => d > Duration.zero)
+            .timeout(const Duration(seconds: 5));
+        if (!_disposed) await seek(at);
+      }
+    } catch (e) {
+      debugPrint('pa_player: audio output not reopened: $e');
+    }
+  }
+
+  Future<void> _readOutput(mk.NativePlayer p) async {
+    if (_disposed || !_exclusiveSet) return;
+    try {
+      _unchanged = ExclusiveOutput.unchanged({
+        for (final name in ExclusiveOutput.properties)
+          name: await p.getProperty(name),
+      });
+    } catch (e) {
+      debugPrint('pa_player: audio output not read: $e');
     }
   }
 
@@ -1251,6 +1377,7 @@ class MediaKitEngine
     _probe?.cancel();
     _statsTimer?.cancel();
     _bufferTimer?.cancel();
+    _release?.cancel();
     for (final s in _subs) {
       await s.cancel();
     }

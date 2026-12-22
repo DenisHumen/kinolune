@@ -30,6 +30,8 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use flutter_rust_bridge::frb;
+use pa_catalog::Catalog;
+use pa_catalog::folder_loop::{FolderSyncer, folder_round};
 use pa_catalog::pa_sync::handoff::{self, ResumePoint};
 use pa_catalog::pa_sync::hlc::system_ms;
 use pa_catalog::pa_sync::input::{InputAction, InputField};
@@ -45,13 +47,11 @@ use pa_catalog::pa_sync::seal::SealKey;
 use pa_catalog::pa_sync::twitch_watch::TwitchWatchAction;
 use pa_catalog::pa_sync::upload::UploadState;
 use pa_catalog::pa_sync::{Op, OpId};
-use pa_catalog::{Catalog, FolderJournal};
 use pa_catalog::{ItemRef, LOCAL_DEVICE_ID};
 use pa_discovery::DeviceClass;
 use pa_model::MediaKey;
 
 use crate::api::library::{CoreLibrary, twitch_vod_key};
-use crate::folder_pace::{self, FolderPace};
 use crate::frb_generated::StreamSink;
 
 /// Error of a sync call; Dart receives it as an exception.
@@ -325,92 +325,6 @@ impl From<pa_catalog::FolderSyncStatus> for CoreFolderSync {
             pending: i64::try_from(s.pending).unwrap_or(i64::MAX),
         }
     }
-}
-
-/// The first round after start.
-const FOLDER_FIRST: Duration = Duration::from_secs(3);
-
-/// Folder sync while the app runs, at the pace of [`FolderPace`]
-/// (SYNC-014): rounds every second while a title plays, cheap looks every
-/// 1.5 s in front, a round every 30 s otherwise; until `stop` or until
-/// the catalog or the service is gone.
-fn folder_loop(
-    catalog: Weak<Catalog>,
-    service: Weak<SyncService>,
-    stop: &AtomicBool,
-    pace: &FolderPace,
-) {
-    let stopped = || stop.load(Ordering::Acquire);
-    let mut wait = FOLDER_FIRST;
-    let mut last_round: Option<Instant> = None;
-    let mut seen: Option<Vec<FolderJournal>> = None;
-    let mut changed_at = Instant::now();
-    loop {
-        let woken = pace.sleep(wait, &stopped);
-        if stopped() {
-            return;
-        }
-        let (Some(catalog), Some(service)) = (catalog.upgrade(), service.upgrade()) else {
-            return;
-        };
-        let (step, next) = pace.plan(last_round.map(|t| t.elapsed()), changed_at.elapsed(), woken);
-        wait = next;
-        let me = service.device_id().to_owned();
-        let round = match step {
-            folder_pace::Step::Round => true,
-            folder_pace::Step::Wait => false,
-            folder_pace::Step::Probe => {
-                let now = others(catalog.folder_probe().ok().flatten(), &me);
-                let changed = now.is_some() && now != seen;
-                if changed {
-                    changed_at = Instant::now();
-                }
-                changed
-            }
-        };
-        if round {
-            // SYNC-014: only rounds every second (a title plays) keep the
-            // connection; the others connect anew and notice a source that
-            // went away.
-            catalog.keep_folder_connection(pace.is_playing(system_ms()));
-            // The listing before the round: a change after it shows next time.
-            seen = others(catalog.folder_probe().ok().flatten(), &me);
-            // A failure is in the status the app shows; the next round retries.
-            let _ = folder_round(&catalog, &service);
-            last_round = Some(Instant::now());
-        }
-    }
-}
-
-/// The journals of the other devices in a probe.
-fn others(entries: Option<Vec<FolderJournal>>, me: &str) -> Option<Vec<FolderJournal>> {
-    entries.map(|list| {
-        list.into_iter()
-            .filter(|e| !e.name.starts_with(me))
-            .collect()
-    })
-}
-
-/// One round; tells the app when other devices' changes arrived.
-fn folder_round(catalog: &Catalog, service: &SyncService) -> SyncResult<CoreFolderSync> {
-    // BUG-040: ops move only with the family's keys, fresh every round.
-    let trust = service.folder_trust();
-    let run = catalog
-        .run_folder_sync(
-            service.device_id(),
-            trust
-                .as_ref()
-                .map(|t| t as &dyn pa_sync::folder::FolderTrust),
-        )
-        .map_err(catalog_error)?;
-    if run.status.last_error.is_some() {
-        // A broken connection is not kept for the next round (SYNC-014).
-        catalog.forget_folder_connection();
-    }
-    if run.changed > 0 {
-        service.library_changed();
-    }
-    Ok(run.status.into())
 }
 
 fn catalog_error(e: pa_catalog::Error) -> CoreSyncError {
@@ -954,10 +868,8 @@ impl SyncLibrary for CatalogSync {
 pub struct CoreSync {
     service: Arc<SyncService>,
     catalog: Arc<Catalog>,
-    /// Stops the folder sync thread (SYNC-007) when this is dropped.
-    folder_stop: Arc<AtomicBool>,
-    /// What sets the pace of folder sync (SYNC-014).
-    pace: Arc<FolderPace>,
+    /// The folder sync thread (SYNC-007) and its pace (SYNC-014).
+    folder: FolderSyncer,
     /// Own changes were announced ([`CoreSyncEventKind::CloudPending`]) and
     /// no round of cloud sync started since (SYNC-022).
     cloud_pending: Arc<AtomicBool>,
@@ -965,12 +877,6 @@ pub struct CoreSync {
     cloud_cache: Mutex<(String, pa_sources::pa_cloud::kinolune::SyncCache)>,
     /// Letters of other devices already read (SYNC-022), by content.
     cloud_mail: Mutex<HashSet<u64>>,
-}
-
-impl Drop for CoreSync {
-    fn drop(&mut self) {
-        self.folder_stop.store(true, Ordering::Release);
-    }
 }
 
 fn io(e: impl std::fmt::Display) -> CoreSyncError {
@@ -1081,26 +987,11 @@ impl CoreSync {
         }
         // SYNC-007: rounds of folder sync while the app runs (nothing
         // happens while no folder is picked).
-        let folder_stop = Arc::new(AtomicBool::new(false));
-        let pace = Arc::new(FolderPace::default());
-        {
-            let (catalog, service, stop, pace) = (
-                Arc::downgrade(&catalog),
-                Arc::downgrade(&service),
-                Arc::clone(&folder_stop),
-                Arc::clone(&pace),
-            );
-            std::thread::Builder::new()
-                .name("pa-sync-folder".into())
-                .spawn(move || folder_loop(catalog, service, &stop, &pace))
-                .map(drop)
-                .unwrap_or_default();
-        }
+        let folder = FolderSyncer::start(&catalog, &service);
         Ok(Self {
             service,
             catalog: library.catalog(),
-            folder_stop,
-            pace,
+            folder,
             cloud_pending,
             cloud_cache: Mutex::default(),
             cloud_mail: Mutex::default(),
@@ -1282,7 +1173,9 @@ impl CoreSync {
     /// title plays, after a cheap look every 1.5 s in front when another
     /// device wrote, every 30 s otherwise (SYNC-014).
     pub fn folder_sync_now(&self) -> SyncResult<CoreFolderSync> {
-        folder_round(&self.catalog, &self.service)
+        Ok(folder_round(&self.catalog, &*self.service)
+            .map_err(catalog_error)?
+            .into())
     }
 
     /// The app is in front (`foreground`) or not, and its network is
@@ -1290,7 +1183,7 @@ impl CoreSync {
     /// background and on a metered network (SYNC-014). No setting.
     #[frb(sync)]
     pub fn set_app_state(&self, foreground: bool, metered: bool) {
-        self.pace.set_app_state(foreground, metered);
+        self.folder.set_app_state(foreground, metered);
     }
 
     /// This device's id.
@@ -1760,8 +1653,8 @@ impl CoreSync {
     ) -> SyncResult<bool> {
         // SYNC-014: the folder gets the position every second while a
         // title plays, at once on pause and stop.
-        self.pace
-            .heartbeat(matches!(state, CorePlayState::Playing), system_ms());
+        self.folder
+            .heartbeat(matches!(state, CorePlayState::Playing));
         if !self.service.is_running() {
             return Ok(false);
         }
@@ -1858,7 +1751,7 @@ impl CoreSync {
                 std::thread::Builder::new()
                     .name("pa-sync-pull".into())
                     .spawn(move || {
-                        let _ = folder_round(&catalog, &service);
+                        let _ = folder_round(&catalog, &*service);
                         let _ = tx.send(());
                     })
                     .ok()
@@ -2056,8 +1949,8 @@ mod tests {
         pair(&a, &b);
         a.set_folder_sync(Some(src_a)).unwrap();
         b.set_folder_sync(Some(src_b)).unwrap();
-        // The loops start 3 s after the app (FOLDER_FIRST).
-        std::thread::sleep(FOLDER_FIRST + Duration::from_millis(200));
+        // The loops start 3 s after the app (`folder_loop::FIRST`).
+        std::thread::sleep(pa_catalog::folder_loop::FIRST + Duration::from_millis(200));
         let mut worst = Duration::ZERO;
         for second in 1..=4i64 {
             let pos = 600_000 + second * 1_000;

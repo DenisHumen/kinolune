@@ -1540,7 +1540,10 @@ class _PlaybackSection extends StatelessWidget {
           ),
         ),
         // PLAY-AND-005: frame rate and resolution of the TV.
-        if (FormFactorScope.of(context) == FormFactor.tv)
+        // PLAY-DSK-008: the monitor of a Windows computer.
+        if (currentDesktopOs == DesktopOs.windows)
+          monitorFrameRateTile(context)
+        else if (FormFactorScope.of(context) == FormFactor.tv)
           ...displayMatchTiles(context),
         // PLAY-AND-004: passthrough over HDMI or always PCM (Android).
         ...audioOutputTiles(context),
@@ -1742,6 +1745,15 @@ class _MusicSection extends StatelessWidget {
           },
           onChanged: (m) => services.setMusicAudio(replayGain: m),
         ),
+        if (AppServices.musicExclusiveAvailable)
+          SettingsSwitchTile(
+            key: const ValueKey('settings-music-exclusive'),
+            icon: Icons.high_quality_outlined,
+            title: l.settingsMusicExclusive,
+            subtitle: l.settingsMusicExclusiveSubtitle,
+            value: profile.exclusive,
+            onChanged: (v) => services.setMusicAudio(exclusive: v),
+          ),
         // MUS-015: the 10-band equalizer of the profile.
         const EqualizerTile(),
         // MUS-006: LRCLIB for lyrics the files do not have (privacy).

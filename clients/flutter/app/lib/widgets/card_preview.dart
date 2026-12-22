@@ -12,13 +12,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
-import '../services/app_services.dart';
+import '../screens/title_facts.dart';
 import '../theme/kinolune_theme.dart';
-import 'format.dart';
 import 'preview_stills.dart';
 
 /// Content of the preview popup of [item].
-class KItemPreview extends StatefulWidget {
+class KItemPreview extends StatelessWidget {
   const KItemPreview({
     super.key,
     required this.item,
@@ -27,6 +26,7 @@ class KItemPreview extends StatefulWidget {
     this.progress,
     this.subtitle,
     this.backdropShown = false,
+    this.overviewLines = 3,
   });
 
   final LibraryItem item;
@@ -47,59 +47,18 @@ class KItemPreview extends StatefulWidget {
   /// leave it out.
   final bool backdropShown;
 
-  @override
-  State<KItemPreview> createState() => _KItemPreviewState();
-}
-
-class _KItemPreviewState extends State<KItemPreview> {
-  /// Details of the last titles previewed (genres, runtime, ratings).
-  static final _cache = <String, ItemDetails>{};
-  ItemDetails? _details;
+  /// Lines of the overview at most.
+  final int overviewLines;
 
   @override
-  void initState() {
-    super.initState();
-    _details = _cache[widget.item.id];
-    if (_details == null) _load();
-  }
+  Widget build(BuildContext context) =>
+      TitleFactsBuilder(item: item, builder: _build);
 
-  Future<void> _load() async {
-    final services = context.getInheritedWidgetOfExactType<Services>();
-    if (services?.notifier?.library case final LibraryDetails library) {
-      await _read(library);
-    }
-  }
-
-  Future<void> _read(LibraryDetails library) async {
-    final id = widget.item.id;
-    try {
-      final d = await library.details(id);
-      if (_cache.length > 64) _cache.remove(_cache.keys.first);
-      _cache[id] = d;
-      if (mounted) setState(() => _details = d);
-    } catch (_) {
-      // The preview shows what the item row has.
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _build(BuildContext context, TitleFacts facts) {
     final theme = Theme.of(context);
     final l = context.l10n;
     final d = KDensity.of(context);
-    final item = widget.item;
-    final details = _details;
-    final rating = details?.ratings.firstOrNull;
-    final meta = [
-      if (widget.subtitle case final s?)
-        s
-      else if (item.year case final y?)
-        '$y',
-      if (details != null && details.genres.isNotEmpty)
-        details.genres.take(2).join(', '),
-      formatRuntime(l, details?.runtimeMs ?? item.durationMs),
-      if (rating != null) '★ ${rating.value.toStringAsFixed(1)}',
-    ].where((s) => s.isNotEmpty).join('  ·  ');
+    final meta = titleFactsLine(l, item, facts, lead: subtitle);
     final overview = item.overview;
     return Padding(
       padding: EdgeInsets.all(d.isTv ? 14 : 18),
@@ -111,11 +70,9 @@ class _KItemPreviewState extends State<KItemPreview> {
           // DSN-037: stills of the title, if the device has two or more.
           PreviewStillsStrip(
             item: item,
-            withBackdrop: !widget.backdropShown,
+            withBackdrop: !backdropShown,
             // The TV plaque follows the focus at once: wait for it to rest.
-            delay: widget.backdropShown
-                ? previewStillsRestDelay
-                : Duration.zero,
+            delay: backdropShown ? previewStillsRestDelay : Duration.zero,
           ),
           Text(
             item.title,
@@ -136,14 +93,14 @@ class _KItemPreviewState extends State<KItemPreview> {
             const SizedBox(height: 10),
             Text(
               overview,
-              maxLines: 3,
+              maxLines: overviewLines,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: KColors.textPrimary.withValues(alpha: .82),
               ),
             ),
           ],
-          if (widget.progress case final p?) ...[
+          if (progress case final p?) ...[
             const SizedBox(height: 12),
             ClipRRect(
               borderRadius: BorderRadius.circular(2),
@@ -155,13 +112,13 @@ class _KItemPreviewState extends State<KItemPreview> {
               ),
             ),
           ],
-          if (widget.onPlay != null || widget.onDetails != null) ...[
+          if (onPlay != null || onDetails != null) ...[
             const SizedBox(height: 14),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                if (widget.onPlay case final play?)
+                if (onPlay case final play?)
                   FilledButton.icon(
                     key: const ValueKey('card-preview-play'),
                     onPressed: play,
@@ -173,7 +130,7 @@ class _KItemPreviewState extends State<KItemPreview> {
                     icon: const Icon(Icons.play_arrow_rounded, size: 20),
                     label: Text(l.commonPlay),
                   ),
-                if (widget.onDetails case final open?)
+                if (onDetails case final open?)
                   TextButton(
                     key: const ValueKey('card-preview-details'),
                     onPressed: open,
