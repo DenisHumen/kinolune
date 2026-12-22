@@ -35,6 +35,8 @@
 
 `--dart-define=KINOLUNE_ACCOUNT_URL=…` (`AppConfig.accountBackendUrl`). Пусто — аккаунтов нет (так во всех сборках до M13). Принимается только HTTPS, а простой HTTP — только на loopback (локальный тестовый бэкенд и тесты). Боевой адрес по SUB-032 позже придёт из подписанного удалённого конфига со встроенным запасным.
 
+**Apple TV (SYNC-023, 2026-12-22).** Нативный клиент (`clients/apple/TVApp/Sources/Plus`) ходит в тот же API по тем же правилам; адрес — настройка сборки Xcode `KINOLUNE_ACCOUNT_URL` (ключ `KinoluneAccountURL` в `Info.plist`). Пусто — раздела «Аккаунт» нет, так сейчас во всех сборках. Ключ устройства и подпись запросов — общий код ядра `pa_sources::device_key`.
+
 ### 3. Запросы клиента к бэкенду
 
 Клиент говорит с бэкендом только через интерфейс `AccountBackend` (`lib/account/account_backend.dart`); единственная реализация — `HttpAccountBackend`. Ниже — только то, что клиент отправляет и читает (сам бэкенд, его хранилище и защита — в закрытом репозитории). JSON, авторизация — `Authorization: Bearer <session>`, ошибки — `{"error": code}`.

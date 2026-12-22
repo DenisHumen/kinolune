@@ -66,6 +66,8 @@ uniffi.workspace = true
 pa-flavor = { path = "../pa-flavor" }
 
 [dev-dependencies]
+# SYNC-023: the fake cloud checks the proofs of the device.
+pa-plus-token = { path = "../pa-plus-token" }
 pa-twitch = { path = "../pa-twitch", features = ["library", "testing"] }
 # TV-009: tests scan a folder into the library first.
 pa-scanner = { path = "../pa-scanner" }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// BUG-171, BUG-209: on Linux and macOS Flutter gives a screen reader only the
+// BUG-171, BUG-213: on Linux and macOS Flutter gives a screen reader only the
 // label of an element, not its tooltip, so Orca and VoiceOver called every
 // button that is just an icon «button». Where an element has a tooltip and no label the tooltip is its
 // name — for the whole app at once, where the semantics leave Dart.

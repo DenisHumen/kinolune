@@ -21,6 +21,8 @@ final last = await PaPlayerApple.open([
 // last — EngineState в JSON после закрытия (position_ms, completed…), для «Продолжить просмотр»
 ```
 
+`ownEngine: true` (бета, [ADR-0254](../../../../docs/adr/0254-own-apple-engine.md)) — играет свой движок: HDR и Dolby Vision показывает система, PiP без второй отрисовки. Файл, который он не открыл, тут же играет libmpv.
+
 Приложению нужно:
 
 - iOS: `UIBackgroundModes` → `audio` в `Info.plist` (фон и PiP);
@@ -64,4 +66,4 @@ cd example && flutter drive -d <iPhone-симулятор|macos> \
   --driver test_driver/integration_test.dart --target integration_test/player_test.dart
 ```
 
-`integration_test/player_test.dart` открывает плеер, а его скриптовый OSD через 1 с запрашивает stats, ставит паузу и продолжает, перематывает на 4 с и закрывает плеер на 4,5 с; тест проверяет итоговое состояние. В CI — job `flutter-plugin` в `.github/workflows/apple-core.yml` (симулятор iOS и macOS, LGPL-проверка собранных приложений, скриншоты плеера на iOS — артефакт `pa-player-apple-ios-screenshots`). Логику PiP, Now Playing и аудиосессии проверяют XCTest AlphaPlayerKit (job `player`).
+`integration_test/player_test.dart` открывает плеер (с libmpv, потом со своим движком), а его скриптовый OSD через 1 с запрашивает stats, ставит паузу и продолжает, перематывает на 4 с и закрывает плеер на 4,5 с; тест проверяет итоговое состояние. В CI — job `flutter-plugin` в `.github/workflows/apple-core.yml` (симулятор iOS и macOS, LGPL-проверка собранных приложений, скриншоты плеера на iOS — артефакт `pa-player-apple-ios-screenshots`). Логику PiP, Now Playing и аудиосессии проверяют XCTest AlphaPlayerKit (job `player`).

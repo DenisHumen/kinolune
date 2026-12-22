@@ -85,6 +85,36 @@ final class SampleBufferEngineMediaTests: XCTestCase {
         return engine
     }
 
+    /// A hidden app: the sound and the clock go on, the picture comes back
+    /// from the same decoder, and a film may end meanwhile.
+    func testHiddenAppPlaysOnWithoutThePicture() throws {
+        let engine = try play(TestMedia.directory("PA_PLAYER_FIXTURES").appendingPathComponent("contract-1.mkv"))
+        defer { try? engine.closeEngine() }
+        XCTAssertNil(engine.state().error)
+        let path = engine.videoPath
+        engine.setVideoSuspended(true)
+        let hiddenAt = try XCTUnwrap(engine.playbackClockMs)
+        XCTAssertTrue(waitUntil(timeout: 10) { (engine.playbackClockMs ?? 0) > hiddenAt + 1500 })
+        XCTAssertFalse(engine.state().buffering)
+
+        // Seeking from the lock screen does not wait for a picture.
+        try engine.seek(positionMs: 500)
+        XCTAssertTrue(engine.settle())
+        XCTAssertTrue(waitUntil(timeout: 10) { (engine.playbackClockMs ?? 0) > 1000 })
+
+        engine.setVideoSuspended(false)
+        XCTAssertTrue(engine.settle())
+        XCTAssertEqual(engine.videoPath, path)
+        let shownAt = try XCTUnwrap(engine.playbackClockMs)
+        XCTAssertTrue(waitUntil(timeout: 10) { (engine.playbackClockMs ?? 0) > shownAt + 500 })
+        XCTAssertNotEqual(engine.displayLayer.status, .failed)
+        XCTAssertNil(engine.state().error)
+
+        engine.setVideoSuspended(true)
+        try engine.seek(positionMs: engine.state().durationMs - 400)
+        XCTAssertTrue(waitUntil(timeout: 10) { engine.state().completed })
+    }
+
     /// Every MKV of QA-002 opens and its clock moves, whatever decodes it.
     func testQAMediaMKVsPlay() throws {
         let dir = try TestMedia.directory("PA_QA_MEDIA")
