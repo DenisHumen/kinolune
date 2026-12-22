@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // First run in three steps (UI-042, was UI-004's five):
-// 1. hello and the interface language; on a new device the main way in
-//    is the QR code «Перенести настройки с телефона» (UI-046): a phone of
-//    the family scans it and the device gets everything in one go;
+// 1. hello and the interface language; a TV and a computer show the QR
+//    code «Перенести настройки с телефона» (UI-046): a phone of the family
+//    scans it and the device gets everything in one go. A phone has it
+//    behind a button;
 // 2. what Kinolune found on the network itself — NAS and shared folders,
 //    Plex, Jellyfin, Emby, DLNA (NET-009/010/018) — as «Нашли: …» with a
 //    one-tap «Добавить», plus «Папка на этом устройстве» and «Ввести
@@ -30,6 +31,7 @@ import '../sync/family_join.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart';
+import '../widgets/k_overlays.dart';
 import '../widgets/logo.dart';
 import '../widgets/scan_status.dart';
 import 'add_source_dialog.dart';
@@ -239,10 +241,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 }
 
 class _StepTitle extends StatelessWidget {
-  const _StepTitle(this.title, this.body);
+  const _StepTitle(this.title);
 
   final String title;
-  final String body;
 
   @override
   Widget build(BuildContext context) {
@@ -251,13 +252,6 @@ class _StepTitle extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title, style: theme.textTheme.headlineMedium),
-        const SizedBox(height: 10),
-        Text(
-          body,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: KColors.textSecondary,
-          ),
-        ),
         const SizedBox(height: 24),
       ],
     );
@@ -275,6 +269,24 @@ class _WelcomeStep extends StatelessWidget {
   /// «Смотреть» after the phone set this device up (UI-046).
   final VoidCallback? onSetupDone;
 
+  /// The QR code of this device in a sheet; closing it withdraws the code.
+  Future<void> _transfer(BuildContext context) => showKSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheet) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: NewDeviceQrPanel(
+          plain: true,
+          onDone: () {
+            Navigator.of(sheet).pop();
+            onSetupDone?.call();
+          },
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
@@ -283,7 +295,12 @@ class _WelcomeStep extends StatelessWidget {
     final services = Services.of(context);
     final demo = onTryDemo;
     final intro = <Widget>[
-      KinoluneLogo(size: d.isTv ? 40 : 56),
+      // The moon has room around it in its own box: moved so that it
+      // starts where the text does.
+      Transform.translate(
+        offset: Offset(-(d.isTv ? 40 : 56) * .21, 0),
+        child: KinoluneLogo(size: d.isTv ? 40 : 56),
+      ),
       SizedBox(height: d.isTv ? 14 : 28),
       // UI-059: headings, so Orca on Linux says «heading», not «panel»
       // (the Linux embedder gives plain text the role «panel»).
@@ -294,13 +311,6 @@ class _WelcomeStep extends StatelessWidget {
           style: d.isPhone
               ? theme.textTheme.headlineMedium
               : theme.textTheme.displayMedium,
-        ),
-      ),
-      const SizedBox(height: 14),
-      Text(
-        l.onboardingBody(kAppName),
-        style: theme.textTheme.bodyLarge?.copyWith(
-          color: KColors.textSecondary,
         ),
       ),
     ];
@@ -348,10 +358,7 @@ class _WelcomeStep extends StatelessWidget {
     // UI-046: the phone sets this device up; nothing once paired.
     // SYNC-015: the user's devices in the LAN let this one in with one
     // tap; nothing while none is in sight.
-    final setUp = <Widget>[
-      NewDeviceQrPanel(onDone: onSetupDone, gapAfter: 24),
-      const FamilyJoinOffer(gapAfter: 24),
-    ];
+    const family = FamilyJoinOffer(gapAfter: 24);
     return LayoutBuilder(
       builder: (context, c) {
         if (d.isPhone || c.maxWidth < 800) {
@@ -360,10 +367,21 @@ class _WelcomeStep extends StatelessWidget {
             children: [
               ...intro,
               const SizedBox(height: 28),
-              ...setUp,
+              family,
               ...language,
-              if (demoButton != null) ...[
+              // The QR code only when asked for: on a phone it is the
+              // rare way in and pushed everything else off the screen.
+              if (services.sync.available && !services.sync.paired) ...[
                 const SizedBox(height: 28),
+                KButton(
+                  key: const ValueKey('onboarding-transfer'),
+                  icon: Icons.qr_code_2,
+                  label: l.onboardingTransfer,
+                  onPressed: () => _transfer(context),
+                ),
+              ],
+              if (demoButton != null) ...[
+                const SizedBox(height: 12),
                 demoButton,
               ],
             ],
@@ -394,7 +412,11 @@ class _WelcomeStep extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
-                children: [...setUp, ...language],
+                children: [
+                  NewDeviceQrPanel(onDone: onSetupDone, gapAfter: 24),
+                  family,
+                  ...language,
+                ],
               ),
             ),
           ],
@@ -489,7 +511,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _StepTitle(l.onboardingFindTitle, l.onboardingFindBody(kAppName)),
+        _StepTitle(l.onboardingFindTitle),
         // SRV-021: «Найден сервер Kinolune — настроить?» first.
         FoundKinoluneServers(onSetUp: widget.onServerReady),
         if (discovery.supported)
@@ -793,21 +815,11 @@ class _DoneStep extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _StepTitle(
-          any ? l.onboardingDoneTitle : l.onboardingDoneLaterTitle,
-          any ? l.onboardingDoneBody(kAppName) : l.onboardingDoneLaterBody,
-        ),
+        _StepTitle(any ? l.onboardingDoneTitle : l.onboardingDoneLaterTitle),
         if (any) ...[const _AddedSources(), const SizedBox(height: 28)],
         Text(
           l.onboardingDevicesTitle(kAppName),
           style: theme.textTheme.titleMedium,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          l.onboardingDevicesBody,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: KColors.textSecondary,
-          ),
         ),
         const SizedBox(height: 12),
         if (!sync.available)
@@ -824,13 +836,14 @@ class _DoneStep extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            l.settingsDevicesCount(
-              sync.devices().where((d) => !d.thisDevice).length,
+          if (sync.devices().where((d) => !d.thisDevice).length
+              case final others when others > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              l.settingsDevicesCount(others),
+              style: theme.textTheme.bodySmall,
             ),
-            style: theme.textTheme.bodySmall,
-          ),
+          ],
         ],
       ],
     );
