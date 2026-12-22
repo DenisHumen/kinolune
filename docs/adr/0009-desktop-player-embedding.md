@@ -87,8 +87,24 @@ KINOLUNE_EMBED_PROBE=15 KINOLUNE_EMBED_PROBE_EXIT=1 Kinolune.app/Contents/MacOS/
 спайк (`estimated-vf-fps`, `drops_in_window`, `cpu_percent_one_core`, `hwdec-current`, `current-vo`, `max_rss_kb`…), плюс
 стоимость кадра Flutter (`flutter_fps`, `flutter_raster_ms_avg/max`, `flutter_janky_frames`) и `session`
 (`wayland`/`x11`/`windows`/`macos`). CPU читается из `/proc/self/stat` (Linux), `ps -o cputime=` (macOS) и
-`Get-Process` (Windows). Строки складываются в `tools/desktop-player-spike/results/*.jsonl`, таблица —
-`tools/desktop-player-spike/tools/summarize.py`. Нативный режим зонд не мерит: в приложении его ещё нет (`PLAY-DSK-003`).
+`Get-Process` (Windows). `KINOLUNE_EMBED_PROBE_WARMUP=<секунды>` отодвигает начало окна, чтобы успеть перейти в полный экран. Строки складываются в `tools/desktop-player-spike/results/*.jsonl`, таблица —
+`tools/desktop-player-spike/tools/summarize.py`. Свой вывод mpv (`PLAY-DSK-003`) зонд отмечает как `"mode": "native"`.
+
+### Windows 11 (2026-12-22)
+
+RTX 5060 Ti, Ryzen 5 7600, монитор 3440×1440 с HDR; полная таблица и оговорки —
+[`results/2026-12-22-windows-rtx5060ti.md`](../../tools/desktop-player-spike/results/2026-12-22-windows-rtx5060ti.md). Пропусков кадров нет ни в одном случае.
+
+| Весь экран | Текстура: CPU, % ядра / GPU 3D, % | Своё окно под прозрачным окном приложения: CPU / GPU 3D |
+|---|---|---|
+| H.264 1080p30 SDR | 14–15 / 2,4 | — (путь только для HDR и Dolby Vision 5) |
+| HEVC10 2160p24 HDR10 | 30–41 / 6,5 | 5–9 / 1,9 |
+| HEVC10 2160p60 HDR10 | 53–54 / 16–17 | 16 / 5–6 |
+
+- **Flutter-OSD поверх нативной поверхности на Windows работает**: окно видео лежит под окном приложения, а не внутри него
+  как дочерний HWND (дочернее окно OSD закрыло бы).
+- Цена текстуры в 4K — две лишние работы: декодер копирует кадр через оперативную память (`d3d11va-copy`, наша libmpv
+  собрана без взаимодействия с ANGLE), и текстура всегда размером с видео, а не с виджет, вопреки требованию ниже. Задача `PLAY-DSK-010`.
 
 ## Решение
 
@@ -156,7 +172,7 @@ render-поток на плеер; явные `vo`-параметры тон-м�
   позиционирование, но без `gpu-next` и HDR-сигнализации mpv. Проверить при `PLAY-DSK-003`, следить за поддержкой
   встраивания на Wayland в upstream mpv.
 - Нагрузка native-Wayland (47–52 % CPU в headless) — перемерить на реальном композиторе.
-- Windows, macOS и реальный GNOME/KDE — замеры зондом приложения (`KINOLUNE_EMBED_PROBE`, метрики `SPIKE_RESULT`), задача `PLAY-DSK-009`.
+- macOS и реальный GNOME/KDE — замеры зондом приложения (`KINOLUNE_EMBED_PROBE`, метрики `SPIKE_RESULT`), задача `PLAY-DSK-009`.
 - Источник ввода в нативном полноэкранном окне: на X11 и Windows дочернее окно mpv с `input-vo-keyboard=no` не забирает клавиатуру,
   но мышь над ним уходит в mpv (`input-cursor=no` отключает только обработку); на Wayland у окна mpv свой фокус — клавиши придётся
   принимать в mpv и пересылать во Flutter.
