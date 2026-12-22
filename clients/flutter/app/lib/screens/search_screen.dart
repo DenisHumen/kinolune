@@ -28,6 +28,7 @@ import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
 import '../widgets/glass_pill.dart' show GlassPillSurface;
+import '../widgets/named_field.dart';
 import 'music/music_pages.dart' show openAlbum, openArtist;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
@@ -241,36 +242,40 @@ class _SearchScreenState extends State<SearchScreen> {
         // DSN-030: a big capsule; the theme's translucent fill and the
         // light-accent focus rim (UI-021) keep the text legible on the
         // page light.
-        builder: (context, _) => TextField(
+        builder: (context, _) => NamedField(
+          name: l.searchHint,
           controller: _text,
-          focusNode: _field,
-          autofocus: d.isDesktop,
-          onChanged: search.update,
-          onSubmitted: _submit,
-          textInputAction: TextInputAction.search,
-          style: Theme.of(context).textTheme.bodyLarge,
-          decoration: InputDecoration(
-            border: capsule(BorderSide.none),
-            enabledBorder: capsule(BorderSide.none),
-            focusedBorder: capsule(
-              BorderSide(color: KColors.accentSoft, width: 2),
-            ),
-            contentPadding: EdgeInsets.symmetric(vertical: d.isTv ? 18 : 16),
-            prefixIcon: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
-              child: Icon(Icons.search, color: KColors.textSecondary),
-            ),
-            hintText: l.searchHint,
-            suffixIcon: _text.text.isEmpty
-                ? null
-                : Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 6),
-                    child: IconButton(
-                      tooltip: l.commonClear,
-                      onPressed: _clear,
-                      icon: const Icon(Icons.close),
+          child: TextField(
+            controller: _text,
+            focusNode: _field,
+            autofocus: d.isDesktop,
+            onChanged: search.update,
+            onSubmitted: _submit,
+            textInputAction: TextInputAction.search,
+            style: Theme.of(context).textTheme.bodyLarge,
+            decoration: InputDecoration(
+              border: capsule(BorderSide.none),
+              enabledBorder: capsule(BorderSide.none),
+              focusedBorder: capsule(
+                BorderSide(color: KColors.accentSoft, width: 2),
+              ),
+              contentPadding: EdgeInsets.symmetric(vertical: d.isTv ? 18 : 16),
+              prefixIcon: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
+                child: Icon(Icons.search, color: KColors.textSecondary),
+              ),
+              hintText: l.searchHint,
+              suffixIcon: _text.text.isEmpty
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: IconButton(
+                        tooltip: l.commonClear,
+                        onPressed: _clear,
+                        icon: const Icon(Icons.close),
+                      ),
                     ),
-                  ),
+            ),
           ),
         ),
       ),

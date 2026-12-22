@@ -17,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
+import '../../../widgets/named_field.dart';
 import 'chat_autocomplete.dart';
 import 'chat_controller.dart';
 import 'chat_model.dart';
@@ -397,23 +398,31 @@ class TwitchChatInputState extends State<TwitchChatInput> {
           const SizedBox(width: 8),
         ],
         Expanded(
-          child: TextField(
-            key: const ValueKey('twitch-chat-input'),
+          child: NamedField(
+            name: l.twitchChatInputHint,
             controller: _text,
-            focusNode: _focus,
-            maxLength: kChatMaxChars,
-            maxLengthEnforcement: MaxLengthEnforcement.enforced,
-            buildCounter:
-                (_, {required currentLength, required isFocused, maxLength}) =>
-                    currentLength > kChatMaxChars - 100
-                    ? Text('$currentLength/$maxLength')
-                    : null,
-            textInputAction: TextInputAction.send,
-            onSubmitted: (_) => _send(),
-            style: style.body,
-            decoration: InputDecoration(
-              hintText: l.twitchChatInputHint,
-              isDense: true,
+            child: TextField(
+              key: const ValueKey('twitch-chat-input'),
+              controller: _text,
+              focusNode: _focus,
+              maxLength: kChatMaxChars,
+              maxLengthEnforcement: MaxLengthEnforcement.enforced,
+              buildCounter:
+                  (
+                    _, {
+                    required currentLength,
+                    required isFocused,
+                    maxLength,
+                  }) => currentLength > kChatMaxChars - 100
+                  ? Text('$currentLength/$maxLength')
+                  : null,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => _send(),
+              style: style.body,
+              decoration: InputDecoration(
+                hintText: l.twitchChatInputHint,
+                isDense: true,
+              ),
             ),
           ),
         ),

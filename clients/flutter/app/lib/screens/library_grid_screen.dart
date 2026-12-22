@@ -38,6 +38,7 @@ import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart' show showKSheet;
 import '../widgets/k_panel.dart';
 import '../widgets/liquid_tabs.dart';
+import '../widgets/named_field.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
 import 'library_item_menu.dart';
@@ -533,24 +534,28 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         if (e is KeyDownEvent) _clearSearch();
         return KeyEventResult.handled;
       },
-      child: TextField(
-        key: const ValueKey('library-tab-search'),
+      child: NamedField(
+        name: movies ? l.librarySearchMovies : l.librarySearchShows,
         controller: _searchCtl,
-        focusNode: _searchFocus,
-        onChanged: _onSearch,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          isDense: true,
-          prefixIcon: const Icon(Icons.search),
-          hintText: movies ? l.librarySearchMovies : l.librarySearchShows,
-          suffixIcon: _searchCtl.text.isEmpty
-              ? null
-              : IconButton(
-                  key: const ValueKey('library-tab-search-clear'),
-                  icon: const Icon(Icons.close),
-                  tooltip: l.librarySearchClear,
-                  onPressed: _clearSearch,
-                ),
+        child: TextField(
+          key: const ValueKey('library-tab-search'),
+          controller: _searchCtl,
+          focusNode: _searchFocus,
+          onChanged: _onSearch,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.search),
+            hintText: movies ? l.librarySearchMovies : l.librarySearchShows,
+            suffixIcon: _searchCtl.text.isEmpty
+                ? null
+                : IconButton(
+                    key: const ValueKey('library-tab-search-clear'),
+                    icon: const Icon(Icons.close),
+                    tooltip: l.librarySearchClear,
+                    onPressed: _clearSearch,
+                  ),
+          ),
         ),
       ),
     ),

@@ -5,6 +5,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/mac_field_names.dart';
+import 'package:kinolune/widgets/named_field.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -57,6 +58,42 @@ void main() {
       );
       expect(place.contains(middle), isTrue, reason: '$key $place $middle');
     }
+    semantics.dispose();
+  });
+
+  testWidgets('a field with only a hint keeps its name when filled', (t) async {
+    final semantics = t.ensureSemantics();
+    final words = TextEditingController();
+    addTearDown(words.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NamedField(
+            name: 'Movies, shows',
+            controller: words,
+            child: TextField(
+              controller: words,
+              decoration: const InputDecoration(hintText: 'Movies, shows'),
+            ),
+          ),
+        ),
+      ),
+    );
+    Map<String, Object> field() => macTextFields(
+      RendererBinding
+          .instance
+          .renderViews
+          .first
+          .owner!
+          .semanticsOwner!
+          .rootSemanticsNode!,
+      t.view.devicePixelRatio,
+    ).single;
+    expect(field()['label'], 'Movies, shows');
+    await t.enterText(find.byType(TextField), 'bunny');
+    await t.pumpAndSettle();
+    expect(field()['label'], 'Movies, shows');
+    expect(field()['value'], 'bunny');
     semantics.dispose();
   });
 }
