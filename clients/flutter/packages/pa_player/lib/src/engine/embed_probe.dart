@@ -11,6 +11,8 @@
 //
 //   KINOLUNE_EMBED_PROBE=15 KINOLUNE_EMBED_PROBE_EXIT=1 kinolune clip.mkv
 //
+// KINOLUNE_EMBED_PROBE_WARMUP=8 leaves time to go to full screen first.
+//
 // Nothing changes in playback: the probe only reads mpv properties, Flutter
 // frame timings and the process CPU time, then prints one line.
 
@@ -35,20 +37,29 @@ class EmbedProbeConfig {
   /// any non-number means the default 15 s) and `KINOLUNE_EMBED_PROBE_EXIT`
   /// (`1`: quit the app after printing, for scripted runs). Null when the
   /// probe is not asked for or explicitly off (`0`, empty).
+  /// `KINOLUNE_EMBED_PROBE_WARMUP` is the time before the window, on top of
+  /// its length: to put the player into the state to measure.
   static EmbedProbeConfig? fromEnvironment(Map<String, String> env) {
     final raw = env['KINOLUNE_EMBED_PROBE']?.trim() ?? '';
     if (raw.isEmpty || raw == '0' || raw.toLowerCase() == 'false') {
       return null;
     }
     final seconds = int.tryParse(raw);
-    final duration = seconds == null || seconds <= 1
+    var duration = seconds == null || seconds <= 1
         ? const Duration(seconds: 15)
         : Duration(seconds: seconds);
     // The first seconds open the file, build the VO and fill the cache:
     // not what the ADR compares. Short runs keep at least half a window.
-    final warmup = duration.inSeconds >= 6
+    var warmup = duration.inSeconds >= 6
         ? const Duration(seconds: 3)
         : Duration(milliseconds: duration.inMilliseconds ~/ 2);
+    final asked = int.tryParse(
+      env['KINOLUNE_EMBED_PROBE_WARMUP']?.trim() ?? '',
+    );
+    if (asked != null && asked >= 0) {
+      warmup = Duration(seconds: asked);
+      duration += warmup;
+    }
     return EmbedProbeConfig(
       duration: duration,
       warmup: warmup,
@@ -187,7 +198,8 @@ Map<String, Object?> summarizeEmbedProbe({
   // A frame over 16.7 ms misses a 60 Hz vsync.
   final janky = frames.where((f) => f.rasterMs > 16.7 || f.buildMs > 16.7);
   final result = <String, Object?>{
-    'mode': 'texture',
+    // Any other output of libmpv than the render API is a window of its own.
+    'mode': (end['current-vo'] ?? 'libmpv') == 'libmpv' ? 'texture' : 'native',
     'embedder': 'media_kit',
     'session': session,
     'os': Platform.operatingSystem,
@@ -241,8 +253,11 @@ const _infoProps = [
   'video-params/gamma',
   'video-params/primaries',
   'video-out-params/gamma',
+  'video-target-params/gamma',
   'dwidth',
   'dheight',
+  'osd-width',
+  'osd-height',
   'mpv-version',
   'ffmpeg-version',
 ];
