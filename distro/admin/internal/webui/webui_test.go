@@ -24,7 +24,7 @@ func TestTokensUpToDate(t *testing.T) {
 	}
 	got, _ := File("tokens.css")
 	if string(got) != string(gen) {
-		t.Fatal("static/tokens.css differs from design/tokens/generated/web/tokens.css: copy it again")
+		t.Fatal("static/tokens.css differs from design/tokens/generated/web/tokens.css: run `just design tokens`")
 	}
 	if !strings.Contains(string(gen), `[data-palette="bordeaux-graphite"]`) {
 		t.Fatal("tokens.css has no bordeaux-graphite palette")

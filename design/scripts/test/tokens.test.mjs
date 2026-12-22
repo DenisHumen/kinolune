@@ -42,14 +42,14 @@ const srgb = (hex, alpha) => ({
 test('committed token code is up to date for every platform', async () => {
   const stale = await staleTargets(await generateAll());
   assert.deepEqual(stale.map((o) => o.lang), []);
-  assert.deepEqual(TARGETS.map((t) => t.lang), ['Dart', 'Swift', 'Kotlin', 'CSS']);
+  assert.deepEqual(TARGETS.map((t) => t.lang), ['Dart', 'Swift', 'Kotlin', 'CSS', 'CSS (admin)']);
 });
 
 test('changing a token without regenerating makes every output stale', async () => {
   await withTokens('primitive.tokens.json', (j) => { j.color.lune['600'].$value = srgb('#00787e'); }, async (dir) => {
     const outputs = await generateAll(dir);
     const stale = await staleTargets(outputs);
-    assert.deepEqual(stale.map((o) => o.lang), ['Dart', 'Swift', 'Kotlin', 'CSS']);
+    assert.deepEqual(stale.map((o) => o.lang), ['Dart', 'Swift', 'Kotlin', 'CSS', 'CSS (admin)']);
     const byLang = Object.fromEntries(outputs.map((o) => [o.lang, o.content]));
     assert.match(byLang.Dart, /accentDefault = Color\(0xFF00787E\)/);
     assert.match(byLang.Swift, /accentDefault: Color = Color\(paRGB: 0x00787E\)/);
