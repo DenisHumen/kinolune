@@ -212,7 +212,8 @@ final class SystemTransparency: NSObject {
 /// BUG-211: VoiceOver and System Settings → Accessibility → Display → «Reduce
 /// motion» on the channel `app.kinolune/accessibility`
 /// (lib/platform/mac_accessibility.dart): `get` answers both, `changed` sends
-/// new ones while the app runs.
+/// new ones while the app runs. `fields` brings the text fields on the screen
+/// (BUG-210, lib/platform/mac_field_names.dart).
 final class SystemAccessibility: NSObject {
   static let shared = SystemAccessibility()
 
@@ -231,7 +232,16 @@ final class SystemAccessibility: NSObject {
     let channel = FlutterMethodChannel(
       name: "app.kinolune/accessibility", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
-      result(call.method == "get" ? Self.flags : FlutterMethodNotImplemented)
+      switch call.method {
+      case "get":
+        result(Self.flags)
+      case "fields":
+        FieldNames.install
+        FieldNames.fields = call.arguments as? [[String: Any]] ?? []
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
     self.channel = channel
     guard display == nil else { return }
@@ -246,6 +256,52 @@ final class SystemAccessibility: NSObject {
 
   private func send() {
     channel?.invokeMethod("changed", arguments: Self.flags)
+  }
+}
+
+/// BUG-210: Flutter shows VoiceOver a text field as an `NSTextField` of its
+/// own class that knows neither the name nor the error, and keeps an old value.
+/// It is made only when something asks, so the class gets answers of its own:
+/// what Dart last said about the field at that place.
+enum FieldNames {
+  /// Places in points from the top left corner of the Flutter view.
+  static var fields: [[String: Any]] = []
+
+  /// Once; without the class (another Flutter) VoiceOver hears what it did.
+  static let install: Void = {
+    guard let field = NSClassFromString("FlutterTextField") else { return }
+    for (selector, key) in [
+      (#selector(NSView.accessibilityLabel), "label"),
+      (#selector(NSView.accessibilityValue), "value"),
+      (#selector(NSView.accessibilityHelp), "help"),
+    ] {
+      let answer: @convention(block) (NSView) -> Any? = { view in
+        match(view)?[key] as? String
+      }
+      class_replaceMethod(field, selector, imp_implementationWithBlock(answer), "@@:")
+    }
+  }()
+
+  private static func match(_ native: NSView) -> [String: Any]? {
+    guard let view = native.superview else { return nil }
+    // The frame of this class is in the window, whatever its superview.
+    var place = view.convert(native.frame, from: nil)
+    if !view.isFlipped { place.origin.y = view.bounds.height - place.maxY }
+    return best(fields, at: place)
+  }
+
+  /// The field that covers most of `place`.
+  static func best(_ fields: [[String: Any]], at place: NSRect) -> [String: Any]? {
+    let covered = fields.map { (field: $0, area: overlap($0, place)) }
+    guard let most = covered.max(by: { $0.area < $1.area }), most.area > 0 else { return nil }
+    return most.field
+  }
+
+  private static func overlap(_ field: [String: Any], _ place: NSRect) -> CGFloat {
+    let n = { (key: String) in (field[key] as? NSNumber)?.doubleValue ?? 0 }
+    let common = NSRect(x: n("x"), y: n("y"), width: n("width"), height: n("height"))
+      .intersection(place)
+    return common.isNull ? 0 : common.width * common.height
   }
 }
 
