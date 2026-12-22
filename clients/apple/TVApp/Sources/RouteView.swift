@@ -18,6 +18,8 @@ struct RouteView: View {
             StatusView()
         case .sources:
             SourcesView(library: browse.playback)
+        case .account:
+            AccountView()
         case .setup:
             SetupView()
         case .addSource:

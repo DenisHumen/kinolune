@@ -330,3 +330,35 @@
 "Its file was damaged, so a copy made %@ is back. Newer marks may be missing." = "Файл был повреждён, вернулась копия (%@). Более новые отметки могли пропасть.";
 "Its file was damaged. Some marks and progress may be missing." = "Файл был повреждён. Часть отметок и прогресса могла пропасть.";
 "Its file was damaged. Your marks and progress are safe." = "Файл был повреждён. Отметки и прогресс на месте.";
+
+/* SYNC-023: the Kinolune+ account and the cloud. */
+"Kinolune+ account" = "Аккаунт Kinolune+";
+"Account" = "Аккаунт";
+"Not signed in" = "Вы не вошли";
+"Signed in" = "Вы вошли";
+"Sign in with Apple" = "Войти через Apple";
+"Sign in with Google" = "Войти через Google";
+"Delete account" = "Удалить аккаунт";
+"Delete the account?" = "Удалить аккаунт?";
+"The account is deleted for good. Libraries and progress on your devices stay." = "Аккаунт удаляется навсегда. Медиатеки и прогресс на устройствах останутся.";
+"Cloud accounts are not available in this build." = "Облачные аккаунты в этой сборке недоступны.";
+"Account deleted. Cancel the Kinolune+ subscription in the store where you bought it." = "Аккаунт удалён. Отмените подписку Kinolune+ в магазине, где оформили её.";
+"Your progress on every device, also away from home" = "Ваш прогресс на всех устройствах, и вне дома тоже";
+"Finish signing in on your phone" = "Завершите вход на телефоне";
+"Only enter the code from this screen" = "Вводите только код с этого экрана";
+"Cloud features are off: %@" = "Облачные функции выключены: %@";
+"Sync through the cloud" = "Синхронизация через облако";
+"The subscription ended: the cloud copy is read-only" = "Подписка закончилась: облачная копия только читается";
+"No Kinolune+ subscription" = "Без подписки Kinolune+";
+"Kinolune+ is active" = "Kinolune+ активна";
+"Kinolune+ is active until %@" = "Kinolune+ активна до %@";
+"Set up this Apple TV from your phone first" = "Сначала настройте этот Apple TV с телефона";
+"Could not reach the cloud; we will try again" = "Не удалось связаться с облаком — попробуем ещё раз";
+"Syncing…" = "Синхронизируем…";
+"Synced" = "Синхронизировано";
+"Sign-in was cancelled" = "Вход отменён";
+"The sign-in page has expired. Try again." = "Время на вход истекло. Попробуйте ещё раз.";
+"No connection to the account service" = "Нет связи с сервисом аккаунтов";
+"The session has ended. Sign in again." = "Сеанс закончился. Войдите снова.";
+"This way to sign in is not available now." = "Этот способ входа сейчас недоступен.";
+"The account service answered with an error. Try later." = "Сервис аккаунтов ответил с ошибкой. Попробуйте позже.";

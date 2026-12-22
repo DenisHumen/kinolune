@@ -64,6 +64,7 @@ mod address;
 pub mod availability;
 mod cloud;
 mod connect;
+pub mod device_key;
 mod jellyfin;
 mod kinolune;
 mod manager;

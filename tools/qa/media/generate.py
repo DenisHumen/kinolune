@@ -37,7 +37,10 @@ import texts  # noqa: E402
 HDRMETA_DIR = HERE / "hdrmeta"
 HDRMETA_BIN = HDRMETA_DIR / "target" / "release" / "pa-hdrmeta"
 
-FF = ["nice", "-n", "10", "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y"]
+# `nice` keeps a shared build machine responsive. Windows has none of its own, and
+# the one of Git Bash takes the quotes out of FFmpeg's filters.
+NICE = ["nice", "-n", "10"] if os.name != "nt" else []
+FF = [*NICE, "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y"]
 BITEXACT = ["-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact", "-map_metadata", "-1"]
 THREADS = ["-threads", "2"]
 
@@ -228,7 +231,7 @@ def hevc_to(ctx: Ctx, raw: Path, rels: list[str], tags: list[str], dovi=False, m
 
 def hdrmeta(*args) -> None:
     if not HDRMETA_BIN.exists():
-        run(["nice", "cargo", "build", "--release", "--quiet", "-j", "4"], cwd=HDRMETA_DIR)
+        run([*NICE, "cargo", "build", "--release", "--quiet", "-j", "4"], cwd=HDRMETA_DIR)
     run([str(HDRMETA_BIN), *map(str, args)])
 
 
@@ -359,6 +362,8 @@ def _(ctx):
 
 def find_font() -> Path:
     for p in [
+        # Windows and macOS have none: PA_DEJAVU names a copy of DejaVuSans.ttf.
+        os.environ.get("PA_DEJAVU", "/nonexistent"),
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/TTF/DejaVuSans.ttf",
         "/usr/share/fonts/dejavu/DejaVuSans.ttf",
@@ -366,7 +371,7 @@ def find_font() -> Path:
     ]:
         if Path(p).exists():
             return Path(p)
-    raise RuntimeError("DejaVuSans.ttf not found (install fonts-dejavu-core)")
+    raise RuntimeError("DejaVuSans.ttf not found (install fonts-dejavu-core or set PA_DEJAVU)")
 
 
 @recipe("s-ass-fonts")

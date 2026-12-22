@@ -19,7 +19,9 @@
 //! file is copied aside, rebuilt into a new file, and the new pages are
 //! written over the open database with SQLite's backup API, so every other
 //! connection of the process (and of other processes) keeps its file and
-//! simply sees the repaired content. [`repair_file`] and
+//! simply sees the repaired content. On Windows the same is done on open when
+//! something holds the file (BUG-208): it cannot be moved aside there.
+//! [`repair_file`] and
 //! [`restore_pre_migration`] are the «Восстановить» of the app's
 //! «Не удалось открыть медиатеку» screen (BUG-078), for a file nobody has
 //! open.
@@ -113,6 +115,9 @@ pub fn open_repairing(path: impl AsRef<Path>) -> Result<(Connection, Option<Repa
 /// in `backups/` (LIB-030). Without such a copy the rebuild stands (or its
 /// error is returned) as before.
 fn repair_or_roll_back(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error> {
+    if is_held(path) {
+        return repair_held(path, problems);
+    }
     match repair(path, problems.clone()) {
         Ok(mut report) => {
             report.user_data_lost = backups::user_data_lost(path, path, &report.tables);
@@ -137,6 +142,67 @@ fn repair_or_roll_back(path: &Path, problems: Vec<String>) -> Result<RepairRepor
             roll_back(path, problems, copy)
         }
     }
+}
+
+/// Whether something has the file at `path` open in a way that keeps it from
+/// being moved: only on Windows, where a rename of an open file fails
+/// (BUG-208), e.g. while the Twitch screen has the library open.
+#[cfg(windows)]
+fn is_held(path: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    // Sharing nothing, this fails while anybody else has the file open.
+    std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(path)
+        .is_err_and(|e| e.raw_os_error() == Some(ERROR_SHARING_VIOLATION))
+}
+
+#[cfg(not(windows))]
+fn is_held(_path: &Path) -> bool {
+    false
+}
+
+/// [`repair_or_roll_back`] of a file that cannot be moved (BUG-208): in
+/// place, as while the app runs ([`repair_open`]). Those who have the file
+/// open see the repaired content.
+fn repair_held(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error> {
+    let mut conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.busy_timeout(crate::BUSY_TIMEOUT)?;
+    let err = match repair_open(&mut conn, path, problems.clone()) {
+        Ok(report) => return Ok(report),
+        Err(e) => e,
+    };
+    // Nothing could be rebuilt: the newest intact copy goes over the file.
+    let Some(copy) = backups::newest_intact(path) else {
+        return Err(err);
+    };
+    let ms = unix_ms();
+    let kept = sibling(path, &format!(".corrupt-{ms}"));
+    let staged = sibling(path, &format!(".restoring-{ms}"));
+    let result = copy_db(path, &kept)
+        .and_then(|()| stage_copy(&copy.path, &staged))
+        .and_then(|()| write_over(&mut conn, &staged));
+    remove_db(&staged);
+    if let Err(e) = result {
+        remove_db(&kept);
+        return Err(e);
+    }
+    Ok(RepairReport {
+        problems,
+        kept,
+        tables: Vec::new(),
+        orphans_dropped: 0,
+        restored: Some(Restored {
+            copy: copy.path,
+            made_at_ms: copy.made_at_ms,
+        }),
+        user_data_lost: false,
+    })
 }
 
 /// Keeps the file at `path` aside and puts `copy` in its place.
