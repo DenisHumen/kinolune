@@ -167,7 +167,7 @@ fn generate(dir: &Path, cert: &Path, key: &Path, host: &str) -> Result<(), Error
 
 /// Writes through a temporary file and a rename, so a crash never leaves a
 /// half-written file behind. `private`: owner-only permissions on Unix.
-fn write_atomic(path: &Path, data: &[u8], private: bool) -> io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, data: &[u8], private: bool) -> io::Result<()> {
     use std::io::Write;
     let tmp = path.with_extension("tmp");
     let mut options = std::fs::OpenOptions::new();

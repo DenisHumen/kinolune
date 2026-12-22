@@ -135,11 +135,21 @@ def main() -> None:
         shot("phone", mobile)
         expect(page.locator('[data-test="network"] .status.ok')).to_be_visible(timeout=15_000)
         shot("devices-seen")
+        # The notice about the count of installs (SUB-030): on by default, the choice is kept.
+        count = page.locator('[data-test="install-count"]')
+        expect(count).to_contain_text(texts["count.text"])
+        expect(count.locator("input")).to_be_checked()
+        count.locator("input").uncheck()
         sel("finish").click()
 
         # 5. The page afterwards: what was found, one more person.
         expect(page.locator("h1")).to_have_text(texts["home.title"])
         expect(page.locator('[data-library="Films"]')).to_contain_text("3")
+        # Answered in the wizard: the switch as it was left, and nothing to confirm.
+        expect(count.locator("input")).not_to_be_checked()
+        expect(sel("install-count-ok")).to_have_count(0)
+        count.locator("input").check()
+        expect(count.locator("input")).to_be_enabled()
         sel("add-person").click()
         page.locator("input[name=person]").fill("Max")
         page.locator("form input[name=password]").fill("another home password")

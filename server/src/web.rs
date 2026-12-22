@@ -60,6 +60,7 @@ static FILES: &[(&str, &str, &[u8])] = files! {
     "icon.svg" => "image/svg+xml",
     "js/api.js" => "text/javascript; charset=utf-8",
     "js/app.js" => "text/javascript; charset=utf-8",
+    "js/count.js" => "text/javascript; charset=utf-8",
     "js/folders.js" => "text/javascript; charset=utf-8",
     "js/home.js" => "text/javascript; charset=utf-8",
     "js/i18n.js" => "text/javascript; charset=utf-8",

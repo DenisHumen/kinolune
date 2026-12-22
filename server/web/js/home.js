@@ -2,6 +2,7 @@
 // After the first run: sign-in and one page with the folders, the devices and the people.
 
 import * as api from './api.js';
+import { countSection } from './count.js';
 import { createLibrary, kindSelect, picker } from './folders.js';
 import { t, tn } from './i18n.js';
 import { linkPanel, scanPanel } from './link.js';
@@ -116,10 +117,13 @@ function peopleSection(me) {
 
 export async function home(info, signedOut) {
   const { user } = await api.me();
+  const count = el('div', {});
   show({ server: info.name, wide: true, title: t('home.title'), text: t('home.text') },
     foldersSection(),
     el('h2', {}, t('home.devices')), linkPanel(null),
     peopleSection(user),
+    count,
     el('div', { class: 'row small muted' }, el('span', { class: 'grow' }, t('home.version', { version: info.version })),
       el('button', { type: 'button', class: 'text', 'data-test': 'sign-out', onclick: async () => { await api.signOut(); signedOut(); } }, t('home.signout'))));
+  await countSection(count);
 }
