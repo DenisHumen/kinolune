@@ -1,0 +1,102 @@
+From: project_alpha contributors
+Subject: [PATCH] hwdec_d3d11egl: copy the picture out of the decoder's texture
+
+mpv 0.42 takes the size of a plane from its texture (702abfd587), and the
+decoder's texture has padding: the picture was squeezed by 1088/1080 with
+H.264 and 1152/1080 with HEVC, with the padding at the bottom. Do as
+hwdec_d3d11va does by default: a copy on the GPU into a texture of the
+picture's size. Not sent upstream yet.
+
+--- a/video/out/opengl/hwdec_d3d11egl.c
++++ b/video/out/opengl/hwdec_d3d11egl.c
+@@ -69,6 +69,8 @@
+ struct priv {
+     EGLStreamKHR egl_stream;
+     GLuint gl_textures[2];
++    ID3D11DeviceContext *ctx;
++    ID3D11Texture2D *copy_tex;
+ };
+ 
+ static void uninit(struct ra_hwdec *hw)
+@@ -212,6 +214,9 @@
+     p->egl_stream = 0;
+ 
+     gl->DeleteTextures(2, p->gl_textures);
++
++    SAFE_RELEASE(p->copy_tex);
++    SAFE_RELEASE(p->ctx);
+ }
+ 
+ static int mapper_init(struct ra_hwdec_mapper *mapper)
+@@ -236,6 +241,31 @@
+     mapper->dst_params = mapper->src_params;
+     mapper->dst_params.imgfmt = mapper->src_params.hw_subfmt;
+     mapper->dst_params.hw_subfmt = 0;
++
++    // The decoder pads its surfaces (1088 or 1152 lines for 1080), and the
++    // renderer takes the whole texture for the picture: like d3d11va, copy
++    // the picture out, on the GPU. NV12 and P010 have even sizes only.
++    mapper->dst_params.w = MP_ALIGN_UP(mapper->dst_params.w, 2);
++    mapper->dst_params.h = MP_ALIGN_UP(mapper->dst_params.h, 2);
++
++    D3D11_TEXTURE2D_DESC copy_desc = {
++        .Width = mapper->dst_params.w,
++        .Height = mapper->dst_params.h,
++        .MipLevels = 1,
++        .ArraySize = 1,
++        .SampleDesc.Count = 1,
++        .Format = mapper->src_params.hw_subfmt == IMGFMT_NV12 ?
++                  DXGI_FORMAT_NV12 : DXGI_FORMAT_P010,
++        .BindFlags = D3D11_BIND_SHADER_RESOURCE,
++    };
++    HRESULT hr = ID3D11Device_CreateTexture2D(o->d3d11_device, &copy_desc, NULL,
++                                              &p->copy_tex);
++    if (FAILED(hr)) {
++        MP_ERR(mapper, "Failed to create the texture to copy to: %s\n",
++               mp_HRESULT_to_str(hr));
++        return -1;
++    }
++    ID3D11Device_GetImmediateContext(o->d3d11_device, &p->ctx);
+ 
+     // The texture units need to be bound during init only, and are free for
+     // use again after the initialization here is done.
+@@ -296,8 +326,21 @@
+     if (!d3d_tex)
+         return -1;
+ 
++    D3D11_TEXTURE2D_DESC texdesc;
++    ID3D11Texture2D_GetDesc(d3d_tex, &texdesc);
++    mp_require(texdesc.Width >= mapper->dst_params.w &&
++               texdesc.Height >= mapper->dst_params.h);
++    ID3D11DeviceContext_CopySubresourceRegion(p->ctx,
++        (ID3D11Resource *)p->copy_tex, 0, 0, 0, 0,
++        (ID3D11Resource *)d3d_tex, d3d_subindex, (&(D3D11_BOX) {
++            .right = mapper->dst_params.w,
++            .bottom = mapper->dst_params.h,
++            .back = 1,
++        }));
++    d3d_tex = p->copy_tex;
++
+     EGLAttrib attrs[] = {
+-        EGL_D3D_TEXTURE_SUBRESOURCE_ID_ANGLE, d3d_subindex,
++        EGL_D3D_TEXTURE_SUBRESOURCE_ID_ANGLE, 0,
+         EGL_NONE,
+     };
+     if (!o->StreamPostD3DTextureANGLE(o->egl_display, p->egl_stream,
+@@ -313,14 +356,11 @@
+     if (!o->StreamConsumerAcquireKHR(o->egl_display, p->egl_stream))
+         return -1;
+ 
+-    D3D11_TEXTURE2D_DESC texdesc;
+-    ID3D11Texture2D_GetDesc(d3d_tex, &texdesc);
+-
+     for (int n = 0; n < 2; n++) {
+         struct ra_tex_params params = {
+             .dimensions = 2,
+-            .w = texdesc.Width / (n ? 2 : 1),
+-            .h = texdesc.Height / (n ? 2 : 1),
++            .w = mapper->dst_params.w / (n ? 2 : 1),
++            .h = mapper->dst_params.h / (n ? 2 : 1),
+             .d = 1,
+             .format = ra_find_unorm_format(mapper->ra, 1, n ? 2 : 1),
+             .render_src = true,
