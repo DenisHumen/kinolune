@@ -163,6 +163,13 @@ void main() {
       expect(find.text(ru.frameSearchNoticeShort), findsOneWidget);
       expect(find.text(ru.frameSearchNoticeBody), findsNothing);
       await capture(t, '0${name == 'desktop' ? 1 : 2}-notice-$name');
+      final more = find.byKey(const ValueKey('frame-search-notice-more'));
+      await Scrollable.ensureVisible(t.element(more), alignment: 0.5);
+      await settle(t, 2);
+      await t.tap(more);
+      await settle(t, 2);
+      expect(find.text(ru.frameSearchNoticeBody), findsOneWidget);
+      expect(find.text(ru.frameSearchNoticeWhere), findsOneWidget);
 
       final ok = find.byKey(const ValueKey('frame-search-notice-ok'));
       // Clear of the floating tab bar of a phone.

@@ -130,12 +130,20 @@ class _FrameSearchNoticeCardState extends State<FrameSearchNoticeCard> {
                       size: 22,
                     ),
                     const SizedBox(width: 10),
-                    Flexible(
+                    Expanded(
                       child: Text(
                         l.frameSearchNoticeTitle,
                         style: theme.textTheme.titleMedium,
                       ),
                     ),
+                    if (!_more)
+                      IconButton(
+                        key: const ValueKey('frame-search-notice-more'),
+                        tooltip: l.frameSearchNoticeMore,
+                        color: KColors.textSecondary,
+                        onPressed: () => setState(() => _more = true),
+                        icon: const Icon(Icons.info_outline, size: 20),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -172,12 +180,6 @@ class _FrameSearchNoticeCardState extends State<FrameSearchNoticeCard> {
                       icon: Icons.block,
                       onPressed: widget.onTurnOff,
                     ),
-                    if (!_more)
-                      KButton(
-                        key: const ValueKey('frame-search-notice-more'),
-                        label: l.frameSearchNoticeMore,
-                        onPressed: () => setState(() => _more = true),
-                      ),
                   ],
                 ),
               ],
