@@ -43,6 +43,7 @@ final class FolderAccess: NSObject, UIDocumentPickerDelegate {
     answer = result
     let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
     picker.delegate = self
+    picker.overrideUserInterfaceStyle = .dark
     let window = UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first(where: \.isKeyWindow)
     var top = window?.rootViewController
