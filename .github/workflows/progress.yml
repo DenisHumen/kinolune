@@ -3,7 +3,7 @@
 # REPO-015: live progress page. Every ROADMAP task as «не начато», «в работе»,
 # «сделано, не проверено» or «готово» (tools/roadmap/progress_page.py), on the
 # orphan branch `progress` (README.md for github.com and the GitHub app,
-# index.html for a browser):
+# index.html for a browser, progress.json for kinolune.com):
 #   https://github.com/DenisHumen/kinolune/blob/progress/README.md
 # main is never touched, so PRs never conflict over the page.
 #
@@ -81,7 +81,7 @@ jobs:
           git init -q -b progress
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add README.md index.html NOTE.txt
+          git add README.md index.html progress.json NOTE.txt
           git commit -q -m "chore(progress): page for main $(git -C "$GITHUB_WORKSPACE" rev-parse --short=12 HEAD)"
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/progress
           {
