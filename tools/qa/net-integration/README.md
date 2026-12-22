@@ -12,9 +12,9 @@
 | `webdav` | nginx + dav-ext, Apache mod_dav, `rclone serve webdav`, Nextcloud | [`pa-vfs-webdav/tests/servers`](../../../core/crates/pa-vfs-webdav/tests/servers/README.md) |
 | `sftp` | OpenSSH (ключи ed25519, ECDSA с паролем, RSA; пароль) | [`pa-vfs-sftp/tests/servers`](../../../core/crates/pa-vfs-sftp/tests/servers/README.md) |
 | `ftp` | vsftpd: FTP, явный и неявный FTPS | [`pa-vfs-ftp/tests/servers`](../../../core/crates/pa-vfs-ftp/tests/servers/README.md) |
+| `nfs` | NFS-Ganesha и `nfsd` ядра Linux (если загружен модуль), NFSv3 и v4 | [`pa-vfs-nfs/tests/servers`](../../../core/crates/pa-vfs-nfs/tests/servers/README.md) |
 
-NFS (NFS-ganesha, v3 и v4) добавится вместе с бэкендом NET-005: его «done when» — те же
-контракт-тесты против NFS-ganesha. Новый бэкенд — свой `tests/servers/run.sh` по образцу
+Новый бэкенд — свой `tests/servers/run.sh` по образцу
 остальных (вызывает `netem.sh` перед тестами), строка в `run.sh` здесь и в матрице workflow.
 
 ## Запуск
@@ -50,7 +50,7 @@ NET-003/NET-021 в Мбит/с меряются на сервере сборки
 
 ## CI
 
-`.github/workflows/net-integration.yml`: матрица «4 бэкенда × сеть `clean`/`bad`», только на
+`.github/workflows/net-integration.yml`: матрица «5 бэкендов × сеть `clean`/`bad`», только на
 раннерах GitHub (не на своём self-hosted: тесты запускают контейнеры с `NET_ADMIN`), без
 секретов. Запускается на PR, который меняет крейты сетевых бэкендов, их серверы, сборку libsmb2
 или сам набор; после слияния — с тем же фильтром; каждую ночь и вручную

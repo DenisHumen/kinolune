@@ -33,6 +33,10 @@ pub enum SourceKind {
     /// A folder on an FTP server (NET-006), backend `pa-vfs-ftp`: plain
     /// `ftp://`, explicit FTPS `ftpes://`, implicit FTPS `ftps://`.
     Ftp,
+    /// A folder on an NFS server (`nfs://`, NET-005), backend `pa-vfs-nfs`,
+    /// read-only. The user name is the user number sent to the server,
+    /// `uid` or `uid:gid` (none: "nobody"); NFS has no password.
+    Nfs,
     /// A Subsonic or OpenSubsonic music server (`http(s)://`, NET-016:
     /// Navidrome, Gonic, Airsonic, …): its songs as files through
     /// `pa_subsonic::SubsonicFs`. The secret is the password (the token
@@ -84,6 +88,7 @@ impl SourceKind {
             Self::Emby => "emby",
             Self::Sftp => "sftp",
             Self::Ftp => "ftp",
+            Self::Nfs => "nfs",
             Self::Subsonic => "subsonic",
             Self::Dlna => "dlna",
             Self::Playlist => "playlist",
@@ -162,6 +167,7 @@ impl FromStr for SourceKind {
             "emby" => Ok(Self::Emby),
             "sftp" => Ok(Self::Sftp),
             "ftp" => Ok(Self::Ftp),
+            "nfs" => Ok(Self::Nfs),
             "subsonic" => Ok(Self::Subsonic),
             "dlna" => Ok(Self::Dlna),
             "playlist" => Ok(Self::Playlist),

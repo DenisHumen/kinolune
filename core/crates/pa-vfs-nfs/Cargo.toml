@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "pa-vfs-nfs"
+version = "0.1.0"
+description = "NFS backend of pa-vfs: a small read-only NFSv3 and NFSv4.0 client over TCP, no mount and no libnfs (NET-005)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# Contract tests against NFS-Ganesha in Docker (tests/servers/README.md).
+# Off by default: they need the containers to be running.
+server-tests = []
+
+[dependencies]
+pa-vfs = { path = "../pa-vfs" }
+# Binding the client side to a reserved port before connecting: servers
+# export with `secure` by default.
+socket2.workspace = true
