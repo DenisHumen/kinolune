@@ -8,30 +8,42 @@ import UserNotifications
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // NET-022: downloads while the app is not on the screen.
+    BackgroundDownloads.shared.registerPlugins = { [weak self] in self?.register($0) }
+    BackgroundDownloads.shared.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    register(engineBridge.pluginRegistry)
+  }
+
+  /// The plugins and channels of the app on its engine.
+  private func register(_ registry: FlutterPluginRegistry) {
+    GeneratedPluginRegistrant.register(with: registry)
     // UI-038: kinolune:// links and files from «Files» for Dart.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinoluneLaunchLinks") {
+    if let registrar = registry.registrar(forPlugin: "KinoluneLaunchLinks") {
       LaunchLinks.shared.attach(registrar.messenger())
     }
     // UI-038: the core's passwords and tokens in the Keychain.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinoluneKeychainSecrets") {
+    if let registrar = registry.registrar(forPlugin: "KinoluneKeychainSecrets") {
       KeychainSecrets.shared.attach(registrar.messenger())
     }
     // DSN-031: the system «Reduce Transparency» flag for the glass.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinoluneTransparency") {
+    if let registrar = registry.registrar(forPlugin: "KinoluneTransparency") {
       SystemTransparency.shared.attach(registrar.messenger())
     }
     // UI-050: the remote in the Dynamic Island.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinoluneRemoteIsland") {
+    if let registrar = registry.registrar(forPlugin: "KinoluneRemoteIsland") {
       RemoteIsland.shared.attach(registrar.messenger())
     }
     // SUB-013: APNs token and the pushes received while the app was closed.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinolunePush") {
+    if let registrar = registry.registrar(forPlugin: "KinolunePush") {
       PushBridge.shared.attach(registrar.messenger())
+    }
+    // NET-022: the download queue, for the time the app is not on the screen.
+    if let registrar = registry.registrar(forPlugin: "KinoluneDownloads") {
+      BackgroundDownloads.shared.attach(registrar.messenger())
     }
   }
 

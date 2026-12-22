@@ -643,9 +643,12 @@ Future<void> main(List<String> args) async {
       AppLifecycleListener(onResume: () => unawaited(tokens.takePending()));
     }
   }
-  // NET-019 (ADR-0097): downloads go on in the background on Android (a
-  // dataSync foreground service, WorkManager kicks); not for demo data.
-  if (Platform.isAndroid && !AppConfig.demo && offline != null) {
+  // NET-019 (ADR-0072): downloads go on in the background on Android (a
+  // dataSync foreground service, WorkManager kicks) and, NET-022 (ADR-0261),
+  // on iOS (background tasks of the system); not for demo data.
+  if ((Platform.isAndroid || Platform.isIOS) &&
+      !AppConfig.demo &&
+      offline != null) {
     unawaited(
       BackgroundDownloads(offline, preferences: services.preferences).start(),
     );

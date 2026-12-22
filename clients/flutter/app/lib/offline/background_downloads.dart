@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Background downloads on Android (NET-019, ADR-0072). The offline copies
-// run in the Rust job queue of the process; this binding tells the Android
-// host what is in the queue (channel `app.kinolune/downloads`, `update`),
-// so it keeps the process going in a foreground service of type dataSync
+// Background downloads on Android (NET-019, ADR-0072) and iOS (NET-022,
+// ADR-0261, ios/Runner/BackgroundDownloads.swift). The offline copies run in
+// the Rust job queue of the process; this binding tells the host what is in
+// the queue (channel `app.kinolune/downloads`, `update`). On iOS the host has
+// the system keep the process going or start it later. On Android it works
+// like this: it keeps the process going in a foreground service of type dataSync
 // with a progress notification, keeps this engine without an activity and
 // schedules a WorkManager kick. Pause, resume and cancel from the
 // notification come back as `command`. Battery Saver holds the downloads
@@ -18,7 +20,7 @@ import 'package:flutter/widgets.dart';
 import '../services/preferences.dart';
 import 'offline_downloads.dart';
 
-/// What the Android host needs to know about the queue.
+/// What the host needs to know about the queue.
 @immutable
 class BackgroundDownloadsSnapshot {
   const BackgroundDownloadsSnapshot({
@@ -116,7 +118,7 @@ class BackgroundDownloadsSnapshot {
   }
 }
 
-/// Binds an [OfflineController] to the Android host.
+/// Binds an [OfflineController] to the platform host.
 class BackgroundDownloads with WidgetsBindingObserver {
   BackgroundDownloads(
     this.offline, {
