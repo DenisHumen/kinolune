@@ -40,6 +40,7 @@ import 'smb_setup.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/shift_guard.dart';
+import '../platform/folder_access.dart';
 
 /// Opens the add flow. With [type] the kind chooser is skipped; with
 /// [discovered] (a share from [SourceKindList]) the form is prefilled.
@@ -783,8 +784,8 @@ class _SourceFormState extends State<SourceForm> {
   Future<void> _browse() async {
     final l = context.l10n;
     try {
-      final dir = await FilePicker.getDirectoryPath(
-        dialogTitle: l.addSourcePickerTitle,
+      final dir = await FolderAccess.instance.pick(
+        title: l.addSourcePickerTitle,
       );
       if (dir != null) setState(() => _folder.text = dir);
     } catch (e) {

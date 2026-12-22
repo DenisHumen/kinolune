@@ -8667,6 +8667,7 @@
     "description": "Under the Emby sign-in form. Emby Connect is Emby's online account service; keep the name."
   },
   "sourcesEmpty": "No sources yet. Add a folder on this device or a network share.",
+  "sourcesErrorAlreadyAdded": "This folder is already in the library.",
   "sourcesErrorAuth": "Wrong user name or password, or this user has no access to the share.",
   "sourcesErrorDetails": "Details",
   "@sourcesErrorDetails": {

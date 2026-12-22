@@ -108,6 +108,7 @@ import 'sync/cloud_sync_controller.dart' show watchCloudSync;
 import 'notices/platform_push.dart';
 import 'notices/push_relay.dart';
 import 'sources/plus_relay.dart';
+import 'platform/folder_access.dart';
 
 Future<void> main(List<String> args) async {
   KinoluneBinding.ensureInitialized();
@@ -163,6 +164,7 @@ Future<void> main(List<String> args) async {
   SourceDiscovery discovery = const NoSourceDiscovery();
   var rescan = false;
   var v0SourceIds = const <String, String>{};
+  var movedFolders = const <String, String>{};
   var buildInfo = const BuildInfo();
   ImageCacheControl? imageCache;
   TwitchBackend? twitchBackend;
@@ -188,6 +190,8 @@ Future<void> main(List<String> args) async {
     // Rust core by default (UI-024); the v0 database is imported on the first
     // start and kept as kinolune.db.v0.bak. v0 is the fallback.
     // BUG-078: never an empty library in place of the user's one.
+    // BUG-216: before anything reads the folders outside the app.
+    movedFolders = await FolderAccess.instance.restore();
     final opened = await _openLibrary(dir.path, formFactor);
     library = opened.library;
     rescan = opened.importedV0;
@@ -486,6 +490,7 @@ Future<void> main(List<String> args) async {
     library: library,
     secureStore: PlatformSecureStore(),
     v0SourceIds: v0SourceIds,
+    movedFolders: movedFolders,
     preferences: preferences,
     sourceManager: sourceManager,
     jellyfin: jellyfin,
