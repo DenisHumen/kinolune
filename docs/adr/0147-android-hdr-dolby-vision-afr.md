@@ -72,3 +72,10 @@ Dolby Vision встречается в профилях: 5 (стриминг, IP
 
 - Юнит-тесты `clients/android/display/src/test` (`AfrModeSelectorTest`, `DolbyVisionTest`; запускаются в `just android test` вместе с библиотекой плеера), `pa_player/test/display_match_test.dart`, `app/test/display_match_settings_test.dart`, `pa_player_android/test`.
 - Ручной чек-лист на телевизоре — [docs/qa/android-hdr-afr-checklist.md](../qa/android-hdr-afr-checklist.md), строки PLAY-160…166 и SET-150…152 каталога.
+
+## Дополнение 2026-12-22: компьютер с Windows (PLAY-DSK-008)
+
+- Правила выбора частоты те же (точная, затем наименьшая кратная), но живут в Dart (`RefreshRates`): ими сможет пользоваться и Linux. Windows отдаёт целые герцы, 23, 59 и 119 читаются как 23,976, 59,94 и 119,88.
+- Настройка своя и по умолчанию выключена: при смене частоты экран гаснет, а рядом могут быть другие окна.
+- Частота меняется, только пока окно закрывает монитор. Это определяет сам раннер, поэтому F, F11 и режим ТВ работают одинаково. Разрешение не меняется.
+- `ChangeDisplaySettingsEx` вызывается с `CDS_FULLSCREEN`: в реестр ничего не пишется, и Windows сама возвращает прежний режим, если приложение упало.

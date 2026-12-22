@@ -3,7 +3,7 @@
 // TV display settings of the player (PLAY-AND-005, ADR-0147): «Частота
 // кадров» (auto frame rate), «Разрешение как у видео» and «Совпадение
 // динамического диапазона». Shown on TV only: phones and desktops leave
-// their display alone.
+// their display alone. Windows has a switch of its own (PLAY-DSK-008).
 
 import 'package:material_ui/material_ui.dart';
 
@@ -18,6 +18,24 @@ import '../widgets/settings_tiles.dart';
 /// Flutter texture, always SDR (ADR-0008), so «Совпадение динамического
 /// диапазона» stays hidden until the app plays through Media3 (UI-013).
 const kNativeHdrPlayback = false;
+
+/// «Частота монитора как у видео» (PLAY-DSK-008): Windows, in a window and in
+/// TV mode alike.
+Widget monitorFrameRateTile(BuildContext context) {
+  final services = Services.of(context);
+  final l = context.l10n;
+  return ValueListenableBuilder<bool>(
+    valueListenable: services.monitorFrameRate,
+    builder: (context, on, _) => SettingsSwitchTile(
+      key: const ValueKey('settings-monitor-frame-rate'),
+      icon: Icons.slow_motion_video_outlined,
+      title: l.settingsMonitorFrameRate,
+      subtitle: l.settingsMonitorFrameRateSubtitle,
+      value: on,
+      onChanged: services.setMonitorFrameRate,
+    ),
+  );
+}
 
 /// The display tiles of the playback section, on TV.
 List<Widget> displayMatchTiles(BuildContext context) {

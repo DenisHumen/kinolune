@@ -2008,6 +2008,8 @@
   "settingsMetadataLanguageSubtitle": "Назви й описи буде завантажено заново новою мовою під час наступного сканування.",
   "settingsMetadataLanguageUi": "Як в інтерфейсі",
   "settingsMetadataTitle": "Метадані",
+  "settingsMonitorFrameRate": "Частота монітора як у відео",
+  "settingsMonitorFrameRateSubtitle": "На весь екран монітор переходить на частоту фільму, і рух іде рівніше. Під час перемикання екран гасне на секунду-дві.",
   "settingsMusicGapless": "Без пауз між треками",
   "settingsMusicGaplessSubtitle": "Наступний трек починається без паузи, як на альбомі.",
   "settingsMusicLyricsOnline": "Шукати тексти пісень в інтернеті",

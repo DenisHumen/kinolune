@@ -7752,6 +7752,14 @@
   "settingsMetadataLanguageSubtitle": "Titles and descriptions are fetched again in the new language on the next scan.",
   "settingsMetadataLanguageUi": "Same as the interface",
   "settingsMetadataTitle": "Metadata",
+  "settingsMonitorFrameRate": "Match the monitor to the video",
+  "@settingsMonitorFrameRate": {
+    "description": "Playback settings on Windows: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
+  },
+  "settingsMonitorFrameRateSubtitle": "In full screen the monitor switches to the film’s frame rate, so motion is smoother. The screen goes dark for a second or two.",
+  "@settingsMonitorFrameRateSubtitle": {
+    "description": "Explanation under the monitor frame rate switch (PLAY-DSK-008)."
+  },
   "settingsMusicGapless": "Gapless playback",
   "settingsMusicGaplessSubtitle": "The next track starts without a pause, as on the album.",
   "settingsMusicLyricsOnline": "Look up lyrics online",
