@@ -387,7 +387,14 @@ final class AudioFeeder: SampleFeeder, @unchecked Sendable {
     // Decoded sound not yet long enough for a sample.
     private var samplesBuffer: [Float] = []
     private var bufferStartUs: Int64 = PAFFNoPTS
-    private(set) var channelsOut: Int32 = 0
+    /// Channels of the decoded sound, written on the feeder's queue.
+    var channelsOut: Int32 {
+        channelsLock.lock()
+        defer { channelsLock.unlock() }
+        return channelsValue
+    }
+    private let channelsLock = NSLock()
+    private var channelsValue: Int32 = 0
 
     init(info: PAFFStream, allowPassthrough: Bool, renderer: AVSampleBufferAudioRenderer, demuxer: SampleBufferDemuxer,
          onEvent: @escaping (Event, Int) -> Void) throws {
@@ -438,7 +445,9 @@ final class AudioFeeder: SampleFeeder, @unchecked Sendable {
             flushBuffer(&out)
             pcm = SampleBufferFormats.pcm(sampleRate: sound.sample_rate, channels: sound.channels, mask: sound.channel_mask)
             pcmKey = key
-            channelsOut = sound.channels
+            channelsLock.lock()
+            channelsValue = sound.channels
+            channelsLock.unlock()
         }
         let channels = Int(sound.channels)
         let rate = Int64(sound.sample_rate)

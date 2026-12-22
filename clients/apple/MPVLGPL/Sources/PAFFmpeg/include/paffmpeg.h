@@ -71,6 +71,9 @@ typedef struct {
     int channels;
     /// E-AC-3 with Dolby Atmos (JOC).
     bool atmos;
+    /// Sound objects of a lossless track (TrueHD with Dolby Atmos, DTS:X):
+    /// decoding keeps the channels and drops the objects.
+    bool lossless_objects;
 
     // Subtitles: pictures (PGS, VobSub) rather than text.
     bool bitmap;
