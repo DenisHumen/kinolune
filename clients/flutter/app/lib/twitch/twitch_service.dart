@@ -244,7 +244,8 @@ TwitchPlayTarget? twitchTargetOfUrl(String url) {
   final path = uri.pathSegments.where((s) => s.isNotEmpty).toList();
   if (path.length == 2 && path[0] == 'videos') {
     if (!RegExp(r'^\d{1,20}$').hasMatch(path[1])) return null;
-    final t = RegExp(r'^(\d{1,7})s$').firstMatch(uri.queryParameters['t'] ?? '');
+    final t = RegExp(r'^(\d{1,7})s$')
+        .firstMatch(uri.queryParameters['t'] ?? '');
     return TwitchPlayTarget.vod(
       path[1],
       startAt: t == null ? null : Duration(seconds: int.parse(t[1]!)),

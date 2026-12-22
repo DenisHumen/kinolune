@@ -179,9 +179,8 @@ Future<void> _focus(WidgetTester t, String login) async {
 Finder _preview(String login) =>
     find.byKey(ValueKey('twitch-live-preview-$login'));
 
-Finder _panel([String part = '']) => find.byKey(
-  ValueKey('twitch-tv-panel${part.isEmpty ? '' : '-$part'}'),
-);
+Finder _panel([String part = '']) =>
+    find.byKey(ValueKey('twitch-tv-panel${part.isEmpty ? '' : '-$part'}'));
 
 Future<void> _key(WidgetTester t, LogicalKeyboardKey k) async {
   await t.sendKeyEvent(k);

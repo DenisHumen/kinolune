@@ -81,11 +81,13 @@ import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_native.dart';
 import '../../twitch/twitch_service.dart';
 import '../../twitch/twitch_skip_chatting.dart';
-import '../../twitch/twitch_watch_host.dart' show twitchPlayLinkKind, twitchReplyLinkKind;
+import '../../twitch/twitch_watch_host.dart'
+    show twitchPlayLinkKind, twitchReplyLinkKind;
 import '../../twitch/twitch_watch_remote.dart';
 import '../../widgets/error_boundary.dart';
 import '../../widgets/k_slider.dart';
-import 'channel/channel_links.dart' show ChannelLinksData, channelLinkToPhone, loadChannelPanels;
+import 'channel/channel_links.dart'
+    show ChannelLinksData, channelLinkToPhone, loadChannelPanels;
 import 'twitch_chat_links.dart';
 import 'twitch_clip.dart';
 import 'twitch_follow.dart';
