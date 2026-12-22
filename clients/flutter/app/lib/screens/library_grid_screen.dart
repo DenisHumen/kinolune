@@ -38,6 +38,7 @@ import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart' show showKSheet;
 import '../widgets/k_panel.dart';
 import '../widgets/liquid_tabs.dart';
+import '../widgets/named_field.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
 import 'library_item_menu.dart';
@@ -378,10 +379,15 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   CardGridDelegate _gridDelegate(KDensity d) => CardGridDelegate(
     // Under the banner of a TV a whole row fits.
-    // UI-072: three posters across a phone, not two.
+    // UI-072: three posters across a phone, not two; two with large text, or
+    // nothing is left of the names (BUG-218).
     minItemWidth: d.isTv
         ? d.posterWidth * .8
-        : (d.isCompact(context) ? 92 : d.posterWidth),
+        : !d.isCompact(context)
+        ? d.posterWidth
+        : MediaQuery.textScalerOf(context).scale(10) > 15
+        ? 140
+        : 92,
     mainSpacing: d.isTv ? 22 : (d.isCompact(context) ? 14 : 18),
     crossSpacing: d.gap,
     artAspect: 1.5,
@@ -533,24 +539,28 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         if (e is KeyDownEvent) _clearSearch();
         return KeyEventResult.handled;
       },
-      child: TextField(
-        key: const ValueKey('library-tab-search'),
+      child: NamedField(
+        name: movies ? l.librarySearchMovies : l.librarySearchShows,
         controller: _searchCtl,
-        focusNode: _searchFocus,
-        onChanged: _onSearch,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          isDense: true,
-          prefixIcon: const Icon(Icons.search),
-          hintText: movies ? l.librarySearchMovies : l.librarySearchShows,
-          suffixIcon: _searchCtl.text.isEmpty
-              ? null
-              : IconButton(
-                  key: const ValueKey('library-tab-search-clear'),
-                  icon: const Icon(Icons.close),
-                  tooltip: l.librarySearchClear,
-                  onPressed: _clearSearch,
-                ),
+        child: TextField(
+          key: const ValueKey('library-tab-search'),
+          controller: _searchCtl,
+          focusNode: _searchFocus,
+          onChanged: _onSearch,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.search),
+            hintText: movies ? l.librarySearchMovies : l.librarySearchShows,
+            suffixIcon: _searchCtl.text.isEmpty
+                ? null
+                : IconButton(
+                    key: const ValueKey('library-tab-search-clear'),
+                    icon: const Icon(Icons.close),
+                    tooltip: l.librarySearchClear,
+                    onPressed: _clearSearch,
+                  ),
+          ),
         ),
       ),
     ),
@@ -1565,6 +1575,8 @@ class _NewLabel extends StatelessWidget {
     ),
     child: Text(
       context.l10n.libraryBadgeNew,
+      // A tag on the art, not text to read: it must not cover the poster.
+      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
       style: Theme.of(context).textTheme.labelSmall
           ?.copyWith(color: KColors.textPrimary, fontWeight: FontWeight.w700),
     ),
@@ -1739,27 +1751,27 @@ class _LibraryKindSwitch extends StatelessWidget {
     final l = context.l10n;
     final shell = context.findAncestorStateOfType<AppShellState>();
     return FocusTraversalGroup(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // UI-073: one segmented control, as the seasons of a show.
-          LiquidTabs(
-            glassKey: const ValueKey('library-kind'),
-            tone: LiquidTone.art,
-            children: [
-              LiquidTab(
-                label: l.navMovies,
-                selected: movies,
-                onTap: () => shell?.select(Section.movies),
-              ),
-              LiquidTab(
-                label: l.navShows,
-                selected: !movies,
-                onTap: () => shell?.select(Section.shows),
-              ),
-            ],
-          ),
-        ],
+      // BUG-218: large text makes it as wide as the screen, not wider.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        // UI-073: one segmented control, as the seasons of a show.
+        child: LiquidTabs(
+          glassKey: const ValueKey('library-kind'),
+          tone: LiquidTone.art,
+          children: [
+            LiquidTab(
+              label: l.navMovies,
+              selected: movies,
+              onTap: () => shell?.select(Section.movies),
+            ),
+            LiquidTab(
+              label: l.navShows,
+              selected: !movies,
+              onTap: () => shell?.select(Section.shows),
+            ),
+          ],
+        ),
       ),
     );
   }

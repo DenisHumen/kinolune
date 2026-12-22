@@ -566,7 +566,6 @@
   "addSourceErrorPermission": "Storage permission is needed to read media files.",
   "addSourceErrorSmbForm": "Use the form smb://host/share/folder",
   "addSourceFolder": "Folder",
-  "addSourceFolderTip": "Tip: a network share mounted by your system (e.g. via the file manager) also works as a folder.",
   "addSourcePassword": "Password (optional)",
   "addSourcePasswordHelper": "Kept in the system keychain",
   "addSourcePickerTitle": "Choose a media folder",
@@ -2950,10 +2949,12 @@
   "@frameSearchNoticeBody": {
     "description": "Home card: what is sent to trace.moe to recognise anime (META-042)."
   },
+  "frameSearchNoticeMore": "Details",
   "frameSearchNoticeOk": "Got it",
   "@frameSearchNoticeOk": {
     "description": "Home card button: accept, frames may be sent (META-042)."
   },
+  "frameSearchNoticeShort": "Kinolune will send a few frames to trace.moe, a third-party site.",
   "frameSearchNoticeTitle": "Recognising anime by its frames",
   "@frameSearchNoticeTitle": {
     "description": "Home card title: one-time notice before the first frames go to trace.moe (META-042)."
@@ -8829,7 +8830,6 @@
   },
   "sourcesFormAdvanced": "Advanced",
   "sourcesFormAutoScan": "Rescan automatically",
-  "sourcesFormAutoScanHint": "Local folders: soon after files change. Network sources: at start, when you come back to the app, when the network returns and every 15 minutes.",
   "sourcesFormDomain": "Domain (optional)",
   "sourcesFormEncryption": "Encryption",
   "sourcesFormEncryptionAuto": "When the server offers it",
@@ -8878,7 +8878,6 @@
   },
   "sourcesFormPasswordKeep": "Leave empty to keep the saved password.",
   "sourcesFormScanIntoLibrary": "Add files to the library",
-  "sourcesFormScanIntoLibraryHint": "Off: the source is kept, but its files are not indexed.",
   "sourcesFormSftpUrlHelper": "The folder is an absolute path on the server; /~/… is under your home folder, no folder is the home folder.",
   "sourcesFormSftpUrlHint": "sftp://nas.local/srv/media",
   "@sourcesFormSftpUrlHint": {
@@ -8907,12 +8906,12 @@
   "@sourcesFormSync": {
     "description": "Switch in the source form: copy this network source to the paired devices (SYNC-010)."
   },
-  "sourcesFormSyncHint": "Paired TVs, phones and computers get this source. Local folders stay on this device.",
+  "sourcesFormSyncHint": "On your paired TVs, phones and computers.",
   "sourcesFormSyncPassword": "Include the password",
   "@sourcesFormSyncPassword": {
     "description": "Switch under 'Sync to my devices': the password travels too."
   },
-  "sourcesFormSyncPasswordHint": "End-to-end encrypted: only your paired devices can read it. Off: enter the password on each device.",
+  "sourcesFormSyncPasswordHint": "Only your devices can read it.",
   "sourcesFormTlsPin": "Certificate fingerprint (optional)",
   "sourcesFormTlsPinHelper": "For a self-signed certificate: its SHA-256 fingerprint.",
   "sourcesFormUrl": "Server address",

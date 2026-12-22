@@ -156,3 +156,45 @@ fn meta_041_title_cascade() {
     // Twice as many and more as the transliteration alone (10 of 32).
     assert_eq!(found, 26);
 }
+
+/// META-041, the anime-offline-database on the device: Ukrainian names it
+/// has and Shikimori does not (`Магічна битва`, `Атака титанів` — the
+/// latter also the name of a film) are found by the entry's other names;
+/// nothing else changes, and a name no database has stays with the user.
+#[test]
+fn meta_041_local_titles() {
+    let (corpus, mut tmdb) = load("meta-041");
+    let read = |name: &str| std::fs::read_to_string(format!("{DIR}/{name}.jsonl")).unwrap();
+    let entries = read("meta-041-titles")
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let mut provider = WithAnime {
+        inner: &mut tmdb,
+        anime: SyntheticAnime::parse(&read("meta-041-anime")).unwrap(),
+    };
+    let mut recognizer = Tmdb {
+        cascade: true,
+        anime: Some(pa_catalog::AnimeTitles::new(entries)),
+        ..Tmdb::default()
+    };
+    let mut undecided = Vec::new();
+    for case in &corpus.cases {
+        let out = recognizer.recognize(&case.input, &mut provider);
+        let got = out[0].work.as_ref().and_then(|w| w.ids.tmdb.clone());
+        if out[0].confidence < AUTO || got.is_none() {
+            undecided.push(case.id.as_str());
+        } else {
+            assert_eq!(got, case.labels.works[0].ids.tmdb, "{}", case.id);
+        }
+    }
+    assert_eq!(
+        undecided,
+        [
+            "meta041-mushishi",
+            "meta041-ironiya-sudby",
+            "meta041-cyborgs",
+            "meta041-one-piece-uk",
+        ]
+    );
+}
