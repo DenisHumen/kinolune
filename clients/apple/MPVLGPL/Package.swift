@@ -20,14 +20,15 @@ let package = Package(
         // A source target in front of the binaries: see Sources/MPVLGPL.
         .library(name: "MPVLGPL", targets: ["MPVLGPL"]),
         // `import PAFFmpeg` (PLAY-APL-005): the demuxer and decoders of our
-        // FFmpeg behind plain C types, for our own engine.
+        // FFmpeg behind plain C types, for our own engine; and libass, which
+        // is inside Libmpv, for styled subtitles (PLAY-APL-010).
         .library(name: "PAFFmpeg", targets: ["PAFFmpeg"]),
     ],
     targets: [
         .target(name: "MPVLGPL", dependencies: (["Libmpv"] + ffmpeg).map { Target.Dependency.target(name: $0) }),
         .target(
             name: "PAFFmpeg",
-            dependencies: ["Avcodec", "Avformat", "Avutil", "Swresample", "Swscale"].map { Target.Dependency.target(name: $0) },
+            dependencies: ["Libmpv", "Avcodec", "Avformat", "Avutil", "Swresample", "Swscale"].map { Target.Dependency.target(name: $0) },
             // The headers of the very build in Frameworks (make-xcframeworks.sh).
             cSettings: [.headerSearchPath("../../Frameworks/ffmpeg-include")]
         ),

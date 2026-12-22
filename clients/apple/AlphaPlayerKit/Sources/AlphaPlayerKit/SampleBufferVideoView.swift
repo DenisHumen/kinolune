@@ -39,9 +39,11 @@ public final class SampleBufferVideoView: UIView {
     public func attach(_ engine: SampleBufferEngine?) {
         self.engine?.onVideoChanged(nil)
         self.engine?.displayLayer.removeFromSuperlayer()
+        self.engine?.subtitles.layer.removeFromSuperlayer()
         self.engine = engine
         if let engine {
             layer.addSublayer(engine.displayLayer)
+            layer.addSublayer(engine.subtitles.layer)
             #if os(tvOS)
             engine.onVideoChanged { [weak self] in
                 DispatchQueue.main.async { self?.updateDisplayCriteria() }
@@ -60,6 +62,7 @@ public final class SampleBufferVideoView: UIView {
         CATransaction.setDisableActions(true)
         engine?.displayLayer.frame = bounds
         CATransaction.commit()
+        engine?.subtitles.layOut(in: bounds, scale: traitCollection.displayScale, bottomUp: false)
     }
 
     #if os(tvOS)
@@ -109,8 +112,12 @@ public final class SampleBufferVideoView: NSView {
     /// Shows `engine`, or nothing.
     public func attach(_ engine: SampleBufferEngine?) {
         self.engine?.displayLayer.removeFromSuperlayer()
+        self.engine?.subtitles.layer.removeFromSuperlayer()
         self.engine = engine
-        if let engine { layer?.addSublayer(engine.displayLayer) }
+        if let engine {
+            layer?.addSublayer(engine.displayLayer)
+            layer?.addSublayer(engine.subtitles.layer)
+        }
         needsLayout = true
     }
 
@@ -120,6 +127,12 @@ public final class SampleBufferVideoView: NSView {
         CATransaction.setDisableActions(true)
         engine?.displayLayer.frame = bounds
         CATransaction.commit()
+        engine?.subtitles.layOut(in: bounds, scale: window?.backingScaleFactor ?? 2, bottomUp: true)
+    }
+
+    override public func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
     }
 
     private func setUp() {
