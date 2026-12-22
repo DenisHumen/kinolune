@@ -12,6 +12,14 @@ import Foundation
 import PACore
 import PAFFmpeg
 
+/// The sound objects of a track (Dolby Atmos, DTS:X) on the way out.
+public enum SoundObjects: Equatable, Sendable {
+    /// The receiver gets them.
+    case kept
+    /// Decoding dropped them; the channels are all there.
+    case lost(format: String, channels: Int)
+}
+
 /// How a `SampleBufferEngine` is set up.
 public struct SampleBufferEngineConfiguration {
     /// How often `Position` is sent while playing (the contract: at least
@@ -814,6 +822,15 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         }
     }
 
+    /// What becomes of the sound objects (Dolby Atmos, DTS:X) of the track
+    /// that plays; `nil` when it has none (PLAY-APL-008).
+    public var soundObjects: SoundObjects? {
+        sync {
+            guard let audio, let stream = demuxer?.streams.first(where: { $0.index == audio.stream }) else { return nil }
+            return SampleBufferFormats.objects(stream, passthrough: audio.passthrough, channelsOut: audio.channelsOut)
+        }
+    }
+
     public func stats() throws -> PlaybackStats {
         try sync {
             try checkLoaded()
@@ -838,7 +855,9 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
                 dynamicRange: videoInfo.map(SampleBufferFormats.dynamicRange),
                 dvProfile: videoInfo.flatMap(SampleBufferFormats.playedDolbyVision),
                 hwDecoder: hardware ? "videotoolbox" : nil,
+                audioPath: audio.map { $0.passthrough ? .passthrough : .decoded },
                 audioChannels: sound.flatMap { $0.channels > 0 ? UInt32($0.channels) : nil },
+                audioOutputChannels: audio.flatMap { $0.channelsOut > 0 ? UInt32($0.channelsOut) : nil },
                 audioSampleRate: sound.flatMap { $0.sample_rate > 0 ? UInt32($0.sample_rate) : nil },
                 source: AVPlayerEngine.url(uri)?.isFileURL == true ? .local : nil,
                 stalls: stalls

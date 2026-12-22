@@ -163,7 +163,7 @@ final class SampleBufferEngineMediaTests: XCTestCase {
 }
 
 final class SampleBufferFormatTests: XCTestCase {
-    private static let codecs = ["h264", "hevc", "av1", "vp9"].reduce(into: [String: UnsafeMutablePointer<CChar>]()) {
+    private static let codecs = ["h264", "hevc", "av1", "vp9", "truehd", "eac3", "dts"].reduce(into: [String: UnsafeMutablePointer<CChar>]()) {
         $0[$1] = strdup($1)
     }
 
@@ -197,6 +197,26 @@ final class SampleBufferFormatTests: XCTestCase {
         seven.dovi_profile = 7
         XCTAssertEqual(SampleBufferFormats.dynamicRange(seven), .hdr10, "the base layer of profile 7")
         XCTAssertNil(SampleBufferFormats.playedDolbyVision(seven))
+    }
+
+    /// PLAY-APL-008: Atmos in E-AC-3 goes to the receiver, in TrueHD it is
+    /// lost with the decoding.
+    func testSoundObjects() {
+        var truehd = stream("truehd")
+        truehd.channels = 8
+        XCTAssertNil(SampleBufferFormats.objects(truehd, passthrough: false, channelsOut: 8))
+        truehd.lossless_objects = true
+        XCTAssertEqual(SampleBufferFormats.objects(truehd, passthrough: false, channelsOut: 0),
+                       .lost(format: "Dolby Atmos", channels: 8))
+        var dts = stream("dts")
+        dts.lossless_objects = true
+        XCTAssertEqual(SampleBufferFormats.objects(dts, passthrough: false, channelsOut: 6),
+                       .lost(format: "DTS:X", channels: 6))
+        var eac3 = stream("eac3")
+        eac3.atmos = true
+        XCTAssertEqual(SampleBufferFormats.objects(eac3, passthrough: true, channelsOut: 0), .kept)
+        XCTAssertEqual(SampleBufferFormats.objects(eac3, passthrough: false, channelsOut: 6),
+                       .lost(format: "Dolby Atmos", channels: 6))
     }
 
     func testAnnexB() {
