@@ -13,6 +13,7 @@ import '../play_request.dart';
 import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
 import '../system/hdr_window.dart';
+import '../video/texture_size.dart';
 import '../tracks/track_policy.dart';
 import '../video/osd_model.dart';
 import 'adaptive_buffer.dart';
@@ -127,6 +128,7 @@ class MediaKitEngine
           enableHardwareAcceleration: gpuVideoOutputAvailable(),
         ),
       );
+      if (!kIsWeb && Platform.isWindows) unawaited(_sizeTexture());
     }
     _live.add(this);
     EngineShutdown.ensureListening();
@@ -1244,6 +1246,20 @@ class MediaKitEngine
     }
   }
 
+  /// PLAY-DSK-010: the texture has the pixels of the screen, not the film's.
+  final TextureSizer _sizer = TextureSizer();
+
+  Future<void> _sizeTexture() async {
+    try {
+      final c = await _controller!.platform.future;
+      if (_disposed) return;
+      c.textureSize = _sizer.of;
+      _sizer.onChanged = c.updateTextureSize;
+    } catch (_) {
+      // No video output: the controller has logged it.
+    }
+  }
+
   @override
   Widget buildVideo(BuildContext context, {BoxFit fit = BoxFit.contain}) {
     final c = _controller;
@@ -1267,11 +1283,15 @@ class MediaKitEngine
       child: texture,
       builder: (context, window, child) {
         if (window != null) unawaited(_fitWindow(fit));
+        _sizer.fit = fit;
         return Stack(
           fit: StackFit.expand,
           children: [
             child!,
-            if (window != null) VideoHole(onPlaced: window.place),
+            if (window != null)
+              VideoHole(onPlaced: window.place)
+            else if (!kIsWeb && Platform.isWindows)
+              VideoHole.placeOnly(onPlaced: (r) => _sizer.box = r.size),
           ],
         );
       },
@@ -1366,6 +1386,7 @@ class MediaKitEngine
     _live.remove(this);
     PlaybackActivity.forget(this);
     _probe?.cancel();
+    _sizer.dispose();
     _statsTimer?.cancel();
     _bufferTimer?.cancel();
     for (final s in _subs) {
