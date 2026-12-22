@@ -8,7 +8,6 @@
 // Started by tools/qa/playback/matrix.py, which writes the cases and turns
 // the results into the table; a red cell is judged there, not here. This
 // test fails only when the player itself breaks.
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
