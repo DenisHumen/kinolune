@@ -368,7 +368,7 @@ void main() {
       addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
       await t.pumpWidget(testApp(services, section: Section.movies));
       await settle(t, 10);
-      await t.tap(find.text('The Quiet Orbit'));
+      await tapPoster(t, 'The Quiet Orbit');
       await t.pump();
       await t.pump(const Duration(milliseconds: 60));
       // Mid-transition: only fades, no slide or scale of the new page.

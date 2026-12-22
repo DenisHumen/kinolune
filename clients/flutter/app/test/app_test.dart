@@ -67,9 +67,7 @@ void main() {
       );
       await settle(tester);
       // UI-070: the search field moved the grid down; bring the title in.
-      await tester.ensureVisible(find.text('Midnight Cartographer'));
-      await settle(tester, 4);
-      await tester.tap(find.text('Midnight Cartographer'));
+      await tapPoster(tester, 'Midnight Cartographer');
       await settle(tester);
       expect(find.textContaining('Uncertain match'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('detail-more')));
@@ -91,7 +89,7 @@ void main() {
         testApp(await demoServices(), section: Section.shows),
       );
       await settle(tester);
-      await tester.tap(find.text('Moonlit Bureau'));
+      await tapPoster(tester, 'Moonlit Bureau');
       await settle(tester);
       expect(find.text('Season 1'), findsOneWidget);
       expect(find.text('Season 3'), findsOneWidget);

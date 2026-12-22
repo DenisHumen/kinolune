@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'dart:async';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaCardHover;
+import 'package:pa_design/pa_design.dart' show PaCardHover, PaTokens;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../l10n/l10n.dart';
@@ -11,6 +13,7 @@ import '../library/show_airing.dart' show AiringPosterLabel;
 import '../integration/library.dart';
 import '../review/review_marks.dart';
 import '../screens/playback.dart' show playVideo;
+import '../screens/quick_look.dart';
 import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
@@ -39,9 +42,19 @@ class PosterCard extends StatelessWidget {
     this.onPlay,
     this.watched,
     this.title,
+    this.titleLines = 1,
+    this.onHighlight,
   });
 
   final LibraryItem item;
+
+  /// Lines of the title at most (BUG-203: two in the grid of a computer);
+  /// the place for them is [cardCaptionHeight]'s.
+  final int titleLines;
+
+  /// The pointer is over the poster or the remote's focus on it, or no
+  /// longer: the banner of the page shows it (BUG-203).
+  final ValueChanged<bool>? onHighlight;
 
   /// First line under the poster; default: the item's title, which a screen
   /// reader hears in any case.
@@ -53,9 +66,15 @@ class PosterCard extends StatelessWidget {
   /// asks [AppServices.watchedTitles].
   final bool? watched;
 
-  /// The glass preview after 3 s under the pointer or the remote's focus
-  /// (redesign v2, DSN-030); off where the card is not a title.
+  /// The glass preview after 3 s in the remote's focus of a TV (redesign
+  /// v2, DSN-030); off where the page has a banner and where the card is
+  /// not a title. A computer has the quick look on Space instead
+  /// (BUG-203): a window beside the pointer covered the search.
   final bool preview;
+
+  /// Space opens the quick look; a season is not a title of its own.
+  bool get quickLook =>
+      item.kind == ItemKind.movie || item.kind == ItemKind.show;
 
   /// «Смотреть» in the preview; null plays a movie or an episode from the
   /// start (resume points are offered by the player) and hides the button
@@ -94,12 +113,18 @@ class PosterCard extends StatelessWidget {
             ? () => playVideo(context, item)
             : null);
     return KHoverCard(
-      preview: preview && onTap != null
+      preview: preview && d.isTv && onTap != null
           ? (context) => KItemPreview(
               item: item,
               subtitle: caption,
               onPlay: play,
               onDetails: onTap,
+            )
+          : null,
+      onHighlight: onHighlight,
+      onQuickLook: quickLook && onTap != null
+          ? () => unawaited(
+              showQuickLook(context, item, onPlay: play, onDetails: onTap),
             )
           : null,
       builder: (onHighlight) => SizedBox(
@@ -113,7 +138,9 @@ class PosterCard extends StatelessWidget {
               onActivate: onTap,
               onFocusChange: onFocus,
               onContextMenu: onContextMenu,
-              focusScale: d.focusScalePoster,
+              focusScale: d.isDesktop
+                  ? PaTokens.posterHoverScale
+                  : d.focusScalePoster,
               lift: true,
               onHighlightChange: onHighlight,
               // UI-068: «просмотрено» not only by colour; an [overlay]
@@ -154,7 +181,7 @@ class PosterCard extends StatelessWidget {
               children: [
                 Text(
                   title ?? item.title,
-                  maxLines: 1,
+                  maxLines: titleLines,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall,
                 ),
@@ -436,13 +463,25 @@ class ProgressStill extends StatelessWidget {
 /// out while another card of the page shows its preview (PaCardHover).
 /// [builder] wires the card's highlight into it.
 class KHoverCard extends StatefulWidget {
-  const KHoverCard({super.key, required this.builder, this.preview});
+  const KHoverCard({
+    super.key,
+    required this.builder,
+    this.preview,
+    this.onHighlight,
+    this.onQuickLook,
+  });
 
   /// The card; pass the callback to [KFocusable.onHighlightChange].
   final Widget Function(ValueChanged<bool> onHighlight) builder;
 
   /// Content of the preview popup; null — no popup.
   final WidgetBuilder? preview;
+
+  /// The card is lifted or no longer.
+  final ValueChanged<bool>? onHighlight;
+
+  /// Space on the lifted card of a computer (BUG-203).
+  final VoidCallback? onQuickLook;
 
   @override
   State<KHoverCard> createState() => _KHoverCardState();
@@ -459,13 +498,18 @@ class _KHoverCardState extends State<KHoverCard> {
       return;
     }
     setState(() => _active = h);
+    widget.onHighlight?.call(h);
   }
 
   @override
   Widget build(BuildContext context) => PaCardHover(
     active: _active,
     previewBuilder: widget.preview,
-    child: widget.builder(_onHighlight),
+    child: QuickLookKey(
+      active: _active,
+      onOpen: widget.onQuickLook,
+      child: widget.builder(_onHighlight),
+    ),
   );
 }
 
@@ -708,10 +752,13 @@ class _SeeAllTile extends StatelessWidget {
 
 /// Screen title used at the top of root screens.
 class PageTitle extends StatelessWidget {
-  const PageTitle(this.text, {super.key, this.trailing});
+  const PageTitle(this.text, {super.key, this.trailing, this.top});
 
   final String text;
   final Widget? trailing;
+
+  /// Room above; by default that of the first thing on a page.
+  final double? top;
 
   @override
   Widget build(BuildContext context) {
@@ -719,7 +766,7 @@ class PageTitle extends StatelessWidget {
     final title = Padding(
       padding: EdgeInsets.fromLTRB(
         d.pageInsets.left,
-        d.safeTop(context),
+        top ?? d.safeTop(context),
         d.pageInsets.right,
         d.isTv ? 12 : 16,
       ),
@@ -814,15 +861,17 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-/// Height of the two caption lines under a card, grown with the system text
+/// Height of the caption under a card ([titleLines] of the title and one
+/// more line), grown with the system text
 /// size ([scaler], `MediaQuery.textScalerOf`) so large text (QA-009) makes
 /// the rows taller instead of overflowing them.
 double cardCaptionHeight(
   KDensity d, [
   TextScaler scaler = TextScaler.noScaling,
+  int titleLines = 1,
 ]) =>
     (d.isTv ? 10 : 8) +
-    scaler.scale(d.type.caption) * 1.45 +
+    scaler.scale(d.type.caption) * 1.45 * titleLines +
     scaler.scale(d.type.caption2) * 1.5 +
     6;
 

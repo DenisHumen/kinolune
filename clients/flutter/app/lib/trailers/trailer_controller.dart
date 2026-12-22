@@ -57,10 +57,17 @@ enum TrailerBannerMode {
 }
 
 class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
-  TrailerController({required this.item, TrailerPlatform? platform})
-    : _platform = platform ?? TrailerPlatform.instance;
+  TrailerController({
+    required this.item,
+    TrailerPlatform? platform,
+    this.loop = true,
+  }) : _platform = platform ?? TrailerPlatform.instance;
 
   final LibraryItem item;
+
+  /// The banner of a title page plays in a loop; the banner over a list
+  /// plays once and leaves the still picture (BUG-203).
+  final bool loop;
   final TrailerPlatform _platform;
 
   Trailer? _trailer;
@@ -85,6 +92,8 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
   TrailerSurface? _surface;
   bool _noSurface = false;
   bool _playing = false;
+  bool _ended = false;
+  bool _muted = true;
 
   /// The page's trailer; null while loading or when there is none.
   Trailer? get trailer => _trailer;
@@ -93,6 +102,21 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// The banner's video, once it was started.
   TrailerSurface? get surface => _surface;
+
+  /// A trailer that does not loop has played to its end.
+  bool get ended => _ended;
+
+  /// The banner is silent, as it always starts.
+  bool get muted => _muted;
+
+  /// Turns the sound of the banner on or off (the user's own press).
+  void setMuted(bool muted) {
+    final s = _surface;
+    if (s == null || muted == _muted) return;
+    _muted = muted;
+    unawaited(s.setMuted(muted));
+    notifyListeners();
+  }
 
   /// The banner's video plays now (tests).
   bool get playing => _playing;
@@ -229,6 +253,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
         _conditions &&
         t != null &&
         !_noSurface &&
+        !_ended &&
         (!t.source.online || _frameFits);
     if (wanted && _surface == null) {
       TrailerSurface? s;
@@ -236,7 +261,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
         s = _platform.surface(
           t,
           muted: true,
-          loop: true,
+          loop: loop,
           engines: _engines ?? MediaKitEngine.create,
           language: _language,
         );
@@ -249,6 +274,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
       } else {
         _surface = s;
         s.failed.addListener(_onFailed);
+        s.ended.addListener(_onEnded);
         s.showing.addListener(notifyListeners);
       }
     }
@@ -258,6 +284,12 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
       unawaited(wanted ? s.play() : s.pause());
     }
     notifyListeners();
+  }
+
+  void _onEnded() {
+    if (loop || _ended || !(_surface?.ended.value ?? false)) return;
+    _ended = true;
+    _update();
   }
 
   void _onFailed() {
@@ -289,6 +321,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
     final s = _surface;
     if (s != null) {
       s.failed.removeListener(_onFailed);
+      s.ended.removeListener(_onEnded);
       s.showing.removeListener(notifyListeners);
       unawaited(s.dispose());
     }

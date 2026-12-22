@@ -150,7 +150,7 @@ Future<void> _open(
   setSurface(t, size);
   await t.pumpWidget(testApp(s, formFactor: ff, section: Section.movies));
   await settle(t, 10);
-  await t.tap(find.text(title).first);
+  await tapPoster(t, title);
   await settle(t, 10);
 }
 

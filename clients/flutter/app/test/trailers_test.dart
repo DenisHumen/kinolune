@@ -86,6 +86,11 @@ class _FakeSurface implements TrailerSurface {
   final ValueNotifier<bool> showing = ValueNotifier(false);
   @override
   final ValueNotifier<bool> failed = ValueNotifier(false);
+  @override
+  final ValueNotifier<bool> ended = ValueNotifier(false);
+
+  @override
+  Future<void> setMuted(bool muted) async {}
 
   @override
   Widget build(BuildContext context) => ColoredBox(
@@ -185,7 +190,7 @@ Future<void> _open(
   setSurface(t, size);
   await t.pumpWidget(testApp(s, formFactor: ff, section: Section.movies));
   await settle(t, 10);
-  await t.tap(find.text(title).first);
+  await tapPoster(t, title);
   // Less than the autoplay delay.
   await settle(t, 5);
 }

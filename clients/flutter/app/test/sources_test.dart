@@ -259,6 +259,21 @@ void main() {
       expect(ftpAddress('sftp://nas').error, SourceFormError.serverScheme);
       expect(ftpAddress('ftp://').error, SourceFormError.serverScheme);
       expect(
+        nfsAddress('nas:/volume1/Video').address,
+        'nfs://nas/volume1/Video',
+      );
+      expect(nfsAddress('nas/srv').address, 'nfs://nas/srv');
+      expect(nfsAddress('nfs://nas:2050/srv').address, 'nfs://nas:2050/srv');
+      expect(nfsAddress('nfs://[fd00::1]/a').address, 'nfs://[fd00::1]/a');
+      expect(nfsAddress('smb://nas/a').error, SourceFormError.serverScheme);
+      expect(nfsAddress('').error, SourceFormError.urlEmpty);
+      for (final user in ['', '1000', ' 1026:100 ']) {
+        expect(isNfsUser(user), isTrue, reason: user);
+      }
+      for (final user in ['anna', '1000:', '-1', '1:2:3']) {
+        expect(isNfsUser(user), isFalse, reason: user);
+      }
+      expect(
         classifySourceMessage(
           'source 3: authentication failed: nas:22: the SSH host key changed',
         ),
@@ -295,19 +310,18 @@ void main() {
         en.sourcesTypeWebdav,
         en.sourcesTypeSftp,
         en.sourcesTypeFtp,
+        en.sourcesTypeNfs,
       ]) {
         expect(tile(t).enabled, isTrue, reason: t);
       }
       for (final t in [
-        en.sourcesTypeNfs,
         en.sourcesTypePlex,
         en.sourcesTypeJellyfin,
         en.sourcesTypeEmby,
       ]) {
         expect(tile(t).enabled, isFalse, reason: t);
       }
-      // NFS only (Plex: NET-012).
-      expect(find.text(en.sourcesSoon), findsOneWidget);
+      expect(find.text(en.sourcesSoon), findsNothing);
       // NET-012, NET-014, NET-015: Plex, Jellyfin and Emby need the core's
       // clients, which demo services lack.
       for (final t in [
@@ -557,6 +571,29 @@ void main() {
       await settle(tester, 4);
     });
 
+    testWidgets('NFS form: a user number, no password (NET-005)', (
+      tester,
+    ) async {
+      final services = await _openAdd(tester);
+      await _pick(tester, en.sourcesTypeNfs);
+      expect(find.text(en.sourcesFormNfsUrlHelper), findsOneWidget);
+      expect(find.byKey(const ValueKey('source-password')), findsNothing);
+      expect(find.byKey(const ValueKey('source-advanced')), findsNothing);
+      await _enter(tester, 'source-url', 'nas.local:/volume1/Video');
+      await _enter(tester, 'source-user', 'anna');
+      await _submit(tester);
+      expect(find.text(en.sourcesFormErrorNfsUser), findsOneWidget);
+      expect(_fake(services).drafts, isEmpty);
+      await _enter(tester, 'source-user', '1000:100');
+      await _submit(tester);
+      final d = _fake(services).drafts.single;
+      expect(d.type, SourceType.nfs);
+      expect(d.address, 'nfs://nas.local/volume1/Video');
+      expect(d.username, '1000:100');
+      expect(d.password, isNull);
+      await settle(tester, 4);
+    });
+
     testWidgets('auto-scan can be switched off in the form', (tester) async {
       final services = await _openAdd(tester);
       await _pick(tester, en.sourcesTypeWebdav);
@@ -651,7 +688,7 @@ void main() {
       // DLNA and playlists (NET-018), MEGA, Google Drive, OneDrive and
       // Dropbox (NET-017) and the own Kinolune server (SRV-006) need the
       // Rust core.
-      expect(find.text(en.sourcesUnavailableReduced), findsNWidgets(16));
+      expect(find.text(en.sourcesUnavailableReduced), findsNWidgets(17));
       await _pick(tester, en.sourcesTypeLocal);
       expect(find.byKey(const ValueKey('source-folder')), findsOneWidget);
     });

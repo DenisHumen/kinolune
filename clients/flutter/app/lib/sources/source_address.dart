@@ -19,6 +19,9 @@ enum SourceFormError {
 
   /// An M3U playlist that is neither an http(s) link nor a full path.
   playlistAddress,
+
+  /// Not a user number for NFS (NET-005).
+  nfsUser,
 }
 
 /// A built address, or why it cannot be built.
@@ -196,6 +199,20 @@ AddressResult sftpAddress(String input) => _serverAddress(input, ['sftp']);
 /// (implicit TLS) (NET-006).
 AddressResult ftpAddress(String input) =>
     _serverAddress(input, ['ftp', 'ftpes', 'ftps']);
+
+/// An NFS address (NET-005): `nfs://host[:port]/export[/folder]`, or
+/// `host:/export` as in fstab.
+AddressResult nfsAddress(String input) {
+  final fstab = RegExp(r'^([^/:\[\]]+):(/(?!/).*)$').firstMatch(input.trim());
+  return _serverAddress(fstab == null ? input : '${fstab[1]}${fstab[2]}', [
+    'nfs',
+  ]);
+}
+
+/// Whether [input] is an NFS user, `1000` or `1000:100`; empty is one too
+/// ("nobody").
+bool isNfsUser(String input) =>
+    RegExp(r'^(\d{1,10}(:\d{1,10})?)?$').hasMatch(input.trim());
 
 /// A certificate pin as `sha256:<64 hex>`; colons and spaces of a pasted
 /// fingerprint are dropped. Empty input is no pin (null address).
