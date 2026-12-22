@@ -103,6 +103,17 @@ void main() {
       expect(s.managedSources, hasLength(2));
     });
 
+    test('a removed source leaves no access to its folder', () async {
+      runner((_) async => null);
+      FolderAccess.instance = FolderAccess(channel: channel, onIos: true);
+      addTearDown(() => FolderAccess.instance = FolderAccess());
+      final s = await start();
+      final added = await s.createSource(_folder('/drive/My Films'));
+      await s.deleteSource(added.id);
+      expect(calls.single.method, 'forget');
+      expect(calls.single.arguments, '/drive/My Films');
+    });
+
     test('a source follows its folder', () async {
       runner((_) async => null);
       FolderAccess.instance = FolderAccess(channel: channel, onIos: true);

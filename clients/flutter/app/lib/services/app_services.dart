@@ -1816,10 +1816,10 @@ class AppServices extends ChangeNotifier {
   Future<void> deleteSource(String id) async {
     final gone = managedSource(id);
     await sourceManager.delete(id);
-    await removeSource(id);
-    if (gone?.type == SourceType.local) {
-      await FolderAccess.instance.forget(displayLocalPath(gone!.address));
+    if (gone != null && gone.type == SourceType.local) {
+      await FolderAccess.instance.forget(displayLocalPath(gone.address));
     }
+    await removeSource(id);
   }
 
   /// Checks a source; the new status is in [managedSources].
