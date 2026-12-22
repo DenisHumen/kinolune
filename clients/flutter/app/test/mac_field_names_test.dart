@@ -73,7 +73,14 @@ void main() {
             controller: words,
             child: TextField(
               controller: words,
-              decoration: const InputDecoration(hintText: 'Movies, shows'),
+              decoration: InputDecoration(
+                hintText: 'Movies, shows',
+                suffixIcon: IconButton(
+                  tooltip: 'Clear',
+                  onPressed: words.clear,
+                  icon: const Icon(Icons.close),
+                ),
+              ),
             ),
           ),
         ),
@@ -94,6 +101,11 @@ void main() {
     await t.pumpAndSettle();
     expect(field()['label'], 'Movies, shows');
     expect(field()['value'], 'bunny');
+    // The button in the field stays a button of its own.
+    expect(
+      t.getSemantics(find.byType(IconButton)),
+      isSemantics(tooltip: 'Clear', isButton: true, isTextField: false),
+    );
     semantics.dispose();
   });
 }
