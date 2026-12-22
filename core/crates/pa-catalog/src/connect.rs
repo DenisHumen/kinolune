@@ -17,11 +17,12 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock, Weak};
+use std::time::{Duration, Instant};
 
 use pa_vfs::{ByteSource, ErrorKind, LocalFs, Vfs, VfsError, VfsPath};
 
-use crate::{Catalog, Error, Source};
+use crate::{Catalog, DeleteReport, Error, ItemRef, Source};
 
 /// Builds the [`Vfs`] of a source.
 ///
@@ -155,6 +156,73 @@ pub fn open_media(vfs: &dyn Vfs, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteS
 /// Files recently opened by [`SourceOpener`], kept for the next ranges.
 const OPEN_FILES: usize = 4;
 
+/// A kept file nobody reads for this long is closed: an SMB server refuses
+/// to delete a file while the app has it open, and a closed player does not
+/// say goodbye (BUG-204). Long enough for the range requests of one seek.
+const FILE_IDLE: Duration = Duration::from_secs(5);
+
+/// A disc image is slower to open again: it is kept this many times longer.
+const IMAGE_IDLE_FACTOR: u32 = 12;
+
+/// A file handed out by [`SourceOpener`]. It can be taken back
+/// ([`SourceOpener::close_files`]): the readers then get
+/// [`ErrorKind::NotFound`] and the file on the source is closed.
+#[derive(Debug)]
+struct Lent {
+    size: u64,
+    file: RwLock<Option<Arc<dyn ByteSource>>>,
+    last_read: Mutex<Instant>,
+}
+
+impl Lent {
+    fn new(file: Box<dyn ByteSource>) -> Self {
+        Self {
+            size: file.size(),
+            file: RwLock::new(Some(Arc::from(file))),
+            last_read: Mutex::new(Instant::now()),
+        }
+    }
+
+    fn file(&self) -> Option<Arc<dyn ByteSource>> {
+        self.file.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn touch(&self) {
+        *self.last_read.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+    }
+
+    fn idle(&self) -> Duration {
+        let last = *self.last_read.lock().unwrap_or_else(|e| e.into_inner());
+        last.elapsed()
+    }
+
+    fn take_back(&self) {
+        let file = self.file.write().unwrap_or_else(|e| e.into_inner()).take();
+        drop(file);
+    }
+}
+
+impl ByteSource for Lent {
+    fn size(&self) -> u64 {
+        self.size
+    }
+
+    fn read_at(&self, offset: u64, buf: &mut [u8]) -> pa_vfs::Result<usize> {
+        let file = self
+            .file()
+            .ok_or_else(|| VfsError::new(ErrorKind::NotFound, "the file is being deleted"))?;
+        let r = file.read_at(offset, buf);
+        self.touch();
+        r
+    }
+
+    fn hint_random_access(&self) {
+        if let Some(f) = self.file() {
+            f.hint_random_access();
+        }
+    }
+}
+
 /// Serves `<source id>/<path inside the source>` to the loopback proxy
 /// (`pa-proxy`): a player seeking in a network file sends a new range
 /// request every time, so connections and open files are reused.
@@ -163,15 +231,108 @@ const OPEN_FILES: usize = 4;
 /// came back, the password changed).
 pub struct SourceOpener {
     catalog: Arc<Catalog>,
-    state: Mutex<OpenerState>,
+    state: Arc<Mutex<OpenerState>>,
+    idle: Duration,
 }
 
 #[derive(Default)]
 struct OpenerState {
     vfs: HashMap<i64, Arc<dyn Vfs>>,
-    files: VecDeque<(i64, VfsPath, Arc<dyn ByteSource>)>,
+    files: VecDeque<(i64, VfsPath, Arc<Lent>)>,
     /// Disc images opened as file systems (PLAY-017).
     images: VecDeque<(i64, VfsPath, Arc<pa_vfs::iso::IsoFs>)>,
+    /// Every file handed out and still held by somebody.
+    lent: Vec<(i64, VfsPath, Weak<Lent>)>,
+    /// Being deleted: not opened again meanwhile.
+    closed: Vec<(i64, VfsPath)>,
+    /// A thread closes idle files while there are any.
+    sweeping: bool,
+}
+
+impl OpenerState {
+    fn lent(&self, id: i64, path: &VfsPath) -> Option<Arc<Lent>> {
+        self.lent
+            .iter()
+            .filter(|(s, p, _)| *s == id && p == path)
+            .find_map(|(_, _, f)| f.upgrade())
+    }
+
+    fn is_closed(&self, id: i64, path: &VfsPath) -> bool {
+        self.closed
+            .iter()
+            .any(|(s, p)| *s == id && is_at_or_below(path, p))
+    }
+
+    /// Takes the files nobody reads any more out of the cache.
+    fn take_idle(&mut self, idle: Duration) -> Dropped {
+        let (files, kept) = std::mem::take(&mut self.files)
+            .into_iter()
+            .partition(|(_, _, f)| Arc::strong_count(f) == 1 && f.idle() >= idle);
+        self.files = kept;
+        let image_idle = idle * IMAGE_IDLE_FACTOR;
+        let (images, kept) = std::mem::take(&mut self.images)
+            .into_iter()
+            .partition(|(s, p, _)| self.lent(*s, p).is_none_or(|f| f.idle() >= image_idle));
+        self.images = kept;
+        self.lent.retain(|(_, _, f)| f.strong_count() > 0);
+        Dropped {
+            _files: files,
+            _images: images,
+        }
+    }
+}
+
+/// Taken out of the cache, to be closed without holding its lock.
+struct Dropped {
+    _files: VecDeque<(i64, VfsPath, Arc<Lent>)>,
+    _images: VecDeque<(i64, VfsPath, Arc<pa_vfs::iso::IsoFs>)>,
+}
+
+fn is_at_or_below(path: &VfsPath, dir: &VfsPath) -> bool {
+    path.as_str()
+        .strip_prefix(dir.as_str())
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// Closes the idle files of an opener until none is kept.
+fn sweep(state: &Weak<Mutex<OpenerState>>, idle: Duration) {
+    loop {
+        std::thread::sleep(idle / 5);
+        let Some(state) = state.upgrade() else { return };
+        let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+        let dropped = st.take_idle(idle);
+        let done = st.files.is_empty() && st.images.is_empty();
+        st.sweeping = !done;
+        drop(st);
+        drop(dropped);
+        if done {
+            return;
+        }
+    }
+}
+
+/// Files kept closed by [`SourceOpener::close_files`] until this is dropped.
+#[must_use = "the files may be opened again as soon as this is dropped"]
+pub struct ClosedFiles {
+    state: Arc<Mutex<OpenerState>>,
+    files: Vec<(i64, VfsPath)>,
+}
+
+impl fmt::Debug for ClosedFiles {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ClosedFiles").field(&self.files).finish()
+    }
+}
+
+impl Drop for ClosedFiles {
+    fn drop(&mut self) {
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        for file in &self.files {
+            if let Some(i) = st.closed.iter().position(|c| c == file) {
+                st.closed.swap_remove(i);
+            }
+        }
+    }
 }
 
 /// Disc images kept open by [`SourceOpener`].
@@ -189,8 +350,91 @@ impl SourceOpener {
     pub fn new(catalog: Arc<Catalog>) -> Self {
         Self {
             catalog,
-            state: Mutex::new(OpenerState::default()),
+            state: Arc::new(Mutex::new(OpenerState::default())),
+            idle: FILE_IDLE,
         }
+    }
+
+    /// Closes a file nobody reads after `idle` instead of the default 5 s.
+    #[must_use]
+    pub fn with_idle(mut self, idle: Duration) -> Self {
+        self.idle = idle;
+        self
+    }
+
+    /// Closes the files at or below `paths` of source `id`, whoever reads
+    /// them (the player, previews, skip marks), and keeps them closed until
+    /// the result is dropped (BUG-204).
+    pub fn close_files(&self, id: i64, paths: &[VfsPath]) -> ClosedFiles {
+        let hit = |s: i64, p: &VfsPath| s == id && paths.iter().any(|x| is_at_or_below(p, x));
+        let closed: Vec<_> = paths.iter().map(|p| (id, p.clone())).collect();
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        st.closed.extend(closed.iter().cloned());
+        let lent: Vec<Arc<Lent>> = st
+            .lent
+            .iter()
+            .filter(|(s, p, _)| hit(*s, p))
+            .filter_map(|(_, _, f)| f.upgrade())
+            .collect();
+        st.files.retain(|(s, p, _)| !hit(*s, p));
+        st.images.retain(|(s, p, _)| !hit(*s, p));
+        drop(st);
+        for f in &lent {
+            f.take_back();
+        }
+        ClosedFiles {
+            state: Arc::clone(&self.state),
+            files: closed,
+        }
+    }
+
+    /// [`Catalog::delete_items`] for an app that plays files: closes what it
+    /// has open of the deleted files first, or an SMB server refuses the
+    /// delete because of the app itself (BUG-204).
+    pub fn delete_items(&self, items: &[ItemRef], permanent: bool) -> Result<DeleteReport, Error> {
+        self.catalog
+            .delete_items_with(items, permanent, |id, plan| {
+                let paths: Vec<_> = plan.entries.iter().map(|e| e.path.clone()).collect();
+                self.close_files(id, &paths)
+            })
+    }
+
+    /// Registers an open file, so that it can be taken back. Not when a
+    /// delete of it began while it was being opened.
+    fn lend(
+        &self,
+        id: i64,
+        path: &VfsPath,
+        file: Box<dyn ByteSource>,
+    ) -> pa_vfs::Result<Arc<Lent>> {
+        let lent = Arc::new(Lent::new(file));
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if st.is_closed(id, path) {
+            drop(st);
+            return Err(being_deleted(path));
+        }
+        st.lent.retain(|(_, _, f)| f.strong_count() > 0);
+        st.lent.push((id, path.clone(), Arc::downgrade(&lent)));
+        Ok(lent)
+    }
+
+    /// A handle of `path` of its own, for a reader that seeks a lot next to
+    /// the player (trickplay): not shared and not kept.
+    pub fn open_own(&self, id: i64, path: &VfsPath) -> pa_vfs::Result<Arc<dyn ByteSource>> {
+        let file = self.vfs(id)?.open(path)?;
+        Ok(self.lend(id, path, file)?)
+    }
+
+    fn start_sweep(&self, st: &mut OpenerState) {
+        if st.sweeping {
+            return;
+        }
+        let state = Arc::downgrade(&self.state);
+        let idle = self.idle;
+        st.sweeping = std::thread::Builder::new()
+            .name("pa-open-files".into())
+            .spawn(move || sweep(&state, idle))
+            .is_ok();
     }
 
     /// The proxy resource of a file: `<source id>/<path>` (not encoded).
@@ -214,8 +458,12 @@ impl SourceOpener {
     pub(crate) fn keep_image(&self, id: i64, image: &VfsPath, fs: Arc<pa_vfs::iso::IsoFs>) {
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         st.images.retain(|(s, p, _)| !(*s == id && p == image));
+        if st.is_closed(id, image) {
+            return;
+        }
         st.images.push_front((id, image.clone(), fs));
         st.images.truncate(OPEN_IMAGES);
+        self.start_sweep(&mut st);
     }
 
     /// Opens `path` of source `id`, reusing a recent open of the same file.
@@ -239,8 +487,12 @@ impl SourceOpener {
         }
         let cached_vfs = {
             let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if st.is_closed(id, path) {
+                return Err(being_deleted(path));
+            }
             if let Some((_, _, f)) = st.files.iter().find(|(s, p, _)| *s == id && p == path) {
-                return Ok(Arc::clone(f));
+                f.touch();
+                return Ok(Arc::clone(f) as Arc<dyn ByteSource>);
             }
             st.vfs.get(&id).cloned()
         };
@@ -255,10 +507,13 @@ impl SourceOpener {
             },
             None => open_media(self.fresh(id)?.as_ref(), path),
         };
-        let file: Arc<dyn ByteSource> = Arc::from(opened?);
+        let file = self.lend(id, path, opened?)?;
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        st.files.push_front((id, path.clone(), Arc::clone(&file)));
-        st.files.truncate(OPEN_FILES);
+        if !st.is_closed(id, path) {
+            st.files.push_front((id, path.clone(), Arc::clone(&file)));
+            st.files.truncate(OPEN_FILES);
+            self.start_sweep(&mut st);
+        }
         Ok(file)
     }
 
@@ -294,6 +549,10 @@ impl SourceOpener {
         st.files.clear();
         st.images.clear();
     }
+}
+
+fn being_deleted(path: &VfsPath) -> VfsError {
+    VfsError::new(ErrorKind::NotFound, format!("{path}: being deleted"))
 }
 
 /// A `.strm` link that the policy refused or that holds no link: a new

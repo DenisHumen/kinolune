@@ -177,3 +177,63 @@ fn writes_trash_and_delete() {
     assert!(pa_vfs::files::writability(&fs).expect("writability"));
     pa_vfs::write_contract::run_all(&fs, &VfsPath::root(), true);
 }
+
+/// BUG-204: a file that was read (streamed with read-ahead, so several
+/// connections had it open) and closed is free for everybody: another
+/// client deletes it. While it is open the refusal says "in use", not that
+/// the server is away.
+#[test]
+fn a_closed_file_can_be_deleted_by_another_client() {
+    let Some(live) = live() else { return };
+    let Some(share) = std::env::var("PA_SMB_LIVE_WRITE_SHARE")
+        .ok()
+        .filter(|v| !v.is_empty())
+    else {
+        eprintln!("PA_SMB_LIVE_WRITE_SHARE is not set: skipping");
+        return;
+    };
+    let server = &live.servers[0];
+    let player = SmbFs::new(
+        live.config(server, &share, &live.pass)
+            .with_max_connections(4)
+            .with_chunk_size(64 * 1024)
+            .with_read_ahead(512 * 1024),
+    )
+    .expect("SmbFs::new");
+    let other = SmbFs::new(live.config(server, &share, &live.pass)).expect("SmbFs::new");
+    let file = path(&format!("/busy-{}.bin", std::process::id()));
+    let data = vec![7u8; 2 * 1024 * 1024];
+    let writer = other.as_write().expect("writable");
+    writer
+        .write_file(&file, 0, &mut data.as_slice(), data.len() as u64)
+        .expect("upload");
+
+    let source = player.open(&file).expect("open");
+    let mut buf = vec![0; 100 * 1024];
+    let mut offset = 0;
+    while offset < source.size() {
+        offset += source.read_at(offset, &mut buf).expect("read") as u64;
+    }
+    // A second reader of the same file goes away: the first one still has it.
+    drop(player.open(&file).expect("open again"));
+    std::thread::sleep(Duration::from_millis(300));
+    let e = writer.remove_file(&file).expect_err("the file is open");
+    eprintln!("open file: {e}");
+    assert_eq!(e.kind(), ErrorKind::InUse, "{e}");
+
+    drop(source);
+    // The handles close in the background.
+    let started = std::time::Instant::now();
+    while let Err(e) = writer.remove_file(&file) {
+        assert_eq!(e.kind(), ErrorKind::InUse, "{e}");
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "still open {:?} after the close: {e}",
+            started.elapsed()
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // The player's connections still work.
+    let gone = player.stat(&file).expect_err("deleted");
+    assert_eq!(gone.kind(), ErrorKind::NotFound, "{gone}");
+}

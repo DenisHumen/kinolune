@@ -314,7 +314,60 @@ void main() {
       MediaDeleteException.fromCode('unavailable').error,
       MediaDeleteError.unavailable,
     );
+    expect(
+      MediaDeleteException.fromCode('file_in_use').error,
+      MediaDeleteError.inUse,
+    );
     expect(MediaDeleteException.fromCode('io').error, MediaDeleteError.other);
+  });
+
+  // BUG-204: a file open on the server is not an unreachable source.
+  for (final d in _Device.values) {
+    for (final locale in ['en', 'ru', 'uk']) {
+      testWidgets('${d.name}, $locale: a busy file says so and is retried', (
+        t,
+      ) async {
+        final l = lookupAppLocalizations(Locale(locale));
+        final (s, lib) = await _services();
+        s.locale.value = Locale(locale);
+        lib.busyDeletes = 2;
+        await _pump(t, s, d);
+        await _openMenu(t, _movie);
+        await _tapEntry(t);
+        await t.tap(find.byKey(mediaDeleteTrashKey));
+        await settle(t, 8);
+        expect(find.byKey(mediaDeleteInUseKey), findsOneWidget);
+        expect(find.text(l.libraryDeleteInUseTitle), findsOneWidget);
+        expect(find.text(l.libraryDeleteInUse), findsOneWidget);
+        expect(find.text(l.libraryDeleteFailed), findsNothing);
+        // Still busy, then free. The remote starts on «Повторить».
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settle(t, 8);
+        expect(find.byKey(mediaDeleteInUseKey), findsOneWidget);
+        await t.tap(find.byKey(mediaDeleteRetryKey));
+        await settle(t, 8);
+        expect(find.byKey(mediaDeleteInUseKey), findsNothing);
+        expect(find.text(l.libraryDeleteTrashed), findsOneWidget);
+        expect(lib.deleteCalls, hasLength(3));
+        await t.pumpWidget(const SizedBox());
+      });
+    }
+  }
+
+  testWidgets('a busy file: cancel keeps the film', (t) async {
+    final (s, lib) = await _services();
+    lib.busyDeletes = 1;
+    await _pump(t, s, _Device.desktop);
+    await _openMenu(t, _movie);
+    await _tapEntry(t);
+    await t.tap(find.byKey(mediaDeletePermanentKey));
+    await settle(t, 8);
+    await t.tap(find.text(l.commonCancel));
+    await settle(t, 8);
+    expect(find.byKey(mediaDeleteInUseKey), findsNothing);
+    expect(lib.deleteCalls, hasLength(1));
+    expect(await lib.item(_movie.id), isNotNull);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('an episode from the menu: only its file goes', (t) async {

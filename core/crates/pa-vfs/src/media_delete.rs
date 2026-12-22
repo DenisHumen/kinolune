@@ -9,6 +9,7 @@
 //! ([`files::trash`], 30 days) or deletes them for good.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use crate::error::{ErrorKind, Result, VfsError};
 use crate::files::{self, PART_SUFFIX, TRASH_DIR, Touched};
@@ -257,17 +258,37 @@ fn below(path: &VfsPath, floor: &VfsPath) -> bool {
     false
 }
 
+/// Tries of one entry while it is [`ErrorKind::InUse`], and the pause
+/// between them: a player or a scan that is closing the file needs a moment
+/// (BUG-204).
+const BUSY_TRIES: u32 = 4;
+const BUSY_WAIT: Duration = Duration::from_secs(1);
+
+/// Runs `op` again while the file is in use.
+fn while_busy<T>(wait: Duration, mut op: impl FnMut() -> Result<T>) -> Result<T> {
+    for _ in 1..BUSY_TRIES {
+        match op() {
+            Err(e) if e.kind() == ErrorKind::InUse => std::thread::sleep(wait),
+            r => return r,
+        }
+    }
+    op()
+}
+
 /// Deletes what [`plan`] found: to the trash of the source, or for good with
-/// `permanent`. Stops at the first failure; what went before stays deleted.
-/// Returns the folders whose listing changed.
+/// `permanent`. A file in use is tried again for a few seconds. Stops at the
+/// first failure; what went before stays deleted. Returns the folders whose
+/// listing changed.
 pub fn apply(vfs: &dyn Vfs, plan: &DeletionPlan, permanent: bool) -> Result<Vec<Touched>> {
     let mut touched: Vec<Touched> = Vec::new();
     for e in &plan.entries {
-        let outcome = if permanent {
-            files::delete_permanently(vfs, &e.path)?
-        } else {
-            files::trash(vfs, &e.path)?
-        };
+        let outcome = while_busy(BUSY_WAIT, || {
+            if permanent {
+                files::delete_permanently(vfs, &e.path)
+            } else {
+                files::trash(vfs, &e.path)
+            }
+        })?;
         for t in outcome.touched {
             if !touched.iter().any(|x| x.dir == t.dir) {
                 touched.push(t);
@@ -280,6 +301,33 @@ pub fn apply(vfs: &dyn Vfs, plan: &DeletionPlan, permanent: bool) -> Result<Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// BUG-204: a busy file is tried again, other errors and a file that
+    /// stays busy are not hidden.
+    #[test]
+    fn a_busy_file_is_tried_again() {
+        let run = |kind: ErrorKind, failures: u32| {
+            let mut calls = 0;
+            let r = while_busy(Duration::ZERO, || {
+                calls += 1;
+                if calls <= failures {
+                    Err(VfsError::new(kind, "/a"))
+                } else {
+                    Ok(())
+                }
+            });
+            (r.map_err(|e| e.kind()), calls)
+        };
+        assert_eq!(run(ErrorKind::InUse, 2), (Ok(()), 3));
+        assert_eq!(
+            run(ErrorKind::InUse, 99),
+            (Err(ErrorKind::InUse), BUSY_TRIES)
+        );
+        assert_eq!(
+            run(ErrorKind::Unavailable, 1),
+            (Err(ErrorKind::Unavailable), 1)
+        );
+    }
 
     #[test]
     fn accessories() {

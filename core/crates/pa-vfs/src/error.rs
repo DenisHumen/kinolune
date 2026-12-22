@@ -43,6 +43,10 @@ pub enum ErrorKind {
     StorageFull,
     /// The caller cancelled the operation (NET-023: an upload or a copy).
     Cancelled,
+    /// The file is open somewhere (here, on another device, in another
+    /// program), so the server or the OS refuses to change it now (BUG-204).
+    /// The source itself works.
+    InUse,
     /// Anything else; see the message and the source error.
     Other,
 }
@@ -69,6 +73,7 @@ impl ErrorKind {
             Self::AlreadyExists => "already exists",
             Self::StorageFull => "no space left",
             Self::Cancelled => "cancelled",
+            Self::InUse => "file in use",
             Self::Other => "error",
         }
     }
@@ -111,6 +116,8 @@ impl VfsError {
     /// Maps an [`io::Error`] to a [`VfsError`], adding `context` (usually the path).
     pub fn from_io(err: io::Error, context: impl fmt::Display) -> Self {
         let kind = match err.kind() {
+            _ if is_sharing_violation(&err) => ErrorKind::InUse,
+            io::ErrorKind::ResourceBusy | io::ErrorKind::ExecutableFileBusy => ErrorKind::InUse,
             io::ErrorKind::NotFound => ErrorKind::NotFound,
             io::ErrorKind::PermissionDenied => ErrorKind::PermissionDenied,
             io::ErrorKind::NotADirectory => ErrorKind::NotADirectory,
@@ -148,6 +155,12 @@ impl VfsError {
     }
 }
 
+/// `ERROR_SHARING_VIOLATION` or `ERROR_LOCK_VIOLATION`: another handle does
+/// not allow it. `std` has no stable kind for them.
+fn is_sharing_violation(err: &io::Error) -> bool {
+    cfg!(windows) && matches!(err.raw_os_error(), Some(32 | 33))
+}
+
 impl fmt::Display for VfsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}: {}", self.kind, self.message)
@@ -180,6 +193,7 @@ impl From<VfsError> for io::Error {
             ErrorKind::AlreadyExists => io::ErrorKind::AlreadyExists,
             ErrorKind::StorageFull => io::ErrorKind::StorageFull,
             ErrorKind::Cancelled => io::ErrorKind::Interrupted,
+            ErrorKind::InUse => io::ErrorKind::ResourceBusy,
             ErrorKind::Other => io::ErrorKind::Other,
         };
         io::Error::new(kind, err)
@@ -203,5 +217,19 @@ mod tests {
         assert_eq!(e.kind(), ErrorKind::Unavailable);
         assert!(e.kind().is_transient());
         assert!(!ErrorKind::NotFound.is_transient());
+    }
+
+    /// BUG-204: a busy file is not an unreachable source.
+    #[test]
+    fn a_busy_file_is_in_use() {
+        let e = VfsError::from_io(io::Error::from(io::ErrorKind::ResourceBusy), "/a");
+        assert_eq!(e.kind(), ErrorKind::InUse);
+        assert!(!e.kind().is_transient());
+        assert_eq!(io::Error::from(e).kind(), io::ErrorKind::ResourceBusy);
+        #[cfg(windows)]
+        for code in [32, 33] {
+            let e = VfsError::from_io(io::Error::from_raw_os_error(code), "/a");
+            assert_eq!(e.kind(), ErrorKind::InUse);
+        }
     }
 }
