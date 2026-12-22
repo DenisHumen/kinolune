@@ -48,6 +48,7 @@ mod tests {
     use super::*;
 
     const OLD: &str = "76EDE476-83C2-495C-9467-C21CC3AEAE29";
+    #[cfg(unix)]
     const NEW: &str = "91675F91-56A4-4480-82C7-786E1E2D3FB2";
 
     #[test]
@@ -65,6 +66,8 @@ mod tests {
         }
     }
 
+    // Apple paths: on Windows the database would lie behind `\`.
+    #[cfg(unix)]
     #[test]
     fn folders_move_with_the_app_and_others_stay() {
         // A real file: `open` learns the container from its path.
