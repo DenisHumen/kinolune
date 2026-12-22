@@ -2534,10 +2534,15 @@ mod tests {
         assert!(lib.item("nonsense".into()).unwrap().is_none());
         let err = lib.episodes("m1".into()).unwrap_err();
         assert!(err.message.contains("not a show"), "{err:?}");
+        let media = if cfg!(windows) {
+            r"C:\srv\media"
+        } else {
+            "/srv/media"
+        };
         let src = lib
-            .add_source(None, "local".into(), "M".into(), "/srv/media".into(), None)
+            .add_source(None, "local".into(), "M".into(), media.into(), None)
             .unwrap();
-        assert_eq!(src.local_root.as_deref(), Some("/srv/media"));
+        assert_eq!(src.local_root.as_deref(), Some(media));
         assert!(
             lib.add_source(None, "local".into(), "M".into(), "rel".into(), None)
                 .is_err()

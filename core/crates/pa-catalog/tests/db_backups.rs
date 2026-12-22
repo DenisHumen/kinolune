@@ -451,3 +451,59 @@ fn a_checkpoint_empties_the_log() {
     std::fs::copy(&db, &copy).unwrap();
     assert!(has_profile(&copy, "Sam"));
 }
+
+/// BUG-208: something else has the library open (the Twitch screen) when it
+/// is found damaged on open. The copy is put back all the same, on Windows
+/// too, where an open file cannot be moved aside; there the other
+/// connection sees the repaired content.
+#[test]
+fn a_library_held_by_another_connection_is_repaired_on_open() {
+    for damage in ["user table", "schema"] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = library_with(dir.path(), "Sam");
+        let intact = copy(&db, CopyKind::Daily);
+        let holder = Connection::open(&db).unwrap();
+        holder
+            .query_row("SELECT count(*) FROM profiles", [], |_| Ok(()))
+            .unwrap();
+        if damage == "user table" {
+            break_table(&db, "profiles", true);
+        } else {
+            // The list of tables, after the 100 bytes of the header: nothing
+            // can be rebuilt from this file.
+            holder
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+                .unwrap();
+            let mut f = std::fs::OpenOptions::new().write(true).open(&db).unwrap();
+            f.seek(SeekFrom::Start(100)).unwrap();
+            f.write_all(&[0x42, 0xff, 0xff, 0xff]).unwrap();
+            f.sync_all().unwrap();
+        }
+
+        let (conn, report) = pa_library::open_repairing(&db).unwrap();
+        assert!(pa_library::quick_check(&conn).is_empty(), "{damage}");
+        drop(conn);
+        let report = report.expect("the damage was repaired");
+        assert_eq!(report.restored.expect(damage).copy, intact, "{damage}");
+        assert!(!report.user_data_lost, "{damage}");
+        assert!(report.kept.exists(), "the damaged file is kept: {damage}");
+        assert!(has_profile(&db, "Sam"), "{damage}");
+        if cfg!(windows) {
+            let seen: i64 = holder
+                .query_row(
+                    "SELECT count(*) FROM profiles WHERE name = 'Sam'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(seen, 1, "the other connection goes on: {damage}");
+        }
+        drop(holder);
+        let left = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.contains(".recovering-") || n.contains(".restoring-"))
+            .collect::<Vec<_>>();
+        assert!(left.is_empty(), "{left:?}");
+    }
+}
