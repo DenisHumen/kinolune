@@ -204,14 +204,21 @@ fn match_work(
     let mut found = decision.chosen.map(|m| (m.result.id, m.score));
     // The title cascade of the metadata run (META-041): another
     // database's names of a Russian title or an anime.
-    if cascade && local.is_none() && found.is_none_or(|(_, s)| s < CASCADE_BELOW) {
+    // A work the local database knows enters it when no list gives its TMDB
+    // work.
+    let listed = local.as_ref().is_some_and(|l| l.tmdb_tv.is_some());
+    if cascade
+        && (local.is_none() || (found.is_none() && !listed))
+        && found.is_none_or(|(_, s)| s < CASCADE_BELOW)
+    {
         let mut sources = EvalSources {
             provider: &provider,
+            titles: local_db.0,
             mappings: local_db.1,
         };
         let verdict =
             pa_catalog::metadata::title_cascade(&query, found, &mut sources, &mut json!({}));
-        if let Some(v) = verdict {
+        if let Some(v) = verdict.filter(|v| local.is_none() || v.confidence >= CASCADE_BELOW) {
             found = Some((v.tmdb, v.confidence));
         }
     }
@@ -300,6 +307,7 @@ fn tmdb_decision(query: &WorkQuery, provider: &RefCell<&mut dyn Provider>) -> Se
 /// the providers' own JSON; a missing answer is nothing found.
 struct EvalSources<'a, 'p> {
     provider: &'a RefCell<&'p mut dyn Provider>,
+    titles: Option<&'a pa_catalog::AnimeTitles>,
     mappings: Option<&'a MappingIndex>,
 }
 
@@ -313,6 +321,12 @@ impl EvalSources<'_, '_> {
 impl CascadeSources for EvalSources<'_, '_> {
     fn tmdb(&mut self, work: &WorkQuery) -> SearchDecision {
         tmdb_decision(work, self.provider)
+    }
+
+    fn local(&self, title: &str) -> Vec<AnimeHit> {
+        self.titles
+            .map(|t| t.by_cyrillic_title(title).map(AnimeHit::from).collect())
+            .unwrap_or_default()
     }
 
     fn shikimori(&mut self, query: &str) -> Vec<AnimeShort> {
