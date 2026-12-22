@@ -60,9 +60,12 @@ final class AccountUITests: XCTestCase {
     func testSigningInTheCloudAndDeleting() {
         openSettings(["-fixture-account"])
         press(.down)
-        // In a tvOS list the cell has the focus, not the button in it.
+        // In a tvOS list the cell has the focus, not the button in it. While the
+        // list scrolls, a reused cell holds the button of another row for a
+        // moment, so the row is found by its label.
         XCTAssertTrue(app.buttons["settings-account"].waitForExistence(timeout: 5))
-        go(.down, to: app.cells.containing(.button, identifier: "settings-account").element)
+        let row = NSPredicate(format: "label BEGINSWITH 'Account,' AND hasFocus == true")
+        go(.down, to: app.cells.matching(row).firstMatch)
         shot("account-0-settings")
         press(.select)
         XCTAssertTrue(app.staticTexts["screen-account"].waitForExistence(timeout: 10))
