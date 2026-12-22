@@ -99,6 +99,8 @@ public enum PaTokens {
     public static let stateWatched: Color = Color(paRGB: 0x00777D)
     /// `focus.ring-width`
     public static let focusRingWidth: CGFloat = 3
+    /// `focus.ring-gap`
+    public static let focusRingGap: CGFloat = 3
     /// `focus.scale.poster`
     public static let focusScalePoster: Double = 1.1
     /// `focus.scale.card`

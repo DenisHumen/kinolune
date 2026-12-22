@@ -244,7 +244,12 @@ class WatchedStill extends StatelessWidget {
     this.splitBlur = true,
     this.radius = 0,
     this.highlighted = false,
+    this.nextOutline = true,
   });
+
+  /// The outline of [next]; off on a TV, where a frame means focus
+  /// (BUG-205).
+  final bool nextOutline;
 
   /// Focused or under the pointer: a watched still in full colour (UI-068).
   final bool highlighted;
@@ -383,15 +388,16 @@ class WatchedStill extends StatelessWidget {
                     child: _LeftChip(text: remaining!, small: small),
                   ),
                 if (next) ...[
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      key: const ValueKey('watched-next'),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: KColors.accent, width: 2.5),
-                        borderRadius: BorderRadius.circular(radius),
+                  if (nextOutline)
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        key: const ValueKey('watched-next'),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: KColors.accent, width: 2.5),
+                          borderRadius: BorderRadius.circular(radius),
+                        ),
                       ),
                     ),
-                  ),
                   Positioned(
                     left: 8,
                     bottom: started ? 16 : 8,

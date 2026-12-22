@@ -47,6 +47,8 @@ object PaTokens {
     val stateWatched: Int = 0xFF00777D.toInt()
     /** `focus.ring-width` */
     val focusRingWidth: Float = 3f
+    /** `focus.ring-gap` */
+    val focusRingGap: Float = 3f
     /** `focus.scale.poster` */
     val focusScalePoster: Float = 1.1f
     /** `focus.scale.card` */

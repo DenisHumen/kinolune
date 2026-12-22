@@ -5,6 +5,7 @@
 //   - Sources (DSN-007): icons/sources.json -> pa_design sources.g.dart (PaSourceIcon) and PaSourceIcon.swift
 // `--check` regenerates in memory and fails if anything on disk is stale (for CI).
 
+import { pathToFileURL } from 'node:url';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DESIGN_DIR, REPO_DIR, camelCase, loadManifest, loadSources } from './lib/icons.mjs';
@@ -240,4 +241,4 @@ async function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
