@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // TV-007: a small made-up library for UI tests and previews (launch
-// argument `-fixture-library`). Neutral titles only, no images.
+// argument `-fixture-library`). Neutral titles only, no images; with
+// `-demo-films` the open films of ``DemoFilms`` (DOC-014).
 // TV-011: with `-fixture-profiles` it has the profiles of
 // ``FixtureProfiles``; the kid profile sees only the first movies and shows
 // (as if the others were rated above its limit).
@@ -99,7 +100,7 @@ struct FixtureLibrary: LibraryBrowsing {
 
     // BUG-162: one typed step at a time; as single expressions these lists were
     // at the limit of what Xcode 16.4 type-checks "in reasonable time".
-    static let movieList: [TVItem] = (1 ... 14).map { movie($0) }
+    static let movieList: [TVItem] = DemoFilms.current?.movies ?? (1 ... 14).map { movie($0) }
 
     private static func movie(_ n: Int) -> TVItem {
         let short = "Overview of sample movie \(n). A short line that stands in for the plot."
@@ -111,7 +112,7 @@ struct FixtureLibrary: LibraryBrowsing {
         )
     }
 
-    static let showList: [TVItem] = (1 ... 4).map { show($0) }
+    static let showList: [TVItem] = (DemoFilms.current?.show).map { [$0] } ?? (1 ... 4).map { show($0) }
 
     private static func show(_ n: Int) -> TVItem {
         var title = "Sample Show \(n)"
@@ -132,6 +133,7 @@ struct FixtureLibrary: LibraryBrowsing {
     /// Show 1: two seasons of four episodes and one special.
     static func episodeList(showID: String) -> [TVItem] {
         guard let show = showList.first(where: { $0.id == showID }) else { return [] }
+        if let demo = DemoFilms.current { return demo.episodes }
         let number = Int(showID.dropFirst()) ?? 0
         var out: [TVItem] = []
         let seasons: [(Int, Int)] = [(1, 4), (2, 4), (0, 1)]
@@ -152,6 +154,7 @@ struct FixtureLibrary: LibraryBrowsing {
 
     func home(rowLimit: Int) throws -> HomeContent {
         guard !empty else { return HomeContent() }
+        if let demo = DemoFilms.current { return demo.home }
         var started = Self.movieList[2]
         started.progress = 0.4
         var next = Self.episodeList(showID: "s1")[1]
@@ -202,12 +205,14 @@ struct FixtureLibrary: LibraryBrowsing {
     }
 
     func genres(id: String) throws -> [String] {
-        id.hasPrefix("s") ? ["Drama", "Mystery"] : ["Adventure"]
+        if let demo = DemoFilms.current { return demo.genres(id: id) }
+        return id.hasPrefix("s") ? ["Drama", "Mystery"] : ["Adventure"]
     }
 
     /// TV-019: movie 3 and shows 1 and 4 are rated, the others are not.
     func facts(id: String) throws -> ItemFacts {
-        switch id {
+        guard DemoFilms.current == nil else { return ItemFacts() }
+        return switch id {
         case "m3":
             ItemFacts(ratings: [TVRating(provider: "tmdb", value: 7.84, votes: 1200)], age: "PG-13")
         case "s1", "s4":
