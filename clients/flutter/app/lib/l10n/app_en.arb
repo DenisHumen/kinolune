@@ -3275,6 +3275,14 @@
   "@homeSources": {
     "description": "Home row with the library sources (folders, network shares)."
   },
+  "homeTrailerSoundOff": "Turn off the sound",
+  "@homeTrailerSoundOff": {
+    "description": "Tooltip and screen reader label of the round button on a banner whose trailer plays with sound."
+  },
+  "homeTrailerSoundOn": "Turn on the sound",
+  "@homeTrailerSoundOn": {
+    "description": "Tooltip and screen reader label of the round button on a banner whose trailer plays without sound."
+  },
   "homeTraktWatchlist": "Trakt: want to watch",
   "@homeTraktWatchlist": {
     "description": "Trakt (SYNC-011)."
@@ -9523,14 +9531,6 @@
   "tracksSubtitleModeForced": "Forced only",
   "tracksSubtitleModeHint": "Forced subtitles translate only the lines in another language, such as signs or an invented language.",
   "tracksSubtitleModeOff": "Off",
-  "trailerSoundOff": "Turn off the sound",
-  "@trailerSoundOff": {
-    "description": "Tooltip and screen reader label of the round button on a banner whose trailer plays with sound."
-  },
-  "trailerSoundOn": "Turn on the sound",
-  "@trailerSoundOn": {
-    "description": "Tooltip and screen reader label of the round button on a banner whose trailer plays without sound."
-  },
   "traktFailed": "Something went wrong with Trakt. Try again later.",
   "@traktFailed": {
     "description": "Trakt (SYNC-011)."

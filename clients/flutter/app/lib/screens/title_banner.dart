@@ -325,7 +325,7 @@ class _TitleBannerState extends State<TitleBanner> {
               end: d.pageInsets.right,
               bottom: widget.bottom,
               child: _SoundButton(
-                label: c.muted ? l.trailerSoundOn : l.trailerSoundOff,
+                label: c.muted ? l.homeTrailerSoundOn : l.homeTrailerSoundOff,
                 muted: c.muted,
                 onPressed: () => _toggleSound(c),
               ),
@@ -335,7 +335,7 @@ class _TitleBannerState extends State<TitleBanner> {
               end: d.pageInsets.right + frameWidth + 12,
               bottom: widget.bottom,
               child: _SoundButton(
-                label: c.muted ? l.trailerSoundOn : l.trailerSoundOff,
+                label: c.muted ? l.homeTrailerSoundOn : l.homeTrailerSoundOff,
                 muted: c.muted,
                 onPressed: () => _toggleSound(c),
               ),
