@@ -3291,6 +3291,18 @@
   "@homeUpNext": {
     "description": "Home row: the next episode of shows the user finished an episode of."
   },
+  "installCountNoticeBody": "Once a day Kinolune tells our server that it is installed: the platform, the app version and a random number that changes every day. No account, no device id, nothing about your library or what you watch.",
+  "@installCountNoticeBody": {
+    "description": "SUB-030: what is sent"
+  },
+  "installCountNoticeTitle": "Counting installs",
+  "@installCountNoticeTitle": {
+    "description": "SUB-030: title of the one-time home card"
+  },
+  "installCountNoticeWhere": "You can turn it off at any time: Settings → Privacy → «Count this install».",
+  "@installCountNoticeWhere": {
+    "description": "SUB-030: where the switch is"
+  },
   "justWatchContinue": "Continue",
   "@justWatchContinue": {
     "description": "UI-047: row of started titles on the 'just watch' screen."
@@ -7723,6 +7735,14 @@
       }
     }
   },
+  "settingsInstallCount": "Count this install",
+  "@settingsInstallCount": {
+    "description": "SUB-030: switch"
+  },
+  "settingsInstallCountSubtitle": "Once a day: platform, app version and a random number of that day. Nothing about you or your library.",
+  "@settingsInstallCountSubtitle": {
+    "description": "SUB-030: switch subtitle"
+  },
   "settingsLanguageBasicSubtitle": "Interface, audio and subtitles. By default the interface follows the system.",
   "settingsLanguageEnglish": "English",
   "@settingsLanguageEnglish": {
@@ -7806,6 +7826,15 @@
   "settingsPlaybackTitle": "Playback",
   "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others).",
   "@settingsPrivacyBody": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsPrivacyBodyCounted": "{appName} does not know what is in your library or what you watch. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others). A cloud account is only for Kinolune+.",
+  "@settingsPrivacyBodyCounted": {
+    "description": "SUB-030: the privacy section in builds with our backend",
     "placeholders": {
       "appName": {
         "type": "String"

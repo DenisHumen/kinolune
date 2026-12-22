@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/diagnostics/install_count.dart';
 import 'package:kinolune/app.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -182,6 +183,8 @@ Future<AppServices> demoServices({
   bool filesAppFolder = false,
   // DSN-031: the system «reduce transparency» flag, when a test fakes it.
   SystemTransparency? systemTransparency,
+  // SUB-030: the anonymous count of installs, when a test gives one.
+  InstallCount? installCount,
 }) async {
   library ??= empty
       ? FakeLibrary(scanStepDelay: Duration.zero)
@@ -228,6 +231,7 @@ Future<AppServices> demoServices({
     profileStore: profiles,
     // PKG-018: in-app updates, when a test gives them.
     updates: updates,
+    installCount: installCount,
     // UI-025: personal media, when a test gives it.
     personal: personal,
     // META-016: the review inbox, when a test gives one.
