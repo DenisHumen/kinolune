@@ -131,6 +131,8 @@ mod external_titles;
 pub mod fingerprint;
 mod fix;
 mod folder_auto;
+pub mod folder_loop;
+mod folder_pace;
 mod folder_probe;
 pub mod folder_rules;
 mod folder_sync;
