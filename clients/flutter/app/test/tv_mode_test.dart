@@ -56,7 +56,7 @@ void main() {
     return s;
   }
 
-  testWidgets('BUG-209: a screen reader sees the button at its own size', (
+  testWidgets('BUG-213: a screen reader sees the button at its own size', (
     t,
   ) async {
     final handle = t.ensureSemantics();
