@@ -6,6 +6,7 @@
 #include <optional>
 #include <thread>
 
+#include "audio_formats.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "launch_links.h"
 
@@ -217,6 +218,23 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  // PLAY-DSK-004: the formats the audio device takes untouched.
+  passthrough_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "app.kinolune/audio_passthrough",
+          &flutter::StandardMethodCodec::GetInstance());
+  passthrough_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        if (call.method_name() == "spdif") {
+          result->Success(flutter::EncodableValue(PassthroughFormats()));
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -290,6 +308,7 @@ void FlutterWindow::SendMediaCommand(SystemMedia::Command command,
 }
 
 void FlutterWindow::OnDestroy() {
+  passthrough_channel_ = nullptr;
   system_media_ = nullptr;
   media_channel_ = nullptr;
   links_channel_ = nullptr;

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// PLAY-AND-004: «Звук: авто / всегда декодировать» — kept, shown on
-// Android (where the player can pass Dolby and DTS to a receiver) only.
+// PLAY-AND-004: «Звук: авто / всегда декодировать» — kept, shown where the
+// player can pass Dolby and DTS to a receiver: Android and Windows
+// (PLAY-DSK-004).
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -108,7 +109,37 @@ void main() {
   }
 
   testWidgets(
-    'not on a desktop',
+    'on Windows: decoding until the user chooses, the choice is kept',
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    (t) async {
+      final prefs = MemoryPreferences();
+      final s = await _services(prefs);
+      expect(s.audioOutputMode.value, AudioOutputMode.decode);
+      setSurface(t, const Size(1280, 800));
+      await t.pumpWidget(testApp(s, section: Section.settings));
+      await settle(t, 8);
+      expect(await _shows(t, _tile), isTrue);
+      await t.ensureVisible(find.byKey(_tile));
+      await settle(t, 3);
+      await t.tap(find.byKey(_tile));
+      await settle(t, 4);
+      expect(find.textContaining('S/PDIF'), findsOneWidget);
+
+      await s.setAudioOutputMode(AudioOutputMode.auto);
+      expect(prefs.values[Preferences.audioOutputMode], 'auto');
+      expect(
+        (await _services(prefs)).audioOutputMode.value,
+        AudioOutputMode.auto,
+      );
+      await s.setAudioOutputMode(AudioOutputMode.decode);
+      expect(prefs.values[Preferences.audioOutputMode], isNull);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    },
+  );
+
+  testWidgets(
+    'not on Linux',
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
     (t) async {
       final s = await _services(MemoryPreferences());

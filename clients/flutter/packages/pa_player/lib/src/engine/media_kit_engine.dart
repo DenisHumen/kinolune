@@ -22,6 +22,7 @@ import 'macos_gl.dart';
 import 'mpv_stats.dart';
 import 'native_heap.dart';
 import 'parts.dart';
+import 'passthrough_guard.dart';
 import 'playback_activity.dart';
 import 'playback_error.dart';
 import 'playback_stats.dart';
@@ -517,6 +518,13 @@ class MediaKitEngine
   }
 
   void _onLog(mk.PlayerLog log) {
+    // PLAY-DSK-004: the device does not take the format (any more).
+    final refused = _passthrough.onLog(prefix: log.prefix, text: log.text);
+    if (refused.decode) {
+      debugPrint('pa_player: the device refuses passthrough, decoding');
+      unawaited(setAudioPassthrough(''));
+    }
+    if (refused.about) return;
     final s = _state.value;
     final tracks = _player.state.tracks;
     final error = _errors.onLog(
@@ -1091,12 +1099,16 @@ class MediaKitEngine
     // Diagnostics overrides (mpvOptions) win.
     if (_disposed || p is! mk.NativePlayer) return;
     if (mpvOptions.containsKey('audio-spdif')) return;
+    if (Platform.isWindows) _passthrough.codecs = codecs;
     try {
       await p.setProperty('audio-spdif', codecs);
     } catch (e) {
       debugPrint('pa_player: audio-spdif failed: $e');
     }
   }
+
+  /// Given codecs on Windows only: that is where libmpv was seen to stop.
+  final PassthroughGuard _passthrough = PassthroughGuard();
 
   @override
   Future<void> setVideoTrack(MediaTrack track) async {

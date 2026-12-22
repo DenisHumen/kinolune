@@ -1070,9 +1070,9 @@ class AppServices extends ChangeNotifier {
   );
 
   /// «Звук» (PLAY-AND-004): passthrough to a receiver that takes the
-  /// format, or always PCM. Auto by default.
+  /// format, or always PCM. By default as [AudioOutputMode.standard].
   final ValueNotifier<AudioOutputMode> audioOutputMode = ValueNotifier(
-    AudioOutputMode.auto,
+    AudioOutputMode.standard,
   );
 
   /// Player of videos on Android (PLAY-AND-003): the standard one
@@ -2197,7 +2197,7 @@ class AppServices extends ChangeNotifier {
     audioOutputMode.value = value;
     await preferences.write(
       Preferences.audioOutputMode,
-      value == AudioOutputMode.auto ? null : value.name,
+      value == AudioOutputMode.standard ? null : value.name,
     );
   }
 

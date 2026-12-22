@@ -7441,7 +7441,7 @@
   },
   "settingsAudioOutput": "Sound",
   "@settingsAudioOutput": {
-    "description": "Playback settings on Android: passthrough of Dolby/DTS to a receiver or always decode (PLAY-AND-004), a choice of two."
+    "description": "Playback settings on Android and Windows: passthrough of Dolby/DTS to a receiver or always decode (PLAY-AND-004), a choice of two."
   },
   "settingsAudioOutputAuto": "Auto (passthrough)",
   "@settingsAudioOutputAuto": {
@@ -7454,6 +7454,10 @@
   "settingsAudioOutputHint": "Auto sends Dolby (Atmos too) and DTS untouched to a receiver or TV that takes them over HDMI, and the receiver shows the format. Always decode turns everything into PCM on this device: pick it if the receiver stays silent or the soundbar has no DTS. Without HDMI sound is always decoded.",
   "@settingsAudioOutputHint": {
     "description": "Playback settings on Android: explanation of the sound choice (PLAY-AND-004)."
+  },
+  "settingsAudioOutputHintWindows": "Auto sends Dolby (Atmos too) and DTS untouched to a receiver that takes them over HDMI or S/PDIF, and the receiver shows the format. Then other apps have no sound during the film, and the volume is set on the receiver. Always decode turns everything into PCM: right for speakers and headphones.",
+  "@settingsAudioOutputHintWindows": {
+    "description": "Playback settings on Windows: explanation of the sound choice (PLAY-DSK-004)."
   },
   "settingsAutoCheckFailed": "Last automatic check failed: {error}",
   "@settingsAutoCheckFailed": {
