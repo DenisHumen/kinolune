@@ -269,81 +269,89 @@ class UpcomingEpisodeCard extends StatelessWidget {
       key: showUpcomingKey,
       child: KFocusable(
         focusNode: focusNode,
-        focusScale: d.isTv ? 1.05 : 1.03,
+        lift: true,
         light: false,
+        radius: radius,
         semanticLabel: l.airingCardLabel(code, when),
+        // BUG-205: only the tile lifts, the caption stays, as on the cards
+        // of the episodes beside it.
         builder: (context, focused) => SizedBox(
           width: width,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: AnimatedContainer(
-                  duration: KMotion.focus,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(radius),
-                    color: KColors.onArt.withValues(alpha: focused ? .12 : .05),
-                    border: Border.all(
-                      color: focused
-                          ? KColors.onArt.withValues(alpha: .9)
-                          : KColors.onArt.withValues(alpha: .18),
-                      width: focused ? 2 : 1,
-                    ),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: AnimatedContainer(
+              duration: KMotion.focus,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(radius),
+                color: KColors.onArt.withValues(alpha: focused ? .12 : .05),
+                border: Border.all(color: KColors.onArt.withValues(alpha: .18)),
+              ),
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.event_outlined,
+                    size: focused ? 30 : 26,
+                    color: KColors.textSecondary,
                   ),
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.event_outlined,
-                        size: focused ? 30 : 26,
+                  const SizedBox(height: 8),
+                  Text(
+                    when,
+                    key: const ValueKey('show-upcoming-date'),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style:
+                        (focused
+                                ? theme.textTheme.titleMedium
+                                : theme.textTheme.titleSmall)
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  if (countdown != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      countdown,
+                      maxLines: 1,
+                      style: theme.textTheme.labelSmall?.copyWith(
                         color: KColors.textSecondary,
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        when,
-                        key: const ValueKey('show-upcoming-date'),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            (focused
-                                    ? theme.textTheme.titleMedium
-                                    : theme.textTheme.titleSmall)
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      if (countdown != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          countdown,
-                          maxLines: 1,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: KColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        below: Padding(
+          padding: EdgeInsets.fromLTRB(
+            d.isTv ? 4 : 0,
+            d.isTv ? 12 : 10,
+            d.isTv ? 4 : 0,
+            0,
+          ),
+          child: SizedBox(
+            width: width - (d.isTv ? 8 : 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  code,
+                  style: theme.textTheme.labelSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l.airingCardTitle,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: KColors.textSecondary,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                code,
-                style: theme.textTheme.labelSmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                l.airingCardTitle,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: KColors.textSecondary,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -15,7 +15,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion, PaTokens;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
@@ -42,9 +42,15 @@ class KFocusable extends StatefulWidget {
     this.lift = false,
     this.onHighlightChange,
     this.shadow = true,
+    this.below,
   });
 
   final Widget Function(BuildContext context, bool focused) builder;
+
+  /// Under the element and part of it for taps, focus, scrolling into view
+  /// and screen readers, but outside its lift, frame and shadow: the caption
+  /// of a card (BUG-205). It looks the same with and without focus.
+  final Widget? below;
 
   /// A card of redesign v2 (DSN-030, palette-v2 «Поведение карточек»): the
   /// mouse pointer lifts it as fully as the remote's focus (scale and
@@ -216,6 +222,15 @@ class _KFocusableState extends State<KFocusable>
     if (_reduceMotion && _breath.isAnimating) _breath.stop();
   }
 
+  Widget _withBelow(Widget element) => switch (widget.below) {
+    null => element,
+    final below => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [element, below],
+    ),
+  };
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
@@ -241,6 +256,14 @@ class _KFocusableState extends State<KFocusable>
     // DSN-030: a lifted card casts the token shadow (`card.focus.shadow`).
     final showShadow =
         showGlow || (widget.shadow && widget.lift && _hovered && !d.isPhone);
+
+    // BUG-205, ADR-0258 (K14): on a TV the ring of a card stands off its art
+    // by a gap and there is no glow around it. Tokens are for 1920×1080, the
+    // TV density draws them at half size.
+    final ring = widget.lift && d.isTv;
+    final ringColor = _focused ? KColors.focusRing : Colors.transparent;
+    const ringWidth = PaTokens.focusRingWidth / 2;
+    const ringGap = PaTokens.focusRingGap / 2;
 
     final content = AnimatedBuilder(
       animation: _breath,
@@ -367,58 +390,83 @@ class _KFocusableState extends State<KFocusable>
                 onSecondaryTapUp: widget.onContextMenu == null
                     ? null
                     : (e) => widget.onContextMenu!(e.globalPosition),
-                child: AnimatedScale(
-                  scale: scale,
-                  duration: motion.duration(
-                    lifted ? KMotion.focus : KMotion.focusOut,
-                  ),
-                  curve: lifted ? KMotion.focusCurve : Curves.easeOut,
-                  child: AnimatedContainer(
-                    duration: motion.duration(KMotion.focus),
-                    decoration: BoxDecoration(
-                      borderRadius: radius,
-                      boxShadow: showShadow
-                          ? [
-                              const BoxShadow(
-                                color: Color(0x73000000),
-                                blurRadius: 24,
-                                offset: Offset(0, 10),
-                              ),
-                              if (showGlow)
-                                BoxShadow(
-                                  color: KColors.focusGlow,
-                                  blurRadius: 22,
-                                  spreadRadius: 1,
+                child: _withBelow(
+                  AnimatedScale(
+                    scale: scale,
+                    duration: motion.duration(
+                      lifted ? KMotion.focus : KMotion.focusOut,
+                    ),
+                    curve: lifted ? KMotion.focusCurve : Curves.easeOut,
+                    child: AnimatedContainer(
+                      duration: motion.duration(KMotion.focus),
+                      decoration: BoxDecoration(
+                        borderRadius: radius,
+                        boxShadow: ring
+                            ? [
+                                if (showShadow) ...[
+                                  BoxShadow(
+                                    color: PaTokens.focusShadow.color,
+                                    blurRadius:
+                                        PaTokens.focusShadow.blurRadius / 2,
+                                    offset: PaTokens.focusShadow.offset / 2,
+                                  ),
+                                  // The gap, over whatever is behind the card.
+                                  BoxShadow(
+                                    color: KColors.bgBase,
+                                    spreadRadius: ringGap,
+                                  ),
+                                ],
+                              ]
+                            : showShadow
+                            ? [
+                                const BoxShadow(
+                                  color: Color(0x73000000),
+                                  blurRadius: 24,
+                                  offset: Offset(0, 10),
                                 ),
-                            ]
-                          : const [],
-                    ),
-                    // Always a decoration (transparent without focus): adding
-                    // and removing it changed the widget tree and re-created
-                    // the focus nodes of buttons inside (UI-021: Shift+Tab
-                    // got stuck next to a source row's Rescan and Remove).
-                    foregroundDecoration: BoxDecoration(
-                      borderRadius: radius,
-                      border: Border.all(
-                        color: _focused && !d.isPhone
-                            ? KColors.onArt.withValues(alpha: .85)
-                            : Colors.transparent,
-                        width: d.isTv ? 2 : 1.5,
+                                if (showGlow)
+                                  BoxShadow(
+                                    color: KColors.focusGlow,
+                                    blurRadius: 22,
+                                    spreadRadius: 1,
+                                  ),
+                              ]
+                            : const [],
                       ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: radius,
-                      // Always in the tree (opacity 1 most of the time), so
-                      // the dim never re-creates focus nodes inside; at 1 it
-                      // paints straight through (no layer), so phones and
-                      // computers look exactly as before.
-                      child: TvIdleDim(
-                        key: const ValueKey('k-focusable-idle-dim'),
-                        opacity: idle && !_focused ? tvIdleDimOpacity : 1,
-                        duration: motion.duration(
-                          idle ? KMotion.focusOut * 3 : KMotion.focus,
+                      // Always a decoration (transparent without focus): adding
+                      // and removing it changed the widget tree and re-created
+                      // the focus nodes of buttons inside (UI-021: Shift+Tab
+                      // got stuck next to a source row's Rescan and Remove).
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: radius,
+                        border: ring
+                            ? Border.all(
+                                color: ringColor,
+                                width: ringWidth,
+                                // Its inner edge is [ringGap] off the card.
+                                strokeAlign: 1 + 2 * ringGap / ringWidth,
+                              )
+                            : Border.all(
+                                color: _focused && !d.isPhone
+                                    ? KColors.onArt.withValues(alpha: .85)
+                                    : Colors.transparent,
+                                width: d.isTv ? 2 : 1.5,
+                              ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: radius,
+                        // Always in the tree (opacity 1 most of the time), so
+                        // the dim never re-creates focus nodes inside; at 1 it
+                        // paints straight through (no layer), so phones and
+                        // computers look exactly as before.
+                        child: TvIdleDim(
+                          key: const ValueKey('k-focusable-idle-dim'),
+                          opacity: idle && !_focused ? tvIdleDimOpacity : 1,
+                          duration: motion.duration(
+                            idle ? KMotion.focusOut * 3 : KMotion.focus,
+                          ),
+                          child: content,
                         ),
-                        child: content,
                       ),
                     ),
                   ),

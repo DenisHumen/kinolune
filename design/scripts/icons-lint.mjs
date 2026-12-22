@@ -2,6 +2,7 @@
 // Icon linter (DSN-004): checks every icons/svg/*.svg against the style rules
 // in icons/svg/README.md. Exit code 1 on any violation. No dependencies.
 
+import { pathToFileURL } from 'node:url';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { DESIGN_DIR, NAME_RE, REPO_DIR, SPDX_TAG, loadManifest, loadSources } from './lib/icons.mjs';
@@ -118,4 +119,4 @@ async function main() {
   console.log(`icons:lint OK: ${files.length} icons, ${Object.keys(sources.services).length} sources`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
