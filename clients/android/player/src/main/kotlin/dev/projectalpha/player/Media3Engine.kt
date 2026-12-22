@@ -6,6 +6,7 @@ import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Display
 import android.view.Surface
 import android.view.SurfaceView
@@ -55,6 +56,7 @@ import dev.projectalpha.audio.AudioPassthrough
 import dev.projectalpha.display.DisplayCapabilities
 import dev.projectalpha.display.DisplayMatchOptions
 import dev.projectalpha.display.FrameRateMatch
+import kotlin.concurrent.thread
 
 /**
  * The Media3/ExoPlayer engine behind the core `PlayerEngine` contract (PLAY-AND-002, ADR-0017).
@@ -111,9 +113,13 @@ class Media3Engine(
     private val externalSubtitles = mutableMapOf<Int, MutableList<MediaItem.SubtitleConfiguration>>()
     private var nextExternal = 0
     private var awaitLoaded = false
+    /** BUG-209: this item showed no video, and its container is being, or was, looked into for one. */
+    private var videoSearch = VideoSearch.NONE
     private var pendingExternal: String? = null
     private val pendingSelection = mutableMapOf<TrackKind, String?>()
     private var ticking = false
+    /** Counts the items opened, so an answer about an earlier one is dropped. */
+    private var itemSerial = 0
     private var droppedFrames = 0L
     private var videoDecoder: String? = null
 
@@ -462,6 +468,8 @@ class Media3Engine(
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .build()
         awaitLoaded = true
+        videoSearch = VideoSearch.NONE
+        itemSerial++
         emit(EngineEvent.Loading(index.toUInt()))
     }
 
@@ -469,9 +477,9 @@ class Media3Engine(
     private fun maybeLoaded(p: ExoPlayer): Boolean {
         val ready = p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_ENDED
         val duration = p.duration
-        if (!ready || duration == C.TIME_UNSET || p.currentMediaItemIndex != current().playlistIndex.toInt() || p.currentTracks.isEmpty) {
-            return false
-        }
+        if (!ready || p.currentMediaItemIndex != current().playlistIndex.toInt()) return false
+        if (!p.currentTracks.containsType(C.TRACK_TYPE_VIDEO) && !searchedForVideo(p)) return false
+        if (duration == C.TIME_UNSET || p.currentTracks.isEmpty) return false
         awaitLoaded = false
         val video = Media3Mapping.selectedFormat(p.currentTracks, C.TRACK_TYPE_VIDEO)
         emit(
@@ -490,6 +498,9 @@ class Media3Engine(
     /** Brings the state in line with the player: tracks, buffering, playing. Idempotent. */
     private fun reconcile(p: ExoPlayer) {
         if (closed || !hasItem) return
+        if (awaitLoaded && p.currentMediaItemIndex == current().playlistIndex.toInt()) {
+            Media3Mapping.unsupportedVideo(p.currentTracks)?.let { return fail(p, it) }
+        }
         if (awaitLoaded && !maybeLoaded(p)) return
         syncTracks(p, force = false)
         val buffering = p.playbackState == Player.STATE_BUFFERING
@@ -501,6 +512,41 @@ class Media3Engine(
             ticking = true
             main.postDelayed(tick, TICK_MS)
         }
+    }
+
+    /**
+     * Media3 shows no video in the item: true once its container was looked into and has none either. A video track
+     * Media3 left out makes the item unsupported ([ContainerVideo]). An unreadable header is not an error here.
+     */
+    private fun searchedForVideo(p: ExoPlayer): Boolean {
+        if (videoSearch == VideoSearch.NONE) {
+            val uri = items.getOrNull(p.currentMediaItemIndex)?.uri ?: return true
+            val serial = itemSerial
+            videoSearch = VideoSearch.RUNNING
+            thread(isDaemon = true, name = "pa-video-search") {
+                val codec = runCatching {
+                    ContainerVideo.codec { position, length -> AssSubtitles.readRange(dataSources, uri, position, length) }
+                }.onFailure { Log.w(TAG, "the header was not read: ${it.message}") }.getOrNull()
+                onMain { player ->
+                    if (serial != itemSerial || !awaitLoaded) return@onMain
+                    videoSearch = VideoSearch.DONE
+                    if (codec != null) fail(player, EngineException.Unsupported("Media3 does not read video $codec"))
+                    else reconcile(player)
+                }
+            }
+        }
+        return videoSearch == VideoSearch.DONE
+    }
+
+    /** The item cannot be played: `Error`, and commands need a new `open`. */
+    private fun fail(p: ExoPlayer, error: EngineException) {
+        hasItem = false
+        awaitLoaded = false
+        pendingExternal = null
+        pendingSelection.clear()
+        emit(EngineEvent.Error(error))
+        // Media3 is idle after its own errors; an item we refuse would go on with sound only (BUG-209).
+        if (p.playbackState != Player.STATE_IDLE) p.stop()
     }
 
     private fun syncTracks(p: ExoPlayer, force: Boolean) {
@@ -651,11 +697,7 @@ class Media3Engine(
 
         override fun onPlayerError(error: PlaybackException) {
             if (closed || !hasItem) return
-            hasItem = false
-            awaitLoaded = false
-            pendingExternal = null
-            pendingSelection.clear()
-            emit(EngineEvent.Error(Media3Mapping.error(error)))
+            fail(exo ?: return, Media3Mapping.error(error))
         }
     }
 
@@ -695,7 +737,11 @@ class Media3Engine(
         }
     }
 
+    private enum class VideoSearch { NONE, RUNNING, DONE }
+
     companion object {
+        private const val TAG = "Media3Engine"
+
         /** Position ticks while playing; the contract wants at least every 500 ms. */
         const val TICK_MS = 200L
         const val UNITY_VOLUME = 100.0

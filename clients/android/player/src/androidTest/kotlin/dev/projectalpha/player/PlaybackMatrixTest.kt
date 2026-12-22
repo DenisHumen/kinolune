@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.projectalpha.core.EngineException
 import dev.projectalpha.core.EngineState
 import dev.projectalpha.core.MediaSource
 import dev.projectalpha.core.OpenRequest
@@ -69,7 +70,9 @@ class PlaybackMatrixTest {
                 while (true) {
                     onMain { engine.publishPosition() }
                     val s = engine.state()
-                    if (s.error != null && !fails) throw Wrong("error: ${s.error}")
+                    val error = s.error
+                    if (error is EngineException.Unsupported && !fails) throw Wrong("not supported: ${error.message}")
+                    if (error != null && !fails) throw Wrong("error: $error")
                     if (done(s)) return s
                     if (SystemClock.elapsedRealtime() > deadline) throw Wrong(what)
                     Thread.sleep(25)
