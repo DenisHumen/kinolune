@@ -24,6 +24,8 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		9A1B2C3D4E5F600000000001 /* KeychainSecrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000002 /* KeychainSecrets.swift */; };
 		9A1B2C3D4E5F600000000011 /* PushBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000012 /* PushBridge.swift */; };
+		9A1B2C3D4E5F600000000031 /* DownloadPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000032 /* DownloadPolicy.swift */; };
+		9A1B2C3D4E5F600000000021 /* BackgroundDownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000022 /* BackgroundDownloads.swift */; };
 		A4CF50513C2211745FE87BE5 /* RemoteActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0A1F2EF30769E8AA5C8357 /* RemoteActivityWidget.swift */; };
 		D99D51BFC05682601DABA210 /* RemoteActivityShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0EDD0588E5878C9B615AF6 /* RemoteActivityShared.swift */; };
 		EA8826A844046644245FFF54 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9007FF9FC3768FDDBFA44788 /* Localizable.strings */; };
@@ -103,6 +105,8 @@
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000000002 /* KeychainSecrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainSecrets.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000000012 /* PushBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushBridge.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000000032 /* DownloadPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadPolicy.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000000022 /* BackgroundDownloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundDownloads.swift; sourceTree = "<group>"; };
 		ABCB709408C0276E2C9D4E22 /* RemoteActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RemoteActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B5809950DC2C62BAE78F5971 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		D35B1277835CFE4202428203 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -227,6 +231,8 @@
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				9A1B2C3D4E5F600000000002 /* KeychainSecrets.swift */,
 				9A1B2C3D4E5F600000000012 /* PushBridge.swift */,
+				9A1B2C3D4E5F600000000032 /* DownloadPolicy.swift */,
+				9A1B2C3D4E5F600000000022 /* BackgroundDownloads.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				72B6DA94E367A91C19027436 /* RemoteIsland.swift */,
 			);
@@ -499,6 +505,8 @@
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				9A1B2C3D4E5F600000000001 /* KeychainSecrets.swift in Sources */,
 				9A1B2C3D4E5F600000000011 /* PushBridge.swift in Sources */,
+				9A1B2C3D4E5F600000000031 /* DownloadPolicy.swift in Sources */,
+				9A1B2C3D4E5F600000000021 /* BackgroundDownloads.swift in Sources */,
 				D99D51BFC05682601DABA210 /* RemoteActivityShared.swift in Sources */,
 				0B18800FB8CB05968B0614AB /* RemoteIsland.swift in Sources */,
 			);
