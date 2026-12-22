@@ -10,16 +10,16 @@ import Flutter
 import UIKit
 
 /// The player screen on iPhone and iPad: presented full screen over the
-/// Flutter app (ADR-0003). From the back: the Metal video view (mpv), the
-/// picture in picture layer (shown only while PiP runs) and the transparent
+/// Flutter app (ADR-0003). From the back: the video view of the engine, the
+/// picture in picture layer of mpv (shown only while PiP runs) and the transparent
 /// Flutter OSD.
 final class PlayerViewController: UIViewController {
     weak var session: PlayerSession?
-    private let videoView: MPVVideoView
-    private let overlayLayer: CALayer
+    private var videoView: PlatformView
+    private var overlayLayer: CALayer?
     private var overlay: UIViewController?
 
-    init(videoView: MPVVideoView, overlayLayer: CALayer) {
+    init(videoView: PlatformView, overlayLayer: CALayer?) {
         self.videoView = videoView
         self.overlayLayer = overlayLayer
         super.init(nibName: nil, bundle: nil)
@@ -35,19 +35,35 @@ final class PlayerViewController: UIViewController {
     override func loadView() {
         let root = UIView()
         root.backgroundColor = .black
-        videoView.frame = root.bounds
-        videoView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        root.addSubview(videoView)
-        root.layer.addSublayer(overlayLayer)
+        installVideo(in: root)
         view = root
         if let overlay { install(overlay) }
+    }
+
+    /// Another engine took over.
+    func show(videoView: PlatformView, overlayLayer: CALayer?) {
+        self.videoView.removeFromSuperview()
+        self.overlayLayer?.removeFromSuperlayer()
+        self.videoView = videoView
+        self.overlayLayer = overlayLayer
+        if isViewLoaded { installVideo(in: view) }
+    }
+
+    /// At the back, under the OSD.
+    private func installVideo(in root: UIView) {
+        videoView.frame = root.bounds
+        videoView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        root.insertSubview(videoView, at: 0)
+        guard let overlayLayer else { return }
+        overlayLayer.frame = root.bounds
+        root.layer.insertSublayer(overlayLayer, above: videoView.layer)
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        overlayLayer.frame = view.bounds
+        overlayLayer?.frame = view.bounds
         CATransaction.commit()
     }
 
@@ -120,15 +136,15 @@ import AppKit
 import FlutterMacOS
 
 /// The player on the Mac: a view controller over the whole content of the
-/// app window (the Flutter app stays underneath), from the back the Metal
-/// video view, the PiP layer and the transparent Flutter OSD.
+/// app window (the Flutter app stays underneath), from the back the video
+/// view of the engine, the PiP layer of mpv and the transparent Flutter OSD.
 final class PlayerViewController: NSViewController {
     weak var session: PlayerSession?
-    private let videoView: MPVVideoView
-    private let overlayLayer: CALayer
+    private var videoView: PlatformView
+    private var overlayLayer: CALayer?
     private var overlay: NSViewController?
 
-    init(videoView: MPVVideoView, overlayLayer: CALayer) {
+    init(videoView: PlatformView, overlayLayer: CALayer?) {
         self.videoView = videoView
         self.overlayLayer = overlayLayer
         super.init(nibName: nil, bundle: nil)
@@ -143,20 +159,36 @@ final class PlayerViewController: NSViewController {
         let root = NSView()
         root.wantsLayer = true
         root.layer?.backgroundColor = NSColor.black.cgColor
-        videoView.frame = root.bounds
-        videoView.autoresizingMask = [.width, .height]
-        root.addSubview(videoView)
-        overlayLayer.zPosition = 1
-        root.layer?.addSublayer(overlayLayer)
+        installVideo(in: root)
         view = root
         if let overlay { install(overlay) }
+    }
+
+    /// Another engine took over.
+    func show(videoView: PlatformView, overlayLayer: CALayer?) {
+        self.videoView.removeFromSuperview()
+        self.overlayLayer?.removeFromSuperlayer()
+        self.videoView = videoView
+        self.overlayLayer = overlayLayer
+        if isViewLoaded { installVideo(in: view) }
+    }
+
+    /// At the back, under the OSD.
+    private func installVideo(in root: NSView) {
+        videoView.frame = root.bounds
+        videoView.autoresizingMask = [.width, .height]
+        root.addSubview(videoView, positioned: .below, relativeTo: nil)
+        guard let overlayLayer else { return }
+        overlayLayer.frame = root.bounds
+        overlayLayer.zPosition = 1
+        root.layer?.addSublayer(overlayLayer)
     }
 
     override func viewDidLayout() {
         super.viewDidLayout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        overlayLayer.frame = view.bounds
+        overlayLayer?.frame = view.bounds
         CATransaction.commit()
     }
 

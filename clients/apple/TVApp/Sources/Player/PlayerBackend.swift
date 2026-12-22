@@ -216,8 +216,7 @@ final class SampleBufferBackend: PlayerBackend {
         }
     }
     func setSubtitleDelay(milliseconds: Int64) throws { engine.setSubtitleDelay(milliseconds: milliseconds) }
-    /// The system stops a display layer of a hidden app by itself.
-    func setVideoSuspended(_: Bool) {}
+    func setVideoSuspended(_ suspended: Bool) { engine.setVideoSuspended(suspended) }
 
     func close() {
         engine.setSubtitleTextHandler(nil)

@@ -110,6 +110,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     private var seeking = false
     private var forceSoftware = false
     private var refusedPassthrough = false
+    private var videoSuspended = false
     private var audioOff = false
     private var audioTracks: [Listed] = []
     private var subtitleTracks: [Listed] = []
@@ -319,6 +320,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
                 video = try VideoFeeder(info: info, path: path, layer: displayLayer, demuxer: demuxer) { [weak self] event, serial in
                     self?.queue.async { [weak self] in self?.feederEvent(event, serial, generation, video: true) }
                 }
+                if videoSuspended { video?.suspend() }
             }
         }
         let wanted = audioOff ? nil : selectedAudio
@@ -358,6 +360,8 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     /// FFmpeg; after that it is an error.
     private func refused(_ reason: String, video isVideo: Bool) {
         log("\(isVideo ? "video" : "audio") renderer: \(reason)")
+        // The system took the decoder of a hidden app, not the chip.
+        if isVideo, videoSuspended { return }
         if isVideo, !forceSoftware, video?.path == .hardware {
             forceSoftware = true
         } else if !isVideo, audio?.passthrough == true {
@@ -435,9 +439,10 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
 
     private func tick() {
         guard !closed, load == nil, folded.loaded, !seeking else { return }
-        updateSubtitleText()
+        if !videoSuspended { updateSubtitleText() }
         guard folded.playing else { return }
         let now = nowUs()
+        if videoSuspended { video?.discard(untilUs: now) }
         if reachedEnd(now) {
             itemEnded()
             return
@@ -850,6 +855,23 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         }
     }
 
+    /// The app is hidden: the sound goes on without the picture, which the
+    /// system would refuse to decode. Shown again, the picture comes back at
+    /// the same place.
+    public func setVideoSuspended(_ suspended: Bool) {
+        sync {
+            guard !closed, suspended != videoSuspended else { return }
+            videoSuspended = suspended
+            guard let video else { return }
+            if suspended {
+                video.suspend()
+            } else {
+                video.resume()
+                restart(at: nowUs())
+            }
+        }
+    }
+
     public func closeEngine() throws {
         sync {
             guard !closed else { return }
@@ -868,6 +890,9 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     }
 
     // MARK: - Integration and test hooks
+
+    /// Who decodes the picture; `nil`: there is none.
+    var videoPath: VideoPath? { sync { video?.path } }
 
     /// Called on the engine queue after a new item is loaded: the view asks
     /// the display for its mode (Match Content, PLAY-APL-009).
