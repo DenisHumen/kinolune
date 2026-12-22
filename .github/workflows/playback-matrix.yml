@@ -12,8 +12,6 @@ name: Playback matrix
 on:
   # CI-017: heavy — not on PRs; nightly and by hand (before a release).
   workflow_dispatch:
-  push:
-    branches: [feat/QA-003-playback-matrix]
   schedule:
     - cron: "45 1 * * *"
 

@@ -15,7 +15,7 @@ engine = "media3"
 reason = "Media3 не читает WMV; приложение отдаёт такой файл libmpv"
 
 [[known]]
-id = "v-h264-m2ts"
+id = "*-m2ts"
 engine = "media3"
 reason = "Media3 не читает M2TS (пакеты по 192 байта); приложение отдаёт такой файл libmpv"
 
@@ -69,7 +69,7 @@ step = "open"
 reason = "в эмуляторе нет декодера HEVC Main 10, на устройствах он аппаратный: проверка на телефоне и ТВ (PLAY-AND-005)"
 
 [[known]]
-id = "hdr-dv-p81-*"
+id = "hdr-dv-p8*"
 engine = "media3"
 platform = "android"
 step = "open"
@@ -87,3 +87,34 @@ id = "v-prores-mov"
 engine = "media3"
 step = "open"
 reason = "Media3 не декодирует ProRes: приложение отдаёт такой файл libmpv, без сведений о файле — BUG-209"
+
+[[known]]
+id = "e-hevc-4320p"
+engine = "media3"
+platform = "android"
+step = "open"
+reason = "программный декодер эмулятора не берёт 8K; на устройствах решает их декодер"
+
+[[known]]
+id = "s-webvtt-webm"
+engine = "media3"
+step = "open"
+reason = "Media3 не видит субтитры WebVTT в WebM (D_WEBVTT/SUBTITLES); libmpv видит"
+
+[[known]]
+id = "e-truncated-mkv"
+engine = "media3"
+step = "open"
+reason = "Media3 останавливается на обрыве или мусоре в файле, libmpv играет то, что есть"
+
+[[known]]
+id = "e-truncated-faststart"
+engine = "media3"
+step = "open"
+reason = "Media3 останавливается на обрыве или мусоре в файле, libmpv играет то, что есть"
+
+[[known]]
+id = "e-corrupt-middle"
+engine = "media3"
+step = "open"
+reason = "Media3 останавливается на обрыве или мусоре в файле, libmpv играет то, что есть"
