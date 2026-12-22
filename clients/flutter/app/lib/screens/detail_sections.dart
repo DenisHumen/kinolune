@@ -21,6 +21,7 @@ import 'package:pa_design/pa_design.dart'
         PaGlass,
         PaGlassLevel;
 
+import '../cast/cast_plan.dart' show containerOf;
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
@@ -1249,7 +1250,11 @@ class TechInfoSection extends StatelessWidget {
         l.detailTechFile,
         displayFilePath(l, t?.filePath ?? version?.filePath ?? item.filePath),
       ),
-      if (t?.container case final c?) (l.detailTechContainer, c),
+      if (t?.container case final c?)
+        (
+          l.detailTechContainer,
+          (containerOf(c, t?.filePath ?? item.filePath) ?? c).toUpperCase(),
+        ),
       if ((t?.sizeBytes ?? version?.sizeBytes ?? 0) > 0)
         (
           l.detailTechSize,

@@ -149,12 +149,21 @@ class Album {
 /// an iPhone is «This device», the rest of the path stays as it is.
 String displayFilePath(AppLocalizations l, String path) {
   final m = _iosContainer.firstMatch(path);
-  if (m == null) return path;
+  if (m == null) {
+    // BUG-220: of a folder of another app, only what «Files» shows.
+    final other = _iosOther.firstMatch(path);
+    return other == null ? path : other[1]!.replaceAll('/', ' / ');
+  }
   final rest = path.substring(m.end).split('/').where((s) => s.isNotEmpty);
   // BUG-157: «Library/…» is nothing a person can find in the Files app.
   final hidden = rest.isEmpty || rest.first == 'Library';
   return [l.devicesThisDeviceTag, if (!hidden) ...rest].join(' / ');
 }
+
+final _iosOther = RegExp(
+  r'^(?:file://)?/.*/(?:Containers/Shared/AppGroup/[0-9A-Fa-f-]{36}'
+  r'|Library/Mobile(?: |%20)Documents/[^/]+)/(.+?)/?$',
+);
 
 final _iosContainer = RegExp(
   r'^(?:file://)?/.*/Containers/Data/Application/[0-9A-Fa-f-]{36}(?:/Documents)?(?:/|$)',
