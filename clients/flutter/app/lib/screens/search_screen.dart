@@ -155,7 +155,14 @@ class _SearchScreenState extends State<SearchScreen> {
   /// Opens a result and remembers the query that found it.
   void _open(VoidCallback open) {
     _history!.add(_text.text);
+    _putKeyboardAway();
     open();
+  }
+
+  /// BUG-219: the field would take the focus, and the keyboard, back on the
+  /// way back from the page that opens. A computer keeps both.
+  void _putKeyboardAway() {
+    if (KDensity.of(context).isPhone) _field.unfocus();
   }
 
   /// Voice search on the TV: the system listening screen, then the text
@@ -182,6 +189,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void _seeAll(SearchSection section) {
     final query = _search!.query;
     _history!.add(query);
+    _putKeyboardAway();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => SearchAllScreen(
@@ -278,6 +286,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     return ListView(
       clipBehavior: Clip.none,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.only(bottom: d.bottomOf(context) + 90),
       children: [
         PageTitle(l.navSearch),

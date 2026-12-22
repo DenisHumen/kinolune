@@ -85,8 +85,9 @@ class _FrameSearchNoticeBannerState extends State<FrameSearchNoticeBanner> {
   }
 }
 
-/// What the notice says, with «Понятно» and «Выключить».
-class FrameSearchNoticeCard extends StatelessWidget {
+/// What the notice says: one line, the rest behind «Подробнее» (BUG-220),
+/// with «Понятно» and «Выключить».
+class FrameSearchNoticeCard extends StatefulWidget {
   const FrameSearchNoticeCard({
     super.key,
     required this.onOk,
@@ -95,6 +96,13 @@ class FrameSearchNoticeCard extends StatelessWidget {
 
   final VoidCallback onOk;
   final VoidCallback onTurnOff;
+
+  @override
+  State<FrameSearchNoticeCard> createState() => _FrameSearchNoticeCardState();
+}
+
+class _FrameSearchNoticeCardState extends State<FrameSearchNoticeCard> {
+  bool _more = false;
 
   @override
   Widget build(BuildContext context) {
@@ -132,18 +140,20 @@ class FrameSearchNoticeCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  l.frameSearchNoticeBody,
+                  _more ? l.frameSearchNoticeBody : l.frameSearchNoticeShort,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: KColors.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  l.frameSearchNoticeWhere,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: KColors.textSecondary,
+                if (_more) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    l.frameSearchNoticeWhere,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: KColors.textSecondary,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
@@ -154,14 +164,20 @@ class FrameSearchNoticeCard extends StatelessWidget {
                       label: l.frameSearchNoticeOk,
                       icon: Icons.check,
                       primary: true,
-                      onPressed: onOk,
+                      onPressed: widget.onOk,
                     ),
                     KButton(
                       key: const ValueKey('frame-search-notice-off'),
                       label: l.frameSearchNoticeTurnOff,
                       icon: Icons.block,
-                      onPressed: onTurnOff,
+                      onPressed: widget.onTurnOff,
                     ),
+                    if (!_more)
+                      KButton(
+                        key: const ValueKey('frame-search-notice-more'),
+                        label: l.frameSearchNoticeMore,
+                        onPressed: () => setState(() => _more = true),
+                      ),
                   ],
                 ),
               ],
