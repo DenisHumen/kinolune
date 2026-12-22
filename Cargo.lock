@@ -4209,6 +4209,7 @@ dependencies = [
  "pa-metadata",
  "pa-model",
  "pa-playback",
+ "pa-plus-token",
  "pa-proxy",
  "pa-remote-config",
  "pa-runtime",
@@ -4725,6 +4726,7 @@ dependencies = [
 name = "pa-sources"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "pa-cloud",
  "pa-dlna",
  "pa-jellyfin",
@@ -4734,6 +4736,7 @@ dependencies = [
  "pa-nextcloud",
  "pa-pairing",
  "pa-plex",
+ "pa-plus-token",
  "pa-remote",
  "pa-runtime",
  "pa-secrets",

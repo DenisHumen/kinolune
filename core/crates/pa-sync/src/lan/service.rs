@@ -722,6 +722,20 @@ impl crate::folder::FolderPeer for SyncService {
     }
 }
 
+impl crate::folder::CloudPeer for SyncService {
+    fn cloud_pending(&self) {
+        self.cloud_pending();
+    }
+
+    fn family_mail(&self) -> std::result::Result<Option<(String, String)>, String> {
+        self.family_mail().map_err(|e| e.to_string())
+    }
+
+    fn take_family_mail(&self, text: &str) -> std::result::Result<bool, String> {
+        self.take_family_mail(text).map_err(|e| e.to_string())
+    }
+}
+
 impl SyncService {
     /// Loads (or creates) this device's keys from `store` and its family
     /// from `config.dir`. Nothing runs until [`start`](Self::start),
