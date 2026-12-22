@@ -7744,6 +7744,14 @@
   "settingsMetadataLanguageSubtitle": "Titles and descriptions are fetched again in the new language on the next scan.",
   "settingsMetadataLanguageUi": "Same as the interface",
   "settingsMetadataTitle": "Metadata",
+  "settingsMusicExclusive": "Exclusive output (bit-perfect)",
+  "@settingsMusicExclusive": {
+    "description": "Music settings on Windows: the switch of WASAPI exclusive output (MUS-009). Keep the term bit-perfect."
+  },
+  "settingsMusicExclusiveSubtitle": "Music goes to the audio device without the Windows mixer; other apps are silent while it plays. The player shows “bit-perfect” when nothing changes the sound: volume at 100%, ReplayGain and the equalizer off.",
+  "@settingsMusicExclusiveSubtitle": {
+    "description": "Under the switch of exclusive output (MUS-009)."
+  },
   "settingsMusicGapless": "Gapless playback",
   "settingsMusicGaplessSubtitle": "The next track starts without a pause, as on the album.",
   "settingsMusicLyricsOnline": "Look up lyrics online",

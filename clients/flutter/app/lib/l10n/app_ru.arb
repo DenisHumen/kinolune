@@ -2006,6 +2006,8 @@
   "settingsMetadataLanguageSubtitle": "Названия и описания загрузятся заново на новом языке при следующем сканировании.",
   "settingsMetadataLanguageUi": "Как у интерфейса",
   "settingsMetadataTitle": "Метаданные",
+  "settingsMusicExclusive": "Монопольный вывод (bit-perfect)",
+  "settingsMusicExclusiveSubtitle": "Музыка идёт на устройство в обход микшера Windows; пока она играет, другие программы молчат. Плеер показывает «bit-perfect», когда звук ничто не меняет: громкость 100 %, ReplayGain и эквалайзер выключены.",
   "settingsMusicGapless": "Без пауз между треками",
   "settingsMusicGaplessSubtitle": "Следующий трек начинается без паузы, как на альбоме.",
   "settingsMusicLyricsOnline": "Искать тексты песен в интернете",

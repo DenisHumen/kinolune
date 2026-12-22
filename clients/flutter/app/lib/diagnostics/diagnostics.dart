@@ -155,6 +155,7 @@ const diagnosticsConfigKeys = [
   Preferences.animeFrameSearchNotice,
   Preferences.musicGapless,
   Preferences.musicReplayGain,
+  Preferences.musicExclusive,
   Preferences.lyricsOnline,
   Preferences.imageCacheMaxBytes,
   Preferences.takeoverPause,

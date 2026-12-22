@@ -87,6 +87,12 @@ void main() {
       expect(p['audio-exclusive'], 'yes');
     });
 
+    test('MUS-009: an exclusive output opens anew for another format', () {
+      final p = const AudioProfile(exclusive: true).mpvProperties;
+      expect(p['gapless-audio'], 'weak');
+      expect(p['audio-exclusive'], 'yes');
+    });
+
     test('auto resolves by album key and shuffle', () {
       const auto = AudioProfile();
       const a1 = PlayRequest(uri: '1', title: '1', album: 'A', albumId: '7');

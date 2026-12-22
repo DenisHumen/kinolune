@@ -221,6 +221,10 @@ abstract class Preferences {
   /// `auto`.
   static const musicReplayGain = 'music_replay_gain';
 
+  /// MUS-009: `true` gives the audio device to music alone (Windows). Stays
+  /// on this device: it is about its hardware.
+  static const musicExclusive = 'music_exclusive';
+
   /// Size limit of the image cache in bytes (LIB-013); absent = default.
   static const imageCacheMaxBytes = 'image_cache_max_bytes';
 

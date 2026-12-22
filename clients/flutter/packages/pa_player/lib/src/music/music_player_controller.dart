@@ -128,7 +128,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// The samples reach the output device unchanged: the engine says so
   /// ([BitPerfectEngine]) and nothing here alters them (ReplayGain, ducking
-  /// for another app). The shared libmpv output is never bit-perfect.
+  /// for another app). A shared output is never bit-perfect.
   bool get bitPerfect {
     final e = _engine;
     if (!_loaded || e is! BitPerfectEngine || _ducked) return false;
