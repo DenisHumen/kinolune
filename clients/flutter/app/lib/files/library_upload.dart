@@ -46,6 +46,7 @@ import 'files_dialogs.dart';
 import 'personal_files.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/undo_snack.dart' show kUndoSnackDuration;
+import '../platform/folder_access.dart';
 
 // --- what an item is ---------------------------------------------------------
 
@@ -813,7 +814,7 @@ Future<List<UploadRequest>> systemPickLibrary({
   String? title,
 }) async {
   if (folder) {
-    final dir = await FilePicker.getDirectoryPath(dialogTitle: title);
+    final dir = await FolderAccess.instance.pick(title: title);
     return dir == null ? const [] : [UploadRequest(dir)];
   }
   final picked = await FilePicker.pickFiles(

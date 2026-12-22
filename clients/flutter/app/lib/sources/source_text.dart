@@ -92,6 +92,7 @@ String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
       SourceErrorCode.shareListRefused => l.sourcesSmbSetupSharesHidden,
       SourceErrorCode.notADirectory => l.sourcesErrorNotADirectory,
       SourceErrorCode.invalidPath => l.sourcesErrorInvalidPath,
+      SourceErrorCode.alreadyAdded => l.sourcesErrorAlreadyAdded,
       SourceErrorCode.unsupported => l.sourcesErrorUnsupported,
       SourceErrorCode.notIndexable => l.sourcesErrorNotIndexable,
       SourceErrorCode.other => l.sourcesErrorOther,

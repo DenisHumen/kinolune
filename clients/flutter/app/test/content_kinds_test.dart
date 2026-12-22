@@ -230,7 +230,7 @@ void main() {
   ) async {
     final (s, library) = await _open(t, section: Section.settings);
     final source = await s.createSource(
-      const SourceDraft(type: SourceType.local, name: 'NAS', address: '/media'),
+      const SourceDraft(type: SourceType.local, name: 'NAS', address: '/nas'),
     );
     await settle(t, 4);
     // ignore: unawaited_futures
