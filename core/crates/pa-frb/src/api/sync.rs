@@ -1751,7 +1751,7 @@ impl CoreSync {
                 std::thread::Builder::new()
                     .name("pa-sync-pull".into())
                     .spawn(move || {
-                        let _ = folder_round(&catalog, &service);
+                        let _ = folder_round(&catalog, &*service);
                         let _ = tx.send(());
                     })
                     .ok()
@@ -1949,8 +1949,8 @@ mod tests {
         pair(&a, &b);
         a.set_folder_sync(Some(src_a)).unwrap();
         b.set_folder_sync(Some(src_b)).unwrap();
-        // The loops start 3 s after the app (FOLDER_FIRST).
-        std::thread::sleep(FOLDER_FIRST + Duration::from_millis(200));
+        // The loops start 3 s after the app (`folder_loop::FIRST`).
+        std::thread::sleep(pa_catalog::folder_loop::FIRST + Duration::from_millis(200));
         let mut worst = Duration::ZERO;
         for second in 1..=4i64 {
             let pos = 600_000 + second * 1_000;

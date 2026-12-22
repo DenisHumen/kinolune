@@ -14,7 +14,7 @@ use crate::folder_pace::{FolderPace, Step};
 use crate::{Catalog, Error, FolderJournal, FolderSyncStatus};
 
 /// The first round after start.
-const FIRST: Duration = Duration::from_secs(3);
+pub const FIRST: Duration = Duration::from_secs(3);
 
 /// The folder sync of one library; stops when dropped.
 #[derive(Debug)]
