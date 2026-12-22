@@ -997,7 +997,7 @@ class _SourceFormState extends State<SourceForm> {
                 controller: _folder,
                 decoration: InputDecoration(
                   labelText: l.addSourceFolder,
-                  hintText: l.addSourceFolderHint,
+                  hintText: folderExample(),
                   errorText: _fieldError(addrError, {
                     SourceFormError.folderEmpty,
                     SourceFormError.folderNotAbsolute,

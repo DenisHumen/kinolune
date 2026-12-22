@@ -566,10 +566,6 @@
   "addSourceErrorPermission": "Storage permission is needed to read media files.",
   "addSourceErrorSmbForm": "Use the form smb://host/share/folder",
   "addSourceFolder": "Folder",
-  "addSourceFolderHint": "/home/me/Videos",
-  "@addSourceFolderHint": {
-    "description": "Example path in the empty folder field."
-  },
   "addSourceFolderTip": "Tip: a network share mounted by your system (e.g. via the file manager) also works as a folder.",
   "addSourcePassword": "Password (optional)",
   "addSourcePasswordHelper": "Kept in the system keychain",
@@ -8733,7 +8729,14 @@
   "sourcesFormEncryptionOff": "Off",
   "sourcesFormEncryptionRequired": "Required",
   "sourcesFormErrorCredentials": "Do not put the user name or password into the address — use the fields below.",
-  "sourcesFormErrorFolderNotAbsolute": "Enter the full path of the folder, for example /home/me/Videos.",
+  "sourcesFormErrorFolderNotAbsolute": "Enter the full path of the folder, for example {example}.",
+  "@sourcesFormErrorFolderNotAbsolute": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
   "sourcesFormErrorHostEmpty": "Enter the server name or IP address.",
   "sourcesFormErrorNfsUser": "Use numbers: 1000 or 1000:100. Empty: the server's “nobody” user.",
   "sourcesFormErrorPlaylist": "Enter an http:// or https:// link or the full path of an .m3u file.",
