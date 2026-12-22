@@ -7748,7 +7748,7 @@
   "@settingsMusicExclusive": {
     "description": "Music settings on Windows: the switch of WASAPI exclusive output (MUS-009). Keep the term bit-perfect."
   },
-  "settingsMusicExclusiveSubtitle": "Music goes to the audio device without the Windows mixer; other apps are silent while it plays. The player shows “bit-perfect” when nothing changes the sound: volume at 100%, ReplayGain and the equalizer off.",
+  "settingsMusicExclusiveSubtitle": "Other apps are silent while music plays. Marked “bit-perfect” when the volume is 100% and ReplayGain and the equalizer are off.",
   "@settingsMusicExclusiveSubtitle": {
     "description": "Under the switch of exclusive output (MUS-009)."
   },

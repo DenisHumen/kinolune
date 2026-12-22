@@ -2007,7 +2007,7 @@
   "settingsMetadataLanguageUi": "Как у интерфейса",
   "settingsMetadataTitle": "Метаданные",
   "settingsMusicExclusive": "Монопольный вывод (bit-perfect)",
-  "settingsMusicExclusiveSubtitle": "Музыка идёт на устройство в обход микшера Windows; пока она играет, другие программы молчат. Плеер показывает «bit-perfect», когда звук ничто не меняет: громкость 100 %, ReplayGain и эквалайзер выключены.",
+  "settingsMusicExclusiveSubtitle": "Пока музыка играет, другие программы молчат. Отметка «bit-perfect» — при громкости 100 % и без ReplayGain и эквалайзера.",
   "settingsMusicGapless": "Без пауз между треками",
   "settingsMusicGaplessSubtitle": "Следующий трек начинается без паузы, как на альбоме.",
   "settingsMusicLyricsOnline": "Искать тексты песен в интернете",
