@@ -5,6 +5,7 @@
 //
 //     flutter test test/iphone_screens_test.dart
 
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -82,5 +83,5 @@ void main() {
     expect(typing(), isFalse);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

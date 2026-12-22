@@ -287,6 +287,8 @@ class _SearchScreenState extends State<SearchScreen> {
     return ListView(
       clipBehavior: Clip.none,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      // Also when a few results fit: the pull puts the keyboard away.
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.only(bottom: d.bottomOf(context) + 90),
       children: [
         PageTitle(l.navSearch),
