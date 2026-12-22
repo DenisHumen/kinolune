@@ -27,6 +27,8 @@ use pa_anime_mappings::release;
 use pa_anime_mappings::update::{Outcome, Updater};
 use pa_metadata::http::HttpTransport;
 use pa_recognition::title::TitleIndex;
+use pa_recognition::title::normalize::fold;
+use pa_recognition::title::variants::is_cyrillic;
 
 use crate::Error;
 use crate::anime_order::{Client, mappings_error};
@@ -184,6 +186,8 @@ pub struct AnimeTitles {
     /// In index record order.
     entries: Vec<OfflineEntry>,
     by_anidb: HashMap<u32, usize>,
+    /// Entries by their Russian and Ukrainian titles, folded.
+    by_cyrillic: HashMap<String, Vec<usize>>,
 }
 
 impl AnimeTitles {
@@ -196,10 +200,21 @@ impl AnimeTitles {
             .enumerate()
             .filter_map(|(i, e)| Some((e.ids.anidb?, i)))
             .collect();
+        let mut by_cyrillic: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, e) in entries.iter().enumerate() {
+            let names = std::iter::once(&e.title).chain(&e.synonyms);
+            for t in names.filter(|t| is_cyrillic(t)) {
+                let at = by_cyrillic.entry(fold(t)).or_default();
+                if at.last() != Some(&i) {
+                    at.push(i);
+                }
+            }
+        }
         Self {
             index,
             entries,
             by_anidb,
+            by_cyrillic,
         }
     }
 
@@ -218,6 +233,16 @@ impl AnimeTitles {
     /// The entry at index record `position`.
     pub fn entry_at(&self, position: usize) -> Option<&OfflineEntry> {
         self.entries.get(position)
+    }
+
+    /// The entries one of whose Russian or Ukrainian titles is `title`,
+    /// case, punctuation and `ё` aside (META-041).
+    pub fn by_cyrillic_title(&self, title: &str) -> impl Iterator<Item = &OfflineEntry> {
+        self.by_cyrillic
+            .get(&fold(title))
+            .into_iter()
+            .flatten()
+            .map(|&i| &self.entries[i])
     }
 
     /// The entry with this AniDB id.

@@ -692,6 +692,19 @@ final class PlayerModel: ObservableObject {
         audioTrack = id
     }
 
+    /// One line under the audio tracks: does the receiver get the sound
+    /// objects (PLAY-APL-008); nil: the track has none.
+    var soundNote: String? { backend?.soundObjects.map(Self.soundNote) }
+
+    static func soundNote(_ objects: SoundObjects) -> String {
+        switch objects {
+        case .kept: return "Dolby Atmos"
+        case let .lost(format, channels):
+            let layout = channels == 6 ? "5.1" : channels == 8 ? "7.1" : String(channels)
+            return String(localized: "\(layout) without \(format)")
+        }
+    }
+
     func selectSubtitle(_ id: String?) {
         try? backend?.setSubtitleTrack(id)
         subtitleTrack = id

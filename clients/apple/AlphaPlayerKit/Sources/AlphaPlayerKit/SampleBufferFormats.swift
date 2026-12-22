@@ -193,6 +193,15 @@ enum SampleBufferFormats {
 
     // MARK: Audio
 
+    /// What happens to the sound objects of a stream (Dolby Atmos, DTS:X).
+    static func objects(_ stream: PAFFStream, passthrough: Bool, channelsOut: Int32) -> SoundObjects? {
+        if stream.atmos, passthrough { return .kept }
+        guard stream.atmos || stream.lossless_objects else { return nil }
+        let dts = String(cString: stream.codec) == "dts"
+        let channels = channelsOut > 0 ? channelsOut : stream.channels
+        return .lost(format: dts ? "DTS:X" : "Dolby Atmos", channels: Int(channels))
+    }
+
     /// E-AC-3 with Dolby Atmos goes to the system as it is: it is the only
     /// way the objects survive. `nil` for every other stream — FFmpeg decodes
     /// them to PCM with all their channels.

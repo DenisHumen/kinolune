@@ -244,6 +244,9 @@ bool paff_stream(const PAFFInput *in, int index, PAFFStream *out) {
         out->sample_rate = par->sample_rate;
         out->channels = par->ch_layout.nb_channels;
         out->atmos = par->codec_id == AV_CODEC_ID_EAC3 && par->profile == AV_PROFILE_EAC3_DDP_ATMOS;
+        out->lossless_objects = (par->codec_id == AV_CODEC_ID_TRUEHD && par->profile == AV_PROFILE_TRUEHD_ATMOS)
+            || (par->codec_id == AV_CODEC_ID_DTS
+                && (par->profile == AV_PROFILE_DTS_HD_MA_X || par->profile == AV_PROFILE_DTS_HD_MA_X_IMAX));
         break;
     case AVMEDIA_TYPE_SUBTITLE: {
         out->kind = PAFF_SUBTITLE;
