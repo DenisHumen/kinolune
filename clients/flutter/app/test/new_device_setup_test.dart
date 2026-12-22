@@ -186,6 +186,35 @@ void main() {
     expect(prefs.values[Preferences.onboardingDone], 'true');
   });
 
+  testWidgets('phone: the QR code waits behind a button', (t) async {
+    final (:tv, phone: _) = _lan();
+    final services = await _fresh(tv);
+    setSurface(t, const Size(390, 844), dpr: 2);
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+    await settle(t);
+    expect(find.byKey(const ValueKey('new-device-qr')), findsNothing);
+    // The whole first step fits: nothing to scroll.
+    final scroll = t.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(OnboardingScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(scroll.position.maxScrollExtent, 0);
+
+    await t.tap(find.byKey(const ValueKey('onboarding-transfer')));
+    await settle(t, 10);
+    expect(find.byKey(const ValueKey('new-device-qr')), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-device-code')), findsOneWidget);
+    // Closing the sheet leaves the first run where it was.
+    await t.tapAt(const Offset(195, 40));
+    await settle(t, 10);
+    expect(find.byKey(const ValueKey('new-device-qr')), findsNothing);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+  });
+
   testWidgets('no QR code where the device is already in a family', (t) async {
     final services = await _fresh(FakeDeviceSync.demo());
     setSurface(t, const Size(960, 540));
