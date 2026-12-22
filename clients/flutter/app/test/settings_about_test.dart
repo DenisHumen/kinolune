@@ -263,6 +263,32 @@ void main() {
       await _close(t);
     });
 
+    testWidgets(
+      'MUS-009: exclusive output on Windows, off until asked for',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      (t) async {
+        final prefs = MemoryPreferences();
+        final s = await _services(prefs: prefs);
+        expect(s.music.audioProfile.exclusive, isFalse);
+        await _openSettings(t, s);
+        await _tapKey(t, 'settings-music-exclusive');
+        expect(s.music.audioProfile.exclusive, isTrue);
+        expect(prefs.values[Preferences.musicExclusive], 'true');
+        final again = await _services(prefs: prefs);
+        expect(again.music.audioProfile.exclusive, isTrue);
+        await s.setMusicAudio(exclusive: false);
+        expect(prefs.values[Preferences.musicExclusive], isNull);
+        await _close(t);
+      },
+    );
+
+    testWidgets('MUS-009: no exclusive output elsewhere yet', (t) async {
+      final prefs = MemoryPreferences();
+      await prefs.write(Preferences.musicExclusive, 'true');
+      final s = await _services(prefs: prefs);
+      expect(s.music.audioProfile.exclusive, isFalse);
+    });
+
     testWidgets('metadata language follows the UI unless chosen', (t) async {
       final prefs = MemoryPreferences();
       final s = await _services(prefs: prefs);

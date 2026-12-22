@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Directory, Platform;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:path_provider/path_provider.dart'
@@ -1413,6 +1413,9 @@ class AppServices extends ChangeNotifier {
         replayGain: _replayGain(
           await preferences.read(Preferences.musicReplayGain),
         ),
+        exclusive:
+            musicExclusiveAvailable &&
+            await preferences.read(Preferences.musicExclusive) == 'true',
       ),
     );
     final limit = int.tryParse(
@@ -2433,14 +2436,21 @@ class AppServices extends ChangeNotifier {
   static ReplayGainMode _replayGain(String? name) => ReplayGainMode.values
       .firstWhere((m) => m.name == name, orElse: () => ReplayGainMode.auto);
 
-  /// Music: gapless playback and ReplayGain (MUS-002), kept in Preferences.
+  /// MUS-009: an audio device for the player alone, on Windows only so far.
+  static bool get musicExclusiveAvailable =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  /// Music: gapless playback and ReplayGain (MUS-002), the exclusive output
+  /// (MUS-009), kept in Preferences.
   Future<void> setMusicAudio({
     bool? gapless,
     ReplayGainMode? replayGain,
+    bool? exclusive,
   }) async {
     final AudioProfile p = music.audioProfile.copyWith(
       gapless: gapless,
       replayGain: replayGain,
+      exclusive: exclusive,
     );
     await music.setAudioProfile(p);
     notifyListeners();
@@ -2451,6 +2461,10 @@ class AppServices extends ChangeNotifier {
     await preferences.write(
       Preferences.musicReplayGain,
       p.replayGain == ReplayGainMode.auto ? null : p.replayGain.name,
+    );
+    await preferences.write(
+      Preferences.musicExclusive,
+      p.exclusive ? 'true' : null,
     );
   }
 

@@ -17,3 +17,16 @@ class SceneDelegate: FlutterSceneDelegate {
     LaunchLinks.shared.open(URLContexts)
   }
 }
+
+/// The screen of the app (Main.storyboard). NET-022: after a background launch
+/// Dart already runs in an engine without a screen, and this one shows it: an
+/// engine of its own would open the library and the download queue twice.
+final class MainViewController: FlutterViewController {
+  required init(coder: NSCoder) {
+    if let engine = BackgroundDownloads.shared.headlessEngine, engine.viewController == nil {
+      super.init(engine: engine, nibName: nil, bundle: nil)
+    } else {
+      super.init(coder: coder)
+    }
+  }
+}

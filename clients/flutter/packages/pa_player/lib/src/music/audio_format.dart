@@ -94,7 +94,7 @@ class AudioFormat {
 
 /// An engine that knows whether its output is bit-perfect: the samples
 /// reach the device unchanged (no resampling, mixing, volume or gain).
-/// The libmpv engine does not implement it (shared output); MUS-009 does.
+/// The libmpv engine can say so with an exclusive output (MUS-009).
 abstract interface class BitPerfectEngine {
   bool get bitPerfect;
 }

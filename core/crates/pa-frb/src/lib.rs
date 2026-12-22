@@ -13,7 +13,6 @@
 pub mod api;
 mod app_lock;
 mod bus;
-mod folder_pace;
 mod shared;
 mod skip_queue;
 mod streams;
