@@ -235,6 +235,49 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  // PLAY-DSK-008: the refresh rate of the monitor a film fills.
+  display_mode_ = std::make_unique<DisplayMode>(GetHandle());
+  display_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "app.kinolune/display",
+          &flutter::StandardMethodCodec::GetInstance());
+  display_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        const auto* map = std::get_if<flutter::EncodableMap>(call.arguments());
+        const std::string& method = call.method_name();
+        if (method == "state") {
+          DisplayMode::State state;
+          if (!display_mode_->Read(&state)) {
+            result->Success();
+            return;
+          }
+          flutter::EncodableList rates(state.rates.begin(), state.rates.end());
+          result->Success(flutter::EncodableValue(flutter::EncodableMap{
+              {flutter::EncodableValue("fullscreen"),
+               flutter::EncodableValue(state.fullscreen)},
+              {flutter::EncodableValue("width"),
+               flutter::EncodableValue(state.width)},
+              {flutter::EncodableValue("height"),
+               flutter::EncodableValue(state.height)},
+              {flutter::EncodableValue("rate"),
+               flutter::EncodableValue(state.rate)},
+              {flutter::EncodableValue("rates"),
+               flutter::EncodableValue(rates)},
+          }));
+        } else if (method == "set") {
+          result->Success(flutter::EncodableValue(
+              map != nullptr &&
+              display_mode_->Set(static_cast<int>(Integer(*map, "rate")))));
+        } else if (method == "restore") {
+          display_mode_->Restore();
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -309,6 +352,8 @@ void FlutterWindow::SendMediaCommand(SystemMedia::Command command,
 
 void FlutterWindow::OnDestroy() {
   passthrough_channel_ = nullptr;
+  display_mode_ = nullptr;
+  display_channel_ = nullptr;
   system_media_ = nullptr;
   media_channel_ = nullptr;
   links_channel_ = nullptr;

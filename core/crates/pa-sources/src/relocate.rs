@@ -162,7 +162,7 @@ impl LanResolver for NetworkResolver {
 /// How a source can be found again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Identity {
-    /// A computer name (SMB, WebDAV, SFTP, FTP).
+    /// A computer name (SMB, WebDAV, SFTP, FTP, NFS).
     Host(String),
     /// The UDN of a DLNA server.
     Dlna(String),
@@ -174,9 +174,11 @@ pub(crate) enum Identity {
 pub(crate) fn identity(s: &Source) -> Option<Identity> {
     let name = s.options.lan_name.clone().filter(|n| !n.trim().is_empty());
     match s.kind {
-        SourceKind::Smb | SourceKind::WebDav | SourceKind::Sftp | SourceKind::Ftp => {
-            name.map(Identity::Host)
-        }
+        SourceKind::Smb
+        | SourceKind::WebDav
+        | SourceKind::Sftp
+        | SourceKind::Ftp
+        | SourceKind::Nfs => name.map(Identity::Host),
         SourceKind::Dlna => name.map(Identity::Dlna),
         SourceKind::Jellyfin | SourceKind::Emby => s
             .options

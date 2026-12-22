@@ -1069,6 +1069,10 @@ class AppServices extends ChangeNotifier {
     const DisplayMatchSettings(),
   );
 
+  /// «Частота монитора как у видео» (PLAY-DSK-008, Windows): off by default,
+  /// the screen goes dark for a second when the rate changes.
+  final ValueNotifier<bool> monitorFrameRate = ValueNotifier(false);
+
   /// «Звук» (PLAY-AND-004): passthrough to a receiver that takes the
   /// format, or always PCM. By default as [AudioOutputMode.standard].
   final ValueNotifier<AudioOutputMode> audioOutputMode = ValueNotifier(
@@ -1374,6 +1378,8 @@ class AppServices extends ChangeNotifier {
     _applyTrickplay(
       await preferences.read(Preferences.trickplayGenerate) != 'false',
     );
+    monitorFrameRate.value =
+        await preferences.read(Preferences.monitorFrameRate) == 'true';
     displayMatch.value = _displayMatchOf(
       await preferences.read(Preferences.displayMatch),
     );
@@ -2157,6 +2163,14 @@ class AppServices extends ChangeNotifier {
     );
   }
 
+  Future<void> setMonitorFrameRate(bool value) async {
+    monitorFrameRate.value = value;
+    await preferences.write(
+      Preferences.monitorFrameRate,
+      value ? 'true' : null,
+    );
+  }
+
   Future<void> setSkipSeconds(int value) async {
     skipSeconds.value = value;
     await preferences.write(
@@ -2638,6 +2652,7 @@ class AppServices extends ChangeNotifier {
     audioProcessing.dispose();
     trickplayGenerate.dispose();
     displayMatch.dispose();
+    monitorFrameRate.dispose();
     audioOutputMode.dispose();
     androidPlayer.dispose();
     animeDataUpdates.dispose();

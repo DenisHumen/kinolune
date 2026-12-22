@@ -3275,6 +3275,14 @@
   "@homeSources": {
     "description": "Home row with the library sources (folders, network shares)."
   },
+  "homeTrailerSoundOff": "Turn off the sound",
+  "@homeTrailerSoundOff": {
+    "description": "Tooltip and screen reader label of the round button on a banner whose trailer plays with sound."
+  },
+  "homeTrailerSoundOn": "Turn on the sound",
+  "@homeTrailerSoundOn": {
+    "description": "Tooltip and screen reader label of the round button on a banner whose trailer plays without sound."
+  },
   "homeTraktWatchlist": "Trakt: want to watch",
   "@homeTraktWatchlist": {
     "description": "Trakt (SYNC-011)."
@@ -7748,6 +7756,14 @@
   "settingsMetadataLanguageSubtitle": "Titles and descriptions are fetched again in the new language on the next scan.",
   "settingsMetadataLanguageUi": "Same as the interface",
   "settingsMetadataTitle": "Metadata",
+  "settingsMonitorFrameRate": "Match the monitor to the video",
+  "@settingsMonitorFrameRate": {
+    "description": "Playback settings on Windows: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
+  },
+  "settingsMonitorFrameRateSubtitle": "In full screen the monitor switches to the film’s frame rate, so motion is smoother. The screen goes dark for a second or two.",
+  "@settingsMonitorFrameRateSubtitle": {
+    "description": "Explanation under the monitor frame rate switch (PLAY-DSK-008)."
+  },
   "settingsMusicGapless": "Gapless playback",
   "settingsMusicGaplessSubtitle": "The next track starts without a pause, as on the album.",
   "settingsMusicLyricsOnline": "Look up lyrics online",
@@ -8176,7 +8192,7 @@
   "@settingsTrailersNever": {
     "description": "Autoplay option."
   },
-  "settingsTrailersSubtitle": "Video banner on movie and show pages",
+  "settingsTrailersSubtitle": "Video banner on movie and show pages and above the lists",
   "@settingsTrailersSubtitle": {
     "description": "Subtitle of the trailers settings section."
   },
@@ -8740,6 +8756,7 @@
   "sourcesFormErrorCredentials": "Do not put the user name or password into the address — use the fields below.",
   "sourcesFormErrorFolderNotAbsolute": "Enter the full path of the folder, for example /home/me/Videos.",
   "sourcesFormErrorHostEmpty": "Enter the server name or IP address.",
+  "sourcesFormErrorNfsUser": "Use numbers: 1000 or 1000:100. Empty: the server's “nobody” user.",
   "sourcesFormErrorPlaylist": "Enter an http:// or https:// link or the full path of an .m3u file.",
   "sourcesFormErrorServerScheme": "Use an address like the example: the protocol, the server and an optional folder.",
   "sourcesFormErrorShareEmpty": "Enter the name of the shared folder.",
@@ -8759,6 +8776,16 @@
   "sourcesFormHostHint": "nas.local or 192.168.1.10",
   "@sourcesFormHostHint": {
     "description": "Example server name in the empty field."
+  },
+  "sourcesFormNfsUrlHelper": "The folder is the path on the server, starting with the export: /volume1/Video. No folder shows all exports (NFSv4). The source is read-only.",
+  "sourcesFormNfsUrlHint": "nfs://nas.local/volume1/Video",
+  "@sourcesFormNfsUrlHint": {
+    "description": "Example NFS address in the empty field."
+  },
+  "sourcesFormNfsUser": "User number (optional)",
+  "sourcesFormNfsUserHelper": "NFS has no passwords: the server decides by your device's address. If it still denies access, enter the number of a user who may read the folder: 1000, or with the group 1000:100 (“id” on the server shows them).",
+  "@sourcesFormNfsUserHelper": {
+    "description": "Keep the numbers and the command name id as they are."
   },
   "sourcesFormPasswordKeep": "Leave empty to keep the saved password.",
   "sourcesFormScanIntoLibrary": "Add files to the library",
