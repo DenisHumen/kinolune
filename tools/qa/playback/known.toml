@@ -80,13 +80,13 @@ id = "v-mpeg2-*"
 engine = "media3"
 platform = "android"
 step = "open"
-reason = "в эмуляторе нет декодера MPEG-2: по декодерам устройства приложение отдаёт такой файл libmpv, без сведений о файле — BUG-209"
+reason = "в эмуляторе нет декодера MPEG-2: движок отвечает «не поддерживается», приложение открывает файл в libmpv (BUG-209)"
 
 [[known]]
 id = "v-prores-mov"
 engine = "media3"
 step = "open"
-reason = "Media3 не декодирует ProRes: приложение отдаёт такой файл libmpv, без сведений о файле — BUG-209"
+reason = "Media3 не декодирует ProRes: движок отвечает «не поддерживается», приложение открывает файл в libmpv (BUG-209)"
 
 [[known]]
 id = "e-hevc-4320p"
