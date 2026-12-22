@@ -1018,8 +1018,6 @@ class _SourceFormState extends State<SourceForm> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        Text(l.addSourceFolderTip, style: theme.textTheme.bodySmall),
         if (_pickerError != null) ...[
           const SizedBox(height: 8),
           CalmErrorText(_pickerError!, style: theme.textTheme.bodySmall),
@@ -1215,7 +1213,6 @@ class _SourceFormState extends State<SourceForm> {
           contentPadding: EdgeInsets.zero,
           value: _scanIntoLibrary,
           title: Text(l.sourcesFormScanIntoLibrary),
-          subtitle: Text(l.sourcesFormScanIntoLibraryHint),
           onChanged: (v) => setState(() => _scanIntoLibrary = v),
         ),
       // LIB-005 watcher: events for local folders, a timer for the rest.
@@ -1225,7 +1222,6 @@ class _SourceFormState extends State<SourceForm> {
           contentPadding: EdgeInsets.zero,
           value: _autoScan,
           title: Text(l.sourcesFormAutoScan),
-          subtitle: Text(l.sourcesFormAutoScanHint),
           onChanged: (v) => setState(() => _autoScan = v),
         ),
       // SYNC-010: network sources can follow the user to paired devices.

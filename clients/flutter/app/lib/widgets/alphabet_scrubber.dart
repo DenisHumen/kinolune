@@ -89,6 +89,9 @@ class _AlphabetScrubberState extends State<AlphabetScrubber> {
                           maxHeight: slot * step,
                           child: Text(
                             widget.entries[i].letter,
+                            // As the index of iOS lists: a letter has the
+                            // height of its slot (BUG-218).
+                            textScaler: TextScaler.noScaling,
                             style: widget.entries[i].letter == _active
                                 ? style?.copyWith(color: KColors.textPrimary)
                                 : style,
