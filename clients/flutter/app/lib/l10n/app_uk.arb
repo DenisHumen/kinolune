@@ -1898,6 +1898,7 @@
   "settingsAudioOutputAuto": "Авто (passthrough)",
   "settingsAudioOutputDecode": "Завжди декодувати",
   "settingsAudioOutputHint": "«Авто» надсилає Dolby (і Atmos) та DTS ресиверу чи телевізору через HDMI без змін, і формат показує сам ресивер. «Завжди декодувати» перетворює все на PCM на цьому пристрої: оберіть, якщо ресивер мовчить або саундбар не знає DTS. Без HDMI звук завжди декодується.",
+  "settingsAudioOutputHintWindows": "«Авто» надсилає Dolby (і Atmos) та DTS ресиверу через HDMI або S/PDIF без змін, і формат показує сам ресивер. Інші програми під час фільму мовчать, а гучність змінюється на ресивері. «Завжди декодувати» перетворює все на PCM: підходить для колонок і навушників.",
   "settingsAutoCheckFailed": "Остання автоматична перевірка не вдалася: {error}",
   "settingsAutoCheckJustNow": "щойно",
   "settingsAutoCheckLast": "Остання автоматична перевірка: {time}",

@@ -2,3 +2,5 @@
   - Что: d3d11va/nvdec (Windows), vaapi/vulkan/nvdec (Linux), videotoolbox (macOS), `auto-safe` с откатом на dav1d; passthrough: WASAPI exclusive + IEC 61937 (`audio-spdif`), ALSA `hdmi:`/`iec958:`, PipeWire; на macOS — CoreAudio hog для AC3 и DTS.
   - deps: PLAY-DSK-002 · size: M · parallel: yes · веха: M1 · ref: 02 §2.4–2.5
   - done when: ресивер показывает TrueHD Atmos с Windows и Linux; stats показывает HW-путь.
+  - Сделано частично 2026-12-22 (feat/PLAY-DSK-004-hwdec-passthrough): Windows. Аппаратный декодер уже работал, статистика показывает «Аппаратный (d3d11va-copy)». Настройка «Звук» теперь есть и в Windows, по умолчанию «Всегда декодировать». При «Авто» раннер спрашивает у WASAPI, какие форматы IEC 61937 берёт устройство по умолчанию (`audio_formats.cpp`), и плеер получает их в `audio-spdif`. Если устройство отказало уже во время фильма, libmpv 0.42 останавливался без звука; `PassthroughGuard` в этом случае сразу включает декодирование.
+  - Осталось: проверить с ресивером в Windows (`docs/checks/windows/PLAY-DSK-004.md`); Linux (ALSA, PipeWire) и macOS (CoreAudio).

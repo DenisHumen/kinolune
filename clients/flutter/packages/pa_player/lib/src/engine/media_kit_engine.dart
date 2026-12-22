@@ -24,6 +24,7 @@ import 'macos_gl.dart';
 import 'mpv_stats.dart';
 import 'native_heap.dart';
 import 'parts.dart';
+import 'passthrough_guard.dart';
 import 'playback_activity.dart';
 import 'playback_error.dart';
 import 'playback_stats.dart';
@@ -260,6 +261,12 @@ class MediaKitEngine
 
   /// Subtitle properties last set on mpv, to skip repeats.
   final Map<String, String> _subProps = {};
+
+  /// The tracks of the open file and the selected ones. media_kit forgets
+  /// both when the file ends, though mpv keeps it open (`keep-open`) and
+  /// does not list them again: a film wound back had empty track menus.
+  mk.Tracks _tracks = const mk.Tracks();
+  mk.Track _track = const mk.Track();
 
   /// Container flags of the tracks mpv lists (`track-list`), by
   /// `<type>:<id>`: media_kit does not carry `forced`,
@@ -525,8 +532,15 @@ class MediaKitEngine
   }
 
   void _onLog(mk.PlayerLog log) {
+    // PLAY-DSK-004: the device does not take the format (any more).
+    final refused = _passthrough.onLog(prefix: log.prefix, text: log.text);
+    if (refused.decode) {
+      debugPrint('pa_player: the device refuses passthrough, decoding');
+      unawaited(setAudioPassthrough(''));
+    }
+    if (refused.about) return;
     final s = _state.value;
-    final tracks = _player.state.tracks;
+    final tracks = _tracks;
     // MUS-009: the device is not to be had for this player alone.
     // Not an error yet: the shared output may work.
     if (_exclusive.active && _isOutput(log.prefix)) {
@@ -626,6 +640,8 @@ class MediaKitEngine
   static bool _real(String id) => id != 'auto' && id != 'no';
 
   void _onTracks(mk.Tracks t) {
+    if (_player.state.completed && t == const mk.Tracks()) return;
+    _tracks = t;
     _publishTracks(t);
     _refreshInfo();
     _readTrackFlags();
@@ -663,10 +679,12 @@ class MediaKitEngine
     if (_disposed || generation != _flagsGeneration) return;
     if (mapEquals(flags, _flags)) return;
     _flags = flags;
-    _publishTracks(_player.state.tracks);
+    _publishTracks(_tracks);
   }
 
   void _onTrack(mk.Track t) {
+    if (_player.state.completed && t == const mk.Track()) return;
+    _track = t;
     final subtitle = _real(t.subtitle.id) ? _sub(t.subtitle) : MediaTrack.off;
     final listed = _state.value.audioTracks
         .where((a) => a.id == t.audio.id)
@@ -690,10 +708,10 @@ class MediaKitEngine
     final st = _player.state;
     final v = st.videoParams;
     final a = st.audioParams;
-    final vt = st.track.video;
-    final at = st.track.audio;
-    final videoTrack = st.tracks.video.where((t) => t.id == vt.id).firstOrNull;
-    final audioTrack = st.tracks.audio.where((t) => t.id == at.id).firstOrNull;
+    final vt = _track.video;
+    final at = _track.audio;
+    final videoTrack = _tracks.video.where((t) => t.id == vt.id).firstOrNull;
+    final audioTrack = _tracks.audio.where((t) => t.id == at.id).firstOrNull;
     final info = <String, String>{
       if (st.playlist.medias.isNotEmpty &&
           st.playlist.index < st.playlist.medias.length)
@@ -1217,6 +1235,7 @@ class MediaKitEngine
     // Diagnostics overrides (mpvOptions) win.
     if (_disposed || p is! mk.NativePlayer) return;
     if (mpvOptions.containsKey('audio-spdif')) return;
+    if (Platform.isWindows) _passthrough.codecs = codecs;
     try {
       await p.setProperty('audio-spdif', codecs);
     } catch (e) {
@@ -1224,15 +1243,18 @@ class MediaKitEngine
     }
   }
 
+  /// Given codecs on Windows only: that is where libmpv was seen to stop.
+  final PassthroughGuard _passthrough = PassthroughGuard();
+
   @override
   Future<void> setVideoTrack(MediaTrack track) async {
-    final t = _player.state.tracks.video.where((v) => v.id == track.id);
+    final t = _tracks.video.where((v) => v.id == track.id);
     if (t.isNotEmpty) await _player.setVideoTrack(t.first);
   }
 
   @override
   Future<void> setAudioTrack(MediaTrack track) async {
-    final t = _player.state.tracks.audio.where((a) => a.id == track.id);
+    final t = _tracks.audio.where((a) => a.id == track.id);
     if (t.isNotEmpty) await _player.setAudioTrack(t.first);
   }
 
@@ -1242,7 +1264,7 @@ class MediaKitEngine
       await _player.setSubtitleTrack(mk.SubtitleTrack.no());
       return;
     }
-    final t = _player.state.tracks.subtitle.where((a) => a.id == track.id);
+    final t = _tracks.subtitle.where((a) => a.id == track.id);
     if (t.isNotEmpty) await _player.setSubtitleTrack(t.first);
   }
 

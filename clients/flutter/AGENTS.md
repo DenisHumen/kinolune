@@ -21,7 +21,7 @@ CARGO_KINOLUNE_FLAVOR=full flutter build linux --dart-define=KINOLUNE_FLAVOR=ful
 CARGO_KINOLUNE_FLAVOR=full flutter build apk --debug --dart-define=KINOLUNE_FLAVOR=full
 ```
 
-Golden-тесты: `flutter test --update-goldens` только осознанно, diff приложить к PR.
+Golden-тесты: эталоны обновлять только осознанно и только через `tools/qa/goldens/run.sh <тест>` (Docker, как в CI; `--check` — сравнить), diff приложить к PR.
 
 Производительность (QA-006): `app/tool/perf_bench.sh linux|android` — сценарии в profile-режиме, холодный старт и сравнение с `app/perf/baseline/*.json` (регрессия больше 20 % помечается); Android — только эмулятор. Подробности и замеры — [docs/dev/performance.md](../../docs/dev/performance.md).
 
