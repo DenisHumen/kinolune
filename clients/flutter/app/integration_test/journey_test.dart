@@ -22,6 +22,7 @@ import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_library/pa_library.dart' show LibraryItem;
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/testing.dart';
 
@@ -109,14 +110,15 @@ void main() {
     await until('added source', () => services.sources.isNotEmpty);
 
     // The scan finds the film; onboarding ends on Home.
-    await until(
-      'finished scan',
-      () => services.scanProgress?.isDone == true && !services.scanning,
-      seconds: 120,
-    );
-    final film = (await services.library.movies().first).singleWhere(
-      (m) => m.title == _film,
-    );
+    // Not `scanProgress.isDone` alone: it may still be that of a scan before
+    // the server was added.
+    LibraryItem? film;
+    await until('film from the scan', () async {
+      film = (await services.library.movies().first)
+          .where((m) => m.title == _film)
+          .firstOrNull;
+      return film != null && !services.scanning;
+    }, seconds: 120);
     await tap(key('onboarding-next'));
     await tap(find.text(l().onboardingOpenHome));
     await see(find.byType(AppShell));
@@ -156,7 +158,7 @@ void main() {
     await until(
       'saved position',
       () async =>
-          (await services.library.progress(film.id))?.positionMs ==
+          (await services.library.progress(film!.id))?.positionMs ==
           _stop.inMilliseconds,
     );
 
@@ -165,6 +167,6 @@ void main() {
     navigator.pop();
     await t.pump(const Duration(milliseconds: 500));
     t.state<AppShellState>(find.byType(AppShell)).select(Section.home);
-    await see(key('continue-${film.id}'));
+    await see(key('continue-${film!.id}'));
   });
 }
