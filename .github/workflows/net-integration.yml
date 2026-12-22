@@ -4,8 +4,8 @@
 # (pa_vfs::contract) runs against real servers in throwaway Docker
 # containers: Samba (SMB 3.1.1 and 2.0.2, mandatory signing, SMB3
 # encryption), WebDAV (nginx, Apache, rclone serve, Nextcloud), OpenSSH
-# (SFTP) and vsftpd (FTP, explicit and implicit FTPS). Each backend runs on
-# a clean network and on a degraded one: tc netem on the egress of every
+# (SFTP), vsftpd (FTP, explicit and implicit FTPS), NFS-Ganesha and the
+# kernel's nfsd (NFSv3, NFSv4). Each backend runs on a clean network and on a degraded one: tc netem on the egress of every
 # server container, inside the containers' own network namespaces
 # (tools/qa/net-integration/, docs/dev/testing.md).
 #
@@ -16,7 +16,7 @@
 #
 # Not on every PR (docs/dev/ci-affected.md): only when a network backend,
 # its servers or this workflow change, after merge with the same filter,
-# nightly (also catches Cargo.lock and toolchain bumps) and by hand. NFS (NET-005) joins once its backend exists.
+# nightly (also catches Cargo.lock and toolchain bumps) and by hand.
 
 name: Network integration
 
@@ -44,6 +44,10 @@ on:
       - "core/crates/pa-vfs/**"
       - "core/crates/pa-vfs-ftp/**"
       # END crate:pa-vfs-ftp
+      # BEGIN crate:pa-vfs-nfs (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-nfs/**"
+      # END crate:pa-vfs-nfs
       - "tools/libsmb2/**"
       - "!tools/libsmb2/README.md"
       - "tools/qa/net-integration/**"
@@ -72,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        backend: [smb, webdav, sftp, ftp]
+        backend: [smb, webdav, sftp, ftp, nfs]
         # tools/qa/net-integration/run.sh: clean = no shaping, bad =
         # delay 120ms 30ms loss 3% rate 8mbit on the servers' egress.
         network: [clean, bad]
@@ -92,6 +96,16 @@ jobs:
         # netem is a module on the runner's kernel; the qdiscs themselves go
         # into the server containers' namespaces only.
         run: sudo modprobe sch_netem
+      - name: Load nfsd
+        if: matrix.backend == 'nfs'
+        # The kernel's NFS server next to NFS-Ganesha. Runner kernels ship
+        # the module in a package of its own; without it only Ganesha runs.
+        run: |
+          sudo modprobe nfsd ||
+            { sudo apt-get update -qq &&
+              sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" &&
+              sudo modprobe nfsd; } ||
+            echo "::warning::no nfsd module: only NFS-Ganesha is tested"
       - name: Contract suite against the servers
         env:
           BACKEND: ${{ matrix.backend }}

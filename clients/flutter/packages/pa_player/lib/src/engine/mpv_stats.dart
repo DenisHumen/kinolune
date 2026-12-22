@@ -102,6 +102,7 @@ Future<PlaybackStats> readMpvStats(
   MpvProperty prop, {
   AdaptiveBuffer? buffer,
   Duration duration = Duration.zero,
+  AfrStatus afr = AfrStatus.off,
 }) async {
   Future<int?> i(String n) async {
     final v = double.tryParse(await prop(n) ?? '');
@@ -180,9 +181,7 @@ Future<PlaybackStats> readMpvStats(
     outputHeight: outWidth != null && outHeight != null ? outHeight : null,
     outputFps: await d('display-fps'),
     outputRange: target == null ? null : rangeOf(target, null),
-    // The Flutter player does not switch display modes yet (PLAY-DSK-008,
-    // the Android TV task): AFR is off.
-    afr: AfrStatus.off,
+    afr: afr,
     audioPath: path,
     audioChannels: positive(await i('audio-params/channel-count')),
     audioOutputChannels: positive(await i('audio-out-params/channel-count')),

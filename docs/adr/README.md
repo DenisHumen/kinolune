@@ -250,6 +250,7 @@
 | [0257](0257-tv-mode-on-desktop.md) | «Режим ТВ» на компьютере и геймпад | Принят | TV-005 |
 | [0258](0258-kinolune-os-apple-style-direction.md) | Kinolune OS в духе экосистемы Apple: «Оникс», стекло только на плавающем слое | Принят | DSN-022 |
 | [0259](0259-windows-hdr-window-under-the-app.md) | HDR и Dolby Vision 5 на Windows: окно видео под прозрачным окном приложения, OSD остаётся во Flutter | Принят | PLAY-DSK-003 |
+| [0260](0260-nfs-own-client.md) | NFS-бэкенд: свой клиент NFSv3 и v4.0 на Rust вместо libnfs | Предложен | NET-005 |
 
 ## Запланированные ADR
 

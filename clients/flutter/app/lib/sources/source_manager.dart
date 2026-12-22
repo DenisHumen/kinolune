@@ -41,7 +41,7 @@ enum SourceType {
   dropbox;
 
   /// Kinds the Rust source manager supports (NET-011; Jellyfin: NET-014;
-  /// Emby: NET-015; SFTP and FTP: NET-006; Subsonic and OpenSubsonic music
+  /// Emby: NET-015; SFTP and FTP: NET-006; NFS: NET-005; Subsonic and OpenSubsonic music
   /// servers such as Navidrome: NET-016; UPnP/DLNA servers and M3U
   /// playlists: NET-018; Plex: NET-012; clouds: NET-017).
   static const available = {
@@ -51,6 +51,7 @@ enum SourceType {
     nextcloud,
     sftp,
     ftp,
+    nfs,
     plex,
     jellyfin,
     emby,
@@ -65,7 +66,7 @@ enum SourceType {
   };
 
   /// `pa-sources` kind string (`local`, `smb`, `webdav`, `sftp`, `ftp`,
-  /// `plex`, `jellyfin`, `emby`, `subsonic`, `dlna`, `playlist`, `mega`,
+  /// `nfs`, `plex`, `jellyfin`, `emby`, `subsonic`, `dlna`, `playlist`, `mega`,
   /// `gdrive`, `onedrive`, `dropbox`). A Nextcloud is stored as `webdav`.
   String get coreKind => this == nextcloud ? webdav.name : name;
 
@@ -75,6 +76,7 @@ enum SourceType {
     'webdav' => webdav,
     'sftp' => sftp,
     'ftp' => ftp,
+    'nfs' => nfs,
     'plex' => plex,
     'jellyfin' => jellyfin,
     'emby' => emby,
@@ -286,6 +288,7 @@ String sourceDisplayAddress(ManagedSource s) {
         SourceType.nextcloud,
         SourceType.sftp,
         SourceType.ftp,
+        SourceType.nfs,
       }.contains(s.type)) {
     return s.address;
   }

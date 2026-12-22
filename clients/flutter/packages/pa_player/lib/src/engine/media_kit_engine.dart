@@ -764,6 +764,9 @@ class MediaKitEngine
     );
   }
 
+  /// What the display does for this video; the `DisplayMatcher` knows.
+  AfrStatus afr = AfrStatus.off;
+
   /// Live numbers for the stats overlay, from mpv properties: the
   /// [PlaybackStats] model (PLAY-010) and a few libmpv-only extras.
   Future<void> _readStats() async {
@@ -780,6 +783,7 @@ class MediaKitEngine
       },
       buffer: _buffer,
       duration: _state.value.duration,
+      afr: afr,
     );
     if (_disposed) return;
     final avsync = double.tryParse(

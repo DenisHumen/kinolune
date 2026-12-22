@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "display_mode.h"
 #include "mini_window.h"
 #include "system_media.h"
 #include "video_window.h"
@@ -61,6 +62,10 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       pip_channel_;
   std::unique_ptr<MiniWindow> mini_window_;
+  // PLAY-DSK-008: the monitor's refresh rate (`app.kinolune/display`).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      display_channel_;
+  std::unique_ptr<DisplayMode> display_mode_;
 
   // PLAY-DSK-003: HDR video under the window.
   std::unique_ptr<VideoWindow> video_window_;

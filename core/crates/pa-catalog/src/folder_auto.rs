@@ -398,7 +398,7 @@ mod tests {
             assert!(can_carry(kind, None), "{kind}");
         }
         for kind in [
-            "dlna", "playlist", "plex", "jellyfin", "emby", "subsonic", "local",
+            "nfs", "dlna", "playlist", "plex", "jellyfin", "emby", "subsonic", "local",
         ] {
             assert!(!can_carry(kind, None), "{kind}");
         }

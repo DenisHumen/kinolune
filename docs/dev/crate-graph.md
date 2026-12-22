@@ -68,6 +68,7 @@ flowchart LR
     pa_vfs["pa-vfs"]
     pa_vfs_ftp["pa-vfs-ftp"]
     pa_vfs_http["pa-vfs-http"]
+    pa_vfs_nfs["pa-vfs-nfs"]
     pa_vfs_sftp["pa-vfs-sftp"]
     pa_vfs_smb["pa-vfs-smb"]
     pa_vfs_webdav["pa-vfs-webdav"]
@@ -262,6 +263,7 @@ flowchart LR
   pa_sources --> pa_vfs
   pa_sources --> pa_vfs_ftp
   pa_sources --> pa_vfs_http
+  pa_sources --> pa_vfs_nfs
   pa_sources --> pa_vfs_sftp
   pa_sources --> pa_vfs_smb
   pa_sources --> pa_vfs_webdav
@@ -320,6 +322,7 @@ flowchart LR
   pa_vfs_ftp --> pa_discovery
   pa_vfs_ftp --> pa_vfs
   pa_vfs_http --> pa_vfs
+  pa_vfs_nfs --> pa_vfs
   pa_vfs_sftp --> pa_vfs
   pa_vfs_smb --> pa_smb2
   pa_vfs_smb --> pa_vfs
@@ -388,6 +391,7 @@ flowchart LR
 | `pa-vfs` | `core/crates/pa-vfs` | 0 | Virtual file system of media sources: Vfs and ByteSource traits, local backend, backend contract tests |
 | `pa-vfs-ftp` | `core/crates/pa-vfs-ftp` | 3 | FTP and FTPS backend of pa-vfs: suppaftp, explicit and implicit TLS with certificate pinning, REST for seeks, connection pool (NET-006) |
 | `pa-vfs-http` | `core/crates/pa-vfs-http` | 3 | Media behind plain HTTP links (NET-018): a byte-range HTTP file for pa-vfs, the link policy that keeps playlists from reaching into the LAN or the device, .strm files and M3U/M3U8 playlists as a read-only source |
+| `pa-vfs-nfs` | `core/crates/pa-vfs-nfs` | 1 | NFS backend of pa-vfs: a small read-only NFSv3 and NFSv4.0 client over TCP, no mount and no libnfs (NET-005) |
 | `pa-vfs-sftp` | `core/crates/pa-vfs-sftp` | 4 | SFTP backend of pa-vfs: russh + russh-sftp, host key pinned on first use (TOFU), password, keyboard-interactive and key auth, pipelined positional reads (NET-006) |
 | `pa-vfs-smb` | `core/crates/pa-vfs-smb` | 0 | SMB2/3 backend of pa-vfs over libsmb2: NTLMSSP, signing, SMB3 encryption, pooled connections, read-ahead with parallel prefetch (NET-003) |
 | `pa-vfs-webdav` | `core/crates/pa-vfs-webdav` | 7 | WebDAV backend of pa-vfs: PROPFIND listing, Range reads with read-ahead, Basic and Digest auth, redirects, TLS pinning (NET-004) |

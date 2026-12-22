@@ -107,6 +107,7 @@ String sourceFormErrorText(AppLocalizations l, SourceFormError e) =>
       SourceFormError.credentialsInAddress => l.sourcesFormErrorCredentials,
       SourceFormError.tlsPin => l.sourcesFormErrorTlsPin,
       SourceFormError.playlistAddress => l.sourcesFormErrorPlaylist,
+      SourceFormError.nfsUser => l.sourcesFormErrorNfsUser,
     };
 
 /// `12.3 MB/s` or `850 KB/s` in the UI language's number format.
