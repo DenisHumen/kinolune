@@ -81,7 +81,9 @@ jobs:
           git init -q -b progress
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add README.md index.html progress.json NOTE.txt
+          # All the generator wrote: in a PR that adds a file, main's one does not
+          # write it yet.
+          git add .
           git commit -q -m "chore(progress): page for main $(git -C "$GITHUB_WORKSPACE" rev-parse --short=12 HEAD)"
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/progress
           {
