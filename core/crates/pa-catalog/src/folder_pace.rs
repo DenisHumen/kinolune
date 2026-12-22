@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! How often folder sync looks at the folder (SYNC-014, ADR-0137).
 //!
-//! - A title plays here (heartbeats of [`crate::api::sync::CoreSync`]):
+//! - A title plays here (heartbeats of the app):
 //!   a full round every [`PLAYING_GAP`], so the latest position is in the
 //!   folder within a second or two; pause and stop write at once.
-//! - The app is in front: a cheap look ([`pa_catalog::Catalog::folder_probe`],
+//! - The app is in front: a cheap look ([`crate::Catalog::folder_probe`],
 //!   one listing) every [`PROBE`], a round when another device's journal
 //!   changed; slower after a long quiet spell ([`probe_gap`]).
 //! - In the background, or nothing else asks: a round every [`ROUND`], as
@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
-use pa_catalog::pa_sync::hlc::system_ms;
+use pa_sync::hlc::system_ms;
 
 /// A heartbeat keeps the "playing" pace this long.
 pub const PLAYING_FOR_MS: u64 = 4_000;

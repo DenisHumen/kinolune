@@ -294,6 +294,12 @@
 	<array>
 		<string>audio</string>
 		<string>remote-notification</string>
+		<string>processing</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).downloads.kick</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).downloads.run.*</string>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>

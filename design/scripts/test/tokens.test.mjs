@@ -42,14 +42,14 @@ const srgb = (hex, alpha) => ({
 test('committed token code is up to date for every platform', async () => {
   const stale = await staleTargets(await generateAll());
   assert.deepEqual(stale.map((o) => o.lang), []);
-  assert.deepEqual(TARGETS.map((t) => t.lang), ['Dart', 'Swift', 'Kotlin', 'CSS']);
+  assert.deepEqual(TARGETS.map((t) => t.lang), ['Dart', 'Swift', 'Kotlin', 'CSS', 'CSS (admin)']);
 });
 
 test('changing a token without regenerating makes every output stale', async () => {
   await withTokens('primitive.tokens.json', (j) => { j.color.lune['600'].$value = srgb('#00787e'); }, async (dir) => {
     const outputs = await generateAll(dir);
     const stale = await staleTargets(outputs);
-    assert.deepEqual(stale.map((o) => o.lang), ['Dart', 'Swift', 'Kotlin', 'CSS']);
+    assert.deepEqual(stale.map((o) => o.lang), ['Dart', 'Swift', 'Kotlin', 'CSS', 'CSS (admin)']);
     const byLang = Object.fromEntries(outputs.map((o) => [o.lang, o.content]));
     assert.match(byLang.Dart, /accentDefault = Color\(0xFF00787E\)/);
     assert.match(byLang.Swift, /accentDefault: Color = Color\(paRGB: 0x00787E\)/);
@@ -318,4 +318,30 @@ test('a contrast stack composites literal colours, a backdrop cap and a highligh
   assert.ok(close(flattenStack(new Map(), [{ highlight: 0.1 }], [0, 0, 0]), [0.1, 0.1, 0.1]));
   // top first: a black veil at 50 % over a capped white backdrop
   assert.ok(close(flattenStack(new Map(), [{ color: '#000000', alpha: 0.5 }, { cap: 0.6 }], [1, 1, 1]), [0.3, 0.3, 0.3]));
+});
+
+// DSN-052: every figure of the council's table is pinned; the gate notices each kind of change.
+test('a broken glass pair fails the gate', async () => {
+  const pair = (j, color, alpha) => j.pairs.find((p) => p.themes === undefined && p.fg.color === color && p.bg.length === 2 && p.bg[1].alpha === alpha && p.bg[0].alpha === 0.16);
+  const broken = async (edit, expected) =>
+    withTokens('contrast.pairs.json', edit, async (dir) => {
+      const { errors } = await validate({ dir });
+      assert.ok(errors.some((e) => expected.test(e)), errors.join('\n') || 'no error');
+    });
+  // a thinner veil: the figure of the decision is not reproduced
+  await broken((j) => { pair(j, '#1A1A1B', 0.82).bg[1].alpha = 0.7; }, /the decision says 8\.37:1/);
+  // a coloured light status on a selected row of light glass is what the decision forbids
+  await broken((j) => {
+    const p = pair(j, '#1A1A1B', 0.82);
+    Object.assign(p, { fg: { color: '#2F6E42' }, min: 3, note: 'x' });
+    delete p.expect;
+  }, /#2F6E42 on .* = 2\.95:1 < 3:1/);
+  await broken((j) => { j.pairs.at(-1).themes = ['palette:onix-light']; }, /no theme "palette:onix-light"/);
+});
+
+test('a pair with "themes" is checked only there', async () => {
+  const all = (await validate()).pairs;
+  await withTokens('contrast.pairs.json', (j) => { j.pairs.push({ fg: 'text.primary', bg: ['bg.base'], min: 4.5, themes: ['dark', 'light'] }); }, async (dir) => {
+    assert.equal((await validate({ dir })).pairs, all + 2);
+  });
 });

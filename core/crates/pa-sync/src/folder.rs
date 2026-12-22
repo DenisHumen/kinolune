@@ -119,6 +119,16 @@ pub trait FolderTrust: Send + Sync {
     fn verify(&self, device: &str, text: &str, sig: &str) -> Result<(), Refusal>;
 }
 
+/// The sync of this device as folder sync sees it (SYNC-023): who writes,
+/// with which keys, and whom to tell about changes. The LAN service is one.
+pub trait FolderPeer: Send + Sync {
+    fn device_id(&self) -> &str;
+    /// The family's keys now; `None` without a family.
+    fn folder_trust(&self) -> Option<Box<dyn FolderTrust>>;
+    /// Changes of other devices arrived in the library.
+    fn library_changed(&self);
+}
+
 impl std::fmt::Debug for dyn FolderTrust + '_ {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "FolderTrust({})", self.device_id())

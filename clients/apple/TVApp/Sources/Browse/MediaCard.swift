@@ -93,7 +93,7 @@ struct PosterCard: View {
                              title: item.cardTitle, tint: item.paletteTint)
                     .frame(width: Self.width, height: Self.width * 1.5)
                     .watchedArtwork(item.watched, focused: focused)
-                    .overlay(alignment: .bottom) { ProgressBar(progress: item.progress) }
+                    .overlay(alignment: .bottom) { LiveProgressBar(item: item) }
             }
             .buttonStyle(.card)
             .focused($focused)
@@ -146,7 +146,7 @@ struct WideCard: View {
                          title: inShow ? item.episodeLabel : item.cardTitle, tint: item.paletteTint)
                 .frame(width: Self.width, height: Self.width * 9 / 16)
                 .watchedArtwork(item.watched, focused: focused)
-                .overlay(alignment: .bottom) { ProgressBar(progress: item.progress) }
+                .overlay(alignment: .bottom) { LiveProgressBar(item: item) }
                 .overlay(alignment: .topLeading) {
                     if item.upNext {
                         Text("Up Next")
@@ -207,6 +207,16 @@ struct ProgressBar: View {
             }
             .frame(height: 8)
         }
+    }
+}
+
+/// The bar of a title: it moves while another device plays it (SYNC-023).
+struct LiveProgressBar: View {
+    let item: TVItem
+    @ObservedObject private var live = LivePlayback.shared
+
+    var body: some View {
+        ProgressBar(progress: live.progress(of: item.id, stored: item.progress))
     }
 }
 

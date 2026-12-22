@@ -229,7 +229,10 @@ void main() {
         MaterialApp(
           home: NowPlayingScreen(
             controller: c,
-            audioOutput: SystemAudioOutput(channel: channel, platform: null),
+            audioOutput: SystemAudioOutput(
+              channel: channel,
+              platform: TargetPlatform.linux,
+            ),
           ),
         ),
       );

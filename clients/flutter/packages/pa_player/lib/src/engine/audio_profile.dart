@@ -55,8 +55,8 @@ class AudioProfile {
   /// Gain for files without ReplayGain tags, dB (-200..60).
   final double fallbackDb;
 
-  /// Exclusive output (WASAPI exclusive on Windows; ignored elsewhere by mpv
-  /// for now — real bit-perfect output is MUS-009).
+  /// The audio device belongs to the player alone while it plays (MUS-009):
+  /// WASAPI exclusive on Windows; not offered on other systems yet.
   final bool exclusive;
 
   /// The 10-band equalizer of the profile (MUS-015); off by default.
@@ -112,7 +112,13 @@ class AudioProfile {
 
   /// mpv properties (all of them can change while playing).
   Map<String, String> get mpvProperties => {
-    'gapless-audio': gapless ? 'yes' : 'no',
+    // MUS-009: `yes` keeps the output of the first track and resamples the
+    // rest to it; `weak` opens it anew where the format changes.
+    'gapless-audio': !gapless
+        ? 'no'
+        : exclusive
+        ? 'weak'
+        : 'yes',
     'prefetch-playlist': gapless ? 'yes' : 'no',
     'replaygain': switch (replayGain) {
       ReplayGainMode.off => 'no',
