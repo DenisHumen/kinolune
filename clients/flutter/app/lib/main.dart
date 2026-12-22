@@ -38,6 +38,7 @@ import 'offline/background_downloads.dart';
 import 'offline/network_watch.dart';
 import 'offline/offline_downloads.dart';
 import 'os_update/os_update_controller.dart';
+import 'platform/mac_accessibility.dart';
 import 'platform/app_links.dart';
 import 'platform/notice_agent.dart';
 import 'platform/form_factor.dart';
@@ -110,6 +111,8 @@ import 'sources/plus_relay.dart';
 
 Future<void> main(List<String> args) async {
   KinoluneBinding.ensureInitialized();
+  // BUG-211: VoiceOver and «Reduce motion» of a Mac.
+  unawaited(MacAccessibility.startOnMac());
   // UI-022: `kinolune://` links and files of the command line (desktop).
   LaunchLinks.initial = args;
   try {

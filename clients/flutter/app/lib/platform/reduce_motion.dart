@@ -3,6 +3,7 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
+import 'mac_accessibility.dart';
 import 'tooltip_names.dart';
 
 /// BUG-134: the system's «Reduce Motion» of iOS for every screen.
@@ -11,7 +12,8 @@ import 'tooltip_names.dart';
 /// [MediaQueryData.disableAnimations] and Apple's «Reduce Motion» only as
 /// [MediaQueryData.reduceMotion]. The app, `PaMotion` and the player ask for
 /// the first one, so on an iPhone and an iPad the setting did nothing. Under
-/// this widget either of them sets `disableAnimations`.
+/// this widget either of them sets `disableAnimations`. On a Mac Flutter
+/// reports nothing, so its settings come from [MacAccessibility] (BUG-211).
 ///
 /// It reaches only code that reads [MediaQuery]; Flutter's own animations
 /// follow [ReduceMotionBinding].
@@ -24,9 +26,15 @@ class SystemReduceMotion extends StatelessWidget {
   Widget build(BuildContext context) {
     final data = MediaQuery.of(context);
     // Always the same tree: turning the setting on keeps every state.
-    return MediaQuery(
-      data: data.copyWith(
-        disableAnimations: data.disableAnimations || data.reduceMotion,
+    return ValueListenableBuilder(
+      valueListenable: MacAccessibility.instance,
+      builder: (context, mac, child) => MediaQuery(
+        data: data.copyWith(
+          disableAnimations:
+              data.disableAnimations || data.reduceMotion || mac.reduceMotion,
+          accessibleNavigation: data.accessibleNavigation || mac.voiceOver,
+        ),
+        child: child!,
       ),
       child: child,
     );
@@ -44,7 +52,8 @@ mixin ReduceMotionBinding on SemanticsBinding {
   @override
   bool get disableAnimations =>
       super.disableAnimations ||
-      platformDispatcher.accessibilityFeatures.reduceMotion;
+      platformDispatcher.accessibilityFeatures.reduceMotion ||
+      MacAccessibility.instance.value.reduceMotion;
 }
 
 /// The app's binding; `main` creates it before anything else.
