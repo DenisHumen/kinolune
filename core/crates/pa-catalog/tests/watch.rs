@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-use pa_catalog::watch::{LibraryWatcher, WatchEvent, WatchMode, WatchOptions};
+use pa_catalog::watch::{LibraryWatcher, WatchEvent, WatchMode, WatchOptions, WatchReason};
 use pa_catalog::{Catalog, RescanReport};
 use pa_scanner::CancelToken;
 use pa_vfs::VfsPath;
@@ -190,4 +190,45 @@ fn sources_without_auto_scan_are_not_followed() {
     assert!(!cat.sources().unwrap()[0].auto_scan);
     let (watcher, _rx) = start(&cat, WatchOptions::default());
     assert!(watcher.sources().is_empty());
+}
+
+/// BUG-221: the app restarts the watcher after every change of the sources,
+/// which cancels the scan that runs. On an iPhone that was the first scan of
+/// all: the files were stored, their albums never.
+#[test]
+fn a_cancelled_scan_is_finished_by_the_next_watcher() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    media(&root, "Music/Artist/Album/01 - One.flac", 1);
+    media(&root, "Music/Artist/Album/02 - Two.flac", 2);
+    let cat = Arc::new(Catalog::open(dir.path().join("db/library.db")).unwrap());
+    let id = cat
+        .add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap()
+        .id;
+    let cancel = CancelToken::new();
+    cat.scan(None, &cancel, &mut |u| {
+        if u.source_id.is_some() {
+            cancel.cancel();
+        }
+    })
+    .unwrap();
+    assert!(cat.music_tracks().unwrap().is_empty());
+    assert_eq!(cat.sources_to_finish().unwrap(), [id]);
+
+    let quiet = WatchOptions {
+        scan_on_start: false,
+        ..WatchOptions::default()
+    };
+    let (watcher, rx) = start(&cat, quiet);
+    let event = rx.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert_eq!(event.reason, WatchReason::Unfinished);
+    assert_eq!(cat.music_tracks().unwrap().len(), 2);
+    assert!(cat.sources_to_finish().unwrap().is_empty());
+    drop(watcher);
+
+    // The same for a rescan of some folders.
+    let folder = VfsPath::parse("/Music").unwrap();
+    cat.rescan_folders(id, &[folder], &cancel).unwrap();
+    assert_eq!(cat.sources_to_finish().unwrap(), [id]);
 }
