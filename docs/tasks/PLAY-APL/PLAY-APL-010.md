@@ -2,3 +2,4 @@
   - Что: оверлей libass, PGS и VobSub (CALayer) из PLAY-006, композиция с учётом PQ.
   - deps: PLAY-APL-005, PLAY-006 · size: M · parallel: yes · веха: M5 · ref: 02 §2.6
   - done when: golden-кадры совпадают с десктопным рендером.
+  - Сделано 2026-12-22: `SubtitleOverlay` в `AlphaPlayerKit`; 8 эталонных кадров совпали на симуляторе Apple TV. Яркость поверх HDR проверяется на устройстве (`docs/checks/tvos/PLAY-APL-005.md`, шаг 6). Галочка — вместе с `PLAY-APL-005`, от которого задача зависит.

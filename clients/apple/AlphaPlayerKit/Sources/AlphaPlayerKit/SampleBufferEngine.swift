@@ -51,9 +51,9 @@ public struct SampleBufferEngineConfiguration {
 ///   the serial of the restart they belong to, and older ones are dropped.
 /// - `open`, `seek` and a change of the audio track restart the pipeline at
 ///   a position; it plays when both renderers have enough to start.
-/// - Text subtitles, embedded and sidecar, come to `setSubtitleTextHandler`;
-///   the player UI draws them. Picture subtitles are listed only when the
-///   engine can show them (not yet, PLAY-APL-010).
+/// - Plain text subtitles, embedded and sidecar, come to
+///   `setSubtitleTextHandler`; the player UI draws them. ASS, PGS and VobSub
+///   are drawn here, on a layer over the film (`SubtitleOverlay`).
 public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     /// One `open`/`jump`/auto-advance in progress.
     private struct Load {
@@ -68,6 +68,12 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         case sidecar(Int)
     }
 
+    private enum Sidecar {
+        case text(SidecarSubtitles)
+        /// An ASS or SSA file in UTF-8.
+        case styled(Data)
+    }
+
     private struct Listed {
         var track: Track
         var source: Source
@@ -76,6 +82,9 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     /// Show it in a view (`SampleBufferVideoView`) or hand it to picture in
     /// picture. Commands go through the engine only.
     public let displayLayer = AVSampleBufferDisplayLayer()
+
+    /// The drawn subtitles, for the view.
+    let subtitles = SubtitleOverlay()
 
     private let configuration: SampleBufferEngineConfiguration
     private let queue = DispatchQueue(label: "dev.projectalpha.player.samplebuffer", qos: .userInitiated)
@@ -106,7 +115,9 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     private var subtitleTracks: [Listed] = []
     private var selectedAudio: Int32?
     private var selectedSubtitle: Source?
-    private var sidecars: [SidecarSubtitles] = []
+    private var sidecars: [Sidecar] = []
+    /// The chosen subtitles are drawn on `subtitles`.
+    private var drawsSubtitles = false
     private var subtitleDelayMs: Int64 = 0
     private var subtitleTextHandler: ((String?) -> Void)?
     private var shownSubtitleText: String?
@@ -126,10 +137,16 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         audioRenderer.audioTimePitchAlgorithm = .timeDomain
         audioRenderer.isMuted = configuration.muted
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + 0.05, repeating: 0.05, leeway: .milliseconds(10))
+        schedule(timer, every: Self.tickInterval)
         timer.setEventHandler { [weak self] in self?.tick() }
         timer.resume()
         self.timer = timer
+    }
+
+    private static let tickInterval = 0.05
+
+    private func schedule(_ timer: DispatchSourceTimer?, every interval: TimeInterval) {
+        timer?.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(Int(interval * 200)))
     }
 
     deinit {
@@ -194,6 +211,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         sidecars = []
         selectedAudio = nil
         selectedSubtitle = nil
+        drawSubtitles(with: nil)
         forceSoftware = false
         refusedPassthrough = false
         stalls = 0
@@ -243,7 +261,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
             if stream.is_default, selectedAudio == nil { selectedAudio = stream.index }
         }
         if selectedAudio == nil, case let .stream(index)? = audioTracks.first?.source { selectedAudio = index }
-        for stream in streams where stream.kind == PAFF_SUBTITLE && !stream.bitmap {
+        for stream in streams where stream.kind == PAFF_SUBTITLE {
             subtitleTracks.append(Listed(track: Self.track(stream, id: .subtitle(subtitleTracks.count)), source: .stream(stream.index)))
         }
         guard videoInfo != nil || selectedAudio != nil else {
@@ -274,7 +292,14 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         if let audio { wanted.insert(audio.stream) }
         primedVideo = video == nil
         primedAudio = audio == nil
-        serial = demuxer.restart(at: targetUs, streams: wanted)
+        // At the start of an item the subtitles are not chosen yet, but soon.
+        var preroll = load != nil && !subtitleTracks.isEmpty
+        var subtitle: Int32?
+        if case let .stream(index)? = selectedSubtitle {
+            preroll = true
+            subtitle = index
+        }
+        serial = demuxer.restart(at: targetUs, streams: wanted, preroll: preroll, subtitle: subtitle)
         // Right at the end there is no later picture: show the last one.
         let duration = demuxer.durationUs
         let shown = duration > 0 && targetUs > duration - 200_000 ? max(0, duration - 200_000) : targetUs
@@ -375,6 +400,8 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         emit(.tracksChanged(audio: audioTracks.map(\.track), subtitles: subtitleTracks.map(\.track)))
         emit(.trackSelected(kind: .audio, id: audioOff ? nil : id(of: selectedAudio.map(Source.stream), in: audioTracks)))
         emit(.trackSelected(kind: .subtitle, id: nil))
+        let film = size.map { CGSize(width: Int($0.width), height: Int($0.height)) } ?? .zero
+        DispatchQueue.main.async { [subtitles] in subtitles.setFilm(film) }
         videoChanged?()
         sendPosition()
         if let failure = demuxer.failure { log("demuxer: \(failure)") }
@@ -493,6 +520,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
             if changed { restart(at: nowUs()) }
         case .subtitle:
             selectedSubtitle = chosen?.source
+            drawSubtitles(with: painter(for: chosen?.source))
             updateSubtitleText()
         }
         emit(.trackSelected(kind: kind, id: id))
@@ -520,6 +548,40 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
 
     // MARK: - Subtitles
 
+    /// What draws `source`; `nil` for plain text.
+    private func painter(for source: Source?) -> SubtitlePainter? {
+        guard let source, let demuxer else { return nil }
+        let video = videoInfo.map { CGSize(width: Int($0.width), height: Int($0.height)) } ?? .zero
+        // Without a word about it, HD is BT.709.
+        let bt709 = videoInfo.map { $0.color_matrix == 1 || ($0.color_matrix == 2 && $0.height >= 720) } ?? false
+        switch source {
+        case let .stream(index):
+            guard let info = demuxer.streams.first(where: { $0.index == index }) else { return nil }
+            if info.styled {
+                return StyledPainter(script: demuxer.styledHeader(index), video: video, bt709: bt709, demuxer: demuxer, stream: index)
+            }
+            guard info.bitmap else { return nil }
+            do {
+                return try PicturePainter(info: info, video: video, demuxer: demuxer)
+            } catch {
+                log("subtitles: \(error)")
+                return nil
+            }
+        case let .sidecar(index):
+            guard case let .styled(script) = sidecars[index] else { return nil }
+            return StyledPainter(script: script, video: video, bt709: bt709, demuxer: demuxer, stream: nil)
+        }
+    }
+
+    private func drawSubtitles(with painter: SubtitlePainter?) {
+        guard painter != nil || drawsSubtitles else { return }
+        drawsSubtitles = painter != nil
+        subtitles.use(painter)
+        // Moving and fading signs need the rate of the film.
+        let rate = painter is StyledPainter ? min(30, max(24, videoInfo?.fps ?? 24)) : 1 / Self.tickInterval
+        schedule(timer, every: 1 / rate)
+    }
+
     private func updateSubtitleText() {
         guard folded.loaded, let selectedSubtitle else {
             showSubtitle(nil)
@@ -530,9 +592,15 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
             showSubtitle(nil)
             return
         }
+        if drawsSubtitles {
+            showSubtitle(nil)
+            subtitles.update(atUs: atMs * 1000)
+            return
+        }
         switch selectedSubtitle {
         case let .stream(index): showSubtitle(demuxer?.text(index, at: atMs * 1000))
-        case let .sidecar(index): showSubtitle(sidecars[index].text(atMs: UInt64(atMs)))
+        case let .sidecar(index):
+            if case let .text(parsed) = sidecars[index] { showSubtitle(parsed.text(atMs: UInt64(atMs))) }
         }
     }
 
@@ -571,9 +639,12 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         }.resume()
     }
 
-    private static func parse(_ data: Data, _ uri: String) throws -> SidecarSubtitles {
+    private static func parse(_ data: Data, _ uri: String) throws -> Sidecar {
         do {
-            return try SidecarSubtitles.parse(data: data)
+            return .text(try SidecarSubtitles.parse(data: data))
+        } catch SidecarSubtitleError.unsupportedFormat("ass") {
+            let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
+            return .styled(Data(text.utf8))
         } catch SidecarSubtitleError.unsupportedFormat(let format) {
             throw EngineError.Unsupported(details: "\(format) sidecar subtitles: \(uri)")
         } catch {
@@ -581,10 +652,15 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         }
     }
 
-    private func addSidecar(_ parsed: SidecarSubtitles, title: String?, language: String?, select: Bool) {
+    private func addSidecar(_ parsed: Sidecar, title: String?, language: String?, select: Bool) {
         let index = sidecars.count
         sidecars.append(parsed)
-        let track = Track(id: AVTrackID.sidecar(index).string, title: title, language: language, codec: parsed.codecName,
+        let codec: String
+        switch parsed {
+        case let .text(subtitles): codec = subtitles.codecName
+        case .styled: codec = "ass"
+        }
+        let track = Track(id: AVTrackID.sidecar(index).string, title: title, language: language, codec: codec,
                           channels: nil, external: true, default: false, forced: false)
         subtitleTracks.append(Listed(track: track, source: .sidecar(index)))
         emit(.tracksChanged(audio: audioTracks.map(\.track), subtitles: subtitleTracks.map(\.track)))
@@ -706,7 +782,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         try sync { try select(.subtitle, id) }
     }
 
-    /// Loads an SRT or WebVTT file and selects it.
+    /// Loads an SRT, WebVTT or ASS file and selects it.
     public func addExternalSubtitle(uri: String, title: String?) throws {
         try sync { try addExternal(uri: uri, title: title, language: nil, select: true) }
     }
@@ -780,6 +856,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
             load = nil
             tearDown()
             showSubtitle(nil)
+            drawSubtitles(with: nil)
             emit(.closed)
             closed = true
             timer?.cancel()
