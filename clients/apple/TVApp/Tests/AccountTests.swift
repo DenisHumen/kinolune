@@ -1,0 +1,350 @@
+// SPDX-License-Identifier: MPL-2.0
+// SYNC-023: the Kinolune+ account and the cloud sync of the Apple TV against
+// a made-up backend behind URLSession: the calls themselves, no network.
+import PACore
+import XCTest
+
+@testable import TVApp
+
+/// The backend: answers are set per path, requests are kept.
+final class FakeAccountServer: URLProtocol {
+    struct Answer {
+        var status = 200
+        var body = "{}"
+    }
+
+    struct Seen {
+        var method: String
+        var path: String
+        var token: String?
+        var proof: String?
+        var body: [String: String]
+    }
+
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var answers: [String: [Answer]] = [:]
+    private nonisolated(unsafe) static var log: [Seen] = []
+
+    static func reset() { lock.withLock { (answers, log) = ([:], []) } }
+    /// Answers in order; the last one stays.
+    static func answer(_ call: String, _ list: Answer...) { lock.withLock { answers[call] = list } }
+    static var seen: [Seen] { lock.withLock { log } }
+    static func count(_ call: String) -> Int { seen.filter { "\($0.method) \($0.path)" == call }.count }
+
+    override class func canInit(with _: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        var body = Data()
+        if let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while case let n = stream.read(&buffer, maxLength: 4096), n > 0 { body.append(contentsOf: buffer[..<n]) }
+        }
+        let url = request.url!
+        let method = request.httpMethod ?? ""
+        let answer = Self.lock.withLock { () -> Answer? in
+            Self.log.append(Seen(
+                method: method, path: url.path(),
+                token: request.value(forHTTPHeaderField: "Authorization"),
+                proof: request.value(forHTTPHeaderField: "Kinolune-Proof"),
+                body: (try? JSONDecoder().decode([String: String].self, from: body)) ?? [:]
+            ))
+            let call = "\(method) \(url.path())"
+            guard let list = Self.answers[call], let first = list.first else { return nil }
+            if list.count > 1 { Self.answers[call] = Array(list.dropFirst()) }
+            return first
+        }
+        guard let answer else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(answer.body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+/// Keys without the Keychain; a proof says what it signed.
+private final class Keys: DeviceKeys, @unchecked Sendable {
+    private let lock = NSLock()
+    private var number = 1
+    var current: Int { lock.withLock { number } }
+    func key(of _: String) -> CloudDeviceKey {
+        let n = current
+        return CloudDeviceKey(publicKey: "key\(n)", thumbprint: "print\(n)", created: false)
+    }
+
+    func rotate(_ account: String) -> CloudDeviceKey {
+        lock.withLock { number += 1 }
+        return key(of: account)
+    }
+
+    func prove(_ account: String, _ method: String, _ path: String, _ body: Data, _ token: String?) -> String {
+        "\(account) \(method) \(path) \(body.count) \(token ?? "")"
+    }
+}
+
+private final class Box: @unchecked Sendable {
+    private let lock = NSLock()
+    private var kept: String?
+    var value: String? {
+        get { lock.withLock { kept } }
+        set { lock.withLock { kept = newValue } }
+    }
+}
+
+@MainActor
+final class AccountTests: XCTestCase {
+    private let box = Box()
+    private let keys = Keys()
+
+    override func setUp() async throws { FakeAccountServer.reset() }
+
+    private func model() -> AccountModel {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FakeAccountServer.self]
+        let backend = HTTPAccountBackend(baseURL: URL(string: "https://account.invalid")!, configuration: configuration)
+        let box = box
+        return AccountModel(
+            backend: backend, keys: keys,
+            store: SessionStore(load: { box.value }, save: { box.value = $0 })
+        )
+    }
+
+    private func until(_ what: String, _ ok: () -> Bool) async throws {
+        for _ in 0 ..< 300 where !ok() { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(ok(), what)
+    }
+
+    /// A backend with a Kinolune+ account.
+    private func plus(_ entitlement: String = #"{"plan":"plus","until_ms":4102444800000}"#) {
+        FakeAccountServer.answer("POST /v1/auth/apple/browser", .init(
+            body: #"{"request_id":"r1","url":"https://account.invalid/s","user_code":"ABCD-1234","interval_s":1}"#
+        ))
+        FakeAccountServer.answer(
+            "POST /v1/auth/browser/poll", .init(status: 202), .init(body: #"{"session":"s1","account_id":"a1"}"#)
+        )
+        FakeAccountServer.answer("GET /v1/account", .init(
+            body: #"{"account_id":"a1","identities":[{"provider":"apple","email":"viewer@example.com"}]}"#
+        ))
+        FakeAccountServer.answer("POST /v1/devices", .init(body: #"{"device_id":"d1","thumbprint":"print1"}"#))
+        FakeAccountServer.answer("GET /v1/entitlement", .init(body: entitlement))
+        FakeAccountServer.answer("POST /v1/service-token", .init(body: #"{"token":"t1","aud":"sync","exp_ms":4102444800000}"#))
+    }
+
+    private func signedIn() async throws -> AccountModel {
+        let account = model()
+        account.signIn(.apple)
+        try await until("signed in") { account.phase == .signedIn && !account.busy }
+        return account
+    }
+
+    func testASignInOnThePhoneBringsKinolunePlus() async throws {
+        plus()
+        let account = model()
+        XCTAssertFalse(account.entitlements.allows(.cloudSync))
+        account.signIn(.apple)
+        try await until("the code") { if case .waiting = account.phase { true } else { false } }
+        guard case let .waiting(page) = account.phase else { return }
+        XCTAssertEqual(page.userCode, "ABCD-1234")
+        try await until("signed in") { account.phase == .signedIn && !account.busy }
+        XCTAssertNil(account.error)
+        XCTAssertEqual(account.account?.email, "viewer@example.com")
+        XCTAssertTrue(account.entitlements.allows(.cloudSync))
+        XCTAssertTrue(account.cloudAllowed)
+        // The device is registered with a proof over this very request.
+        let device = try XCTUnwrap(FakeAccountServer.seen.first { $0.path == "/v1/devices" })
+        XCTAssertEqual(device.body, ["public_key": "key1", "platform": "tvos"])
+        XCTAssertEqual(device.token, "Bearer s1")
+        XCTAssertTrue(try XCTUnwrap(device.proof).hasPrefix("a1 POST /v1/devices "))
+        XCTAssertNotNil(FakeAccountServer.seen.first { $0.path == "/v1/entitlement" }?.proof)
+        // Two at once ask once; the token is kept.
+        async let one = account.cloudToken()
+        async let two = account.cloudToken()
+        let tokens = try await [one, two]
+        XCTAssertEqual(tokens, ["t1", "t1"])
+        _ = try await account.cloudToken()
+        XCTAssertEqual(FakeAccountServer.count("POST /v1/service-token"), 1)
+
+        // The next launch has the session, also without a network, and does
+        // not register the device again.
+        try await until("kept") { self.box.value?.contains("print1") == true }
+        FakeAccountServer.reset()
+        let later = model()
+        await later.start()
+        XCTAssertEqual(later.phase, .signedIn)
+        XCTAssertEqual(later.error, "network")
+        XCTAssertTrue(later.cloudAllowed)
+        plus()
+        await later.refresh()
+        XCTAssertNil(later.error)
+        XCTAssertEqual(FakeAccountServer.count("POST /v1/devices"), 0)
+    }
+
+    func testAnEndedSubscriptionOnlyReadsTheCloud() async throws {
+        plus(#"{"plan":"free","read_only":true}"#)
+        let account = try await signedIn()
+        XCTAssertFalse(account.entitlements.allows(.cloudSync))
+        XCTAssertTrue(account.cloudAllowed)
+        FakeAccountServer.answer("GET /v1/entitlement", .init(body: #"{"plan":"free"}"#))
+        await account.refresh()
+        XCTAssertFalse(account.cloudAllowed)
+    }
+
+    func testARemovedDeviceComesBackWithANewKey() async throws {
+        plus()
+        FakeAccountServer.answer(
+            "GET /v1/entitlement", .init(status: 403, body: #"{"error":"device_revoked"}"#),
+            .init(body: #"{"plan":"plus"}"#)
+        )
+        let account = try await signedIn()
+        XCTAssertEqual(keys.current, 2)
+        XCTAssertEqual(FakeAccountServer.seen.filter { $0.path == "/v1/devices" }.map { $0.body["public_key"] }, ["key1", "key2"])
+        XCTAssertTrue(account.entitlements.allows(.cloudSync), "without an end")
+    }
+
+    func testALostSessionSignsOutButARefusedProofDoesNot() async throws {
+        plus()
+        let account = try await signedIn()
+        FakeAccountServer.answer("GET /v1/account", .init(status: 401, body: #"{"error":"proof_expired"}"#))
+        await account.refresh()
+        XCTAssertEqual(account.phase, .signedIn)
+        XCTAssertEqual(account.error, "proof_rejected")
+        FakeAccountServer.answer("GET /v1/account", .init(status: 401))
+        await account.refresh()
+        XCTAssertEqual(account.phase, .signedOut)
+        XCTAssertEqual(account.error, "unauthorized")
+        XCTAssertFalse(account.entitlements.allows(.cloudSync))
+        try await until("forgotten") { self.box.value == nil }
+    }
+
+    func testABannedAccountHasNoCloud() async throws {
+        plus()
+        FakeAccountServer.answer("GET /v1/account", .init(body: #"{"account_id":"a1","ban":{"reason":"made up"}}"#))
+        let account = try await signedIn()
+        XCTAssertEqual(account.account?.banReason, "made up")
+        XCTAssertFalse(account.cloudAllowed)
+        XCTAssertFalse(account.entitlements.allows(.cloudSync))
+    }
+
+    func testLeavingTheScreenStopsTheSignIn() async throws {
+        plus()
+        FakeAccountServer.answer("POST /v1/auth/browser/poll", .init(status: 202))
+        let account = model()
+        account.signIn(.apple)
+        try await until("the code") { if case .waiting = account.phase { true } else { false } }
+        account.cancelSignIn()
+        XCTAssertEqual(account.phase, .signedOut)
+        XCTAssertNil(account.error)
+        // And the user may begin again at once.
+        plus()
+        account.signIn(.apple)
+        try await until("signed in") { account.phase == .signedIn }
+    }
+
+    func testDeletingNeedsAnAnswer() async throws {
+        plus()
+        let account = try await signedIn()
+        await account.deleteAccount()
+        XCTAssertEqual(account.phase, .signedIn, "no network")
+        XCTAssertEqual(account.error, "network")
+        FakeAccountServer.answer("DELETE /v1/account", .init(body: #"{"store_subscription_may_continue":true}"#))
+        await account.deleteAccount()
+        XCTAssertEqual(account.phase, .signedOut)
+        XCTAssertTrue(account.storeSubscriptionMayContinue)
+    }
+
+    func testAccountTokensGoOverHTTPSOnly() {
+        func backend(_ url: String) -> HTTPAccountBackend? { .ofBuild(["KinoluneAccountURL": url]) }
+        XCTAssertNotNil(backend("https://account.example.com"))
+        XCTAssertNotNil(backend("http://127.0.0.1:8650"))
+        XCTAssertNil(backend("http://account.example.com"))
+        XCTAssertNil(backend(""))
+        XCTAssertNil(HTTPAccountBackend.ofBuild([:]))
+        // The tests build has none: no accounts, no requests.
+        XCTAssertNil(HTTPAccountBackend.ofBuild())
+        XCTAssertEqual(AccountModel.ofApp().phase, .unavailable)
+    }
+
+    // MARK: The cloud
+
+    private let pace = CloudSync.Pace(every: .seconds(60), settle: .milliseconds(100), retry: .milliseconds(100))
+
+    func testRoundsRunWhenThereIsAReason() async throws {
+        plus()
+        FakeAccountServer.answer("GET /v1/sync/events", .init(body: ": hello\n\ndata: 7\n\n"))
+        let account = model()
+        let cloud = CloudSync(account: account, pace: pace)
+        let service = FixtureSetup(hasPhone: false)
+        await cloud.open(service)
+        account.signIn(.apple)
+        try await until("signed in") { account.phase == .signedIn && !account.busy }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(service.rounds, 0, "off until the user turns it on")
+        XCTAssertFalse(cloud.isListening)
+
+        await cloud.setEnabled(true)
+        XCTAssertGreaterThanOrEqual(service.rounds, 1)
+        XCTAssertNil(cloud.blocked)
+        try await until("the news are open") { FakeAccountServer.count("GET /v1/sync/events") > 0 }
+        try await until("a round for the news") { service.rounds >= 2 }
+        XCTAssertEqual(FakeAccountServer.seen.first { $0.path == "/v1/sync/events" }?.token, "Bearer t1")
+        // The same number again is no news.
+        let before = service.rounds
+        try await until("the news again") { FakeAccountServer.count("GET /v1/sync/events") > 1 }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(service.rounds, before)
+
+        cloud.changed()
+        cloud.changed()
+        try await until("a round for the change") { service.rounds == before + 1 }
+
+        cloud.hide()
+        XCTAssertFalse(cloud.isListening)
+        cloud.resume()
+        try await until("a round in front") { service.rounds == before + 2 }
+        await cloud.setEnabled(false)
+        cloud.changed()
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(service.rounds, before + 2)
+        XCTAssertFalse(cloud.isListening)
+    }
+
+    func testAFailedRoundIsTriedAgain() async throws {
+        plus()
+        let account = try await signedIn()
+        let cloud = CloudSync(account: account, pace: pace)
+        let service = FixtureSetup(hasPhone: false)
+        service.cloudError = "unavailable"
+        await cloud.open(service)
+        await cloud.setEnabled(true)
+        XCTAssertEqual(cloud.status.lastError, "unavailable")
+        try await until("again and again") { service.rounds >= 3 }
+        service.cloudError = nil
+        try await until("it worked") { cloud.status.lastError == nil }
+        await cloud.setEnabled(false)
+    }
+
+    func testWithoutKinolunePlusNothingGoesOut() async throws {
+        plus(#"{"plan":"free"}"#)
+        let account = try await signedIn()
+        let cloud = CloudSync(account: account, pace: pace)
+        let service = FixtureSetup(hasPhone: false)
+        await cloud.open(service)
+        await cloud.setEnabled(true)
+        cloud.changed()
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(service.rounds, 0)
+        XCTAssertEqual(cloud.blocked, "plus_required")
+        XCTAssertEqual(FakeAccountServer.count("POST /v1/service-token"), 0)
+        XCTAssertFalse(cloud.isListening)
+        // Bought on the phone meanwhile.
+        FakeAccountServer.answer("GET /v1/entitlement", .init(body: #"{"plan":"plus"}"#))
+        await account.refresh()
+        try await until("a round at once") { service.rounds >= 1 }
+        XCTAssertNil(cloud.blocked)
+        await cloud.setEnabled(false)
+    }
+}

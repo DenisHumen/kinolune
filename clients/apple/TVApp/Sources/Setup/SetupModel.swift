@@ -38,6 +38,10 @@ final class SetupModel: ObservableObject {
     private var fillWhenOpen = false
     /// Files or profiles came: the screens read the library again.
     var onLibraryChanged: (() async -> Void)?
+    /// SYNC-023: own changes wait for the cloud.
+    var onCloudPending: (() -> Void)?
+    /// The devices of the family, or its key, changed.
+    var onFamilyChanged: (() -> Void)?
     /// TV-014: the name of another device and the title it started.
     var onPlayingElsewhere: ((String, String) -> Void)?
 
@@ -137,7 +141,12 @@ final class SetupModel: ObservableObject {
 
     private func changed(_ change: FamilyChange) async {
         guard let service else { return }
+        if change == .cloudPending {
+            onCloudPending?()
+            return
+        }
         devices = await Task.detached { service.devices }.value
+        if change == .devices { onFamilyChanged?() }
         guard change == .library else { return }
         await onLibraryChanged?()
         LivePlayback.shared.libraryReloaded()
