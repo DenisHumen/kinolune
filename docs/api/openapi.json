@@ -10294,7 +10294,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Default 10 (TWI-019).",
+            "description": "Default 10 (TWI-019); 0 keeps any number.",
             "default": null,
             "minimum": 0
           },
@@ -10312,7 +10312,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Default 14 (TWI-019).",
+            "description": "Default 14 (TWI-019); 0 keeps recordings of any age.",
             "default": null,
             "minimum": 0
           },

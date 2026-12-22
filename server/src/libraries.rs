@@ -63,6 +63,9 @@ use crate::config::{LibraryConfig, MetadataConfig};
 use crate::http::PeerAddr;
 use crate::media::Media;
 
+/// Name of the library [`Libraries::add_recordings`] makes.
+#[cfg(feature = "twitch")]
+const RECORDINGS_LIBRARY: &str = "Twitch";
 /// Folders offered first in the folder picker when `[folders] roots` is
 /// empty, if they exist (the Docker image mounts media under `/media`), plus
 /// the home folder. They are shortcuts: without `[folders] roots` the
@@ -436,6 +439,47 @@ impl Libraries {
         } else {
             self.restart_watcher();
         }
+    }
+
+    /// SRV-016: the folder the server records Twitch broadcasts into becomes
+    /// a library of personal videos, so finished recordings show up on every
+    /// client. Once: `marker` remembers it, and a library the owner removed
+    /// does not come back. A folder that already is in a library stays as it
+    /// is. Returns whether a library was added. Blocking.
+    #[cfg(feature = "twitch")]
+    pub(crate) fn add_recordings(
+        &self,
+        dir: &Path,
+        marker: &Path,
+    ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = lock(&ONE);
+        if marker.exists() {
+            return Ok(false);
+        }
+        let dir = std::fs::canonicalize(dir)?;
+        let taken = self.inner.catalog.sources()?.iter().any(|s| {
+            s.local_root
+                .as_ref()
+                .is_some_and(|r| r.starts_with(&dir) || dir.starts_with(r))
+        });
+        if !taken {
+            let source = self.inner.catalog.add_source(
+                None,
+                "local",
+                RECORDINGS_LIBRARY,
+                &dir.to_string_lossy(),
+                None,
+            )?;
+            self.inner
+                .catalog
+                .set_source_content(source.id, ContentType::Personal, None)?;
+            tracing::info!(library = source.id, "library of Twitch recordings created");
+            self.emit(LibraryEvent::LibrariesChanged);
+            self.request_scan(Some(source.id));
+        }
+        std::fs::write(marker, b"")?;
+        Ok(!taken)
     }
 
     /// Stops scans, the watcher and the metadata worker. Blocks for up to

@@ -494,6 +494,95 @@ impl From<pa_remote::admin::AnidbStatus> for CoreServerAnidb {
     }
 }
 
+/// Twitch on a server (SRV-016).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerTwitch {
+    pub available: bool,
+    /// `not_in_this_build`, `no_client_id` or `disabled`.
+    pub unavailable_reason: Option<String>,
+    pub signed_in: bool,
+    /// Twitch login of the server's account.
+    pub login: Option<String>,
+    /// A sign-in that waits for its code.
+    pub pending: Option<CoreServerTwitchLogin>,
+    /// The last sign-in failed: `access_denied`, `expired`, …
+    pub login_error: Option<String>,
+    pub recording_allowed: bool,
+    /// Why not, an error code.
+    pub recording_blocked: Option<String>,
+    /// Recordings started since the server started.
+    pub recordings_started: u32,
+}
+
+/// The code of a server's Twitch sign-in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerTwitchLogin {
+    pub user_code: String,
+    /// The activation page, the code included.
+    pub verification_uri: String,
+    /// When the code stops working (Unix ms).
+    pub expires_at_ms: i64,
+}
+
+/// A channel a server records.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerTwitchRule {
+    pub user_id: String,
+    pub login: Option<String>,
+    pub display_name: Option<String>,
+    pub quality: String,
+    pub with_chat: bool,
+    /// Keep this many days.
+    pub keep_days: Option<u32>,
+    /// Keep this many latest recordings.
+    pub keep_last: Option<u32>,
+    /// Only these categories (game ids).
+    pub categories: Option<Vec<String>>,
+    pub enabled: bool,
+}
+
+impl From<pa_remote::admin::TwitchLogin> for CoreServerTwitchLogin {
+    fn from(l: pa_remote::admin::TwitchLogin) -> Self {
+        Self {
+            user_code: l.user_code,
+            verification_uri: l.verification_uri,
+            expires_at_ms: l.expires_at_ms,
+        }
+    }
+}
+
+impl From<pa_remote::admin::TwitchStatus> for CoreServerTwitch {
+    fn from(s: pa_remote::admin::TwitchStatus) -> Self {
+        Self {
+            available: s.available,
+            unavailable_reason: s.unavailable_reason,
+            signed_in: s.signed_in,
+            login: s.login,
+            pending: s.pending_login.map(Into::into),
+            login_error: s.login_error,
+            recording_allowed: s.recording_allowed,
+            recording_blocked: s.recording_blocked,
+            recordings_started: s.recordings_started,
+        }
+    }
+}
+
+impl From<pa_remote::admin::TwitchRule> for CoreServerTwitchRule {
+    fn from(r: pa_remote::admin::TwitchRule) -> Self {
+        Self {
+            user_id: r.user_id,
+            login: r.login,
+            display_name: r.display_name,
+            quality: r.quality,
+            with_chat: r.with_chat,
+            keep_days: r.retention_days,
+            keep_last: r.keep_last_n,
+            categories: r.categories,
+            enabled: r.enabled,
+        }
+    }
+}
+
 fn client(address: &str, fingerprint: Option<&str>) -> AdminResult<Client> {
     let address = pa_remote::normalize_address(address)?;
     let trust = match fingerprint.map(str::trim).filter(|f| !f.is_empty()) {
@@ -745,6 +834,58 @@ impl CoreServerAdmin {
     /// Removes the AniDB account of this server.
     pub fn remove_anidb(&self) -> AdminResult<()> {
         Ok(self.client.remove_anidb()?)
+    }
+
+    /// Twitch on this server (SRV-016); `None` for a server that does not
+    /// know it yet.
+    pub fn twitch_status(&self) -> AdminResult<Option<CoreServerTwitch>> {
+        Ok(self.client.twitch_status()?.map(Into::into))
+    }
+
+    /// Starts the server's Twitch sign-in; the server waits for the code.
+    pub fn twitch_login(&self) -> AdminResult<CoreServerTwitchLogin> {
+        Ok(self.client.twitch_login()?.into())
+    }
+
+    /// Signs the server out of Twitch; its rules stay.
+    pub fn twitch_sign_out(&self) -> AdminResult<()> {
+        Ok(self.client.twitch_sign_out()?)
+    }
+
+    /// The channels this server records.
+    pub fn twitch_rules(&self) -> AdminResult<Vec<CoreServerTwitchRule>> {
+        Ok(self
+            .client
+            .twitch_rules()?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    /// Records the channel `login` on this server, or changes how; what is
+    /// `None` is the server's default.
+    pub fn set_twitch_rule(
+        &self,
+        login: String,
+        quality: Option<String>,
+        with_chat: Option<bool>,
+        keep_days: Option<u32>,
+        keep_last: Option<u32>,
+        categories: Option<Vec<String>>,
+    ) -> AdminResult<CoreServerTwitchRule> {
+        let settings = pa_remote::admin::TwitchRuleSettings {
+            quality,
+            with_chat,
+            retention_days: keep_days,
+            keep_last_n: keep_last,
+            categories,
+        };
+        Ok(self.client.set_twitch_rule(&login, &settings)?.into())
+    }
+
+    /// Stops recording the channel with the Twitch id `user_id`.
+    pub fn delete_twitch_rule(&self, user_id: String) -> AdminResult<()> {
+        Ok(self.client.delete_twitch_rule(&user_id)?)
     }
 
     /// `host:port` of this server, as other members link to it.
