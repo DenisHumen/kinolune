@@ -20,6 +20,7 @@ import 'artwork.dart';
 import 'card_preview.dart';
 import 'empty_art.dart';
 import 'focusable.dart';
+import 'tv_idle.dart';
 import 'watched_art.dart';
 import 'watched_dim.dart';
 
@@ -926,24 +927,26 @@ class _Caption extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => MouseRegion(
-    cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      // The card above is the button for screen readers; a second "tap"
-      // node with the caption would be a duplicate (UI-021).
-      excludeFromSemantics: true,
-      child: SizedBox(
-        width: double.infinity,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // The first line is the title the card is already named with:
-            // screen readers read it twice (QA-009).
-            if (children.isNotEmpty) ExcludeSemantics(child: children.first),
-            ...children.skip(1),
-          ],
+  Widget build(BuildContext context) => TvIdleCaption(
+    child: MouseRegion(
+      cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        // The card above is the button for screen readers; a second "tap"
+        // node with the caption would be a duplicate (UI-021).
+        excludeFromSemantics: true,
+        child: SizedBox(
+          width: double.infinity,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // The first line is the title the card is already named with:
+              // screen readers read it twice (QA-009).
+              if (children.isNotEmpty) ExcludeSemantics(child: children.first),
+              ...children.skip(1),
+            ],
+          ),
         ),
       ),
     ),

@@ -13,7 +13,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart' show PlayerScreen;
+
+import '../theme/kinolune_theme.dart';
 
 /// How long without input before the dim.
 const tvIdleAfter = Duration(seconds: 8);
@@ -135,6 +138,46 @@ class TvIdleDim extends StatelessWidget {
     builder: (_, value, child) => _LightOpacity(opacity: value, child: child),
     child: child,
   );
+}
+
+/// The caption under a card on a TV: it is outside the card's own focus, so
+/// it fades here together with the card, and stays bright under the card in
+/// focus. A direct child of the column that holds the card.
+class TvIdleCaption extends StatelessWidget {
+  const TvIdleCaption({super.key, required this.child});
+
+  final Widget child;
+
+  /// Whether the focus is on the card in the same column. No input moves the
+  /// focus while idle, so it is enough to look when the dim comes.
+  static bool _cardFocused(BuildContext context) {
+    Element? column;
+    context.visitAncestorElements((e) {
+      if (e.widget is! Flex) return true;
+      column = e;
+      return false;
+    });
+    var found = false;
+    FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+      found = identical(e, column);
+      return !found;
+    });
+    return found;
+  }
+
+  @override
+  Widget build(BuildContext context) => KDensity.of(context).isTv
+      ? ValueListenableBuilder<bool>(
+          valueListenable: TvIdle.idle,
+          child: child,
+          builder: (context, idle, child) => TvIdleDim(
+            opacity: idle && !_cardFocused(context) ? tvIdleDimOpacity : 1,
+            duration: PaMotion.of(context)
+                .duration(idle ? KMotion.focusOut * 3 : KMotion.focus),
+            child: child!,
+          ),
+        )
+      : child;
 }
 
 class _LightOpacity extends SingleChildRenderObjectWidget {
