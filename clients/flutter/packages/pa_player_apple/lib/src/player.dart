@@ -18,12 +18,7 @@ class PlayerItem {
   /// Local image file (poster) for Now Playing.
   final String? artworkPath;
 
-  Map<String, Object?> toJson() => {
-    'uri': uri,
-    'title': ?title,
-    'subtitle': ?subtitle,
-    'artwork': ?artworkPath,
-  };
+  Map<String, Object?> toJson() => {'uri': uri, 'title': ?title, 'subtitle': ?subtitle, 'artwork': ?artworkPath};
 }
 
 /// Starts the native player from the app.
@@ -65,15 +60,13 @@ class PaPlayerApple {
       'native_osd': nativeOsd,
       'osd_entrypoint': osdEntrypoint,
     });
-    return state == null
-        ? null
-        : (jsonDecode(state) as Map).cast<String, Object?>();
+    return state == null ? null : (jsonDecode(state) as Map).cast<String, Object?>();
   }
 
   /// Starts the OSD engine in advance so opening the player does not wait
   /// for Dart to start.
-  static Future<void> prewarmOsd({String osdEntrypoint = 'osdMain'}) => channel
-      .invokeMethod<void>('prewarmOsd', {'osd_entrypoint': osdEntrypoint});
+  static Future<void> prewarmOsd({String osdEntrypoint = 'osdMain'}) =>
+      channel.invokeMethod<void>('prewarmOsd', {'osd_entrypoint': osdEntrypoint});
 
   /// Whether this device can show picture in picture.
   static Future<bool> isPictureInPictureSupported() async =>
