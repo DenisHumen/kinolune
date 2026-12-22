@@ -116,6 +116,7 @@ pub mod anime_signals;
 mod audiobooks;
 pub mod book_metadata;
 mod book_names;
+pub mod cloud_rounds;
 mod cloud_state;
 mod cloud_sync;
 mod connect;

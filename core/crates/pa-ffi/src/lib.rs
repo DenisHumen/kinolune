@@ -10,6 +10,9 @@
 
 uniffi::setup_scaffolding!();
 
+mod cloud_device;
+#[cfg(test)]
+mod cloud_fake;
 mod discovery;
 mod events;
 mod family;
@@ -26,6 +29,7 @@ mod twitch;
 mod twitch_chat;
 mod version;
 
+pub use cloud_device::*;
 pub use discovery::*;
 pub use events::*;
 pub use family::*;

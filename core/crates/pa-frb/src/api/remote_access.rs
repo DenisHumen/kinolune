@@ -228,7 +228,7 @@ impl CoreSources {
             code: "invalid".into(),
             message: m.into(),
         };
-        if !super::sync::allowed_backend(&base_url) {
+        if !pa_sources::device_key::allowed_backend(&base_url) {
             return Err(invalid("the backend must be https"));
         }
         let servers = self.inner.plus_relay_nodes()?;
@@ -255,7 +255,8 @@ impl CoreSources {
                 expires_ms: None,
             });
         }
-        let auth = super::sync::CloudAuth {
+        let auth = pa_sources::device_key::CloudAuth {
+            store,
             account_id,
             token: service_token,
         };
