@@ -10,7 +10,8 @@
 // with «только чтение», the detail pages leave the button out; when that
 // is only found out on delete, a snackbar says so and nothing is deleted
 // from any source. A plan over several sources names the source of each
-// line. On TV the remote starts on «Отмена».
+// line. A file open on the server gets an explanation with «Повторить»
+// (BUG-204). On TV the remote starts on «Отмена».
 
 import 'package:material_ui/material_ui.dart';
 
@@ -29,6 +30,8 @@ const mediaDeleteCancelKey = ValueKey('media-delete-cancel');
 const mediaDeleteTrashKey = ValueKey('media-delete-trash');
 const mediaDeleteForgetKey = ValueKey('media-delete-forget');
 const mediaDeletePermanentKey = ValueKey('media-delete-permanent');
+const mediaDeleteInUseKey = ValueKey('media-delete-in-use');
+const mediaDeleteRetryKey = ValueKey('media-delete-retry');
 const mediaDeleteSizeKey = ValueKey('media-delete-size');
 
 /// Entries of a group shown before «и ещё N».
@@ -128,12 +131,27 @@ Future<bool> confirmDeleteMedia(
     ),
   );
   if (permanent == null || !context.mounted) return false;
-  try {
-    await delete.deleteMedia(ids, permanent: permanent);
-  } catch (e) {
-    debugPrint('Delete of $ids failed: $e');
-    messenger?.showSnackBar(SnackBar(content: Text(_errorText(l, e))));
-    return false;
+  while (true) {
+    try {
+      await delete.deleteMedia(ids, permanent: permanent);
+      break;
+    } catch (e) {
+      debugPrint('Delete of $ids failed: $e');
+      // BUG-204: a file open on the server. The fix is there, not in the
+      // app, so the explanation waits for the person and offers a retry.
+      if (e is MediaDeleteException &&
+          e.error == MediaDeleteError.inUse &&
+          context.mounted) {
+        final again = await showKDialog<bool>(
+          context: context,
+          builder: (_) => const _InUseDialog(),
+        );
+        if (again == true) continue;
+        return false;
+      }
+      messenger?.showSnackBar(SnackBar(content: Text(_errorText(l, e))));
+      return false;
+    }
   }
   messenger?.showSnackBar(
     SnackBar(
@@ -153,8 +171,39 @@ String _errorText(AppLocalizations l, Object e) => switch (e) {
   MediaDeleteException(error: MediaDeleteError.readOnly) =>
     l.libraryDeleteReadOnly,
   MediaDeleteException(error: MediaDeleteError.denied) => l.libraryDeleteDenied,
+  MediaDeleteException(error: MediaDeleteError.inUse) => l.libraryDeleteInUse,
   _ => l.libraryDeleteFailed,
 };
+
+/// «Файл сейчас открыт»: what holds it and «Повторить» (BUG-204).
+class _InUseDialog extends StatelessWidget {
+  const _InUseDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return AlertDialog(
+      key: mediaDeleteInUseKey,
+      title: Text(l.libraryDeleteInUseTitle),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Text(l.libraryDeleteInUse),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(l.commonCancel),
+        ),
+        FilledButton(
+          key: mediaDeleteRetryKey,
+          autofocus: true,
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(l.errorFixRetry),
+        ),
+      ],
+    );
+  }
+}
 
 class _DeleteDialog extends StatelessWidget {
   const _DeleteDialog({

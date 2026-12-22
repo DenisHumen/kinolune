@@ -47,6 +47,9 @@ enum FilesError {
 
   /// The source cannot be reached now.
   unavailable,
+
+  /// The file is open somewhere, the server refuses to change it now.
+  inUse,
   invalid,
   other,
 }
@@ -71,6 +74,7 @@ class FilesException implements Exception {
       'full' => FilesError.full,
       'cancelled' => FilesError.cancelled,
       'unavailable' => FilesError.unavailable,
+      'file_in_use' => FilesError.inUse,
       'invalid' => FilesError.invalid,
       _ => FilesError.other,
     };

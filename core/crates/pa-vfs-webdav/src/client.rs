@@ -571,7 +571,8 @@ pub(crate) fn status_error(status: StatusCode, what: &dyn fmt::Display) -> VfsEr
         404 | 409 | 410 => ErrorKind::NotFound,
         405 | 501 => ErrorKind::Unsupported,
         412 => ErrorKind::AlreadyExists,
-        423 => ErrorKind::PermissionDenied,
+        // Locked (RFC 4918 §11.3): somebody has the file open.
+        423 => ErrorKind::InUse,
         507 => ErrorKind::StorageFull,
         408 | 504 => ErrorKind::TimedOut,
         429 | 502 | 503 => ErrorKind::Unavailable,

@@ -575,6 +575,85 @@ void main() {
   });
 
   for (final (name, ff, size) in const [
+    ('desktop', FormFactor.desktop, _desktop),
+    ('tv', FormFactor.tv, _tv),
+  ]) {
+    for (final long in [8, _long]) {
+      testWidgets('$name, $long episodes: the arrows reach «Все серии», OK '
+          'opens the grid, Back returns to the button (BUG-206)', (t) async {
+        await _open(t, ff, size, long: long);
+        bool onAll() => _focusedKey('show-all-episodes') != null;
+        // From the row or its range chips, whichever is on top.
+        Future<void> up() async {
+          await pressKey(t, LogicalKeyboardKey.arrowUp);
+          if (_focusedKey('show-range-') != null) {
+            await pressKey(t, LogicalKeyboardKey.arrowUp);
+          }
+          await settle(t, 2);
+        }
+
+        await _showRow(t);
+        Focus.of(
+          t.element(
+            find
+                .descendant(of: _card(1), matching: find.byType(AnimatedScale))
+                .first,
+          ),
+        ).requestFocus();
+        await settle(t, 4);
+        // Over the left half: the season tabs, → goes on to the button.
+        await up();
+        expect(_focusedKey('show-season-'), 'show-season-1');
+        for (var i = 0; i < _seasons && !onAll(); i++) {
+          await pressKey(t, LogicalKeyboardKey.arrowRight);
+        }
+        expect(onAll(), isTrue);
+        _expectInView(t, find.byKey(showAllEpisodesKey), size);
+        // ← and ↑ return to the season.
+        await pressKey(t, LogicalKeyboardKey.arrowLeft);
+        expect(_focusedKey('show-season-'), 'show-season-1');
+
+        // Over the right half: the button (a chip counts by its own place).
+        if (long < episodeRangeSize) {
+          await _showRow(t);
+          Focus.of(
+            t.element(
+              find
+                  .descendant(
+                    of: _card(1),
+                    matching: find.byType(AnimatedScale),
+                  )
+                  .first,
+            ),
+          ).requestFocus();
+          await settle(t, 4);
+          await pressKey(t, LogicalKeyboardKey.end);
+          await settle(t, 4);
+          expect(_focusedNumber(), long);
+          await up();
+        } else {
+          for (var i = 0; i < _seasons && !onAll(); i++) {
+            await pressKey(t, LogicalKeyboardKey.arrowRight);
+          }
+        }
+        expect(onAll(), isTrue);
+
+        await pressKey(t, LogicalKeyboardKey.enter);
+        await settle(t, 8);
+        expect(find.byType(SeasonEpisodesScreen), findsOneWidget);
+        await pressKey(t, LogicalKeyboardKey.escape);
+        await settle(t, 8);
+        expect(find.byType(SeasonEpisodesScreen), findsNothing);
+        expect(onAll(), isTrue);
+        // ↓ is back in the row.
+        await pressKey(t, LogicalKeyboardKey.arrowDown);
+        expect(_focusedEpisode() ?? _focusedKey('show-range-'), isNotNull);
+        await _close(t);
+      });
+    }
+  }
+
+  for (final (name, ff, size) in const [
     ('phone', FormFactor.phone, Size(390, 844)),
     ('desktop', FormFactor.desktop, _desktop),
     ('tv', FormFactor.tv, _tv),

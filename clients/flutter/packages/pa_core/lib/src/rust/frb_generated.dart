@@ -58542,7 +58542,9 @@ class CoreLibraryImpl extends RustOpaque implements CoreLibrary {
   /// Deletes what [`library_delete_plan`](Self::library_delete_plan)
   /// shows: to the trash of each source (30 days), or for good with
   /// `permanent`; the library forgets the items. Fails with `read_only`
-  /// before anything goes when a source cannot be written.
+  /// before anything goes when a source cannot be written, and with
+  /// `file_in_use` when a file stays open on the server: the app closes
+  /// its own first (BUG-204).
   Future<CoreDeleteReport> libraryDelete({
     required List<String> itemIds,
     required bool permanent,

@@ -25,6 +25,9 @@ pub enum Error {
     /// The active profile may not do this (a wrong PIN, LIB-012).
     #[error("denied: {0}")]
     Denied(String),
+    /// A media file is open somewhere and cannot be changed now (BUG-204).
+    #[error("{0}")]
+    FileInUse(String),
     /// Sync: recording or applying an op (UI-019).
     #[error("sync: {0}")]
     Sync(String),
@@ -64,6 +67,7 @@ impl Error {
             Self::NotFound(_) => "not_found",
             Self::Invalid(_) => "invalid",
             Self::Denied(_) => "denied",
+            Self::FileInUse(_) => "file_in_use",
             Self::Sync(_) => "sync",
             Self::Provider(_) => "provider",
         }
@@ -107,6 +111,9 @@ impl From<rusqlite::Error> for Error {
 
 impl From<pa_vfs::VfsError> for Error {
     fn from(e: pa_vfs::VfsError) -> Self {
+        if e.kind() == pa_vfs::ErrorKind::InUse {
+            return Self::FileInUse(e.to_string());
+        }
         Self::Io(e.to_string())
     }
 }
@@ -127,6 +134,7 @@ mod tests {
             Error::NotFound("x".into()),
             Error::Invalid("x".into()),
             Error::Denied("x".into()),
+            Error::FileInUse("x".into()),
             Error::Sync("x".into()),
             Error::Provider("x".into()),
         ];

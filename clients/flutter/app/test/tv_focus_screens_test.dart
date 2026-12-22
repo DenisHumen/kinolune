@@ -15,14 +15,17 @@ import 'package:kinolune/diagnostics/health_screen.dart' show openHealthScreen;
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/pin_pad.dart' show showNewPinDialog;
 import 'package:kinolune/profiles/profiles_screen.dart';
 import 'package:kinolune/screens/about_screen.dart';
 import 'package:kinolune/screens/add_source_dialog.dart';
 import 'package:kinolune/screens/devices_screen.dart';
+import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart';
+import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/screens/subtitle_settings_screen.dart';
 import 'package:kinolune/screens/track_settings_screen.dart'
@@ -120,6 +123,7 @@ Future<void> _expectNoTraps(
   WidgetTester t,
   String screen, {
   String? menu,
+  bool upOpensTrailer = false,
 }) async {
   await settle(t, 4);
   var start = FocusManager.instance.primaryFocus;
@@ -150,6 +154,14 @@ Future<void> _expectNoTraps(
       await settle(t, 2);
       if (!top.isCurrent) break;
       await pressKey(t, key);
+      if (!top.isCurrent &&
+          upOpensTrailer &&
+          key == LogicalKeyboardKey.arrowUp) {
+        // UI-036: ↑ from the top row opens the trailer, Back closes it.
+        await pressKey(t, LogicalKeyboardKey.escape);
+        await settle(t, 8);
+        if (top.isCurrent) continue;
+      }
       if (!top.isCurrent) {
         // An arrow that closed the screen: a trap of another kind.
         problems.add('${key.debugName} from ${_name(from)} left the screen');
@@ -302,6 +314,47 @@ void main() {
       }
       await _done(t, services);
     });
+  });
+
+  // BUG-206: every control of a show and a movie page, «Все серии» too.
+  group('detail pages', () {
+    for (final ff in [FormFactor.tv, FormFactor.desktop]) {
+      for (final kind in [ItemKind.show, ItemKind.movie]) {
+        testWidgets('${ff.name}: the ${kind.name} page', (t) async {
+          setSurface(t, _size, dpr: 2);
+          final services = await _services();
+          final show = kind == ItemKind.show;
+          await t.pumpWidget(
+            testApp(
+              services,
+              formFactor: ff,
+              section: show ? Section.shows : Section.movies,
+            ),
+          );
+          await settle(t, 10);
+          final item =
+              (await (show
+                          ? services.library.shows()
+                          : services.library.movies())
+                      .first)
+                  .first;
+          Navigator.of(t.element(find.byType(AppShell))).push(
+            MaterialPageRoute<void>(
+              builder: (_) => show
+                  ? ShowDetailScreen(show: item)
+                  : MovieDetailScreen(item: item),
+            ),
+          );
+          await settle(t, 12);
+          await _expectNoTraps(
+            t,
+            '${ff.name} ${kind.name}',
+            upOpensTrailer: !show && ff == FormFactor.tv,
+          );
+          await _done(t, services);
+        });
+      }
+    }
   });
 
   group('settings sub-pages on TV', () {

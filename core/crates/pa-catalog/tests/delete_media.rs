@@ -5,12 +5,15 @@
 //! it. Folder rules in detail: `pa_vfs::write_contract::delete_media`.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use pa_catalog::{Catalog, Connector, Error, ItemRef, Source};
+use pa_catalog::{Catalog, Connector, Error, ItemRef, Source, SourceOpener};
 use pa_scanner::CancelToken;
 use pa_vfs::media_delete::Reason;
-use pa_vfs::{ByteSource, DirEntry, LocalFs, Metadata, Vfs, VfsPath, files};
+use pa_vfs::{
+    ByteSource, DirEntry, ErrorKind, LocalFs, Metadata, Vfs, VfsError, VfsPath, VfsWrite, files,
+};
 
 fn media(root: &Path, rel: &str, seed: u8) {
     let path = root.join(rel);
@@ -238,7 +241,6 @@ fn film(cat: &Catalog, title: &str) -> ItemRef {
 #[test]
 fn a_delete_waits_for_other_writers() {
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::time::Duration;
     let (_dir, cat, root, db) = two_films();
     let (alpha, beta) = (film(&cat, "Alpha Film"), film(&cat, "Beta Film"));
     let stop = AtomicBool::new(false);
@@ -289,4 +291,207 @@ fn files_that_are_gone_already_are_forgotten() {
     assert_eq!(movie_titles(&cat), ["Beta Film"]);
     cat.delete_items(&[beta], true).unwrap();
     assert!(movie_titles(&cat).is_empty());
+}
+
+/// A share that, like SMB, refuses to delete or move a file somebody has
+/// open.
+#[derive(Debug, Clone)]
+struct Locking {
+    fs: Arc<LocalFs>,
+    open: Arc<Mutex<Vec<VfsPath>>>,
+}
+
+#[derive(Debug)]
+struct LockedFile {
+    file: Box<dyn ByteSource>,
+    path: VfsPath,
+    open: Arc<Mutex<Vec<VfsPath>>>,
+}
+
+impl Drop for LockedFile {
+    fn drop(&mut self) {
+        let mut open = self.open.lock().unwrap();
+        let i = open.iter().position(|p| *p == self.path).unwrap();
+        open.swap_remove(i);
+    }
+}
+
+impl ByteSource for LockedFile {
+    fn size(&self) -> u64 {
+        self.file.size()
+    }
+    fn read_at(&self, offset: u64, buf: &mut [u8]) -> pa_vfs::Result<usize> {
+        self.file.read_at(offset, buf)
+    }
+}
+
+impl Locking {
+    fn check(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        let below = format!("{path}/");
+        let open = self.open.lock().unwrap();
+        if open
+            .iter()
+            .any(|p| p == path || p.as_str().starts_with(&below))
+        {
+            return Err(VfsError::new(ErrorKind::InUse, path.as_str()));
+        }
+        Ok(())
+    }
+}
+
+impl Vfs for Locking {
+    fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
+        self.fs.list(dir)
+    }
+    fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
+        self.fs.stat(path)
+    }
+    fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
+        let file = self.fs.open(path)?;
+        self.open.lock().unwrap().push(path.clone());
+        Ok(Box::new(LockedFile {
+            file,
+            path: path.clone(),
+            open: Arc::clone(&self.open),
+        }))
+    }
+    fn as_write(&self) -> Option<&dyn VfsWrite> {
+        Some(self)
+    }
+}
+
+impl VfsWrite for Locking {
+    fn create_dir(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        self.fs.create_dir(path)
+    }
+    fn write_file(
+        &self,
+        path: &VfsPath,
+        offset: u64,
+        data: &mut dyn std::io::Read,
+        len: u64,
+    ) -> pa_vfs::Result<u64> {
+        self.fs.write_file(path, offset, data, len)
+    }
+    fn rename(&self, from: &VfsPath, to: &VfsPath) -> pa_vfs::Result<()> {
+        self.check(from)?;
+        self.fs.rename(from, to)
+    }
+    fn remove_file(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        self.check(path)?;
+        self.fs.remove_file(path)
+    }
+    fn remove_dir(&self, path: &VfsPath) -> pa_vfs::Result<()> {
+        self.check(path)?;
+        self.fs.remove_dir(path)
+    }
+    fn is_symlink(&self, path: &VfsPath) -> pa_vfs::Result<bool> {
+        self.fs.is_symlink(path)
+    }
+}
+
+impl Connector for Locking {
+    fn connect(&self, _: &Source) -> Result<Arc<dyn Vfs>, Error> {
+        Ok(Arc::new(self.clone()))
+    }
+}
+
+/// [`two_films`] on a [`Locking`] share: the opener of an app and the files
+/// open now.
+fn locking() -> (tempfile::TempDir, Arc<Catalog>, Locking) {
+    let (dir, cat, root, _db) = two_films();
+    let share = Locking {
+        fs: Arc::new(LocalFs::new(&root).unwrap()),
+        open: Arc::default(),
+    };
+    cat.set_connector(Arc::new(share.clone()));
+    (dir, Arc::new(cat), share)
+}
+
+const ALPHA: &str = "/Movies/Alpha Film (2001)/Alpha Film (2001).mkv";
+const BETA: &str = "/Movies/Beta Film 2002.mkv";
+
+/// BUG-204: the app closes its own files (a player still open, trickplay,
+/// the files kept for the next range) and the delete goes through; its
+/// readers get an error, and the file is not opened again meanwhile.
+#[test]
+fn a_delete_closes_the_files_of_the_app_itself() {
+    let (_dir, cat, share) = locking();
+    let opener = SourceOpener::new(Arc::clone(&cat));
+    let source = cat.sources().unwrap()[0].id;
+    let (alpha, beta) = (film(&cat, "Alpha Film"), film(&cat, "Beta Film"));
+    let path = |p: &str| VfsPath::parse(p).unwrap();
+    let player = opener.open_file(source, &path(ALPHA)).unwrap();
+    let previews = opener.open_own(source, &path(ALPHA)).unwrap();
+    let other = opener.open_file(source, &path(BETA)).unwrap();
+    assert_eq!(share.open.lock().unwrap().len(), 3);
+
+    // The film is in a folder of its own: the plan names the folder.
+    opener.delete_items(&[alpha], false).unwrap();
+    let mut buf = [0u8; 16];
+    for f in [&player, &previews] {
+        assert_eq!(
+            f.read_at(0, &mut buf).unwrap_err().kind(),
+            ErrorKind::NotFound
+        );
+    }
+    assert_eq!(other.read_at(0, &mut buf).unwrap(), 16);
+    assert_eq!(movie_titles(&cat), ["Beta Film"]);
+
+    let closed = opener.close_files(source, &[path(BETA)]);
+    assert!(share.open.lock().unwrap().is_empty());
+    assert!(opener.open_file(source, &path(BETA)).is_err());
+    drop(closed);
+    drop(opener.open_file(source, &path(BETA)).unwrap());
+    opener.delete_items(&[beta], true).unwrap();
+    assert!(movie_titles(&cat).is_empty());
+}
+
+/// BUG-204: a file another program holds is "in use", not an unreachable
+/// source, and the library keeps the film. When it is let go while the
+/// delete tries again, the delete goes through.
+#[test]
+fn a_file_open_elsewhere_is_in_use() {
+    let (_dir, cat, share) = locking();
+    let opener = SourceOpener::new(Arc::clone(&cat));
+    let beta = film(&cat, "Beta Film");
+    let torrent = share.open(&VfsPath::parse(BETA).unwrap()).unwrap();
+    let e = opener.delete_items(&[beta], true).unwrap_err();
+    assert_eq!(e.code(), "file_in_use", "{e}");
+    assert_eq!(movie_titles(&cat), ["Alpha Film", "Beta Film"]);
+
+    std::thread::scope(|s| {
+        let delete = s.spawn(|| opener.delete_items(&[beta], true));
+        std::thread::sleep(Duration::from_millis(1500));
+        drop(torrent);
+        delete.join().unwrap().unwrap();
+    });
+    assert_eq!(movie_titles(&cat), ["Alpha Film"]);
+}
+
+/// BUG-204: after the player closed, the app does not keep the file open;
+/// while somebody holds it, it stays open.
+#[test]
+fn a_file_nobody_reads_is_closed() {
+    let (_dir, cat, share) = locking();
+    let opener = SourceOpener::new(Arc::clone(&cat)).with_idle(Duration::from_millis(200));
+    let source = cat.sources().unwrap()[0].id;
+    let path = VfsPath::parse(BETA).unwrap();
+    let count = || share.open.lock().unwrap().len();
+    let player = opener.open_file(source, &path).unwrap();
+    std::thread::sleep(Duration::from_millis(700));
+    assert_eq!(count(), 1, "still in the player");
+    drop(player);
+    // The next range request finds the same open file.
+    drop(opener.open_file(source, &path).unwrap());
+    assert_eq!(count(), 1);
+    for round in 0..2 {
+        let started = Instant::now();
+        while count() > 0 {
+            assert!(started.elapsed() < Duration::from_secs(5), "round {round}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // Opened again later: closed again.
+        drop(opener.open_file(source, &path).unwrap());
+    }
 }
