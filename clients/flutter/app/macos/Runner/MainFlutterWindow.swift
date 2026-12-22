@@ -23,6 +23,8 @@ class MainFlutterWindow: NSWindow {
     MiniWindow.shared.attach(messenger, window: self)
     // DSN-031: the system «Reduce transparency» flag for the glass.
     SystemTransparency.shared.attach(messenger)
+    // BUG-211: VoiceOver and «Reduce motion», which Flutter does not report.
+    SystemAccessibility.shared.attach(messenger)
     let windowChannel = FlutterMethodChannel(
       name: "app.kinolune/window", binaryMessenger: messenger)
     windowChannel.setMethodCallHandler { [weak self] call, result in
@@ -204,6 +206,46 @@ final class SystemTransparency: NSObject {
         self?.channel?.invokeMethod("changed", arguments: Self.reduce)
       }
     }
+  }
+}
+
+/// BUG-211: VoiceOver and System Settings → Accessibility → Display → «Reduce
+/// motion» on the channel `app.kinolune/accessibility`
+/// (lib/platform/mac_accessibility.dart): `get` answers both, `changed` sends
+/// new ones while the app runs.
+final class SystemAccessibility: NSObject {
+  static let shared = SystemAccessibility()
+
+  private var channel: FlutterMethodChannel?
+  private var display: NSObjectProtocol?
+  private var voiceOver: NSKeyValueObservation?
+
+  private static var flags: [String: Bool] {
+    [
+      "voiceOver": NSWorkspace.shared.isVoiceOverEnabled,
+      "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+    ]
+  }
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "app.kinolune/accessibility", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      result(call.method == "get" ? Self.flags : FlutterMethodNotImplemented)
+    }
+    self.channel = channel
+    guard display == nil else { return }
+    display = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+      object: nil, queue: .main
+    ) { [weak self] _ in self?.send() }
+    voiceOver = NSWorkspace.shared.observe(\.isVoiceOverEnabled) { [weak self] _, _ in
+      DispatchQueue.main.async { self?.send() }
+    }
+  }
+
+  private func send() {
+    channel?.invokeMethod("changed", arguments: Self.flags)
   }
 }
 

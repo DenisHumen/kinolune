@@ -420,7 +420,10 @@ void main() {
       expect(find.text(en.addSourceErrorNoFolder), findsOneWidget);
       await _enter(tester, 'source-folder', 'Videos');
       await _submit(tester);
-      expect(find.text(en.sourcesFormErrorFolderNotAbsolute), findsOneWidget);
+      expect(
+        find.text(en.sourcesFormErrorFolderNotAbsolute(folderExample())),
+        findsOneWidget,
+      );
       await _enter(tester, 'source-folder', '/srv/films/');
       await _submit(tester);
       final draft = _fake(services).drafts.single;
