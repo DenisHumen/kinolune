@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_review_inbox.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/episode_row.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
@@ -116,7 +117,10 @@ void main() {
       expect(
         find.descendant(
           of: card,
-          matching: find.byKey(const ValueKey('watched-next')),
+          // A TV has the label only: a frame there means focus (BUG-205).
+          matching: name == 'tv'
+              ? find.text(t.element(card).l10n.watchedNext)
+              : find.byKey(const ValueKey('watched-next')),
         ),
         findsOneWidget,
       );

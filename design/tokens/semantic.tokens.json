@@ -79,6 +79,11 @@
       "$description": "Keyboard focus ring on desktop/phone (no scale there)."
     },
     "ring-width": { "$type": "dimension", "$value": { "value": 3, "unit": "px" } },
+    "ring-gap": {
+      "$type": "dimension",
+      "$value": { "value": 3, "unit": "px" },
+      "$description": "TV: gap between a focused card and its ring (ADR-0258, K14)."
+    },
     "scale": {
       "$type": "number",
       "poster": { "$value": "{number.scale-110}", "$description": "Poster 2:3 on focus (01 §4.2: 1.10)." },

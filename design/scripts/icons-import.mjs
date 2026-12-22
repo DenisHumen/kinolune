@@ -5,6 +5,7 @@
 //
 // Usage: npm run icons:import   (needs `npm ci` in design/)
 
+import { pathToFileURL } from 'node:url';
 import { readFile, writeFile, readdir, unlink } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -66,7 +67,7 @@ async function main() {
   console.log(`imported ${wanted.size} icons into ${path.relative(process.cwd(), outDir) || outDir}`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((e) => {
     console.error(e.message);
     process.exit(1);

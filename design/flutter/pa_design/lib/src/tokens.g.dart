@@ -34,6 +34,8 @@ abstract final class PaTokens {
   static const Color stateWatched = Color(0xFF00777D);
   /// `focus.ring-width`
   static const double focusRingWidth = 3.0;
+  /// `focus.ring-gap`
+  static const double focusRingGap = 3.0;
   /// `focus.scale.poster`
   static const double focusScalePoster = 1.1;
   /// `focus.scale.card`
