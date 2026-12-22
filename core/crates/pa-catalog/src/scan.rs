@@ -119,6 +119,7 @@ struct ScanStatus<'a> {
     db: &'a Path,
     id: i64,
     error: Option<String>,
+    cancelled: bool,
 }
 
 impl<'a> ScanStatus<'a> {
@@ -134,12 +135,20 @@ impl<'a> ScanStatus<'a> {
             db,
             id,
             error: None,
+            cancelled: false,
         }
     }
 
     /// The source could not be scanned: `message` becomes its last error.
     fn fail(&mut self, message: String) {
         self.error = Some(message);
+    }
+
+    /// The scan was cancelled half-way: its end is not written, so the
+    /// source stays owed a scan
+    /// ([`Catalog::sources_to_finish`], BUG-221).
+    fn cancel(&mut self) {
+        self.cancelled = true;
     }
 
     fn write(db: &Path, sql: &str, id: i64, error: Option<&str>) {
@@ -164,6 +173,7 @@ impl Drop for ScanStatus<'_> {
                 self.id,
                 Some(&e),
             ),
+            None if self.cancelled => {}
             None => Self::write(
                 self.db,
                 "UPDATE sources SET last_scan_finished_at_ms = ?2 WHERE id = ?1",
@@ -457,7 +467,10 @@ impl Catalog {
             });
             match flow {
                 Ok(Ok(Flow::Next)) => {}
-                Ok(Ok(Flow::Stop)) => break,
+                Ok(Ok(Flow::Stop)) => {
+                    status.cancel();
+                    break;
+                }
                 Ok(Err(e)) => return Err(e),
                 Err(panic) => {
                     tracing::error!(target: "pa_catalog::scan", source = src.id, "internal error: {panic}");
@@ -582,7 +595,7 @@ impl Catalog {
         cancel: &CancelToken,
     ) -> Result<RescanReport, Error> {
         self.daily_check();
-        match self.rescan_once(source_id, folders, cancel) {
+        let done = match self.rescan_once(source_id, folders, cancel) {
             Err(e) if e.is_corrupt() => {
                 tracing::warn!(target: "pa_catalog::scan", "rescan met a damaged database: {e}");
                 match self.check_integrity(true) {
@@ -591,6 +604,24 @@ impl Catalog {
                 }
             }
             r => r,
+        };
+        if cancel.is_cancelled() {
+            self.owe_scan(source_id);
+        }
+        done
+    }
+
+    /// BUG-221: a rescan cancelled half-way may have stored files whose music
+    /// tags, groups and titles nobody would read any more, as nothing changes
+    /// in those folders. The source is owed a full scan.
+    fn owe_scan(&self, source_id: i64) {
+        if let Ok(conn) = pa_library::open(&self.path) {
+            let _ = conn.execute(
+                "UPDATE sources SET last_scan_finished_at_ms = NULL,
+                     last_scan_started_at_ms = ifnull(last_scan_started_at_ms, ?2)
+                 WHERE id = ?1",
+                params![source_id, crate::now_ms()],
+            );
         }
     }
 
