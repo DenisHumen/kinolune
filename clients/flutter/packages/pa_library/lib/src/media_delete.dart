@@ -88,6 +88,10 @@ enum MediaDeleteError {
   /// The source refused the sign-in or the access (a wrong or expired
   /// password, no rights): not the same as a read-only source.
   denied,
+
+  /// The file stays open somewhere (another program on the server, another
+  /// device), so the server refuses to delete it now (BUG-204).
+  inUse,
   other,
 }
 
@@ -102,6 +106,7 @@ class MediaDeleteException implements Exception {
       MediaDeleteException(switch (code) {
         'read_only' => MediaDeleteError.readOnly,
         'denied' => MediaDeleteError.denied,
+        'file_in_use' => MediaDeleteError.inUse,
         'unavailable' || 'unreachable' => MediaDeleteError.unavailable,
         _ => MediaDeleteError.other,
       }, message);

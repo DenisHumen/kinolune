@@ -71,6 +71,8 @@ pub enum ErrorKind {
     AlreadyExists,
     /// The share is full or over quota.
     StorageFull,
+    /// Another handle does not allow it (`STATUS_SHARING_VIOLATION`).
+    InUse,
     /// Anything else; see the message.
     Other,
 }
@@ -122,6 +124,8 @@ const STATUS_QUOTA_EXCEEDED: u32 = 0xC000_0044;
 const STATUS_MEDIA_WRITE_PROTECTED: u32 = 0xC000_00A2;
 const STATUS_CANNOT_DELETE: u32 = 0xC000_0121;
 const STATUS_NOT_SAME_DEVICE: u32 = 0xC000_00D4;
+const STATUS_SHARING_VIOLATION: u32 = 0xC000_0043;
+const STATUS_FILE_LOCK_CONFLICT: u32 = 0xC000_0054;
 
 impl Error {
     pub(crate) fn new(op: Op, errno: i32, nt_status: u32, message: String) -> Self {
@@ -223,6 +227,7 @@ fn classify(op: Op, errno: i32, nt: u32, message: &str) -> ErrorKind {
         STATUS_NOT_SUPPORTED | STATUS_NOT_SAME_DEVICE => return ErrorKind::Unsupported,
         STATUS_OBJECT_NAME_COLLISION => return ErrorKind::AlreadyExists,
         STATUS_DISK_FULL | STATUS_QUOTA_EXCEEDED => return ErrorKind::StorageFull,
+        STATUS_SHARING_VIOLATION | STATUS_FILE_LOCK_CONFLICT => return ErrorKind::InUse,
         STATUS_MEDIA_WRITE_PROTECTED | STATUS_CANNOT_DELETE => {
             return ErrorKind::PermissionDenied;
         }
@@ -336,6 +341,9 @@ mod tests {
         assert_eq!(e.kind(), ErrorKind::PermissionDenied);
         let e = Error::new(Op::Rename, 18, STATUS_NOT_SAME_DEVICE, "rename".into());
         assert_eq!(e.kind(), ErrorKind::Unsupported);
+        // BUG-204: the file is open somewhere, the server is fine.
+        let e = Error::new(Op::Unlink, 26, STATUS_SHARING_VIOLATION, "unlink".into());
+        assert_eq!(e.kind(), ErrorKind::InUse);
     }
 
     #[test]

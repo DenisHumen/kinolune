@@ -12,7 +12,7 @@ use pa_vfs::{
 
 use crate::adapt::Tuner;
 use crate::config::SmbConfig;
-use crate::pool::{Pool, map_error};
+use crate::pool::{OpenFile, Pool, map_error};
 use crate::prefetch::Prefetcher;
 use crate::source::SmbSource;
 
@@ -198,6 +198,7 @@ impl Vfs for SmbFs {
     fn open(&self, path: &VfsPath) -> Result<Box<dyn ByteSource>> {
         let p = self.share_path(path);
         let url = self.url(&p);
+        let file = OpenFile::new(Arc::clone(&self.inner), p.clone());
         let st = self.inner.pool.with_conn(&url, |c| {
             // One request on an idle path: the base round trip for the
             // tuning (NET-021).
@@ -223,12 +224,7 @@ impl Vfs for SmbFs {
                 ));
             }
         }
-        Ok(Box::new(SmbSource::new(
-            Arc::clone(&self.inner),
-            p,
-            url,
-            st.size,
-        )))
+        Ok(Box::new(SmbSource::new(file, url, st.size)))
     }
 
     fn as_write(&self) -> Option<&dyn VfsWrite> {

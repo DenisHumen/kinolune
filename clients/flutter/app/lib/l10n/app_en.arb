@@ -2653,6 +2653,10 @@
   "@filesErrFull": {
     "description": "Error."
   },
+  "filesErrInUse": "The file is open in another program. Close it there and try again.",
+  "@filesErrInUse": {
+    "description": "BUG-204: a file operation on a file that is open somewhere."
+  },
   "filesErrInvalid": "This name or place does not fit.",
   "@filesErrInvalid": {
     "description": "Error."
@@ -3429,6 +3433,14 @@
   "libraryDeleteForgotten": "Removed from the library",
   "@libraryDeleteForgotten": {
     "description": "Snackbar after an entry whose files were already gone left the library (BUG-135)."
+  },
+  "libraryDeleteInUse": "Another program on the server is using it, for example a torrent client that is seeding it, or it is playing on another device. Stop that and try again.",
+  "@libraryDeleteInUse": {
+    "description": "BUG-204: text of the dialog when the server refuses the delete because the file is open."
+  },
+  "libraryDeleteInUseTitle": "This file is open",
+  "@libraryDeleteInUseTitle": {
+    "description": "BUG-204: title of that dialog; the button is errorFixRetry."
   },
   "libraryDeleteMedia": "Media files",
   "@libraryDeleteMedia": {

@@ -583,6 +583,9 @@ class FakeLibrary
   /// Items whose source is read only: no «Удалить», and a delete fails.
   final Set<String> readOnlyItems = {};
 
+  /// How many deletes find the file open on the server (BUG-204).
+  int busyDeletes = 0;
+
   /// Every [deleteMedia] call: (item ids, permanent).
   final List<(List<String>, bool)> deleteCalls = [];
 
@@ -649,6 +652,10 @@ class FakeLibrary
     deleteCalls.add((List.of(itemIds), permanent));
     if (itemIds.any(readOnlyItems.contains)) {
       throw const MediaDeleteException(MediaDeleteError.readOnly);
+    }
+    if (busyDeletes > 0) {
+      busyDeletes--;
+      throw const MediaDeleteException(MediaDeleteError.inUse);
     }
     final plan = await deletePlan(itemIds);
     final gone = {for (final i in _deleteItems(itemIds)) i.id};

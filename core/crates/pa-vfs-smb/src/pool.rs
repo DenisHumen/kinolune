@@ -4,13 +4,15 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread;
 use std::time::Instant;
 
 use pa_smb2::{Context, FileId, Smb2Lib, Version};
 use pa_vfs::{ErrorKind, Result, VfsError};
 
 use crate::config::SmbConfig;
+use crate::fs::FsInner;
 
 /// Open files kept per connection; older handles are closed.
 const FILES_PER_CONNECTION: usize = 16;
@@ -64,11 +66,69 @@ impl Conn {
             let _ = self.ctx.close(id);
         }
     }
+
+    /// Cached files nobody has open any more.
+    fn stale(&self, open: &HashMap<String, usize>) -> Vec<String> {
+        self.files
+            .keys()
+            .filter(|p| !open.contains_key(*p))
+            .cloned()
+            .collect()
+    }
 }
 
 struct State {
     idle: Vec<Conn>,
     total: usize,
+    /// Files open now ([`OpenFile`]) and how many times. Only these keep
+    /// their server handles between requests.
+    open: HashMap<String, usize>,
+}
+
+/// Keeps the server handles of one file cached. The last one of a path
+/// closes them: the server refuses to delete or rename a file with an open
+/// handle, for this app and for everybody else (BUG-204).
+pub(crate) struct OpenFile {
+    fs: Arc<FsInner>,
+    path: String,
+}
+
+impl OpenFile {
+    pub(crate) fn new(fs: Arc<FsInner>, path: String) -> Self {
+        *fs.pool.lock().open.entry(path.clone()).or_insert(0) += 1;
+        Self { fs, path }
+    }
+
+    pub(crate) fn fs(&self) -> &FsInner {
+        &self.fs
+    }
+
+    pub(crate) fn path(&self) -> &str {
+        &self.path
+    }
+}
+
+impl Drop for OpenFile {
+    fn drop(&mut self) {
+        let conns = self.fs.pool.release(&self.path);
+        if conns.is_empty() {
+            return;
+        }
+        // Closing asks the server and may wait for it, and the dropping
+        // thread may be the player's or the UI's.
+        let conns = Arc::new(Mutex::new(conns));
+        let work = {
+            let (fs, conns) = (Arc::clone(&self.fs), Arc::clone(&conns));
+            move || fs.pool.give_back_all(&conns)
+        };
+        if thread::Builder::new()
+            .name("pa-smb-close".into())
+            .spawn(work)
+            .is_err()
+        {
+            self.fs.pool.give_back_all(&conns);
+        }
+    }
 }
 
 /// Bounded pool of connections to one share.
@@ -91,6 +151,7 @@ impl Pool {
             state: Mutex::new(State {
                 idle: Vec::new(),
                 total: 0,
+                open: HashMap::new(),
             }),
             freed: Condvar::new(),
         }
@@ -206,9 +267,48 @@ impl Pool {
         }
     }
 
-    fn give_back(&self, conn: Conn) {
-        self.lock().idle.push(conn);
+    /// Returns a connection to the pool, first closing the files that were
+    /// closed while it was busy.
+    fn give_back(&self, mut conn: Conn) {
+        loop {
+            let mut st = self.lock();
+            let stale = conn.stale(&st.open);
+            if stale.is_empty() {
+                st.idle.push(conn);
+                break;
+            }
+            drop(st);
+            for path in stale {
+                conn.forget(&path);
+            }
+        }
         self.freed.notify_one();
+    }
+
+    fn give_back_all(&self, conns: &Mutex<Vec<Conn>>) {
+        let conns = std::mem::take(&mut *conns.lock().unwrap_or_else(PoisonError::into_inner));
+        for conn in conns {
+            self.give_back(conn);
+        }
+    }
+
+    /// One [`OpenFile`] of `path` less. After the last one, takes the idle
+    /// connections that hold a handle of it out of the pool: give them back
+    /// to close it. Busy ones close it when they are given back.
+    fn release(&self, path: &str) -> Vec<Conn> {
+        let mut st = self.lock();
+        if let Some(n) = st.open.get_mut(path) {
+            *n -= 1;
+            if *n > 0 {
+                return Vec::new();
+            }
+            st.open.remove(path);
+        }
+        let (hit, rest) = std::mem::take(&mut st.idle)
+            .into_iter()
+            .partition(|c| c.files.contains_key(path));
+        st.idle = rest;
+        hit
     }
 
     fn discard(&self, conn: Conn) {
@@ -291,6 +391,7 @@ pub(crate) fn map_error(what: &str, e: &pa_smb2::Error) -> VfsError {
         S::Unsupported | S::LibraryUnavailable => ErrorKind::Unsupported,
         S::AlreadyExists => ErrorKind::AlreadyExists,
         S::StorageFull => ErrorKind::StorageFull,
+        S::InUse => ErrorKind::InUse,
         _ => ErrorKind::Other,
     };
     // A tree connect to a share the server does not have

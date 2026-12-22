@@ -37,6 +37,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/services.dart' show KeyUpEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../achievements/achievements_ui.dart';
@@ -127,6 +128,9 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
   /// The selected season tab: ↑ from the episode row comes back to it.
   final _seasonNode = FocusNode(debugLabel: 'season-tab');
 
+  /// «Все серии», between the season tabs and the row (BUG-206).
+  final _allNode = FocusNode(debugLabel: 'all-episodes');
+
   /// UI-066: the season art the hero shows, and the one it waits for.
   DetailArt? _art;
   DetailArt? _artWanted;
@@ -201,6 +205,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
   void dispose() {
     _trailer.dispose();
     _seasonNode.dispose();
+    _allNode.dispose();
     super.dispose();
   }
 
@@ -804,27 +809,30 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                     top: d.isTv ? 12 : 16,
                   ),
                   // DSN-030: the seasons as tabs on one glass capsule.
-                  child: SeasonTabs(
-                    children: [
-                      for (final s in seasons)
-                        LiquidTab(
-                          key: ValueKey('show-season-$s'),
-                          focusNode: s == season ? _seasonNode : null,
-                          label: _seasonLabel(l, eps.order, s),
-                          selected: s == season,
-                          onTap: () => setState(() {
-                            _season = s;
-                            _seasonFromRoute = false;
-                          }),
-                          onMenu: canMark
-                              ? (p) => showSeasonMarkMenu(
-                                  context,
-                                  eps.inSeason(s),
-                                  position: p,
-                                )
-                              : null,
-                        ),
-                    ],
+                  child: _ArrowKeys(
+                    onRight: () => _focus(_allNode),
+                    child: SeasonTabs(
+                      children: [
+                        for (final s in seasons)
+                          LiquidTab(
+                            key: ValueKey('show-season-$s'),
+                            focusNode: s == season ? _seasonNode : null,
+                            label: _seasonLabel(l, eps.order, s),
+                            selected: s == season,
+                            onTap: () => setState(() {
+                              _season = s;
+                              _seasonFromRoute = false;
+                            }),
+                            onMenu: canMark
+                                ? (p) => showSeasonMarkMenu(
+                                    context,
+                                    eps.inSeason(s),
+                                    position: p,
+                                  )
+                                : null,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -851,19 +859,24 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      if (d.isCompact(context))
-                        TextButton(
-                          key: showAllEpisodesKey,
-                          onPressed: () => _openAll(eps, tab),
-                          child: Text(l.showEpisodesAll),
-                        )
-                      else
-                        KButton(
-                          key: showAllEpisodesKey,
-                          icon: Icons.grid_view_rounded,
-                          label: l.showEpisodesAll,
-                          onPressed: () => _openAll(eps, tab),
-                        ),
+                      _ArrowKeys(
+                        onLeft: () => _focus(_seasonNode),
+                        onUp: () => _focus(_seasonNode),
+                        child: d.isCompact(context)
+                            ? TextButton(
+                                key: showAllEpisodesKey,
+                                focusNode: _allNode,
+                                onPressed: () => _openAll(eps, tab),
+                                child: Text(l.showEpisodesAll),
+                              )
+                            : KButton(
+                                key: showAllEpisodesKey,
+                                focusNode: _allNode,
+                                icon: Icons.grid_view_rounded,
+                                label: l.showEpisodesAll,
+                                onPressed: () => _openAll(eps, tab),
+                              ),
+                      ),
                     ],
                   ),
                 ),
@@ -883,7 +896,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                     nextId: _nextId(eps),
                     all: eps.episodes,
                     canMark: canMark,
-                    onUp: () => _seasonNode.requestFocus(),
+                    onUp: _upFromRow,
                     upcoming: upcoming,
                   ),
                 ),
@@ -923,6 +936,28 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     );
   }
 
+  /// ↑ from the episodes or their range chips (BUG-206): «Все серии» over
+  /// the right half of the row, the season tabs over the left one.
+  bool _upFromRow() {
+    final from = FocusManager.instance.primaryFocus;
+    final right =
+        from != null &&
+        from.rect.center.dx > MediaQuery.sizeOf(context).width / 2;
+    return right
+        ? _focus(_allNode) || _focus(_seasonNode)
+        : _focus(_seasonNode) || _focus(_allNode);
+  }
+
+  /// Focuses [node] and scrolls to it; false when it is not on the page.
+  bool _focus(FocusNode node) {
+    if (!(node.context?.mounted ?? false)) return false;
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+      node,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    );
+    return true;
+  }
+
   /// «Все серии» (UI-055): the season of the tab as the grid of BUG-019.
   void _openAll(ShowEpisodes eps, int season) {
     final services = Services.read(context);
@@ -944,6 +979,51 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
 
   /// The library knows details (not v0).
   bool get _probes => Services.read(context).library is LibraryDetails;
+}
+
+/// Arrows that leave a group of controls in a direction where it has nothing
+/// more (BUG-206): between controls that are not above or beside each other,
+/// so the geometric traversal misses them. A callback returns false to leave
+/// the key to the traversal.
+class _ArrowKeys extends StatelessWidget {
+  const _ArrowKeys({this.onLeft, this.onRight, this.onUp, required this.child});
+
+  final bool Function()? onLeft;
+  final bool Function()? onRight;
+  final bool Function()? onUp;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onKeyEvent: (node, e) {
+      if (e is KeyUpEvent) return KeyEventResult.ignored;
+      final focused = FocusManager.instance.primaryFocus;
+      if (focused == null) return KeyEventResult.ignored;
+      final r = focused.rect;
+      bool line(Rect o) => o.top < r.center.dy && o.bottom > r.center.dy;
+      final (go, bool Function(Rect) further) = switch (e.logicalKey) {
+        LogicalKeyboardKey.arrowLeft => (
+          onLeft,
+          (o) => line(o) && o.center.dx < r.left,
+        ),
+        LogicalKeyboardKey.arrowRight => (
+          onRight,
+          (o) => line(o) && o.center.dx > r.right,
+        ),
+        LogicalKeyboardKey.arrowUp => (onUp, (o) => o.center.dy < r.top),
+        _ => (null, (_) => false),
+      };
+      if (go == null ||
+          node.traversalDescendants.any((n) => further(n.rect)) ||
+          !go()) {
+        return KeyEventResult.ignored;
+      }
+      return KeyEventResult.handled;
+    },
+    child: child,
+  );
 }
 
 /// The episode to watch next (UI-037: outline and «Далее»): what the
@@ -1021,7 +1101,7 @@ class _SeasonRow extends StatelessWidget {
   final String? nextId;
   final List<ShowEpisode> all;
   final bool canMark;
-  final VoidCallback? onUp;
+  final bool Function()? onUp;
 
   /// UI-057: the card of the episode still to come, after the last one.
   final (ShowAiring, NextAiring)? upcoming;

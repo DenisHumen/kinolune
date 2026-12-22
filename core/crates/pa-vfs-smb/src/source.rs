@@ -20,8 +20,7 @@ use std::time::Instant;
 
 use pa_vfs::{ByteSource, Result};
 
-use crate::fs::FsInner;
-use crate::pool::Conn;
+use crate::pool::{Conn, OpenFile};
 use crate::prefetch::Job;
 
 /// An open SMB file.
@@ -40,8 +39,7 @@ impl fmt::Debug for SmbSource {
 }
 
 pub(crate) struct SourceShared {
-    fs: Arc<FsInner>,
-    path: String,
+    file: OpenFile,
     url: String,
     size: u64,
     chunk: u64,
@@ -64,14 +62,13 @@ struct State {
 }
 
 impl SmbSource {
-    pub(crate) fn new(fs: Arc<FsInner>, path: String, url: String, size: u64) -> Self {
-        let cfg = fs.pool.config();
+    pub(crate) fn new(file: OpenFile, url: String, size: u64) -> Self {
+        let cfg = file.fs().pool.config();
         let chunk = cfg.chunk_size as u64;
         let read_ahead = cfg.capacity_chunks() >= 2;
         Self {
             shared: Arc::new(SourceShared {
-                fs,
-                path,
+                file,
                 url,
                 size,
                 chunk,
@@ -101,16 +98,16 @@ impl SourceShared {
 
     /// Blocks kept per file now (the tuned window, at least two).
     fn capacity(&self) -> usize {
-        self.fs.tuner.window_chunks().max(2)
+        self.file.fs().tuner.window_chunks().max(2)
     }
 
     /// Reads `[offset, offset + buf.len())` directly, one SMB READ.
     fn read_direct(&self, offset: u64, buf: &mut [u8]) -> Result<usize> {
         let len = usize::try_from(self.size - offset).map_or(buf.len(), |rest| rest.min(buf.len()));
         let buf = &mut buf[..len];
-        self.fs
-            .pool
-            .with_conn(&self.url, |c| read_on(c, &self.path, offset, buf, false))
+        self.file.fs().pool.with_conn(&self.url, |c| {
+            read_on(c, self.file.path(), offset, buf, false)
+        })
     }
 
     /// Fetches one whole block (several SMB READs if the server limits the
@@ -119,16 +116,16 @@ impl SourceShared {
         let start = idx * self.chunk;
         let len = usize::try_from((self.size - start).min(self.chunk)).unwrap_or(0);
         let mut data = vec![0u8; len];
-        let tuner = &self.fs.tuner;
+        let tuner = &self.file.fs().tuner;
         let began = Instant::now();
         let mut done = began;
-        self.fs.pool.with_conn(&self.url, |c| {
-            let n = read_on(c, &self.path, start, &mut data, true)?;
+        self.file.fs().pool.with_conn(&self.url, |c| {
+            let n = read_on(c, self.file.path(), start, &mut data, true)?;
             done = Instant::now();
             // The round trip of a tiny request on this just-freed
             // connection: is the path queueing (NET-021)?
             if tuner.wants_rtt(done)
-                && let Ok(file) = c.file(&self.path)
+                && let Ok(file) = c.file(self.file.path())
                 && c.ctx.fstat(file).is_ok()
             {
                 tuner.on_rtt(done.elapsed());
@@ -136,7 +133,7 @@ impl SourceShared {
             Ok(n)
         })?;
         if let Some(n) = tuner.on_block(len, done.duration_since(began), done) {
-            self.fs.set_parallel(n);
+            self.file.fs().set_parallel(n);
         }
         Ok(data)
     }
@@ -195,7 +192,7 @@ impl SourceShared {
                 let b = Arc::clone(b);
                 drop(st);
                 if let Some(t) = waited {
-                    self.fs.tuner.on_stall(t.elapsed());
+                    self.file.fs().tuner.on_stall(t.elapsed());
                 }
                 return Ok(b);
             }
@@ -212,7 +209,7 @@ impl SourceShared {
         drop(st);
         let began = waited.unwrap_or_else(Instant::now);
         let res = self.fetch_block(idx);
-        self.fs.tuner.on_stall(began.elapsed());
+        self.file.fs().tuner.on_stall(began.elapsed());
         let mut st = self.lock();
         let out = match res {
             Ok(data) => Ok(self.insert(&mut st, idx, data)),
@@ -228,7 +225,7 @@ impl SourceShared {
 
     /// Queues the blocks after `idx` that are neither cached nor in flight.
     fn schedule(self: &Arc<Self>, idx: u64, generation: u64) {
-        let prefetch = &self.fs.prefetch;
+        let prefetch = &self.file.fs().prefetch;
         if !prefetch.enabled() {
             return;
         }
