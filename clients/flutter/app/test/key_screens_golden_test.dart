@@ -12,7 +12,6 @@ import 'package:kinolune/features/music/music_queue_store.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
-import 'package:kinolune/screens/playback.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:material_ui/material_ui.dart';
