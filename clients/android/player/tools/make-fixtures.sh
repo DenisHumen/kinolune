@@ -27,6 +27,11 @@
 #                       (`dca`). Emulators and most phones have no decoder for
 #                       either: only the FFmpeg extension plays them.
 #
+# BUG-209 (video without a decoder):
+#   mpeg2.ts, prores.mov
+#                       4 s testsrc2 with AAC sound: MPEG-2 has no decoder on
+#                       emulators and most phones, ProRes on no Android device
+#
 # Usage: tools/make-fixtures.sh OUT_DIR
 # Needs an ffmpeg with libx264 and libx265 (FFMPEG overrides the command; the
 # output directory is passed as an absolute path, so a containerised ffmpeg
@@ -144,6 +149,17 @@ for codec in truehd dca; do
     -af "pan=5.1|FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0" -c:a "$codec" -strict experimental \
     -metadata:s:a:0 language=eng \
     "$OUT/$name.mkv"
+done
+
+# ---- BUG-209 ----------------------------------------------------------------
+
+for name in mpeg2.ts prores.mov; do
+  case "$name" in mpeg2.ts) video=(-c:v mpeg2video -pix_fmt yuv420p) ;; prores.mov) video=(-c:v prores_ks -profile:v 0) ;; esac
+  "${FF[@]}" -y -v error \
+    -f lavfi -i "testsrc2=size=320x240:rate=25:duration=4" \
+    -f lavfi -i "sine=frequency=440:duration=4" \
+    -map 0:v -map 1:a "${video[@]}" -c:a aac -b:a 64k \
+    "$OUT/$name"
 done
 
 echo "fixtures: $OUT"
