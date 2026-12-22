@@ -7,6 +7,7 @@ Writes into OUT_DIR (default: ./media next to this file):
 - ``ass.mkv``    styled ASS (positioning, rotation, fades, karaoke, CJK line)
                  with the DejaVu Sans font attached, as anime releases do;
 - ``pgs.mkv``    a PGS (HDMV presentation graphics) track muxed by FFmpeg;
+- ``pgs-long.mkv`` one picture that stays (PLAY-APL-010, a jump into it);
 - ``vobsub.mkv`` the same bitmaps as a VobSub (``dvd_subtitle``) track.
 
 The ASS script and the PGS writer are the QA-002 ones (tools/qa/media). The
@@ -42,6 +43,8 @@ FONT_CANDIDATES = [
     "/usr/share/fonts/TTF/DejaVuSans.ttf",
     "/usr/share/fonts/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+    # macOS: brew install --cask font-dejavu
+    str(Path.home() / "Library/Fonts/DejaVuSans.ttf"),
 ]
 
 
@@ -66,6 +69,7 @@ def make(out: Path, ffmpeg_bin: str) -> None:
     shutil.copyfile(find_font(), out / "DejaVuSans.ttf")
     (out / "styled.ass").write_text(texts.ass(), encoding="utf-8")
     pgs.write_sup(out / "events.sup", BITMAP_EVENTS, SIZE)
+    pgs.write_sup(out / "long.sup", [(0.5, 4.8)], SIZE)
 
     w, h = SIZE
     video = ["-f", "lavfi", "-i", f"color=c=0x2f4f6f:size={w}x{h}:rate=24:duration={DURATION}"]
@@ -74,10 +78,11 @@ def make(out: Path, ffmpeg_bin: str) -> None:
     ffmpeg(ffmpeg_bin, out, *video, "-i", "styled.ass", "-attach", "DejaVuSans.ttf",
            "-metadata:s:t", "mimetype=font/ttf", "-map", "0:v", "-map", "1:s", *common,
            "-c:s", "copy", "-metadata:s:s:0", "language=rus", "ass.mkv")
-    for name, codec in [("pgs.mkv", "copy"), ("vobsub.mkv", "dvdsub")]:
-        ffmpeg(ffmpeg_bin, out, *video, "-fix_sub_duration", "-i", "events.sup", "-map", "0:v",
+    for name, codec, sup in [("pgs.mkv", "copy", "events.sup"), ("pgs-long.mkv", "copy", "long.sup"),
+                             ("vobsub.mkv", "dvdsub", "events.sup")]:
+        ffmpeg(ffmpeg_bin, out, *video, "-fix_sub_duration", "-i", sup, "-map", "0:v",
                "-map", "1:s", *common, "-c:s", codec, "-metadata:s:s:0", "language=eng", name)
-    for tmp in ["events.sup", "styled.ass", "DejaVuSans.ttf"]:
+    for tmp in ["events.sup", "long.sup", "styled.ass", "DejaVuSans.ttf"]:
         (out / tmp).unlink()
 
 

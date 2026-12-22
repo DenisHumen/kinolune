@@ -13,6 +13,7 @@
 #   +faststart; the tracks of one type share an alternate group, so
 #   AVFoundation lists them as media selection options
 #   external.srt
+#   subtitles/      ass.mkv, pgs.mkv, … (needs python3 and DejaVu Sans)
 
 set -euo pipefail
 
@@ -93,4 +94,7 @@ for tag in hvc1 hev1; do
     -movflags +faststart -shortest "$out/hevc-$tag.mp4"
 done
 rm -f "$out/embedded.srt"
+
+# ASS, PGS and VobSub of the golden frames of PLAY-006 (PLAY-APL-010).
+python3 "$(dirname "${BASH_SOURCE[0]}")/../../../../tools/mpv/tests/subtitles/media.py" "$out/subtitles"
 ls -l "$out"

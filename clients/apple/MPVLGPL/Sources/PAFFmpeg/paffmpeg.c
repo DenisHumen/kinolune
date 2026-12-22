@@ -11,6 +11,7 @@
 
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/avstring.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/dovi_meta.h>
 #include <libavutil/imgutils.h>
@@ -175,6 +176,15 @@ static const void *side_data(const AVCodecParameters *par, enum AVPacketSideData
     return sd ? sd->data : NULL;
 }
 
+/// Old files say application/x-truetype-font, and some say nothing at all.
+static bool is_font(const AVCodecParameters *par, const AVDictionary *metadata, const char *name) {
+    if (par->codec_id == AV_CODEC_ID_TTF || par->codec_id == AV_CODEC_ID_OTF) return true;
+    const AVDictionaryEntry *type = av_dict_get(metadata, "mimetype", NULL, 0);
+    if (type && (strstr(type->value, "font") || strstr(type->value, "opentype"))) return true;
+    const char *dot = name ? strrchr(name, '.') : NULL;
+    return dot && (!av_strcasecmp(dot, ".ttf") || !av_strcasecmp(dot, ".otf") || !av_strcasecmp(dot, ".ttc"));
+}
+
 bool paff_stream(const PAFFInput *in, int index, PAFFStream *out) {
     if (index < 0 || index >= (int)in->format->nb_streams) return false;
     AVStream *st = in->format->streams[index];
@@ -239,8 +249,14 @@ bool paff_stream(const PAFFInput *in, int index, PAFFStream *out) {
         out->kind = PAFF_SUBTITLE;
         const AVCodecDescriptor *desc = avcodec_descriptor_get(par->codec_id);
         out->bitmap = desc && (desc->props & AV_CODEC_PROP_BITMAP_SUB);
+        out->styled = par->codec_id == AV_CODEC_ID_ASS || par->codec_id == AV_CODEC_ID_SSA;
         break;
     }
+    case AVMEDIA_TYPE_ATTACHMENT:
+        tag = av_dict_get(st->metadata, "filename", NULL, 0);
+        out->title = tag ? tag->value : NULL;
+        out->kind = par->extradata_size > 0 && is_font(par, st->metadata, out->title) ? PAFF_FONT : PAFF_OTHER;
+        break;
     default:
         out->kind = PAFF_OTHER;
     }
@@ -282,6 +298,14 @@ int paff_seek(PAFFInput *in, int64_t position_us) {
     // Files whose index starts after zero: the first key frame there is.
     if (code < 0) code = avformat_seek_file(in->format, -1, INT64_MIN, target, INT64_MAX, 0);
     return code < 0 ? code : 0;
+}
+
+int64_t paff_indexed_start(PAFFInput *in, int stream, int64_t position_us) {
+    if (stream < 0 || stream >= (int)in->format->nb_streams) return PAFF_NOPTS;
+    AVStream *st = in->format->streams[stream];
+    int64_t target = av_rescale_q(position_us + in->start_us, microseconds, st->time_base);
+    const AVIndexEntry *entry = avformat_index_get_entry_from_timestamp(st, target, AVSEEK_FLAG_BACKWARD | AVSEEK_FLAG_ANY);
+    return entry && entry->timestamp <= target ? to_us(in, entry->timestamp, st->time_base) : PAFF_NOPTS;
 }
 
 // MARK: Decoder
@@ -532,6 +556,73 @@ char *paff_decoder_text(PAFFDecoder *dec, const PAFFPacket *packet, int64_t *dur
     }
     avsubtitle_free(&sub);
     return all;
+}
+
+// MARK: Picture subtitles
+
+/// Draws the palette pictures of `sub` into one premultiplied BGRA picture.
+static int join_rects(const AVSubtitle *sub, PAFFSubtitlePicture *out) {
+    int left = INT32_MAX, top = INT32_MAX, right = 0, bottom = 0;
+    for (unsigned i = 0; i < sub->num_rects; i++) {
+        const AVSubtitleRect *r = sub->rects[i];
+        if (r->type != SUBTITLE_BITMAP || r->w <= 0 || r->h <= 0 || !r->data[0] || !r->data[1]) continue;
+        left = FFMIN(left, r->x);
+        top = FFMIN(top, r->y);
+        right = FFMAX(right, r->x + r->w);
+        bottom = FFMAX(bottom, r->y + r->h);
+    }
+    if (right <= left || bottom <= top) return PAFF_OK;
+    // The sizes come from the file.
+    if ((int64_t)(right - left) * (bottom - top) > 8192 * 8192) return AVERROR_INVALIDDATA;
+    out->x = left;
+    out->y = top;
+    out->width = right - left;
+    out->height = bottom - top;
+    out->bgra = av_calloc((size_t)out->width * (size_t)out->height, 4);
+    if (!out->bgra) return AVERROR(ENOMEM);
+    for (unsigned i = 0; i < sub->num_rects; i++) {
+        const AVSubtitleRect *r = sub->rects[i];
+        if (r->type != SUBTITLE_BITMAP || r->w <= 0 || r->h <= 0 || !r->data[0] || !r->data[1]) continue;
+        uint32_t colors[256] = {0};
+        const uint32_t *palette = (const uint32_t *)r->data[1];
+        for (int n = 0; n < FFMIN(r->nb_colors, 256); n++) {
+            uint32_t v = palette[n], a = v >> 24;
+            uint32_t red = ((v >> 16 & 0xFF) * a + 127) / 255, green = ((v >> 8 & 0xFF) * a + 127) / 255;
+            uint32_t blue = ((v & 0xFF) * a + 127) / 255;
+            colors[n] = a << 24 | red << 16 | green << 8 | blue;
+        }
+        for (int y = 0; y < r->h; y++) {
+            const uint8_t *from = r->data[0] + (ptrdiff_t)y * r->linesize[0];
+            uint32_t *to = (uint32_t *)out->bgra + (ptrdiff_t)(r->y - top + y) * out->width + (r->x - left);
+            for (int x = 0; x < r->w; x++) to[x] = colors[from[x]];
+        }
+    }
+    return PAFF_OK;
+}
+
+int paff_decoder_subtitle_picture(PAFFDecoder *dec, const PAFFPacket *packet, PAFFSubtitlePicture *out) {
+    memset(out, 0, sizeof *out);
+    int code = fill(dec, packet);
+    if (code < 0) return code;
+    AVSubtitle sub = {0};
+    int got = 0;
+    code = avcodec_decode_subtitle2(dec->codec, &sub, &got, dec->packet);
+    av_packet_unref(dec->packet);
+    if (code < 0) return code;
+    if (!got) return PAFF_AGAIN;
+    out->canvas_width = dec->codec->width;
+    out->canvas_height = dec->codec->height;
+    int64_t base = packet->pts_us != PAFF_NOPTS ? packet->pts_us : packet->dts_us;
+    out->start_us = base + (int64_t)sub.start_display_time * 1000;
+    out->end_us = PAFF_NOPTS;
+    if (sub.end_display_time && sub.end_display_time != UINT32_MAX && sub.end_display_time > sub.start_display_time) {
+        out->end_us = base + (int64_t)sub.end_display_time * 1000;
+    } else if (packet->duration_us > 0 && sub.num_rects) {
+        out->end_us = base + packet->duration_us;
+    }
+    code = join_rects(&sub, out);
+    avsubtitle_free(&sub);
+    return code;
 }
 
 void paff_free(void *pointer) {

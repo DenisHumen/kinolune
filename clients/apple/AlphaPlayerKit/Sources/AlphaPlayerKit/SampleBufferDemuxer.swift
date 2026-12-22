@@ -31,6 +31,37 @@ struct EmbeddedCue: Equatable {
     var text: String
 }
 
+/// Packets of a subtitle stream that is drawn, not shown as text. Each has a
+/// number that never changes, so a reader keeps its place.
+private struct SubtitleLog {
+    var first = 0
+    var packets: [DemuxedPacket] = []
+    /// ASS lines are tiny: all of them stay, once each. Pictures are not:
+    /// the last minute stays, and a restart begins anew.
+    var seen: Set<Data>?
+
+    /// Returns whether the packet is new.
+    mutating func add(_ packet: DemuxedPacket) -> Bool {
+        if seen != nil { return seen!.insert(packet.data).inserted && append(packet) }
+        while let old = packets.first, old.ptsUs < packet.ptsUs - 60_000_000 {
+            packets.removeFirst()
+            first += 1
+        }
+        return append(packet)
+    }
+
+    private mutating func append(_ packet: DemuxedPacket) -> Bool {
+        packets.append(packet)
+        return true
+    }
+
+    mutating func restart() {
+        guard seen == nil else { return }
+        first += packets.count
+        packets = []
+    }
+}
+
 /// The demuxer thread. All FFmpeg calls on the input happen there; the rest
 /// of the engine sees packets, cues and the two callbacks.
 final class SampleBufferDemuxer: @unchecked Sendable {
@@ -46,6 +77,10 @@ final class SampleBufferDemuxer: @unchecked Sendable {
 
     /// Read ahead this much, unless the memory limit comes first.
     static let aheadUs: Int64 = 20_000_000
+    /// How much earlier to read for a running subtitle: without an index, and
+    /// at most.
+    static let prerollUs: Int64 = 1_000_000
+    static let longPrerollUs: Int64 = 10_000_000
     #if os(macOS)
     static let memoryLimit = 192 << 20
     #else
@@ -65,11 +100,13 @@ final class SampleBufferDemuxer: @unchecked Sendable {
     private var bytes = 0
     private var serial = 0
     private var seekTo: Int64?
+    private var seekSubtitle: Int32?
     private var wanted: Set<Int32> = []
     private var finished = false
     private var closed = false
     private var readError: String?
     private var cuesByStream: [Int32: [EmbeddedCue]] = [:]
+    private var subtitleLogs: [Int32: SubtitleLog] = [:]
     // Demuxer thread only.
     private var textDecoders: [Int32: OpaquePointer] = [:]
 
@@ -95,20 +132,24 @@ final class SampleBufferDemuxer: @unchecked Sendable {
     // MARK: Engine side
 
     /// Reads from `positionUs` with these audio and video streams; returns
-    /// the serial the new packets belong to.
+    /// the serial the new packets belong to. `preroll`: from a little earlier,
+    /// for the subtitle that already runs there (as in mpv); of `subtitle`,
+    /// if the file has an index of it.
     @discardableResult
-    func restart(at positionUs: Int64, streams: Set<Int32>) -> Int {
+    func restart(at positionUs: Int64, streams: Set<Int32>, preroll: Bool = false, subtitle: Int32? = nil) -> Int {
         condition.lock()
         defer { condition.unlock() }
         serial += 1
         queues = [:]
         heads = [:]
         lastPts = [:]
+        for stream in subtitleLogs.keys { subtitleLogs[stream]!.restart() }
         bytes = 0
         finished = false
         readError = nil
         wanted = streams
-        seekTo = positionUs
+        seekTo = preroll ? max(0, positionUs - Self.prerollUs) : positionUs
+        seekSubtitle = preroll ? subtitle : nil
         condition.signal()
         return serial
     }
@@ -166,6 +207,38 @@ final class SampleBufferDemuxer: @unchecked Sendable {
         return active.isEmpty ? nil : active.joined(separator: "\n")
     }
 
+    /// The packets of a drawn subtitle stream from number `from` on that
+    /// start until `untilUs`, and the number to go on with. Another serial
+    /// than last time: there was a restart in between.
+    func subtitlePackets(_ stream: Int32, from: Int, untilUs: Int64) -> (packets: [DemuxedPacket], next: Int, serial: Int) {
+        condition.lock()
+        defer { condition.unlock() }
+        guard let log = subtitleLogs[stream] else { return ([], from, serial) }
+        let start = max(from, log.first)
+        let packets = log.packets.dropFirst(start - log.first).prefix { $0.ptsUs <= untilUs }
+        return (Array(packets), start + packets.count, serial)
+    }
+
+    /// Runs `body` with every font attached to the file.
+    func withFonts(_ body: (UnsafePointer<CChar>, UnsafePointer<UInt8>, Int32) -> Void) {
+        condition.lock()
+        defer { condition.unlock() }
+        // The bytes belong to the input.
+        guard input != nil else { return }
+        for font in streams where font.kind == PAFF_FONT {
+            guard let data = font.extradata else { continue }
+            if let name = font.title { body(name, data, font.extradata_size) } else { body("font", data, font.extradata_size) }
+        }
+    }
+
+    /// The script header of an ASS stream.
+    func styledHeader(_ stream: Int32) -> Data {
+        condition.lock()
+        defer { condition.unlock() }
+        guard input != nil, let info = streams.first(where: { $0.index == stream }), let header = info.extradata else { return Data() }
+        return Data(bytes: header, count: Int(info.extradata_size))
+    }
+
     func close() {
         condition.lock()
         closed = true
@@ -190,15 +263,21 @@ final class SampleBufferDemuxer: @unchecked Sendable {
                 return
             }
             let target = seekTo
+            let subtitle = seekSubtitle
             let current = serial
             let chosen = wanted
             seekTo = nil
             condition.unlock()
             if let target {
                 for stream in streams {
-                    paff_enable(input, stream.index, chosen.contains(stream.index) || textDecoders[stream.index] != nil)
+                    paff_enable(input, stream.index, chosen.contains(stream.index) || stream.kind == PAFF_SUBTITLE)
                 }
-                let code = paff_seek(input, target)
+                var code = paff_seek(input, target)
+                // A line that began long before: once more, from there.
+                if code == PAFF_OK, let subtitle {
+                    let running = paff_indexed_start(input, subtitle, target + Self.prerollUs)
+                    if running != PAFFNoPTS, running < target, running >= target - Self.longPrerollUs { code = paff_seek(input, running) }
+                }
                 // From the start nothing has to move; a stream that cannot
                 // seek plays from there.
                 if code < 0, target > 0 { finish(current, error: "seek failed (\(code))") }
@@ -245,6 +324,12 @@ final class SampleBufferDemuxer: @unchecked Sendable {
         let copy = DemuxedPacket(data: Data(bytes: packet.data, count: Int(packet.size)), ptsUs: pts, dtsUs: packet.dts_us,
                                  durationUs: packet.duration_us, keyframe: packet.keyframe)
         condition.lock()
+        if subtitleLogs[packet.stream] != nil {
+            let new = current == serial && pts != PAFFNoPTS && subtitleLogs[packet.stream]!.add(copy)
+            condition.unlock()
+            if new { onEvent(.cues) }
+            return
+        }
         let valid = current == serial && wanted.contains(packet.stream)
         if valid {
             queues[packet.stream, default: []].append(copy)
@@ -306,9 +391,13 @@ final class SampleBufferDemuxer: @unchecked Sendable {
             var stream = PAFFStream()
             guard paff_stream(opened, index, &stream) else { continue }
             streams.append(stream)
-            // Text subtitles are tiny: read all of them, so that choosing one
-            // later shows the line that is already running.
-            if stream.kind == PAFF_SUBTITLE, !stream.bitmap {
+            // All subtitles are read, so that choosing one later shows the
+            // line that is already running.
+            if stream.kind == PAFF_SUBTITLE, stream.bitmap || stream.styled {
+                condition.lock()
+                subtitleLogs[index] = SubtitleLog(seen: stream.styled ? [] : nil)
+                condition.unlock()
+            } else if stream.kind == PAFF_SUBTITLE {
                 textDecoders[index] = paff_decoder_open(opened, index, nil, 0)
             }
         }

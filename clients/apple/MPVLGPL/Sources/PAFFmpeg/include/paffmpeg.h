@@ -28,7 +28,7 @@ typedef struct PAFFDecoder PAFFDecoder;
 typedef int (*PAFFRead)(void *opaque, uint8_t *buffer, int size);
 typedef int64_t (*PAFFSeek)(void *opaque, int64_t offset, int whence);
 
-typedef enum { PAFF_VIDEO = 0, PAFF_AUDIO = 1, PAFF_SUBTITLE = 2, PAFF_OTHER = 3 } PAFFKind;
+typedef enum { PAFF_VIDEO = 0, PAFF_AUDIO = 1, PAFF_SUBTITLE = 2, PAFF_OTHER = 3, PAFF_FONT = 4 } PAFFKind;
 
 typedef struct {
     int index;
@@ -74,6 +74,11 @@ typedef struct {
 
     // Subtitles: pictures (PGS, VobSub) rather than text.
     bool bitmap;
+    /// ASS or SSA: `extradata` is the script header.
+    bool styled;
+
+    // PAFF_FONT, a font attached to the file: `title` is its file name and
+    // `extradata` the font itself.
 } PAFFStream;
 
 typedef struct {
@@ -106,6 +111,9 @@ void paff_enable(PAFFInput *input, int stream, bool enabled);
 int paff_read(PAFFInput *input, PAFFPacket *out);
 /// Moves to the last key frame at or before `position_us`.
 int paff_seek(PAFFInput *input, int64_t position_us);
+/// Where the last packet of `stream` at or before `position_us` starts, from
+/// the index of the file (Matroska cues, known after a seek), or PAFF_NOPTS.
+int64_t paff_indexed_start(PAFFInput *input, int stream, int64_t position_us);
 
 /// Decodes packets of one stream without the hardware.
 PAFFDecoder *paff_decoder_open(PAFFInput *input, int stream, char *error, size_t error_size);
@@ -145,6 +153,44 @@ int paff_decoder_sound(PAFFDecoder *decoder, PAFFSound *out);
 /// Decodes a text subtitle packet: a string to free with paff_free, or
 /// NULL (nothing to show, or pictures). ASS markup is removed.
 char *paff_decoder_text(PAFFDecoder *decoder, const PAFFPacket *packet, int64_t *duration_us);
+
+/// Subtitles as a picture: BGRA with premultiplied alpha, on a canvas.
+typedef struct {
+    int canvas_width, canvas_height;
+    /// Empty (`width` 0): nothing is shown.
+    int x, y, width, height;
+    uint8_t *bgra; // width × 4 bytes a row; release with paff_free
+    /// Microseconds; `end_us` is PAFF_NOPTS when the next picture ends it.
+    int64_t start_us, end_us;
+} PAFFSubtitlePicture;
+
+/// Decodes a packet of picture subtitles (PGS, VobSub, DVB): PAFF_OK with a
+/// picture, maybe an empty one, or PAFF_AGAIN.
+int paff_decoder_subtitle_picture(PAFFDecoder *decoder, const PAFFPacket *packet, PAFFSubtitlePicture *out);
+
+// MARK: Styled subtitles (libass, inside our libmpv)
+
+typedef struct PAFFStyled PAFFStyled;
+
+/// `header`: the script header (`extradata` of the stream). NULL without
+/// memory. All calls of one renderer come from one thread.
+PAFFStyled *paff_styled_open(const uint8_t *header, int size);
+void paff_styled_close(PAFFStyled *styled);
+/// Fonts of the file, before the first paff_styled_picture.
+void paff_styled_add_font(PAFFStyled *styled, const char *name, const uint8_t *data, int size);
+/// Whether fonts that the file lacks come from the system (default: yes).
+void paff_styled_system_fonts(PAFFStyled *styled, bool on);
+/// Whether the film is in BT.709. Scripts say what they were made for, and
+/// most, also those that say nothing, mean BT.601: their colours then change
+/// as in mpv and VSFilter, so that signs match the picture.
+void paff_styled_bt709(PAFFStyled *styled, bool video_is_bt709);
+/// A Matroska packet of the stream; the same one twice is taken once.
+void paff_styled_add(PAFFStyled *styled, const uint8_t *data, int size, int64_t start_us, int64_t duration_us);
+/// Draws the lines of `at_us` for a picture shown at `width` × `height`
+/// whose own size is `video_width` × `video_height`. PAFF_OK with a picture,
+/// PAFF_AGAIN if it is the one drawn last.
+int paff_styled_picture(PAFFStyled *styled, int64_t at_us, int width, int height, int video_width, int video_height,
+                        PAFFSubtitlePicture *out);
 void paff_free(void *pointer);
 
 /// "avcodec 63.1.102" for the statistics.
