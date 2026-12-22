@@ -195,7 +195,7 @@ jobs:
             choco install unzip --no-progress -y
           }
           unzip -v | Select-Object -First 1
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         if: runner.arch != 'ARM64'
         with:
           channel: stable
@@ -383,14 +383,14 @@ jobs:
             choco install unzip --no-progress -y
           }
           unzip -v | Select-Object -First 1
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: false
       # CI-013: Gradle user home (dependencies, plugins, wrapper) cached between runs,
       # so most runs never ask Maven Central (HTTP 429 on shared runners).
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           add-job-summary: on-failure
           # Signed releases never use a shared cache (maintainer decision
@@ -570,7 +570,7 @@ jobs:
             choco install unzip --no-progress -y
           }
           unzip -v | Select-Object -First 1
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -766,7 +766,7 @@ jobs:
             choco install unzip --no-progress -y
           }
           unzip -v | Select-Object -First 1
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -1016,7 +1016,7 @@ jobs:
             choco install unzip --no-progress -y
           }
           unzip -v | Select-Object -First 1
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -1152,7 +1152,7 @@ jobs:
             choco install unzip --no-progress -y
           }
           unzip -v | Select-Object -First 1
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -1302,7 +1302,7 @@ jobs:
             choco install unzip --no-progress -y
           }
           unzip -v | Select-Object -First 1
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         if: runner.arch != 'ARM64'
         with:
           channel: stable
