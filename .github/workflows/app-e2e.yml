@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# QA-004: the main journey of the real app, end to end — onboarding, a WebDAV
+# server in Docker, scan, a film's page, the player (a fake engine),
+# «Продолжить» — on the Linux desktop under Xvfb and on an Android emulator
+# (tools/qa/e2e/journey/run.sh).
+#
+# Read-only token, no secrets, every third-party action pinned to a full SHA.
+name: App end to end
+
+on:
+  # CI-017: heavy — not on PRs; nightly and by hand.
+  workflow_dispatch:
+  push:
+    branches: [test/QA-004-e2e-flutter]
+  schedule:
+    - cron: "30 0 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  # Per branch: a manual re-run replaces the running one.
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  # Keep in sync with flutter.yml.
+  FLUTTER_VERSION: "3.50.0"
+
+jobs:
+  linux:
+    name: Linux desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          # ffmpeg only makes the test film; nothing of it ships.
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev \
+            libmpv-dev libsecret-1-dev xvfb xauth libgl1-mesa-dri ffmpeg
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Fetch design fonts (pinned SHA-256)
+        run: node design/scripts/fonts-fetch.mjs
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Packages
+        working-directory: clients/flutter/app
+        run: flutter pub get
+      - name: From an empty profile to «Продолжить»
+        run: xvfb-run -a tools/qa/e2e/journey/run.sh linux
+
+  android:
+    name: Android emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The emulator, the NDK and a debug build of the core need the room.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
+      - name: Install ffmpeg (the test film)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Fetch design fonts (pinned SHA-256)
+        run: node design/scripts/fonts-fetch.mjs
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          add-job-summary: on-failure
+          cache-read-only: true
+      - name: Gradle network retries (CI-013)
+        run: "$GITHUB_WORKSPACE/tools/ci/gradle-network.sh"
+      # Built before the emulator starts: together they do not fit the runner.
+      - name: Build the app once
+        working-directory: clients/flutter/app
+        run: |
+          flutter pub get
+          for try in 1 2 3; do
+            flutter build apk --debug --target-platform android-x64 && break
+            [ "$try" = 3 ] && exit 1
+            echo "::warning::flutter build failed, retry $try"; sleep 30
+          done
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: From an empty profile to «Продолжить» (API 34, x86_64)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disk-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: tools/qa/e2e/journey/run.sh emulator-5554

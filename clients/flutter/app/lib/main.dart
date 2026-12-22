@@ -108,6 +108,11 @@ import 'notices/platform_push.dart';
 import 'notices/push_relay.dart';
 import 'sources/plus_relay.dart';
 
+/// The engine of every player instead of libmpv, for the end-to-end test
+/// (integration_test/journey_test.dart, QA-004); set before [main].
+@visibleForTesting
+PlayerEngineFactory? debugPlayerEngineFactory;
+
 Future<void> main(List<String> args) async {
   KinoluneBinding.ensureInitialized();
   // UI-022: `kinolune://` links and files of the command line (desktop).
@@ -481,6 +486,7 @@ Future<void> main(List<String> args) async {
   }
   services = AppServices(
     library: library,
+    playerEngineFactory: debugPlayerEngineFactory,
     secureStore: PlatformSecureStore(),
     v0SourceIds: v0SourceIds,
     preferences: preferences,
