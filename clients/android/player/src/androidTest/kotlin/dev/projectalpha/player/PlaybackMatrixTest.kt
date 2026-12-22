@@ -21,6 +21,9 @@ import java.io.File
  *
  * Started by `tools/qa/playback/android.sh`, which puts the samples and `cases.json` into [DIR] and takes the
  * results; a red cell is judged by `matrix.py`, not here. Without them the test is skipped.
+ *
+ * A file may take the process down: each result is on disk before the next file, and the run started after a crash
+ * goes on from there, with the crash as the result of the file that was playing.
  */
 class PlaybackMatrixTest {
     private class Wrong(message: String) : Exception(message)
@@ -30,15 +33,27 @@ class PlaybackMatrixTest {
         val list = File(DIR, "cases.json")
         assumeTrue("started by tools/qa/playback/android.sh", list.canRead())
         val cases = JSONArray(list.readText())
-        val results = JSONArray()
+        val files = InstrumentationRegistry.getInstrumentation().targetContext.filesDir
+        val finished = File(files, "matrix.part")
+        val playing = File(files, "matrix.playing")
+
+        fun finish(id: String, steps: JSONObject) {
+            Log.i("MATRIX", "$id $steps")
+            finished.appendText("${JSONObject().put("id", id).put("steps", steps)}\n")
+            playing.delete()
+        }
+        if (playing.exists()) finish(playing.readText(), JSONObject().put("open", "the process crashed"))
+        val done = if (finished.exists()) finished.readLines().map { JSONObject(it).getString("id") } else emptyList()
         for (i in 0 until cases.length()) {
             val case = cases.getJSONObject(i)
-            val steps = play(case)
-            Log.i("MATRIX", "${case.getString("id")} $steps")
-            results.put(JSONObject().put("id", case.getString("id")).put("steps", steps))
+            val id = case.getString("id")
+            if (id in done) continue
+            playing.writeText(id)
+            finish(id, play(case))
         }
+        val results = JSONArray(finished.readLines().map { JSONObject(it) })
         assertTrue("no cases", results.length() > 0)
-        File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "matrix.json").writeText(
+        File(files, "matrix.json").writeText(
             JSONObject().put("platform", "android").put("engine", "media3").put("results", results).toString(),
         )
     }

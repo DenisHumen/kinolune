@@ -34,8 +34,15 @@ adb shell chmod -R a+rX "$DEVICE_DIR"
 # Not connectedDebugAndroidTest: it uninstalls the test and its results with it.
 gradle -p "$ROOT/clients/android/player" installDebugAndroidTest "$@" --console=plain
 adb logcat -c || true
-adb shell am instrument -w -e class dev.projectalpha.player.PlaybackMatrixTest \
-    "$APP/androidx.test.runner.AndroidJUnitRunner" | tee "$tmp/run.txt"
+adb shell "run-as $APP sh -c 'rm -f files/matrix.*'"
+# A file that crashes the process is a red cell; the next run goes on after it.
+for _ in $(seq 12); do
+    adb shell am instrument -w -e class dev.projectalpha.player.PlaybackMatrixTest \
+        "$APP/androidx.test.runner.AndroidJUnitRunner" | tee "$tmp/run.txt"
+    grep -q 'Process crashed' "$tmp/run.txt" || break
+    adb logcat -d -b crash | tail -n 60
+    adb logcat -b crash -c || true
+done
 adb logcat -d -s MATRIX:I || true
 # `am instrument` answers 0 for failed tests too.
 grep -q '^OK (1 test)' "$tmp/run.txt" || { echo "the player test itself failed" >&2; exit 1; }

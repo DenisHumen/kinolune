@@ -3,3 +3,87 @@
 # Чего движок не умеет и почему (QA-003). Такая клетка матрицы — ⚠️, а не красная.
 # id, engine и platform — шаблоны (`*`); без step запись действует на все шаги.
 # Лишняя запись попадает в отчёт: уберите её, иначе она спрячет следующую ошибку.
+
+[[known]]
+id = "v-theora-ogv"
+engine = "media3"
+reason = "Media3 не читает видео в Ogg; приложение отдаёт такой файл libmpv"
+
+[[known]]
+id = "v-wmv"
+engine = "media3"
+reason = "Media3 не читает WMV; приложение отдаёт такой файл libmpv"
+
+[[known]]
+id = "v-h264-m2ts"
+engine = "media3"
+reason = "Media3 не читает M2TS (пакеты по 192 байта); приложение отдаёт такой файл libmpv"
+
+[[known]]
+id = "v-hevc-main10-mkv"
+engine = "media3"
+platform = "android"
+step = "open"
+reason = "в эмуляторе нет декодера HEVC Main 10, на устройствах он аппаратный: проверка на телефоне и ТВ (PLAY-AND-005)"
+
+[[known]]
+id = "hdr-hdr10-hevc-mkv"
+engine = "media3"
+platform = "android"
+step = "open"
+reason = "в эмуляторе нет декодера HEVC Main 10, на устройствах он аппаратный: проверка на телефоне и ТВ (PLAY-AND-005)"
+
+[[known]]
+id = "hdr-hdr10-hevc-mp4"
+engine = "media3"
+platform = "android"
+step = "open"
+reason = "в эмуляторе нет декодера HEVC Main 10, на устройствах он аппаратный: проверка на телефоне и ТВ (PLAY-AND-005)"
+
+[[known]]
+id = "hdr-hdr10-hevc-2160p"
+engine = "media3"
+platform = "android"
+step = "open"
+reason = "в эмуляторе нет декодера HEVC Main 10, на устройствах он аппаратный: проверка на телефоне и ТВ (PLAY-AND-005)"
+
+[[known]]
+id = "hdr-hlg-hevc"
+engine = "media3"
+platform = "android"
+step = "open"
+reason = "в эмуляторе нет декодера HEVC Main 10, на устройствах он аппаратный: проверка на телефоне и ТВ (PLAY-AND-005)"
+
+[[known]]
+id = "hdr-hdr10plus-*"
+engine = "media3"
+platform = "android"
+step = "open"
+reason = "в эмуляторе нет декодера HEVC Main 10, на устройствах он аппаратный: проверка на телефоне и ТВ (PLAY-AND-005)"
+
+[[known]]
+id = "hdr-dv-p5-*"
+engine = "media3"
+platform = "android"
+step = "open"
+reason = "в эмуляторе нет декодера HEVC Main 10, на устройствах он аппаратный: проверка на телефоне и ТВ (PLAY-AND-005)"
+
+[[known]]
+id = "hdr-dv-p81-*"
+engine = "media3"
+platform = "android"
+step = "open"
+reason = "в эмуляторе нет декодера HEVC Main 10, на устройствах он аппаратный: проверка на телефоне и ТВ (PLAY-AND-005)"
+
+[[known]]
+id = "v-mpeg2-*"
+engine = "media3"
+platform = "android"
+step = "open"
+reason = "в эмуляторе нет декодера MPEG-2: по декодерам устройства приложение отдаёт такой файл libmpv, без сведений о файле — BUG-209"
+
+[[known]]
+id = "v-prores-mov"
+engine = "media3"
+step = "open"
+reason = "Media3 не декодирует ProRes: приложение отдаёт такой файл libmpv, без сведений о файле — BUG-209"
