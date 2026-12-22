@@ -54,6 +54,15 @@
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td width="25%"><img alt="Главная на iPhone" src="docs/screenshots/readme/phone-home.png"></td>
+    <td width="25%"><img alt="Страница фильма на iPhone" src="docs/screenshots/readme/phone-movie-detail.png"></td>
+    <td width="25%"><img alt="Библиотека на iPhone" src="docs/screenshots/readme/phone-library.png"></td>
+    <td width="25%"><img alt="Музыка на iPhone" src="docs/screenshots/readme/phone-music.png"></td>
+  </tr>
+</table>
+
 ## Скачать
 
 | Где | Как |

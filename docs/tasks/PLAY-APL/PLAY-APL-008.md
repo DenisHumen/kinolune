@@ -2,4 +2,5 @@
   - Что: AVSampleBufferAudioRenderer; E-AC-3 JOC нативно; TrueHD и DTS-HD → FFmpeg-декод → LPCM 7.1; в stats — «TrueHD → LPCM 7.1, метаданные Atmos потеряны».
   - deps: PLAY-APL-005 · size: M · parallel: yes · веха: M5 · ref: 02 §2.4, 01 §3 п.9
   - done when: ресивер получает 7.1 LPCM от Apple TV; E-AC-3 JOC отображается как Atmos.
-  - Сделано в коде 2026-12-16 (ADR-0254): `AVSampleBufferAudioRenderer`, E-AC-3 (в том числе JOC) как есть, TrueHD и DTS-HD — FFmpeg → LPCM до 7.1. Осталось: проверка с ресивером, строка в статистике про потерянные метаданные Atmos.
+  - Сделано в коде 2026-12-16 (ADR-0254): `AVSampleBufferAudioRenderer`, E-AC-3 (в том числе JOC) как есть, TrueHD и DTS-HD — FFmpeg → LPCM до 7.1. Осталось: проверка с ресивером.
+  - Сделано 2026-12-23: в панели «Звук» плеера Apple TV одна строка — «Dolby Atmos», когда объекты уходят на ресивер (E-AC-3), или «7.1 без Dolby Atmos» / «… без DTS:X», когда их потеряло декодирование (TrueHD, DTS-HD MA); у дорожек без объектов строки нет. `stats()` движка отдаёт путь звука и число каналов на выходе. На настоящем файле TrueHD Atmos не проверено: `docs/checks/tvos/PLAY-APL-008.md`.
