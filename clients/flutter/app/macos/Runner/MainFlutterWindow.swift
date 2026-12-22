@@ -236,7 +236,8 @@ final class SystemAccessibility: NSObject {
       case "get":
         result(Self.flags)
       case "fields":
-        Self.name(call.arguments as? [[String: Any]] ?? [])
+        FieldNames.install
+        FieldNames.fields = call.arguments as? [[String: Any]] ?? []
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
@@ -256,32 +257,44 @@ final class SystemAccessibility: NSObject {
   private func send() {
     channel?.invokeMethod("changed", arguments: Self.flags)
   }
+}
 
-  /// Flutter lays an `NSTextField` over each field for VoiceOver, with
-  /// neither a name nor an error. It is found by its place.
-  private static func name(_ fields: [[String: Any]]) {
-    for window in NSApp.windows {
-      guard let view = (window.contentViewController as? FlutterViewController)?.view
-        ?? window.contentView
-      else { continue }
-      for native in textFields(under: view) {
-        // From the top left corner, as Dart counts.
-        var place = native.convert(native.bounds, to: view)
-        if !view.isFlipped { place.origin.y = view.bounds.height - place.maxY }
-        let match = fields.map { (field: $0, overlap: overlap($0, place)) }
-          .max { $0.overlap < $1.overlap }
-        guard let match, match.overlap > 0 else { continue }
-        native.setAccessibilityLabel(match.field["label"] as? String)
-        native.setAccessibilityValue(match.field["value"] as? String)
-        native.setAccessibilityHelp(match.field["help"] as? String)
+/// BUG-210: Flutter shows VoiceOver a text field as an `NSTextField` of its
+/// own class that knows neither the name nor the error, and keeps an old value.
+/// It is made only when something asks, so the class gets answers of its own:
+/// what Dart last said about the field at that place.
+enum FieldNames {
+  /// Places in points from the top left corner of the Flutter view.
+  static var fields: [[String: Any]] = []
+
+  /// Once; without the class (another Flutter) VoiceOver hears what it did.
+  static let install: Void = {
+    guard let field = NSClassFromString("FlutterTextField") else { return }
+    for (selector, key) in [
+      (#selector(NSView.accessibilityLabel), "label"),
+      (#selector(NSView.accessibilityValue), "value"),
+      (#selector(NSView.accessibilityHelp), "help"),
+    ] {
+      let answer: @convention(block) (NSView) -> Any? = { view in
+        match(view)?[key] as? String
       }
+      class_replaceMethod(field, selector, imp_implementationWithBlock(answer), "@@:")
     }
+  }()
+
+  private static func match(_ native: NSView) -> [String: Any]? {
+    guard let view = native.superview else { return nil }
+    // The frame of this class is in the window, whatever its superview.
+    var place = view.convert(native.frame, from: nil)
+    if !view.isFlipped { place.origin.y = view.bounds.height - place.maxY }
+    return best(fields, at: place)
   }
 
-  private static func textFields(under view: NSView) -> [NSTextField] {
-    view.subviews.flatMap { sub in
-      (sub as? NSTextField).map { [$0] } ?? textFields(under: sub)
-    }
+  /// The field that covers most of `place`.
+  static func best(_ fields: [[String: Any]], at place: NSRect) -> [String: Any]? {
+    let covered = fields.map { (field: $0, area: overlap($0, place)) }
+    guard let most = covered.max(by: { $0.area < $1.area }), most.area > 0 else { return nil }
+    return most.field
   }
 
   private static func overlap(_ field: [String: Any], _ place: NSRect) -> CGFloat {
