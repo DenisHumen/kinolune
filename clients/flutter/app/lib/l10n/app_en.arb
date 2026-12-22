@@ -7735,6 +7735,14 @@
   "@settingsMonitorFrameRateSubtitle": {
     "description": "Explanation under the monitor frame rate switch (PLAY-DSK-008)."
   },
+  "settingsMusicExclusive": "Exclusive output (bit-perfect)",
+  "@settingsMusicExclusive": {
+    "description": "Music settings on Windows: the switch of WASAPI exclusive output (MUS-009). Keep the term bit-perfect."
+  },
+  "settingsMusicExclusiveSubtitle": "Other apps are silent while music plays. Marked “bit-perfect” when the volume is 100% and ReplayGain and the equalizer are off.",
+  "@settingsMusicExclusiveSubtitle": {
+    "description": "Under the switch of exclusive output (MUS-009)."
+  },
   "settingsMusicGapless": "Gapless playback",
   "settingsMusicGaplessSubtitle": "The next track starts without a pause, as on the album.",
   "settingsMusicLyricsOnline": "Look up lyrics online",
