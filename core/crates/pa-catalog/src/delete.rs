@@ -153,7 +153,23 @@ impl Catalog {
     /// The library may be written by others meanwhile (sync, a scan): the
     /// items leave it in one short write that waits for its turn, and the
     /// re-listing of the touched folders never holds or fails the delete.
+    ///
+    /// A file open elsewhere fails with [`Error::FileInUse`] after a few
+    /// tries. An app that plays files deletes through
+    /// [`SourceOpener::delete_items`](crate::SourceOpener::delete_items),
+    /// which closes its own first (BUG-204).
     pub fn delete_items(&self, items: &[ItemRef], permanent: bool) -> Result<DeleteReport, Error> {
+        self.delete_items_with(items, permanent, |_, _| ())
+    }
+
+    /// [`delete_items`](Self::delete_items) that keeps what `close` returns
+    /// for a source while the plan of that source is carried out.
+    pub(crate) fn delete_items_with<G>(
+        &self,
+        items: &[ItemRef],
+        permanent: bool,
+        close: impl Fn(i64, &DeletionPlan) -> G,
+    ) -> Result<DeleteReport, Error> {
         let plans = self.plan_files(items)?;
         let mut sources = Vec::with_capacity(plans.len());
         for (SourceDeletion { source_id, plan }, ids) in plans {
@@ -163,6 +179,7 @@ impl Catalog {
         }
         let mut report = DeleteReport::default();
         for (source_id, vfs, plan, ids) in sources {
+            let _closed = close(source_id, &plan);
             let touched = media_delete::apply(vfs.as_ref(), &plan, permanent)
                 .inspect_err(|e| tracing::warn!(source_id, "delete of media failed: {e}"))?;
             report.entries += u64::try_from(plan.entries.len()).unwrap_or(u64::MAX);

@@ -11,7 +11,7 @@
 //! message starts with a code and `:`: `not_found`, `denied` (the share
 //! or account does not let us), `read_only` (the source cannot be
 //! written at all), `exists`, `full`, `cancelled`, `unavailable`,
-//! `invalid` or `other`.
+//! `invalid`, `file_in_use` (open somewhere, BUG-204) or `other`.
 //!
 //! Uploads and transfers stream [`CoreTransferEvent`]s and can be
 //! cancelled by their task id ([`CoreLibrary::files_cancel`]): what was
@@ -50,6 +50,7 @@ fn vfs_error(e: &VfsError) -> LibraryError {
         ErrorKind::AlreadyExists => "exists",
         ErrorKind::StorageFull => "full",
         ErrorKind::Cancelled => "cancelled",
+        ErrorKind::InUse => "file_in_use",
         ErrorKind::Unavailable | ErrorKind::TimedOut => "unavailable",
         ErrorKind::InvalidPath | ErrorKind::NotADirectory | ErrorKind::IsADirectory => "invalid",
         ErrorKind::Unsupported => "read_only",
@@ -63,6 +64,7 @@ fn catalog_error(e: c::Error) -> LibraryError {
         c::Error::NotFound(m) => error("not_found", m),
         c::Error::Invalid(m) => error("invalid", m),
         c::Error::Denied(m) => error("denied", m),
+        c::Error::FileInUse(m) => error("file_in_use", m),
         e => error("unavailable", e),
     }
 }
@@ -880,7 +882,9 @@ impl CoreLibrary {
     /// Deletes what [`library_delete_plan`](Self::library_delete_plan)
     /// shows: to the trash of each source (30 days), or for good with
     /// `permanent`; the library forgets the items. Fails with `read_only`
-    /// before anything goes when a source cannot be written.
+    /// before anything goes when a source cannot be written, and with
+    /// `file_in_use` when a file stays open on the server: the app closes
+    /// its own first (BUG-204).
     pub fn library_delete(
         &self,
         item_ids: Vec<String>,
@@ -899,7 +903,8 @@ impl CoreLibrary {
                 ));
             }
         }
-        let r = catalog
+        let r = self
+            .opener()
             .delete_items(&items, permanent)
             .map_err(catalog_error)?;
         Ok(CoreDeleteReport {

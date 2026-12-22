@@ -25,6 +25,7 @@ String filesErrorText(AppLocalizations l, Object e) {
     FilesError.full => l.filesErrFull,
     FilesError.cancelled => l.filesErrCancelled,
     FilesError.unavailable => l.filesErrUnavailable,
+    FilesError.inUse => l.filesErrInUse,
     FilesError.invalid => l.filesErrInvalid,
     FilesError.other => l.filesErrOther,
   };
