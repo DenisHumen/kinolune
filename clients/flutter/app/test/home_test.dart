@@ -73,6 +73,34 @@ void main() {
     expect(identical(t.state(find.byType(HomeScreen)), state), isTrue);
   });
 
+  testWidgets('a source card names the folder, not the app container', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final services = await demoServices();
+    const box =
+        '/private/var/mobile/Containers/Data/Application/'
+        '01234567-89AB-CDEF-0123-456789ABCDEF';
+    await services.library.addSource(
+      const MediaSource(
+        id: 'phone',
+        kind: SourceKind.localFolder,
+        name: 'Phone',
+        path: '$box/Documents/Films',
+      ),
+    );
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    final card = find.byKey(const ValueKey('home-source-phone'));
+    await t.scrollUntilVisible(card, 300, scrollable: _homeScroll);
+    await settle(t, 4);
+    expect(
+      find.descendant(of: card, matching: find.text('This device / Films')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Containers'), findsNothing);
+  });
+
   // QA-006, DSN-030: Home keeps ONE Continue subscription (per library)
   // for the hero and the row. The row leaves and re-enters the list while
   // scrolling and must not subscribe again: the Twitch source is a
