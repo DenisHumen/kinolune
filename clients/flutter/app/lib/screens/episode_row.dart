@@ -72,8 +72,9 @@ class EpisodeRow extends StatefulWidget {
   /// card [last] (0-based); no chips without it.
   final (String, String) Function(int first, int last)? rangeLabel;
 
-  /// ↑ from a card when there are no range chips (the season tabs).
-  final VoidCallback? onUp;
+  /// ↑ from the top of the row: its range chips, a card when there are none.
+  /// False leaves the key to the traversal.
+  final bool Function()? onUp;
 
   @override
   State<EpisodeRow> createState() => _EpisodeRowState();
@@ -268,6 +269,15 @@ class _EpisodeRowState extends State<EpisodeRow> {
     return null;
   }
 
+  KeyEventResult _leaveUp() => (widget.onUp?.call() ?? false)
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
+
+  KeyEventResult _onRangeKey(FocusNode _, KeyEvent e) =>
+      e is! KeyUpEvent && e.logicalKey == LogicalKeyboardKey.arrowUp
+      ? _leaveUp()
+      : KeyEventResult.ignored;
+
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent) {
       _repeats = 0;
@@ -290,10 +300,7 @@ class _EpisodeRowState extends State<EpisodeRow> {
         });
         return KeyEventResult.handled;
       }
-      final up = widget.onUp;
-      if (up == null) return KeyEventResult.ignored;
-      up();
-      return KeyEventResult.handled;
+      return _leaveUp();
     }
     _repeats = e is KeyRepeatEvent ? _repeats + 1 : 0;
     // A held key speeds up: one card, then two, then four at a time.
@@ -501,23 +508,28 @@ class _EpisodeRowState extends State<EpisodeRow> {
         child: ValueListenableBuilder<int>(
           valueListenable: _part,
           builder: (context, current, _) {
-            return FocusTraversalGroup(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                padding: EdgeInsets.only(
-                  left: d.pageInsets.left,
-                  right: d.pageInsets.right,
-                  top: 4,
-                  bottom: 4,
-                ),
-                child: Row(
-                  children: [
-                    for (var r = 0; r < parts; r++) ...[
-                      if (r > 0) const SizedBox(width: 8),
-                      _chip(r, current, label),
+            return Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: _onRangeKey,
+              child: FocusTraversalGroup(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  padding: EdgeInsets.only(
+                    left: d.pageInsets.left,
+                    right: d.pageInsets.right,
+                    top: 4,
+                    bottom: 4,
+                  ),
+                  child: Row(
+                    children: [
+                      for (var r = 0; r < parts; r++) ...[
+                        if (r > 0) const SizedBox(width: 8),
+                        _chip(r, current, label),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             );
