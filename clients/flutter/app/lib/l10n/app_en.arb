@@ -11485,6 +11485,45 @@
   "@twitchRemoteLinkOpen": {
     "description": "Button of the link card."
   },
+  "twitchRemotePlayNotice": "Continue from “{device}”",
+  "@twitchRemotePlayNotice": {
+    "description": "Phone card: the TV sent the stream it plays.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchRemotePlayNoticeSome": "Continue from another device",
+  "@twitchRemotePlayNoticeSome": {
+    "description": "Same card when the device name is unknown."
+  },
+  "twitchRemotePlayOpen": "Watch here",
+  "@twitchRemotePlayOpen": {
+    "description": "Button of that card: plays the stream on the phone."
+  },
+  "twitchRemoteReplyBody": "The stream plays on “{device}”",
+  "@twitchRemoteReplyBody": {
+    "description": "Body of the reply card on the phone.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchRemoteReplyBodySome": "The stream plays on another device",
+  "@twitchRemoteReplyBodySome": {
+    "description": "Same body when the device name is unknown."
+  },
+  "twitchRemoteReplyNotice": "Reply in the chat of {channel}",
+  "@twitchRemoteReplyNotice": {
+    "description": "Phone card: the TV user wants to write in the chat of a channel.",
+    "placeholders": {
+      "channel": {
+        "type": "String"
+      }
+    }
+  },
   "twitchRemoteSignInBody": "The code is already filled in: confirm on the Twitch page",
   "@twitchRemoteSignInBody": {
     "description": "Body of the sign-in card on the phone."
@@ -11708,6 +11747,18 @@
   "twitchTabSchedule": "Schedule",
   "twitchTabSearch": "Search",
   "twitchTabVods": "Videos",
+  "twitchTvPanelLabel": "Stream information",
+  "@twitchTvPanelLabel": {
+    "description": "Screen reader name of the TV player's panel opened with the down key."
+  },
+  "twitchTvPanelReply": "Reply from your phone",
+  "@twitchTvPanelReply": {
+    "description": "TV panel button: a card on the phone opens the chat of this stream."
+  },
+  "twitchTvPanelShowOnPhone": "Show on your phone",
+  "@twitchTvPanelShowOnPhone": {
+    "description": "TV panel button: a card on the phone plays this stream there."
+  },
   "twitchUnfollow": "Unfollow",
   "twitchUnfollowMessage": "The channel leaves your Kinolune favorites. Twitch lets apps only read follows, so the channel page opens on Twitch: press «Unfollow» there.",
   "twitchUnfollowOpened": "Press «Unfollow» on Twitch and come back — the button will update.",

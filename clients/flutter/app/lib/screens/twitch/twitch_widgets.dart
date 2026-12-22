@@ -26,6 +26,7 @@ import '../../widgets/rolling_count.dart';
 import '../../widgets/round_photo.dart';
 import '../../widgets/settings_tiles.dart' show copyLink;
 import '../../widgets/k_overlays.dart';
+import 'twitch_live_preview.dart';
 
 /// `18.4K` in the UI language.
 String compactCount(BuildContext context, int n) => NumberFormat.compact(
@@ -226,6 +227,7 @@ class _MediaCard extends StatelessWidget {
     required this.width,
     required this.onTap,
     this.overlays = const [],
+    this.live,
     this.below,
     this.leading,
     this.onCaptionTap,
@@ -239,6 +241,9 @@ class _MediaCard extends StatelessWidget {
   final double width;
   final VoidCallback? onTap;
   final List<Widget> overlays;
+
+  /// The channel whose stream plays over the frame in focus (TWI-021).
+  final String? live;
   final Widget? below;
   final Widget? leading;
 
@@ -267,6 +272,8 @@ class _MediaCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   Artwork(url: imageUrl, seed: seed, style: ArtStyle.backdrop),
+                  if (live case final login?)
+                    TwitchLivePreview(login: login, focused: focused),
                   ...overlays,
                 ],
               ),
@@ -355,6 +362,7 @@ class TwitchLiveCard extends StatelessWidget {
     return _MediaCard(
       seed: 'live-${stream.login}',
       imageUrl: stream.preview(640, 360),
+      live: stream.login,
       title: stream.displayName,
       subtitle: [stream.title, ?game, ?lang].join(' · '),
       width: width,
