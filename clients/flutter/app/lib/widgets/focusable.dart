@@ -859,5 +859,7 @@ class Debouncer {
     _t = Timer(delay, f);
   }
 
-  void dispose() => _t?.cancel();
+  void cancel() => _t?.cancel();
+
+  void dispose() => cancel();
 }

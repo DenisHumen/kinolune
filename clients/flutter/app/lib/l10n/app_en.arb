@@ -3275,6 +3275,14 @@
   "@homeSources": {
     "description": "Home row with the library sources (folders, network shares)."
   },
+  "homeTrailerSoundOff": "Turn off the sound",
+  "@homeTrailerSoundOff": {
+    "description": "Tooltip and screen reader label of the round button on a banner whose trailer plays with sound."
+  },
+  "homeTrailerSoundOn": "Turn on the sound",
+  "@homeTrailerSoundOn": {
+    "description": "Tooltip and screen reader label of the round button on a banner whose trailer plays without sound."
+  },
   "homeTraktWatchlist": "Trakt: want to watch",
   "@homeTraktWatchlist": {
     "description": "Trakt (SYNC-011)."
@@ -8172,7 +8180,7 @@
   "@settingsTrailersNever": {
     "description": "Autoplay option."
   },
-  "settingsTrailersSubtitle": "Video banner on movie and show pages",
+  "settingsTrailersSubtitle": "Video banner on movie and show pages and above the lists",
   "@settingsTrailersSubtitle": {
     "description": "Subtitle of the trailers settings section."
   },

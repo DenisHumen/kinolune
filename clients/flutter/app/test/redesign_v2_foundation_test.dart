@@ -114,10 +114,10 @@ void main() {
       () => FocusManager.instance.highlightStrategy =
           FocusHighlightStrategy.automatic,
     );
-    setSurface(t, const Size(1440, 900));
-    await t.pumpWidget(testApp(await demoServices(), section: Section.movies));
+    setSurface(t, const Size(1440, 1200));
+    await t.pumpWidget(testApp(await demoServices(), section: Section.home));
     await settle(t, 20);
-    final cards = find.byType(PosterCard);
+    final cards = find.byType(LandscapeCard);
     final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
@@ -144,7 +144,7 @@ void main() {
     expect(_dimOf(t, cards.at(0)), greaterThan(.9));
     expect(_dimOf(t, cards.at(1)), 0);
     // Away: the preview closes and the others come back.
-    await mouse.moveTo(const Offset(5, 890));
+    await mouse.moveTo(const Offset(5, 1190));
     await settle(t, 10);
     expect(find.byKey(_preview), findsNothing);
     expect(_dimOf(t, cards.at(0)), 0);
@@ -158,7 +158,7 @@ void main() {
       testApp(
         await demoServices(),
         formFactor: FormFactor.tv,
-        section: Section.movies,
+        section: Section.home,
       ),
     );
     await settle(t, 20);
