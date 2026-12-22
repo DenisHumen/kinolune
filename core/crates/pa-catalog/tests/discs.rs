@@ -204,7 +204,11 @@ fn disc_folders_and_images_are_one_movie_each_with_metadata() {
     assert_eq!(bd.rel_path, bd_main);
     assert_eq!(
         bd.local_path.as_deref(),
-        Some(root.join(&bd_main).to_str().unwrap())
+        Some(
+            pa_vfs::host::join_relative(&root, &bd_main)
+                .to_str()
+                .unwrap()
+        )
     );
     assert!(Path::new(bd.local_path.as_deref().unwrap()).is_file());
     assert_eq!((bd.version_count, bd.unplayable), (1, None));

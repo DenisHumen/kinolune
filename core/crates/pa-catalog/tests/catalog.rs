@@ -6,6 +6,7 @@ use std::path::Path;
 
 use pa_catalog::{Catalog, ItemKind, ItemRef, ScanPhase, ScanUpdate};
 use pa_scanner::CancelToken;
+use pa_vfs::host::join_relative;
 
 /// Writes a fake media file with content unique to `seed`.
 fn media(root: &Path, rel: &str, seed: u8) {
@@ -69,7 +70,7 @@ fn scan_builds_movies_shows_episodes_and_tracks() {
     assert_eq!(
         movies[0].local_path.as_deref(),
         Some(
-            root.join("Movies/Dune (2021)/Dune.2021.2160p.WEB-DL.mkv")
+            join_relative(&root, "Movies/Dune (2021)/Dune.2021.2160p.WEB-DL.mkv")
                 .to_str()
                 .unwrap()
         )
@@ -384,6 +385,7 @@ fn v0_import_moves_items_and_progress_once() {
     assert_eq!(cat.episodes(show[0].id).unwrap().len(), 3);
 }
 
+#[cfg(unix)]
 fn count(db: &Path, sql: &str) -> i64 {
     pa_library::rusqlite::Connection::open(db)
         .unwrap()
@@ -391,6 +393,8 @@ fn count(db: &Path, sql: &str) -> i64 {
         .unwrap()
 }
 
+// GVfs exists on Linux only, and its folder names have a `:`.
+#[cfg(unix)]
 #[test]
 fn v0_import_places_smb_items_and_keeps_waiting_progress() {
     let dir = tempfile::tempdir().unwrap();
