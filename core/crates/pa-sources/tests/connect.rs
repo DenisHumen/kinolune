@@ -206,6 +206,22 @@ fn network_kinds_build_their_backends() {
             "{address}: {status:?}"
         );
     }
+    // NFS (NET-005): a user number instead of a login, no password.
+    let mut nfs = NewSource::new(SourceKind::Nfs, "Server", "nfs://127.0.0.1:1/volume1/video");
+    nfs.username = Some("1000:100".into());
+    let s = m.create(nfs).unwrap();
+    assert_eq!(s.username.as_deref(), Some("1000:100"));
+    m.connect(s.id).unwrap();
+    let status = m.check(s.id).unwrap();
+    assert_eq!(status.online, Some(false));
+    assert!(
+        status
+            .last_error
+            .as_deref()
+            .unwrap()
+            .contains("unavailable"),
+        "{status:?}"
+    );
     // An SFTP login needs a user name.
     let anon = m
         .create(NewSource::new(

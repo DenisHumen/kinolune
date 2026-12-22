@@ -82,7 +82,11 @@ Future<AppServices> _services({Preferences? preferences}) async {
 
 /// The caption of an item in the grid, not the title in its artwork.
 Finder _title(String s) => find.byWidgetPredicate(
-  (w) => w is Text && w.data == s && w.maxLines == 1,
+  (w) =>
+      w is Text &&
+      w.data == s &&
+      (w.maxLines == 1 || w.maxLines == 2) &&
+      w.key != const ValueKey('title-banner-name'),
   description: 'title "$s"',
 );
 

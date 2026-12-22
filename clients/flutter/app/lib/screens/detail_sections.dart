@@ -855,26 +855,41 @@ class DetailArtTint extends StatelessWidget {
 
 /// The clearlogo, else the title in the display style.
 class DetailTitle extends StatelessWidget {
-  const DetailTitle({super.key, required this.item, this.logoUrl});
+  const DetailTitle({
+    super.key,
+    required this.item,
+    this.logoUrl,
+    this.logoHeight,
+    this.style,
+    this.centred,
+    this.textKey = const ValueKey('detail-title'),
+  });
   final LibraryItem item;
   final String? logoUrl;
+
+  /// Smaller logo and text for a banner over a list (BUG-203); by default
+  /// the sizes of a Detail page.
+  final double? logoHeight;
+  final TextStyle? style;
+  final bool? centred;
+  final Key textKey;
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     // DSN-046: on a phone the title stands centred under the picture.
-    final centred = d.isCompact(context);
+    final centred = this.centred ?? d.isCompact(context);
     final text = Text(
       item.title,
-      key: const ValueKey('detail-title'),
-      style: Theme.of(context).textTheme.displayLarge,
+      key: textKey,
+      style: style ?? Theme.of(context).textTheme.displayLarge,
       textAlign: centred ? TextAlign.center : null,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
     );
     final url = logoUrl;
     if (url == null || url.startsWith(kDemoArtScheme)) return text;
-    final h = d.isTv ? 120.0 : (d.isPhone ? 80.0 : 110.0);
+    final h = logoHeight ?? (d.isTv ? 120.0 : (d.isPhone ? 80.0 : 110.0));
     final w = d.isPhone ? 280.0 : 440.0;
     return Semantics(
       label: item.title,

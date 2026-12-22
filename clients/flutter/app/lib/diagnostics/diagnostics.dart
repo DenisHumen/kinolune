@@ -143,6 +143,7 @@ const diagnosticsConfigKeys = [
   Preferences.stillWatchingAfter,
   Preferences.trickplayGenerate,
   Preferences.displayMatch,
+  Preferences.monitorFrameRate,
   Preferences.audioOutputMode,
   Preferences.androidPlayer,
   Preferences.subtitleSettings,
