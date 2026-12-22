@@ -121,6 +121,27 @@ void main() {
     expect(jsonDecode(line.substring('SPIKE_RESULT '.length)), r);
   });
 
+  test('an output of its own is the native mode', () {
+    final r = summarizeEmbedProbe(
+      session: 'windows',
+      window: const Duration(seconds: 10),
+      start: const {},
+      end: const {'current-vo': 'gpu-next', 'current-gpu-context': 'd3d11'},
+      fpsSamples: const [],
+      frames: const [],
+    );
+    expect(r['mode'], 'native');
+  });
+
+  test('a longer warm-up does not shorten the window', () {
+    final c = EmbedProbeConfig.fromEnvironment(const {
+      'KINOLUNE_EMBED_PROBE': '20',
+      'KINOLUNE_EMBED_PROBE_WARMUP': '8',
+    })!;
+    expect(c.warmup, const Duration(seconds: 8));
+    expect(c.window, const Duration(seconds: 20));
+  });
+
   test('EmbedProbe prints one result over the mpv properties', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     var drops = 0;
