@@ -108,6 +108,27 @@ void main() {
       expect(m.mode.value, isNull);
     });
 
+    test('the track libmpv picks by itself counts', () async {
+      final m = matcher();
+      engineOf(m).emit(
+        (s) => s.copyWith(
+          videoTracks: const [
+            MediaTrack(id: '1', width: 1920, height: 1080, fps: 25),
+            MediaTrack(
+              id: '2',
+              width: 1920,
+              height: 1080,
+              fps: 24,
+              isDefault: true,
+            ),
+          ],
+        ),
+      );
+      await pumpEventQueue();
+      expect((calls.single.arguments as Map)['fps'], 24.0);
+      await m.restore();
+    });
+
     test('nothing to restore when the display was not touched', () async {
       answer = null;
       final m = matcher();

@@ -138,7 +138,12 @@ class DisplayMatcher {
 
   void _onState(PlayerEngine engine) {
     final s = engine.state.value;
-    final track = s.videoTrack;
+    // Nothing is picked while libmpv chooses by itself (`auto`), as it
+    // nearly always does: then it is the default track, or the first.
+    final track =
+        s.videoTrack ??
+        s.videoTracks.where((t) => t.isDefault).firstOrNull ??
+        s.videoTracks.firstOrNull;
     final fps = track?.fps;
     if (fps == null || fps <= 1) return;
     final video = (
