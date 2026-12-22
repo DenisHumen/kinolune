@@ -127,7 +127,7 @@ player-cursor  # BUG-085: mouse region of the player that hides the cursor with 
 banner-art-*  # BUG-203: picture of the banner per title (crossfade key), cited as LIB-66
 library-banner-*  # BUG-203: text of the banner per title (crossfade key), cited as LIB-66
 title-banner-name  # BUG-203: name or logo on the banner, cited as LIB-66
-title-banner-video  # BUG-203: the trailer over the banner, cited as LIB-67
+title-banner-video  # BUG-203: the trailer over the banner, cited as LIB-84
 profile-section-parental  # section container in the profile editor
 profile-section-pin  # section container in the profile editor
 remote-title  # UI-050: title of what plays elsewhere (text)
