@@ -26,6 +26,8 @@ dependencies:
   # PLAY-DSK-006: what plays, shown by iOS, macOS and Linux (our package).
   pa_media_session:
     path: ../pa_media_session
+  # MPL-2.0. PLAY-DSK-008: the monitors of GNOME.
+  dbus: ^0.8.1
   # DSN-030: the liquid glass of the OSD panels (our design system).
   pa_design:
     path: ../../../../design/flutter/pa_design

@@ -18,7 +18,12 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart'
-    show SystemPip, ReplayGainMode, SkipMode, kSkipStepsSeconds;
+    show
+        ReplayGainMode,
+        SkipMode,
+        SystemPip,
+        WindowDisplayMatcher,
+        kSkipStepsSeconds;
 
 import '../achievements/achievements_controller.dart';
 import '../achievements/achievements_ui.dart';
@@ -1540,8 +1545,11 @@ class _PlaybackSection extends StatelessWidget {
           ),
         ),
         // PLAY-AND-005: frame rate and resolution of the TV.
-        // PLAY-DSK-008: the monitor of a Windows computer.
-        if (currentDesktopOs == DesktopOs.windows)
+        // PLAY-DSK-008: the monitor of a computer; on Linux where the
+        // desktop lets it be changed.
+        if (currentDesktopOs == DesktopOs.windows ||
+            currentDesktopOs == DesktopOs.linux &&
+                WindowDisplayMatcher.available)
           monitorFrameRateTile(context)
         else if (FormFactorScope.of(context) == FormFactor.tv)
           ...displayMatchTiles(context),
