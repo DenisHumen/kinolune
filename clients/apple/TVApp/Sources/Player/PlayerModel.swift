@@ -15,9 +15,10 @@
 //   вниз»); Up: shows the OSD.
 // - Menu/Back: closes what is open (panel, scrub, Next Up, OSD), then
 //   leaves the player.
-// Progress goes to the library every 10 s while playing, on pause, at the
-// end, on exit and when the app leaves the foreground (the same write as
-// the other apps, LIB-001/SYNC).
+// Progress goes to the library every second while playing (SYNC-014), on
+// pause, at the end, on exit and when the app leaves the foreground (the
+// same write as the other apps, LIB-001/SYNC); the family hears it at once
+// (SYNC-023, LivePlayback).
 import AlphaPlayerKit
 import CoreGraphics
 import Foundation
@@ -131,7 +132,7 @@ final class PlayerModel: ObservableObject {
         library: PlaybackLibrary,
         makeBackend: @escaping (PlayTarget) throws -> PlayerBackend = PlayerBackends.make(for:),
         now: @escaping () -> Date = Date.init,
-        autosaveInterval: TimeInterval = 10,
+        autosaveInterval: TimeInterval = 1,
         osdHideDelay: TimeInterval = PaTokens.osdAutohideDelay,
         remote: RemoteLink? = nil
     ) {
@@ -491,6 +492,7 @@ final class PlayerModel: ObservableObject {
         saveQueue.async {
             try? library.saveProgress(itemID: id, positionMs: position, durationMs: duration, watched: watched)
         }
+        LivePlayback.shared.beat(id, positionMs: position, durationMs: duration, playing: playing && !cancelled && !watched)
     }
 
     // MARK: OSD

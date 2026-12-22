@@ -128,7 +128,15 @@ Pairs to add, with the expected ratio (minimum 4.5 for text, 3.0 for figures, ri
 | light glass: `#1A1A1B` and `#3A3A40` over `#08080A` at 76 / 82 % | 9.80 / 11.39 and 6.36 / 7.40 |
 | light ring `#1A1A1B` on every light surface | ≥ 12.7 |
 
-Not computed by the council and therefore part of the light-theme gate (В3): light control edges on selection and under hover; light status figures on light glass under a state fill.
+Not computed by the council and therefore part of the light-theme gate (В3). Computed in DSN-052, all pairs are in `contrast.pairs.json`; the darkest backdrop under light glass is `#08080A`, a state fill is `#1A1A1B` at 8 % (hover) or 16 % (selected):
+
+| Light pair | Ratio | Rule |
+|---|---|---|
+| control edge `#85858B` under hover / selected on base, elevated, elevated-2 | 2.83, 3.08, 2.70 / 2.39, 2.60, 2.28 — fails | the edge becomes `#5D5D62`: 5.05, 5.50, 4.81 / 4.26, 4.64, 4.07 (light `border.control-on-selected`) |
+| status figures ok / attention / error on opaque selected rows | ≥ 3.81 / 3.96 / 3.76 | keep their colour |
+| the same on light chrome (76 %): rest; hover; selected | 3.45 / 3.59 / 3.41; 2.98 / 3.10 / 2.95; 2.56 / 2.66 / 2.53 | coloured only at rest; under any fill the figure is `#1A1A1B` (8.47, 7.26) |
+| the same on light chrome-dense (82 %): rest; hover; selected | 4.01 / 4.17 / 3.96; 3.45 / 3.59 / 3.41; 2.95 / 3.06 / 2.91 | coloured at rest and under hover; selected — `#1A1A1B` (8.37) |
+| `#3A3A40` on chrome / chrome-dense, selected | 4.72 / 5.43 | allowed |
 
 ### Acceptance
 

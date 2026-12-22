@@ -56,6 +56,9 @@ final class SetupModel: ObservableObject {
         func onRemote(command: FamilyRemoteCommand) {
             Task { @MainActor in RemoteLink.shared.run(command) }
         }
+        func onPlayback(playback: FamilyPlayback) {
+            Task { @MainActor in LivePlayback.shared.hear(playback) }
+        }
     }
 
     private final class Progress: FillListener, @unchecked Sendable {
@@ -94,6 +97,7 @@ final class SetupModel: ObservableObject {
         // In order: «closed» must not overtake the last state.
         let queue = DispatchQueue(label: "app.kinolune.tv.remote", qos: .utility)
         RemoteLink.shared.tell = { playing in queue.async { made.tellPlaying(playing) } }
+        LivePlayback.shared.tell = { beat in queue.async { made.beat(beat) } }
         await foreground()
         if fillWhenOpen {
             fillWhenOpen = false
@@ -114,6 +118,7 @@ final class SetupModel: ObservableObject {
     func foreground() async {
         guard let service else { return }
         devices = await Task.detached {
+            service.setForeground(true)
             service.start()
             return service.devices
         }.value
@@ -124,7 +129,10 @@ final class SetupModel: ObservableObject {
     /// tvOS suspends the app: the others should not wait for it.
     func background() {
         guard let service else { return }
-        Task.detached { service.stop() }
+        Task.detached {
+            service.setForeground(false)
+            service.stop()
+        }
     }
 
     private func changed(_ change: FamilyChange) async {
@@ -132,6 +140,7 @@ final class SetupModel: ObservableObject {
         devices = await Task.detached { service.devices }.value
         guard change == .library else { return }
         await onLibraryChanged?()
+        LivePlayback.shared.libraryReloaded()
         await fillArrived()
     }
 

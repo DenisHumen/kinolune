@@ -17,6 +17,10 @@ protocol LibrarySetup: Sendable {
     func listen(_ listener: FamilyListener)
     /// UI-050: what plays here, for the phones; nil: the player closed.
     func tellPlaying(_ playing: FamilyPlaying?)
+    /// SYNC-023: where the player here is, for the other devices.
+    func beat(_ beat: LivePlayback.Beat)
+    /// The app is in front or not: the pace of the sync through a folder.
+    func setForeground(_ foreground: Bool)
     func offer() throws -> FamilySetupOffer
     /// nil: no phone yet.
     func wait() throws -> FamilySetupReceived?
@@ -58,6 +62,17 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
     func tellPlaying(_ playing: FamilyPlaying?) {
         do { try family.tellPlaying(playing: playing) } catch { print("Remote: not told: \(error)") }
     }
+
+    func beat(_ beat: LivePlayback.Beat) {
+        do {
+            _ = try family.heartbeat(
+                itemId: beat.itemID, positionMs: beat.positionMs,
+                durationMs: beat.durationMs > 0 ? beat.durationMs : nil, playing: beat.playing
+            )
+        } catch { print("Live progress: not told: \(error)") }
+    }
+
+    func setForeground(_ foreground: Bool) { family.setForeground(foreground: foreground) }
 
     func offer() throws -> FamilySetupOffer { try family.setupOffer() }
     func wait() throws -> FamilySetupReceived? { try family.setupWait(timeoutMs: 3000) }
@@ -117,6 +132,8 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
     func stop() {}
     func listen(_: FamilyListener) {}
     func tellPlaying(_: FamilyPlaying?) {}
+    func beat(_: LivePlayback.Beat) {}
+    func setForeground(_: Bool) {}
     func offer() throws -> FamilySetupOffer {
         FamilySetupOffer(code: "123456", qr: "kinolune://setup?v=1&c=123456&n=Apple%20TV")
     }

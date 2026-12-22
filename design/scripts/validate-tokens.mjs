@@ -151,12 +151,15 @@ export async function validate({ report = false, dir = TOKENS_DIR } = {}) {
     const id = `${layerName(pair.fg)} on ${pair.bg.map(layerName).join(' / ')}`;
     if (!(typeof pair.min === 'number' && pair.min >= 3)) errors.push(`contrast.pairs.json: ${id}: min must be ≥ 3 (4.5 for normal text)`);
     else if (pair.min < 4.5 && !pair.note) errors.push(`contrast.pairs.json: ${id}: min ${pair.min} < 4.5 needs a "note" (large/inactive text or non-text UI)`);
+    // A misspelt theme would switch the pair off without a word.
+    for (const t of pair.themes ?? []) if (!themes[t]) errors.push(`contrast.pairs.json: ${id}: no theme "${t}"`);
   }
   const rows = [];
   if (!errors.length) {
     for (const [tn] of Object.entries(themes)) {
       const all = sets.find((s) => s.tn === tn).all;
       for (const pair of pairs) {
+        if (pair.themes && !pair.themes.includes(tn)) continue;
         const backdrops = (pair.backdrops ?? [null]).map((h) => (h ? hexToRgb(h) : null));
         for (const bd of backdrops) {
           const bottom = layerColor(all, pair.bg.at(-1));
