@@ -53,6 +53,8 @@ import '../sources/source_text.dart' show formatAgo;
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
+import '../widgets/card_preview.dart';
+import '../widgets/cards.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
@@ -1334,8 +1336,12 @@ class _EpisodeCard extends StatelessWidget {
               hiddenLabel: hidden ? code : null,
               radius: radius,
               highlighted: focused,
+              nextOutline: !d.isTv,
+              // BUG-205: at most two marks on a still of a TV.
+              dot: !d.isTv || !next,
             ),
-            if (!hidden)
+            // BUG-205: with a remote or a mouse only on the chosen card.
+            if (!hidden && (focused || d.isPhone))
               Center(
                 child: Icon(
                   Icons.play_circle_outline,
@@ -1344,11 +1350,12 @@ class _EpisodeCard extends StatelessWidget {
                 ),
               ),
             // NET-019: on the device / downloading.
-            Positioned(
-              top: 6,
-              left: 6,
-              child: OfflineBadge(itemId: e.id, size: 16),
-            ),
+            if (!d.isTv || started == null || !next)
+              Positioned(
+                top: 6,
+                left: 6,
+                child: OfflineBadge(itemId: e.id, size: 16),
+              ),
             if (more != null && !horizontal && !d.isCompact(context))
               Positioned(top: 2, right: 2, child: more),
           ],
@@ -1401,51 +1408,79 @@ class _EpisodeCard extends StatelessWidget {
       ],
     );
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: horizontal ? 12 : 0),
-      child: KFocusable(
-        focusNode: focusNode,
-        onActivate: onTap,
-        focusScale: horizontal ? 1.01 : (d.isTv ? 1.05 : 1.03),
-        light: false,
-        semanticLabel: '$code ${e.title}',
-        onContextMenu: onMenu,
-        builder: (context, focused) => SizedBox(
-          width: width,
-          child: horizontal
-              ? AnimatedContainer(
-                  duration: KMotion.focus,
-                  padding: const EdgeInsets.all(6),
-                  color: focused
-                      ? KColors.onArt.withValues(alpha: .08)
-                      : Colors.transparent,
-                  child: Row(
+    if (horizontal) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: KFocusable(
+          focusNode: focusNode,
+          onActivate: onTap,
+          focusScale: 1.01,
+          light: false,
+          semanticLabel: '$code ${e.title}',
+          onContextMenu: onMenu,
+          builder: (context, focused) => SizedBox(
+            width: width,
+            child: AnimatedContainer(
+              duration: KMotion.focus,
+              padding: const EdgeInsets.all(6),
+              color: focused
+                  ? KColors.onArt.withValues(alpha: .08)
+                  : Colors.transparent,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: 150, child: still(focused)),
+                  const SizedBox(width: 14),
+                  Expanded(child: text()),
+                  ?more,
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    // BUG-205: only the still lifts under focus; the caption below is the
+    // same with and without it, so the card keeps its height.
+    return KHoverCard(
+      // The overview after a long focus, as in «Продолжить просмотр»; not
+      // when it is a spoiler, nor on touch.
+      preview: hidden || d.isPhone
+          ? null
+          : (context) => KItemPreview(
+              item: e,
+              subtitle: code,
+              progress: started?.fraction,
+              onPlay: onTap,
+            ),
+      builder: (onHighlight) => SizedBox(
+        width: width,
+        child: KFocusable(
+          focusNode: focusNode,
+          onActivate: onTap,
+          lift: true,
+          radius: radius,
+          semanticLabel: '$code ${e.title}',
+          onContextMenu: onMenu,
+          onHighlightChange: onHighlight,
+          builder: (context, focused) => still(focused),
+          below: Padding(
+            padding: EdgeInsets.fromLTRB(
+              d.isTv ? 4 : 0,
+              d.isTv ? 12 : (d.isCompact(context) ? 8 : 10),
+              d.isTv ? 4 : 0,
+              0,
+            ),
+            child: more != null && d.isCompact(context)
+                ? Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(width: 150, child: still(focused)),
-                      const SizedBox(width: 14),
                       Expanded(child: text()),
-                      ?more,
+                      more,
                     ],
-                  ),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    still(focused),
-                    SizedBox(height: d.isCompact(context) ? 8 : 10),
-                    if (more != null && d.isCompact(context))
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: text()),
-                          more,
-                        ],
-                      )
-                    else
-                      text(),
-                  ],
-                ),
+                  )
+                : text(),
+          ),
         ),
       ),
     );

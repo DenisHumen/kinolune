@@ -18,13 +18,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/episode_row.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/watched_art.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaTokens;
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
@@ -67,6 +70,13 @@ Progress _watched(int e) => Progress(
   durationMs: 24 * 60000,
   updatedAt: _now.subtract(Duration(minutes: 1000 - e)),
   watched: true,
+);
+
+Progress _started(int e) => Progress(
+  itemId: 'e-1-$e',
+  positionMs: 6 * 60000,
+  durationMs: 24 * 60000,
+  updatedAt: _now.subtract(const Duration(hours: 1)),
 );
 
 Future<AppServices> _services({
@@ -443,6 +453,88 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('TV: focus lifts only the still, the caption and the height of '
+      'the card stay (BUG-205)', (t) async {
+    await _open(t, FormFactor.tv, _tv, long: 8, progress: [_started(3)]);
+    await _showRow(t);
+    Rect still(int e) => t.getRect(
+      find.descendant(of: _card(e), matching: find.byType(WatchedStill)),
+    );
+    Rect title(int e) => t.getRect(
+      find.descendant(of: _card(e), matching: find.text('Episode 1-$e')),
+    );
+    void focus(int e) => Focus.of(
+      t.element(
+        find
+            .descendant(of: _card(e), matching: find.byType(AnimatedScale))
+            .first,
+      ),
+    ).requestFocus();
+    focus(1);
+    await settle(t, 6);
+    final size = t.getSize(_card(2));
+    final plain = still(2);
+    final caption = title(2);
+    // The caption stands off the edge of the card by a grid step.
+    expect(caption.left - t.getRect(_card(2)).left, greaterThanOrEqualTo(4));
+
+    focus(2);
+    await settle(t, 6);
+    expect(t.getSize(_card(2)), size);
+    expect(title(2), caption);
+    final lifted = still(2);
+    expect(lifted.width / plain.width, closeTo(PaTokens.focusScaleCard, .001));
+    expect(lifted.center.dx, closeTo(plain.center.dx, .1));
+
+    // The ring stands off the still by the token and clear of the text.
+    final ring =
+        (t
+                    .widgetList<AnimatedContainer>(
+                      find.descendant(
+                        of: _card(2),
+                        matching: find.byType(AnimatedContainer),
+                      ),
+                    )
+                    .map((c) => c.foregroundDecoration)
+                    .whereType<BoxDecoration>()
+                    .first
+                    .border!
+                as Border)
+            .top;
+    expect(-ring.strokeInset, PaTokens.focusRingGap / 2);
+    expect(
+      lifted.bottom + ring.strokeOutset * PaTokens.focusScaleCard,
+      lessThan(
+        t
+            .getRect(
+              find.descendant(
+                of: _card(2),
+                matching: find.textContaining('24 min'),
+              ),
+            )
+            .top,
+      ),
+    );
+    // «Play» shows on the chosen still only; no outline of «Up next» that
+    // reads as a second focus.
+    expect(
+      find.descendant(
+        of: _card(2),
+        matching: find.byIcon(Icons.play_circle_outline),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.play_circle_outline), findsOneWidget);
+    expect(find.byKey(const ValueKey('watched-next')), findsNothing);
+
+    // A long focus: the preview card, the tile does not grow.
+    await t.pump(const Duration(seconds: 4));
+    await settle(t, 6);
+    expect(find.byKey(const ValueKey('card-preview')), findsOneWidget);
+    expect(t.getSize(_card(2)), size);
+    await _close(t);
+  });
+
   testWidgets('TV: a held → speeds up, ↑ in a short season goes to the '
       'season tab', (t) async {
     await _open(t, FormFactor.tv, _tv);
@@ -499,7 +591,10 @@ void main() {
       expect(
         find.descendant(
           of: _card(121),
-          matching: find.byKey(const ValueKey('watched-next')),
+          // A TV has the label only: a frame there means focus (BUG-205).
+          matching: ff == FormFactor.tv
+              ? find.text(t.element(_card(121)).l10n.watchedNext)
+              : find.byKey(const ValueKey('watched-next')),
         ),
         findsOneWidget,
       );

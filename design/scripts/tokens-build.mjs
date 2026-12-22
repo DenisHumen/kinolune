@@ -5,6 +5,7 @@
 //   node scripts/tokens-build.mjs          write all outputs
 //   node scripts/tokens-build.mjs --check  fail if any committed output is stale (CI gate)
 
+import { pathToFileURL } from 'node:url';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DESIGN_DIR, REPO_DIR } from './lib/icons.mjs';
@@ -59,4 +60,4 @@ async function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(e.message); process.exit(1); });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch((e) => { console.error(e.message); process.exit(1); });

@@ -6,6 +6,7 @@
 //   4. WCAG contrast of the pairs in tokens/contrast.pairs.json for every theme and palette.
 // Usage: node scripts/validate-tokens.mjs [--report]   (no dependencies)
 
+import { pathToFileURL } from 'node:url';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { contrast, flatten, hexToRgb, over, resolve, validateSet } from './lib/dtcg.mjs';
@@ -197,4 +198,4 @@ async function main() {
   console.log(`tokens:validate OK: ${count} tokens, ${combos} theme×density sets resolved, ${pairs} contrast checks ≥ AA`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
