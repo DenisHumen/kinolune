@@ -14,7 +14,10 @@ class EngineUpdate {
 
   factory EngineUpdate.fromJson(String json) {
     final map = jsonDecode(json) as Map<String, Object?>;
-    return EngineUpdate((map['event']! as Map).cast<String, Object?>(), (map['state']! as Map).cast<String, Object?>());
+    return EngineUpdate(
+      (map['event']! as Map).cast<String, Object?>(),
+      (map['state']! as Map).cast<String, Object?>(),
+    );
   }
 
   final Map<String, Object?> event;
@@ -27,7 +30,11 @@ class EngineUpdate {
 /// Where the sound goes (iOS, iPadOS).
 @immutable
 class AudioRouteInfo {
-  const AudioRouteInfo({required this.name, required this.airPlay, required this.external});
+  const AudioRouteInfo({
+    required this.name,
+    required this.airPlay,
+    required this.external,
+  });
 
   factory AudioRouteInfo.fromMap(Map<Object?, Object?> map) => AudioRouteInfo(
     name: map['name'] as String? ?? '',
@@ -70,7 +77,9 @@ class PlayerOsdBridge {
         case 'pictureInPicturePossible':
           pictureInPictureSupported.value = call.arguments == true;
         case 'route':
-          route.value = AudioRouteInfo.fromMap(call.arguments as Map<Object?, Object?>);
+          route.value = AudioRouteInfo.fromMap(
+            call.arguments as Map<Object?, Object?>,
+          );
       }
     });
     _subscribe();
@@ -130,7 +139,8 @@ class PlayerOsdBridge {
   /// Closes the player.
   Future<void> close() => _call('close');
 
-  Future<void> _call(String method, [Object? args]) => commands.invokeMethod<void>(method, args);
+  Future<void> _call(String method, [Object? args]) =>
+      commands.invokeMethod<void>(method, args);
 
   Future<void> _subscribe() async {
     await _subscription?.cancel();
