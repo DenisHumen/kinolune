@@ -49,8 +49,9 @@ final class AccountUITests: XCTestCase {
     func testSigningInTheCloudAndDeleting() {
         openSettings(["-fixture-account"])
         press(.down)
-        let row = app.buttons["settings-account"]
-        go(.down, to: row)
+        // In a tvOS list the cell has the focus, not the button in it.
+        XCTAssertTrue(app.buttons["settings-account"].waitForExistence(timeout: 5))
+        go(.down, to: app.cells.containing(.button, identifier: "settings-account").element)
         shot("account-0-settings")
         press(.select)
         XCTAssertTrue(app.staticTexts["screen-account"].waitForExistence(timeout: 10))
@@ -80,7 +81,7 @@ final class AccountUITests: XCTestCase {
         let sure = app.alerts.buttons.firstMatch
         XCTAssertTrue(sure.waitForExistence(timeout: 5))
         shot("account-4-delete")
-        go(.up, to: app.alerts.buttons["Delete account"].firstMatch, most: 3)
+        go(.right, to: app.alerts.buttons["Delete account"].firstMatch, most: 2)
         press(.select)
         XCTAssertTrue(app.buttons["account-apple"].waitForExistence(timeout: 10))
     }

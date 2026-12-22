@@ -10,6 +10,8 @@ struct AccountView: View {
     @EnvironmentObject private var account: AccountModel
     @EnvironmentObject private var cloud: CloudSync
     @State private var deleting = false
+    @FocusState private var exitFocus: Exit?
+    private enum Exit { case signOut, delete }
     private var p: RedesignPalette { V2.palette }
 
     var body: some View {
@@ -121,12 +123,16 @@ struct AccountView: View {
             HStack(spacing: 28) {
                 Button("Sign out") { Task { await account.signOut() } }
                     .buttonStyle(PillButtonStyle(kind: .secondary))
+                    .focused($exitFocus, equals: .signOut)
                     .accessibilityIdentifier("account-sign-out")
                 Button("Delete account") { deleting = true }
                     .buttonStyle(PillButtonStyle(kind: .secondary))
+                    .focused($exitFocus, equals: .delete)
                     .accessibilityIdentifier("account-delete")
             }
             .focusSection()
+            // Down from the switch lands on «Sign out», not on the nearer «Delete».
+            .defaultFocus($exitFocus, .signOut, priority: .userInitiated)
         }
     }
 
