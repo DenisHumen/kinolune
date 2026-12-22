@@ -212,7 +212,8 @@ final class SystemTransparency: NSObject {
 /// BUG-211: VoiceOver and System Settings → Accessibility → Display → «Reduce
 /// motion» on the channel `app.kinolune/accessibility`
 /// (lib/platform/mac_accessibility.dart): `get` answers both, `changed` sends
-/// new ones while the app runs.
+/// new ones while the app runs. `fields` brings the text fields on the screen
+/// (BUG-210, lib/platform/mac_field_names.dart).
 final class SystemAccessibility: NSObject {
   static let shared = SystemAccessibility()
 
@@ -231,7 +232,15 @@ final class SystemAccessibility: NSObject {
     let channel = FlutterMethodChannel(
       name: "app.kinolune/accessibility", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
-      result(call.method == "get" ? Self.flags : FlutterMethodNotImplemented)
+      switch call.method {
+      case "get":
+        result(Self.flags)
+      case "fields":
+        Self.name(call.arguments as? [[String: Any]] ?? [])
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
     self.channel = channel
     guard display == nil else { return }
@@ -246,6 +255,40 @@ final class SystemAccessibility: NSObject {
 
   private func send() {
     channel?.invokeMethod("changed", arguments: Self.flags)
+  }
+
+  /// Flutter lays an `NSTextField` over each field for VoiceOver, with
+  /// neither a name nor an error. It is found by its place.
+  private static func name(_ fields: [[String: Any]]) {
+    for window in NSApp.windows {
+      guard let view = (window.contentViewController as? FlutterViewController)?.view
+        ?? window.contentView
+      else { continue }
+      for native in textFields(under: view) {
+        // From the top left corner, as Dart counts.
+        var place = native.convert(native.bounds, to: view)
+        if !view.isFlipped { place.origin.y = view.bounds.height - place.maxY }
+        let match = fields.map { (field: $0, overlap: overlap($0, place)) }
+          .max { $0.overlap < $1.overlap }
+        guard let match, match.overlap > 0 else { continue }
+        native.setAccessibilityLabel(match.field["label"] as? String)
+        native.setAccessibilityValue(match.field["value"] as? String)
+        native.setAccessibilityHelp(match.field["help"] as? String)
+      }
+    }
+  }
+
+  private static func textFields(under view: NSView) -> [NSTextField] {
+    view.subviews.flatMap { sub in
+      (sub as? NSTextField).map { [$0] } ?? textFields(under: sub)
+    }
+  }
+
+  private static func overlap(_ field: [String: Any], _ place: NSRect) -> CGFloat {
+    let n = { (key: String) in (field[key] as? NSNumber)?.doubleValue ?? 0 }
+    let common = NSRect(x: n("x"), y: n("y"), width: n("width"), height: n("height"))
+      .intersection(place)
+    return common.isNull ? 0 : common.width * common.height
   }
 }
 
