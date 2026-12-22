@@ -44,6 +44,18 @@ void main() {
       expect(state, {'position_ms': 4200, 'completed': false});
     });
 
+    test('our own engine is asked for in the request', () async {
+      Object? request;
+      messenger.setMockMethodCallHandler(PaPlayerApple.channel, (call) async {
+        request = jsonDecode((call.arguments as Map)['request'] as String);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(PaPlayerApple.channel, null));
+
+      await PaPlayerApple.open(const [PlayerItem('/m/a.mkv')], ownEngine: true);
+      expect((request! as Map)['own_engine'], true);
+    });
+
     test('rejects an empty playlist', () {
       expect(() => PaPlayerApple.open(const []), throwsArgumentError);
     });

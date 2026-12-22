@@ -15,6 +15,7 @@ import AVKit
 /// A view that shows a `SampleBufferEngine`.
 public final class SampleBufferVideoView: UIView {
     private weak var engine: SampleBufferEngine?
+    private var textLayer: TextSubtitleLayer?
 
     #if os(tvOS)
     /// Match Content. On by default; the system applies it only if the user
@@ -56,6 +57,19 @@ public final class SampleBufferVideoView: UIView {
         #endif
     }
 
+    /// Shows text subtitles over the picture, for an app without its own
+    /// label. ASS, PGS and VobSub are always drawn.
+    public func showTextSubtitles() {
+        guard textLayer == nil else { return }
+        let text = TextSubtitleLayer()
+        textLayer = text
+        engine?.setSubtitleTextHandler { [weak text] string in
+            DispatchQueue.main.async { text?.show(string) }
+        }
+        layer.addSublayer(text)
+        setNeedsLayout()
+    }
+
     override public func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin()
@@ -63,6 +77,7 @@ public final class SampleBufferVideoView: UIView {
         engine?.displayLayer.frame = bounds
         CATransaction.commit()
         engine?.subtitles.layOut(in: bounds, scale: traitCollection.displayScale, bottomUp: false)
+        textLayer?.layOut(in: bounds, scale: traitCollection.displayScale, bottomUp: false)
     }
 
     #if os(tvOS)
@@ -97,6 +112,7 @@ import AppKit
 /// displays).
 public final class SampleBufferVideoView: NSView {
     private weak var engine: SampleBufferEngine?
+    private var textLayer: TextSubtitleLayer?
 
     public init(engine: SampleBufferEngine) {
         super.init(frame: .zero)
@@ -121,6 +137,19 @@ public final class SampleBufferVideoView: NSView {
         needsLayout = true
     }
 
+    /// Shows text subtitles over the picture, for an app without its own
+    /// label. ASS, PGS and VobSub are always drawn.
+    public func showTextSubtitles() {
+        guard textLayer == nil else { return }
+        let text = TextSubtitleLayer()
+        textLayer = text
+        engine?.setSubtitleTextHandler { [weak text] string in
+            DispatchQueue.main.async { text?.show(string) }
+        }
+        layer?.addSublayer(text)
+        needsLayout = true
+    }
+
     override public func layout() {
         super.layout()
         CATransaction.begin()
@@ -128,6 +157,7 @@ public final class SampleBufferVideoView: NSView {
         engine?.displayLayer.frame = bounds
         CATransaction.commit()
         engine?.subtitles.layOut(in: bounds, scale: window?.backingScaleFactor ?? 2, bottomUp: true)
+        textLayer?.layOut(in: bounds, scale: window?.backingScaleFactor ?? 2, bottomUp: true)
     }
 
     override public func viewDidChangeBackingProperties() {

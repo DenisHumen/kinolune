@@ -315,3 +315,35 @@
 "Its file was damaged, so a copy made %@ is back. Newer marks may be missing." = "Файл був пошкоджений, повернулася копія (%@). Новіші позначки могли зникнути.";
 "Its file was damaged. Some marks and progress may be missing." = "Файл був пошкоджений. Частина позначок і прогресу могла зникнути.";
 "Its file was damaged. Your marks and progress are safe." = "Файл був пошкоджений. Позначки й прогрес на місці.";
+
+/* SYNC-023: the Kinolune+ account and the cloud. */
+"Kinolune+ account" = "Обліковий запис Kinolune+";
+"Account" = "Обліковий запис";
+"Not signed in" = "Ви не увійшли";
+"Signed in" = "Ви увійшли";
+"Sign in with Apple" = "Увійти через Apple";
+"Sign in with Google" = "Увійти через Google";
+"Delete account" = "Видалити обліковий запис";
+"Delete the account?" = "Видалити обліковий запис?";
+"The account is deleted for good. Libraries and progress on your devices stay." = "Обліковий запис видаляється назавжди. Медіатеки й прогрес на пристроях залишаться.";
+"Cloud accounts are not available in this build." = "Хмарні облікові записи в цій збірці недоступні.";
+"Account deleted. Cancel the Kinolune+ subscription in the store where you bought it." = "Обліковий запис видалено. Скасуйте підписку Kinolune+ у магазині, де оформили її.";
+"Your progress on every device, also away from home" = "Ваш прогрес на всіх пристроях, і поза домом теж";
+"Finish signing in on your phone" = "Завершіть вхід на телефоні";
+"Only enter the code from this screen" = "Вводьте лише код із цього екрана";
+"Cloud features are off: %@" = "Хмарні функції вимкнено: %@";
+"Sync through the cloud" = "Синхронізація через хмару";
+"The subscription ended: the cloud copy is read-only" = "Підписка закінчилася: хмарна копія лише читається";
+"No Kinolune+ subscription" = "Без підписки Kinolune+";
+"Kinolune+ is active" = "Kinolune+ активна";
+"Kinolune+ is active until %@" = "Kinolune+ активна до %@";
+"Set up this Apple TV from your phone first" = "Спершу налаштуйте цей Apple TV з телефона";
+"Could not reach the cloud; we will try again" = "Не вдалося зв’язатися з хмарою — спробуємо ще раз";
+"Syncing…" = "Синхронізуємо…";
+"Synced" = "Синхронізовано";
+"Sign-in was cancelled" = "Вхід скасовано";
+"The sign-in page has expired. Try again." = "Час на вхід минув. Спробуйте ще раз.";
+"No connection to the account service" = "Немає зв’язку із сервісом облікових записів";
+"The session has ended. Sign in again." = "Сеанс завершився. Увійдіть знову.";
+"This way to sign in is not available now." = "Цей спосіб входу зараз недоступний.";
+"The account service answered with an error. Try later." = "Сервіс облікових записів відповів із помилкою. Спробуйте пізніше.";

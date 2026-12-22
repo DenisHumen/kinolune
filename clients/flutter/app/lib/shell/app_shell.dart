@@ -1424,7 +1424,7 @@ class _TvModeEntry extends StatelessWidget {
     );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      // BUG-209: a node of its own; without it a screen reader took the button
+      // BUG-213: a node of its own; without it a screen reader took the button
       // to be as big as the window.
       child: Semantics(
         container: true,

@@ -13,18 +13,20 @@ import AlphaPlayerKit
 import Foundation
 import PACore
 
-/// One open player: the libmpv engine drawing into a Metal view, the Flutter
+/// One open player: libmpv or our own engine with its video view, the Flutter
 /// OSD above it, picture in picture, Now Playing with remote commands and
 /// (iOS) the audio session. Main thread.
 final class PlayerSession {
-    let engine: MPVEngine
+    /// The engine of the whole session; with our own engine first, libmpv
+    /// takes over inside it when a file does not open.
+    let engine: PlayerEngine
     let hub = EngineEventHub()
-    let videoView: MPVVideoView
     let controller: PlayerViewController
 
     private let request: PlayerRequest
     private let nowPlaying: NowPlayingSession
-    private let pictureInPicture: PictureInPicture
+    private let commands: CommandTarget
+    private var surface: PlayerSurface
     private var osdEngine: FlutterEngine?
     private var osdController: FlutterViewController?
     private var bridge: OsdBridge?
@@ -38,50 +40,54 @@ final class PlayerSession {
     private var onClosed: ((String?) -> Void)?
     private var closed = false
 
+    /// Play, pause and skip of the PiP window; Now Playing runs them.
+    private final class CommandTarget {
+        weak var nowPlaying: NowPlayingSession?
+
+        func handle(_ command: RemoteCommand) { nowPlaying?.handle(command) }
+    }
+
+    /// Hands libmpv from the thread of the engine to the session.
+    private final class Successor: @unchecked Sendable {
+        weak var session: PlayerSession?
+
+        func take() throws -> PlayerEngine {
+            try DispatchQueue.main.sync {
+                guard let session, !session.closed else { throw EngineError.Closed }
+                return try session.switchToMPV()
+            }
+        }
+    }
+
     /// `onClosed` gets the last engine state as JSON once the player is gone.
     init(request: PlayerRequest, osdEntrypoint: String?, onClosed: @escaping (String?) -> Void) throws {
         self.request = request
         self.onClosed = onClosed
-        let videoView = MPVVideoView(frame: .zero)
-        self.videoView = videoView
-        // PLAY-APL-003: no direct `pa-core://` path here. In the Flutter app
-        // the loopback proxy runs in the FRB copy of the core, not in the
-        // `PACore` copy this plugin links, so no proxy URL can belong to it
-        // (ADR "apple-bytesource-bridge"); every URI goes to mpv as it is.
-        let engine = try MPVEngine(configuration: MPVEngineConfiguration(
-            videoOutput: .metal(videoView.metalLayer),
-            byteSources: .disabled
-        ))
-        self.engine = engine
-        let nowPlaying = NowPlayingSession(engine: engine, items: request.nowPlaying)
-        self.nowPlaying = nowPlaying
-        let pip = PictureInPicture(engine: engine) { nowPlaying.handle($0) }
-        pictureInPicture = pip
+        let commands = CommandTarget()
+        self.commands = commands
+        let successor = Successor()
+        if request.ownEngine {
+            surface = .own(commands: commands.handle)
+            engine = FallbackEngine(first: surface.engine, fallback: successor.take)
+        } else {
+            surface = try .mpv(commands: commands.handle)
+            engine = surface.engine
+        }
+        nowPlaying = NowPlayingSession(engine: engine, items: request.nowPlaying)
+        commands.nowPlaying = nowPlaying
         #if os(iOS)
         audioSession = PlaybackAudioSession(engine: engine)
         #endif
-        controller = PlayerViewController(videoView: videoView, overlayLayer: pip.displayLayer)
+        controller = PlayerViewController(videoView: surface.view, overlayLayer: surface.overlayLayer)
         controller.session = self
+        successor.session = self
 
         engine.setListener(listener: hub)
-        hub.add { event, state in
+        hub.add { [weak self, nowPlaying] event, state in
             nowPlaying.update(event: event, state: state)
-            pip.update(event: event, state: state)
+            DispatchQueue.main.async { self?.surface.pictureInPicture.update(event: event, state: state) }
         }
-        pip.onActiveChanged = { [weak self] active in
-            guard let self else { return }
-            self.pipActive = active
-            self.bridge?.notify("pictureInPicture", active)
-            #if os(iOS)
-            // Back in the app with the video in the PiP window: keep the
-            // Metal view idle until the window closes.
-            if !active, UIApplication.shared.applicationState == .background {
-                self.engine.setVideoSuspended(true)
-            }
-            #endif
-        }
-        pip.onRestore = { completion in completion(true) }
-        pip.onFailure = { message in NSLog("pa_player_apple: picture in picture: %@", message) }
+        watchPictureInPicture()
 
         if let osdEntrypoint, let osdEngine = OsdEngines.take(entrypoint: osdEntrypoint) {
             self.osdEngine = osdEngine
@@ -115,14 +121,44 @@ final class PlayerSession {
         try engine.openMedia(request: request.open)
     }
 
+    /// The engine cannot open the file: libmpv takes its place on screen.
+    private func switchToMPV() throws -> PlayerEngine {
+        let next = try PlayerSurface.mpv(commands: commands.handle)
+        let old = surface.pictureInPicture
+        old.onActiveChanged = nil
+        old.stop()
+        surface = next
+        watchPictureInPicture()
+        controller.show(videoView: next.view, overlayLayer: next.overlayLayer)
+        return next.engine
+    }
+
+    private func watchPictureInPicture() {
+        let pip = surface.pictureInPicture
+        pip.onActiveChanged = { [weak self] active in
+            guard let self else { return }
+            self.pipActive = active
+            self.bridge?.notify("pictureInPicture", active)
+            #if os(iOS)
+            // Back in the app with the video in the PiP window: keep the
+            // Metal view idle until the window closes.
+            if !active, UIApplication.shared.applicationState == .background {
+                self.surface.setVideoSuspended(true)
+            }
+            #endif
+        }
+        pip.onRestore = { completion in completion(true) }
+        pip.onFailure = { message in NSLog("pa_player_apple: picture in picture: %@", message) }
+    }
+
     // MARK: OSD commands
 
     func startPictureInPicture() {
-        pictureInPicture.start()
+        surface.pictureInPicture.start()
     }
 
     func stopPictureInPicture() {
-        pictureInPicture.stop()
+        surface.pictureInPicture.stop()
     }
 
     /// Opens the system AirPlay / output picker. Audio follows the route
@@ -150,7 +186,7 @@ final class PlayerSession {
     func close() {
         guard !closed else { return }
         closed = true
-        pictureInPicture.stop()
+        surface.pictureInPicture.stop()
         let finalState = hub.state
         try? engine.closeEngine()
         nowPlaying.close()
@@ -190,12 +226,12 @@ final class PlayerSession {
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
         ) { [weak self] _ in
             guard let self, !self.pipActive else { return }
-            self.engine.setVideoSuspended(true)
+            self.surface.setVideoSuspended(true)
         })
         observers.append(center.addObserver(
             forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.engine.setVideoSuspended(false)
+            self?.surface.setVideoSuspended(false)
         })
         #endif
     }

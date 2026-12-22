@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use pa_secrets::{EncryptedFileStore, SecretStore, SecretString};
+use pa_sources::device_key;
 use pa_sources::setup::SetupBundle;
 use pa_sources::{NewSource, SourceKind, SourceManager, SourceSync};
 use pa_sync::setup::Zeroizing;
@@ -16,6 +17,7 @@ use pa_sync::setup::Zeroizing;
 use c::Catalog;
 
 use super::*;
+use crate::cloud_fake::{FakeCloud, TOKEN};
 use crate::{FillListener, FillProgress, FillStage, LibrarySource};
 
 const PASSWORD: &str = "made-up-Pa55";
@@ -71,10 +73,13 @@ struct Heard(
     Mutex<Vec<(String, String)>>,
     Mutex<Vec<FamilyRemoteCommand>>,
     Mutex<Vec<FamilyPlayback>>,
+    Mutex<Vec<FamilyChange>>,
 );
 
 impl FamilyListener for Heard {
-    fn on_change(&self, _: FamilyChange) {}
+    fn on_change(&self, change: FamilyChange) {
+        self.3.lock().unwrap().push(change);
+    }
     fn on_playing_elsewhere(&self, device: String, item_id: String) {
         self.0.lock().unwrap().push((device, item_id));
     }
@@ -113,11 +118,12 @@ fn a_phone_sets_up_the_tv() {
         .unwrap();
     let phone = SyncService::open(
         offline(phone_dir.path(), "Phone", DeviceClass::Mobile),
-        secrets,
+        Arc::clone(&secrets),
         Arc::new(Library(Arc::clone(&catalog))),
     )
     .unwrap();
     let phone = Arc::new(phone);
+    let phone_store = secrets;
 
     let (lib, family) = tv(tv_dir.path());
     assert!(!family.is_paired());
@@ -343,6 +349,80 @@ fn a_phone_sets_up_the_tv() {
     let status = family.folder_sync().unwrap();
     assert_eq!(status.last_error, None);
     assert!(status.last_sync_ms.is_some());
+
+    // SYNC-023: and through our cloud, when they share neither a network nor
+    // a folder. Requests are signed by each device's own key.
+    lib.catalog
+        .set_folder_sync(None, family.service.device_id())
+        .unwrap();
+    catalog.set_folder_sync(None, phone.device_id()).unwrap();
+    const ACCOUNT: &str = "made-up-account";
+    let cloud = FakeCloud::start();
+    let round = |token: &str| {
+        family
+            .cloud_sync_now(cloud.base.clone(), ACCOUNT.into(), token.into())
+            .unwrap()
+    };
+    assert!(!round(TOKEN).enabled, "off until the user turns it on");
+    assert!(family.set_cloud_sync(true).unwrap().enabled);
+    let key = device_key::ensure(family.store.as_ref(), ACCOUNT).unwrap();
+    assert_eq!(
+        round(TOKEN).last_error.as_deref(),
+        Some("denied"),
+        "a device the account does not know"
+    );
+    cloud.register(key.thumbprint);
+    assert_eq!(round("another-token").last_error.as_deref(), Some("denied"));
+    let sent = round(TOKEN);
+    assert_eq!((sent.last_error, sent.pending), (None, 0));
+
+    let phone_key = device_key::ensure(phone_store.as_ref(), ACCOUNT).unwrap();
+    cloud.register(phone_key.thumbprint);
+    catalog.set_cloud_sync(true, phone.device_id()).unwrap();
+    let phone_cloud = CloudRounds::start(&catalog, &phone);
+    let phone_round = || {
+        let access = CloudAccess {
+            base_url: cloud.base.clone(),
+            account_id: ACCOUNT.into(),
+            service_token: TOKEN.into(),
+            store: Arc::clone(&phone_store),
+        };
+        phone_cloud.round(&catalog, &*phone, access).unwrap()
+    };
+    phone_round();
+    heard.3.lock().unwrap().clear();
+    lib.save_progress(item.clone(), 1_800_000, 5_400_000, false)
+        .unwrap();
+    wait("a change for the cloud is announced", || {
+        heard
+            .3
+            .lock()
+            .unwrap()
+            .contains(&FamilyChange::CloudPending)
+    });
+    assert!(family.cloud_sync().unwrap().pending > 0);
+    assert_eq!(round(TOKEN).pending, 0);
+    assert_eq!(phone_round().last_error, None);
+    assert_eq!(progress_of(&catalog, there), 1_800_000);
+    // Back from the phone; the app is told to read its library again.
+    std::thread::sleep(Duration::from_millis(5));
+    let now = device_key::now_ms();
+    catalog
+        .save_progress(there, 2_400_000, 5_400_000, now, false)
+        .unwrap();
+    phone_round();
+    heard.3.lock().unwrap().clear();
+    assert_eq!(round(TOKEN).devices, 1);
+    assert_eq!(progress_of(&lib.catalog, item.parse().unwrap()), 2_400_000);
+    wait("the library changed", || {
+        heard.3.lock().unwrap().contains(&FamilyChange::Library)
+    });
+    let kept = cloud.kept();
+    assert!(!kept.is_empty());
+    assert!(!kept.contains("Amber") && !kept.contains("Kids") && !kept.contains(PASSWORD));
+    assert!(!family.set_cloud_sync(false).unwrap().enabled);
+    let plain = family.cloud_sync_now("http://cloud.invalid".into(), ACCOUNT.into(), "t".into());
+    assert!(matches!(plain, Err(FamilyError::Failed { .. })));
 
     family.leave().unwrap();
     assert!(!family.is_paired());

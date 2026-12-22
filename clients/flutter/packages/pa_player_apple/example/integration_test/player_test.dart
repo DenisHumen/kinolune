@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // PLAY-APL-004: the whole plugin on an iOS simulator or a Mac — the player
-// controller is shown, the libmpv engine plays the sample, the OSD engine
+// controller is shown, libmpv and then our own engine play the sample, the OSD engine
 // (osdMain below) gets events, seeks, asks for stats and closes the player,
 // and `open` returns the final state.
 //
@@ -48,23 +48,26 @@ void osdMain() {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('plays the sample under the Flutter OSD and returns the state on close', (tester) async {
-    final path = await example.sampleFile();
-    expect(path, isNotNull, reason: 'run tool/make_sample.sh before the test');
+  for (final own in [false, true]) {
+    final name = own ? 'our own engine' : 'libmpv';
+    testWidgets('$name plays the sample under the Flutter OSD and returns the state on close', (tester) async {
+      final path = await example.sampleFile();
+      expect(path, isNotNull, reason: 'run tool/make_sample.sh before the test');
 
-    final supported = await PaPlayerApple.isPictureInPictureSupported();
-    debugPrint('pa_player_apple smoke: picture in picture supported: $supported');
+      final supported = await PaPlayerApple.isPictureInPictureSupported();
+      debugPrint('pa_player_apple smoke: picture in picture supported: $supported');
 
-    final state = await PaPlayerApple.open([
-      PlayerItem(Uri.file(path!).toString(), title: 'Sample', subtitle: 'pa_player_apple'),
-    ]).timeout(const Duration(seconds: 90));
+      final state = await PaPlayerApple.open([
+        PlayerItem(Uri.file(path!).toString(), title: 'Sample', subtitle: 'pa_player_apple'),
+      ], ownEngine: own).timeout(const Duration(seconds: 90));
 
-    debugPrint('pa_player_apple smoke final state: ${jsonEncode(state)}');
-    expect(state, isNotNull);
-    expect(state!['error'], isNull);
-    expect(state['loaded'], isTrue);
-    expect(state['duration_ms'] as num, greaterThan(10000));
-    expect(state['position_ms'] as num, greaterThanOrEqualTo(4500));
-    expect(state['video_width'], 640);
-  });
+      debugPrint('pa_player_apple smoke final state: ${jsonEncode(state)}');
+      expect(state, isNotNull);
+      expect(state!['error'], isNull);
+      expect(state['loaded'], isTrue);
+      expect(state['duration_ms'] as num, greaterThan(10000));
+      expect(state['position_ms'] as num, greaterThanOrEqualTo(4500));
+      expect(state['video_width'], 640);
+    });
+  }
 }

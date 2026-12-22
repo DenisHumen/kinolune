@@ -71,7 +71,8 @@ try engine.openMedia(request: OpenRequest(items: [MediaSource(uri: hlsURL, title
 
 - `EngineEventHub` — слушатель движка, который раздаёт каждое событие с состоянием после него нескольким получателям (OSD, Now Playing, PiP); состояние — свёртка `engineStateApply`.
 - `MPVSampleBufferRenderer` — кадры mpv в `AVSampleBufferDisplayLayer`: `mpv_render_context` с `MPV_RENDER_API_TYPE_SW`, `vo=libmpv` на время работы (переключается во время воспроизведения), `bgr0` → `CVPixelBuffer` → `CMSampleBuffer`, размер — `renderBox`. Контекст освобождается до уничтожения ядра (`closeEngine`).
-- `PictureInPicture` — `AVPictureInPictureController` с этим слоем (iOS 15+, macOS 12+, tvOS 15+): `start()` переводит видео в слой и открывает окно PiP, когда система разрешит; при закрытии видео возвращается в Metal; управление в окне PiP — через `NowPlayingSession.handle`.
+- `FallbackEngine` — свой движок (PLAY-APL-005), а для файла, который он не открыл, libmpv: снаружи это один `PlayerEngine`.
+- `PictureInPicture` со своим движком берёт его же слой; для mpv — `AVPictureInPictureController` с этим слоем (iOS 15+, macOS 12+, tvOS 15+): `start()` переводит видео в слой и открывает окно PiP, когда система разрешит; при закрытии видео возвращается в Metal; управление в окне PiP — через `NowPlayingSession.handle`.
 - `NowPlayingSession` — `MPNowPlayingInfoCenter` (название, вторая строка, обложка, длительность, позиция, скорость, место в плейлисте; `NowPlayingInfo.make` — чистая функция) и `MPRemoteCommandCenter` (play/pause/toggle, перемотка по шкале, ±10 с, следующий/предыдущий, скорость) для любого `PlayerEngine`.
 - `PlaybackAudioSession` (iOS, tvOS) — `.playback` + `.moviePlayback`, прерывания, отключение наушников → пауза, текущий вывод (`AudioRoute`, AirPlay).
 - `MPVEngine.setVideoSuspended(_:)` — `vo=null` без остановки звука (iOS не даёт GPU в фоне).
