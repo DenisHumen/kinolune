@@ -54,6 +54,15 @@ Free and open source; works without a cloud or an account.</p>
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td width="25%"><img alt="Home on iPhone" src="docs/screenshots/readme/phone-home.png"></td>
+    <td width="25%"><img alt="Film page on iPhone" src="docs/screenshots/readme/phone-movie-detail.png"></td>
+    <td width="25%"><img alt="Library on iPhone" src="docs/screenshots/readme/phone-library.png"></td>
+    <td width="25%"><img alt="Music on iPhone" src="docs/screenshots/readme/phone-music.png"></td>
+  </tr>
+</table>
+
 ## Download
 
 | Where | How |
