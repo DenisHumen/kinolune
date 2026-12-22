@@ -125,7 +125,7 @@ python3 tools/roadmap/roadmap.py progress --platforms
 
 ## Страница прогресса
 
-Живая страница со всеми задачами (REPO-015): **<https://github.com/DenisHumen/kinolune/blob/progress/README.md>** — открывается на github.com и в мобильном приложении GitHub. Она лежит в отдельной ветке `progress` без общей истории с `main` (там только `README.md`, `index.html` и `NOTE.txt`), поэтому PR не конфликтуют из-за неё. Ветку обновляет workflow [`progress.yml`](../../.github/workflows/progress.yml): на каждый push в `main`, на открытие, закрытие, переименование и готовность PR, раз в 3 часа и вручную (`gh workflow run progress.yml`). Коммит делается, только если содержимое изменилось; каждый раз ветка заменяется одним свежим коммитом.
+Живая страница со всеми задачами (REPO-015): **<https://github.com/DenisHumen/kinolune/blob/progress/README.md>** — открывается на github.com и в мобильном приложении GitHub. Она лежит в отдельной ветке `progress` без общей истории с `main` (там только `README.md`, `index.html`, `progress.json` и `NOTE.txt`), поэтому PR не конфликтуют из-за неё. Ветку обновляет workflow [`progress.yml`](../../.github/workflows/progress.yml): на каждый push в `main`, на открытие, закрытие, переименование и готовность PR, раз в 3 часа и вручную (`gh workflow run progress.yml`). Коммит делается, только если содержимое изменилось; каждый раз ветка заменяется одним свежим коммитом.
 
 Собрать локально (в игнорируемый `.progress/`):
 
@@ -134,6 +134,8 @@ python3 tools/roadmap/roadmap.py page --out .progress   # или: just roadmap p
 ```
 
 `index.html` — та же страница для браузера: без внешних скриптов и шрифтов, светлая и тёмная тема, фильтр по статусу и поиск. Открытые PR берутся из `gh pr list`; без `gh` статус «в работе» не показывается (с пометкой на странице), для тестов — `--prs FILE` с JSON от `gh pr list --json number,title,headRefName,isDraft,url`.
+
+`progress.json` — только цифры плана до версии 1.0 (без багов и вех из `SIDE_MILESTONES`): всего, по вехам и по темам, `done` — закрытые задачи `[x]`. Его читает страница «Прогресс» на kinolune.com (SITE-005); `id` тем (`THEME_IDS`) и поля не переименовывать, новый формат — новый `schema`.
 
 Статусы:
 

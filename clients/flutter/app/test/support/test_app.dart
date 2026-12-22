@@ -47,6 +47,7 @@ import 'package:kinolune/twitch/live_notifications.dart'
 import 'package:kinolune/twitch/twitch_archive.dart';
 import 'package:kinolune/twitch/twitch_backend.dart';
 import 'package:kinolune/twitch/twitch_downloads.dart';
+import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show PlayerEngineFactory;
 import 'package:pa_player/testing.dart';
@@ -455,7 +456,7 @@ Future<void> pressKey(
 Future<void> capture(WidgetTester tester, String name) async {
   final dir = Platform.environment['KINOLUNE_SCREENSHOTS_DIR'];
   if (dir == null || dir.isEmpty) return;
-  await _precacheImages(tester);
+  await precacheScreen(tester);
   final boundary =
       screenshotKey.currentContext!.findRenderObject()!
           as RenderRepaintBoundary;
@@ -473,7 +474,7 @@ Future<void> capture(WidgetTester tester, String name) async {
 
 /// Loads every image on screen (DOC-015: bundled posters decode off the
 /// fake clock), twice for images that appear once others have loaded.
-Future<void> _precacheImages(WidgetTester tester) async {
+Future<void> precacheScreen(WidgetTester tester) async {
   for (var round = 0; round < 2; round++) {
     final pending = <(ImageProvider, Element)>[
       for (final e in find.byType(Image).evaluate())
@@ -554,3 +555,30 @@ Future<void> openSourceMenu(WidgetTester tester, [String? id]) async {
 /// under the tab bar of a tablet, which the page runs under (DSN-046).
 Future<void> bringIntoView(WidgetTester t, Finder f) =>
     Scrollable.ensureVisible(t.element(f.first), alignment: .5);
+
+/// The poster card of a title; its name may also stand on the banner of the
+/// page (BUG-203).
+Finder posterOf(String title) => find.byWidgetPredicate(
+  (w) => w is PosterCard && (w.title ?? w.item.title) == title,
+  description: 'poster "$title"',
+);
+
+/// Opens a title from its poster, brought into view first: on a TV the
+/// posters start below the banner and the filters.
+Future<void> tapPoster(WidgetTester t, String title) async {
+  if (posterOf(title).evaluate().isEmpty) {
+    await t.scrollUntilVisible(
+      posterOf(title),
+      200,
+      scrollable: find
+          .ancestor(
+            of: find.byType(PosterCard).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+  }
+  await t.ensureVisible(posterOf(title).first);
+  await settle(t, 2);
+  await t.tap(posterOf(title).first);
+}

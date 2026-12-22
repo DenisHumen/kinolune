@@ -68,6 +68,7 @@ pub fn target_kind(kind: SourceKind) -> TargetKind {
         SourceKind::Emby => TargetKind::Emby,
         SourceKind::Sftp => TargetKind::Sftp,
         SourceKind::Ftp => TargetKind::Ftp,
+        SourceKind::Nfs => TargetKind::Nfs,
         SourceKind::Subsonic => TargetKind::Subsonic,
         SourceKind::Dlna => TargetKind::Dlna,
         SourceKind::Playlist => TargetKind::Playlist,
@@ -393,6 +394,7 @@ mod tests {
             (SourceKind::Sftp, "sftp://nas:2222/x", ("nas", 2222)),
             (SourceKind::Ftp, "ftp://nas/x", ("nas", 21)),
             (SourceKind::Ftp, "ftps://nas/x", ("nas", 990)),
+            (SourceKind::Nfs, "nfs://nas/volume1", ("nas", 2049)),
             (
                 SourceKind::WebDav,
                 "https://dav.example/x",

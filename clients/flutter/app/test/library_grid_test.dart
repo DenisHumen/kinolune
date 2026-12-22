@@ -121,9 +121,13 @@ Future<void> _tapKey(WidgetTester t, String key) async {
 }
 
 /// The caption (grid) or row title (list) of an item, not the title drawn
-/// into its generated artwork.
+/// into its generated artwork or the one on the banner.
 Finder _title(String s) => find.byWidgetPredicate(
-  (w) => w is Text && w.data == s && w.maxLines == 1,
+  (w) =>
+      w is Text &&
+      w.data == s &&
+      (w.maxLines == 1 || w.maxLines == 2) &&
+      w.key != const ValueKey('title-banner-name'),
   description: 'title "$s"',
 );
 
@@ -616,7 +620,7 @@ void main() {
     });
   });
 
-  group('TV poster plaque (DSN-030)', () {
+  group('TV banner (BUG-203)', () {
     Future<void> focusPoster(WidgetTester t, String id) async {
       final inside = find
           .descendant(
@@ -630,9 +634,9 @@ void main() {
       await settle(t, 6);
     }
 
-    Finder plaqueOf(String id) => find.byKey(ValueKey('poster-plaque-$id'));
+    Finder bannerOf(String id) => find.byKey(ValueKey('library-banner-$id'));
 
-    testWidgets('a filter without the focused title moves the plaque', (
+    testWidgets('a filter without the focused title moves the banner', (
       t,
     ) async {
       setSurface(t, const Size(960, 540), dpr: 2);
@@ -645,20 +649,21 @@ void main() {
       );
       await settle(t, 8);
       // The first title until a poster is focused.
-      expect(plaqueOf('m-alpha'), findsOneWidget);
+      expect(bannerOf('m-alpha'), findsOneWidget);
       await focusPoster(t, 'm-alpha');
-      expect(plaqueOf('m-alpha'), findsOneWidget);
+      expect(bannerOf('m-alpha'), findsOneWidget);
       // «Unwatched» drops the watched Alpha Station.
       await _tapKey(t, 'filter-watch-unwatched');
-      // The plaque crossfades (debounced) to the new first title.
+      // The banner crossfades to the new first title.
       await settle(t, 20);
       expect(_title('Alpha Station'), findsNothing);
-      expect(plaqueOf('m-alpha'), findsNothing);
-      expect(plaqueOf('m-charlie'), findsOneWidget);
-      // The filter chips keep the whole width above the plaque.
+      expect(bannerOf('m-alpha'), findsNothing);
+      expect(bannerOf('m-charlie'), findsOneWidget);
+      // The page scrolls under the banner and never covers it.
       final bar = t.getRect(find.byKey(const ValueKey('filter-clear')));
-      final plaque = t.getRect(find.byKey(const ValueKey('poster-plaque')));
-      expect(plaque.top, greaterThan(bar.bottom));
+      final banner = t.getRect(find.byKey(const ValueKey('library-banner')));
+      expect(bar.top, greaterThanOrEqualTo(banner.bottom));
+      expect(t.getRect(_poster('m-charlie')).top, greaterThan(banner.bottom));
       expect(t.takeException(), isNull);
     });
   });

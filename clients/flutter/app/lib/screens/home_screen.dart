@@ -13,7 +13,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaAnimatedSwap, PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -22,7 +22,6 @@ import '../review/hash_notices.dart';
 import '../review/review_inbox_screen.dart';
 import '../services/app_services.dart';
 import '../shell/breakpoints.dart';
-import '../shell/shell_bleed.dart';
 import '../sources/server_family.dart';
 import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
@@ -32,7 +31,6 @@ import '../twitch/twitch_service.dart' show TwitchPlayTarget;
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
-import '../widgets/hero_art.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
 import 'file_browser_screen.dart';
@@ -47,6 +45,8 @@ import 'playback.dart';
 import 'routes.dart';
 import 'server_setup_screen.dart' show ServerFoundBanner;
 import 'sources_screen.dart';
+import 'title_banner.dart';
+import 'title_facts.dart';
 import 'twitch/twitch_play.dart' show playTwitch;
 
 class HomeScreen extends StatefulWidget {
@@ -72,7 +72,7 @@ class HomeScreen extends StatefulWidget {
 /// it — from a saved position ([resume]), the next episode ([next]) or
 /// from the start.
 class _HeroPick {
-  const _HeroPick(this.item, {this.resume, this.next});
+  const _HeroPick(this.item, {this.resume, this.next, this.chosen = false});
 
   /// The movie or the show: artwork, title, overview.
   final LibraryItem item;
@@ -82,6 +82,10 @@ class _HeroPick {
 
   /// Up Next: the episode the button plays.
   final LibraryItem? next;
+
+  /// A poster under the pointer or the focus (BUG-203): its trailer may
+  /// play. The cards of «Continue» say more in their own preview.
+  final bool chosen;
 
   String get key => '${item.id}|${resume?.id}|${next?.id}';
 }
@@ -420,7 +424,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _featureItem(LibraryItem item, bool focused) =>
-      _feature(_HeroPick(item), focused);
+      _feature(_HeroPick(item, chosen: true), focused);
 
   /// The hero before anything is focused: what the user was watching,
   /// else the first title.
@@ -444,7 +448,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (pick.next != null) return pick;
     final entry = _resumeFor(pick);
     if (identical(entry, pick.resume)) return pick;
-    return _HeroPick(pick.item, resume: entry);
+    return _HeroPick(pick.item, resume: entry, chosen: pick.chosen);
   }
 
   /// The fresh Continue entry of [pick]: the same entry if it is still in
@@ -826,6 +830,10 @@ class _PosterShelf extends StatelessWidget {
           item: items[i],
           width: d.posterWidth,
           onFocus: (f) => onFocus(items[i], f),
+          // BUG-203: the pointer chooses for the banner too; no window
+          // beside the poster.
+          onHighlight: d.isDesktop ? (h) => onFocus(items[i], h) : null,
+          preview: false,
           onTap: () => openItem(context, items[i]),
           // UI-012: «Исправить распознавание» right from the home screen.
           onContextMenu: (p) =>
@@ -978,13 +986,6 @@ class _Hero extends StatelessWidget {
     final next = pick.next;
     // The backdrop runs under the status bar; the text stays below it.
     final top = d.safeTop(context);
-    final meta = [
-      if (item.year != null) '${item.year}',
-      if (item.kind == ItemKind.show)
-        l.homeKindShow
-      else
-        formatRuntime(l, item.durationMs),
-    ].where((s) => s.isNotEmpty).join('  ·  ');
     // The episode the main button plays, under the show's title.
     final episode = switch ((resume?.item, next)) {
       (final e?, _) when e.kind == ItemKind.episode => e,
@@ -1016,206 +1017,96 @@ class _Hero extends StatelessWidget {
       icon = Icons.play_arrow_rounded;
       play = () => playVideo(context, item);
     }
-    final wide = !d.isPhone;
     final compact = d.isCompact(context);
-    // DSN-040: the art runs on under the floating sidebar (or rail).
-    final bleed = ShellBleed.startOf(context);
     // At least [heightOf]; taller when large text (QA-009) needs more room,
     // the text staying at the bottom over the backdrop.
-    return ConstrainedBox(
+    return TitleBanner(
       key: const ValueKey('home-hero'),
-      constraints: BoxConstraints(minHeight: heightOf(context, d)),
-      child: Stack(
-        alignment: AlignmentDirectional.bottomStart,
-        clipBehavior: Clip.none,
-        children: [
-          // The picture fades out into the page (its background and
-          // ambient light) instead of into a flat colour: no seam.
-          PositionedDirectional(
-            start: -bleed,
-            top: 0,
-            end: 0,
-            bottom: 0,
-            // Drawn again by the shell in the strip under the panel.
-            child: ShellBleedArt(
-              child: HeroFadeOut(
-                from: .55,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // DSN-013: motion.crossfade-art after the debounce, so
-                    // moving focus quickly along a row does not start a fade
-                    // per card; Reduce Motion swaps at once.
-                    PaAnimatedSwap(
-                      fit: StackFit.expand,
-                      // BUG-083, DSN-040: a narrower picture is not
-                      // stretched; the hero is continued in its colours.
-                      child: HeroArt(
-                        key: ValueKey(item.id),
-                        backdropUrl: item.backdropUrl,
-                        posterUrl: item.posterUrl,
-                        seed: item.id,
-                      ),
-                    ),
-                    // The text side darkens into the page colour; on a phone
-                    // the text sits under the picture's lower part. Under
-                    // the sidebar the art stays a little lighter, for the
-                    // glass to pick up its colours.
-                    LayoutBuilder(
-                      builder: (context, c) => DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: wide
-                              ? LinearGradient(
-                                  begin: AlignmentDirectional.centerStart,
-                                  end: AlignmentDirectional.centerEnd,
-                                  colors: [
-                                    KColors.bgBase.withValues(alpha: .8),
-                                    KColors.bgBase.withValues(alpha: .9),
-                                    KColors.bgBase.withValues(alpha: .45),
-                                    KColors.bgBase.withValues(alpha: 0),
-                                  ],
-                                  stops: _textScrimStops(c.maxWidth, bleed),
-                                )
-                              : LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    KColors.bgBase.withValues(alpha: .35),
-                                    KColors.bgBase.withValues(alpha: 0),
-                                    // UI-072: the text block starts at about
-                                    // the middle; it reads on a light still.
-                                    KColors.bgBase.withValues(alpha: .72),
-                                    KColors.bgBase.withValues(alpha: .86),
-                                  ],
-                                  stops: const [0, .25, .52, .8],
-                                ),
-                        ),
-                      ),
-                    ),
-                  ],
+      item: item,
+      height: heightOf(context, d),
+      top: top,
+      bottom: d.isTv ? 18 : (compact ? 16 : 28),
+      // The phone stays as it was: nothing is chosen by pointing there.
+      trailer: pick.chosen && !d.isPhone,
+      onTap: d.isPhone ? null : () => openItem(context, item),
+      actions: [
+        KButton(
+          key: const ValueKey('home-hero-play'),
+          label: label,
+          icon: icon,
+          primary: true,
+          focusNode: mainAction,
+          onPressed: play,
+        ),
+        KButton(
+          key: const ValueKey('home-hero-details'),
+          label: l.homeDetails,
+          icon: Icons.info_outline,
+          onPressed: () => openItem(context, item),
+        ),
+      ],
+      child: TitleFactsBuilder(
+        item: item,
+        builder: (context, facts) => AnimatedSwitcher(
+          duration: PaMotion.of(context).fast,
+          child: Column(
+            key: ValueKey(pick.key),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              BannerTitle(item: item, facts: facts),
+              if (episode != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  [
+                    episodeCode(l, episode),
+                    if (episode.title.isNotEmpty) episode.title,
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
                 ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              d.pageInsets.left,
-              top,
-              d.pageInsets.right,
-              d.isTv ? 18 : (compact ? 16 : 28),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: d.isTv ? 520 : 600),
-                  child: AnimatedSwitcher(
-                    duration: PaMotion.of(context).fast,
-                    child: Column(
-                      key: ValueKey(pick.key),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.title,
-                          style: compact
-                              ? theme.textTheme.headlineLarge
-                              : theme.textTheme.displayMedium,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (episode != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            [
-                              episodeCode(l, episode),
-                              if (episode.title.isNotEmpty) episode.title,
-                            ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall,
-                          ),
-                        ],
-                        const SizedBox(height: 6),
-                        Text(meta, style: theme.textTheme.labelMedium),
-                        // UI-072: on a phone two cut lines of the story cost
-                        // a third of a shelf; they are one tap away.
-                        if (item.overview != null && !compact) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            item.overview!,
-                            maxLines: d.isTv || d.isPhone ? 2 : 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: KColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                        if (resume != null) ...[
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              SizedBox(
-                                width: d.isTv ? 200 : 160,
-                                child: KProgressBar(
-                                  value: resume.progress.fraction,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Flexible(
-                                child: Text(
-                                  formatRemaining(l, resume.progress),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelMedium,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
+              ],
+              const SizedBox(height: 6),
+              BannerFacts(item: item, facts: facts),
+              // UI-072: on a phone two cut lines of the story cost
+              // a third of a shelf; they are one tap away.
+              if (item.overview != null && !compact) ...[
+                const SizedBox(height: 8),
+                Text(
+                  item.overview!,
+                  maxLines: d.isTv || d.isPhone ? 2 : 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: KColors.textSecondary,
                   ),
                 ),
-                SizedBox(height: d.isTv ? 14 : 18),
-                // Wraps on a narrow phone (long labels in Russian).
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
+              ],
+              if (resume != null) ...[
+                const SizedBox(height: 12),
+                Row(
                   children: [
-                    KButton(
-                      key: const ValueKey('home-hero-play'),
-                      label: label,
-                      icon: icon,
-                      primary: true,
-                      focusNode: mainAction,
-                      onPressed: play,
+                    SizedBox(
+                      width: d.isTv ? 200 : 160,
+                      child: KProgressBar(value: resume.progress.fraction),
                     ),
-                    KButton(
-                      key: const ValueKey('home-hero-details'),
-                      label: l.homeDetails,
-                      icon: Icons.info_outline,
-                      onPressed: () => openItem(context, item),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        formatRemaining(l, resume.progress),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium,
+                      ),
                     ),
                   ],
                 ),
               ],
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
-}
-
-/// Stops of the hero's text scrim over [total] px whose first [bleed] px
-/// run under the sidebar: dark from the page's start edge, clear at 80 %
-/// of the page.
-List<double> _textScrimStops(double total, double bleed) {
-  if (!total.isFinite || total <= 0) return const [0, 0, .45, .8];
-  final page = math.max(total - bleed, 1.0);
-  double at(double share) => (bleed + page * share) / total;
-  return [0, at(0), at(.45), at(.8)];
 }
 
 /// A listenable that never changes (no server family).

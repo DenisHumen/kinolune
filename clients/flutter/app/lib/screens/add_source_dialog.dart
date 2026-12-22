@@ -662,7 +662,10 @@ class _SourceFormState extends State<SourceForm> {
           _host.text = p?.host ?? '';
           _share.text = p?.share ?? '';
           _subfolder.text = p?.folder ?? '';
-        case SourceType.webdav || SourceType.sftp || SourceType.ftp:
+        case SourceType.webdav ||
+            SourceType.sftp ||
+            SourceType.ftp ||
+            SourceType.nfs:
           _url.text = s.address;
         case SourceType.subsonic:
           _url.text = s.address;
@@ -684,6 +687,10 @@ class _SourceFormState extends State<SourceForm> {
         final port = d.port == null ? '' : ':${d.port}';
         final scheme = d.secure ? 'https' : 'http';
         _url.text = d.url ?? '$scheme://${d.host}$port${d.path ?? '/'}';
+      } else if (d.type == SourceType.nfs) {
+        // The export is announced as the path, when it is.
+        final port = d.port == null || d.port == 2049 ? '' : ':${d.port}';
+        _url.text = d.url ?? 'nfs://${d.host}$port${d.path ?? '/'}';
       } else if (d.type == SourceType.dlna) {
         // NET-018: the URL of the server's description, from the search.
         _url.text = d.url ?? '';
@@ -740,6 +747,7 @@ class _SourceFormState extends State<SourceForm> {
     SourceType.webdav => webdavAddress(_url.text),
     SourceType.sftp => sftpAddress(_url.text),
     SourceType.ftp => ftpAddress(_url.text),
+    SourceType.nfs => nfsAddress(_url.text),
     SourceType.subsonic => subsonicAddress(_url.text),
     SourceType.dlna => dlnaAddress(_url.text),
     SourceType.playlist => playlistAddress(_url.text),
@@ -750,6 +758,10 @@ class _SourceFormState extends State<SourceForm> {
       widget.type == SourceType.webdav || widget.type == SourceType.ftp
       ? tlsPin(_pin.text)
       : null;
+
+  /// NET-005: NFS knows a user by number.
+  bool get _badNfsUser =>
+      widget.type == SourceType.nfs && !isNfsUser(_user.text);
 
   String? _fieldError(SourceFormError? e, Set<SourceFormError> mine) {
     if (!_submitted || e == null || !mine.contains(e)) return null;
@@ -860,7 +872,7 @@ class _SourceFormState extends State<SourceForm> {
     });
     final address = _address();
     final pin = _pinResult();
-    if (address.error != null || pin?.error != null) return;
+    if (address.error != null || pin?.error != null || _badNfsUser) return;
     final services = Services.read(context);
     final permissionError = context.l10n.addSourceErrorPermission;
     setState(() => _busy = true);
@@ -1048,6 +1060,7 @@ class _SourceFormState extends State<SourceForm> {
       if (type == SourceType.webdav ||
           type == SourceType.sftp ||
           type == SourceType.ftp ||
+          type == SourceType.nfs ||
           type == SourceType.subsonic ||
           type.openSource)
         TextField(
@@ -1062,6 +1075,7 @@ class _SourceFormState extends State<SourceForm> {
             hintText: switch (type) {
               SourceType.sftp => l.sourcesFormSftpUrlHint,
               SourceType.ftp => l.sourcesFormFtpUrlHint,
+              SourceType.nfs => l.sourcesFormNfsUrlHint,
               SourceType.subsonic => l.sourcesSubsonicUrlHint,
               SourceType.dlna => l.sourcesDlnaUrlHint,
               SourceType.playlist => l.sourcesPlaylistHint,
@@ -1070,6 +1084,7 @@ class _SourceFormState extends State<SourceForm> {
             helperText: switch (type) {
               SourceType.sftp => l.sourcesFormSftpUrlHelper,
               SourceType.ftp => l.sourcesFormFtpUrlHelper,
+              SourceType.nfs => l.sourcesFormNfsUrlHelper,
               _ => null,
             },
             helperMaxLines: 3,
@@ -1121,9 +1136,24 @@ class _SourceFormState extends State<SourceForm> {
             key: const ValueKey('source-user'),
             controller: _user,
             autocorrect: false,
-            decoration: InputDecoration(labelText: l.addSourceUsername),
+            decoration: type == SourceType.nfs
+                ? InputDecoration(
+                    labelText: l.sourcesFormNfsUser,
+                    helperText: l.sourcesFormNfsUserHelper,
+                    helperMaxLines: 6,
+                    errorText: _fieldError(
+                      _badNfsUser ? SourceFormError.nfsUser : null,
+                      {SourceFormError.nfsUser},
+                    ),
+                    errorMaxLines: 3,
+                  )
+                : InputDecoration(labelText: l.addSourceUsername),
           ),
         ],
+      ],
+      if (type != SourceType.local &&
+          type != SourceType.nfs &&
+          !type.openSource) ...[
         gap,
         TextField(
           key: const ValueKey('source-password'),
