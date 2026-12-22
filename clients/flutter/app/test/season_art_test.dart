@@ -89,6 +89,11 @@ class _Surface implements TrailerSurface {
   final ValueNotifier<bool> showing = ValueNotifier(false);
   @override
   final ValueNotifier<bool> failed = ValueNotifier(false);
+  @override
+  final ValueNotifier<bool> ended = ValueNotifier(false);
+
+  @override
+  Future<void> setMuted(bool muted) async {}
 
   @override
   Widget build(BuildContext context) =>
@@ -164,7 +169,7 @@ Future<void> _open(
   setSurface(t, size);
   await t.pumpWidget(testApp(s, formFactor: ff, section: Section.shows));
   await settle(t, 10);
-  await t.tap(find.text('Harbor Lights').first);
+  await tapPoster(t, 'Harbor Lights');
   await settle(t, 10);
   expect(find.byType(ShowDetailScreen), findsOneWidget);
 }

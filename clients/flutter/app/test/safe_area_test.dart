@@ -125,7 +125,7 @@ void main() {
 
   testWidgets('desktop without insets keeps its page padding', (t) async {
     setSurface(t, const Size(1280, 800));
-    await t.pumpWidget(testApp(await demoServices(), section: Section.movies));
+    await t.pumpWidget(testApp(await demoServices(), section: Section.music));
     await settle(t);
     final top = KDensity.desktop.pageInsets.top;
     final title = find.descendant(

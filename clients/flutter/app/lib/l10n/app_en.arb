@@ -8160,7 +8160,7 @@
   "@settingsTrailersNever": {
     "description": "Autoplay option."
   },
-  "settingsTrailersSubtitle": "Video banner on movie and show pages",
+  "settingsTrailersSubtitle": "Video banner on movie and show pages and above the lists",
   "@settingsTrailersSubtitle": {
     "description": "Subtitle of the trailers settings section."
   },
@@ -9511,6 +9511,14 @@
   "tracksSubtitleModeForced": "Forced only",
   "tracksSubtitleModeHint": "Forced subtitles translate only the lines in another language, such as signs or an invented language.",
   "tracksSubtitleModeOff": "Off",
+  "trailerSoundOff": "Turn off the sound",
+  "@trailerSoundOff": {
+    "description": "Tooltip and screen reader label of the round button on a banner whose trailer plays with sound."
+  },
+  "trailerSoundOn": "Turn on the sound",
+  "@trailerSoundOn": {
+    "description": "Tooltip and screen reader label of the round button on a banner whose trailer plays without sound."
+  },
   "traktFailed": "Something went wrong with Trakt. Try again later.",
   "@traktFailed": {
     "description": "Trakt (SYNC-011)."
