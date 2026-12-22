@@ -12,6 +12,7 @@
 
 #include "mini_window.h"
 #include "system_media.h"
+#include "video_window.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -60,6 +61,9 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       pip_channel_;
   std::unique_ptr<MiniWindow> mini_window_;
+
+  // PLAY-DSK-003: HDR video under the window.
+  std::unique_ptr<VideoWindow> video_window_;
 
   // Made with the first playback.
   std::unique_ptr<SystemMedia> system_media_;

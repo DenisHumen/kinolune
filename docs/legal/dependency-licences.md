@@ -13,7 +13,7 @@
 | Rust: Только в сервере (pa-server) | 12 | MIT OR Apache-2.0 — 7, MIT — 4, MIT AND BSD-3-Clause — 1 |
 | Rust: Только сборка, тесты и инструменты | 62 | MIT OR Apache-2.0 — 31, MIT — 15, Apache-2.0 OR MIT — 8, Apache-2.0 — 3, Zlib OR Apache-2.0 OR MIT — 3, BSD-2-Clause OR MIT OR Apache-2.0 — 1, MIT-0 — 1 |
 | Dart/Flutter: пакеты pub.dev | 198 | BSD-3-Clause — 134, MIT — 49, Apache-2.0 — 6, Apache-2.0 AND BSD-3-Clause — 3, MPL-2.0 — 2, Apache-2.0 AND MIT AND BSD-3-Clause — 1, BSD-2-Clause — 1, MIT AND BSD-3-Clause — 1, MIT AND Zlib AND BSD-3-Clause — 1 |
-| Нативные библиотеки | 27 | LGPL-2.1-or-later — 5, MIT — 4, Apache-2.0 — 2, BSD-2-Clause — 2, BSD-3-Clause — 2, BSD-3-Clause (build-time only) — 2, Apache-2.0 OR MIT — 1, BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 — 1, FTL — 1, GPL-3.0-or-later WITH GCC-exception-3.1 — 1, ISC — 1, LicenseRef-MSVC-Redistributable — 1, MIT (PNP ID data: XFree86-1.0) — 1, MIT (generator); generated loader: CC0-1.0 / Apache-2.0 — 1, MIT OR Apache-2.0 OR BSL-1.0 — 1, Zlib — 1 |
+| Нативные библиотеки | 31 | Apache-2.0 — 5, LGPL-2.1-or-later — 5, MIT — 4, BSD-2-Clause — 2, BSD-3-Clause — 2, BSD-3-Clause (build-time only) — 2, Apache-2.0 OR MIT — 1, BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 — 1, FTL — 1, GPL-3.0-or-later WITH GCC-exception-3.1 — 1, ISC — 1, LicenseRef-MSVC-Redistributable — 1, MIT (PNP ID data: XFree86-1.0) — 1, MIT (generator); generated loader: CC0-1.0 / Apache-2.0 — 1, MIT (headers) — 1, MIT OR Apache-2.0 OR BSL-1.0 — 1, Zlib — 1 |
 | Референсы `LicenseRef-Reference-Only` | 3 | только в `docs/design/references/`, в сборки не входят |
 
 ## Нативные библиотеки
@@ -37,6 +37,10 @@
 | libdisplay-info | 0.3.0 | MIT (PNP ID data: XFree86-1.0) | `tools/mpv/versions.sh` | приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются |
 | mediakit-helper | 42054e5d479f | MIT | `tools/mpv/versions.sh` | приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются |
 | glslang | 16.6.0 | BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 | `tools/mpv/versions.sh` | приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются |
+| shaderc | 2026.5 | Apache-2.0 | `tools/mpv/versions.sh` | приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются |
+| spirv-tools | bae21b0eccf2 | Apache-2.0 | `tools/mpv/versions.sh` | приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются |
+| spirv-headers | fb1379425b16 | MIT (headers) | `tools/mpv/versions.sh` | приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются |
+| spirv-cross | vulkan-sdk-1 | Apache-2.0 | `tools/mpv/versions.sh` | приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются |
 | moltenvk | 1.4.2 | Apache-2.0 | `tools/mpv/versions.sh` | приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются |
 | libdovi | 3.4.0 | MIT | `tools/mpv/versions.sh` | приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются |
 | libsmb2 | 7.0.0 | LGPL-2.1-or-later | `tools/libsmb2/versions.sh` | приложения: все платформы (SMB-источники, загружается в рантайме) |

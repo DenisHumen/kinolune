@@ -71,13 +71,38 @@ MEDIAKIT_HELPER_LICENSE="MIT"
 
 # PLAY-APL-013: Apple targets render with vo=gpu-next over Vulkan (MoltenVK).
 # glslang compiles libplacebo's shaders to SPIR-V; linked statically into
-# libmpv. Licence: BSD-3/BSD-2/MIT/Apache-2.0 plus the Bison parser skeleton
+# libmpv (on Windows as a part of shaderc, below). Licence: BSD-3/BSD-2/MIT/Apache-2.0 plus the Bison parser skeleton
 # under GPL-3.0 *with the Bison exception* (the generated parser may be
 # distributed under any terms), see its LICENSE.txt and docs/adr.
 GLSLANG_VERSION=16.6.0
 GLSLANG_URL="https://github.com/KhronosGroup/glslang/archive/${GLSLANG_VERSION}/glslang-${GLSLANG_VERSION}.tar.gz"
 GLSLANG_SHA256=9c09b901149c729df745057dafa815278aaa101b84d2b6e14f16a42de52f97f2
 GLSLANG_LICENSE="BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2"
+
+# PLAY-DSK-003: Windows renders HDR with vo=gpu-next over Direct3D 11. mpv and
+# libplacebo compile their GLSL to SPIR-V with shaderc (glslang above, with the
+# SPIRV-Tools optimizer) and turn it into HLSL with SPIRV-Cross. All of it is
+# static inside libmpv, Windows only. SPIRV-Tools and SPIRV-Headers are the
+# commits of shaderc's own DEPS file.
+SHADERC_VERSION=2026.5
+SHADERC_URL="https://github.com/google/shaderc/archive/v${SHADERC_VERSION}/shaderc-${SHADERC_VERSION}.tar.gz"
+SHADERC_SHA256=3fc77a44b18ab866009575675fb0cfd0c2953677d78d78e99b787f898c8b0d4b
+SHADERC_LICENSE="Apache-2.0"
+
+SPIRV_TOOLS_VERSION=bae21b0eccf2959ae63addd37723403a30eb1070
+SPIRV_TOOLS_URL="https://github.com/KhronosGroup/SPIRV-Tools/archive/${SPIRV_TOOLS_VERSION}/SPIRV-Tools-${SPIRV_TOOLS_VERSION}.tar.gz"
+SPIRV_TOOLS_SHA256=a8dc95612d2d8f75b3b5a71030043f3bfb72e5038c446d6ca49a997b50482521
+SPIRV_TOOLS_LICENSE="Apache-2.0"
+
+SPIRV_HEADERS_VERSION=fb1379425b16e58dcbdda7be0f8604a7f5cdce78
+SPIRV_HEADERS_URL="https://github.com/KhronosGroup/SPIRV-Headers/archive/${SPIRV_HEADERS_VERSION}/SPIRV-Headers-${SPIRV_HEADERS_VERSION}.tar.gz"
+SPIRV_HEADERS_SHA256=392a1bdee677e72186fa1bebca50231bc66a3c266ea3288a8aec5f2ff61e0074
+SPIRV_HEADERS_LICENSE="MIT (headers)"
+
+SPIRV_CROSS_VERSION=vulkan-sdk-1.4.370.0
+SPIRV_CROSS_URL="https://github.com/KhronosGroup/SPIRV-Cross/archive/${SPIRV_CROSS_VERSION}/SPIRV-Cross-${SPIRV_CROSS_VERSION}.tar.gz"
+SPIRV_CROSS_SHA256=b18cbcbc564ba21853e2d77956de949157cf70cf50928a7f97a5287e70494093
+SPIRV_CROSS_LICENSE="Apache-2.0"
 
 # MoltenVK (Vulkan on Metal), Apple targets only: the static library of the
 # official Khronos release (no private APIs), linked into libmpv. Used by
@@ -114,7 +139,7 @@ CARGO_C_SHA256_AARCH64_LINUX=8a04c74e5e430a8d508142cdbe6174583b9f268f16904484484
 CARGO_C_SHA256_AARCH64_DARWIN=6fe6bafcf55d357eed1afa7c2114a793d264993898f60d46e4bef4558b2b2ed4
 
 # Packages added by this build (FFmpeg and its deps come from tools/ffmpeg).
-PA_MPV_PACKAGES="glad jinja markupsafe fast_float vulkan_headers glslang libdovi libplacebo libdisplay_info mpv mediakit_helper"
+PA_MPV_PACKAGES="glad jinja markupsafe fast_float vulkan_headers glslang shaderc spirv_tools spirv_headers spirv_cross libdovi libplacebo libdisplay_info mpv mediakit_helper"
 # Binary inputs of Apple targets (not sources; still packed into the source
 # bundle, see MOLTENVK_* above).
 PA_MPV_APPLE_BINARIES="moltenvk"
