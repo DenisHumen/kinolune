@@ -142,4 +142,157 @@ void main() {
       expect(DisplayMatcher.refreshRateOf('nonsense'), isNull);
     });
   });
+
+  group('RefreshRates', () {
+    test('whole hertz of Windows', () {
+      expect(RefreshRates.ofWhole(23), closeTo(23.976, .001));
+      expect(RefreshRates.ofWhole(59), closeTo(59.94, .001));
+      expect(RefreshRates.ofWhole(119), closeTo(119.88, .001));
+      expect(RefreshRates.ofWhole(24), 24);
+      expect(RefreshRates.ofWhole(144), 144);
+      expect(RefreshRates.ofWhole(165), 165);
+    });
+
+    test('the rate a video plays best at', () {
+      const tv = [23, 24, 25, 29, 30, 50, 59, 60];
+      expect(RefreshRates.choose(tv, 60, 23.976), 23);
+      expect(RefreshRates.choose(tv, 60, 24), 24);
+      expect(RefreshRates.choose(tv, 60, 25), 25);
+      expect(RefreshRates.choose(tv, 60, 24.900398), 25);
+      expect(RefreshRates.choose(tv, 60, 29.97), 29);
+      expect(RefreshRates.choose(tv, 60, 30), 60, reason: 'fits already');
+
+      // A monitor for games: no film rate, a multiple of it.
+      const monitor = [50, 60, 100, 120, 144, 165, 180];
+      expect(RefreshRates.choose(monitor, 180, 23.976), 120);
+      expect(RefreshRates.choose(monitor, 144, 23.976), 144);
+      expect(RefreshRates.choose(monitor, 180, 25), 50);
+      expect(RefreshRates.choose(monitor, 180, 60), 180);
+
+      expect(RefreshRates.choose(const [60], 60, 24), isNull);
+      expect(RefreshRates.choose(const [60], 60, 0), isNull);
+      expect(RefreshRates.choose(const [60], 60, double.nan), isNull);
+    });
+  });
+
+  group('WindowDisplayMatcher', () {
+    late bool fullscreen;
+    late int rate;
+    late bool allowed;
+
+    setUp(() {
+      fullscreen = false;
+      rate = 180;
+      allowed = true;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        switch (call.method) {
+          case 'state':
+            return {
+              'fullscreen': fullscreen,
+              'width': 3440,
+              'height': 1440,
+              'rate': rate,
+              'rates': [50, 60, 120, 144, 180],
+            };
+          case 'set':
+            if (allowed) rate = (call.arguments as Map)['rate'] as int;
+            return allowed;
+          case 'restore':
+            rate = 180;
+        }
+        return null;
+      });
+    });
+
+    WindowDisplayMatcher window({bool enabled = true}) => WindowDisplayMatcher(
+      settings: const DisplayMatchSettings(),
+      channel: channel,
+      enabled: enabled,
+      settle: Duration.zero,
+    );
+
+    Future<void> resized(WindowDisplayMatcher m) async {
+      m.didChangeMetrics();
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await pumpEventQueue();
+    }
+
+    Iterable<String> changes() =>
+        calls.map((c) => c.method).where((m) => m != 'state');
+
+    test('only while the window fills the monitor', () async {
+      final m = window();
+      playVideo(engineOf(m), 23.976);
+      await pumpEventQueue();
+      expect(changes(), isEmpty);
+      expect(m.mode.value, isNull);
+
+      fullscreen = true;
+      await resized(m);
+      expect(rate, 120);
+      expect(m.mode.value, '3440x1440@120.000');
+      await resized(m);
+      expect(changes(), ['set'], reason: 'nothing new to do');
+
+      fullscreen = false;
+      await resized(m);
+      expect(rate, 180);
+      expect(m.mode.value, isNull);
+      expect(changes(), ['set', 'restore']);
+      await m.restore();
+      expect(changes(), ['set', 'restore']);
+    });
+
+    test('the next video has its own rate; closing puts it back', () async {
+      fullscreen = true;
+      final m = window();
+      final e = engineOf(m);
+      playVideo(e, 24);
+      await pumpEventQueue();
+      expect(rate, 120);
+      playVideo(e, 25);
+      await pumpEventQueue();
+      expect(rate, 50);
+      await m.restore();
+      expect(rate, 180);
+      expect(changes(), ['set', 'set', 'restore']);
+      await resized(m);
+      expect(rate, 180, reason: 'closed');
+    });
+
+    test('closed while the monitor changes: put back after it', () async {
+      fullscreen = true;
+      final m = window();
+      playVideo(engineOf(m), 24);
+      await m.restore();
+      await pumpEventQueue();
+      expect(rate, 180);
+    });
+
+    test('a fitting rate, a refusal and the switch off', () async {
+      fullscreen = true;
+      final fits = window();
+      playVideo(engineOf(fits), 60);
+      await pumpEventQueue();
+      expect(fits.mode.value, '3440x1440@180.000');
+      await fits.restore();
+      expect(changes(), isEmpty);
+
+      allowed = false;
+      final refused = window();
+      playVideo(engineOf(refused), 24);
+      await pumpEventQueue();
+      expect(refused.mode.value, isNull);
+      await refused.restore();
+      expect(changes(), ['set']);
+
+      calls.clear();
+      final off = window(enabled: false);
+      playVideo(engineOf(off), 24);
+      await resized(off);
+      await off.restore();
+      expect(calls, isEmpty);
+    });
+  });
 }

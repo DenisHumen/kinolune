@@ -146,9 +146,11 @@ Future<void> playVideo(
     if (!context.mounted) return;
   }
   // PLAY-AND-005: the TV follows the video's frame rate while it plays.
-  final display = DisplayMatcher(
-    settings: services.displayMatch.value,
-    enabled: tv ? null : false, // null: on Android
+  // PLAY-DSK-008: on Windows the monitor does, while the film fills it.
+  final display = DisplayMatcher.forDevice(
+    tv: services.displayMatch.value,
+    onTv: tv,
+    window: services.monitorFrameRate.value,
   );
   // PLAY-AND-004: Dolby and DTS untouched to a receiver that takes them
   // (read before the player opens, so the first audio starts right).

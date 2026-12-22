@@ -3,10 +3,14 @@
 // PLAY-AND-005: the TV display settings of the player — «Частота кадров»
 // and «Разрешение как у видео» — are kept and shown on TV only.
 
+import 'dart:async';
+import 'dart:io' show Platform;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/display_match_settings.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
@@ -95,7 +99,8 @@ void main() {
     expect((await _services(prefs)).displayMatch.value.resolution, isTrue);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
-  });
+    // Windows shows its own switch in their place (PLAY-DSK-008).
+  }, skip: Platform.isWindows);
 
   testWidgets('not on a desktop', (t) async {
     final s = await _services(MemoryPreferences());
@@ -103,6 +108,34 @@ void main() {
     await t.pumpWidget(testApp(s, section: Section.settings));
     await settle(t, 8);
     expect(await _shows(t, const ValueKey('settings-frame-rate')), isFalse);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('PLAY-DSK-008: the monitor switch is off and is kept', (t) async {
+    final prefs = MemoryPreferences();
+    final s = await _services(prefs);
+    expect(s.monitorFrameRate.value, isFalse);
+    setSurface(t, const Size(1280, 800));
+    await t.pumpWidget(testApp(s));
+    await settle(t, 3);
+    unawaited(
+      t
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (context) =>
+                  Scaffold(body: monitorFrameRateTile(context)),
+            ),
+          ),
+    );
+    await settle(t, 3);
+    await t.tap(find.byKey(const ValueKey('settings-monitor-frame-rate')));
+    await settle(t, 3);
+    expect(s.monitorFrameRate.value, isTrue);
+    expect((await _services(prefs)).monitorFrameRate.value, isTrue);
+    await s.setMonitorFrameRate(false);
+    expect(prefs.values[Preferences.monitorFrameRate], isNull);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

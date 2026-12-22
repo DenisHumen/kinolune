@@ -4,9 +4,12 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart'
+    show WidgetsBinding, WidgetsBindingObserver;
 import 'package:media_kit/media_kit.dart' as mk;
 
 import '../engine/media_kit_engine.dart';
+import '../engine/playback_stats.dart' show AfrStatus;
 import '../engine/player_engine.dart';
 
 /// «Частота кадров» (PLAY-AND-005): the display follows the video's frame
@@ -107,6 +110,22 @@ class DisplayMatcher {
   ({double fps, int width, int height})? _matched;
   bool _switched = false;
 
+  /// The matcher of this device: [WindowDisplayMatcher] on Windows
+  /// (PLAY-DSK-008)
+  /// with the owner's switch [window]; else this class with the [tv]
+  /// settings, off a TV ([onTv]) idle.
+  static DisplayMatcher forDevice({
+    required DisplayMatchSettings tv,
+    required bool onTv,
+    required bool window,
+  }) => WindowDisplayMatcher.available
+      ? WindowDisplayMatcher(
+          settings: DisplayMatchSettings(
+            frameRate: window ? FrameRateMatch.auto : FrameRateMatch.off,
+          ),
+        )
+      : DisplayMatcher(settings: tv, enabled: onTv ? null : false);
+
   /// Wraps [base] so every engine it makes reports its video to this
   /// matcher.
   PlayerEngineFactory wrap(PlayerEngineFactory base) => ({bool video = true}) {
@@ -146,7 +165,7 @@ class DisplayMatcher {
       if (result == null) return;
       _switched = true;
       mode.value = result;
-      await _tellMpv(engine, result);
+      await _tellMpv(engine, refreshRateOf(result), AfrStatus.matched);
     } on PlatformException catch (e) {
       debugPrint('pa_player: display match failed: $e');
     } on MissingPluginException {
@@ -156,9 +175,13 @@ class DisplayMatcher {
 
   /// libmpv cannot see the refresh rate on Android: tell it, so its
   /// video sync and the stats overlay («Hz») follow the new mode.
-  static Future<void> _tellMpv(PlayerEngine engine, String mode) async {
-    final hz = refreshRateOf(mode);
+  static Future<void> _tellMpv(
+    PlayerEngine engine,
+    double? hz,
+    AfrStatus afr,
+  ) async {
     if (hz == null || engine is! MediaKitEngine) return;
+    engine.afr = afr;
     final p = engine.player.platform;
     if (p is! mk.NativePlayer) return;
     try {
@@ -187,5 +210,177 @@ class DisplayMatcher {
     } on MissingPluginException {
       // No Android side.
     }
+  }
+}
+
+/// Standard video frame rates and how they fit a display's refresh rates:
+/// the policy of the Android side (`AfrModeSelector`), for the desktops.
+abstract final class RefreshRates {
+  static const standard = [
+    23.976, 24.0, 25.0, 29.97, 30.0, 47.952, 48.0, 50.0, 59.94, 60.0, //
+    100.0, 119.88, 120.0,
+  ];
+
+  /// An exact match: 23.976 against 24.000 is 0.1 % off, so it is not one.
+  static const _strict = 0.0005;
+
+  /// A match when there is no exact one (24.000 Hz for 23.976 fps).
+  static const _loose = 0.002;
+
+  /// The standard rate within 0.5 % of [fps]: containers give 23.9760246 or
+  /// 24.900398.
+  static double snap(double fps) {
+    var best = standard.first;
+    for (final r in standard) {
+      if ((r - fps).abs() < (best - fps).abs()) best = r;
+    }
+    return (best - fps).abs() / best < 0.005 ? best : fps;
+  }
+
+  /// What Windows means by a whole [hz]: it cuts 23.976, 59.94 and 119.88 to
+  /// 23, 59 and 119.
+  static double ofWhole(int hz) =>
+      (hz + 1) % 24 == 0 || (hz + 1) % 30 == 0 ? (hz + 1) / 1.001 : hz * 1.0;
+
+  /// The one of [rates] a [fps] video plays best at: the same rate, or its
+  /// smallest multiple. [current] when it already fits; null when none does.
+  static int? choose(Iterable<int> rates, int current, double fps) {
+    if (!fps.isFinite || fps <= 1) return null;
+    final video = snap(fps);
+    for (final tolerance in const [_strict, _loose]) {
+      if (_multiple(ofWhole(current), video, tolerance) != null) return current;
+      int? best;
+      (int, double)? score;
+      for (final rate in rates) {
+        final hz = ofWhole(rate);
+        final k = _multiple(hz, video, tolerance);
+        if (k == null) continue;
+        final off = (hz - k * video).abs() / hz;
+        if (score == null ||
+            k < score.$1 ||
+            (k == score.$1 && off < score.$2)) {
+          best = rate;
+          score = (k, off);
+        }
+      }
+      if (best != null) return best;
+    }
+    return null;
+  }
+
+  static int? _multiple(double hz, double fps, double tolerance) {
+    final k = (hz / fps).round();
+    return k >= 1 && (hz - k * fps).abs() / hz <= tolerance ? k : null;
+  }
+}
+
+/// Auto frame rate on a computer (PLAY-DSK-008): the monitor follows the
+/// video only while the window fills it, whichever way it got there (F, F11,
+/// TV mode); a window among others leaves the monitor alone. Windows undoes
+/// the change by itself if the app dies.
+class WindowDisplayMatcher extends DisplayMatcher with WidgetsBindingObserver {
+  WindowDisplayMatcher({
+    required super.settings,
+    super.channel,
+    bool? enabled,
+    this.settle = const Duration(milliseconds: 400),
+  }) : super(enabled: enabled ?? available) {
+    if (this.enabled) WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// This build can set the refresh rate of a monitor.
+  static bool get available =>
+      !kIsWeb &&
+      Platform.isWindows &&
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
+  /// How long the window's size must stay the same before it is looked at.
+  final Duration settle;
+
+  PlayerEngine? _engine;
+  Timer? _timer;
+  Future<void> _last = Future.value();
+  bool _closed = false;
+
+  @override
+  void didChangeMetrics() {
+    _timer?.cancel();
+    if (_engine == null || _closed) return;
+    _timer = Timer(settle, () => unawaited(_sync()));
+  }
+
+  @override
+  Future<void> _match(
+    PlayerEngine engine,
+    ({double fps, int width, int height}) video,
+  ) {
+    _engine = engine;
+    return _sync();
+  }
+
+  /// One at a time: a monitor takes a second or two to change.
+  Future<void> _sync() => _last = _last.then((_) => _apply());
+
+  Future<void> _apply() async {
+    final engine = _engine;
+    final video = _matched;
+    if (_closed || engine == null || video == null) return;
+    try {
+      final state = await _channel.invokeMapMethod<String, Object?>('state');
+      if (state == null || _closed) return;
+      if (state['fullscreen'] != true) return await _undo();
+      final current = state['rate']! as int;
+      final rate = RefreshRates.choose(
+        (state['rates']! as List).cast<int>(),
+        current,
+        video.fps,
+      );
+      if (rate == null) return;
+      if (rate != current) {
+        if (await _channel.invokeMethod<bool>('set', {'rate': rate}) != true) {
+          return;
+        }
+        _switched = true;
+      }
+      final result =
+          '${state['width']}x${state['height']}'
+          '@${RefreshRates.ofWhole(rate).toStringAsFixed(3)}';
+      if (result == mode.value) return;
+      mode.value = result;
+      if (_closed) return;
+      await DisplayMatcher._tellMpv(
+        engine,
+        RefreshRates.ofWhole(rate),
+        _switched ? AfrStatus.switched : AfrStatus.matched,
+      );
+    } on PlatformException catch (e) {
+      debugPrint('pa_player: display match failed: $e');
+    } on MissingPluginException {
+      // No native side.
+    }
+  }
+
+  Future<void> _undo() async {
+    if (mode.value == null) return;
+    mode.value = null;
+    // 0: libmpv no longer has a rate of ours.
+    if (_engine case final engine?) {
+      await DisplayMatcher._tellMpv(engine, 0, AfrStatus.off);
+    }
+    if (!_switched) return;
+    _switched = false;
+    await _channel.invokeMethod<void>('restore');
+  }
+
+  @override
+  Future<void> restore() async {
+    if (!enabled || _closed) return;
+    _closed = true;
+    _timer?.cancel();
+    _engine = null;
+    WidgetsBinding.instance.removeObserver(this);
+    // A change under way is undone once it is done.
+    await _last;
+    await super.restore();
   }
 }
