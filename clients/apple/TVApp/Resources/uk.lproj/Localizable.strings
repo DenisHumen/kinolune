@@ -33,7 +33,8 @@
 "Watched" = "Переглянуто";
 "Dim Watched" = "Приглушувати переглянуте";
 "Watched at the End" = "Переглянуте в кінці списку";
-"Watched titles look a little greyer until selected. At the end, they come after the rest in Movies and TV Shows; Continue Watching stays as it is." = "Переглянуте трохи сіріше, поки не вибране. У кінці списку — після решти в розділах «Фільми» й «Серіали»; «Продовжити перегляд» не змінюється.";
+"Watched titles look a little greyer until selected." = "Переглянуте трохи сіріше, поки не вибране.";
+"Watched titles come after the rest in Movies and TV Shows." = "Переглянуте стоїть після решти у «Фільмах» і «Серіалах».";
 "Enter the password for «%@»" = "Введіть пароль для джерела «%@»";
 "The source did not accept this password. Try again." = "Джерело не прийняло цей пароль. Спробуйте ще раз.";
 "This library came from another device. Its passwords stay there, so Apple TV asks once and keeps the password in its Keychain." = "Медіатека прийшла з іншого пристрою, а паролі залишилися там. Apple TV запитає пароль один раз і збереже його у В'язці ключів.";
@@ -134,19 +135,16 @@
 "Ask Who's Watching at Launch" = "Питати під час запуску, хто дивиться";
 "App Lock" = "Блокування застосунку";
 "App Lock asks a PIN when Kinolune opens and when you come back to it." = "PIN потрібен під час запуску Kinolune і повернення до неї.";
-"App Lock and parental control need a parent PIN. Set one in Kinolune on a phone or a computer." = "Для блокування й батьківського контролю потрібен батьківський PIN. Задайте його в Kinolune на телефоні або комп'ютері.";
+"Set a parent PIN in Kinolune on a phone or a computer first." = "Спершу задайте батьківський PIN у Kinolune на телефоні або комп’ютері.";
 "About" = "Про застосунок";
 "Library, sources, versions" = "Медіатека, джерела, версії";
 "Interface Sounds" = "Звуки інтерфейсу";
-"Sounds" = "Звуки";
 "Soft sounds when you move around and press the remote. Never during a video." = "Тихі звуки під час переміщення й натискань на пульті. Під час відео їх немає.";
-"Storage" = "Сховище";
 "Clear Image Cache" = "Очистити кеш зображень";
 "Kid profile" = "Дитячий профіль";
 "%@ on this Apple TV" = "%@ на цьому Apple TV";
 "Opening…" = "Відкривається…";
 "Restoring images…" = "Завантажуються зображення…";
-"Ready" = "Готово";
 "The library is not open." = "Медіатеку не відкрито.";
 "Checking…" = "Перевіряється…";
 "Connected" = "Підключено";
@@ -200,7 +198,7 @@
 "The file of this track is gone." = "Файлу цього треку більше немає.";
 "This track can't be played" = "Не вдається відтворити цей трек";
 "Look up lyrics online" = "Шукати тексти пісень в інтернеті";
-"Lyrics the files do not have are looked up on LRCLIB: the artist, title, album and length of the track are sent." = "Якщо тексту немає у файлі, його шукають у LRCLIB: туди надсилаються виконавець, назва, альбом і тривалість треку.";
+"Sends the artist, title, album and length of the track to LRCLIB." = "Виконавець, назва, альбом і тривалість треку надсилаються до LRCLIB.";
 
 /* Twitch (TV-012) */
 "Audio only" = "Лише звук";

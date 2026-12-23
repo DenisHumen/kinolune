@@ -17,7 +17,7 @@ import 'name_color.dart';
 import '../../../widgets/k_overlays.dart';
 
 /// What the viewer picked on the card.
-enum ChatViewerAction { reply, mention, hide }
+enum ChatViewerAction { reply, mention, thread, hide }
 
 /// Finds the avatar url of a Twitch user id; null when unknown.
 typedef ChatAvatarLookup = Future<String?> Function(String userId);
@@ -154,6 +154,13 @@ class _ChatViewerCardState extends State<ChatViewerCard> {
             label: Text(l.twitchChatUxMention),
           ),
         ],
+        if (widget.controller.threadOf(line).length > 1)
+          TextButton.icon(
+            key: const ValueKey('twitch-viewer-thread'),
+            onPressed: () => Navigator.of(context).pop(ChatViewerAction.thread),
+            icon: const Icon(Icons.forum_outlined),
+            label: Text(l.twitchChatThreadOpen),
+          ),
         TextButton.icon(
           key: const ValueKey('twitch-viewer-hide'),
           onPressed: () => Navigator.of(context).pop(ChatViewerAction.hide),

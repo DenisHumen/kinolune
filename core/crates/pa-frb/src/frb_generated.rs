@@ -35610,6 +35610,7 @@ impl SseDecode for crate::api::twitch_chat::CoreChatMessage {
         let mut var_replyParentId = <Option<String>>::sse_decode(deserializer);
         let mut var_replyParentLogin = <Option<String>>::sse_decode(deserializer);
         let mut var_replyParentBody = <Option<String>>::sse_decode(deserializer);
+        let mut var_replyThreadId = <Option<String>>::sse_decode(deserializer);
         let mut var_noticeText = <Option<String>>::sse_decode(deserializer);
         let mut var_highlighted = <bool>::sse_decode(deserializer);
         let mut var_firstMessage = <bool>::sse_decode(deserializer);
@@ -35629,6 +35630,7 @@ impl SseDecode for crate::api::twitch_chat::CoreChatMessage {
             reply_parent_id: var_replyParentId,
             reply_parent_login: var_replyParentLogin,
             reply_parent_body: var_replyParentBody,
+            reply_thread_id: var_replyThreadId,
             notice_text: var_noticeText,
             highlighted: var_highlighted,
             first_message: var_firstMessage,
@@ -48888,6 +48890,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::twitch_chat::CoreChatMessage 
             self.reply_parent_id.into_into_dart().into_dart(),
             self.reply_parent_login.into_into_dart().into_dart(),
             self.reply_parent_body.into_into_dart().into_dart(),
+            self.reply_thread_id.into_into_dart().into_dart(),
             self.notice_text.into_into_dart().into_dart(),
             self.highlighted.into_into_dart().into_dart(),
             self.first_message.into_into_dart().into_dart(),
@@ -58012,6 +58015,7 @@ impl SseEncode for crate::api::twitch_chat::CoreChatMessage {
         <Option<String>>::sse_encode(self.reply_parent_id, serializer);
         <Option<String>>::sse_encode(self.reply_parent_login, serializer);
         <Option<String>>::sse_encode(self.reply_parent_body, serializer);
+        <Option<String>>::sse_encode(self.reply_thread_id, serializer);
         <Option<String>>::sse_encode(self.notice_text, serializer);
         <bool>::sse_encode(self.highlighted, serializer);
         <bool>::sse_encode(self.first_message, serializer);
