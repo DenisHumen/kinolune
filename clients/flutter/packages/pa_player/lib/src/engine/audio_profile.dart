@@ -56,7 +56,8 @@ class AudioProfile {
   final double fallbackDb;
 
   /// The audio device belongs to the player alone while it plays (MUS-009):
-  /// WASAPI exclusive on Windows; not offered on other systems yet.
+  /// WASAPI exclusive on Windows, ALSA on Linux; not offered on other
+  /// systems yet. How it is done is `ExclusiveDevice`.
   final bool exclusive;
 
   /// The 10-band equalizer of the profile (MUS-015); off by default.
@@ -129,7 +130,6 @@ class AudioProfile {
     // mpv: "yes" *allows* clipping; "no" lowers the gain to avoid it.
     'replaygain-clip': preventClipping ? 'no' : 'yes',
     'replaygain-fallback': _db(fallbackDb.clamp(-200, 60)),
-    'audio-exclusive': exclusive ? 'yes' : 'no',
     'af': equalizer.mpvFilter,
   };
 

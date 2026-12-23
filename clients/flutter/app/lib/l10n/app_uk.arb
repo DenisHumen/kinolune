@@ -2030,7 +2030,7 @@
   "settingsMonitorFrameRate": "Частота монітора як у відео",
   "settingsMonitorFrameRateSubtitle": "На весь екран монітор переходить на частоту фільму, і рух іде рівніше. Під час перемикання екран гасне на секунду-дві.",
   "settingsMusicExclusive": "Монопольний вивід (bit-perfect)",
-  "settingsMusicExclusiveSubtitle": "Поки музика грає, інші програми мовчать. Позначка «bit-perfect» — за гучності 100 % і без ReplayGain та еквалайзера.",
+  "settingsMusicExclusiveSubtitle": "Поки музика грає, інші програми мовчать, а системна гучність може не діяти: спершу зменште звук на підсилювачі. Позначка «bit-perfect» — за гучності 100 % і без ReplayGain та еквалайзера.",
   "settingsMusicGapless": "Без пауз між треками",
   "settingsMusicGaplessSubtitle": "Наступний трек починається без паузи, як на альбомі.",
   "settingsMusicLyricsOnline": "Шукати тексти пісень в інтернеті",

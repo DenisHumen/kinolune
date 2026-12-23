@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
-/// Exclusive audio output (MUS-009; WASAPI on Windows): while music plays,
-/// libmpv owns the device, Windows mixes and resamples nothing. This class
-/// decides when to own it, and tells whether the samples really arrive
-/// unchanged.
+/// Exclusive audio output (MUS-009): while music plays, libmpv owns the
+/// device, the system mixes and resamples nothing. This class decides when
+/// to own it, and tells whether the samples really arrive unchanged; how it
+/// is owned is `ExclusiveDevice`.
 class ExclusiveOutput {
   /// The user's switch ([AudioProfile.exclusive]).
   bool wanted = false;
@@ -17,11 +17,14 @@ class ExclusiveOutput {
   /// still, so the shared output takes over until the user starts something.
   bool _refused = false;
 
-  /// What mpv's `audio-exclusive` should be now.
+  /// Whether the player should own the device now.
   bool get active => wanted && playing && !_refused;
 
   /// The user starts something: the device may be free by now.
   void retry() => _refused = false;
+
+  /// The device is not to be had for this playback.
+  void refuse() => _refused = true;
 
   /// One mpv log message; true when the shared output has to take over.
   bool refusedBy({required String prefix, required String text}) {
