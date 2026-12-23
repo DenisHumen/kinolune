@@ -145,6 +145,11 @@ void main() {
       final status = find.byKey(const ValueKey('settings-recognition-status'));
       await _reveal(t, status);
       expect(find.text(_en.settingsLibraryAutoHint), findsOneWidget);
+      // By the clock of now: a loaded machine may take a minute to get here.
+      lib.recognitionStatus = lib.recognitionStatus.copyWith(
+        lastCheck: DateTime.now(),
+      );
+      await settle(t, 3);
       expect(
         t.widget<Text>(check).data,
         _en.settingsAutoCheckLast(_en.settingsAutoCheckJustNow),
