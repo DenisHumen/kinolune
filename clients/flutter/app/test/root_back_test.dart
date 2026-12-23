@@ -12,6 +12,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamepads/gamepads.dart' show GamepadButton;
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/remote/remote_protocol.dart';
+import 'package:kinolune/remote/remote_target.dart';
 import 'package:kinolune/screens/audiobooks/book_player_screen.dart';
 import 'package:kinolune/screens/playback.dart' show openNowPlaying;
 import 'package:kinolune/screens/twitch/twitch_embed_screen.dart';
@@ -25,6 +27,7 @@ import 'package:kinolune/tv_mode/pad_actions.dart';
 import 'package:kinolune/twitch/twitch_embed.dart' show TwitchEmbedEngine;
 import 'package:kinolune/twitch/twitch_multiview.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
+import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
     show LyricsFullscreen, LyricsSession, PlayerEngineFactory;
@@ -236,6 +239,44 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.gameButtonB);
     await settle(t, 6);
     expect(find.byType(AlertDialog), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('a phone: Back held closes one page, OK held opens the menu', (
+    t,
+  ) async {
+    await open(t, tv: true);
+    final target = RemoteTarget(
+      sync: services.sync,
+      handoff: services.handoff,
+      describe: (_) async => null,
+      navigator: t.widget<MaterialApp>(find.byType(MaterialApp)).navigatorKey!,
+      goHome: () {},
+      allowed: ValueNotifier(true),
+    );
+    openNowPlaying(_shellContext(t));
+    await settle(t, 6);
+    await target.run(const RemoteCommand(RemoteButton.backHold));
+    await settle(t, 6);
+    expect(_root(t).canPop(), isFalse);
+
+    var opened = 0, menus = 0;
+    _push(
+      t,
+      Center(
+        child: KFocusable(
+          autofocus: true,
+          onActivate: () => opened++,
+          onContextMenu: (_) => menus++,
+          builder: (_, _) => const SizedBox(width: 120, height: 80),
+        ),
+      ),
+    );
+    await settle(t, 6);
+    await target.run(const RemoteCommand(RemoteButton.okHold));
+    expect((opened, menus), (0, 1));
+    await target.run(const RemoteCommand(RemoteButton.ok));
+    expect((opened, menus), (1, 1));
     await close(t);
   });
 }

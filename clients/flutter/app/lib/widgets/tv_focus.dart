@@ -152,17 +152,20 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
 
   static final _shortcuts = <ShortcutActivator, Intent>{
     ..._moves,
-    for (final key in [
-      LogicalKeyboardKey.escape,
-      LogicalKeyboardKey.gameButtonB,
-      // Android turns these into its own Back, which also leaves the app.
-      if (defaultTargetPlatform != TargetPlatform.android) ...[
-        LogicalKeyboardKey.goBack,
-        LogicalKeyboardKey.browserBack,
-      ],
-    ])
+    for (final key in _ownBackKeys)
       SingleActivator(key, includeRepeats: false): const _TvBackIntent(),
-    _Repeats({..._selectKeys, ..._backKeys}): const DoNothingIntent(),
+    _Repeats({..._selectKeys, ..._ownBackKeys}): const DoNothingIntent(),
+  };
+
+  /// Back that the engine does itself. On Android the Back key is left
+  /// alone: the system turns it into its own, which also leaves the app.
+  static final _ownBackKeys = {
+    LogicalKeyboardKey.escape,
+    LogicalKeyboardKey.gameButtonB,
+    if (defaultTargetPlatform != TargetPlatform.android) ...{
+      LogicalKeyboardKey.goBack,
+      LogicalKeyboardKey.browserBack,
+    },
   };
 
   static const _moves = <ShortcutActivator, Intent>{
