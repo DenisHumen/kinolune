@@ -142,7 +142,9 @@ pub enum LanEvent {
     Op(Op),
     /// The hub holds our op: remove it from the outbox. A LAN hub keeps its
     /// journal in memory, so an op acked here is lost only if the hub and
-    /// every device it reached restart before passing it on.
+    /// every device it reached restart before passing it on. In a family
+    /// with a server only the server's word counts (SYNC-023): it may be
+    /// out of reach while the hub is not.
     Acked(OpId),
     /// What another device is playing now (instant resume).
     Playback(PlaybackUpdate),
@@ -162,6 +164,8 @@ pub enum LanEvent {
     /// The hub answered a `pull` in full: every op of the answer was
     /// reported before this.
     Pulled,
+    /// [`LanNode::mark`]: everything reported before it has been read.
+    Mark(u64),
     /// The hub changed: `Some(id)` is connected, `None` means this device
     /// is the hub (or alone).
     HubChanged(Option<String>),
@@ -348,6 +352,11 @@ impl LanNode {
             ok
         };
         tokio::time::timeout(timeout, all).await.unwrap_or(false)
+    }
+
+    /// Reports [`LanEvent::Mark`] after all that was reported so far.
+    pub fn mark(&self, mark: u64) {
+        self.shared.lock().mark(mark);
     }
 
     /// The last `pb.update` of other devices per title, as long as relays

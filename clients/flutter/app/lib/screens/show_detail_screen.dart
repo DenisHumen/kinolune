@@ -1379,7 +1379,8 @@ class _EpisodeCard extends StatelessWidget {
     itemId: episode.item.id,
     builder: (context, live) => _card(
       context,
-      live == null
+      // Playing it again does not take its watched mark away.
+      live == null || episode.watched
           ? episode
           : ShowEpisode(
               item: episode.item,

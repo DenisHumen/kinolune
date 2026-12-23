@@ -11,7 +11,7 @@
 //! Files: `roster.json` in [`ServiceConfig::dir`] (not secret); the device
 //! keys and the family key are in the [`SecretStore`].
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -55,7 +55,9 @@ pub trait SyncLibrary: Send + Sync + 'static {
     fn enable(&self, device_id: &str) -> std::result::Result<(), String>;
     /// Stops recording (the device left its family); drops queued ops.
     fn disable(&self) -> std::result::Result<(), String>;
-    /// Queued local ops.
+    /// All queued local ops: some stay queued after they were sent (a
+    /// family with a server waits for the server's word), so a limit here
+    /// would hide the newer ones.
     fn pending(&self) -> std::result::Result<Vec<Op>, String>;
     /// Another device holds `op_id` now.
     fn ack(&self, op_id: OpId) -> std::result::Result<(), String>;
@@ -80,6 +82,9 @@ pub trait SyncLibrary: Send + Sync + 'static {
         0
     }
 }
+
+/// Ops handed to the node in one go; the rest follow with the next flush.
+const PUBLISH_AT_ONCE: usize = 512;
 
 /// `shared.json`: the devices of a family this one has handed its whole
 /// state to (BUG-155). Without the file (a family older than it) everybody
@@ -688,9 +693,11 @@ struct Inner {
     flush: Notify,
     /// Stamps of this device's `pb.*` messages; observes the others'.
     clock: Mutex<HlcClock>,
-    /// Full pull answers applied by the event loop, and its signal.
-    pulled: AtomicU64,
-    pulled_notify: Notify,
+    /// The last [`LanEvent::Mark`] the event loop has read, and its signal.
+    mark: AtomicU64,
+    mark_notify: Notify,
+    /// The last mark given to a node ([`LanEvent::Mark`]).
+    last_mark: Mutex<u64>,
     /// The watcher of join requests (SYNC-015) runs.
     join_watch: std::sync::atomic::AtomicBool,
     /// While alone: the secret of this device's answers to join requests
@@ -828,8 +835,9 @@ impl SyncService {
                 subscribers: Mutex::new(Vec::new()),
                 flush: Notify::new(),
                 clock: Mutex::new(clock),
-                pulled: AtomicU64::new(0),
-                pulled_notify: Notify::new(),
+                mark: AtomicU64::new(0),
+                mark_notify: Notify::new(),
+                last_mark: Mutex::new(0),
                 join_watch: std::sync::atomic::AtomicBool::new(false),
                 join_secret,
                 uploads: Mutex::new(Uploads::default()),
@@ -1378,16 +1386,15 @@ impl SyncService {
         let Some(node) = node else { return false };
         let started = std::time::Instant::now();
         let asked = node.is_linked_up();
-        let before = self.inner.pulled.load(Ordering::Acquire);
         let answered = self.rt().block_on(node.refresh(timeout));
         if answered && asked {
-            // The answer's ops reach the library through the event loop:
-            // wait until it has passed the end of the answer (within what
-            // is left of `timeout`, plus a little for the last ops).
+            // The ops of the answers reach the library through the event
+            // loop: wait until it has read past them all (within what is
+            // left of `timeout`, plus a little for the last ops).
             let left = timeout
                 .saturating_sub(started.elapsed())
                 .max(Duration::from_millis(50));
-            self.rt().block_on(self.inner.applied_after(before, left));
+            self.rt().block_on(self.inner.applied(&node, left));
         }
         answered
     }
@@ -1828,13 +1835,19 @@ impl Inner {
         time.tick(&mut lock(&self.clock), time.physical_ms())
     }
 
-    /// Waits (at most `limit`) until the event loop has applied a full
-    /// pull answer counted after `before`.
-    async fn applied_after(&self, before: u64, limit: Duration) {
+    /// Waits (at most `limit`) until the event loop has read everything
+    /// `node` has reported so far.
+    async fn applied(&self, node: &LanNode, limit: Duration) {
+        let mark = {
+            let mut last = lock(&self.last_mark);
+            *last += 1;
+            node.mark(*last);
+            *last
+        };
         let wait = async {
             loop {
-                let notified = self.pulled_notify.notified();
-                if self.pulled.load(Ordering::Acquire) > before {
+                let notified = self.mark_notify.notified();
+                if self.mark.load(Ordering::Acquire) >= mark {
                     return;
                 }
                 notified.await;
@@ -2164,21 +2177,29 @@ impl Inner {
         let (Some(running), Some(family)) = (&state.running, &state.family) else {
             return;
         };
-        for d in family.roster().devices() {
-            if d.kind != DeviceKind::Server || d.device_id == self.identity.device_id() {
-                continue;
-            }
-            let addresses = if d.revoked_ms.is_some() {
-                Vec::new()
-            } else {
+        // A server that was removed and came back has a revoked record, too:
+        // only the active one counts.
+        let active: BTreeSet<&str> = servers_of(family).collect();
+        let known: BTreeSet<String> = family
+            .roster()
+            .devices()
+            .into_iter()
+            .filter(|d| d.kind == DeviceKind::Server)
+            .map(|d| d.device_id)
+            .filter(|id| id != self.identity.device_id())
+            .collect();
+        for id in known {
+            let addresses = if active.contains(id.as_str()) {
                 saved
-                    .get(&d.device_id)
+                    .get(&id)
                     .into_iter()
-                    .chain(state.servers_seen.get(&d.device_id))
+                    .chain(state.servers_seen.get(&id))
                     .cloned()
                     .collect()
+            } else {
+                Vec::new()
             };
-            running.node.set_server(&d.device_id, addresses);
+            running.node.set_server(&id, addresses);
         }
     }
 
@@ -2212,6 +2233,12 @@ impl Inner {
                 .find(|d| d.device_id == id)
                 .ok_or_else(|| ServiceError::new("pairing", "the server is not in the family"))
         };
+        if !address.is_private() {
+            return Err(ServiceError::new(
+                "insecure",
+                "sync goes only over TLS: the code and the marks would be readable on the way",
+            ));
+        }
         if self.is_family_server(server_id) {
             self.keep_server(server_id, address)?;
             return find(self, server_id);
@@ -2221,21 +2248,25 @@ impl Inner {
         if Self::paired(&lock(&self.state)) {
             let weak = Arc::downgrade(self);
             let expected = server_id.to_owned();
+            // The family with the server in it: ours once the server says
+            // it is in. A pairing cut short leaves nothing behind.
+            let admitted: Arc<Mutex<Option<Family>>> = Arc::default();
+            let slot = Arc::clone(&admitted);
             let admit: Admit = Arc::new(move |inviter, request| {
                 let inner = weak.upgrade().ok_or(pa_pairing::Error::Expired)?;
                 if request.device_id != expected || request.kind != DeviceKind::Server {
                     return Err(pa_pairing::Error::Refused("another device".into()));
                 }
-                let _io = lock(&inner.family_io);
                 let mut family = inner.family_copy().ok_or(pa_pairing::Error::Expired)?;
                 let (_, welcome) = inviter.welcome(&mut family, request, now_ms())?;
-                inner
-                    .save_family(&family)
-                    .map_err(|e| pa_pairing::Error::Io(std::io::Error::other(e.message)))?;
-                lock(&inner.state).family = Some(family);
+                *lock(&slot) = Some(family);
                 Ok((welcome, None))
             });
-            server::bring_in(&address, code, &admit)
+            let family_id = self
+                .family_copy()
+                .map(|f| f.family_id().to_owned())
+                .unwrap_or_default();
+            server::bring_in(&address, code, &family_id, &admit)
                 .await
                 .map_err(|e| match e {
                     JoinError::Pairing(pa_pairing::Error::Refused(c)) if c == server::IN_USE => {
@@ -2247,6 +2278,17 @@ impl Inner {
                     JoinError::Pairing(e) => e.into(),
                     e => ServiceError::new("not_found", e.to_string()),
                 })?;
+            {
+                let _io = lock(&self.family_io);
+                let gone = || ServiceError::new("pairing", "the family changed meanwhile");
+                let admitted = lock(&admitted).take().ok_or_else(gone)?;
+                let update = admitted.update_for(self.identity.device_id())?;
+                // The family may have changed while the server saved it.
+                let mut family = self.family_copy().ok_or_else(gone)?;
+                family.apply_update(&update)?;
+                self.save_family(&family)?;
+                lock(&self.state).family = Some(family);
+            }
             self.restart().await?;
             self.emit(&ServiceEvent::DevicesChanged);
         } else {
@@ -2445,6 +2487,7 @@ impl Inner {
             let mut state = lock(&self.state);
             ops.into_iter()
                 .filter(|op| state.published.insert(op.op_id))
+                .take(PUBLISH_AT_ONCE)
                 .collect()
         };
         for op in fresh {
@@ -3604,9 +3647,10 @@ async fn event_loop(weak: Weak<Inner>, mut events: tokio::sync::mpsc::UnboundedR
                 }
             }
             LanEvent::Upload(frame) => inner.on_upload_frame(&frame),
-            LanEvent::Pulled => {
-                inner.pulled.fetch_add(1, Ordering::AcqRel);
-                inner.pulled_notify.notify_waiters();
+            LanEvent::Pulled => {}
+            LanEvent::Mark(mark) => {
+                inner.mark.fetch_max(mark, Ordering::AcqRel);
+                inner.mark_notify.notify_waiters();
             }
             LanEvent::HubChanged(_) => inner.emit(&ServiceEvent::DevicesChanged),
             LanEvent::ServerLink(id, up) => {

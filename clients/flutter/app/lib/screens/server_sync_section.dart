@@ -6,6 +6,7 @@
 // server by themselves.
 
 import 'dart:async';
+import 'dart:io' show InternetAddress;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -24,6 +25,10 @@ Future<void> connectServerSync(
   ServerSession session, {
   String? fingerprint,
 }) async {
+  // The code and the marks would be readable on the way.
+  if (!_private(session.address)) {
+    throw const SyncException(SyncErrorCode.insecure);
+  }
   final id = await session.serverId();
   final member = sync.devices().any((d) => d.id == id);
   await sync.connectServer(
@@ -35,10 +40,28 @@ Future<void> connectServerSync(
   );
 }
 
+/// TLS, or a server on this very device.
+bool _private(String address) {
+  final uri = Uri.tryParse(address);
+  if (uri == null) return false;
+  if (uri.isScheme('https')) return true;
+  final ip = InternetAddress.tryParse(uri.host);
+  return uri.host == 'localhost' || (ip?.isLoopback ?? false);
+}
+
 class ServerSyncSection extends StatefulWidget {
-  const ServerSyncSection({super.key, required this.session, this.fingerprint});
+  const ServerSyncSection({
+    super.key,
+    required this.session,
+    required this.revision,
+    this.fingerprint,
+  });
 
   final ServerSession session;
+
+  /// Grows with every reload of the page: a section that could not ask the
+  /// server tries again.
+  final int revision;
 
   /// The pinned certificate of the source.
   final String? fingerprint;
@@ -62,6 +85,16 @@ class _ServerSyncSectionState extends State<ServerSyncSection> {
       if (e.kind == SyncEventKind.devicesChanged && mounted) setState(() {});
     });
     unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(ServerSyncSection old) {
+    super.didUpdateWidget(old);
+    if (old.revision != widget.revision &&
+        _serverId == null &&
+        _sync.available) {
+      unawaited(_load());
+    }
   }
 
   @override
@@ -109,6 +142,8 @@ class _ServerSyncSectionState extends State<ServerSyncSection> {
         () => _error = switch (e) {
           SyncException(code: SyncErrorCode.serverInUse) =>
             l.serverSyncErrorInUse,
+          SyncException(code: SyncErrorCode.insecure) =>
+            l.serverSyncErrorInsecure,
           SyncException(code: SyncErrorCode.notFound) =>
             l.serverSyncErrorUnreachable,
           ServerAdminException() => serverErrorText(l, e),

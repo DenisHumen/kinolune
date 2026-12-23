@@ -244,7 +244,15 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       // SYNC-023: while another device plays it, the page moves with it.
       builder: (context, snap) => LiveProgress(
         itemId: _item.id,
-        builder: (context, live) => _page(context, live ?? snap.data),
+        // At its very start and end there is nothing to resume.
+        builder: (context, live) => _page(
+          context,
+          live == null
+              ? snap.data
+              : resumePositionMs(live) > 0
+              ? live
+              : null,
+        ),
       ),
     );
   }

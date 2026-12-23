@@ -61857,7 +61857,8 @@ class CoreSyncImpl extends RustOpaque implements CoreSync {
   /// ([`CoreServerAdmin::device_invite`](crate::api::server_admin::CoreServerAdmin::device_invite)).
   /// Alone, this device joins the server's family; with other devices the
   /// server joins theirs. For a server of the family only the address is
-  /// kept. `server_in_use`: both have devices of their own.
+  /// kept. `server_in_use`: both have devices of their own. `insecure`: a
+  /// server without TLS that is not on this device.
   Future<CoreSyncDevice> connectServer({
     required String serverId,
     required String address,

@@ -3659,8 +3659,19 @@
           "pairing"
         ],
         "summary": "Joins the family of the calling device (WebSocket).",
-        "description": "The same pairing protocol with the roles swapped: the device is the\ninviter, the server types the code of its own open invitation. For a\ndevice that has a family already; a server with devices of its own\nanswers `pair.in_use`.",
+        "description": "The same pairing protocol with the roles swapped: the device is the\ninviter, the server types the code of its own open invitation. For a\ndevice that has a family already; a server with devices of another\nfamily answers `pair.in_use`. The last frame is `pair.done` once the\nserver has saved the family, or `pair.error`.",
         "operationId": "pairJoinSocket",
+        "parameters": [
+          {
+            "name": "family",
+            "in": "query",
+            "description": "Family id of the device. A server that is in this family already\njoins again with new keys.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "101": {
             "description": "WebSocket: pairing messages follow"

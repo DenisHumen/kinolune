@@ -479,6 +479,19 @@ impl State {
         answers
     }
 
+    pub(crate) fn mark(&self, mark: u64) {
+        self.emit(LanEvent::Mark(mark));
+    }
+
+    /// Whether the family has a server: the only member that keeps ops.
+    fn has_server(&self) -> bool {
+        let me = self.family.identity().device_id();
+        self.family
+            .roster()
+            .active()
+            .any(|m| m.kind == pa_pairing::DeviceKind::Server && m.device_id != me)
+    }
+
     pub(crate) fn is_linked_up(&self) -> bool {
         self.links.values().any(|l| l.side.hub_id().is_some())
     }
@@ -868,6 +881,13 @@ impl State {
                     if cursor.log == *log && cursor.seq + 1 == seq {
                         cursor.seq = seq;
                     }
+                    // Our own op, brought to the server by another device.
+                    if matches!(side, Side::Server { .. })
+                        && f.open()
+                            .is_ok_and(|op| op.hlc.device == self.family.identity().device_id())
+                    {
+                        self.emit(LanEvent::Acked(f.op_id));
+                    }
                 }
                 let op_id = f.op_id;
                 let kept = self
@@ -895,7 +915,11 @@ impl State {
             Message::Ack(a) => {
                 if let Some(log) = log {
                     self.acked.entry(log).or_default().insert(a.op_id);
-                    self.emit(LanEvent::Acked(a.op_id));
+                    // A LAN hub forgets on restart: with a server in the
+                    // family the op waits in the outbox for the server.
+                    if matches!(side, Side::Server { .. }) || !self.has_server() {
+                        self.emit(LanEvent::Acked(a.op_id));
+                    }
                 }
             }
             Message::Change(c) => {
@@ -1058,6 +1082,58 @@ mod tests {
             out.push(decode(&frame).unwrap());
         }
         out
+    }
+
+    /// SYNC-023: the hub's journal is in memory. While the family's server
+    /// is out of reach, an op the hub took stays in the outbox.
+    #[test]
+    fn with_a_server_only_its_ack_clears_the_outbox() {
+        let identity = DeviceIdentity::generate("phone").unwrap();
+        let server = DeviceIdentity::generate("server").unwrap();
+        let mut family = Family::found(identity, "phone", DeviceKind::Phone, 1).unwrap();
+        family
+            .admit("server", "Server", DeviceKind::Server, server.public(), 2)
+            .unwrap();
+        let (events, mut app) = mpsc::unbounded_channel();
+        let shared = Shared::new(LanConfig::new(DeviceClass::Mobile), family, events).unwrap();
+        let mut state = shared.lock();
+        let up = |id: &str, log: &str| Hello {
+            head: Some(Cursor {
+                log: log.into(),
+                seq: 0,
+            }),
+            ..hello(id)
+        };
+        let (tx, _hub_rx) = mpsc::unbounded_channel();
+        let hub = state.register(
+            Side::Up {
+                hub_id: "tv".into(),
+            },
+            &up("tv", "log-tv"),
+            tx,
+        );
+        let (tx, _server_rx) = mpsc::unbounded_channel();
+        let home = state.register(
+            Side::Server {
+                hub_id: "server".into(),
+            },
+            &up("server", "log-server"),
+            tx,
+        );
+        let acks = |app: &mut mpsc::UnboundedReceiver<LanEvent>| {
+            std::iter::from_fn(|| app.try_recv().ok())
+                .filter(|e| matches!(e, LanEvent::Acked(_)))
+                .count()
+        };
+        let id = OpId(uuid::Uuid::from_u128(7));
+        let ack = Message::Ack(Ack {
+            op_id: id,
+            seq: Some(1),
+        });
+        state.on_message(hub, &encode(&ack).unwrap(), ack.clone());
+        assert_eq!(acks(&mut app), 0, "the hub may forget it");
+        state.on_message(home, &encode(&ack).unwrap(), ack.clone());
+        assert_eq!(acks(&mut app), 1);
     }
 
     /// SYNC-013: a node of an older build does not know the new op kinds.

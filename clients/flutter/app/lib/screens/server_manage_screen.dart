@@ -494,7 +494,11 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
               onRemove: lib.editable ? () => _remove(lib) : null,
             ),
         // SYNC-023: the family syncs through this server.
-        ServerSyncSection(session: session, fingerprint: widget.source.tlsPin),
+        ServerSyncSection(
+          session: session,
+          revision: _revision,
+          fingerprint: widget.source.tlsPin,
+        ),
         // UI-064: the server's AniDB account (SRV-024).
         ServerAnidbSection(session: session, revision: _revision),
         // SRV-016: the server records Twitch broadcasts by itself.

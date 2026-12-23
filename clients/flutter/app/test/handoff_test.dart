@@ -12,12 +12,14 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart' show Progress;
 import 'package:kinolune/screens/playback.dart';
 import 'package:kinolune/screens/routes.dart';
+import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/cards.dart';
+import 'package:kinolune/widgets/watched_art.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show PlayerScreen;
 import 'package:pa_player/testing.dart';
@@ -193,8 +195,56 @@ void main() {
     await beat(3120000);
     expect(find.textContaining('52:00'), findsWidgets);
     expect(find.textContaining('51:00'), findsNothing);
+    // The credits: there is nothing to resume, playing would start over.
+    await beat(5900000);
+    expect(find.textContaining('Resume '), findsNothing);
     // Over: no timer of the banner is left.
     await beat(3120000, SyncPlayState.stopped);
+  });
+
+  testWidgets('SYNC-023: an episode watched before keeps its mark while the '
+      'TV plays it again', (t) async {
+    setSurface(t, const Size(1280, 1000));
+    final (services, sync, _) = await _services();
+    final show = (await services.library.shows().first).first;
+    final episode = (await services.library.episodes(show.id).first).first;
+    await services.library.saveProgress(
+      Progress(
+        itemId: episode.id,
+        positionMs: _duration,
+        durationMs: _duration,
+        updatedAt: demoNow,
+        watched: true,
+      ),
+    );
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    final context = t.element(find.byType(Scaffold).first);
+    // Not awaited: the route completes when popped.
+    // ignore: unawaited_futures
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ShowDetailScreen(show: show, initialSeason: 1),
+      ),
+    );
+    await settle(t);
+    WatchArt art() => t
+        .widgetList<WatchedStill>(find.byType(WatchedStill))
+        .firstWhere((w) => w.seed == episode.id)
+        .state;
+    expect(art(), WatchArt.watched);
+    for (final state in [SyncPlayState.playing, SyncPlayState.stopped]) {
+      sync.receiveHeartbeat(
+        deviceId: _tv,
+        deviceName: _tvName,
+        itemId: episode.id,
+        positionMs: 1200000,
+        durationMs: _duration,
+        state: state,
+      );
+      await settle(t, 2);
+      expect(art(), WatchArt.watched);
+    }
   });
 
   testWidgets('banner in Russian', (t) async {

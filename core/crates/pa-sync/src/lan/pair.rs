@@ -286,9 +286,13 @@ where
     };
     let (welcome, _) = admit(inviter, &request)?;
     send(&mut ws, &welcome).await;
-    // The server closes once the family is saved.
-    while recv(&mut ws).await.is_some() {}
-    Ok(request.device_id)
+    // Without the word that the family is saved there, the server is not in
+    // it: pairing again starts afresh.
+    match recv(&mut ws).await {
+        Some(PairMessage::Done) => Ok(request.device_id),
+        Some(PairMessage::Error { code, .. }) => Err(JoinError::Pairing(refused(&code))),
+        _ => Err(JoinError::Interrupted),
+    }
 }
 
 async fn send<S>(ws: &mut WebSocketStream<S>, msg: &PairMessage)

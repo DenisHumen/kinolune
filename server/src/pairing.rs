@@ -208,6 +208,9 @@ impl Pairing {
         };
         let store: Arc<dyn SecretStore> = Arc::new(open_secrets(data_dir, secrets)?);
         let roster_path = data_dir.join(ROSTER_FILE);
+        if Family::finish_switch(store.as_ref(), &roster_path).map_err(err)? {
+            tracing::info!("pairing: finished joining the family of a device");
+        }
         let family = match Family::load(store.as_ref(), &roster_path).map_err(err)? {
             Some(family) => family,
             None => {
@@ -492,21 +495,23 @@ impl Pairing {
     /// (SYNC-023): the calling device has a family already, and this server
     /// joins it. The code proves the same as in [`Pairing::serve`]: an
     /// administrator let the device in. Only a server without devices of
-    /// its own leaves its family.
-    pub(crate) async fn serve_join(self, mut socket: WebSocket) {
-        match self.join(&mut socket).await {
+    /// its own leaves its family; `theirs`, the family the device names,
+    /// may be the one it is in already (the device removed the server, or
+    /// never heard that it had joined).
+    pub(crate) async fn serve_join(self, mut socket: WebSocket, theirs: Option<String>) {
+        match self.join(&mut socket, theirs.as_deref()).await {
             Ok(family) => tracing::info!(family, "pairing: joined the family of a device"),
             Err(reason) => tracing::info!(reason, "pairing: attempt to join a family failed"),
         }
         let _ = socket.send(WsMessage::Close(None)).await;
     }
 
-    fn has_devices(&self) -> bool {
-        self.family().roster().active().count() > 1
-    }
-
-    async fn join(&self, socket: &mut WebSocket) -> Result<String, &'static str> {
-        if self.has_devices() {
+    async fn join(
+        &self,
+        socket: &mut WebSocket,
+        theirs: Option<&str>,
+    ) -> Result<String, &'static str> {
+        if !may_join(&self.family(), theirs) {
             send(socket, &PairMessage::error(IN_USE, None)).await;
             return Err("the server has devices of its own");
         }
@@ -537,28 +542,52 @@ impl Pairing {
         };
         send(socket, &intro).await;
         let msg = recv(socket).await.ok_or("no welcome")?;
-        let joined = joiner.finish(&msg).map_err(|_| "refused by the device")?;
-        let family = joined.into_family(identity).map_err(|_| "bad welcome")?;
+        let family = joiner
+            .finish(&msg)
+            .and_then(|joined| joined.into_family(identity));
+        let Ok(family) = family else {
+            send(socket, &PairMessage::error(code::BAD_MESSAGE, None)).await;
+            return Err("bad welcome");
+        };
         let id = family.family_id().to_owned();
         let pairing = self.clone();
-        tokio::task::spawn_blocking(move || {
+        let saved = tokio::task::spawn_blocking(move || {
             let mut current = pairing.family();
             // A device may have paired meanwhile.
-            if current.roster().active().count() > 1 {
-                return Err("a device paired meanwhile");
+            if !may_join(&current, Some(family.family_id())) {
+                return Err((IN_USE, "a device paired meanwhile"));
             }
             family
-                .save(pairing.inner.store.as_ref(), &pairing.inner.roster_path)
-                .map_err(|_| "family not saved")?;
+                .switch_to(
+                    &current,
+                    pairing.inner.store.as_ref(),
+                    &pairing.inner.roster_path,
+                )
+                .map_err(|e| {
+                    tracing::error!(error = %e, "pairing: family not saved");
+                    (code::DENIED, "family not saved")
+                })?;
             *current = family;
             Ok(())
         })
         .await
-        .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))?;
+        .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+        if let Err((code, reason)) = saved {
+            send(socket, &PairMessage::error(code, None)).await;
+            return Err(reason);
+        }
         *lock(&self.inner.invitation) = None;
+        // The device takes this server in only after this word.
+        send(socket, &PairMessage::Done).await;
         let _ = self.inner.events.send(FamilyEvent::Changed);
         Ok(id)
     }
+}
+
+/// Whether this server may go to the family `theirs`: it has no devices, or
+/// it is in that family already.
+fn may_join(current: &Family, theirs: Option<&str>) -> bool {
+    current.roster().active().count() <= 1 || theirs == Some(current.family_id())
 }
 
 async fn send(socket: &mut WebSocket, msg: &PairMessage) {

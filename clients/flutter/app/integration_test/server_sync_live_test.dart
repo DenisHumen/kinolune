@@ -117,7 +117,6 @@ void main() {
     await until(() => find.byType(AppShell).evaluate().isNotEmpty, 'shell');
     LibraryItem? dune;
     final movies = services.library.movies().listen((list) {
-      _log('LIB ${[for (final m in list) '${m.title}/${m.year}/${m.id}']}');
       dune = list.where((m) => m.title == 'Dune').firstOrNull ?? dune;
     });
     addTearDown(movies.cancel);

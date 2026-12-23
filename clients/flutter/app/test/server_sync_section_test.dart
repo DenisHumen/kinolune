@@ -20,11 +20,17 @@ import 'support/test_app.dart';
 class _Session implements ServerSession {
   int invites = 0;
 
-  @override
-  String get address => 'https://192.168.1.20:8487';
+  /// How many times the server does not answer first.
+  int failures = 0;
 
   @override
-  Future<String> serverId() async => 'srv-1';
+  String address = 'https://192.168.1.20:8487';
+
+  @override
+  Future<String> serverId() async {
+    if (failures-- > 0) throw StateError('no answer');
+    return 'srv-1';
+  }
 
   @override
   Future<String> syncInvite() async => 'code-${++invites}';
@@ -43,6 +49,7 @@ Future<void> _open(
   ServerSession session, {
   FormFactor form = FormFactor.desktop,
   String lang = 'en',
+  ValueNotifier<int>? revision,
 }) async {
   setSurface(t, switch (form) {
     FormFactor.phone => const Size(390, 844),
@@ -66,7 +73,16 @@ Future<void> _open(
       builder: (_) => Scaffold(
         body: ListView(
           padding: const EdgeInsets.all(16),
-          children: [ServerSyncSection(session: session, fingerprint: 'ab')],
+          children: [
+            ValueListenableBuilder(
+              valueListenable: revision ?? ValueNotifier(0),
+              builder: (_, n, _) => ServerSyncSection(
+                session: session,
+                revision: n,
+                fingerprint: 'ab',
+              ),
+            ),
+          ],
         ),
       ),
     ),
@@ -126,6 +142,33 @@ void main() {
     await settle(t);
     expect(find.byKey(_error), findsNothing);
     expect(find.byKey(_state), findsOneWidget);
+  });
+
+  testWidgets('a server without TLS is not connected and says why', (t) async {
+    final sync = FakeDeviceSync.demo();
+    final session = _Session()..address = 'http://192.168.1.20:8487';
+    await _open(t, sync, session);
+    await t.tap(find.byKey(_connect));
+    await settle(t);
+    expect(find.textContaining('without encryption'), findsOneWidget);
+    expect(session.invites, 0, reason: 'the code never leaves the server');
+    expect(sync.servers, isEmpty);
+  });
+
+  testWidgets('a server that did not answer shows after the page reloads', (
+    t,
+  ) async {
+    final revision = ValueNotifier(0);
+    await _open(
+      t,
+      FakeDeviceSync.demo(),
+      _Session()..failures = 1,
+      revision: revision,
+    );
+    expect(find.byKey(_connect), findsNothing);
+    revision.value++;
+    await settle(t);
+    expect(find.byKey(_connect), findsOneWidget);
   });
 
   testWidgets('without the core there is no section', (t) async {

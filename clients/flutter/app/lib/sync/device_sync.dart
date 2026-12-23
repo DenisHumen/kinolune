@@ -173,6 +173,9 @@ enum SyncErrorCode {
 
   /// The own server syncs other devices already (SYNC-023).
   serverInUse,
+
+  /// The own server has no TLS (SYNC-023).
+  insecure,
   unavailable,
   other,
 }
@@ -191,6 +194,7 @@ class SyncException implements Exception {
     'already_paired' => SyncErrorCode.alreadyPaired,
     'refused' || 'unknown_device' => SyncErrorCode.refused,
     'server_in_use' => SyncErrorCode.serverInUse,
+    'insecure' => SyncErrorCode.insecure,
     'secrets' => SyncErrorCode.unavailable,
     _ => SyncErrorCode.other,
   };

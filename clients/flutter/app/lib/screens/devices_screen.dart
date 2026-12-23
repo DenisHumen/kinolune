@@ -146,6 +146,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
       SyncErrorCode.alreadyPaired => l.devicesErrorAlreadyPaired,
       SyncErrorCode.refused => l.devicesErrorRefused,
       SyncErrorCode.serverInUse => l.serverSyncErrorInUse,
+      SyncErrorCode.insecure => l.serverSyncErrorInsecure,
       SyncErrorCode.unavailable => l.devicesUnavailable,
       SyncErrorCode.other => l.devicesErrorOther,
     };

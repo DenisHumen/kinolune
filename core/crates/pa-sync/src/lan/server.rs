@@ -93,6 +93,18 @@ impl ServerAddress {
         })
     }
 
+    /// Whether nobody on the way can read what goes there: TLS, or a
+    /// server on this very device.
+    #[must_use]
+    pub fn is_private(&self) -> bool {
+        self.trust != ServerTrust::Plain
+            || self.host.eq_ignore_ascii_case("localhost")
+            || self
+                .host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    }
+
     fn authority(&self) -> String {
         if self.host.contains(':') {
             format!("[{}]:{}", self.host, self.port)
@@ -193,13 +205,16 @@ pub(crate) async fn join(
 }
 
 /// The server at `server`, whose open invitation has `code`, joins the
-/// family of this device: `admit` takes it in. Returns its device id.
+/// family of this device, `family`: `admit` takes it in. Returns its device
+/// id once it has saved the family.
 pub(crate) async fn bring_in(
     server: &ServerAddress,
     code: PairingCode,
+    family: &str,
     admit: &Admit,
 ) -> Result<String, JoinError> {
-    let ws = open_pairing(server, PAIR_JOIN_PATH).await?;
+    let path = format!("{PAIR_JOIN_PATH}?family={family}");
+    let ws = open_pairing(server, &path).await?;
     let invitation = Invitation::with_code(code, crate::hlc::system_ms());
     super::pair::invite_over(ws, invitation, admit).await
 }
@@ -222,6 +237,11 @@ mod tests {
         assert_eq!(a.authority(), "[fd00::1]:8487");
         let a = ServerAddress::parse("http://127.0.0.1:80", None).unwrap();
         assert_eq!(a.trust, ServerTrust::Plain);
+        assert!(a.is_private(), "the same device");
+        let lan = ServerAddress::parse("http://192.168.1.20:80", None).unwrap();
+        assert!(!lan.is_private());
+        let tls = ServerAddress::parse("https://192.168.1.20:80", None).unwrap();
+        assert!(tls.is_private());
         for bad in [
             "nas.lan",
             "https://nas.lan",

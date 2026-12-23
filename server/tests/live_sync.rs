@@ -24,6 +24,7 @@ use pa_sync::lan::server::{ServerAddress, ServerTrust};
 use pa_sync::lan::service::{ServiceConfig, ServiceEvent, SyncLibrary, SyncService};
 use pa_sync::proto::PlayState;
 use pa_sync::{Op, OpId, Replica, outbox};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::runtime::Runtime;
 use tokio::sync::oneshot;
 use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
@@ -231,7 +232,10 @@ impl Home {
             .service
             .connect_server(&self.id, self.address(), &code)
             .map(drop)
-            .map_err(|e| e.code.to_owned())
+            .map_err(|e| {
+                println!("not connected: {}", e.message);
+                e.code.to_owned()
+            })
     }
 
     fn sees(&self, device: &Device) -> bool {
@@ -479,11 +483,18 @@ fn a_lost_library_comes_back_and_a_restarted_server_too() {
 /// A man in the middle with a certificate of its own that passes every
 /// byte on to the server.
 fn middleman(home: &Home) -> SocketAddr {
+    proxy(home, None).0
+}
+
+/// [`middleman`] that breaks the connection instead of passing on a chunk
+/// from the server with `cut` in it. Also returns its certificate.
+fn proxy(home: &Home, cut: Option<&'static [u8]>) -> (SocketAddr, Fingerprint) {
     let pair = rcgen::KeyPair::generate().unwrap();
     let cert = rcgen::CertificateParams::new(vec!["localhost".to_owned()])
         .unwrap()
         .self_signed(&pair)
         .unwrap();
+    let pin = Fingerprint::of_der(cert.der());
     // Any side of a real TLS stack will do.
     let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(ring_provider()))
         .with_safe_default_protocol_versions()
@@ -513,11 +524,132 @@ fn middleman(home: &Home) -> SocketAddr {
                 let tcp = tokio::net::TcpStream::connect(target).await.unwrap();
                 let name = ServerName::try_from("localhost").unwrap();
                 let mut b = connector.connect(name, tcp).await.unwrap();
-                let _ = tokio::io::copy_bidirectional(&mut a, &mut b).await;
+                let Some(cut) = cut else {
+                    let _ = tokio::io::copy_bidirectional(&mut a, &mut b).await;
+                    return;
+                };
+                let (mut from_a, mut to_a) = tokio::io::split(a);
+                let (mut from_b, mut to_b) = tokio::io::split(b);
+                let up = tokio::io::copy(&mut from_a, &mut to_b);
+                let down = async {
+                    let mut buf = vec![0u8; 64 * 1024];
+                    loop {
+                        let n = from_b.read(&mut buf).await.unwrap_or(0);
+                        if n == 0 || buf[..n].windows(cut.len()).any(|w| w == cut) {
+                            return;
+                        }
+                        to_a.write_all(&buf[..n]).await.unwrap();
+                    }
+                };
+                tokio::select! {
+                    _ = up => {}
+                    () = down => {}
+                }
             });
         }
     });
-    addr
+    (addr, pin)
+}
+
+#[test]
+fn a_server_removed_or_lost_on_the_way_can_be_connected_again() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("home");
+    let home = Home::start(&data, any_port(), None);
+    let phone = device(tmp.path(), "phone", DeviceClass::Mobile, None);
+    let tv = device(tmp.path(), "tv", DeviceClass::Tv, None);
+    pair(&phone, &tv);
+    let family = phone.service.family_id().unwrap();
+    let knows = |d: &Device| d.service.devices().iter().any(|x| x.device_id == home.id);
+
+    // The server joins, but the phone never hears of it: an error, and no
+    // server that only seems to be in the family.
+    let (addr, pin) = proxy(&home, Some(b"pair.done"));
+    let cut = ServerAddress::parse(&format!("https://{addr}"), Some(&pin.to_string())).unwrap();
+    let code = home.pairing.invite(true).unwrap().code;
+    phone
+        .service
+        .connect_server(&home.id, cut, &code)
+        .unwrap_err();
+    assert_eq!(home.pairing.family_id(), family, "the server has joined");
+    assert!(!knows(&phone));
+    home.connect(&phone).unwrap();
+    wait("the phone is linked", SETTLE, || linked(&phone, &home.id));
+
+    // Nobody tells the server that the phone removed it; the button works
+    // again all the same.
+    phone.service.unpair(&home.id).unwrap();
+    assert!(!linked(&phone, &home.id));
+    home.connect(&phone).unwrap();
+    wait("the phone is linked again", SETTLE, || {
+        linked(&phone, &home.id)
+    });
+    assert_eq!(home.pairing.family_id(), family);
+
+    // What the server saved loads.
+    home.stop();
+    let home = Home::start(&data, any_port(), None);
+    assert_eq!(home.pairing.family_id(), family);
+    home.stop();
+}
+
+/// One end of a pairing with the server, as anybody in the network opens it.
+async fn pairing_socket(
+    addr: SocketAddr,
+    pin: Fingerprint,
+    path: &str,
+) -> tokio_tungstenite::WebSocketStream<tokio_rustls::client::TlsStream<tokio::net::TcpStream>> {
+    let connector = TlsConnector::from(Arc::new(PinnedVerifier::client_config(pin).unwrap()));
+    let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let name = ServerName::try_from("localhost").unwrap();
+    let stream = connector.connect(name, tcp).await.unwrap();
+    tokio_tungstenite::client_async(format!("wss://localhost{path}"), stream)
+        .await
+        .unwrap()
+        .0
+}
+
+#[test]
+fn a_stranger_cannot_pair_the_server_with_itself() {
+    use futures_util::{SinkExt as _, StreamExt as _};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("home");
+    let home = Home::start(&data, any_port(), None);
+    let family = home.pairing.family_id();
+    home.pairing.invite(true).unwrap();
+    // The stranger has no code and only copies frames between the two sides.
+    let answer = home.rt.block_on(async {
+        let mut join = pairing_socket(home.addr, home.pin, "/api/v1/pair/join").await;
+        let mut pair = pairing_socket(home.addr, home.pin, "/api/v1/pair").await;
+        let limit = Duration::from_secs(10);
+        for _ in 0..8 {
+            tokio::select! {
+                m = tokio::time::timeout(limit, join.next()) => match m.unwrap() {
+                    Some(Ok(m)) if m.is_text() => pair.send(m).await.unwrap(),
+                    _ => break,
+                },
+                m = tokio::time::timeout(limit, pair.next()) => match m.unwrap() {
+                    Some(Ok(m)) if m.is_text() => {
+                        let text = m.to_text().unwrap().to_owned();
+                        if text.contains("pair.error") || text.contains("pair.welcome") {
+                            return text;
+                        }
+                        join.send(m).await.unwrap();
+                    }
+                    _ => break,
+                },
+            }
+        }
+        String::new()
+    });
+    assert!(answer.contains("pair.denied"), "{answer}");
+    assert_eq!(home.pairing.family_id(), family);
+    // The server is whole: a phone connects, and it starts again.
+    let phone = device(tmp.path(), "phone", DeviceClass::Mobile, None);
+    home.connect(&phone).unwrap();
+    home.stop();
+    Home::start(&data, any_port(), None).stop();
 }
 
 /// The deprecated ring provider: see `pa_discovery::PinnedVerifier`.
