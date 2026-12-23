@@ -19,6 +19,7 @@ import 'adaptive_buffer.dart';
 import 'audio_processing.dart';
 import 'audio_profile.dart';
 import 'embed_probe.dart';
+import 'exclusive_device.dart';
 import 'exclusive_output.dart';
 import 'macos_gl.dart';
 import 'mpv_stats.dart';
@@ -544,7 +545,8 @@ class MediaKitEngine
     // MUS-009: the device is not to be had for this player alone.
     // Not an error yet: the shared output may work.
     if (_exclusive.active && _isOutput(log.prefix)) {
-      if (_exclusive.refusedBy(prefix: log.prefix, text: log.text)) {
+      if (_exclusiveSet &&
+          _exclusive.refusedBy(prefix: log.prefix, text: log.text)) {
         debugPrint('pa_player: no exclusive audio output, sharing it');
         unawaited(_shareOutput());
       }
@@ -1082,7 +1084,6 @@ class MediaKitEngine
     for (final e in profile.mpvProperties.entries) {
       // Diagnostics overrides (mpvOptions) win over the profile.
       if (mpvOptions.containsKey(e.key)) continue;
-      if (e.key == 'audio-exclusive') continue; // _applyExclusive
       try {
         await p.setProperty(e.key, e.value);
       } catch (err) {
@@ -1097,6 +1098,7 @@ class MediaKitEngine
 
   /// MUS-009: whether the audio device is this player's alone.
   final ExclusiveOutput _exclusive = ExclusiveOutput();
+  final ExclusiveDevice _device = ExclusiveDevice.forThisSystem();
   bool _exclusiveSet = false;
   bool _watchesOutput = false;
   bool _unchanged = false;
@@ -1109,8 +1111,7 @@ class MediaKitEngine
     return _exclusiveSet && _unchanged && s.volume == 100 && s.rate == 1;
   }
 
-  /// The device is given back a moment later: a new track, too, starts with
-  /// a short «not playing».
+  /// The device is given back a moment later ([ExclusiveDevice.linger]).
   Timer? _release;
 
   void _onPlaying(bool playing) {
@@ -1119,7 +1120,7 @@ class MediaKitEngine
       _exclusive.playing = true;
       unawaited(_applyExclusive());
     } else {
-      _release = Timer(const Duration(milliseconds: 300), () {
+      _release = Timer(_device.linger, () {
         _exclusive.playing = false;
         unawaited(_applyExclusive());
       });
@@ -1132,23 +1133,57 @@ class MediaKitEngine
     unawaited(_applyExclusive());
   }
 
-  Future<void> _applyExclusive() async {
+  /// One change at a time: the device is asked for and given back over
+  /// several steps.
+  Future<void> _applyExclusive() =>
+      _exclusiveStep = _exclusiveStep.then((_) => _applyExclusiveNow());
+  Future<void> _exclusiveStep = Future.value();
+
+  Future<void> _applyExclusiveNow() async {
     final p = _player.platform;
-    final on = _exclusive.active;
-    if (_disposed || p is! mk.NativePlayer || on == _exclusiveSet) return;
-    if (mpvOptions.containsKey('audio-exclusive')) return;
-    _exclusiveSet = on;
+    if (_disposed || p is! mk.NativePlayer) return;
+    if (_exclusive.active == _exclusiveSet) return;
+    if (_device.shared.keys.any(mpvOptions.containsKey)) return;
     try {
-      if (on && !_watchesOutput) {
+      if (_exclusiveSet) {
+        _exclusiveSet = _unchanged = false;
+        await _setOutput(p, _device.shared);
+        await _device.give();
+        return;
+      }
+      final own = await _device.take(onLost: _onDeviceLost);
+      if (own == null) {
+        debugPrint('pa_player: no exclusive audio output, sharing it');
+        _exclusive.refuse();
+        return;
+      }
+      if (_disposed) return await _device.give();
+      _exclusiveSet = true;
+      if (!_watchesOutput) {
         _watchesOutput = true;
         for (final name in ExclusiveOutput.properties) {
           await p.observeProperty(name, (_) => _readOutput(p));
         }
       }
-      await p.setProperty('audio-exclusive', on ? 'yes' : 'no');
+      await _setOutput(p, own);
     } catch (e) {
-      debugPrint('pa_player: audio-exclusive failed: $e');
+      debugPrint('pa_player: exclusive audio output failed: $e');
     }
+  }
+
+  static Future<void> _setOutput(
+    mk.NativePlayer p,
+    Map<String, String> properties,
+  ) async {
+    for (final e in properties.entries) {
+      await p.setProperty(e.key, e.value);
+    }
+  }
+
+  /// Another program needs the device more.
+  void _onDeviceLost() {
+    _exclusive.refuse();
+    unawaited(_applyExclusive());
   }
 
   /// After a refused device libmpv has closed the track (nothing is left to
@@ -1404,6 +1439,8 @@ class MediaKitEngine
       await s.cancel();
     }
     await _player.dispose();
+    // MUS-009: the device goes back to the others.
+    unawaited(_exclusiveStep.then((_) => _device.give()));
     // BUG-001: hand the freed libmpv memory back to the system on Linux.
     NativeHeap.afterPlayerDisposed();
     // _state is left to GC: widgets may still detach listeners after this.
