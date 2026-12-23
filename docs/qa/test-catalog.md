@@ -2678,6 +2678,20 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 
 Автотесты (логика; экраны и настоящая пара — вручную, `docs/checks/ios/EXT-005.md`): SYNC-62, SYNC-63, SYNC-67 — `app/test/watch_library_test.dart`, `WatchApp/WatchRemoteKit/Tests`, `WatchApp/Tests`; SYNC-64, SYNC-65, SYNC-66 — `app/test/watch_remote_test.dart`, `app/test/remote_control_test.dart`, `core/crates/pa-ffi/src/family_tests.rs`, на Apple TV — `TVApp/Tests/RemoteLinkTests.swift`, `TopShelfTests.swift`, `PlayerModelTests.swift`, `SetupModelTests.swift`; картинки для часов — `ios/RunnerTests/WatchArtTests.swift`.
 
+### Apple Watch — уведомления и «сейчас играет» (EXT-003)
+
+Колонка iOS — часы вместе с iPhone; остальные — телевизор, на котором фильм включают из уведомления.
+
+| ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| SYNC-69 | iPhone заблокирован, загрузка готова или вышла следующая серия начатого сериала → уведомление на часах с кнопками; вторая загрузка заменяет первую; импорт папки серий — не больше одного на сериал | — | — | ⬜ | — | — | — | — | — |
+| SYNC-70 | «На телевизоре» → фильм открылся на телевизоре, тишина; телевизора нет, он отказал или не успел → то же уведомление с одной строкой причины | — | ⬜ | ⬜ | — | ⬜ | — | — | — |
+| SYNC-71 | «Через час» возвращает уведомление через час; «Не уведомлять о канале» выключает колокольчик; касание открывает тайтл на iPhone и на часах | — | — | ⬜ | — | — | — | — | — |
+| SYNC-72 | App Lock или свой PIN: в уведомлениях и на циферблате нет названий; замок и смена профиля убирают показанные и отложенные уведомления; детский профиль не получает уведомлений о сериях | — | — | ⬜ | — | — | — | — | — |
+| SYNC-73 | Виджет часов: играет с прогрессом, пауза, «Пульт»; через 15 минут без вестей — только название, после конца — «Пульт»; касание открывает пульт | — | — | ⬜ | — | — | — | — | — |
+
+Автотесты (логика; система, часы и виджет — вручную, `docs/checks/ios/EXT-003.md`): SYNC-69, SYNC-72 — `app/test/title_notices_test.dart`, `app/test/notifier_test.dart`; SYNC-70, SYNC-71 — `app/test/watch_remote_test.dart`, `ios/RunnerTests/NoticeActionsTests.swift`, `WatchApp/Tests/RouterTests.swift`; SYNC-73 — `WatchRemoteKit/Tests/…/WatchNowTests.swift`, `WatchWireTests.swift`.
+
 ### Пульт на Mac (UI-051)
 
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |

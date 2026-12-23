@@ -47,7 +47,7 @@
 
 Дополнительно для App Store:
 - **Privacy manifest** (`PrivacyInfo.xcprivacy`): `NSPrivacyTracking = false`, `NSPrivacyTrackingDomains` пусто, `NSPrivacyCollectedDataTypes` пусто (или как в консервативном варианте). Причины использования **Required Reason API** (UserDefaults, file timestamp, disk space, system boot time) указать по факту кода, включая зависимости (Flutter-плагины, libmpv/MoltenVK). Это задача сборки iOS/tvOS/macOS **[проверить при первой сборке]**.
-- **Манифест часов** — свой: `clients/apple/WatchApp/Resources/PrivacyInfo.xcprivacy`, данных не собирает, причин Required Reason API нет (EXT-005: возраст картинок хранится в своём файле, даты файлов и `UserDefaults` не читаются). Попал ли он в собранное приложение, ещё не проверено **[проверить при первой сборке]**.
+- **Манифест часов** — свой: `clients/apple/WatchApp/Resources/PrivacyInfo.xcprivacy` (такой же у виджета, `Widget/PrivacyInfo.xcprivacy`, EXT-003), данных не собирает, причин Required Reason API нет (EXT-005: возраст картинок хранится в своём файле, даты файлов и `UserDefaults` не читаются). Попал ли он в собранное приложение, ещё не проверено **[проверить при первой сборке]**.
 - Строки разрешений: `NSLocalNetworkUsageDescription` и `NSBonjourServices` (mDNS, SMB, наш сервер) — объяснить, что приложение ищет медиасерверы и устройства в домашней сети.
 
 ## 2. Google Play — Data safety
