@@ -125,6 +125,14 @@ fn matrix() -> Vec<Row> {
             "DV of an unknown profile in MP4",
             film(MP4, "hevc", DV_HDR10, &["aac"]),
         ),
+        // Some chips decode 4:2:2: AVPlayer tries it, then the next engine.
+        system(
+            "HLG 4:2:2 from a camera",
+            AppleMediaFacts {
+                video_profile: Some("Rext".into()),
+                ..film("mov", "hevc", &["hlg"], &["pcm"])
+            },
+        ),
         // The one row of Dolby Vision profile 7 in MP4: AVPlayer shows its
         // HDR10 layer, the own engine plays it as 8.1 (PLAY-APL-007).
         Row {
@@ -159,15 +167,9 @@ fn matrix() -> Vec<Row> {
             film(MP4, "hevc", HDR10, &["aac", "dts_hd_ma", "dts_x"]),
         ),
         everyday(
-            "HLG 4:2:2 from a camera",
-            AppleMediaFacts {
-                video_profile: Some("Rext".into()),
-                ..film("mov", "hevc", &["hlg"], &["pcm"])
-            },
-        ),
-        everyday(
             "HDR 12 bit in MP4",
             AppleMediaFacts {
+                video_profile: Some("Rext".into()),
                 bit_depth: Some(12),
                 ..film(MP4, "hevc", HDR10, &["aac"])
             },

@@ -126,7 +126,7 @@ pub fn select_apple_engines(
             .collect(),
         None => Vec::new(),
     };
-    let of = |engine| evaluations.iter().find(|e| e.engine == engine);
+    let of = |engine: EngineKind| evaluations.iter().find(|e| e.engine == engine);
 
     let mut order: Vec<(u8, EngineKind)> = Vec::new();
     if !media.split {
@@ -194,10 +194,11 @@ fn capabilities(
     Some(caps)
 }
 
-/// Whether the chip decodes the pixel format of the film: 4:2:0 with 8 bits
-/// in H.264, with up to 10 in HEVC and AV1 — the same rule as
-/// `SampleBufferFormats.path` of `AlphaPlayerKit`. AVPlayer has no software
-/// decoder for the rest; the own engine and libmpv do. Unknown is usual.
+/// Whether the chip may decode the pixel format of the film: 4:2:0 with 8
+/// bits in H.264, up to 10 bits in HEVC and AV1. For the rest AVPlayer has no
+/// decoder; the own engine and libmpv do. HEVC 4:2:2 depends on the chip:
+/// AVPlayer tries it, and the next engine follows if it cannot. Unknown is
+/// usual.
 fn chip_format(codec: VideoCodec, media: &AppleMediaFacts) -> bool {
     let depth = media.bit_depth.unwrap_or(8);
     let profile = media
@@ -209,8 +210,7 @@ fn chip_format(codec: VideoCodec, media: &AppleMediaFacts) -> bool {
         VideoCodec::H264 => {
             depth <= 8 && !["high 10", "4:2:2", "4:4:4"].iter().any(|p| profile.contains(p))
         }
-        // Range extensions and screen content: 4:2:2, 4:4:4, 12 bits.
-        VideoCodec::Hevc => depth <= 10 && !profile.contains("rext") && !profile.contains("scc"),
+        VideoCodec::Hevc => depth <= 10,
         // High is 4:4:4, Professional 4:2:2 or 12 bits.
         VideoCodec::Av1 => depth <= 10 && !["high", "professional"].contains(&&*profile),
         _ => true,
