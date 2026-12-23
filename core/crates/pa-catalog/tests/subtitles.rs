@@ -98,7 +98,7 @@ fn sidecars_of_movies_and_episodes() {
         "{subs:?}"
     );
     // Local sources carry the absolute path; the leading slash is optional.
-    let local = root.join("Movies/Dune (2021)/Subs/English.srt");
+    let local = pa_vfs::host::join_relative(&root, "Movies/Dune (2021)/Subs/English.srt");
     assert_eq!(subs[2].local_path.as_deref(), local.to_str());
     assert_eq!(
         cat.sidecar_subtitles(source.id, &format!("/{}", movie.rel_path))

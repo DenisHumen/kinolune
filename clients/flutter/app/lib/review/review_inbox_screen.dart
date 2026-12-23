@@ -149,6 +149,9 @@ List<ReviewSignal> reviewSignals(AppLocalizations l, MatchSignals s) {
   if (s.provider == 'anime_offline_database') {
     out.add((text: l.reviewWhyAnimeDb, good: null));
   }
+  if (s.provider == 'translation') {
+    out.add((text: l.reviewWhyTranslated, good: null));
+  }
   return out;
 }
 
@@ -195,6 +198,8 @@ String reviewWhy(AppLocalizations l, MatchSignals s) {
   // META-012: the file's hash named the work at OpenSubtitles.
   if (s.provider == 'opensubtitles') return why(l.reviewWhyFileHash);
   if (s.provider == 'anime_offline_database') parts.add(l.reviewWhyAnimeDb);
+  // META-041: a guess by the meaning of the title.
+  if (s.provider == 'translation') parts.add(l.reviewWhyTranslated);
   parts.addAll(_titleSignals(l, s).map((x) => x.text));
   if (s.episodesBad > 0) {
     parts.add(l.reviewWhyEpisodesMissing(s.episodesBad));

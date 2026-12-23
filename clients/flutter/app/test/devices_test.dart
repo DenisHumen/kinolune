@@ -80,6 +80,16 @@ void main() {
     await _openDevices(t);
     expect(find.text(_en.devicesNone), findsOneWidget);
 
+    // How it works is behind the «i» of a panel (BUG-231).
+    expect(find.byKey(const ValueKey('devices-help-text')), findsNothing);
+    final help = find.byKey(const ValueKey('devices-help')).first;
+    await t.tap(help);
+    await settle(t);
+    expect(find.textContaining(_en.devicesSyncNote), findsOneWidget);
+    await t.tap(help);
+    await settle(t);
+    expect(find.byKey(const ValueKey('devices-help-text')), findsNothing);
+
     await t.tap(find.text(_en.devicesShowCode));
     await settle(t, 6);
     final invite = tv.openInvite!;

@@ -45,7 +45,8 @@ class LinuxPassthrough {
     Set<String>? common;
     try {
       for (final f in Directory('$proc/asound/card$card').listSync()) {
-        if (!f.path.split('/').last.startsWith('eld#')) continue;
+        // Not `split('/')`: the tests run on Windows too.
+        if (!f.uri.pathSegments.last.startsWith('eld#')) continue;
         final one = eldFormats(File(f.path).readAsStringSync());
         if (one == null) continue;
         common = common == null ? one : common.intersection(one);

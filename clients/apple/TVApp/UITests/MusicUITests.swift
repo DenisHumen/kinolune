@@ -55,7 +55,7 @@ final class MusicUITests: XCTestCase {
     private func openFirstAlbum() {
         press(.down)
         press(.left, 3)
-        XCTAssertTrue(app.buttons["music-section-home"].hasFocus, focused())
+        XCTAssertTrue(app.buttons["music-section-home"].takesFocus(), focused())
         press(.down)
         // The album is in two rows: the focused card is asked, not the first.
         XCTAssertTrue(focused().contains("album-card-album-1"), focused())
@@ -76,7 +76,7 @@ final class MusicUITests: XCTestCase {
         shot("music-home")
         XCTAssertTrue(app.staticTexts["row-music-recent"].exists)
         openFirstAlbum()
-        XCTAssertTrue(app.buttons["music-play"].hasFocus, focused())
+        XCTAssertTrue(app.buttons["music-play"].takesFocus(), focused())
         shot("music-album")
 
         press(.select)
@@ -121,14 +121,14 @@ final class MusicUITests: XCTestCase {
         press(.left, 3)
         for (section, card) in [("albums", "album-card-album-5"), ("artists", "artist-card-sample artist"), ("playlists", "playlist-card-1")] {
             press(.right)
-            XCTAssertTrue(app.buttons["music-section-\(section)"].hasFocus, focused())
+            XCTAssertTrue(app.buttons["music-section-\(section)"].takesFocus(), focused())
             press(.select)
             XCTAssertTrue(app.buttons[card].waitForExistence(timeout: 5), card)
             shot("music-\(section)")
         }
         press(.down)
         press(.left)
-        XCTAssertTrue(app.buttons["playlist-card-1"].hasFocus, focused())
+        XCTAssertTrue(app.buttons["playlist-card-1"].takesFocus(), focused())
         press(.select)
         XCTAssertTrue(app.buttons["track-t201"].waitForExistence(timeout: 5))
         shot("music-playlist")
@@ -157,7 +157,7 @@ final class MusicUITests: XCTestCase {
         shot("now-playing-idle", settle: 2)
         press(.down)
         XCTAssertTrue(app.buttons["now-playing-play"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["now-playing-play"].hasFocus, focused())
+        XCTAssertTrue(app.buttons["now-playing-play"].takesFocus(), focused())
         XCTAssertEqual(app.buttons["now-playing-play"].label, "Pause")
     }
 
@@ -168,9 +168,12 @@ final class MusicUITests: XCTestCase {
         let title = app.staticTexts["now-playing-title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         wait(title, "label == %@", "Long Way Round", timeout: 15)
-        press(.menu, 2)
+        // One Menu closes Now Playing; a second one would close the album.
+        press(.menu)
+        XCTAssertTrue(app.staticTexts["music-title"].firstMatch.waitForExistence(timeout: 10), focused())
+        for _ in 0 ..< 8 where !app.tabBars.buttons["Music"].hasFocus { press(.up) }
+        XCTAssertTrue(app.tabBars.buttons["Music"].takesFocus(), focused())
         // Home: the first card of Continue Watching, Play.
-        press(.up, 3)
         press(.left, 4)
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 5))
         press(.down)
@@ -191,7 +194,8 @@ final class MusicUITests: XCTestCase {
         XCTAssertTrue(marked.waitForExistence(timeout: 10), focused())
         shot("music-after-video")
         let track = marked.identifier
-        Thread.sleep(forTimeInterval: 8)
+        // Longer than a track of the fixture.
+        Thread.sleep(forTimeInterval: 11)
         XCTAssertEqual(marked.identifier, track)
     }
 }

@@ -454,7 +454,7 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
         _stage = _Stage.confirm;
         _error = switch (e.code) {
           SyncErrorCode.invalidCode => l.devicesErrorInvalidCode,
-          SyncErrorCode.unavailable => l.devicesUnavailable(kAppName),
+          SyncErrorCode.unavailable => l.devicesUnavailable,
           _ => l.devicesErrorOther,
         };
       });

@@ -23,6 +23,7 @@ class WebUploadServer {
     required this.onFile,
     this.maxBytes = 64 * 1024 * 1024 * 1024,
     required this.pageTitle,
+    required this.pageChoose,
     required this.pageHint,
     required this.pageSent,
     required this.pageFailed,
@@ -38,6 +39,7 @@ class WebUploadServer {
 
   /// Texts of the page, from the app's l10n (the app's language).
   final String pageTitle;
+  final String pageChoose;
   final String pageHint;
   final String pageSent;
   final String pageFailed;
@@ -149,7 +151,9 @@ class WebUploadServer {
     final file = File(
       '$tempDir/${DateTime.now().microsecondsSinceEpoch}-$name',
     );
-    final sink = file.openWrite();
+    // Every chunk is written before the next one is read: a film that comes
+    // faster than the disk takes it does not pile up in memory (BUG-224).
+    final sink = await file.open(mode: FileMode.write);
     var written = 0;
     var tooLarge = false;
     try {
@@ -159,7 +163,7 @@ class WebUploadServer {
           tooLarge = true;
           break;
         }
-        sink.add(chunk);
+        await sink.writeFrom(chunk);
       }
       await sink.close();
     } catch (_) {
@@ -207,6 +211,7 @@ class WebUploadServer {
         .replaceAll('"', '&quot;');
     return _template
         .replaceAll('{{TITLE}}', esc(pageTitle))
+        .replaceAll('{{CHOOSE}}', esc(pageChoose))
         .replaceAll('{{HINT}}', esc(pageHint))
         .replaceAll('{{SENT}}', esc(pageSent))
         .replaceAll('{{FAILED}}', esc(pageFailed));
@@ -251,44 +256,87 @@ Future<String?> webUploadHost() async {
   return null;
 }
 
-// The page: no external files; each file is one POST of its bytes.
+// The page: no external files; each file is one POST of its bytes. Colours
+// of the Onyx palette (BUG-224).
 const _template = r'''<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>{{TITLE}}</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#141113;color:#f1ecee;margin:0;padding:40px 20px;display:flex;justify-content:center}
-main{max-width:520px;width:100%}
-h1{font-size:24px;margin:0 0 8px}
-p{color:#b9adb2}
-label{display:block;border:2px dashed #6b4a55;border-radius:16px;padding:32px;text-align:center;cursor:pointer;margin:24px 0}
-input{display:none}
-li{list-style:none;padding:6px 0;border-bottom:1px solid #2a2326}
-.ok{color:#8fd19e}.err{color:#ef8f8f}
+*{box-sizing:border-box}
+body{font:16px/1.4 system-ui,sans-serif;background:#08080a;color:#f4f4f5;margin:0;min-height:100vh;padding:48px 20px;-webkit-font-smoothing:antialiased}
+main{max-width:560px;margin:0 auto}
+h1{font-size:28px;font-weight:600;letter-spacing:-.02em;margin:0 0 24px;overflow-wrap:anywhere}
+#drop{display:flex;flex-direction:column;align-items:center;gap:12px;padding:56px 20px;background:#141416;border:1px solid #f4f4f51f;border-radius:20px;transition:background-color .15s,border-color .15s}
+.over #drop{background:#1f1f21;border-color:#f4f4f5}
+label{display:block;padding:12px 24px;border-radius:24px;background:#f4f4f5;color:#08080a;font-weight:600;cursor:pointer}
+label:active{opacity:.8}
+label:focus-within{outline:2px solid #f4f4f5;outline-offset:3px}
+input{position:absolute;width:1px;height:1px;opacity:0}
+#drop span{color:#96969c}
+ul{list-style:none;margin:24px 0 0;padding:0}
+li{display:grid;grid-template-columns:1fr auto;gap:8px 16px;padding:12px 0;border-bottom:1px solid #f4f4f51f}
+li b{font-weight:400;overflow-wrap:anywhere}
+li i{font-style:normal;color:#96969c;font-variant-numeric:tabular-nums}
+li.err i{color:#e07a7a}
+progress{grid-column:1/-1;width:100%;height:4px;appearance:none;-webkit-appearance:none;border:0;border-radius:2px;overflow:hidden;background:#f4f4f53d}
+progress::-webkit-progress-bar{background:#f4f4f53d}
+progress::-webkit-progress-value{background:#f4f4f5}
+progress::-moz-progress-bar{background:#f4f4f5}
 </style></head><body><main>
-<h1>{{TITLE}}</h1><p>{{HINT}}</p>
-<label>+<input id="f" type="file" multiple></label>
-<ul id="list"></ul>
+<h1>{{TITLE}}</h1>
+<div id="drop"><label>{{CHOOSE}}<input id="f" type="file" multiple></label><span>{{HINT}}</span></div>
+<ul id="list" aria-live="polite"></ul>
 </main><script>
 (function () {
-  var list = document.getElementById('list');
-  document.getElementById('f').addEventListener('change', async function (e) {
-    for (var i = 0; i < e.target.files.length; i++) {
-      var file = e.target.files[i];
-      var li = document.createElement('li');
-      li.textContent = file.name + ' …';
-      list.appendChild(li);
-      try {
-        var r = await fetch(location.pathname.replace(/\/$/, '') + '/file?name=' +
-          encodeURIComponent(file.name), { method: 'POST', body: file });
-        li.textContent = file.name + ' — ' + (r.ok ? '{{SENT}}' : '{{FAILED}}');
-        li.className = r.ok ? 'ok' : 'err';
-      } catch (err) {
-        li.textContent = file.name + ' — {{FAILED}}';
-        li.className = 'err';
-      }
+  var list = document.getElementById('list'), input = document.getElementById('f');
+  var queue = [], busy = false, depth = 0;
+  function add(files) {
+    Array.prototype.forEach.call(files, function (file) {
+      var row = document.createElement('li'), name = document.createElement('b');
+      var state = document.createElement('i'), bar = document.createElement('progress');
+      name.textContent = file.name;
+      bar.max = 1;
+      bar.value = 0;
+      row.append(name, state, bar);
+      list.appendChild(row);
+      queue.push({ file: file, row: row, state: state, bar: bar });
+    });
+    next();
+  }
+  function next() {
+    if (busy || !queue.length) return;
+    busy = true;
+    var job = queue.shift(), x = new XMLHttpRequest();
+    function done(ok) {
+      job.state.textContent = ok ? '{{SENT}}' : '{{FAILED}}';
+      job.row.className = ok ? 'ok' : 'err';
+      job.bar.remove();
+      busy = false;
+      next();
     }
-    e.target.value = '';
+    x.upload.onprogress = function (e) {
+      if (!e.lengthComputable || !e.total) return;
+      job.bar.value = e.loaded / e.total;
+      job.state.textContent = Math.floor(100 * e.loaded / e.total) + ' %';
+    };
+    x.onload = function () { done(x.status === 200); };
+    x.onerror = x.onabort = function () { done(false); };
+    x.open('POST', location.pathname.replace(/\/$/, '') + '/file?name=' +
+      encodeURIComponent(job.file.name));
+    x.send(job.file);
+  }
+  input.addEventListener('change', function () { add(input.files); input.value = ''; });
+  addEventListener('dragenter', function (e) { e.preventDefault(); depth++; document.body.className = 'over'; });
+  addEventListener('dragover', function (e) { e.preventDefault(); });
+  addEventListener('dragleave', function () { if (--depth <= 0) { depth = 0; document.body.className = ''; } });
+  addEventListener('drop', function (e) {
+    e.preventDefault();
+    depth = 0;
+    document.body.className = '';
+    add(e.dataTransfer.files);
   });
+  addEventListener('beforeunload', function (e) { if (busy) e.preventDefault(); });
 })();
 </script></body></html>''';

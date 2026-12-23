@@ -54,53 +54,34 @@ final class TVAppUITests: XCTestCase {
         remote.press(.right)
 
         XCTAssertTrue(app.staticTexts["screen-movies"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.tabBars.buttons["Movies"].hasFocus)
+        XCTAssertTrue(app.tabBars.buttons["Movies"].takesFocus())
     }
 
-    // BUG-101: the core version moved from Home to Settings → About.
-    func testSettingsShowsCoreVersion() {
+    // BUG-101, BUG-241: Settings have rows only; the words about a row are on
+    // the left while it has the focus. The versions are on the Status page.
+    func testSettingsExplainTheFocusedRow() {
         let app = launch()
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
-
-        let remote = XCUIRemote.shared
-        remote.press(.up)
-        remote.press(.up)
-        for _ in 0 ..< tabs.count - 1 { remote.press(.right) }
-        XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
-
-        let version = app.buttons["settings-core-version"]
-        XCTAssertTrue(version.waitForExistence(timeout: 10))
-        XCTAssertTrue(version.label.contains("Core version"), version.label)
-        XCTAssertTrue(app.buttons["settings-flavor"].label.contains("store"))
-    }
-
-    // TV-006: Settings → Storage shows the library database and the image
-    // cache; the storage opens at launch and ends up Ready.
-    func testSettingsShowsStorage() {
-        let app = launch()
-        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
-
-        let remote = XCUIRemote.shared
-        remote.press(.up)
-        remote.press(.up)
-        for _ in 0 ..< tabs.count - 1 { remote.press(.right) }
-        XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
-
-        // TV-011: Storage is below Profile, About, Sounds and Kinolune+;
-        // the remote scrolls the list down to it.
-        let clear = app.buttons["settings-clear-cache"]
-        XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
-        for _ in 0 ..< 24 where !clear.hasFocus {
-            remote.press(.down)
+        let tab = app.tabBars.buttons["Settings"]
+        for _ in 0 ..< tabs.count where !tab.hasFocus {
+            XCUIRemote.shared.press(.right)
+            Thread.sleep(forTimeInterval: 0.5)
         }
-        XCTAssertTrue(clear.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["settings-library-items"].exists)
-        XCTAssertTrue(app.buttons["settings-cache-size"].exists)
-        let status = app.buttons["settings-storage-status"]
-        XCTAssertTrue(status.exists)
-        let ready = NSPredicate(format: "label CONTAINS 'Ready'")
-        expectation(for: ready, evaluatedWith: status)
-        waitForExpectations(timeout: 15)
+        XCTAssertTrue(tab.takesFocus())
+        XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
+        attachScreenshot("settings")
+        focusRow("settings-lyrics-online", in: app)
+        attachScreenshot("settings-explained")
+
+        // The storage opens at launch: the cache has a size and can be cleared.
+        focusRow("settings-clear-cache", in: app)
+        XCTAssertTrue(app.buttons["settings-clear-cache"].isEnabled)
+        focusRow("settings-status", in: app)
+        attachScreenshot("settings-bottom")
+        XCUIRemote.shared.press(.select)
+        let version = app.buttons["status-core-version"]
+        XCTAssertTrue(version.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["status-flavor"].label.contains("store"))
     }
 
     // TV-007: Home shows Continue Watching and the recently added rows; Select
@@ -114,7 +95,7 @@ final class TVAppUITests: XCTestCase {
         // card of Continue Watching.
         XCTAssertTrue(app.buttons["card-m3"].waitForExistence(timeout: 5))
         XCUIRemote.shared.press(.down)
-        XCTAssertTrue(app.buttons["card-m3"].hasFocus)
+        XCTAssertTrue(app.buttons["card-m3"].takesFocus())
 
         XCUIRemote.shared.press(.select)
         let title = app.staticTexts["detail-title"]
@@ -138,7 +119,7 @@ final class TVAppUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         let remote = XCUIRemote.shared
         for _ in 0 ..< 3 where !card.hasFocus { remote.press(.down) }
-        XCTAssertTrue(card.hasFocus)
+        XCTAssertTrue(card.takesFocus())
         remote.press(.select)
         XCTAssertTrue(app.staticTexts["detail-missing"].waitForExistence(timeout: 10))
 
@@ -164,11 +145,12 @@ final class TVAppUITests: XCTestCase {
         // to the start of the first row.
         XCTAssertTrue(moveLeft(to: app.buttons["card-m1"]))
         remote.press(.right)
-        XCTAssertTrue(app.buttons["card-m2"].hasFocus)
+        XCTAssertTrue(app.buttons["card-m2"].takesFocus())
         // Seven cards a row would not fit: the card below the first is the 7th.
         remote.press(.left)
+        XCTAssertTrue(app.buttons["card-m1"].takesFocus())
         remote.press(.down)
-        XCTAssertTrue(app.buttons["card-m7"].hasFocus)
+        XCTAssertTrue(app.buttons["card-m7"].takesFocus())
         attachScreenshot("movies-grid")
 
         remote.press(.select)
@@ -202,9 +184,9 @@ final class TVAppUITests: XCTestCase {
         XCTAssertTrue(episodes.label.hasPrefix("Season 1"), episodes.label)
 
         remote.press(.down)
-        XCTAssertTrue(app.buttons["season-tab-1"].hasFocus)
+        XCTAssertTrue(app.buttons["season-tab-1"].takesFocus())
         remote.press(.right)
-        XCTAssertTrue(app.buttons["season-tab-2"].hasFocus)
+        XCTAssertTrue(app.buttons["season-tab-2"].takesFocus())
         let season2 = NSPredicate(format: "label BEGINSWITH 'Season 2'")
         expectation(for: season2, evaluatedWith: episodes)
         waitForExpectations(timeout: 5)
@@ -238,12 +220,12 @@ final class TVAppUITests: XCTestCase {
 
         remote.press(.down)
         remote.press(.right)
-        XCTAssertTrue(app.buttons["season-tab-2"].hasFocus)
+        XCTAssertTrue(app.buttons["season-tab-2"].takesFocus())
         remote.press(.down)
         remote.press(.right)
         let opened = app.buttons["card-e122"]
         XCTAssertTrue(opened.waitForExistence(timeout: 5))
-        XCTAssertTrue(opened.hasFocus)
+        XCTAssertTrue(opened.takesFocus())
         remote.press(.select)
         let title = app.staticTexts["detail-title"]
         expectation(for: NSPredicate(format: "label == 'Episode 2'"), evaluatedWith: title)
@@ -270,7 +252,7 @@ final class TVAppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["card-m3"].waitForExistence(timeout: 20))
         let remote = XCUIRemote.shared
         remote.press(.down)
-        XCTAssertTrue(app.buttons["card-m3"].hasFocus)
+        XCTAssertTrue(app.buttons["card-m3"].takesFocus())
         remote.press(.select)
         XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
         // The page opens on Play, not on the overview above it.
@@ -362,7 +344,7 @@ final class TVAppUITests: XCTestCase {
 
             // The remote: Play → the tabs → the first episode.
             XCUIRemote.shared.press(.down)
-            XCTAssertTrue(app.buttons["season-tab-1"].hasFocus)
+            XCTAssertTrue(app.buttons["season-tab-1"].takesFocus())
             XCUIRemote.shared.press(.down)
             waitForFocus(app.buttons[episode])
             app.terminate()
@@ -472,7 +454,36 @@ final class TVAppUITests: XCTestCase {
                 remote.press(.up)
                 Thread.sleep(forTimeInterval: 0.6)
             }
-            XCTAssertTrue(app.tabBars.buttons["Home"].hasFocus, "after \(downs) rows")
+            XCTAssertTrue(app.tabBars.buttons["Home"].takesFocus(), "after \(downs) rows")
+        }
+    }
+
+    // BUG-240: the first row shows the page from its very top: the tab bar was
+    // cut off.
+    func testTheFirstRowShowsTheTopOfTheGrid() {
+        let app = launch()
+        let remote = XCUIRemote.shared
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        remote.press(.right)
+        let title = app.staticTexts["screen-movies"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        settle()
+        let top = title.frame.minY
+        for downs in [1, 2] {
+            for _ in 0 ..< downs {
+                remote.press(.down)
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+            for _ in 1 ..< downs {
+                remote.press(.up)
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertFalse(app.tabBars.buttons["Movies"].hasFocus)
+            XCTAssertEqual(title.frame.minY, top, accuracy: 2, "after \(downs) rows")
+            remote.press(.up)
+            XCTAssertTrue(app.tabBars.buttons["Movies"].takesFocus(), "after \(downs) rows")
+            settle()
         }
     }
 
@@ -488,7 +499,7 @@ final class TVAppUITests: XCTestCase {
         XCTAssertTrue(show.waitForExistence(timeout: 10))
         remote.press(.down)
         for _ in 0 ..< 6 where !show.hasFocus { remote.press(.left) }
-        XCTAssertTrue(show.hasFocus)
+        XCTAssertTrue(show.takesFocus())
         remote.press(.select)
         let play = app.buttons["detail-play"]
         XCTAssertTrue(play.waitForExistence(timeout: 10))
@@ -502,7 +513,7 @@ final class TVAppUITests: XCTestCase {
         let remote = XCUIRemote.shared
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
         for _ in 0 ..< 5 { remote.press(.right) }
-        XCTAssertTrue(app.tabBars.buttons["Search"].hasFocus)
+        XCTAssertTrue(app.tabBars.buttons["Search"].takesFocus())
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 10))
         // Typing needs the on-screen keyboard to hold the focus.
         remote.press(.down)
@@ -561,11 +572,18 @@ final class TVAppUITests: XCTestCase {
             XCUIRemote.shared.press(direction)
             Thread.sleep(forTimeInterval: 0.5)
         }
-        XCTAssertTrue(tab.hasFocus, title)
+        XCTAssertTrue(tab.takesFocus(), title)
     }
 
     /// Down the Settings list to a switch, and Select on it.
     private func toggle(_ id: String, in app: XCUIApplication) {
+        focusRow(id, in: app)
+        XCUIRemote.shared.press(.select)
+        settle()
+    }
+
+    /// Down the Settings list to a row.
+    private func focusRow(_ id: String, in app: XCUIApplication) {
         let row = app.descendants(matching: .any)[id]
         // The focus belongs to the list cell, the identifier to the switch
         // in it: the cell whose frame holds the switch.
@@ -582,8 +600,6 @@ final class TVAppUITests: XCTestCase {
             found = focused()
         }
         XCTAssertTrue(found, id)
-        XCUIRemote.shared.press(.select)
-        settle()
     }
 
     /// Mean brightness (0…1) of the middle of an element on the screen.

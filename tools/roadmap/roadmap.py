@@ -10,6 +10,8 @@ machine without a virtualenv. Task format: docs/ROADMAP.md §0.1.
     python3 tools/roadmap/roadmap.py progress [--platforms] [--deep]
     python3 tools/roadmap/roadmap.py page --out DIR [--prs FILE]
     python3 tools/roadmap/roadmap.py claim ID [--slug S] [--dry-run]
+    python3 tools/roadmap/roadmap.py claim BUG --new "Title" --scope S [--slug S]
+    python3 tools/roadmap/roadmap.py claims --pr N
 """
 
 from __future__ import annotations
@@ -342,7 +344,7 @@ def open_pr_ids() -> set[str] | None:
         res = subprocess.run(
             ["gh", "pr", "list", "--state", "open", "--limit", "500", "--json", "title"],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=True,
             timeout=60,
         )
@@ -527,7 +529,7 @@ def pending_ids(repo: str | None = None) -> set[str]:
     try:
         prs = json.loads(subprocess.run(
             ["gh", "pr", "list", "--state", "open", "--limit", "300", "--json",
-             "number,title,headRefName"], capture_output=True, text=True, check=True,
+             "number,title,headRefName"], capture_output=True, encoding="utf-8", check=True,
             timeout=60).stdout or "[]")
     except (subprocess.SubprocessError, OSError, ValueError):
         return set()
@@ -542,7 +544,7 @@ def pending_ids(repo: str | None = None) -> set[str]:
                            capture_output=True, check=True, timeout=60)
             names = subprocess.run(
                 ["git", "ls-tree", "-r", "--name-only", f"refs/remotes/pr/{pr['number']}",
-                 "docs/tasks/done"], capture_output=True, text=True, check=True, timeout=60).stdout
+                 "docs/tasks/done"], capture_output=True, encoding="utf-8", check=True, timeout=60).stdout
         except (subprocess.SubprocessError, OSError):
             continue
         done_there = {Path(n).stem for n in names.split()}
@@ -600,7 +602,7 @@ def done_ids_by_day(path: Path, since_days: int) -> list[tuple[str, set[str]]]:
         res = subprocess.run(
             ["git", "log", "--first-parent", "--format=%H %ad", "--date=short",
              f"--since={since_days + 1} days ago", "--", path.name],
-            capture_output=True, text=True, check=True, timeout=60, cwd=path.parent,
+            capture_output=True, encoding="utf-8", check=True, timeout=60, cwd=path.parent,
         )
     except (subprocess.SubprocessError, OSError):
         return []
@@ -613,7 +615,7 @@ def done_ids_by_day(path: Path, since_days: int) -> list[tuple[str, set[str]]]:
         try:
             text = subprocess.run(
                 ["git", "show", f"{last[day]}:./{path.name}"],
-                capture_output=True, text=True, check=True, timeout=60, cwd=path.parent,
+                capture_output=True, encoding="utf-8", check=True, timeout=60, cwd=path.parent,
             ).stdout
         except (subprocess.SubprocessError, OSError):
             continue
@@ -791,7 +793,7 @@ def git_head(path: Path) -> str:
     """Full SHA of HEAD in the repository that holds `path`; "" without git."""
     try:
         return subprocess.run(
-            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True,
+            ["git", "rev-parse", "HEAD"], capture_output=True, encoding="utf-8", check=True,
             timeout=30, cwd=path.parent,
         ).stdout.strip()
     except (subprocess.SubprocessError, OSError):
@@ -847,6 +849,13 @@ def cmd_claim(args: argparse.Namespace) -> int:
     import claim
 
     return claim.cmd_claim(args)
+
+
+def cmd_claims(args: argparse.Namespace) -> int:
+    """No older open PR holds a task of this PR (REPO-021)."""
+    import claim
+
+    return claim.cmd_claims(args)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -921,7 +930,9 @@ def main(argv: list[str] | None = None) -> int:
     p_claim = sub.add_parser(
         "claim", help="take a task now: worktree, branch, claim commit, draft PR"
     )
-    p_claim.add_argument("id", help="task ID, e.g. CORE-012")
+    p_claim.add_argument("id", help="task ID, e.g. CORE-012; with --new a workstream, e.g. BUG")
+    p_claim.add_argument("--new", metavar="TITLE",
+                         help="a task that is not in the plan yet: the next free number is taken")
     p_claim.add_argument("--slug", help="branch slug (default: ASCII words of the title)")
     p_claim.add_argument("--type", choices=["feat", "fix", "docs", "ci", "build", "chore",
                                             "test", "refactor", "perf"],
@@ -935,6 +946,12 @@ def main(argv: list[str] | None = None) -> int:
     p_claim.add_argument("--dry-run", action="store_true",
                          help="check and print the commands, change nothing")
     p_claim.set_defaults(func=cmd_claim)
+
+    p_claims = sub.add_parser(
+        "claims", help="check that no older open PR holds a task of this PR (CI, needs gh)"
+    )
+    p_claims.add_argument("--pr", type=int, required=True, help="number of the PR to check")
+    p_claims.set_defaults(func=cmd_claims)
 
     args = parser.parse_args(argv)
     return args.func(args)

@@ -34,6 +34,13 @@
 //! `auto_review` with what was found. Databases that disagree confirm
 //! nothing: the work stays as the first search left it.
 //!
+//! A Cyrillic title nobody above knows is translated to English on the
+//! device ([`crate::TitleTranslator`], ADR-0238) and searched on TMDB. A
+//! translation alone is a guess, so such a work is `auto_review` unless
+//! something else speaks for it: the year of the file with a title of two
+//! words or a work made in Russian or Ukrainian, or AniList naming the same
+//! TMDB work of an anime.
+//!
 //! Only works with a Cyrillic title, or anime, enter the cascade: a Latin
 //! film or series sends no request here. Every request goes through the
 //! provider clients, which keep their rate limits and caches; a failed
@@ -77,6 +84,11 @@ pub(super) trait Sources {
     fn tmdb_of_mal(&self, mal: u64) -> Option<(MediaKind, u64)>;
     /// The MAL id the mapping gives a Kitsu id, if any.
     fn mal_of_kitsu(&self, kitsu: u64) -> Option<u64>;
+    /// English translations of a Russian or Ukrainian title, the surest
+    /// first; no translator: none.
+    fn translate(&self, _title: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// An anime database the cascade searches by a transliterated title, in
@@ -240,6 +252,7 @@ pub(super) struct Live<'a> {
     pub titles: Option<&'a crate::AnimeTitles>,
     /// The entry the local database already recognised the work as.
     pub known: Option<AnimeHit>,
+    pub translator: Option<&'a dyn crate::TitleTranslator>,
 }
 
 impl Sources for Live<'_> {
@@ -294,6 +307,12 @@ impl Sources for Live<'_> {
     fn mal_of_kitsu(&self, kitsu: u64) -> Option<u64> {
         mal_of_kitsu(self.mappings?, kitsu)
     }
+
+    fn translate(&self, title: &str) -> Vec<String> {
+        self.translator
+            .map(|t| t.translate(title))
+            .unwrap_or_default()
+    }
 }
 
 /// The TMDB work the Anime-Lists mapping gives a MAL id, if any.
@@ -319,6 +338,8 @@ pub struct Verdict {
     pub agreed: Vec<&'static str>,
     /// The query that found the TMDB work.
     pub query: String,
+    /// The query is a translation of the title.
+    pub translated: bool,
 }
 
 /// What the cascade asks, for runs outside the library (`pa-eval` on
@@ -340,6 +361,10 @@ pub trait CascadeSources {
     fn tmdb_of_mal(&self, mal: u64) -> Option<(MediaKind, u64)>;
     /// The MAL id the mapping gives a Kitsu id.
     fn mal_of_kitsu(&self, kitsu: u64) -> Option<u64>;
+    /// English translations of a Russian or Ukrainian title.
+    fn translate(&self, _title: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 struct Infallible<'a>(&'a mut dyn CascadeSources);
@@ -365,6 +390,9 @@ impl Sources for Infallible<'_> {
     }
     fn mal_of_kitsu(&self, kitsu: u64) -> Option<u64> {
         self.0.mal_of_kitsu(kitsu)
+    }
+    fn translate(&self, title: &str) -> Vec<String> {
+        self.0.translate(title)
     }
 }
 
@@ -527,7 +555,11 @@ pub(super) fn run(
         }
     }
     if found_by.is_empty() {
-        return Ok(None);
+        return if first.is_none() && cyrillic {
+            by_translation(work, &clean.title, src, trace)
+        } else {
+            Ok(None)
+        };
     }
     names.extend(other_names);
     let mut seen = std::collections::HashSet::new();
@@ -558,6 +590,7 @@ pub(super) fn run(
             confidence: score.max(AUTO),
             agreed,
             query: main.clone(),
+            translated: false,
         }));
     }
 
@@ -574,6 +607,7 @@ pub(super) fn run(
                     confidence: super::REVIEW,
                     agreed: vec![],
                     query: m.query,
+                    translated: false,
                 }
             } else {
                 let agree = m.score >= AUTO && (sure || mapped == Some(id));
@@ -588,6 +622,7 @@ pub(super) fn run(
                     },
                     agreed: if agree { agreed } else { vec![] },
                     query: m.query,
+                    translated: false,
                 }
             }
         }
@@ -603,7 +638,9 @@ pub(super) fn run(
                 vec![]
             },
             query: clean.title.clone(),
+            translated: false,
         },
+        (None, None) if cyrillic => return by_translation(work, &clean.title, src, trace),
         (None, None) => return Ok(None),
     };
     trace["decision"] = json!({
@@ -612,6 +649,89 @@ pub(super) fn run(
         "agreed": verdict.agreed,
     });
     Ok(Some(verdict))
+}
+
+/// The TMDB work found by an English translation of `title`, made on the
+/// device.
+fn by_translation(
+    work: &WorkQuery,
+    title: &str,
+    src: &mut dyn Sources,
+    trace: &mut serde_json::Value,
+) -> Result<Option<Verdict>, Failure> {
+    let known = |t: &String| work.titles.iter().any(|w| w.eq_ignore_ascii_case(t));
+    let mut names = src.translate(title);
+    names.retain(|n| !is_cyrillic(n) && !known(n));
+    if names.is_empty() {
+        return Ok(None);
+    }
+    trace["translation"] = json!({"of": title, "names": names});
+    let Some(m) = by_names(work, &names, src)? else {
+        return Ok(None);
+    };
+    let year = m.result.year().map(i64::from);
+    let same_year = work.year.is_some() && work.year == year;
+    let mut agreed = Vec::new();
+    if m.score >= AUTO {
+        if same_year && (telling(&m.query) || made_in_cyrillic(&m)) {
+            agreed = vec!["translation", "tmdb"];
+        } else if work.kind == "anime" && anilist_names(work, &m, src)? {
+            agreed = vec!["translation", "anilist", "tmdb"];
+        }
+    }
+    let verdict = Verdict {
+        tmdb: m.result.id,
+        confidence: if agreed.is_empty() {
+            m.score.min(CHAIN)
+        } else {
+            m.score
+        },
+        agreed,
+        query: m.query,
+        translated: true,
+    };
+    trace["decision"] = json!({
+        "tmdb": verdict.tmdb,
+        "confidence": round3(verdict.confidence),
+        "agreed": verdict.agreed,
+    });
+    Ok(Some(verdict))
+}
+
+/// Two words or more: another work of the same year is unlikely to have the
+/// same title, as it may with `Debt`.
+fn telling(title: &str) -> bool {
+    title
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty() && !matches!(w.to_lowercase().as_str(), "the" | "a" | "an"))
+        .count()
+        > 1
+}
+
+/// The work's own title is Russian or Ukrainian: the file has that title and
+/// TMDB another spelling or none.
+fn made_in_cyrillic(m: &super::SearchMatch) -> bool {
+    matches!(m.result.original_language.as_deref(), Some("ru" | "uk"))
+}
+
+/// AniList finds an anime by the same translation, and the mapping says it
+/// is the same TMDB work.
+fn anilist_names(
+    work: &WorkQuery,
+    m: &super::SearchMatch,
+    src: &mut dyn Sources,
+) -> Result<bool, Failure> {
+    let found = src.anime_search(AnimeSource::AniList, &m.query)?;
+    let query = WorkQuery {
+        titles: vec![m.query.clone()],
+        ..work.clone()
+    };
+    let records = found.iter().map(AnimeHit::record).collect();
+    let Some((i, score, _)) = rank(&query, records) else {
+        return Ok(false);
+    };
+    let mapped = found[i].mal.and_then(|mal| src.tmdb_of_mal(mal));
+    Ok(score >= AUTO && mapped == Some((tmdb_kind(work), m.result.id)))
 }
 
 /// The entry of the local database `work` is, among those with its title,
@@ -695,6 +815,7 @@ mod tests {
         jikan: HashMap<String, Vec<jikan::Anime>>,
         mapping: HashMap<u64, (MediaKind, u64)>,
         kitsu_mal: HashMap<u64, u64>,
+        translations: HashMap<String, Vec<String>>,
         entries: Vec<OfflineEntry>,
         offline: bool,
         requests: Vec<String>,
@@ -762,6 +883,10 @@ mod tests {
 
         fn mal_of_kitsu(&self, kitsu: u64) -> Option<u64> {
             self.kitsu_mal.get(&kitsu).copied()
+        }
+
+        fn translate(&self, title: &str) -> Vec<String> {
+            self.translations.get(title).cloned().unwrap_or_default()
         }
     }
 
@@ -987,6 +1112,103 @@ mod tests {
             assert_eq!(run(&w, None, &mut f, &mut json!({})).unwrap(), None);
         }
         assert!(f.requests.is_empty(), "{:?}", f.requests);
+    }
+
+    fn film(id: u64, title: &str, language: &str, date: &str) -> SearchResult {
+        serde_json::from_value(json!({
+            "id": id, "title": title, "original_title": title,
+            "release_date": date, "original_language": language,
+        }))
+        .expect("film result")
+    }
+
+    fn translated(of: &str, to: &str, found: SearchResult) -> Fake {
+        let mut f = Fake::default();
+        f.translations
+            .insert(of.to_owned(), vec!["Nobody".to_owned(), to.to_owned()]);
+        f.tmdb.insert(to.to_owned(), vec![found]);
+        f
+    }
+
+    #[test]
+    fn a_translated_title_of_the_same_year_is_found() {
+        let of = "Тестовые тени забытых предков";
+        let to = "Shadows of Test Ancestors";
+        let mut f = translated(of, to, film(41, to, "en", "1965-09-04"));
+        let mut trace = json!({});
+        let v = run(&work("movie", of, Some(1965)), None, &mut f, &mut trace)
+            .unwrap()
+            .expect("found");
+        assert_eq!((v.tmdb, v.translated), (41, true));
+        assert!(v.confidence >= AUTO, "{v:?}");
+        assert_eq!(v.agreed, ["translation", "tmdb"]);
+        assert_eq!(v.query, to);
+        assert_eq!(trace["translation"]["of"], of);
+
+        // Without the year of the file it is only a guess.
+        let mut f = translated(of, to, film(41, to, "en", "1965-09-04"));
+        let v = run(&work("movie", of, None), None, &mut f, &mut json!({}))
+            .unwrap()
+            .expect("found");
+        assert!(v.confidence < AUTO && v.agreed.is_empty(), "{v:?}");
+    }
+
+    #[test]
+    fn a_translated_word_needs_a_work_made_in_that_language() {
+        for (language, auto) in [("en", false), ("ja", false), ("uk", true), ("ru", true)] {
+            let result = film(42, "The Debt", language, "2010-09-04");
+            let mut f = translated("Долг", "The Debt", result);
+            let w = work("movie", "Долг", Some(2010));
+            let v = run(&w, None, &mut f, &mut json!({}))
+                .unwrap()
+                .expect("found");
+            assert_eq!(v.confidence >= AUTO, auto, "{language}: {v:?}");
+        }
+    }
+
+    #[test]
+    fn anilist_confirms_a_translated_anime() {
+        let of = "Тестова атака велетнів";
+        let to = "Test Attack of Giants";
+        let mut f = translated(of, to, tv(43, to, "試験", "2013-04-07"));
+        let w = work("anime", of, None);
+        let v = run(&w, None, &mut f, &mut json!({})).unwrap().unwrap();
+        assert!(v.confidence < AUTO, "{v:?}");
+
+        f.anilist
+            .insert(to.to_owned(), vec![media(1, 430, "Shiken", to, 2013)]);
+        f.mapping.insert(430, (MediaKind::Tv, 43));
+        let v = run(&w, None, &mut f, &mut json!({})).unwrap().unwrap();
+        assert!(v.confidence >= AUTO, "{v:?}");
+        assert_eq!(v.agreed, ["translation", "anilist", "tmdb"]);
+
+        // The mapping names another work: nothing is confirmed.
+        f.mapping.insert(430, (MediaKind::Tv, 44));
+        let v = run(&w, None, &mut f, &mut json!({})).unwrap().unwrap();
+        assert!(v.confidence < AUTO, "{v:?}");
+    }
+
+    #[test]
+    fn a_title_somebody_knows_is_not_translated() {
+        let mut f = railgun();
+        f.translations.insert(
+            "Тестовый научный Рельсотрон".into(),
+            vec!["Another Work".into()],
+        );
+        f.tmdb.insert(
+            "Another Work".into(),
+            vec![tv(5, "Another Work", "Another Work", "2009-01-01")],
+        );
+        let w = work("anime", "Тестовый научный Рельсотрон", Some(2009));
+        let v = run(&w, None, &mut f, &mut json!({})).unwrap().unwrap();
+        assert_eq!((v.tmdb, v.translated), (777, false));
+        // A match TMDB found by the title itself is not replaced either.
+        let mut f = translated("Долг", "The Debt", film(42, "The Debt", "uk", "2010-01-01"));
+        let w = work("movie", "Долг", Some(2010));
+        assert_eq!(
+            run(&w, Some((7, 0.8)), &mut f, &mut json!({})).unwrap(),
+            None
+        );
     }
 
     #[test]

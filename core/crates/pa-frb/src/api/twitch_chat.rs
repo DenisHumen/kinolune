@@ -281,6 +281,9 @@ pub struct CoreChatMessage {
     pub reply_parent_login: Option<String>,
     /// Text of the parent, as Twitch quotes it.
     pub reply_parent_body: Option<String>,
+    /// Id of the first message of the thread (TWI-052); the parent itself
+    /// when the thread starts there.
+    pub reply_thread_id: Option<String>,
     /// System text of a sub, raid or announcement notice.
     pub notice_text: Option<String>,
     /// Highlighted with channel points or an announcement.
@@ -1007,6 +1010,11 @@ pub(crate) fn message(line: tc::ChatLine, prefs: &tc::ImagePrefs) -> CoreChatMes
         reply_to: m.reply.as_ref().map(|r| r.parent_display_name.clone()),
         reply_parent_id: m.reply.as_ref().map(|r| r.parent_message_id.clone()),
         reply_parent_login: m.reply.as_ref().map(|r| r.parent_user_login.clone()),
+        reply_thread_id: m.reply.as_ref().map(|r| {
+            r.thread_message_id
+                .clone()
+                .unwrap_or_else(|| r.parent_message_id.clone())
+        }),
         reply_parent_body: m.reply.map(|r| r.parent_body),
         notice_text: m.notice.map(|n| n.system_text),
         highlighted,
@@ -1112,5 +1120,7 @@ mod tests {
         assert_eq!(out.reply_parent_id.as_deref(), Some("parent-1"));
         assert_eq!(out.reply_parent_login.as_deref(), Some("luna"));
         assert_eq!(out.reply_parent_body.as_deref(), Some("anyone here?"));
+        // No thread tag: the thread starts at the parent.
+        assert_eq!(out.reply_thread_id.as_deref(), Some("parent-1"));
     }
 }

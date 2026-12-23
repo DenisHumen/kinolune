@@ -8,7 +8,7 @@
 // a user blocked here also disappears from the lines on screen).
 // TWI-049: the line being answered, the mentions of the user (the
 // "Mentions" tab), each viewer's lines of this session (the viewer card)
-// and viewers hidden for this session only.
+// and viewers hidden for this session only. TWI-052: threads of replies.
 
 import 'dart:async';
 import 'dart:collection';
@@ -121,6 +121,9 @@ class ChatController extends ChangeNotifier {
   /// Mentions that arrived since the tab was last looked at.
   int get unreadMentions => _mentionsTotal - _mentionsRead;
 
+  /// Mentions of this session, forgotten ones left out.
+  int get mentionTotal => _mentionsTotal;
+
   /// The "Mentions" tab is on screen: everything there is read.
   void markMentionsRead() {
     if (_mentionsRead == _mentionsTotal) return;
@@ -148,6 +151,49 @@ class ChatController extends ChangeNotifier {
   /// A line still kept (on screen, collected while paused, or in a
   /// viewer's history); null when it is gone.
   ChatLine? lineById(String id) => _byId[id];
+
+  /// The thread [line] belongs to, as far as its lines are still kept: the
+  /// first line, then the replies in order. A first line that is gone comes
+  /// from the quote of its earliest direct reply (TWI-052).
+  List<ChatLine> threadOf(ChatLine line) {
+    final root = line.threadId ?? line.id;
+    final seen = <ChatLine>{};
+    for (final l in [
+      ..._lines,
+      ..._pending,
+      for (final own in _byUser.values) ...own,
+    ]) {
+      if (l.kind == ChatLineKind.message && l.threadId == root) seen.add(l);
+    }
+    if (line.isReply) seen.add(line);
+    final replies = seen.toList();
+    // The lines come from several lists: back to the order of the chat.
+    if (replies.every((l) => l.timeMs != null)) {
+      final order = {for (final (i, l) in replies.indexed) l: i};
+      replies.sort((a, b) {
+        final t = a.timeMs!.compareTo(b.timeMs!);
+        return t != 0 ? t : order[a]!.compareTo(order[b]!);
+      });
+    }
+    var first = _byId[root] ?? (line.id == root ? line : null);
+    if (first == null) {
+      for (final own in _byUser.values) {
+        first ??= own.where((l) => l.id == root).firstOrNull;
+      }
+    }
+    if (first == null) {
+      final quote = replies.where((l) => l.replyParentId == root).firstOrNull;
+      if (quote != null) {
+        first = ChatLine(
+          id: root,
+          login: quote.replyParentLogin ?? '',
+          displayName: quote.replyTo ?? '',
+          fragments: [ChatFragment.text(quote.replyParentBody ?? '')],
+        );
+      }
+    }
+    return [?first, ...replies];
+  }
 
   /// [login]'s lines of this session, oldest first (the viewer card).
   List<ChatLine> messagesOf(String login) =>

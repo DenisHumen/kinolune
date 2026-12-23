@@ -73,6 +73,8 @@ class PlaybackErrorTracker {
   }) {
     final t = text.trim();
     if (level != 'error' && level != 'fatal') return null;
+    // Lines of the log lost in a burst, reported by libmpv as `fatal`.
+    if (prefix == 'overflow') return null;
     if (t.contains('No video or audio streams')) {
       return PlaybackError(PlaybackErrorCode.nothingToPlay, t);
     }

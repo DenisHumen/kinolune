@@ -1,4 +1,0 @@
-- [ ] **REPO-008** Закрепить toolchain, `just bootstrap`, Dev Container
-  - Что: `mise.toml` (Flutter/Dart, JDK 17, Go, Node, cargo-ndk), `.xcode-version`, `just bootstrap` для Linux, macOS и Windows; `.devcontainer/` для Linux-части (Rust, Android SDK/NDK, Flutter Linux, Go, podman).
-  - deps: REPO-001 · size: M · parallel: yes · веха: M0 · ref: 04 §4.3
-  - done when: `just bootstrap && just test` проходит на чистых Ubuntu 24.04, macOS 15 и Windows 11, а также в devcontainer.

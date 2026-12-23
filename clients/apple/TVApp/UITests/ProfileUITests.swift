@@ -146,7 +146,7 @@ final class ProfileUITests: XCTestCase {
         XCTAssertTrue(app.otherElements["settings-locked"].waitForExistence(timeout: 10))
         XCUIRemote.shared.press(.down)
         enterPin(parentPin, in: app)
-        XCTAssertTrue(app.buttons["settings-status"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
         XCTAssertTrue(moveDown(to: app.cells.containing(.button, identifier: "settings-status").element))
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.buttons["status-db-path"].waitForExistence(timeout: 10))
@@ -192,8 +192,7 @@ final class ProfileUITests: XCTestCase {
         choose(profile: guestID, in: app)
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 10))
         openSettings(in: app)
-        let status = app.buttons["settings-status"]
-        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
         // A list row takes the focus as its cell.
         XCTAssertTrue(moveDown(to: app.cells.containing(.button, identifier: "settings-status").element))
         XCUIRemote.shared.press(.select)
@@ -217,7 +216,7 @@ final class ProfileUITests: XCTestCase {
             let wanted = ids.firstIndex(of: id)!
             XCUIRemote.shared.press(wanted > focused ? .right : .left)
         }
-        XCTAssertTrue(target.hasFocus, "profile-\(id) has no focus")
+        XCTAssertTrue(target.takesFocus(), "profile-\(id) has no focus")
         XCUIRemote.shared.press(.select)
     }
 
@@ -279,7 +278,7 @@ final class ProfileUITests: XCTestCase {
             waitForExpectations(timeout: 5)
         }
         move(to: "ok", in: app)
-        XCTAssertTrue(ok.hasFocus, "OK has no focus")
+        XCTAssertTrue(ok.takesFocus(), "OK has no focus")
         XCUIRemote.shared.press(.select)
     }
 
@@ -288,7 +287,7 @@ final class ProfileUITests: XCTestCase {
         remote.press(.up)
         remote.press(.up)
         for _ in 0 ..< 6 { remote.press(.right) }
-        XCTAssertTrue(app.tabBars.buttons["Settings"].hasFocus)
+        XCTAssertTrue(app.tabBars.buttons["Settings"].takesFocus())
     }
 
     private func movieCount(in app: XCUIApplication) -> String {
