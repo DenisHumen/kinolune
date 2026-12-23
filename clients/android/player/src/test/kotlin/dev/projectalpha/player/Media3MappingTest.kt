@@ -5,6 +5,8 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
 import dev.projectalpha.core.EngineException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,6 +47,24 @@ class Media3MappingTest {
         assertTrue(kind(PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED) is EngineException.Unsupported)
         assertTrue(kind(PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED) is EngineException.Unsupported)
         assertTrue(kind(PlaybackException.ERROR_CODE_UNSPECIFIED) is EngineException.Internal)
+    }
+
+    @Test
+    fun videoWithoutADecoderIsAnError() {
+        fun group(mime: String, support: Int) =
+            Tracks.Group(TrackGroup(format(mime)), false, intArrayOf(support), booleanArrayOf(false))
+        val sound = group(MimeTypes.AUDIO_AAC, C.FORMAT_HANDLED)
+        val mpeg2 = group(MimeTypes.VIDEO_MPEG2, C.FORMAT_UNSUPPORTED_SUBTYPE)
+
+        val error = Media3Mapping.unsupportedVideo(Tracks(listOf(mpeg2, sound)))
+        assertTrue("$error", error is EngineException.Unsupported)
+        assertTrue("$error", "mpeg2video" in error.toString())
+
+        // Sound only, one of two videos, and a video above what the decoder promises: Media3 plays them.
+        assertNull(Media3Mapping.unsupportedVideo(Tracks.EMPTY))
+        assertNull(Media3Mapping.unsupportedVideo(Tracks(listOf(sound))))
+        assertNull(Media3Mapping.unsupportedVideo(Tracks(listOf(mpeg2, group(MimeTypes.VIDEO_H264, C.FORMAT_HANDLED)))))
+        assertNull(Media3Mapping.unsupportedVideo(Tracks(listOf(group(MimeTypes.VIDEO_H265, C.FORMAT_EXCEEDS_CAPABILITIES)))))
     }
 
     @Test

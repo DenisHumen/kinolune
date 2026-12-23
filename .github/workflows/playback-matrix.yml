@@ -1,0 +1,225 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# QA-003: the playback matrix — every sample of tools/qa/media on every platform
+# and engine: open, 10 s (or the whole file), seek, switch tracks. Our own LGPL
+# libmpv on Linux and Windows (vo=null, ao=null: no window, no sound device) and
+# Media3 on an Android emulator. The table is in the run's summary; a red cell
+# fails the job `Table`. What an engine cannot do is in tools/qa/playback/known.toml.
+#
+# Read-only token, no secrets, every third-party action pinned to a full SHA.
+name: Playback matrix
+
+on:
+  # CI-017: heavy — not on PRs; nightly and by hand (before a release).
+  workflow_dispatch:
+  schedule:
+    - cron: "45 1 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  # Per branch: a manual re-run replaces the running one.
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  # Keep in sync with flutter.yml.
+  FLUTTER_VERSION: "3.50.0"
+
+jobs:
+  # Prebuilt by recipe hash (ADR-0119): a build only after the recipe changed.
+  native:
+    name: libmpv
+    uses: ./.github/workflows/libmpv.yml
+    with:
+      release: true
+
+  media:
+    name: Samples
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unit tests of the table
+        run: python3 -m unittest discover -s tools/qa/playback -p 'test_*.py' -v
+      - name: Generate and verify the synthetic samples
+        run: tools/qa/media/docker.sh "$RUNNER_TEMP/media" -j 4
+      # Real films with 10 s to play; the big ones of the set stay out.
+      - name: Fetch the Sintel trailers (CC BY 3.0, pinned SHA-256)
+        run: |
+          python3 tools/qa/media/fetch.py --only \
+            x-sintel-trailer-1080p x-sintel-trailer-divx x-sintel-trailer-divxplus-mkv
+          mv tools/qa/media/external "$RUNNER_TEMP/media/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: matrix-media
+          path: ${{ runner.temp }}/media
+          retention-days: 3
+          if-no-files-found: error
+
+  libmpv:
+    name: libmpv, ${{ matrix.platform }}
+    needs: [native, media]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-24.04
+            lib: libmpv-linux-x86_64
+            file: lib/libmpv.so.2
+          - platform: windows
+            os: windows-2025
+            lib: libmpv-windows-x86_64
+            file: bin/libmpv-2.dll
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: matrix-media
+          path: ${{ runner.temp }}/media
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.lib }}
+          path: ${{ runner.temp }}/libmpv
+      # BUG-111: windows-2025 images since 2026-12-11 ship Git Bash without
+      # unzip, which flutter-action's setup.sh needs to unpack the SDK.
+      - name: unzip for flutter-action (BUG-111)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+          }
+          unzip -v | Select-Object -First 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Fetch design fonts (pinned SHA-256)
+        run: node design/scripts/fonts-fetch.mjs
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      - name: Packages of pa_player
+        working-directory: clients/flutter/packages/pa_player
+        run: flutter pub get
+      - name: System libraries of our libmpv
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libva2 libva-drm2 libdrm2 libegl1 libpulse0 libasound2t64
+      # Red cells are judged once, in `Table`; here only a broken run fails.
+      - name: Play the samples
+        env:
+          LIB: ${{ runner.temp }}/libmpv/${{ matrix.file }}
+          OUT: matrix-${{ matrix.platform }}.json
+        run: |
+          ls "$RUNNER_TEMP/libmpv" "$(dirname "$LIB")"
+          python tools/qa/playback/matrix.py libmpv --media "$RUNNER_TEMP/media" --libmpv "$LIB" --out "$OUT" || [ -s "$OUT" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: matrix-result-${{ matrix.platform }}
+          path: matrix-${{ matrix.platform }}.json
+          if-no-files-found: error
+
+  media3:
+    name: Media3, Android emulator
+    needs: [native, media]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      # Keep in sync with android-core.yml.
+      NDK_VERSION: "29.0.14206865"
+      CARGO_NDK_VERSION: "4.1.2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: matrix-media
+          path: ${{ runner.temp }}/media
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libmpv-android-x86_64
+          path: ${{ runner.temp }}/libmpv
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: media3-ffmpeg-android-x86_64
+          path: ${{ runner.temp }}/media3-ffmpeg
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: "9.9.1"
+          cache-read-only: true
+      - name: Gradle network retries (CI-013)
+        run: "$GITHUB_WORKSPACE/tools/ci/gradle-network.sh"
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup show active-toolchain
+      - name: Install cargo-ndk and the NDK
+        run: |
+          cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-36"
+      - name: Core for the emulator
+        env:
+          # CoreDataSourceTest, compiled into the same APK, needs the test server.
+          PA_TESTING: "1"
+        run: tools/bindings/build-aar.sh --debug x86_64
+      - name: Our libmpv (libass) for the test APK
+        run: tools/mpv/bundle.sh android "$RUNNER_TEMP/jni" "$RUNNER_TEMP/libmpv"
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Play the samples (API 34, x86_64)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disk-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: tools/qa/playback/android.sh "$RUNNER_TEMP/media" matrix-android.json -PpaTestJniDir="$RUNNER_TEMP/jni" -PpaFfmpegExtDir="$RUNNER_TEMP/media3-ffmpeg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: matrix-result-android
+          path: matrix-android.json
+          if-no-files-found: error
+
+  table:
+    name: Table
+    needs: [libmpv, media3]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: matrix-result-*
+          merge-multiple: true
+          path: results
+      - name: One table, red cells fail
+        run: python3 tools/qa/playback/matrix.py report results/*.json --md "$GITHUB_STEP_SUMMARY"
+      - name: Every column is there
+        run: test "$(ls results | wc -l)" = 3

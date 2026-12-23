@@ -9,6 +9,7 @@ export 'src/book/book_player_controller.dart';
 export 'src/engine/adaptive_buffer.dart';
 export 'src/engine/audio_processing.dart';
 export 'src/engine/audio_profile.dart';
+export 'src/engine/exclusive_device.dart' show LinuxExclusiveDevice;
 export 'src/engine/media_kit_engine.dart'
     show
         MediaKitEngine,

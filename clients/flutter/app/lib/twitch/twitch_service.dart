@@ -232,6 +232,30 @@ class TwitchPlayTarget {
       : 'https://www.twitch.tv/videos/$videoId'; // l10n-ignore
 }
 
+final _twitchLogin = RegExp(r'^[a-z0-9_]{1,25}$');
+
+/// The stream or VOD of a `twitch.tv` page (`?t=95s`: where to start), as
+/// one device sends it to another; null for any other page.
+TwitchPlayTarget? twitchTargetOfUrl(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || !const {'twitch.tv', 'www.twitch.tv'}.contains(uri.host)) {
+    return null;
+  }
+  final path = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  if (path.length == 2 && path[0] == 'videos') {
+    if (!RegExp(r'^\d{1,20}$').hasMatch(path[1])) return null;
+    final t = RegExp(r'^(\d{1,7})s$')
+        .firstMatch(uri.queryParameters['t'] ?? '');
+    return TwitchPlayTarget.vod(
+      path[1],
+      startAt: t == null ? null : Duration(seconds: int.parse(t[1]!)),
+    );
+  }
+  if (path.length != 1) return null;
+  final login = path[0].toLowerCase();
+  return _twitchLogin.hasMatch(login) ? TwitchPlayTarget.live(login) : null;
+}
+
 /// The web view runtime a desktop lacks for the official embed (TWI-029):
 /// "Open on Twitch" says what to install.
 enum TwitchEmbedMissing { webView2, webKitGtk }

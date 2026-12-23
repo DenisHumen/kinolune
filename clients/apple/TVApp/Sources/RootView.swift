@@ -23,6 +23,7 @@ struct RootView: View {
     @StateObject private var twitch = TwitchModel()
     @StateObject private var setup = SetupModel()
     @StateObject private var notices = NoticeFeeds()
+    @StateObject private var plus = PlusScope.Models()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -63,7 +64,10 @@ struct RootView: View {
                 await profiles.refresh()
             }
             await setup.open(browse.library)
+            await plus.cloud.open(setup.service)
         }
+        // SYNC-023: the Kinolune+ account and the sync through the cloud.
+        .modifier(PlusScope(models: plus, account: plus.account, setup: setup))
         // TV-014: banners about what happens while the app is open.
         .modifier(NoticeSources(feeds: notices, browse: browse, profiles: profiles, twitch: twitch, setup: setup))
         .environment(\.videoStarted) { [musicPlayer] in musicPlayer.videoStarted() }

@@ -13,7 +13,10 @@
 //!   link to; a different key replaces the family: links of the old key
 //!   close at once (this is how a member is revoked: the others get a new
 //!   key, the revoked one does not);
-//! - `DELETE /api/v1/family` — leaves the family.
+//! - `DELETE /api/v1/family` — leaves the family;
+//! - `DELETE /api/v1/family/members/{server_id}` — takes a server that is
+//!   gone for good off the list, so that the journals stop waiting for it
+//!   (SYNC-019). It still knows the key: to shut it out, change the key.
 //!
 //! Every call needs an administrator signed in with a password. The key
 //! only travels inside TLS (the app pins the certificate): over plain HTTP
@@ -26,11 +29,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use axum::Extension;
 use axum::body::Bytes;
-use axum::extract::{ConnectInfo, State};
+use axum::extract::{ConnectInfo, Path, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use pa_discovery::Fingerprint;
 use pa_secrets::{SecretKey, SecretStore, SecretString};
+use pa_sync::cluster::{Compat, MemberRow};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
 use utoipa::ToSchema;
@@ -38,7 +42,7 @@ use utoipa::ToSchema;
 use crate::api::ApiError;
 use crate::auth::{Auth, AuthError, Principal};
 use crate::config::FamilyConfig;
-use crate::family::{self, FamilyKey, Links, MIN_KEY_LEN, Member, Peer};
+use crate::family::{self, FamilyKey, Links, MIN_KEY_LEN, Member, Peer, Presence};
 use crate::http::PeerAddr;
 use crate::sync::Hub;
 
@@ -72,8 +76,78 @@ pub struct FamilyMemberState {
     pub address: Option<String>,
     /// Linked right now.
     pub connected: bool,
-    /// When a link with it last began or ended (Unix ms).
+    /// When it was last heard from, here or by another member (Unix ms).
     pub last_seen_ms: Option<i64>,
+    /// Its name; `None` for a server from before API 1.17.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// «Не отвечает с …»: silent for over 30 days, the others do not wait
+    /// for it any more (Unix ms).
+    #[serde(default)]
+    pub silent_since_ms: Option<i64>,
+    /// How many changes this server holds that it does not have yet.
+    #[serde(default)]
+    pub lag_ops: Option<u64>,
+    /// Its clock minus the time of the family, ms; `None`: not measured.
+    #[serde(default)]
+    pub clock_offset_ms: Option<i64>,
+    /// Its clock is too far off.
+    #[serde(default)]
+    pub clock_diverged: bool,
+    /// The server that must be updated before the two understand each
+    /// other.
+    #[serde(default)]
+    pub needs_update: Option<NeedsUpdate>,
+}
+
+/// Which of two servers is too old for the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum NeedsUpdate {
+    /// The server that answers.
+    This,
+    /// The member.
+    Member,
+}
+
+impl FamilyMemberState {
+    /// A peer address not reached yet.
+    fn unknown(address: &str) -> Self {
+        Self {
+            server_id: None,
+            address: Some(address.to_owned()),
+            connected: false,
+            last_seen_ms: None,
+            name: None,
+            silent_since_ms: None,
+            lag_ops: None,
+            clock_offset_ms: None,
+            clock_diverged: false,
+            needs_update: None,
+        }
+    }
+
+    /// A member of the list, with the link this server has or had to it.
+    fn of(row: MemberRow, link: Option<Presence>) -> Self {
+        let ms = |v: u64| i64::try_from(v).unwrap_or(i64::MAX);
+        let heard = ms(row.last_heard_ms);
+        Self {
+            server_id: Some(row.node),
+            connected: link.as_ref().is_some_and(|p| p.links > 0),
+            last_seen_ms: Some(link.as_ref().map_or(heard, |p| p.last_seen_ms.max(heard))),
+            address: link.and_then(|p| p.address),
+            name: Some(row.name).filter(|n| !n.is_empty()),
+            silent_since_ms: row.silent_since_ms.map(ms),
+            lag_ops: Some(row.lag_ops),
+            clock_offset_ms: row.clock_offset_ms,
+            clock_diverged: row.clock_diverged,
+            needs_update: match row.compat {
+                Compat::Apply => None,
+                Compat::UpdateThis => Some(NeedsUpdate::This),
+                Compat::UpdatePeer => Some(NeedsUpdate::Member),
+            },
+        }
+    }
 }
 
 /// `GET /api/v1/family`.
@@ -202,6 +276,9 @@ impl FamilyControl {
                 .collect();
             control.apply(&joined.secret, peers);
             *lock(&control.inner.joined) = Some(joined);
+        } else {
+            // The key was taken out of the config: nobody to wait for.
+            control.inner.hub.leave_family();
         }
         control
     }
@@ -323,6 +400,21 @@ impl FamilyControl {
         Ok(())
     }
 
+    /// Takes a server that is gone off the member list. Blocking (saves).
+    pub fn remove_member(&self, server_id: &str) -> Result<(), AuthError> {
+        let member = self.inner.current.borrow().member.clone();
+        let member = member.ok_or(AuthError::NotFound("not in a server family"))?;
+        if !member.forget(server_id) {
+            return Err(AuthError::Conflict("the server is connected"));
+        }
+        if self.inner.hub.remove_member(server_id) {
+            tracing::info!(server = server_id, "family: member removed");
+            Ok(())
+        } else {
+            Err(AuthError::NotFound("no such member"))
+        }
+    }
+
     /// The family key, to share with another server.
     pub fn key(&self) -> Option<SecretString> {
         lock(&self.inner.joined).as_ref().map(|j| j.secret.clone())
@@ -337,27 +429,23 @@ impl FamilyControl {
             .unwrap_or_default();
         let mut members: Vec<FamilyMemberState> = Vec::new();
         if let Some(member) = &current.member {
-            let mut known: Vec<_> = member.presence().into_iter().collect();
-            known.sort_by(|a, b| a.0.cmp(&b.0));
-            for (id, p) in known {
-                members.push(FamilyMemberState {
-                    server_id: Some(id),
-                    address: p.address,
-                    connected: p.links > 0,
-                    last_seen_ms: Some(p.last_seen_ms),
-                });
-            }
+            let mut links = member.presence();
+            members = self
+                .inner
+                .hub
+                .cluster_rows()
+                .into_iter()
+                .map(|row| {
+                    let link = links.remove(&row.node);
+                    FamilyMemberState::of(row, link)
+                })
+                .collect();
             for peer in &current.peers {
                 if !members
                     .iter()
                     .any(|m| m.address.as_deref() == Some(peer.address.as_str()))
                 {
-                    members.push(FamilyMemberState {
-                        server_id: None,
-                        address: Some(peer.address.clone()),
-                        connected: false,
-                        last_seen_ms: None,
-                    });
+                    members.push(FamilyMemberState::unknown(&peer.address));
                 }
             }
         }
@@ -541,6 +629,40 @@ pub(crate) async fn leave(
 ) -> Result<StatusCode, AuthError> {
     admin(&auth, &who, peer)?;
     tokio::task::spawn_blocking(move || control.leave())
+        .await
+        .map_err(|e| AuthError::Internal(e.to_string()))??;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Takes a server that is gone for good off the list of members.
+///
+/// The others stop waiting for it to catch up. It still knows the family
+/// key and comes back when it connects; join the others to a new key to
+/// shut it out. For administrators.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/family/members/{server_id}",
+    tag = "family",
+    operation_id = "removeFamilyMember",
+    params(("server_id" = String, Path, description = "Id of the server")),
+    security((), ("bearer" = [])),
+    responses(
+        (status = 204, description = "Off the list"),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Not an administrator", body = ApiError),
+        (status = 404, description = "In no family, or no such member", body = ApiError),
+        (status = 409, description = "The server is connected", body = ApiError),
+    )
+)]
+pub(crate) async fn remove_member(
+    ConnectInfo(PeerAddr(peer)): ConnectInfo<PeerAddr>,
+    State(auth): State<Auth>,
+    State(control): State<FamilyControl>,
+    Path(server_id): Path<String>,
+    who: Who,
+) -> Result<StatusCode, AuthError> {
+    admin(&auth, &who, peer)?;
+    tokio::task::spawn_blocking(move || control.remove_member(&server_id))
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))??;
     Ok(StatusCode::NO_CONTENT)

@@ -92,3 +92,9 @@
 - Юнит-тесты `clients/android/audio/src/test` (`AudioPassthroughTest`, в `just android test`), `pa_player/test/audio_passthrough_test.dart`, `app/test/audio_output_settings_test.dart`, `pa_player_android/test`.
 - CI `libmpv.yml`: сборка расширения на каждом Android ABI и гейт `tools/media3-ffmpeg/check-license.sh`, канарейки GPL и «нет декодера».
 - Ручной чек-лист — [docs/qa/android-audio-passthrough-checklist.md](../qa/android-audio-passthrough-checklist.md), строки PLAY-170…174 и SET-160 каталога.
+
+## Дополнение 2026-12-22: Windows (PLAY-DSK-004)
+
+- Канал тот же (`app.kinolune/audio_passthrough`, метод `spdif`). Список форматов даёт `IAudioClient::IsFormatSupported` в монопольном режиме для устройства вывода по умолчанию, того же, которое открывает libmpv.
+- По умолчанию «Всегда декодировать», а не «Авто»: битстрим забирает устройство у остальных программ, и громкость на компьютере на него не действует.
+- На Windows libmpv 0.42 при отказе устройства остаётся без вывода звука, и фильм стоит на месте. Поэтому плеер следит за сообщением `Failed to initialize audio driver` и очищает `audio-spdif`; такой отказ не считается ошибкой файла.

@@ -56,6 +56,18 @@ void main() {
     return s;
   }
 
+  testWidgets('BUG-213: a screen reader sees the button at its own size', (
+    t,
+  ) async {
+    final handle = t.ensureSemantics();
+    await open(t);
+    final button = find.byKey(const ValueKey('nav-tv-mode'));
+    final node = t.getSemantics(button);
+    expect(node.label, 'Режим ТВ');
+    expect(node.rect.size, t.getSize(button));
+    handle.dispose();
+  });
+
   testWidgets('opens and closes while the app runs; the section stays', (
     t,
   ) async {

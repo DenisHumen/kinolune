@@ -318,8 +318,8 @@ internal class AssSubtitles(private val systemFonts: Map<String, File> = Subtitl
         return Image(minX, minY, boxW, boxH, pixels)
     }
 
-    private companion object {
-        const val TAG = "AssSubtitles"
+    internal companion object {
+        private const val TAG = "AssSubtitles"
         const val MAX_EXTERNAL_BYTES = 32 * 1024 * 1024
 
         fun readAll(dataSources: DataSource.Factory, uri: String): ByteArray {

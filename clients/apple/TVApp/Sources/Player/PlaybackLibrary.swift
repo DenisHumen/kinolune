@@ -155,6 +155,10 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
                 PlaySkipSegment(kind: .credits, startMs: 16000, endMs: 20000),
             ]
         }
+        // The demo films (DOC-014) have their own length: the clip is that long.
+        let demoMs = DemoFilms.current == nil ? nil : item.durationMs
+        if demoMs != nil { segments = [] }
+        let startMs = Double(demoMs ?? 0) * (item.progress ?? 0)
         return PlayTarget(
             itemId: item.id,
             kind: item.kind == .episode ? .episode : .movie,
@@ -166,8 +170,8 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
             uris: [clipURI(episode: item.kind == .episode)],
             // An MP4 clip stands for a film the core gives to AVPlayer.
             systemPlayer: clipURI(episode: item.kind == .episode).hasSuffix(".mp4"),
-            startPositionMs: item.progress != nil ? 4000 : 0,
-            durationMs: item.kind == .episode || hasClip ? 20000 : 600_000,
+            startPositionMs: demoMs != nil ? UInt64(startMs) : item.progress != nil ? 4000 : 0,
+            durationMs: demoMs.map(UInt64.init) ?? (item.kind == .episode || hasClip ? 20000 : 600_000),
             sourceId: 1,
             relPath: "Fixture/\(item.id).mkv",
             sourceName: "Fixture NAS",

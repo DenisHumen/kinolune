@@ -106,6 +106,22 @@ RTX 5060 Ti, Ryzen 5 7600, монитор 3440×1440 с HDR; полная таб
 - Цена текстуры в 4K — две лишние работы: декодер копирует кадр через оперативную память (`d3d11va-copy`, наша libmpv
   собрана без взаимодействия с ANGLE), и текстура всегда размером с видео, а не с виджет, вопреки требованию ниже. Задача `PLAY-DSK-010`.
 
+### macOS (2026-12-22)
+
+MacBook Air M1, встроенный экран, окно 800 точек; таблица и оговорки —
+[`results/2026-12-22-macos-m1.md`](../../tools/desktop-player-spike/results/2026-12-22-macos-m1.md).
+
+| CPU, % ядра | Текстура | `NSView`, libmpv | `NSView`, свой движок (ADR-0254) |
+|---|---|---|---|
+| H.264 1080p30 SDR | 26–36 | 21–23 | 4–5 |
+| HEVC10 2160p24 HDR10 | 40–42 | 15–21 | 5 |
+| HEVC10 2160p60 HDR10 | 79–85 | 35–38 | 7 |
+
+- **Flutter-OSD поверх `NSView` на macOS работает** — подтверждено снимками окна с обоими движками. Второй OSD на стороне mpv
+  здесь не нужен.
+- Текстура дорога по той же причине, что на Windows: кадр копируется через оперативную память (`videotoolbox-copy`).
+- Плагин `pa_player_apple` (ADR-0180) уже устроен так; перевод приложения на него — `PLAY-APL-014`.
+
 ## Решение
 
 Выбран вариант **3 — гибрид**, с Texture как основным путём.
@@ -117,7 +133,7 @@ RTX 5060 Ti, Ryzen 5 7600, монитор 3440×1440 с HDR; полная таб
 - Windows (не проверено): Flutter рисует через ANGLE (D3D11). mpv рендерит в ANGLE-контексте (OpenGL ES) в pbuffer поверх
   D3D11-текстуры с shared handle (`EGL_ANGLE_d3d_share_handle_client_buffer`), Flutter получает её через
   `FlutterDesktopGpuSurfaceDescriptor` (`kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle`). Так делает media_kit.
-- macOS (не проверено): render API в OpenGL-контекст (CGL, устаревший, но рабочий), цель — IOSurface-текстура,
+- macOS (так играет приложение, замеры выше): render API в OpenGL-контекст (CGL, устаревший, но рабочий), цель — IOSurface-текстура,
   Flutter получает `CVPixelBuffer` через `FlutterTexture.copyPixelBuffer`.
 
 **Нативная поверхность (полный экран + HDR-контент + HDR-дисплей; `PLAY-DSK-003`).** Плагин создаёт и сам
@@ -129,8 +145,8 @@ RTX 5060 Ti, Ryzen 5 7600, монитор 3440×1440 с HDR; полная таб
   HDR через Wayland color-management (KDE Plasma 6, GNOME 48+). Встраивание в окно Flutter — отложено (см. открытые вопросы).
 - Linux X11: обычное Xlib-дочернее окно (не через GDK), `gpu-context=x11vk,x11egl`. HDR на X11 нет — режим полезен
   только ради экономии CPU.
-- macOS (не проверено): `NSView` с `CAMetalLayer` под прозрачным `FlutterView` в том же окне — здесь, в отличие от
-  Linux/Windows, слои композитит Core Animation, поэтому Flutter-OSD поверх, вероятно, сохранится. EDR — `PLAY-DSK-003`.
+- macOS (проверено 2026-12-22): `NSView` с `CAMetalLayer` под прозрачным `FlutterView` в том же окне — здесь, в отличие от
+  Linux/Windows, слои композитит Core Animation, поэтому Flutter-OSD остаётся поверх. EDR — `PLAY-DSK-003`.
 
 **Требования к реализации Texture-пути (`PLAY-DSK-002`):** FBO размером с виджет в физических пикселях, а не с видео
 (4K-FBO стоит ~34 мс/кадр на iGPU); кольцо из 2–3 текстур с fence (`EGL_KHR_fence_sync`/`GL_ARB_sync`) вместо `glFinish`;
@@ -172,7 +188,7 @@ render-поток на плеер; явные `vo`-параметры тон-м�
   позиционирование, но без `gpu-next` и HDR-сигнализации mpv. Проверить при `PLAY-DSK-003`, следить за поддержкой
   встраивания на Wayland в upstream mpv.
 - Нагрузка native-Wayland (47–52 % CPU в headless) — перемерить на реальном композиторе.
-- macOS и реальный GNOME/KDE — замеры зондом приложения (`KINOLUNE_EMBED_PROBE`, метрики `SPIKE_RESULT`), задача `PLAY-DSK-009`.
+- Реальный GNOME/KDE — замеры зондом приложения (`KINOLUNE_EMBED_PROBE`, метрики `SPIKE_RESULT`), задача `PLAY-DSK-009`.
 - Источник ввода в нативном полноэкранном окне: на X11 и Windows дочернее окно mpv с `input-vo-keyboard=no` не забирает клавиатуру,
   но мышь над ним уходит в mpv (`input-cursor=no` отключает только обработку); на Wayland у окна mpv свой фокус — клавиши придётся
   принимать в mpv и пересылать во Flutter.

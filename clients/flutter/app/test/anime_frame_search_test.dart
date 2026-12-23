@@ -159,9 +159,17 @@ void main() {
       final card = find.byKey(const ValueKey('home-frame-search-notice'));
       expect(card, findsOneWidget);
       expect(find.text(ru.frameSearchNoticeTitle), findsOneWidget);
+      // BUG-220: one line first, the rest behind the button.
+      expect(find.text(ru.frameSearchNoticeShort), findsOneWidget);
+      expect(find.text(ru.frameSearchNoticeBody), findsNothing);
+      await capture(t, '0${name == 'desktop' ? 1 : 2}-notice-$name');
+      final more = find.byKey(const ValueKey('frame-search-notice-more'));
+      await Scrollable.ensureVisible(t.element(more), alignment: 0.5);
+      await settle(t, 2);
+      await t.tap(more);
+      await settle(t, 2);
       expect(find.text(ru.frameSearchNoticeBody), findsOneWidget);
       expect(find.text(ru.frameSearchNoticeWhere), findsOneWidget);
-      await capture(t, '0${name == 'desktop' ? 1 : 2}-notice-$name');
 
       final ok = find.byKey(const ValueKey('frame-search-notice-ok'));
       // Clear of the floating tab bar of a phone.

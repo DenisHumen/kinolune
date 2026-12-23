@@ -33,6 +33,7 @@ import 'package:kinolune/sources/kinolune_link.dart';
 import 'package:kinolune/sources/server_admin.dart';
 import 'package:kinolune/sources/server_notice.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/twitch/twitch_archive.dart' show TwitchRecordRule;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -88,6 +89,28 @@ class FakeSession implements ServerSession {
     String? auto,
     String? window,
   }) => throw UnimplementedError();
+
+  // No Twitch either (SRV-016: server_twitch_test.dart).
+  @override
+  Future<ServerTwitch?> twitch() async => null;
+
+  @override
+  Future<ServerTwitchLogin> startTwitchLogin() => throw UnimplementedError();
+
+  @override
+  Future<void> twitchSignOut() => throw UnimplementedError();
+
+  @override
+  Future<List<ServerTwitchRule>> twitchRules() async => const [];
+
+  @override
+  Future<ServerTwitchRule> setTwitchRule(
+    String login, {
+    TwitchRecordRule? rule,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> removeTwitchRule(String userId) => throw UnimplementedError();
 
   @override
   Future<List<ServerFolder>> roots() async => const [

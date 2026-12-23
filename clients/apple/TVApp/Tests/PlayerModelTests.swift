@@ -189,6 +189,12 @@ final class PlayerModelTests: XCTestCase {
         return m
     }
 
+    func testTheSoundNoteSaysWhatBecameOfAtmos() {
+        XCTAssertNil(model().soundNote)
+        XCTAssertEqual(PlayerModel.soundNote(.kept), "Dolby Atmos")
+        XCTAssertEqual(PlayerModel.soundNote(.lost(format: "Dolby Atmos", channels: 8)), "7.1 without Dolby Atmos")
+    }
+
     func testResumesFromTheSavedPosition() async {
         library.resumeMs = 600_000
         let m = await started()

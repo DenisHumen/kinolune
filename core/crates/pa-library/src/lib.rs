@@ -30,6 +30,7 @@
 //! ```
 
 pub mod backups;
+mod container;
 pub mod fingerprints;
 pub mod genre;
 pub mod groups;
@@ -187,7 +188,11 @@ pub struct MigrationReport {
 /// Opens (creating if needed) a library database file, configures the
 /// connection, migrates it to the latest schema and activates the most
 /// recently used profile ([`profiles::activate_recent`]).
+///
+/// On iPhone, iPad and Apple TV folders of the app follow it to the place a
+/// new version gets (BUG-215).
 pub fn open(path: impl AsRef<Path>) -> Result<Connection, Error> {
+    let path = path.as_ref();
     let mut conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE
@@ -198,6 +203,7 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection, Error> {
     configure(&conn)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     migrate(&mut conn)?;
+    container::follow(&conn, &path.to_string_lossy())?;
     profiles::activate_recent(&conn)?;
     Ok(conn)
 }

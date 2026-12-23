@@ -180,6 +180,8 @@ Future<AppServices> demoServices({
   // BUG-096: the device folder and the app's folder in «Files» (iOS).
   Future<String> Function()? deviceFolder,
   bool filesAppFolder = false,
+  // BUG-216: folders iOS found at another path on this start.
+  Map<String, String> movedFolders = const {},
   // DSN-031: the system «reduce transparency» flag, when a test fakes it.
   SystemTransparency? systemTransparency,
 }) async {
@@ -236,6 +238,7 @@ Future<AppServices> demoServices({
     files: files,
     deviceFolder: deviceFolder,
     filesAppFolder: filesAppFolder,
+    movedFolders: movedFolders,
     network: network,
     osUpdates: osUpdates,
     liveNotifier: liveNotifier ?? const NoLiveNotifier(),
@@ -422,10 +425,14 @@ Future<void> loadImages(
   WidgetTester tester, {
   Duration timeout = const Duration(seconds: 10),
 }) async {
-  bool pending() => find
-      .byType(Image)
-      .evaluate()
-      .any((e) => (e.findRenderObject() as RenderImage?)?.image == null);
+  // Not the render object of [Image]: one with a semantic label puts its
+  // picture under it, one that failed shows its error builder.
+  final pictures = find.descendant(
+    of: find.byType(Image),
+    matching: find.byType(RawImage),
+  );
+  bool pending() =>
+      tester.widgetList<RawImage>(pictures).any((w) => w.image == null);
   final clock = Stopwatch()..start();
   while (pending() && clock.elapsed < timeout) {
     // Real time for the file reads and decoders; the pump then runs what
