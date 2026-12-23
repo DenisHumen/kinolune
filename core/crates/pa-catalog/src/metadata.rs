@@ -215,6 +215,9 @@ pub struct MetadataProgress {
 
 /// TMDB image sizes stored in `artwork.url`.
 const POSTER_SIZE: &str = "w500";
+/// The largest ready size. Stored for every screen: `pa-imagecache` makes the
+/// address of the original from it where the whole screen needs more
+/// (BUG-260).
 const BACKDROP_SIZE: &str = "w1280";
 const STILL_SIZE: &str = "w300";
 /// Cast and crew photos (UI-009).
@@ -3419,8 +3422,7 @@ fn apply(
             .as_deref()
             .map(|p| tmdb::image_url(POSTER_SIZE, p));
         let backdrop = d
-            .backdrop_path
-            .as_deref()
+            .textless_backdrop()
             .map(|p| tmdb::image_url(BACKDROP_SIZE, p));
         set_artwork(tx, Some(target), None, "poster", "tmdb", poster, lang, 0)?;
         set_artwork(tx, Some(target), None, "backdrop", "tmdb", backdrop, "", 0)?;

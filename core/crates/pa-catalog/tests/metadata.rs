@@ -88,7 +88,9 @@ impl FakeProviders {
             "/movie/438631" => ok(r#"{"id":438631,"title":"Дюна","original_title":"Dune",
                 "original_language":"en","overview":"Пустынная планета.","release_date":"2021-09-15",
                 "status":"Released","runtime":155,"poster_path":"/dune-ru.jpg",
-                "backdrop_path":"/dune-bg.jpg","imdb_id":"tt0000001","vote_average":7.8,
+                "backdrop_path":"/dune-bg-with-title.jpg",
+                "images":{"backdrops":[{"file_path":"/dune-bg.jpg","iso_639_1":null}]},
+                "imdb_id":"tt0000001","vote_average":7.8,
                 "vote_count":12000,"genres":[{"id":878,"name":"фантастика"}],
                 "belongs_to_collection":{"id":726871,"name":"Дюна: Коллекция"}}"#),
             "/movie/438631/credits" => ok(r#"{"id":438631,"cast":[

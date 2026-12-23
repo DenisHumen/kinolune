@@ -221,6 +221,52 @@ fn tv_details_seasons_groups_and_find() {
     ));
 }
 
+/// BUG-260: the backdrop without text first, and only it stays in the cache.
+#[test]
+fn details_prefer_a_backdrop_without_text() {
+    let backdrop = |own: Value, textless: &[&str]| {
+        let f = fixture();
+        let images: Vec<Value> = textless
+            .iter()
+            .map(|p| json!({"file_path": p, "iso_639_1": null}))
+            .collect();
+        f.transport.push(
+            "/movie/7?append_to_response=images&include_image_language=null&language=ru-RU",
+            HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: json!({
+                    "id": 7,
+                    "backdrop_path": own,
+                    "images": {"backdrops": images, "posters": [{"file_path": "/poster.jpg"}]},
+                })
+                .to_string(),
+            },
+        );
+        let first = f.client.details(MediaKind::Movie, 7).unwrap();
+        // The second answer comes from the cache.
+        let again = f.client.details(MediaKind::Movie, 7).unwrap();
+        assert_eq!(f.requests(), 1);
+        assert_eq!(first, again);
+        let images = first.images.clone().unwrap();
+        assert!(images.posters.is_empty());
+        assert!(images.backdrops.len() <= 1);
+        first.textless_backdrop().map(str::to_owned)
+    };
+    let some = |p: &str| Some(p.to_owned());
+    assert_eq!(
+        backdrop(json!("/ru.jpg"), &["/a.jpg", "/b.jpg"]),
+        some("/a.jpg")
+    );
+    assert_eq!(
+        backdrop(json!("/b.jpg"), &["/a.jpg", "/b.jpg"]),
+        some("/b.jpg")
+    );
+    assert_eq!(backdrop(json!("/ru.jpg"), &[]), some("/ru.jpg"));
+    assert_eq!(backdrop(Value::Null, &["/a.jpg"]), some("/a.jpg"));
+    assert_eq!(backdrop(Value::Null, &[]), None);
+}
+
 // --- Keys --------------------------------------------------------------------
 
 #[test]
@@ -231,7 +277,7 @@ fn v3_key_goes_in_query_and_never_into_cache_keys() {
     assert!(sent.query.contains(&("api_key".into(), USER_KEY.into())));
     assert!(sent.headers.iter().all(|(k, _)| k != "authorization"));
     let keys = f.cache.keys.lock().unwrap().clone();
-    assert_eq!(keys, vec!["tmdb:/movie/900001?language=ru-RU".to_owned()]);
+    assert_eq!(keys, vec!["tmdb:/movie/900001?append_to_response=images&include_image_language=null&language=ru-RU".to_owned()]);
 }
 
 #[test]
@@ -383,7 +429,10 @@ fn client_side_rate_limit_under_load() {
     let f = fixture();
     for i in 0..100u64 {
         f.transport.push(
-            &format!("/movie/{}?language=ru-RU", 1_000 + i),
+            &format!(
+                "/movie/{}?append_to_response=images&include_image_language=null&language=ru-RU",
+                1_000 + i
+            ),
             HttpResponse {
                 status: 200,
                 headers: vec![],
