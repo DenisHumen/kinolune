@@ -86,6 +86,10 @@ class SystemPip {
   /// pause.
   final ValueNotifier<int> dismissals = ValueNotifier(0);
 
+  /// A Mac's only window is closed and the app stays (BUG-263). The app's
+  /// lifecycle does not tell: the remote's capsule is a visible window.
+  final ValueNotifier<bool> windowClosed = ValueNotifier(false);
+
   /// The last [enter] of a window that has no answer yet; null when none.
   Object? _entering;
 
@@ -197,7 +201,11 @@ class SystemPip {
         own: args['asked'] == true || _entering != null || _leaving,
       );
     }
-    if (call.method == 'closed') dismissals.value++;
+    if (call.method == 'closed') {
+      windowClosed.value = true;
+      dismissals.value++;
+    }
+    if (call.method == 'opened') windowClosed.value = false;
     if (call.method != 'changed') return null;
     onChanged(
       inPip: args['inPip'] == true,

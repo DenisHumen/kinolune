@@ -618,6 +618,8 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The user closed the window with the video: it stops, as in other apps.
   void _onPipDismissed() {
     if (!mounted || _closing) return;
+    // The film may be over: the next episode must not start by itself.
+    upNext.stopCountdown();
     engine.pause();
     _progress?.report();
   }

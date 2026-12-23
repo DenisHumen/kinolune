@@ -131,6 +131,21 @@ void main() {
       await _close(t);
     });
 
+    testWidgets('no next episode starts behind a closed window', (t) async {
+      final h = _Harness()..next = true;
+      await h.open(t);
+      h.engine.finish();
+      await t.pump();
+      expect(_key('up-next-countdown'), findsOneWidget);
+      await tell('closed');
+      for (var i = 0; i < 12; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect(h.engine.uris, ['/m/e1.mkv']);
+      expect(_key('up-next'), findsOneWidget);
+      await _close(t);
+    });
+
     testWidgets('the runner makes the window full screen', (t) async {
       debugRunnerFullscreen = true;
       const runner = MethodChannel(SystemPip.channelName);

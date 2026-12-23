@@ -128,6 +128,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
     _engines = services.playerEngineFactory;
     _language = Localizations.localeOf(context).toLanguageTag();
     WidgetsBinding.instance.addObserver(this);
+    SystemPip.instance.windowClosed.addListener(_update);
     _settings = await TrailerSettings.read(services.preferences);
     final found = await findTrailer(
       services,
@@ -174,6 +175,8 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
       _visible &&
       !_covered &&
       _foreground &&
+      // BUG-263: a banner with sound must not play on without a window.
+      !SystemPip.instance.windowClosed.value &&
       !_focusAway;
 
   /// What the top of the page shows now.
@@ -318,6 +321,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
     _disposed = true;
     _delay?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    SystemPip.instance.windowClosed.removeListener(_update);
     final s = _surface;
     if (s != null) {
       s.failed.removeListener(_onFailed);

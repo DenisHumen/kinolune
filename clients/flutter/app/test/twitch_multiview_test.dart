@@ -390,13 +390,13 @@ void main() {
       setSurface(t, _desktop);
       final streams = _Streams();
       await _open(t, await _services(), streams, initial: ['alpha', 'bravo']);
-      SystemPip.instance.dismissals.value++;
+      final closed = SystemPip.instance.windowClosed;
+      addTearDown(() => closed.value = false);
+      expect(streams.heard, ['alpha']);
+      closed.value = true;
       expect(streams.heard, isEmpty);
-      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-      expect(streams.heard, isEmpty);
-      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      // The app stays active: no lifecycle state tells of either.
+      closed.value = false;
       expect(streams.heard, ['alpha']);
       await _close(t);
     });

@@ -71,7 +71,9 @@ class MainFlutterWindow: NSWindow {
 /// BUG-263: `setFullscreen` is the player's F and the app's TV mode. It can
 /// come while the window still moves; what was asked for last is what the
 /// window ends in. `closed` tells Dart that the user closed the window: the
-/// app may live on without it (UI-051), a film must not.
+/// app may live on without it (UI-051), a film must not. `opened`: the window
+/// is back. Flutter's own state does not tell: the remote's capsule counts
+/// as a visible window.
 final class MiniWindow: NSObject {
   static let shared = MiniWindow()
 
@@ -88,6 +90,7 @@ final class MiniWindow: NSObject {
   private var saved: Saved?
   private(set) var shades: [NSWindow] = []
   private var dimmed = false
+  private var closed = false
 
   /// Where the screens without the window are (tests).
   var otherScreens: (NSWindow) -> [NSRect] = { window in
@@ -152,7 +155,13 @@ final class MiniWindow: NSObject {
     watch(window, NSWindow.didExitFullScreenNotification, .window)
     watch(window, NSWindow.willCloseNotification) {
       $0.dim(false)
+      $0.closed = true
       $0.channel?.invokeMethod("closed", arguments: nil)
+    }
+    watch(window, NSWindow.didBecomeKeyNotification) {
+      guard $0.closed else { return }
+      $0.closed = false
+      $0.channel?.invokeMethod("opened", arguments: nil)
     }
     // A monitor came or went; the window may follow a moment later.
     watch(nil, NSApplication.didChangeScreenParametersNotification) { $0.layShades() }
@@ -175,6 +184,8 @@ final class MiniWindow: NSObject {
 
   private func moved(to next: Stage) {
     stage = next
+    // Full screen again (F while `enter` waits): it can be left once more.
+    if next == .full { askedToLeave = false }
     if next == .full || next == .window {
       let on = next == .full
       if goal == nil || goal == on {

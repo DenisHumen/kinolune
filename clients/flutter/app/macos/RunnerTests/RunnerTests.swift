@@ -147,6 +147,7 @@ struct RemotePanelEndTests {
     panel.terminate = { quit = true }
     panel.attach(messenger, window: window)
     for name in happened { window.post(name) }
+    try await turns()
     panel.end()
     try await turns(0.4)
     return withExtendedLifetime(panel) { quit }
@@ -220,6 +221,11 @@ struct MiniWindowTests {
     window.post(NSWindow.willCloseNotification)
     try await turns()
     #expect(messenger.pip == ["closed"])
+    // It is back; the next time it becomes key says nothing.
+    window.post(NSWindow.didBecomeKeyNotification)
+    window.post(NSWindow.didBecomeKeyNotification)
+    try await turns()
+    #expect(messenger.pip == ["closed", "opened"])
   }
 
   @Test func theShadesFollowTheMonitors() async throws {

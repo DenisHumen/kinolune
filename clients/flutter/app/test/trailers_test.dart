@@ -326,6 +326,14 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await settle(t, 2);
     expect(banner.playing, isTrue);
+
+    // BUG-263: a Mac's window is closed, the app stays.
+    final closed = SystemPip.instance.windowClosed;
+    addTearDown(() => closed.value = false);
+    closed.value = true;
+    expect(banner.playing, isFalse, reason: 'no window');
+    closed.value = false;
+    expect(banner.playing, isTrue);
     await _close(t);
   });
 
