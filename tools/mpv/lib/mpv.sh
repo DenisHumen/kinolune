@@ -47,7 +47,7 @@ mpv_target_flags() {
         windows)
             echo "-Dwin32-threads=enabled -Dgl-win32=enabled -Dgl-dxinterop=enabled \
 -Dd3d-hwaccel=enabled -Dwasapi=enabled -Diconv=disabled \
--Dshaderc=enabled -Dspirv-cross=enabled -Dd3d11=enabled" ;;
+-Dshaderc=enabled -Dspirv-cross=enabled -Dd3d11=enabled -Degl-angle=enabled" ;;
         darwin)
             # No Swift (cocoa-cb) and no Cocoa window: the render API serves
             # media_kit (macOS), and vo=gpu-next draws over Vulkan (MoltenVK)
@@ -332,6 +332,17 @@ build_windows_d3d11() {
     } > "$pc/spirv-cross-c-shared.pc"
 }
 
+# The EGL headers for mpv's d3d11-egl (PLAY-DSK-010).
+install_egl_headers() {
+    [ "$T_OS" = windows ] || return 0
+    local src inc="$DEPS_PREFIX/include"
+    src="$(mpv_unpack egl_headers "$SRC_DIR")"
+    mkdir -p "$inc/EGL" "$inc/KHR"
+    cp "$src"/api/EGL/*.h "$inc/EGL/"
+    cp "$src"/api/KHR/*.h "$inc/KHR/"
+    cp "$(fetch angle_header)" "$inc/EGL/eglext_angle.h"
+}
+
 build_libdisplay_info() {
     [ "$T_OS" = linux ] || return 0
     local src
@@ -420,6 +431,11 @@ write_mpv_link_file() { # <file>
         if [ "$T_OS" = darwin ]; then
             printf 'objc_args = [%s]\nobjc_link_args = [%s]\n' "${cflags%, }" "${out%, }"
             printf 'cpp_link_args = [%s]\n' "${out%, }"
+        fi
+        # The EGL headers are not a package: mpv's checks need the path.
+        if [ "$T_OS" = windows ]; then
+            for w in $T_CFLAGS "-I$DEPS_PREFIX/include"; do cflags="$cflags'$w', "; done
+            printf 'c_args = [%s]\n' "${cflags%, }"
         fi
     } > "$1"
 }

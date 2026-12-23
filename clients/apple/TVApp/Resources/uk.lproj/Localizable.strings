@@ -48,7 +48,6 @@
 "No sources in this library." = "У цій медіатеці немає джерел.";
 "Check Connection" = "Перевірити підключення";
 "Enter Password" = "Ввести пароль";
-"Select a source to check it, or to enter its password when it needs one. Hold Select for more. Passwords stay in this Apple TV's Keychain." = "Натисніть на джерело, щоб перевірити його або ввести пароль, якщо він потрібен. Утримуйте кнопку для інших дій. Паролі зберігаються у В'язці ключів цього Apple TV.";
 "Home" = "Головна";
 "Movies" = "Фільми";
 "TV Shows" = "Серіали";

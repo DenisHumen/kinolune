@@ -6,9 +6,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -811,6 +814,64 @@ void main() {
       expect(services.managedSources.map((s) => s.name), ['Cartoons']);
       expect(find.text('Demo library'), findsNothing);
       expect(find.text('Cartoons'), findsOneWidget);
+    });
+
+    // BUG-234: the dialog of a network source says that its downloads go,
+    // and the core is asked to delete them.
+    testWidgets('a removed source takes its downloads along', (tester) async {
+      setSurface(tester, const Size(1280, 900));
+      final backend = FakeOfflineBackend()..addCopy('m1', 'Dune', 1 << 20);
+      final offline = OfflineController(backend);
+      final services = await demoServices(offline: offline);
+      await offline.refresh();
+      final nas = await services.createSource(
+        const SourceDraft(
+          type: SourceType.smb,
+          name: 'NAS',
+          address: 'smb://nas/media/Films #1',
+        ),
+      );
+      backend.leftBySource = {'m1'};
+      await tester.pumpWidget(testApp(services, section: Section.settings));
+      await settle(tester);
+      await _openSourcesScreen(tester);
+      await openSourceMenu(tester, nas.id);
+      await tester.tap(find.text(en.settingsRemove).first);
+      await settle(tester, 4);
+      expect(find.textContaining(en.sourcesRemoveDownloads), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, en.settingsRemove));
+      await settle(tester, 6);
+      expect(services.managedSource(nas.id), isNull);
+      expect(offline.downloads, isEmpty);
+    });
+
+    // BUG-234: another device removed the source; its row is already gone.
+    testWidgets('a source removed by sync takes its downloads along', (
+      tester,
+    ) async {
+      final backend = FakeOfflineBackend()..addCopy('m1', 'Dune', 1 << 20);
+      final offline = OfflineController(backend);
+      final sync = FakeDeviceSync(id: 'pc', name: 'PC');
+      final services = await demoServices(offline: offline, sync: sync);
+      await offline.refresh();
+      final nas = await services.createSource(
+        const SourceDraft(
+          type: SourceType.smb,
+          name: 'NAS',
+          address: 'smb://nas/media',
+        ),
+      );
+      backend.leftBySource = {'m1'};
+      // A change that removes no source does not look for left copies.
+      sync.remoteChange();
+      await settle(tester, 6);
+      expect(offline.downloads, hasLength(1));
+      await services.sourceManager.delete(nas.id);
+      await services.library.removeSource(nas.id);
+      sync.remoteChange();
+      await settle(tester, 6);
+      expect(services.managedSource(nas.id), isNull);
+      expect(offline.downloads, isEmpty);
     });
 
     testWidgets('simplified mode banner and no speed test or edit', (

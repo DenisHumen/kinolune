@@ -25,9 +25,15 @@ trap cleanup EXIT
 mkdir -p "$out"
 "$here/media.sh" "$work/Videos"
 
+# SUB-030: a build with a backend address shows the notice about the count of installs. The
+# network is closed and `.invalid` never resolves: no mark can leave the machine.
+printf '[stats]\nurl = "https://stats.invalid"\n' >"$work/server.toml"
+chmod 755 "$work" && chmod 644 "$work/server.toml"
+
 docker build -q -t kn-web-setup-browser "$here" >/dev/null
 docker network create --internal "$name" >/dev/null
 docker run -d --name "$name-server" --network "$name" -v "$work/Videos:/media/Videos:ro" \
+    -v "$work/server.toml:/etc/kinolune-server.toml:ro" -e ALPHA_MEDIA_CONFIG=/etc/kinolune-server.toml \
     -e ALPHA_MEDIA_NAME=Attic "$image" >/dev/null
 for _ in $(seq 60); do
     code=$(docker exec "$name-server" cat /var/lib/kinolune-server/setup-code.txt 2>/dev/null) && break

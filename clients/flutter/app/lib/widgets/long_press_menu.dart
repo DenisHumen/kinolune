@@ -284,6 +284,19 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
   double _pull = 0;
   bool _closing = false;
 
+  final _scroll = ScrollController();
+
+  /// A menu taller than the screen: there a moving finger scrolls it, it
+  /// does not pick (BUG-243).
+  bool get _scrolls =>
+      _scroll.hasClients && _scroll.position.maxScrollExtent > 0;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   GlobalKey _keyOf(LongPressMenuAction<T> a) =>
       _entryKeys.putIfAbsent(a, GlobalKey.new);
 
@@ -320,7 +333,7 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
 
   void _onPointerMove(PointerMoveEvent e) {
     final down = _down;
-    if (down == null) return;
+    if (down == null || _scrolls) return;
     if (!_dragged && (e.position - down).distance < kTouchSlop) return;
     _dragged = true;
     final a = _entryAt(e.position);
@@ -506,6 +519,7 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
         onNotification: _onScroll,
         child: LayoutBuilder(
           builder: (context, box) => SingleChildScrollView(
+            controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(
               parent: ClampingScrollPhysics(),
             ),

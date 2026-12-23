@@ -4,6 +4,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
+import 'package:pa_player/src/engine/parts.dart' show chapterTitle;
 import 'package:pa_player/src/engine/parts.dart' show mediaDisplayName;
 
 void main() {
@@ -129,5 +130,14 @@ void main() {
       uri,
       startsWith('edl://%27%http://h/t/1/%D0%A7;a,b.srt,length=1.500;'),
     );
+  });
+
+  test('BUG-252: a part does not name its chapter with its path', () {
+    const parts = ['/Films/Movie/cd1.mkv', 'http://127.0.0.1/s/cd2.mkv'];
+    expect(chapterTitle(parts[0], parts), isNull);
+    expect(chapterTitle(parts[1], parts), isNull);
+    expect(chapterTitle(' ', parts), isNull);
+    expect(chapterTitle(' The storm ', parts), 'The storm');
+    expect(chapterTitle('The storm', const []), 'The storm');
   });
 }

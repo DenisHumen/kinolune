@@ -42,7 +42,12 @@ import '../../achievements/foreign_player.dart';
 import '../../features/twitch/chat/chat_host.dart';
 import '../../features/twitch/chat/chat_model.dart';
 import '../../flavor.dart';
-import '../../integration/player.dart' show setWindowFullscreen;
+import '../../integration/player.dart'
+    show
+        closeWindowFullscreen,
+        ownsWindowFullscreen,
+        setWindowFullscreen,
+        windowFullscreen;
 import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
 import '../../services/app_services.dart';
@@ -225,9 +230,6 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
   /// The player fills the window: no bar above it (TWI-029).
   var _fullscreen = false;
 
-  /// The window itself is fullscreen because of this screen.
-  var _windowFullscreen = false;
-
   /// The screen's keys; Escape in the chat input gives focus back here.
   final _keys = FocusNode(debugLabel: 'twitch-embed-keys');
 
@@ -344,7 +346,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
       // The player's own fullscreen button: the web view already filled
       // the window (WebKitGTK) or asked for it (WebView2).
       onFullscreen: (on) {
-        if (mounted) setState(() => _fullscreen = on);
+        if (mounted) _setFullscreen(on);
       },
       onBack: _escape,
     );
@@ -448,20 +450,22 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
   }
 
   /// F and the bar's button on desktops: the player fills the window.
-  void _toggleFullscreen() {
-    final on = !_fullscreen;
+  void _toggleFullscreen() => _setFullscreen(!_fullscreen);
+
+  /// The window follows, but the app's own full screen (F11, TV mode)
+  /// stays when the player leaves its (BUG-233).
+  void _setFullscreen(bool on) {
     setState(() => _fullscreen = on);
-    _windowFullscreen = on;
-    unawaited(setWindowFullscreen(on));
+    if (on ? !windowFullscreen.value : ownsWindowFullscreen(this)) {
+      unawaited(setWindowFullscreen(on, viewer: this));
+    }
   }
 
   /// Escape, Back on a remote: leave fullscreen first, then the screen.
   void _escape() {
     if (!mounted) return;
     if (_fullscreen) {
-      setState(() => _fullscreen = false);
-      _windowFullscreen = false;
-      unawaited(setWindowFullscreen(false));
+      _setFullscreen(false);
       return;
     }
     unawaited(Navigator.of(context).maybePop());
@@ -611,7 +615,8 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
     unawaited(_session.close().then((_) => twitch.progressChanged()));
     _surface.dispose();
     if (_phone) unawaited(SystemChrome.setPreferredOrientations(const []));
-    if (_windowFullscreen) unawaited(setWindowFullscreen(false));
+    // Not now: its listeners may not rebuild while the tree is locked.
+    scheduleMicrotask(() => unawaited(closeWindowFullscreen(this)));
     // The panel owns the chat controller; the feed is ours.
     _chat?.close();
     _keys.dispose();
@@ -641,7 +646,10 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
             )
           : KeyedSubtree(
               key: ValueKey('twitch-embed-surface-$_attempt'),
-              child: ForeignPlayerScope(child: _surface.build(context)),
+              child: ForeignPlayerScope(
+                watching: true,
+                child: _surface.build(context),
+              ),
             ),
     );
     final feed = _chat;

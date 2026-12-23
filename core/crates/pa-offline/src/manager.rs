@@ -615,13 +615,26 @@ impl Offline {
             "retry" => queue.retry(job_id).map(|_| ())?,
             "cancel" => {
                 queue.cancel(job_id)?;
-                // The handler, if running, deletes its tmp folder.
                 let _ = queue.remove(job_id);
+                self.drop_partial(job_id);
             }
-            "remove" => queue.remove(job_id)?,
+            "remove" => {
+                queue.remove(job_id)?;
+                self.drop_partial(job_id);
+            }
             _ => return Err(Error::Invalid(format!("action {action:?}"))),
         }
         Ok(())
+    }
+
+    /// Deletes what a cancelled or removed job has copied so far. A running
+    /// handler does it itself when it sees the cancel; nobody else would
+    /// for a paused, waiting or failed job (BUG-234). What cannot be
+    /// deleted now goes at the next start (`clean_tmp`).
+    fn drop_partial(&self, job: JobId) {
+        if !self.inner.queue.is_active(job) {
+            let _ = self.inner.storage.remove_job_tmp(TARGET, job);
+        }
     }
 
     /// Deletes a copy now (the source still has the files); returns the
@@ -648,11 +661,67 @@ impl Offline {
                 if d.state.is_active() {
                     self.control(job, "cancel")?;
                 } else {
-                    let _ = self.inner.queue.remove(job);
+                    let _ = self.control(job, "remove");
                 }
             }
         }
         Ok(freed)
+    }
+
+    /// Deletes what removed sources left on the device (BUG-234): their
+    /// unfinished downloads, and the files of copies whose
+    /// `offline_copies` row went with the source, which no screen shows
+    /// any more. Returns how many of both. A file that cannot be deleted
+    /// (it is playing) stays for the next time.
+    pub fn sweep(&self) -> Result<usize, Error> {
+        // A folder on a drive that is away: forgetting its copies would
+        // leave the files there for good.
+        if !self.folder().is_some_and(|f| f.is_dir()) {
+            return Ok(0);
+        }
+        let mut swept = 0;
+        let sources: HashSet<i64> = {
+            let conn = self.db();
+            let mut stmt = conn.prepare("SELECT id FROM sources")?;
+            stmt.query_map([], |r| r.get(0))?
+                .collect::<Result<_, _>>()?
+        };
+        for job in self.jobs()? {
+            let state = DownloadState::of(job.state);
+            let gone = serde_json::from_value::<CopyPlan>(job.params.clone())
+                .is_ok_and(|p| !sources.contains(&p.source_id));
+            if !gone || state == DownloadState::Done {
+                continue;
+            }
+            let action = if state.is_active() {
+                "cancel"
+            } else {
+                "remove"
+            };
+            if self.control(job.id, action).is_ok() {
+                swept += 1;
+            }
+        }
+        // A copy is committed before it is recorded: the folder of a job
+        // that may still record it (`CopyPlan::folder`) is not a leftover.
+        let orphans: Vec<i64> = {
+            let conn = self.db();
+            let mut stmt = conn.prepare(
+                "SELECT si.id FROM storage_items si WHERE si.target_id = ?1 \
+                 AND NOT EXISTS (SELECT 1 FROM offline_copies c WHERE c.storage_item_id = si.id) \
+                 AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.type = ?2 \
+                     AND j.state NOT IN ('done', 'cancelled') \
+                     AND si.rel_path LIKE '%-' || j.id || ']')",
+            )?;
+            stmt.query_map([TARGET, KIND], |r| r.get(0))?
+                .collect::<Result<_, _>>()?
+        };
+        for item in orphans {
+            if self.inner.storage.delete_item(item).is_ok() {
+                swept += 1;
+            }
+        }
+        Ok(swept)
     }
 
     // --- Retention -----------------------------------------------------
@@ -688,9 +757,11 @@ impl Offline {
         Ok(changed)
     }
 
-    /// [`sync_watched`](Self::sync_watched), then the retention rules and
-    /// the trash of every target.
+    /// [`sweep`](Self::sweep) and [`sync_watched`](Self::sync_watched),
+    /// then the retention rules and the trash of every target. The app
+    /// calls it at the start and after a source was removed.
     pub fn cleanup(&self) -> Result<RetentionReport, Error> {
+        self.sweep()?;
         self.sync_watched()?;
         Ok(self.inner.storage.apply_retention()?)
     }
