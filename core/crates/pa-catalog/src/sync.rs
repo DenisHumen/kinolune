@@ -79,6 +79,14 @@ impl Catalog {
         Ok(pa_sync::profiles::adopt_family(&conn)?)
     }
 
+    /// The join after [`Self::adopt_family_profiles`] did not happen: the
+    /// first profile goes out like any other again
+    /// ([`pa_sync::profiles::forget_adopted`]).
+    pub fn forget_adopted_profiles(&self) -> Result<bool, Error> {
+        let conn = self.lock();
+        Ok(pa_sync::profiles::forget_adopted(&conn)?)
+    }
+
     /// The family's key for sealing source passwords (SYNC-010), `None`
     /// when the device has no family. A new key (another epoch) seals the
     /// synced passwords again.

@@ -262,6 +262,18 @@ pub fn adopt_family(conn: &Connection) -> Result<bool, Error> {
     Ok(true)
 }
 
+/// Takes the mark of [`adopt_family`] back when the join failed: this
+/// device may start a family of its own, and its first profile must go out
+/// there. Returns whether there was a mark.
+pub fn forget_adopted(conn: &Connection) -> Result<bool, Error> {
+    let n = conn.execute(
+        "UPDATE profiles SET sync_seen = NULL
+         WHERE sync_id = 'default' AND sync_seen IS NOT NULL AND sync_stamp IS NULL",
+        [],
+    )?;
+    Ok(n > 0)
+}
+
 /// Forgets what was sent (the device left its family): after the next
 /// pairing every profile goes out again; pending deletions are dropped.
 pub fn reset(conn: &Connection) -> Result<(), Error> {

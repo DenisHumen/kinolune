@@ -139,6 +139,10 @@ impl ProgressSink for Replica {
         Replica::device_id(self)
     }
 
+    fn change_time(&self, now_ms: i64) -> i64 {
+        Replica::change_time(self, now_ms)
+    }
+
     fn record_change(
         &mut self,
         conn: &Connection,
@@ -160,6 +164,10 @@ pub struct AliasedSink<'a> {
 impl ProgressSink for AliasedSink<'_> {
     fn device_id(&self) -> &str {
         self.replica.device_id()
+    }
+
+    fn change_time(&self, now_ms: i64) -> i64 {
+        self.replica.change_time(now_ms)
     }
 
     fn record_change(

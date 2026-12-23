@@ -23,6 +23,8 @@ Both devices must be on the same network.
 2. On the second device: Settings → Devices → type the code into "6-digit code" and press "Connect". On a phone or tablet you can press "Scan QR code" and point the camera at it.
 3. Both devices show that they are paired.
 
+The first profile comes from the first device, the one that showed the code: its name, picture, PIN and kid limits appear on the second one too.
+
 The last step of the setup assistant ("Pair a device") does the same.
 
 "Paired devices" shows which ones are online. "Unpair" removes another device; "Leave" turns sync off on this device (your progress on it stays).

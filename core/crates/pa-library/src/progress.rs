@@ -159,6 +159,14 @@ pub trait ProgressSink {
     /// Id of this device, stored in `progress.device_id`.
     fn device_id(&self) -> &str;
 
+    /// The time the row of a change made at `now_ms` (this device's clock)
+    /// gets. A sink that stamps the change with another clock gives that
+    /// time: [`apply_remote`] compares the row with the stamps of other
+    /// devices, and a row from a fast clock would refuse newer changes.
+    fn change_time(&self, now_ms: i64) -> i64 {
+        now_ms
+    }
+
     /// Called once per change, in order, with the open transaction.
     fn record_change(
         &mut self,
@@ -445,7 +453,7 @@ pub fn report_position(
             position,
             duration,
             watched,
-            now_ms,
+            sink.change_time(now_ms),
             sink.device_id(),
         ],
     )?;
@@ -496,7 +504,7 @@ pub fn mark_watched(
             profile_id,
             key_text,
             kind_str(kind_of_key(key)),
-            now_ms,
+            sink.change_time(now_ms),
             sink.device_id()
         ],
     )?;
@@ -532,7 +540,12 @@ pub fn mark_unwatched(
     tx.execute(
         "UPDATE progress SET watched = 0, position_ms = 0, updated_at_ms = ?3, device_id = ?4
          WHERE profile_id = ?1 AND media_key = ?2",
-        params![profile_id, key_text, now_ms, sink.device_id()],
+        params![
+            profile_id,
+            key_text,
+            sink.change_time(now_ms),
+            sink.device_id()
+        ],
     )?;
     let unwatched = ProgressChange::Unwatched {
         profile: profile.clone(),
