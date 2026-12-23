@@ -477,6 +477,35 @@ final class TVAppUITests: XCTestCase {
         }
     }
 
+    // BUG-240: the first row shows the page from its very top: the tab bar was
+    // cut off.
+    func testTheFirstRowShowsTheTopOfTheGrid() {
+        let app = launch()
+        let remote = XCUIRemote.shared
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        remote.press(.right)
+        let title = app.staticTexts["screen-movies"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        settle()
+        let top = title.frame.minY
+        for downs in [1, 2] {
+            for _ in 0 ..< downs {
+                remote.press(.down)
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+            for _ in 1 ..< downs {
+                remote.press(.up)
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertFalse(app.tabBars.buttons["Movies"].hasFocus)
+            XCTAssertEqual(title.frame.minY, top, accuracy: 2, "after \(downs) rows")
+            remote.press(.up)
+            XCTAssertTrue(app.tabBars.buttons["Movies"].takesFocus(), "after \(downs) rows")
+            settle()
+        }
+    }
+
     // BUG-133: Play of a show names and plays the episode after the watched
     // one, and the row of episodes shows it.
     func testShowPlaysTheNextEpisode() {
