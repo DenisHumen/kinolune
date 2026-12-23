@@ -288,6 +288,8 @@ void main() {
         'frameSearch',
         // UI-039: uploading from a computer's browser into «Личное».
         'webUpload',
+        // MUS-014: the music library in the car.
+        'carplay',
       ];
       for (final k in _keys(en)) {
         expect(
