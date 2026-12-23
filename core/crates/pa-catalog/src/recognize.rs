@@ -1669,6 +1669,25 @@ mod tests {
         assert!(ncop.episodes.is_empty());
     }
 
+    #[test]
+    fn bonus_videos_of_an_sps_folder_join_the_show() {
+        let paths = [
+            "/Anime/[Grp] Akudama Drive [BD 1080p]/[Grp] Akudama Drive - 01 [BD 1080p].mkv",
+            "/Anime/[Grp] Akudama Drive [BD 1080p]/[Grp] Akudama Drive - 02 [BD 1080p].mkv",
+            "/Anime/[Grp] Akudama Drive [BD 1080p]/SPs/[Grp] Akudama Drive - Menu01 [BD 1080p].mkv",
+            "/Anime/[Grp] Akudama Drive [BD 1080p]/SPs/[Grp] Akudama Drive - NCED [BD 1080p].mkv",
+        ];
+        let plans = plan_files(&paths, &groups(&paths));
+        let (works, of) = group_works(&plans);
+        assert_eq!(works.len(), 1, "{works:?}");
+        assert_eq!(of, [Some(0); 4]);
+        for p in &plans[2..] {
+            let p = p.as_ref().unwrap();
+            assert_eq!(p.role, PlanRole::Extra);
+            assert!(p.episodes.is_empty());
+        }
+    }
+
     fn with_nfo(mut g: Vec<Group>, nfo: &str, ids: &[(&str, &str)]) -> Vec<Group> {
         let e = g
             .iter_mut()
