@@ -10,7 +10,16 @@ class MainFlutterWindow: NSWindow {
 
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
-    self.contentViewController = flutterViewController
+    // PLAY-DSK-003: a view around Flutter's own, so that the video can lie
+    // below it.
+    let content = NSViewController()
+    content.view = NSView(frame: flutterViewController.view.frame)
+    content.addChild(flutterViewController)
+    flutterViewController.view.frame = content.view.bounds
+    flutterViewController.view.autoresizingMask = [.width, .height]
+    content.view.addSubview(flutterViewController.view)
+    self.contentViewController = content
+    self.initialFirstResponder = flutterViewController.view
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
@@ -24,6 +33,8 @@ class MainFlutterWindow: NSWindow {
     RemotePanel.shared.attach(messenger, window: self)
     // PLAY-DSK-005: the mini window and the other monitors.
     MiniWindow.shared.attach(messenger, window: self)
+    // PLAY-DSK-003: HDR video below the interface.
+    VideoLayer.shared.attach(messenger, window: self, flutter: flutterViewController)
     // DSN-031: the system «Reduce transparency» flag for the glass.
     SystemTransparency.shared.attach(messenger)
     // BUG-211: VoiceOver and «Reduce motion», which Flutter does not report.

@@ -3,4 +3,5 @@
   - deps: PLAY-DSK-002 · size: L · parallel: yes · веха: M1 · ref: 02 §2.3
   - done when: HDR10-сэмпл выводится в HDR на Windows 11 с HDR-монитором и на KDE Plasma 6; DV P5 без зелёно-фиолетовых цветов.
   - Сделано частично 2026-12-22 (Windows, [ADR-0259](../../adr/0259-windows-hdr-window-under-the-app.md)): на весь экран при включённом «Использовать HDR» фильм HDR10 и HLG выводится в HDR — `vo=gpu-next`, Direct3D 11, своё окно под окном приложения, управление Flutter поверх. Dolby Vision профиля 5 идёт этим путём всегда, на любом мониторе: текстура показывала его с чужими цветами. libmpv для Windows собирается с Direct3D 11 (shaderc, SPIRV-Cross).
-  - Осталось: Linux (Wayland color-management) и macOS (EDR); Dolby Vision профиля 5 на Linux и macOS — в текстуре цвета так же неверны.
+  - Сделано частично 2026-12-23 (macOS, [ADR-NNNN](../../adr/NNNN-macos-hdr-layer-under-flutter.md)): фильм HDR10 и HLG на экране, который умеет ярче белого, идёт в настоящем HDR — и в окне, и на весь экран, управление Flutter поверх. Dolby Vision профиля 5 — в верных цветах на любом экране.
+  - Осталось: Linux (Wayland color-management); Dolby Vision профиля 5 на Linux — в текстуре цвета неверны.
