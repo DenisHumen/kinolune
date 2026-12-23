@@ -28,6 +28,13 @@ type checkpoint struct {
 	timer  *time.Timer
 }
 
+// oldAddress is an address in the deprecated form of the IPv6 settings.
+type oldAddress struct {
+	Address []byte
+	Prefix  uint32
+	Gateway []byte
+}
+
 func newNMState() nmState {
 	return nmState{mem: map[dbus.ObjectPath]settings{}, disk: map[dbus.ObjectPath]settings{}, points: map[dbus.ObjectPath]*checkpoint{}, dhcp: "192.168.1.20"}
 }
@@ -109,11 +116,19 @@ func (f *Fake) profileObject(c nmConn) error {
 		"GetSettings": func() (map[string]map[string]dbus.Variant, *dbus.Error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			return copyOf(f.nm.mem[c.path]), nil
+			s := copyOf(f.nm.mem[c.path])
+			// Every answer of the real one has the old forms too.
+			s["ipv6"]["addresses"] = dbus.MakeVariant([]oldAddress{})
+			s["ipv6"]["routes"] = dbus.MakeVariant([]oldAddress{})
+			return s, nil
 		},
 		"Update2": func(s map[string]map[string]dbus.Variant, flags uint32, _ map[string]dbus.Variant) (map[string]dbus.Variant, *dbus.Error) {
 			if err := f.record("Update2", c.id, flags); err != nil {
 				return nil, err
+			}
+			if v, ok := s["ipv6"]["addresses"]; ok && v.Signature().String() != "a(ayuay)" {
+				return nil, dbus.NewError("org.freedesktop.NetworkManager.Settings.Connection.InvalidProperty",
+					[]any{"ipv6.addresses: can't set property of type 'a(ayuay)' from value of type '" + v.Signature().String() + "'"})
 			}
 			save(s, flags&1 != 0)
 			return map[string]dbus.Variant{}, nil

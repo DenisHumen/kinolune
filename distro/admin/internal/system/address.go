@@ -228,6 +228,13 @@ func (n *NetworkManager) profile(ctx context.Context, p dbus.ObjectPath) (profil
 	if err := n.Bus.call(ctx, nmDest, p, nmIface+".Settings.Connection.GetSettings", []any{&s}); err != nil {
 		return nil, fmt.Errorf("connection %s: %w", p, err)
 	}
+	// NetworkManager gives addresses and routes twice. The old forms are arrays
+	// of structures, which do not survive the way through Go's types: sent back,
+	// they are refused. The new ones say the same.
+	for _, ip := range []string{"ipv4", "ipv6"} {
+		delete(s[ip], "addresses")
+		delete(s[ip], "routes")
+	}
 	return s, nil
 }
 
@@ -284,8 +291,8 @@ func (s AddressSettings) apply(old profile) profile {
 	if v4 == nil {
 		v4 = map[string]dbus.Variant{}
 	}
-	// addresses and dns are the old forms of the same values.
-	for _, k := range []string{"addresses", "address-data", "address-labels", "gateway", "dns", "dns-data", "ignore-auto-dns"} {
+	// dns is the old form of dns-data.
+	for _, k := range []string{"address-data", "address-labels", "gateway", "dns", "dns-data", "ignore-auto-dns"} {
 		delete(v4, k)
 	}
 	v4["method"] = dbus.MakeVariant(s.IPv4.Method)
