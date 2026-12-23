@@ -16,6 +16,7 @@ decided here, so that it is tested on any system without an Apple account
                                 output (stdin): IDENTITY, IDENTITY_NAME, TEAM_ID
   order BUNDLE                  code to sign, nested first, the bundle last;
                                 "<path>\\t<entitlements file or ->" per line
+  entitlements FILE             the file without comments, for codesign (stdout)
   signature TEAM RUNTIME        `codesign -dvvv` output (stdin): Developer ID,
                                 team, hardened runtime, timestamp
   notary FILE                   notarytool JSON: prints the id, fails unless
@@ -272,12 +273,13 @@ FORBIDDEN_ENTITLEMENTS = {
 }
 
 
-def check_entitlements(file: pathlib.Path) -> None:
+def check_entitlements(file: pathlib.Path) -> dict:
     with file.open("rb") as f:
         rights = plistlib.load(f)
     bad = sorted(k for k in FORBIDDEN_ENTITLEMENTS if rights.get(k))
     if bad:
         raise SigningError(f"{file.name} asks for {', '.join(bad)}: not allowed in a Developer ID build")
+    return rights
 
 
 # --- results of Apple's tools -----------------------------------------------
@@ -480,6 +482,7 @@ COMMANDS = {
     "environment": lambda name, file: check_environment(name, _json(file)),
     "identity": lambda kind: "\n".join(f"{k}={v}" for k, v in pick_identity(kind, sys.stdin.read()).items()),
     "order": _order,
+    "entitlements": lambda file: _plist_out(check_entitlements(pathlib.Path(file))),
     "signature": lambda team, runtime: check_signature(sys.stdin.read(), team, runtime == "runtime"),
     "notary": lambda file: notary_id(_json(file)),
     "store-order": _store_order,

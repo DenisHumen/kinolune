@@ -70,7 +70,11 @@ sign_app() {
         args=(--options runtime)
         # Without the flag codesign writes no entitlements at all: those of
         # the ad-hoc build are not kept.
-        [ "$rights" = - ] || args+=(--entitlements "$rights")
+        if [ "$rights" != - ]; then
+            # Comments out: the parser of codesign is not a full XML parser.
+            python3 -B "$logic" entitlements "$rights" > "$work/rights.plist"
+            args+=(--entitlements "$work/rights.plist")
+        fi
         sign "${args[@]}" "$path"
         check "$path" runtime
     done < "$work/order"

@@ -316,6 +316,8 @@ if name == "codesign":
     elif "--entitlements" in args:
         rights = pathlib.Path(args[args.index("--entitlements") + 1])
         info = pathlib.Path(args[-1]) / "Info.plist"
+        if not info.is_file():
+            info = pathlib.Path(args[-1]) / "Contents/Info.plist"
         if info.is_file():
             (root / "rights").mkdir(exist_ok=True)
             shutil.copy(rights, root / "rights" / plistlib.loads(info.read_bytes())["CFBundleIdentifier"])
@@ -506,6 +508,9 @@ class Scripts(unittest.TestCase):
             self.assertNotIn("--preserve-metadata=entitlements", call)
             self.assertEqual("runtime" in call, not name.endswith(".dmg"))
             self.assertEqual("--entitlements" in call, name == "Kinolune.app")
+        rights = (self.fake / "rights/app.kinolune").read_bytes()
+        self.assertEqual(plistlib.loads(rights), {})
+        self.assertNotIn(b"<!--", rights)
 
         steps = [" ".join([c[0], c[1], pathlib.Path(c[2] if c[0] == "notarytool" else c[-1]).suffix]) for c in self.calls("xcrun")]
         self.assertEqual(steps[:6], [
