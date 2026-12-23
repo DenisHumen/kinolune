@@ -24,6 +24,7 @@ stub logger 'exit 0'
 stub dbus-update-activation-environment 'exit 0'
 # The stand-ins must not touch programs of the machine that runs the test.
 stub pkill 'exit 0'
+stub systemctl 'exit 0'
 stub plasma 'echo plasma >> "${LOG}"'
 good_compositors() {
     stub kwin_wayland 'echo kwin >> "${LOG}"; "${@: -1}"; exit 0'

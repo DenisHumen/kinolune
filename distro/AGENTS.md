@@ -4,7 +4,7 @@
 
 Общие правила — в корневом [AGENTS.md](../AGENTS.md). Подробности — [distro/README.md](README.md), решения — ADR-0010. По ADR-0011 NAS-ОС идёт после релиза 0.1 клиентов.
 
-- **Что здесь:** image-based ОС на bootc: `Containerfile`, `packages.txt`, `rootfs/`, скрипты в `scripts/`, VM-тест в `tests/`. Владелец — workstream DIST.
+- **Что здесь:** image-based ОС на bootc: `Containerfile`, `packages.txt`, `rootfs/`, скрипты в `scripts/`, VM-тест в `tests/`; издание Desktop — `desktop/` (DIST-042). Владелец — workstream DIST.
 - **Нужно:** docker (пользователь в группе `docker`) или rootful podman; для VM-тестов — `qemu-system-x86_64`, OVMF (для `vm-install.sh`), `/dev/kvm`, `ssh`, `python3`, ~6–10 GB диска. sudo на хосте не нужен. Нет QEMU на машине — его можно держать в контейнере и передать префикс `QEMU_EXEC="docker exec <контейнер>"` (контейнер с `--network host --pid host --device /dev/kvm`, от своего пользователя, с теми же путями). Сборка образа теперь собирает и медиасервер с FFmpeg (DIST-019): первый раз дольше, параллельность — `MEDIA_JOBS`. Podman, в отличие от docker, не ходит в локальный реестр тестов по HTTP: нужен `insecure = true` для `localhost:5000` в `/etc/containers/registries.conf.d/`. На ядре 6.6 (WSL2, Docker Desktop) не монтируется XFS нового `mkfs.xfs`: `make-disk.sh` там нужен `mkfs.xfs -c options=/usr/share/xfsprogs/mkfs/lts_6.6.conf`.
 
 ## Сборка и тесты (из корня репозитория)
@@ -12,6 +12,9 @@
 ```bash
 distro/scripts/build-image.sh localhost/alpha-os:dev   # сборка образа + bootc container lint
 distro/tests/branding.sh localhost/alpha-os:dev        # брендинг Kinolune OS в образе, fastfetch (DIST-003)
+distro/scripts/build-image.sh --desktop                # издание Desktop (DIST-042), см. distro/desktop/README.md
+distro/desktop/tests/session-test.sh                   # правила сеанса Desktop, секунды, без VM
+distro/tests/vm-desktop.sh                             # ~40 мин: Desktop с экраном: режим ТВ, переключение, падения, обновление, откат
 distro/tests/vm-switch-rollback.sh                     # ~10 мин: switch → rollback → upgrade → digest-пин
 distro/tests/vm-greenboot.sh                           # ~30 мин: проверки greenboot и автооткат плохого обновления (DIST-011)
 distro/tests/vm-os-update.sh                           # ~15 мин: обновление и откат ОС через API медиасервера (DIST-035, DIST-019)

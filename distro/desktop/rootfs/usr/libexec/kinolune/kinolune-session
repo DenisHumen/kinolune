@@ -9,8 +9,14 @@ set -u
 . "${KL_LIB:-/usr/libexec/kinolune/session-lib.sh}"
 APP="${KL_APP_RUNNER:-/usr/libexec/kinolune/kinolune-tv-app}"
 
-# The app's notice agent outlives its window and would keep the session open.
-stop_leftovers() { pkill -TERM -u "${UID}" -x kinolune 2>/dev/null || true; }
+# After TV mode: the app's notice agent outlives its window and would keep the
+# session open; the services of the user must not see a display that is gone.
+stop_leftovers() {
+    pkill -TERM -u "${UID}" -x kinolune 2>/dev/null
+    systemctl --user stop kinolune-tv.target 2>/dev/null
+    systemctl --user unset-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP \
+        KINOLUNE_OS_SESSION 2>/dev/null
+}
 
 run_tv() {
     export XDG_CURRENT_DESKTOP=Kinolune XDG_SESSION_DESKTOP=kinolune
