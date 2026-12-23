@@ -104,6 +104,19 @@ SPIRV_CROSS_URL="https://github.com/KhronosGroup/SPIRV-Cross/archive/${SPIRV_CRO
 SPIRV_CROSS_SHA256=b18cbcbc564ba21853e2d77956de949157cf70cf50928a7f97a5287e70494093
 SPIRV_CROSS_LICENSE="Apache-2.0"
 
+# EGL headers, Windows only (PLAY-DSK-010): mpv takes a decoded frame into the
+# app's OpenGL ES (ANGLE's libEGL.dll, loaded at run time) without a copy
+# through system memory. Declarations only, nothing of them is linked.
+EGL_HEADERS_VERSION=aa39a34729e6d20b0b982e279c351976a5c91075
+EGL_HEADERS_URL="https://github.com/KhronosGroup/EGL-Registry/archive/${EGL_HEADERS_VERSION}/EGL-Registry-${EGL_HEADERS_VERSION}.tar.gz"
+EGL_HEADERS_SHA256=30de85cedb5be74632ac283c9a645705016e2779845fc4e15d8bea0dd0ad44c4
+EGL_HEADERS_LICENSE="Apache-2.0 AND MIT (headers)"
+
+ANGLE_HEADER_VERSION=191ce2f28c96e592534fe14206c32235b356fe47
+ANGLE_HEADER_URL="https://raw.githubusercontent.com/google/angle/${ANGLE_HEADER_VERSION}/include/EGL/eglext_angle.h"
+ANGLE_HEADER_SHA256=19067ae1c632f194859591f173cb8bc2db562489847b118fc7e61f3ef8831435
+ANGLE_HEADER_LICENSE="BSD-3-Clause (header)"
+
 # MoltenVK (Vulkan on Metal), Apple targets only: the static library of the
 # official Khronos release (no private APIs), linked into libmpv. Used by
 # Apple targets only, but the release tarball itself goes into the
@@ -139,7 +152,7 @@ CARGO_C_SHA256_AARCH64_LINUX=8a04c74e5e430a8d508142cdbe6174583b9f268f16904484484
 CARGO_C_SHA256_AARCH64_DARWIN=6fe6bafcf55d357eed1afa7c2114a793d264993898f60d46e4bef4558b2b2ed4
 
 # Packages added by this build (FFmpeg and its deps come from tools/ffmpeg).
-PA_MPV_PACKAGES="glad jinja markupsafe fast_float vulkan_headers glslang shaderc spirv_tools spirv_headers spirv_cross libdovi libplacebo libdisplay_info mpv mediakit_helper"
+PA_MPV_PACKAGES="glad jinja markupsafe fast_float vulkan_headers glslang shaderc spirv_tools spirv_headers spirv_cross egl_headers angle_header libdovi libplacebo libdisplay_info mpv mediakit_helper"
 # Binary inputs of Apple targets (not sources; still packed into the source
 # bundle, see MOLTENVK_* above).
 PA_MPV_APPLE_BINARIES="moltenvk"
