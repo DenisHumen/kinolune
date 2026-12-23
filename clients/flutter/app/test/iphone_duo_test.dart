@@ -103,6 +103,8 @@ int _firstTile(WidgetTester t) {
 }
 
 void main() {
+  setUpAll(loadAppFonts);
+
   for (final (name, size, fold) in [
     ('outer', _outer, null),
     ('outer on its side', _outer.flipped, null),
