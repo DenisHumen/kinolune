@@ -154,13 +154,13 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
     }
     // Its future ends with the player: before the session began, that means
     // that there was no player at all.
-    final begun = Completer<bool>();
-    void end(bool value) {
-      if (!begun.isCompleted) begun.complete(value);
+    final begun = Completer<RemoteNo?>();
+    void end(RemoteNo? no) {
+      if (!begun.isCompleted) begun.complete(no);
     }
 
     void onSession() {
-      if (s.handoff.playingItemId == item.id) end(true);
+      if (s.handoff.playingItemId == item.id) end(null);
     }
 
     s.handoff.session.addListener(onSession);
@@ -171,17 +171,19 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
         startPositionMs: from,
         askVersion: false,
         wanted: wanted,
+        // A disc read anew may turn out protected only now.
+        onUnplayable: (_) => end(RemoteNo.unplayable),
       ).then(
-        (_) => end(false),
+        (_) => end(RemoteNo.failed),
         onError: (Object e) {
           debugPrint('Remote: player not opened: ${e.runtimeType}');
-          end(false);
+          end(RemoteNo.failed);
         },
       ),
     );
-    final plays = await begun.future;
+    final no = await begun.future;
     s.handoff.session.removeListener(onSession);
-    return plays ? null : RemoteNo.failed;
+    return no;
   }
 
   /// A disc is read before the old player closes: a protected one has a

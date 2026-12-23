@@ -74,7 +74,9 @@ import '../widgets/k_overlays.dart';
 /// Without [askVersion] a movie with several versions plays its default one:
 /// another device asked for it (EXT-002). Media3 is not used then: it tells
 /// no state, so the remote could neither see nor control it (EXT-005). Once
-/// [wanted] says no, a player that is not open yet does not open.
+/// [wanted] says no, a player that is not open yet does not open. With
+/// [onUnplayable] a file that cannot be played opens no dialog: nobody may be
+/// there to close it, and who asked hears it instead.
 Future<void> playVideo(
   BuildContext context,
   LibraryItem original, {
@@ -83,6 +85,7 @@ Future<void> playVideo(
   ServerTranscode? transcode,
   bool askVersion = true,
   bool Function()? wanted,
+  void Function(Unplayable reason)? onUnplayable,
 }) async {
   // SRV-025: a title only the user's servers have picks its server.
   if (isFamilyItem(original)) return openFamilyTitle(context, original);
@@ -92,7 +95,9 @@ Future<void> playVideo(
   bool dropped() => !(wanted?.call() ?? true);
   // LIB-020: a disc image and the like say why instead of opening the player.
   if (item.unplayable case final reason?) {
-    return showUnplayable(context, reason);
+    if (onUnplayable == null) return showUnplayable(context, reason);
+    onUnplayable(reason);
+    return;
   }
   final services = Services.read(context);
   // PLAY-017: a Blu-ray or DVD plays its main title; a protected one says
@@ -100,7 +105,10 @@ Future<void> playVideo(
   final disc = await discOf(services.library, item);
   if (!context.mounted || dropped()) return;
   if (disc?.protection != null) {
-    return showUnplayable(context, Unplayable.protectedDisc);
+    const reason = Unplayable.protectedDisc;
+    if (onUnplayable == null) return showUnplayable(context, reason);
+    onUnplayable(reason);
+    return;
   }
   final l = context.l10n;
   // MUS-003: music is global state; a video pauses it and offers it back.

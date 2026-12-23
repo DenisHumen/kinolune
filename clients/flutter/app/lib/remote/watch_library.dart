@@ -97,11 +97,24 @@ class WatchLibrary {
   }
 
   /// The device the watch started a title on last.
-  Future<String?> lastDevice() =>
-      services.preferences.read(Preferences.watchLastDevice);
+  Future<String?> lastDevice() async {
+    try {
+      return await services.preferences.read(Preferences.watchLastDevice);
+    } catch (e) {
+      debugPrint('Watch library: no last device: ${e.runtimeType}');
+      return null;
+    }
+  }
 
-  Future<void> startedOn(String device) =>
-      services.preferences.write(Preferences.watchLastDevice, device);
+  /// Only the choice of the next time: without it the title plays all the
+  /// same.
+  Future<void> startedOn(String device) async {
+    try {
+      await services.preferences.write(Preferences.watchLastDevice, device);
+    } catch (e) {
+      debugPrint('Watch library: last device not kept: ${e.runtimeType}');
+    }
+  }
 
   /// The film or episode [id] when this mode lets the watch start it.
   Future<LibraryItem?> startable(String id) async {

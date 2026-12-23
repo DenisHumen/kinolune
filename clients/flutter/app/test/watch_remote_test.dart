@@ -68,6 +68,20 @@ class _Stuck extends FakeDeviceSync {
   Future<bool> start() => Completer<bool>().future;
 }
 
+/// The device started on last can be neither written nor read.
+class _FullDisk extends MemoryPreferences {
+  @override
+  Future<String?> read(String key) => key == Preferences.watchLastDevice
+      ? Future.error(StateError('damaged'))
+      : super.read(key);
+
+  @override
+  Future<void> write(String key, String? value) =>
+      key == Preferences.watchLastDevice
+      ? Future.error(StateError('no space'))
+      : super.write(key, value);
+}
+
 /// As mpv: the new volume is reported a moment after it was set.
 class _SlowVolume extends FakePlayerEngine {
   double asked = 100;
@@ -310,8 +324,9 @@ void main() {
         FakeDeviceSync phone, {
         bool ready = true,
         FakeProfiles? profiles,
+        MemoryPreferences? preferences,
       }) async {
-        prefs = MemoryPreferences()
+        prefs = (preferences ?? MemoryPreferences())
           ..values[Preferences.profilesPickerOnStart] = 'false';
         s = await demoServices(
           sync: phone,
@@ -544,6 +559,20 @@ void main() {
         expect(heard.single.key, (await phone.itemKeys(film))!.key);
         expect(shown(), containsPair('device', 'ktv'));
         expect(prefs.values[Preferences.watchLastDevice], 'ktv');
+      });
+
+      test('it plays, though the device cannot be remembered', () async {
+        final (tv, _, phone) = await _family();
+        await open(phone, preferences: _FullDisk());
+        hears(tv, (c, answer) async {
+          await _tell(tv, _state);
+          await answer(RemoteAnswerAt.playing);
+        });
+        expect(await start(film), {'ok': true});
+        expect(shown(), containsPair('device', 'ktv'));
+        final page = (await ask('devices') as Map)['page'] as Map;
+        expect(page['devices'], hasLength(2));
+        expect(page['chosen'], 'ktv');
       });
 
       test('why it does not start', () async {

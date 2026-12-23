@@ -204,9 +204,10 @@ class _Device {
   }
 }
 
-/// A film on a disc that is protected, or whose disk does not answer.
+/// A film on a disc that is protected, or whose disk does not answer, or
+/// that turns out protected only when it is read a second time.
 class _Discs extends FakeLibrary implements LibraryDisc {
-  _Discs() : super.items(const [film, protectedDisc, sleepingDisc]);
+  _Discs() : super.items(const [film, protectedDisc, sleepingDisc, lateDisc]);
 
   static const film = LibraryItem(
     id: 'm1',
@@ -226,11 +227,23 @@ class _Discs extends FakeLibrary implements LibraryDisc {
     title: 'Third Film',
     filePath: '/media/Movies/Third Film.iso',
   );
+  static const lateDisc = LibraryItem(
+    id: 'm4',
+    kind: ItemKind.movie,
+    title: 'Fourth Film',
+    filePath: '/media/Movies/Fourth Film.iso',
+  );
+
+  /// How often [lateDisc] was read.
+  int lateReads = 0;
 
   @override
   Future<DiscPlayback?> discPlayback(LibraryItem item) => switch (item.id) {
     'm2' => Future.value(const DiscPlayback(bluRay: true, protection: 'aacs')),
     'm3' => Completer<DiscPlayback?>().future,
+    'm4' => Future.value(
+      DiscPlayback(bluRay: true, protection: ++lateReads > 1 ? 'aacs' : null),
+    ),
     _ => Future.value(),
   };
 }
@@ -1334,6 +1347,26 @@ void main() {
       expect(find.byType(PlayerScreen), findsOneWidget);
       expect(engines.single.state.value.playing, isTrue);
       expect(s.handoff.playingItemId, _Discs.film.id);
+      await _close(t, s);
+    });
+
+    testWidgets('a disc found protected while the player opens', (t) async {
+      final library = _Discs();
+      final (s, tv, engines) = await app(t, library: library);
+      _askFor(tv, _Discs.lateDisc.id, id: 'q1');
+      await settle(t);
+      expect(library.lateReads, 2);
+      expect(
+        [for (final a in _answers(tv)) (a.$2, a.$3)],
+        [
+          (RemoteAnswerAt.opening, null),
+          (RemoteAnswerAt.no, RemoteNo.unplayable),
+        ],
+      );
+      expect(find.byKey(const ValueKey('unplayable-dialog')), findsNothing);
+      expect(find.byType(PlayerScreen), findsNothing);
+      expect(engines, isEmpty);
+      expect(s.handoff.playingItemId, isNull);
       await _close(t, s);
     });
 

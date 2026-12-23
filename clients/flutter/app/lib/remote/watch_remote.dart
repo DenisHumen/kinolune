@@ -555,7 +555,7 @@ class WatchRemote {
         return again ? _no(no.wire) : _refused(no);
       }
       _picked = s.device;
-      await library.startedOn(s.device);
+      unawaited(library.startedOn(s.device));
       await _heard(s.device, time);
       _tell();
       return {'ok': true};
