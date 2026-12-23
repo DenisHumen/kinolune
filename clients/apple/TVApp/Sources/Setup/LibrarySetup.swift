@@ -17,6 +17,14 @@ protocol LibrarySetup: Sendable {
     func listen(_ listener: FamilyListener)
     /// UI-050: what plays here, for the phones; nil: the player closed.
     func tellPlaying(_ playing: FamilyPlaying?)
+    /// SYNC-023: where the player here is, for the other devices.
+    func beat(_ beat: LivePlayback.Beat)
+    /// The app is in front or not: the pace of the sync through a folder.
+    func setForeground(_ foreground: Bool)
+    /// SYNC-023: sync through the cloud (Kinolune+).
+    func cloudSync() throws -> FamilyCloud
+    func setCloudSync(_ on: Bool) throws -> FamilyCloud
+    func cloudSyncNow(base: URL, account: String, token: String) throws -> FamilyCloud
     func offer() throws -> FamilySetupOffer
     /// nil: no phone yet.
     func wait() throws -> FamilySetupReceived?
@@ -57,6 +65,23 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
     func listen(_ listener: FamilyListener) { family.listen(listener: listener) }
     func tellPlaying(_ playing: FamilyPlaying?) {
         do { try family.tellPlaying(playing: playing) } catch { print("Remote: not told: \(error)") }
+    }
+
+    func beat(_ beat: LivePlayback.Beat) {
+        do {
+            _ = try family.heartbeat(
+                itemId: beat.itemID, positionMs: beat.positionMs,
+                durationMs: beat.durationMs > 0 ? beat.durationMs : nil, playing: beat.playing
+            )
+        } catch { print("Live progress: not told: \(error)") }
+    }
+
+    func setForeground(_ foreground: Bool) { family.setForeground(foreground: foreground) }
+
+    func cloudSync() throws -> FamilyCloud { try family.cloudSync() }
+    func setCloudSync(_ on: Bool) throws -> FamilyCloud { try family.setCloudSync(on: on) }
+    func cloudSyncNow(base: URL, account: String, token: String) throws -> FamilyCloud {
+        try family.cloudSyncNow(baseUrl: base.absoluteString, accountId: account, serviceToken: token)
     }
 
     func offer() throws -> FamilySetupOffer { try family.setupOffer() }
@@ -117,6 +142,32 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
     func stop() {}
     func listen(_: FamilyListener) {}
     func tellPlaying(_: FamilyPlaying?) {}
+    func beat(_: LivePlayback.Beat) {}
+    func setForeground(_: Bool) {}
+
+    /// Rounds the cloud was asked for (tests).
+    private(set) var rounds = 0
+    private var cloud = CloudSync.off
+    /// What the next rounds answer (tests).
+    var cloudError: String?
+    func cloudSync() -> FamilyCloud { lock.withLock { cloud } }
+    func setCloudSync(_ on: Bool) -> FamilyCloud {
+        lock.withLock {
+            cloud.enabled = on
+            return cloud
+        }
+    }
+
+    func cloudSyncNow(base _: URL, account _: String, token _: String) -> FamilyCloud {
+        lock.withLock {
+            rounds += 1
+            cloud.lastError = cloudError
+            if cloudError == nil { cloud.lastSyncMs = 1 }
+            cloud.devices = 1
+            return cloud
+        }
+    }
+
     func offer() throws -> FamilySetupOffer {
         FamilySetupOffer(code: "123456", qr: "kinolune://setup?v=1&c=123456&n=Apple%20TV")
     }

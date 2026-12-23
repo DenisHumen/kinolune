@@ -19,6 +19,9 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    # SYNC-023: address of the account backend (Kinolune+). Empty: the app
+    # has no accounts. Set it on the command line of xcodebuild.
+    KINOLUNE_ACCOUNT_URL: ""
     GENERATE_INFOPLIST_FILE: YES
     DEAD_CODE_STRIPPING: YES
     # PACoreFFI.xcframework has only an arm64 tvOS simulator slice; Intel Macs
@@ -148,6 +151,7 @@ targets:
     info:
       path: Info.plist
       properties:
+        KinoluneAccountURL: $(KINOLUNE_ACCOUNT_URL)
         NSLocalNetworkUsageDescription: Kinolune looks for media servers and shared folders on your local network.
         NSBonjourServices:
           - _projectalpha._tcp

@@ -20,7 +20,12 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart'
-    show SystemPip, ReplayGainMode, SkipMode, kSkipStepsSeconds;
+    show
+        ReplayGainMode,
+        SkipMode,
+        SystemPip,
+        WindowDisplayMatcher,
+        kSkipStepsSeconds;
 
 import '../achievements/achievements_controller.dart';
 import '../achievements/achievements_ui.dart';
@@ -86,6 +91,7 @@ import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
 import '../services/settings_group.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/named_field.dart';
 
 export '../services/settings_group.dart' show SettingsGroup;
 
@@ -210,23 +216,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onKeyEvent: _fieldKey,
         child: ListenableBuilder(
           listenable: _query,
-          builder: (context, _) => TextField(
-            key: const ValueKey('settings-search'),
+          builder: (context, _) => NamedField(
+            name: l.settingsSearchHint,
             controller: _query,
-            focusNode: _field,
-            textInputAction: TextInputAction.search,
-            style: Theme.of(context).textTheme.bodyLarge,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: l.settingsSearchHint,
-              suffixIcon: _query.text.isEmpty
-                  ? null
-                  : IconButton(
-                      key: const ValueKey('settings-search-clear'),
-                      tooltip: l.commonClear,
-                      onPressed: _query.clear,
-                      icon: const Icon(Icons.close),
-                    ),
+            child: TextField(
+              key: const ValueKey('settings-search'),
+              controller: _query,
+              focusNode: _field,
+              textInputAction: TextInputAction.search,
+              style: Theme.of(context).textTheme.bodyLarge,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: l.settingsSearchHint,
+                suffixIcon: _query.text.isEmpty
+                    ? null
+                    : IconButton(
+                        key: const ValueKey('settings-search-clear'),
+                        tooltip: l.commonClear,
+                        onPressed: _query.clear,
+                        icon: const Icon(Icons.close),
+                      ),
+              ),
             ),
           ),
         ),
@@ -1543,8 +1553,11 @@ class _PlaybackSection extends StatelessWidget {
           ),
         ),
         // PLAY-AND-005: frame rate and resolution of the TV.
-        // PLAY-DSK-008: the monitor of a Windows computer.
-        if (currentDesktopOs == DesktopOs.windows)
+        // PLAY-DSK-008: the monitor of a computer; on Linux where the
+        // desktop lets it be changed.
+        if (currentDesktopOs == DesktopOs.windows ||
+            currentDesktopOs == DesktopOs.linux &&
+                WindowDisplayMatcher.available)
           monitorFrameRateTile(context)
         else if (FormFactorScope.of(context) == FormFactor.tv)
           ...displayMatchTiles(context),
@@ -1748,6 +1761,15 @@ class _MusicSection extends StatelessWidget {
           },
           onChanged: (m) => services.setMusicAudio(replayGain: m),
         ),
+        if (AppServices.musicExclusiveAvailable)
+          SettingsSwitchTile(
+            key: const ValueKey('settings-music-exclusive'),
+            icon: Icons.high_quality_outlined,
+            title: l.settingsMusicExclusive,
+            subtitle: l.settingsMusicExclusiveSubtitle,
+            value: profile.exclusive,
+            onChanged: (v) => services.setMusicAudio(exclusive: v),
+          ),
         // MUS-015: the 10-band equalizer of the profile.
         const EqualizerTile(),
         // MUS-006: LRCLIB for lyrics the files do not have (privacy).

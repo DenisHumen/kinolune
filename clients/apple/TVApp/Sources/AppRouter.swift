@@ -17,6 +17,8 @@ enum AppRoute: Hashable {
     case status
     /// TV-008, TV-009: Settings → Sources (state and passwords).
     case sources
+    /// SYNC-023: the Kinolune+ account.
+    case account
     /// TV-008: filling an empty library.
     case setup
     case addSource

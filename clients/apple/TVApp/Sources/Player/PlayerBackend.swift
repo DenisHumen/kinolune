@@ -40,11 +40,14 @@ protocol PlayerBackend: AnyObject {
     var fallback: (() throws -> PlayerBackend)? { get }
     /// AVPlayer, which takes only what the core picked for it.
     var isSystemPlayer: Bool { get }
+    /// Dolby Atmos or DTS:X of the track that plays; nil: none, or unknown.
+    var soundObjects: SoundObjects? { get }
 }
 
 extension PlayerBackend {
     var fallback: (() throws -> PlayerBackend)? { nil }
     var isSystemPlayer: Bool { false }
+    var soundObjects: SoundObjects? { nil }
 }
 
 /// Picks the engine for an item: the simulated clip of the fixture, the
@@ -185,6 +188,7 @@ final class SampleBufferBackend: PlayerBackend {
     private let surface: CaptionedSurface
     var videoView: UIView? { surface }
     var fallback: (() throws -> PlayerBackend)? { { try MPVBackend() } }
+    var soundObjects: SoundObjects? { engine.soundObjects }
 
     init() {
         let logger = Logger(subsystem: "app.kinolune.tv", category: "engine")
@@ -216,8 +220,7 @@ final class SampleBufferBackend: PlayerBackend {
         }
     }
     func setSubtitleDelay(milliseconds: Int64) throws { engine.setSubtitleDelay(milliseconds: milliseconds) }
-    /// The system stops a display layer of a hidden app by itself.
-    func setVideoSuspended(_: Bool) {}
+    func setVideoSuspended(_ suspended: Bool) { engine.setVideoSuspended(suspended) }
 
     func close() {
         engine.setSubtitleTextHandler(nil)

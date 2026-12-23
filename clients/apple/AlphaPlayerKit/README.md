@@ -71,7 +71,8 @@ try engine.openMedia(request: OpenRequest(items: [MediaSource(uri: hlsURL, title
 
 - `EngineEventHub` — слушатель движка, который раздаёт каждое событие с состоянием после него нескольким получателям (OSD, Now Playing, PiP); состояние — свёртка `engineStateApply`.
 - `MPVSampleBufferRenderer` — кадры mpv в `AVSampleBufferDisplayLayer`: `mpv_render_context` с `MPV_RENDER_API_TYPE_SW`, `vo=libmpv` на время работы (переключается во время воспроизведения), `bgr0` → `CVPixelBuffer` → `CMSampleBuffer`, размер — `renderBox`. Контекст освобождается до уничтожения ядра (`closeEngine`).
-- `PictureInPicture` — `AVPictureInPictureController` с этим слоем (iOS 15+, macOS 12+, tvOS 15+): `start()` переводит видео в слой и открывает окно PiP, когда система разрешит; при закрытии видео возвращается в Metal; управление в окне PiP — через `NowPlayingSession.handle`.
+- `FallbackEngine` — свой движок (PLAY-APL-005), а для файла, который он не открыл, libmpv: снаружи это один `PlayerEngine`.
+- `PictureInPicture` со своим движком берёт его же слой; для mpv — `AVPictureInPictureController` с этим слоем (iOS 15+, macOS 12+, tvOS 15+): `start()` переводит видео в слой и открывает окно PiP, когда система разрешит; при закрытии видео возвращается в Metal; управление в окне PiP — через `NowPlayingSession.handle`.
 - `NowPlayingSession` — `MPNowPlayingInfoCenter` (название, вторая строка, обложка, длительность, позиция, скорость, место в плейлисте; `NowPlayingInfo.make` — чистая функция) и `MPRemoteCommandCenter` (play/pause/toggle, перемотка по шкале, ±10 с, следующий/предыдущий, скорость) для любого `PlayerEngine`.
 - `PlaybackAudioSession` (iOS, tvOS) — `.playback` + `.moviePlayback`, прерывания, отключение наушников → пауза, текущий вывод (`AudioRoute`, AirPlay).
 - `MPVEngine.setVideoSuspended(_:)` — `vo=null` без остановки звука (iOS не даёт GPU в фоне).
@@ -104,6 +105,7 @@ clients/apple/AlphaPlayerKit/scripts/test.sh tvos /tmp/pa-fixtures /tmp/pa-qa-me
 - `MockEngineRoundTripTests` — mock ядра через те же FFI-трейты: привязки и раннер работают на платформе.
 - `SystemIntegrationTests` — хаб событий и Now Playing с командами на mock-движке ядра; кадры mpv в `AVSampleBufferDisplayLayer` и возврат вывода (`vo`) без остановки воспроизведения, освобождение рендерера при закрытии движка.
 - `AVPlayerEngineContractTests` — те же 16 случаев на `AVPlayerEngine` с `contract-*.mp4`. Идут вместе с остальными, медиа — те же `PA_PLAYER_FIXTURES`. Случай ждёт в фоновом потоке: AVPlayer сообщает о готовности через главный. `testHEVCTags` — HEVC с меткой `hev1` AVPlayer играет без картинки, движок обязан вернуть ошибку.
+- `SubtitleGoldenTests` — ASS, PGS и VobSub своего движка против эталонных кадров mpv (`tools/mpv/tests/subtitles`); `make-fixtures.sh` делает для них файлы и требует DejaVu Sans (`brew install --cask font-dejavu`).
 - `SidecarSubtitlesTests`, `AVPlayerSupportTests` — разбор SRT/WebVTT, FourCC → кодек, запись Dolby Vision, id дорожек, правила скорости и громкости; без Apple-фреймворков, идут и в `linux-dev-test.sh`.
 - `MPVMediaTests` — MKV из QA-002 (H.264 Hi10P, HEVC Main10, HDR10, AC-3, E-AC-3, TrueHD, DTS, FLAC 7.1, PGS, VobSub, мультидорожечный `t-multi`) открываются и играют; libmpv собран с `-Dgpl=false`.
 

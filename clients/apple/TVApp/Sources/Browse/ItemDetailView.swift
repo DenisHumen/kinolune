@@ -25,6 +25,8 @@ struct ItemDetailView: View {
 
     @EnvironmentObject private var browse: BrowseModel
     @EnvironmentObject private var router: AppRouter
+    /// SYNC-023: where another device is in this title right now.
+    @ObservedObject private var live = LivePlayback.shared
 
     @State private var item: TVItem?
     @State private var loaded = false
@@ -242,12 +244,14 @@ struct ItemDetailView: View {
                 .buttonStyle(PillButtonStyle(kind: .secondary))
                 .accessibilityIdentifier("detail-go-to-show")
             }
-            if let progress = item.progress, progress > 0 {
+            if let progress = live.progress(of: item.id, stored: item.progress), progress > 0 {
                 HStack(spacing: 14) {
                     ProgressBar(progress: progress)
                         .frame(width: 180)
                         .clipShape(Capsule())
                     Text("\(Int(progress * 100))% watched")
+                        .monospacedDigit()
+                        .accessibilityIdentifier("detail-progress")
                         .font(.callout)
                         .foregroundStyle(V2.palette.textMuted)
                 }

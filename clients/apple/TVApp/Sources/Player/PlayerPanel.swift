@@ -147,6 +147,12 @@ struct PlayerPanel: View {
                 model.selectAudio(t.id)
             }
         }
+        if let note = model.soundNote {
+            Text(note)
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(palette.textMuted)
+                .accessibilityIdentifier("player-sound-note")
+        }
     }
 
     @ViewBuilder

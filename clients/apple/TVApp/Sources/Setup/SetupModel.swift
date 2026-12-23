@@ -38,6 +38,10 @@ final class SetupModel: ObservableObject {
     private var fillWhenOpen = false
     /// Files or profiles came: the screens read the library again.
     var onLibraryChanged: (() async -> Void)?
+    /// SYNC-023: own changes wait for the cloud.
+    var onCloudPending: (() -> Void)?
+    /// The devices of the family, or its key, changed.
+    var onFamilyChanged: (() -> Void)?
     /// TV-014: the name of another device and the title it started.
     var onPlayingElsewhere: ((String, String) -> Void)?
 
@@ -55,6 +59,9 @@ final class SetupModel: ObservableObject {
         func onPlayingElsewhere(device: String, itemId: String) { elsewhere(device, itemId) }
         func onRemote(command: FamilyRemoteCommand) {
             Task { @MainActor in RemoteLink.shared.run(command) }
+        }
+        func onPlayback(playback: FamilyPlayback) {
+            Task { @MainActor in LivePlayback.shared.hear(playback) }
         }
     }
 
@@ -94,6 +101,7 @@ final class SetupModel: ObservableObject {
         // In order: «closed» must not overtake the last state.
         let queue = DispatchQueue(label: "app.kinolune.tv.remote", qos: .utility)
         RemoteLink.shared.tell = { playing in queue.async { made.tellPlaying(playing) } }
+        LivePlayback.shared.tell = { beat in queue.async { made.beat(beat) } }
         await foreground()
         if fillWhenOpen {
             fillWhenOpen = false
@@ -114,6 +122,7 @@ final class SetupModel: ObservableObject {
     func foreground() async {
         guard let service else { return }
         devices = await Task.detached {
+            service.setForeground(true)
             service.start()
             return service.devices
         }.value
@@ -124,14 +133,23 @@ final class SetupModel: ObservableObject {
     /// tvOS suspends the app: the others should not wait for it.
     func background() {
         guard let service else { return }
-        Task.detached { service.stop() }
+        Task.detached {
+            service.setForeground(false)
+            service.stop()
+        }
     }
 
     private func changed(_ change: FamilyChange) async {
         guard let service else { return }
+        if change == .cloudPending {
+            onCloudPending?()
+            return
+        }
         devices = await Task.detached { service.devices }.value
+        if change == .devices { onFamilyChanged?() }
         guard change == .library else { return }
         await onLibraryChanged?()
+        LivePlayback.shared.libraryReloaded()
         await fillArrived()
     }
 

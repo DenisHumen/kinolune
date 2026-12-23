@@ -18,6 +18,7 @@ struct SettingsView: View {
     @EnvironmentObject private var browse: BrowseModel
     @EnvironmentObject private var profiles: ProfileModel
     @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var account: AccountModel
     @Environment(\.entitlements) private var entitlements
     @ObservedObject private var sounds = UISounds.shared
     @AppStorage(MusicPlayer.lyricsOnlineKey) private var lyricsOnline = true
@@ -138,6 +139,15 @@ struct SettingsView: View {
             }
             // TV-011, ADR-0136: what needs our backend reads Entitlements.
             Section {
+                // SYNC-023: builds with an account backend only.
+                if account.phase != .unavailable {
+                    Button {
+                        router.open(.account, in: .settings)
+                    } label: {
+                        LabeledContent("Account", value: accountText)
+                    }
+                    .accessibilityIdentifier("settings-account")
+                }
                 ForEach(PlusSettings.rows) { plus in
                     row(plus.title, PlusSettings.state(of: plus.feature, in: entitlements), id: "settings-plus-\(plus.id)")
                 }
@@ -210,6 +220,11 @@ struct SettingsView: View {
                 .foregroundStyle(V2.palette.text.opacity(0.85))
                 .lineLimit(1)
         }
+    }
+
+    private var accountText: String {
+        guard account.phase == .signedIn else { return String(localized: "Not signed in") }
+        return account.account?.email ?? String(localized: "Signed in")
     }
 
     private var appLockBinding: Binding<Bool> {
@@ -297,5 +312,6 @@ private struct AppearanceSection: View {
         .environmentObject(LibraryModel())
         .environmentObject(BrowseModel { FixtureLibrary() })
         .environmentObject(ProfileModel())
+        .environmentObject(AccountModel())
         .environmentObject(AppRouter())
 }

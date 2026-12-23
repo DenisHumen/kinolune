@@ -11,6 +11,7 @@ import 'package:media_kit/media_kit.dart' as mk;
 import '../engine/media_kit_engine.dart';
 import '../engine/playback_stats.dart' show AfrStatus;
 import '../engine/player_engine.dart';
+import 'linux_display.dart';
 
 /// «Частота кадров» (PLAY-AND-005): the display follows the video's frame
 /// rate, or is never touched.
@@ -110,10 +111,9 @@ class DisplayMatcher {
   ({double fps, int width, int height})? _matched;
   bool _switched = false;
 
-  /// The matcher of this device: [WindowDisplayMatcher] on Windows
-  /// (PLAY-DSK-008)
-  /// with the owner's switch [window]; else this class with the [tv]
-  /// settings, off a TV ([onTv]) idle.
+  /// The matcher of this device: [WindowDisplayMatcher] on Windows and Linux
+  /// (PLAY-DSK-008) with the owner's switch [window]; else this class with
+  /// the [tv] settings, off a TV ([onTv]) idle.
   static DisplayMatcher forDevice({
     required DisplayMatchSettings tv,
     required bool onTv,
@@ -209,13 +209,15 @@ class DisplayMatcher {
     _switched = false;
     mode.value = null;
     try {
-      await _channel.invokeMethod<void>('restore');
+      await _putBack();
     } on PlatformException catch (e) {
       debugPrint('pa_player: display restore failed: $e');
     } on MissingPluginException {
       // No Android side.
     }
   }
+
+  Future<void> _putBack() => _channel.invokeMethod<void>('restore');
 }
 
 /// Standard video frame rates and how they fit a display's refresh rates:
@@ -242,22 +244,24 @@ abstract final class RefreshRates {
     return (best - fps).abs() / best < 0.005 ? best : fps;
   }
 
-  /// What Windows means by a whole [hz]: it cuts 23.976, 59.94 and 119.88 to
-  /// 23, 59 and 119.
-  static double ofWhole(int hz) =>
+  /// The hertz of a [rate] the system gave. Windows gives whole ones and cuts
+  /// 23.976, 59.94 and 119.88 to 23, 59 and 119; Linux gives them as they are.
+  static double hzOf(num rate) => rate is int ? _ofWhole(rate) : rate * 1.0;
+
+  static double _ofWhole(int hz) =>
       (hz + 1) % 24 == 0 || (hz + 1) % 30 == 0 ? (hz + 1) / 1.001 : hz * 1.0;
 
   /// The one of [rates] a [fps] video plays best at: the same rate, or its
   /// smallest multiple. [current] when it already fits; null when none does.
-  static int? choose(Iterable<int> rates, int current, double fps) {
+  static T? choose<T extends num>(Iterable<T> rates, T current, double fps) {
     if (!fps.isFinite || fps <= 1) return null;
     final video = snap(fps);
     for (final tolerance in const [_strict, _loose]) {
-      if (_multiple(ofWhole(current), video, tolerance) != null) return current;
-      int? best;
+      if (_multiple(hzOf(current), video, tolerance) != null) return current;
+      T? best;
       (int, double)? score;
       for (final rate in rates) {
-        final hz = ofWhole(rate);
+        final hz = hzOf(rate);
         final k = _multiple(hz, video, tolerance);
         if (k == null) continue;
         final off = (hz - k * video).abs() / hz;
@@ -279,25 +283,66 @@ abstract final class RefreshRates {
   }
 }
 
+/// The monitor under the app's window (PLAY-DSK-008).
+abstract interface class MonitorModes {
+  /// `fullscreen`: the window fills it; `width`, `height`, `rate`: its mode;
+  /// `rates`: what it can do at this resolution.
+  Future<Map<String, Object?>?> state();
+
+  /// Sets one of the `rates`; false when the system refused.
+  Future<bool> set(num rate);
+
+  /// The mode from before the first [set].
+  Future<void> restore();
+}
+
+/// Windows: the runner does it all (`display_mode.cpp`).
+class _RunnerModes implements MonitorModes {
+  const _RunnerModes(this._channel);
+
+  final MethodChannel _channel;
+
+  @override
+  Future<Map<String, Object?>?> state() => _channel.invokeMapMethod('state');
+
+  @override
+  Future<bool> set(num rate) async =>
+      await _channel.invokeMethod<bool>('set', {'rate': rate}) ?? false;
+
+  @override
+  Future<void> restore() => _channel.invokeMethod('restore');
+}
+
 /// Auto frame rate on a computer (PLAY-DSK-008): the monitor follows the
 /// video only while the window fills it, whichever way it got there (F, F11,
-/// TV mode); a window among others leaves the monitor alone. Windows undoes
-/// the change by itself if the app dies.
+/// TV mode); a window among others leaves the monitor alone. If the app dies
+/// the monitor goes back too: Windows does it itself, on Linux a guard
+/// ([LinuxDisplay]).
 class WindowDisplayMatcher extends DisplayMatcher with WidgetsBindingObserver {
   WindowDisplayMatcher({
     required super.settings,
     super.channel,
     bool? enabled,
     this.settle = const Duration(milliseconds: 400),
+    MonitorModes? monitor,
   }) : super(enabled: enabled ?? available) {
+    _monitor =
+        monitor ??
+        (available && Platform.isLinux
+            ? LinuxDisplay.forThisDesktop()
+            : null) ??
+        _RunnerModes(_channel);
     if (this.enabled) WidgetsBinding.instance.addObserver(this);
   }
 
   /// This build can set the refresh rate of a monitor.
   static bool get available =>
       !kIsWeb &&
-      Platform.isWindows &&
-      !Platform.environment.containsKey('FLUTTER_TEST');
+      !Platform.environment.containsKey('FLUTTER_TEST') &&
+      (Platform.isWindows ||
+          (Platform.isLinux && LinuxDisplay.detected != null));
+
+  late final MonitorModes _monitor;
 
   /// How long the window's size must stay the same before it is looked at.
   final Duration settle;
@@ -331,31 +376,29 @@ class WindowDisplayMatcher extends DisplayMatcher with WidgetsBindingObserver {
     final video = _matched;
     if (_closed || engine == null || video == null) return;
     try {
-      final state = await _channel.invokeMapMethod<String, Object?>('state');
+      final state = await _monitor.state();
       if (state == null || _closed) return;
       if (state['fullscreen'] != true) return await _undo();
-      final current = state['rate']! as int;
+      final current = state['rate']! as num;
       final rate = RefreshRates.choose(
-        (state['rates']! as List).cast<int>(),
+        (state['rates']! as List).cast<num>(),
         current,
         video.fps,
       );
       if (rate == null) return;
       if (rate != current) {
-        if (await _channel.invokeMethod<bool>('set', {'rate': rate}) != true) {
-          return;
-        }
+        if (!await _monitor.set(rate)) return;
         _switched = true;
       }
       final result =
           '${state['width']}x${state['height']}'
-          '@${RefreshRates.ofWhole(rate).toStringAsFixed(3)}';
+          '@${RefreshRates.hzOf(rate).toStringAsFixed(3)}';
       if (result == mode.value) return;
       mode.value = result;
       if (_closed) return;
       await DisplayMatcher._tellMpv(
         engine,
-        RefreshRates.ofWhole(rate),
+        RefreshRates.hzOf(rate),
         _switched ? AfrStatus.switched : AfrStatus.matched,
       );
     } on PlatformException catch (e) {
@@ -374,8 +417,11 @@ class WindowDisplayMatcher extends DisplayMatcher with WidgetsBindingObserver {
     }
     if (!_switched) return;
     _switched = false;
-    await _channel.invokeMethod<void>('restore');
+    await _putBack();
   }
+
+  @override
+  Future<void> _putBack() => _monitor.restore();
 
   @override
   Future<void> restore() async {

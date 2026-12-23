@@ -63,7 +63,6 @@ void main() {
         'replaygain-preamp': '0.00',
         'replaygain-clip': 'no',
         'replaygain-fallback': '0.00',
-        'audio-exclusive': 'no',
         // MUS-015: no equalizer by default, so no filter.
         'af': '',
       });
@@ -84,7 +83,11 @@ void main() {
       expect(p['replaygain-preamp'], '15.00', reason: 'mpv range -15..15');
       expect(p['replaygain-clip'], 'yes', reason: 'yes = allow clipping');
       expect(p['replaygain-fallback'], '-6.50');
-      expect(p['audio-exclusive'], 'yes');
+    });
+
+    test('MUS-009: an exclusive output opens anew for another format', () {
+      final p = const AudioProfile(exclusive: true).mpvProperties;
+      expect(p['gapless-audio'], 'weak');
     });
 
     test('auto resolves by album key and shuffle', () {

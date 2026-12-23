@@ -6,6 +6,9 @@
 //! not yet set up server. A click starts the app with
 //! `kinolune://setup?server=<id>`.
 //!
+//! While the app is closed it also tells once about each of the user's
+//! devices this one is not joined with yet (BUG-072, [`crate::family`]).
+//!
 //! The app owns the switch ("Settings → Server", on by default): it writes
 //! `server_notice_agent = "false"` to its `preferences.json`, and the agent
 //! reads it at start and every [`AgentConfig::settings_every`] and quits.
@@ -22,6 +25,7 @@ use std::time::{Duration, Instant};
 use pa_discovery::{Discovery, DiscoveryError, ServiceKind};
 use pa_runtime::{Notice, Notifier, NotifyError};
 
+use crate::family::{self, Alone};
 use crate::launch::{ExeLauncher, Launcher};
 use crate::link::setup_link;
 use crate::seen::SeenStore;
@@ -34,6 +38,9 @@ pub const PREFS_FILE: &str = "preferences.json";
 pub const PREF_ENABLED: &str = "server_notice_agent";
 /// Preference key of the UI language (`ru`, `en`, `uk`).
 pub const PREF_LOCALE: &str = "ui_locale";
+/// Preference key: until when (unix ms) the user does not want to hear of
+/// other devices ("Not now" on the card of Home).
+pub const PREF_SNOOZED: &str = "family_offer_snoozed_until";
 /// Lock file: one agent per data directory.
 pub const LOCK_FILE: &str = "notice-agent.lock";
 /// Command-line switch that makes the app executable the agent.
@@ -44,8 +51,10 @@ pub const SWITCH: &str = "--notice-agent";
 pub struct AgentConfig {
     /// The app's data directory (preferences, `server-notices.json`).
     pub data_dir: PathBuf,
-    /// How often the switch is read again.
+    /// How often the switch is read again and other devices are looked for.
     pub settings_every: Duration,
+    /// Whether the app runs: then it tells about other devices itself.
+    pub app_running: fn() -> bool,
 }
 
 impl AgentConfig {
@@ -54,7 +63,19 @@ impl AgentConfig {
         Self {
             data_dir: data_dir.into(),
             settings_every: Duration::from_secs(60),
+            app_running,
         }
+    }
+}
+
+fn app_running() -> bool {
+    #[cfg(all(target_os = "linux", feature = "desktop"))]
+    {
+        crate::linux::app_running()
+    }
+    #[cfg(not(all(target_os = "linux", feature = "desktop")))]
+    {
+        false
     }
 }
 
@@ -144,9 +165,51 @@ pub fn run(
             if !prefs.enabled() {
                 return Ok(Exit::TurnedOff);
             }
+            tell_of_devices(config, &prefs, discovery, notifier, &seen)?;
             next_check = Instant::now() + config.settings_every;
         }
     }
+}
+
+/// One look for the user's other devices (BUG-072): at most one notice.
+fn tell_of_devices(
+    config: &AgentConfig,
+    prefs: &Prefs,
+    discovery: &Discovery,
+    notifier: &dyn Notifier,
+    seen: &SeenStore,
+) -> Result<(), AgentError> {
+    let Some(alone) = Alone::read(&config.data_dir) else {
+        return Ok(());
+    };
+    // Answers arrive until the next look.
+    discovery.browse(family::KINDS)?;
+    let Some(device) = family::nearby(discovery, &alone)
+        .into_iter()
+        .find(|d| !seen.is_seen(&d.seen_key()))
+    else {
+        return Ok(());
+    };
+    if prefs.snoozed() || (config.app_running)() {
+        return Ok(());
+    }
+    let (title, body) = texts::found_device(&prefs.locale(), &device.name, device.same_source);
+    let shown = notifier.notify(&Notice {
+        key: device.seen_key(),
+        title,
+        body,
+        link: Some(family::JOIN_LINK.to_owned()),
+    });
+    match shown {
+        Ok(()) => {
+            if let Err(e) = seen.mark(&device.seen_key()) {
+                eprintln!("notice agent: cannot save {FILE_NAME}: {e}");
+            }
+        }
+        // Tried again at the next look.
+        Err(e) => eprintln!("notice agent: {e}"),
+    }
+    Ok(())
 }
 
 const FILE_NAME: &str = crate::seen::FILE;
@@ -206,10 +269,10 @@ pub fn system_notifier(
 ) -> Result<Box<dyn Notifier>, NotifyError> {
     #[cfg(all(target_os = "linux", feature = "desktop"))]
     {
-        Ok(Box::new(crate::linux::FreedesktopNotifier::connect(
-            launcher,
-            texts::set_up(locale),
-        )?))
+        Ok(Box::new(
+            crate::linux::FreedesktopNotifier::connect(launcher, texts::set_up(locale))?
+                .open_label(texts::open(locale)),
+        ))
     }
     #[cfg(not(all(target_os = "linux", feature = "desktop")))]
     {
@@ -268,6 +331,17 @@ impl Prefs {
         self.read().get(PREF_ENABLED).and_then(|v| v.as_str()) != Some("false")
     }
 
+    fn snoozed(&self) -> bool {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis());
+        self.read()
+            .get(PREF_SNOOZED)
+            .and_then(|v| v.as_str())
+            .and_then(|v| v.parse::<u128>().ok())
+            .is_some_and(|until| until > now)
+    }
+
     fn locale(&self) -> String {
         self.read()
             .get(PREF_LOCALE)
@@ -286,12 +360,11 @@ mod tests {
 
     /// The network, played by the test.
     #[derive(Clone, Default)]
-    struct Lan(Arc<Mutex<Vec<EventSink>>>);
+    struct Lan(Arc<Mutex<Vec<(ServiceKind, EventSink)>>>);
 
     impl Backend for Lan {
         fn start(&self, kind: ServiceKind, sink: EventSink) -> Result<(), DiscoveryError> {
-            assert_eq!(kind, ServiceKind::Server);
-            self.0.lock().unwrap().push(sink);
+            self.0.lock().unwrap().push((kind, sink));
             Ok(())
         }
         fn stop(&self, _kind: ServiceKind) {}
@@ -299,12 +372,17 @@ mod tests {
 
     impl Lan {
         fn announce(&self, svc: pa_discovery::DiscoveredService) {
-            for sink in self.0.lock().unwrap().iter() {
-                sink.resolved(svc.clone());
+            for (kind, sink) in self.0.lock().unwrap().iter() {
+                if *kind == svc.kind {
+                    sink.resolved(svc.clone());
+                }
             }
         }
         fn started(&self) -> bool {
-            !self.0.lock().unwrap().is_empty()
+            self.browses(ServiceKind::Server)
+        }
+        fn browses(&self, kind: ServiceKind) -> bool {
+            self.0.lock().unwrap().iter().any(|(k, _)| *k == kind)
         }
     }
 
@@ -404,6 +482,100 @@ mod tests {
         lan.announce(server("Дача", "new-1", true));
         std::thread::sleep(Duration::from_millis(300));
         assert_eq!(shell.shown.lock().unwrap().len(), 1);
+        stop.store(true, Ordering::Relaxed);
+        assert_eq!(agent.join().unwrap().unwrap(), Exit::Stopped);
+    }
+
+    /// A `_alpha-pair._tcp` offer (SYNC-015).
+    fn offer(name: &str, id: &str, more: &[(&str, &str)]) -> pa_discovery::DiscoveredService {
+        let mut txt = vec![
+            ("txtvers".to_owned(), "1".to_owned()),
+            ("id".to_owned(), id.to_owned()),
+            ("name".to_owned(), name.to_owned()),
+        ];
+        txt.extend(more.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
+        pa_discovery::DiscoveredService::new(
+            ServiceKind::Pairing,
+            name,
+            "tv.local.",
+            9,
+            ["192.168.1.30".parse().unwrap()],
+            pa_discovery::Txt::from_pairs(txt),
+        )
+    }
+
+    /// BUG-072: the user's other device is told about once, and only while
+    /// the app is closed, this device is alone and "Not now" is over.
+    #[test]
+    fn tells_of_another_device_once_while_the_app_is_closed() {
+        static RUNS: AtomicBool = AtomicBool::new(true);
+        let dir = tempfile::tempdir().unwrap();
+        let prefs = |snoozed: &str| {
+            std::fs::write(
+                dir.path().join(PREFS_FILE),
+                format!(r#"{{"ui_locale":"ru","{PREF_SNOOZED}":"{snoozed}"}}"#),
+            )
+            .unwrap();
+        };
+        prefs("9999999999999");
+        let lan = Lan::default();
+        let discovery = Discovery::new(lan.clone(), Vec::<String>::new());
+        let shell = Arc::new(Shell {
+            shown: Mutex::default(),
+            launcher: Arc::default(),
+        });
+        let stop = Arc::new(AtomicBool::new(false));
+        let config = AgentConfig {
+            settings_every: Duration::from_millis(30),
+            app_running: || RUNS.load(Ordering::Relaxed),
+            ..AgentConfig::new(dir.path())
+        };
+        let agent = {
+            let (shell, stop) = (Arc::clone(&shell), Arc::clone(&stop));
+            std::thread::spawn(move || run(&config, &discovery, shell.as_ref(), &stop))
+        };
+        let count = || shell.shown.lock().unwrap().len();
+        let quiet = || {
+            std::thread::sleep(Duration::from_millis(200));
+            count()
+        };
+        wait(|| lan.started());
+        // Joined, or sync never ran: it does not even look.
+        assert_eq!(quiet(), 0);
+        assert!(!lan.browses(ServiceKind::Pairing));
+
+        std::fs::create_dir_all(dir.path().join("sync")).unwrap();
+        std::fs::write(
+            dir.path().join(family::ALONE_FILE),
+            r#"{"v":1,"device_id":"me","marks":["0a1b2c3d"]}"#,
+        )
+        .unwrap();
+        wait(|| lan.browses(ServiceKind::Pairing) && lan.browses(ServiceKind::SyncPeer));
+        // This device itself, as the network remembers it, and a join under way.
+        lan.announce(offer("Me", "me", &[("fam", "f-me")]));
+        lan.announce(offer("Joining", "j", &[("fam", "f-j"), ("join", "f-tv")]));
+        lan.announce(offer(
+            "ТВ",
+            "tv",
+            &[("fam", "f-tv"), ("src", "ffffffff,0a1b2c3d")],
+        ));
+        assert_eq!(quiet(), 0, "snoozed, and the app runs");
+        prefs("1");
+        assert_eq!(quiet(), 0, "the app runs");
+        RUNS.store(false, Ordering::Relaxed);
+        wait(|| count() == 1);
+        {
+            let shown = shell.shown.lock().unwrap();
+            assert_eq!(shown[0].title, "Найдено ваше устройство «ТВ»");
+            assert!(shown[0].body.starts_with("На нём тот же источник."));
+            assert_eq!(shown[0].link.as_deref(), Some(family::JOIN_LINK));
+        }
+        assert_eq!(quiet(), 1, "once");
+        assert!(SeenStore::in_dir(dir.path()).is_seen("fam-f-tv"));
+        // Joined meanwhile: nothing about a third device.
+        std::fs::remove_file(dir.path().join(family::ALONE_FILE)).unwrap();
+        lan.announce(offer("Phone", "p", &[("fam", "f-p")]));
+        assert_eq!(quiet(), 1);
         stop.store(true, Ordering::Relaxed);
         assert_eq!(agent.join().unwrap().unwrap(), Exit::Stopped);
     }

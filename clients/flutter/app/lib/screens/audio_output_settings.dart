@@ -2,11 +2,12 @@
 //
 // «Звук: авто / всегда декодировать» (PLAY-AND-004, ADR-0163): Dolby and
 // DTS go untouched to a receiver that takes them over HDMI, or are always
-// decoded to PCM. Android only: there the player asks the HDMI output what
-// it takes (desktop passthrough is not wired yet).
+// decoded to PCM. Where the player can ask the output what it takes:
+// Android, Windows and Linux (PLAY-DSK-004).
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show LinuxExclusiveDevice;
 
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
@@ -15,9 +16,13 @@ import '../widgets/settings_tiles.dart';
 
 /// Whether the player can pass sound through on this platform.
 bool get audioPassthroughAvailable =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux &&
+            LinuxExclusiveDevice.available);
 
-/// The «Звук» tile of the playback section, on Android.
+/// The «Звук» tile of the playback section.
 List<Widget> audioOutputTiles(BuildContext context) {
   if (!audioPassthroughAvailable) return const [];
   final services = Services.of(context);
@@ -29,7 +34,9 @@ List<Widget> audioOutputTiles(BuildContext context) {
         key: const ValueKey('settings-audio-output'),
         icon: Icons.surround_sound_outlined,
         title: l.settingsAudioOutput,
-        hint: l.settingsAudioOutputHint,
+        hint: defaultTargetPlatform == TargetPlatform.android
+            ? l.settingsAudioOutputHint
+            : l.settingsAudioOutputHintWindows,
         value: mode,
         options: AudioOutputMode.values,
         label: (m) => switch (m) {

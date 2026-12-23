@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
 
+import '../music/audio_format.dart' show BitPerfectEngine;
 import '../play_request.dart';
 import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
@@ -18,10 +19,14 @@ import 'adaptive_buffer.dart';
 import 'audio_processing.dart';
 import 'audio_profile.dart';
 import 'embed_probe.dart';
+import '../system/linux_passthrough.dart';
+import 'exclusive_device.dart';
+import 'exclusive_output.dart';
 import 'macos_gl.dart';
 import 'mpv_stats.dart';
 import 'native_heap.dart';
 import 'parts.dart';
+import 'passthrough_guard.dart';
 import 'playback_activity.dart';
 import 'playback_error.dart';
 import 'playback_stats.dart';
@@ -105,6 +110,7 @@ class MediaKitEngine
         PlaylistEditingEngine,
         AudioProcessingEngine,
         AudioPassthroughEngine,
+        BitPerfectEngine,
         VideoTrackEngine {
   ///
   /// [videoTexture]: `false` plays video without a Flutter texture (no
@@ -257,6 +263,12 @@ class MediaKitEngine
 
   /// Subtitle properties last set on mpv, to skip repeats.
   final Map<String, String> _subProps = {};
+
+  /// The tracks of the open file and the selected ones. media_kit forgets
+  /// both when the file ends, though mpv keeps it open (`keep-open`) and
+  /// does not list them again: a film wound back had empty track menus.
+  mk.Tracks _tracks = const mk.Tracks();
+  mk.Track _track = const mk.Track();
 
   /// Container flags of the tracks mpv lists (`track-list`), by
   /// `<type>:<id>`: media_kit does not carry `forced`,
@@ -475,7 +487,12 @@ class MediaKitEngine
         }),
       )
       ..add(s.buffer.listen((v) => _set(_state.value.copyWith(buffer: v))))
-      ..add(s.playing.listen((v) => _set(_state.value.copyWith(playing: v))))
+      ..add(
+        s.playing.listen((v) {
+          _set(_state.value.copyWith(playing: v));
+          _onPlaying(v);
+        }),
+      )
       ..add(
         s.buffering.listen((v) {
           _onBuffering(v);
@@ -517,8 +534,25 @@ class MediaKitEngine
   }
 
   void _onLog(mk.PlayerLog log) {
+    // PLAY-DSK-004: the device does not take the format (any more).
+    final refused = _passthrough.onLog(prefix: log.prefix, text: log.text);
+    if (refused.decode) {
+      debugPrint('pa_player: the device refuses passthrough, decoding');
+      unawaited(setAudioPassthrough(''));
+    }
+    if (refused.about) return;
     final s = _state.value;
-    final tracks = _player.state.tracks;
+    final tracks = _tracks;
+    // MUS-009: the device is not to be had for this player alone.
+    // Not an error yet: the shared output may work.
+    if (_exclusive.active && _isOutput(log.prefix)) {
+      if (_exclusiveSet &&
+          _exclusive.refusedBy(prefix: log.prefix, text: log.text)) {
+        debugPrint('pa_player: no exclusive audio output, sharing it');
+        unawaited(_shareOutput());
+      }
+      return;
+    }
     final error = _errors.onLog(
       prefix: log.prefix,
       level: log.level,
@@ -532,6 +566,10 @@ class MediaKitEngine
     _errorAt = s.position;
     _set(s.copyWith(error: error));
   }
+
+  /// The part of mpv that logs under [prefix] is the audio output.
+  static bool _isOutput(String prefix) =>
+      prefix == 'ao' || prefix.startsWith('ao/');
 
   void _onPosition(Duration v) {
     final s = _state.value;
@@ -605,6 +643,8 @@ class MediaKitEngine
   static bool _real(String id) => id != 'auto' && id != 'no';
 
   void _onTracks(mk.Tracks t) {
+    if (_player.state.completed && t == const mk.Tracks()) return;
+    _tracks = t;
     _publishTracks(t);
     _refreshInfo();
     _readTrackFlags();
@@ -642,10 +682,12 @@ class MediaKitEngine
     if (_disposed || generation != _flagsGeneration) return;
     if (mapEquals(flags, _flags)) return;
     _flags = flags;
-    _publishTracks(_player.state.tracks);
+    _publishTracks(_tracks);
   }
 
   void _onTrack(mk.Track t) {
+    if (_player.state.completed && t == const mk.Track()) return;
+    _track = t;
     final subtitle = _real(t.subtitle.id) ? _sub(t.subtitle) : MediaTrack.off;
     final listed = _state.value.audioTracks
         .where((a) => a.id == t.audio.id)
@@ -669,10 +711,10 @@ class MediaKitEngine
     final st = _player.state;
     final v = st.videoParams;
     final a = st.audioParams;
-    final vt = st.track.video;
-    final at = st.track.audio;
-    final videoTrack = st.tracks.video.where((t) => t.id == vt.id).firstOrNull;
-    final audioTrack = st.tracks.audio.where((t) => t.id == at.id).firstOrNull;
+    final vt = _track.video;
+    final at = _track.audio;
+    final videoTrack = _tracks.video.where((t) => t.id == vt.id).firstOrNull;
+    final audioTrack = _tracks.audio.where((t) => t.id == at.id).firstOrNull;
     final info = <String, String>{
       if (st.playlist.medias.isNotEmpty &&
           st.playlist.index < st.playlist.medias.length)
@@ -923,8 +965,13 @@ class MediaKitEngine
     _flagsGeneration++;
     _chapterGeneration++;
     _errors.reset();
+    _audioCodec = _audioId = '';
+    if (_receiver.isNotEmpty) unawaited(_followPassthrough());
+    _retryExclusive();
     await _ready;
     await _startBuffer(_opened);
+    // Linux: the device is being taken for passthrough (PLAY-DSK-004).
+    if (_exclusive.passthrough) await _exclusiveStep;
     final p = _player.platform;
     if (!_disposed &&
         p is mk.NativePlayer &&
@@ -953,7 +1000,10 @@ class MediaKitEngine
   }
 
   @override
-  Future<void> play() => _player.play();
+  Future<void> play() {
+    _retryExclusive();
+    return _player.play();
+  }
 
   @override
   Future<void> pause() => _player.pause();
@@ -1000,7 +1050,10 @@ class MediaKitEngine
   Future<void> setVolume(double volume) => _player.setVolume(volume);
 
   @override
-  Future<void> jump(int index) => _player.jump(index);
+  Future<void> jump(int index) {
+    _retryExclusive();
+    return _player.jump(index);
+  }
 
   @override
   Future<void> insertAt(int index, String uri) async {
@@ -1041,6 +1094,153 @@ class MediaKitEngine
       } catch (err) {
         debugPrint('pa_player: mpv ${e.key}=${e.value} failed: $err');
       }
+    }
+    _exclusive
+      ..wanted = profile.exclusive
+      ..retry();
+    await _applyExclusive();
+  }
+
+  /// MUS-009: whether the audio device is this player's alone.
+  final ExclusiveOutput _exclusive = ExclusiveOutput();
+  final ExclusiveDevice _device = ExclusiveDevice.forThisSystem();
+  bool _exclusiveSet = false;
+  bool _watchesOutput = false;
+  bool _unchanged = false;
+
+  /// Known only for an exclusive output; [MusicPlayerController] adds what
+  /// it does itself (ReplayGain, ducking).
+  @override
+  bool get bitPerfect {
+    final s = _state.value;
+    return _exclusiveSet && _unchanged && s.volume == 100 && s.rate == 1;
+  }
+
+  /// The device is given back a moment later ([ExclusiveDevice.linger]).
+  Timer? _release;
+
+  void _onPlaying(bool playing) {
+    _release?.cancel();
+    if (playing) {
+      _exclusive.playing = true;
+      unawaited(_applyExclusive());
+    } else {
+      _release = Timer(_device.linger, () {
+        _exclusive.playing = false;
+        unawaited(_applyExclusive());
+      });
+    }
+  }
+
+  /// The user starts something: the device may be free by now.
+  void _retryExclusive() {
+    _exclusive.retry();
+    unawaited(_applyExclusive());
+  }
+
+  /// One change at a time: the device is asked for and given back over
+  /// several steps.
+  Future<void> _applyExclusive() =>
+      _exclusiveStep = _exclusiveStep.then((_) => _applyExclusiveNow());
+  Future<void> _exclusiveStep = Future.value();
+
+  Future<void> _applyExclusiveNow() async {
+    final p = _player.platform;
+    if (_disposed || p is! mk.NativePlayer) return;
+    if (_exclusive.active == _exclusiveSet) return;
+    if (_device.shared.keys.any(mpvOptions.containsKey)) return;
+    try {
+      if (_exclusiveSet) {
+        _exclusiveSet = _unchanged = false;
+        final film = _spdifSet;
+        if (film) {
+          _spdifSet = false;
+          _passthrough.codecs = '';
+          await p.setProperty('audio-spdif', '');
+        }
+        await _setOutput(p, _device.shared);
+        await _device.give();
+        // libmpv drops the audio track when the device takes PCM neither.
+        if (film && !_disposed && await p.getProperty('aid') == 'no') {
+          // By its number: «auto» means none here. Dropped at once, it was
+          // never reported, then the first one.
+          final id = _audioId.isNotEmpty
+              ? _audioId
+              : _tracks.audio.map((t) => t.id).where(_real).firstOrNull;
+          if (id != null) await p.setProperty('aid', id);
+        }
+        return;
+      }
+      final own = await _device.take(onLost: _onDeviceLost);
+      if (own == null) {
+        debugPrint('pa_player: no exclusive audio output, sharing it');
+        _exclusive.refuse();
+        return;
+      }
+      if (_disposed) return await _device.give();
+      _exclusiveSet = true;
+      if (!_watchesOutput) {
+        _watchesOutput = true;
+        for (final name in ExclusiveOutput.properties) {
+          await p.observeProperty(name, (_) => _readOutput(p));
+        }
+      }
+      if (_exclusive.passthrough) {
+        _spdifSet = true;
+        _passthrough.codecs = _receiver;
+        await p.setProperty('audio-spdif', _receiver);
+      }
+      await _setOutput(p, own);
+    } catch (e) {
+      debugPrint('pa_player: exclusive audio output failed: $e');
+    }
+  }
+
+  static Future<void> _setOutput(
+    mk.NativePlayer p,
+    Map<String, String> properties,
+  ) async {
+    for (final e in properties.entries) {
+      await p.setProperty(e.key, e.value);
+    }
+  }
+
+  /// Another program needs the device more.
+  void _onDeviceLost() {
+    _exclusive.refuse();
+    unawaited(_applyExclusive());
+  }
+
+  /// After a refused device libmpv has closed the track (nothing is left to
+  /// play in it): open it again, from the same place, on the shared output.
+  Future<void> _shareOutput() async {
+    final at = _state.value.position;
+    final index = _state.value.playlistIndex;
+    await _applyExclusive();
+    if (_disposed) return;
+    try {
+      await _player.jump(index);
+      await _player.play();
+      if (at > const Duration(seconds: 1)) {
+        await _player.stream.duration
+            .firstWhere((d) => d > Duration.zero)
+            .timeout(const Duration(seconds: 5));
+        if (!_disposed) await seek(at);
+      }
+    } catch (e) {
+      debugPrint('pa_player: audio output not reopened: $e');
+    }
+  }
+
+  Future<void> _readOutput(mk.NativePlayer p) async {
+    if (_disposed || !_exclusiveSet) return;
+    try {
+      _unchanged = ExclusiveOutput.unchanged({
+        for (final name in ExclusiveOutput.properties)
+          name: await p.getProperty(name),
+      });
+    } catch (e) {
+      debugPrint('pa_player: audio output not read: $e');
     }
   }
 
@@ -1095,6 +1295,15 @@ class MediaKitEngine
     // Diagnostics overrides (mpvOptions) win.
     if (_disposed || p is! mk.NativePlayer) return;
     if (mpvOptions.containsKey('audio-spdif')) return;
+    if (_device is LinuxExclusiveDevice) {
+      _receiver = codecs;
+      _exclusive.retry();
+      // First of all: [open] waits for the device.
+      final step = _followPassthrough();
+      if (codecs.isNotEmpty) await _watchCodec(p);
+      return step;
+    }
+    if (Platform.isWindows) _passthrough.codecs = codecs;
     try {
       await p.setProperty('audio-spdif', codecs);
     } catch (e) {
@@ -1102,15 +1311,57 @@ class MediaKitEngine
     }
   }
 
+  /// Given codecs on Windows and Linux: there libmpv stops without sound
+  /// when the device refuses them.
+  final PassthroughGuard _passthrough = PassthroughGuard();
+
+  /// Linux: what the receiver takes. The sound server does not pass it on
+  /// unless the user has set it up, so the player goes to the device itself,
+  /// but only for a track that is one of these; the others stay in the
+  /// desktop's mix, with its volume.
+  String _receiver = '';
+  bool _spdifSet = false;
+
+  /// The codec of the playing audio track, as mpv says, and its number;
+  /// empty before.
+  String _audioCodec = '';
+  String _audioId = '';
+  bool _watchesCodec = false;
+
+  Future<void> _watchCodec(mk.NativePlayer p) async {
+    if (_watchesCodec) return;
+    _watchesCodec = true;
+    await p.observeProperty('current-tracks/audio/id', (id) async {
+      if (id.isNotEmpty) _audioId = id;
+    });
+    await p.observeProperty('current-tracks/audio/codec', (codec) async {
+      if (codec.isEmpty || codec == _audioCodec) return;
+      _audioCodec = codec;
+      await _followPassthrough();
+    });
+  }
+
+  /// Before the track is known the device is taken, so that the first sound
+  /// already starts the right way.
+  Future<void> _followPassthrough() {
+    final on =
+        _receiver.isNotEmpty &&
+        (_audioCodec.isEmpty ||
+            LinuxPassthrough.passes(_audioCodec, _receiver));
+    if (on == _exclusive.passthrough) return _exclusiveStep;
+    _exclusive.passthrough = on;
+    return _applyExclusive();
+  }
+
   @override
   Future<void> setVideoTrack(MediaTrack track) async {
-    final t = _player.state.tracks.video.where((v) => v.id == track.id);
+    final t = _tracks.video.where((v) => v.id == track.id);
     if (t.isNotEmpty) await _player.setVideoTrack(t.first);
   }
 
   @override
   Future<void> setAudioTrack(MediaTrack track) async {
-    final t = _player.state.tracks.audio.where((a) => a.id == track.id);
+    final t = _tracks.audio.where((a) => a.id == track.id);
     if (t.isNotEmpty) await _player.setAudioTrack(t.first);
   }
 
@@ -1120,7 +1371,7 @@ class MediaKitEngine
       await _player.setSubtitleTrack(mk.SubtitleTrack.no());
       return;
     }
-    final t = _player.state.tracks.subtitle.where((a) => a.id == track.id);
+    final t = _tracks.subtitle.where((a) => a.id == track.id);
     if (t.isNotEmpty) await _player.setSubtitleTrack(t.first);
   }
 
@@ -1255,10 +1506,13 @@ class MediaKitEngine
     _probe?.cancel();
     _statsTimer?.cancel();
     _bufferTimer?.cancel();
+    _release?.cancel();
     for (final s in _subs) {
       await s.cancel();
     }
     await _player.dispose();
+    // MUS-009: the device goes back to the others.
+    unawaited(_exclusiveStep.then((_) => _device.give()));
     // BUG-001: hand the freed libmpv memory back to the system on Linux.
     NativeHeap.afterPlayerDisposed();
     // _state is left to GC: widgets may still detach listeners after this.

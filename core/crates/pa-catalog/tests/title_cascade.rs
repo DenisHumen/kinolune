@@ -79,6 +79,16 @@ impl Fake {
                 {"id":777,"name":"A Certain Test Railgun","original_name":"とある試験の超電磁砲",
                  "first_air_date":"2009-10-03","original_language":"ja","genre_ids":[16]}
             ]}"#),
+            // A film TMDB knows by its English name only.
+            "/search/movie" if query == "Test Comet" => ok(r#"{"page":1,"results":[
+                {"id":888,"title":"Test Comet","original_title":"試験の彗星",
+                 "release_date":"2016-08-26","original_language":"ja","genre_ids":[16]}
+            ]}"#),
+            "/movie/888" => ok(
+                r#"{"id":888,"title":"Test Comet","original_title":"試験の彗星",
+                "original_language":"ja","release_date":"2016-08-26","status":"Released",
+                "runtime":107,"genres":[{"id":16,"name":"Animation"}]}"#,
+            ),
             "/search/tv" | "/search/movie" => ok(r#"{"page":1,"results":[]}"#),
             "/tv/777" => ok(r#"{"id":777,"name":"A Certain Test Railgun",
                 "original_name":"とある試験の超電磁砲","original_language":"ja",
@@ -167,16 +177,18 @@ fn providers(fake: &Arc<Fake>, anime: bool) -> MetadataProviders {
 const FOLDER: &str = "Аниме/Тестовый научный Рельсотрон T Спецвыпуски";
 
 fn library() -> (tempfile::TempDir, Catalog) {
+    let file = "Тестовый научный Рельсотрон T Спецвыпуски";
+    library_of(&[
+        &format!("{FOLDER}/{file} - 01 (Озвучка AniDUB).mkv"),
+        &format!("{FOLDER}/{file} - 02 (Озвучка AniDUB).mkv"),
+    ])
+}
+
+fn library_of(files: &[&str]) -> (tempfile::TempDir, Catalog) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("media");
-    for (i, n) in ["01", "02"].iter().enumerate() {
-        media(
-            &root,
-            &format!(
-                "{FOLDER}/Тестовый научный Рельсотрон T Спецвыпуски - {n} (Озвучка AniDUB).mkv"
-            ),
-            u8::try_from(i).unwrap(),
-        );
+    for (i, file) in files.iter().enumerate() {
+        media(&root, file, u8::try_from(i).unwrap());
     }
     let cat = Catalog::open(dir.path().join("library.db")).unwrap();
     cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
@@ -287,4 +299,67 @@ fn offline_nothing_changes() {
             .all(|l| !l.starts_with("/animes") && !l.contains("idMal\":")),
         "{log:?}"
     );
+}
+
+/// The anime-offline-database on the device, with Ukrainian names.
+fn local_titles() -> Arc<pa_catalog::AnimeTitles> {
+    let entries = [
+        r#"{"anidb":70001,"mal":900,"title":"Toaru Test no Railgun","type":"TV","year":2009,
+            "synonyms":["A Certain Test Railgun","Випробувальна рейкотронниця"]}"#,
+        r#"{"anidb":70002,"mal":950,"title":"Test no Suisei","type":"MOVIE","year":2016,
+            "synonyms":["Test Comet","Випробувальна комета"]}"#,
+    ];
+    let entries = entries.map(|e| serde_json::from_str(e).unwrap()).to_vec();
+    Arc::new(pa_catalog::AnimeTitles::new(entries))
+}
+
+/// Ukrainian names only the database on the device has: TMDB finds the
+/// works by the entries' other names, with no other service answering.
+#[test]
+fn ukrainian_names_are_found_through_the_local_database() {
+    for (file, tmdb, name) in [
+        (
+            "Фільми/Випробувальна комета (2016)/Випробувальна комета (2016).mkv",
+            888,
+            "Test Comet",
+        ),
+        (
+            "Аніме/Випробувальна рейкотронниця/Випробувальна рейкотронниця - 01.mkv",
+            777,
+            "A Certain Test Railgun",
+        ),
+    ] {
+        let (dir, cat) = library_of(&[file]);
+        // Without the database: not found, as before.
+        let mut p = providers(&Arc::new(Fake::default()), false);
+        assert_eq!(run(&cat, &p).matched, 0, "{file}");
+        drop((cat, dir));
+
+        let (dir, cat) = library_of(&[file]);
+        p.anime_titles = Some(local_titles());
+        assert_eq!(run(&cat, &p).matched, 1, "{file}");
+        let conn = Connection::open(dir.path().join("library.db")).unwrap();
+        let matches = matches_of(&conn, tmdb);
+        assert_eq!(matches.len(), 1, "{file}");
+        let (state, explanation) = &matches[0];
+        assert_eq!(state, "auto", "{explanation}");
+        let ex: serde_json::Value = serde_json::from_str(explanation).unwrap();
+        assert_eq!(ex["tmdb"]["query"], name, "{ex}");
+        assert_eq!(
+            ex["tmdb"]["agreed"],
+            serde_json::json!(["anime_offline_database", "tmdb"])
+        );
+    }
+}
+
+/// A film without a year may be a live-action one of the same name: the
+/// local database alone does not decide it.
+#[test]
+fn a_film_without_a_year_is_not_decided_by_the_local_database() {
+    let (dir, cat) = library_of(&["Фільми/Випробувальна комета/Випробувальна комета.mkv"]);
+    let mut p = providers(&Arc::new(Fake::default()), true);
+    p.anime_titles = Some(local_titles());
+    assert_eq!(run(&cat, &p).matched, 0);
+    let conn = Connection::open(dir.path().join("library.db")).unwrap();
+    assert_eq!(tmdb_ids(&conn), 0);
 }

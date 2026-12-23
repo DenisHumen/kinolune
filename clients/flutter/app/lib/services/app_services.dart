@@ -4,15 +4,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Directory, Platform;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_haptics/pa_haptics.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart'
     show getApplicationCacheDirectory, getApplicationDocumentsDirectory;
 import 'package:pa_player/pa_player.dart'
     show
         AudioProfile,
         Equalizer,
+        LinuxExclusiveDevice,
         ReplayGainMode,
         SleepTimerController,
         kSkipStepsSeconds;
@@ -76,6 +78,8 @@ import '../twitch/twitch_downloads.dart';
 import '../twitch/twitch_models.dart' show TwitchAccountProfile;
 import '../twitch/twitch_service.dart';
 import '../twitch/twitch_watch_remote.dart';
+import '../platform/folder_access.dart';
+import '../platform/local_path.dart' show displayLocalPath;
 import '../platform/notice_agent.dart';
 import '../platform/system_transparency.dart';
 import 'settings_group.dart';
@@ -137,6 +141,7 @@ class AppServices extends ChangeNotifier {
     ReviewInbox? reviewInbox,
     SourceFiles? files,
     this.deviceFolder,
+    this.movedFolders = const {},
     bool? filesAppFolder,
     this.scrobbleBackend,
     this.network,
@@ -293,6 +298,10 @@ class AppServices extends ChangeNotifier {
   /// be written (UI-035); null: the app documents folder.
   final Future<String> Function()? deviceFolder;
 
+  /// Folders iOS found at another path on this start, old to new
+  /// ([FolderAccess.restore]).
+  final Map<String, String> movedFolders;
+
   /// BUG-096: the app's folder in «Files» (iOS: `Documents`, with
   /// `UIFileSharingEnabled`) is the device folder, and «Личное» gets its
   /// folder there at start, so the folder shows in «Files» and what is put
@@ -359,15 +368,15 @@ class AppServices extends ChangeNotifier {
                   : '${d.path}${Platform.pathSeparator}Kinolune',
             ));
     await Directory(dir).create(recursive: true);
-    final added = await createSource(
-      SourceDraft(
-        type: SourceType.local,
-        name: lookupAppLocalizations(locale.value ?? systemLocale())
-            .filesStorageDevice,
-        address: dir,
-      ),
+    final draft = SourceDraft(
+      type: SourceType.local,
+      name: lookupAppLocalizations(locale.value ?? systemLocale())
+          .filesStorageDevice,
+      address: dir,
     );
-    return int.parse(added.id);
+    // BUG-217: the user may have added this very folder before.
+    final (holder, :same) = _sourceHolding(draft);
+    return int.parse((same ? holder! : await _addSource(draft)).id);
   }
 
   /// BUG-096: «Личное» of the active profile (made if there is none) gets
@@ -1080,9 +1089,9 @@ class AppServices extends ChangeNotifier {
   final ValueNotifier<bool> monitorFrameRate = ValueNotifier(false);
 
   /// «Звук» (PLAY-AND-004): passthrough to a receiver that takes the
-  /// format, or always PCM. Auto by default.
+  /// format, or always PCM. By default as [AudioOutputMode.standard].
   final ValueNotifier<AudioOutputMode> audioOutputMode = ValueNotifier(
-    AudioOutputMode.auto,
+    AudioOutputMode.standard,
   );
 
   /// Player of videos on Android (PLAY-AND-003): the standard one
@@ -1419,6 +1428,9 @@ class AppServices extends ChangeNotifier {
         replayGain: _replayGain(
           await preferences.read(Preferences.musicReplayGain),
         ),
+        exclusive:
+            musicExclusiveAvailable &&
+            await preferences.read(Preferences.musicExclusive) == 'true',
       ),
     );
     final limit = int.tryParse(
@@ -1485,6 +1497,7 @@ class AppServices extends ChangeNotifier {
         secretStorage.isFallback &&
         await preferences.read(Preferences.secretFallbackNoticeShown) != 'true';
     await _loadManaged();
+    await _followMovedFolders();
     await _initOffline();
     await migrateLegacySmbPasswords();
     final key = await secureStore.read(SecureStore.tmdbKey);
@@ -1676,11 +1689,56 @@ class AppServices extends ChangeNotifier {
   /// Adds a source through [sourceManager]. Its password stays in the
   /// core's secret store only (LIB-018): the core reads the share itself.
   Future<ManagedSource> createSource(SourceDraft draft) async {
+    if (draft.scanIntoLibrary && _sourceHolding(draft).$1 != null) {
+      throw SourceException(SourceErrorCode.alreadyAdded, draft.address);
+    }
+    return _addSource(draft);
+  }
+
+  Future<ManagedSource> _addSource(SourceDraft draft) async {
     final added = await sourceManager.create(draft);
     await refreshSources();
     // The add dialog scans the new source itself.
     unawaited(startWatching(scanOnStart: false));
     return added;
+  }
+
+  /// The library source whose folder is the local folder of [draft] or
+  /// holds it: added once more, every file would be there twice (BUG-217).
+  /// `same`: it is that very folder.
+  (ManagedSource?, {bool same}) _sourceHolding(SourceDraft draft) {
+    if (draft.type != SourceType.local) return (null, same: false);
+    // iOS calls one folder both `/var/…` and `/private/var/…`.
+    String plain(String address) =>
+        displayLocalPath(address)
+            .replaceFirst(RegExp('^/private/var/'), '/var/');
+    final folder = plain(draft.address);
+    for (final m in _managed) {
+      if (m.type != SourceType.local || !m.scanIntoLibrary) continue;
+      final root = plain(m.address);
+      if (p.equals(root, folder)) return (m, same: true);
+      if (p.isWithin(root, folder)) return (m, same: false);
+    }
+    return (null, same: false);
+  }
+
+  /// BUG-216: sources whose folder iOS keeps at another path now.
+  Future<void> _followMovedFolders() async {
+    if (movedFolders.isEmpty) return;
+    var all = true;
+    for (final m in List.of(_managed)) {
+      if (m.type != SourceType.local) continue;
+      final now = movedFolders[displayLocalPath(m.address)];
+      if (now == null) continue;
+      try {
+        await sourceManager.update(m.id, draftOf(m, address: now));
+      } catch (e) {
+        all = false;
+        debugPrint('Source ${m.id} is not at its new folder: $e');
+      }
+    }
+    if (all) await FolderAccess.instance.followed(movedFolders);
+    await _loadManaged();
   }
 
   /// A Jellyfin or Emby server was signed in to and added by [jellyfin]
@@ -1763,7 +1821,11 @@ class AppServices extends ChangeNotifier {
 
   /// Removes a source: its settings and password, then its library items.
   Future<void> deleteSource(String id) async {
+    final gone = managedSource(id);
     await sourceManager.delete(id);
+    if (gone != null && gone.type == SourceType.local) {
+      await FolderAccess.instance.forget(displayLocalPath(gone.address));
+    }
     await removeSource(id);
   }
 
@@ -2217,7 +2279,7 @@ class AppServices extends ChangeNotifier {
     audioOutputMode.value = value;
     await preferences.write(
       Preferences.audioOutputMode,
-      value == AudioOutputMode.auto ? null : value.name,
+      value == AudioOutputMode.standard ? null : value.name,
     );
   }
 
@@ -2439,14 +2501,25 @@ class AppServices extends ChangeNotifier {
   static ReplayGainMode _replayGain(String? name) => ReplayGainMode.values
       .firstWhere((m) => m.name == name, orElse: () => ReplayGainMode.auto);
 
-  /// Music: gapless playback and ReplayGain (MUS-002), kept in Preferences.
+  /// MUS-009: an audio device for the player alone, on Windows and on Linux
+  /// with a sound server that can hand it over.
+  static bool get musicExclusiveAvailable =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux &&
+              LinuxExclusiveDevice.available);
+
+  /// Music: gapless playback and ReplayGain (MUS-002), the exclusive output
+  /// (MUS-009), kept in Preferences.
   Future<void> setMusicAudio({
     bool? gapless,
     ReplayGainMode? replayGain,
+    bool? exclusive,
   }) async {
     final AudioProfile p = music.audioProfile.copyWith(
       gapless: gapless,
       replayGain: replayGain,
+      exclusive: exclusive,
     );
     await music.setAudioProfile(p);
     notifyListeners();
@@ -2457,6 +2530,10 @@ class AppServices extends ChangeNotifier {
     await preferences.write(
       Preferences.musicReplayGain,
       p.replayGain == ReplayGainMode.auto ? null : p.replayGain.name,
+    );
+    await preferences.write(
+      Preferences.musicExclusive,
+      p.exclusive ? 'true' : null,
     );
   }
 

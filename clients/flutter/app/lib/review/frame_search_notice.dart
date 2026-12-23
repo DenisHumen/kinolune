@@ -84,7 +84,8 @@ class _FrameSearchNoticeBannerState extends State<FrameSearchNoticeBanner> {
   }
 }
 
-/// What the notice says, with «Понятно» and «Выключить».
+/// What the notice says: one line, the rest behind «Подробнее» (BUG-220),
+/// with «Понятно» and «Выключить».
 class FrameSearchNoticeCard extends StatelessWidget {
   const FrameSearchNoticeCard({
     super.key,
@@ -102,6 +103,8 @@ class FrameSearchNoticeCard extends StatelessWidget {
       key: const ValueKey('home-frame-search-notice'),
       icon: Icons.image_search_outlined,
       title: l.frameSearchNoticeTitle,
+      short: l.frameSearchNoticeShort,
+      moreKey: const ValueKey('frame-search-notice-more'),
       body: l.frameSearchNoticeBody,
       where: l.frameSearchNoticeWhere,
       okKey: const ValueKey('frame-search-notice-ok'),

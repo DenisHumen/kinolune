@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// PLAY-APL-004: picture in picture for the mpv engine through
+// PLAY-APL-004: picture in picture for the mpv engine and our own through
 // AVPictureInPictureController with an AVSampleBufferDisplayLayer content
 // source (iOS 15+, iPadOS, macOS 12+, tvOS 15+).
 
@@ -11,9 +11,12 @@ import Foundation
 import PACore
 import QuartzCore
 
-/// Picture in picture for an `MPVEngine`.
+/// Picture in picture for an `MPVEngine` or a `SampleBufferEngine`.
 ///
-/// Add `displayLayer` above the engine's video view, sized like it. On
+/// Our own engine already draws into a layer the system can take: its video
+/// view is all the app adds. Drawn subtitles (ASS, PGS, VobSub) stay in the app.
+///
+/// For mpv, add `displayLayer` above the engine's video view, sized like it. On
 /// `start()` the video moves to that layer (`MPVSampleBufferRenderer`),
 /// the layer is shown and, as soon as the system allows it, the PiP window
 /// opens. When it closes, the video goes back to the Metal view. PiP
@@ -28,8 +31,9 @@ public final class PictureInPicture: NSObject, @unchecked Sendable {
         AVPictureInPictureController.isPictureInPictureSupported()
     }
 
-    public let renderer: MPVSampleBufferRenderer
-    public var displayLayer: AVSampleBufferDisplayLayer { renderer.displayLayer }
+    /// mpv only: draws the video into `displayLayer` while PiP runs.
+    public let renderer: MPVSampleBufferRenderer?
+    public let displayLayer: AVSampleBufferDisplayLayer
 
     /// PiP window opened (`true`) or closed (`false`).
     public var onActiveChanged: ((Bool) -> Void)?
@@ -48,10 +52,9 @@ public final class PictureInPicture: NSObject, @unchecked Sendable {
 
     /// `commands` runs play, pause and skip from the PiP window (usually
     /// `NowPlayingSession.handle`).
-    public init(engine: MPVEngine, commands: @escaping (RemoteCommand) -> Void) {
-        renderer = MPVSampleBufferRenderer(engine: engine)
-        self.commands = commands
-        super.init()
+    public convenience init(engine: MPVEngine, commands: @escaping (RemoteCommand) -> Void) {
+        let renderer = MPVSampleBufferRenderer(engine: engine)
+        self.init(renderer: renderer, layer: renderer.displayLayer, commands: commands)
         var timebase: CMTimebase?
         CMTimebaseCreateWithSourceClock(allocator: kCFAllocatorDefault, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &timebase)
         if let timebase {
@@ -60,9 +63,21 @@ public final class PictureInPicture: NSObject, @unchecked Sendable {
         }
         self.timebase = timebase
         renderer.displayLayer.isHidden = true
+    }
+
+    /// The clock of the layer stays that of the engine.
+    public convenience init(engine: SampleBufferEngine, commands: @escaping (RemoteCommand) -> Void) {
+        self.init(renderer: nil, layer: engine.displayLayer, commands: commands)
+    }
+
+    private init(renderer: MPVSampleBufferRenderer?, layer: AVSampleBufferDisplayLayer, commands: @escaping (RemoteCommand) -> Void) {
+        self.renderer = renderer
+        displayLayer = layer
+        self.commands = commands
+        super.init()
         guard Self.isSupported else { return }
         let source = AVPictureInPictureController.ContentSource(
-            sampleBufferDisplayLayer: renderer.displayLayer,
+            sampleBufferDisplayLayer: layer,
             playbackDelegate: self
         )
         let controller = AVPictureInPictureController(contentSource: source)
@@ -89,7 +104,7 @@ public final class PictureInPicture: NSObject, @unchecked Sendable {
         }
         guard !controller.isPictureInPictureActive else { return }
         do {
-            try renderer.start()
+            try renderer?.start()
         } catch {
             onFailure?("\(error)")
             return
@@ -135,6 +150,8 @@ public final class PictureInPicture: NSObject, @unchecked Sendable {
     }
 
     private func finish() {
+        // Our own engine goes on in the same layer.
+        guard let renderer else { return }
         renderer.stop()
         displayLayer.isHidden = true
         if #available(iOS 17.0, tvOS 17.0, macOS 14.0, *) {
@@ -198,7 +215,7 @@ extension PictureInPicture: AVPictureInPictureSampleBufferPlaybackDelegate {
         didTransitionToRenderSize newRenderSize: CMVideoDimensions
     ) {
         guard newRenderSize.width > 0, newRenderSize.height > 0 else { return }
-        renderer.renderBox = CGSize(width: Int(newRenderSize.width), height: Int(newRenderSize.height))
+        renderer?.renderBox = CGSize(width: Int(newRenderSize.width), height: Int(newRenderSize.height))
     }
 
     public func pictureInPictureController(

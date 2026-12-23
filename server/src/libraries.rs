@@ -47,8 +47,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
 use pa_catalog::watch::{LibraryWatcher, WatchOptions};
 use pa_catalog::{
-    CancelToken, Catalog, ContentType, Ed2kOptions, MetadataOptions, MetadataProviders,
-    MetadataStage, ScanPhase, ScanStep,
+    CancelToken, Catalog, ContentType, Ed2kOptions, Lock, LockKind, MetadataOptions,
+    MetadataProviders, MetadataStage, ScanPhase, ScanStep,
 };
 use pa_library::rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -63,6 +63,39 @@ use crate::config::{LibraryConfig, MetadataConfig};
 use crate::http::PeerAddr;
 use crate::media::Media;
 
+/// Name of the server's own personal library, see [`set_content`].
+const PERSONAL_LIBRARY: &str = "Server";
+
+/// Sets what a library holds. The catalog keeps personal videos in a
+/// personal library of a profile (UI-025); on the server that is one
+/// without a lock, made when first needed. Blocking.
+fn set_content(
+    catalog: &Catalog,
+    source_id: i64,
+    content: ContentType,
+) -> Result<(), pa_catalog::Error> {
+    let holder = if content == ContentType::Personal {
+        let own = catalog
+            .personal_libraries()?
+            .into_iter()
+            .find(|l| l.lock == LockKind::None);
+        Some(match own {
+            Some(l) => l.id,
+            None => {
+                catalog
+                    .create_personal_library(PERSONAL_LIBRARY, &Lock::None)?
+                    .id
+            }
+        })
+    } else {
+        None
+    };
+    catalog.set_source_content(source_id, content, holder)
+}
+
+/// Name of the library [`Libraries::add_recordings`] makes.
+#[cfg(feature = "twitch")]
+const RECORDINGS_LIBRARY: &str = "Twitch";
 /// Folders offered first in the folder picker when `[folders] roots` is
 /// empty, if they exist (the Docker image mounts media under `/media`), plus
 /// the home folder. They are shortcuts: without `[folders] roots` the
@@ -436,6 +469,48 @@ impl Libraries {
         } else {
             self.restart_watcher();
         }
+    }
+
+    /// SRV-016: the folder the server records Twitch broadcasts into becomes
+    /// a library of personal videos, so finished recordings show up on every
+    /// client. Once: `marker` remembers it, and a library the owner removed
+    /// does not come back. A folder that already is in a library stays as it
+    /// is. Returns whether a library was added. Blocking.
+    #[cfg(feature = "twitch")]
+    pub(crate) fn add_recordings(
+        &self,
+        dir: &Path,
+        marker: &Path,
+    ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = lock(&ONE);
+        if marker.exists() {
+            return Ok(false);
+        }
+        let dir = std::fs::canonicalize(dir)?;
+        let taken = self.inner.catalog.sources()?.iter().any(|s| {
+            s.local_root
+                .as_ref()
+                .is_some_and(|r| r.starts_with(&dir) || dir.starts_with(r))
+        });
+        if !taken {
+            let source = self.inner.catalog.add_source(
+                None,
+                "local",
+                RECORDINGS_LIBRARY,
+                &dir.to_string_lossy(),
+                None,
+            )?;
+            if let Err(e) = set_content(&self.inner.catalog, source.id, ContentType::Personal) {
+                let _ = self.inner.catalog.remove_source(source.id);
+                return Err(e.into());
+            }
+            tracing::info!(library = source.id, "library of Twitch recordings created");
+            self.emit(LibraryEvent::LibrariesChanged);
+            self.request_scan(Some(source.id));
+        }
+        std::fs::write(marker, b"")?;
+        Ok(!taken)
     }
 
     /// Stops scans, the watcher and the metadata worker. Blocks for up to
@@ -953,8 +1028,11 @@ impl Libraries {
         let content = new.content.unwrap_or(ContentKind::Video);
         let source = tokio::task::spawn_blocking(move || {
             let s = catalog.add_source(None, "local", &name, &path.to_string_lossy(), None)?;
-            if content != ContentKind::Video {
-                catalog.set_source_content(s.id, content.into(), None)?;
+            if content != ContentKind::Video
+                && let Err(e) = set_content(&catalog, s.id, content.into())
+            {
+                let _ = catalog.remove_source(s.id);
+                return Err(e);
             }
             Ok::<_, pa_catalog::Error>(s)
         })
@@ -1033,7 +1111,7 @@ impl Libraries {
         tokio::task::spawn_blocking(move || {
             catalog.add_source(Some(id), "local", &name, &location, None)?;
             if let Some(content) = content {
-                catalog.set_source_content(id, content.into(), None)?;
+                set_content(&catalog, id, content.into())?;
             }
             Ok::<_, pa_catalog::Error>(())
         })

@@ -44,6 +44,23 @@ Free and open source; works without a cloud or an account.</p>
     <td width="50%"><img alt="Music" src="docs/screenshots/readme/desktop-music.png"></td>
     <td width="50%"><img alt="Twitch" src="docs/screenshots/readme/desktop-twitch.png"></td>
   </tr>
+  <tr>
+    <td width="50%"><img alt="Home on Apple TV" src="docs/screenshots/readme/tv-home.png"></td>
+    <td width="50%"><img alt="Movie page on Apple TV" src="docs/screenshots/readme/tv-movie-detail.png"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img alt="Player on Apple TV" src="docs/screenshots/readme/tv-player.png"></td>
+    <td width="50%"><img alt="Episode page on Apple TV" src="docs/screenshots/readme/tv-episode.png"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="25%"><img alt="Home on iPhone" src="docs/screenshots/readme/phone-home.png"></td>
+    <td width="25%"><img alt="Film page on iPhone" src="docs/screenshots/readme/phone-movie-detail.png"></td>
+    <td width="25%"><img alt="Library on iPhone" src="docs/screenshots/readme/phone-library.png"></td>
+    <td width="25%"><img alt="Music on iPhone" src="docs/screenshots/readme/phone-music.png"></td>
+  </tr>
 </table>
 
 ## Download

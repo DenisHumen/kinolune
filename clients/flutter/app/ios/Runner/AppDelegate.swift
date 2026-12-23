@@ -29,6 +29,10 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneKeychainSecrets") {
       KeychainSecrets.shared.attach(registrar.messenger())
     }
+    // BUG-216: folders outside the app.
+    if let registrar = registry.registrar(forPlugin: "KinoluneFolderAccess") {
+      FolderAccess.shared.attach(registrar.messenger())
+    }
     // DSN-031: the system «Reduce Transparency» flag for the glass.
     if let registrar = registry.registrar(forPlugin: "KinoluneTransparency") {
       SystemTransparency.shared.attach(registrar.messenger())
