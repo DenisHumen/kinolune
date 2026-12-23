@@ -37,7 +37,8 @@ pa-library = { path = "../pa-library" }
 pa-model = { path = "../pa-model" }
 pa-vfs = { path = "../pa-vfs" }
 pa-pairing = { path = "../pa-pairing", optional = true }
-# SUB-004: the Kinolune+ cloud backend asks Entitlements (cloud_sync).
+# SUB-004: the Kinolune+ cloud backend asks Entitlements (cloud_sync), and
+# SUB-039 the remote away from home (remote_control).
 pa-runtime = { path = "../pa-runtime" }
 pa-secrets = { path = "../pa-secrets", optional = true }
 rcgen = { workspace = true, optional = true, features = ["crypto", "ring"] }
@@ -73,4 +74,8 @@ required-features = ["lan"]
 
 [[test]]
 name = "handoff_latency"
+required-features = ["lan"]
+
+[[test]]
+name = "remote_away"
 required-features = ["lan"]

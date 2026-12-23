@@ -130,7 +130,10 @@ pub(crate) fn forward_sync(
         .spawn(move || {
             for event in rx {
                 let kind = crate::api::sync::CoreSyncEvent::from(event).kind;
-                if kind == CoreSyncEventKind::Input {
+                if matches!(
+                    kind,
+                    CoreSyncEventKind::Input | CoreSyncEventKind::RemoteAway
+                ) {
                     continue;
                 }
                 publish(CoreEvent::sync(&db, kind));

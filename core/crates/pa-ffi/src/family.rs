@@ -34,6 +34,10 @@ use pa_sync::{Op, OpId};
 use crate::discovery::BrowserAdapter;
 use crate::{CoreLibraryBrowser, LanDiscoveryError, PlatformBrowser};
 
+mod away;
+
+pub use away::FamilyAwayListener;
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum FamilyError {
     /// This device has a family already.
@@ -129,6 +133,8 @@ pub struct FamilyDevice {
     pub name: String,
     pub this_device: bool,
     pub online: bool,
+    /// Not at home, but the remote reaches it (SUB-039, Kinolune+).
+    pub away: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -553,6 +559,7 @@ impl FamilySync {
                 name: d.name,
                 this_device: d.this_device,
                 online: d.online || d.this_device,
+                away: d.away,
             })
             .collect()
     }
