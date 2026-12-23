@@ -42,6 +42,7 @@ xcrun simctl openurl booted "kinolune://search?q=test"
 - Рабочую базу в симулятор — только копией: `sqlite3 <база> ".backup '<контейнер>/Library/Application Support/kinolune-core.db'"`, где контейнер — `xcrun simctl get_app_container booted app.kinolune data`.
 - Виджеты домашнего экрана (UI-040) и островок (UI-050) — один extension `ios/RemoteActivity`. App Group `group.app.kinolune` (`Runner/AppGroup.entitlements`) подключён только для симулятора; сборка для устройства идёт без него до подписи (PKG-012, ADR-NNNN).
 - Тесты Swift — `RunnerTests`, в CI не идут: `xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -destination 'id=<симулятор>' -only-testing:RunnerTests ARCHS=arm64`.
+- Siri, «Команды» и Spotlight (UI-077, ADR-NNNN) — общий код iOS и macOS в `app/darwin/SystemIndex`, его тесты — `app/darwin/RunnerTests` в `RunnerTests` обоих проектов. Новый файл добавлять в оба `project.pbxproj`; фраза Siri — ключ во всех трёх `AppShortcuts.strings`.
 - Плееру нужна наша libmpv: `app/tool/native_libs.sh prebuilt ios-arm64 ios-sim-arm64`, затем `packaging/app/ios/mpv-frameworks.sh` (команды — [docs/dev/setup.md](../../docs/dev/setup.md)). Без неё приложение собирается, но «Смотреть» говорит, что воспроизведение недоступно. Секреты ядра на iOS хранятся в Keychain через канал `pa_platform_secrets` (`ios/Runner/KeychainSecrets.swift`).
 - Папка приложения появляется в «Файлах» (`UIFileSharingEnabled`), только когда в `Documents` что-то лежит (BUG-096).
 
