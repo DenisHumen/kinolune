@@ -11,17 +11,18 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/widgets.dart';
 
 import 'motion.dart';
+import 'tokens.g.dart';
 
 /// Colours of white light spread by an edge of glass.
 abstract final class PaSpectrum {
   /// The outer side.
-  static const blue = Color(0xFF5B8CFF);
+  static const blue = PaTokens.spectralOuter;
 
   /// The middle.
-  static const white = Color(0xFFFFFFFF);
+  static const white = PaTokens.spectralCore;
 
   /// The inner side.
-  static const amber = Color(0xFFFFA24A);
+  static const amber = PaTokens.spectralInner;
 }
 
 /// The ring shader, loaded once.
@@ -290,7 +291,7 @@ class PaSpectralBorder extends CustomPainter {
     final low = quiet ? .22 : .0;
     // Under the core and wider than it: one line with coloured sides, not
     // three lines.
-    line(PaSpectrum.blue.withValues(alpha: 1), width * .55, width * 1.3, low);
+    line(PaSpectrum.blue, width * .55, width * 1.3, low);
     line(PaSpectrum.amber, -width * .55, width * 1.3, low);
     line(PaSpectrum.white, 0, width, quiet ? .22 : .82);
   }
