@@ -89,10 +89,10 @@ final class Router: ObservableObject {
     func play(_ card: WatchCard, from model: TitleModel) {
         let page = path.last
         Task {
-            let device = await model.readyDevice()
+            let ready = await model.readyDevice()
             // Gone to another page meanwhile: no film nobody waits for.
             guard path.last == page else { return }
-            guard let device else {
+            guard let device = ready else {
                 path.append(.devices(model))
                 return
             }
