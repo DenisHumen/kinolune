@@ -854,6 +854,32 @@ fn app_item_id(catalog: &Catalog, key: &MediaKey, aliases: &[String]) -> Option<
         .map(|i| i.to_string())
 }
 
+/// Turns service events into the app's: `pb.*` get the item they are about
+/// here, those of other profiles than the active one are left out.
+fn app_events(catalog: &Catalog) -> impl Fn(ServiceEvent) -> Option<CoreSyncEvent> + '_ {
+    move |event| {
+        let target = match &event {
+            ServiceEvent::Playback(u) => Some((&u.profile, &u.key, &u.aliases)),
+            ServiceEvent::Takeover(t) => Some((&t.profile, &t.key, &t.aliases)),
+            _ => None,
+        };
+        let item_id = match target {
+            // Read each time: the user switches profiles while this runs.
+            Some((p, _, _)) if catalog.sync_profile().ok().as_ref() != Some(p) => return None,
+            Some((_, key, aliases)) => app_item_id(catalog, key, aliases),
+            None => None,
+        };
+        let mut event: CoreSyncEvent = event.into();
+        if event.kind != CoreSyncEventKind::Music {
+            event.item_id = item_id;
+        }
+        if event.kind == CoreSyncEventKind::Input && event.input.is_none() {
+            return None;
+        }
+        Some(event)
+    }
+}
+
 impl CoreSync {
     /// Opens the sync service over `library`. Nothing runs yet: call
     /// [`start`](Self::start) (syncs if paired), [`invite`](Self::invite)
@@ -1125,6 +1151,7 @@ impl CoreSync {
 
     /// Opens an invitation (5 minutes, 5 attempts) for another device.
     pub fn invite(&self) -> SyncResult<CoreSyncInvite> {
+        self.found_family()?;
         let invite = self.service.invite()?;
         Ok(CoreSyncInvite {
             code: invite.code,
@@ -1141,7 +1168,24 @@ impl CoreSync {
     /// Joins the family of the device that shows `input`: a scanned QR
     /// code or the typed 6-digit code. Returns that device.
     pub fn join(&self, input: String) -> SyncResult<CoreSyncDevice> {
+        // The default profile takes the family's, not the other way.
+        self.catalog
+            .adopt_family_profiles()
+            .map_err(catalog_error)?;
         Ok(self.service.join(&input)?.into())
+    }
+
+    /// This device lets another one in. If it has no family yet it starts
+    /// one, so its first profile goes out, also after a join that did not
+    /// happen. (Not undone when the join fails: another way to join may be
+    /// waiting at the same time.)
+    fn found_family(&self) -> SyncResult<()> {
+        if !self.service.is_paired() {
+            self.catalog
+                .forget_adopted_profiles()
+                .map_err(catalog_error)?;
+        }
+        Ok(())
     }
 
     /// A new device (SYNC-015): families whose devices it sees on the LAN,
@@ -1218,6 +1262,7 @@ impl CoreSync {
     /// A trusted device (SYNC-015): «Разрешить» — the device of
     /// `request_id` joins; [`CoreSyncEventKind::Paired`] tells when.
     pub fn join_allow(&self, request_id: String) -> SyncResult<()> {
+        self.found_family()?;
         Ok(self.service.join_allow(&request_id)?)
     }
 
@@ -1315,6 +1360,7 @@ impl CoreSync {
         let sources = self.setup_sources()?.export_setup().map_err(io)?;
         let bundle = pa_sources::setup::SetupBundle::new(sources, settings);
         let json = pa_catalog::pa_sync::setup::Zeroizing::new(bundle.to_json().map_err(io)?);
+        self.found_family()?;
         let invite = self.service.invite_setup(&request, json)?;
         Ok(CoreSyncInvite {
             code: invite.code,
@@ -1341,25 +1387,11 @@ impl CoreSync {
         std::thread::Builder::new()
             .name("pa-sync-events".into())
             .spawn(move || {
-                let profile = catalog.sync_profile().unwrap_or_default();
+                let app_event = app_events(&catalog);
                 while let Some(event) = sink.recv(&rx) {
-                    let target = match &event {
-                        ServiceEvent::Playback(u) => Some((&u.profile, &u.key, &u.aliases)),
-                        ServiceEvent::Takeover(t) => Some((&t.profile, &t.key, &t.aliases)),
-                        _ => None,
-                    };
-                    let item_id = match target {
-                        Some((p, _, _)) if *p != profile => continue,
-                        Some((_, key, aliases)) => app_item_id(&catalog, key, aliases),
-                        None => None,
-                    };
-                    let mut event: CoreSyncEvent = event.into();
-                    if event.kind != CoreSyncEventKind::Music {
-                        event.item_id = item_id;
-                    }
-                    if event.kind == CoreSyncEventKind::Input && event.input.is_none() {
+                    let Some(event) = app_event(event) else {
                         continue;
-                    }
+                    };
                     if !sink.send(|s| s.add(event).is_ok()) {
                         return;
                     }
@@ -1692,7 +1724,9 @@ impl CoreSync {
 
 #[cfg(test)]
 mod tests {
-    use pa_catalog::pa_sync::hlc::system_ms;
+    use pa_catalog::ProfileSettings;
+    use pa_catalog::pa_sync::hlc::{Hlc, system_ms};
+    use pa_catalog::pa_sync::proto::Takeover;
 
     use super::*;
 
@@ -1848,5 +1882,138 @@ mod tests {
         assert!(start.elapsed() < Duration::from_millis(1_200));
         assert_eq!(hint.position_ms, 1_234_000);
         assert!(hint.remote);
+    }
+
+    fn named(name: &str) -> ProfileSettings {
+        ProfileSettings {
+            name: name.into(),
+            ..ProfileSettings::default()
+        }
+    }
+
+    /// Loopback has no mDNS: tells each device where the other one is.
+    fn link(a: &CoreSync, b: &CoreSync) {
+        for (from, to) in [(a, b), (b, a)] {
+            if let Some(addr) = from.sync_addr() {
+                to.peer_up(from.device_id(), CoreDeviceClass::Desktop, addr)
+                    .unwrap();
+            }
+        }
+    }
+
+    fn first_profile(sync: &CoreSync) -> (String, bool) {
+        let all = sync.catalog.profiles().unwrap();
+        let p = all.iter().find(|p| p.sync_id == "default").unwrap();
+        (p.name.clone(), p.has_pin)
+    }
+
+    /// BUG-236: a new device that joins by code or QR takes the family's
+    /// first profile, it does not send its own blank one over it.
+    #[test]
+    fn joining_by_code_keeps_the_first_profile_of_the_family() {
+        let dir = tempfile::tempdir().unwrap();
+        let nas = dir.path().join("nas");
+        std::fs::create_dir_all(&nas).unwrap();
+        let (_lp, phone, _) = device(dir.path(), &nas, "phone");
+        let (_ln, pc, _) = device(dir.path(), &nas, "pc");
+        let first = phone.catalog.profiles().unwrap()[0].id;
+        phone
+            .catalog
+            .update_profile(first, &named("Mom"), None)
+            .unwrap();
+        phone
+            .catalog
+            .set_profile_pin(first, Some("1357"), None)
+            .unwrap();
+        let invite = phone.invite().unwrap();
+
+        // A code that does not work leaves the profile as it was: this
+        // device may still start a family of its own.
+        assert_eq!(pc.join("12".into()).unwrap_err().code, "invalid_code");
+        assert!(!pc.catalog.adopt_family_profiles().unwrap(), "marked");
+        pc.invite().unwrap();
+        assert!(pc.catalog.adopt_family_profiles().unwrap(), "unmarked");
+        pc.cancel_invite();
+
+        pc.join(invite.qr).unwrap();
+        let start = Instant::now();
+        // Two rounds of everything both have to say, then the verdict.
+        while start.elapsed() < Duration::from_secs(4) || first_profile(&pc) != ("Mom".into(), true)
+        {
+            link(&phone, &pc);
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "phone {:?}, pc {:?}",
+                first_profile(&phone),
+                first_profile(&pc)
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(first_profile(&phone), ("Mom".into(), true));
+    }
+
+    /// BUG-236: the other way round. The device that joins was used for
+    /// months, the one that shows the code is new: the kid's limits stay.
+    #[test]
+    fn joining_a_blank_device_keeps_the_profile_set_up_here() {
+        let dir = tempfile::tempdir().unwrap();
+        let nas = dir.path().join("nas");
+        std::fs::create_dir_all(&nas).unwrap();
+        let (_lt, tv, _) = device(dir.path(), &nas, "tv");
+        let (_lp, pc, _) = device(dir.path(), &nas, "pc");
+        let kid = ProfileSettings {
+            is_kid: true,
+            max_age: Some(6),
+            ..named("Kid")
+        };
+        let first = pc.catalog.profiles().unwrap()[0].id;
+        pc.catalog.update_profile(first, &kid, None).unwrap();
+        pc.join(tv.invite().unwrap().qr).unwrap();
+
+        let settings = |sync: &CoreSync| {
+            let all = sync.catalog.profiles().unwrap();
+            ProfileSettings::of(all.iter().find(|p| p.sync_id == "default").unwrap())
+        };
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(4) || settings(&tv) != kid {
+            link(&tv, &pc);
+            assert_eq!(settings(&pc), kid);
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "{:?}",
+                settings(&tv)
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// BUG-236: after a switch the events of the new profile arrive, those
+    /// of the profile the app started with do not.
+    #[test]
+    fn playback_events_follow_the_active_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        let nas = dir.path().join("nas");
+        std::fs::create_dir_all(&nas).unwrap();
+        let (_l, pc, _) = device(dir.path(), &nas, "pc");
+        let b = pc.catalog.create_profile(&named("B"), None).unwrap();
+        let takeover = |profile: &str| {
+            ServiceEvent::Takeover(Takeover {
+                aliases: Vec::new(),
+                profile: profile.into(),
+                key: VOD.parse().unwrap(),
+                hlc: Hlc {
+                    wall_ms: system_ms(),
+                    counter: 0,
+                    device: "tv".into(),
+                },
+            })
+        };
+        let events = app_events(&pc.catalog);
+        assert!(events(takeover("default")).is_some());
+        assert!(events(takeover(&b.sync_id)).is_none());
+        pc.catalog.switch_profile(b.id, None, None).unwrap();
+        let event = events(takeover(&b.sync_id)).expect("the active profile");
+        assert_eq!(event.item_id.as_deref(), Some(VOD));
+        assert!(events(takeover("default")).is_none());
     }
 }

@@ -71,6 +71,7 @@ const TABLES: &[&str] = &[
     "profile_sync_tombstones",
     "profiles",
     "progress",
+    "progress_parts",
     "provider_cache",
     "search_docs",
     "search_fts",
@@ -97,6 +98,7 @@ const TABLES: &[&str] = &[
     "taste_weights",
     "titles",
     "trailer_choice",
+    "trailer_refused",
     "twitch_assets",
     "twitch_auth_last",
     "twitch_categories",
@@ -500,6 +502,8 @@ fn build_graph(conn: &Connection) -> Graph {
         INSERT INTO display_preferences (profile_id, work_id, scheme) VALUES (2, 30, 'tvdb_aired');
         INSERT INTO progress (profile_id, media_key, source_type, position_ms, duration_ms, updated_at_ms, device_id)
             VALUES (2, 'tmdb:episode:1399:1:1', 'episode', 60000, 3600000, {now}, 'dev-a');
+        INSERT INTO progress_parts (profile, media_key, part, wall_ms, counter, device_id, source_type, position_ms)
+            VALUES ('kid', 'tmdb:episode:1399:1:1', 'position', {now}, 0, 'dev-a', 'episode', 60000);
         INSERT INTO favorites (profile_id, work_id, created_at_ms) VALUES (2, 30, {now});
         INSERT INTO favorites (profile_id, media_key, created_at_ms) VALUES (2, 'file:ab12', {now});
         INSERT INTO collections (id, profile_id, name, kind, created_at_ms, updated_at_ms)
@@ -602,6 +606,8 @@ fn build_graph(conn: &Connection) -> Graph {
             VALUES (30, 'airing', 1, 4, '2026-12-01', 'tmdb', {now});
         INSERT INTO trailer_choice (work_id, languages, tmdb_id, site, video_key, video_type, checked_at_ms)
             VALUES (30, 'ru,en', 1399, 'youtube', 'vKQi3bBA1y8', 'trailer', {now});
+        INSERT INTO trailer_refused (site, video_key, refused_at_ms)
+            VALUES ('youtube', 'xKQi3bBA1y8', {now});
         INSERT INTO season_artwork (work_id, season_number, kind, provider, url)
             VALUES (30, 2, 'poster', 'tmdb', 'https://image.tmdb.org/t/p/w500/s2.jpg');
         INSERT INTO skip_segments (file_id, kind, origin, start_ms, end_ms, confidence, updated_at_ms)
@@ -913,6 +919,7 @@ fn deleting_a_profile_removes_its_state_and_keeps_jobs() {
     for table in [
         "display_preferences",
         "progress",
+        "progress_parts",
         "favorites",
         "collections",
         "collection_items",

@@ -78,11 +78,13 @@ pkg-config|pkg-config|pkgconf-pkg-config|pkgconf|pkgconf
 cmake|cmake|cmake|cmake|cmake
 ninja|ninja-build|ninja-build|ninja|ninja
 "
-# Flutter Linux desktop (clients/flutter, PLAY-DSK): GTK 3 and clang.
+# Flutter Linux desktop (clients/flutter, PLAY-DSK): clang, GTK 3, libmpv and
+# libsecret (flutter_secure_storage).
 LINUX_DESKTOP="
 clang|clang|clang|clang|
 pc:gtk+-3.0|libgtk-3-dev|gtk3-devel|gtk3|
 pc:mpv|libmpv-dev|mpv-devel|mpv|
+pc:libsecret-1|libsecret-1-dev|libsecret-devel|libsecret|
 "
 # Only for the NAS distro (distro/, DIST-*).
 OPTIONAL="

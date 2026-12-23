@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* The items macOS provides (BUG-251): Flutter takes their titles from
+   MainMenu.xib. The other items are in lib/l10n (lib/platform/app_menu.dart).
+   APP_NAME is replaced by the engine. */
+"NMo-om-nkz.title" = "Службы";
+"hz9-B4-Xy5.title" = "Службы";
+"Olw-nP-bQN.title" = "Скрыть APP_NAME";
+"Vdr-fp-XzO.title" = "Скрыть остальные";
+"Kd2-mp-pUS.title" = "Показать все";
+"4sb-4s-VLi.title" = "Завершить APP_NAME";
+"4J7-dP-txa.title" = "Войти в полноэкранный режим";
+"OY7-WF-poV.title" = "Свернуть";
+"R4o-n2-Eq4.title" = "Масштаб";
+"LE2-aR-0XJ.title" = "Все окна — на передний план";

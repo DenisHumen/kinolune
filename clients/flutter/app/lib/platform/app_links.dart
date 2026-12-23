@@ -57,6 +57,12 @@ import '../twitch/twitch_service.dart' show TwitchPlayTarget;
 const kLinkScheme = 'kinolune'; // l10n-ignore
 const _linksChannel = MethodChannel('app.kinolune/links');
 
+/// An absolute Windows path: `C:\…`, or a file of a network share
+/// (`\\NAS\Movies\…`, also `\\?\…`; a server or a share alone is a folder).
+final _windowsPath = RegExp(
+  r'^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])',
+);
+
 /// Twitch logins: 1–25 letters, digits and underscores.
 final _twitchLogin = RegExp(r'^[a-zA-Z0-9_]{1,25}$');
 
@@ -127,7 +133,7 @@ sealed class AppLink {
       } on FormatException {
         return null;
       }
-    } else if (a.startsWith('/') || RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(a)) {
+    } else if (a.startsWith('/') || _windowsPath.hasMatch(a)) {
       path = a;
     }
     if (path == null) return null;

@@ -42,6 +42,7 @@ pub const USER_TABLES: &[&str] = &[
     "profile_folders",
     "sources",
     "progress",
+    "progress_parts",
     "personal_progress",
     "achievement_unlocks",
     "achievement_plays",

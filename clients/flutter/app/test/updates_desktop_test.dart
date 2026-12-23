@@ -469,6 +469,32 @@ void main() {
       },
     );
 
+    test('Windows: the installer leaves a reopened app alone (BUG-235)', () {
+      // No Inno Setup here: the script's own words. The behaviour is
+      // checked by the installer smoke test of release-app.yml.
+      final iss = File('../../../packaging/app/windows/kinolune.iss')
+          .readAsStringSync();
+      String part(String from, String to) {
+        final start = iss.indexOf(from);
+        expect(start, isNonNegative, reason: from);
+        return iss.substring(start, iss.indexOf(to, start));
+      }
+
+      final rule = part('function ReopenedByUser', '\nend;');
+      expect(rule, contains('not RelaunchRequested'));
+      expect(rule, contains('CheckForMutexes'));
+      // After the wait for the old copy, and again for a few seconds after
+      // it has quit: a new copy may start only then.
+      final init = part('function InitializeSetup', '\nend;');
+      final afterWait = init.substring(init.indexOf('Sleep(500)'));
+      expect('if ReopenedByUser then'.allMatches(afterWait), hasLength(2));
+      expect('Result := False'.allMatches(afterWait), hasLength(2));
+      // And right before running apps are closed and files replaced.
+      final step = part('procedure CurStepChanged', '\nend;');
+      expect(step, contains('(CurStep = ssInstall) and ReopenedByUser'));
+      expect(step, contains('Abort'));
+    });
+
     test(
       'notify only: the release is offered, nothing is downloaded',
       () async {

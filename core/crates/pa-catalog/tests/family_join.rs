@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use pa_catalog::pa_sync::lan::service::{ServiceConfig, SyncLibrary, SyncService};
 use pa_catalog::pa_sync::seal::SealKey;
-use pa_catalog::pa_sync::{Op, OpId};
+use pa_catalog::pa_sync::{Op, OpBody, OpId};
 use pa_catalog::{Catalog, FolderSyncMode, ItemRef, ProfileSettings};
 use pa_discovery::DeviceClass;
 use pa_library::backups::{self, CopyKind};
@@ -425,4 +425,27 @@ fn what_a_rollback_lost_comes_back_from_the_family() {
         link(&phone, &tv);
         at(&phone) == Some(5_000_000)
     });
+}
+
+/// BUG-236: a device that just joined hands everything it has to the family
+/// (BUG-155), but not its first profile while the family's is on its way:
+/// told with the time of now it would replace it.
+#[test]
+fn a_joined_device_does_not_restate_its_own_first_profile() {
+    let tv = device("TV", DeviceClass::Tv);
+    let told = |d: &Device| {
+        d.catalog.restate().unwrap();
+        d.catalog.pending_ops(512).unwrap().iter().any(
+            |op| matches!(&op.body, OpBody::ProfileUpsert { profile, .. } if profile == "default"),
+        )
+    };
+    assert!(tv.catalog.adopt_family_profiles().unwrap());
+    tv.catalog.enable_sync("tv").unwrap();
+    tv.catalog
+        .set_seal_key(Some(SealKey::new("family-1", 1, &[7; 32])))
+        .unwrap();
+    assert!(!told(&tv));
+    // It starts a family of its own instead: the profile goes out.
+    assert!(tv.catalog.forget_adopted_profiles().unwrap());
+    assert!(told(&tv));
 }

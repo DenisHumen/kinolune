@@ -18,7 +18,8 @@ use pa_vfs::{ByteSource, LocalFs, Vfs, VfsPath};
 use crate::{Catalog, Error};
 
 /// Folders of the live copies (not in the trash) that hold `path` of
-/// `source_id`, newest first. The file is the folder joined with `path`.
+/// `source_id`, newest first. The file is the folder joined with one of
+/// [`names_in_copy`].
 pub(crate) const COPY_ROOTS_SQL: &str = "
 SELECT t.path, si.rel_path
 FROM offline_files o
@@ -30,6 +31,18 @@ ORDER BY c.created_at_ms DESC, c.id DESC";
 
 fn vfs_path(path: &str) -> String {
     format!("/{}", path.trim_start_matches('/'))
+}
+
+/// What `path` of a source may be called inside a copy's folder: the name
+/// any disk takes (BUG-234), then the real one, as copies made before
+/// have it.
+fn names_in_copy(path: &str) -> Vec<String> {
+    let portable = pa_vfs::host::portable_relative(path);
+    if portable == path {
+        vec![portable]
+    } else {
+        vec![portable, path.to_owned()]
+    }
 }
 
 pub(crate) fn copy_roots(
@@ -54,10 +67,14 @@ impl Catalog {
     /// copy holds it and the file is on disk.
     pub fn offline_file(&self, source_id: i64, path: &str) -> Result<Option<PathBuf>, Error> {
         let roots = copy_roots(&self.lock(), source_id, path)?;
-        let rel = path.trim_start_matches('/');
+        let names = names_in_copy(path);
         Ok(roots
-            .into_iter()
-            .map(|root| pa_vfs::host::join_relative(&root, rel))
+            .iter()
+            .flat_map(|root| {
+                names
+                    .iter()
+                    .map(move |name| pa_vfs::host::join_relative(root, name))
+            })
             .find(|p| p.is_file()))
     }
 
@@ -69,12 +86,15 @@ impl Catalog {
         path: &VfsPath,
     ) -> Result<Option<Box<dyn ByteSource>>, Error> {
         let roots = copy_roots(&self.lock(), source_id, path.as_str())?;
+        let names = names_in_copy(path.as_str());
         for root in roots {
             let Ok(fs) = LocalFs::new(&root) else {
                 continue;
             };
-            if let Ok(file) = fs.open(path) {
-                return Ok(Some(file));
+            for name in &names {
+                if let Ok(file) = VfsPath::parse(name).and_then(|p| fs.open(&p)) {
+                    return Ok(Some(file));
+                }
             }
         }
         Ok(None)

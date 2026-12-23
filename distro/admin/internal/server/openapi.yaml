@@ -16,6 +16,11 @@ info:
 
     Administrators only: members of `wheel` or `alpha-admin` (UID >= 1000)
     can log in; other users get 403 `not_admin` ("Нет прав администратора").
+    The same API answers on a local unix socket without TLS,
+    /run/alpha-admin/console.sock, for the terminal interface (DIST-039).
+    The same log-in, session and CSRF token are needed there; the uid of the
+    local user only names the client in the log and in the log-in limits.
+
     A successful log-in of any NAS user (administrator or not) also sets
     the same password for the shares (Samba, DIST-018).
 
@@ -68,6 +73,21 @@ components:
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
+    ConfirmationRequired:
+      description: |
+        `confirmation_required`: show what will happen, then repeat the
+        request with `confirm`. `confirmation_invalid`: the token expired or
+        does not match. Other codes: another operation runs.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: {type: string}
+              action: {type: string}
+              confirm_token: {type: string}
+              expires_in: {type: integer}
+              inhibitors: {type: array, items: {$ref: "#/components/schemas/Inhibitor"}}
   schemas:
     PoolRequest:
       type: object
@@ -936,18 +956,7 @@ paths:
                 confirm: {type: string}
       responses:
         "202": {description: Started}
-        "409":
-          description: Confirmation required or invalid
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error: {type: string, enum: [confirmation_required, confirmation_invalid]}
-                  action: {type: string}
-                  confirm_token: {type: string}
-                  expires_in: {type: integer}
-                  inhibitors: {type: array, items: {$ref: "#/components/schemas/Inhibitor"}}
+        "409": {$ref: "#/components/responses/ConfirmationRequired"}
   /api/v1/system/update:
     get:
       summary: Update state (proxied to alpha-updated GET /v1/update)
@@ -977,6 +986,11 @@ paths:
     post:
       security: [{session: [], csrf: []}]
       summary: 'Apply: {"when":"now"} reboots now, {"when":"maintenance"} in the window'
+      description: |
+        Everything but `{"when":"maintenance"}` takes two steps, like
+        /api/v1/power/{action}: without `confirm` the answer is 409
+        `confirmation_required` with a `confirm_token` (60 s, one use, bound
+        to the session and the action) and the inhibitors; repeat with it.
       requestBody:
         content:
           application/json:
@@ -984,8 +998,10 @@ paths:
               type: object
               properties:
                 when: {type: string, enum: [now, maintenance]}
+                confirm: {type: string}
       responses:
         "202": {description: Started or scheduled}
+        "409": {$ref: "#/components/responses/ConfirmationRequired"}
     delete:
       security: [{session: [], csrf: []}]
       summary: Cancel "apply in the window"
@@ -995,6 +1011,7 @@ paths:
     post:
       security: [{session: [], csrf: []}]
       summary: 'Roll back to the previous OS; {"reboot": true} reboots now'
+      description: Two steps, as for apply (409 `confirmation_required` first).
       requestBody:
         content:
           application/json:
@@ -1002,8 +1019,10 @@ paths:
               type: object
               properties:
                 reboot: {type: boolean}
+                confirm: {type: string}
       responses:
         "202": {description: Started}
+        "409": {$ref: "#/components/responses/ConfirmationRequired"}
   /api/v1/system/update/settings:
     get:
       summary: Update settings (channel, auto, window)

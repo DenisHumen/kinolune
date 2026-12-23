@@ -346,6 +346,12 @@ impl JobQueue {
         self.inner.with_store(|s| s.purge_finished(before))
     }
 
+    /// Whether a handler runs for `id` now (also after its job was
+    /// cancelled and removed, until the handler returns).
+    pub fn is_active(&self, id: JobId) -> bool {
+        lock(&self.inner.active).contains_key(&id)
+    }
+
     /// Number of handlers running now.
     pub fn active_count(&self) -> usize {
         lock(&self.inner.active).len()

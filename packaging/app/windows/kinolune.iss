@@ -12,7 +12,10 @@
 ; The app updates itself by running a newer installer silently:
 ;   kinolune-<v>-windows-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1 /RELAUNCH=1
 ; /UPDATE=1 waits (up to a minute) until the running app has quit;
-; /RELAUNCH=1 starts the new version at the end.
+; /RELAUNCH=1 starts the new version at the end. Without /RELAUNCH=1 (the
+; update on quitting) an app that still runs after the minute, or starts
+; before the files are replaced, was opened again by the user: setup quits
+; and changes nothing (BUG-235).
 ;
 ; Defines (ISCC /D...): AppVersion (semver), AppVersionNumbers (a.b.c.d),
 ; SourceDir (the unpacked zip folder), OutputDir, SetupIcon (optional .ico).
@@ -113,19 +116,54 @@ begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
 
+{ The update on quitting (/UPDATE=1 without /RELAUNCH=1): Kinolune that runs
+  now was opened again by the user and must not be closed under them. }
+function ReopenedByUser: Boolean;
+begin
+  Result := (ExpandConstant('{param:UPDATE|0}') = '1') and
+    not RelaunchRequested and CheckForMutexes('{#AppMutexName}');
+  if Result then
+    Log('Kinolune is open again: the update waits for the next time.');
+end;
+
 function InitializeSetup: Boolean;
 var
   Waited: Integer;
 begin
+  Result := True;
+  if ExpandConstant('{param:UPDATE|0}') <> '1' then
+    Exit;
   { An update started by the app: give it up to a minute to quit. }
-  if ExpandConstant('{param:UPDATE|0}') = '1' then
+  Waited := 0;
+  while CheckForMutexes('{#AppMutexName}') and (Waited < 120) do
   begin
-    Waited := 0;
-    while CheckForMutexes('{#AppMutexName}') and (Waited < 120) do
+    Sleep(500);
+    Waited := Waited + 1;
+  end;
+  if ReopenedByUser then
+  begin
+    Result := False;
+    Exit;
+  end;
+  if RelaunchRequested then
+    Exit;
+  { The old copy is gone; a user who wants the app back opens it within
+    seconds. Give them three before the update starts. }
+  Log('Kinolune has quit: watching for a new start.');
+  for Waited := 1 to 12 do
+  begin
+    Sleep(250);
+    if ReopenedByUser then
     begin
-      Sleep(500);
-      Waited := Waited + 1;
+      Result := False;
+      Exit;
     end;
   end;
-  Result := True;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  { The last moment before running apps are closed and files replaced. }
+  if (CurStep = ssInstall) and ReopenedByUser then
+    Abort;
 end;

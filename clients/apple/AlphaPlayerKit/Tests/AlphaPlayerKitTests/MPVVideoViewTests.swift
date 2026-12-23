@@ -30,6 +30,26 @@ final class MPVVideoViewTests: XCTestCase {
         XCTAssertEqual(view.metalLayer.contentsScale, scale)
         XCTAssertEqual(view.metalLayer.drawableSize, CGSize(width: 640 * scale, height: 360 * scale))
     }
+
+    /// PLAY-DSK-003: libmpv asks for it from a thread of its own, and only the
+    /// main thread makes the display brighter.
+    func testLayerTurnsHDROnFromTheMainThread() async {
+        let layer = MPVVideoView(frame: .zero).metalLayer
+        let asked = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            layer.wantsExtendedDynamicRangeContent = true
+            asked.signal()
+        }
+        XCTAssertEqual(waitHere(asked), .success)
+        XCTAssertFalse(layer.wantsExtendedDynamicRangeContent)
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        XCTAssertTrue(layer.wantsExtendedDynamicRangeContent)
+    }
+
+    /// Not in an async function: the main thread is to stand still.
+    private func waitHere(_ semaphore: DispatchSemaphore) -> DispatchTimeoutResult {
+        semaphore.wait(timeout: .now() + 5)
+    }
 }
 #elseif canImport(UIKit)
 @testable import AlphaPlayerKit

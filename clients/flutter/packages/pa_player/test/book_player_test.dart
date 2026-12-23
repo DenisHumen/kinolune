@@ -209,6 +209,27 @@ void main() {
     expect(p.saved.where((s) => s.$1 == 'file:abc').last.$2, 41 * _min);
   });
 
+  test('a lost source is not the end of the book (BUG-233)', () async {
+    final p = _player();
+    p.e.loadedDuration = const Duration(minutes: 40);
+    await p.c.open(_m4b, start: const Duration(minutes: 12));
+    // libmpv says the file is over where it stands.
+    p.e.emit((s) => s.copyWith(completed: true));
+    p.e.emit((s) => s.copyWith(playing: false));
+    await pumpEventQueue();
+    expect(p.saved.last, ('file:def', 12 * _min, 40 * _min, false));
+    // Play goes on from there: the engine alone would start the book over.
+    p.c.togglePlay();
+    await pumpEventQueue();
+    expect(p.e.calls, contains('open:1:0:${12 * _min}:true'));
+    expect(p.c.playing, isTrue);
+    expect(p.c.position, const Duration(minutes: 12));
+
+    p.e.finish();
+    await pumpEventQueue();
+    expect(p.saved.last, ('file:def', 40 * _min, 40 * _min, true));
+  });
+
   test('a book without a key is played but not saved', () async {
     final p = _player();
     await p.c.open(

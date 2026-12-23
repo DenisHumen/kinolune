@@ -91,7 +91,9 @@ def render(systems, taxonomy):
             cells.append(f"{pct(t['full'], t['n'])} / {pct(t['silent'], t['n'])}")
         out.append(f"| {kind} | {count} | " + " | ".join(cells) + " |")
     fields = ("title", "year", "season", "episodes", "absolute", "number", "part", "release_group")
-    parsing = [(n, r) for n, r, _ in tallies if r["overall"].get("parse")]
+    # Jellyfin gives no parsed names at all: no column of zeros for it.
+    parsing = [(n, r) for n, r, _ in tallies
+               if any(p["correct"] for p in (r["overall"].get("parse") or {}).values())]
     if parsing:
         out += ["", "## Разбор имени по полям (точность)", "",
                 "| Поле | " + " | ".join(n for n, _ in parsing) + " |",

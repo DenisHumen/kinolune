@@ -85,6 +85,8 @@ url.workspace = true
 pa-flavor = { path = "../pa-flavor" }
 
 [dev-dependencies]
+# BUG-245: checks that no logger of the system log is installed.
+log = "0.4"
 pa-twitch = { path = "../pa-twitch", features = ["library", "testing"] }
 tempfile.workspace = true
 
