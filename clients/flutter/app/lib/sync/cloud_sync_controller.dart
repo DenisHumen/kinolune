@@ -5,13 +5,17 @@
 // when a round runs and hands it a `sync` service token of the signed-in
 // account:
 //
-// - right after a change made here: a second later, changes in a row share
-//   one round (at most [CloudSyncController.settleMax] apart);
+// - right after a change made here; changes in a row share a round;
 // - when the backend says that another device wrote. While the app is in
 //   front it keeps one request open on which the backend sends a number and
 //   nothing about what changed;
 // - when turned on, when the app comes to the front, and every few minutes,
 //   whatever the two above do: the fallback.
+//
+// Rounds of the first two start at least [CloudSyncController.gap] apart
+// (BUG-246): the server counts the requests of all devices of an account
+// together, and a film that plays is a change every second. A server that is
+// busy is left alone as long as it says, and then asked less often.
 //
 // Without Kinolune+ (or its read-only month) not one request goes out.
 import 'dart:async';
@@ -21,6 +25,9 @@ import 'package:flutter/widgets.dart';
 
 import '../account/account_backend.dart';
 import '../account/account_controller.dart';
+import '../offline/network_watch.dart'
+    show listenConnectivity, offlineNetworkOf;
+import '../offline/offline_downloads.dart' show OfflineNetwork;
 import 'device_sync.dart';
 import 'sync_pace.dart' show syncForeground;
 
@@ -35,10 +42,13 @@ class CloudSyncController extends ChangeNotifier {
     this.refused,
     this.account,
     this.every = const Duration(minutes: 5),
-    this.settle = const Duration(seconds: 1),
-    this.settleMax = const Duration(seconds: 2),
+    this.settle = const Duration(milliseconds: 300),
+    this.gap = const Duration(milliseconds: 1500),
     this.retry = const Duration(seconds: 5),
-  }) {
+    this.retryMax = const Duration(minutes: 1),
+    this.retryMaxReachable = const Duration(seconds: 15),
+    Duration Function()? elapsed,
+  }) : _elapsed = elapsed ?? _uptime {
     _changes = sync.events.listen((e) {
       switch (e.kind) {
         case SyncEventKind.cloudPending:
@@ -74,6 +84,11 @@ class CloudSyncController extends ChangeNotifier {
 
   static bool _always() => true;
 
+  /// Time that never jumps.
+  static Duration _uptime() => _clock.elapsed;
+  static final _clock = Stopwatch()..start();
+  final Duration Function() _elapsed;
+
   final DeviceSync sync;
 
   /// The signed-in account, null when signed out.
@@ -100,13 +115,20 @@ class CloudSyncController extends ChangeNotifier {
   final Listenable? account;
   final Duration every;
 
-  /// How long changes settle before a round, and at most.
+  /// How long a first change waits for the ones right behind it.
   final Duration settle;
-  final Duration settleMax;
 
-  /// The first wait after a failed round or a lost event stream; doubles
-  /// up to [every].
+  /// From the start of a round to the next one because of a change here or
+  /// elsewhere. A film that plays on one of three open devices costs the
+  /// account three requests per [gap].
+  final Duration gap;
+
+  /// The first wait after a failed round or a lost event stream; doubles up
+  /// to [retryMax] with the app in front, to [retryMaxReachable] while the
+  /// event stream shows that the server is there, to [every] otherwise.
   final Duration retry;
+  final Duration retryMax;
+  final Duration retryMaxReachable;
 
   CloudSyncState _state = CloudSyncState.off;
   CloudSyncState get state => _state;
@@ -121,13 +143,27 @@ class CloudSyncController extends ChangeNotifier {
 
   late final StreamSubscription<SyncEvent> _changes;
   Timer? _timer;
-  Timer? _settling;
-  DateTime? _settlingSince;
+  Timer? _due;
+  Duration _dueAt = Duration.zero;
   Timer? _retrying;
   int _failures = 0;
 
+  /// When the last round started.
+  Duration? _started;
+
+  /// The server is busy: no round before this.
+  Duration _busyUntil = Duration.zero;
+
+  /// How much slower than [gap] the rounds go since the server was busy.
+  int _slower = 1;
+  static const _slowerMax = 8;
+  static const _slowerFor = Duration(minutes: 10);
+
   /// Something happened during a round: one more after it.
   bool _again = false;
+
+  /// The next round looks at everything, whatever the stream said.
+  bool _full = true;
   bool _disposed = false;
   bool _foreground = true;
 
@@ -135,6 +171,9 @@ class CloudSyncController extends ChangeNotifier {
   Timer? _reconnect;
   int _lost = 0;
   int? _seen;
+
+  /// The last number of the stream that is open now.
+  int? _heard;
 
   /// Whether the event stream is open.
   @visibleForTesting
@@ -166,9 +205,14 @@ class CloudSyncController extends ChangeNotifier {
     _listen();
   }
 
-  /// One round now, if cloud sync is on and the account can. During a
-  /// round: one more right after it.
-  Future<void> runNow() async {
+  /// One round now that looks at everything, if cloud sync is on and the
+  /// account can. During a round: one more after it.
+  Future<void> runNow() {
+    _full = true;
+    return _round();
+  }
+
+  Future<void> _round() async {
     if (!_state.enabled || _disposed) return;
     if (!_can) {
       if (accountId() != null && baseUrl() != null && !allowed()) {
@@ -181,27 +225,35 @@ class CloudSyncController extends ChangeNotifier {
       _again = true;
       return;
     }
-    _settling?.cancel();
-    _settling = null;
-    _settlingSince = null;
+    _due?.cancel();
+    _due = null;
     _retrying?.cancel();
+    final left = _busyUntil - _elapsed();
+    if (left > Duration.zero) {
+      _retrying = Timer(left, () => unawaited(runNow()));
+      return;
+    }
+    if (-left > _slowerFor) _slower = 1;
+    _started = _elapsed();
     _busy = true;
+    _again = false;
+    final heard = _full ? null : _heard;
+    _full = false;
     _notify();
     var failed = false;
+    Duration? wait;
     try {
-      do {
-        _again = false;
-        _state = await sync.cloudSyncNow(
-          baseUrl: baseUrl()!,
-          accountId: accountId()!,
-          serviceToken: await syncToken(),
-        );
-        _blocked = null;
-        failed =
-            _state.error != null && _state.error != FolderSyncError.unpaired;
-        // The token was refused: the account has to say why.
-        if (_state.error == FolderSyncError.denied) refused?.call();
-      } while (_again && !failed && _can);
+      _state = await sync.cloudSyncNow(
+        baseUrl: baseUrl()!,
+        accountId: accountId()!,
+        serviceToken: await syncToken(),
+        heard: heard,
+      );
+      _blocked = null;
+      failed = _state.error != null && _state.error != FolderSyncError.unpaired;
+      wait = _state.retryAfter;
+      // The token was refused: the account has to say why.
+      if (_state.error == FolderSyncError.denied) refused?.call();
     } on AccountException catch (e) {
       _blocked = e.code;
       failed = true;
@@ -212,11 +264,23 @@ class CloudSyncController extends ChangeNotifier {
     } finally {
       _busy = false;
       _failures = failed ? _failures + 1 : 0;
-      if (failed) {
+      if (wait != null) {
+        _busyUntil = _elapsed() + wait;
+        // Asked again and refused again is still the same time.
+        if (_failures <= 1) _slower = min(_slower * 2, _slowerMax);
+      }
+      if (failed && !_disposed) {
         _retrying?.cancel();
-        _retrying = Timer(_backoff(_failures), () => unawaited(runNow()));
+        _retrying = Timer(
+          wait ?? _backoff(_failures),
+          () => unawaited(runNow()),
+        );
       }
       _notify();
+      if (_again) {
+        // In the background the app may be stopped any moment: no waiting.
+        _foreground || failed ? _wake(Duration.zero) : unawaited(_round());
+      }
     }
   }
 
@@ -228,21 +292,42 @@ class CloudSyncController extends ChangeNotifier {
   };
 
   Duration _backoff(int failures) {
-    final ms = retry.inMilliseconds * pow(2, min(failures, 10) - 1);
-    return Duration(milliseconds: min(ms.toInt(), every.inMilliseconds));
+    final ms = retry.inMilliseconds * pow(2, min(failures, 10) - 1).toInt();
+    final longest = _heard != null
+        ? retryMaxReachable
+        : _foreground
+        ? retryMax
+        : every;
+    return Duration(
+      milliseconds: min(ms, min(longest.inMilliseconds, every.inMilliseconds)),
+    );
   }
 
   /// A change was made here: a round once it settles.
-  void _changed() {
-    if (!_state.enabled) return;
-    final now = DateTime.now();
-    final since = _settlingSince ??= now;
-    final left = settleMax - now.difference(since);
-    _settling?.cancel();
-    _settling = Timer(left < settle ? left : settle, () {
-      _settlingSince = null;
-      unawaited(runNow());
-    });
+  void _changed() => _wake(settle);
+
+  /// A round in [after], or as soon as the pace allows; one for all that
+  /// asked meanwhile.
+  void _wake(Duration after) {
+    if (!_state.enabled || _disposed) return;
+    if (_busy) {
+      _again = true;
+      return;
+    }
+    final now = _elapsed();
+    var at = now + after;
+    if (_started case final started?) {
+      // While rounds fail, changes do not ask at the full pace either.
+      final pause = gap * max(_slower, 1 << min(_failures, 3));
+      if (started + pause > at) at = started + pause;
+    }
+    if (_busyUntil > at) at = _busyUntil;
+    if (_due?.isActive ?? false) {
+      if (at >= _dueAt) return;
+      _due?.cancel();
+    }
+    _dueAt = at;
+    _due = Timer(at - now, () => unawaited(_round()));
   }
 
   bool _could = false;
@@ -273,15 +358,25 @@ class CloudSyncController extends ChangeNotifier {
       _reconnect = null;
       unawaited(_remote?.cancel());
       _remote = null;
+      _heard = null;
       return;
     }
     if (_remote != null || (_reconnect?.isActive ?? false)) return;
     _remote = open().listen(
       (n) {
+        // The stream is open again after rounds failed: the server is back,
+        // what waits here goes now and not when its pause is over.
+        final back = _heard == null && _failures > 0;
+        _heard = n;
         _lost = 0;
-        if (n == _seen) return;
+        if (back) {
+          _failures = 0;
+          _full = true;
+        } else if (n == _seen) {
+          return;
+        }
         _seen = n;
-        unawaited(runNow());
+        _wake(Duration.zero);
       },
       onError: (Object e) {
         _lost++;
@@ -291,6 +386,7 @@ class CloudSyncController extends ChangeNotifier {
       },
       onDone: () {
         _remote = null;
+        _heard = null;
         // Closed in good order (the token ran out, a deploy): at once, a
         // little apart from everybody else's.
         final wait =
@@ -306,18 +402,34 @@ class CloudSyncController extends ChangeNotifier {
   /// The app came to the front.
   void onResume() {
     _foreground = true;
+    _failures = 0;
+    _reopen();
+    unawaited(runNow());
+  }
+
+  /// The device got a network, or another one: what failed is tried now, and
+  /// the stream of the old network is dead whether it knows it or not.
+  void onNetwork() {
+    _failures = 0;
+    unawaited(_remote?.cancel());
+    _remote = null;
+    _heard = null;
+    _reopen();
+    unawaited(runNow());
+  }
+
+  void _reopen() {
     _reconnect?.cancel();
     _reconnect = null;
     _lost = 0;
     _listen();
-    unawaited(runNow());
   }
 
   /// The app left the front: no open request in the background.
   void onHide() {
     _foreground = false;
     // What was changed just now still goes out.
-    if (_settling != null) unawaited(runNow());
+    if (_due?.isActive ?? false) unawaited(_round());
     _listen();
   }
 
@@ -338,7 +450,7 @@ class CloudSyncController extends ChangeNotifier {
     account?.removeListener(_accountChanged);
     unawaited(_changes.cancel());
     unawaited(_remote?.cancel());
-    for (final t in [_timer, _settling, _retrying, _reconnect]) {
+    for (final t in [_timer, _due, _retrying, _reconnect]) {
       t?.cancel();
     }
     super.dispose();
@@ -364,6 +476,16 @@ void watchCloudSync(DeviceSync sync, AccountController account) {
       c.onResume();
     },
   );
+  // Null until the first report: that one is the network the app starts on.
+  String? network;
+  listenConnectivity((r) {
+    final now = offlineNetworkOf(r) == OfflineNetwork.offline
+        ? ''
+        : ([for (final kind in r) kind.name]..sort()).join(' ');
+    final before = network;
+    network = now;
+    if (before != null && before != now && now.isNotEmpty) c.onNetwork();
+  }, what: 'cloud sync');
   unawaited(account.restored().then((_) => c.runNow()));
 }
 
