@@ -5,6 +5,9 @@ package system
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"slices"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -25,6 +28,9 @@ type NetworkStatus struct {
 	WirelessEnabled   bool            `json:"wireless_enabled"`
 	WirelessHardware  bool            `json:"wireless_hardware_enabled"`
 	Devices           []NetworkDevice `json:"devices"`
+	// AddressChange is a change of the address that waits for a
+	// confirmation, or how the last one ended.
+	AddressChange *AddressChange `json:"address_change,omitempty"`
 }
 
 // NetworkDevice is one interface.
@@ -47,12 +53,25 @@ type Connection struct {
 	Type        string `json:"type"`
 	Autoconnect bool   `json:"autoconnect"`
 	IPv4Method  string `json:"ipv4_method,omitempty"`
-	Active      bool   `json:"active"`
-	Device      string `json:"device,omitempty"`
+	IPv6Method  string `json:"ipv6_method,omitempty"`
+	// IPv4 are the saved settings; the addresses in force are the device's.
+	IPv4 *IPv4Settings `json:"ipv4,omitempty"`
+	// Editable: its address may be changed here (while it is active).
+	Editable bool   `json:"address_editable"`
+	Active   bool   `json:"active"`
+	Device   string `json:"device,omitempty"`
 }
 
 // NetworkManager reads network state and switches connections.
-type NetworkManager struct{ Bus *Bus }
+type NetworkManager struct {
+	Bus *Bus
+	Log *slog.Logger
+	// AddressTTL is how long a new address waits for its confirmation
+	// (0: AddressTTL).
+	AddressTTL time.Duration
+
+	trial addressTrial
+}
 
 var nmStates = map[uint32]string{
 	10: "asleep", 20: "disconnected", 30: "disconnecting", 40: "connecting",
@@ -179,6 +198,8 @@ func (n *NetworkManager) Connections(ctx context.Context) ([]Connection, error) 
 			Type:        str(s["connection"], "type"),
 			Autoconnect: true,
 			IPv4Method:  str(s["ipv4"], "method"),
+			IPv6Method:  str(s["ipv6"], "method"),
+			IPv4:        ipv4Of(s),
 		}
 		if c.Type == "loopback" {
 			continue // NetworkManager has a profile of "lo" too
@@ -189,6 +210,7 @@ func (n *NetworkManager) Connections(ctx context.Context) ([]Connection, error) 
 		if a, ok := active[c.UUID]; ok {
 			c.Active = true
 			c.Device = a.device
+			c.Editable = a.port != "" && slices.Contains(editable, c.Type)
 		}
 		out = append(out, c)
 	}
@@ -197,7 +219,8 @@ func (n *NetworkManager) Connections(ctx context.Context) ([]Connection, error) 
 
 type activeConn struct {
 	path   dbus.ObjectPath
-	device string
+	device string          // name of the port
+	port   dbus.ObjectPath // its object
 }
 
 func (n *NetworkManager) active(ctx context.Context) (map[string]activeConn, error) {
@@ -214,7 +237,7 @@ func (n *NetworkManager) active(ctx context.Context) (map[string]activeConn, err
 		ac := activeConn{path: ap}
 		if devs := objPaths(a, "Devices"); len(devs) > 0 {
 			if dp, err := n.Bus.getAll(ctx, nmDest, devs[0], nmIface+".Device"); err == nil {
-				ac.device = str(dp, "Interface")
+				ac.device, ac.port = str(dp, "Interface"), devs[0]
 			}
 		}
 		out[str(a, "Uuid")] = ac

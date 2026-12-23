@@ -37,6 +37,10 @@ func TestDemoServer(t *testing.T) {
 		t.Skip("ALPHA_ADMIN_DEMO is not set")
 	}
 	e := demoEnv(t)
+	// Shorter than a minute for container-e2e.sh.
+	if ttl, err := time.ParseDuration(os.Getenv("ALPHA_ADMIN_DEMO_ADDRESS_TTL")); err == nil {
+		e.srv.Network.(*system.NetworkManager).AddressTTL = ttl
+	}
 	// The same demo for kinolune-console (DIST-039), on a unix socket.
 	if sock := os.Getenv("ALPHA_ADMIN_DEMO_CONSOLE"); sock != "" {
 		cln, err := net.Listen("unix", sock)
