@@ -337,7 +337,7 @@ struct AddSourceView: View {
             // Back to where the progress is.
             if error == nil {
                 password = ""
-                router.pop()
+                router.close(.addSource, in: .settings)
             }
         }
     }

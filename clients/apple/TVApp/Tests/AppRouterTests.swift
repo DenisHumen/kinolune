@@ -29,6 +29,23 @@ final class AppRouterTests: XCTestCase {
         XCTAssertTrue(router.stack(of: .tvShows).isEmpty)
     }
 
+    // BUG-261: a source added after the user has left its form closes
+    // nothing else.
+    func testAPageIsClosedOnlyWhileItIsOnTop() {
+        let router = AppRouter(sound: { _ in })
+        router.open(.setup, in: .settings)
+        router.open(.item(id: "m1"), in: .home)
+        router.close(.addSource, in: .settings)
+        XCTAssertEqual(router.stack(of: .settings), [.setup])
+        XCTAssertEqual(router.stack(of: .home), [.item(id: "m1")])
+
+        router.open(.addSource, in: .settings)
+        router.selection = .home
+        router.close(.addSource, in: .settings)
+        XCTAssertEqual(router.stack(of: .settings), [.setup])
+        XCTAssertEqual(router.stack(of: .home), [.item(id: "m1")])
+    }
+
     func testPathBindingWritesTheTabStack() {
         let router = AppRouter()
         let binding = router.path(for: .home)

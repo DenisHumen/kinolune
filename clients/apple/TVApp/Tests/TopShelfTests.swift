@@ -382,4 +382,26 @@ final class TopShelfTests: XCTestCase {
         await model.openPending(ready: { true }, browse: browse, router: router)
         XCTAssertEqual(model.playing?.itemID, "m3")
     }
+
+    /// BUG-261: Now Playing belongs to no page: both links close it, and
+    /// before the player of the link opens.
+    @MainActor
+    func testALinkClosesTheScreensAboveTheTabs() async {
+        let browse = BrowseModel { FixtureLibrary() }
+        await browse.load()
+        let router = AppRouter(sound: { _ in })
+        let model = TopShelfModel(publisher: publisher())
+        var playingWhenClosed: [String?] = []
+        router.onReset = { playingWhenClosed.append(model.playing?.itemID) }
+
+        model.received(TopShelfLink.item("m2").url)
+        await model.openPending(ready: { true }, browse: browse, router: router)
+        XCTAssertEqual(playingWhenClosed, [nil])
+        XCTAssertEqual(router.stack(of: .home), [.item(id: "m2")])
+
+        model.received(TopShelfLink.play("m3").url)
+        await model.openPending(ready: { true }, browse: browse, router: router)
+        XCTAssertEqual(playingWhenClosed, [nil, nil])
+        XCTAssertEqual(model.playing?.itemID, "m3")
+    }
 }

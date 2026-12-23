@@ -82,6 +82,11 @@ struct RootView: View {
         // show, once it is open.
         .task(id: browse.phase) { await library.start(library: browse.library, phase: browse.phase) }
         .task {
+            // BUG-261: a page opened by a link is not left under a player.
+            router.onReset = { [musicPlayer, twitch] in
+                musicPlayer.showsNowPlaying = false
+                twitch.playing = nil
+            }
             await browse.load()
             profiles.onProfileChanged = { [browse, router, music, musicPlayer, twitch, notices] in
                 router.resetAll()
