@@ -254,6 +254,37 @@ void main() {
       expect(library.checks, hasLength(2));
     });
 
+    test('a folder the monitor sees first is watched again too', () async {
+      final drive = Directory.systemTemp.createTempSync('kinolune-drive-');
+      addTearDown(() => drive.deleteSync(recursive: true));
+      final monitor = FakeAvailability();
+      final library = FakeLibrary(scanStepDelay: Duration.zero);
+      final s = await demoServices(
+        library: library,
+        availability: monitor,
+        sourceManager: FakeSourceManager.new,
+      );
+      final added = await s.createSource(_folder(drive.path));
+      List<TargetAvailability> now(Availability status) => [
+        TargetAvailability(
+          id: 'source:${added.id}',
+          kind: 'local',
+          name: 'Films',
+          status: status,
+        ),
+      ];
+      monitor.targets = now(Availability.noAccess);
+      runner((_) async {
+        monitor.targets = now(Availability.available);
+        return null;
+      });
+      FolderAccess.instance = FolderAccess(channel: channel, onIos: true);
+      addTearDown(() => FolderAccess.instance = FolderAccess());
+      final before = library.watchStarts;
+      await s.checkLibraryNow();
+      expect(library.watchStarts, before + 1);
+    });
+
     test('a source follows its folder', () async {
       runner((_) async => null);
       FolderAccess.instance = FolderAccess(channel: channel, onIos: true);

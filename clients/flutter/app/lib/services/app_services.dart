@@ -1342,6 +1342,16 @@ class AppServices extends ChangeNotifier {
 
   Future<void> _reopenFolders() async {
     if (!_managed.any((m) => m.type == SourceType.local)) return;
+    // Before the folders open: the monitor may see them first.
+    final down = {
+      for (final m in _managed)
+        if (m.type == SourceType.local &&
+            const {
+              Availability.unavailable,
+              Availability.noAccess,
+            }.contains(availability.ofSource(m.id)?.status))
+          m.id,
+    };
     try {
       final moved = await FolderAccess.instance.restore(
         wait: const Duration(seconds: 5),
@@ -1351,16 +1361,14 @@ class AppServices extends ChangeNotifier {
         await _followMovedFolders();
         await refreshSources();
       }
-      final back = [
+      final back = <String>[];
+      await Future.wait([
         for (final m in List.of(_managed))
-          if (m.type == SourceType.local &&
-              const {
-                Availability.unavailable,
-                Availability.noAccess,
-              }.contains(availability.ofSource(m.id)?.status) &&
-              await _readable(displayLocalPath(m.address)))
-            m.id,
-      ];
+          if (down.contains(m.id))
+            _readable(displayLocalPath(m.address)).then((ok) {
+              if (ok) back.add(m.id);
+            }),
+      ]);
       if (moved.isEmpty && back.isEmpty) return;
       await startWatching(scanOnStart: false);
       for (final id in back) {
@@ -1371,9 +1379,14 @@ class AppServices extends ChangeNotifier {
     }
   }
 
+  /// A folder of a dead network mount may never answer: it must not hold the
+  /// checks and scans that wait for [reopenFolders].
   static Future<bool> _readable(String folder) async {
     try {
-      await Directory(folder).list().isEmpty;
+      await Directory(folder)
+          .list()
+          .isEmpty
+          .timeout(const Duration(seconds: 5));
       return true;
     } catch (_) {
       return false;
