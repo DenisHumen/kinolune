@@ -49,6 +49,10 @@ struct HomeView: View {
         }
     }
 
+    private func startDemo() {
+        Task { await browse.startDemo() }
+    }
+
     private var isEmpty: Bool {
         switch browse.phase {
         case .loading: false
@@ -73,7 +77,8 @@ struct HomeView: View {
                 title: String(localized: "Your library is empty"),
                 detail: String(localized: "Movies and shows appear here after a source is scanned."),
                 id: "home-empty",
-                openSources: openSources
+                openSources: openSources,
+                openDemo: browse.demoOffered ? startDemo : nil
             ) { reload() }
         case .ready:
             rows(toTop: toTop)
@@ -104,6 +109,21 @@ struct HomeView: View {
                 PosterCard(item: item, focus: showsFirst ? first : focus) { open(item) }
             }
         }
+        if browse.demo != nil { demoLine }
+    }
+
+    /// PKG-013: these are not the user's films, and the way back.
+    private var demoLine: some View {
+        HStack(spacing: 24) {
+            Text("Demo library")
+                .font(.body)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .accessibilityIdentifier("demo-line")
+            Button("Leave the demo") { Task { await browse.leaveDemo() } }
+                .buttonStyle(PillButtonStyle(kind: .secondary))
+                .accessibilityIdentifier("demo-leave")
+        }
+        .focusSection()
     }
 
     private func reload() {
@@ -192,6 +212,8 @@ struct EmptyLibraryNote: View {
     let id: String
     /// Where the sources of the library are (DSN-045); nil: no button.
     var openSources: (() -> Void)?
+    /// PKG-013: the demo library; nil: no button.
+    var openDemo: (() -> Void)?
     let refresh: () -> Void
     @Namespace private var focusScope
 
@@ -213,6 +235,11 @@ struct EmptyLibraryNote: View {
                         .buttonStyle(PillButtonStyle(kind: .primary))
                         .accessibilityIdentifier(id + "-sources")
                         .prefersDefaultFocus(in: focusScope)
+                }
+                if let openDemo {
+                    Button("Try the demo", action: openDemo)
+                        .buttonStyle(PillButtonStyle(kind: .secondary))
+                        .accessibilityIdentifier(id + "-demo")
                 }
                 Button("Refresh", action: refresh)
                     .buttonStyle(PillButtonStyle(kind: openSources == nil ? .primary : .secondary))

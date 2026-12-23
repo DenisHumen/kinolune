@@ -536,6 +536,29 @@ final class TVAppUITests: XCTestCase {
         XCTAssertLessThan(app.staticTexts["home-empty"].frame.minY, 500)
     }
 
+    // PKG-013: an empty library offers the demo; it plays, and one press
+    // leads back.
+    func testDemoOfAnEmptyLibrary() {
+        let app = launch(["-fixture-library-empty", "-fixture-demo-clip"])
+        let remote = XCUIRemote.shared
+        let demo = app.buttons["home-empty-demo"]
+        XCTAssertTrue(demo.waitForExistence(timeout: 20))
+        remote.press(.down)
+        remote.press(.right)
+        XCTAssertTrue(demo.takesFocus())
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["card-demo-fixture"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["demo-line"].exists)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "demo"
+        shot.lifetime = .keepAlways
+        add(shot)
+        for _ in 0 ..< 4 where !app.buttons["demo-leave"].hasFocus { remote.press(.down) }
+        XCTAssertTrue(app.buttons["demo-leave"].takesFocus())
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["home-empty"].waitForExistence(timeout: 10))
+    }
+
     /// TV Shows → the poster of `Sample Show n` → its Detail.
     private func openShow(_ n: Int, in app: XCUIApplication) {
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
