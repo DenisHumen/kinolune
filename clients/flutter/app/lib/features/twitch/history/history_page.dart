@@ -318,12 +318,12 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
     List<(Key, Widget)> grouped(String part, List<CoreHistoryLine> lines) => [
       for (final g in groupHistory(lines)) ...[
         (
-          ValueKey('$part-day-${g.day}-${g.channel}'),
+          ValueKey('row-day-$part-${g.day}-${g.channel}'),
           HistoryDayHeader(channel: g.channel, day: g.day),
         ),
         for (final line in g.lines)
           (
-            ValueKey('$part-line-${line.id}'),
+            ValueKey('row-line-$part-${line.id}'),
             HistoryLineRow(
               line: line,
               history: history,

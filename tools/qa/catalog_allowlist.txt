@@ -131,6 +131,15 @@ profile-section-pin  # section container in the profile editor
 remote-title  # UI-050: title of what plays elsewhere (text)
 review-sample-path  # file path text on the review page
 rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
+row-day-*-*-*  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-failed  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-kept  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-kept-more  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-line-*-*  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-people  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-person-*  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-recent  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-sync  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
 scrubber-knob  # DSN-030: knob drawn on the seek bar (decoration of the scrubber)
 season-tabs  # DSN-030: glass capsule around the season chips (show-season-*, CARD-34)
 server-already-added  # SRV-026: snack bar text «Этот сервер уже подключён», cited as SRC-717
