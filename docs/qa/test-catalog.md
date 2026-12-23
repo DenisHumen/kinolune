@@ -1338,7 +1338,7 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 | TWI-831 | «Устройства» → «Выйти на всех устройствах» → предупреждение, что переписка аккаунта удалится во всех профилях и откуда (без синхронизации — только с этого устройства); «Отменить» её оставляет; выход на одном устройстве ничего не удаляет | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | TWI-832 | Живой чат от 20 сообщений в секунду с включённой историей → чат и видео не замедляются; после перезапуска переписка на месте | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 
-Автотесты: TWI-820…TWI-830 — `test/twitch_history_test.dart` (phone, desktop, tv; клавиши и пульт; история и Twitch — фейки); TWI-823 — ещё `test/twitch_source_pick_test.dart`; TWI-831 — `test/twitch_auth_sync_test.dart`. Запись, поиск, сроки, удаление и шифрование — тесты ядра (`core/crates/pa-library`, `core/crates/pa-sync`). Живой чат — [windows](../checks/windows/TWI-053.md), [macos](../checks/macos/TWI-053.md).
+Автотесты: TWI-820…TWI-830 — `test/twitch_history_test.dart` (phone, desktop, tv; клавиши и пульт; история и Twitch — фейки); TWI-823 — ещё `test/twitch_source_pick_test.dart`; TWI-831 — `test/twitch_auth_sync_test.dart`. Запись, поиск, сроки, удаление и шифрование — тесты ядра (`core/crates/pa-library`, `core/crates/pa-sync`). Живой чат — [windows](../checks/windows/TWI-053.md), [macos](../checks/macos/TWI-053.md). Вид страниц (phone, desktop, tv, по-русски) — `test/twitch_history_golden_test.dart`; облако — `tools/qa/cloud/e2e.py`, сценарий `chat`.
 
 ### Мини-плеер эфира (TWI-051)
 
