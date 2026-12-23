@@ -178,7 +178,11 @@ fn cloud_addresses() {
         (SourceKind::Dropbox, "dropbox:/Фильмы", "dropbox:/Фильмы"),
         // BUG-266: `@` in a folder is no login.
         (SourceKind::Dropbox, "dropbox:/@new", "dropbox:/@new"),
-        (SourceKind::GoogleDrive, "Films/me@home", "gdrive:/Films/me@home"),
+        (
+            SourceKind::GoogleDrive,
+            "Films/me@home",
+            "gdrive:/Films/me@home",
+        ),
         (
             SourceKind::Mega,
             "https://mega.nz/folder/AbCd1234#AAAAAAAAAAAAAAAAAAAAAA",
