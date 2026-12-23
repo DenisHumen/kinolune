@@ -328,7 +328,10 @@ fn a_frame_from_outside_is_checked_as_at_home() {
     assert!(!take("not json"));
     assert!(!take(r#"{"action":"command"}"#));
     let late = now - COMMAND_TTL_MS - 1_000;
-    assert!(!take(&sealed(&key, stamp(&phone.id(), late), &tv.id())), "late");
+    assert!(
+        !take(&sealed(&key, stamp(&phone.id(), late), &tv.id())),
+        "late"
+    );
     assert!(
         !take(&sealed(&key, stamp(&phone.id(), now), "another-tv")),
         "for another device"
@@ -361,7 +364,9 @@ fn who_listens_changes_the_devices() {
             .filter(|e| *e == ServiceEvent::DevicesChanged)
             .count()
     };
-    phone.service.away_here(vec![tv.id(), "someone-else".into()]);
+    phone
+        .service
+        .away_here(vec![tv.id(), "someone-else".into()]);
     assert_eq!(changed(&phone), 0, "the same as before");
     phone.service.away_here(Vec::new());
     assert_eq!(changed(&phone), 1);

@@ -153,7 +153,9 @@ mod tests {
 
         // The phone hears from the player.
         tv.tell_playing(None).unwrap();
-        wait("a frame to post", || !heard.posts.lock().unwrap().is_empty());
+        wait("a frame to post", || {
+            !heard.posts.lock().unwrap().is_empty()
+        });
         let post = heard.posts.lock().unwrap().remove(0);
         assert_eq!(post["to"], serde_json::json!([phone.device_id()]));
         assert_eq!(post["frame"]["action"], "ended");
