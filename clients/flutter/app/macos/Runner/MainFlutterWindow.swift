@@ -77,6 +77,9 @@ final class MiniWindow: NSObject {
   private var askedToLeave = false
   private var deadline: DispatchWorkItem?
 
+  /// What waits for the end of an animation.
+  private var afterMove: [() -> Void] = []
+
   func attach(_ messenger: FlutterBinaryMessenger, window: NSWindow) {
     self.window = window
     let channel = FlutterMethodChannel(
@@ -94,7 +97,7 @@ final class MiniWindow: NSObject {
       case "leave":
         self.answer(false)
         self.leave()
-        result(nil)
+        self.whenStill { result(nil) }
       case "drag":
         if let event = NSApp.currentEvent { self.window?.performDrag(with: event) }
         result(nil)
@@ -123,8 +126,21 @@ final class MiniWindow: NSObject {
     stage = next
     if next == .full || next == .window {
       channel?.invokeMethod("fullscreen", arguments: ["on": next == .full])
+      let work = afterMove
+      afterMove = []
+      work.forEach { $0() }
     }
     proceed()
+  }
+
+  /// `leave` during an animation answers after it: only then can Dart ask
+  /// for full screen again or for the way out of it.
+  private func whenStill(_ work: @escaping () -> Void) {
+    if stage == .entering || stage == .leaving {
+      afterMove.append(work)
+    } else {
+      work()
+    }
   }
 
   private func request(aspect: Double, _ result: @escaping FlutterResult) {

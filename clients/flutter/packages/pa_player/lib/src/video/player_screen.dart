@@ -644,6 +644,8 @@ class PlayerScreenState extends State<PlayerScreen>
       _fullscreenBeforeMini = _fullscreen ? (own: _ownFullscreen) : null;
     } else if (_fullscreen) {
       await toggleFullscreen();
+      // Closed meanwhile: nobody would make the window large again.
+      if (!mounted) return;
     }
     final entered = await pip.enter(
       width: _videoSize?.$1,
@@ -1376,9 +1378,12 @@ class PlayerScreenState extends State<PlayerScreen>
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
-    // A mini window on its way has already asked the window to leave.
-    if (_ownFullscreen && !(_enteringPip && pip.leavesFullscreen)) {
-      mkv.defaultExitNativeFullscreen();
+    if (_ownFullscreen) {
+      // A mini window on its way: the window may be in the middle of its
+      // animation, and [left] ends after it.
+      _enteringPip && pip.leavesFullscreen
+          ? unawaited(left.then((_) => mkv.defaultExitNativeFullscreen()))
+          : mkv.defaultExitNativeFullscreen();
     }
     super.dispose();
   }

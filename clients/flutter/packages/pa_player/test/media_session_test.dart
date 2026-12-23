@@ -26,6 +26,7 @@ class _System {
       return switch (c.method) {
         'isSupported' => true,
         'enter' => await onEnter(),
+        'leave' => await onLeave(),
         _ => null,
       };
     });
@@ -37,6 +38,9 @@ class _System {
 
   /// What the native side answers to `enter`.
   FutureOr<bool?> Function() onEnter = () => true;
+
+  /// When the native side answers to `leave`.
+  FutureOr<void> Function() onLeave = () {};
 
   /// The native side of a Mac: the window went in or out of full screen.
   Future<void> windowFullscreen(bool on) => TestDefaultBinaryMessengerBinding
@@ -475,6 +479,54 @@ void main() {
         expect(s.pipCalls.map((c) => c.method), contains('leave'));
         expect(asked, [enterFull]);
       });
+
+      testWidgets('a film closed while the window still moves', (t) async {
+        final asked = fullscreenCalls(t);
+        // The player's own full screen, then the TV mode's.
+        for (final own in [true, false]) {
+          final (s, _) = await open(t, mac: true, alreadyFullscreen: !own);
+          if (own) await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+          await t.pump();
+          asked.clear();
+          final answer = Completer<bool>();
+          final still = Completer<void>();
+          s.onEnter = () => answer.future;
+          s.onLeave = () => still.future;
+          await t.tap(key('osd-pip'));
+          await t.pump();
+          await t.pumpWidget(const SizedBox());
+          answer.complete(false);
+          await t.pump();
+          expect(s.pipCalls.last.method, 'leave');
+          expect(asked, isEmpty, reason: 'macOS ignores it in an animation');
+          still.complete();
+          await t.pump();
+          expect(asked, [own ? exitFull : enterFull]);
+        }
+      });
+    });
+
+    testWidgets('BUG-237: closed on the way out of full screen', (t) async {
+      // Windows and Linux: the player asks for the way out itself.
+      const channel = MethodChannel('com.alexmercerind/media_kit_video');
+      final out = Completer<void>();
+      final m = t.binding.defaultBinaryMessenger;
+      m.setMockMethodCallHandler(
+        channel,
+        (c) async =>
+            c.method == 'Utils.ExitNativeFullscreen' ? await out.future : null,
+      );
+      addTearDown(() => m.setMockMethodCallHandler(channel, null));
+      final (s, _) = await open(t, window: true);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await t.pump();
+      await t.pumpWidget(const SizedBox());
+      out.complete();
+      await t.pump();
+      expect(s.pipCalls.map((c) => c.method), isNot(contains('enter')));
+      expect(s.pip.active.value, isFalse);
     });
 
     testWidgets('BUG-237: the button says that it did not work', (t) async {
