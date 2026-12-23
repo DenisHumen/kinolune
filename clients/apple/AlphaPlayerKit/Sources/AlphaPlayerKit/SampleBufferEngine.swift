@@ -388,6 +388,9 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
             return
         }
         restart(at: nowUs())
+        // A profile 7 film is HDR10 from here on; during a load `finishLoad`
+        // tells it.
+        if isVideo, load == nil { videoChanged?() }
     }
 
     private func fail(_ reason: String) {
@@ -937,8 +940,8 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     /// Who decodes the picture; `nil`: there is none.
     var videoPath: VideoPath? { sync { video?.path } }
 
-    /// Called on the engine queue after a new item is loaded: the view asks
-    /// the display for its mode (Match Content, PLAY-APL-009).
+    /// Called on the engine queue after a new item is loaded, and when a film
+    /// loses its Dolby Vision: the view asks the display for its mode (Match Content, PLAY-APL-009).
     func onVideoChanged(_ handler: (() -> Void)?) {
         sync { videoChanged = handler }
     }
@@ -947,8 +950,9 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     var displayCriteriaSource: (fps: Double, format: CMVideoFormatDescription)? {
         sync {
             guard let info = videoInfo, info.fps > 0 else { return nil }
-            // Profile 7 whose Dolby Vision is not usable is HDR10.
-            let baseLayer = video?.dolbyVision == .baseLayer
+            // Profile 7 without usable Dolby Vision, or decoded by FFmpeg, is
+            // HDR10.
+            let baseLayer = dolbyVision == .baseLayer
             if let format = SampleBufferFormats.video(info, baseLayer: baseLayer) { return (info.fps, format) }
             // Decoded by FFmpeg: the colours still tell the dynamic range.
             var format: CMVideoFormatDescription?

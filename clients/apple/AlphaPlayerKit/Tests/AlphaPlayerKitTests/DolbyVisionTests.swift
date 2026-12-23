@@ -22,7 +22,7 @@ private enum Rpu {
         return Data(stride(from: 0, to: hex.count, by: 2).map { UInt8(String(decoding: hex[$0 ..< $0 + 2], as: UTF8.self), radix: 16)! })
     }
 
-    private static let hexes = [
+    private static let hexes: [String: String] = [
         "MEL": "7c011908090840613650af003ff801ffc00ffc001fffa000001000000d000003008000006800000400000300004000002000"
         + "0020000003000400000302000003020000030000400000200000200000344acc00006bd44acdf3f9d6384acc899400000302"
         + "0000030010000003001000000300386c4486030c14bc611c0a28000003034c7cb5fffe0000030000030000030000c0401f01"
@@ -265,14 +265,14 @@ final class DolbyVisionConverterTests: XCTestCase {
 
     // MARK: Two tracks
 
-    private func makeTrack() -> EnhancementTrack {
+    private func makeLayer() -> EnhancementTrack.Layer {
         var info = PAFFStream()
         info.index = 1
-        return EnhancementTrack(base: 0, info: info)
+        return EnhancementTrack.Layer(info: info)
     }
 
     func testEnhancementTrackMatchesByTime() {
-        var track = makeTrack()
+        var track = EnhancementTrack(base: 0, stream: 1)
         XCTAssertEqual(track.take(ptsUs: 0, dtsUs: 0, behind: 0, finished: false), .waiting)
         track.add(Rpu.mel, ptsUs: 80, dtsUs: 0)
         track.add(nil, ptsUs: 40, dtsUs: 40)
@@ -288,9 +288,9 @@ final class DolbyVisionConverterTests: XCTestCase {
     func testRpuOfAnEnhancementPacket() {
         let start = Data([0, 0, 0, 1])
         let packet = start + Picture.slice + start + Rpu.fel
-        XCTAssertEqual(makeTrack().rpu(in: packet), Rpu.fel, "Annex B, as on a disc")
-        XCTAssertNil(makeTrack().rpu(in: start + Picture.slice))
-        XCTAssertNil(makeTrack().rpu(in: Data()))
+        XCTAssertEqual(makeLayer().rpu(in: packet), Rpu.fel, "Annex B, as on a disc")
+        XCTAssertNil(makeLayer().rpu(in: start + Picture.slice))
+        XCTAssertNil(makeLayer().rpu(in: Data()))
     }
 
     // MARK: Format
@@ -383,6 +383,9 @@ final class DolbyVisionMediaTests: XCTestCase {
         XCTAssertEqual(stats.dynamicRange, .dolbyVision7)
         XCTAssertEqual(stats.outputRange, .hdr10)
         XCTAssertNil(stats.dvFelLost)
+        let format = try XCTUnwrap(engine.displayCriteriaSource?.1)
+        let atoms = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms)
+        XCTAssertNil((atoms as? [String: Any])?["dvvC"], "the TV is asked for HDR10")
     }
 }
 #endif
