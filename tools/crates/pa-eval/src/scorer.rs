@@ -78,6 +78,7 @@ impl Scorer {
                         Canonical::Anidb { kind, number, .. } => Some(AnidbEpisode {
                             kind: kind.as_str().to_owned(),
                             number,
+                            entry: None,
                         }),
                         Canonical::Tmdb(_) => None,
                     },
@@ -101,6 +102,7 @@ impl Scorer {
                         anidb: Some(AnidbEpisode {
                             kind: "regular".to_owned(),
                             number: e.episode,
+                            entry: None,
                         }),
                         tvdb_absolute: e.absolute,
                         tmdb: m
