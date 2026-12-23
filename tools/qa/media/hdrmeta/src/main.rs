@@ -165,9 +165,10 @@ fn dovi_rpus(name: &str, frames: usize) -> Res<Vec<Vec<u8>>> {
         "8.1" => GenerateProfile::Profile81,
         "8.4" => GenerateProfile::Profile84,
         other => {
-            return Err(
-                format!("unsupported DV profile {other} (use 5, 7-mel, 7-fel, 8.1 or 8.4)").into(),
-            );
+            return Err(format!(
+                "unsupported DV profile {other} (use 5, 7-mel, 7-fel, 8.1 or 8.4)"
+            )
+            .into());
         }
     };
     // One shot, constant L1 (min/max/avg PQ) — enough for parsers and players
