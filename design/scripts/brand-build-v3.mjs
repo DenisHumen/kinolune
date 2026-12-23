@@ -141,9 +141,9 @@ export async function exportAll() {
   const ios = 'apple/ios/AppIcon.appiconset';
   const look = (value) => (value ? { appearances: [{ appearance: 'luminosity', value }] } : {});
   put(`${ios}/Contents.json`, xc({ images: [['', null], ['-dark', 'dark'], ['-tinted', 'tinted']].map(([s, v]) => ({ ...look(v), filename: `AppIcon-1024${s}.png`, idiom: 'universal', platform: 'ios', size: '1024x1024' })) }));
-  put(`${ios}/AppIcon-1024.png`, pngOpaque(fullSvg(1024), 1024));
+  put(`${ios}/AppIcon-1024.png`, pngOpaque(fullSvg(1024, 'ios-1024-1024'), 1024));
   // Dark: the system expects a quieter ground; tinted: greys on black, the system colours them.
-  put(`${ios}/AppIcon-1024-dark.png`, pngOpaque(svg(1024, 1024, `<g opacity=".45">${field(SQUARE)}</g>\n${part('icon-1024-1024')}`), 1024, '#050506'));
+  put(`${ios}/AppIcon-1024-dark.png`, pngOpaque(svg(1024, 1024, `<g opacity=".45">${field(SQUARE)}</g>\n${part('ios-1024-1024')}`), 1024, '#050506'));
   put(`${ios}/AppIcon-1024-tinted.png`, pngOpaque(svg(1024, 1024, part('grey-1024-1024')), 1024, '#000000'));
   // Launch screen of iOS: the bare mark, 160 pt.
   for (const [i, n] of START.entries()) put(`apple/ios/LaunchImage.imageset/LaunchImage${i ? `@${i + 1}x` : ''}.png`, png(svg(n, n, part(`start-${n}-${Math.round(n * 1.05)}`)), n));

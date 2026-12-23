@@ -64,14 +64,16 @@ export const START = [160, 320, 480];
 const startTile = (px) => Math.round(px * 1.05);
 export const PARTS = (() => {
   const out = {};
-  const add = (what, canvas, tile, extra = {}) => {
-    const s = style(tile);
+  const add = (what, canvas, tile, extra = {}, seenAt = tile) => {
+    const s = style(seenAt);
     out[`${what}-${canvas}-${tile}`] = { size: canvas, o: { ...s, ...extra, fit: (s.fit * canvas) / tile } };
   };
   for (const n of [32, 40, 44, 48, 50, 55, 63, 64, 66, 72, 75, 88, 96, 100, 128, 144, 176, 192, 200, 256, 512]) add('icon', n, tileOf(n));
   for (const n of [180, 512, 1024]) add('icon', n, n); // full bleed
   for (const [n, t] of Object.entries(MAC)) add('icon', +n, t);
-  add('grey', 1024, 1024, { grey: true });
+  // iOS makes every size from one picture of 1024: it is drawn for the 180 px of a phone.
+  add('ios', 1024, 1024, {}, 180);
+  add('grey', 1024, 1024, { grey: true }, 180);
   for (const n of [48, 72, 96, 144, 192]) add('round', n, Math.round(n * 0.86));
   for (const n of [108, 162, 216, 324, 432]) add('android', n, Math.round(n * 0.64));
   for (const n of [240, 480, 768, 1024]) for (const [i, what] of [[1, 'moon'], [2, 'play']]) add(what, n, n === 1024 ? n : Math.round(n * 0.98), { part: i, bloom: 0 });

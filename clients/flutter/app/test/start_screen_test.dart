@@ -3,7 +3,6 @@
 // DSN-058: the start screen appears only when the start is slow, never holds
 // the app back and melts into it; Reduce Motion shows the still mark.
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
