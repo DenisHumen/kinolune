@@ -15,8 +15,10 @@ API описан в [`internal/server/openapi.yaml`](internal/server/openapi.yam
                                                    │  ├─ unix /run/alpha-updated/api.sock (группа alpha-admin) ─► alpha-updated
                                                    │  ├─ unix /run/alpha-admin/auth.sock (0600, только alpha-admin)
                                                    │  │         └─► alpha-admin-auth@.service (root, PAM, один процесс на проверку)
-                                                   │  └─ unix /run/alpha-admin/priv.sock (0600, только alpha-admin)
-                                                   │            └─► alpha-admin-priv@.service (root: пользователи, Samba, SSH)
+                                                   │  ├─ unix /run/alpha-admin/priv.sock (0600, только alpha-admin)
+                                                   │  │         └─► alpha-admin-priv@.service (root: пользователи, Samba, SSH)
+                                                   │  ├─ unix /run/alpha-admin/storage.sock ─► alpha-admin-storage@.service (root, диски, без сети: пулы, версии файлов)
+                                                   │  └─ unix /run/alpha-admin/backup.sock ─► alpha-admin-backup@.service (root, сеть, без доступа к дискам: резервные копии)
                      HTTP :80 ─► 301 на HTTPS, /health для проверок
 ```
 
@@ -28,6 +30,17 @@ API описан в [`internal/server/openapi.yaml`](internal/server/openapi.yam
 ## Веб-интерфейс
 
 `/` отдаёт веб-админку (DIST-014, [ADR-0176](../../docs/adr/0176-admin-web-ui.md)): статические HTML, CSS и ES-модули из [`internal/webui/static`](internal/webui/static), встроенные в бинарник (`go:embed`), без сборки и CDN, под строгий CSP `default-src 'self'`. Страницы: вход, обзор, обновления (проверить, скачать, установить сейчас или в окне, откатить, канал и авто-режим), сеть и доступ из LAN, пользователи, общие папки и SSH (если API их перечисляет, DIST-018), диски, службы и питание, «Расширенный режим (Cockpit)». Данные — только из этого же API. Цвета — семантические токены `tokens.css` (копия `design/tokens/generated/web/tokens.css`, палитра `bordeaux-graphite`); строки — `static/i18n/{ru,en,uk}.json`. После `just design tokens` скопируйте `tokens.css` заново — иначе упадёт `TestTokensUpToDate`.
+
+## Версии файлов и резервные копии
+
+DIST-027, решение — [ADR-NNNN](../../docs/adr/NNNN-pool-snapshots-and-backups.md).
+
+- **Версии.** `alpha-snapshots.timer` раз в час делает снимки `media` и `photos` каждого пула и чистит старые (`internal/snapshots`). Лежат в `/var/srv/pools/<пул>/snapshots/`, в шаре видны только на чтение: в Windows — «Восстановить прежнюю версию». Последние дни защищены: полный пул перестаёт принимать запись, но их не теряет. Если за сутки пропало или переписано больше 20 % данных, чистка останавливается до решения администратора.
+- **Копии.** `internal/backup` запускает restic: `alpha-backups.timer` раз в 15 минут ищет задания, которым пора, каждое идёт в `alpha-backup@<id>.service` (не больше 1 ГБ памяти). Место — диск или S3/B2; настройки и ключи — `/var/lib/alpha/backup`, только root. После каждой копии — проверка, раз в неделю — с чтением части данных, раз в месяц — пробное восстановление.
+- **Ключ восстановления** показывается один раз. Без него и без самого сервера копию не прочесть. С ним она читается обычным `restic`, без Kinolune.
+- **Чего нет:** копии на другой NAS, версий у личных папок (`Users` копируются живыми), базы медиасервера в копии.
+
+Вручную на сервере: `systemctl start alpha-snapshots.service`, `systemctl start alpha-backup@<id>.service`, журнал — `journalctl -u 'alpha-backup@*'`.
 
 ## Сессии и защита
 
@@ -61,6 +74,10 @@ API описан в [`internal/server/openapi.yaml`](internal/server/openapi.yam
 | `GET\|PUT /api/v1/ssh` | да | SSH (по умолчанию выключен, только ключи): включить или выключить `sshd` вместе с открытием `ssh` в firewall |
 | `GET /api/v1/disks`, `POST /api/v1/disks/{dev}/mount\|unmount` | да | диски, разделы, сводка SMART (ATA и NVMe: статус, температура, часы, плохие сектора); монтирование файловых систем с данными. Файловые системы самой ОС (из `install.json` и смонтированные в `/`, `/sysroot`, `/boot`, `/var`…) не трогаются; отмонтировать можно только то, что под `/var/srv`, `/srv`, `/run/media`, `/media` |
 | `GET /api/v1/storage`, `POST /api/v1/storage/plan`, `POST /api/v1/storage/pools` | да (+ `admin_password` для пула) | пулы данных (DIST-015). Пользователь выбирает цель, не уровень RAID: `max_space` (btrfs single), `mirror` (btrfs raid1), `balanced` (mdadm RAID 5 под btrfs; на двух дисках — зеркало), `safe` (btrfs raid1c3 на трёх, mdadm RAID 6 на четырёх и больше). План показывает ёмкость, как её посчитает btrfs, сколько дисков может отказать и сколько места не войдёт. Создание: диски ещё раз проверяет помощник (целые, без ОС, не смонтированы, не в массиве), `wipefs`, массив, `mkfs.btrfs`, сабволюмы `media`, `photos`, `backups`, юниты `var-srv-pools-<имя>.mount` и `var-srv-media-<имя>.mount` (`multi-user.target`: сбой диска с данными не мешает загрузке). Сабволюм `media` сразу виден как `/var/srv/media/<имя>`: в общей папке Media и в медиатеке сервера. Делает отдельный помощник `alpha-admin-storage@.service` (тот же бинарник с `-ops storage`: доступ к дискам и `mount`, больше ничего); помощник пользователей пулы не трогает |
+| `GET\|POST /api/v1/snapshots`, `GET …/{пул}/{сабволюм}/{id}/files` | да | версии файлов в пулах (DIST-027): список, сделать сейчас, папка версии в сравнении с нынешним |
+| `PUT …/{сабволюм}/policy`, `POST /api/v1/snapshots/{пул}/resume`, `DELETE …/{id}` | да + `admin_password` | сколько хранить; продолжить чистку после «необычно много изменений»; удалить версию |
+| `POST /api/v1/restore/file\|subvolume\|backup` | да (+ `admin_password` для замены, всей папки и копии) | вернуть файл рядом или на место; всю папку пула; папку из резервной копии |
+| `/api/v1/backups…` | да (+ `admin_password` для всего, что меняет место, состав или ключ) | резервные копии: диски, создать, подключиться по ключу восстановления, подтвердить ключ, запустить, новый ключ, забыть |
 | `POST /api/v1/storage/pools/{name}/replace` | да + `admin_password` | замена диска (DIST-017). `GET /api/v1/storage` отдаёт у пула `health`: `ok`, `degraded`, `rebuilding` с долей готового, диски со статусом (`failed`, `missing`, …). mdadm — по sysfs, btrfs — по `filesystem show`, `device stats` и `replace status`; диск, пропавший из `/dev`, считается выбывшим. Замена: новый диск проверяется и стирается, у mdadm отказавшие и пропавшие удаляются из массива и добавляется новый (`--add`), у btrfs — `btrfs replace start` пропавшего devid. Восстановление идёт в фоне, страница «Диски» показывает прогресс. Пулы btrfs без диска дают уведомление (`alpha-pool-health.timer`, каждые 5 минут); у массивов mdadm это делает `mdmonitor`, и его событие о конце восстановления снимает уведомление |
 | `GET /api/v1/notices`, `POST /api/v1/notices/{id}/read` | да | уведомления системы (DIST-016): отказ или пропажа диска пула (`mdadm --monitor` → `alpha-notify mdadm`), предупреждения SMART (`smartd -M exec` → `alpha-notify smartd`), ошибки scrub, мало места (85 % и 95 %). Одна проблема — одно уведомление со счётчиком; код и параметры, текст — на стороне страницы. Хранятся в `/var/lib/alpha/notify` (группа `alpha-admin`); главная страница показывает непрочитанные |
 | `GET /api/v1/power`, `POST /api/v1/power/{reboot\|poweroff}` | да | ингибиторы; перезагрузка и выключение с подтверждением |
