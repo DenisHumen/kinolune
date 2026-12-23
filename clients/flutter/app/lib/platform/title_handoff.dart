@@ -150,11 +150,10 @@ class TitleHandoff {
     this.channel = const MethodChannel('app.kinolune/title_handoff'),
     bool? supported,
     TitlePages? pages,
-    DateTime Function() clock = DateTime.now,
+    this._clock = DateTime.now,
   }) : supported =
            supported ?? (!kIsWeb && (Platform.isIOS || Platform.isMacOS)),
-       _pages = pages ?? TitlePages.instance,
-       _clock = clock;
+       _pages = pages ?? TitlePages.instance;
 
   /// How often a playing film is reported while nothing happens to it. The
   /// native side counts on in between.
