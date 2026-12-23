@@ -953,10 +953,12 @@ fn move_unchecked(
             let _ = w.rename(&temp, from);
             return Err(e);
         }
-        return Ok(Outcome::done(
-            target.clone(),
-            vec![landed(to_dir, &target, &meta)],
-        ));
+        let mut touched = vec![landed(to_dir, &target, &meta)];
+        if meta.is_dir() {
+            // The files known under the old name are gone (BUG-234).
+            touched.push(Touched::shallow(to_dir.clone()));
+        }
+        return Ok(Outcome::done(target, touched));
     }
     let target = resolve_target(vfs, to_dir, name, meta.is_dir(), conflict)?;
     let Some((target, replace)) = target else {

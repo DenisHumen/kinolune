@@ -31,6 +31,8 @@ Press "Browse…" and pick a folder, or type the full path. On Android, Kinolune
 
 A network folder mounted by the system (a mapped drive on Windows, a mounted share on Linux) can also be added as an ordinary folder.
 
+A folder is in the library once. If a folder inside the chosen one, or around it, is already added, Kinolune refuses the second one so that files do not appear twice. To replace the inner folder with the outer one, delete its source first.
+
 ## SMB shared folder (Windows, NAS)
 
 SMB is added with a three-step assistant.
@@ -111,6 +113,6 @@ Settings → Library & sources → **Manage sources**. Each source shows its sta
 - **Browse files** — the source's folders and files. Recognised movies open their page; anything else plays right away. "Move to Personal" and "Not this" are here too (see [Recognition](03-recognition.md) and [Personal](05-personal-and-files.md)).
 - **Rescan** — this source only.
 - **Check connection** and **Speed test** — the test tells you whether the speed is enough for 4K.
-- **Edit** and **Delete**. Deleting removes the source and its titles from the library; the files on the disk or server stay.
+- **Edit** and **Delete**. Deleting removes the source and its titles from the library; the files on the disk or server stay. Copies downloaded from this source to the device are deleted too.
 
 If only "Folder on this device" is available (simplified mode, without the Kinolune core), see [Troubleshooting](12-troubleshooting.md).
