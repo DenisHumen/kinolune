@@ -116,7 +116,8 @@ final class EmbeddedPlayerTests: XCTestCase {
         let second = messages.filter { $0["film"] as? Int == 2 }
         XCTAssertTrue((second.first?["state"] as? String)?.contains("\"loaded\":false") == true)
         XCTAssertFalse(second.contains { ($0["position_ms"] as? UInt64 ?? 0) >= 5000 })
-        XCTAssertEqual(Set(messages.compactMap { $0["film"] as? Int }), [1, 2])
+        // 0: the empty player before the first film.
+        XCTAssertEqual(Set(messages.compactMap { $0["film"] as? Int }).subtracting([0]), [1, 2])
     }
 
     /// The app then plays it with its other engine.
