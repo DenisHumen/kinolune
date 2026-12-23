@@ -153,6 +153,10 @@ impl Catalog {
         };
         let now = now_ms();
 
+        // The first profile of a device that just joined waits for the
+        // family's (BUG-236): told now, it would overwrite it.
+        let waits = pa_sync::profiles::waits_for_family(&conn)?;
+
         // Profiles and sources: their own reconcile tells what each op
         // carries; it runs as if nothing was ever sent and is rolled back.
         let mut known = stamps(
@@ -185,6 +189,11 @@ impl Catalog {
             pa_sources::sync::reconcile(&tx, secrets.as_deref(), Some(seal), &mut record)
                 .map_err(|e| Error::Sync(e.to_string()))?;
             tx.rollback()?;
+        }
+        if waits {
+            out.ops.retain(|op| {
+                !matches!(&op.body, OpBody::ProfileUpsert { profile, .. } if profile == "default")
+            });
         }
 
         // Labels and folder rules: the op or value the family agreed on.
