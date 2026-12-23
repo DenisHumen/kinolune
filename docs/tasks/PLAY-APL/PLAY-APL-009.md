@@ -2,4 +2,5 @@
   - Что: `AVDisplayManager.preferredDisplayCriteria = AVDisplayCriteria(refreshRate:formatDescription:)`, ожидание `isDisplayModeSwitchInProgress == false` перед выводом.
   - deps: PLAY-APL-006 · size: S · parallel: yes · веха: M5 · ref: 02 §2.7
   - done when: 23.976 и 25 к/с переключают режим телевизора при включённом Match Content.
-  - Сделано в коде 2026-12-16 (ADR-0254): `SampleBufferVideoView` просит режим телевизора на tvOS и ждёт переключения. Осталось: проверка на устройстве, macOS.
+  - Сделано в коде 2026-12-16 (ADR-0254): `SampleBufferVideoView` просит режим телевизора на tvOS и ждёт переключения. Осталось: проверка на устройстве.
+  - Сделано 2026-12-23: macOS. «Частота монитора как у видео» (выключена) есть и на Mac: `DisplayRate.swift` в раннере, правила общие с Windows и Linux (`WindowDisplayMatcher`). Меняется только частота, и только пока фильм на весь экран; разрешение и масштаб прежние. Режим ставится на время работы приложения, поэтому после аварийного завершения macOS возвращает его сама. Проверено на виртуальном мониторе — `docs/checks/macos/PLAY-APL-009.md`.
