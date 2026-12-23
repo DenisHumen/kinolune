@@ -3,15 +3,16 @@
 """Lint: release signing secrets are read only in protected jobs (BUG-047).
 
 A signing secret (SIGNING_SECRETS below) may appear only in a job that
-runs in the GitHub Environment `release`. That environment has a required
-reviewer (the owner) and accepts deployments only from release tags, so a
-workflow on another branch, an agent or a bot cannot read the key: GitHub
-hands environment secrets to a job only after the environment's rules pass.
+runs in its GitHub Environment: `release` (a required reviewer, the owner;
+deployments only from release tags) or `store` (TestFlight and the App
+Store, PKG-012; the same reviewer, only from main). So a workflow on another
+branch, an agent or a bot cannot read the key: GitHub hands environment
+secrets to a job only after the environment's rules pass.
 
 For every workflow this fails when:
 
 - a job references a signing secret (`secrets.NAME`, `secrets['NAME']`)
-  and its `environment` is not `release`;
+  and its `environment` is not the one of that secret;
 - a job passes `secrets: inherit` to a reusable workflow (that would hand
   the signing secrets to code outside this check);
 - a workflow with `on: workflow_call` references a signing secret (the
@@ -34,10 +35,27 @@ import sys
 import yaml
 
 ENVIRONMENT = "release"
+STORE = "store"
 
-# Enforced: any use outside an `environment: release` job fails the lint.
+# Enforced: secret -> the only environment whose jobs may read it.
 SIGNING_SECRETS = {
-    "MINISIGN_RELEASE_KEY",  # SHA256SUMS of app releases (PKG-018, ADR-0088)
+    "MINISIGN_RELEASE_KEY": ENVIRONMENT,  # SHA256SUMS of app releases (PKG-018, ADR-0088)
+    # Developer ID and notarization of the macOS app (PKG-008).
+    "APPLE_DEVELOPER_ID_P12": ENVIRONMENT,
+    "APPLE_DEVELOPER_ID_P12_PASSWORD": ENVIRONMENT,
+    "APPLE_NOTARY_KEY": ENVIRONMENT,
+    "APPLE_NOTARY_KEY_ID": ENVIRONMENT,
+    "APPLE_NOTARY_ISSUER_ID": ENVIRONMENT,
+    # TestFlight and the App Store (PKG-012).
+    "APPLE_DISTRIBUTION_P12": STORE,
+    "APPLE_DISTRIBUTION_P12_PASSWORD": STORE,
+    "APP_STORE_CONNECT_KEY": STORE,
+    "APP_STORE_CONNECT_KEY_ID": STORE,
+    "APP_STORE_CONNECT_ISSUER_ID": STORE,
+    "APPLE_PROFILE_IOS_APP": STORE,
+    "APPLE_PROFILE_IOS_REMOTE_ACTIVITY": STORE,
+    "APPLE_PROFILE_TVOS_APP": STORE,
+    "APPLE_PROFILE_TVOS_TOPSHELF": STORE,
 }
 
 # Known signing secrets not gated yet (owner decision, BUG-047 PR): only
@@ -92,11 +110,12 @@ def check(path: pathlib.Path) -> tuple[list[str], list[str]]:
             errors.append(f"{where}: `secrets: inherit` passes the signing secrets on; pass the needed secrets by name")
         used = secret_names(yaml.safe_dump(job, sort_keys=False))
         gated = environment_name(job) == ENVIRONMENT and not reusable
-        for secret in sorted(used & SIGNING_SECRETS):
+        for secret in sorted(used & SIGNING_SECRETS.keys()):
+            environment = SIGNING_SECRETS[secret]
             if reusable:
-                errors.append(f"{where}: signing secret {secret} in a reusable workflow; sign in a caller job with `environment: {ENVIRONMENT}`")
-            elif not gated:
-                errors.append(f"{where}: signing secret {secret} outside `environment: {ENVIRONMENT}` (BUG-047)")
+                errors.append(f"{where}: signing secret {secret} in a reusable workflow; sign in a caller job with `environment: {environment}`")
+            elif environment_name(job) != environment:
+                errors.append(f"{where}: signing secret {secret} outside `environment: {environment}` (BUG-047)")
         if not gated:
             for secret in sorted(used & PENDING):
                 notices.append(f"{where}: signing secret {secret} is not in `environment: {ENVIRONMENT}` yet (owner decision, docs/dev/secrets.md)")
