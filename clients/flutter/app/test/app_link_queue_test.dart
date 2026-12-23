@@ -133,11 +133,17 @@ void main() {
     await settle(t);
     AppLinkQueue.instance.add(const SearchLink('orbit'));
     await settle(t);
-    expect(find.byType(SearchScreen, skipOffstage: false), findsNothing);
+    // The page of the section itself is built with the shell.
+    final opened = find.byWidgetPredicate(
+      (w) => w is SearchScreen && w.initialQuery == 'orbit',
+      skipOffstage: false,
+    );
+    expect(opened, findsNothing);
     expect(AppLinkQueue.instance.pending, hasLength(1));
 
     await services.profileControl.unlockApp('1234');
     await settle(t);
+    expect(opened, findsOneWidget);
     expect(_shell(t).section, Section.search);
     expect(AppLinkQueue.instance.pending, isEmpty);
   });
