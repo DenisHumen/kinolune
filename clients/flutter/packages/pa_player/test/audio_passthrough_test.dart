@@ -38,13 +38,19 @@ void main() {
     expect(AudioOutputMode.fromName('passthrough'), AudioOutputMode.auto);
   });
 
-  test('PLAY-DSK-004: Windows decodes until the user chooses', () {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    expect(AudioOutputMode.standard, AudioOutputMode.decode);
-    expect(AudioOutputMode.fromName(null), AudioOutputMode.decode);
-    expect(AudioOutputMode.fromName('auto'), AudioOutputMode.auto);
-  });
+  for (final desktop in [
+    TargetPlatform.windows,
+    TargetPlatform.linux,
+    TargetPlatform.macOS,
+  ]) {
+    test('PLAY-DSK-004: ${desktop.name} decodes until the user chooses', () {
+      debugDefaultTargetPlatformOverride = desktop;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      expect(AudioOutputMode.standard, AudioOutputMode.decode);
+      expect(AudioOutputMode.fromName(null), AudioOutputMode.decode);
+      expect(AudioOutputMode.fromName('auto'), AudioOutputMode.auto);
+    });
+  }
 
   test(
     'auto asks the system for the codecs and gives them to video engines',

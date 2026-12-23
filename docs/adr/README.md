@@ -258,6 +258,7 @@
 | [NNNN](NNNN-library-from-the-journal.md) | Прогресс в медиатеке сервера пишется по победившим операциям журнала; сначала журнал, потом медиатека | Предложен | SYNC-020 |
 | [NNNN](NNNN-server-takes-app-ops-into-its-log.md) | Сервер пишет операции приложений в свой журнал: запуски приложения не растят вектор версий | Предложен | SYNC-024 |
 | [NNNN](NNNN-dolby-vision-p7-as-81.md) | Dolby Vision профиля 7 на Apple: свой движок на лету делает профиль 8.1 (libdovi из нашего libmpv), без годных метаданных — HDR10; уточняет ADR-0254 | Предложен | PLAY-APL-007 |
+| [NNNN](NNNN-macos-hdr-layer-under-flutter.md) | HDR и Dolby Vision 5 на macOS: слой Metal под прозрачным Flutter, HDR и в окне; HDR слоя включается с главного потока | Принят | PLAY-DSK-003 |
 
 ## Запланированные ADR
 

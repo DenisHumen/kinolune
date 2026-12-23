@@ -10,11 +10,20 @@
 // The release workflow starts the packaged app like this and checks that it
 // survives playback (alpha.11 on macOS crashed as soon as a video started).
 // Off by default: without the variable nothing is registered.
+//
+// BUG-237: with KINOLUNE_SMOKE_PIP=1 as well, the player then goes into the
+// mini window and back, from an ordinary window and from a full screen that
+// the player did not make (the green button of a Mac does the same call),
+// and the app prints the window's sizes and the outcome:
+//
+//   KINOLUNE_SMOKE_PIP full screen: 1920x1080 -> 420x236 -> 1920x1080
+//   KINOLUNE_SMOKE_PIP ok
 
 import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show PlayerScreenState;
 
 import '../integration/player.dart';
 import 'app_services.dart';
@@ -34,11 +43,16 @@ void armSmokePlay(
       final s = services();
       // ignore: avoid_print
       print('KINOLUNE_SMOKE_PLAY open $path');
+      final player = GlobalKey<PlayerScreenState>();
+      if (Platform.environment['KINOLUNE_SMOKE_PIP'] == '1') {
+        unawaited(_smokePip(player));
+      }
       unawaited(
         nav.push(
           MaterialPageRoute<void>(
             fullscreenDialog: true,
             builder: (_) => PlayerScreen(
+              key: player,
               request: PlayRequest(
                 uri: path,
                 title: path.split(Platform.pathSeparator).last,
@@ -55,4 +69,40 @@ void armSmokePlay(
       );
     });
   });
+}
+
+Future<void> _smokePip(GlobalKey<PlayerScreenState> player) async {
+  const pause = Duration(seconds: 4);
+  // ignore: avoid_print
+  void say(String line) => print('KINOLUNE_SMOKE_PIP $line');
+  Size size() => MediaQuery.sizeOf(player.currentContext!);
+  String text(Size s) => '${s.width.round()}x${s.height.round()}';
+  try {
+    await Future<void>.delayed(pause);
+    // The sample is short, and its end would close the player.
+    await player.currentState!.engine.pause();
+    var ok = true;
+    for (final full in [false, true]) {
+      if (full) {
+        await setWindowFullscreen(true);
+        await Future<void>.delayed(pause);
+      }
+      final before = size();
+      await player.currentState!.enterPip();
+      await Future<void>.delayed(pause);
+      final active = SystemPip.instance.active.value;
+      final mini = size();
+      await player.currentState!.leaveMiniWindow();
+      await Future<void>.delayed(pause);
+      final after = size();
+      say(
+        '${full ? 'full screen' : 'window'}: '
+        '${text(before)} -> ${text(mini)} -> ${text(after)}',
+      );
+      ok = ok && active && mini.width <= 420 && after == before;
+    }
+    say(ok ? 'ok' : 'failed');
+  } on Object catch (e) {
+    say('failed: $e');
+  }
 }

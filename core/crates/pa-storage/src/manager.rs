@@ -703,6 +703,12 @@ impl StorageManager {
         Ok(dir)
     }
 
+    /// Deletes the temporary folder of `job` with what it holds, if any.
+    pub fn remove_job_tmp(&self, target_id: &str, job: JobId) -> Result<(), Error> {
+        let tmp = self.target(target_id)?.path.join(TMP_DIR);
+        Ok(remove_any(&tmp.join(format!("job-{job}")))?)
+    }
+
     /// Startup cleanup: deletes everything in the targets' `.tmp/` except
     /// the folders of jobs that are not finished. Returns how many entries
     /// were removed. Targets that are not available are skipped.

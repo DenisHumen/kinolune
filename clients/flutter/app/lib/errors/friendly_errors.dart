@@ -140,6 +140,7 @@ ErrorFix sourceErrorFix(SourceErrorCode code) => switch (code) {
   SourceErrorCode.notADirectory ||
   SourceErrorCode.invalidPath ||
   SourceErrorCode.alreadyAdded ||
+  SourceErrorCode.holdsAdded ||
   SourceErrorCode.notIndexable => ErrorFix.editSource,
   SourceErrorCode.unreachable ||
   SourceErrorCode.timedOut ||

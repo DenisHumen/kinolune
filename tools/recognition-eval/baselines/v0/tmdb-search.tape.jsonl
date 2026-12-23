@@ -745,7 +745,7 @@
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jeopardy! - 2024-01-24"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jeopardy! - 2024-01-25"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jeopardy! - 2024-01-26"}},"response":{"results":[]}}
-{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jeopardy!"}},"response":{"results":[{"kind":"show","title":"Jeopardy!","year":1983,"ids":{"tmdb":"tv:236977","imdb":"tt30588907"}}]}}
+{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jeopardy!"}},"response":{"results":[{"kind":"show","title":"Jeopardy!","year":1984,"ids":{"tmdb":"tv:2912","imdb":"tt0159881"}}]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jeopardy","year":"2024"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jeopardy","year":"2025"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jimmy Kimmel Live 2022-01-20"}},"response":{"results":[]}}
