@@ -48,7 +48,10 @@ func candidates(rep system.DiskReport, pools []storage.Pool) []StorageCandidate 
 			continue
 		}
 		out = append(out, StorageCandidate{ID: d.ID, Device: d.Devices[0], Model: d.Model, Size: d.Size,
-			Health: d.Health, HasData: len(d.Blocks) > 0})
+			Health: d.Health, HasData: slices.ContainsFunc(d.Blocks, func(b system.Block) bool {
+				// The disk itself is among its blocks: alone and blank, it holds nothing.
+				return b.Device != d.Devices[0] || b.FSType != "" || b.Usage != ""
+			})})
 	}
 	return out
 }

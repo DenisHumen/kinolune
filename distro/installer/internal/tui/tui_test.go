@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -20,17 +19,12 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
+	"github.com/DenisHumen/kinolune/distro/console/kit"
+	"github.com/DenisHumen/kinolune/distro/console/kit/kittest"
 	"github.com/DenisHumen/kinolune/distro/installer/internal/answers"
 	"github.com/DenisHumen/kinolune/distro/installer/internal/disks"
 	"github.com/DenisHumen/kinolune/distro/installer/internal/install"
 )
-
-// updating tells whether -update asks to rewrite the golden screens in
-// testdata/golden. The flag itself is defined by teatest's golden package.
-func updating() bool {
-	f := flag.Lookup("update")
-	return f != nil && f.Value.String() == "true"
-}
 
 const fixtures = "../disks/testdata/"
 
@@ -137,29 +131,11 @@ func (h *harness) run(cmd tea.Cmd) {
 	}
 }
 
-var keyNames = map[string]tea.KeyType{
-	"enter": tea.KeyEnter, "esc": tea.KeyEsc, "up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft,
-	"right": tea.KeyRight, "tab": tea.KeyTab, "shift+tab": tea.KeyShiftTab, "space": tea.KeySpace,
-	"ctrl+c": tea.KeyCtrlC, "backspace": tea.KeyBackspace, "ctrl+u": tea.KeyCtrlU,
-}
-
 // keys presses named keys; "=text" types text.
 func (h *harness) keys(ks ...string) {
 	h.t.Helper()
 	for _, k := range ks {
-		if strings.HasPrefix(k, "=") {
-			h.send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k[1:])})
-			continue
-		}
-		typ, ok := keyNames[k]
-		if !ok {
-			h.t.Fatalf("unknown key %q", k)
-		}
-		msg := tea.KeyMsg{Type: typ}
-		if typ == tea.KeySpace {
-			msg.Runes = []rune{' '}
-		}
-		h.send(msg)
+		h.send(kittest.Key(h.t, k))
 	}
 }
 
@@ -180,41 +156,8 @@ func (h *harness) want(s screen) {
 
 func (h *harness) golden(name string) {
 	h.t.Helper()
-	view := h.m.View()
-	lines := strings.Split(view, "\n")
-	if len(lines) != 24 {
-		h.t.Errorf("%s: %d lines, want 24", name, len(lines))
-	}
-	for i, l := range lines {
-		if w := lipgloss.Width(l); w > 80 {
-			h.t.Errorf("%s: line %d is %d columns wide: %q", name, i+1, w, l)
-		}
-		if strings.ContainsAny(l, "…←↑→↓─│—") {
-			h.t.Errorf("%s: line %d has a glyph the Linux console font may lack: %q", name, i+1, l)
-		}
-	}
-	// Trailing spaces are noise in the golden files.
-	for i, l := range lines {
-		lines[i] = strings.TrimRight(l, " ")
-	}
-	got := strings.Join(lines, "\n") + "\n"
-	path := filepath.Join("testdata", "golden", name+".txt")
-	if updating() {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			h.t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
-			h.t.Fatal(err)
-		}
-		return
-	}
-	want, err := os.ReadFile(path)
-	if err != nil {
-		h.t.Fatalf("%v (run go test -update)", err)
-	}
-	if got != string(want) {
-		h.t.Errorf("screen %s differs from %s (go test -update to accept):\n%s", name, path, got)
-	}
+	kittest.Golden(h.t, filepath.Join("testdata", "golden", name+".txt"), h.m.View(),
+		kittest.Screen{W: 80, H: 24, Forbidden: "…←↑→↓─│—"})
 }
 
 // quickToSummary goes from the language screen to the summary with the
@@ -484,10 +427,10 @@ func TestValidation(t *testing.T) {
 		if !strings.Contains(h.m.msg, "Name:") {
 			t.Errorf("user %q: %q", bad, h.m.msg)
 		}
-		h.m.forms[scrUser].focus = 0
+		h.m.forms[scrUser].Focus = 0
 		h.m.focusForm()
 		for _, id := range []string{"pw", "pw2"} {
-			h.m.forms[scrUser].get(id).in.SetValue("")
+			h.m.forms[scrUser].Get(id).In.SetValue("")
 		}
 	}
 }
@@ -497,7 +440,7 @@ func TestPasswords(t *testing.T) {
 	h.keys("enter", "enter", "enter", "enter")
 	h.want(scrUser)
 	h.keys("down", "down")
-	if !h.m.forms[scrUser].get("pw").in.Focused() {
+	if !h.m.forms[scrUser].Get("pw").In.Focused() {
 		t.Fatal("password field not focused")
 	}
 	h.keys("=secret12", "down", "=secret13", "enter")
@@ -548,7 +491,7 @@ func TestStaticNetwork(t *testing.T) {
 		t.Errorf("dns: %q", h.m.msg)
 	}
 	// Back to DHCP: the static fields are hidden and not part of the answers.
-	h.m.forms[scrNet].focus = 0
+	h.m.forms[scrNet].Focus = 0
 	h.keys("left", "down", "enter")
 	h.want(scrSummary)
 	if n := h.m.final.Network; n.Mode != "dhcp" || n.Address != "" || n.Interface != "" {
@@ -695,7 +638,7 @@ func TestPrefillFromAnswerFile(t *testing.T) {
 	}
 	h.keys("enter", "enter")
 	h.want(scrLayout)
-	if !h.m.forms[scrLayout].get("data").on || h.m.val(scrLayout, "root") != "64" {
+	if !h.m.forms[scrLayout].Get("data").On || h.m.val(scrLayout, "root") != "64" {
 		t.Error("layout not pre-filled")
 	}
 	h.keys("enter", "enter", "enter", "enter")
@@ -853,7 +796,7 @@ func TestRepaintsAfterStart(t *testing.T) {
 	}
 	for _, c := range batch {
 		msg := c()
-		if _, ok := msg.(repaintMsg); !ok {
+		if _, ok := msg.(kit.RepaintMsg); !ok {
 			t.Fatalf("repaint tick sent %T", msg)
 		}
 		_, cmd := h.m.Update(msg)

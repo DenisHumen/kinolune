@@ -1621,6 +1621,13 @@ class RustLibrary
   }
 
   @override
+  Future<void> refuseTrailer(Trailer trailer) async {
+    final key = trailer.videoKey;
+    if (!trailer.source.online || key == null) return;
+    await _core.refuseTrailer(source: trailer.source.name, videoKey: key);
+  }
+
+  @override
   Future<int> prepareTrailers({required String uiLanguage, int limit = 40}) =>
       _core.prepareTrailers(
         uiLanguage: uiLanguage,

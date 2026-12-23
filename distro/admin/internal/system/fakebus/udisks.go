@@ -11,6 +11,7 @@ import (
 //	nvme0n1  NVMe system disk: p1 vfat /boot/efi, p2 btrfs (RootUUID) /sysroot
 //	sda      SATA HDD with 8 bad sectors: sda1 btrfs "media" (MediaUUID), not mounted
 //	sdb      USB stick, SMART failing: sdb1 exfat "USB" mounted under /run/media
+//	sr0      an empty DVD drive, not shown
 const (
 	udIface = "org.freedesktop.UDisks2"
 	udPath  = dbus.ObjectPath("/org/freedesktop/UDisks2")
@@ -21,6 +22,7 @@ const (
 	drvNVMe = dbus.ObjectPath("/org/freedesktop/UDisks2/drives/Samsung_SSD_980_S1")
 	drvHDD  = dbus.ObjectPath("/org/freedesktop/UDisks2/drives/WDC_WD40EFRX_W1")
 	drvUSB  = dbus.ObjectPath("/org/freedesktop/UDisks2/drives/SanDisk_Ultra_U1")
+	drvDVD  = dbus.ObjectPath("/org/freedesktop/UDisks2/drives/QEMU_DVD_ROM_QM00005")
 	blkBase = "/org/freedesktop/UDisks2/block_devices/"
 )
 
@@ -61,6 +63,10 @@ func (f *Fake) udisks() error {
 				"SmartFailing": true, "SmartTemperature": float64(0), "SmartPowerOnSeconds": uint64(0),
 				"SmartNumAttributesFailing": int32(1), "SmartNumBadSectors": int64(-1), "SmartSelftestStatus": "success"},
 		},
+		drvDVD: {
+			udIface + ".Drive": {"Id": "QEMU-DVD-ROM-QM00005", "Vendor": "", "Model": "QEMU DVD-ROM", "Serial": "QM00005",
+				"Size": uint64(0), "ConnectionBus": "", "Removable": true, "RotationRate": int32(-1)},
+		},
 	}
 	block := func(dev string, drive dbus.ObjectPath, size uint64, usage, fsType, label, uuid string) map[string]any {
 		return map[string]any{
@@ -87,6 +93,7 @@ func (f *Fake) udisks() error {
 		udIface + ".Block":      block("sdb1", drvUSB, 64022208512, "filesystem", "exfat", "USB", "1234-ABCD"),
 		udIface + ".Filesystem": {"MountPoints": mounts("/run/media/alpha-admin/USB")},
 	}
+	objs[BlockPath("sr0")] = map[string]map[string]any{udIface + ".Block": block("sr0", drvDVD, 0, "", "", "", "")}
 	objs[BlockPath("loop0")] = map[string]map[string]any{udIface + ".Block": block("loop0", "/", 1<<20, "filesystem", "squashfs", "", "")}
 
 	for path, ifs := range objs {

@@ -113,8 +113,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tools/libsmb2/.cache
+          # The cache may be evicted (10 GB per repository) while this job waits in
+          # the queue: the build then downloads and verifies the source itself.
           key: libsmb2-src-${{ hashFiles('tools/libsmb2/versions.sh') }}
-          fail-on-cache-miss: true
       # The gate runs inside the image as part of the build (ldd + check_smb2
       # for Linux, objdump of the DLL for Windows).
       - name: Build and check
@@ -144,8 +145,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tools/libsmb2/.cache
+          # The cache may be evicted (10 GB per repository) while this job waits in
+          # the queue: the build then downloads and verifies the source itself.
           key: libsmb2-src-${{ hashFiles('tools/libsmb2/versions.sh') }}
-          fail-on-cache-miss: true
       - name: Install toolchain
         run: |
           sudo apt-get update -q
@@ -179,8 +181,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tools/libsmb2/.cache
+          # The cache may be evicted (10 GB per repository) while this job waits in
+          # the queue: the build then downloads and verifies the source itself.
           key: libsmb2-src-${{ hashFiles('tools/libsmb2/versions.sh') }}
-          fail-on-cache-miss: true
       - name: Install toolchain
         run: |
           HOMEBREW_NO_AUTO_UPDATE=1 brew install ninja
