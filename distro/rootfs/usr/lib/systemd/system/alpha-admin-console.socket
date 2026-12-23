@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MPL-2.0
+# The admin API for the terminal interface on this machine (DIST-039): the
+# same alpha-admin.service that answers on :443, without the network and the
+# certificate. Mode 0666 gives nobody a right: every request but the version
+# needs an administrator's name and password, exactly as on https://localhost.
+# The uid of the client (SO_PEERCRED) goes to the log and to the log-in limits.
+#
+# It lives and dies with the service (PartOf here, Wants and Also there): on
+# its own it would start a stopped or disabled alpha-admin at the first
+# connection of anyone, and with it :443 for the home network.
+[Unit]
+Description=Kinolune OS admin API socket of the terminal interface
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/console
+PartOf=alpha-admin.service
+
+[Socket]
+ListenStream=/run/alpha-admin/console.sock
+FileDescriptorName=console
+Service=alpha-admin.service
+SocketMode=0666
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

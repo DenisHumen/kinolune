@@ -8,7 +8,6 @@
 package tui
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,10 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/DenisHumen/kinolune/distro/console/kit"
 	"github.com/DenisHumen/kinolune/distro/installer/internal/answers"
 	"github.com/DenisHumen/kinolune/distro/installer/internal/disks"
 	"github.com/DenisHumen/kinolune/distro/installer/internal/install"
@@ -96,7 +95,7 @@ type Model struct {
 	diskIdx int
 	target  *disks.Disk
 
-	forms   map[screen]*form
+	forms   map[screen]*kit.Form
 	ifaces  []Iface
 	confirm textinput.Model
 
@@ -137,8 +136,7 @@ type (
 		hash string
 		err  error
 	}
-	tickMsg    time.Time
-	repaintMsg struct{}
+	tickMsg time.Time
 )
 
 // New builds the model.
@@ -158,7 +156,7 @@ func New(env Env, opt Options) *Model {
 	m.langIdx = m.lang
 	m.ifaces = env.Interfaces()
 	m.buildForms()
-	m.confirm = newInput("", false)
+	m.confirm = kit.NewInput("", false)
 	return m
 }
 
@@ -171,26 +169,7 @@ func (m *Model) Lang() string { return Languages[m.lang].Code }
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
-	cmds := make([]tea.Cmd, 0, len(m.opt.Repaint))
-	for _, d := range m.opt.Repaint {
-		cmds = append(cmds, tea.Tick(d, func(time.Time) tea.Msg { return repaintMsg{} }))
-	}
-	return tea.Batch(cmds...)
-}
-
-func newInput(value string, secret bool) textinput.Model {
-	in := textinput.New()
-	in.Prompt = ""
-	in.CharLimit = 253
-	in.Width = 40
-	in.Cursor.SetMode(cursor.CursorStatic)
-	if secret {
-		in.EchoMode = textinput.EchoPassword
-		in.EchoCharacter = '*'
-		in.CharLimit = 128
-	}
-	in.SetValue(value)
-	return in
+	return kit.Repaints(m.opt.Repaint)
 }
 
 func (m *Model) base() answers.Answers {
@@ -231,7 +210,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case doneMsg:
 		m.finish(msg)
 		return m, nil
-	case repaintMsg:
+	case kit.RepaintMsg:
 		// Clear the screen: the next frame is drawn whole, with the font
 		// the console has now.
 		return m, tea.ClearScreen
@@ -285,24 +264,6 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func move(idx, n int, k string) int {
-	switch k {
-	case "up", "shift+tab":
-		if idx > 0 {
-			idx--
-		}
-	case "down", "tab":
-		if idx < n-1 {
-			idx++
-		}
-	case "home":
-		idx = 0
-	case "end":
-		idx = n - 1
-	}
-	return idx
-}
-
 // --- language ------------------------------------------------------------
 
 func (m *Model) langKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -313,7 +274,7 @@ func (m *Model) langKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.loadDisks()
 		m.scr = scrDisk
 	default:
-		m.langIdx = move(m.langIdx, len(Languages), k.String())
+		m.langIdx = kit.Move(m.langIdx, len(Languages), k.String())
 	}
 	return m, nil
 }
@@ -382,62 +343,29 @@ func (m *Model) diskKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.scr = scrLayout
 		m.focusForm()
 	default:
-		m.diskIdx = move(m.diskIdx, len(m.cands), k.String())
+		m.diskIdx = kit.Move(m.diskIdx, len(m.cands), k.String())
 	}
 	return m, nil
 }
 
 // --- forms ---------------------------------------------------------------
 
-type fieldKind int
-
-const (
-	fText fieldKind = iota
-	fToggle
-	fChoice
-)
-
-type field struct {
-	id    string
-	label string // text key
-	kind  fieldKind
-	in    textinput.Model
-	on    bool
-	opts  []string
-	sel   int
-	show  func(m *Model) bool
-}
-
-type form struct {
-	fields []*field
-	focus  int
-}
-
-func (f *form) get(id string) *field {
-	for _, x := range f.fields {
-		if x.id == id {
-			return x
-		}
-	}
-	panic("no field " + id)
-}
-
 func (m *Model) val(s screen, id string) string {
-	return strings.TrimSpace(m.forms[s].get(id).in.Value())
+	return strings.TrimSpace(m.forms[s].Get(id).In.Value())
 }
 
 func (m *Model) buildForms() {
 	b := m.base()
 	old := m.forms
-	text := func(s screen, id, label, value string, secret bool, show func(*Model) bool) *field {
-		f := &field{id: id, label: label, kind: fText, in: newInput(value, secret), show: show}
+	text := func(s screen, id, label, value string, secret bool, show func() bool) *kit.Field {
+		f := &kit.Field{ID: id, Label: label, Kind: kit.Text, In: kit.NewInput(value, secret), Show: show}
 		if old != nil {
-			f.in.SetValue(old[s].get(id).in.Value())
+			f.In.SetValue(old[s].Get(id).In.Value())
 		}
 		return f
 	}
-	dataOn := func(m *Model) bool { return m.forms[scrLayout].get("data").on }
-	static := func(m *Model) bool { return m.forms[scrNet].get("mode").sel == 1 }
+	dataOn := func() bool { return m.forms[scrLayout].Get("data").On }
+	static := func() bool { return m.forms[scrNet].Get("mode").Sel == 1 }
 
 	root, pool := strconv.Itoa(answers.DefaultRootSizeGiB), answers.DefaultDataPool
 	if b.Disk.RootSizeGiB > 0 {
@@ -446,8 +374,8 @@ func (m *Model) buildForms() {
 	if b.Disk.DataPool != "" {
 		pool = b.Disk.DataPool
 	}
-	layout := &form{fields: []*field{
-		{id: "data", label: "layout.data", kind: fToggle, on: b.Disk.DataPartition},
+	layout := &kit.Form{Fields: []*kit.Field{
+		{ID: "data", Label: "layout.data", Kind: kit.Toggle, On: b.Disk.DataPartition},
 		text(scrLayout, "root", "layout.root", root, false, dataOn),
 		text(scrLayout, "pool", "layout.pool", pool, false, dataOn),
 	}}
@@ -455,12 +383,12 @@ func (m *Model) buildForms() {
 	if host == "" {
 		host = answers.DefaultHostname
 	}
-	hostF := &form{fields: []*field{text(scrHost, "hostname", "host.name", host, false, nil)}}
+	hostF := &kit.Form{Fields: []*kit.Field{text(scrHost, "hostname", "host.name", host, false, nil)}}
 	user := b.User.Name
 	if user == "" {
 		user = "admin"
 	}
-	userF := &form{fields: []*field{
+	userF := &kit.Form{Fields: []*kit.Field{
 		text(scrUser, "name", "user.name", user, false, nil),
 		text(scrUser, "full", "user.full", b.User.FullName, false, nil),
 		text(scrUser, "pw", "user.pw", "", true, nil),
@@ -483,46 +411,24 @@ func (m *Model) buildForms() {
 	if b.Network.Mode == answers.NetworkStatic {
 		mode = 1
 	}
-	netF := &form{fields: []*field{
-		{id: "mode", label: "net.mode", kind: fChoice, opts: []string{tr(m.lang, "net.dhcp"), tr(m.lang, "net.static")}, sel: mode},
-		{id: "iface", label: "net.iface", kind: fChoice, opts: ifaceOpts, sel: ifaceSel},
+	netF := &kit.Form{Fields: []*kit.Field{
+		{ID: "mode", Label: "net.mode", Kind: kit.Choice, Opts: []string{tr(m.lang, "net.dhcp"), tr(m.lang, "net.static")}, Sel: mode},
+		{ID: "iface", Label: "net.iface", Kind: kit.Choice, Opts: ifaceOpts, Sel: ifaceSel},
 		text(scrNet, "address", "net.address", b.Network.Address, false, static),
 		text(scrNet, "gateway", "net.gateway", b.Network.Gateway, false, static),
 		text(scrNet, "dns", "net.dns", strings.Join(b.Network.DNS, ", "), false, static),
 	}}
 	if old != nil {
-		layout.get("data").on = old[scrLayout].get("data").on
-		netF.get("mode").sel = old[scrNet].get("mode").sel
-		netF.get("iface").sel = old[scrNet].get("iface").sel
+		layout.Get("data").On = old[scrLayout].Get("data").On
+		netF.Get("mode").Sel = old[scrNet].Get("mode").Sel
+		netF.Get("iface").Sel = old[scrNet].Get("iface").Sel
 	}
-	m.forms = map[screen]*form{scrLayout: layout, scrHost: hostF, scrUser: userF, scrNet: netF}
-}
-
-func (m *Model) visible(f *form) []*field {
-	var out []*field
-	for _, x := range f.fields {
-		if x.show == nil || x.show(m) {
-			out = append(out, x)
-		}
-	}
-	return out
+	m.forms = map[screen]*kit.Form{scrLayout: layout, scrHost: hostF, scrUser: userF, scrNet: netF}
 }
 
 func (m *Model) focusForm() {
-	f := m.forms[m.scr]
-	if f == nil {
-		return
-	}
-	vis := m.visible(f)
-	if f.focus >= len(vis) {
-		f.focus = len(vis) - 1
-	}
-	for i, x := range vis {
-		if i == f.focus && x.kind == fText {
-			x.in.Focus()
-		} else {
-			x.in.Blur()
-		}
+	if f := m.forms[m.scr]; f != nil {
+		f.FocusInput()
 	}
 }
 
@@ -531,20 +437,20 @@ var prevScreen = map[screen]screen{scrLayout: scrDisk, scrHost: scrLayout, scrUs
 
 func (m *Model) formKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	f := m.forms[m.scr]
-	vis := m.visible(f)
-	cur := vis[f.focus]
+	vis := f.Visible()
+	cur := vis[f.Focus]
 	switch k.String() {
 	case "esc":
 		m.scr = prevScreen[m.scr]
 		m.focusForm()
 		return m, nil
 	case "up", "shift+tab", "down", "tab":
-		f.focus = move(f.focus, len(vis), k.String())
+		f.Focus = kit.Move(f.Focus, len(vis), k.String())
 		m.focusForm()
 		return m, nil
 	case "enter":
-		if f.focus < len(vis)-1 {
-			f.focus++
+		if f.Focus < len(vis)-1 {
+			f.Focus++
 			m.focusForm()
 			return m, nil
 		}
@@ -560,24 +466,7 @@ func (m *Model) formKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	switch cur.kind {
-	case fToggle:
-		if s := k.String(); s == " " || s == "left" || s == "right" {
-			cur.on = !cur.on
-		}
-	case fChoice:
-		switch k.String() {
-		case "left":
-			cur.sel = (cur.sel + len(cur.opts) - 1) % len(cur.opts)
-		case "right", " ":
-			cur.sel = (cur.sel + 1) % len(cur.opts)
-		}
-	default:
-		var cmd tea.Cmd
-		cur.in, cmd = cur.in.Update(k)
-		return m, cmd
-	}
-	return m, nil
+	return m, cur.Update(k)
 }
 
 // buildAnswers turns the screens into an answer file, on top of Options.Base.
@@ -588,7 +477,7 @@ func (m *Model) buildAnswers() *answers.Answers {
 		a.Disk.Path = m.target.Path
 	}
 	l := m.forms[scrLayout]
-	a.Disk.DataPartition = l.get("data").on
+	a.Disk.DataPartition = l.Get("data").On
 	a.Disk.RootSizeGiB, a.Disk.DataPool = 0, ""
 	if a.Disk.DataPartition {
 		n, err := strconv.Atoi(m.val(scrLayout, "root"))
@@ -601,15 +490,15 @@ func (m *Model) buildAnswers() *answers.Answers {
 	a.Hostname = m.val(scrHost, "hostname")
 	a.User.Name = m.val(scrUser, "name")
 	a.User.FullName = m.val(scrUser, "full")
-	if pw := m.forms[scrUser].get("pw").in.Value(); pw != "" || a.User.PasswordHash == "" {
+	if pw := m.forms[scrUser].Get("pw").In.Value(); pw != "" || a.User.PasswordHash == "" {
 		a.User.Password, a.User.PasswordHash = pw, ""
 	}
 	n := m.forms[scrNet]
 	a.Network = answers.Network{Mode: answers.NetworkDHCP}
-	if i := n.get("iface").sel; i > 0 && i <= len(m.ifaces) {
+	if i := n.Get("iface").Sel; i > 0 && i <= len(m.ifaces) {
 		a.Network.Interface = m.ifaces[i-1].Name
 	}
-	if n.get("mode").sel == 1 {
+	if n.Get("mode").Sel == 1 {
 		a.Network.Mode = answers.NetworkStatic
 		a.Network.Address = m.val(scrNet, "address")
 		a.Network.Gateway = m.val(scrNet, "gateway")
@@ -635,7 +524,7 @@ var fieldRules = map[screen][]struct{ prefix, key string }{
 func (m *Model) checkScreen(s screen) string {
 	a := m.buildAnswers()
 	if s == scrUser {
-		pw, pw2 := m.forms[scrUser].get("pw").in.Value(), m.forms[scrUser].get("pw2").in.Value()
+		pw, pw2 := m.forms[scrUser].Get("pw").In.Value(), m.forms[scrUser].Get("pw2").In.Value()
 		keep := pw == "" && pw2 == "" && a.User.PasswordHash != ""
 		switch {
 		case keep:
@@ -676,7 +565,7 @@ func (m *Model) enterSummary() {
 	f := cloneAnswers(m.raw)
 	f.ApplyDefaults()
 	m.final = &f
-	m.confirm = newInput("", false)
+	m.confirm = kit.NewInput("", false)
 	m.confirm.Focus()
 	if err := f.Validate(); err != nil {
 		m.msg = tr(m.lang, "err.invalid", strings.ReplaceAll(err.Error(), "\n", "; "))
@@ -723,9 +612,9 @@ func (m *Model) startInstall() tea.Cmd {
 	a := m.final
 	env := m.env
 	go func() {
-		w := &lineWriter{ch: ch}
+		w := newLineWriter(ch)
 		hash, err := env.Install(context.Background(), a, w)
-		w.flush()
+		w.Flush()
 		ch <- doneMsg{hash: hash, err: err}
 	}()
 	return tea.Batch(m.waitLog(), m.tick())
@@ -778,21 +667,12 @@ func (m *Model) finish(d doneMsg) {
 // carries the progress events: Env.Install hands them to Progress when its
 // log writer has that method.
 type lineWriter struct {
-	ch  chan tea.Msg
-	buf []byte
+	kit.LineWriter
+	ch chan tea.Msg
 }
 
-func (w *lineWriter) Write(p []byte) (int, error) {
-	w.buf = append(w.buf, p...)
-	for {
-		i := bytes.IndexAny(w.buf, "\r\n")
-		if i < 0 {
-			break
-		}
-		w.send(string(w.buf[:i]))
-		w.buf = w.buf[i+1:]
-	}
-	return len(p), nil
+func newLineWriter(ch chan tea.Msg) *lineWriter {
+	return &lineWriter{LineWriter: kit.LineWriter{Line: func(s string) { ch <- logMsg(s) }}, ch: ch}
 }
 
 // Progress implements ProgressSink.
@@ -804,27 +684,13 @@ type ProgressSink interface {
 	Progress(install.Event)
 }
 
-func (w *lineWriter) flush() {
-	if len(w.buf) > 0 {
-		w.send(string(w.buf))
-		w.buf = nil
-	}
-}
-
-func (w *lineWriter) send(s string) {
-	s = strings.TrimRight(stripANSI(s), " \t")
-	if s != "" {
-		w.ch <- logMsg(s)
-	}
-}
-
 var _ io.Writer = (*lineWriter)(nil)
 
 // --- done, save, quit ----------------------------------------------------
 
 func (m *Model) doneKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if k.String() != "enter" {
-		m.menuIdx = move(m.menuIdx, len(m.menu), k.String())
+		m.menuIdx = kit.Move(m.menuIdx, len(m.menu), k.String())
 		return m, nil
 	}
 	switch a := m.menu[m.menuIdx]; a {
@@ -876,7 +742,7 @@ func (m *Model) saveKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.msg = tr(m.lang, "save.ok", where)
 		}
 	default:
-		m.saveIdx = move(m.saveIdx, len(m.saves), k.String())
+		m.saveIdx = kit.Move(m.saveIdx, len(m.saves), k.String())
 	}
 	return m, nil
 }
@@ -894,7 +760,7 @@ func (m *Model) quitKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 	default:
-		m.quitIdx = move(m.quitIdx, len(quitMenu), k.String())
+		m.quitIdx = kit.Move(m.quitIdx, len(quitMenu), k.String())
 	}
 	return m, nil
 }
