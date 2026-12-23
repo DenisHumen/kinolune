@@ -1,0 +1,57 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# Kinolune OS Desktop (DIST-042): the only session of the login manager. It
+# opens TV mode or the Plasma desktop, whichever the user chose, and ends with
+# it; Relogin=true of the login manager starts it again with the new choice.
+# Switching needs no root and no restart: see kinolune-session-select.
+set -u
+# shellcheck source=/dev/null
+. "${KL_LIB:-/usr/libexec/kinolune/session-lib.sh}"
+APP="${KL_APP_RUNNER:-/usr/libexec/kinolune/kinolune-tv-app}"
+
+# The app's notice agent outlives its window and would keep the session open.
+stop_leftovers() { pkill -TERM -u "${UID}" -x kinolune 2>/dev/null || true; }
+
+run_tv() {
+    export XDG_CURRENT_DESKTOP=Kinolune XDG_SESSION_DESKTOP=kinolune
+    export KINOLUNE_OS_SESSION=tv
+    export XCURSOR_THEME=breeze_cursors
+    if [[ "$(kl_level)" == 0 ]]; then
+        kwin_wayland --no-lockscreen --exit-with-session "${APP}"
+    else
+        cage -- "${APP}"
+    fi
+}
+
+run_desktop() {
+    export XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=KDE
+    export KINOLUNE_OS_SESSION=desktop
+    unset XCURSOR_THEME
+    "${KL_PLASMA:-/usr/libexec/plasma-dbus-run-session-if-needed}" /usr/bin/startplasma-wayland
+}
+
+rm -f "${KL_RUN}/end"
+want="$(kl_wanted)"
+[[ "${want}" == tv && "$(kl_level)" == 2 ]] && want=desktop
+started="$(kl_uptime)"
+kl_log "opening ${want}, level $(kl_level)"
+
+if [[ "${want}" == desktop ]]; then
+    run_desktop
+    # A desktop that cannot start must not spin the login on a black screen.
+    if [[ -z "$(kl_end)" ]] && (($(kl_uptime) - started < 10)); then
+        kl_log "the desktop ended after $(($(kl_uptime) - started)) s"
+        sleep "${KL_BACKOFF:-5}"
+    fi
+    exit 0
+fi
+
+run_tv
+rc=$?
+stop_leftovers
+case "$(kl_end)" in
+    switch | crash) ;; # chosen by the user; or already counted by kinolune-tv-app
+    quit) kl_boot_set now desktop ;;
+    *) kl_fail "the compositor of TV mode ended with ${rc}" ;;
+esac
+exit 0

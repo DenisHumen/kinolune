@@ -1,0 +1,56 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# Kinolune OS Desktop (DIST-042): switch between TV mode and the desktop.
+#   kinolune-session-select tv|desktop|toggle   switch now, until the next restart
+#   kinolune-session-select --boot tv|desktop   what opens after a restart
+#   kinolune-session-select --status            both, as key=value
+# Runs as the user of the session, without root. Nothing happens when the
+# wanted session is already open; the desktop asks about unsaved work itself.
+set -euo pipefail
+# shellcheck source=/dev/null
+. "${KL_LIB:-/usr/libexec/kinolune/session-lib.sh}"
+usage() { sed -n '4,6s/^# *//p' "$0" >&2; exit 2; }
+
+running() {
+    if pgrep -u "${UID}" -x plasmashell > /dev/null; then
+        echo desktop
+    elif pgrep -u "${UID}" -f kinolune-tv-app > /dev/null; then
+        echo tv
+    fi
+}
+
+case "${1:-}" in
+    --status)
+        printf 'running=%s\nboot=%s\nlevel=%s\n' "$(running)" "$(kl_default)" "$(kl_level)"
+        exit 0
+        ;;
+    --boot)
+        case "${2:-}" in tv | desktop) kl_write "${KL_STATE}/boot" "$2" ;; *) usage ;; esac
+        exit 0
+        ;;
+    toggle) [[ "$(running)" == desktop ]] && want=tv || want=desktop ;;
+    tv | desktop) want="$1" ;;
+    *) usage ;;
+esac
+
+now="$(running)"
+[[ "${now}" == "${want}" ]] && exit 0
+kl_boot_set now "${want}"
+# Asked for by hand: a TV mode that was given up gets a new chance.
+rm -f "${KL_STATE}/level" "${KL_STATE}/fails"
+
+case "${now}" in
+    desktop)
+        kl_set_end switch
+        busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout
+        ;;
+    tv)
+        kl_set_end switch
+        pkill -TERM -u "${UID}" -x kinolune || true
+        for _ in $(seq 20); do
+            pgrep -u "${UID}" -f kinolune-tv-app > /dev/null || exit 0
+            sleep 0.1
+        done
+        pkill -KILL -u "${UID}" -x kinolune || true
+        ;;
+esac

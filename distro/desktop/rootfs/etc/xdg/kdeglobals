@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+# Defaults of the desktop for a new user (DIST-042); System Settings changes
+# them per user. The theme proper is DSN-023.
+[General]
+ColorScheme=KinoluneOnyx
+font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Inter,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+fixed=Noto Sans Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[Icons]
+Theme=breeze-dark
+
+[KDE]
+LookAndFeelPackage=org.kinolune.onyx.desktop
+widgetStyle=Breeze
+
+# The user logs in without a password, so a locked screen could not be opened.
+[KDE Action Restrictions][$i]
+action/lock_screen=false

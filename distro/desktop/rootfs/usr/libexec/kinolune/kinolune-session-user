@@ -1,0 +1,37 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# Kinolune OS Desktop (DIST-042): who the machine logs in. The first person in
+# the group "kinolune" (the installer puts them there); without one a local
+# user "viewer" is created, with a locked password and no administrator rights.
+# KINOLUNE_AUTOLOGIN=no in /etc/kinolune/session.conf shows the login screen.
+set -euo pipefail
+conf=/etc/plasmalogin.conf.d/50-kinolune-user.conf
+KINOLUNE_AUTOLOGIN=yes
+if [[ -r /etc/kinolune/session.conf ]]; then
+    # shellcheck source=/dev/null
+    . /etc/kinolune/session.conf
+fi
+
+session_user() {
+    local name uid
+    while IFS=: read -r name _ uid _; do
+        ((uid >= 1000 && uid < 60000)) || continue
+        if id -nG "${name}" | tr ' ' '\n' | grep -qx kinolune; then
+            echo "${name}"
+            return 0
+        fi
+    done < <(getent passwd | sort -t: -k3n)
+}
+
+user="$(session_user)"
+if [[ -z "${user}" ]]; then
+    useradd --create-home --comment Kinolune --groups kinolune viewer
+    user=viewer
+fi
+mkdir -p "${conf%/*}"
+if [[ "${KINOLUNE_AUTOLOGIN}" == no ]]; then
+    printf '[Autologin]\nUser=\n' > "${conf}.new"
+else
+    printf '[Autologin]\nUser=%s\n' "${user}" > "${conf}.new"
+fi
+mv -f "${conf}.new" "${conf}"

@@ -57,3 +57,16 @@ console-e2e:
 # kinolune-console end to end in QEMU: tty1 and SSH against the real OS (needs /dev/kvm)
 console-vm-test:
     console/tests/vm-console-e2e.sh
+
+# Desktop edition (DIST-042): Plasma and TV mode; APP_RPM=file.rpm takes the app from a local package
+desktop-image tag="localhost/alpha-os-desktop:dev":
+    scripts/build-image.sh --desktop {{tag}}
+
+# Rules of the launcher session with stand-ins for the compositors (seconds, no VM), and the generated theme
+desktop-test:
+    desktop/tests/session-test.sh
+    python3 desktop/theme/generate.py --check
+
+# Desktop edition in QEMU with a virtual screen: TV mode, switching, crashes, update, rollback (~40 min)
+desktop-vm-test:
+    tests/vm-desktop.sh

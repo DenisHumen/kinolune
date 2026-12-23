@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-042: see kdeglobals, there is no password to unlock with.
+[Daemon]
+Autolock=false
+LockOnResume=false

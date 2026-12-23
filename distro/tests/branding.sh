@@ -10,6 +10,8 @@
 #    (as root and as an unprivileged user) prints "Kinolune OS" and our logo.
 # With CAPTURE_DIR the plain and the coloured fastfetch output (machine-neutral modules
 # only) are saved there.
+# The edition is read from the image: Server (nas) also has the address of the control panel
+# and Samba; Desktop (DIST-042) also has Plasma without the Fedora theme and wallpaper.
 # Needs: ENGINE (docker or podman), python3.
 set -euo pipefail
 source "$(dirname "$0")/../scripts/lib.sh"
@@ -37,7 +39,7 @@ case "${VERSION_ID:-}" in ''|*[!0-9]*) bad "VERSION_ID='${VERSION_ID:-}' is not 
 case "${PRETTY_NAME:-}" in "Kinolune OS "?*) ok "PRETTY_NAME=${PRETTY_NAME}" ;; *) bad "PRETTY_NAME='${PRETTY_NAME:-}'" ;; esac
 [ -n "${VERSION:-}" ] && [ "${IMAGE_VERSION:-}" = "${VERSION}" ] || bad "VERSION/IMAGE_VERSION mismatch"
 [ "$(sed -n 's/^ALPHA_OS_VERSION=//p' /usr/share/alpha/version)" = "${VERSION:-}" ] || bad "VERSION differs from /usr/share/alpha/version"
-[ "${VARIANT_ID:-}" = nas ] || bad "VARIANT_ID='${VARIANT_ID:-}'"
+case "${VARIANT_ID:-}" in nas|desktop) ok "edition ${VARIANT_ID}" ;; *) bad "VARIANT_ID='${VARIANT_ID:-}'" ;; esac
 [ "${LOGO:-}" = kinolune-logo-icon ] || bad "LOGO='${LOGO:-}'"
 [ "${DEFAULT_HOSTNAME:-}" = kinolune ] || bad "DEFAULT_HOSTNAME='${DEFAULT_HOSTNAME:-}'"
 [ -n "${ANSI_COLOR:-}" ] || bad "ANSI_COLOR is empty"
@@ -82,6 +84,7 @@ for f in ${banners}; do
     grep -q -i cockpit "$f" && bad "Cockpit banner in ${f}: $(grep -i cockpit "$f" | head -1)"
 done
 [ -e /etc/motd.d/cockpit ] || [ -e /etc/issue.d/cockpit.issue ] && bad "Cockpit banner links are back"
+if [ "${VARIANT_ID:-}" = nas ]; then
 grep -q -F 'Control panel: https://\n.local' /usr/lib/issue && ok "issue shows the panel address" \
     || bad "issue lacks the panel address"
 grep -q -x '  Control panel: https://kinolune.local' /run/motd.d/20-kinolune-panel 2>/dev/null \
@@ -89,6 +92,28 @@ grep -q -x '  Control panel: https://kinolune.local' /run/motd.d/20-kinolune-pan
 # The network sees Kinolune OS, not an old name (testparm expands nothing in %h).
 srv="$(testparm -s --parameter-name='server string' 2>/dev/null)"
 case "${srv}" in "Kinolune OS"*) ok "Samba server string: ${srv}" ;; *) bad "Samba server string '${srv}'" ;; esac
+elif grep -q -i 'control panel' /usr/lib/issue /run/motd.d/* 2>/dev/null; then
+    bad "Desktop has no control panel, but the console names one"
+fi
+
+# --- Plasma without the Fedora brand (DIST-042) --------------------------------
+if [ "${VARIANT_ID:-}" = desktop ]; then
+    for p in kde-settings kde-settings-plasma plasma-lookandfeel-fedora plasma-setup; do
+        name="$(rpm -q --whatprovides --qf '%{name}\n' "$p" 2>/dev/null)" || continue
+        case "${name}" in kinolune-desktop-settings) ;; *) bad "${name} brings the Fedora look (${p})" ;; esac
+    done
+    for d in /usr/share/wallpapers /usr/share/backgrounds /usr/share/plasma/look-and-feel \
+            /usr/share/color-schemes /usr/share/plasma/desktoptheme /usr/share/pixmaps /usr/share/icons; do
+        [ -d "$d" ] || continue
+        hits="$(find "$d" -iname '*fedora*' | head -5)"
+        [ -z "${hits}" ] || bad "Fedora files: ${hits}"
+    done
+    grep -q '^LookAndFeelPackage=org.kinolune.onyx.desktop$' /etc/xdg/kdeglobals || bad "the default look is not ours"
+    [ -s /usr/share/wallpapers/Kinolune/contents/images/1920x1080.svg ] || bad "no wallpaper of ours"
+    [ "$(ls /usr/share/wayland-sessions)" = kinolune.desktop ] || bad "sessions: $(ls /usr/share/wayland-sessions)"
+    [ -x /opt/kinolune/kinolune ] || bad "the app is not in the image"
+    ok "Plasma has our look, one session, the app $(rpm -q --qf '%{version}' kinolune)"
+fi
 
 # --- logos --------------------------------------------------------------------
 if rpm -q fedora-logos >/dev/null 2>&1; then bad "fedora-logos is installed"; else ok "no fedora-logos"; fi

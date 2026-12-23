@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-042: OK and Back of a TV remote arrive as KEY_OK and KEY_EXIT, which
+# programs do not know; make them Enter and Escape. Bus 0x1E is CEC.
+evdev:input:b001E*
+ KEYBOARD_KEY_00=enter
+ KEYBOARD_KEY_0d=esc

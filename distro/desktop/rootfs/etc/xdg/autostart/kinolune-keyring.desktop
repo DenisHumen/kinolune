@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-042: the desktop opens the same password storage as TV mode.
+[Desktop Entry]
+Type=Application
+Name=Kinolune password storage
+Exec=/usr/libexec/kinolune/kinolune-keyring
+OnlyShowIn=KDE;
+NoDisplay=true

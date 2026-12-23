@@ -4,7 +4,8 @@
 # Image-based OS built on the upstream bootc base image; see
 # docs/adr/0010-nas-os-phase0.md and docs/research/05-nas-linux-distro.md.
 #
-# Build (from the repository root):
+# Two editions (ADR-0178): "server" is the default, "desktop" (DIST-042) needs --target;
+# scripts/build-image.sh makes both. Build of Server by hand (from the repository root):
 #   docker build -f distro/Containerfile -t localhost/alpha-os:dev distro
 #   podman build -f distro/Containerfile -t localhost/alpha-os:dev distro
 #
@@ -100,7 +101,134 @@ RUN --mount=type=cache,id=alpha-media-ffmpeg-src,target=/src/tools/ffmpeg/.cache
     case "${encoders}" in *libopenh264*) echo "OpenH264 must not be in the OS build"; exit 1 ;; esac && \
     case "${encoders}" in *h264_vaapi*) ;; *) echo "no h264_vaapi encoder"; exit 1 ;; esac
 
-FROM ${BASE_IMAGE}
+# ---------------------------------------------------------------------------
+# Desktop edition (DIST-042, docs/adr/NNNN-kinolune-os-desktop-edition.md):
+#   distro/scripts/build-image.sh --desktop TAG VERSION   (--target desktop)
+# The same pinned base, update agent, signature policy, health checks and name
+# as Server; Plasma, the app and the sessions instead of the NAS services. The
+# Server edition stays the last stage, so a build without --target makes it.
+
+# What both editions take from rootfs/, by the list in desktop/shared-files.txt.
+FROM ${BASE_IMAGE} AS desktop-shared
+COPY rootfs/ /in/
+COPY desktop/shared-files.txt /shared-files.txt
+RUN set -eu; mkdir /out; cd /in; \
+    grep -Ev '^\s*(#|$)' /shared-files.txt | while read -r f; do cp -a --parents "${f}" /out/; done
+
+# Our package without files in place of the Fedora branded settings of Plasma.
+# "dnf: nothing provides plasma-lookandfeel-fedora" below means that Fedora
+# published a new Plasma after this layer was cached: build with --no-cache.
+FROM ${BASE_IMAGE} AS desktop-settings
+# hadolint ignore=DL3041
+RUN dnf -y install --setopt=install_weak_deps=False rpm-build && dnf clean all
+COPY desktop/settings/ /src/
+RUN set -eu; \
+    evr="$(dnf -q repoquery --latest-limit=1 --qf '%{version}-%{release}\n' plasma-workspace.x86_64 | head -1)"; \
+    test -n "${evr}"; \
+    rpmbuild -bb --define "plasma_evr ${evr}" --define '_topdir /tmp/rpm' --define '_rpmdir /out' \
+        /src/kinolune-desktop-settings.spec
+
+FROM ${BASE_IMAGE} AS desktop
+
+COPY desktop/packages.txt /usr/share/alpha/packages.txt
+
+# hadolint ignore=DL3041
+RUN --mount=type=bind,from=desktop-settings,source=/out,target=/run/settings \
+    set -eux; \
+    subs=/etc/selinux/targeted/contexts/files/file_contexts.subs_dist; \
+    cp -a "${subs}" /tmp/subs_dist.base; \
+    dnf -y install --setopt=install_weak_deps=False \
+        --exclude='kde-settings*' --exclude=plasma-lookandfeel-fedora --exclude='fedora-logos*' \
+        /run/settings/noarch/*.rpm \
+        $(grep -Ev '^\s*(#|$)' /usr/share/alpha/packages.txt); \
+    # As on Server: keep the path substitutions of the bootc base (DIST-008).
+    if ! cmp -s /tmp/subs_dist.base "${subs}"; then cp -a /tmp/subs_dist.base "${subs}"; fi; \
+    rm -f /tmp/subs_dist.base; \
+    dnf clean all; \
+    rm -rf /var/cache/* /var/lib/dnf /var/log/* /tmp/*
+
+# The app: a local package (build-image.sh, APP_RPM=...) or the signed DNF
+# repository of the project (PKG-023). KINOLUNE_VERSION pins a version there;
+# the repository keeps only the newest few, so by default it is the newest.
+ARG KINOLUNE_VERSION=
+ARG KINOLUNE_CHANNEL=beta
+# hadolint ignore=DL3041
+RUN --mount=type=bind,from=app-rpm,source=/,target=/run/app-rpm \
+    --mount=type=bind,from=linux-repo,source=/,target=/run/linux-repo \
+    set -eux; \
+    app="$(find /run/app-rpm -maxdepth 1 -name '*.rpm' | head -1)"; \
+    if [ -z "${app}" ]; then \
+        printf '%s\n' '[kinolune]' 'name=Kinolune' \
+            "baseurl=https://denishumen.github.io/kinolune/rpm/${KINOLUNE_CHANNEL}/\$basearch" \
+            'gpgcheck=1' 'repo_gpgcheck=1' 'gpgkey=file:///run/linux-repo/kinolune-repo-public.asc' \
+            > /etc/yum.repos.d/kinolune-build.repo; \
+        app="kinolune${KINOLUNE_VERSION:+-${KINOLUNE_VERSION}}"; \
+    fi; \
+    dnf -y install --setopt=install_weak_deps=False --exclude='fedora-logos*' "${app}"; \
+    # The app is updated together with the image, not by dnf.
+    rm -f /etc/yum.repos.d/kinolune-build.repo /etc/yum.repos.d/kinolune.repo; \
+    test -x /opt/kinolune/kinolune; \
+    dnf clean all; \
+    rm -rf /var/cache/* /var/lib/dnf /var/log/* /tmp/*
+
+COPY --from=desktop-shared /out/ /
+COPY desktop/rootfs/ /
+COPY --from=go-build /out/alpha-updated /usr/libexec/alpha/alpha-updated
+COPY keys/ /usr/share/alpha/keys/
+
+ARG ALPHA_OS_VERSION=0.0.0-dev
+ARG ALPHA_IMAGE_REPO=ghcr.io/denishumen/alpha-os-desktop
+ARG ALPHA_SIGNATURE_POLICY=auto
+
+RUN set -eux; \
+    chmod 0755 /usr/libexec/alpha/* /usr/libexec/kinolune/* /usr/bin/kinolune-session-select \
+        /usr/lib/greenboot/check/*/*_kinolune_*.sh /usr/lib/greenboot/red.d/*_kinolune_*.sh; \
+    chmod -R go-w /etc/ssh/sshd_config.d; \
+    rm -f /usr/share/alpha/keys/.gitkeep; \
+    # Signature policy and name: the same rules as in the Server stage below.
+    policy="${ALPHA_SIGNATURE_POLICY}"; \
+    if [ "${policy}" = auto ]; then \
+        if [ -s /usr/share/alpha/keys/alpha-os.pub ]; then policy=enforce; else policy=off; fi; \
+    fi; \
+    case "${policy}" in \
+        enforce) /usr/libexec/alpha/alpha-signature-policy "${ALPHA_IMAGE_REPO}" ;; \
+        off) echo "WARNING: signature policy is off, this image accepts unsigned updates" ;; \
+        *) echo "unknown ALPHA_SIGNATURE_POLICY=${policy}"; exit 1 ;; \
+    esac; \
+    /usr/libexec/alpha/alpha-branding "${ALPHA_OS_VERSION}" desktop; \
+    printf 'ALPHA_OS_VERSION=%s\nALPHA_IMAGE_REPO=%s\nALPHA_SIGNATURE_POLICY=%s\nKINOLUNE_APP_VERSION=%s\n' \
+        "${ALPHA_OS_VERSION}" "${ALPHA_IMAGE_REPO}" "${policy}" "$(rpm -q --qf '%{version}' kinolune)" \
+        > /usr/share/alpha/version; \
+    systemctl mask bootc-fetch-apply-updates.timer bootc-fetch-apply-updates.service; \
+    # The wizard of Plasma shows the Fedora name and takes over the first start.
+    systemctl mask plasma-setup.service; \
+    # One entry in the session list: kinolune-session opens Plasma itself.
+    rm -f /usr/share/wayland-sessions/plasma*.desktop; \
+    systemd-hwdb update --usr; \
+    systemctl set-default graphical.target; \
+    systemctl preset plasmalogin.service kinolune-session-user.service NetworkManager.service bluetooth.service \
+        avahi-daemon.service firewalld.service chronyd.service sshd.service \
+        alpha-updated.service alpha-updated.socket alpha-updated-session.socket \
+        alpha-var-restore.service alpha-ssh-firstboot.service \
+        greenboot-healthcheck.service greenboot-set-rollback-trigger.service; \
+    # Nothing is served to the network: only discovery is open.
+    firewall-offline-cmd --set-default-zone=home; \
+    for svc in samba-client ssh; do \
+        firewall-offline-cmd --zone=home --remove-service-from-zone="${svc}" || true; \
+    done; \
+    rm -rf /run/dnf /run/selinux-policy /var/log/* /var/cache/* /var/tmp/* /tmp/*; \
+    bootc container lint
+
+LABEL org.opencontainers.image.title="Kinolune OS Desktop" \
+      org.opencontainers.image.description="Kinolune OS Desktop: TV mode and KDE Plasma for a computer at the TV, based on Fedora Linux (image-based, bootc)" \
+      org.opencontainers.image.licenses="MPL-2.0" \
+      org.opencontainers.image.source="https://github.com/DenisHumen/kinolune" \
+      org.opencontainers.image.version="${ALPHA_OS_VERSION}" \
+      containers.bootc="1"
+
+# ---------------------------------------------------------------------------
+# Server edition (NAS). Keep it last: it is the default target.
+FROM ${BASE_IMAGE} AS server
 
 COPY packages.txt /usr/share/alpha/packages.txt
 
