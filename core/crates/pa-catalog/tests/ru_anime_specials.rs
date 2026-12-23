@@ -363,6 +363,7 @@ fn providers() -> MetadataProviders {
         anime_titles: Some(Arc::new(AnimeTitles::new(offline()))),
         extra: Default::default(),
         ai: None,
+        translator: None,
     }
 }
 

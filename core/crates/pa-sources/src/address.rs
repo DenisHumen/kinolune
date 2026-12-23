@@ -204,12 +204,14 @@ fn http_link(address: &str, what: &str) -> Result<String> {
     Ok(url.to_string())
 }
 
-/// `C:/x` counts as absolute on every platform: the database is shared.
+/// `C:/x` counts as absolute on every platform: the database is shared. So
+/// does `/mnt/x` on Windows, where [`file_uri_to_path`] gives `\mnt\x`.
 fn is_absolute(path: &Path) -> bool {
     let s = path.to_string_lossy();
     let b = s.as_bytes();
     path.is_absolute()
         || s.starts_with('/')
+        || (cfg!(windows) && s.starts_with('\\'))
         || (b.len() >= 3
             && b[0].is_ascii_alphabetic()
             && b[1] == b':'
