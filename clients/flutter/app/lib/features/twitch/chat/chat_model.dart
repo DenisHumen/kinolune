@@ -68,6 +68,7 @@ class ChatLine {
     this.replyParentId,
     this.replyParentLogin,
     this.replyParentBody,
+    this.replyThreadId,
     this.noticeText,
     this.highlighted = false,
     this.firstMessage = false,
@@ -90,6 +91,7 @@ class ChatLine {
       replyParentId = null,
       replyParentLogin = null,
       replyParentBody = null,
+      replyThreadId = null,
       noticeText = null,
       highlighted = false,
       firstMessage = false,
@@ -120,6 +122,9 @@ class ChatLine {
 
   /// Text of the parent as Twitch quotes it (the parent may be gone).
   final String? replyParentBody;
+
+  /// Id of the first line of the thread (TWI-052).
+  final String? replyThreadId;
   final String? noticeText;
   final bool highlighted;
   final bool firstMessage;
@@ -156,6 +161,25 @@ class ChatLine {
 
   /// Is a reply to another line.
   bool get isReply => replyTo != null || replyParentId != null;
+
+  /// Id of the line the thread starts with; null: not a reply.
+  String? get threadId => replyThreadId ?? replyParentId;
+
+  /// Answers [login]'s line.
+  bool repliesTo(String? login) =>
+      login != null &&
+      login.isNotEmpty &&
+      replyParentLogin?.toLowerCase() == login.toLowerCase();
+
+  /// Answers [login] or names them with `@`.
+  bool addresses(String? login) {
+    if (repliesTo(login)) return true;
+    if (login == null || login.isEmpty) return false;
+    return RegExp(
+      '@${RegExp.escape(login)}(?![A-Za-z0-9_])',
+      caseSensitive: false,
+    ).hasMatch(plainText);
+  }
 }
 
 /// System texts the view localises.

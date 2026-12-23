@@ -40,9 +40,11 @@ ENV KINOLUNE_HOME=/usr/local/lib/kinolune-server
 # a full-flavour channel, ADR-0007).
 ENV CARGO_PROFILE_RELEASE_STRIP=symbols \
     CARGO_TERM_COLOR=never
+# SUB-030: our backend's address; empty: the server has no count of installs.
+ARG KINOLUNE_ACCOUNT_URL=
 RUN --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=kinolune-server-target,target=/src/target \
-    RUSTFLAGS="-C target-feature=-crt-static" \
+    KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" RUSTFLAGS="-C target-feature=-crt-static" \
     cargo rustc --locked --release -p pa-server --features twitch --bin alpha-media -- \
       -C "link-arg=-Wl,-rpath,$KINOLUNE_HOME/lib" \
       -C "link-arg=-Wl,--dynamic-linker,$KINOLUNE_HOME/lib/ld-musl.so.1" \

@@ -225,7 +225,7 @@ def _is_ours(issue: dict) -> bool:
 
 def gh_json(args: list[str], repo: str) -> list[dict]:
     result = subprocess.run(
-        ["gh", *args, "--repo", repo], capture_output=True, text=True,
+        ["gh", *args, "--repo", repo], capture_output=True, encoding="utf-8",
         check=True, timeout=120,
     )
     return json.loads(result.stdout or "[]")
@@ -282,7 +282,7 @@ def cmd_sync(args) -> int:
                 subprocess.run(
                     ["gh", "issue", "create", "--repo", repo, "--title", title,
                      "--body-file", "-", "--label", LABEL],
-                    input=body, text=True, check=True, timeout=60,
+                    input=body, encoding="utf-8", check=True, timeout=60,
                 )
             else:
                 subprocess.run(

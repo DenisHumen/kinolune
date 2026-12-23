@@ -254,7 +254,10 @@ struct AddSourceView: View {
             }
             HStack(spacing: 24) {
                 Button { needsShare ? listShares() : add(address) } label: {
-                    if busy { ProgressView() } else { Text(needsShare ? "Choose a folder" : "Add and scan") }
+                    // The text stays in place: the button keeps its size.
+                    Text(needsShare ? "Choose a folder" : "Add and scan")
+                        .opacity(busy ? 0 : 1)
+                        .overlay { if busy { ProgressView() } }
                 }
                 .buttonStyle(PillButtonStyle(kind: .primary))
                 // Not while busy: a disabled button loses the remote's focus.

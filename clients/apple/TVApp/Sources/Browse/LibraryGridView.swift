@@ -44,7 +44,6 @@ struct LibraryGridView: View {
                             .accessibilityIdentifier("grid-count")
                     }
                 }
-                .id(Self.top)
                 if !items.isEmpty {
                     // Room is kept for the plaque: the wall does not jump
                     // when the first poster takes the focus.
@@ -77,6 +76,9 @@ struct LibraryGridView: View {
             .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // The margin above the title belongs to the top of the page:
+            // without it the page stops short and cuts the tab bar.
+            .id(Self.top)
         }
         .scrollClipDisabled()
     }
