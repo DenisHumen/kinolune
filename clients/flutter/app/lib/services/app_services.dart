@@ -71,6 +71,7 @@ import '../sync/handoff.dart';
 import '../sync/ui_settings_sync.dart';
 import '../trakt/trakt_link.dart';
 import '../sync/remote_input.dart' show RemoteInputNotifier;
+import '../twitch/history_pending.dart';
 import '../twitch/live_notifications.dart';
 import '../twitch/twitch_archive.dart';
 import '../twitch/twitch_backend.dart';
@@ -1348,6 +1349,7 @@ class AppServices extends ChangeNotifier {
     await _syncMetadataLanguage();
     showTwitch.value = await preferences.read(Preferences.showTwitch) == 'true';
     await twitch.init();
+    unawaited(_finishForgets());
     twitchChatPauseAnimations.value =
         await preferences.read(Preferences.twitchChatPauseAnimations) == 'true';
     hideSpoilers.value =
@@ -2614,6 +2616,21 @@ class AppServices extends ChangeNotifier {
     _onboardingPending = false;
     notifyListeners();
     if (filesAppFolder) unawaited(linkFilesAppFolder());
+  }
+
+  /// TWI-053: what was being deleted from the chat history when the app was
+  /// closed.
+  Future<void> _finishForgets() async {
+    final history = twitchHistory;
+    if (history == null) return;
+    try {
+      final pending = PendingForgets(preferences);
+      if ((await pending.read()).isEmpty) return;
+      final profile = (await profiles?.activeProfile())?.syncId ?? '';
+      await pending.finish(history, profile);
+    } catch (e) {
+      debugPrint('Chat history: pending deletions: $e');
+    }
   }
 
   /// The active profile's name and avatar. A profile the UI-004 setup kept

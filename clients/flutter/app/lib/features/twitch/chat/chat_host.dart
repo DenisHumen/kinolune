@@ -24,6 +24,7 @@ import 'chat_model.dart';
 import 'chat_panel.dart';
 import 'chat_settings.dart';
 import 'core_chat_feed.dart';
+import 'replay_feed.dart' show ReplayChatFeed;
 
 /// The chat of [login]: made-up in the demo, signed-in when possible,
 /// else anonymous.
@@ -91,6 +92,23 @@ class _TwitchAppChatPanelState extends State<TwitchAppChatPanel> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_offerChatUpgrade());
     });
+  }
+
+  /// Whether there is a conversation with [who]; a slow answer is a yes,
+  /// the card of a viewer does not wait for it.
+  Future<bool> _hasTalk(AppServices services, TalkWith who) async {
+    try {
+      final person = services.visibleHistory!
+          .person(userId: who.userId, login: who.login)
+          .then((p) => p != null);
+      return await person.timeout(
+        const Duration(milliseconds: 400),
+        onTimeout: () => true,
+      );
+    } catch (e) {
+      debugPrint('Chat history: $e');
+      return true;
+    }
   }
 
   /// BUG-108: one sign-in now covers chat. An account signed in before
@@ -175,8 +193,13 @@ class _TwitchAppChatPanelState extends State<TwitchAppChatPanel> {
     final tv = FormFactorScope.of(context) == FormFactor.tv;
     final canSignIn = services.twitch.backend.canSignIn;
     final history = services.visibleHistory != null;
-    // Only what a signed-in chat records needs the note (TWI-053).
-    final noted = history && widget.feed.ownLogin != null;
+    // Only what a signed-in chat records needs the note (TWI-053). The chat
+    // of a recording does not know the account, and is recorded all the same.
+    final account = services.twitch.account;
+    final noted =
+        history &&
+        (widget.feed.ownLogin != null ||
+            (widget.feed is ReplayChatFeed && account != null));
     return ValueListenableBuilder<bool>(
       valueListenable: services.twitchChatPauseAnimations,
       builder: (context, paused, _) => TwitchChatPanel(
@@ -203,6 +226,8 @@ class _TwitchAppChatPanelState extends State<TwitchAppChatPanel> {
         missedMentions: widget.missedMentions,
         onAddressed: widget.onAddressed,
         notice: noted ? const HistoryNote() : null,
+        accountLogin: account?.login,
+        hasHistory: history ? (who) => _hasTalk(services, who) : null,
         onHistory: history
             ? (who) => openTwitchTalk(context, who, leavePlayer: true)
             : null,

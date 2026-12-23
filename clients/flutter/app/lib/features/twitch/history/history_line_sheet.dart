@@ -17,10 +17,11 @@ import '../../../screens/twitch/twitch_widgets.dart' show showOpenOnTwitch;
 import '../../../services/app_services.dart';
 import '../../../theme/kinolune_theme.dart';
 import '../../../twitch/chat_moment.dart';
+import '../../../twitch/history_pending.dart';
 import '../../../twitch/twitch_history.dart';
 import '../../../twitch/twitch_service.dart';
 import '../../../widgets/k_overlays.dart';
-import '../../../widgets/undo_snack.dart';
+import 'history_forget.dart';
 import 'history_talk.dart';
 import 'history_widgets.dart';
 
@@ -38,7 +39,7 @@ Future<void> showHistoryLineSheet(
 }) async {
   final services = Services.read(context);
   final l = context.l10n;
-  final moment = findChatMoment(
+  Future<ChatMoment> find() => findChatMoment(
     line,
     archive: services.visibleArchive,
     backend: services.twitch.backend,
@@ -50,7 +51,7 @@ Future<void> showHistoryLineSheet(
     builder: (context) => _LineSheet(
       line: line,
       history: history,
-      moment: moment,
+      find: find,
       other: inTalk ? null : other,
     ),
   );
@@ -62,21 +63,17 @@ Future<void> showHistoryLineSheet(
       await openTwitchTalk(context, other, leavePlayer: leavePlayer);
     case _Do.delete:
       onHide?.call(line.id, hidden: true);
-      final undone = await showUndoSnack(
-        ScaffoldMessenger.maybeOf(context),
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final profile = (await services.profiles?.activeProfile())?.syncId;
+      final gone = await forgetUnlessUndone(
+        services,
+        history,
+        messenger,
+        l,
+        PendingForget(CoreForgetScope.message, line.id, profile: profile ?? ''),
         message: l.twitchHistoryMessageDeleted,
-        undoLabel: l.commonUndo,
       );
-      if (undone) {
-        onHide?.call(line.id, hidden: false);
-        return;
-      }
-      try {
-        await history.forget(CoreForgetScope.message, id: line.id);
-      } catch (e) {
-        debugPrint('Chat history: message not deleted: $e');
-        onHide?.call(line.id, hidden: false);
-      }
+      if (!gone) onHide?.call(line.id, hidden: false);
     default:
   }
 }
@@ -137,21 +134,29 @@ Future<void> openChatMoment(
 
 enum _Do { talk, delete }
 
-class _LineSheet extends StatelessWidget {
+class _LineSheet extends StatefulWidget {
   const _LineSheet({
     required this.line,
     required this.history,
-    required this.moment,
+    required this.find,
     required this.other,
   });
 
   final CoreHistoryLine line;
   final TwitchHistory history;
-  final Future<ChatMoment> moment;
+  final Future<ChatMoment> Function() find;
   final TalkWith? other;
 
   @override
+  State<_LineSheet> createState() => _LineSheetState();
+}
+
+class _LineSheetState extends State<_LineSheet> {
+  late var _moment = widget.find();
+
+  @override
   Widget build(BuildContext context) {
+    final _LineSheet(:line, :history, :other) = widget;
     final l = context.l10n;
     final d = KDensity.of(context);
     final nav = Navigator.of(context);
@@ -175,11 +180,19 @@ class _LineSheet extends StatelessWidget {
               ),
             ),
             FutureBuilder<ChatMoment>(
-              future: moment,
+              future: _moment,
               builder: (context, snap) {
-                final m = snap.data;
+                final m = snap.connectionState == ConnectionState.done
+                    ? snap.data
+                    : null;
                 final open = m is MomentInFile || m is MomentInVod;
-                return ListTile(
+                final title = switch (m) {
+                  null => l.twitchHistoryMomentSearching,
+                  MomentInFile() || MomentInVod() => l.twitchHistoryMomentOpen,
+                  MomentGone() => l.twitchHistoryMomentGone,
+                  MomentUnknown() => l.twitchHistoryMomentUnknown,
+                };
+                final tile = ListTile(
                   key: const ValueKey('twitch-history-open-moment'),
                   autofocus: true,
                   leading: Icon(
@@ -187,13 +200,7 @@ class _LineSheet extends StatelessWidget {
                         ? Icons.play_circle_outline_rounded
                         : Icons.videocam_off_outlined,
                   ),
-                  title: Text(switch (m) {
-                    null => l.twitchHistoryMomentSearching,
-                    MomentInFile() ||
-                    MomentInVod() => l.twitchHistoryMomentOpen,
-                    MomentGone() => l.twitchHistoryMomentGone,
-                    MomentUnknown() => l.twitchHistoryMomentUnknown,
-                  }),
+                  title: Text(title),
                   subtitle: switch (m) {
                     MomentInFile(:final at) => Text(
                       l.twitchHistoryMomentFile(_clock(at)),
@@ -201,12 +208,28 @@ class _LineSheet extends StatelessWidget {
                     MomentInVod(:final at) => Text(
                       l.twitchHistoryMomentVod(_clock(at)),
                     ),
+                    MomentUnknown() => Text(l.errorFixRetry),
                     _ => null,
                   },
                   // Stays in the way of the focus: a remote must not lose
                   // its place when the answer comes.
-                  onTap: open ? () => nav.pop<Object>(m) : () {},
+                  onTap: open
+                      ? () => nav.pop<Object>(m)
+                      : m is MomentUnknown
+                      ? () => setState(() {
+                          _moment = widget.find();
+                        })
+                      : () {},
                 );
+                // Nothing to press: a screen reader says so.
+                return open || m is MomentUnknown
+                    ? tile
+                    : Semantics(
+                        container: true,
+                        enabled: false,
+                        label: title,
+                        child: ExcludeSemantics(child: tile),
+                      );
               },
             ),
             if (other case final o?)

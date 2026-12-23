@@ -63,7 +63,10 @@ class _TwitchHistorySettingsState extends State<TwitchHistorySettings>
   void historyChanged() => unawaited(_load());
 
   Future<void> _load() async {
+    int? seen;
     try {
+      await history.open();
+      seen = history.revision;
       final s = await history.status();
       if (!mounted) return;
       setState(() {
@@ -72,9 +75,10 @@ class _TwitchHistorySettingsState extends State<TwitchHistorySettings>
       });
     } catch (e) {
       debugPrint('Chat history: $e');
+      seen = null;
       if (mounted) setState(() => _failed = true);
     }
-    if (mounted) watchHistory();
+    if (mounted) watchHistory(seen);
   }
 
   /// Runs a change of the settings and shows what became of it.
@@ -141,8 +145,9 @@ class _TwitchHistorySettingsState extends State<TwitchHistorySettings>
   /// Where the conversations are besides this device, in one line.
   String _syncLine(AppLocalizations l, CoreHistoryStatus s) {
     if (s.sync_ != true) return l.twitchHistorySyncHint;
-    if (stillDeleting(s.cloud)) return l.twitchHistoryDeletedCloudLater;
-    if (stillDeleting(s.folder)) return l.twitchHistoryDeletedFolderLater;
+    if (stillDeleting(s.cloud) || stillDeleting(s.folder)) {
+      return deletedText(l, s);
+    }
     if (s.cloud.error != null || s.folder.error != null) {
       return l.twitchHistorySyncProblem;
     }
@@ -190,6 +195,7 @@ class _TwitchHistorySettingsState extends State<TwitchHistorySettings>
             icon: Icons.forum_outlined,
             title: l.twitchHistoryKeep,
             subtitle: l.twitchHistoryKeepHint,
+            autofocus: d.isTv,
             value: s.keep,
             onChanged: (v) => unawaited(_setKeep(v)),
           ),

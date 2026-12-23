@@ -15,6 +15,9 @@ import 'package:path_provider/path_provider.dart';
 /// The history of the active profile. Every call may throw: the history
 /// never gets in the way of the chat.
 abstract class TwitchHistory {
+  /// Makes [revision] tell the truth; every other call does it too.
+  Future<void> open();
+
   /// Changes with every change of the conversations, also by another
   /// device; cheap to ask.
   int get revision;
@@ -38,18 +41,26 @@ abstract class TwitchHistory {
   });
 
   /// The same in the chat of the last day.
-  Future<List<CoreHistoryLine>> searchRecent(String query, {int limit = 60});
+  Future<List<CoreHistoryLine>> searchRecent(
+    String query, {
+    int? before,
+    int limit = 60,
+  });
 
   /// The file of an emote; null: show its text.
   Future<CoreChatImage?> image(String key);
 
   /// Deletes for good, also from the copies of the library and, when the
-  /// conversations are synced, on the other devices and in the cloud.
+  /// conversations are synced, on the other devices and in the cloud. An
+  /// account goes from every profile, anything else from the active one.
   Future<void> forget(
     CoreForgetScope scope, {
     String id = '',
     String login = '',
   });
+
+  /// Lines of conversations of a Twitch account in all profiles.
+  Future<int> accountLines(String id);
 
   /// Settings, sizes and sync. Counts all lines: not for every frame.
   Future<CoreHistoryStatus> status();
@@ -111,6 +122,9 @@ class CoreTwitchHistory implements TwitchHistory {
   }
 
   @override
+  Future<void> open() => _open();
+
+  @override
   int get revision => _core?.revision() ?? 0;
 
   @override
@@ -148,10 +162,11 @@ class CoreTwitchHistory implements TwitchHistory {
   @override
   Future<List<CoreHistoryLine>> searchRecent(
     String query, {
+    int? before,
     int limit = 60,
   }) async => (await _open()).searchRecent(
     query: query,
-    filter: const CoreHistoryFilter(),
+    filter: CoreHistoryFilter(before: before),
     limit: limit,
   );
 
@@ -170,6 +185,10 @@ class CoreTwitchHistory implements TwitchHistory {
     login: login,
     forever: false,
   );
+
+  @override
+  Future<int> accountLines(String id) async =>
+      (await _open()).accountLines(id: id);
 
   @override
   Future<CoreHistoryStatus> status() async => (await _open()).status();

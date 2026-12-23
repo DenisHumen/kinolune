@@ -23,8 +23,16 @@ class FakeTwitchHistory implements TwitchHistory {
     this.recentMb = 1024,
     this.bytes,
     this.recentBytes = 0,
-    this.cloud = const CoreHistorySync(readOnly: false, deleting: false),
-    this.folder = const CoreHistorySync(readOnly: false, deleting: false),
+    this.cloud = const CoreHistorySync(
+      enabled: false,
+      readOnly: false,
+      deleting: false,
+    ),
+    this.folder = const CoreHistorySync(
+      enabled: false,
+      readOnly: false,
+      deleting: false,
+    ),
     this.recordError,
   }) : lines = [...lines];
 
@@ -111,6 +119,18 @@ class FakeTwitchHistory implements TwitchHistory {
   /// Reading calls wait for this.
   Future<void>? gate;
 
+  /// Called when [talk] has read its lines.
+  void Function()? onTalk;
+
+  /// Deleting fails with this.
+  Object? forgetFailure;
+
+  /// Every reading call, as `what:query`.
+  final calls = <String>[];
+
+  /// How long a reading call takes, by its name.
+  final slow = <String, Duration>{};
+
   /// What was deleted: `scope:login or id`.
   final forgotten = <String>[];
 
@@ -158,8 +178,10 @@ class FakeTwitchHistory implements TwitchHistory {
     return line;
   }
 
-  Future<void> _read() async {
+  Future<void> _read(String call, [String query = '']) async {
+    calls.add('$call:$query');
     await gate;
+    if (slow[call] case final d?) await Future<void>.delayed(d);
     if (failure case final f?) throw f;
   }
 
@@ -179,13 +201,24 @@ class FakeTwitchHistory implements TwitchHistory {
           displayName: e.key,
           lines: e.value.length,
           lastMs: e.value.last.tsMs,
+          lastText: e.value.last.fragments.map((f) => f.text).join(),
+          lastOwn: e.value.last.own,
         ),
     ]..sort((a, b) => b.lastMs.compareTo(a.lastMs));
   }
 
   @override
+  Future<void> open() async {}
+
+  @override
+  Future<int> accountLines(String id) async {
+    await _read('account', id);
+    return lines.length;
+  }
+
+  @override
   Future<List<CoreHistoryPerson>> people(String query, {int limit = 50}) async {
-    await _read();
+    await _read('people', query);
     final q = query.toLowerCase().replaceFirst('@', '').trim();
     return _people.where((p) => p.login.startsWith(q)).take(limit).toList();
   }
@@ -195,7 +228,7 @@ class FakeTwitchHistory implements TwitchHistory {
     String userId = '',
     String login = '',
   }) async {
-    await _read();
+    await _read('person', login);
     return _people
         .where((p) => p.userId == userId || p.login == login)
         .firstOrNull;
@@ -227,8 +260,11 @@ class FakeTwitchHistory implements TwitchHistory {
     int? before,
     int limit = 60,
   }) async {
-    await _read();
-    return _page(_of(person), before, limit);
+    await _read('talk');
+    final page = _page(_of(person), before, limit);
+    // Read already; what comes from here on is not in the answer.
+    onTalk?.call();
+    return page;
   }
 
   @override
@@ -238,17 +274,18 @@ class FakeTwitchHistory implements TwitchHistory {
     int? before,
     int limit = 60,
   }) async {
-    await _read();
+    await _read('search', query);
     return _page(_of(person).where((l) => _matches(l, query)), before, limit);
   }
 
   @override
   Future<List<CoreHistoryLine>> searchRecent(
     String query, {
+    int? before,
     int limit = 60,
   }) async {
-    await _read();
-    return recent.where((l) => _matches(l, query)).take(limit).toList();
+    await _read('recent', query);
+    return _page(recent.where((l) => _matches(l, query)), before, limit);
   }
 
   @override
@@ -260,6 +297,7 @@ class FakeTwitchHistory implements TwitchHistory {
     String id = '',
     String login = '',
   }) async {
+    if (forgetFailure case final f?) throw f;
     forgotten.add('${scope.name}:${login.isEmpty ? id : login}');
     switch (scope) {
       case CoreForgetScope.all || CoreForgetScope.account:
@@ -278,7 +316,7 @@ class FakeTwitchHistory implements TwitchHistory {
 
   @override
   Future<CoreHistoryStatus> status() async {
-    await _read();
+    await _read('status');
     return CoreHistoryStatus(
       keep: keep,
       sync_: sync,

@@ -49,7 +49,8 @@ EdgeInsets historyListPadding(BuildContext context) {
 const kHistoryPoll = Duration(seconds: 2);
 
 /// Calls [historyChanged] when the history of the page changed: a message
-/// came, or another device sent or deleted something.
+/// came, or another device sent or deleted something. Also while the page
+/// shows an older state because reading failed.
 mixin HistoryWatch<T extends StatefulWidget> on State<T> {
   Timer? _poll;
   int? _seen;
@@ -57,8 +58,10 @@ mixin HistoryWatch<T extends StatefulWidget> on State<T> {
   TwitchHistory get history;
   void historyChanged();
 
-  void watchHistory() {
-    _seen = history.revision;
+  /// The page shows the history of [revision], asked for before it was
+  /// read: what came meanwhile is news. Null: it could not be read.
+  void watchHistory(int? revision) {
+    _seen = revision;
     _poll ??= Timer.periodic(kHistoryPoll, (_) {
       if (!TickerMode.valuesOf(context).enabled) return;
       final now = history.revision;
@@ -195,6 +198,14 @@ class HistoryRow extends StatelessWidget {
   }
 }
 
+/// Keeps every row of a list on its element when others come above it: the
+/// focus of a remote or keyboard stays where it was. The rows' [keys] must
+/// be the keys of the outermost widgets the list builds.
+int? Function(Key) historyRowFinder(List<Key?> keys) {
+  Map<Key, int>? places;
+  return (key) => (places ??= {for (final (i, k) in keys.indexed) ?k: i})[key];
+}
+
 /// The text of a line without emote images.
 String historyText(AppLocalizations l, CoreHistoryLine line) => line.deleted
     ? l.twitchChatMessageDeleted
@@ -203,6 +214,15 @@ String historyText(AppLocalizations l, CoreHistoryLine line) => line.deleted
 /// The name of the author as it is shown.
 String historyName(CoreHistoryLine line) =>
     line.displayName.isEmpty ? line.login : line.displayName;
+
+/// Whom and what [line] answers; null: nobody.
+String? historyReply(AppLocalizations l, CoreHistoryLine line) {
+  final reply = line.replyName ?? line.replyLogin;
+  if (reply == null) return null;
+  final quote = line.replyText ?? '';
+  final to = l.twitchChatReplyingTo(reply);
+  return quote.isEmpty ? to : '$to: $quote';
+}
 
 /// One message: who, what, when, and the quote it answers.
 class HistoryLineView extends StatelessWidget {
@@ -226,8 +246,6 @@ class HistoryLineView extends StatelessWidget {
       fontSize: d.type.caption,
       color: ink ?? KColors.textSecondary,
     );
-    final reply = line.replyName ?? line.replyLogin;
-    final quote = line.replyText ?? '';
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -235,11 +253,9 @@ class HistoryLineView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (reply != null)
+              if (historyReply(l, line) case final reply?)
                 Text(
-                  quote.isEmpty
-                      ? l.twitchChatReplyingTo(reply)
-                      : '${l.twitchChatReplyingTo(reply)}: $quote',
+                  reply,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: small,
@@ -277,6 +293,11 @@ class HistoryLineView extends StatelessWidget {
                               id: key,
                               code: f.text,
                               size: size * 1.6,
+                              style: TextStyle(
+                                fontSize: size,
+                                height: 1.4,
+                                color: ink ?? KColors.textPrimary,
+                              ),
                             ),
                           )
                         else
@@ -325,6 +346,7 @@ class HistoryLineRow extends StatelessWidget {
   Widget build(BuildContext context) => HistoryRow(
     label: [
       historyName(line),
+      ?historyReply(context.l10n, line),
       historyText(context.l10n, line),
       ?chatTime(line.tsMs),
     ].join(', '),
@@ -343,12 +365,17 @@ class HistoryEmote extends StatefulWidget {
     required this.id,
     required this.code,
     required this.size,
+    required this.style,
   });
 
   final TwitchHistory history;
   final String id;
   final String code;
   final double size;
+
+  /// Of the code, like the words around it: a [WidgetSpan] does not hand
+  /// its style down.
+  final TextStyle style;
 
   @override
   State<HistoryEmote> createState() => _HistoryEmoteState();
@@ -381,7 +408,12 @@ class _HistoryEmoteState extends State<HistoryEmote> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Text(widget.code, style: DefaultTextStyle.of(context).style);
+    // The line around it is enlarged already, this with it.
+    final text = Text(
+      widget.code,
+      style: widget.style,
+      textScaler: TextScaler.noScaling,
+    );
     final image = _image;
     if (image == null) return text;
     return Image.file(
@@ -552,6 +584,30 @@ class HistoryWait extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The end of a list whose next page could not be read, or is asked for by
+/// hand.
+class HistoryMore extends StatelessWidget {
+  const HistoryMore({
+    super.key,
+    required this.buttonKey,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final Key buttonKey;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: KButton(key: buttonKey, label: label, onPressed: onPressed),
+    ),
+  );
 }
 
 /// A search without results.

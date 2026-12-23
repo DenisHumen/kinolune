@@ -121,9 +121,13 @@ class SettingsTile extends StatelessWidget {
     this.toggled,
     this.haptic = HapticEvent.tap,
     this.leading,
+    this.autofocus = false,
   });
 
   final IconData icon;
+
+  /// Takes the focus when the page opens (the first row on a TV).
+  final bool autofocus;
 
   /// Drawn instead of [icon] (an avatar in the list of profiles).
   final Widget? leading;
@@ -154,6 +158,7 @@ class SettingsTile extends StatelessWidget {
         // A row without its own action around its own buttons (a source
         // with Rescan and Remove) is no Tab stop itself (UI-021).
         focusable: onTap != null || trailing == null,
+        autofocus: autofocus,
         focusScale: 1.0,
         light: false,
         shadow: false,
@@ -238,6 +243,7 @@ class SettingsSwitchTile extends StatelessWidget {
     required this.onChanged,
     this.subtitle,
     this.subtitleLines = 2,
+    this.autofocus = false,
   });
 
   final IconData icon;
@@ -246,6 +252,7 @@ class SettingsSwitchTile extends StatelessWidget {
 
   /// More where the text must be read to its end.
   final int subtitleLines;
+  final bool autofocus;
   final bool value;
   final ValueChanged<bool> onChanged;
 
@@ -263,6 +270,7 @@ class SettingsSwitchTile extends StatelessWidget {
     title: title,
     subtitle: subtitle,
     subtitleLines: subtitleLines,
+    autofocus: autofocus,
     onTap: () => _toggle(!value),
     trailing: ExcludeFocus(
       child: ExcludeSemantics(

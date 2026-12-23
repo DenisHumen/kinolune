@@ -927,7 +927,7 @@ mod native {
             .unwrap();
             let library =
                 Arc::new(pa_catalog::Catalog::open(dir.path().join("library.db")).unwrap());
-            let history = CoreChatHistory::of(library, true, options(dir.path()));
+            let history = CoreChatHistory::of(Arc::clone(&library), true, options(dir.path()));
             let r = Replay::file(&path.to_string_lossy(), options(dir.path())).unwrap();
             r.set_filters(&CoreChatFilters {
                 blocked: vec!["blocked_one".into()],
@@ -942,7 +942,9 @@ mod native {
             r.set_recorder(history.recording().start(me));
             r.chunk_at(10_000, 60_000).unwrap();
             r.chunk_at(10_000, 60_000).unwrap();
+            // Closing does not wait for the disk; quitting the app does.
             r.close();
+            library.checkpoint().unwrap();
 
             let person = history
                 .person(String::new(), "viewer_one".into())

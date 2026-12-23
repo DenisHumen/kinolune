@@ -22,7 +22,7 @@ use pa_catalog::Catalog;
 use pa_catalog::chat_history::{ChatFilesStatus, ChatRecorder};
 use pa_imagecache::UreqFetcher;
 use pa_library::twitch_chat::{
-    Dest, Forget, Found, Line, Me, Moderation, Person, Scope, WordFilter,
+    Dest, Found, Line, Me, Moderation, Person, Scope, WordFilter,
 };
 use pa_twitch_chat as tc;
 
@@ -84,6 +84,10 @@ pub struct CoreHistoryPerson {
     pub lines: i64,
     /// Time of the last one (Unix ms).
     pub last_ms: i64,
+    /// Its text; empty when a moderator deleted it.
+    pub last_text: String,
+    /// The signed-in user wrote it.
+    pub last_own: bool,
 }
 
 impl From<Person> for CoreHistoryPerson {
@@ -95,6 +99,8 @@ impl From<Person> for CoreHistoryPerson {
             display_name: p.name,
             lines: p.lines,
             last_ms: p.last_ms,
+            last_text: p.last_text,
+            last_own: p.last_own,
         }
     }
 }
@@ -156,6 +162,9 @@ impl From<CoreForgetScope> for Scope {
 /// Sync of the conversations through the cloud or the user's folder.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CoreHistorySync {
+    /// This way of sync is on in the app. Off: what its files hold stays
+    /// there until it is on again.
+    pub enabled: bool,
     /// End of the last round (Unix ms).
     pub last_ms: Option<i64>,
     /// Why the last one failed: a code like in cloud sync (`unavailable`,
@@ -170,9 +179,10 @@ pub struct CoreHistorySync {
     pub older_only_here_ms: Option<i64>,
 }
 
-impl From<ChatFilesStatus> for CoreHistorySync {
-    fn from(s: ChatFilesStatus) -> Self {
+impl CoreHistorySync {
+    fn of(s: ChatFilesStatus, enabled: bool) -> Self {
         Self {
+            enabled,
             last_ms: s.last_ms,
             error: s.error,
             read_only: s.read_only,
@@ -343,6 +353,8 @@ impl CoreChatHistory {
     /// devices, in the cloud and in the folder ([`CoreHistorySync::deleting`]
     /// until it is done there). `forever`: later messages of the person or
     /// channel are not kept either; `false` takes that back for new ones.
+    /// An account is deleted in all profiles of the library, anything else
+    /// in the active one. An error: what is left goes with the next start.
     pub fn forget(
         &self,
         scope: CoreForgetScope,
@@ -350,11 +362,15 @@ impl CoreChatHistory {
         login: String,
         forever: bool,
     ) -> Result<()> {
-        let mut what = Forget::new(scope.into(), &id, &login, now_ms());
-        if forever {
-            what = what.forever();
-        }
-        Ok(self.catalog.chat_forget(what)?)
+        Ok(self
+            .catalog
+            .chat_delete(scope.into(), &id, &login, forever)?)
+    }
+
+    /// Lines of conversations seen with the Twitch account `id`, in all
+    /// profiles: what [`CoreForgetScope::Account`] deletes.
+    pub fn account_lines(&self, id: String) -> Result<i64> {
+        Ok(self.catalog.chat_account_lines(&id)?)
     }
 
     /// Settings, size and sync of the active profile. Counts all lines: for
@@ -375,8 +391,14 @@ impl CoreChatHistory {
             lines: size.lines,
             bytes: size.bytes,
             recent_bytes: i64::try_from(size.recent_bytes).unwrap_or(i64::MAX),
-            cloud: self.catalog.chat_files_status(Dest::Cloud)?.into(),
-            folder: self.catalog.chat_files_status(Dest::Folder)?.into(),
+            cloud: CoreHistorySync::of(
+                self.catalog.chat_files_status(Dest::Cloud)?,
+                self.catalog.cloud_sync_status()?.enabled,
+            ),
+            folder: CoreHistorySync::of(
+                self.catalog.chat_files_status(Dest::Folder)?,
+                self.catalog.folder_sync_status()?.source_id.is_some(),
+            ),
             record_error: running.and_then(|r| r.status().error),
         })
     }
@@ -474,10 +496,6 @@ impl CoreChatHistory {
             })
             .collect()
     }
-}
-
-fn now_ms() -> i64 {
-    i64::try_from(pa_sync::hlc::system_ms()).unwrap_or(i64::MAX)
 }
 
 /// Starts a recorder for a chat of this app.
@@ -596,6 +614,10 @@ fn moderation(e: &tc::ChatEvent) -> Option<Moderation> {
 mod tests {
     use super::*;
 
+    fn now_ms() -> i64 {
+        i64::try_from(pa_sync::hlc::system_ms()).unwrap()
+    }
+
     fn options(dir: &std::path::Path) -> CoreChatOptions {
         CoreChatOptions {
             cache_dir: dir.to_string_lossy().into_owned(),
@@ -674,6 +696,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(person.lines, 3);
+        assert_eq!((person.last_text.as_str(), person.last_own), ("", false));
         let talk = h.talk(person.id, None, 10).unwrap();
         let ids: Vec<&str> = talk.iter().map(|l| l.id.as_str()).collect();
         assert_eq!(ids, ["d", "c", "a"]);
@@ -707,6 +730,8 @@ mod tests {
         let s = h.status().unwrap();
         assert_eq!((s.keep, s.sync, s.recent_mb, s.lines), (true, None, 256, 0));
         assert_eq!(s.record_error, None);
+        assert!(!s.cloud.enabled && !s.folder.enabled);
+        assert_eq!(h.account_lines("id_test_me".into()).unwrap(), 0);
     }
 
     #[test]

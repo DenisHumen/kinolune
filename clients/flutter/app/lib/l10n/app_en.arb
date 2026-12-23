@@ -11052,7 +11052,7 @@
       }
     }
   },
-  "twitchHistoryDeleteFailed": "Couldn't delete. Try again.",
+  "twitchHistoryDeleteFailed": "Not everything could be deleted. Try again.",
   "@twitchHistoryDeleteFailed": {
     "description": "Deleting from the history failed."
   },
@@ -11154,6 +11154,16 @@
   "@twitchHistoryKeepOffTitle": {
     "description": "After keeping conversations was switched off."
   },
+  "twitchHistoryLastOwn": "You: {text}",
+  "@twitchHistoryLastOwn": {
+    "description": "Preview of the last message of a conversation the user wrote.",
+    "placeholders": {
+      "text": {
+        "type": "String",
+        "example": "sure, after the stream"
+      }
+    }
+  },
   "twitchHistoryLines": "{count, plural, =0{No messages} one{{count} message} other{{count} messages}}",
   "@twitchHistoryLines": {
     "description": "How many messages a conversation has.",
@@ -11207,6 +11217,10 @@
         "example": "1:02:07"
       }
     }
+  },
+  "twitchHistoryMoreFailed": "Couldn't load more. Try again",
+  "@twitchHistoryMoreFailed": {
+    "description": "A row at the end of a list whose next page failed; pressing it tries again."
   },
   "twitchHistoryNotSaved": "Couldn't save the setting",
   "@twitchHistoryNotSaved": {
@@ -11304,17 +11318,29 @@
   "@twitchHistorySettingsHint": {
     "description": "Under the entry of the chat history settings."
   },
-  "twitchHistorySignOutDeleted": "Signed out. The account's conversations are deleted",
+  "twitchHistorySignOutDeleted": "Signed out. The account's conversations will be deleted",
   "@twitchHistorySignOutDeleted": {
     "description": "After signing out of Twitch everywhere, with «Undo» for the conversations."
   },
-  "twitchHistorySignOutWarning": "This account's chat conversations will be deleted too.",
+  "twitchHistorySignOutWarning": "This account's chat conversations will be deleted too, in every profile.",
   "@twitchHistorySignOutWarning": {
     "description": "In the question before signing out of Twitch on all devices."
   },
   "twitchHistorySpace": "Space on this device",
   "@twitchHistorySpace": {
     "description": "Section with the sizes of the history."
+  },
+  "twitchHistoryStaysCloudOff": "The copy in the cloud stays while cloud sync is off: the app deletes it once you turn it on.",
+  "@twitchHistoryStaysCloudOff": {
+    "description": "Before and after a deletion: cloud sync is off, its files still hold the conversations."
+  },
+  "twitchHistoryStaysCloudReadOnly": "The copy in the cloud stays until your subscription is active again: without it the cloud is read-only.",
+  "@twitchHistoryStaysCloudReadOnly": {
+    "description": "Before and after a deletion: the subscription ended, the cloud cannot be written."
+  },
+  "twitchHistoryStaysFolder": "The copy in the sync folder stays until the app can write there.",
+  "@twitchHistoryStaysFolder": {
+    "description": "Before and after a deletion: the sync folder is off or read-only."
   },
   "twitchHistorySync": "Sync conversations",
   "@twitchHistorySync": {
@@ -11324,7 +11350,7 @@
   "@twitchHistorySyncAsk": {
     "description": "Asked once in the history."
   },
-  "twitchHistorySyncHint": "Over your home network, your sync folder and, with Kinolune+, the cloud. Always encrypted: only your devices can read it.",
+  "twitchHistorySyncHint": "Over your home network, your sync folder and, with Kinolune+, the cloud. Always encrypted: only the devices of your family can read it.",
   "@twitchHistorySyncHint": {
     "description": "How conversations are synced."
   },

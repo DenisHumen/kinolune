@@ -91,6 +91,8 @@ class TwitchChatPanel extends StatefulWidget {
     this.missedMentions,
     this.onAddressed,
     this.onHistory,
+    this.hasHistory,
+    this.accountLogin,
     this.onHistorySettings,
     this.notice,
   });
@@ -100,6 +102,14 @@ class TwitchChatPanel extends StatefulWidget {
   /// Opens the whole conversation with somebody (TWI-053); null: no
   /// history.
   final ValueChanged<TalkWith>? onHistory;
+
+  /// Whether there is a conversation with somebody: [onHistory] is offered
+  /// only then. Null: always.
+  final Future<bool> Function(TalkWith who)? hasHistory;
+
+  /// The signed-in user, for a feed that does not know them (the chat of a
+  /// recording).
+  final String? accountLogin;
 
   /// Opens the settings of the history from the chat settings.
   final VoidCallback? onHistorySettings;
@@ -223,12 +233,14 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
   }
 
   Future<void> _lineTap(ChatLine line) async {
+    final who = await _talkOf(line);
+    if (!mounted) return;
     final picked = await showChatViewerCard(
       context,
       controller: _controller!,
       line: line,
       canSend: _canMention,
-      canHistory: widget.onHistory != null && _talkWith(line) != null,
+      canHistory: who != null,
       avatar: _avatarLookup,
     );
     if (!mounted) return;
@@ -251,7 +263,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
 
   /// The other side of [line]: its author; of an own line, whom it answers.
   TalkWith? _talkWith(ChatLine line) {
-    final own = widget.feed.ownLogin?.toLowerCase();
+    final own = (widget.feed.ownLogin ?? widget.accountLogin)?.toLowerCase();
     if (line.login.isNotEmpty && line.login.toLowerCase() != own) {
       return (
         userId: line.userId,
@@ -266,13 +278,21 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
     return (userId: '', login: parent, name: line.replyTo ?? parent);
   }
 
+  /// [_talkWith] when there is something to open.
+  Future<TalkWith?> _talkOf(ChatLine line) async {
+    final who = widget.onHistory == null ? null : _talkWith(line);
+    if (who == null) return null;
+    return await widget.hasHistory?.call(who) ?? true ? who : null;
+  }
+
   void _history(ChatLine line) {
     if (_talkWith(line) case final who?) widget.onHistory?.call(who);
   }
 
   /// The thread of [line]; "Reply" there answers its first line.
   Future<void> _thread(ChatLine line) async {
-    final who = widget.onHistory == null ? null : _talkWith(line);
+    final who = await _talkOf(line);
+    if (!mounted) return;
     final answer = await showChatThread(
       context,
       controller: _controller!,
@@ -419,7 +439,8 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
     final canBlock = widget.onSettingsChanged != null;
     final canMention = _canMention;
     final hasThread = _controller!.threadOf(line).length > 1;
-    final who = widget.onHistory == null ? null : _talkWith(line);
+    final who = await _talkOf(line);
+    if (!mounted) return;
     if (!canBlock && !canMention && !hasThread && who == null) return;
     final name = line.displayName.isEmpty ? line.login : line.displayName;
     final picked = await showKSheet<String>(

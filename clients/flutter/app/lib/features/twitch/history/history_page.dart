@@ -54,6 +54,20 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
   var _lines = const <CoreHistoryLine>[];
   var _recent = const <CoreHistoryLine>[];
   var _more = false;
+  var _moreRecent = false;
+
+  /// Recent lines read, with those that are conversations too, and the
+  /// place of the next page.
+  var _recentRead = 0;
+  int? _recentCursor;
+
+  /// Of the last answer that is on the page.
+  int? _shownRevision;
+
+  /// The next page could not be read.
+  var _nextFailed = false;
+  final _avatars = <String, String>{};
+  final _asked = <String>{};
   var _peopleLimit = kHistoryPage;
   var _failed = false;
   var _loading = false;
@@ -99,64 +113,144 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
   Future<void> _load() async {
     final turn = ++_turn;
     final q = _query;
+    bool stale() => !mounted || turn != _turn;
     _loading = true;
+    int? seen;
     try {
-      final people = await history.people(
-        q,
-        limit: q.isEmpty ? _peopleLimit : 5,
-      );
-      var lines = const <CoreHistoryLine>[];
-      var recent = const <CoreHistoryLine>[];
-      final limit = _lines.length > kHistoryPage ? _lines.length : kHistoryPage;
-      if (q.isNotEmpty) {
-        lines = await history.search(q, limit: limit);
-        final known = {for (final l in lines) l.id};
-        recent = [
-          for (final l in await history.searchRecent(q, limit: kHistoryPage))
-            if (!known.contains(l.id)) l,
-        ];
-      }
-      if (!mounted || turn != _turn) return;
+      await history.open();
+      seen = history.revision;
+      // As many as are on the page: what another device deleted goes, the
+      // place in the list stays.
+      int enough(int n) => n > kHistoryPage ? n : kHistoryPage;
+      final limit = enough(_lines.length);
+      final recentLimit = enough(_recentRead);
+      final (people, lines) = await (
+        history.people(q, limit: q.isEmpty ? _peopleLimit : 5),
+        q.isEmpty
+            ? Future.value(const <CoreHistoryLine>[])
+            : history.search(q, limit: limit),
+      ).wait;
+      // A newer search does not wait for the rest of this one.
+      if (stale()) return;
+      final recent = q.isEmpty
+          ? const <CoreHistoryLine>[]
+          : await history.searchRecent(q, limit: recentLimit);
+      if (stale()) return;
       setState(() {
         _people = people;
         _lines = lines;
-        _recent = recent;
         _more = q.isEmpty
             ? people.length >= _peopleLimit
             : lines.length >= limit;
+        _recent = const [];
+        _recentRead = 0;
+        _addRecent(recent, recentLimit);
         _failed = false;
+        _nextFailed = false;
       });
+      unawaited(_loadAvatars(people));
     } catch (e) {
       debugPrint('Chat history: $e');
-      if (!mounted || turn != _turn) return;
-      setState(() => _failed = true);
+      if (stale()) return;
+      seen = null;
+      // What is on the page stays readable; the next look tries again.
+      if (_people == null) setState(() => _failed = true);
     } finally {
       if (turn == _turn) _loading = false;
     }
-    if (mounted) watchHistory();
+    _shownRevision = seen;
+    if (mounted) watchHistory(seen);
   }
 
-  /// The next page, when the end of the list is near.
-  Future<void> _next() async {
-    if (_loading || !_more || !mounted) return;
+  /// A page of the recent chat; what is a conversation too is shown once.
+  void _addRecent(List<CoreHistoryLine> page, int limit) {
+    final known = {for (final l in _lines) l.id};
+    _recent = [
+      ..._recent,
+      for (final l in page)
+        if (!known.contains(l.id)) l,
+    ];
+    _recentRead += page.length;
+    _recentCursor = page.isEmpty ? _recentCursor : page.last.cursor;
+    _moreRecent = page.length >= limit;
+  }
+
+  /// The next page of the people or the conversations. While the recent
+  /// chat stands below, only by hand: a page put in above would throw the
+  /// reader back.
+  Future<void> _next() => _page(() async {
     if (_query.isEmpty) {
-      _peopleLimit += kHistoryPage;
-      return _load();
+      final limit = _peopleLimit + kHistoryPage;
+      final people = await history.people('', limit: limit);
+      return () {
+        _peopleLimit = limit;
+        _people = people;
+        _more = people.length >= limit;
+        unawaited(_loadAvatars(people));
+      };
     }
+    final next = await history.search(_query, before: _lines.last.cursor);
+    return () {
+      _lines = [..._lines, ...next];
+      _more = next.length >= kHistoryPage;
+      final known = {for (final l in next) l.id};
+      _recent = [
+        for (final l in _recent)
+          if (!known.contains(l.id)) l,
+      ];
+    };
+  });
+
+  Future<void> _nextRecent() => _page(() async {
+    final next = await history.searchRecent(_query, before: _recentCursor);
+    return () => _addRecent(next, kHistoryPage);
+  });
+
+  /// Reads a page with [read] and shows it with what that returns.
+  Future<void> _page(Future<VoidCallback> Function() read) async {
+    if (_loading || !mounted) return;
     final turn = ++_turn;
     _loading = true;
     try {
-      final next = await history.search(_query, before: _lines.last.cursor);
+      final show = await read();
       if (!mounted || turn != _turn) return;
       setState(() {
-        _lines = [..._lines, ...next];
-        _more = next.length >= kHistoryPage;
+        show();
+        _nextFailed = false;
       });
     } catch (e) {
       debugPrint('Chat history: $e');
-      if (mounted && turn == _turn) setState(() => _more = false);
+      if (mounted && turn == _turn) setState(() => _nextFailed = true);
     } finally {
       if (turn == _turn) _loading = false;
+    }
+  }
+
+  /// Pictures of the people from Twitch, as on the card of a viewer.
+  Future<void> _loadAvatars(List<CoreHistoryPerson> people) async {
+    final twitch = Services.read(context).twitch;
+    if (twitch.account == null) return;
+    final ids = [
+      for (final p in people)
+        if (p.userId.isNotEmpty && _asked.add(p.userId)) p.userId,
+    ];
+    for (var i = 0; i < ids.length; i += 100) {
+      try {
+        final users = await twitch.backend.users(
+          ids: ids.sublist(i, i + 100 < ids.length ? i + 100 : ids.length),
+        );
+        if (!mounted) return;
+        setState(() {
+          for (final u in users) {
+            if ((u.userId, u.avatarUrl) case (final id?, final url?)) {
+              _avatars[id] = url;
+            }
+          }
+        });
+      } catch (e) {
+        debugPrint('Chat history: avatars: $e');
+        return;
+      }
     }
   }
 
@@ -167,6 +261,7 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
       _people = null;
       _lines = const [];
       _recent = const [];
+      _recentRead = 0;
       _failed = false;
     });
     unawaited(_load());
@@ -209,7 +304,9 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
         Services.read(context).sync.paired;
   }
 
-  List<Widget> _rows(BuildContext context) {
+  /// The rows, each with a key of its own: a row keeps the focus when
+  /// others come above it.
+  List<(Key, Widget)> _rows(BuildContext context) {
     final l = context.l10n;
     final people = _people!;
     List<CoreHistoryLine> shown(List<CoreHistoryLine> lines) => [
@@ -218,36 +315,81 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
     ];
     final kept = shown(_lines);
     final recent = shown(_recent);
-    List<Widget> grouped(List<CoreHistoryLine> lines) => [
+    List<(Key, Widget)> grouped(String part, List<CoreHistoryLine> lines) => [
       for (final g in groupHistory(lines)) ...[
-        HistoryDayHeader(channel: g.channel, day: g.day),
+        (
+          ValueKey('$part-day-${g.day}-${g.channel}'),
+          HistoryDayHeader(channel: g.channel, day: g.day),
+        ),
         for (final line in g.lines)
-          HistoryLineRow(
-            line: line,
-            history: history,
-            onActivate: () => _open(line),
+          (
+            ValueKey('$part-line-${line.id}'),
+            HistoryLineRow(
+              line: line,
+              history: history,
+              onActivate: () => _open(line),
+            ),
           ),
       ],
     ];
+    final retry = HistoryMore(
+      buttonKey: const ValueKey('twitch-history-more-failed'),
+      label: l.twitchHistoryMoreFailed,
+      onPressed: recent.isEmpty ? _next : _nextRecent,
+    );
     return [
       if (_query.isEmpty && _askSync)
-        _SyncQuestion(onAnswer: (on) => unawaited(_answerSync(on))),
+        (
+          const ValueKey('row-sync'),
+          _SyncQuestion(onAnswer: (on) => unawaited(_answerSync(on))),
+        ),
       if (_query.isNotEmpty && people.isNotEmpty)
-        _SectionTitle(l.twitchHistoryPeople),
+        (const ValueKey('row-people'), _SectionTitle(l.twitchHistoryPeople)),
       for (final (i, p) in people.indexed)
-        _PersonRow(person: p, autofocus: _query.isEmpty && i == 0),
+        (
+          ValueKey('row-person-${p.id}'),
+          _PersonRow(
+            person: p,
+            avatar: _avatars[p.userId],
+            autofocus: _query.isEmpty && i == 0,
+            onOpen: () => _openTalk(p),
+          ),
+        ),
       if (kept.isNotEmpty) ...[
-        _SectionTitle(l.twitchHistoryTitle),
-        ...grouped(kept),
+        (const ValueKey('row-kept'), _SectionTitle(l.twitchHistoryTitle)),
+        ...grouped('kept', kept),
+        if (_more && _query.isNotEmpty && recent.isNotEmpty)
+          (
+            const ValueKey('row-kept-more'),
+            HistoryMore(
+              buttonKey: const ValueKey('twitch-history-kept-more'),
+              label: l.twitchRailShowMore,
+              onPressed: _next,
+            ),
+          ),
       ],
       if (recent.isNotEmpty) ...[
-        _SectionTitle(
-          l.twitchHistoryRecent,
-          subtitle: l.twitchHistoryRecentHint,
+        (
+          const ValueKey('row-recent'),
+          _SectionTitle(
+            l.twitchHistoryRecent,
+            subtitle: l.twitchHistoryRecentHint,
+          ),
         ),
-        ...grouped(recent),
+        ...grouped('recent', recent),
       ],
+      if (_nextFailed) (const ValueKey('row-failed'), retry),
     ];
+  }
+
+  Future<void> _openTalk(CoreHistoryPerson p) async {
+    await openTwitchTalk(context, (
+      userId: p.userId,
+      login: p.login,
+      name: p.displayName.isEmpty ? p.login : p.displayName,
+    ));
+    // It may have been deleted there.
+    if (mounted && history.revision != _shownRevision) historyChanged();
   }
 
   Widget _empty(BuildContext context) {
@@ -286,7 +428,14 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
                 if (mounted) setState(() {});
               },
             )
-          : null,
+          // Something for the remote to stand on.
+          : KButton(
+              key: const ValueKey('twitch-history-open-settings'),
+              label: l.twitchHistorySettings,
+              icon: Icons.tune_rounded,
+              autofocus: true,
+              onPressed: () => openTwitchHistorySettings(context),
+            ),
     );
   }
 
@@ -299,16 +448,22 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
       return _empty(context);
     }
     final rows = _rows(context);
+    // The end of the list belongs to its last section.
+    final (more, next) = _query.isEmpty || _recent.isEmpty
+        ? (_more, _next)
+        : (_moreRecent, _nextRecent);
     return ListView.builder(
       key: const ValueKey('twitch-history-list'),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: historyListPadding(context),
       itemCount: rows.length,
+      findChildIndexCallback: historyRowFinder([for (final r in rows) r.$1]),
       itemBuilder: (context, i) {
-        if (_more && i >= rows.length - kHistoryAhead) {
-          scheduleMicrotask(_next);
+        if (more && !_nextFailed && i >= rows.length - kHistoryAhead) {
+          scheduleMicrotask(next);
         }
-        return HistoryWidth(child: rows[i]);
+        final (key, row) = rows[i];
+        return HistoryWidth(key: key, child: row);
       },
     );
   }
@@ -386,11 +541,34 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
+/// From this text size on the date stands under the name, not beside it.
+const _kStacked = 1.3;
+
 class _PersonRow extends StatelessWidget {
-  const _PersonRow({required this.person, required this.autofocus});
+  const _PersonRow({
+    required this.person,
+    required this.avatar,
+    required this.autofocus,
+    required this.onOpen,
+  });
 
   final CoreHistoryPerson person;
+  final String? avatar;
   final bool autofocus;
+  final VoidCallback onOpen;
+
+  /// The time today, the day this year, else with the year.
+  static String _when(BuildContext context, int ms) {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final t = DateTime.fromMillisecondsSinceEpoch(ms);
+    final now = Services.read(context).clock();
+    return switch (t) {
+      _ when historyDay(ms) == historyDay(now.millisecondsSinceEpoch) =>
+        DateFormat.Hm(locale),
+      _ when t.year == now.year => DateFormat.MMMd(locale),
+      _ => DateFormat.yMMMd(locale),
+    }.format(t);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -398,19 +576,19 @@ class _PersonRow extends StatelessWidget {
     final d = KDensity.of(context);
     final p = person;
     final name = p.displayName.isEmpty ? p.login : p.displayName;
-    final date = DateFormat.yMMMd(
-      Localizations.localeOf(context).toLanguageTag(),
-    ).format(DateTime.fromMillisecondsSinceEpoch(p.lastMs));
+    final date = _when(context, p.lastMs);
     final count = l.twitchHistoryLines(p.lines);
+    final last = p.lastText.isEmpty
+        ? l.twitchChatMessageDeleted
+        : p.lastOwn
+        ? l.twitchHistoryLastOwn(p.lastText)
+        : p.lastText;
+    final stacked = MediaQuery.textScalerOf(context).scale(1) >= _kStacked;
     return HistoryRow(
       key: ValueKey('twitch-history-person-${p.login}'),
-      label: '$name, $count, $date',
+      label: '$name, $count, $last, $date',
       autofocus: autofocus && d.isTv,
-      onActivate: () => openTwitchTalk(context, (
-        userId: p.userId,
-        login: p.login,
-        name: name,
-      )),
+      onActivate: onOpen,
       builder: (context, ink) {
         final small = TextStyle(
           fontSize: d.type.caption,
@@ -421,7 +599,7 @@ class _PersonRow extends StatelessWidget {
             TwitchAccountAvatar(
               login: p.login,
               name: name,
-              url: null,
+              url: avatar,
               size: d.isTv ? 48 : 40,
             ),
             const SizedBox(width: 14),
@@ -431,7 +609,7 @@ class _PersonRow extends StatelessWidget {
                 children: [
                   Text(
                     name,
-                    maxLines: 1,
+                    maxLines: stacked ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: d.type.body,
@@ -440,18 +618,29 @@ class _PersonRow extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    name.toLowerCase() == p.login.toLowerCase()
-                        ? count
-                        : '@${p.login} · $count',
+                    last,
                     maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: small,
+                  ),
+                  Text(
+                    [
+                      if (name.toLowerCase() != p.login.toLowerCase())
+                        '@${p.login}',
+                      count,
+                      if (stacked) date,
+                    ].join(' · '),
+                    maxLines: stacked ? 3 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: small,
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 12),
-            Text(date, style: small),
+            if (!stacked) ...[
+              const SizedBox(width: 12),
+              Text(date, style: small),
+            ],
           ],
         );
       },

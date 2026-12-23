@@ -66,6 +66,9 @@ class _TwitchTalkScreenState extends State<TwitchTalkScreen> with HistoryWatch {
   var _query = '';
   var _more = false;
   var _failed = false;
+
+  /// The next page could not be read.
+  var _nextFailed = false;
   var _loading = false;
   var _turn = 0;
   final _hidden = <String>{};
@@ -98,12 +101,17 @@ class _TwitchTalkScreenState extends State<TwitchTalkScreen> with HistoryWatch {
 
   Future<void> _load() async {
     final turn = ++_turn;
+    bool stale() => !mounted || turn != _turn;
     _loading = true;
+    int? seen;
     try {
+      await history.open();
+      seen = history.revision;
       final person = await history.person(
         userId: widget.who.userId,
         login: widget.who.login,
       );
+      if (stale()) return;
       // As many as are on the page: what another device deleted goes, the
       // place in the list stays.
       final had = _lines?.length ?? 0;
@@ -111,21 +119,29 @@ class _TwitchTalkScreenState extends State<TwitchTalkScreen> with HistoryWatch {
       final lines = person == null
           ? const <CoreHistoryLine>[]
           : await _page(person.id, limit: limit);
-      if (!mounted || turn != _turn) return;
+      if (stale()) return;
       setState(() {
         _person = person;
         _lines = lines;
         _more = lines.length >= limit;
         _failed = false;
+        _nextFailed = false;
+        if (person == null && _query.isNotEmpty) {
+          // Deleted under a search: there is nothing left to search in.
+          _query = '';
+          _text.clear();
+        }
       });
     } catch (e) {
       debugPrint('Chat history: $e');
-      if (!mounted || turn != _turn) return;
-      setState(() => _failed = true);
+      if (stale()) return;
+      seen = null;
+      // What is on the page stays readable; the next look tries again.
+      if (_lines == null) setState(() => _failed = true);
     } finally {
       if (turn == _turn) _loading = false;
     }
-    if (mounted) watchHistory();
+    if (mounted) watchHistory(seen);
   }
 
   Future<void> _next() async {
@@ -142,10 +158,11 @@ class _TwitchTalkScreenState extends State<TwitchTalkScreen> with HistoryWatch {
       setState(() {
         _lines = [...lines, ...next];
         _more = next.length >= kHistoryPage;
+        _nextFailed = false;
       });
     } catch (e) {
       debugPrint('Chat history: $e');
-      if (mounted && turn == _turn) setState(() => _more = false);
+      if (mounted && turn == _turn) setState(() => _nextFailed = true);
     } finally {
       if (turn == _turn) _loading = false;
     }
@@ -203,9 +220,22 @@ class _TwitchTalkScreenState extends State<TwitchTalkScreen> with HistoryWatch {
       reverse: true,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: historyListPadding(context),
-      itemCount: lines.length,
+      itemCount: lines.length + (_nextFailed ? 1 : 0),
+      findChildIndexCallback: historyRowFinder([
+        for (final line in lines) ValueKey(line.id),
+      ]),
       itemBuilder: (context, i) {
-        if (_more && i >= lines.length - kHistoryAhead) {
+        if (i == lines.length) {
+          return HistoryWidth(
+            key: const ValueKey('row-failed'),
+            child: HistoryMore(
+              buttonKey: const ValueKey('twitch-history-more-failed'),
+              label: context.l10n.twitchHistoryMoreFailed,
+              onPressed: _next,
+            ),
+          );
+        }
+        if (_more && !_nextFailed && i >= lines.length - kHistoryAhead) {
           scheduleMicrotask(_next);
         }
         final line = lines[i];
@@ -216,6 +246,7 @@ class _TwitchTalkScreenState extends State<TwitchTalkScreen> with HistoryWatch {
             older.channel != line.channel ||
             historyDay(older.tsMs) != day;
         return HistoryWidth(
+          key: ValueKey(line.id),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

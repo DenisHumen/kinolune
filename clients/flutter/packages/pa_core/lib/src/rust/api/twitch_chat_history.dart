@@ -8,12 +8,16 @@ import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'twitch_chat.dart';
 
-// These functions are ignored because they are not marked as `pub`: `count`, `emotes`, `history_line`, `lines`, `moderation`, `now_ms`, `of`, `recording`, `some`, `start`, `tap`
+// These functions are ignored because they are not marked as `pub`: `count`, `emotes`, `history_line`, `lines`, `moderation`, `of`, `of`, `recording`, `some`, `start`, `tap`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Recording`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreChatHistory>>
 abstract class CoreChatHistory implements RustOpaqueInterface {
+  /// Lines of conversations seen with the Twitch account `id`, in all
+  /// profiles: what [`CoreForgetScope::Account`] deletes.
+  Future<PlatformInt64> accountLines({required String id});
+
   /// What was said in `channel` (login) around `ts_ms`, up to `side` lines
   /// before and after, the oldest first. All of the chat is there for a
   /// day, later only the conversations.
@@ -27,6 +31,8 @@ abstract class CoreChatHistory implements RustOpaqueInterface {
   /// devices, in the cloud and in the folder ([`CoreHistorySync::deleting`]
   /// until it is done there). `forever`: later messages of the person or
   /// channel are not kept either; `false` takes that back for new ones.
+  /// An account is deleted in all profiles of the library, anything else
+  /// in the active one. An error: what is left goes with the next start.
   Future<void> forget({
     required CoreForgetScope scope,
     required String id,
@@ -300,6 +306,12 @@ class CoreHistoryPerson {
   /// Time of the last one (Unix ms).
   final PlatformInt64 lastMs;
 
+  /// Its text; empty when a moderator deleted it.
+  final String lastText;
+
+  /// The signed-in user wrote it.
+  final bool lastOwn;
+
   const CoreHistoryPerson({
     required this.id,
     required this.userId,
@@ -307,6 +319,8 @@ class CoreHistoryPerson {
     required this.displayName,
     required this.lines,
     required this.lastMs,
+    required this.lastText,
+    required this.lastOwn,
   });
 
   @override
@@ -316,7 +330,9 @@ class CoreHistoryPerson {
       login.hashCode ^
       displayName.hashCode ^
       lines.hashCode ^
-      lastMs.hashCode;
+      lastMs.hashCode ^
+      lastText.hashCode ^
+      lastOwn.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -328,7 +344,9 @@ class CoreHistoryPerson {
           login == other.login &&
           displayName == other.displayName &&
           lines == other.lines &&
-          lastMs == other.lastMs;
+          lastMs == other.lastMs &&
+          lastText == other.lastText &&
+          lastOwn == other.lastOwn;
 }
 
 /// Settings and size of the history of the active profile.
@@ -398,6 +416,10 @@ class CoreHistoryStatus {
 
 /// Sync of the conversations through the cloud or the user's folder.
 class CoreHistorySync {
+  /// This way of sync is on in the app. Off: what its files hold stays
+  /// there until it is on again.
+  final bool enabled;
+
   /// End of the last round (Unix ms).
   final PlatformInt64? lastMs;
 
@@ -416,6 +438,7 @@ class CoreHistorySync {
   final PlatformInt64? olderOnlyHereMs;
 
   const CoreHistorySync({
+    required this.enabled,
     this.lastMs,
     this.error,
     required this.readOnly,
@@ -428,6 +451,7 @@ class CoreHistorySync {
 
   @override
   int get hashCode =>
+      enabled.hashCode ^
       lastMs.hashCode ^
       error.hashCode ^
       readOnly.hashCode ^
@@ -439,6 +463,7 @@ class CoreHistorySync {
       identical(this, other) ||
       other is CoreHistorySync &&
           runtimeType == other.runtimeType &&
+          enabled == other.enabled &&
           lastMs == other.lastMs &&
           error == other.error &&
           readOnly == other.readOnly &&
