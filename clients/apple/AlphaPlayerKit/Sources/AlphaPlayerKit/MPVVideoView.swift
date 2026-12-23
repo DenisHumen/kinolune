@@ -2,6 +2,7 @@
 // Metal surface for `MPVEngineConfiguration.VideoOutput.metal`.
 
 #if canImport(QuartzCore) && (canImport(UIKit) || canImport(AppKit))
+import Foundation
 import QuartzCore
 
 /// `CAMetalLayer` that ignores the 1×1 drawable size MoltenVK sets to
@@ -15,6 +16,24 @@ public final class MPVMetalLayer: CAMetalLayer {
             }
         }
     }
+
+#if os(iOS) || os(macOS)
+    /// PLAY-DSK-003: MoltenVK sets it on the thread of libmpv, and Core
+    /// Animation takes it over from the main thread only: an HDR film kept
+    /// the brightness of an SDR one. Not `sync`: the main thread may be
+    /// waiting for libmpv.
+    @available(iOS 16.0, *)
+    override public var wantsExtendedDynamicRangeContent: Bool {
+        get { super.wantsExtendedDynamicRangeContent }
+        set {
+            if Thread.isMainThread {
+                super.wantsExtendedDynamicRangeContent = newValue
+            } else {
+                DispatchQueue.main.async { super.wantsExtendedDynamicRangeContent = newValue }
+            }
+        }
+    }
+#endif
 
     /// BUG-214: nobody else sets the size. A layer without one makes libmpv
     /// give up on the video and play the sound alone, so an empty view gets

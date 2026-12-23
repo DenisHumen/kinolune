@@ -1608,7 +1608,13 @@ class MediaKitEngine
     try {
       final vid = await p.getProperty('vid');
       await p.setProperty('wid', '${target.handle}');
-      await p.setProperty('gpu-api', 'd3d11');
+      if (Platform.isMacOS) {
+        // The Metal layer, through MoltenVK.
+        await p.setProperty('gpu-api', 'vulkan');
+        await p.setProperty('gpu-context', 'moltenvk');
+      } else {
+        await p.setProperty('gpu-api', 'd3d11');
+      }
       // The film's own colours and brightness go to the monitor.
       await p.setProperty('target-colorspace-hint', 'yes');
       await p.setProperty('vo', 'gpu-next');
