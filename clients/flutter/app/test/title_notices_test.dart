@@ -186,14 +186,16 @@ void main() {
       await open(profiles: FakeProfiles.demo());
       expect(s.profileControl.mayLeaveApp, isFalse);
       await notices.downloaded('m1', 'Harbor Lights');
+      final withPin = out.titles.single;
       await open();
       // Behind the password of «Personal»: the library does not give it.
       await notices.downloaded('m7', 'Harbor Lights');
-      final n = out.titles.single;
-      expect(n.title, en.noticeDownloadOffline);
-      expect(n.body, isNull);
-      expect(n.buttons, TitleButtons.none);
-      expect(n.payload, kDownloadsLink);
+      for (final n in [withPin, out.titles.single]) {
+        expect(n.title, en.noticeDownloadOffline);
+        expect(n.body, isNull);
+        expect(n.buttons, TitleButtons.none);
+        expect(n.payload, kDownloadsLink);
+      }
     });
 
     test('the quiet hours', () async {

@@ -683,6 +683,11 @@ class WatchRemote {
       time,
       awake: true,
     );
+    // Another title was asked for since: that one has the last word, and
+    // «cannot open the file» would not be true of this one.
+    if (done['why'] == RemoteNo.failed.wire && _starting?.attempt != attempt) {
+      return {'ok': true};
+    }
     return done['ok'] == true ? done : say(done, device: name);
   }
 

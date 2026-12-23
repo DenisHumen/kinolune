@@ -717,6 +717,20 @@ void main() {
           expect(said['say'], en.noticeTvSlow('Big TV'));
         });
 
+        test('a newer press takes its place without a word', () async {
+          final (tv, _, phone) = await _family();
+          await openOwn(phone);
+          hears(tv, (c, answer) async {
+            if (c.id == 'press-1') return;
+            await _tell(tv, _state);
+            await answer(RemoteAnswerAt.playing);
+          });
+          final first = onTv(film);
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          expect(await onTv(other, attempt: 'press-2'), {'ok': true});
+          expect(await first, {'ok': true}, reason: 'the TV has the file');
+        });
+
         test('no TV in the network, though a computer is', () async {
           final (tv, _, phone) = await _family();
           await openOwn(phone);
