@@ -73,6 +73,13 @@ jobs:
         run: tools/bindings/build-aar.sh --debug x86_64
       - name: JUnit (player, audio, display)
         run: gradle -p clients/android/player testDebugUnitTest -PpaGenDir="$PWD/target/android" --console=plain
+      # Also fills the Gradle cache the emulator jobs read: Maven Central
+      # refuses bursts from GitHub's runners (429).
+      - name: Test APKs build
+        run: |
+          for module in player secrets; do
+            gradle -p "clients/android/$module" assembleDebugAndroidTest -PpaGenDir="$PWD/target/android" --console=plain
+          done
       - name: Test media
         run: |
           sudo apt-get update -qq
@@ -142,6 +149,18 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" >/dev/null
           tools/mpv/bundle.sh android "$RUNNER_TEMP/jni" "$RUNNER_TEMP/libmpv"
+      # Before the emulator boots, with a pause between tries longer than
+      # Gradle's own.
+      - name: Gradle dependencies
+        run: |
+          for module in player secrets; do
+            for try in 1 2 3; do
+              gradle -p "clients/android/$module" assembleDebugAndroidTest --console=plain \
+                -PpaGenDir="$RUNNER_TEMP/android/gen" && break
+              [ "$try" -lt 3 ] || exit 1
+              sleep 120
+            done
+          done
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

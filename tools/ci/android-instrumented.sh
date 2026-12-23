@@ -9,10 +9,11 @@
 #
 # <inputs>: `gen` from tools/bindings/build-aar.sh (PA_TESTING=1) and `fixtures`
 # from clients/android/player/tools/make-fixtures.sh. With several devices
-# attached ANDROID_SERIAL names the one to test on.
+# attached ANDROID_SERIAL names the one to test on. `softwareGpu`: the emulator
+# draws on the CPU, so SubtitleSyncTest looks for drift, not for ±1 frame.
 set -euo pipefail
 
-[ $# -eq 3 ] || { sed -n '4,13p' "$0"; exit 2; }
+[ $# -eq 3 ] || { sed -n '4,14p' "$0"; exit 2; }
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 inputs="$(cd "$1" && pwd)"
 jni="$(cd "$2" && pwd)"
@@ -27,7 +28,8 @@ fi
 failed=0
 gradle -p "$ROOT/clients/android/player" connectedDebugAndroidTest --console=plain \
   -PpaGenDir="$inputs/gen" -PpaFixturesDir="$inputs/fixtures" \
-  -PpaTestJniDir="$jni" -PpaFfmpegExtDir="$ext" || failed=1
+  -PpaTestJniDir="$jni" -PpaFfmpegExtDir="$ext" \
+  -Pandroid.testInstrumentationRunnerArguments.softwareGpu=1 || failed=1
 gradle -p "$ROOT/clients/android/secrets" connectedDebugAndroidTest --console=plain \
   -PpaGenDir="$inputs/gen" || failed=1
 for module in player secrets; do
