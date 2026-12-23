@@ -1,0 +1,27 @@
+From: Kinolune contributors
+Subject: [PATCH] vulkan: no host image copy on Apple's paravirtual GPU
+
+MoltenVK keeps an image with VK_IMAGE_USAGE_HOST_TRANSFER_BIT in host-visible
+memory and fills it with -[MTLTexture replaceRegion:…] when the memory is
+bound. The driver of the GPU inside a macOS virtual machine ("Apple
+Paravirtual device": GitHub runners, Virtualization.framework) reads a null
+pointer there, so the first software-decoded frame killed the application
+(BUG-225). Uploads through a buffer work. Not sent upstream yet.
+
+--- a/src/vulkan/gpu.c
++++ b/src/vulkan/gpu.c
+@@ -490,6 +490,14 @@
+         vk_link_struct(&props, &copy_props);
+ 
+     vk->GetPhysicalDeviceProperties2(vk->physd, &props);
++
++    // The GPU of a macOS virtual machine crashes in the driver when MoltenVK
++    // fills a host-visible texture. Without the layouts below textures stay in
++    // device memory and are uploaded through a buffer.
++    if (strstr(props.properties.deviceName, "Paravirtual")) {
++        copy_props.copySrcLayoutCount = 0;
++        copy_props.copyDstLayoutCount = 0;
++    }
+     VkPhysicalDeviceLimits limits = props.properties.limits;
+ 
+     // Determine GLSL features and limits

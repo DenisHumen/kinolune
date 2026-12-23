@@ -111,6 +111,24 @@ void main() {
       expect((windows as FileLink).audio, isFalse);
     });
 
+    test('files of a network share (BUG-235)', () {
+      for (final path in [
+        r'\\NAS\Movies\film.mkv',
+        r'\\192.168.1.5\Movies\Кино 2024\film.mkv',
+        r'\\?\UNC\NAS\Movies\film.mkv',
+        r'\\?\C:\Videos\film.mkv',
+      ]) {
+        final link = AppLink.fromArgument(path);
+        expect(link, isA<FileLink>(), reason: path);
+        expect((link! as FileLink).path, path);
+        expect((link as FileLink).name, 'film.mkv');
+      }
+      // A server or a share alone is a folder.
+      for (final path in [r'\\nas.local', r'\\NAS\my.share', r'\film.mkv']) {
+        expect(AppLink.fromArgument(path), isNull, reason: path);
+      }
+    });
+
     test('options, relative paths and folders are ignored', () {
       for (final arg in [
         '',

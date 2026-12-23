@@ -1354,7 +1354,14 @@ class _SourceTile extends StatelessWidget {
                 context: context,
                 builder: (c) => AlertDialog(
                   title: Text(l.settingsRemoveSourceTitle),
-                  content: Text(l.settingsRemoveSourceBody(source.name)),
+                  content: Text(
+                    [
+                      l.settingsRemoveSourceBody(source.name),
+                      // BUG-234: only network sources have downloads.
+                      if (source.kind != SourceKind.localFolder)
+                        l.sourcesRemoveDownloads,
+                    ].join('\n\n'),
+                  ),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(c, false),

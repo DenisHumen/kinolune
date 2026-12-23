@@ -13,7 +13,11 @@ enum PlaybackErrorCode {
   unsupportedFormat('unsupported_format'),
 
   /// The file opens, but no audio or video stream can be decoded.
-  nothingToPlay('nothing_to_play');
+  nothingToPlay('nothing_to_play'),
+
+  /// The file played and then could not be read any more: the connection
+  /// or the drive is gone (BUG-233).
+  interrupted('interrupted');
 
   const PlaybackErrorCode(this.code);
 

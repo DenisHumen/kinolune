@@ -63,10 +63,20 @@ Apple-цели (PLAY-APL-013, [ADR-0183](../../docs/adr/0183-apple-lgpl21-libmpv
 `vulkan.pc` указывает прямо на неё). Всё это вшито в `libmpv.2.dylib`; FFmpeg — отдельные dylib, как
 везде. xcframework из этих артефактов собирает [`clients/apple/MPVLGPL`](../../clients/apple/MPVLGPL/README.md).
 
+Патч `patches/libplacebo/0002-…` (BUG-225): на видеокарте виртуальной машины macOS («Apple Paravirtual device»,
+раннеры GitHub) libplacebo не кладёт текстуры в память, доступную процессору, — драйвер там падает на первом же
+программно декодированном кадре.
+
 libplacebo собирается статически и вшивается в libmpv. На Linux и Android — только OpenGL, без
 Vulkan, D3D11 и shaderc/glslang. На Windows — ещё Direct3D 11 (PLAY-DSK-003,
 [ADR-0259](../../docs/adr/0259-windows-hdr-window-under-the-app.md)): shaderc (с glslang и SPIRV-Tools)
 и SPIRV-Cross собираются из исходников через CMake и тоже вшиваются статически; Dolby Vision (reshaping RPU) — встроенной реализацией libplacebo (`-Ddovi`).
+
+**Кадр из декодера прямо в текстуру Flutter (Windows, PLAY-DSK-010).** `-Degl-angle=enabled` включает в mpv
+`d3d11-egl`: кадр D3D11VA попадает в OpenGL ES приложения (ANGLE, `libEGL.dll` грузится во время работы), минуя
+оперативную память. Нужны только заголовки: EGL-Registry Khronos и `eglext_angle.h` из ANGLE. Патч
+`patches/mpv/0005-…` чинит апстрим: mpv 0.42 растягивал на экран и служебные строки декодера (1088 вместо 1080).
+Нет нужных расширений у видеокарты — mpv сам берёт `d3d11va-copy`.
 
 **libdovi (PLAY-014, [ADR о libdovi](../../docs/adr/)).** libplacebo собирается с `-Dlibdovi=enabled`:
 libdovi (C API крейта `dolby_vision` 3.4.0 из dovi_tool, MIT, Rust) читает из RPU профилей 5 и 8
@@ -97,7 +107,8 @@ GPL-части mpv (`x11`, `dvdnav`, `cdda`, `dvbin`, `jack`, `oss-audio`, `caca
 libdovi и её Rust-крейты — MIT/Apache-2.0/Zlib/Unicode-3.0 (список — `libdovi-crates.txt`);
 MoltenVK — Apache-2.0 и glslang — BSD/MIT/Apache-2.0 плюс сгенерированный Bison парсер под GPL-3.0 с
 исключением Bison (Apple-цели и Windows); shaderc, SPIRV-Tools и SPIRV-Cross — Apache-2.0,
-SPIRV-Headers — MIT (только Windows);
+SPIRV-Headers — MIT (только Windows); заголовки EGL — Apache-2.0 и MIT, `eglext_angle.h` — BSD-3-Clause (только
+объявления, только Windows);
 harfbuzz — MIT; freetype — FTL; fast_float — MIT/Apache-2.0/BSL-1.0; Vulkan-Headers — Apache-2.0 или MIT (только объявления для заглушек Vulkan); glad — MIT (генератор),
 сгенерированный загрузчик — CC0/Apache-2.0; JNI-хелпер media_kit — MIT. jinja2 и markupsafe
 нужны только во время сборки. Системные библиотеки Linux (libva, libdrm, libEGL, libpulse,

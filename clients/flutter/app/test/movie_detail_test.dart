@@ -257,6 +257,12 @@ void main() {
       find.byKey(screenshotKey),
       matchesGoldenFile('goldens/movie_detail_iphone.png'),
     );
+
+    // BUG-244: the page scrolls under the button, the button stays.
+    await t.drag(find.byType(CustomScrollView), const Offset(0, -200));
+    await t.pump();
+    expect(t.getRect(find.byType(DetailTitle)).top, lessThan(title.top - 50));
+    expect(t.getRect(find.byType(BackButtonIcon)), back);
     await _close(t);
   });
 

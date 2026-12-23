@@ -95,7 +95,7 @@ Kinolune OS — система для домашнего сервера. Её с
 
 ## Участвовать
 
-[Как помочь](.github/CONTRIBUTING.md) · [задачи](docs/tasks/) · [план и прогресс](docs/roadmap/plan.md) · [обсуждения](https://github.com/DenisHumen/kinolune/discussions) · [устройство проекта](docs/dev/architecture.md) · [правила для AI-агентов](AGENTS.md)
+[Как помочь](.github/CONTRIBUTING.md) · [собрать самому](docs/dev/setup.md) · [задачи](docs/tasks/) · [план и прогресс](docs/roadmap/plan.md) · [обсуждения](https://github.com/DenisHumen/kinolune/discussions) · [устройство проекта](docs/dev/architecture.md) · [правила для AI-агентов](AGENTS.md)
 
 ---
 
