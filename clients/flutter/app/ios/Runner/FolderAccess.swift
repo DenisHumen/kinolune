@@ -99,26 +99,36 @@ final class FolderBookmarks {
     }
   }
 
-  /// Opens every folder that is not open; those found at another path, old to
-  /// new. They are told again on every call until `follow`: the answer of a
-  /// slow one may have come too late. One that is not there now (a drive)
-  /// keeps its bookmark for the next call (BUG-266).
+  /// Opens every folder that is not open or no longer answers (a drive that
+  /// was connected again needs a new access); those found at another path, old
+  /// to new. They are told again on every call until `follow`: the answer of a
+  /// slow one may have come too late. One that is not there now keeps its
+  /// bookmark for the next call (BUG-266).
   func open() -> [String: String] {
     // Finding a folder may take a while: not under the lock.
-    let (closed, told) = lock.withLock {
-      (stored.filter { opened[$0.key] == nil }, opened.filter { $0.key != $0.value.path })
-    }
-    var moved = told.mapValues(\.path)
-    for (path, bookmark) in closed {
+    let (known, open) = lock.withLock { (stored, opened) }
+    var moved: [String: String] = [:]
+    for (path, bookmark) in known {
+      if let url = open[path], (try? url.checkResourceIsReachable()) == true {
+        if url.path != path { moved[path] = url.path }
+        continue
+      }
       var stale = false
       guard let url = try? URL(
         resolvingBookmarkData: bookmark, options: .withoutUI, relativeTo: nil,
         bookmarkDataIsStale: &stale)
       else { continue }
-      let open = url.startAccessingSecurityScopedResource()
-      lock.withLock {
-        if open { opened.updateValue(url, forKey: path)?.stopAccessingSecurityScopedResource() }
+      let access = url.startAccessingSecurityScopedResource()
+      let wanted = lock.withLock {
+        // Forgotten or followed meanwhile: it must not come back.
+        guard stored[path] != nil else { return false }
+        if access { opened.updateValue(url, forKey: path)?.stopAccessingSecurityScopedResource() }
         if stale, let fresh = try? url.bookmarkData() { stored[path] = fresh }
+        return true
+      }
+      guard wanted else {
+        if access { url.stopAccessingSecurityScopedResource() }
+        continue
       }
       if url.path != path { moved[path] = url.path }
     }

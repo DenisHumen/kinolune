@@ -55,6 +55,16 @@ struct FolderBookmarksTests {
     #expect(bookmarks.open().isEmpty)
   }
 
+  /// BUG-266: open, taken away and found at another path (a drive that was
+  /// connected again), all in one run of the app.
+  @Test func anOpenFolderThatWentAwayIsFoundAgain() throws {
+    let bookmarks = FolderBookmarks(defaults: defaults)
+    bookmarks.keep(films)
+    #expect(bookmarks.open().isEmpty)
+    try FileManager.default.moveItem(at: films, to: root.appendingPathComponent("Movies"))
+    #expect(bookmarks.open()[films.path]?.hasSuffix("/Movies") == true)
+  }
+
   @Test func aLostFolderStaysAndAForgottenOneGoes() throws {
     let bookmarks = FolderBookmarks(defaults: defaults)
     bookmarks.keep(films)
