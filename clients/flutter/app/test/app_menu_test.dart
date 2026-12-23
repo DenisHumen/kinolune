@@ -662,6 +662,17 @@ void main() {
       });
     }, variant: TargetPlatformVariant.desktop());
 
+    testWidgets('F11 leaves the full screen that the player entered at once '
+        '(BUG-233)', (t) async {
+      final calls = await pumpDesktop(t, DesktopOs.windows);
+      // The player's F key.
+      unawaited(setWindowFullscreen(true));
+      await t.sendKeyEvent(LogicalKeyboardKey.f11);
+      await settle(t);
+      expect(methods(calls).last, 'Utils.ExitNativeFullscreen');
+      expect(windowFullscreen.value, isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
     testWidgets('not on TV: no mouse Back of ours (the remote has Back)', (
       t,
     ) async {

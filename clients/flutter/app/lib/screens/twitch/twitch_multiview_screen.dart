@@ -460,7 +460,7 @@ class EmbedMultiviewStream implements MultiviewStream {
 
   @override
   Widget build(BuildContext context) =>
-      ForeignPlayerScope(child: _surface.build(context));
+      ForeignPlayerScope(watching: true, child: _surface.build(context));
 
   @override
   void dispose() {

@@ -7,6 +7,9 @@ part of 'player_screen.dart';
 /// picture-in-picture window has the system's own buttons.) Where the
 /// desktop draws no frame ([SystemPip.edges], Linux), thin edges along the
 /// sides size it.
+///
+/// BUG-233: «Вы ещё смотрите?» and a playback error stand in the place of
+/// play, seen without the mouse: otherwise the video just stops.
 class _MiniWindowControls extends StatefulWidget {
   const _MiniWindowControls({required this.state});
 
@@ -20,7 +23,15 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
   bool _inside = false;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      widget.state.sleepTimer,
+      widget.state.engine.state,
+    ]),
+    builder: (context, _) => _window(context),
+  );
+
+  Widget _window(BuildContext context) {
     final s = widget.state;
     final l = PaPlayerStrings.of(context);
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -53,6 +64,7 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
         ),
       ),
     );
+    final notice = _notice(context);
     final controls = MouseRegion(
       onEnter: (_) => setState(() => _inside = true),
       onExit: (_) => setState(() => _inside = false),
@@ -63,7 +75,7 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
         onPanStart: (_) => s.pip.drag(),
         onDoubleTap: s.leaveMiniWindow,
         child: AnimatedOpacity(
-          opacity: _inside ? 1 : 0,
+          opacity: _inside || notice != null ? 1 : 0,
           duration: reduce ? Duration.zero : const Duration(milliseconds: 160),
           child: ColoredBox(
             color: const Color(0x66000000),
@@ -94,20 +106,22 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
                     ),
                   ),
                   Center(
-                    child: ValueListenableBuilder<EngineState>(
-                      valueListenable: s.engine.state,
-                      builder: (context, e, _) => button(
-                        const ValueKey('mini-window-play'),
-                        PlayerGlyphIcon(
-                          e.playing ? PlayerGlyph.pause : PlayerGlyph.play,
-                          size: 26,
-                          color: PaTokens.text,
+                    child:
+                        notice ??
+                        ValueListenableBuilder<EngineState>(
+                          valueListenable: s.engine.state,
+                          builder: (context, e, _) => button(
+                            const ValueKey('mini-window-play'),
+                            PlayerGlyphIcon(
+                              e.playing ? PlayerGlyph.pause : PlayerGlyph.play,
+                              size: 26,
+                              color: PaTokens.text,
+                            ),
+                            e.playing ? l.pause : l.play,
+                            s.togglePlay,
+                            size: 56,
+                          ),
                         ),
-                        e.playing ? l.pause : l.play,
-                        s.togglePlay,
-                        size: 56,
-                      ),
-                    ),
                   ),
                   Align(
                     alignment: Alignment.bottomCenter,
@@ -144,6 +158,57 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
     return Stack(
       fit: StackFit.expand,
       children: [controls, for (final e in MiniWindowEdge.values) _edge(e)],
+    );
+  }
+
+  /// The question or the error with its button, as large as fits.
+  Widget? _notice(BuildContext context) {
+    final s = widget.state;
+    final error = s.playbackError;
+    if (error == null && !s.sleepTimer.asking) return null;
+    final l = PaPlayerStrings.of(context);
+    final sleep = SleepTimerStrings.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 36),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Semantics(
+          liveRegion: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 280),
+                child: Text(
+                  error == null
+                      ? sleep.stillWatching
+                      : l.playbackErrorTitle(error.code),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: PaTokens.text,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              error == null
+                  ? FilledButton(
+                      key: const ValueKey('still-watching-yes'),
+                      autofocus: true,
+                      onPressed: s.sleepTimer.stillWatching,
+                      child: Text(sleep.keepWatching),
+                    )
+                  : FilledButton(
+                      key: const ValueKey('player-error-retry'),
+                      autofocus: true,
+                      onPressed: s.retry,
+                      child: Text(l.retry),
+                    ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

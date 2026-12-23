@@ -62,7 +62,7 @@ Without a paired phone, OK on a field opens the TV's on-screen keyboard.
 - Right-click or Shift+F10 — the item menu.
 - F6 — to the buttons of an on-screen notice.
 - Kinolune runs as a single copy: starting it again brings the open window to the front.
-- "Open With → Kinolune" on a video or audio file plays it.
+- "Open With → Kinolune" on a video or audio file plays it, also from a network folder (`\\NAS\Movies`).
 - On macOS there is a menu bar: File → Sources… ⌘O, File → Search ⌘F, sections ⌘1…⌘7 in the View menu, Playback → Play/Pause ⌘P and more.
 
 ### kinolune:// links
