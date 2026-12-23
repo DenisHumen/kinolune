@@ -57,6 +57,8 @@
 
 ## Команды проверки
 
+Новая машина: инструменты, шрифты, сборка и запуск каждой платформы — [docs/dev/setup.md](docs/dev/setup.md).
+
 Инструменты: Rust (версия закреплена в `rust-toolchain.toml`), [`just`](https://github.com/casey/just), Python 3 для `reuse` и `pre-commit`. Остальное — по области (см. `AGENTS.md` области).
 
 | Что | Команда |
