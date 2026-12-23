@@ -38,6 +38,8 @@ const TABLES: &[&str] = &[
     "folder_rules",
     "frame_searches",
     "group_assets",
+    "hash_dataset",
+    "hash_dataset_wanted",
     "import_v0_progress",
     "jobs",
     "label_sync",
@@ -724,7 +726,10 @@ fn build_graph(conn: &Connection) -> Graph {
     .unwrap();
     // META-011: an AniDB answer by ed2k, a notice and the client's pause.
     conn.execute_batch(
-        "INSERT INTO anidb_files (ed2k, size_bytes, checked_at_ms, fid, aid, eid, gid, epno,
+        "INSERT INTO hash_dataset (hash, size_bytes, ns, target, votes)
+             VALUES ('8e245d9679d31e12', 12909756, 'tmdb', 'tmdb:movie:603', 3);
+         INSERT INTO hash_dataset_wanted (vote) VALUES ('00112233445566778899aabbccddeeff');
+         INSERT INTO anidb_files (ed2k, size_bytes, checked_at_ms, fid, aid, eid, gid, epno,
                                   anime_title, anime_type, year)
          VALUES ('0123456789abcdef0123456789abcdef', 1000, 0, 1, 17617, 2, 3, '05',
                  'Frieren', 'TV Series', 2023);

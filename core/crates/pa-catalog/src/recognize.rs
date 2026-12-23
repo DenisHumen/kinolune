@@ -320,7 +320,7 @@ fn add_local_titles(conn: &Connection, work: i64, plan: &WorkPlan) -> Result<(),
     Ok(())
 }
 
-fn create_work(
+pub(crate) fn create_work(
     conn: &Connection,
     kind: &str,
     title: &str,
