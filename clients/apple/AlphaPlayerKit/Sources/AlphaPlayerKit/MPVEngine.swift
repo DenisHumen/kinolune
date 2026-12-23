@@ -55,6 +55,8 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
     private var loadGeneration = 0
     private var currentEntryID: Int64?
     private var seeking = false
+    /// Times the current file waited for its source.
+    private var stalls: UInt32 = 0
     private var closed = false
     private var timer: DispatchSourceTimer?
     /// mpv `vo` of the configuration (`null` or `gpu-next`).
@@ -252,6 +254,7 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
             case "paused-for-cache":
                 let state = current
                 if load == nil, state.loaded, state.buffering != value {
+                    if value { stalls += 1 }
                     emit(.bufferingChanged(buffering: value))
                 }
             default:
@@ -272,6 +275,7 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
         guard let mpv else { return }
         stopTimer()
         seeking = false
+        stalls = 0
         loadGeneration += 1
         load = Load(generation: loadGeneration, index: index, play: play)
         emit(.loading(index: index))
@@ -727,18 +731,21 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
             try checkLoaded()
             guard let mpv else { throw EngineError.Closed }
             let tracks = trackSnapshot()
-            let hwdec = mpv.string("hwdec-current")
-            let dropped = (mpv.int("frame-drop-count") ?? 0) + (mpv.int("decoder-frame-drop-count") ?? 0)
-            let bitrates = [mpv.double("video-bitrate"), mpv.double("audio-bitrate")].compactMap { $0 }
-            return PlaybackStats(
+            let index = Int(current.playlistIndex)
+            let stats = MPVStats(property: mpv.string).read(
                 videoCodec: tracks.videoCodec,
                 audioCodec: tracks.audioCodec,
-                hwDecoding: hwdec.map { !$0.isEmpty && $0 != "no" } ?? false,
-                audioPassthrough: false,
-                droppedFrames: UInt64(max(dropped, 0)),
-                bitrateBps: bitrates.isEmpty ? nil : UInt64(max(bitrates.reduce(0, +), 0)),
-                bufferedMs: current.bufferedMs
+                bufferedMs: current.bufferedMs,
+                source: items.indices.contains(index) ? MPVStats.source(uri: items[index].uri) : nil,
+                stalls: stalls,
+                drawsSDR: sampleBufferOutput
             )
+            #if canImport(AVFoundation)
+            // libmpv has toned the picture for its surface itself.
+            return stats.withDisplay(systemToneMaps: false)
+            #else
+            return stats
+            #endif
         }
     }
 

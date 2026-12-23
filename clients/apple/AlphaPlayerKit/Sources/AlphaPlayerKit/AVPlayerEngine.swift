@@ -906,8 +906,16 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
             let fps = video.map { Double($0.nominalFrameRate) }.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             let range = videoFormat.map(Self.dynamicRange)
             let uri = items.indices.contains(Int(current.playlistIndex)) ? items[Int(current.playlistIndex)].uri : ""
+            let videoCodec = codecOf(videoFormat)
+            let facts = videoFormat.map { VideoFormatFacts.read($0, codec: videoCodec) }
+            let hdr = range.map { $0.0 != .sdr } ?? false
+            let local = Self.url(uri)?.isFileURL == true
+            // Reading speed of HTTP and HLS; nothing for bytes from the core.
+            let speed = local ? nil : events.last.map(\.observedBitrate).flatMap { $0.isFinite && $0 > 0 ? UInt64($0) : nil }
+            let source: SourceKind = local ? .local : (item.duration.isIndefinite ? .live : .network)
+            let ahead = item.preferredForwardBufferDuration
             return PlaybackStats(
-                videoCodec: codecOf(videoFormat),
+                videoCodec: videoCodec,
                 audioCodec: audioCodec,
                 hwDecoding: true,
                 audioPassthrough: nil,
@@ -916,17 +924,24 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
                 bufferedMs: current.bufferedMs,
                 engine: "AVPlayer",
                 container: AVMediaNames.container(uri: uri),
+                videoProfile: facts?.profile,
                 videoWidth: size?.width,
                 videoHeight: size?.height,
                 videoFps: fps,
+                videoBitDepth: facts?.bitDepth,
                 dynamicRange: range?.0,
+                maxCll: hdr ? facts?.maxCLL : nil,
+                maxFall: hdr ? facts?.maxFALL : nil,
                 dvProfile: range?.1,
                 hwDecoder: "videotoolbox",
                 audioChannels: basic.map(\.mChannelsPerFrame).flatMap { $0 > 0 ? $0 : nil },
+                audioOutputChannels: sound == nil ? nil : VideoFormatFacts.outputChannels,
                 audioSampleRate: basic.map(\.mSampleRate).flatMap { $0 > 0 ? UInt32($0) : nil },
-                source: Self.url(uri)?.isFileURL == true ? .local : nil,
+                source: source,
+                networkBps: speed,
+                bufferTargetMs: ahead > 0 ? UInt64(ahead * 1000) : nil,
                 stalls: stalls
-            )
+            ).withDisplay(systemToneMaps: true)
         }
     }
 
