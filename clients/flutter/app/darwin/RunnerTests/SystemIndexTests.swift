@@ -219,11 +219,16 @@ struct SystemIndexTests {
 
   @Test func aTapThatComesTwiceOpensOnePage() {
     var echo = LinkEcho()
-    #expect(echo.isNew("kinolune://item/m1", at: 10))
-    #expect(!echo.isNew("kinolune://item/m1", at: 11))
-    #expect(echo.isNew("kinolune://item/m2", at: 11.5))
-    #expect(echo.isNew("kinolune://item/m1", at: 12))
-    #expect(echo.isNew("kinolune://item/m1", at: 12 + LinkEcho.time))
+    let tap1 = echo.isNew("kinolune://item/m1", at: 10)
+    #expect(tap1)
+    let tap2 = echo.isNew("kinolune://item/m1", at: 11)
+    #expect(!tap2)
+    let tap3 = echo.isNew("kinolune://item/m2", at: 11.5)
+    #expect(tap3)
+    let tap4 = echo.isNew("kinolune://item/m1", at: 12)
+    #expect(tap4)
+    let tap5 = echo.isNew("kinolune://item/m1", at: 12 + LinkEcho.time)
+    #expect(tap5)
   }
 
   @Test func spotlightShowsNameYearAndPoster() {
