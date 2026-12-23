@@ -910,6 +910,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  pa_player_apple:
+    dependency: "direct main"
+    description:
+      path: "../packages/pa_player_apple_none"
+      relative: true
+    source: path
+    version: "0.1.0"
   pa_purchases:
     dependency: "direct main"
     description:

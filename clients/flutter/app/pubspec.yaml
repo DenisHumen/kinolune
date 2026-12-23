@@ -29,6 +29,11 @@ dependencies:
   # PLAY-AND-003: Media3 player (beta, Android) with the core's DataSource.
   pa_player_android:
     path: ../packages/pa_player_android
+  # PLAY-APL-014: our own Apple engine — none by default; in a build with it
+  # packaging/app/apple-engine.sh swaps in ../packages/pa_player_apple. Flutter
+  # registers no plugin that is only in `dependency_overrides`.
+  pa_player_apple:
+    path: ../packages/pa_player_apple_none
   # SUB-016: Kinolune+ purchases API; the store billing of this build is
   # pa_store_billing — none by default, RevenueCat in store release builds
   # (pubspec_overrides.yaml, docs/dev/store-purchases.md, ADR-0220).

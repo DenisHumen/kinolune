@@ -112,7 +112,8 @@ on_macos() {
 on_ios() {
     local dir="$PACKAGES/media_kit_libs_ios_video/ios/Frameworks" key variant sdk plat os slice fw name args=()
     # The device alone, or the simulator alone, is enough for a build of it.
-    (slice_of "$CORE" ios "" || slice_of "$CORE" ios simulator) >/dev/null 2>&1 \
+    # A subshell each: `die` leaves the one it is in.
+    (slice_of "$CORE" ios "") >/dev/null 2>&1 || (slice_of "$CORE" ios simulator) >/dev/null 2>&1 \
         || die "no iOS slice in $CORE"
     mkdir -p "$dir"
     for name in Mpv Avcodec Avfilter Avformat Avutil Swresample Swscale; do rm -rf "$dir/$name.xcframework"; done

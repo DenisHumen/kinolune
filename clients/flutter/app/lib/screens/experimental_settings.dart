@@ -2,7 +2,8 @@
 //
 // «Экспериментальные функции»: what is not finished yet, off until the user
 // turns it on, on this device only (owner 2026-12-17). Now — achievements
-// (SUB-023) and the Apple engine of the player (PLAY-APL-014). The section is there only while it has something to offer.
+// (SUB-023) and the Apple engine of the player (PLAY-APL-014). The section is
+// there only while it has something to offer.
 
 import 'package:material_ui/material_ui.dart';
 

@@ -645,7 +645,7 @@ jobs:
           xcodebuild -version
           if [ -f pubspec.lock ]; then flutter pub get --enforce-lockfile; else flutter pub get; fi
           if [ "$APPLE_ENGINE" = on ]; then
-            # Adds pa_player_apple to the resolution, nothing else changes.
+            # Swaps the empty pa_player_apple for the real one, nothing else changes.
             "$GITHUB_WORKSPACE/packaging/app/apple-engine.sh" on macos
             flutter pub get
           fi
