@@ -5,7 +5,7 @@
 Общие правила — в корневом [AGENTS.md](../AGENTS.md). Подробности — [distro/README.md](README.md), решения — ADR-0010. По ADR-0011 NAS-ОС идёт после релиза 0.1 клиентов.
 
 - **Что здесь:** image-based ОС на bootc: `Containerfile`, `packages.txt`, `rootfs/`, скрипты в `scripts/`, VM-тест в `tests/`. Владелец — workstream DIST.
-- **Нужно:** docker (пользователь в группе `docker`) или rootful podman; для VM-тестов — `qemu-system-x86_64`, OVMF (для `vm-install.sh`), `/dev/kvm`, `ssh`, `python3`, ~6–10 GB диска. sudo на хосте не нужен. Нет QEMU на машине — его можно держать в контейнере и передать префикс `QEMU_EXEC="docker exec <контейнер>"` (контейнер с `--network host --pid host --device /dev/kvm`, от своего пользователя, с теми же путями). Сборка образа теперь собирает и медиасервер с FFmpeg (DIST-019): первый раз дольше, параллельность — `MEDIA_JOBS`.
+- **Нужно:** docker (пользователь в группе `docker`) или rootful podman; для VM-тестов — `qemu-system-x86_64`, OVMF (для `vm-install.sh`), `/dev/kvm`, `ssh`, `python3`, ~6–10 GB диска. sudo на хосте не нужен. Нет QEMU на машине — его можно держать в контейнере и передать префикс `QEMU_EXEC="docker exec <контейнер>"` (контейнер с `--network host --pid host --device /dev/kvm`, от своего пользователя, с теми же путями). Сборка образа теперь собирает и медиасервер с FFmpeg (DIST-019): первый раз дольше, параллельность — `MEDIA_JOBS`. Podman, в отличие от docker, не ходит в локальный реестр тестов по HTTP: нужен `insecure = true` для `localhost:5000` в `/etc/containers/registries.conf.d/`. На ядре 6.6 (WSL2, Docker Desktop) не монтируется XFS нового `mkfs.xfs`: `make-disk.sh` там нужен `mkfs.xfs -c options=/usr/share/xfsprogs/mkfs/lts_6.6.conf`.
 
 ## Сборка и тесты (из корня репозитория)
 
@@ -19,6 +19,9 @@ distro/tests/vm-os-update.sh                           # ~15 мин: обнов�
 distro/admin/tests/pam-container.sh                    # alpha-admin с настоящим PAM в контейнере Fedora
 distro/admin/tests/samba-container.sh                  # DIST-018: alpha-admin-priv + smbd + smbclient в контейнере Fedora
 distro/admin/tests/vm-admin-e2e.sh                     # ~20 мин: alpha-admin в QEMU против настоящих systemd/NM/firewalld/UDisks2/logind, Samba по SMB снаружи VM (нужен smbclient)
+(cd distro/console && go vet ./... && go test -race ./...) # kinolune-console: экраны и сценарии на поддельном API (DIST-039)
+distro/console/tests/container-e2e.sh                  # kinolune-console в псевдотерминале и демо-сервер (Go, python3, dbus-daemon)
+distro/console/tests/vm-console-e2e.sh                 # ~30 мин: kinolune-console в QEMU по SSH и на tty1
 distro/tests/vm-install.sh                             # ~25 мин: установщик по файлу ответов (OVMF, NVMe), затем снапшот и откат /var (DIST-010)
 VM_SECURE_BOOT=1 VM_TPM=1 VM_HDDS=3 distro/tests/vm-install.sh  # как в CI (DIST-008): Secure Boot, swtpm, 3 HDD
 distro/scripts/build-iso.sh                            # ~30 мин: ISO установщика (DIST-007), размер < 1.9 GiB
