@@ -21,9 +21,7 @@ use flutter_rust_bridge::frb;
 use pa_catalog::Catalog;
 use pa_catalog::chat_history::{ChatFilesStatus, ChatRecorder};
 use pa_imagecache::UreqFetcher;
-use pa_library::twitch_chat::{
-    Dest, Found, Line, Me, Moderation, Person, Scope, WordFilter,
-};
+use pa_library::twitch_chat::{Dest, Found, Line, Me, Moderation, Person, Scope, WordFilter};
 use pa_twitch_chat as tc;
 
 use super::library::{CoreLibrary, LibraryError};
