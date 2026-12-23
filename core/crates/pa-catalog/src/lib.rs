@@ -116,6 +116,7 @@ pub mod anime_signals;
 mod audiobooks;
 pub mod book_metadata;
 mod book_names;
+pub mod chat_history;
 pub mod cloud_rounds;
 mod cloud_state;
 mod cloud_sync;
@@ -294,6 +295,8 @@ pub struct Catalog {
     sync: Mutex<Option<pa_sync::Replica>>,
     /// Who hears of every op recorded here ([`Catalog::set_on_record`]).
     on_record: Mutex<Option<pa_sync::OnRecord>>,
+    /// The history of Twitch chat (TWI-053), shared with its recorders.
+    chat: Arc<chat_history::ChatShared>,
     /// Secret store and family seal key for the source list sync
     /// (SYNC-010). Locked after `sync`, never before.
     source_sync: Mutex<sync::SourceSyncCtx>,
@@ -364,6 +367,7 @@ impl Catalog {
             index: Mutex::new(None),
             sync: Mutex::new(None),
             on_record: Mutex::new(None),
+            chat: Arc::default(),
             source_sync: Mutex::new(sync::SourceSyncCtx::default()),
             parent: Mutex::new(profiles::ParentSession::default()),
             personal: Mutex::new(personal::PersonalSession::default()),

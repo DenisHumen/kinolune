@@ -55,14 +55,8 @@ pub(super) fn mark_erased(conn: &Connection, id: i64) -> Result<(), Error> {
             .query_row([id], |r| r.get(0))
             .optional()?
             .flatten();
-        if let Some(device) = holder {
-            conn.prepare_cached(
-                "INSERT INTO twitch_chat_sync (dest, state)
-                 VALUES (?1, json_object('erased', json_object(?2, 1)))
-                 ON CONFLICT (dest) DO UPDATE SET
-                     state = json_patch(state, json_object('erased', json_object(?2, 1)))",
-            )?
-            .execute(params![dest.as_str(), device])?;
+        if let Some(device) = holder.filter(|h| h != PROMISED) {
+            set_erased(conn, dest, &device, true)?;
         }
     }
     Ok(())
@@ -103,12 +97,39 @@ pub fn sync_state(conn: &Connection, dest: Dest) -> Result<String, Error> {
         .unwrap_or_else(|| "{}".to_owned()))
 }
 
-/// Stores the state of `dest`.
+/// Stores the state of `dest`; `erased` stays as it is
+/// ([`set_erased`]).
 pub fn set_sync_state(conn: &Connection, dest: Dest, state: &str) -> Result<(), Error> {
     conn.execute(
-        "INSERT OR REPLACE INTO twitch_chat_sync (dest, state) VALUES (?1, ?2)",
+        "INSERT INTO twitch_chat_sync (dest, state) VALUES (?1, json_remove(?2, '$.erased'))
+         ON CONFLICT (dest) DO UPDATE SET state = json_set(
+             excluded.state, '$.erased', json(ifnull(state -> '$.erased', '{}')))",
         params![dest.as_str(), state],
     )?;
+    Ok(())
+}
+
+/// The devices whose files at `dest` hold text that is gone from here.
+pub fn erased(conn: &Connection, dest: Dest) -> Result<Vec<String>, Error> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT e.key FROM twitch_chat_sync s, json_each(s.state, '$.erased') e
+         WHERE s.dest = ?1 ORDER BY e.key",
+    )?;
+    let rows = stmt.query_map([dest.as_str()], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Whether the file of `device` at `dest` holds text that is gone from here.
+pub fn set_erased(conn: &Connection, dest: Dest, device: &str, erased: bool) -> Result<(), Error> {
+    // A patch with null removes the key.
+    let mark = if erased { "1" } else { "null" };
+    conn.prepare_cached(&format!(
+        "INSERT INTO twitch_chat_sync (dest, state)
+         VALUES (?1, json_patch('{{}}', json_object('erased', json_object(?2, {mark}))))
+         ON CONFLICT (dest) DO UPDATE SET
+             state = json_patch(state, json_object('erased', json_object(?2, {mark})))"
+    ))?
+    .execute(params![dest.as_str(), device])?;
     Ok(())
 }
 
@@ -120,6 +141,56 @@ pub fn release(conn: &Connection, dest: Dest, device: &str) -> Result<usize, Err
         &format!("UPDATE twitch_chat_lines SET {col} = NULL WHERE {col} = ?1"),
         [device],
     )?)
+}
+
+/// Holder of a line that came over the home network: the device that saw it
+/// writes it into its own file. Greater than any device id, so whoever's
+/// file it turns up in counts ([`seen_in`]).
+const PROMISED: &str = "~";
+
+/// See [`PROMISED`].
+pub(super) fn promise(conn: &Connection, id: i64) -> Result<(), Error> {
+    conn.prepare_cached(
+        "UPDATE twitch_chat_lines SET cloud_holder = ?2, folder_holder = ?2 WHERE id = ?1",
+    )?
+    .execute(params![id, PROMISED])?;
+    Ok(())
+}
+
+/// Lines older than `before_ms` that another device was to write and did
+/// not: this one does.
+pub fn expire_promises(conn: &Connection, dest: Dest, before_ms: i64) -> Result<usize, Error> {
+    let col = dest.holder();
+    Ok(conn.execute(
+        &format!("UPDATE twitch_chat_lines SET {col} = NULL WHERE {col} = ?1 AND ts_ms < ?2"),
+        params![PROMISED, before_ms],
+    )?)
+}
+
+/// After a file was written: `rows` are in the file of `device`, as far as
+/// they are still what was written. `false`: some changed or went meanwhile,
+/// the file has to be written anew.
+pub fn written(
+    conn: &Connection,
+    dest: Dest,
+    device: &str,
+    rows: &[(i64, Line)],
+) -> Result<bool, Error> {
+    super::atomically(conn, |conn| {
+        let mut read = conn.prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM twitch_chat_lines l WHERE l.id = ?1"
+        ))?;
+        let mut same = true;
+        for (id, line) in rows {
+            let now = read.query_row([id], read_line).optional()?;
+            if now.is_some_and(|(_, l)| l == *line) {
+                set_holder(conn, dest, device, &[*id])?;
+            } else {
+                same = false;
+            }
+        }
+        Ok(same)
+    })
 }
 
 /// The file of `device` at `dest` has these rows now.
@@ -136,7 +207,7 @@ pub fn set_holder(conn: &Connection, dest: Dest, device: &str, rows: &[i64]) -> 
 
 /// Lines of `profile` for the file of `device` at `dest`, newest first: the
 /// ones in nobody's file that are newer than `floor_ms`, and with `held`
-/// also those its own file has.
+/// also those its own file has; at most `limit`.
 pub fn lines_to_write(
     conn: &Connection,
     dest: Dest,
@@ -144,37 +215,53 @@ pub fn lines_to_write(
     profile: i64,
     floor_ms: i64,
     held: bool,
+    limit: usize,
 ) -> Result<Vec<(i64, Line)>, Error> {
     let col = dest.holder();
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT {COLUMNS} FROM twitch_chat_lines l
          WHERE l.profile_id = ?1
            AND ((l.{col} IS NULL AND l.ts_ms > ?2) OR (?3 AND l.{col} = ?4))
-         ORDER BY l.id DESC"
+         ORDER BY l.id DESC LIMIT ?5"
     ))?;
-    let rows = stmt.query_map(params![profile, floor_ms, held, device], read_line)?;
+    let rows = stmt.query_map(
+        params![
+            profile,
+            floor_ms,
+            held,
+            device,
+            i64::try_from(limit).unwrap_or(i64::MAX)
+        ],
+        read_line,
+    )?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Whether some [`Forget`](super::Forget) has not been carried through the
-/// files at `dest` yet.
-pub fn unswept(conn: &Connection, dest: Dest) -> Result<bool, Error> {
-    Ok(conn.query_row(
-        &format!(
-            "SELECT EXISTS (SELECT 1 FROM twitch_chat_forgets WHERE {} = 0)",
-            dest.swept()
-        ),
-        [],
-        |r| r.get(0),
-    )?)
+/// A forget that has not been carried through the files of a destination:
+/// `(profile, scope, key, made at)`.
+pub type Unswept = (i64, String, String, i64);
+
+/// The forgets not carried through the files at `dest` yet.
+pub fn unswept(conn: &Connection, dest: Dest) -> Result<Vec<Unswept>, Error> {
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT profile_id, scope, key, at_ms FROM twitch_chat_forgets WHERE {} = 0",
+        dest.swept()
+    ))?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Marks every forget as carried through the files at `dest`, or none.
-pub fn set_swept(conn: &Connection, dest: Dest, swept: bool) -> Result<(), Error> {
-    conn.execute(
-        &format!("UPDATE twitch_chat_forgets SET {} = ?1", dest.swept()),
-        [swept],
-    )?;
+/// `done` were carried through the files at `dest`; one made meanwhile
+/// waits for the next time.
+pub fn set_swept(conn: &Connection, dest: Dest, done: &[Unswept]) -> Result<(), Error> {
+    let mut stmt = conn.prepare_cached(&format!(
+        "UPDATE twitch_chat_forgets SET {} = 1
+         WHERE profile_id = ?1 AND scope = ?2 AND key = ?3 AND at_ms = ?4",
+        dest.swept()
+    ))?;
+    for (profile, scope, key, at_ms) in done {
+        stmt.execute(params![profile, scope, key, at_ms])?;
+    }
     Ok(())
 }
 

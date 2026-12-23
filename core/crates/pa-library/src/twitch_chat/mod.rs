@@ -33,8 +33,8 @@ pub mod recent;
 mod wipe;
 
 pub use files::{
-    DAY_MS, Dest, day_lines, digest, lines_to_write, release, set_holder, set_swept,
-    set_sync_state, sync_state, unswept,
+    DAY_MS, Dest, Unswept, day_lines, digest, erased, expire_promises, lines_to_write, release,
+    set_erased, set_swept, set_sync_state, sync_state, unswept, written,
 };
 pub use line::{
     FOREVER_MS, Forget, Line, MAX_TEXT, Me, Moderation, Scope, fold_words, mentions, scrub,
@@ -51,8 +51,11 @@ const FTS: &str = "twitch_chat_search";
 /// Where a batch of lines comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin<'a> {
-    /// This device's chat, or another device over the home network.
+    /// This device's chat.
     Here,
+    /// Another device over the home network. It writes the lines into its
+    /// files itself ([`expire_promises`]).
+    Network,
     /// The file of `device` at `dest`.
     File { dest: Dest, device: &'a str },
 }
@@ -64,8 +67,8 @@ pub struct Merged {
     pub added: Vec<String>,
     /// Message ids of lines that learned something (deleted, a VOD).
     pub changed: Vec<String>,
-    /// Some lines or quotes were refused by a [`Forget`]: the file they came
-    /// from still holds deleted text.
+    /// Some lines or quotes were refused by a [`Forget`], or a moderator had
+    /// deleted them: the file they came from still holds that text.
     pub refused: bool,
 }
 
@@ -74,6 +77,22 @@ impl Merged {
     pub fn any(&self) -> bool {
         !self.added.is_empty() || !self.changed.is_empty()
     }
+}
+
+/// A connection of its own to the library at `db`, which is open (and
+/// migrated) already: the history must not hold the one the app reads with.
+pub fn connect(db: &Path) -> Result<Connection, Error> {
+    let conn = Connection::open_with_flags(
+        db,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    crate::configure(&conn)?;
+    Ok(conn)
+}
+
+/// The id of the profile with this sync id.
+pub fn profile_id(conn: &Connection, sync_id: &str) -> Result<Option<i64>, Error> {
+    wipe::profile_id(conn, sync_id)
 }
 
 /// Runs `f` as one transaction, or inside the caller's.
@@ -257,6 +276,23 @@ pub fn get(conn: &Connection, profile: i64, message_id: &str) -> Result<Option<L
     Ok(find(conn, profile, message_id)?.map(|(_, l)| l))
 }
 
+/// The newest message ids the account itself wrote.
+pub fn own_ids(
+    conn: &Connection,
+    profile: i64,
+    account: &str,
+    limit: usize,
+) -> Result<Vec<String>, Error> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT message_id FROM twitch_chat_lines
+         WHERE +profile_id = ?1 AND account = ?2 AND author_id = ?2
+         ORDER BY id DESC LIMIT ?3",
+    )?;
+    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let rows = stmt.query_map(params![profile, account, limit], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 fn find(conn: &Connection, profile: i64, message_id: &str) -> Result<Option<(i64, Line)>, Error> {
     Ok(conn
         .prepare_cached(&format!(
@@ -340,10 +376,12 @@ fn merge_one(
         write_line(conn, "twitch_chat_lines", profile, id, &line)?;
         index_add(conn, FTS, id, &line)?;
         link_people(conn, profile, id, &line)?;
-        if let Origin::File { dest, device } = origin
-            && line == *incoming
-        {
-            set_holder(conn, dest, device, &[id])?;
+        match origin {
+            Origin::Here => {}
+            Origin::Network => files::promise(conn, id)?,
+            Origin::File { dest, device } => {
+                files::seen_in(conn, id, dest, device, line == *incoming)?;
+            }
         }
         if line.deleted {
             drop_quotes(conn, profile, &line.message_id)?;
@@ -354,8 +392,13 @@ fn merge_one(
     line.message_id.clone_from(&stored.message_id);
     let joined = stored.join(&line);
     let complete = joined == *incoming;
+    out.refused |= (joined.deleted && !incoming.deleted)
+        || (joined.reply_text.is_empty() && !incoming.reply_text.is_empty());
     if joined != stored {
         replace(conn, profile, id, &stored, &joined)?;
+        if origin == Origin::Network && complete {
+            files::promise(conn, id)?;
+        }
         out.changed.push(joined.message_id);
     }
     if let Origin::File { dest, device } = origin {

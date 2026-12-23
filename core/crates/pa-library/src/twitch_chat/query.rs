@@ -226,10 +226,12 @@ pub(super) fn around_in(
     ts_ms: i64,
     each: usize,
 ) -> Result<Vec<Found>, Error> {
+    // `+`: an index by profile would sort the whole profile; the rows are in
+    // the order of time already.
     let half = |cmp: &str, order: &str| -> Result<Vec<Found>, Error> {
         let mut stmt = conn.prepare_cached(&format!(
             "SELECT {COLUMNS} FROM {table} l
-             WHERE l.profile_id = ?1 AND l.channel = ?2 AND l.id {cmp} ?3
+             WHERE +l.profile_id = ?1 AND l.channel = ?2 AND l.id {cmp} ?3
              ORDER BY l.id {order} LIMIT ?4"
         ))?;
         let rows = stmt.query_map(

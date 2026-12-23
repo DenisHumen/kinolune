@@ -153,7 +153,7 @@ fn clean(copy: &Path, all: &[(String, Vec<Forget>)]) -> Result<(), Error> {
     Ok(())
 }
 
-fn profile_id(conn: &Connection, sync_id: &str) -> Result<Option<i64>, Error> {
+pub(super) fn profile_id(conn: &Connection, sync_id: &str) -> Result<Option<i64>, Error> {
     Ok(conn
         .query_row(
             "SELECT id FROM profiles WHERE sync_id = ?1",

@@ -298,6 +298,7 @@ impl Catalog {
     /// `call` hears of every change of this device that syncs, from now on
     /// ([`pa_sync::OnRecord`]).
     pub fn set_on_record(&self, call: pa_sync::OnRecord) {
+        self.chat.set_ask(call.clone());
         let mut sync = self.sync_lock();
         if let Some(replica) = sync.as_mut() {
             replica.set_on_record(Some(call.clone()));

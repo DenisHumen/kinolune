@@ -34,6 +34,7 @@ use tokio::sync::Notify;
 use super::join::{self as join_proto, JoinAck, JoinAsk, TXT_ACK, TXT_FAMILY, TXT_FOR, TXT_JOIN};
 use super::pair::{self, Admit, HostEvent, JoinAs, JoinError, PairHost};
 use super::{AbortOnDrop, LanConfig, LanEvent, LanNode};
+use crate::chat::{self, ChatFrame};
 use crate::handoff;
 use crate::hlc::HlcClock;
 use crate::input::{self, InputAction, InputField, InputFrame};
@@ -72,6 +73,22 @@ pub trait SyncLibrary: Send + Sync + 'static {
     /// the number of ops queued.
     fn restate(&self) -> std::result::Result<usize, String> {
         Ok(0)
+    }
+    /// What this device tells the others about its history of chat
+    /// (TWI-053) when they come within reach; empty: it does not share one.
+    fn chat_hello(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// New history of chat for the others, since the last call.
+    fn chat_news(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// Takes a body of [`chat_hello`](Self::chat_hello),
+    /// [`chat_news`](Self::chat_news) or an earlier answer of another
+    /// device; returns the answers for that device.
+    fn chat_receive(&self, body: &str) -> std::result::Result<Vec<String>, String> {
+        let _ = body;
+        Ok(Vec::new())
     }
     /// When the library last lost user data (Unix ms), 0 if never (LIB-030):
     /// the other devices then [`restate`](Self::restate).
@@ -1856,6 +1873,77 @@ impl Inner {
         })
     }
 
+    /// Sends a body about the history of chat (TWI-053).
+    fn send_chat(&self, node: &LanNode, to: Option<&str>, body: &str) {
+        let hlc = self.stamp();
+        let Some(key) = lock(&self.state).family.as_ref().map(seal_key) else {
+            return;
+        };
+        let sent = chat::seal_body(&key, &hlc.device, body)
+            .map_err(|e| e.to_string())
+            .and_then(|sealed| {
+                node.chat(ChatFrame {
+                    hlc,
+                    to: to.map(str::to_owned),
+                    sealed,
+                })
+                .map_err(|e| e.to_string())
+            });
+        if let Err(e) = sent {
+            tracing::warn!(error = %e, "sync: history of chat not sent");
+        }
+    }
+
+    /// Compares the history of chat with devices that came within reach
+    /// since `known`, and sends what is new.
+    fn publish_chat(&self, node: &LanNode, known: &mut std::collections::BTreeSet<String>) {
+        let near: std::collections::BTreeSet<String> =
+            node.links().into_iter().chain(node.hub()).collect();
+        let came = near.iter().any(|d| !known.contains(d));
+        if near.is_empty() {
+            known.clear();
+            return;
+        }
+        if came {
+            for body in self.library.chat_hello() {
+                self.send_chat(node, None, &body);
+            }
+        }
+        *known = near;
+        for body in self.library.chat_news() {
+            self.send_chat(node, None, &body);
+        }
+    }
+
+    /// History of chat of another device. The library may take its time, so
+    /// not on the event loop.
+    fn on_chat(self: &Arc<Self>, frame: &ChatFrame) {
+        if !frame.is_for(self.identity.device_id()) {
+            return;
+        }
+        self.observe(&frame.hlc);
+        let Some(key) = lock(&self.state).family.as_ref().map(seal_key) else {
+            return;
+        };
+        let Ok(body) = chat::open_body(&key, frame) else {
+            return;
+        };
+        let (inner, from) = (Arc::clone(self), frame.hlc.device.clone());
+        tokio::task::spawn_blocking(move || match inner.library.chat_receive(&body) {
+            Ok(answers) => {
+                let state = lock(&inner.state);
+                let node = state.running.as_ref().map(|r| Arc::clone(&r.node));
+                drop(state);
+                if let Some(node) = node {
+                    for body in answers {
+                        inner.send_chat(&node, Some(&from), &body);
+                    }
+                }
+            }
+            Err(e) => tracing::warn!(error = %e, "sync: history of chat not taken"),
+        });
+    }
+
     /// A `remote` frame for this device, its body opened; `None` for frames
     /// to another device, unknown actions, bodies that do not open and
     /// commands that come too late.
@@ -3405,6 +3493,7 @@ async fn event_loop(weak: Weak<Inner>, mut events: tokio::sync::mpsc::UnboundedR
                     inner.emit(&ServiceEvent::TwitchWatch(event));
                 }
             }
+            LanEvent::Chat(frame) => inner.on_chat(&frame),
             LanEvent::Remote(frame) => {
                 if let Some(event) = inner.remote_control(&frame) {
                     inner.emit(&ServiceEvent::Remote(event));
@@ -3480,6 +3569,7 @@ async fn upload_loop(weak: Weak<Inner>, node: Weak<LanNode>) {
 }
 
 async fn flush_loop(weak: Weak<Inner>, node: Weak<LanNode>) {
+    let mut near = std::collections::BTreeSet::new();
     loop {
         let (Some(inner), Some(node)) = (weak.upgrade(), node.upgrade()) else {
             return;
@@ -3487,6 +3577,7 @@ async fn flush_loop(weak: Weak<Inner>, node: Weak<LanNode>) {
         node.set_restored(inner.library.restored_at());
         inner.restate_to_new(&node);
         inner.publish_pending(&node);
+        inner.publish_chat(&node, &mut near);
         drop(node);
         let interval = inner.config.flush_interval;
         let _ = tokio::time::timeout(interval, inner.flush.notified()).await;

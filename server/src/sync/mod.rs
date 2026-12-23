@@ -1303,6 +1303,8 @@ impl Connection {
             | Message::Music(_)
             | Message::Upload(_)
             | Message::TwitchWatch(_)
+            // TWI-053: history of chat, sealed; relayed unread, never stored.
+            | Message::Chat(_)
             | Message::Remote(_) => self.hub.publish(self.id, text),
             Message::Op(frame) => self.store(frame).await?,
             // SYNC-018: a device or a member measures its clock offset to

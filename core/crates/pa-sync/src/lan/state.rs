@@ -15,6 +15,7 @@ use tokio::sync::mpsc;
 use super::election::{Backoff, Election};
 use super::{LanConfig, LanEvent};
 use crate::OpId;
+use crate::chat::ChatFrame;
 use crate::hlc::Hlc;
 use crate::input::{InputAction, InputFrame};
 use crate::music::MusicFrame;
@@ -112,6 +113,8 @@ pub(crate) struct State {
     /// `music` frames already routed (MUS-015): drops repeats and loops.
     seen_music: HashSet<(String, Hlc)>,
     seen_twitch: HashSet<Hlc>,
+    /// The same for `chat` frames (TWI-053).
+    seen_chat: HashSet<Hlc>,
     /// `remote` frames already routed (UI-050).
     seen_remote: HashSet<Hlc>,
     /// `up` frames already routed (LIB-028), by sender stamp.
@@ -177,6 +180,7 @@ impl Shared {
             seen_inputs: HashSet::new(),
             seen_music: HashSet::new(),
             seen_twitch: HashSet::new(),
+            seen_chat: HashSet::new(),
             seen_remote: HashSet::new(),
             seen_uploads: HashSet::new(),
             upload_traffic: crate::upload::Traffic::default(),
@@ -692,6 +696,25 @@ impl State {
         }
     }
 
+    /// Routes a `chat` frame (TWI-053) to every other link, once per sender
+    /// stamp. Never stored: what was missed is found by comparing.
+    pub(crate) fn on_chat(&mut self, raw: &str, frame: ChatFrame, source: Source) {
+        if self.seen_chat.len() >= MAX_SEEN_INPUTS {
+            self.seen_chat.clear();
+        }
+        if !self.seen_chat.insert(frame.hlc.clone()) {
+            return;
+        }
+        for (id, link) in &self.links {
+            if Source::Link(*id) != source {
+                let _ = link.tx.send(Some(raw.to_owned()));
+            }
+        }
+        if source != Source::App && frame.hlc.device != self.family.identity().device_id() {
+            self.emit(LanEvent::Chat(frame));
+        }
+    }
+
     /// Routes a `remote` frame (UI-050) to every other link, once per sender
     /// stamp. Never stored and never replayed: a button pressed while the
     /// device was away does nothing.
@@ -895,6 +918,7 @@ impl State {
             Message::Input(f) => self.on_input(raw, f, Source::Link(id)),
             Message::Music(f) => self.on_music(raw, f, Source::Link(id)),
             Message::TwitchWatch(f) => self.on_twitch_watch(raw, f, Source::Link(id)),
+            Message::Chat(f) => self.on_chat(raw, f, Source::Link(id)),
             Message::Remote(f) => self.on_remote(raw, f, Source::Link(id)),
             Message::Upload(f) => self.on_upload(raw, f, Source::Link(id)),
             Message::Error(e) if e.code == code::UNAUTHORIZED => {

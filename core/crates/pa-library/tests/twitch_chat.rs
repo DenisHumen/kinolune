@@ -679,7 +679,7 @@ fn whose_file_has_a_line() {
         device,
     };
     let pending = |dest| {
-        chat::lines_to_write(&conn, dest, "dev-b", 1, 0, false)
+        chat::lines_to_write(&conn, dest, "dev-b", 1, 0, false, 100)
             .unwrap()
             .into_iter()
             .map(|(_, l)| l.message_id)
@@ -701,8 +701,16 @@ fn whose_file_has_a_line() {
     assert_eq!(pending(Dest::Cloud), ["b", "a"]);
     let state = chat::sync_state(&conn, Dest::Cloud).unwrap();
     assert!(state.contains("\"dev-a\":1"), "{state}");
+    // The caller's state and this mark do not touch each other.
+    chat::set_sync_state(&conn, Dest::Cloud, r#"{"mine":1,"erased":{"x":1}}"#).unwrap();
+    assert_eq!(chat::erased(&conn, Dest::Cloud).unwrap(), ["dev-a"]);
+    chat::set_erased(&conn, Dest::Cloud, "dev-a", false).unwrap();
+    assert!(chat::erased(&conn, Dest::Cloud).unwrap().is_empty());
+    let state = chat::sync_state(&conn, Dest::Cloud).unwrap();
+    assert!(state.contains("\"mine\":1"), "{state}");
     // An old file with the text does not count as having the line.
-    chat::merge(&conn, 1, &[a], from("dev-a")).unwrap();
+    let merged = chat::merge(&conn, 1, &[a], from("dev-a")).unwrap();
+    assert!(merged.refused);
     assert_eq!(pending(Dest::Cloud), ["b", "a"]);
 }
 

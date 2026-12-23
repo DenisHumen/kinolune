@@ -29,6 +29,8 @@ lan = [
 [dependencies]
 base64.workspace = true
 crypto_secretbox.workspace = true
+# TWI-053: pages of chat history are packed before they are sealed.
+flate2.workspace = true
 futures-util = { workspace = true, optional = true, features = ["sink"] }
 getrandom.workspace = true
 hkdf.workspace = true
