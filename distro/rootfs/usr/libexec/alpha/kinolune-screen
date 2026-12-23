@@ -51,10 +51,14 @@ login-start)
     lang="$(sed -n 's/^LANG=//p' /etc/locale.conf 2>/dev/null | tr -d "\"'" | cut -c1-2)"
     [[ -f "${texts}/${reason}.${lang}" ]] || lang=en
     echo "SCREEN_ISSUE=${texts}/${reason}.${lang}" > "/run/kinolune-screen/${tty}.env"
+    # Audit records of the kernel would run over the log-in and over menu in its
+    # shell; they stay in the journal.
+    dmesg --console-off
     # The default font has no Cyrillic for sure.
     setfont -C "/dev/${tty}" ter-v16n 2>/dev/null
     ;;
 login-end)
+    dmesg --console-on
     if stopping "${login}"; then exit 0; fi
     if systemctl is-enabled --quiet "${console}" 2>/dev/null; then
         systemctl start --no-block "${console}"
