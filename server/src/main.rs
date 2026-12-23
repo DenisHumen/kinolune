@@ -195,8 +195,10 @@ fn run(config: &Config) -> Result<(), pa_server::Error> {
         let server = Server::bind(config, &runtime.dirs().data).await?;
         // PKG-001: the app channel's releases.json, every few hours.
         let compat = server.compat().start();
+        // SUB-030: one anonymous mark a day, once the administrator was told.
+        let count = server.install_count().start();
         let result = server.run(shutdown_signal()).await;
-        if let Some(task) = compat {
+        for task in [compat, count].into_iter().flatten() {
             task.abort();
         }
         result
