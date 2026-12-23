@@ -243,6 +243,30 @@ void main() {
     expect(asked, isEmpty);
   });
 
+  testWidgets('big pictures do not pile up in one message', (t) async {
+    final services = await demoServices(empty: true);
+    libraryOf(services).addItems([
+      for (var i = 0; i < 5; i++) _film('m$i', poster: 'https://img/$i.jpg'),
+    ]);
+    final system = _System();
+    await started(
+      t,
+      services,
+      system,
+      poster: (_, {required fetch}) async =>
+          Uint8List(SystemIndex.posterBytes ~/ 2),
+    );
+    expect(
+      [
+        for (final u in system.updates)
+          if (u['items'] case final List<Object?> items)
+            if ((items.first! as Map).containsKey('poster')) items.length,
+      ],
+      [2, 2, 1],
+    );
+    expect(system.titles.values.map((t) => t['art']), everyElement(isNotNull));
+  });
+
   group('nothing stays outside the app', () {
     testWidgets('with a PIN of the profile; without it all is back', (t) async {
       final services = await demoServices(profiles: FakeProfiles());

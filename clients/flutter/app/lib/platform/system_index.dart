@@ -102,6 +102,14 @@ class SystemIndex {
   /// the app. The rest come later, or with the screens that show them.
   static const posterBatch = 20, posterFetches = 200;
 
+  /// Bytes of the pictures in one message, not counting the last one: art of
+  /// a network source comes in full size.
+  static const posterBytes = 4 * 1024 * 1024;
+
+  /// Titles looked at before the screen gets its turn: the look at the
+  /// picture cache is synchronous.
+  static const looks = 25;
+
   /// Physical width of a poster: the system shows it small.
   static const posterWidth = 180;
 
@@ -348,12 +356,13 @@ class SystemIndex {
     Map<String, (_Text, String?)> have,
   ) async {
     final ready = <(IndexTitle, Object)>[];
-    var misses = 0;
+    var misses = 0, looked = 0, bytes = 0;
 
     Future<bool> send() async {
       if (ready.isEmpty) return true;
       final sent = List.of(ready);
       ready.clear();
+      bytes = 0;
       final taken = await _update({
         'items': [
           for (final (t, picture) in sent) {...t.toMap(), 'poster': picture},
@@ -373,6 +382,10 @@ class SystemIndex {
       final (url, art) = (t.artUrl, t.art);
       if (url == null || art == null || have[t.id]?.$2 == art) continue;
       if (_noArt.contains(art)) continue;
+      if (++looked % looks == 0) {
+        await Future<void>.delayed(Duration.zero);
+        if (!_goesOn(turn)) return;
+      }
       var picture = await _poster(url, fetch: false);
       // Five in a row did not come: no network.
       if (picture == null && _fetched < posterFetches && misses < 5) {
@@ -384,7 +397,9 @@ class SystemIndex {
       if (!_goesOn(turn)) return;
       if (picture == null) continue;
       ready.add((t, picture));
-      if (ready.length >= posterBatch && !await send()) return;
+      if (picture is Uint8List) bytes += picture.length;
+      final full = ready.length >= posterBatch || bytes >= posterBytes;
+      if (full && !await send()) return;
     }
     await send();
   }
