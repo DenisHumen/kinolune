@@ -32,6 +32,7 @@ class SampleFeeder: @unchecked Sendable {
     private var pending: [CMSampleBuffer] = []
     private var primed = false
     private var drained = false
+    private var suspended = false
 
     private let lock = NSLock()
     private var endUsValue: Int64 = 0
@@ -73,7 +74,45 @@ class SampleFeeder: @unchecked Sendable {
                 finishedValue = false
             }
             reset()
-            request()
+            // Nothing will be shown: the sound need not wait.
+            if suspended { prime() } else { request() }
+        }
+    }
+
+    /// Gives the renderer nothing more; `discard` keeps the stream moving.
+    func suspend() {
+        queue.async { [self] in
+            suspended = true
+            stopRequesting()
+            pending = []
+            lock.withLock { starvedValue = false }
+            if serial > 0 { prime() }
+        }
+    }
+
+    /// Ready to feed again from the next `restart`.
+    func resume() {
+        queue.async { [self] in suspended = false }
+    }
+
+    /// Suspended: drops the packets up to `untilUs`, so that the demuxer goes
+    /// on reading the other streams.
+    func discard(untilUs: Int64) {
+        queue.async { [self] in
+            guard suspended, serial > 0, !drained else { return }
+            while endUs < untilUs {
+                switch demuxer.pull(stream, serial: serial) {
+                case let .packet(packet):
+                    guard packet.ptsUs != PAFFNoPTS else { continue }
+                    lock.withLock { endUsValue = max(endUsValue, packet.ptsUs + max(0, packet.durationUs)) }
+                case .end:
+                    drained = true
+                    lock.withLock { finishedValue = true }
+                    return
+                case .empty, .stale:
+                    return
+                }
+            }
         }
     }
 
@@ -108,7 +147,7 @@ class SampleFeeder: @unchecked Sendable {
     // MARK: Feeding
 
     private func request() {
-        guard !requesting, serial > 0 else { return }
+        guard !requesting, !suspended, serial > 0 else { return }
         requesting = true
         renderer.requestMediaDataWhenReady(on: queue) { [weak self] in self?.feed() }
     }
@@ -348,7 +387,14 @@ final class AudioFeeder: SampleFeeder, @unchecked Sendable {
     // Decoded sound not yet long enough for a sample.
     private var samplesBuffer: [Float] = []
     private var bufferStartUs: Int64 = PAFFNoPTS
-    private(set) var channelsOut: Int32 = 0
+    /// Channels of the decoded sound, written on the feeder's queue.
+    var channelsOut: Int32 {
+        channelsLock.lock()
+        defer { channelsLock.unlock() }
+        return channelsValue
+    }
+    private let channelsLock = NSLock()
+    private var channelsValue: Int32 = 0
 
     init(info: PAFFStream, allowPassthrough: Bool, renderer: AVSampleBufferAudioRenderer, demuxer: SampleBufferDemuxer,
          onEvent: @escaping (Event, Int) -> Void) throws {
@@ -399,7 +445,9 @@ final class AudioFeeder: SampleFeeder, @unchecked Sendable {
             flushBuffer(&out)
             pcm = SampleBufferFormats.pcm(sampleRate: sound.sample_rate, channels: sound.channels, mask: sound.channel_mask)
             pcmKey = key
-            channelsOut = sound.channels
+            channelsLock.lock()
+            channelsValue = sound.channels
+            channelsLock.unlock()
         }
         let channels = Int(sound.channels)
         let rate = Int64(sound.sample_rate)

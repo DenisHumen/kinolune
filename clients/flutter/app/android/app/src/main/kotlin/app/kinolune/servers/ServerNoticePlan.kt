@@ -20,6 +20,23 @@ object ServerNoticePlan {
     /** A shown server is offered again after 30 days. */
     const val KEEP_SECONDS = 30L * 24 * 60 * 60
 
+    /** Preference key: until when (unix ms) «Не сейчас» keeps other devices quiet (BUG-072). */
+    const val PREF_SNOOZED = "family_offer_snoozed_until"
+
+    /** The app's sync keeps it only while this device is not joined with others (BUG-072, pa-sync). */
+    const val ALONE_FILE = "sync/alone.json"
+
+    /** Opens Home, where the card joins the devices. */
+    const val JOIN_LINK = "kinolune://family/join"
+
+    /** This device while it is alone: its id and the marks of its network sources (ADR-0239). */
+    data class Alone(val deviceId: String, val marks: Set<String>)
+
+    /** The user's device that can be joined; [familyId] keys the notice. */
+    data class Device(val familyId: String, val name: String, val sameSource: Boolean) {
+        val seenKey: String get() = "fam-$familyId"
+    }
+
     /** A server of `_projectalpha._tcp` as NSD resolved it. */
     data class Found(val id: String, val name: String, val needsSetup: Boolean)
 
@@ -37,6 +54,37 @@ object ServerNoticePlan {
     fun locale(prefsJson: String?): String? =
         prefsJson?.let { Regex("\"ui_locale\"\\s*:\\s*\"([A-Za-z_-]{2,16})\"").find(it)?.groupValues?.get(1) }
             ?.substringBefore('-')?.substringBefore('_')?.lowercase()
+
+    /** `sync/alone.json`; null once this device is joined. */
+    fun parseAlone(json: String?): Alone? {
+        val id = json?.let { Regex("\"device_id\"\\s*:\\s*\"([A-Za-z0-9_-]{1,128})\"").find(it) } ?: return null
+        val marks = Regex("\"marks\"\\s*:\\s*\\[([^\\]]*)\\]").find(json)?.groupValues?.get(1).orEmpty()
+        return Alone(id.groupValues[1], Regex("[0-9a-f]{8}").findAll(marks).map { it.value }.toSet())
+    }
+
+    fun snoozed(prefsJson: String?, nowMs: Long): Boolean =
+        prefsJson?.let { Regex("\"$PREF_SNOOZED\"\\s*:\\s*\"(\\d{1,18})\"").find(it) }
+            ?.let { it.groupValues[1].toLong() > nowMs } ?: false
+
+    /**
+     * The device of a `_alpha-pair._tcp` or `_alpha-sync._tcp` service by its TXT record: a lone device's offer, a
+     * family's answer or a family's device. Null for this device itself and for the steps of a join (SYNC-015).
+     */
+    fun device(txt: (String) -> String?, instance: String, alone: Alone): Device? {
+        val family = txt("fam")?.takeIf(::validId) ?: return null
+        if (txt("id") == alone.deviceId || listOf("join", "for", "ack").any { txt(it) != null }) return null
+        return Device(
+            familyId = family,
+            name = txt("name")?.takeIf { it.isNotBlank() } ?: instance,
+            sameSource = txt("src")?.split(',')?.any { it in alone.marks } ?: false,
+        )
+    }
+
+    /** The one device to tell about now, a family once within [KEEP_SECONDS]; null when all were shown. */
+    fun toTell(found: Collection<Device>, seen: Map<String, Long>, nowSeconds: Long): Device? =
+        found.groupBy { it.familyId }.toSortedMap().values
+            .map { family -> family.minBy { it.name }.copy(sameSource = family.any { it.sameSource }) }
+            .firstOrNull { d -> seen[d.seenKey]?.let { nowSeconds - it >= KEEP_SECONDS } ?: true }
 
     /** Server id → when shown (unix seconds). */
     fun parseSeen(json: String?): Map<String, Long> {

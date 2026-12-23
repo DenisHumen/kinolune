@@ -56,7 +56,7 @@ object Fixtures {
         File(target.cacheDir, "fixtures").apply {
             mkdirs()
             for (name in listOf("h264.mkv", "hevc.mkv", "external.srt", "karaoke.mkv", "karaoke.ass", "pgs.mkv",
-                "truehd.mkv", "dts.mkv")) {
+                "truehd.mkv", "dts.mkv", "mpeg2.ts", "prores.mov")) {
                 context.assets.open(name).use { input -> File(this, name).outputStream().use { input.copyTo(it) } }
             }
         }

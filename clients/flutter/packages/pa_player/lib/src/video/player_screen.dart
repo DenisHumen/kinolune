@@ -152,6 +152,7 @@ class PlayerScreen extends StatefulWidget {
     this.tvLayout = false,
     this.onSubtitleSettings,
     this.arrowChapters = false,
+    this.onArrowDown,
     this.timelineHeader,
     this.sleepTimer,
     this.sleepEndOfItem = true,
@@ -277,6 +278,11 @@ class PlayerScreen extends StatefulWidget {
   /// remote on a Twitch VOD, TWI-027) and the OSD stays hidden; off: they
   /// show the OSD. PageUp/PageDown jump to chapters either way.
   final bool arrowChapters;
+
+  /// ↓ with nothing below it: the OSD hidden (unless [arrowChapters] takes
+  /// it) or the focus on the timeline, the lowest row. Twitch on a TV opens
+  /// its information panel (TWI-021); null: ↓ only shows the OSD.
+  final VoidCallback? onArrowDown;
 
   /// A row above the scrubber, rebuilt with the playback state (Twitch:
   /// the chapter strip with game covers, TWI-027). Not shown with
@@ -1954,12 +1960,19 @@ class PlayerScreenState extends State<PlayerScreen>
         }
         return KeyEventResult.handled;
       }
+      final p = FocusManager.instance.primaryFocus;
+      final down = widget.onArrowDown;
+      if (down != null &&
+          k == LogicalKeyboardKey.arrowDown &&
+          (!wasVisible || p == _scrubberFocus)) {
+        if (!repeat) down();
+        return KeyEventResult.handled;
+      }
       osd.show();
       if (!wasVisible) {
         _scrubberFocus.requestFocus();
         return KeyEventResult.handled;
       }
-      final p = FocusManager.instance.primaryFocus;
       // DSN-047: the buttons stand above the timeline.
       if (k == LogicalKeyboardKey.arrowUp &&
           (p == _scrubberFocus || p == _rootFocus)) {

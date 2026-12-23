@@ -61,4 +61,41 @@ class ServerNoticePlanTest {
         assertTrue(ServerNoticePlan.notificationId("a") >= 0)
         assertTrue(ServerNoticePlan.notificationId("a") != ServerNoticePlan.notificationId("b"))
     }
+
+    /** BUG-072: the user's other devices, by their TXT records. */
+    @Test
+    fun aDeviceToJoinIsToldAboutOnce() {
+        // As pa-sync writes it.
+        val alone = ServerNoticePlan.parseAlone("""{"device_id":"me","marks":["0a1b2c3d","ffffffff"],"v":1}""")!!
+        assertEquals(ServerNoticePlan.Alone("me", setOf("0a1b2c3d", "ffffffff")), alone)
+        assertNull(ServerNoticePlan.parseAlone(null))
+        assertNull(ServerNoticePlan.parseAlone("{}"))
+
+        fun device(vararg txt: Pair<String, String>) = ServerNoticePlan.device(txt.toMap()::get, "instance", alone)
+        assertNull("this device", device("id" to "me", "fam" to "f-me"))
+        assertNull("a join under way", device("id" to "x", "fam" to "f-x", "join" to "f-tv"))
+        assertNull("no family", device("id" to "x"))
+        assertNull(device("id" to "x", "fam" to "../x"))
+        val tv = device("id" to "tv", "fam" to "f-tv", "name" to "ТВ", "src" to "12345678,0a1b2c3d")!!
+        assertEquals(ServerNoticePlan.Device("f-tv", "ТВ", sameSource = true), tv)
+        val pc = device("id" to "pc", "fam" to "f-tv", "name" to "PC", "src" to "12345678")!!
+        assertFalse(pc.sameSource)
+        assertEquals("instance", device("id" to "x", "fam" to "f-x")!!.name)
+
+        val now = 1_000_000L
+        // One family is one notice.
+        val told = ServerNoticePlan.toTell(listOf(tv, pc), emptyMap(), now)!!
+        assertEquals(ServerNoticePlan.Device("f-tv", "PC", sameSource = true), told)
+        val seen = ServerNoticePlan.parseSeen(ServerNoticePlan.withSeen(emptyMap(), listOf(told.seenKey), now))
+        assertEquals(mapOf("fam-f-tv" to now), seen)
+        assertNull(ServerNoticePlan.toTell(listOf(tv, pc), seen, now + day))
+    }
+
+    @Test
+    fun notNowKeepsDevicesQuiet() {
+        val prefs = """{"family_offer_snoozed_until":"5000","ui_locale":"ru"}"""
+        assertTrue(ServerNoticePlan.snoozed(prefs, 4_999))
+        assertFalse(ServerNoticePlan.snoozed(prefs, 5_000))
+        assertFalse(ServerNoticePlan.snoozed(null, 0))
+    }
 }

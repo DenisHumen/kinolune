@@ -2,11 +2,9 @@
 // TV-011 (ADR-0229, ADR-0136 §2): the one place the tvOS app asks whether a
 // Kinolune+ feature may be used. The Swift side of `Entitlements` in
 // pa-runtime (src/entitlements.rs) and of `PlusEntitlements` in the Flutter
-// app: the same stable feature names, and `LocalFree` as the only source
-// until accounts and the subscription reach the TV (SUB-010). Nothing here
-// talks to a backend; a later source (the core's EntitlementService over
-// UniFFI, fed by the signed token of pa-plus-token) replaces `LocalFree`
-// without changing the callers.
+// app: the same stable feature names. ``LocalFree`` is the answer without a
+// Kinolune+ account; with one, ``AccountModel`` answers from the account
+// (`AccountEntitlements`, SYNC-023). Nothing here talks to a backend.
 //
 // Free-forever features (the local library, playback, profiles, parental
 // control, App Lock, the status screen) never ask this.
@@ -47,7 +45,7 @@ private struct EntitlementsKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// The app's Kinolune+ entitlements (``LocalFree`` until accounts exist).
+    /// The app's Kinolune+ entitlements (``LocalFree`` without an account).
     var entitlements: any Entitlements {
         get { self[EntitlementsKey.self] }
         set { self[EntitlementsKey.self] = newValue }

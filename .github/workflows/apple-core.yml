@@ -487,6 +487,8 @@ jobs:
             echo "::warning::brew install ffmpeg failed, retry $try"; sleep $((try * 30))
           done
           ffmpeg -hide_banner -version | head -1
+          # The font inside the ASS test file (subtitle golden frames).
+          brew install --cask font-dejavu
       - name: Contract fixtures and QA-002 MKVs
         run: |
           "$PKG/scripts/make-fixtures.sh" "$RUNNER_TEMP/fixtures"

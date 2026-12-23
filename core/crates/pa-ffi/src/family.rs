@@ -20,6 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pa_catalog as c;
+use pa_catalog::cloud_rounds::{CloudAccess, CloudRounds};
 use pa_catalog::folder_loop::FolderSyncer;
 use pa_discovery::DeviceClass;
 use pa_sync::lan::service::{
@@ -136,6 +137,9 @@ pub enum FamilyChange {
     Library,
     /// The list of devices or who is online.
     Devices,
+    /// Own changes wait for the cloud: run
+    /// [`FamilySync::cloud_sync_now`] soon (SYNC-022, SYNC-023).
+    CloudPending,
 }
 
 /// Called on a core thread: return fast.
@@ -184,6 +188,36 @@ impl From<c::FolderSyncStatus> for FamilyFolder {
             last_sync_ms: s.last_sync_ms,
             last_error: s.last_error,
             devices: s.devices,
+        }
+    }
+}
+
+/// Sync through our cloud (Kinolune+, SUB-012, SYNC-023).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FamilyCloud {
+    pub enabled: bool,
+    /// End of the last round that reached the cloud (Unix ms).
+    pub last_sync_ms: Option<i64>,
+    /// `unpaired` (no family), `denied` (no Kinolune+ or the token was
+    /// refused), `unavailable`, `full` or `other`.
+    pub last_error: Option<String>,
+    /// Other devices of the family seen in the cloud.
+    pub devices: u32,
+    /// The subscription ended: the cloud is only read.
+    pub read_only: bool,
+    /// Own changes not in the cloud yet.
+    pub pending: u64,
+}
+
+impl From<c::CloudSyncStatus> for FamilyCloud {
+    fn from(s: c::CloudSyncStatus) -> Self {
+        Self {
+            enabled: s.enabled,
+            last_sync_ms: s.last_sync_ms,
+            last_error: s.last_error,
+            devices: u32::try_from(s.devices).unwrap_or(u32::MAX),
+            read_only: s.read_only,
+            pending: s.pending,
         }
     }
 }
@@ -323,6 +357,9 @@ pub struct FamilySync {
     library: Arc<CoreLibraryBrowser>,
     /// Folder sync while the app runs, as in the Flutter app (SYNC-023).
     folder: FolderSyncer,
+    cloud: CloudRounds,
+    /// Has the key that signs cloud requests ([`crate::cloud_device`]).
+    store: Arc<dyn pa_secrets::SecretStore>,
 }
 
 impl FamilySync {
@@ -333,13 +370,16 @@ impl FamilySync {
     ) -> Result<Arc<Self>> {
         library.catalog.set_source_secrets(Arc::clone(&store));
         let sync = Arc::new(Library(Arc::clone(&library.catalog)));
-        let service = Arc::new(SyncService::open(config, store, sync)?);
+        let service = Arc::new(SyncService::open(config, Arc::clone(&store), sync)?);
         library.set_family(&service);
         let folder = FolderSyncer::start(&library.catalog, &service);
+        let cloud = CloudRounds::start(&library.catalog, &service);
         Ok(Arc::new(Self {
             service,
             library,
             folder,
+            cloud,
+            store,
         }))
     }
 
@@ -429,6 +469,43 @@ impl FamilySync {
         Ok(status.map_err(FamilyError::failed)?.into())
     }
 
+    /// Sync through the cloud and how its last round went.
+    pub fn cloud_sync(&self) -> Result<FamilyCloud> {
+        let status = self.library.catalog.cloud_sync_status();
+        Ok(status.map_err(FamilyError::failed)?.into())
+    }
+
+    /// Turns sync through the cloud on or off; the app runs
+    /// [`cloud_sync_now`](Self::cloud_sync_now) next.
+    pub fn set_cloud_sync(&self, on: bool) -> Result<FamilyCloud> {
+        let catalog = &self.library.catalog;
+        let status = catalog.set_cloud_sync(on, self.service.device_id());
+        Ok(status.map_err(FamilyError::failed)?.into())
+    }
+
+    /// One round against `base_url` (the account backend) with the `sync`
+    /// service token of `account_id`: after [`FamilyChange::CloudPending`],
+    /// when the backend says that another device wrote, when the app comes
+    /// to the front and every few minutes. Everything is sealed with the
+    /// family's key. Blocks on the network.
+    pub fn cloud_sync_now(
+        &self,
+        base_url: String,
+        account_id: String,
+        service_token: String,
+    ) -> Result<FamilyCloud> {
+        let access = CloudAccess {
+            base_url,
+            account_id,
+            service_token,
+            store: Arc::clone(&self.store),
+        };
+        let status = self
+            .cloud
+            .round(&self.library.catalog, &*self.service, access);
+        Ok(status.map_err(FamilyError::failed)?.into())
+    }
+
     /// Where the player here is, every second while it plays and at once on
     /// pause and stop: the other devices move their progress with it, and
     /// the folder gets it within a second or two (SYNC-014, SYNC-023).
@@ -493,6 +570,7 @@ impl FamilySync {
                     ServiceEvent::DevicesChanged | ServiceEvent::Paired { .. } => {
                         listener.on_change(FamilyChange::Devices);
                     }
+                    ServiceEvent::CloudPending => listener.on_change(FamilyChange::CloudPending),
                     ServiceEvent::Takeover(t) => {
                         if catalog.sync_profile().ok().as_ref() != Some(&t.profile) {
                             continue;

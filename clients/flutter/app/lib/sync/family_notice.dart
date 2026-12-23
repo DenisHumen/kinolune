@@ -9,6 +9,10 @@
 // the notifications quiet for the same week. A tap opens Home, where the
 // banner joins in two steps (SYNC-015).
 //
+// With the app closed the agent on Linux and the LAN check on Android do the
+// same (pa-server-notice, ServerNoticeWorker); `server-notices.json` keeps
+// them and the app from telling twice ([familySeenKey]).
+//
 // The same source: this device hands the addresses of its sources to the
 // core ([DeviceSync.setSourceMarks]); only short hashed marks of network
 // sources go on the LAN, never the addresses, paths or passwords.
@@ -19,6 +23,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../services/preferences.dart';
+import '../sources/server_notice.dart';
 import '../sources/source_manager.dart';
 import 'device_sync.dart';
 
@@ -39,6 +44,9 @@ const kFamilyNoticeChannelId = 'family_devices';
 
 /// The notification id: one at a time, a newer one replaces it.
 const kFamilyNoticeId = 0x0F4A1172;
+
+/// The key of family [id] among the shown notices of [ServerNoticeSeen].
+String familySeenKey(String id) => 'fam-$id';
 
 /// How many notified devices are remembered.
 const _keep = 64;
@@ -69,12 +77,13 @@ Future<List<String>> networkSourceAddresses(SourceManager manager) async {
 }
 
 /// Hands the addresses of this device's sources to the core (marks only go
-/// on the LAN). Errors are swallowed: the hint is a nicety.
+/// on the LAN; a device of a family only answers lone devices that have the
+/// same source). Errors are swallowed: the hint is a nicety.
 Future<void> shareSourceMarks(
   DeviceSync sync,
   Future<List<String>> Function() addresses,
 ) async {
-  if (!sync.available || sync.paired) return;
+  if (!sync.available) return;
   try {
     await sync.setSourceMarks(await addresses());
   } catch (e) {
@@ -91,6 +100,7 @@ class FamilyNotices {
     required this.sourceAddresses,
     required this.show,
     this.inFront = _never,
+    this.shown,
     DateTime Function()? clock,
     this.interval = const Duration(minutes: 1),
     this.firstDelay = const Duration(seconds: 20),
@@ -109,6 +119,9 @@ class FamilyNotices {
   /// there, and a notification would ask for the permission in the middle of
   /// the first run (BUG-155).
   final bool Function() inFront;
+
+  /// What was told about while the app was closed.
+  final ServerNoticeSeen? shown;
 
   static bool _never() => false;
 
@@ -160,11 +173,8 @@ class FamilyNotices {
     if (_busy || !sync.available) return false;
     _busy = true;
     try {
-      if (sync.paired) {
-        stop();
-        return false;
-      }
       await shareSourceMarks(sync, sourceAddresses);
+      if (sync.paired) return false;
       if (inFront() || await _snoozed()) return false;
       List<NearbyFamily> families;
       try {
@@ -175,13 +185,19 @@ class FamilyNotices {
       final seen = await _seen();
       final fresh = <String>[];
       FamilyNotice? notice;
+      final told = <String>{};
       for (final f in families) {
+        final toldBefore =
+            await shown?.isSeen(familySeenKey(f.familyId)) ?? false;
         for (final name in f.devices) {
           final key = '${f.familyId}/$name';
           final keys = [key, if (f.sharedSources > 0) '$key/src'];
-          final unseen = keys.where((k) => !seen.contains(k)).toList();
+          final unseen = keys
+              .where((k) => !seen.contains(k) && !(toldBefore && k == key))
+              .toList();
           if (unseen.isEmpty) continue;
           fresh.addAll(unseen);
+          told.add(f.familyId);
           notice ??= FamilyNotice(
             device: name,
             sameSource: f.sharedSources > 0,
@@ -194,6 +210,9 @@ class FamilyNotices {
         Preferences.familyNoticeSeen,
         jsonEncode(next.sublist(next.length > _keep ? next.length - _keep : 0)),
       );
+      for (final id in told) {
+        await shown?.mark(familySeenKey(id));
+      }
       return true;
     } finally {
       _busy = false;

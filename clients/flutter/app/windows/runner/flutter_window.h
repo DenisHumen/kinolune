@@ -69,6 +69,9 @@ class FlutterWindow : public Win32Window {
 
   // PLAY-DSK-003: HDR video under the window.
   std::unique_ptr<VideoWindow> video_window_;
+  // PLAY-DSK-004: what a receiver takes (`app.kinolune/audio_passthrough`).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      passthrough_channel_;
 
   // Made with the first playback.
   std::unique_ptr<SystemMedia> system_media_;

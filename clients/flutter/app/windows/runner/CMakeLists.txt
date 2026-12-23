@@ -7,6 +7,7 @@ project(runner LANGUAGES CXX)
 #
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
+  "audio_formats.cpp"
   "display_mode.cpp"
   "flutter_window.cpp"
   "main.cpp"
@@ -41,6 +42,8 @@ target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "dxgi.lib")
 # DSN-031: RegGetValueW (the system "Transparency effects" switch).
 target_link_libraries(${BINARY_NAME} PRIVATE "advapi32.lib")
+# PLAY-DSK-004: CoCreateInstance (what the audio device takes).
+target_link_libraries(${BINARY_NAME} PRIVATE "ole32.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # PLAY-DSK-006: the Windows media panel. A target of its own: C++/WinRT needs

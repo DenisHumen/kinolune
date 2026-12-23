@@ -129,6 +129,17 @@ pub trait FolderPeer: Send + Sync {
     fn library_changed(&self);
 }
 
+/// The sync of this device as the cloud sees it (SYNC-022, SYNC-023): also
+/// the letters of the family, for devices that never share a network.
+pub trait CloudPeer: FolderPeer {
+    /// Own changes wait for the cloud: a round is due.
+    fn cloud_pending(&self);
+    /// `(mark, text)` for the other devices; `None` without a family.
+    fn family_mail(&self) -> Result<Option<(String, String)>, String>;
+    /// Takes over what another device wrote; `true` when the family changed.
+    fn take_family_mail(&self, text: &str) -> Result<bool, String>;
+}
+
 impl std::fmt::Debug for dyn FolderTrust + '_ {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "FolderTrust({})", self.device_id())
