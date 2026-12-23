@@ -289,10 +289,7 @@ mod tests {
         c.save_trailer_choice(item, "ru,ja", 11, Some(&video()))
             .unwrap();
         c.refuse_trailer("youtube", &video().video_key).unwrap();
-        assert!(
-            c.is_trailer_refused("youtube", &video().video_key)
-                .unwrap()
-        );
+        assert!(c.is_trailer_refused("youtube", &video().video_key).unwrap());
         assert_eq!(c.trailer_choice(item, "ru,ja", 11).unwrap(), None);
         let langs = |_: Option<&str>| "ru,ja".to_owned();
         assert!(
