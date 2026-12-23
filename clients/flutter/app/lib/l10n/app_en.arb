@@ -8876,6 +8876,7 @@
   "@sourcesErrorDetails": {
     "description": "Expands the technical error message."
   },
+  "sourcesErrorHoldsAdded": "A folder inside this one is already in the library as a separate source. Remove that source first, then add this folder.",
   "sourcesErrorHostKeyChanged": "The server's key has changed, so the connection was refused and the password was not sent. If the server was reinstalled, clear the server key in the source settings; otherwise someone may be intercepting the connection.",
   "sourcesErrorInvalid": "The source settings were not accepted. Check the address and the options.",
   "sourcesErrorInvalidPath": "The path contains characters this source does not allow.",
@@ -9165,6 +9166,7 @@
       }
     }
   },
+  "sourcesRemoveDownloads": "Copies downloaded from it to this device will be deleted.",
   "sourcesRemoveEverywhere": "It will also disappear from your other devices.",
   "@sourcesRemoveEverywhere": {
     "description": "Added to the confirmation of removing a source that syncs between devices."
