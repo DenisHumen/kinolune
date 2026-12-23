@@ -178,6 +178,7 @@ mod sources;
 pub mod subtitle_search;
 mod subtitles;
 mod sync;
+mod title_models;
 mod trailer_choice;
 mod twitch_auth;
 mod twitch_source;
@@ -242,6 +243,7 @@ pub use pa_metadata;
 pub use pa_recognition::content::ContentKind;
 pub use pa_scanner::CancelToken;
 pub use pa_sync;
+pub use pa_translate;
 pub use pending::PendingWork;
 pub use personal::{
     ContentType, Lock, LockKind, PersonalFilter, PersonalFolder, PersonalItem, PersonalLibraryInfo,
@@ -266,6 +268,7 @@ pub use subtitle_search::{
     SubtitleTarget,
 };
 pub use subtitles::Sidecar;
+pub use title_models::{TitleModels, TitleTranslator};
 pub use trailer_choice::{StoredTrailer, TrailerChoice, TrailerDue};
 pub use twitch_source::{Reach, Route, TwitchResume, TwitchSource};
 

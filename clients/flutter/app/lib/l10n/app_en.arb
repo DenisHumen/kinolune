@@ -112,6 +112,10 @@
   "aboutSupportTitle": "Support the project",
   "aboutThirdParty": "Playback uses libmpv and FFmpeg, shared libraries under the GNU LGPL v2.1+ (source: mpv.io, ffmpeg.org). Typeface: Inter, SIL Open Font License 1.1. Full texts are in “Open-source licences”.",
   "aboutThirdPartyNotices": "Third-party notices",
+  "aboutTitleModelsNotice": "The models that translate titles for the search on this device are made by Mozilla and available under the Mozilla Public License 2.0.",
+  "@aboutTitleModelsNotice": {
+    "description": "Attribution in About (META-041)."
+  },
   "aboutTmdbHeading": "Metadata and images",
   "aboutTvdbHeading": "TheTVDB (with your key)",
   "@aboutTvdbHeading": {
@@ -3329,6 +3333,18 @@
   "@homeUpNext": {
     "description": "Home row: the next episode of shows the user finished an episode of."
   },
+  "installCountNoticeBody": "Once a day Kinolune tells our server that it is installed: the platform, the app version and a random number that changes every day. No account, no device id, nothing about your library or what you watch.",
+  "@installCountNoticeBody": {
+    "description": "SUB-030: what is sent"
+  },
+  "installCountNoticeTitle": "Counting installs",
+  "@installCountNoticeTitle": {
+    "description": "SUB-030: title of the one-time home card"
+  },
+  "installCountNoticeWhere": "You can turn it off at any time: Settings → Privacy → «Count this install».",
+  "@installCountNoticeWhere": {
+    "description": "SUB-030: where the switch is"
+  },
   "justWatchContinue": "Continue",
   "@justWatchContinue": {
     "description": "UI-047: row of started titles on the 'just watch' screen."
@@ -5432,7 +5448,7 @@
   "personalFolderUp": "Up",
   "personalFolderWholeSource": "Use this folder to add the whole source, or open a folder inside.",
   "personalFolders": "Folders",
-  "personalIntro": "Your own videos: home videos, ambient loops, anything. They are never recognised, never sent to the internet and never show up in the shared library.",
+  "personalIntro": "Your own videos. Never sent to the internet.",
   "personalLockLabel": "Lock",
   "personalLockNone": "None",
   "personalLockNow": "Lock",
@@ -6435,6 +6451,10 @@
         "type": "int"
       }
     }
+  },
+  "reviewWhyTranslated": "found by a translation of the title",
+  "@reviewWhyTranslated": {
+    "description": "Review reason (META-041): the title was translated on the device and the work found by the translation."
   },
   "reviewWhyUnplaced": "some files have no place among the episodes",
   "@reviewWhyUnplaced": {
@@ -7892,6 +7912,14 @@
       }
     }
   },
+  "settingsInstallCount": "Count this install",
+  "@settingsInstallCount": {
+    "description": "SUB-030: switch"
+  },
+  "settingsInstallCountSubtitle": "Once a day: platform, app version and a random number of that day. Nothing about you or your library.",
+  "@settingsInstallCountSubtitle": {
+    "description": "SUB-030: switch subtitle"
+  },
   "settingsLanguageBasicSubtitle": "Interface, audio and subtitles. By default the interface follows the system.",
   "settingsLanguageEnglish": "English",
   "@settingsLanguageEnglish": {
@@ -7933,7 +7961,7 @@
   "@settingsMusicExclusive": {
     "description": "Music settings on Windows and Linux: the switch of the exclusive output (MUS-009). Keep the term bit-perfect."
   },
-  "settingsMusicExclusiveSubtitle": "Other apps are silent while music plays, and the system volume may not work: turn your amplifier down first. Marked “bit-perfect” when the volume is 100% and ReplayGain and the equalizer are off.",
+  "settingsMusicExclusiveSubtitle": "Other apps go silent. Turn the amplifier down first",
   "@settingsMusicExclusiveSubtitle": {
     "description": "Under the switch of exclusive output (MUS-009)."
   },
@@ -7983,6 +8011,15 @@
   "settingsPlaybackTitle": "Playback",
   "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others).",
   "@settingsPrivacyBody": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsPrivacyBodyCounted": "{appName} does not know what is in your library or what you watch. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others). A cloud account is only for Kinolune+.",
+  "@settingsPrivacyBodyCounted": {
+    "description": "SUB-030: the privacy section in builds with our backend",
     "placeholders": {
       "appName": {
         "type": "String"
@@ -8328,6 +8365,35 @@
   "settingsSubtitlesTitle": "Subtitles",
   "settingsTakeoverPause": "Pause when another device takes over",
   "settingsTakeoverPauseSubtitle": "Starting the same title on another device of the family pauses it here.",
+  "settingsTitleModelsDelete": "Delete translation models",
+  "@settingsTitleModelsDelete": {
+    "description": "Button (META-041) that deletes the downloaded title translation models."
+  },
+  "settingsTitleModelsDeleted": "Translation models deleted",
+  "settingsTitleModelsNotDeleted": "The models could not be deleted",
+  "settingsTitleModelsSize": "{size} on this device. If needed again, they are downloaded again",
+  "@settingsTitleModelsSize": {
+    "description": "Subtitle of the delete button; size is like «18 MB».",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTitleTranslation": "Translate titles for search",
+  "@settingsTitleTranslation": {
+    "description": "Switch (META-041): a Russian or Ukrainian title no database knows is translated to English on the device and searched again."
+  },
+  "settingsTitleTranslationSubtitle": "Titles no database knows are searched in English. Translated on the device",
+  "settingsTitleTranslationSubtitleSize": "Titles no database knows are searched in English. Translated on the device, up to {size} to download per language",
+  "@settingsTitleTranslationSubtitleSize": {
+    "description": "Subtitle of the switch; size is like «13 MB».",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "settingsTmdbHint": "Get a free key at themoviedb.org: Settings > API.",
   "settingsTmdbKeyLabel": "TMDB API key (v3) or read access token",
   "settingsTmdbKeyRemoved": "TMDB key removed",
@@ -12484,11 +12550,15 @@
   "@webUploadNoNetwork": {
     "description": "When the device has no private network address."
   },
+  "webUploadPageChoose": "Choose files",
+  "@webUploadPageChoose": {
+    "description": "Button of the upload page in the computer's browser."
+  },
   "webUploadPageFailed": "not sent",
   "@webUploadPageFailed": {
     "description": "Status of a failed file on the page."
   },
-  "webUploadPageHint": "Choose files: they go to Kinolune on your phone.",
+  "webUploadPageHint": "or drop them here",
   "@webUploadPageHint": {
     "description": "Hint on the page in the computer's browser."
   },
@@ -12506,7 +12576,7 @@
       }
     }
   },
-  "webUploadPrivacy": "The page works only while this screen is open and can only receive files.",
+  "webUploadPrivacy": "Works while this screen is open",
   "@webUploadPrivacy": {
     "description": "Privacy note under the address."
   },
@@ -12514,7 +12584,7 @@
   "@webUploadReceived": {
     "description": "Header of the list of received files."
   },
-  "webUploadSteps": "Open this address in a browser on a computer on the same network (or scan the QR code) and choose files. They will land here.",
+  "webUploadSteps": "Open this address on a computer",
   "@webUploadSteps": {
     "description": "Instructions on the web upload screen."
   },

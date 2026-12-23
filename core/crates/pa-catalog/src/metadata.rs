@@ -140,8 +140,10 @@ pub const REVIEW: f64 = 0.70;
 ///   Ukrainian titles the earlier versions left unfound;
 /// - `scorer_v5` (META-038): seasons decided from the whole release folder;
 /// - `scorer_v6` (META-041): the cascade asks the anime database on the
-///   device first and finds films and Ukrainian names by it.
-pub const MODEL_VERSION: &str = "scorer_v6";
+///   device first and finds films and Ukrainian names by it;
+/// - `scorer_v7` (META-041): titles nobody knows are translated on the
+///   device and searched in English.
+pub const MODEL_VERSION: &str = "scorer_v7";
 
 /// SQL (on `matches AS m`): a match of a `not_found` work that carries
 /// the version of the scorer that found nothing (BUG-009): an automatic
@@ -244,6 +246,9 @@ pub struct MetadataProviders {
     /// left undecided ask the user's model to pick among our candidates.
     /// `None` (the default) or AI off: no request.
     pub ai: Option<AiFallback>,
+    /// Translates Russian and Ukrainian titles no database knows, on the
+    /// device (META-041, [`crate::TitleModels`]). `None`: not translated.
+    pub translator: Option<Arc<dyn crate::TitleTranslator>>,
 }
 
 impl std::fmt::Debug for MetadataProviders {
@@ -256,6 +261,7 @@ impl std::fmt::Debug for MetadataProviders {
             .field("anime_titles", &self.anime_titles.as_ref().map(|t| t.len()))
             .field("extra", &self.extra)
             .field("ai", &self.ai)
+            .field("translator", &self.translator.is_some())
             .finish()
     }
 }
@@ -305,6 +311,7 @@ impl MetadataProviders {
             anime_titles: None,
             extra: ExtraProviders::live(cache, tvdb_key, tvdb_pin, fanart_personal_key),
             ai: None,
+            translator: None,
         }
     }
 
@@ -2364,6 +2371,7 @@ fn cascade_into(
                 .or(l.anilist.map(IdRef::AniList))?;
             Some(AnimeHit::from(providers.anime_titles.as_deref()?.find(id)?))
         }),
+        translator: providers.translator.as_deref(),
     };
     let mut trace = json!({});
     let verdict = match cascade::run(&work.query(), first, &mut sources, &mut trace) {
@@ -2411,13 +2419,18 @@ fn cascade_into(
             ex["tmdb"] = json!({
                 "id": data.details.id,
                 "kind": data.kind.as_str(),
-                "via": "cascade",
+                "via": if v.translated { "translation" } else { "cascade" },
                 "query": v.query,
                 "agreed": v.agreed,
                 "score": round3(v.confidence),
             });
             ex["signals"] = serde_json::to_value(MatchSignals {
-                provider: "cascade".to_owned(),
+                provider: if v.translated {
+                    "translation"
+                } else {
+                    "cascade"
+                }
+                .to_owned(),
                 title: round3(v.confidence),
                 tier: "variant".to_owned(),
                 matched_title: data.details.title.clone(),

@@ -34,7 +34,7 @@ import 'ui_settings.dart';
 import 'watch_marks.dart';
 
 // These functions are ignored because they are not marked as `pub`: `ai_fallback`, `ai_settings`, `anidb_account`, `anime_lists`, `app_lock`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// `true` if `path` is a database of the Dart `pa_library` v0.
 Future<bool> isLegacyV0Library({required String path}) =>
@@ -248,6 +248,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   Future<void> deleteProfile({required PlatformInt64 id, String? parentToken});
 
   Future<void> deleteShelf({required PlatformInt64 id});
+
+  /// Deletes the translation models; a title that needs one downloads it
+  /// again while the setting is on.
+  Future<void> deleteTitleModels();
 
   /// What the Detail screen shows besides the item row (UI-009): genres,
   /// logo, ratings, ids, cast and crew, extras and the probe data of the
@@ -1214,6 +1218,9 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// that was not taken yet (LIB-030): tell the user, then scan.
   CoreRepairSummary? takeRepair();
 
+  /// The title translation models on the device (META-041).
+  Future<CoreTitleModels> titleModels();
+
   /// The lyrics stored with the file `rel_path` of source `source_id`
   /// (as in `CoreItem`): embedded tags and the `.lrc` next to it. A file
   /// without lyrics gives an empty result; fails with `unavailable` when
@@ -1679,6 +1686,15 @@ class CoreMetadataSettings {
   /// default).
   final bool animeDataUpdates;
 
+  /// «Перевод названий для поиска» (META-041): Russian and Ukrainian
+  /// titles no database knows are translated to English on the device and
+  /// searched again. On by default in the app.
+  final bool titleTranslation;
+
+  /// A missing translation model may be downloaded now (13 MB a
+  /// language); off on mobile data.
+  final bool titleModelsDownload;
+
   /// Ask again at once for works whose last fetch failed (the network
   /// came back, LIB-024) instead of waiting for their retry time.
   final bool retryFailed;
@@ -1727,6 +1743,8 @@ class CoreMetadataSettings {
     required this.cacheDir,
     this.animeDbBundled,
     required this.animeDataUpdates,
+    required this.titleTranslation,
+    required this.titleModelsDownload,
     required this.retryFailed,
     required this.animeFrameSearch,
     this.anidbUsername,
@@ -1748,6 +1766,8 @@ class CoreMetadataSettings {
       cacheDir.hashCode ^
       animeDbBundled.hashCode ^
       animeDataUpdates.hashCode ^
+      titleTranslation.hashCode ^
+      titleModelsDownload.hashCode ^
       retryFailed.hashCode ^
       animeFrameSearch.hashCode ^
       anidbUsername.hashCode ^
@@ -1771,6 +1791,8 @@ class CoreMetadataSettings {
           cacheDir == other.cacheDir &&
           animeDbBundled == other.animeDbBundled &&
           animeDataUpdates == other.animeDataUpdates &&
+          titleTranslation == other.titleTranslation &&
+          titleModelsDownload == other.titleModelsDownload &&
           retryFailed == other.retryFailed &&
           animeFrameSearch == other.animeFrameSearch &&
           anidbUsername == other.anidbUsername &&
@@ -2209,6 +2231,28 @@ class CoreSource {
           username == other.username &&
           localRoot == other.localRoot &&
           autoScan == other.autoScan;
+}
+
+/// The title translation models on the device (META-041).
+class CoreTitleModels {
+  /// Bytes they take; 0: none downloaded.
+  final int bytes;
+
+  /// Bytes a download of one language takes at most.
+  final int downloadBytes;
+
+  const CoreTitleModels({required this.bytes, required this.downloadBytes});
+
+  @override
+  int get hashCode => bytes.hashCode ^ downloadBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreTitleModels &&
+          runtimeType == other.runtimeType &&
+          bytes == other.bytes &&
+          downloadBytes == other.downloadBytes;
 }
 
 /// A v0 source and the source it became.

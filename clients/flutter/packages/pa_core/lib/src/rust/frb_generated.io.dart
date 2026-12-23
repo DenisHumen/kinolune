@@ -1924,6 +1924,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTextFacet dco_decode_core_text_facet(dynamic raw);
 
   @protected
+  CoreTitleModels dco_decode_core_title_models(dynamic raw);
+
+  @protected
   CoreTouched dco_decode_core_touched(dynamic raw);
 
   @protected
@@ -4994,6 +4997,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTextFacet sse_decode_core_text_facet(SseDeserializer deserializer);
+
+  @protected
+  CoreTitleModels sse_decode_core_title_models(SseDeserializer deserializer);
 
   @protected
   CoreTouched sse_decode_core_touched(SseDeserializer deserializer);
@@ -9115,6 +9121,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_core_text_facet(CoreTextFacet self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_title_models(
+    CoreTitleModels self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_core_touched(CoreTouched self, SseSerializer serializer);

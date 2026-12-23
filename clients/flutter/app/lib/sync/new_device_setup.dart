@@ -76,6 +76,7 @@ final Set<String> setupSettingKeys = {
   Preferences.stillWatchingAfter,
   Preferences.trickplayGenerate,
   Preferences.animeDataUpdates,
+  Preferences.titleTranslation,
   Preferences.defaultEpisodeOrder,
   Preferences.metadataLanguage,
   Preferences.musicGapless,

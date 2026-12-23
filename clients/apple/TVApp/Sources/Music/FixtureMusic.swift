@@ -64,7 +64,7 @@ final class FixtureMusic: MusicBrowsing, @unchecked Sendable {
                 MusicTrackInfo(
                     id: "t\((a + 1) * 100 + n + 1)", title: title, artist: album.artist, album: album.title,
                     albumKey: key, disc: 1, number: Int64(n + 1),
-                    durationMs: short ? 6000 : Int64(150 + 17 * n) * 1000, format: "FLAC 24/96", artwork: art
+                    durationMs: short ? 10000 : Int64(150 + 17 * n) * 1000, format: "FLAC 24/96", artwork: art
                 )
             }
             tracks += list

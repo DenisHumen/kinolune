@@ -46,6 +46,9 @@
 //! language = "ru-RU"        # TMDB language
 //! tmdb_api_key = "…"        # optional: own key instead of the build's
 //! anime_data_updates = true # anime-offline-database and Anime-Lists updates
+//! title_translation = true  # Russian and Ukrainian titles nobody knows are
+//!                           # translated on the server for the search; the
+//!                           # models (13 MB a language) come from Mozilla
 //! ed2k = true               # background ed2k hashes of local files
 //! refresh_hours = 6         # how often stale/failed works are retried
 //!
@@ -569,6 +572,10 @@ pub struct MetadataConfig {
     /// Download updates of the anime databases (anime-offline-database,
     /// Anime-Lists) at most once a day.
     pub anime_data_updates: bool,
+    /// Translate Russian and Ukrainian titles no database knows to English
+    /// for the search, on the server itself (META-041). The model of a
+    /// language is downloaded when a title first needs it.
+    pub title_translation: bool,
     /// Compute ed2k hashes of local files in the background (AniDB).
     pub ed2k: bool,
     /// Hours between background metadata runs (stale and failed works).
@@ -585,6 +592,7 @@ impl Default for MetadataConfig {
             tvdb_pin: None,
             fanart_api_key: None,
             anime_data_updates: true,
+            title_translation: true,
             ed2k: true,
             refresh_hours: 6,
         }
@@ -601,6 +609,7 @@ impl std::fmt::Debug for MetadataConfig {
             .field("tvdb_api_key", &self.tvdb_api_key.as_ref().map(|_| "…"))
             .field("fanart_api_key", &self.fanart_api_key.as_ref().map(|_| "…"))
             .field("anime_data_updates", &self.anime_data_updates)
+            .field("title_translation", &self.title_translation)
             .field("ed2k", &self.ed2k)
             .field("refresh_hours", &self.refresh_hours)
             .finish_non_exhaustive()
