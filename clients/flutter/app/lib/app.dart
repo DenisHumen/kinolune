@@ -389,7 +389,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
     _noticeFeeds.dispose();
     _noticeFeeds = NoticeFeeds(services)..start();
     _continueWidget.dispose();
-    _continueWidget = _newContinueWidget(services)..start().ignore();
+    _continueWidget = _newContinueWidget(services);
+    // The home screen shows the user's library, never the demo: a card would
+    // stay there after the app is closed and lead nowhere.
+    if (identical(services, widget.services)) _continueWidget.start().ignore();
     setState(() => _services = services);
   }
 
