@@ -36,6 +36,7 @@ struct Running {
     task: tokio::task::JoinHandle<Result<(), pa_server::Error>>,
     hub_id: String,
     events: pa_server::events::Events,
+    hub: pa_server::sync::Hub,
 }
 
 impl Running {
@@ -55,6 +56,7 @@ impl Running {
         let addr = server.local_addr().unwrap();
         let hub_id = server.hub().hub_id().to_owned();
         let events = server.events().clone();
+        let hub = server.hub().clone();
         let (stop, stopped) = oneshot::channel::<()>();
         let task = tokio::spawn(server.run(async {
             let _ = stopped.await;
@@ -65,6 +67,7 @@ impl Running {
             task,
             hub_id,
             events,
+            hub,
         }
     }
 
@@ -100,7 +103,15 @@ async fn recv(ws: &mut Ws) -> Option<Message> {
 
 /// Nothing arrives for a while.
 async fn silent(ws: &mut Ws) {
-    let next = tokio::time::timeout(Duration::from_millis(300), ws.next()).await;
+    let next = tokio::time::timeout(Duration::from_millis(300), async {
+        loop {
+            match ws.next().await {
+                Some(Ok(WsMessage::Ping(_))) => {}
+                other => return other,
+            }
+        }
+    })
+    .await;
     assert!(next.is_err(), "unexpected frame {next:?}");
 }
 
@@ -911,4 +922,81 @@ async fn a_device_gets_its_own_ops_back_after_a_rollback() {
         .count();
     assert_eq!(again, 0, "nothing it already has");
     hub.stop().await;
+}
+
+/// SYNC-019: a compacted hub keeps only the newest op of a title. A device
+/// that starts with an empty log gets it with the place the log goes on
+/// from; an op that was dropped is acked and goes no further; all of it
+/// holds after a restart.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_compacted_hub_brings_a_new_device_up_to_date() {
+    let tmp = tempfile::tempdir().unwrap();
+    let run = Running::start(tmp.path()).await;
+    let (mut phone, _) = connect(run.addr, "phone", None).await;
+    let ops: Vec<Op> = (1..=5)
+        .map(|n| progress_op("phone", 1, n * 1_000, 1_000 + n))
+        .collect();
+    for op in &ops {
+        send(&mut phone, &Message::Op(OpFrame::plain(op).unwrap())).await;
+    }
+    drain(&mut phone).await;
+    let before = run.hub.vector();
+    let hub = run.hub.clone();
+    let done = tokio::task::spawn_blocking(move || hub.compact())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((done.folded, done.gone.len()), (5, 4));
+
+    let check = async |run: &Running, head: u64| {
+        let (mut tv, hello) = connect_as(
+            run.addr,
+            "tv",
+            ProtoRange::LOCAL,
+            Some(VersionVector::default()),
+        )
+        .await;
+        assert_eq!(hello.head.unwrap().seq, head);
+        assert_eq!(hello.vv.unwrap(), before);
+        let got = drain(&mut tv).await;
+        let origin = run.hub_id.clone();
+        match got.as_slice() {
+            [
+                Message::Base(first),
+                Message::Op(op),
+                Message::Base(last),
+                Message::Change(_),
+            ] => {
+                assert_eq!(first.heads[&origin].seq, 5);
+                assert!(!first.done && last.done);
+                assert_eq!(op.op_id, ops[4].op_id);
+            }
+            other => panic!("{other:?}"),
+        }
+        tv
+    };
+    let mut tv = check(&run, 5).await;
+
+    // The phone sends a dropped op again, as a log entry of the hub.
+    let old = OpFrame::plain(&ops[0]).unwrap();
+    let entry = pa_sync::nodelog::Entry {
+        origin: run.hub_id.clone(),
+        seq: 1,
+        prev: pa_sync::nodelog::GENESIS.to_owned(),
+        op_id: old.op_id,
+        payload: old.payload.clone(),
+    };
+    send(&mut phone, &Message::Op(entry.frame())).await;
+    let answer = drain(&mut phone).await;
+    assert!(
+        matches!(answer.as_slice(), [Message::Ack(a)] if a.op_id == ops[0].op_id && a.seq.is_none()),
+        "{answer:?}"
+    );
+    assert!(drain(&mut tv).await.is_empty());
+    drop((phone, tv));
+    run.stop().await;
+
+    let run = Running::start(tmp.path()).await;
+    drop(check(&run, 5).await);
+    run.stop().await;
 }
