@@ -143,26 +143,30 @@ ext="$here/../../external/baselines"
 m4="$(mktemp -d)"
 trap 'rm -rf "$misses" "${tmp:-}" "$m4"' EXIT
 syn=(--synthetic-tmdb "$out/title-catalog.jsonl" --synthetic-tmdb "$out/tmdb-anime-catalog.jsonl")
+# Every system gets the AniDB number of a series with a single entry.
+python3 "$here/catalog.py" --anime-lists > "$out/anime-lists-synthetic.xml"
+lists=(--anime-lists "$out/anime-lists-synthetic.xml")
 summary=()
 for p in guessit hunch; do
     "$bin/pa-eval" run --recognizer search --name "$p+search" --parses "$out/meta004-$p.parses.jsonl" \
-        "${syn[@]}" --threshold 0.5 --json "$m4/$p.json" --md "$out/meta004-$p.md" "$corpus"/*.jsonl
+        "${syn[@]}" "${lists[@]}" --threshold 0.5 --json "$m4/$p.json" --md "$out/meta004-$p.md" "$corpus"/*.jsonl
     summary+=("$p + поиск, топ-1=$m4/$p.json")
 done
 "$bin/pa-eval" run --recognizer search --parses "$out/meta004-guessit.parses.jsonl" --name guessit+search \
-    "${syn[@]}" --threshold 0.8 --json "$m4/guessit-t080.json" --md /dev/null "$corpus"/*.jsonl
+    "${syn[@]}" "${lists[@]}" --threshold 0.8 --json "$m4/guessit-t080.json" --md /dev/null "$corpus"/*.jsonl
 summary+=("guessit + поиск, порог 0.8=$m4/guessit-t080.json")
-"$bin/pa-eval" run --recognizer search "${syn[@]}" --threshold 0.5 \
+"$bin/pa-eval" run --recognizer search "${syn[@]}" "${lists[@]}" --threshold 0.5 \
     --json "$m4/parser.json" --md "$out/meta004-parser.md" "$corpus"/*.jsonl
 summary+=("парсер Kinolune + поиск, топ-1=$m4/parser.json")
-if [ -f "$out/meta004-jellyfin.predictions.jsonl" ]; then
-    "$bin/pa-eval" run --recognizer recorded --name jellyfin \
-        --predictions "$out/meta004-jellyfin.predictions.jsonl" --threshold 0.5 \
-        --json "$m4/jellyfin.json" --md "$out/meta004-jellyfin.md" "$corpus"/*.jsonl
-    summary+=("Jellyfin=$m4/jellyfin.json")
-fi
+for p in jellyfin jellyfin-anidb; do
+    [ -f "$out/meta004-$p.predictions.jsonl" ] || continue
+    "$bin/pa-eval" run --recognizer recorded --name "$p" \
+        --predictions "$out/meta004-$p.predictions.jsonl" "${lists[@]}" --threshold 0.5 \
+        --json "$m4/$p.json" --md "$out/meta004-$p.md" "$corpus"/*.jsonl
+    if [ "$p" = jellyfin ]; then name="Jellyfin, TMDB"; else name="Jellyfin, TMDB + AniDB"; fi
+    summary+=("$name=$m4/$p.json")
+done
 if [ -f "$aod" ]; then
-    lists=(--anime-lists "$out/anime-lists-synthetic.xml")
     "$bin/pa-eval" run --recognizer tmdb "${syn[@]}" "${lists[@]}" --anime "$aod" --threshold 0.92 \
         --json "$m4/library.json" --md /dev/null "$corpus"/*.jsonl
     "$bin/pa-eval" run --recognizer scorer --anime "$aod" --catalog "$out/title-catalog.jsonl" \

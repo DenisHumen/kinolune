@@ -10,32 +10,32 @@
     "cases": 1613,
     "input_files": 4561,
     "splits": {
-      "dev": 372,
-      "train": 1241
+      "dev": 355,
+      "train": 1258
     }
   },
   "overall": {
     "items": 4173,
     "scorable": 3857,
-    "auto": 3610,
-    "review": 247,
+    "auto": 3616,
+    "review": 241,
     "manual": 0,
-    "auto_correct": 3610,
-    "silent_errors": 0,
-    "precision_at_auto": 1.0,
-    "coverage": 0.935961,
-    "recall": 0.935961,
-    "silent_error_rate": 0.0,
-    "review_rate": 0.064039,
+    "auto_correct": 3615,
+    "silent_errors": 1,
+    "precision_at_auto": 0.999723,
+    "coverage": 0.937516,
+    "recall": 0.937257,
+    "silent_error_rate": 0.000259,
+    "review_rate": 0.062484,
     "manual_rate": 0.0,
-    "ece": 0.019935,
+    "ece": 0.018782,
     "reliability": [
       {
         "lower": 0.2,
         "upper": 0.3,
-        "count": 93,
-        "mean_confidence": 0.245833,
-        "accuracy": 0.569892
+        "count": 85,
+        "mean_confidence": 0.249853,
+        "accuracy": 0.529412
       },
       {
         "lower": 0.3,
@@ -47,9 +47,9 @@
       {
         "lower": 0.4,
         "upper": 0.5,
-        "count": 5,
+        "count": 7,
         "mean_confidence": 0.416666,
-        "accuracy": 0.8
+        "accuracy": 0.857143
       },
       {
         "lower": 0.5,
@@ -61,9 +61,9 @@
       {
         "lower": 0.6,
         "upper": 0.7,
-        "count": 52,
-        "mean_confidence": 0.602272,
-        "accuracy": 0.423077
+        "count": 51,
+        "mean_confidence": 0.602316,
+        "accuracy": 0.411765
       },
       {
         "lower": 0.7,
@@ -75,39 +75,39 @@
       {
         "lower": 0.8,
         "upper": 0.9,
-        "count": 38,
-        "mean_confidence": 0.862427,
-        "accuracy": 0.868421
+        "count": 39,
+        "mean_confidence": 0.862643,
+        "accuracy": 0.871795
       },
       {
         "lower": 0.9,
         "upper": 1.0,
-        "count": 3610,
-        "mean_confidence": 0.99333,
-        "accuracy": 1.0
+        "count": 3616,
+        "mean_confidence": 0.993,
+        "accuracy": 0.999723
       }
     ],
     "episodes": {
       "anidb": {
         "labelled": 1902,
-        "auto": 1726,
-        "correct": 1567,
-        "precision": 0.907879,
-        "recall": 0.82387
+        "auto": 1727,
+        "correct": 1711,
+        "precision": 0.990735,
+        "recall": 0.899579
       },
       "tmdb": {
         "labelled": 1634,
         "auto": 1491,
-        "correct": 742,
-        "precision": 0.497653,
-        "recall": 0.4541
+        "correct": 753,
+        "precision": 0.50503,
+        "recall": 0.460832
       },
       "tvdb_absolute": {
         "labelled": 1504,
-        "auto": 1423,
-        "correct": 1109,
-        "precision": 0.779339,
-        "recall": 0.737367
+        "auto": 1424,
+        "correct": 1091,
+        "precision": 0.766152,
+        "recall": 0.725399
       }
     },
     "parse": {
@@ -123,13 +123,13 @@
       },
       "episodes": {
         "labelled": 1837,
-        "correct": 1762,
-        "accuracy": 0.959173
+        "correct": 1773,
+        "accuracy": 0.965161
       },
       "number": {
         "labelled": 2293,
-        "correct": 2276,
-        "accuracy": 0.992586
+        "correct": 2287,
+        "accuracy": 0.997383
       },
       "part": {
         "labelled": 169,
@@ -170,31 +170,31 @@
       "auto": 456,
       "review": 0,
       "manual": 0,
-      "auto_correct": 456,
-      "silent_errors": 0,
-      "precision_at_auto": 1.0,
+      "auto_correct": 455,
+      "silent_errors": 1,
+      "precision_at_auto": 0.997807,
       "coverage": 1.0,
-      "recall": 1.0,
-      "silent_error_rate": 0.0,
+      "recall": 0.997807,
+      "silent_error_rate": 0.002193,
       "review_rate": 0.0,
       "manual_rate": 0.0,
-      "ece": 0.000548,
+      "ece": 0.001645,
       "reliability": [
         {
           "lower": 0.9,
           "upper": 1.0,
           "count": 456,
           "mean_confidence": 0.999452,
-          "accuracy": 1.0
+          "accuracy": 0.997807
         }
       ],
       "episodes": {
         "anidb": {
           "labelled": 456,
           "auto": 456,
-          "correct": 456,
-          "precision": 1.0,
-          "recall": 1.0
+          "correct": 444,
+          "precision": 0.973684,
+          "recall": 0.973684
         },
         "tmdb": {
           "labelled": 253,
@@ -206,9 +206,9 @@
         "tvdb_absolute": {
           "labelled": 450,
           "auto": 450,
-          "correct": 408,
-          "precision": 0.906667,
-          "recall": 0.906667
+          "correct": 407,
+          "precision": 0.904444,
+          "recall": 0.904444
         }
       },
       "parse": {
@@ -242,24 +242,31 @@
     "A10": {
       "items": 571,
       "scorable": 513,
-      "auto": 483,
-      "review": 30,
+      "auto": 488,
+      "review": 25,
       "manual": 0,
-      "auto_correct": 483,
+      "auto_correct": 488,
       "silent_errors": 0,
       "precision_at_auto": 1.0,
-      "coverage": 0.94152,
-      "recall": 0.94152,
+      "coverage": 0.951267,
+      "recall": 0.951267,
       "silent_error_rate": 0.0,
-      "review_rate": 0.05848,
+      "review_rate": 0.048733,
       "manual_rate": 0.0,
-      "ece": 0.051067,
+      "ece": 0.043571,
       "reliability": [
         {
           "lower": 0.2,
           "upper": 0.3,
-          "count": 12,
-          "mean_confidence": 0.217708,
+          "count": 4,
+          "mean_confidence": 0.246875,
+          "accuracy": 1.0
+        },
+        {
+          "lower": 0.4,
+          "upper": 0.5,
+          "count": 2,
+          "mean_confidence": 0.416666,
           "accuracy": 1.0
         },
         {
@@ -279,15 +286,15 @@
         {
           "lower": 0.8,
           "upper": 0.9,
-          "count": 15,
-          "mean_confidence": 0.851111,
+          "count": 16,
+          "mean_confidence": 0.852344,
           "accuracy": 1.0
         },
         {
           "lower": 0.9,
           "upper": 1.0,
-          "count": 483,
-          "mean_confidence": 0.972429,
+          "count": 488,
+          "mean_confidence": 0.970184,
           "accuracy": 1.0
         }
       ],
@@ -492,7 +499,7 @@
       "silent_error_rate": 0.0,
       "review_rate": 0.007075,
       "manual_rate": 0.0,
-      "ece": 0.009867,
+      "ece": 0.010398,
       "reliability": [
         {
           "lower": 0.2,
@@ -519,7 +526,7 @@
           "lower": 0.9,
           "upper": 1.0,
           "count": 842,
-          "mean_confidence": 0.991774,
+          "mean_confidence": 0.99124,
           "accuracy": 1.0
         }
       ],
@@ -527,23 +534,23 @@
         "anidb": {
           "labelled": 259,
           "auto": 259,
-          "correct": 238,
-          "precision": 0.918919,
-          "recall": 0.918919
+          "correct": 259,
+          "precision": 1.0,
+          "recall": 1.0
         },
         "tmdb": {
           "labelled": 407,
           "auto": 405,
-          "correct": 297,
-          "precision": 0.733333,
-          "recall": 0.72973
+          "correct": 300,
+          "precision": 0.740741,
+          "recall": 0.737101
         },
         "tvdb_absolute": {
           "labelled": 188,
           "auto": 188,
-          "correct": 153,
-          "precision": 0.81383,
-          "recall": 0.81383
+          "correct": 147,
+          "precision": 0.781915,
+          "recall": 0.781915
         }
       },
       "parse": {
@@ -559,13 +566,13 @@
         },
         "episodes": {
           "labelled": 393,
-          "correct": 390,
-          "accuracy": 0.992366
+          "correct": 393,
+          "accuracy": 1.0
         },
         "number": {
           "labelled": 428,
-          "correct": 425,
-          "accuracy": 0.992991
+          "correct": 428,
+          "accuracy": 1.0
         },
         "part": {
           "labelled": 14,
@@ -737,15 +744,15 @@
       "auto": 582,
       "review": 26,
       "manual": 0,
-      "auto_correct": 582,
-      "silent_errors": 0,
-      "precision_at_auto": 1.0,
+      "auto_correct": 581,
+      "silent_errors": 1,
+      "precision_at_auto": 0.998282,
       "coverage": 0.957237,
-      "recall": 0.957237,
-      "silent_error_rate": 0.0,
+      "recall": 0.955592,
+      "silent_error_rate": 0.001645,
       "review_rate": 0.042763,
       "manual_rate": 0.0,
-      "ece": 0.018462,
+      "ece": 0.016817,
       "reliability": [
         {
           "lower": 0.5,
@@ -766,16 +773,16 @@
           "upper": 1.0,
           "count": 582,
           "mean_confidence": 0.995318,
-          "accuracy": 1.0
+          "accuracy": 0.998282
         }
       ],
       "episodes": {
         "anidb": {
           "labelled": 592,
           "auto": 566,
-          "correct": 566,
-          "precision": 1.0,
-          "recall": 0.956081
+          "correct": 554,
+          "precision": 0.978799,
+          "recall": 0.935811
         },
         "tmdb": {
           "labelled": 592,
@@ -787,9 +794,9 @@
         "tvdb_absolute": {
           "labelled": 592,
           "auto": 566,
-          "correct": 543,
-          "precision": 0.959364,
-          "recall": 0.91723
+          "correct": 524,
+          "precision": 0.925795,
+          "recall": 0.885135
         }
       },
       "parse": {
@@ -961,15 +968,15 @@
       "auto": 729,
       "review": 81,
       "manual": 0,
-      "auto_correct": 729,
-      "silent_errors": 0,
-      "precision_at_auto": 1.0,
+      "auto_correct": 728,
+      "silent_errors": 1,
+      "precision_at_auto": 0.998628,
       "coverage": 0.9,
-      "recall": 0.9,
-      "silent_error_rate": 0.0,
+      "recall": 0.898765,
+      "silent_error_rate": 0.001235,
       "review_rate": 0.1,
       "manual_rate": 0.0,
-      "ece": 0.014657,
+      "ece": 0.013422,
       "reliability": [
         {
           "lower": 0.2,
@@ -1011,16 +1018,16 @@
           "upper": 1.0,
           "count": 729,
           "mean_confidence": 0.996525,
-          "accuracy": 1.0
+          "accuracy": 0.998628
         }
       ],
       "episodes": {
         "anidb": {
           "labelled": 810,
           "auto": 729,
-          "correct": 729,
-          "precision": 1.0,
-          "recall": 0.9
+          "correct": 717,
+          "precision": 0.983539,
+          "recall": 0.885185
         },
         "tmdb": {
           "labelled": 624,
@@ -1032,9 +1039,9 @@
         "tvdb_absolute": {
           "labelled": 719,
           "auto": 689,
-          "correct": 659,
-          "precision": 0.956459,
-          "recall": 0.916551
+          "correct": 643,
+          "precision": 0.933237,
+          "recall": 0.894298
         }
       },
       "parse": {
@@ -1081,15 +1088,15 @@
       "auto": 313,
       "review": 20,
       "manual": 0,
-      "auto_correct": 313,
-      "silent_errors": 0,
-      "precision_at_auto": 1.0,
+      "auto_correct": 312,
+      "silent_errors": 1,
+      "precision_at_auto": 0.996805,
       "coverage": 0.93994,
-      "recall": 0.93994,
-      "silent_error_rate": 0.0,
+      "recall": 0.936937,
+      "silent_error_rate": 0.003003,
       "review_rate": 0.06006,
       "manual_rate": 0.0,
-      "ece": 0.025976,
+      "ece": 0.028078,
       "reliability": [
         {
           "lower": 0.2,
@@ -1117,16 +1124,16 @@
           "upper": 1.0,
           "count": 313,
           "mean_confidence": 0.999521,
-          "accuracy": 1.0
+          "accuracy": 0.996805
         }
       ],
       "episodes": {
         "anidb": {
           "labelled": 333,
           "auto": 313,
-          "correct": 313,
-          "precision": 1.0,
-          "recall": 0.93994
+          "correct": 301,
+          "precision": 0.961661,
+          "recall": 0.903904
         },
         "tmdb": {
           "labelled": 246,
@@ -1138,9 +1145,9 @@
         "tvdb_absolute": {
           "labelled": 301,
           "auto": 301,
-          "correct": 301,
-          "precision": 1.0,
-          "recall": 1.0
+          "correct": 300,
+          "precision": 0.996678,
+          "recall": 0.996678
         }
       },
       "parse": {
@@ -1184,24 +1191,24 @@
     "A4": {
       "items": 413,
       "scorable": 405,
-      "auto": 368,
-      "review": 37,
+      "auto": 371,
+      "review": 34,
       "manual": 0,
-      "auto_correct": 368,
+      "auto_correct": 371,
       "silent_errors": 0,
       "precision_at_auto": 1.0,
-      "coverage": 0.908642,
-      "recall": 0.908642,
+      "coverage": 0.916049,
+      "recall": 0.916049,
       "silent_error_rate": 0.0,
-      "review_rate": 0.091358,
+      "review_rate": 0.083951,
       "manual_rate": 0.0,
-      "ece": 0.059984,
+      "ece": 0.049356,
       "reliability": [
         {
           "lower": 0.2,
           "upper": 0.3,
-          "count": 8,
-          "mean_confidence": 0.2125,
+          "count": 2,
+          "mean_confidence": 0.25,
           "accuracy": 1.0
         },
         {
@@ -1214,9 +1221,9 @@
         {
           "lower": 0.4,
           "upper": 0.5,
-          "count": 1,
+          "count": 3,
           "mean_confidence": 0.416666,
-          "accuracy": 0.0
+          "accuracy": 0.666667
         },
         {
           "lower": 0.5,
@@ -1235,15 +1242,15 @@
         {
           "lower": 0.8,
           "upper": 0.9,
-          "count": 15,
-          "mean_confidence": 0.851111,
+          "count": 16,
+          "mean_confidence": 0.852344,
           "accuracy": 1.0
         },
         {
           "lower": 0.9,
           "upper": 1.0,
-          "count": 368,
-          "mean_confidence": 0.972192,
+          "count": 371,
+          "mean_confidence": 0.972327,
           "accuracy": 1.0
         }
       ],
@@ -1251,9 +1258,9 @@
         "anidb": {
           "labelled": 287,
           "auto": 271,
-          "correct": 116,
-          "precision": 0.428044,
-          "recall": 0.404181
+          "correct": 271,
+          "precision": 1.0,
+          "recall": 0.944251
         },
         "tmdb": {
           "labelled": 96,
@@ -1359,9 +1366,9 @@
         "anidb": {
           "labelled": 159,
           "auto": 150,
-          "correct": 134,
-          "precision": 0.893333,
-          "recall": 0.842767
+          "correct": 150,
+          "precision": 1.0,
+          "recall": 0.943396
         },
         "tmdb": {
           "labelled": 127,
@@ -1419,25 +1426,25 @@
     "A6": {
       "items": 2605,
       "scorable": 2357,
-      "auto": 2199,
-      "review": 158,
+      "auto": 2205,
+      "review": 152,
       "manual": 0,
-      "auto_correct": 2199,
-      "silent_errors": 0,
-      "precision_at_auto": 1.0,
-      "coverage": 0.932966,
-      "recall": 0.932966,
-      "silent_error_rate": 0.0,
-      "review_rate": 0.067034,
+      "auto_correct": 2204,
+      "silent_errors": 1,
+      "precision_at_auto": 0.999546,
+      "coverage": 0.935511,
+      "recall": 0.935087,
+      "silent_error_rate": 0.000424,
+      "review_rate": 0.064489,
       "manual_rate": 0.0,
-      "ece": 0.025294,
+      "ece": 0.023408,
       "reliability": [
         {
           "lower": 0.2,
           "upper": 0.3,
-          "count": 49,
-          "mean_confidence": 0.242347,
-          "accuracy": 0.734694
+          "count": 41,
+          "mean_confidence": 0.25,
+          "accuracy": 0.682927
         },
         {
           "lower": 0.3,
@@ -1449,9 +1456,9 @@
         {
           "lower": 0.4,
           "upper": 0.5,
-          "count": 3,
+          "count": 5,
           "mean_confidence": 0.416666,
-          "accuracy": 0.666667
+          "accuracy": 0.8
         },
         {
           "lower": 0.5,
@@ -1463,9 +1470,9 @@
         {
           "lower": 0.6,
           "upper": 0.7,
-          "count": 43,
-          "mean_confidence": 0.602747,
-          "accuracy": 0.372093
+          "count": 42,
+          "mean_confidence": 0.602813,
+          "accuracy": 0.357143
         },
         {
           "lower": 0.7,
@@ -1477,25 +1484,25 @@
         {
           "lower": 0.8,
           "upper": 0.9,
-          "count": 31,
-          "mean_confidence": 0.860842,
-          "accuracy": 0.903226
+          "count": 32,
+          "mean_confidence": 0.861155,
+          "accuracy": 0.90625
         },
         {
           "lower": 0.9,
           "upper": 1.0,
-          "count": 2199,
-          "mean_confidence": 0.993004,
-          "accuracy": 1.0
+          "count": 2205,
+          "mean_confidence": 0.992463,
+          "accuracy": 0.999546
         }
       ],
       "episodes": {
         "anidb": {
           "labelled": 1453,
-          "auto": 1332,
-          "correct": 1198,
-          "precision": 0.899399,
-          "recall": 0.824501
+          "auto": 1333,
+          "correct": 1323,
+          "precision": 0.992498,
+          "recall": 0.91053
         },
         "tmdb": {
           "labelled": 1018,
@@ -1506,10 +1513,10 @@
         },
         "tvdb_absolute": {
           "labelled": 1136,
-          "auto": 1092,
-          "correct": 814,
-          "precision": 0.745421,
-          "recall": 0.716549
+          "auto": 1093,
+          "correct": 796,
+          "precision": 0.728271,
+          "recall": 0.700704
         }
       },
       "parse": {
@@ -1635,9 +1642,9 @@
         "anidb": {
           "labelled": 164,
           "auto": 151,
-          "correct": 146,
-          "precision": 0.966887,
-          "recall": 0.890244
+          "correct": 151,
+          "precision": 1.0,
+          "recall": 0.920732
         },
         "tmdb": {
           "labelled": 253,
@@ -1748,9 +1755,9 @@
         "anidb": {
           "labelled": 94,
           "auto": 46,
-          "correct": 32,
-          "precision": 0.695652,
-          "recall": 0.340426
+          "correct": 42,
+          "precision": 0.913043,
+          "recall": 0.446809
         },
         "tmdb": {
           "labelled": 84,
@@ -1849,23 +1856,23 @@
         "anidb": {
           "labelled": 113,
           "auto": 105,
-          "correct": 88,
-          "precision": 0.838095,
-          "recall": 0.778761
+          "correct": 105,
+          "precision": 1.0,
+          "recall": 0.929204
         },
         "tmdb": {
           "labelled": 181,
           "auto": 168,
-          "correct": 99,
-          "precision": 0.589286,
-          "recall": 0.546961
+          "correct": 110,
+          "precision": 0.654762,
+          "recall": 0.607735
         },
         "tvdb_absolute": {
           "labelled": 84,
           "auto": 80,
-          "correct": 43,
-          "precision": 0.5375,
-          "recall": 0.511905
+          "correct": 40,
+          "precision": 0.5,
+          "recall": 0.47619
         }
       },
       "parse": {
@@ -1876,13 +1883,13 @@
         },
         "episodes": {
           "labelled": 216,
-          "correct": 193,
-          "accuracy": 0.893519
+          "correct": 204,
+          "accuracy": 0.944444
         },
         "number": {
           "labelled": 216,
-          "correct": 199,
-          "accuracy": 0.921296
+          "correct": 210,
+          "accuracy": 0.972222
         },
         "release_group": {
           "labelled": 141,
@@ -1906,25 +1913,25 @@
     "anime": {
       "items": 2278,
       "scorable": 2278,
-      "auto": 2064,
-      "review": 214,
+      "auto": 2070,
+      "review": 208,
       "manual": 0,
-      "auto_correct": 2064,
-      "silent_errors": 0,
-      "precision_at_auto": 1.0,
-      "coverage": 0.906058,
-      "recall": 0.906058,
-      "silent_error_rate": 0.0,
-      "review_rate": 0.093942,
+      "auto_correct": 2069,
+      "silent_errors": 1,
+      "precision_at_auto": 0.999517,
+      "coverage": 0.908692,
+      "recall": 0.908253,
+      "silent_error_rate": 0.000439,
+      "review_rate": 0.091308,
       "manual_rate": 0.0,
-      "ece": 0.029117,
+      "ece": 0.026639,
       "reliability": [
         {
           "lower": 0.2,
           "upper": 0.3,
-          "count": 62,
-          "mean_confidence": 0.24375,
-          "accuracy": 0.693548
+          "count": 54,
+          "mean_confidence": 0.249769,
+          "accuracy": 0.648148
         },
         {
           "lower": 0.3,
@@ -1936,9 +1943,9 @@
         {
           "lower": 0.4,
           "upper": 0.5,
-          "count": 5,
+          "count": 7,
           "mean_confidence": 0.416666,
-          "accuracy": 0.8
+          "accuracy": 0.857143
         },
         {
           "lower": 0.5,
@@ -1950,9 +1957,9 @@
         {
           "lower": 0.6,
           "upper": 0.7,
-          "count": 52,
-          "mean_confidence": 0.602272,
-          "accuracy": 0.423077
+          "count": 51,
+          "mean_confidence": 0.602316,
+          "accuracy": 0.411765
         },
         {
           "lower": 0.7,
@@ -1964,25 +1971,25 @@
         {
           "lower": 0.8,
           "upper": 0.9,
-          "count": 37,
-          "mean_confidence": 0.862087,
-          "accuracy": 0.864865
+          "count": 38,
+          "mean_confidence": 0.862317,
+          "accuracy": 0.868421
         },
         {
           "lower": 0.9,
           "upper": 1.0,
-          "count": 2064,
-          "mean_confidence": 0.992098,
-          "accuracy": 1.0
+          "count": 2070,
+          "mean_confidence": 0.992105,
+          "accuracy": 0.999517
         }
       ],
       "episodes": {
         "anidb": {
           "labelled": 1902,
-          "auto": 1726,
-          "correct": 1567,
-          "precision": 0.907879,
-          "recall": 0.82387
+          "auto": 1727,
+          "correct": 1711,
+          "precision": 0.990735,
+          "recall": 0.899579
         },
         "tmdb": {
           "labelled": 1243,
@@ -1993,10 +2000,10 @@
         },
         "tvdb_absolute": {
           "labelled": 1504,
-          "auto": 1423,
-          "correct": 1109,
-          "precision": 0.779339,
-          "recall": 0.737367
+          "auto": 1424,
+          "correct": 1091,
+          "precision": 0.766152,
+          "recall": 0.725399
         }
       },
       "parse": {
@@ -2061,7 +2068,7 @@
       "silent_error_rate": 0.0,
       "review_rate": 0.016807,
       "manual_rate": 0.0,
-      "ece": 0.013279,
+      "ece": 0.01454,
       "reliability": [
         {
           "lower": 0.2,
@@ -2088,7 +2095,7 @@
           "lower": 0.9,
           "upper": 1.0,
           "count": 936,
-          "mean_confidence": 0.992949,
+          "mean_confidence": 0.991667,
           "accuracy": 1.0
         }
       ],
@@ -2151,21 +2158,21 @@
         "tmdb": {
           "labelled": 391,
           "auto": 374,
-          "correct": 362,
-          "precision": 0.967914,
-          "recall": 0.925831
+          "correct": 373,
+          "precision": 0.997326,
+          "recall": 0.953964
         }
       },
       "parse": {
         "episodes": {
           "labelled": 391,
-          "correct": 374,
-          "accuracy": 0.956522
+          "correct": 385,
+          "accuracy": 0.984655
         },
         "number": {
           "labelled": 391,
-          "correct": 374,
-          "accuracy": 0.956522
+          "correct": 385,
+          "accuracy": 0.984655
         },
         "release_group": {
           "labelled": 165,
@@ -2494,7 +2501,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": true,
+        "anidb": false,
         "tmdb": false,
         "tvdb_absolute": true
       },
@@ -2522,7 +2529,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": true,
+        "anidb": false,
         "tmdb": false,
         "tvdb_absolute": true
       },
@@ -2550,7 +2557,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": true,
+        "anidb": false,
         "tmdb": false,
         "tvdb_absolute": true
       },
@@ -8338,7 +8345,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-12-angry-men-090",
@@ -8477,9 +8484,9 @@
         "A14"
       ],
       "role": "sidecar",
-      "decision": "review",
+      "decision": "auto",
       "work": "unscorable",
-      "confidence": 0.21250000596046448
+      "confidence": 1.0
     },
     {
       "case_id": "v0-a10-1612-038",
@@ -8550,7 +8557,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-28-weeks-later-099",
@@ -8893,9 +8900,9 @@
       ],
       "kind": "anime",
       "role": "extra",
-      "decision": "review",
+      "decision": "auto",
       "work": "correct",
-      "confidence": 0.21250000596046448
+      "confidence": 1.0
     },
     {
       "case_id": "v0-a10-akudama-drive-088",
@@ -8946,7 +8953,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-back-to-the-future-part-ii-028",
@@ -9139,9 +9146,9 @@
       ],
       "kind": "anime",
       "role": "extra",
-      "decision": "review",
+      "decision": "auto",
       "work": "correct",
-      "confidence": 0.21250000596046448
+      "confidence": 1.0
     },
     {
       "case_id": "v0-a10-bocchi-the-rock-023",
@@ -9369,7 +9376,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-district-9-055",
@@ -9427,9 +9434,9 @@
       ],
       "kind": "anime",
       "role": "extra",
-      "decision": "auto",
+      "decision": "review",
       "work": "correct",
-      "confidence": 0.949999988079071
+      "confidence": 0.8708340525627136
     },
     {
       "case_id": "v0-a10-dorohedoro-084",
@@ -9441,9 +9448,9 @@
       ],
       "kind": "anime",
       "role": "extra",
-      "decision": "review",
+      "decision": "auto",
       "work": "correct",
-      "confidence": 0.21250000596046448
+      "confidence": 0.9166674613952637
     },
     {
       "case_id": "v0-a10-dorohedoro-084",
@@ -9661,9 +9668,9 @@
       ],
       "kind": "anime",
       "role": "extra",
-      "decision": "review",
+      "decision": "auto",
       "work": "correct",
-      "confidence": 0.21250000596046448
+      "confidence": 1.0
     },
     {
       "case_id": "v0-a10-dragon-ball-super-082",
@@ -9788,9 +9795,9 @@
       ],
       "kind": "anime",
       "role": "extra",
-      "decision": "review",
+      "decision": "auto",
       "work": "correct",
-      "confidence": 0.21250000596046448
+      "confidence": 1.0
     },
     {
       "case_id": "v0-a10-dragon-ball-z-111",
@@ -9970,9 +9977,9 @@
       ],
       "kind": "anime",
       "role": "extra",
-      "decision": "review",
+      "decision": "auto",
       "work": "correct",
-      "confidence": 0.21250000596046448
+      "confidence": 1.0
     },
     {
       "case_id": "v0-a10-fairy-tail-034",
@@ -10344,7 +10351,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-hellboy-062",
@@ -10511,7 +10518,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-iron-man-3-065",
@@ -10724,7 +10731,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-joker-110",
@@ -10937,7 +10944,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-king-kong-045",
@@ -10950,7 +10957,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-king-kong-045",
@@ -10963,7 +10970,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-king-kong-045",
@@ -11138,7 +11145,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-loveless-100",
@@ -11282,7 +11289,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-mission-impossible-2-081",
@@ -11296,7 +11303,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-mission-impossible-2-081",
@@ -11531,7 +11538,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-ocean-s-8-056",
@@ -11578,7 +11585,7 @@
       "role": "extra",
       "decision": "review",
       "work": "correct",
-      "confidence": 0.21250000596046448
+      "confidence": 0.41666603088378906
     },
     {
       "case_id": "v0-a10-odd-taxi-106",
@@ -11592,7 +11599,7 @@
       "role": "extra",
       "decision": "review",
       "work": "correct",
-      "confidence": 0.21250000596046448
+      "confidence": 0.41666603088378906
     },
     {
       "case_id": "v0-a10-odd-taxi-106",
@@ -11778,7 +11785,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-point-break-101",
@@ -12194,7 +12201,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-stalingrad-001",
@@ -12207,7 +12214,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-stalingrad-001",
@@ -12220,7 +12227,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-stalingrad-001",
@@ -12251,7 +12258,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-suspiria-114",
@@ -12935,7 +12942,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-the-mummy-080",
@@ -12991,7 +12998,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-the-thing-094",
@@ -13221,7 +13228,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-toy-story-3-006",
@@ -13235,7 +13242,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-toy-story-3-006",
@@ -13513,7 +13520,7 @@
       "role": "extra",
       "decision": "auto",
       "work": "correct",
-      "confidence": 1.0
+      "confidence": 0.949999988079071
     },
     {
       "case_id": "v0-a10-white-sun-of-the-desert-118",
@@ -13571,7 +13578,7 @@
       "role": "extra",
       "decision": "review",
       "work": "correct",
-      "confidence": 0.21250000596046448
+      "confidence": 0.25
     },
     {
       "case_id": "v0-a10-yuu-yuu-hakusho-069",
@@ -13599,7 +13606,7 @@
       "role": "extra",
       "decision": "review",
       "work": "correct",
-      "confidence": 0.21250000596046448
+      "confidence": 0.25
     },
     {
       "case_id": "v0-a10-yuu-yuu-hakusho-069",
@@ -38340,7 +38347,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "episodes": true,
@@ -38654,7 +38661,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "episodes": true,
@@ -38680,7 +38687,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "episodes": true,
@@ -38706,7 +38713,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "episodes": true,
@@ -38732,7 +38739,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "episodes": true,
@@ -38926,7 +38933,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "episodes": true,
@@ -38952,7 +38959,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "episodes": true,
@@ -44919,7 +44926,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "crc32": true,
@@ -44946,7 +44953,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "crc32": true,
@@ -44973,7 +44980,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "crc32": true,
@@ -45000,7 +45007,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "crc32": true,
@@ -45027,7 +45034,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "crc32": true,
@@ -45159,7 +45166,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "crc32": true,
@@ -45186,7 +45193,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "crc32": true,
@@ -45213,7 +45220,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "crc32": true,
@@ -51700,7 +51707,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": true,
+        "anidb": false,
         "tmdb": false,
         "tvdb_absolute": true
       },
@@ -51727,7 +51734,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": true,
+        "anidb": false,
         "tmdb": false,
         "tvdb_absolute": true
       },
@@ -51835,12 +51842,12 @@
       "kind": "anime",
       "role": "main",
       "decision": "auto",
-      "work": "correct",
+      "work": "wrong",
       "confidence": 1.0,
       "episodes": {
-        "anidb": true,
+        "anidb": false,
         "tmdb": false,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "absolute": false,
@@ -51866,7 +51873,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": true,
+        "anidb": false,
         "tmdb": false,
         "tvdb_absolute": true
       },
@@ -51946,7 +51953,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": true,
+        "anidb": false,
         "tmdb": false,
         "tvdb_absolute": true
       },
@@ -51971,7 +51978,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": true,
+        "anidb": false,
         "tmdb": false,
         "tvdb_absolute": true
       },
@@ -51997,7 +52004,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": true,
+        "anidb": false,
         "tmdb": false,
         "tvdb_absolute": true
       },
@@ -52024,7 +52031,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": true,
+        "anidb": false,
         "tmdb": false,
         "tvdb_absolute": true
       },
@@ -52163,7 +52170,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": true,
+        "anidb": false,
         "tmdb": false,
         "tvdb_absolute": true
       },
@@ -59298,7 +59305,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59321,7 +59328,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59344,7 +59351,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59367,7 +59374,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59390,7 +59397,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59413,7 +59420,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59436,7 +59443,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59459,7 +59466,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59482,7 +59489,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59505,7 +59512,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59527,7 +59534,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59549,7 +59556,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59572,7 +59579,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59595,7 +59602,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59618,7 +59625,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59640,7 +59647,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59662,7 +59669,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59684,7 +59691,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59706,7 +59713,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59728,7 +59735,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59750,7 +59757,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59772,7 +59779,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59794,7 +59801,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59816,7 +59823,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59838,7 +59845,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59860,7 +59867,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59883,7 +59890,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59906,7 +59913,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59929,7 +59936,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59952,7 +59959,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -59974,7 +59981,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -59995,7 +60002,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60018,7 +60025,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60105,7 +60112,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60128,7 +60135,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60151,7 +60158,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60174,7 +60181,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60197,7 +60204,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60220,7 +60227,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60243,7 +60250,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60265,7 +60272,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -60285,7 +60292,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -60306,7 +60313,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60329,7 +60336,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60446,7 +60453,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60469,7 +60476,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60734,7 +60741,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -60754,7 +60761,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -60775,7 +60782,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60798,7 +60805,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60821,7 +60828,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60844,7 +60851,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60867,7 +60874,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -60890,7 +60897,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61120,7 +61127,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61143,7 +61150,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61166,7 +61173,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61189,7 +61196,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61212,7 +61219,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61234,7 +61241,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -61255,7 +61262,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61278,7 +61285,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61301,7 +61308,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -61323,7 +61330,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -61345,7 +61352,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -61745,7 +61752,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61769,7 +61776,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61793,7 +61800,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61817,7 +61824,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61841,7 +61848,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61865,7 +61872,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61889,7 +61896,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -61913,7 +61920,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -62642,7 +62649,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -62665,7 +62672,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -62687,7 +62694,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -62709,7 +62716,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -62730,7 +62737,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -62750,7 +62757,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -62770,7 +62777,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -62790,7 +62797,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -62810,7 +62817,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -62831,7 +62838,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -62853,7 +62860,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -62875,7 +62882,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -62897,7 +62904,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -62920,7 +62927,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -62943,7 +62950,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -63181,7 +63188,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -63204,7 +63211,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -63227,7 +63234,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -63250,7 +63257,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -63273,7 +63280,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -63296,7 +63303,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -63318,7 +63325,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -63338,7 +63345,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -63358,7 +63365,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -63379,7 +63386,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -64602,7 +64609,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -64627,7 +64634,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -64652,7 +64659,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -64677,7 +64684,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -64702,7 +64709,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -65166,7 +65173,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -65190,7 +65197,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -65214,7 +65221,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -65239,7 +65246,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -65264,7 +65271,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -65289,7 +65296,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -65314,7 +65321,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -65339,7 +65346,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -65364,7 +65371,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -65388,7 +65395,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -68540,7 +68547,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -68563,7 +68570,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -68586,7 +68593,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -68609,7 +68616,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -68632,7 +68639,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -69090,7 +69097,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -69114,7 +69121,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -69137,7 +69144,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -69160,7 +69167,7 @@
       "work": "correct",
       "confidence": 0.9500000476837158,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -69557,7 +69564,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -69580,7 +69587,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -70719,12 +70726,12 @@
       ],
       "kind": "anime",
       "role": "main",
-      "decision": "review",
+      "decision": "auto",
       "work": "correct",
-      "confidence": 0.6000000238418579,
+      "confidence": 1.0,
       "episodes": {
-        "anidb": false,
-        "tvdb_absolute": false
+        "anidb": true,
+        "tvdb_absolute": true
       },
       "parse": {
         "crc32": true,
@@ -72401,7 +72408,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -72425,7 +72432,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -72448,7 +72455,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -75499,7 +75506,7 @@
       "work": "correct",
       "confidence": 0.9249999523162842,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -80795,7 +80802,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -80818,7 +80825,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -80841,7 +80848,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -80864,7 +80871,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -80887,7 +80894,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -80910,7 +80917,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -80933,7 +80940,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -80955,7 +80962,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -80976,7 +80983,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -80997,7 +81004,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -83206,11 +83213,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -83227,11 +83234,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -83391,7 +83398,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "crc32": true,
@@ -83418,7 +83425,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "crc32": true,
@@ -83445,7 +83452,7 @@
       "episodes": {
         "anidb": true,
         "tmdb": true,
-        "tvdb_absolute": true
+        "tvdb_absolute": false
       },
       "parse": {
         "crc32": true,
@@ -84119,11 +84126,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -84163,7 +84170,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -84186,7 +84193,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -84373,7 +84380,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -84397,7 +84404,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -84421,7 +84428,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -84445,7 +84452,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -84469,7 +84476,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -84493,7 +84500,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -84720,7 +84727,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -84741,7 +84748,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -84762,7 +84769,7 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -84891,11 +84898,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -85030,7 +85037,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -85053,7 +85060,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -85076,7 +85083,7 @@
       "work": "correct",
       "confidence": 0.9166654944419861,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "episodes": true,
@@ -85217,7 +85224,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -85242,7 +85249,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -85267,7 +85274,7 @@
       "work": "correct",
       "confidence": 0.9250000715255737,
       "episodes": {
-        "anidb": false
+        "anidb": true
       },
       "parse": {
         "crc32": true,
@@ -87124,11 +87131,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -87146,11 +87153,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -87242,11 +87249,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -87373,11 +87380,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -87394,11 +87401,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -87564,11 +87571,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -87585,11 +87592,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
