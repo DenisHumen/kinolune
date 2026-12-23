@@ -21,6 +21,8 @@ final class SourcesModel: ObservableObject {
     @Published private(set) var rows: [Row] = []
     @Published private(set) var error: String?
     @Published var passwordFor: Row?
+    /// A source answers that did not before, or was not checked here yet.
+    var onAnswers: ((Int64) -> Void)?
 
     private let library: PlaybackLibrary?
 
@@ -48,6 +50,7 @@ final class SourcesModel: ObservableObject {
         let check = await Task.detached { library.checkSource(id: id) }.value
         await load()
         if let j = rows.firstIndex(where: { $0.id == id }) {
+            if check == .ready, rows[j].check != .ready { onAnswers?(id) }
             rows[j].check = check
             rows[j].checking = false
         }
@@ -169,6 +172,7 @@ struct SourcesView: View {
         .padding(.vertical, Theme.safeVertical)
         .v2Background()
         .task {
+            model.onAnswers = { [weak setup = self.setup] in setup?.answers(source: $0) }
             await model.load()
             loaded = true
         }

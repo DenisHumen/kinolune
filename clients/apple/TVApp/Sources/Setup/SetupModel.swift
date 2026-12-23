@@ -34,6 +34,11 @@ final class SetupModel: ObservableObject {
     /// Asked to be read since the app came to the front: a server that is
     /// off is not asked at every change of the family.
     private var asked: Set<Int64> = []
+    /// The last scan was stopped by hand since then: only the next return to
+    /// the app or a scan asked for goes on with it.
+    private var stoppedByHand = false
+    /// What ``fill(source:)`` reads now; nil: every source.
+    private var current: Int64?
     /// LIB-030: a repair at launch came before the service was open.
     private var fillWhenOpen = false
     /// Files or profiles came: the screens read the library again.
@@ -127,6 +132,7 @@ final class SetupModel: ObservableObject {
             return service.devices
         }.value
         asked = []
+        stoppedByHand = false
         await fillArrived()
     }
 
@@ -154,10 +160,21 @@ final class SetupModel: ObservableObject {
     }
 
     /// A source that another device added, or a scan the app did not finish.
+    /// The core names a source whose server did not answer again (BUG-266).
     func fillArrived() async {
         guard let service else { return }
         let waiting = await Task.detached { service.sourcesToFill() }.value
         for id in waiting where asked.insert(id).inserted { fill(source: id) }
+    }
+
+    /// BUG-266: a source that did not answer before does now: a scan tried
+    /// while its server was off does not count.
+    func answers(source id: Int64) {
+        // Its scan goes on right now.
+        if filling, current == nil || current == id { return }
+        guard !stoppedByHand else { return }
+        asked.remove(id)
+        Task { await fillArrived() }
     }
 
     // MARK: The phone
@@ -237,6 +254,8 @@ final class SetupModel: ObservableObject {
             return
         }
         filling = true
+        current = source
+        stoppedByHand = false
         stopping = false
         report = nil
         progress = FillProgress(stage: .connecting, files: 0, done: 0, total: 0)
@@ -275,6 +294,7 @@ final class SetupModel: ObservableObject {
         again = []
         guard filling else { return }
         stopping = true
+        stoppedByHand = true
         tellStop()
     }
 
