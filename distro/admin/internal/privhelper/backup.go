@@ -5,6 +5,7 @@ package privhelper
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -38,6 +39,7 @@ const (
 	OpBackupRestore = "backup_restore" // password
 	OpBackupConfirm = "backup_confirm"
 	OpBackupRun     = "backup_run"
+	OpBackupStop    = "backup_stop"
 	OpBackupScan    = "backup_scan"
 	OpBackupInspect = "backup_inspect"
 )
@@ -50,7 +52,7 @@ var SnapshotOps = []string{OpSnapshots, OpSnapshotCreate, OpSnapshotDelete, OpSn
 // BackupOps are done by the backup helper: it has the network and may not
 // open disks.
 var BackupOps = []string{OpBackups, OpBackupCreate, OpBackupConnect, OpBackupChange, OpBackupDelete, OpBackupRenew,
-	OpBackupRestore, OpBackupConfirm, OpBackupRun, OpBackupScan, OpBackupInspect}
+	OpBackupRestore, OpBackupConfirm, OpBackupRun, OpBackupStop, OpBackupScan, OpBackupInspect}
 
 // needPassword of the acting administrator, checked here with PAM.
 func needPassword(req Request) bool {
@@ -133,21 +135,24 @@ func (h *Helper) snapshotOp(ctx context.Context, req Request) (resp Response, er
 	case OpSnapshots:
 		resp.Snapshots = m.List()
 	case OpSnapshotCreate:
-		err = m.Locked(func() (err error) { resp.Done, err = m.Create(ctx, req.Pool, req.Subvolume, true); return err })
+		// Asked for by the owner, who has seen the notice if the date is in doubt.
+		if err = m.AcceptClock(); err == nil {
+			err = m.Locked(ctx, func() (err error) { resp.Done, err = m.Create(ctx, req.Pool, req.Subvolume, true); return err })
+		}
 	case OpSnapshotDelete:
-		err = m.Locked(func() error { return m.Delete(ctx, req.Pool, req.Subvolume, req.Snapshot) })
+		err = m.Locked(ctx, func() error { return m.Delete(ctx, req.Pool, req.Subvolume, req.Snapshot) })
 	case OpSnapshotPolicy:
 		if req.Policy == nil {
 			return resp, fail(CodeBadRequest, "policy missing")
 		}
-		err = m.Locked(func() error { return m.SetPolicy(req.Pool, req.Subvolume, *req.Policy) })
+		err = m.Locked(ctx, func() error { return m.SetPolicy(req.Pool, req.Subvolume, *req.Policy) })
 	case OpSnapshotResume:
 		if err := storage.ValidName(req.Pool); err != nil {
 			return resp, fail(CodeBadRequest, "%v", err)
 		}
-		err = m.Locked(func() error { return m.Resume(req.Pool) })
+		err = m.Locked(ctx, func() error { return m.Resume(req.Pool) })
 	case OpSnapshotRollback:
-		err = m.Locked(func() (err error) {
+		err = m.Locked(ctx, func() (err error) {
 			resp.Done, err = m.Rollback(ctx, req.Pool, req.Subvolume, req.Snapshot)
 			return err
 		})
@@ -157,8 +162,8 @@ func (h *Helper) snapshotOp(ctx context.Context, req Request) (resp Response, er
 			resp.Files = &l
 		}
 	case OpSnapshotRestore:
-		err = m.Locked(func() (err error) {
-			resp.Done, err = m.Restore(ctx, req.Pool, req.Subvolume, req.Snapshot, req.Path, req.Replace)
+		err = m.Locked(ctx, func() (err error) {
+			resp.Done, resp.Kept, err = m.Restore(ctx, req.Pool, req.Subvolume, req.Snapshot, req.Path, req.Replace)
 			return err
 		})
 	case OpBackupFormat:
@@ -167,11 +172,37 @@ func (h *Helper) snapshotOp(ctx context.Context, req Request) (resp Response, er
 	return resp, coded(err)
 }
 
+// freeDisks are the disks of req, checked as root to be free to erase. The
+// disk of a backup is not mounted between copies and looks free: a configured
+// one is refused, and one we formatted for copies (of a NAS that is gone,
+// perhaps) is erased only when that was asked for in so many words.
+func (h *Helper) freeDisks(ctx context.Context, req Request) ([]storage.Disk, error) {
+	taken := map[string]string{}
+	for u := range storage.PoolUUIDs(h.Storage) {
+		taken[u] = "belongs to a pool"
+	}
+	for _, t := range h.BackupManager(ctx).Targets() {
+		if t.Disk != "" {
+			taken[t.Disk] = fmt.Sprintf("holds the copies of backup %q: remove the backup from the list first", t.Name)
+		}
+	}
+	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks, taken)
+	if err != nil {
+		return nil, fail(CodeConflict, "%v", err)
+	}
+	for _, d := range disks {
+		if d.Copies && !req.EraseCopies {
+			return nil, fail(CodeConflict, "%s holds backup copies of Kinolune", d.Path)
+		}
+	}
+	return disks, nil
+}
+
 // formatBackupDisk erases a whole free disk and makes one filesystem on it.
 func (h *Helper) formatBackupDisk(ctx context.Context, req Request) (string, error) {
-	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks, storage.PoolUUIDs(h.Storage))
+	disks, err := h.freeDisks(ctx, req)
 	if err != nil {
-		return "", fail(CodeConflict, "%v", err)
+		return "", err
 	}
 	if len(disks) != 1 {
 		return "", fail(CodeBadRequest, "one disk expected")
@@ -179,7 +210,7 @@ func (h *Helper) formatBackupDisk(ctx context.Context, req Request) (string, err
 	h.log().Info("formatting a backup disk", "disk", disks[0].Path, "actor", req.Actor)
 	for _, c := range [][]string{
 		{"wipefs", "-a", disks[0].Path},
-		{"mkfs.btrfs", "-f", "-K", "-L", "kinolune-backup", disks[0].Path},
+		{"mkfs.btrfs", "-f", "-K", "-L", storage.CopiesLabel, disks[0].Path},
 		{"udevadm", "settle"},
 	} {
 		if _, err := h.Run.Run(ctx, "", c[0], c[1:]...); err != nil {
@@ -222,13 +253,15 @@ func (h *Helper) backupOp(ctx context.Context, req Request) (resp Response, err 
 	case OpBackupChange:
 		err = m.Change(b.ID, b.Spec.Sources, b.Spec.Every, b.Spec.At, b.Spec.Enabled)
 	case OpBackupDelete:
-		err = m.Delete(b.ID)
+		err = m.Delete(ctx, b.ID)
 	case OpBackupRenew:
 		resp.RecoveryKey, err = m.Renew(ctx, b.ID)
 	case OpBackupConfirm:
-		err = m.Confirm(b.ID, b.Key)
+		err = m.Confirm(ctx, b.ID, b.Key)
 	case OpBackupRun:
 		err = m.Start(ctx, b.ID)
+	case OpBackupStop:
+		err = m.Stop(ctx, b.ID)
 	case OpBackupScan:
 		resp.Folders, err = m.Scan(ctx, b.Disk)
 	case OpBackupInspect:

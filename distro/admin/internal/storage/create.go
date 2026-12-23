@@ -70,7 +70,12 @@ func ValidName(name string) error {
 type Disk struct {
 	Path string
 	Size uint64
+	// Copies: we formatted it for backup copies (its label says so).
+	Copies bool
 }
+
+// CopiesLabel of the filesystem on a disk formatted for copies (DIST-027).
+const CopiesLabel = "kinolune-backup"
 
 type lsblkDev struct {
 	Name        string     `json:"name"`
@@ -79,6 +84,7 @@ type lsblkDev struct {
 	Size        uint64     `json:"size"`
 	RO          bool       `json:"ro"`
 	UUID        string     `json:"uuid"`
+	Label       string     `json:"label"`
 	MountPoints []string   `json:"mountpoints"`
 	Children    []lsblkDev `json:"children"`
 }
@@ -99,16 +105,21 @@ func (d lsblkDev) busy() bool {
 	return false
 }
 
-func (d lsblkDev) inPool(uuids map[string]bool) bool {
-	if d.UUID != "" && uuids[d.UUID] {
-		return true
+// taken: why a filesystem on the disk may not go (uuid → words), or "".
+func (d lsblkDev) taken(uuids map[string]string) string {
+	if w := uuids[d.UUID]; d.UUID != "" && w != "" {
+		return w
 	}
 	for _, c := range d.Children {
-		if c.inPool(uuids) {
-			return true
+		if w := c.taken(uuids); w != "" {
+			return w
 		}
 	}
-	return false
+	return ""
+}
+
+func (d lsblkDev) copies() bool {
+	return d.Label == CopiesLabel || slices.ContainsFunc(d.Children, lsblkDev.copies)
 }
 
 // PoolUUIDs are the filesystem UUIDs of the pools.
@@ -123,10 +134,10 @@ func PoolUUIDs(p Paths) map[string]bool {
 }
 
 // CheckDisks reads the disks at paths with lsblk and refuses any that is
-// not a whole disk, is read-only, mounted, in use or a member of a pool
-// (its filesystem UUID in poolUUIDs: the other disks of a btrfs pool show
+// not a whole disk, is read-only, mounted, in use or taken by a pool or a
+// backup (its filesystem UUID and why: the other disks of a btrfs pool show
 // it unmounted). Returns their sizes.
-func CheckDisks(ctx context.Context, run Runner, paths []string, poolUUIDs map[string]bool) ([]Disk, error) {
+func CheckDisks(ctx context.Context, run Runner, paths []string, taken map[string]string) ([]Disk, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("no disks chosen")
 	}
@@ -144,7 +155,7 @@ func CheckDisks(ctx context.Context, run Runner, paths []string, poolUUIDs map[s
 			return nil, fmt.Errorf("%s chosen twice", p)
 		}
 		seen[real] = true
-		js, err := run.Run(ctx, "", "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,RO,UUID,MOUNTPOINTS", real)
+		js, err := run.Run(ctx, "", "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,RO,UUID,LABEL,MOUNTPOINTS", real)
 		if err != nil {
 			return nil, fmt.Errorf("lsblk %s: %w", real, err)
 		}
@@ -162,12 +173,12 @@ func CheckDisks(ctx context.Context, run Runner, paths []string, poolUUIDs map[s
 			return nil, fmt.Errorf("%s is read-only", p)
 		case d.busy():
 			return nil, fmt.Errorf("%s is in use (mounted or part of an array)", p)
-		case d.inPool(poolUUIDs):
-			return nil, fmt.Errorf("%s belongs to a pool", p)
+		case d.taken(taken) != "":
+			return nil, fmt.Errorf("%s %s", p, d.taken(taken))
 		case d.Size < MinDiskSize:
 			return nil, fmt.Errorf("%s is too small", p)
 		}
-		out = append(out, Disk{Path: real, Size: d.Size})
+		out = append(out, Disk{Path: real, Size: d.Size, Copies: d.copies()})
 	}
 	return out, nil
 }

@@ -139,7 +139,11 @@ func (s *Server) restoreFile(w http.ResponseWriter, r *http.Request, sess *auth.
 		return
 	}
 	if resp, ok := s.ask(w, r, sess, s.Storage, b.request(privhelper.OpSnapshotRestore), b.Replace); ok {
-		writeJSON(w, http.StatusOK, map[string]string{"path": resp.Done})
+		out := map[string]string{"path": resp.Done}
+		if resp.Kept != "" {
+			out["kept"] = resp.Kept
+		}
+		writeJSON(w, http.StatusOK, out)
 	}
 }
 
@@ -203,7 +207,7 @@ func (s *Server) backupDisks(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 		return
 	}
 	pools := storage.List(storage.DefaultPaths)
-	free := freeDrives(rep, pools, true)
+	free := freeDrives(rep, s.takenDisks(r), true)
 	if free == nil {
 		free = []StorageCandidate{}
 	}
@@ -213,6 +217,7 @@ func (s *Server) backupDisks(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 func (s *Server) formatBackupDisk(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
 	var b struct {
 		Disk          string `json:"disk"`
+		EraseCopies   bool   `json:"erase_copies"`
 		AdminPassword string `json:"admin_password"`
 	}
 	if !readJSON(w, r, &b) {
@@ -223,14 +228,14 @@ func (s *Server) formatBackupDisk(w http.ResponseWriter, r *http.Request, sess *
 		s.systemError(w, err)
 		return
 	}
-	free := freeDrives(rep, storage.List(storage.DefaultPaths), true)
+	free := freeDrives(rep, s.takenDisks(r), true)
 	i := slices.IndexFunc(free, func(c StorageCandidate) bool { return c.ID == b.Disk })
 	if i < 0 {
 		writeError(w, http.StatusBadRequest, "bad_request", "this disk cannot be formatted")
 		return
 	}
 	resp, ok := s.ask(w, r, sess, s.Storage, privhelper.Request{Op: privhelper.OpBackupFormat, ActorPassword: b.AdminPassword,
-		Disks: []string{free[i].Device}}, true)
+		Disks: []string{free[i].Device}, EraseCopies: b.EraseCopies}, true)
 	if ok {
 		writeJSON(w, http.StatusOK, map[string]string{"uuid": resp.Done})
 	}
@@ -324,6 +329,13 @@ func (s *Server) confirmBackup(w http.ResponseWriter, r *http.Request, sess *aut
 
 func (s *Server) runBackup(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
 	if _, ok := s.ask(w, r, sess, s.Backups, privhelper.Request{Op: privhelper.OpBackupRun,
+		Backup: &privhelper.BackupRequest{ID: r.PathValue("id")}}, false); ok {
+		w.WriteHeader(http.StatusAccepted)
+	}
+}
+
+func (s *Server) stopBackup(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	if _, ok := s.ask(w, r, sess, s.Backups, privhelper.Request{Op: privhelper.OpBackupStop,
 		Backup: &privhelper.BackupRequest{ID: r.PathValue("id")}}, false); ok {
 		w.WriteHeader(http.StatusAccepted)
 	}

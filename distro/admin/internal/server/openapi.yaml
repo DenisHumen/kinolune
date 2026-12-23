@@ -158,6 +158,13 @@ components:
             id: {type: string}
             created: {type: string, format: date-time}
             confirmed: {type: boolean, description: "false: the job waits until the end of the recovery key is typed back"}
+            pending_key:
+              type: object
+              description: A new recovery key that nobody has confirmed; the one before it works until then.
+              properties:
+                id: {type: string}
+                since: {type: string, format: date-time}
+            retired_keys: {type: array, items: {type: string}, description: Replaced keys that still work; removed with the next copy}
             warnings: {type: array, items: {type: string, enum: [http, unversioned, can_delete_versions]}}
             status:
               type: object
@@ -167,7 +174,7 @@ components:
                 percent: {type: number}
                 started: {type: string, format: date-time}
                 success: {type: string, format: date-time, description: The last good copy}
-                error: {type: string, enum: [full, auth, network, disk, key, missing, partial, stopped, damaged, mismatch, other]}
+                error: {type: string, enum: [full, auth, network, disk, key, missing, partial, stopped, canceled, damaged, mismatch, other]}
                 details: {type: string}
                 checked: {type: string, format: date-time}
                 data_checked: {type: string, format: date-time}
@@ -942,6 +949,8 @@ paths:
                         model: {type: string}
                         size: {type: integer}
                         has_data: {type: boolean}
+                        labels: {type: array, items: {type: string}, description: Labels of its filesystems}
+                        copies: {type: boolean, description: "Formatted for backup copies: erasing needs erase_copies"}
   /api/v1/storage/pools/{name}/replace:
     post:
       security: [{session: [], csrf: []}]
@@ -960,6 +969,7 @@ paths:
               required: [disk, admin_password]
               properties:
                 disk: {type: string, description: a candidate id from GET /api/v1/storage}
+                erase_copies: {type: boolean, description: "The disk may hold backup copies of Kinolune (409 otherwise)"}
                 admin_password: {type: string, format: password}
       responses:
         "202": {description: Replacing started}
@@ -1007,6 +1017,7 @@ paths:
                   required: [name, admin_password]
                   properties:
                     name: {type: string, pattern: "^[a-z][a-z0-9]{0,15}$"}
+                    erase_copies: {type: boolean, description: "The disks may hold backup copies of Kinolune (409 otherwise)"}
                     admin_password: {type: string, format: password}
       responses:
         "201":
@@ -1122,8 +1133,9 @@ paths:
       summary: "Bring back a file or a folder from a snapshot"
       description: >-
         Put beside what is there now as "name (2026-12-20 14-00).ext". With
-        `replace` it takes its place, after a snapshot of the state now; that
-        needs the administrator's password.
+        `replace` it takes its place; the state before is a snapshot made just
+        before that, and what was written in between is put beside (`kept`).
+        That needs the administrator's password.
       requestBody:
         required: true
         content:
@@ -1134,7 +1146,7 @@ paths:
           description: "Restored; where"
           content:
             application/json:
-              schema: {type: object, properties: {path: {type: string}}}
+              schema: {type: object, properties: {path: {type: string}, kept: {type: string, description: "with replace: what was written while the folder was being replaced is here"}}}
         "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}
@@ -1240,7 +1252,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, required: [disk, admin_password], properties: {disk: {type: string, description: "an id from free"}, admin_password: {type: string, format: password}}}
+            schema: {type: object, required: [disk, admin_password], properties: {disk: {type: string, description: "an id from free"}, erase_copies: {type: boolean, description: "the disk may hold backup copies of Kinolune (409 otherwise)"}, admin_password: {type: string, format: password}}}
       responses:
         "200":
           description: "Formatted"
@@ -1348,10 +1360,21 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/{id}/stop:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Stop the copy that runs or waits for its turn; the next try is in three hours"
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        "202": {description: "Being stopped"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/v1/backups/{id}/recovery-key:
     post:
       security: [{session: [], csrf: []}]
-      summary: "A new recovery key, the old one stops working (administrator's password)"
+      summary: "A new recovery key; the old one stops working after POST …/confirm (administrator's password)"
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         required: true

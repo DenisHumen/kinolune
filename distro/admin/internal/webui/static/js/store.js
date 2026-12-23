@@ -232,7 +232,7 @@ export const levels = {
   service: (u) => ({ active: 'ok', failed: 'bad', activating: 'warn', reloading: 'warn', deactivating: 'warn' }[u && u.active_state] || 'off'),
   device: (d) => (d && d.state === 'activated' ? 'ok' : 'off'),
   connectivity: (n) => ({ full: 'ok', limited: 'warn', portal: 'warn', none: 'bad' }[n && n.connectivity] || 'unknown'),
-  backup: (b) => (b.status.check_error || (b.status.error && !b.status.running) ? 'bad' : !b.confirmed ? 'warn' : !b.enabled ? 'off' : b.status.success ? 'ok' : 'unknown'),
+  backup: (b) => (b.status.check_error || (b.status.error && b.status.error !== 'canceled' && !b.status.running) ? 'bad' : !b.confirmed || b.pending_key || b.status.error ? 'warn' : !b.enabled ? 'off' : b.status.success ? 'ok' : 'unknown'),
   versions: (s) => (s.paused ? 'bad' : s.policy.enabled ? 'ok' : 'off'),
   notice: (n) => ({ critical: 'bad', warning: 'warn' }[n && n.level] || 'ok'),
 };

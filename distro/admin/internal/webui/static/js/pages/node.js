@@ -450,6 +450,12 @@ function noticeWords(n, s) {
       return { title: [t('notice.snapshots_floor.title', { pool: p.pool || '—', percent: p.percent || '—' })], body: t('notice.snapshots_floor.text'), link: '#/backups' };
     case 'mass_change':
       return { title: [t('notice.mass_change.title', { pool: p.pool || '—' })], body: t('notice.mass_change.text', { percent: p.percent || '—', files: p.files || '—' }), link: `#/backups/versions/${encodeURIComponent(p.pool)}/${encodeURIComponent(p.subvolume)}` };
+    case 'pool_full_of_files':
+      return { title: [t('notice.pool_full_of_files.title', { pool: p.pool || '—', percent: p.percent || '—' })], body: t('notice.pool_full_of_files.text'), link: '#/backups' };
+    case 'clock_wrong':
+      return { title: [t('notice.clock_wrong.title', { now: p.now || '—' })], body: t('notice.clock_wrong.text', { last: p.last || '—' }), link: '#/backups' };
+    case 'backup_key_waits':
+      return { title: [t('notice.backup_key_waits.title', { name: p.name || '—' })], body: t('notice.backup_key_waits.text'), link: `#/backups/to/${encodeURIComponent(p.id)}` };
     case 'backup_failed':
       return { title: [t('notice.backup_failed.title', { name: p.name || '—' })], body: t('notice.backup_failed.text'), details: p.error, link: `#/backups/to/${encodeURIComponent(p.id)}` };
     case 'backup_stale':

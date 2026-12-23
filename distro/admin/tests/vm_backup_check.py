@@ -196,7 +196,12 @@ def first(m, state):
     need(m.get("tank/docs/report.txt") == "first version\n", "the folder was not put back")
     need(m.get(f"tank/{re.sub(r'(....)(..)(..)T(..)(..)(..)Z', r'@GMT-\1.\2.\3-\4.\5.\6', saved)}/docs/report.txt") == "third\n", "the state before is lost")
     need(m.sh("systemctl is-active smb alpha-media").split() == ["active", "active"], "services after putting back")
-    ok("the web admin restores a file beside the new one and puts the whole folder back; the state before stays a version")
+    m.put("fourth\n", "tank/docs/report.txt")
+    r = m.api.call("POST", "/api/v1/restore/file", {**base, "path": "docs", "replace": True, "admin_password": PW}, 200)
+    need(r == {"path": "docs"} and m.get("tank/docs/report.txt") == "first version\n", f"a folder replaced: {r}")
+    need(m.sh("cat $(ls -d /var/srv/pools/tank/snapshots/media/* | tail -1)/docs/report.txt") == "fourth", "the state before the replacement is lost")
+    need(not m.sh("ls -A /var/srv/pools/tank /var/srv/media/tank /var/lib/alpha/backup | grep -E 'kinolune-restore|-new-|pending-'", False), "a restore left something")
+    ok("the web admin restores a file beside the new one, replaces a folder and puts the whole folder back; the state before stays a version")
 
     # Data for the backups: people, photos, a film.
     m.put("letter of anna\n", "anna/letter.txt", "Users")
@@ -225,7 +230,56 @@ def first(m, state):
         ok(f"{kind}: {st['copies'][0]['files']} files copied, checked and tried; warnings {t.get('warnings', [])}; the disk is not mounted")
     need(m.backup(state["s3"]["id"])["warnings"] == ["http", "can_delete_versions"], "warnings about the S3 key")
     state["disk"] = uuid
+    in_doubt(m, state, disk)
     m.no_denials()
+
+
+def in_doubt(m, state, disk):
+    """What goes wrong quietly: the disk of a backup taken for a free one, leftovers of a power cut, a wrong clock."""
+    free = [d["id"] for d in m.api.call("GET", "/api/v1/backups/disks", want=200)["free"]]
+    need(disk not in free, "the disk of a backup is offered as free")
+    code, out = m.api.call("POST", "/api/v1/backups/disks/format", {"disk": disk, "admin_password": PW})
+    need(code == 400, f"formatting the disk of a backup: {code} {out}")
+    # Past the web daemon: the root helper refuses by itself.
+    ask = json.dumps({"op": "backup_format", "actor": "anna", "actor_password": PW, "disks": ["/dev/vdc"], "erase_copies": True})
+    code = "import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect('/run/alpha-admin/storage.sock'); s.sendall(sys.stdin.buffer.read()); print(s.makefile().readline())"
+    out = m.sh(f"echo {shlex.quote(ask)} | python3 -c {shlex.quote(code)}")
+    need("holds the copies of backup" in out, f"the helper: {out}")
+    ok("the disk of a backup is neither offered nor erased")
+
+    top = "/var/srv/pools/tank"
+    m.sh(f"btrfs -q subvolume create {top}/.restore-aaaaaaaaaa && btrfs -q subvolume snapshot -r {top}/photos {top}/snapshots/.backup-bbbbbbbbbb-photos && mkdir -p /var/srv/.restore-cccccccccc/files")
+    m.sh("systemctl start alpha-backups.service")
+    left = m.sh(f"ls -Ad {top}/.restore-* {top}/snapshots/.backup-* /var/srv/.restore-* 2>/dev/null", False)
+    need(not left, f"left after a power cut: {left}")
+    ok("what a power cut leaves is deleted by the timer")
+
+    def notices():
+        return m.sh("cat /var/lib/alpha/notify/notices.json")
+    jobs = "systemctl show -p ExecMainStartTimestampMonotonic --value " + " ".join(f"alpha-backup@{state[k]['id']}" for k in ("usb", "s3"))
+    m.sh("systemctl stop chronyd && date -s '+3 years' && systemctl start alpha-backups.service")
+    was = m.sh(jobs, False)
+    need("clock_wrong" in notices(), "no notice about the clock")
+    versions = m.sh(f"ls {top}/snapshots/photos | wc -l")
+    m.sh("systemctl start alpha-snapshots.service")
+    need(int(m.sh(f"ls {top}/snapshots/photos | wc -l")) >= int(versions), "versions were deleted under a wrong clock")
+    m.sh("date -s '-3 years' && systemctl start chronyd alpha-snapshots.service alpha-backups.service")
+    need("clock_wrong" not in notices() and m.sh(jobs, False) == was, "the clock is right again: the notice stays, or a job ran")
+    newest, now = m.sh(f"ls {top}/snapshots/photos {top}/snapshots/media | grep ^20 | sort | tail -1; date -u +%Y%m%dT%H%M%SZ").split()
+    need(newest <= now, f"a version from the future stays: {newest}")
+    ok("a clock three years ahead: a notice, no scheduled copy, nothing deleted; right again: the notice goes, versions get a date of now")
+
+    tid = state["s3"]["id"]
+    m.api.login()
+    key = m.api.call("POST", f"/api/v1/backups/{tid}/recovery-key", {"admin_password": PW}, 200)["recovery_key"]
+    b = m.backup(tid)
+    need(b["confirmed"] and "tail" not in b["pending_key"], f"{b}")
+    m.api.call("POST", f"/api/v1/backups/{tid}/confirm", {"group": key[-4:]}, 204)
+    b = m.backup(tid)
+    need("pending_key" not in b and not b.get("retired_keys"), f"{b}")
+    state["s3"]["old_key"], state["s3"]["key"] = state["s3"]["key"], key
+    m.api.call("POST", f"/api/v1/backups/{tid}/stop", want=202)
+    ok("a new recovery key takes over when it is confirmed")
 
 
 def s3_down(m, state):
@@ -254,6 +308,8 @@ def second(m, state):
     s3 = {"kind": "s3", "endpoint": m.a.s3, "bucket": "nas", "prefix": "kinolune/e2e", "access_key": "AKTEST", "secret_key": "SKTEST1234567890"}
     code, out = m.api.call("POST", "/api/v1/backups/connect", {**plan, **s3, "recovery_key": state["usb"]["key"]})
     need(code == 502 and out["error"] == "backup_key", f"another key: {code} {out}")
+    code, out = m.api.call("POST", "/api/v1/backups/connect", {**plan, **s3, "recovery_key": state["s3"]["old_key"]})
+    need(code == 502 and out["error"] == "backup_key", f"the replaced key: {code} {out}")
     cloud = m.api.call("POST", "/api/v1/backups/connect", {**plan, **s3, "recovery_key": state["s3"]["key"].lower().replace("-", " ")}, 201)["target"]
     folders = m.api.call("POST", "/api/v1/backups/disks/scan", {"disk": state["disk"]}, 200)["folders"]
     need(len(folders) == 1, f"{folders}")

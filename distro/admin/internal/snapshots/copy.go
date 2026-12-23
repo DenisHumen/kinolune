@@ -58,6 +58,9 @@ func (c *Copier) Copy(ctx context.Context, src, dst string) error {
 			return err
 		}
 		for _, n := range names {
+			if strings.HasPrefix(n, tempPrefix) {
+				continue // a restore was under way when this version was made
+			}
 			if err := c.Copy(ctx, path.Join(src, n), path.Join(dst, n)); err != nil {
 				return err
 			}
@@ -229,8 +232,12 @@ func mapACL(v []byte, owner func(int, int) (int, int)) []byte {
 	return out
 }
 
+// tempPrefix of what a restore prepares in the live folder; Samba hides it
+// (samba.Render).
+const tempPrefix = ".kinolune-restore-"
+
 func tempName(dir string) string {
 	var b [6]byte
 	_, _ = rand.Read(b[:])
-	return path.Join(dir, ".kinolune-restore-"+hex.EncodeToString(b[:]))
+	return path.Join(dir, tempPrefix+hex.EncodeToString(b[:]))
 }

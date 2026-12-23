@@ -105,6 +105,9 @@ type Request struct {
 	SnapshotRef
 	Replace bool           `json:"replace,omitempty"`
 	Backup  *BackupRequest `json:"backup,omitempty"`
+	// EraseCopies: also disks that hold backup copies of Kinolune may go
+	// (backup_format, pool_create, pool_replace).
+	EraseCopies bool `json:"erase_copies,omitempty"`
 }
 
 // User is a person's account on the NAS.
@@ -140,10 +143,12 @@ type Response struct {
 	Plan     *storage.Plan   `json:"plan,omitempty"`
 	// Health of each pool by name (OpPoolStatus, OpPoolReplace).
 	Health map[string]storage.Health `json:"health,omitempty"`
-	// DIST-027. Done: the snapshot or the path that was made.
+	// DIST-027. Done: the snapshot or the path that was made; Kept: where
+	// what was written during a restore is.
 	Snapshots   []snapshots.Subvolume `json:"snapshots,omitempty"`
 	Files       *snapshots.Listing    `json:"files,omitempty"`
 	Done        string                `json:"done,omitempty"`
+	Kept        string                `json:"kept,omitempty"`
 	Backups     *BackupState          `json:"backups,omitempty"`
 	Backup      *backup.View          `json:"backup,omitempty"`
 	RecoveryKey string                `json:"recovery_key,omitempty"`
@@ -674,9 +679,9 @@ func (h *Helper) replaceDisk(ctx context.Context, req Request) error {
 	if !known {
 		return fail(CodeNotFound, "no pool %q", req.Pool)
 	}
-	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks, storage.PoolUUIDs(h.Storage))
+	disks, err := h.freeDisks(ctx, req)
 	if err != nil {
-		return fail(CodeConflict, "%v", err)
+		return err
 	}
 	h.log().Info("replacing a disk", "pool", req.Pool, "disk", disks[0].Path, "actor", req.Actor)
 	c := &storage.Creator{Run: h.Run, Paths: h.Storage}
@@ -696,9 +701,9 @@ func (h *Helper) createPool(ctx context.Context, req Request) (storage.Plan, err
 	if err := storage.ValidName(req.Pool); err != nil {
 		return storage.Plan{}, fail(CodeBadRequest, "%v", err)
 	}
-	disks, err := storage.CheckDisks(ctx, h.Run, req.Disks, storage.PoolUUIDs(h.Storage))
+	disks, err := h.freeDisks(ctx, req)
 	if err != nil {
-		return storage.Plan{}, fail(CodeConflict, "%v", err)
+		return storage.Plan{}, err
 	}
 	sizes := make([]uint64, len(disks))
 	for i, d := range disks {

@@ -48,6 +48,12 @@ func TestDemoServer(t *testing.T) {
 		Params: map[string]string{"path": "/srv/media", "percent": "87", "free": "512 GB"}})
 	_, _, _ = store.Add(notify.Notice{Key: "backup:d1d1d1d1d1", Code: notify.CodeBackupFailed, Level: notify.Critical,
 		Params: map[string]string{"name": "Disk in the safe", "id": "d1d1d1d1d1", "error": "restic: write data/3f: no space left on device (exit 1)"}})
+	_, _, _ = store.Add(notify.Notice{Key: "clock", Code: notify.CodeClockWrong, Level: notify.Critical,
+		Params: map[string]string{"now": "2029-12-24 10:00", "last": "2026-12-24"}})
+	_, _, _ = store.Add(notify.Notice{Key: "floor:media", Code: notify.CodePoolFullOfFiles, Level: notify.Warning,
+		Params: map[string]string{"pool": "media", "percent": "91"}})
+	_, _, _ = store.Add(notify.Notice{Key: "key:b2b2b2b2b2", Code: notify.CodeBackupKeyWaits, Level: notify.Warning,
+		Params: map[string]string{"name": "B2", "id": "b2b2b2b2b2"}})
 	e.srv.Notices = store
 	e.srv.Updates = updproxy.New(demoUpdated(t))
 	e.srv.Metrics = demoMetrics()
@@ -244,6 +250,15 @@ func newDemoStorage() *demoStorage {
 	return d
 }
 
+func (d *demoStorage) target(id string) *backup.View {
+	for i := range d.bk.Targets {
+		if d.bk.Targets[i].ID == id {
+			return &d.bk.Targets[i]
+		}
+	}
+	return nil
+}
+
 func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.Response, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -267,6 +282,9 @@ func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.
 			{Name: "sea.jpg", Size: 5242880, Time: at, Now: "same"}}}
 	case privhelper.OpSnapshotRestore:
 		r.Done = req.Path
+		if req.Replace {
+			r.Kept = req.Path + " (kept 2026-12-24 10-00)"
+		}
 	case privhelper.OpBackups:
 		st := d.bk
 		r.Backups = &st
@@ -279,7 +297,22 @@ func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.
 		if !strings.EqualFold(req.Backup.Key, "KEY2") {
 			return r, fmt.Errorf("%w: this is not the last group of the key", privhelper.ErrBadRequest)
 		}
-		d.bk.Targets[len(d.bk.Targets)-1].Confirmed = true
+		if t := d.target(req.Backup.ID); t != nil {
+			t.Confirmed, t.Pending = true, nil
+		}
+	case privhelper.OpBackupRenew:
+		if t := d.target(req.Backup.ID); t != nil {
+			t.Pending = &backup.PendingKey{ID: "new", Since: time.Now()}
+		}
+		r.RecoveryKey = "KINO-LUNE-DEMO-ONLY-NOTA-REAL-KEY2"
+	case privhelper.OpBackupRun:
+		if t := d.target(req.Backup.ID); t != nil {
+			t.Status.Running, t.Status.Phase, t.Status.Percent = true, "backup", 0.31
+		}
+	case privhelper.OpBackupStop:
+		if t := d.target(req.Backup.ID); t != nil {
+			t.Status.Running, t.Status.Error, t.Status.Details = false, backup.FailCanceled, ""
+		}
 	case privhelper.OpBackupInspect:
 		r.Inspection = &backup.Inspection{Copy: d.bk.Targets[0].Status.Copies[0], Missing: []backup.Person{{Name: "boris"}}}
 	case privhelper.OpBackupRestore:

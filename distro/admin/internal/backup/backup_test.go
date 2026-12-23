@@ -94,6 +94,30 @@ func TestDueAndStale(t *testing.T) {
 	if !daily.Stale(Status{}, now) {
 		t.Error("never copied is stale too")
 	}
+	// Dates written under a clock that was ahead say nothing.
+	for _, y := range []int{0, 1, 3} {
+		ahead := at(20, 13).AddDate(y, 0, 0)
+		for _, st := range []Status{{Started: ahead, Success: ahead}, {Started: ahead, Error: FailNetwork}} {
+			if !daily.Due(st, now) || !weekly.Due(st, now) || !daily.Stale(st, now) {
+				t.Errorf("%d years ahead: %+v", y, st)
+			}
+		}
+	}
+	made := cloud
+	made.Created = at(20, 13).AddDate(3, 0, 0)
+	if !made.Stale(Status{}, now) {
+		t.Error("a target made under a wrong clock is never stale")
+	}
+	// The first copy takes days: silence for two weeks.
+	if cloud.Stale(Status{Running: true, Started: at(10, 3)}, now) || !cloud.Stale(Status{Running: true, Started: at(5, 3)}, now) {
+		t.Error("a long first copy")
+	}
+	// A new recovery key that waits stops nothing.
+	renewed := daily
+	renewed.Pending = &PendingKey{ID: "x"}
+	if !renewed.Due(Status{Started: at(19, 3), Success: at(19, 3)}, now) {
+		t.Error("a renewed key switched the backup off")
+	}
 }
 
 func TestRecoveryKey(t *testing.T) {
@@ -118,6 +142,7 @@ func TestErrorCode(t *testing.T) {
 		FailFull:    &ResticError{1, "write /x: no space left on device"},
 		FailAuth:    &ResticError{1, "client.PutObject: Access Denied."},
 		FailNetwork: &ResticError{1, "dial tcp: lookup s3.example.com: no such host"},
+		FailDamaged: &ResticError{1, "restic repair snapshots --forget; Fatal: repository contains errors"},
 		FailMissing: &ResticError{10, "repository does not exist"},
 		FailKey:     &ResticError{12, "wrong password"},
 		FailPartial: &ResticError{3, "at least one source file could not be read"},

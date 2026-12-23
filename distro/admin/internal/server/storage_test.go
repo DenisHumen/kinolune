@@ -9,7 +9,6 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
-	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 )
 
@@ -32,7 +31,7 @@ func TestStorageCandidates(t *testing.T) {
 		{ID: "ata-mirror-2", Devices: []string{"/dev/sdh"}, Size: 8 * gib,
 			Blocks: []system.Block{{Device: "/dev/sdh", FSType: "btrfs", UUID: "pool-uuid"}}},
 	}}
-	got := candidates(rep, []storage.Pool{{Name: "mirror", UUID: "pool-uuid"}})
+	got := candidates(rep, map[string]bool{"pool-uuid": true})
 	var ids []string
 	for _, c := range got {
 		ids = append(ids, c.ID)

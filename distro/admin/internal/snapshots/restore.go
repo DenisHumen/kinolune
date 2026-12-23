@@ -84,7 +84,7 @@ func (m *Manager) Browse(pool, sv, id, dir string) (Listing, error) {
 	slices.Sort(names)
 	out := Listing{Path: strings.TrimPrefix(dir, "."), Entries: []Entry{}}
 	for _, n := range names {
-		if dir == "." && n == ".snapshots" {
+		if dir == "." && n == ".snapshots" || strings.HasPrefix(n, tempPrefix) {
 			continue
 		}
 		if len(out.Entries) == maxEntries {
@@ -121,64 +121,75 @@ func (m *Manager) Browse(pool, sv, id, dir string) (Listing, error) {
 
 // Restore the file or folder p of a snapshot. If it is still there, the old
 // version is put beside it as "name (2026-12-20 14-00).ext"; with replace it
-// takes its place, after a snapshot of the state now. Returns the path of
-// what was restored.
-func (m *Manager) Restore(ctx context.Context, pool, sv, id, p string, replace bool) (string, error) {
-	p, err := cleanPath(p)
-	if err != nil {
-		return "", err
+// takes its place in one step, and the state before is a version made just
+// before that step, when the copy is ready. What was written in between is
+// put beside it (kept). Returns the path of what was restored.
+func (m *Manager) Restore(ctx context.Context, pool, sv, id, p string, replace bool) (to, kept string, err error) {
+	if p, err = cleanPath(p); err != nil {
+		return "", "", err
 	}
 	if p == "." || p == ".snapshots" {
-		return "", fmt.Errorf("%w: choose a file or a folder", ErrInvalid)
+		return "", "", fmt.Errorf("%w: choose a file or a folder", ErrInvalid)
 	}
 	snap, live, err := m.roots(pool, sv, id)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer snap.Close()
 	defer live.Close()
 	fi, err := snap.Lstat(p)
 	if err != nil {
-		return "", ErrNotFound
+		return "", "", ErrNotFound
 	}
 	c := &Copier{From: snap, To: live}
 	if err := parents(c, path.Dir(p)); err != nil {
-		return "", err
+		return "", "", err
 	}
-	to := p
-	_, err = live.Lstat(p)
-	exists := err == nil
-	if exists && replace {
-		if _, err := m.Create(ctx, pool, sv, true); err != nil {
-			return "", fmt.Errorf("the state now was not saved, nothing changed: %w", err)
-		}
+	// Written down first: a copy that is cut off would stay for ever.
+	w := &pending{Kind: "file", Pool: pool, Sub: sv, Tmp: tempName(path.Dir(p)), Path: p}
+	if err := m.begin(w); err != nil {
+		return "", "", err
 	}
-	if exists && !replace {
-		t, _ := time.Parse(Layout, id)
-		to = beside(p, fi.IsDir(), t, func(x string) bool { _, err := live.Lstat(x); return err == nil })
+	defer func() {
+		// Also after a request that ran out of time: either the copy goes, or
+		// what it replaced is put in order.
+		k, e := m.settleFile(context.WithoutCancel(ctx), w)
+		if e != nil {
+			m.log().Error("the next hourly run ends this restore", "err", e)
+		}
+		kept = k
+	}()
+	if err := c.Copy(ctx, p, w.Tmp); err != nil {
+		return "", "", err
 	}
-	tmp := tempName(path.Dir(p))
-	defer live.RemoveAll(tmp) //nolint:errcheck // gone after the rename
-	if err := c.Copy(ctx, p, tmp); err != nil {
-		return "", err
-	}
-	if exists && replace {
-		old := tempName(path.Dir(p))
-		if err := live.Rename(p, old); err != nil {
-			return "", err
+	exists := func(x string) bool { _, err := live.Lstat(x); return err == nil }
+	if to = p; exists(p) && replace {
+		is, err := live.Lstat(w.Tmp)
+		if err != nil {
+			return "", "", err
 		}
-		if err := live.Rename(tmp, to); err != nil {
-			_ = live.Rename(old, p)
-			return "", err
+		saved, err := m.Create(ctx, pool, sv, true)
+		if err != nil {
+			return "", "", fmt.Errorf("the state now was not saved, nothing changed: %w", err)
 		}
-		if err := live.RemoveAll(old); err != nil {
-			return "", err
+		w.Fresh, w.Saved = inode(is), saved
+		if err := m.note(w); err != nil {
+			return "", "", err
 		}
-	} else if err := live.Rename(tmp, to); err != nil {
-		return "", err
+		if err := exchange(live, w.Tmp, p); err != nil {
+			return "", "", err
+		}
+	} else {
+		if exists(p) {
+			t, _ := time.Parse(Layout, id)
+			to = named(p, fi.IsDir(), "", t, exists)
+		}
+		if err := live.Rename(w.Tmp, to); err != nil {
+			return "", "", err
+		}
 	}
 	m.log().Info("restored from a snapshot", "pool", pool, "subvolume", sv, "id", id, "replace", replace)
-	return to, nil
+	return to, "", nil
 }
 
 // parents makes the folders of dir that are gone, as they were.
@@ -201,19 +212,6 @@ func parents(c *Copier, dir string) error {
 	return c.Dress(dir, dir)
 }
 
-func beside(p string, dir bool, t time.Time, taken func(string) bool) string {
-	ext := path.Ext(p)
-	if dir || ext == path.Base(p) {
-		ext = ""
-	}
-	base := strings.TrimSuffix(p, ext) + " (" + t.Local().Format("2006-01-02 15-04")
-	to := base + ")" + ext
-	for i := 2; taken(to); i++ {
-		to = fmt.Sprintf("%s, %d)%s", base, i, ext)
-	}
-	return to
-}
-
 // services that hold the media folder open.
 var services = []string{"smb.service", "alpha-media.service"}
 
@@ -224,7 +222,29 @@ func (m *Manager) Rollback(ctx context.Context, pool, sv, id string) (saved stri
 		return "", err
 	}
 	top := m.pool(pool)
-	live, old := filepath.Join(top, sv), filepath.Join(top, "."+sv+"-old-"+m.now().UTC().Format(Layout))
+	// The copy is made first and takes the place of the folder in one step:
+	// a power cut never leaves the pool without it.
+	w := &pending{Kind: "subvolume", Pool: pool, Sub: sv, Tmp: "." + sv + "-new-" + m.now().UTC().Format(Layout)}
+	if err := m.begin(w); err != nil {
+		return "", err
+	}
+	fresh := filepath.Join(top, w.Tmp)
+	defer func() {
+		if err != nil {
+			if e := m.settleSubvolume(context.WithoutCancel(ctx), w); e != nil {
+				m.log().Error("the next hourly run ends this restore", "err", e)
+			}
+		}
+	}()
+	if _, err := m.run(ctx, "btrfs", "subvolume", "snapshot", m.PathOf(pool, sv, id), fresh); err != nil {
+		return "", err
+	}
+	if w.Fresh, err = m.uuid(ctx, fresh); err != nil {
+		return "", err
+	}
+	if err := m.note(w); err != nil {
+		return "", err
+	}
 	if sv == "media" {
 		media := filepath.Join(m.Paths.Media, pool)
 		var stopped []string
@@ -256,18 +276,24 @@ func (m *Manager) Rollback(ctx context.Context, pool, sv, id string) (saved stri
 			}
 		}
 	}
-	if saved, err = m.Create(ctx, pool, sv, true); err != nil {
+	root, err := os.OpenRoot(top)
+	if err != nil {
 		return "", err
 	}
-	if err := os.Rename(live, old); err != nil {
+	defer root.Close()
+	if err := exchange(root, w.Tmp, sv); err != nil {
 		return "", err
 	}
-	if _, err := m.run(ctx, "btrfs", "subvolume", "snapshot", m.PathOf(pool, sv, id), live); err != nil {
-		return "", errors.Join(err, os.Rename(old, live))
+	// The state before is out of everybody's reach now: nothing is written
+	// between this version and its end.
+	if saved, err = m.create(ctx, pool, sv, fresh, true); err != nil {
+		return "", errors.Join(fmt.Errorf("the state now was not saved, nothing changed: %w", err), exchange(root, w.Tmp, sv))
 	}
 	m.log().Info("subvolume put back", "pool", pool, "subvolume", sv, "id", id, "saved", saved)
-	if _, err := m.run(ctx, "btrfs", "subvolume", "delete", old); err != nil {
-		m.log().Warn("the replaced subvolume stays", "path", old, "err", err)
+	if _, err := m.run(ctx, "btrfs", "subvolume", "delete", fresh); err != nil {
+		m.log().Warn("the replaced subvolume stays until the next hourly run", "path", fresh, "err", err)
+		return saved, nil
 	}
+	w.done()
 	return saved, nil
 }

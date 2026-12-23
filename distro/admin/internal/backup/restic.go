@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Restic runs restic: env on top of a bare environment, stdout to out (nil:
@@ -34,6 +35,7 @@ const (
 	FailMissing  = "missing"  // no repository in this place
 	FailPartial  = "partial"  // some files could not be read
 	FailStopped  = "stopped"  // the job was cut off
+	FailCanceled = "canceled" // the owner stopped the job
 	FailDamaged  = "damaged"  // the check found errors
 	FailMismatch = "mismatch" // restored files differ
 	FailOther    = "other"
@@ -97,6 +99,10 @@ func ErrorCode(err error) string {
 		return FailAuth
 	case has("no such host", "connection refused", "network is unreachable", "no route to host", "i/o timeout", "tls:", "x509", "connection reset", "deadline exceeded"):
 		return FailNetwork
+	// Only what restic itself says about the content of the repository: a
+	// disk that went away or a name it cannot find is no damage.
+	case has("repository contains errors", "ciphertext verification failed", "damaged", "unexpected pack id", "does not match id", "invalid data returned", "hash mismatch"):
+		return FailDamaged
 	}
 	return FailOther
 }
@@ -379,7 +385,9 @@ func (m *Manager) copies(ctx context.Context, env []string) ([]Copy, error) {
 	return cs, nil
 }
 
-// pick n files of a copy at random (reservoir), skipping huge ones.
+// pick n files of a copy at random (reservoir), skipping huge ones and those
+// whose names are not UTF-8: restic lists such a name with U+FFFD in it and
+// then cannot find it (it copies and restores the file all the same).
 func (m *Manager) pick(ctx context.Context, env []string, id string, n int) ([]string, error) {
 	pr, pw := io.Pipe()
 	done := make(chan error, 1)
@@ -389,7 +397,7 @@ func (m *Manager) pick(ctx context.Context, env []string, id string, n int) ([]s
 		done <- err
 	}()
 	var got []string
-	seen := 0
+	seen, skipped := 0, 0
 	sc := bufio.NewScanner(pr)
 	sc.Buffer(make([]byte, 64<<10), 4<<20)
 	for sc.Scan() {
@@ -399,6 +407,10 @@ func (m *Manager) pick(ctx context.Context, env []string, id string, n int) ([]s
 			Size int64  `json:"size"`
 		}
 		if json.Unmarshal(sc.Bytes(), &e) != nil || e.Type != "file" || e.Size > 256<<20 || strings.HasPrefix(e.Path, filepath.Join(sourceRoot, systemSource)) {
+			continue
+		}
+		if strings.ContainsRune(e.Path, utf8.RuneError) {
+			skipped++
 			continue
 		}
 		seen++
@@ -411,6 +423,9 @@ func (m *Manager) pick(ctx context.Context, env []string, id string, n int) ([]s
 	pr.CloseWithError(io.ErrClosedPipe)
 	if err := <-done; err != nil && sc.Err() == nil {
 		return nil, err
+	}
+	if skipped > 0 {
+		m.log().Info("names that are not UTF-8 are left out of the trial", "files", skipped)
 	}
 	return got, sc.Err()
 }

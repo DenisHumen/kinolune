@@ -248,6 +248,7 @@ func (s *Server) routes() {
 	m.HandleFunc("DELETE /api/v1/backups/{id}", s.admin(s.deleteBackup))
 	m.HandleFunc("POST /api/v1/backups/{id}/confirm", s.admin(s.confirmBackup))
 	m.HandleFunc("POST /api/v1/backups/{id}/run", s.admin(s.runBackup))
+	m.HandleFunc("POST /api/v1/backups/{id}/stop", s.admin(s.stopBackup))
 	m.HandleFunc("POST /api/v1/backups/{id}/recovery-key", s.admin(s.renewBackupKey))
 	m.HandleFunc("GET /api/v1/backups/{id}/copies/{copy}", s.admin(s.inspectCopy))
 

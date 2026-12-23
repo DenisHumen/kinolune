@@ -23,6 +23,7 @@ import (
 type lab struct {
 	*Manager
 	now     time.Time
+	synced  bool
 	media   string
 	notices map[string]notify.Notice
 }
@@ -30,8 +31,8 @@ type lab struct {
 func newLab(t *testing.T, size string) *lab {
 	t.Helper()
 	b := btrfslab.New(t, size)
-	l := &lab{now: t0, media: b.Media, notices: map[string]notify.Notice{}}
-	l.Manager = &Manager{Run: b, Paths: b.Paths, Dir: b.Dir + "/state", Now: func() time.Time { return l.now },
+	l := &lab{now: t0, synced: true, media: b.Media, notices: map[string]notify.Notice{}}
+	l.Manager = &Manager{Run: b, Paths: b.Paths, Dir: b.Dir + "/state", Now: func() time.Time { return l.now }, Synced: func() bool { return l.synced },
 		Notices: Notices{Raise: func(n notify.Notice) { l.notices[n.Key] = n }, Resolve: func(k string) { delete(l.notices, k) }}}
 	return l
 }
@@ -114,7 +115,7 @@ func TestSnapshotLifeOnBtrfs(t *testing.T) {
 	}
 
 	// Beside the new one, with owner, rights and streams.
-	to, err := l.Restore(ctx, "tank", "media", id, "docs/report.txt", false)
+	to, _, err := l.Restore(ctx, "tank", "media", id, "docs/report.txt", false)
 	if err != nil || l.read(to) != "v1" || l.read("docs/report.txt") != "v2, longer" {
 		t.Fatalf("%q %v", to, err)
 	}
@@ -130,7 +131,7 @@ func TestSnapshotLifeOnBtrfs(t *testing.T) {
 	if err := os.RemoveAll(l.media + "/docs"); err != nil {
 		t.Fatal(err)
 	}
-	if to, err = l.Restore(ctx, "tank", "media", id, "docs/report.txt", false); err != nil || to != "docs/report.txt" || l.read(to) != "v1" {
+	if to, _, err = l.Restore(ctx, "tank", "media", id, "docs/report.txt", false); err != nil || to != "docs/report.txt" || l.read(to) != "v1" {
 		t.Fatalf("%q %v", to, err)
 	}
 	if ls, _ := l.Browse("tank", "media", id, "docs"); ls.Entries[0].Now != "same" {
@@ -139,7 +140,7 @@ func TestSnapshotLifeOnBtrfs(t *testing.T) {
 	// In place: the state before is a version of its own.
 	l.write(t, "docs/report.txt", "v3")
 	before := len(l.times("tank", "media"))
-	if _, err = l.Restore(ctx, "tank", "media", id, "docs", true); err != nil || l.read("docs/report.txt") != "v1" {
+	if _, _, err = l.Restore(ctx, "tank", "media", id, "docs", true); err != nil || l.read("docs/report.txt") != "v1" {
 		t.Fatalf("%v", err)
 	}
 	now := l.times("tank", "media")
@@ -188,7 +189,7 @@ func TestRestoreStaysInside(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, replace := range []bool{false, true} {
-		if to, err := l.Restore(ctx, "tank", "media", id, "dir/a.txt", replace); err == nil {
+		if to, _, err := l.Restore(ctx, "tank", "media", id, "dir/a.txt", replace); err == nil {
 			t.Fatalf("restored to %q through a link", to)
 		}
 	}

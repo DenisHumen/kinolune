@@ -94,6 +94,19 @@ type Target struct {
 	// until confirmed.
 	RecoveryID string `json:"recovery_id,omitempty"`
 	Tail       string `json:"tail,omitempty"`
+	// Pending is a new recovery key nobody has confirmed yet: the one before
+	// it works until then, and so does the job.
+	Pending *PendingKey `json:"pending_key,omitempty"`
+	// Retired keys are still to be removed from the repository (it was out of
+	// reach when the new one was confirmed).
+	Retired []string `json:"retired_keys,omitempty"`
+}
+
+// PendingKey is a new recovery key that waits for its last group.
+type PendingKey struct {
+	ID    string    `json:"id"`
+	Tail  string    `json:"tail,omitempty"`
+	Since time.Time `json:"since"`
 }
 
 // Copy is one restic snapshot.
@@ -125,8 +138,12 @@ type Status struct {
 	DataPart    int       `json:"data_part,omitempty"`
 	Trial       time.Time `json:"trial,omitzero"`
 	Pruned      time.Time `json:"pruned,omitzero"`
-	// CheckError: the copy is damaged.
-	CheckError string `json:"check_error,omitempty"`
+	// CheckError: the copy is damaged. It stays until what failed is good
+	// again: Suspect files are tried first, and if they are no longer in the
+	// copy, all the data has to be read once more (Unread parts are left).
+	CheckError string   `json:"check_error,omitempty"`
+	Suspect    []string `json:"suspect,omitempty"`
+	Unread     int      `json:"unread,omitempty"`
 	// Added: bytes sent by the last copy.
 	Added  int64  `json:"added,omitempty"`
 	Copies []Copy `json:"copies"`
@@ -258,6 +275,17 @@ func (s Spec) Period() time.Duration {
 	return 24 * time.Hour
 }
 
+// known: a date later than now was written under a wrong clock and says
+// nothing: whatever it stands for is due again.
+func (st Status) known(now time.Time) Status {
+	for _, t := range []*time.Time{&st.Started, &st.Success, &st.Checked, &st.DataChecked, &st.Trial, &st.Pruned} {
+		if t.After(now.Add(5 * time.Minute)) {
+			*t = time.Time{}
+		}
+	}
+	return st
+}
+
 // Due: a copy is wanted now: the hour has passed since the last attempt, and
 // for a weekly one a week since the last good copy. A failed one is tried
 // again every three hours.
@@ -265,6 +293,7 @@ func (t Target) Due(st Status, now time.Time) bool {
 	if !t.Enabled || !t.Confirmed || st.Running {
 		return false
 	}
+	st = st.known(now)
 	if st.Started.IsZero() {
 		return true
 	}
@@ -285,7 +314,8 @@ func (t Target) Due(st Status, now time.Time) bool {
 }
 
 // Stale: no good copy for three periods (a disk that is plugged in by hand:
-// two weeks at least).
+// two weeks at least). The first copy may take days: while it runs, the time
+// counts from its start.
 func (t Target) Stale(st Status, now time.Time) bool {
 	if !t.Enabled || !t.Confirmed {
 		return false
@@ -294,11 +324,15 @@ func (t Target) Stale(st Status, now time.Time) bool {
 	if t.Kind == KindUSB {
 		limit = max(limit, 14*24*time.Hour)
 	}
+	st = st.known(now)
 	last := st.Success
 	if last.IsZero() {
 		last = t.Created
 	}
-	return now.Sub(last) > limit
+	if st.Running {
+		last, limit = st.Started, max(limit, 14*24*time.Hour)
+	}
+	return last.After(now.Add(5*time.Minute)) || now.Sub(last) > limit
 }
 
 // --- files -----------------------------------------------------------------------------
@@ -380,12 +414,21 @@ type progress struct {
 	Percent float64 `json:"percent"`
 }
 
+// view of t without what only the owner may know.
+func (m *Manager) view(t Target) View {
+	v := View{Target: t, Status: m.status(t.ID).known(m.now())}
+	v.Tail = ""
+	if t.Pending != nil {
+		v.Pending = &PendingKey{ID: t.Pending.ID, Since: t.Pending.Since}
+	}
+	return v
+}
+
 // Views are the targets with their state and the progress of a running job.
 func (m *Manager) Views() []View {
 	out := []View{}
 	for _, t := range m.Targets() {
-		v := View{Target: t, Status: m.status(t.ID)}
-		v.Tail = ""
+		v := m.view(t)
 		if v.Status.Running {
 			var p progress
 			if readJSON(filepath.Join(m.RunDir, "progress-"+t.ID), &p) == nil {

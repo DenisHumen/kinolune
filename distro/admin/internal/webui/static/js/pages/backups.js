@@ -10,7 +10,7 @@ import {
   alert, bytes, button, caption, confirmDialog, copyButton, dateTime, dialog, empty, errText, errorBox, field, formDialog, h, kv,
   linkButton, meter, num, panel, percent, relTime, select, skeleton, status, t, table, tag, tn, toast, uid,
 } from '../ui.js';
-import { choice, exclusive, inflight, levelWord, liveHeader, ready, retry, slot, staleNote, withAdminPassword } from './storage.js';
+import { askCopies, choice, exclusive, inflight, levelWord, liveHeader, ready, retry, slot, staleNote, withAdminPassword } from './storage.js';
 
 const enc = encodeURIComponent;
 const KEYS = ['backups', 'snapshots'];
@@ -33,7 +33,7 @@ const folderWord = (s) => sourceWord(`${s.pool}/${s.subvolume}`);
 function reasonWord(code) {
   return ({
     full: t('bk.err_full'), auth: t('bk.err_auth'), network: t('bk.err_network'), disk: t('bk.err_disk'), key: t('bk.err_key'),
-    missing: t('bk.err_missing'), partial: t('bk.err_partial'), stopped: t('bk.err_stopped'), damaged: t('bk.err_damaged'), mismatch: t('bk.err_mismatch'),
+    missing: t('bk.err_missing'), partial: t('bk.err_partial'), stopped: t('bk.err_stopped'), canceled: t('bk.err_canceled'), damaged: t('bk.err_damaged'), mismatch: t('bk.err_mismatch'),
   })[code] || t('bk.err_other');
 }
 
@@ -46,6 +46,7 @@ function targetWord(b) {
   if (st.running) return st.phase === 'backup' && st.percent > 0 ? `${phaseWord(st.phase)} ${percent(st.percent)}` : phaseWord(st.phase);
   if (!b.confirmed) return t('bk.unconfirmed');
   if (st.check_error) return t('bk.damaged');
+  if (st.error === 'canceled') return t('bk.canceled');
   if (st.error) return t('bk.failed');
   if (!b.enabled) return t('bk.off');
   if (!st.success) return t('bk.never');
@@ -80,7 +81,7 @@ function recoveryFile(b, key) {
 /** Shows the key once and asks for its last group: without it the copies cannot be read on another machine. */
 async function showKey(b, key) {
   const input = h('input', { autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters', maxlength: 6, 'data-testid': 'recovery-tail' });
-  const tail = field({ label: t('bk.key_type'), control: input, hint: t('bk.key_type_hint') });
+  const tail = field({ label: t('bk.key_type'), control: input, hint: b.confirmed ? t('bk.renew_type_hint') : t('bk.key_type_hint') });
   const save = () => {
     const url = URL.createObjectURL(new Blob([recoveryFile(b, key)], { type: 'text/plain;charset=utf-8' }));
     const a = h('a', { href: url, download: `kinolune-recovery-${b.id}.txt` });
@@ -113,7 +114,7 @@ async function showKey(b, key) {
     ],
   });
   await store.refresh(['backups']);
-  if (!ok) toast(t('bk.key_skipped'), 'info', { ms: 10000 });
+  if (!ok) toast(b.confirmed ? t('bk.renew_skipped') : t('bk.key_skipped'), 'info', { ms: 10000 });
   return Boolean(ok);
 }
 
@@ -198,7 +199,7 @@ async function placeWizard(connect) {
     })),
     connect ? null : free.map((d) => choice({
       type: 'radio', name: group, value: d.id, checked: false, label: t('bk.disk_format', { model: d.model || d.id }), testid: `backup-format-${d.id}`,
-      hint: [bytes(d.size), t('bk.disk_format_hint')].join(' · '), onChange: () => { format = d; disk = null; },
+      hint: [bytes(d.size), (d.labels || []).join(', '), d.copies ? t('pool.has_copies') : null, t('bk.disk_format_hint')].filter(Boolean).join(' · '), onChange: () => { format = d; disk = null; },
     })),
     disks.length || (free.length && !connect) ? null : caption(t('bk.no_disks')));
   const s3Box = h('div.stack', w.endpoint, h('div.form-row', w.bucket, w.prefix), w.region, h('div.form-row', w.access_key, w.secret_key), connect ? null : caption(t('bk.s3_advice')));
@@ -244,13 +245,15 @@ async function placeWizard(connect) {
     }
   }
   let made = null;
+  const copies = format ? await askCopies([format]) : {};
+  if (!copies) return null;
   await withAdminPassword({
     intro: format ? t('bk.format_confirm', { model: format.model || format.id }) : connect ? t('bk.connect_confirm') : t('bk.add_confirm', { name: v.name }),
     submit: format ? t('bk.format_and_add') : connect ? t('bk.connect_do') : t('bk.add_do'),
     run: async (pw) => {
       try {
         if (format) {
-          disk = (await post('/api/v1/backups/disks/format', { disk: format.id, admin_password: pw }, { label: t('bk.task_format'), timeout: SLOW })).uuid;
+          disk = (await post('/api/v1/backups/disks/format', { disk: format.id, ...copies, admin_password: pw }, { label: t('bk.task_format'), timeout: SLOW })).uuid;
           format = null;
         }
         const place = kind === 's3' ? { endpoint: v.endpoint, bucket: v.bucket, prefix: v.prefix, region: v.region, access_key: v.access_key, secret_key: v.secret_key } : { disk, folder };
@@ -283,6 +286,12 @@ async function runNow(b) {
   await post(`/api/v1/backups/${enc(b.id)}/run`, undefined, { label: t('bk.task_run', { name: b.name }) });
   toast(t('bk.started', { name: b.name }), 'ok');
   setTimeout(() => store.refresh(['backups']), 1500);
+}
+
+async function stopNow(b) {
+  await post(`/api/v1/backups/${enc(b.id)}/stop`, undefined, { label: t('bk.task_stop', { name: b.name }) });
+  toast(t('bk.stopping'), 'info');
+  setTimeout(() => store.refresh(['backups']), 2500);
 }
 
 // --- restoring from a copy -------------------------------------------------------------------
@@ -488,8 +497,10 @@ function targetSummary(b) {
   const st = b.status;
   return h('div.stack',
     b.confirmed ? null : alert('warn', h('p', t('bk.unconfirmed_text')), button({ label: t('bk.renew'), icon: 'key', small: true, testid: 'renew-key-alert', onClick: () => renewKey(b) })),
+    b.pending_key ? alert('warn', h('p', t('bk.renew_waits')), button({ label: t('bk.renew'), icon: 'key', small: true, testid: 'renew-key-alert', onClick: () => renewKey(b) })) : null,
+    !b.pending_key && (b.retired_keys || []).length ? alert('warn', t('bk.old_key_works')) : null,
     st.check_error ? alert('bad', h('p', t('bk.damaged_text')), h('p.mono', st.check_error)) : null,
-    st.error && !st.check_error ? alert('bad', h('p', reasonWord(st.error)), st.details ? h('p.mono', st.details) : null) : null,
+    st.error && !st.check_error ? alert(st.error === 'canceled' ? 'warn' : 'bad', h('p', reasonWord(st.error)), st.details ? h('p.mono', st.details) : null) : null,
     (b.warnings || []).length ? alert('warn', b.warnings.map((w) => h('p', warningWord(w)))) : null,
     panel({ title: t('tab.summary'), testid: 'backup-summary' }, kv([
       [t('disk.state'), status(levels.backup(b), targetWord(b))],
@@ -541,10 +552,11 @@ export async function target(main, ctx) {
       level: lv, levelLabel: targetWord(b), name: b.name, fact: [kindWord(b), targetWord(b)].join(' · '),
       actions: [
         { label: t('bk.run'), icon: 'play', kind: 'primary', testid: 'backup-run', disabled: !b.confirmed, busy: b.status.running, onClick: () => runNow(b) },
+        b.status.running ? { label: t('bk.stop'), testid: 'backup-stop', onClick: () => stopNow(b) } : null,
         { label: t('bk.settings'), icon: 'settings', testid: 'backup-change', onClick: () => changeBackup(b) },
         { label: t('bk.renew'), testid: 'backup-renew', disabled: b.status.running, onClick: () => renewKey(b) },
         { label: t('bk.delete'), kind: 'danger', testid: 'backup-delete', disabled: b.status.running, onClick: () => forgetBackup(b, ctx) },
-      ],
+      ].filter(Boolean),
     });
     const note = staleNote(s, ['backups']);
     stale(note ? note.key : null, note && note.node);
@@ -715,6 +727,7 @@ export async function files(main, ctx) {
     const run = async (pw) => {
       const r = await post('/api/v1/restore/file', { pool, subvolume, snapshot, path, replace, ...(pw ? { admin_password: pw } : {}) }, { label: t('bk.task_file', { name: e.name }), timeout: SLOW });
       toast(t('bk.file_restored', { path: r.path }), 'ok', { ms: 10000 });
+      if (r.kept) toast(t('bk.file_kept', { path: r.kept }), 'info', { ms: 20000 });
     };
     if (replace) await withAdminPassword({ intro: t('bk.replace_confirm', { name: e.name }), submit: t('bk.replace_do'), run }); else await run();
     await open(path.split('/').slice(0, -1).join('/'));

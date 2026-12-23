@@ -3,7 +3,9 @@
 package privhelper
 
 import (
+	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
@@ -72,5 +74,56 @@ func TestPlaceError(t *testing.T) {
 	}
 	if code(coded(backup.ErrExists)) != CodeConflict {
 		t.Fatal("exists")
+	}
+}
+
+// The disk of a backup is mounted only during a copy and looks free: erasing
+// it, for copies or for a pool, is refused here whatever the daemon says; one
+// with the copies of another NAS goes only when that was said.
+func TestDisksWithCopies(t *testing.T) {
+	d := t.TempDir()
+	lsblk := func(uuid, label string) *fakeRunner {
+		return &fakeRunner{out: map[string]string{
+			"lsblk": `{"blockdevices":[{"path":"/dev/null","type":"disk","size":99999999999,"uuid":"` + uuid + `","label":"` + label + `","mountpoints":[null]}]}`,
+			"blkid": "new-uuid"}}
+	}
+	p := storage.Paths{Units: d, Pools: d + "/pools", Media: d + "/media", Work: d + "/work"}
+	if err := os.MkdirAll(d+"/state/targets", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(d+"/state/targets/aaaaaaaaaa.json", []byte(`{"id":"aaaaaaaaaa","name":"Safe","kind":"usb","disk":"backup-uuid"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		uuid, label string
+		erase, ok   bool
+	}{
+		{"backup-uuid", "", true, false},
+		{"other", storage.CopiesLabel, false, false},
+		{"other", storage.CopiesLabel, true, true},
+		{"other", "films", false, true},
+	} {
+		run := lsblk(c.uuid, c.label)
+		s := &snapshots.Manager{Run: run, Paths: p, Dir: d + "/state"}
+		h := &Helper{Auth: fakeAuth{"anna": {User: "anna", UID: 1000, Groups: []string{"wheel"}}}, Run: run,
+			AdminGroups: []string{"wheel"}, MinUID: 1000, Storage: p, Snapshots: s, Backups: backup.New(run, s, s.Notices, nil)}
+		h.Backups.Dir = d + "/state"
+		req := Request{Actor: "anna", ActorPassword: goodPW, Disks: []string{"/dev/null"}, EraseCopies: c.erase, Pool: "tank", Goal: storage.GoalMaxSpace}
+		req.Op = OpBackupFormat
+		if _, err := h.Handle(ctx, req); (err == nil) != c.ok || !c.ok && code(err) != CodeConflict {
+			t.Errorf("%+v: format: %v", c, err)
+		}
+		if c.ok {
+			continue
+		}
+		req.Op = OpPoolCreate
+		if _, err := h.Handle(ctx, req); code(err) != CodeConflict {
+			t.Errorf("%+v: pool: %v", c, err)
+		}
+		for _, argv := range run.argvs() {
+			if !strings.HasPrefix(argv, "lsblk") {
+				t.Errorf("%+v: ran %s", c, argv)
+			}
+		}
 	}
 }

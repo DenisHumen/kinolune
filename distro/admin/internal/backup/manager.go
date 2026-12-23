@@ -54,6 +54,8 @@ type Manager struct {
 	Now           func() time.Time
 	// Present: the disk with this filesystem is connected (nil: /dev/disk).
 	Present func(uuid string) bool
+	// Watch: how often the disk is looked at during a job (0: 15 s).
+	Watch time.Duration
 }
 
 // New manager for the real system.
@@ -84,28 +86,61 @@ func (m *Manager) run(ctx context.Context, name string, args ...string) (string,
 
 func randInt(n int) int { return rand.IntN(n) }
 
-// locked runs f alone: one job at a time, and nobody unmounts another's
-// disk. With wait it queues, else ErrBusy.
-func (m *Manager) locked(wait bool, f func() error) error {
-	if err := os.MkdirAll(m.RunDir, 0o700); err != nil {
-		return err
+// Locks: a place for copies is used by one at a time (so nobody unmounts
+// another's disk, and a restore from one place goes beside a copy to another),
+// copying is one job at a time, and the settings change under their own lock.
+const (
+	lockQueue   = "queue"
+	lockTargets = "targets"
+)
+
+func (m *Manager) flock(ctx context.Context, name string, wait time.Duration, f func() error) error {
+	return snapshots.Flock(ctx, filepath.Join(m.RunDir, "lock-"+name), wait, f)
+}
+
+// locked runs f as the only one at the place of target id, or ErrBusy.
+func (m *Manager) locked(ctx context.Context, id string, f func() error) error {
+	held := false
+	err := m.flock(ctx, id, 0, func() error { held = true; return f() })
+	if !held && errors.Is(err, ErrBusy) {
+		return fmt.Errorf("%w: a backup or a restore is running", ErrBusy)
 	}
-	lf, err := os.OpenFile(filepath.Join(m.RunDir, "lock"), os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return err
-	}
-	defer lf.Close()
-	how := syscall.LOCK_EX
-	if !wait {
-		how |= syscall.LOCK_NB
-	}
-	if err := syscall.Flock(int(lf.Fd()), how); err != nil {
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return fmt.Errorf("%w: a backup or a restore is running", ErrBusy)
+	return err
+}
+
+// queued runs f when its turn comes: copies go one after another. While a
+// restore reads from this very place, the others pass.
+func (m *Manager) queued(ctx context.Context, id string, f func() error) error {
+	for {
+		held := false
+		err := m.flock(ctx, lockQueue, snapshots.Forever, func() error {
+			return m.flock(ctx, id, 0, func() error { held = true; return f() })
+		})
+		if held || !errors.Is(err, ErrBusy) {
+			return err
 		}
-		return err
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
 	}
-	return f()
+}
+
+// dropLock removes the lock file of a place that will not be used again.
+func (m *Manager) dropLock(id string) { _ = os.Remove(filepath.Join(m.RunDir, "lock-"+id)) }
+
+// edit the settings of target id; the page and a job may do it at once.
+func (m *Manager) edit(id string, f func(t *Target) error) (t Target, err error) {
+	return t, m.flock(context.Background(), lockTargets, 10*time.Second, func() error {
+		if t, err = m.Target(id); err != nil {
+			return err
+		}
+		if err := f(&t); err != nil {
+			return err
+		}
+		return m.saveTarget(t)
+	})
 }
 
 // NASName is the folder of this NAS on a disk.
@@ -192,14 +227,83 @@ func (m *Manager) mountUnit(id string) string {
 	return strings.ReplaceAll(strings.Trim(m.mountPoint(id), "/"), "/", "-") + ".mount"
 }
 
+// alive: the disk mounted at is there and takes a write. A disk that is gone
+// answers with anything: "no space left", "input/output error", or from the
+// cache as if nothing had happened.
+func (m *Manager) alive(at, uuid string) bool {
+	if !m.present(uuid) {
+		return false
+	}
+	name := filepath.Join(at, ".kinolune-probe")
+	_ = os.Remove(name)
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err == nil {
+		_, err = f.WriteString("x")
+		if err == nil {
+			err = f.Sync()
+		}
+		f.Close()
+		_ = os.Remove(name)
+	}
+	if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) {
+		// Believed only when it really is full.
+		var s syscall.Statfs_t
+		return syscall.Statfs(at, &s) == nil && s.Bavail <= max(s.Blocks/20, 64<<20/uint64(max(s.Bsize, 1)))
+	}
+	return err == nil
+}
+
+// guarded runs f on the disk mounted at and stops it when the disk goes:
+// restic itself would go on trying for a quarter of an hour, and then blame
+// the space or the data.
+func (m *Manager) guarded(ctx context.Context, at, uuid string, f func(ctx context.Context) error) error {
+	every := m.Watch
+	if every <= 0 {
+		every = 15 * time.Second
+	}
+	run, stop := context.WithCancel(ctx)
+	defer stop()
+	gone, ended := false, make(chan struct{})
+	go func() {
+		defer close(ended)
+		for bad := 0; bad < 2; {
+			select {
+			case <-run.Done():
+				return
+			case <-time.After(every):
+			}
+			if m.alive(at, uuid) {
+				bad = 0
+			} else {
+				bad++
+			}
+		}
+		gone = true
+		stop()
+	}()
+	err := f(run)
+	stop()
+	<-ended
+	if err != nil && ctx.Err() == nil && (gone || !m.alive(at, uuid)) {
+		return failed(FailDisk, "the disk went away or stopped answering: %w", err)
+	}
+	return err
+}
+
 // withDisk mounts the disk of t (systemd does it: this process has no access
-// to disks) only for the time of f.
-func (m *Manager) withDisk(ctx context.Context, t Target, f func() error) (err error) {
+// to disks) only for the time of f, whose context ends when the disk goes.
+func (m *Manager) withDisk(ctx context.Context, t Target, f func(ctx context.Context) error) (err error) {
 	if t.Kind != KindUSB {
-		return f()
+		return f(ctx)
 	}
 	if !m.present(t.Disk) {
 		return failed(FailDisk, "the disk is not connected")
+	}
+	// From here on it may not be unplugged.
+	for _, o := range m.Targets() {
+		if o.Disk == t.Disk {
+			m.resolve("disk:" + o.ID)
+		}
 	}
 	at, unit := m.mountPoint(t.ID), m.mountUnit(t.ID)
 	if err := os.MkdirAll(at, 0o700); err != nil {
@@ -233,7 +337,7 @@ func (m *Manager) withDisk(ctx context.Context, t Target, f func() error) (err e
 			return failed(FailDisk, "%q on the disk is not a folder", filepath.Base(d))
 		}
 	}
-	return f()
+	return m.guarded(ctx, at, t.Disk, f)
 }
 
 // Scan lists the NAS folders with copies on the disk.
@@ -242,12 +346,13 @@ func (m *Manager) Scan(ctx context.Context, uuid string) ([]string, error) {
 		return nil, invalid("choose a disk")
 	}
 	out := []string{}
-	err := m.locked(false, func() error {
+	t := Target{ID: newID(), Spec: Spec{Kind: KindUSB, Disk: uuid, Folder: "x"}}
+	err := m.locked(ctx, t.ID, func() error {
+		defer m.dropLock(t.ID)
 		if err := m.checkDisk(ctx, uuid); err != nil {
 			return err
 		}
-		t := Target{ID: newID(), Spec: Spec{Kind: KindUSB, Disk: uuid, Folder: "x"}}
-		return m.withDisk(ctx, t, func() error {
+		return m.withDisk(ctx, t, func(context.Context) error {
 			base := filepath.Join(m.mountPoint(t.ID), Folder)
 			es, _ := os.ReadDir(base)
 			for _, e := range es {
@@ -275,8 +380,8 @@ func (m *Manager) Create(ctx context.Context, s Spec, sec Secret) (View, string,
 	}
 	recovery := newRecoveryKey()
 	keyFile := m.file("keys", t.ID)
-	err = m.locked(false, func() error {
-		return m.withDisk(ctx, t, func() error {
+	err = m.locked(ctx, t.ID, func() error {
+		return m.withDisk(ctx, t, func(ctx context.Context) error {
 			if t.Kind == KindS3 {
 				if t.Warnings, err = m.s3probe(ctx, t, sec); err != nil {
 					return err
@@ -321,9 +426,7 @@ func (m *Manager) Create(ctx context.Context, s Spec, sec Secret) (View, string,
 		return View{}, "", err
 	}
 	m.log().Info("backup target made", "id", t.ID, "kind", t.Kind, "warnings", t.Warnings)
-	v := View{Target: t, Status: m.status(t.ID)}
-	v.Tail = ""
-	return v, recovery, nil
+	return m.view(t), recovery, nil
 }
 
 // Connect to copies that exist, with their recovery key: on a new machine
@@ -341,8 +444,8 @@ func (m *Manager) Connect(ctx context.Context, s Spec, sec Secret, recovery stri
 	t.Confirmed = true
 	st := Status{}
 	keyFile := m.file("keys", t.ID)
-	err = m.locked(false, func() error {
-		return m.withDisk(ctx, t, func() error {
+	err = m.locked(ctx, t.ID, func() error {
+		return m.withDisk(ctx, t, func(ctx context.Context) error {
 			if t.Kind == KindS3 {
 				if t.Warnings, err = m.s3probe(ctx, t, sec); err != nil {
 					return err
@@ -388,7 +491,7 @@ func (m *Manager) Connect(ctx context.Context, s Spec, sec Secret, recovery stri
 		return View{}, err
 	}
 	m.log().Info("connected to copies", "id", t.ID, "kind", t.Kind, "copies", len(st.Copies))
-	return View{Target: t, Status: m.status(t.ID)}, nil
+	return m.view(t), nil
 }
 
 func (m *Manager) prepare(ctx context.Context, s Spec, sec Secret) (Target, error) {
@@ -434,56 +537,106 @@ func (m *Manager) forgetTarget(id string) {
 		_ = os.Remove(f)
 	}
 	_ = os.RemoveAll(filepath.Join(m.Cache, id))
+	m.dropLock(id)
 }
 
-// Confirm that the owner wrote the recovery key down: its last group.
-func (m *Manager) Confirm(id, group string) error {
-	t, err := m.Target(id)
+// Confirm that the owner wrote the recovery key down: its last group. After
+// that the key it replaces is removed, now or with the next copy.
+func (m *Manager) Confirm(ctx context.Context, id, group string) error {
+	typed := strings.NewReplacer("0", "O", "1", "I", "8", "B").Replace(strings.ToUpper(strings.TrimSpace(group)))
+	t, err := m.edit(id, func(t *Target) error {
+		tail := t.Tail
+		if t.Pending != nil {
+			tail = t.Pending.Tail
+		} else if t.Confirmed {
+			return nil
+		}
+		if tail == "" || typed != tail {
+			return invalid("this is not the last group of the key")
+		}
+		if t.Pending != nil {
+			t.retire(t.RecoveryID)
+			t.RecoveryID, t.Pending = t.Pending.ID, nil
+		}
+		t.Confirmed, t.Tail = true, ""
+		return nil
+	})
 	if err != nil {
 		return err
 	}
-	if t.Confirmed {
-		return nil
+	m.resolve("key:" + id)
+	if len(t.Retired) > 0 {
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		if err := m.locked(ctx, id, func() error {
+			return m.open(ctx, t, func(ctx context.Context, env []string) error { return m.removeRetired(ctx, env, t) })
+		}); err != nil {
+			m.log().Warn("the old recovery key is removed with the next copy", "id", id, "err", err)
+		}
 	}
-	typed := strings.NewReplacer("0", "O", "1", "I", "8", "B").Replace(strings.ToUpper(strings.TrimSpace(group)))
-	if t.Tail == "" || typed != t.Tail {
-		return invalid("this is not the last group of the key")
+	return nil
+}
+
+func (t *Target) retire(key string) {
+	if key != "" && !slices.Contains(t.Retired, key) {
+		t.Retired = append(t.Retired, key)
 	}
-	t.Confirmed, t.Tail = true, ""
-	return m.saveTarget(t)
+}
+
+// removeRetired removes the replaced recovery keys from the repository.
+func (m *Manager) removeRetired(ctx context.Context, env []string, t Target) error {
+	ks, err := m.keys(ctx, env)
+	if err != nil {
+		return err
+	}
+	for _, old := range t.Retired {
+		if old == t.RecoveryID {
+			continue
+		}
+		if slices.ContainsFunc(ks, func(k resticKey) bool { return k.ID == old && !k.Current }) {
+			if err := m.Restic(ctx, env, nil, "key", "remove", old); err != nil {
+				return err
+			}
+		}
+		if _, err := m.edit(t.ID, func(t *Target) error {
+			t.Retired = slices.DeleteFunc(t.Retired, func(x string) bool { return x == old })
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Change what is copied and when.
 func (m *Manager) Change(id string, sources []string, every, at string, enabled bool) error {
-	t, err := m.Target(id)
-	if err != nil {
-		return err
-	}
-	t.Sources, t.Every, t.At, t.Enabled = sources, every, at, enabled
-	if err := t.Check(); err != nil {
-		return err
-	}
-	return m.saveTarget(t)
+	_, err := m.edit(id, func(t *Target) error {
+		t.Sources, t.Every, t.At, t.Enabled = sources, every, at, enabled
+		return t.Check()
+	})
+	return err
 }
 
 // Delete the target here. The copies stay where they are.
-func (m *Manager) Delete(id string) error {
+func (m *Manager) Delete(ctx context.Context, id string) error {
 	if _, err := m.Target(id); err != nil {
 		return err
 	}
-	return m.locked(false, func() error {
+	return m.locked(ctx, id, func() error {
+		// A snapshot left by a job that was cut off would hold its data for ever.
+		if err := m.sweepBackup(ctx, id); err != nil {
+			return err
+		}
 		m.forgetTarget(id)
-		for _, k := range []string{"backup:", "stale:", "check:", "disk:"} {
-			if m.Notices.Resolve != nil {
-				m.Notices.Resolve(k + id)
-			}
+		for _, k := range []string{"backup:", "stale:", "check:", "disk:", "key:"} {
+			m.resolve(k + id)
 		}
 		return nil
 	})
 }
 
 // open runs f with the repository of t at hand.
-func (m *Manager) open(ctx context.Context, t Target, f func(env []string) error) error {
+func (m *Manager) open(ctx context.Context, t Target, f func(ctx context.Context, env []string) error) error {
 	sec, err := m.secret(t)
 	if err != nil {
 		return err
@@ -493,44 +646,57 @@ func (m *Manager) open(ctx context.Context, t Target, f func(env []string) error
 			return err
 		}
 	}
-	return m.withDisk(ctx, t, func() error {
+	return m.withDisk(ctx, t, func(ctx context.Context) error {
 		env, err := m.env(ctx, t, sec, m.file("keys", t.ID))
 		if err != nil {
 			return err
 		}
-		return f(env)
+		return f(ctx, env)
 	})
 }
 
-// Renew the recovery key: the old one stops working. This helps when it is
-// lost, not when it is stolen: the data key of the repository stays.
+// Renew the recovery key: the old one stops working when the owner confirms
+// the new one, and copying goes on meanwhile. This helps when it is lost, not
+// when it is stolen: the data key of the repository stays.
 func (m *Manager) Renew(ctx context.Context, id string) (string, error) {
 	t, err := m.Target(id)
 	if err != nil {
 		return "", err
 	}
-	key := newRecoveryKey()
-	err = m.locked(false, func() error {
-		return m.open(ctx, t, func(env []string) error {
+	key, given := newRecoveryKey(), false
+	err = m.locked(ctx, id, func() error {
+		return m.open(ctx, t, func(ctx context.Context, env []string) error {
 			fresh, err := m.addKey(ctx, env, key)
 			if err != nil {
 				return err
 			}
-			old := t.RecoveryID
-			t.RecoveryID, t.Tail, t.Confirmed = fresh, key[len(key)-groupLen:], false
-			if err := m.saveTarget(t); err != nil {
-				return err
-			}
-			if old == "" {
+			tail := key[len(key)-groupLen:]
+			if _, err := m.edit(id, func(t *Target) error {
+				if !t.Confirmed {
+					t.retire(t.RecoveryID)
+					t.RecoveryID, t.Tail = fresh, tail
+					return nil
+				}
+				if t.Pending != nil {
+					t.retire(t.Pending.ID)
+				}
+				t.Pending = &PendingKey{ID: fresh, Tail: tail, Since: m.now().UTC().Truncate(time.Second)}
 				return nil
+			}); err != nil {
+				// Nobody would know what this key is for.
+				return errors.Join(err, m.Restic(context.WithoutCancel(ctx), env, nil, "key", "remove", fresh))
 			}
-			return m.Restic(ctx, env, nil, "key", "remove", old)
+			given = true
+			return nil
 		})
 	})
-	if err != nil {
-		return "", err
+	if given {
+		if err != nil {
+			m.log().Warn("after the new recovery key", "id", id, "err", err)
+		}
+		return key, nil
 	}
-	return key, nil
+	return "", err
 }
 
 // --- what this NAS is ------------------------------------------------------------------
@@ -623,8 +789,8 @@ func (m *Manager) Inspect(ctx context.Context, id, copyID string) (Inspection, e
 	if in.Copy, err = m.copyOf(t, copyID); err != nil {
 		return in, err
 	}
-	err = m.locked(false, func() error {
-		return m.open(ctx, t, func(env []string) error {
+	err = m.locked(ctx, id, func() error {
+		return m.open(ctx, t, func(ctx context.Context, env []string) error {
 			mf, err := m.manifest(ctx, env, copyID)
 			if err != nil {
 				return err
@@ -674,7 +840,29 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 	if !t.Confirmed {
 		return invalid("confirm the recovery key first")
 	}
-	_, err = m.run(ctx, "systemctl", "start", "--no-block", "alpha-backup@"+id+".service")
+	// Asked for by the owner, who has seen the notice if the date is in doubt.
+	if err := m.Snapshots.AcceptClock(); err != nil {
+		return err
+	}
+	_, err = m.run(ctx, "systemctl", "start", "--no-block", jobUnit(id))
+	return err
+}
+
+func jobUnit(id string) string     { return "alpha-backup@" + id + ".service" }
+func restoreUnit(id string) string { return "alpha-restore@" + id + ".service" }
+
+func (m *Manager) stopFile(id string) string { return filepath.Join(m.RunDir, "stop-"+id) }
+
+// Stop the job of a target, running or waiting for its turn. The next try is
+// as after a failure, in three hours; what was sent is not sent again.
+func (m *Manager) Stop(ctx context.Context, id string) error {
+	if _, err := m.Target(id); err != nil {
+		return err
+	}
+	if err := writeSecret(m.stopFile(id), []byte("by the owner\n")); err != nil {
+		return err
+	}
+	_, err := m.run(ctx, "systemctl", "stop", "--no-block", jobUnit(id))
 	return err
 }
 
@@ -703,7 +891,7 @@ func (m *Manager) StartRestore(ctx context.Context, r Restore) (Restore, error) 
 	if err := m.saveRestore(r); err != nil {
 		return r, err
 	}
-	_, err = m.run(ctx, "systemctl", "start", "--no-block", "alpha-restore@"+r.ID+".service")
+	_, err = m.run(ctx, "systemctl", "start", "--no-block", restoreUnit(r.ID))
 	return r, err
 }
 

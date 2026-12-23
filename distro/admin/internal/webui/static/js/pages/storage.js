@@ -154,7 +154,7 @@ function fsWord(b) {
 }
 
 function candHint(d) {
-  return [bytes(d.size), shortDev(d.device), healthWord(d), d.has_data ? t('pool.has_data') : null].filter(Boolean).join(' · ');
+  return [bytes(d.size), shortDev(d.device), healthWord(d), (d.labels || []).join(', '), d.copies ? t('pool.has_copies') : d.has_data ? t('pool.has_data') : null].filter(Boolean).join(' · ');
 }
 
 // --- page plumbing --------------------------------------------------------------------------
@@ -381,6 +381,20 @@ export async function withAdminPassword({ intro, submit, run }) {
   }
 }
 
+/**
+ * One more question before disks with backup copies of Kinolune are erased.
+ * Resolves null (no), or what the request says: {erase_copies: true} or {}.
+ */
+export async function askCopies(disks) {
+  const old = disks.filter((d) => d && d.copies);
+  if (!old.length) return {};
+  const yes = await confirmDialog({
+    title: t('pool.copies_title'), text: t('pool.copies_text', { disks: old.map((d) => d.model || shortDev(d.device)).join(', ') }),
+    ok: t('pool.copies_erase'), danger: true, testid: 'erase-copies',
+  });
+  return yes ? { erase_copies: true } : null;
+}
+
 /** The create-storage wizard (DIST-015): name, goal, disks, a live plan; then the admin password. */
 async function createWizard(ctx, started = () => {}) {
   const st = store.data('storage') || {};
@@ -389,7 +403,7 @@ async function createWizard(ctx, started = () => {}) {
   const goals = (st.goals && st.goals.length ? st.goals : Object.keys(MIN_DISKS));
   if (!cands.length) { toast(t('pool.no_disks'), 'info'); return; }
   let goal = goals.includes('balanced') ? 'balanced' : goals[0];
-  const picked = new Set(cands.length === 1 ? [cands[0].id] : []);
+  const picked = new Set(cands.length === 1 && !cands[0].copies ? [cands[0].id] : []);
   if (cands.length === 1) goal = 'max_space';
 
   const nameIn = h('input', {
@@ -475,6 +489,8 @@ async function createWizard(ctx, started = () => {}) {
   const name = nameIn.value.trim();
   const disks = [...picked];
   const g = goal;
+  const copies = await askCopies(cands.filter((d) => picked.has(d.id)));
+  if (!copies) return;
   await withAdminPassword({
     intro: tn('pool.erase_confirm_n', disks.length),
     submit: t('pool.create_named', { name }),
@@ -482,7 +498,7 @@ async function createWizard(ctx, started = () => {}) {
       started();
       toast(t('pool.creating', { name }), 'info', { ms: 15000 });
       try {
-        await post('/api/v1/storage/pools', { name, goal: g, disks, admin_password: pw }, { label: t('pool.task_create', { name }), timeout: CREATE_TIMEOUT });
+        await post('/api/v1/storage/pools', { name, goal: g, disks, ...copies, admin_password: pw }, { label: t('pool.task_create', { name }), timeout: CREATE_TIMEOUT });
         toast(t('pool.created', { name }), 'ok');
       } finally {
         await store.refresh(['storage', 'disks']);
@@ -514,7 +530,7 @@ async function replaceWizard(p, started = () => {}) {
   const cands = st.disks || [];
   if (!cands.length) { toast(t('pool.replace_need_disk'), 'info'); return; }
   const bad = ((p.health && p.health.members) || []).filter((m) => m.state === 'failed' || m.state === 'missing');
-  let picked = cands.length === 1 ? cands[0].id : null;
+  let picked = cands.length === 1 && !cands[0].copies ? cands[0].id : null;
   const errEl = h('div.field-err', { role: 'alert', hidden: true });
   const head = uid('rh');
   const rname = uid('rd');
@@ -541,13 +557,15 @@ async function replaceWizard(p, started = () => {}) {
   });
   if (!ok || !picked) return;
   const d = cands.find((x) => x.id === picked) || {};
+  const copies = await askCopies([d]);
+  if (!copies) return;
   await withAdminPassword({
     intro: t('pool.replace_confirm', { disk: d.model || shortDev(d.device) || picked }),
     submit: t('pool.replace_named', { name: p.name }),
     run: async (pw) => {
       started();
       try {
-        await post(`/api/v1/storage/pools/${enc(p.name)}/replace`, { disk: picked, admin_password: pw }, { label: t('pool.task_replace', { name: p.name }) });
+        await post(`/api/v1/storage/pools/${enc(p.name)}/replace`, { disk: picked, ...copies, admin_password: pw }, { label: t('pool.task_replace', { name: p.name }) });
         toast(t('pool.replace_started'), 'ok');
       } finally {
         await store.refresh(['storage', 'disks']);

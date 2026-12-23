@@ -90,6 +90,10 @@ func TestBackupsAPI(t *testing.T) {
 		t.Fatal("a secret is in the log")
 	}
 	want(t, c.do("POST", "/api/v1/backups/abc/run", nil), 202, "")
+	want(t, c.do("POST", "/api/v1/backups/abc/stop", nil), 202, "")
+	if f.last.Op != privhelper.OpBackupStop || f.last.Backup.ID != "abc" {
+		t.Fatalf("%+v", f.last)
+	}
 	want(t, c.do("POST", "/api/v1/backups/abc/confirm", map[string]any{"group": "BBBB"}), 204, "")
 	if f.last.Backup.ID != "abc" || f.last.Backup.Key != "BBBB" {
 		t.Fatalf("%+v", f.last.Backup)
@@ -112,12 +116,21 @@ func TestBackupDisks(t *testing.T) {
 		{ID: "pool", Blocks: []system.Block{{UUID: "p", FSType: "btrfs"}}},
 		{ID: "usb", Model: "Stick", Removable: true, Size: 8 << 30, Devices: []string{"/dev/sdc"}, Blocks: []system.Block{{UUID: "u", FSType: "exfat"}, {UUID: "x", FSType: "swap"}, {UUID: "r", FSType: "ext4", ReadOnly: true}}},
 	}}
-	pools := []storage.Pool{{Name: "tank", UUID: "p"}}
+	pools, taken := []storage.Pool{{Name: "tank", UUID: "p"}}, map[string]bool{"p": true}
 	got := backupDisksOf(rep, pools)
 	if len(got) != 1 || got[0].UUID != "u" || !got[0].Removable {
 		t.Fatalf("%+v", got)
 	}
-	if free := freeDrives(rep, pools, true); len(free) != 1 || free[0].ID != "usb" || len(candidates(rep, pools)) != 0 {
+	if free := freeDrives(rep, taken, true); len(free) != 1 || free[0].ID != "usb" || len(candidates(rep, taken)) != 0 {
+		t.Fatalf("%+v", free)
+	}
+	// The disk of a backup is not free; one with somebody's copies is marked.
+	rep.Drives[2].Blocks[0].Label = storage.CopiesLabel
+	if free := freeDrives(rep, taken, true); len(free) != 1 || !free[0].Copies || free[0].Labels[0] != storage.CopiesLabel {
+		t.Fatalf("%+v", free)
+	}
+	taken["u"] = true
+	if free := freeDrives(rep, taken, true); len(free) != 0 {
 		t.Fatalf("%+v", free)
 	}
 }
@@ -130,7 +143,7 @@ func TestOpenAPICoversBackups(t *testing.T) {
 		"/api/v1/snapshots/{pool}/{subvolume}/{id}", "/api/v1/snapshots/{pool}/{subvolume}/{id}/files",
 		"/api/v1/restore/file", "/api/v1/restore/subvolume", "/api/v1/restore/backup", "/api/v1/backups",
 		"/api/v1/backups/disks", "/api/v1/backups/disks/format", "/api/v1/backups/disks/scan", "/api/v1/backups/connect",
-		"/api/v1/backups/{id}", "/api/v1/backups/{id}/confirm", "/api/v1/backups/{id}/run", "/api/v1/backups/{id}/recovery-key",
+		"/api/v1/backups/{id}", "/api/v1/backups/{id}/confirm", "/api/v1/backups/{id}/run", "/api/v1/backups/{id}/stop", "/api/v1/backups/{id}/recovery-key",
 		"/api/v1/backups/{id}/copies/{copy}",
 	} {
 		if !regexp.MustCompile(`(?m)^  ` + regexp.QuoteMeta(p) + `:$`).MatchString(doc) {

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 [Unit]
 Description=Kinolune OS: versions of the files in the pools (DIST-027)
+After=time-sync.target
 
 [Service]
 Type=oneshot

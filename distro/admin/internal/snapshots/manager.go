@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
@@ -26,14 +25,10 @@ import (
 // DefaultDir holds the settings of snapshots and backups (root only).
 const DefaultDir = "/var/lib/alpha/backup"
 
-// Space: over High the oldest unprotected snapshots go, until under Low.
-const (
-	High = 0.85
-	Low  = 0.80
-)
-
 // Mass change: this share of the files' bytes gone or rewritten within a
 // day stops the cleaning of the pool until an administrator looks at it.
+// Every new version is compared, whatever the hour: an attack is followed by
+// silence, and the version made right after it may be the last one for days.
 const (
 	massShare = 0.20
 	massFiles = 20
@@ -75,6 +70,8 @@ type Manager struct {
 	Now     func() time.Time
 	// Usage of the filesystem at dir (nil: storage.Usage).
 	Usage func(dir string) (size, free uint64, mounted bool)
+	// Synced: the clock is set from the network (nil: ask timedated).
+	Synced func() bool
 }
 
 // Settings is <Dir>/snapshots.json.
@@ -84,8 +81,15 @@ type Settings struct {
 	// Paused pools: a mass change was seen, nothing is deleted.
 	Paused map[string]Pause `json:"paused,omitempty"`
 	// Accepted: when an administrator said the mass change of a pool was
-	// theirs; versions before that are not compared again.
+	// theirs: later versions are compared with the newest one of then.
 	Accepted map[string]time.Time `json:"accepted,omitempty"`
+	// Compared: the newest version of "<pool>/<subvolume>" that was compared
+	// with those before it.
+	Compared map[string]string `json:"compared,omitempty"`
+	// Looked: when a pool was found full of today's files; Stuck: folders
+	// whose versions free less than their files say (space.go).
+	Looked map[string]time.Time `json:"looked,omitempty"`
+	Stuck  map[string]Stuck     `json:"stuck,omitempty"`
 }
 
 // Pause is why the cleaning of a pool waits for an administrator.
@@ -169,40 +173,28 @@ func (m *Manager) checkID(pool, sv, id string) error {
 	return nil
 }
 
-// Locked runs f as the only change to snapshots on this machine.
-func (m *Manager) Locked(f func() error) error {
-	if err := os.MkdirAll(m.Paths.Work, 0o700); err != nil {
-		return err
-	}
-	lf, err := os.OpenFile(filepath.Join(m.Paths.Work, "snapshots.lock"), os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return err
-	}
-	defer lf.Close()
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
-		return err
-	}
-	return f()
-}
-
 // Load reads the settings; a missing or damaged file gives the defaults.
 func (m *Manager) Load() Settings {
-	s := Settings{Policies: map[string]Policy{}, Paused: map[string]Pause{}}
-	b, err := os.ReadFile(filepath.Join(m.Dir, "snapshots.json"))
-	if err != nil {
-		return s
+	var s Settings
+	if b, err := os.ReadFile(filepath.Join(m.Dir, "snapshots.json")); err == nil {
+		if err := json.Unmarshal(b, &s); err != nil {
+			m.log().Error("snapshots.json is damaged, using the defaults", "err", err)
+			s = Settings{}
+		}
 	}
-	if err := json.Unmarshal(b, &s); err != nil {
-		m.log().Error("snapshots.json is damaged, using the defaults", "err", err)
-		return Settings{Policies: map[string]Policy{}, Paused: map[string]Pause{}}
-	}
-	if s.Policies == nil {
-		s.Policies = map[string]Policy{}
-	}
-	if s.Paused == nil {
-		s.Paused = map[string]Pause{}
-	}
+	fillMap(&s.Policies)
+	fillMap(&s.Paused)
+	fillMap(&s.Accepted)
+	fillMap(&s.Compared)
+	fillMap(&s.Looked)
+	fillMap(&s.Stuck)
 	return s
+}
+
+func fillMap[V any](m *map[string]V) {
+	if *m == nil {
+		*m = map[string]V{}
+	}
 }
 
 func (m *Manager) save(s Settings) error {
@@ -274,9 +266,6 @@ func (m *Manager) SetPolicy(pool, sv string, p Policy) error {
 func (m *Manager) Resume(pool string) error {
 	s := m.Load()
 	delete(s.Paused, pool)
-	if s.Accepted == nil {
-		s.Accepted = map[string]time.Time{}
-	}
 	s.Accepted[pool] = m.now().UTC()
 	if err := m.save(s); err != nil {
 		return err
@@ -380,7 +369,11 @@ func (m *Manager) Create(ctx context.Context, pool, sv string, force bool) (stri
 	if err := m.check(pool, sv); err != nil {
 		return "", err
 	}
-	live := filepath.Join(m.pool(pool), sv)
+	return m.create(ctx, pool, sv, filepath.Join(m.pool(pool), sv), force)
+}
+
+// create a version of sv from the subvolume at live.
+func (m *Manager) create(ctx context.Context, pool, sv, live string, force bool) (string, error) {
 	// What clients have written so far belongs to the version.
 	if _, err := m.run(ctx, "btrfs", "filesystem", "sync", m.pool(pool)); err != nil {
 		return "", err
@@ -395,14 +388,7 @@ func (m *Manager) Create(ctx context.Context, pool, sv string, force bool) (stri
 	if err := os.MkdirAll(filepath.Join(m.pool(pool), "snapshots", sv), 0o755); err != nil {
 		return "", err
 	}
-	t := m.now().UTC()
-	for {
-		if _, err := os.Lstat(m.PathOf(pool, sv, t.Format(Layout))); err != nil {
-			break
-		}
-		t = t.Add(time.Second)
-	}
-	id := t.Format(Layout)
+	id := m.freeID(pool, sv, m.now().UTC(), time.Second)
 	if _, err := m.run(ctx, "btrfs", "subvolume", "snapshot", "-r", live, m.PathOf(pool, sv, id)); err != nil {
 		return "", err
 	}
@@ -410,9 +396,36 @@ func (m *Manager) Create(ctx context.Context, pool, sv string, force bool) (stri
 	return id, nil
 }
 
-// Delete a snapshot and wait until its space is counted as free: after
-// `subvolume sync` alone statfs still showed nothing free, and a loop that
-// trusted it would delete every snapshot.
+// freeID: the first free name from t on, step by step.
+func (m *Manager) freeID(pool, sv string, t time.Time, step time.Duration) string {
+	for {
+		id := t.Format(Layout)
+		if _, err := os.Lstat(m.PathOf(pool, sv, id)); err != nil {
+			return id
+		}
+		t = t.Add(step)
+	}
+}
+
+// fromFuture renames the versions a wrong clock dated later than now to just
+// before now. Left alone, such a version would be the newest one and
+// protected until its date, and a daily folder would get one every hour.
+func (m *Manager) fromFuture(pool, sv string) error {
+	now := m.now().UTC()
+	for _, t := range m.times(pool, sv) { // the newest first
+		if !t.After(now.Add(time.Minute)) {
+			break
+		}
+		to := m.freeID(pool, sv, now.Add(-time.Second), -time.Second)
+		if err := os.Rename(m.PathOf(pool, sv, t.Format(Layout)), m.PathOf(pool, sv, to)); err != nil {
+			return err
+		}
+		m.log().Warn("a version from the future is renamed", "pool", pool, "subvolume", sv, "id", t.Format(Layout), "to", to)
+	}
+	return nil
+}
+
+// Delete a snapshot. Its space is free some time later (settle).
 func (m *Manager) Delete(ctx context.Context, pool, sv, id string) error {
 	if err := m.checkID(pool, sv, id); err != nil {
 		return err
@@ -421,10 +434,12 @@ func (m *Manager) Delete(ctx context.Context, pool, sv, id string) error {
 		return err
 	}
 	m.log().Info("snapshot deleted", "pool", pool, "subvolume", sv, "id", id)
-	m.settle(ctx, pool)
 	return nil
 }
 
+// settle waits until the space of deleted versions is counted as free: after
+// `subvolume sync` alone statfs still showed nothing free, and a loop that
+// trusted it would delete every snapshot.
 func (m *Manager) settle(ctx context.Context, pool string) {
 	// Committed first: the cleaner starts now, not at the next commit (30 s).
 	_, _ = m.run(ctx, "btrfs", "filesystem", "sync", m.pool(pool))
@@ -433,15 +448,18 @@ func (m *Manager) settle(ctx context.Context, pool string) {
 }
 
 // Tick is the hourly run (alpha-snapshots.timer): the snapshots that are
-// due, then the cleaning. One pool's trouble does not stop the others.
+// due, then the cleaning. One pool's trouble does not stop the others. It
+// takes the lock itself, for one change at a time and never while it only
+// reads files: a request of the page would wait for a walk over the pool.
 func (m *Manager) Tick(ctx context.Context) error {
-	var errs []error
+	trusted := m.ClockOK(ctx)
+	errs := []error{Flock(ctx, m.lockFile(), Forever, func() error { return m.mend(ctx) })}
 	for _, p := range storage.List(m.Paths) {
 		if _, _, mounted := m.usage(m.pool(p.Name)); !mounted {
 			continue
 		}
 		key := "snapshot:" + p.Name
-		if err := m.tickPool(ctx, p.Name); err != nil {
+		if err := m.tickPool(ctx, p.Name, trusted); err != nil {
 			m.log().Error("snapshots", "pool", p.Name, "err", err)
 			m.Notices.raise(notify.Notice{Key: key, Code: notify.CodeSnapshotFailed, Level: notify.Critical,
 				Params: map[string]string{"pool": p.Name, "error": short(err)}})
@@ -461,159 +479,128 @@ func short(err error) string {
 	return s
 }
 
-func (m *Manager) tickPool(ctx context.Context, pool string) error {
+func (m *Manager) tickPool(ctx context.Context, pool string, trusted bool) error {
 	var errs []error
-	if err := m.Ensure(ctx, pool); err != nil {
-		errs = append(errs, err)
-	}
-	s, now := m.Load(), m.now()
-	size, free, _ := m.usage(m.pool(pool))
-	tight := used(size, free) > High
-	for _, sv := range Subvolumes {
-		pol := s.policy(pool, sv)
-		var last time.Time
-		if ts := m.times(pool, sv); len(ts) > 0 {
-			last = ts[0]
-		}
-		id := ""
-		if pol.Due(last, now) {
-			var err error
-			if id, err = m.Create(ctx, pool, sv, false); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-		}
-		if _, paused := s.Paused[pool]; paused {
-			continue
-		}
-		// A walk over all files: with a new version four times a day, and
-		// always before something is deleted for want of space.
-		if tight || id != "" && (pol.Hourly == 0 || now.Hour()%6 == 0) {
-			if pa, ok := m.massChange(ctx, pool, sv, s.Accepted[pool]); ok {
-				s.Paused[pool] = pa
-				if err := m.save(s); err != nil {
-					errs = append(errs, err)
-				}
-				m.Notices.raise(notify.Notice{Key: "mass:" + pool, Code: notify.CodeMassChange, Level: notify.Critical,
-					Params: map[string]string{"pool": pool, "subvolume": sv, "percent": strconv.Itoa(pa.Percent), "files": strconv.Itoa(pa.Files)}})
-			}
-		}
-	}
-	if _, paused := s.Paused[pool]; !paused {
-		if err := m.clean(ctx, pool, s); err != nil {
+	err := Flock(ctx, m.lockFile(), Forever, func() error {
+		if err := m.Ensure(ctx, pool); err != nil {
 			errs = append(errs, err)
 		}
-	}
-	m.floor(pool, s)
-	return errors.Join(errs...)
-}
-
-func used(size, free uint64) float64 {
-	if size == 0 {
-		return 0
-	}
-	return 1 - float64(free)/float64(size)
-}
-
-type cand struct {
-	sv string
-	t  time.Time
-}
-
-// spare: the snapshots that may go for want of space, oldest first: not in
-// the protected days and never the newest of a subvolume.
-func (m *Manager) spare(pool string, s Settings) []cand {
-	var out []cand
-	for _, sv := range Subvolumes {
-		pol := s.policy(pool, sv)
-		for i, t := range m.times(pool, sv) {
-			if i > 0 && !pol.Protected(t, m.now()) {
-				out = append(out, cand{sv, t})
+		for _, sv := range Subvolumes {
+			if trusted {
+				if err := m.fromFuture(pool, sv); err != nil {
+					errs = append(errs, err)
+				}
 			}
-		}
-	}
-	slices.SortFunc(out, func(a, b cand) int { return a.t.Compare(b.t) })
-	return out
-}
-
-func (m *Manager) clean(ctx context.Context, pool string, s Settings) error {
-	for _, sv := range Subvolumes {
-		for _, t := range s.policy(pool, sv).Expired(m.times(pool, sv), m.now()) {
-			if err := m.Delete(ctx, pool, sv, t.Format(Layout)); err != nil {
-				return err
+			// With a clock that is behind, versions of the future stay as they
+			// are, and one more of now is no harm.
+			var last time.Time
+			for _, t := range m.times(pool, sv) {
+				if !t.After(m.now().Add(time.Minute)) {
+					last = t
+					break
+				}
 			}
-		}
-	}
-	size, free, _ := m.usage(m.pool(pool))
-	if used(size, free) <= High {
-		return nil
-	}
-	n := 0
-	for _, c := range m.spare(pool, s) {
-		if used(size, free) < Low {
-			break
-		}
-		if err := m.Delete(ctx, pool, c.sv, c.t.Format(Layout)); err != nil {
-			return err
-		}
-		n++
-		size, free, _ = m.usage(m.pool(pool))
-	}
-	if n > 0 {
-		m.Notices.raise(notify.Notice{Key: "pruned:" + pool, Code: notify.CodeSnapshotsPruned, Level: notify.Warning,
-			Params: map[string]string{"pool": pool, "count": strconv.Itoa(n)}})
-	}
-	return nil
-}
-
-// floor: the pool is filling up and only protected snapshots are left (or
-// the cleaning is paused): writing will be refused rather than versions lost.
-func (m *Manager) floor(pool string, s Settings) {
-	key := "floor:" + pool
-	size, free, _ := m.usage(m.pool(pool))
-	held := 0
-	for _, sv := range Subvolumes {
-		held += len(m.times(pool, sv))
-	}
-	_, paused := s.Paused[pool]
-	if u := used(size, free); u > High && held > 0 && (paused || len(m.spare(pool, s)) == 0) {
-		m.Notices.raise(notify.Notice{Key: key, Code: notify.CodeSnapshotsFloor, Level: notify.Critical,
-			Params: map[string]string{"pool": pool, "percent": strconv.Itoa(int(u * 100))}})
-		return
-	}
-	m.Notices.resolve(key)
-}
-
-type fileID struct {
-	size  int64
-	mtime int64
-}
-
-func files(ctx context.Context, dir string, each func(ino uint64, id fileID)) error {
-	return filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if err != nil || !d.Type().IsRegular() {
-			return nil
-		}
-		if fi, err := d.Info(); err == nil {
-			if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-				each(st.Ino, fileID{fi.Size(), fi.ModTime().UnixNano()})
+			if m.Load().policy(pool, sv).Due(last, m.now()) {
+				if _, err := m.Create(ctx, pool, sv, false); err != nil {
+					errs = append(errs, err)
+				}
 			}
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	// Always before anything is deleted; if the look fails, nothing is.
+	compared := true
+	for _, sv := range Subvolumes {
+		if err := m.compare(ctx, pool, sv); err != nil {
+			errs = append(errs, err)
+			compared = false
+		}
+	}
+	live := false
+	if _, paused := m.Load().Paused[pool]; !paused && compared && trusted {
+		if live, err = m.clean(ctx, pool); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	m.floor(pool, live)
+	return errors.Join(errs...)
 }
 
-// massChange compares the newest version with the one a day before (or the
+// compare the newest version with those before, once: a mass change stops
+// the cleaning. Manual versions and those made before a restore count too.
+func (m *Manager) compare(ctx context.Context, pool, sv string) error {
+	k, s, ts := pool+"/"+sv, m.Load(), m.times(pool, sv)
+	if _, paused := s.Paused[pool]; paused || len(ts) == 0 || s.Compared[k] == ts[0].Format(Layout) {
+		return nil
+	}
+	pa, hit, err := m.massChange(ctx, pool, sv, ts, s.Accepted[pool])
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // deleted by the administrator meanwhile: the next run looks again
+	}
+	if err != nil {
+		return err
+	}
+	if err := m.change(ctx, func(s *Settings) {
+		s.Compared[k] = ts[0].Format(Layout)
+		if hit {
+			s.Paused[pool] = pa
+		}
+	}); err != nil {
+		return err
+	}
+	if hit {
+		m.Notices.raise(notify.Notice{Key: "mass:" + pool, Code: notify.CodeMassChange, Level: notify.Critical,
+			Params: map[string]string{"pool": pool, "subvolume": sv, "percent": strconv.Itoa(pa.Percent), "files": strconv.Itoa(pa.Files)}})
+	}
+	return nil
+}
+
+func (m *Manager) pruned(pool string, n int) {
+	if n > 0 {
+		m.Notices.raise(notify.Notice{Key: "pruned:" + pool, Code: notify.CodeSnapshotsPruned, Level: notify.Warning,
+			Params: map[string]string{"pool": pool, "count": strconv.Itoa(n)}})
+	}
+}
+
+// floor: the pool is filling up and there is nothing to free automatically:
+// only protected versions are left (or the cleaning is paused), and writing
+// will be refused rather than versions lost; or (live) it is the files of
+// today that fill it and deleting versions would not help.
+func (m *Manager) floor(pool string, live bool) {
+	key, s := "floor:"+pool, m.Load()
+	size, free, _ := m.usage(m.pool(pool))
+	held, spare := 0, 0
+	for _, sv := range Subvolumes {
+		held += len(m.times(pool, sv))
+		spare += len(m.spare(pool, sv, s))
+	}
+	_, paused := s.Paused[pool]
+	n := notify.Notice{Key: key, Code: notify.CodeSnapshotsFloor, Level: notify.Critical,
+		Params: map[string]string{"pool": pool, "percent": strconv.Itoa(int(used(size, free) * 100))}}
+	switch {
+	case used(size, free) <= High || held == 0 || !paused && spare > 0 && !live:
+		m.Notices.resolve(key)
+		return
+	case !paused && spare > 0:
+		n.Code, n.Level = notify.CodePoolFullOfFiles, notify.Warning
+	}
+	m.Notices.raise(n)
+}
+
+// massChange compares the newest of ts with the one a day before (or the
 // oldest, when all are younger): the share of the old bytes whose files are
 // gone or rewritten. By inode, which snapshots keep: a renamed folder is no
 // loss, files encrypted under new names are.
-func (m *Manager) massChange(ctx context.Context, pool, sv string, accepted time.Time) (Pause, bool) {
-	ts := slices.DeleteFunc(m.times(pool, sv), func(t time.Time) bool { return t.Before(accepted) })
+func (m *Manager) massChange(ctx context.Context, pool, sv string, ts []time.Time, accepted time.Time) (Pause, bool, error) {
+	// Nothing before the newest version the administrator accepted.
+	if i := slices.IndexFunc(ts, func(t time.Time) bool { return !t.After(accepted) }); i >= 0 {
+		ts = ts[:i+1]
+	}
 	if len(ts) < 2 {
-		return Pause{}, false
+		return Pause{}, false, nil
 	}
 	old := ts[len(ts)-1]
 	for _, t := range ts[1:] {
@@ -622,21 +609,26 @@ func (m *Manager) massChange(ctx context.Context, pool, sv string, accepted time
 			break
 		}
 	}
+	dir := m.PathOf(pool, sv, ts[0].Format(Layout))
 	live := map[uint64]fileID{}
-	if files(ctx, m.PathOf(pool, sv, ts[0].Format(Layout)), func(i uint64, id fileID) { live[i] = id }) != nil {
-		return Pause{}, false
+	if err := files(ctx, dir, func(i uint64, id fileID, _ int64) { live[i] = id }); err != nil {
+		return Pause{}, false, err
 	}
 	var total, lost int64
 	n := 0
-	err := files(ctx, m.PathOf(pool, sv, old.Format(Layout)), func(i uint64, id fileID) {
+	err := files(ctx, m.PathOf(pool, sv, old.Format(Layout)), func(i uint64, id fileID, _ int64) {
 		total += id.size
 		if live[i] != id {
 			lost += id.size
 			n++
 		}
 	})
-	if err != nil || total < massBytes || n < massFiles || float64(lost) < massShare*float64(total) {
-		return Pause{}, false
+	if err == nil {
+		// Deleted while it was read: what was not seen is not lost.
+		_, err = os.Lstat(dir)
 	}
-	return Pause{Since: m.now().UTC().Truncate(time.Second), Subvolume: sv, Percent: int(100 * lost / total), Files: n}, true
+	if err != nil || total < massBytes || n < massFiles || float64(lost) < massShare*float64(total) {
+		return Pause{}, false, err
+	}
+	return Pause{Since: m.now().UTC().Truncate(time.Second), Subvolume: sv, Percent: int(100 * lost / total), Files: n}, true, nil
 }

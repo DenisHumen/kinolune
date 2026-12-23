@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: MPL-2.0
 [Unit]
 Description=Kinolune OS: start the backups that are due (DIST-027)
-After=network-online.target
+# time-sync.target waits for nothing by itself on this image: the helper asks
+# whether the clock is set and starts nothing under a date it does not believe.
+After=network-online.target time-sync.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/alpha/alpha-admin-priv backups
-# It waits for the jobs it starts.
-TimeoutStartSec=infinity
+# It starts jobs and does not wait for them; deleting what a restore that was
+# cut off left may take a while.
+TimeoutStartSec=1h

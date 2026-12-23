@@ -134,7 +134,8 @@ func Render(s Settings) string {
 	w("    shadow:crossmountpoints = yes")
 	w("    shadow:format = %%Y%%m%%dT%%H%%M%%SZ")
 	w("    shadow:sort = desc")
-	w("    veto files = /.snapshots/")
+	// The second name is what a restore prepares (snapshots.tempPrefix).
+	w("    veto files = /.snapshots/.kinolune-restore-*/")
 	w("")
 	w("[Users]")
 	w("    comment = %s", usersComment)

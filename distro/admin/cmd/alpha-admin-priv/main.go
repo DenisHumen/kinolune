@@ -100,8 +100,7 @@ func main() {
 // jobs of the timers (DIST-027).
 var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string) error{
 	"snapshots": func(ctx context.Context, h *privhelper.Helper, _ string) error {
-		m := h.SnapshotManager(ctx)
-		return m.Locked(func() error { return m.Tick(ctx) })
+		return h.SnapshotManager(ctx).Tick(ctx)
 	},
 	"backups": func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.BackupManager(ctx).Tick(ctx) },
 	"backup": func(ctx context.Context, h *privhelper.Helper, id string) error {

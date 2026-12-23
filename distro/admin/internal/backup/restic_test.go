@@ -41,7 +41,7 @@ func newNAS(t *testing.T, passwd, group string) *nas {
 	}
 	n := &nas{lab: l, now: time.Now(), notices: map[string]notify.Notice{}}
 	no := snapshots.Notices{Raise: func(x notify.Notice) { n.notices[x.Key] = x }, Resolve: func(k string) { delete(n.notices, k) }}
-	s := &snapshots.Manager{Run: l, Paths: l.Paths, Dir: l.Dir + "/state", Notices: no, Now: func() time.Time { return n.now }}
+	s := &snapshots.Manager{Run: l, Paths: l.Paths, Dir: l.Dir + "/state", Notices: no, Now: func() time.Time { return n.now }, Synced: func() bool { return true }}
 	n.Manager = New(l, s, no, nil)
 	n.Dir, n.Cache, n.RuntimeUnits, n.Users = l.Dir+"/state", l.Dir+"/cache", l.Paths.Units, l.Dir+"/users"
 	n.Passwd, n.Group = []string{l.Dir + "/passwd"}, []string{l.Dir + "/group"}
@@ -178,10 +178,10 @@ func lifeOf(t *testing.T, spec func(n *nas) (Spec, Secret)) {
 	if err := old.Job(ctx, v.ID); err == nil {
 		t.Fatal("ran before the key was confirmed")
 	}
-	if err := old.Confirm(v.ID, "AAAA"); err == nil {
+	if err := old.Confirm(ctx, v.ID, "AAAA"); err == nil {
 		t.Fatal("a wrong group was accepted")
 	}
-	if err := old.Confirm(v.ID, " "+strings.ToLower(key[30:])); err != nil {
+	if err := old.Confirm(ctx, v.ID, " "+strings.ToLower(key[30:])); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := old.Create(ctx, sp, sec); !errors.Is(err, ErrExists) {
@@ -265,6 +265,21 @@ func lifeOf(t *testing.T, spec func(n *nas) (Spec, Secret)) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Until the owner has it, the old one works and copies go on.
+	put(t, fresh.lab.Paths.Pools+"/tank/photos/later.jpg", 1000, 975, 1000)
+	if err := fresh.Change(w.ID, []string{"tank/photos"}, Daily, "03:00", true); err != nil {
+		t.Fatal(err)
+	}
+	fresh.job(t, w.ID)
+	if ks := fresh.keyCount(t, w.ID); ks != 4 { // two machines, two recovery keys
+		t.Fatalf("%d keys", ks)
+	}
+	if err := fresh.Confirm(ctx, w.ID, k2[30:]); err != nil {
+		t.Fatal(err)
+	}
+	if tg, _ := fresh.Target(w.ID); len(tg.Retired) != 0 || tg.Pending != nil || !tg.Confirmed {
+		t.Fatalf("%+v", tg)
+	}
 	fresh.forgetTarget(w.ID)
 	if _, err := fresh.Connect(ctx, sp, sec, key); ErrorCode(err) != FailKey {
 		t.Fatalf("the old key: %v", err)
@@ -272,6 +287,19 @@ func lifeOf(t *testing.T, spec func(n *nas) (Spec, Secret)) {
 	if _, err := fresh.Connect(ctx, sp, sec, k2); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func (n *nas) keyCount(t *testing.T, id string) int {
+	t.Helper()
+	tg, err := n.Target(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ks []resticKey
+	if err := n.open(context.Background(), tg, func(ctx context.Context, env []string) (err error) { ks, err = n.keys(ctx, env); return err }); err != nil {
+		t.Fatal(err)
+	}
+	return len(ks)
 }
 
 func TestDiskLife(t *testing.T) {
@@ -303,7 +331,7 @@ func (n *nas) disk(t *testing.T, size string) View {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := n.Confirm(v.ID, key[30:]); err != nil {
+	if err := n.Confirm(context.Background(), v.ID, key[30:]); err != nil {
 		t.Fatal(err)
 	}
 	return v

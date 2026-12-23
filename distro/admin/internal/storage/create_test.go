@@ -52,7 +52,7 @@ func TestCreateRAID5(t *testing.T) {
 	p := paths(t)
 	f := &fakeRun{}
 	c := &Creator{Run: f, Paths: p}
-	disks := []Disk{{"/dev/vdb", gib(8)}, {"/dev/vdc", gib(8)}, {"/dev/vdd", gib(8)}}
+	disks := []Disk{{Path: "/dev/vdb", Size: gib(8)}, {Path: "/dev/vdc", Size: gib(8)}, {Path: "/dev/vdd", Size: gib(8)}}
 	plan, err := c.Create(context.Background(), "media", GoalBalanced, disks)
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func TestCreateRAID5(t *testing.T) {
 func TestCreateMirrorHasNoArray(t *testing.T) {
 	f := &fakeRun{}
 	c := &Creator{Run: f, Paths: paths(t)}
-	if _, err := c.Create(context.Background(), "photos2", GoalMirror, []Disk{{"/dev/sdb", gib(4)}, {"/dev/sdc", gib(4)}}); err != nil {
+	if _, err := c.Create(context.Background(), "photos2", GoalMirror, []Disk{{Path: "/dev/sdb", Size: gib(4)}, {Path: "/dev/sdc", Size: gib(4)}}); err != nil {
 		t.Fatal(err)
 	}
 	all := strings.Join(f.calls, "\n")
@@ -160,7 +160,11 @@ func TestCheckDisksRefusesBusyOnes(t *testing.T) {
 		t.Fatal("busy disk not seen")
 	}
 	member := lsblkDev{Type: "disk", UUID: "pool-uuid"}
-	if !member.inPool(map[string]bool{"pool-uuid": true}) || member.inPool(nil) {
+	if member.taken(map[string]string{"pool-uuid": "belongs to a pool"}) == "" || member.taken(nil) != "" {
 		t.Fatal("pool member not seen")
+	}
+	old := lsblkDev{Type: "disk", Children: []lsblkDev{{Type: "part", UUID: "b", Label: CopiesLabel}}}
+	if old.taken(map[string]string{"b": "holds copies"}) != "holds copies" || !old.copies() || member.copies() {
+		t.Fatal("a disk with copies not seen")
 	}
 }

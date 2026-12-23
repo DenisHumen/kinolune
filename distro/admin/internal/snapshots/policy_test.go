@@ -3,8 +3,11 @@
 package snapshots
 
 import (
+	"path"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 var t0 = time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local)
@@ -96,15 +99,21 @@ func TestBeside(t *testing.T) {
 		"a/report.txt": "a/report (2026-12-20 12-30).txt",
 		".bashrc":      ".bashrc (2026-12-20 12-30)",
 	} {
-		if got := beside(in, false, at, none); got != want {
+		if got := named(in, false, "", at, none); got != want {
 			t.Errorf("%q", got)
 		}
 	}
-	if got := beside("v1.2", true, at, none); got != "v1.2 (2026-12-20 12-30)" {
+	// A name of 122 Cyrillic letters (248 bytes) with a date in it is still one.
+	long := "a/" + strings.Repeat("ж", 122) + ".txt"
+	got := named(long, false, "kept", at, none)
+	if n := len(path.Base(got)); n > 255 || n < 252 || !utf8.ValidString(got) || !strings.HasSuffix(got, "ж (kept 2026-12-20 12-30).txt") {
+		t.Errorf("%d bytes: %q", n, got)
+	}
+	if got := named("v1.2", true, "", at, none); got != "v1.2 (2026-12-20 12-30)" {
 		t.Errorf("%q", got)
 	}
 	n := 0
-	if got := beside("x.md", false, at, func(string) bool { n++; return n < 3 }); got != "x (2026-12-20 12-30, 3).md" {
+	if got := named("x.md", false, "", at, func(string) bool { n++; return n < 3 }); got != "x (2026-12-20 12-30, 3).md" {
 		t.Errorf("%q", got)
 	}
 }

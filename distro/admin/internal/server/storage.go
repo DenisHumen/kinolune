@@ -24,36 +24,64 @@ type StorageCandidate struct {
 	Health system.Health `json:"health"`
 	// HasData: it has partitions or a filesystem now; the pool erases them.
 	HasData bool `json:"has_data"`
+	// Labels of its filesystems. Copies: one we formatted for backups, so
+	// erasing it asks once more (erase_copies).
+	Labels []string `json:"labels,omitempty"`
+	Copies bool     `json:"copies,omitempty"`
+}
+
+// takenDisks: filesystems of the pools and of the configured backups. The
+// disk of a backup is mounted only during a copy and would look free. The
+// helper refuses it whatever is said here, so without its answer the list is
+// only less exact.
+func (s *Server) takenDisks(r *http.Request) map[string]bool {
+	out := storage.PoolUUIDs(storage.DefaultPaths)
+	if s.Backups == nil {
+		return out
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	resp, err := s.Backups.Do(ctx, privhelper.Request{Op: privhelper.OpBackups})
+	if err != nil || resp.Backups == nil {
+		s.log().Warn("disks of the backups", "err", err)
+		return out
+	}
+	for _, t := range resp.Backups.Targets {
+		if t.Disk != "" {
+			out[t.Disk] = true
+		}
+	}
+	return out
 }
 
 // candidates: whole disks that hold no part of the OS, nothing mounted and
 // no member of a pool (a btrfs pool is mounted through one of its disks:
-// the others show its filesystem, unmounted).
-func candidates(rep system.DiskReport, pools []storage.Pool) []StorageCandidate {
-	return freeDrives(rep, pools, false)
+// the others show its filesystem, unmounted) or a backup.
+func candidates(rep system.DiskReport, taken map[string]bool) []StorageCandidate {
+	return freeDrives(rep, taken, false)
 }
 
 // freeDrives with removable ones too, for backups.
-func freeDrives(rep system.DiskReport, pools []storage.Pool, removable bool) []StorageCandidate {
-	inPool := map[string]bool{}
-	for _, p := range pools {
-		if p.UUID != "" {
-			inPool[p.UUID] = true
-		}
-	}
+func freeDrives(rep system.DiskReport, taken map[string]bool, removable bool) []StorageCandidate {
 	var out []StorageCandidate
 	for _, d := range rep.Drives {
 		if d.System || d.Removable && !removable || len(d.Devices) == 0 || d.Size < storage.MinDiskSize {
 			continue
 		}
 		busy := slices.ContainsFunc(d.Blocks, func(b system.Block) bool {
-			return len(b.MountPoints) > 0 || b.Usage == "raid" || inPool[b.UUID]
+			return len(b.MountPoints) > 0 || b.Usage == "raid" || b.UUID != "" && taken[b.UUID]
 		})
 		if busy {
 			continue
 		}
-		out = append(out, StorageCandidate{ID: d.ID, Device: d.Devices[0], Model: d.Model, Size: d.Size,
-			Health: d.Health, HasData: len(d.Blocks) > 0})
+		c := StorageCandidate{ID: d.ID, Device: d.Devices[0], Model: d.Model, Size: d.Size, Health: d.Health, HasData: len(d.Blocks) > 0}
+		for _, b := range d.Blocks {
+			if b.Label != "" {
+				c.Labels = append(c.Labels, b.Label)
+				c.Copies = c.Copies || b.Label == storage.CopiesLabel
+			}
+		}
+		out = append(out, c)
 	}
 	return out
 }
@@ -68,7 +96,7 @@ func (s *Server) storageInfo(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 	writeJSON(w, http.StatusOK, map[string]any{
 		"goals": storage.Goals,
 		"pools": s.poolsWithHealth(r),
-		"disks": candidates(rep, storage.List(storage.DefaultPaths)),
+		"disks": candidates(rep, s.takenDisks(r)),
 	})
 }
 
@@ -114,6 +142,7 @@ func (s *Server) replaceDisk(w http.ResponseWriter, r *http.Request, sess *auth.
 	}
 	var req struct {
 		Disk          string `json:"disk"`
+		EraseCopies   bool   `json:"erase_copies"`
 		AdminPassword string `json:"admin_password"`
 	}
 	if !readJSON(w, r, &req) {
@@ -129,7 +158,7 @@ func (s *Server) replaceDisk(w http.ResponseWriter, r *http.Request, sess *auth.
 	}
 	resp, ok := s.doWith(w, r, sess, s.Storage, privhelper.Request{
 		Op: privhelper.OpPoolReplace, ActorPassword: req.AdminPassword,
-		Pool: name, Disks: []string{disks[0].Device},
+		Pool: name, Disks: []string{disks[0].Device}, EraseCopies: req.EraseCopies,
 	})
 	if !ok {
 		return
@@ -142,6 +171,7 @@ type storageRequest struct {
 	Name          string   `json:"name"`
 	Goal          string   `json:"goal"`
 	Disks         []string `json:"disks"` // candidate ids
+	EraseCopies   bool     `json:"erase_copies"`
 	AdminPassword string   `json:"admin_password"`
 }
 
@@ -152,7 +182,7 @@ func (s *Server) chosen(w http.ResponseWriter, r *http.Request, ids []string) ([
 		s.systemError(w, err)
 		return nil, false
 	}
-	all := candidates(rep, storage.List(storage.DefaultPaths))
+	all := candidates(rep, s.takenDisks(r))
 	var out []StorageCandidate
 	for _, id := range ids {
 		i := slices.IndexFunc(all, func(c StorageCandidate) bool { return c.ID == id })
@@ -214,7 +244,7 @@ func (s *Server) createPool(w http.ResponseWriter, r *http.Request, sess *auth.S
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(6 * time.Minute))
 	resp, ok := s.doWith(w, r, sess, s.Storage, privhelper.Request{
 		Op: privhelper.OpPoolCreate, ActorPassword: req.AdminPassword,
-		Pool: req.Name, Goal: req.Goal, Disks: devices,
+		Pool: req.Name, Goal: req.Goal, Disks: devices, EraseCopies: req.EraseCopies,
 	})
 	if !ok {
 		return
