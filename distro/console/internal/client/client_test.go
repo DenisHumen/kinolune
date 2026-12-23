@@ -217,3 +217,45 @@ func TestDownAndUnsure(t *testing.T) {
 		t.Error(err, n.Load())
 	}
 }
+
+// The session ends on the server also when the program has been told to stop,
+// and a second Logout does not return while the first is on its way: the
+// program would end before the request.
+func TestLogoutAtTheEnd(t *testing.T) {
+	api := fake.New(t)
+	c := api.Client()
+	ctx, stop := context.WithCancel(context.Background())
+	if err := c.Login(ctx, fake.User, fake.Password); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	c.Logout(ctx)
+	if n := api.Sessions(); n != 0 {
+		t.Error("sessions left", n)
+	}
+
+	began, ended := make(chan struct{}), atomic.Bool{}
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			close(began)
+			time.Sleep(100 * time.Millisecond)
+			ended.Store(true)
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "__Host-alpha_admin", Value: "s1", Path: "/", Secure: true})
+		_, _ = w.Write([]byte(`{"user":"anna","csrf_token":"c1"}`))
+	}))
+	defer slow.Close()
+	c = client.NewDial(func(ctx context.Context) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", slow.Listener.Addr().String())
+	})
+	if err := c.Login(context.Background(), fake.User, fake.Password); err != nil {
+		t.Fatal(err)
+	}
+	go c.Logout(context.Background())
+	<-began
+	c.Logout(context.Background())
+	if !ended.Load() {
+		t.Error("the second Logout did not wait for the first")
+	}
+}

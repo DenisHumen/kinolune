@@ -28,7 +28,7 @@ for _ in $(seq 100); do
     sleep 0.2
 done
 [[ -S "${work}/console.sock" ]] || { cat "${work}/server.log"; echo "the demo server did not start" >&2; exit 1; }
-python3 -B tests/container_e2e.py "${work}/kinolune-console" "${work}/console.sock"
+python3 -B tests/container_e2e.py "${work}/kinolune-console" "${work}/console.sock" "${work}/server.log"
 # The steps of vm-console-e2e.sh that the demo can do, so that they do not rot.
 for step in "opening off" "opening on" journal "update 45.20261218.1"; do
     read -r -a args <<< "${step}"

@@ -61,3 +61,5 @@ RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
+# Enabled and disabled together: see PartOf= in the socket.
+Also=alpha-admin-console.socket

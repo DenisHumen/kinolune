@@ -51,7 +51,7 @@ def pool(command):
     t.focus("Next")
     t.key("enter")
     t.wait("3 of 3", "vdb", "vdc")
-    t.focus("Name ")
+    t.focus("Pool name")
     t.type("console")
     t.focus("Disk names")
     t.type("vdb vdc")
@@ -60,7 +60,7 @@ def pool(command):
     t.focus("Erase")
     t.key("enter")
     # The page of the running task has the same title, not the layout.
-    t.wait("/ console", "raid1/raid1", gone=["3 of 3"], timeout=180)
+    t.wait("/ console", "Mirror (btrfs raid1)", gone=["3 of 3"], timeout=180)
     leave(t)
 
 

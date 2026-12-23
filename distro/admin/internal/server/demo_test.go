@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"math"
 	"net"
 	"net/http"
@@ -43,6 +44,8 @@ func TestDemoServer(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer cln.Close()
+		// Log-ins and log-outs: container-e2e.sh counts them.
+		e.srv.Log = slog.New(slog.NewTextHandler(os.Stdout, nil))
 		go func() { _ = (&http.Server{Handler: e.srv, ConnContext: ConsoleConn}).Serve(cln) }()
 		t.Logf("demo console socket %s", sock)
 	}

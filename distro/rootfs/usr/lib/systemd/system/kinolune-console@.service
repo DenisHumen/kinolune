@@ -11,7 +11,7 @@
 Description=Kinolune OS management on %I
 Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/console
 ConditionPathExists=/dev/tty0
-Wants=alpha-admin-console.socket
+# Only the order: a disabled alpha-admin must not come back with this screen.
 After=alpha-admin-console.socket systemd-user-sessions.service plymouth-quit-wait.service
 # Fedora 45 draws the terminals with kmscon; both would take the same screen.
 Conflicts=getty@%i.service kmsconvt@%i.service

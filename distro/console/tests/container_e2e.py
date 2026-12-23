@@ -5,10 +5,11 @@ import os
 import signal
 import subprocess
 import sys
+import time
 
 from term import Failed, Terminal
 
-EXE, SOCK = sys.argv[1:]
+EXE, SOCK, LOG = sys.argv[1:]
 PASSWORD = "correct horse"  # of the demo server
 ENV = {"TERM": "xterm-256color", "LANG": "ru_RU.UTF-8", "USER": "anna"}
 SECTIONS = ["Обзор", "Хранилище", "Общие папки", "Службы", "Сеть", "Обновления", "Пользователи", "Журнал", "Питание"]
@@ -110,6 +111,29 @@ def signals():
         check(not t.alt and b"\x1b[?25h" in t.raw, f"{sig!r}: the terminal was not given back")
 
 
+def hangups():
+    """The terminal is gone (an SSH connection broke): no session is left."""
+    for i in range(6):
+        time.sleep(6)  # the server allows ten log-ins a minute
+        plain = i % 2
+        t = start(**({"NO_COLOR": "1"} if plain else {}))
+        if plain:
+            t.wait("Пароль:")
+            t.key(PASSWORD, "enter")
+            t.wait("Номер:")
+        else:
+            log_in(t)
+        os.close(t.fd)
+        end = time.monotonic() + 10
+        while not os.waitpid(t.pid, os.WNOHANG)[0]:
+            check(time.monotonic() < end, "still running without a terminal")
+            time.sleep(0.05)
+        with open(LOG, encoding="utf-8") as f:
+            log = f.read()
+        ins, outs = log.count("msg=login user="), log.count("msg=logout ")
+        check(ins and ins == outs, f"{'plain' if plain else 'full screen'}: {ins} log-ins, {outs} log-outs")
+
+
 def plain():
     t = start(rows=200, NO_COLOR="1")
     t.wait("Пароль:")
@@ -146,7 +170,7 @@ def not_a_terminal():
 
 def main():
     for name, run in [("80x24", lambda: full_screen(80, 24)), ("200x60", lambda: full_screen(200, 60)),
-                      ("signals", signals), ("plain", plain), ("consoles", consoles), ("not a terminal", not_a_terminal)]:
+                      ("signals", signals), ("plain", plain), ("hangups", hangups), ("consoles", consoles), ("not a terminal", not_a_terminal)]:
         run()
         print("OK", name, flush=True)
 

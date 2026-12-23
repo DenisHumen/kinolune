@@ -66,7 +66,7 @@ API описан в [`internal/server/openapi.yaml`](internal/server/openapi.yam
 | `GET /api/v1/power`, `POST /api/v1/power/{reboot\|poweroff}` | да | ингибиторы; перезагрузка и выключение с подтверждением |
 | `/api/v1/system/update…` | да | прокси к `alpha-updated` (DIST-009): `GET ""` → `/v1/update`, `GET /status`, `POST /check`, `POST /download`, `POST\|DELETE /apply`, `POST /rollback`, `GET\|PUT /settings`. `POST /apply` и `/rollback` без `confirm_token` отвечают `409 confirmation_required` с одноразовым кодом на 60 с, как `power` (DIST-039). Пробрасывается только эта таблица, тела и коды ответов — как у агента; если сокет не отвечает — `502 update_agent_unavailable` |
 
-Тот же API без сети и сертификата доступен на самой машине через `/run/alpha-admin/console.sock` (DIST-039, для `kinolune-console`). Вход, CSRF и подтверждения те же, в том числе для root; вместо адреса в журнале и ограничении попыток стоит `local:uid=N`.
+Тот же API без сети и сертификата доступен на самой машине через `/run/alpha-admin/console.sock` (DIST-039, для `kinolune-console`). Сокет останавливается и выключается вместе со службой: `systemctl disable --now alpha-admin.service` закрывает и веб-управление, и терминал. Вход, CSRF и подтверждения те же, в том числе для root; вместо адреса в журнале и ограничении попыток стоит `local:uid=N`.
 
 Успешный вход любого пользователя NAS (и администратора, и того, кому отвечено «Нет прав администратора») заодно ставит тот же пароль для общих папок: так пароль, сменённый в консоли через `passwd`, доходит до Samba.
 

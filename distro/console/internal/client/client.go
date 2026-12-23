@@ -76,6 +76,9 @@ type Client struct {
 
 	mu   sync.Mutex
 	sess session
+	// ending is held while a session is closed on the server: the program
+	// must not end before that.
+	ending sync.Mutex
 }
 
 type session struct{ cookie, csrf, user string }
@@ -120,9 +123,11 @@ func (c *Client) session() session {
 	return c.sess
 }
 
+// end closes s on the server. The end of the program (ctx) does not stop it:
+// that is when most sessions are closed.
 func (c *Client) end(ctx context.Context, s session) {
 	if s.cookie != "" {
-		_, _ = c.send(ctx, s, 5*time.Second, http.MethodDelete, "/session", nil, nil)
+		_, _ = c.send(context.WithoutCancel(ctx), s, 5*time.Second, http.MethodDelete, "/session", nil, nil)
 	}
 }
 
@@ -147,8 +152,11 @@ func (c *Client) Login(ctx context.Context, user, password string) error {
 	return nil
 }
 
-// Logout closes the session on the server and forgets it here.
+// Logout closes the session on the server and forgets it here. When another
+// Logout is already doing that, it waits for it.
 func (c *Client) Logout(ctx context.Context) {
+	c.ending.Lock()
+	defer c.ending.Unlock()
 	c.end(ctx, c.swap(session{}))
 }
 

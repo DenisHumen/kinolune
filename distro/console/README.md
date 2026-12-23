@@ -53,6 +53,7 @@ systemctl enable --now kinolune-console@tty1.service     # обычный вхо
 go vet ./... && go test -race ./...
 go test ./internal/ui ./internal/plain -update       # переписать снимки, затем просмотреть diff
 tests/container-e2e.sh                               # программа в псевдотерминале и демо-сервер; Go, python3, dbus-daemon
+tests/socket-container.sh                            # systemd базового образа и наши юниты: остановленный alpha-admin не поднимается сам
 tests/vm-console-e2e.sh                              # QEMU: SSH и tty1 на настоящей ОС, ~30 мин, нужен /dev/kvm
 ```
 

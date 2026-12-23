@@ -116,7 +116,8 @@ vm "echo not-a-password | kinolune-console" >/dev/null 2>&1 || code=$?
 [[ "${code}" == 2 ]] || die "a password from a pipe was read (exit code ${code})"
 vm "test ! -e /etc/systemd/system/multi-user.target.wants/kinolune-console@tty1.service" \
     || die "the unit of tty1 is enabled by the image"
-log "OK the socket asks root for a log-in too, a pipe is refused, tty1 is untouched"
+vm bash -s < "${TESTS}/socket_check.sh" || die "alpha-admin and its socket do not stop together"
+log "OK the socket asks root for a log-in too, a pipe is refused, a stopped alpha-admin stays stopped, tty1 is untouched"
 
 # --- over SSH --------------------------------------------------------------------------
 console pool
