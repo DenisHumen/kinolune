@@ -536,7 +536,7 @@ final class TVAppUITests: XCTestCase {
         XCTAssertLessThan(app.staticTexts["home-empty"].frame.minY, 500)
     }
 
-    // PKG-013: an empty library offers the demo; it plays, and one press
+    // PKG-013: an empty library offers the demo, and one press
     // leads back.
     func testDemoOfAnEmptyLibrary() {
         let app = launch(["-fixture-library-empty", "-fixture-demo-clip"])
