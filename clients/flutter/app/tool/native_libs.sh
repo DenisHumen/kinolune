@@ -17,6 +17,13 @@
 #       left, run `gh workflow run libmpv.yml` and `gh workflow run
 #       libsmb2.yml` (on main) and fetch again after they finish, or `build`.
 #
+#   native_libs.sh prebuilt <target>...
+#       Download libmpv of this checkout's recipe from the public release
+#       `prebuilt` into the cache; needs only curl, no GitHub account, and
+#       never expires. Targets of tools/mpv, also those the other commands do
+#       not know: macos-arm64, macos-x86_64, ios-arm64, ios-sim-arm64,
+#       windows-x86_64 (docs/dev/setup.md). No libsmb2 there.
+#
 #   native_libs.sh build [<target>...]
 #       Build from the recipes: tools/libsmb2 (about a minute per target) and
 #       tools/mpv (FFmpeg + mpv, about an hour per target) in Docker, or with
@@ -57,7 +64,7 @@ DEFAULT_TARGETS=(android-arm64-v8a android-armeabi-v7a android-x86_64 linux-x86_
 die() { printf 'native_libs.sh: error: %s\n' "$*" >&2; exit 1; }
 log() { printf 'native_libs.sh: %s\n' "$*" >&2; }
 
-usage() { sed -n '4,40p' "$0"; exit 2; }
+usage() { sed -n '4,/^set /{/^set /!p;}' "$0"; exit 2; }
 
 # --- fetch -------------------------------------------------------------------
 
@@ -114,6 +121,27 @@ cmd_fetch() {
         log "or build them: $0 build"
     fi
     cmd_install
+}
+
+# --- prebuilt ----------------------------------------------------------------
+
+cmd_prebuilt() {
+    [ $# -gt 0 ] || die "prebuilt needs a target, e.g. macos-arm64"
+    local r recipe names t key url
+    r="${GH_REPO:-DenisHumen/kinolune}"
+    recipe="$("$repo/tools/ci/prebuilt.sh" recipe libmpv)"
+    names="$(curl -fsSL "https://api.github.com/repos/$r/releases/tags/prebuilt" \
+        | sed -n 's/^ *"name": "\(libmpv-.*\)\.tar\.xz",*$/\1/p')"
+    url="https://github.com/$r/releases/download/prebuilt"
+    for t in "$@"; do
+        # libmpv-<target>-<recipe>[-<toolchain of the runner>]
+        key="$(printf '%s\n' "$names" | grep -E "^libmpv-$t-$recipe(-|\$)" | tail -n 1 || true)"
+        [ -n "$key" ] || die "no libmpv for $t of recipe $recipe in the release prebuilt: update the checkout to main, or see \`build\` and \`fetch\`"
+        rm -rf "${cache:?}/libmpv-$t"
+        mkdir -p "$cache/libmpv-$t"
+        PA_PREBUILT_URL="$url" "$repo/tools/ci/prebuilt.sh" fetch "$key" "$cache/libmpv-$t"
+        log "$cache/libmpv-$t <- $key"
+    done
 }
 
 # --- build -------------------------------------------------------------------
@@ -230,6 +258,7 @@ cmd_status() {
 
 case "${1:-}" in
     fetch) shift; cmd_fetch "$@" ;;
+    prebuilt) shift; cmd_prebuilt "$@" ;;
     build) shift; cmd_build "$@" ;;
     install) shift; cmd_install "$@" ;;
     env) cmd_env ;;

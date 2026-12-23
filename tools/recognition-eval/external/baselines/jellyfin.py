@@ -15,9 +15,9 @@ files; nothing of it enters the repository or the product. Three steps:
 
 Layout. Paths repeat across corpus cases, so cases are spread over layers
 `L<n>` where no two cases share a path. A case goes to the `tvshows`
-library if any of its works is a show or an anime, else to `movies` (the
-library type a user would pick; mixed folders are a real Jellyfin
-weakness and are kept). The library root is the first path component
+library if any of its works is a series, else to `movies` (the library
+type a user would pick, anime films included; mixed folders are a real
+Jellyfin weakness and are kept). The library root is the first path component
 (`Anime/`, `TV/`, `Downloads/`…) — the share a user would add.
 
 Only `convert` is offline. See README.md for the full procedure.
@@ -28,9 +28,11 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 VIDEO_EXT = {"mkv", "avi", "mp4", "m2ts", "vob", "mov", "ts", "m4v", "wmv"}
 SUB_EXT = {"srt", "ass"}
@@ -49,8 +51,13 @@ def read_cases(paths):
 
 
 def library_type(case):
-    kinds = {w.get("kind") for w in case["labels"]["works"]}
-    return "tvshows" if kinds & {"show", "anime"} else "movies"
+    return "movies" if all(is_film(w) for w in case["labels"]["works"]) else "tvshows"
+
+
+def is_film(work):
+    """A movie, anime films included: TMDB lists them as movies."""
+    tmdb = str((work.get("ids") or {}).get("tmdb") or "")
+    return work.get("kind") == "movie" or tmdb.startswith("movie:")
 
 
 def layout(cases):
@@ -91,7 +98,10 @@ def ffmpeg_cmd(dest, file, ext, srt):
         cmd += [f"-metadata:s:a:{i}", f"language={lang}"]
     for i, lang in enumerate(subs):
         cmd += [f"-metadata:s:s:{i}", f"language={lang}"]
-    cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-b:a", "8k"]
+    if ext == "vob":  # a program stream takes DVD codecs only
+        cmd += ["-c:v", "mpeg2video", "-r", "25", "-c:a", "ac3", "-ar", "48000", "-b:a", "32k"]
+    else:
+        cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-b:a", "8k"]
     if subs:
         cmd += ["-c:s", "srt"]
     cmd += ["-f", MUXER[ext], dest]
@@ -120,16 +130,23 @@ def cmd_stubs(args):
     srt = os.path.join(args.out, "stub.srt")
     with open(srt, "w", encoding="utf-8") as f:
         f.write("1\n00:00:00,000 --> 00:00:01,000\n.\n")
-    made = 0
-    for dest, file, ext in jobs:
+
+    def make(job):
+        dest, file, ext = job
         if args.dry_run or os.path.exists(dest):
-            continue
+            return 0
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         if ext in VIDEO_EXT and ext in MUXER:
-            subprocess.run(ffmpeg_cmd(dest, file, ext, srt), check=True)
+            # A stopped run leaves no half-written stub behind.
+            part = os.path.join(args.out, f"part-{threading.get_ident()}")
+            subprocess.run(ffmpeg_cmd(part, file, ext, srt), check=True)
+            os.replace(part, dest)
         else:
             open(dest, "wb").close()
-        made += 1
+        return 1
+
+    with ThreadPoolExecutor(args.jobs) as pool:
+        made = sum(pool.map(make, jobs))
     print(f"{len(jobs)} files in {len(manifest['libraries'])} libraries, {made} created",
           file=sys.stderr)
 
@@ -154,6 +171,37 @@ class Api:
         return json.loads(text) if text.strip() else None
 
 
+def dump_items(api, user):
+    """All items, each with the files it holds besides `Path`: `Versions`
+    and `Parts` (cd1/cd2) of the same video, `Extras` (trailers, bonus)."""
+    items = api.call("GET", "/Items", query={
+        "Recursive": "true", "userId": user, "IncludeItemTypes": "Movie,Episode,Video,Series,Season",
+        "Fields": "Path,ProviderIds,MediaSources,SpecialFeatureCount,LocalTrailerCount"})["Items"]
+    # The list has one series for all libraries that hold it; the episodes of
+    # the others point to series it leaves out. Those are read by id.
+    known = {i["Id"] for i in items}
+    for sid in sorted({i["SeriesId"] for i in items if i.get("SeriesId")} - known):
+        items.append(api.call("GET", f"/Items/{sid}", query={"userId": user}))
+    keep = ("Id", "Type", "Name", "Path", "ProviderIds", "ParentIndexNumber", "IndexNumber",
+            "IndexNumberEnd", "SeriesId")
+    out = []
+    for item in items:
+        row = {k: item[k] for k in keep if item.get(k) is not None}
+        row["Versions"] = [m["Path"] for m in item.get("MediaSources") or [] if m.get("Path")]
+        row["Parts"], row["Extras"] = [], []
+        who = {"userId": user}
+        if (item.get("PartCount") or 0) > 1:
+            parts = api.call("GET", f"/Videos/{item['Id']}/AdditionalParts", query=who)["Items"]
+            row["Parts"] = [p["Path"] for p in parts]
+        for count, path in (("SpecialFeatureCount", "SpecialFeatures"),
+                            ("LocalTrailerCount", "LocalTrailers")):
+            if item.get(count):
+                found = api.call("GET", f"/Items/{item['Id']}/{path}", query=who)
+                row["Extras"] += [x["Path"] for x in found]
+        out.append(row)
+    return out
+
+
 def cmd_scan(args):
     with open(os.path.join(args.stubs, "manifest.json"), encoding="utf-8") as f:
         manifest = json.load(f)
@@ -169,11 +217,23 @@ def cmd_scan(args):
         api.call("POST", "/Startup/Complete")
     auth = api.call("POST", "/Users/AuthenticateByName", {"Username": user, "Pw": password})
     api.token = auth["AccessToken"]
-    fetchers = ["TheMovieDb"] + (["AniDB"] if args.anidb else [])
+    if not args.dump_only:
+        scan_libraries(api, manifest, args)
+    items = dump_items(api, auth["User"]["Id"])
+    with open(args.out, "w", encoding="utf-8") as f:
+        json.dump({"media_root": args.media_root, "items": items}, f, ensure_ascii=False)
+    print(f"{len(items)} items -> {args.out}", file=sys.stderr)
+
+
+def scan_libraries(api, manifest, args):
     existing = {v["Name"] for v in api.call("GET", "/Library/VirtualFolders")}
     for lib in manifest["libraries"]:
         if lib["name"] in existing:
             continue
+        # The plugin is meant for anime: first source there, absent elsewhere.
+        root = lib["path"].rsplit("/", 1)[-1].casefold()
+        anime = args.anidb and ("anime" in root or "аниме" in root)
+        fetchers = (["AniDB"] if anime else []) + ["TheMovieDb"]
         item_type = "Series" if lib["type"] == "tvshows" else "Movie"
         options = {"EnableRealtimeMonitor": False, "EnableChapterImageExtraction": False,
                    "PathInfos": [{"Path": f"{args.media_root}/{lib['path']}"}],
@@ -186,13 +246,6 @@ def cmd_scan(args):
     while any(t.get("State") == "Running" for t in api.call("GET", "/ScheduledTasks")
               if t.get("Key") == "RefreshLibrary"):
         time.sleep(15)
-    fields = "Path,ProviderIds,ParentIndexNumber,IndexNumber,IndexNumberEnd,SeriesId"
-    items = api.call("GET", "/Items", query={
-        "Recursive": "true", "Fields": fields,
-        "IncludeItemTypes": "Movie,Episode,Video,Series"})["Items"]
-    with open(args.out, "w", encoding="utf-8") as f:
-        json.dump({"media_root": args.media_root, "items": items}, f, ensure_ascii=False)
-    print(f"{len(items)} items -> {args.out}", file=sys.stderr)
 
 
 def work_ids(provider_ids, kind):
@@ -201,7 +254,7 @@ def work_ids(provider_ids, kind):
     if "tmdb" in p:
         ids["tmdb"] = f"{'tv' if kind == 'show' else 'movie'}:{p['tmdb']}"
     if "tvdb" in p:
-        ids["tvdb"] = str(p["tvdb"])
+        ids["tvdb"] = f"{'series' if kind == 'show' else 'movie'}:{p['tvdb']}"
     if "imdb" in p:
         ids["imdb"] = p["imdb"]
     if "anidb" in p and str(p["anidb"]).isdigit():
@@ -214,22 +267,28 @@ def predict(item, series):
     if item.get("Type") == "Movie":
         ids = work_ids(item.get("ProviderIds"), "movie")
         return {"work": {"kind": "movie", "ids": ids}, "confidence": 1.0} if ids else {}
-    if item.get("Type") != "Episode":
+    if item.get("Type") not in ("Episode", "Season", "Series"):
         return {}
-    parent = series.get(item.get("SeriesId"), {})
+    parent = item if item["Type"] == "Series" else series.get(item.get("SeriesId"), {})
     ids = work_ids(parent.get("ProviderIds"), "show")
     if not ids:
         return {}
     out = {"work": {"kind": "show", "ids": ids}, "confidence": 1.0}
     season, first = item.get("ParentIndexNumber"), item.get("IndexNumber")
-    if first is not None:
+    if item["Type"] == "Episode" and first is not None:
         last = item.get("IndexNumberEnd") or first
         eps = []
         for n in range(first, last + 1):
-            if "tmdb" in ids and season is not None:
-                eps.append({"tmdb": {"season": season, "episode": n}})
-            elif "anidb" in ids:
-                eps.append({"anidb": {"type": "regular", "number": n}})
+            # "Show - 329.mkv" has a number and no season: Jellyfin shows it as
+            # that number of the series, with the data of episode 1x329.
+            # The first season counts from the first episode (as in pa-eval).
+            pos = {"tvdb_absolute": n} if season in (None, 1) else {}
+            if "tmdb" in ids:
+                pos["tmdb"] = {"season": 1 if season is None else season, "episode": n}
+            if "anidb" in ids and season in (None, 1):
+                pos["anidb"] = {"type": "regular", "number": n}
+            if pos:
+                eps.append(pos)
         if eps:
             out["episodes"] = eps
     return out
@@ -240,15 +299,23 @@ def convert(manifest, dump):
     series = {i["Id"]: i for i in dump["items"] if i.get("Type") == "Series"}
     by_rel = {}
     for item in dump["items"]:
-        path = item.get("Path") or ""
-        if path.startswith(root):
-            by_rel[path[len(root):]] = item
+        own = predict(item, series)
+        # A trailer or a bonus belongs to the title, not to its episode.
+        extra = {k: v for k, v in own.items() if k != "episodes"}
+        main = [] if item["Type"] in ("Series", "Season") else [item.get("Path") or ""]
+        for path in main + item.get("Versions", []) + item.get("Parts", []):
+            if path.startswith(root):
+                by_rel[path[len(root):]] = own
+        for path in item.get("Extras", []):
+            if path.startswith(root):
+                by_rel.setdefault(path[len(root):], extra)
     cases = {}
     for rel, where in sorted(manifest["files"].items()):
         pred = {"path": where["path"]}
-        item = by_rel.get(rel)
-        if item:
-            pred.update(predict(item, series))
+        # A disc (BDMV, VIDEO_TS) is one item whose path is the folder.
+        while rel and rel not in by_rel:
+            rel = os.path.dirname(rel)
+        pred.update(by_rel.get(rel, {}))
         cases.setdefault(where["case"], []).append(pred)
     return cases
 
@@ -277,6 +344,7 @@ def main(argv=None):
     s = sub.add_parser("stubs")
     s.add_argument("--out", required=True)
     s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--jobs", type=int, default=2, help="ffmpeg processes at once")
     s.add_argument("corpus", nargs="+")
     s.set_defaults(fn=cmd_stubs)
     s = sub.add_parser("scan")
@@ -284,6 +352,7 @@ def main(argv=None):
     s.add_argument("--stubs", required=True, help="host stub dir with manifest.json")
     s.add_argument("--media-root", default="/media", help="the stub dir inside the container")
     s.add_argument("--anidb", action="store_true", help="also the AniDB plugin")
+    s.add_argument("--dump-only", action="store_true", help="libraries are scanned already")
     s.add_argument("--out", required=True)
     s.set_defaults(fn=cmd_scan)
     s = sub.add_parser("convert")

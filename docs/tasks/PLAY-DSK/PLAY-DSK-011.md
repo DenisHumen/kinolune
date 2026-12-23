@@ -1,0 +1,5 @@
+- [ ] **PLAY-DSK-011** [P1] macOS: видео в текстуре без копирования через оперативную память
+  - Что: то же, что PLAY-DSK-010 на Windows. libmpv для macOS собрана без `videotoolbox-gl`, поэтому декодер работает как `videotoolbox-copy`: каждый кадр копируется через память (замеры PLAY-DSK-009). Собрать с `videotoolbox-gl` без окна Cocoa, чтобы кадр шёл из декодера прямо в OpenGL-текстуру.
+  - deps: PLAY-DSK-002, PLAY-DSK-009 · size: S · parallel: no · веха: M10 · ref: ADR-0009, PLAY-DSK-009, PLAY-DSK-010
+  - done when: `hwdec-current` в текстуре — `videotoolbox` для H.264 и HEVC 8 и 10 бит; картинка та же, что с `videotoolbox-copy`; замеры до и после дописаны в ADR-0009.
+  - Сделано в коде 2026-12-23: патч mpv `0006` и `-Dvideotoolbox-gl=enabled` для macOS. Без окна, тем же render API: `hwdec-current` — `videotoolbox` для H.264 и HEVC 8 и 10 бит, картинка совпадает, 2160p24 — 9 % ядра вместо 35 % (ADR-0009). Осталось: замер и проверка в самом приложении — [PLAY-DSK-011](../../checks/macos/PLAY-DSK-011.md).

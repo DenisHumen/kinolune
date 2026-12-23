@@ -8,7 +8,10 @@
 # media_kit_libs_ios_video has no Mpv.framework yet; lib/src/utils/
 # query_decoders.dart (BUG-172): the decoder list uses the libmpv the
 # player was initialized with, not a fresh search that loads a system
-# libmpv.so next to ours. Drop the copy once
+# libmpv.so next to ours; platform_video_controller.dart,
+# native_video_controller/real.dart and windows/video_output.cc
+# (PLAY-DSK-010): on Windows the texture is as large as the picture on the
+# screen, not as the video, also when paused. Drop the copy once
 # upstream has the Linux fixes (media-kit/media-kit).
 name: media_kit_video
 description: "Kinolune: media_kit_video 2.0.1 with the Linux texture freed on close (BUG-001)."
