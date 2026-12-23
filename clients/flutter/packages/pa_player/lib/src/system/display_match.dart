@@ -111,8 +111,8 @@ class DisplayMatcher {
   ({double fps, int width, int height})? _matched;
   bool _switched = false;
 
-  /// The matcher of this device: [WindowDisplayMatcher] on Windows and Linux
-  /// (PLAY-DSK-008) with the owner's switch [window]; else this class with
+  /// The matcher of this device: [WindowDisplayMatcher] on a computer
+  /// (PLAY-DSK-008, PLAY-APL-009) with the owner's switch [window]; else this class with
   /// the [tv] settings, off a TV ([onTv]) idle.
   static DisplayMatcher forDevice({
     required DisplayMatchSettings tv,
@@ -245,7 +245,8 @@ abstract final class RefreshRates {
   }
 
   /// The hertz of a [rate] the system gave. Windows gives whole ones and cuts
-  /// 23.976, 59.94 and 119.88 to 23, 59 and 119; Linux gives them as they are.
+  /// 23.976, 59.94 and 119.88 to 23, 59 and 119; Linux and macOS give them as
+  /// they are.
   static double hzOf(num rate) => rate is int ? _ofWhole(rate) : rate * 1.0;
 
   static double _ofWhole(int hz) =>
@@ -296,7 +297,8 @@ abstract interface class MonitorModes {
   Future<void> restore();
 }
 
-/// Windows: the runner does it all (`display_mode.cpp`).
+/// Windows and macOS: the runner does it all (`display_mode.cpp`,
+/// `DisplayRate.swift`).
 class _RunnerModes implements MonitorModes {
   const _RunnerModes(this._channel);
 
@@ -316,7 +318,7 @@ class _RunnerModes implements MonitorModes {
 /// Auto frame rate on a computer (PLAY-DSK-008): the monitor follows the
 /// video only while the window fills it, whichever way it got there (F, F11,
 /// TV mode); a window among others leaves the monitor alone. If the app dies
-/// the monitor goes back too: Windows does it itself, on Linux a guard
+/// the monitor goes back too: Windows and macOS do it themselves, on Linux a guard
 /// ([LinuxDisplay]).
 class WindowDisplayMatcher extends DisplayMatcher with WidgetsBindingObserver {
   WindowDisplayMatcher({
@@ -340,6 +342,7 @@ class WindowDisplayMatcher extends DisplayMatcher with WidgetsBindingObserver {
       !kIsWeb &&
       !Platform.environment.containsKey('FLUTTER_TEST') &&
       (Platform.isWindows ||
+          Platform.isMacOS ||
           (Platform.isLinux && LinuxDisplay.detected != null));
 
   late final MonitorModes _monitor;
