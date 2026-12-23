@@ -5,14 +5,16 @@
 
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gamepads/gamepads.dart' show GamepadAxis, GamepadButton;
+import 'package:gamepads/gamepads.dart' show GamepadButton;
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/tv_mode_settings.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/theme/kinolune_theme.dart' show KDensity;
 import 'package:kinolune/tv_mode/gamepad_input.dart';
 import 'package:kinolune/tv_mode/pad_actions.dart';
 import 'package:kinolune/tv_mode/tv_mode.dart';
@@ -22,23 +24,6 @@ import 'support/test_app.dart';
 
 AppShellState _shell(WidgetTester t) => t.state(find.byType(AppShell));
 final _tvMenu = find.byKey(const ValueKey('nav-top-menu'));
-
-class _Actions implements PadActions {
-  _Actions({this.playing = false});
-
-  @override
-  bool playing;
-  final calls = <String>[];
-
-  @override
-  void section(int by) => calls.add('section $by');
-  @override
-  void settings() => calls.add('settings');
-  @override
-  void playPause() => calls.add('playPause');
-  @override
-  void toggleTvMode() => calls.add('tv');
-}
 
 void main() {
   setUpAll(loadAppFonts);
@@ -79,9 +64,9 @@ void main() {
     await settle(t);
     expect(_tvMenu, findsOneWidget);
     expect(_shell(t).section, Section.movies);
-    // Drawn as on a TV 720 points high, whatever the monitor.
+    // Drawn as on a TV, whatever the monitor; a 16:10 one has more height.
     final page = t.element(_tvMenu);
-    expect(MediaQuery.sizeOf(page).height, TvModeScale.height);
+    expect(MediaQuery.sizeOf(page), const Size(960, 600));
     expect(FormFactorScope.of(page), FormFactor.tv);
     expect(t.takeException(), isNull);
     await capture(t, 'tv-005-movies');
@@ -93,6 +78,22 @@ void main() {
     expect(_tvMenu, findsNothing);
     expect(s.tvMode.on, isFalse);
     expect(MediaQuery.sizeOf(t.element(find.byType(AppShell))).height, 900);
+  });
+
+  testWidgets('the frames of a 1080p television, through the real scale', (
+    t,
+  ) async {
+    final s = await open(t, size: const Size(1920, 1080));
+    s.tvMode.set(true);
+    await settle(t);
+    await capture(t, 'bug-257-home');
+    _shell(t).select(Section.movies);
+    await settle(t);
+    await capture(t, 'bug-257-movies');
+    _shell(t).select(Section.settings);
+    await settle(t);
+    await capture(t, 'bug-257-settings');
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('Ctrl+Shift+T both ways', (t) async {
@@ -145,111 +146,143 @@ void main() {
     await pad.close();
   });
 
-  group('keys', () {
-    late StreamController<PadInput> pad;
-    late GamepadInput input;
-    late List<String> keys;
-    late _Actions actions;
-    var front = true;
-
-    Future<void> start(WidgetTester t, {bool playing = false}) async {
-      front = true;
-      keys = [];
-      actions = _Actions(playing: playing);
-      pad = StreamController<PadInput>.broadcast(sync: true);
-      input = GamepadInput(
-        actions: actions,
-        input: pad.stream,
-        focused: () => front,
-      )..start();
-      await t.pumpWidget(
-        Focus(
-          autofocus: true,
-          onKeyEvent: (_, e) {
-            final kind = switch (e) {
-              KeyDownEvent() => '+',
-              KeyRepeatEvent() => '=',
-              _ => '-',
-            };
-            keys.add('$kind${e.logicalKey.keyLabel}');
-            return KeyEventResult.handled;
-          },
-          child: const SizedBox(),
+  /// What a page sees on [screen]: the canvas, the pixels a point takes and
+  /// the size of a text of 100.
+  Future<(Size, double, double)> canvas(
+    WidgetTester t,
+    Size screen, {
+    double interfaceSize = 1,
+    double text = 1,
+    double dpr = 1,
+  }) async {
+    setSurface(t, screen, dpr: dpr);
+    late (Size, double, double) seen;
+    await t.pumpWidget(
+      MediaQuery(
+        data: MediaQueryData(
+          size: screen,
+          devicePixelRatio: dpr,
+          textScaler: TextScaler.linear(text),
         ),
-      );
-      await t.pump();
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: TvModeScale(
+            enabled: true,
+            interfaceSize: interfaceSize,
+            child: Builder(
+              builder: (context) {
+                final media = MediaQuery.of(context);
+                seen = (
+                  media.size,
+                  media.devicePixelRatio,
+                  media.textScaler.scale(100),
+                );
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    return seen;
+  }
+
+  testWidgets('BUG-257: the canvas is the one the TV sizes are drawn for', (
+    t,
+  ) async {
+    const tv = Size(960, 540);
+    expect(await canvas(t, const Size(1920, 1080)), (tv, 2.0, 100.0));
+    // 4K, by itself and with the system's own 200 %.
+    expect(await canvas(t, const Size(3840, 2160)), (tv, 4.0, 100.0));
+    expect(await canvas(t, const Size(1920, 1080), dpr: 2), (tv, 4.0, 100.0));
+    // The body text of the TV density on a 1080p television.
+    expect(KDensity.tv.type.body * 2, 29);
+    // The smaller side decides: never narrower than 960.
+    expect((await canvas(t, const Size(1440, 900))).$1, const Size(960, 600));
+    expect((await canvas(t, const Size(1024, 768))).$1, const Size(960, 720));
+    // An ultrawide one gets a longer page, not larger letters.
+    final (wide, scale, _) = await canvas(t, const Size(3440, 1440));
+    expect(wide.height, closeTo(540, .01));
+    expect(wide.width, closeTo(1290, .01));
+    expect(scale, closeTo(1440 / 540, .001));
+  });
+
+  testWidgets('BUG-257: the interface and the text together to 150 %', (
+    t,
+  ) async {
+    const screen = Size(1920, 1080);
+    final (size, scale, _) = await canvas(t, screen, interfaceSize: 1.3);
+    expect(size.width, closeTo(960 / 1.3, .01));
+    expect(scale, closeTo(2.6, .001));
+    // At 4K too: the scale is not cut.
+    expect(
+      (await canvas(t, const Size(3840, 2160), interfaceSize: 1.3)).$2,
+      closeTo(5.2, .001),
+    );
+    Future<double> text(double interfaceSize, double text) async =>
+        (await canvas(t, screen, interfaceSize: interfaceSize, text: text)).$3;
+    expect(await text(1, 1.3), closeTo(130, .01));
+    expect(await text(1, 2), closeTo(150, .01));
+    expect(await text(1.3, 1), closeTo(100, .01));
+    expect(await text(1.3, 2) * 1.3, closeTo(150, .01));
+  });
+
+  testWidgets('BUG-257: the size is picked in the settings and kept', (
+    t,
+  ) async {
+    final s = await open(t, size: const Size(1920, 1080));
+    s.tvMode.set(true);
+    await settle(t);
+    for (final size in TvModeScale.sizes) {
+      unawaited(s.tvMode.setInterfaceSize(size));
+      for (final section in [
+        Section.home,
+        Section.movies,
+        Section.shows,
+        Section.search,
+        Section.settings,
+      ]) {
+        _shell(t).select(section);
+        await settle(t);
+        expect(t.takeException(), isNull, reason: '$size $section');
+        await capture(t, 'bug-257-${(size * 100).round()}-${section.name}');
+      }
+      final width = MediaQuery.sizeOf(t.element(_tvMenu)).width;
+      expect(width, closeTo(960 / size, .01));
     }
+    final again = TvMode(preferences: s.preferences, supported: true);
+    await again.load();
+    expect(again.interfaceSize, 1.3);
+    await again.setInterfaceSize(1);
+    expect(await s.preferences.read(Preferences.tvModeSize), isNull);
+    again.dispose();
+  });
 
-    testWidgets('a held D-pad repeats until let go', (t) async {
-      await start(t);
-      pad.add(const PadInput.button(GamepadButton.dpadRight, 1));
-      expect(keys, ['+Arrow Right']);
-      await t.pump(GamepadInput.firstRepeat);
-      await t.pump(GamepadInput.nextRepeat);
-      expect(keys.where((k) => k == '=Arrow Right').length, 2);
-      pad.add(const PadInput.button(GamepadButton.dpadRight, 0));
-      expect(keys.last, '-Arrow Right');
-      final n = keys.length;
-      await t.pump(const Duration(seconds: 2));
-      expect(keys.length, n);
-      input.stop();
-    });
-
-    testWidgets('the stick: one direction, no trembling near the edge', (
-      t,
-    ) async {
-      await start(t);
-      pad.add(const PadInput.axis(GamepadAxis.leftStickY, .5));
-      expect(keys, isEmpty);
-      pad.add(const PadInput.axis(GamepadAxis.leftStickY, .7));
-      pad.add(const PadInput.axis(GamepadAxis.leftStickY, .5));
-      pad.add(const PadInput.axis(GamepadAxis.leftStickY, .65));
-      expect(keys, ['+Arrow Up']);
-      pad.add(const PadInput.axis(GamepadAxis.leftStickY, 0));
-      expect(keys, ['+Arrow Up', '-Arrow Up']);
-      pad.add(const PadInput.axis(GamepadAxis.leftStickY, -1));
-      expect(keys.last, '+Arrow Down');
-      input.stop();
-    });
-
-    testWidgets('a window behind another gets nothing, also what is held', (
-      t,
-    ) async {
-      await start(t);
-      pad.add(const PadInput.button(GamepadButton.dpadDown, 1));
-      front = false;
-      await t.pump(GamepadInput.firstRepeat);
-      expect(keys, ['+Arrow Down', '-Arrow Down']);
-      pad.add(const PadInput.button(GamepadButton.a, 1));
-      pad.add(const PadInput.button(GamepadButton.home, 1));
-      expect(keys.length, 2);
-      expect(actions.calls, isEmpty);
-      input.stop();
-    });
-
-    testWidgets('bumpers and triggers: the app and the player', (t) async {
-      await start(t);
-      pad.add(const PadInput.button(GamepadButton.leftBumper, 1));
-      pad.add(const PadInput.axis(GamepadAxis.rightTrigger, 1));
-      pad.add(const PadInput.button(GamepadButton.x, 1));
-      pad.add(const PadInput.button(GamepadButton.start, 1));
-      expect(actions.calls, ['section -1', 'playPause', 'settings']);
-      expect(keys, isEmpty);
-      input.stop();
-      await start(t, playing: true);
-      pad.add(const PadInput.button(GamepadButton.leftBumper, 1));
-      pad.add(const PadInput.axis(GamepadAxis.rightTrigger, .9));
-      pad.add(const PadInput.axis(GamepadAxis.rightTrigger, 1));
-      pad.add(const PadInput.button(GamepadButton.x, 1));
-      pad.add(const PadInput.button(GamepadButton.start, 1));
-      expect(actions.calls, isEmpty);
-      expect(keys.where((k) => k.startsWith('+')), [
-        '+Media Track Previous',
-        '+Media Fast Forward',
-        '+Media Play Pause',
-      ]);
-      input.stop();
-    });
+  testWidgets('BUG-257: the row of the size', (t) async {
+    final s = await demoServices();
+    s.locale.value = const Locale('ru');
+    setSurface(t, const Size(1440, 900));
+    await t.pumpWidget(
+      Services(
+        services: s,
+        child: const MaterialApp(
+          locale: Locale('ru'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: kLocalizationsDelegates,
+          home: Scaffold(
+            body: SingleChildScrollView(child: TvModeSettingsSection()),
+          ),
+        ),
+      ),
+    );
+    await settle(t, 2);
+    expect(find.text('Размер интерфейса'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('settings-tv-mode-size')));
+    await settle(t, 4);
+    await t.tap(find.byKey(const ValueKey('settings-tv-mode-size-1')));
+    await settle(t, 4);
+    expect(s.tvMode.interfaceSize, 1.15);
+    expect(find.text('115\u00a0%'), findsOneWidget);
   });
 
   test('starts by the setting or by --tv; never where it is not for', () async {

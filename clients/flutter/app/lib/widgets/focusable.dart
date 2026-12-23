@@ -20,7 +20,10 @@ import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../theme/kinolune_theme.dart';
+import 'key_hold.dart';
 import 'tv_idle.dart';
+
+export 'key_hold.dart' show kLongSelect;
 
 class KFocusable extends StatefulWidget {
   const KFocusable({
@@ -125,8 +128,12 @@ class _KFocusableState extends State<KFocusable>
 
   /// Held OK / Select (QA-015): a short press activates on release, a long
   /// one opens the context menu.
-  Timer? _hold;
-  bool _held = false;
+  late final _hold = KeyHold(
+    onPress: () => widget.onActivate?.call(),
+    onHold: () {
+      if (mounted) _openContextMenuAtCentre();
+    },
+  );
   late final AnimationController _breath = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 3200),
@@ -146,7 +153,7 @@ class _KFocusableState extends State<KFocusable>
   @override
   void dispose() {
     TvIdle.idle.removeListener(_onIdle);
-    _hold?.cancel();
+    _hold.cancel();
     _breath.dispose();
     super.dispose();
   }
@@ -167,32 +174,12 @@ class _KFocusableState extends State<KFocusable>
         !_activateKeys.contains(e.logicalKey)) {
       return KeyEventResult.ignored;
     }
-    switch (e) {
-      case KeyDownEvent():
-        _hold?.cancel();
-        _held = false;
-        _hold = Timer(kLongSelect, () {
-          _hold = null;
-          _held = true;
-          if (mounted) _openContextMenuAtCentre();
-        });
-      case KeyRepeatEvent():
-        break;
-      case KeyUpEvent():
-        final pending = _hold != null;
-        _hold?.cancel();
-        _hold = null;
-        if (pending && !_held) widget.onActivate?.call();
-        _held = false;
-    }
+    _hold.handle(e);
     return KeyEventResult.handled;
   }
 
   void _setFocus(bool f) {
-    if (!f) {
-      _hold?.cancel();
-      _hold = null;
-    }
+    if (!f) _hold.cancel();
     setState(() => _focused = f);
     widget.onFocusChange?.call(f);
     _syncHighlight();
@@ -480,10 +467,6 @@ class _KFocusableState extends State<KFocusable>
   }
 }
 
-/// How long OK / Select is held to open the context menu (QA-015), as a
-/// long press on Android.
-const kLongSelect = Duration(milliseconds: 500);
-
 /// The keys that activate an element (the remote's OK, Enter, gamepad A).
 final _activateKeys = <LogicalKeyboardKey>{
   LogicalKeyboardKey.select,
@@ -495,14 +478,20 @@ final _activateKeys = <LogicalKeyboardKey>{
 const _menuShortcuts = <ShortcutActivator, Intent>{
   SingleActivator(LogicalKeyboardKey.contextMenu): _ContextMenuIntent(),
   SingleActivator(LogicalKeyboardKey.f10, shift: true): _ContextMenuIntent(),
+  SingleActivator(LogicalKeyboardKey.gameButtonX): _ContextMenuIntent(),
   SingleActivator(LogicalKeyboardKey.gameButtonY): _ContextMenuIntent(),
 };
 
+// Once a press, however long it is held (BUG-257).
 const _activateShortcuts = <ShortcutActivator, Intent>{
-  SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
-  SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-  SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
-  SingleActivator(LogicalKeyboardKey.gameButtonA): ActivateIntent(),
+  SingleActivator(LogicalKeyboardKey.select, includeRepeats: false):
+      ActivateIntent(),
+  SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false):
+      ActivateIntent(),
+  SingleActivator(LogicalKeyboardKey.numpadEnter, includeRepeats: false):
+      ActivateIntent(),
+  SingleActivator(LogicalKeyboardKey.gameButtonA, includeRepeats: false):
+      ActivateIntent(),
   ..._menuShortcuts,
 };
 

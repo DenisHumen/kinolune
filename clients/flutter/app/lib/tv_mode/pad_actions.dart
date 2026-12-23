@@ -1,29 +1,67 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
 import '../integration/player.dart' show PlayerScreen, SystemMediaSession;
 import '../platform/app_menu.dart' show AppMenuModel;
-import '../shell/app_shell.dart' show Section;
+import '../shell/app_shell.dart' show AppShellState, Section;
 import 'gamepad_input.dart';
 import 'tv_mode.dart';
 
 /// The gamepad's buttons that act on the app itself (TV-005).
 class ShellPadActions implements PadActions {
-  ShellPadActions(this._tvMode);
+  ShellPadActions(this._tvMode, {this.navigator});
 
   final TvMode Function() _tvMode;
+
+  /// The app's root navigator: pages over the shell.
+  final GlobalKey<NavigatorState>? navigator;
+
+  /// The shell, unless a page or a dialog is over it: what changes there
+  /// would not be seen.
+  AppShellState? get _shell {
+    final shell = AppMenuModel.instance.shell;
+    if (shell == null || !shell.mounted) return null;
+    return ModalRoute.of(shell.context)?.isCurrent ?? true ? shell : null;
+  }
 
   @override
   bool get playing => PlayerScreen.anyOpen.value;
 
   @override
-  void section(int by) => AppMenuModel.instance.shell?.stepSection(by);
+  void section(int by) => _shell?.stepSection(by);
 
   @override
-  void settings() => AppMenuModel.instance.shell?.select(Section.settings);
+  void settings() => _shell?.select(Section.settings);
+
+  @override
+  void search() => _shell?.openSearch();
 
   @override
   void playPause() => SystemMediaSession.instance.togglePlay();
 
   @override
   void toggleTvMode() => _tvMode().toggle();
+
+  @override
+  void back() => unawaited(navigator?.currentState?.maybePop());
+
+  @override
+  void scroll(double by) {
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context == null || !context.mounted) return;
+    for (
+      var s = Scrollable.maybeOf(context);
+      s != null;
+      s = Scrollable.maybeOf(s.context)
+    ) {
+      final p = s.position;
+      if (p.axis == Axis.vertical && p.hasContentDimensions) {
+        p.pointerScroll(p.axisDirection == AxisDirection.up ? -by : by);
+        return;
+      }
+    }
+  }
 }

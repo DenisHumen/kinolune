@@ -230,6 +230,12 @@ class RemoteTarget {
         if (!pressKey(LogicalKeyboardKey.goBack, PhysicalKeyboardKey.escape)) {
           await navigator.currentState?.maybePop();
         }
+      case RemoteButton.okHold:
+        holdKey(LogicalKeyboardKey.select, PhysicalKeyboardKey.select);
+      case RemoteButton.backHold:
+        if (!holdKey(LogicalKeyboardKey.goBack, PhysicalKeyboardKey.escape)) {
+          await navigator.currentState?.maybePop();
+        }
       case RemoteButton.home:
         goHome();
     }
