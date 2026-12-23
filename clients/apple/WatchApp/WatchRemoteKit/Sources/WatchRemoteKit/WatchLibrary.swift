@@ -63,6 +63,9 @@ public final class WatchLibrary: ObservableObject {
     static let artGather: TimeInterval = 0.05
     /// An answer without this picture: no room or no time. Not for ever.
     static let artTries = 3
+    /// An error may have been a bad moment: then pictures are asked for in
+    /// their full size again.
+    static let artRecovery: TimeInterval = 300
 
     @Published public private(set) var phase: WatchPhase = .connecting
     @Published public private(set) var home: WatchHome?
@@ -94,17 +97,17 @@ public final class WatchLibrary: ObservableObject {
     /// that was asked for before does not count.
     private var changes = 0
 
-    // One tap on the button.
+    /// One tap on the button. The next tap is another one, also for the same
+    /// film: the answer to this one may be about a player that is closed by
+    /// then. A device that is still opening the film does not open it twice.
     private struct Attempt {
         let title: String
         let device: String
-        let id: String
-        var askedAt: Date
+        let id = UUID().uuidString
     }
 
-    private var attempt: Attempt?
-    /// The launch the screen shows.
-    private var running: UUID?
+    /// The tap the screen shows.
+    private var running: Attempt?
 
     // Pictures.
     private struct Want {
@@ -125,6 +128,8 @@ public final class WatchLibrary: ObservableObject {
     private var without: Set<String> = []
     private var fetching = false
     private var budget = WatchRequest.artBytes.upperBound
+    /// The last error that made `budget` smaller.
+    private var shrunkAt: Date?
     /// One picture at a time after an error.
     private var single = false
 
@@ -227,7 +232,6 @@ public final class WatchLibrary: ObservableObject {
     private func leaveProfile() {
         wipe()
         phase = .connecting
-        attempt = nil
         closeStart()
     }
 
@@ -356,23 +360,12 @@ public final class WatchLibrary: ObservableObject {
     /// `card`: from a page the iPhone has just sent (`title`, `episodes`).
     public func play(_ card: WatchCard, on device: WatchDevice) async {
         guard card.kind != .show else { return }
-        if case let .turningOn(there) = start, there.id == device.id, attempt?.title == card.id { return }
-        let tap = now()
-        let mine: Attempt
-        // The same tap as long as its outcome is not known: the film that may
-        // be opening is not opened a second time.
-        if let attempt, attempt.title == card.id, attempt.device == device.id,
-           tap.timeIntervalSince(attempt.askedAt) < Self.startTimeout {
-            mine = attempt
-        } else {
-            mine = Attempt(title: card.id, device: device.id, id: UUID().uuidString, askedAt: tap)
-        }
-        attempt = mine
-        let run = UUID()
-        running = run
+        if let running, running.title == card.id, running.device == device.id { return }
+        let mine = Attempt(title: card.id, device: device.id)
+        running = mine
         start = .turningOn(device)
         // Its own task: a page that closes does not end it.
-        await Task { await turnOn(mine, on: device, run: run) }.value
+        await Task { await turnOn(mine, on: device) }.value
     }
 
     /// The screen is closed. The film may turn on all the same.
@@ -381,14 +374,13 @@ public final class WatchLibrary: ObservableObject {
         start = .idle
     }
 
-    private func turnOn(_ mine: Attempt, on device: WatchDevice, run: UUID) async {
+    private func turnOn(_ mine: Attempt, on device: WatchDevice) async {
         let tap = now()
         var opening = false
         var awaySince: Date?
-        while running == run {
+        while running?.id == mine.id {
             let left = Self.startTimeout - now().timeIntervalSince(tap)
-            guard left > 0 else { return finish(run, .refused(opening ? .cannotOpen : .silent, device)) }
-            if attempt?.id == mine.id { attempt?.askedAt = now() }
+            guard left > 0 else { return finish(mine, .refused(opening ? .cannotOpen : .silent, device)) }
             let answer = await link.ask(
                 .start(id: mine.title, device: mine.device, attempt: mine.id),
                 limit: min(WatchWire.replyTimeout, left))
@@ -396,26 +388,19 @@ public final class WatchLibrary: ObservableObject {
             switch answer {
             case let .reply(reply):
                 heard(reply)
-                if reply.ok {
-                    answered(mine)
-                    return await showPlayer(reply.state, on: device, run: run, since: tap)
-                }
-                if reply.version < 2 {
-                    answered(mine)
-                    return finish(run, .trouble(.updatePhone))
-                }
+                if reply.ok { return await showPlayer(reply.state, on: device, for: mine, since: tap) }
+                if reply.version < 2 { return finish(mine, .trouble(.updatePhone)) }
                 switch reply.no {
                 case .refused:
-                    answered(mine)
-                    return finish(run, .refused(WatchRefusal(why: reply.why), device))
+                    return finish(mine, .refused(WatchRefusal(why: reply.why), device))
                 case .gone:
-                    answered(mine)
-                    return finish(run, .refused(.noFile, device))
+                    return finish(mine, .refused(.noFile, device))
                 case .locked:
                     // Not a word about the film: it may be opening.
                     lock()
-                    finish(run, .trouble(.locked))
-                    return await remote.refresh()
+                    finish(mine, .trouble(.locked))
+                    await remote.refresh()
+                    return
                 case .opening:
                     opening = true
                 case .starting, nil:
@@ -424,7 +409,7 @@ public final class WatchLibrary: ObservableObject {
             case .unreachable:
                 let since = awaySince ?? now()
                 awaySince = since
-                if now().timeIntervalSince(since) >= Self.awayFor { return finish(run, .trouble(.phoneAway)) }
+                if now().timeIntervalSince(since) >= Self.awayFor { return finish(mine, .trouble(.phoneAway)) }
             case .timedOut, .failed:
                 // The outcome is not known: ask for it with the same `try`.
                 break
@@ -433,25 +418,22 @@ public final class WatchLibrary: ObservableObject {
         }
     }
 
-    /// The last word on this tap: the next one is another.
-    private func answered(_ mine: Attempt) {
-        if attempt?.id == mine.id { attempt = nil }
-    }
-
-    private func finish(_ run: UUID, _ outcome: WatchStart) {
-        guard running == run else { return }
+    private func finish(_ mine: Attempt, _ outcome: WatchStart) {
+        guard running?.id == mine.id else { return }
         running = nil
         start = outcome
     }
 
     /// The film is on. Until its player is known the screen of the start
     /// stays: the remote would show nothing, or another device.
-    private func showPlayer(_ state: WatchState?, on device: WatchDevice, run: UUID, since tap: Date) async {
-        let mine = state?.player?.device == device.id
-        remote.started(mine ? state : nil)
+    private func showPlayer(
+        _ state: WatchState?, on device: WatchDevice, for mine: Attempt, since tap: Date
+    ) async {
+        let known = state?.player?.device == device.id
+        remote.started(known ? state : nil)
         let from = now()
         var askedAt = from
-        while running == run, !mine, now().timeIntervalSince(from) < Self.playerWait {
+        while running?.id == mine.id, !known, now().timeIntervalSince(from) < Self.playerWait {
             // One from before the tap may be of the film that was replaced.
             if remote.player?.device == device.id, let at = remote.shownAt, at >= tap { break }
             if now().timeIntervalSince(askedAt) >= Self.playerAskEvery {
@@ -460,7 +442,7 @@ public final class WatchLibrary: ObservableObject {
             }
             await sleep(0.5)
         }
-        finish(run, .started(device))
+        finish(mine, .started(device))
     }
 
     // MARK: Pictures
@@ -524,6 +506,7 @@ public final class WatchLibrary: ObservableObject {
     /// False: nothing to ask for now.
     private func fetchSome() async -> Bool {
         guard let shape = wants.first?.shape else { return false }
+        if let shrunkAt, now().timeIntervalSince(shrunkAt) >= Self.artRecovery { fullBudget() }
         let asks = wants.filter { $0.shape == shape }.prefix(single ? 1 : WatchRequest.artItems).map(\.ask)
         let born = epoch
         let answer = await link.ask(.art(asks, shape: shape, max: budget), limit: pageLimit)
@@ -537,8 +520,9 @@ public final class WatchLibrary: ObservableObject {
             // The iPhone never learns that its answer was too large.
             single = true
             budget /= 2
+            shrunkAt = now()
             if budget < WatchRequest.artBytes.lowerBound {
-                budget = WatchRequest.artBytes.upperBound
+                fullBudget()
                 without.insert(asks[0].key)
                 give(asks[0].key, nil)
             }
@@ -556,6 +540,11 @@ public final class WatchLibrary: ObservableObject {
             }
         }
         return true
+    }
+
+    private func fullBudget() {
+        budget = WatchRequest.artBytes.upperBound
+        shrunkAt = nil
     }
 
     private func take(_ page: WatchArtPage, for asks: [WatchArtAsk]) {

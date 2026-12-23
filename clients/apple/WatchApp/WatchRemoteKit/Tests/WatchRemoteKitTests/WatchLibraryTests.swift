@@ -342,13 +342,8 @@ final class WatchLibraryTests: XCTestCase {
         phone.answer = { [unowned self] _ in no(.opening) }
         await library.play(film, on: tv)
         XCTAssertEqual(library.start, .refused(.cannotOpen, tv))
-        XCTAssertEqual(Set(phone.starts).count, 1, "it may still be opening")
-        // Another film, then a long time: new ones.
-        await library.play(WatchCard(id: "m2", kind: .movie, title: "Night Train"), on: tv)
-        XCTAssertEqual(Set(phone.starts).count, 2)
-        clock += 61
-        await library.play(WatchCard(id: "m2", kind: .movie, title: "Night Train"), on: tv)
-        XCTAssertEqual(Set(phone.starts).count, 3)
+        XCTAssertGreaterThan(phone.starts.count, 100)
+        XCTAssertEqual(Set(phone.starts).count, 2, "one for each tap")
     }
 
     func testTheIPhoneIsAwayDuringTheStart() async {
@@ -397,10 +392,27 @@ final class WatchLibraryTests: XCTestCase {
         await library.play(film, on: tv)
         XCTAssertEqual(library.start, .idle)
         XCTAssertEqual(phone.starts.count, 1)
-        // Tapped again: the same film may be opening there.
+        // It opened there and was closed. Tapped again: another start, or the
+        // iPhone would repeat its answer about the first one.
         phone.answer = { [unowned self] _ in .reply(WatchReply(ok: true, state: playing("ktv"))) }
         await library.play(film, on: tv)
-        XCTAssertEqual(Set(phone.starts).count, 1)
+        XCTAssertEqual(phone.starts.count, 2)
+        XCTAssertEqual(Set(phone.starts).count, 2)
+        XCTAssertEqual(library.start, .started(tv))
+    }
+
+    func testASecondTapOnTheSameButtonIsTheSameStart() async {
+        await connected()
+        var nested = false
+        phone.answer = { [unowned self] _ in
+            if !nested {
+                nested = true
+                await library.play(film, on: tv)
+            }
+            return .reply(WatchReply(ok: true, state: playing("ktv")))
+        }
+        await library.play(film, on: tv)
+        XCTAssertEqual(phone.starts.count, 1)
         XCTAssertEqual(library.start, .started(tv))
     }
 
@@ -486,6 +498,21 @@ final class WatchLibraryTests: XCTestCase {
         XCTAssertEqual(phone.arts.map { $0.max }, [22500, 11250])
         _ = await library.art(film, .poster)
         XCTAssertEqual(phone.arts.count, 2)
+    }
+
+    func testTheSizeOfPicturesRecovers() async {
+        await connected()
+        let all = cards(4)
+        phone.answer = { [unowned self] request in
+            guard case let .art(asks, _, _) = request else { return .timedOut }
+            return phone.arts.count == 1 ? .failed(7014) : give(asks)
+        }
+        _ = await library.art(all[0], .poster)
+        _ = await library.art(all[1], .poster)
+        clock += WatchLibrary.artRecovery
+        _ = await library.art(all[2], .poster)
+        _ = await library.art(all[3], .poster)
+        XCTAssertEqual(phone.arts.map { $0.max }, [45000, 22500, 22500, 45000, 45000])
     }
 
     func testNoPictureAndAnotherPicture() async {
