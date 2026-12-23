@@ -52,6 +52,7 @@ import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/video_frame_image.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/named_field.dart';
 
 /// The «Личные медиа» section root.
 class PersonalScreen extends StatefulWidget {
@@ -945,20 +946,24 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                 d.pageInsets.right,
                 4,
               ),
-              child: TextField(
-                key: const ValueKey('personal-search'),
+              child: NamedField(
+                name: l.personalSearch,
                 controller: _search,
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search),
-                  hintText: l.personalSearch,
-                  isDense: true,
-                ),
-                onChanged: (t) => _setFilter(
-                  PersonalFilter(
-                    categories: f.categories,
-                    tags: f.tags,
-                    ratings: f.ratings,
-                    text: t,
+                child: TextField(
+                  key: const ValueKey('personal-search'),
+                  controller: _search,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: l.personalSearch,
+                    isDense: true,
+                  ),
+                  onChanged: (t) => _setFilter(
+                    PersonalFilter(
+                      categories: f.categories,
+                      tags: f.tags,
+                      ratings: f.ratings,
+                      text: t,
+                    ),
                   ),
                 ),
               ),

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! SYNC-019 (ADR-0157 §4–6): servers of one cluster in one process. A
-//! fourth server joins from a snapshot; a removed member is left out; a
+//! fourth server joins from the base; a removed member is left out; a
 //! server off for two days catches up; tombstones stay while a member is
 //! offline and go once everybody holds them; a member silent for 30 days
-//! leaves the barrier and comes back through a snapshot; a cluster of
+//! leaves the barrier and comes back through the base; a cluster of
 //! versions N and N-1 converges; the «Кластер» page rows.
 
 use std::collections::BTreeSet;
@@ -13,10 +13,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use pa_library::rusqlite::Connection;
 use pa_model::MediaKey;
 use pa_sync::cluster::{
-    self, Barrier, Compat, MemberInfo, MemberRole, Membership, SILENT_MS, compat,
+    self, Ack, Barrier, ClusterFrame, Compat, MemberInfo, MemberRole, Membership, SILENT_MS, compat,
 };
-use pa_sync::nodelog::{Entry, Inserted, NodeLog};
-use pa_sync::proto::{PROTOCOL_VERSION, Payload, ProtoRange};
+use pa_sync::nodelog::{Adoption, BasePacer, Entry, Inserted, NodeLog, VersionVector};
+use pa_sync::proto::{Message, PROTOCOL_VERSION, Payload, ProtoRange, decode, encode};
 use pa_sync::skew::ClusterTime;
 use pa_sync::{OpBody, Replica};
 
@@ -122,33 +122,34 @@ impl Node {
         }
     }
 
-    /// Takes the snapshot of `from` (a new member or one back after the
-    /// barrier left it out).
-    fn reinit(&mut self, from: &Node) {
-        let snap = from.log.snapshot();
-        // On the wire and back.
-        let snap = serde_json::from_str(&serde_json::to_string(&snap).unwrap()).unwrap();
-        self.log = NodeLog::from_snapshot(&self.id, &snap).unwrap();
-        self.rep = Replica::with_time(&self.id, self.time.clone()).unwrap();
-        self.unapplied.clear();
-        self.members.merge(&from.members);
-        let all: Vec<Entry> = self.log.kept().chain(self.log.gapless()).cloned().collect();
-        self.apply(all);
-    }
-
-    /// Sends `to` what it lacks.
+    /// Sends `to` what it lacks, over the wire format: the log, and the
+    /// base before it when `to` lacks compacted entries.
     fn push(&self, to: &mut Node) {
         let now = to.now();
-        let mut ready = Vec::new();
-        for e in self.log.missing_for(&to.log.vector()) {
-            let hash = e.hash();
-            match to.log.insert(e, &hash) {
-                Inserted::New { ready: r } => ready.extend(r),
-                Inserted::Duplicate => {}
-                other => panic!("{} -> {}: {other:?}", self.id, to.id),
+        let mut adoption = Adoption::default();
+        for msg in self
+            .log
+            .catch_up(&to.log.vector(), &mut BasePacer::default())
+        {
+            match decode(&encode(&msg).unwrap()).unwrap() {
+                Message::Base(b) => {
+                    if adoption.frame(&b) {
+                        let gone = to.log.adopt(&std::mem::take(&mut adoption)).unwrap();
+                        to.rep
+                            .forget(&gone.cleared.iter().map(|op| op.op_id).collect());
+                    }
+                }
+                Message::Op(f) if adoption.takes(&f) => {
+                    to.apply(vec![Entry::from_frame(&f).unwrap().0]);
+                }
+                Message::Op(f) => match to.log.insert_frame(&f).unwrap() {
+                    Inserted::New { ready } => to.apply(ready),
+                    Inserted::Duplicate => {}
+                    other => panic!("{} -> {}: {other:?}", self.id, to.id),
+                },
+                other => panic!("{other:?}"),
             }
         }
-        to.apply(ready);
         to.members.merge(&self.members);
         to.barrier.ack(&self.id, &self.log.vector(), now);
     }
@@ -158,7 +159,7 @@ impl Node {
         let st = self
             .barrier
             .stability(&self.members, &self.id, &self.log.vector(), now);
-        let done = self.log.compact(&st.stable, &st.frontier, now);
+        let done = self.log.compact(&st.stable, &st.frontier, now, u64::MAX);
         let ops: BTreeSet<_> = done.tombstones.iter().map(|(_, id)| *id).collect();
         self.rep.forget(&ops);
         done.tombstones.len()
@@ -220,8 +221,7 @@ fn pair(nodes: &mut [Node], i: usize, j: usize) -> (&mut Node, &mut Node) {
 }
 
 /// One connection between two members: a revoked or unknown node is
-/// refused; a peer too far behind first hands over its own ops, then takes
-/// a snapshot.
+/// refused; a peer too far behind takes the base of the other.
 fn sync(nodes: &mut [Node], i: usize, j: usize) -> bool {
     let (a, b) = pair(nodes, i, j);
     if !a.members.is_member(&b.id) && !b.members.is_member(&a.id) {
@@ -229,13 +229,6 @@ fn sync(nodes: &mut [Node], i: usize, j: usize) -> bool {
     }
     if a.members.is_revoked(&b.id) || b.members.is_revoked(&a.id) {
         return false;
-    }
-    if b.log.needs_snapshot(&a.log.vector()) {
-        a.push(b);
-        a.reinit(b);
-    } else if a.log.needs_snapshot(&b.log.vector()) {
-        b.push(a);
-        b.reinit(a);
     }
     a.push(b);
     b.push(a);
@@ -317,7 +310,7 @@ fn write_some(nodes: &mut [Node], online: &[usize], tag: u32) {
 }
 
 #[test]
-fn fourth_server_joins_from_a_snapshot() {
+fn fourth_server_joins_from_the_base() {
     let net = Net::new();
     let mut nodes = cluster(&net, &["srv-a", "srv-b", "srv-c"]);
     let all = [0, 1, 2];
@@ -344,11 +337,11 @@ fn fourth_server_joins_from_a_snapshot() {
     let mut d = Node::new(&net, "srv-d");
     d.members = nodes[0].members.clone();
     nodes.push(d);
-    assert!(nodes[0].log.needs_snapshot(&nodes[3].log.vector()));
+    assert!(nodes[0].log.needs_base(&nodes[3].log.vector()));
     assert!(sync(&mut nodes, 0, 3));
     assert!(
         (nodes[3].log.len() as u64) < total,
-        "the new node took the snapshot, not the whole log"
+        "the new node took the base, not the whole log"
     );
     let all = [0, 1, 2, 3];
     write_some(&mut nodes, &all, 9);
@@ -421,9 +414,9 @@ fn server_off_for_two_days_catches_up_and_holds_tombstones() {
         assert_eq!(st.waiting_on, ["srv-c"]);
     }
 
-    // Back: it catches up from the logs, no snapshot needed.
+    // Back: it catches up from the logs, no base needed.
     net.advance(60_000);
-    assert!(!nodes[0].log.needs_snapshot(&nodes[2].log.vector()));
+    assert!(!nodes[0].log.needs_base(&nodes[2].log.vector()));
     settle(&mut nodes, &all);
     assert_converged(&nodes, &all);
     assert!(
@@ -445,7 +438,7 @@ fn server_off_for_two_days_catches_up_and_holds_tombstones() {
 }
 
 #[test]
-fn member_silent_for_thirty_days_leaves_the_barrier_and_returns_by_snapshot() {
+fn member_silent_for_thirty_days_leaves_the_barrier_and_returns_by_the_base() {
     let net = Net::new();
     let mut nodes = cluster(&net, &["srv-a", "srv-b", "srv-c"]);
     let all = [0, 1, 2];
@@ -487,9 +480,9 @@ fn member_silent_for_thirty_days_leaves_the_barrier_and_returns_by_snapshot() {
             .contains_key(&("default".to_owned(), "p1".to_owned()))
     );
 
-    // srv-c is back: its offline op reaches the others, then it takes a
-    // snapshot and is counted again.
-    assert!(nodes[0].log.needs_snapshot(&nodes[2].log.vector()));
+    // srv-c is back: its offline op reaches the others, then it takes
+    // the base and is counted again.
+    assert!(nodes[0].log.needs_base(&nodes[2].log.vector()));
     settle(&mut nodes, &all);
     assert_converged(&nodes, &all);
     assert!(
@@ -550,15 +543,14 @@ fn mixed_versions_converge_and_unknown_ops_pass_unchanged() {
     );
     assert_eq!(nodes[0].log.vector(), nodes[2].log.vector());
     assert_eq!(nodes[0].rep.state(), nodes[2].rep.state());
-    // The unreadable op survives compaction and is in the snapshot.
+    // The unreadable op survives compaction and is in the base.
     for n in &mut nodes {
         let st = n
             .barrier
             .stability(&n.members, &n.id, &n.log.vector(), net.now());
-        let _ = n.log.compact(&st.stable, &st.frontier, net.now());
+        let _ = n.log.compact(&st.stable, &st.frontier, net.now(), u64::MAX);
     }
-    let snap = nodes[1].log.snapshot();
-    let restored = NodeLog::from_snapshot("srv-x", &snap).unwrap();
+    let (restored, _) = NodeLog::restore_compacted("srv-x", nodes[1].log.stored()).unwrap();
     assert!(
         restored
             .kept()
@@ -613,17 +605,141 @@ fn a_build_too_old_stores_without_applying_until_updated() {
     assert_eq!(nodes[0].rep.state(), nodes[1].rep.state());
 }
 
+/// A phone starts every run with empty logs: the compacted hub sends it
+/// what won, the ops go in by the usual path and nothing stays a hole. Its
+/// own unsent ops survive.
 #[test]
-fn a_damaged_snapshot_is_refused() {
+fn an_empty_node_with_its_own_ops_goes_on_from_the_base() {
     let net = Net::new();
-    let mut nodes = cluster(&net, &["srv-a", "srv-b"]);
-    let all = [0, 1];
-    nodes[0].write(playlist("p1", "Список"));
-    write_some(&mut nodes, &all, 1);
-    settle(&mut nodes, &all);
-    let mut snap = nodes[0].log.snapshot();
-    assert!(!snap.kept.is_empty());
-    NodeLog::from_snapshot("srv-x", &snap).unwrap();
-    snap.kept[0].payload.body = snap.kept[0].payload.body.replace("default", "defaulT");
-    assert!(NodeLog::from_snapshot("srv-x", &snap).is_err());
+    let mut nodes = cluster(&net, &["srv-a", "phone"]);
+    for n in 0..5 {
+        nodes[0].write(playlist("p1", &format!("Имя {n}")));
+    }
+    nodes[0].write(watched("tmdb:movie:1"));
+    let mut a = nodes.remove(0);
+    let mut phone = nodes.remove(0);
+    let mine = a.log.vector();
+    let done = a.log.compact(&mine, &mine, net.now(), u64::MAX);
+    assert_eq!(done.folded, 6);
+    assert_eq!(done.gone.len(), 4, "the older names of the playlist");
+    a.write(watched("tmdb:movie:2"));
+    phone.write(watched("tmdb:movie:3"));
+
+    a.push(&mut phone);
+    assert!(phone.log.gaps().is_empty());
+    assert_eq!(phone.log.contiguous("srv-a"), 7);
+    phone.push(&mut a);
+    assert_eq!(a.log.vector(), phone.log.vector());
+    assert_eq!(a.log.digest(), phone.log.digest());
+    assert_eq!(a.rep.state(), phone.rep.state());
+    // The phone can serve another one from where it stands.
+    let mut tv = Node::new(&net, "tv");
+    phone.push(&mut tv);
+    assert_eq!(tv.rep.state(), a.rep.state());
+    assert_eq!(tv.log.vector(), a.log.vector());
+}
+
+/// A damaged entry of the base: the base is not taken, nothing is marked
+/// as held, the next exchange brings it.
+#[test]
+fn a_damaged_base_is_not_taken() {
+    let net = Net::new();
+    let mut a = Node::new(&net, "srv-a");
+    a.write(watched("tmdb:movie:1"));
+    a.write(watched("tmdb:movie:2"));
+    let mine = a.log.vector();
+    a.log.compact(&mine, &mine, net.now(), u64::MAX);
+    let mut b = Node::new(&net, "srv-b");
+    let mut adoption = Adoption::default();
+    for (i, msg) in a
+        .log
+        .catch_up(&b.log.vector(), &mut BasePacer::default())
+        .into_iter()
+        .enumerate()
+    {
+        match msg {
+            Message::Base(f) => {
+                if adoption.frame(&f) {
+                    assert!(b.log.adopt(&adoption).is_none());
+                }
+            }
+            Message::Op(mut f) => {
+                if i == 1 {
+                    f.payload.body.push(' ');
+                    assert!(!adoption.takes(&f));
+                } else {
+                    assert!(adoption.takes(&f));
+                }
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(b.log.contiguous("srv-a"), 0);
+    a.push(&mut b);
+    assert_eq!(b.log.vector(), a.log.vector());
+}
+
+/// A phone that is off keeps a deletion in the logs, however long.
+#[test]
+fn tombstones_wait_for_every_device() {
+    let net = Net::new();
+    let mut a = Node::new(&net, "srv-a");
+    a.write(playlist("p1", "Отпуск"));
+    a.write(playlist_delete("p1"));
+    let mine = a.log.vector();
+    let phone_seen = net.now();
+    for _ in 0..3 {
+        net.advance(40 * DAY_MS);
+        let done = a.log.compact(&mine, &mine, net.now(), phone_seen);
+        assert!(done.tombstones.is_empty());
+    }
+    // Restarted, it still knows what the tombstone waits for.
+    let (mut log, refused) = NodeLog::restore_compacted("srv-a", a.log.stored()).unwrap();
+    assert_eq!(refused, 0);
+    assert_eq!(log.vector(), mine);
+    assert_eq!(log.digest(), a.log.digest());
+    let done = log.compact(&mine, &mine, net.now(), net.now());
+    assert_eq!(done.tombstones.len(), 1);
+    assert_eq!(done.gone.len(), 1);
+    assert_eq!(log.kept().count(), 0);
+}
+
+/// What one member heard from another counts; a stamp from the future does
+/// not, and a member that never said when its devices synced holds every
+/// tombstone.
+#[test]
+fn acknowledgements_are_passed_on() {
+    let net = Net::new();
+    let nodes = cluster(&net, &["srv-a", "srv-b", "srv-c"]);
+    let members = &nodes[0].members;
+    let mut vv = VersionVector::default();
+    vv.raise("srv-a", 4);
+    let now = net.now();
+    let mut barrier = Barrier::new();
+    let ack = Ack {
+        vv: vv.clone(),
+        seen_ms: Some(now + 999_999),
+        devices_ms: Some(now - 5),
+    };
+    let frame = ClusterFrame::new("srv-c", ack, Some(members.clone()));
+    let text = serde_json::to_string(&frame).unwrap();
+    assert!(matches!(decode(&text), Ok(Message::Unknown)));
+    let frame = ClusterFrame::parse(&text).unwrap();
+    assert_eq!(frame.members.as_ref(), Some(members));
+    barrier.merge(&frame.node, &frame.ack, now);
+    assert_eq!(barrier.get("srv-c").unwrap().seen_ms, Some(now));
+    assert_eq!(barrier.devices_ms(members, "srv-a", now, now), 0);
+    barrier.merge(
+        "srv-b",
+        &Ack {
+            vv,
+            seen_ms: Some(now),
+            devices_ms: Some(now - 9),
+        },
+        now,
+    );
+    assert_eq!(barrier.devices_ms(members, "srv-a", now, now), now - 9);
+    let st = barrier.stability(members, "srv-a", &frame.ack.vv, now);
+    assert_eq!(st.stable, frame.ack.vv);
+    assert!(ClusterFrame::parse(r#"{"t":"family.accounts"}"#).is_none());
 }

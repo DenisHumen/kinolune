@@ -13,6 +13,8 @@
 //! - [`agent`] is the light desktop agent: the app's own executable started
 //!   with `--notice-agent` at login, without Flutter (the runner calls
 //!   [`agent::main`] through `pa-frb`);
+//! - [`family`] finds the user's other devices this one is not joined with
+//!   yet (BUG-072), for the same agent;
 //! - [`link`] builds and parses `kinolune://setup?server=<id>`: the link
 //!   carries only the id, the app finds the server on the LAN itself;
 //! - [`relay`] is the push relay seam (Kinolune+, off): [`relay::PushRelay`]
@@ -22,6 +24,7 @@
 //! Everything except the relay stays inside the home network.
 
 pub mod agent;
+pub mod family;
 pub mod launch;
 pub mod link;
 #[cfg(all(target_os = "linux", feature = "desktop"))]

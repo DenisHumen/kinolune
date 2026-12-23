@@ -16,7 +16,7 @@
 //!   certificate fails both ways and peers need no pinning. A family
 //!   `hello` is told apart by its longer nonce ([`is_family_nonce`]).
 //! - **User state**: the ops of the node logs (SYNC-017) flow both ways —
-//!   version vectors on connect and every [`ANTI_ENTROPY`], then every new
+//!   version vectors on connect and every `[sync] exchange_secs`, then every new
 //!   op as it comes. An op that arrives is journaled, written into the
 //!   library and passed on to the devices and the other members of this
 //!   server; a duplicate is recognised by its `op_id` and goes no further.
@@ -26,6 +26,10 @@
 //!   account and tombstone of the sender goes over the same connection
 //!   after the handshake and after every change; the receiver merges it
 //!   ([`crate::auth::Auth::merge_accounts`]). Devices never get it.
+//! - **Who holds what** (SYNC-019): `family.cluster` frames
+//!   ([`pa_sync::cluster::ClusterFrame`]) go the same way after the
+//!   handshake and every `[sync] exchange_secs`; they decide what the journals may
+//!   forget. Clocks are measured with `time` at the same pace.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -33,7 +37,11 @@ use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use pa_discovery::Fingerprint;
-use pa_sync::proto::{self, Auth as AuthFrame, Hello, Message, ProtoRange, Role, VvFrame};
+use pa_sync::cluster::ClusterFrame;
+use pa_sync::nodelog::{Adoption, BasePacer};
+use pa_sync::proto::{
+    self, Auth as AuthFrame, Hello, Message, ProtoRange, Role, TimeFrame, VvFrame,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -54,8 +62,6 @@ pub const TXT_FAMILY: &str = "fam";
 pub const FRAME_ACCOUNTS: &str = "family.accounts";
 /// Length of the nonce of a family `hello` (hex); device nonces are 64.
 pub const FAMILY_NONCE_LEN: usize = 96;
-/// Members send their version vector this often (anti-entropy).
-pub const ANTI_ENTROPY: Duration = Duration::from_secs(60);
 /// Longest wait before connecting again to a member that is away.
 pub const MAX_RETRY: Duration = Duration::from_secs(30);
 
@@ -263,6 +269,16 @@ impl Member {
     /// The other members this server has been linked with, by server id.
     pub fn presence(&self) -> HashMap<String, Presence> {
         self.presence_lock().clone()
+    }
+
+    /// Forgets a member that is not connected; `false` if it is.
+    pub fn forget(&self, server_id: &str) -> bool {
+        let mut all = self.presence_lock();
+        if all.get(server_id).is_some_and(|p| p.links > 0) {
+            return false;
+        }
+        all.remove(server_id);
+        true
     }
 
     /// The family key.
@@ -711,22 +727,31 @@ where
     tracing::info!(peer = %peer_id, "family: linked");
     let _presence = member.present(&peer_id, Some(address));
 
-    // What the member lacks, then our accounts.
+    // What the member lacks, then our accounts and the member list.
+    let mut remote = Remote {
+        version: proto::negotiate(ProtoRange::LOCAL, theirs.proto).unwrap_or(1),
+        id: peer_id,
+        link_id: hub.next_conn_id(),
+        adoption: Adoption::default(),
+        base_sent: BasePacer::default(),
+    };
+    let link_id = remote.link_id;
     if let Some(vv) = &theirs.vv {
-        for e in hub.missing_for(vv) {
-            send(&mut ws, &Message::Op(e.frame())).await?;
+        for msg in hub.catch_up(vv, &mut remote.base_sent) {
+            send(&mut ws, &msg).await?;
         }
+        hub.heard(&remote.id, remote.version, vv);
     }
     send_accounts(&mut ws, member).await?;
+    send_cluster(&mut ws, hub).await?;
 
-    let link_id = hub.next_conn_id();
-    let mut anti_entropy = tokio::time::interval(ANTI_ENTROPY);
+    let mut anti_entropy = tokio::time::interval(hub.exchange_every());
     anti_entropy.tick().await;
     loop {
         tokio::select! {
             text = recv(&mut ws) => {
                 let Some(text) = text? else { return Ok(()) };
-                handle(hub, member, &mut ws, link_id, &text).await?;
+                handle(hub, member, &mut ws, &mut remote, &text).await?;
             }
             frame = frames.recv() => match frame {
                 Ok(event) if event.from != link_id => {
@@ -753,6 +778,7 @@ where
                 for gap in hub.gaps() {
                     send(&mut ws, &Message::Want(gap)).await?;
                 }
+                send_cluster(&mut ws, hub).await?;
             }
             () = async { let _ = stop.wait_for(|s| *s).await; } => {
                 let _ = ws.close(None).await;
@@ -776,26 +802,56 @@ where
     Ok(())
 }
 
+/// The member at the other end of a link.
+struct Remote {
+    id: String,
+    version: u16,
+    /// Our id of this link among the connections of the hub.
+    link_id: u64,
+    /// The compacted part of its logs, while it comes (SYNC-019).
+    adoption: Adoption,
+    /// When it got ours.
+    base_sent: BasePacer,
+}
+
+/// Who is in the family and what each holds (SYNC-019), and a question
+/// about the member's clock (SYNC-018).
+async fn send_cluster<S>(ws: &mut WebSocketStream<S>, hub: &Hub) -> Result<(), LinkError>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    for frame in hub.cluster_frames() {
+        ws.send(WsMessage::Text(frame.into())).await?;
+    }
+    let ask = TimeFrame::ask(pa_sync::hlc::system_ms());
+    send(ws, &Message::Time(ask)).await
+}
+
 /// A frame from the member's hub.
 async fn handle<S>(
     hub: &Hub,
     member: &Member,
     ws: &mut WebSocketStream<S>,
-    link_id: u64,
+    remote: &mut Remote,
     text: &str,
 ) -> Result<(), LinkError>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
+    // When the answer about the clock came, before decoding.
+    let came_ms = pa_sync::hlc::system_ms();
     let msg = match proto::decode(text) {
         Ok(msg) => msg,
         Err(_) => return Ok(()),
     };
     match msg {
-        Message::Op(frame) => match hub.ingest(frame, link_id).await {
+        Message::Op(frame) => match hub
+            .ingest(frame, remote.link_id, None, &mut remote.adoption)
+            .await
+        {
             Ok(Stored::Kept { gap: Some(gap), .. }) => send(ws, &Message::Want(gap)).await?,
             Ok(Stored::Refused(want)) => send(ws, &Message::Want(want)).await?,
-            Ok(Stored::Kept { .. }) => {}
+            Ok(Stored::Kept { .. } | Stored::Known(_)) => {}
             Err(e) => tracing::warn!(error = %e, "family: op not stored"),
         },
         Message::Want(range) => {
@@ -804,12 +860,28 @@ where
             }
         }
         Message::Vv(v) => {
-            for e in hub.missing_for(&v.vv) {
-                send(ws, &Message::Op(e.frame())).await?;
+            for msg in hub.catch_up(&v.vv, &mut remote.base_sent) {
+                send(ws, &msg).await?;
+            }
+            hub.heard(&remote.id, remote.version, &v.vv);
+        }
+        Message::Base(b) => {
+            if remote.adoption.frame(&b) {
+                let adoption = std::mem::take(&mut remote.adoption);
+                if let Err(e) = hub.adopt(adoption).await {
+                    tracing::error!(error = %e, "family: base not stored");
+                }
+            }
+        }
+        Message::Time(t) => {
+            if let Some(sample) = t.sample(came_ms) {
+                pa_sync::skew::ClusterTime::global().sample(&remote.id, sample, came_ms);
             }
         }
         Message::Unknown => {
-            if let Some(frame) = AccountsFrame::parse(text) {
+            if let Some(frame) = ClusterFrame::parse(text) {
+                hub.take_cluster(&frame);
+            } else if let Some(frame) = AccountsFrame::parse(text) {
                 let auth = member.auth.clone();
                 tokio::task::spawn_blocking(move || {
                     if let Err(e) = auth.merge_accounts(&frame.accounts) {

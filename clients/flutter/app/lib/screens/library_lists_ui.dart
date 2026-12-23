@@ -244,6 +244,11 @@ class _VersionDialogState extends State<_VersionDialog> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context);
+    // BUG-217: two versions called the same are told apart by their files.
+    String? file(MediaVersion v) =>
+        _versions.where((o) => o.label == v.label).length < 2
+        ? null
+        : v.filePath.split(RegExp(r'[/\\]')).last;
     return SimpleDialog(
       title: Text(l.libraryVersionsTitle),
       children: [
@@ -255,9 +260,14 @@ class _VersionDialogState extends State<_VersionDialog> {
               v.isDefault ? Icons.play_circle_fill_rounded : Icons.play_circle,
             ),
             title: Text(v.label, overflow: TextOverflow.ellipsis),
-            subtitle: v.isDefault
+            subtitle: v.isDefault || file(v) != null
                 ? Text(
-                    l.libraryVersionDefault,
+                    [
+                      ?file(v),
+                      if (v.isDefault) l.libraryVersionDefault,
+                    ].join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: KColors.textSecondary,
                     ),

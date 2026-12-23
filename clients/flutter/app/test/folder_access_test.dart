@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// BUG-216: folders outside the app on iPhone and iPad. BUG-217: a folder is
+// in the library once.
+//
+//     flutter test test/folder_access_test.dart
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_source_manager.dart';
+import 'package:kinolune/platform/folder_access.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/sources/source_manager.dart';
+
+import 'support/test_app.dart';
+
+SourceDraft _folder(String path, {String name = 'Films'}) =>
+    SourceDraft(type: SourceType.local, name: name, address: path);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('test/folders');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final calls = <MethodCall>[];
+
+  void runner(Future<Object?>? Function(MethodCall call) answer) {
+    calls.clear();
+    messenger.setMockMethodCallHandler(channel, (call) {
+      calls.add(call);
+      return answer(call);
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  }
+
+  group('FolderAccess', () {
+    test('the runner picks and opens the folders on iOS', () async {
+      runner(
+        (call) async => switch (call.method) {
+          'pick' => '/a/Films',
+          'restore' => {'/a/Old': '/a/New'},
+          _ => null,
+        },
+      );
+      final access = FolderAccess(channel: channel, onIos: true);
+      expect(await access.pick(), '/a/Films');
+      expect(await access.restore(), {'/a/Old': '/a/New'});
+      await access.forget('/a/Films');
+      expect(calls.last.arguments, '/a/Films');
+    });
+
+    test('a folder that does not answer does not hold the start', () async {
+      runner((_) => Future<Object?>.delayed(const Duration(seconds: 1)));
+      final access = FolderAccess(channel: channel, onIos: true);
+      expect(
+        await access.restore(wait: const Duration(milliseconds: 20)),
+        isEmpty,
+      );
+    });
+
+    test('elsewhere the runner is not asked', () async {
+      runner((_) async => null);
+      final access = FolderAccess(channel: channel, onIos: false);
+      expect(await access.restore(), isEmpty);
+      await access.forget('/a');
+      expect(calls, isEmpty);
+    });
+  });
+
+  group('sources', () {
+    Future<AppServices> start({
+      Map<String, String> moved = const {},
+      SourceManager? manager,
+    }) => demoServices(
+      empty: true,
+      movedFolders: moved,
+      sourceManager: (library) => manager ?? FakeSourceManager(library),
+    );
+
+    test('a folder of the library is not added again', () async {
+      final s = await start();
+      await s.createSource(_folder('/var/media'));
+      for (final again in [
+        '/var/media',
+        '/var/media/',
+        '/private/var/media',
+        '/var/media/Films/2020',
+      ]) {
+        await expectLater(
+          s.createSource(_folder(again)),
+          throwsA(
+            isA<SourceException>().having(
+              (e) => e.code,
+              'code',
+              SourceErrorCode.alreadyAdded,
+            ),
+          ),
+          reason: again,
+        );
+      }
+      // Another folder with a longer name of the same start is another one.
+      await s.createSource(_folder('/var/media2'));
+      expect(s.managedSources, hasLength(2));
+    });
+
+    test('a removed source leaves no access to its folder', () async {
+      runner((_) async => null);
+      FolderAccess.instance = FolderAccess(channel: channel, onIos: true);
+      addTearDown(() => FolderAccess.instance = FolderAccess());
+      final s = await start();
+      final added = await s.createSource(_folder('/drive/My Films'));
+      await s.deleteSource(added.id);
+      expect(calls.single.method, 'forget');
+      expect(calls.single.arguments, '/drive/My Films');
+    });
+
+    test('a source follows its folder', () async {
+      runner((_) async => null);
+      FolderAccess.instance = FolderAccess(channel: channel, onIos: true);
+      addTearDown(() => FolderAccess.instance = FolderAccess());
+      final library = await start();
+      final added = await library.createSource(_folder('/drive/Films'));
+      final s = await demoServices(
+        empty: true,
+        movedFolders: {'/drive/Films': '/drive/Movies'},
+        sourceManager: (_) => library.sourceManager,
+      );
+      final source = s.managedSources.singleWhere((m) => m.id == added.id);
+      expect(source.address, '/drive/Movies');
+      expect(calls.single.method, 'followed');
+    });
+  });
+}

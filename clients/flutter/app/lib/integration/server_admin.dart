@@ -19,5 +19,8 @@ export 'package:pa_core/pa_core.dart'
         CoreServerLibrary,
         CoreServerProbe,
         CoreServerStatus,
+        CoreServerTwitch,
+        CoreServerTwitchLogin,
+        CoreServerTwitchRule,
         serverCompat,
         serverProbe;

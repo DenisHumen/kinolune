@@ -25,7 +25,9 @@ import '../../widgets/qr_code.dart';
 import '../../widgets/rolling_count.dart';
 import '../../widgets/round_photo.dart';
 import '../../widgets/settings_tiles.dart' show copyLink;
+import '../../widgets/tv_idle.dart' show TvIdleCaption;
 import '../../widgets/k_overlays.dart';
+import 'twitch_live_preview.dart';
 
 /// `18.4K` in the UI language.
 String compactCount(BuildContext context, int n) => NumberFormat.compact(
@@ -226,6 +228,7 @@ class _MediaCard extends StatelessWidget {
     required this.width,
     required this.onTap,
     this.overlays = const [],
+    this.live,
     this.below,
     this.leading,
     this.onCaptionTap,
@@ -239,6 +242,9 @@ class _MediaCard extends StatelessWidget {
   final double width;
   final VoidCallback? onTap;
   final List<Widget> overlays;
+
+  /// The channel whose stream plays over the frame in focus (TWI-021).
+  final String? live;
   final Widget? below;
   final Widget? leading;
 
@@ -267,6 +273,8 @@ class _MediaCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   Artwork(url: imageUrl, seed: seed, style: ArtStyle.backdrop),
+                  if (live case final login?)
+                    TwitchLivePreview(login: login, focused: focused),
                   ...overlays,
                 ],
               ),
@@ -274,36 +282,38 @@ class _MediaCard extends StatelessWidget {
           ),
           ?below,
           SizedBox(height: d.isTv ? 8 : 6),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onCaptionTap ?? onTap,
-            // The card above is the button for screen readers (UI-021).
-            excludeFromSemantics: true,
-            child: Row(
-              children: [
-                if (leading != null) ...[leading!, const SizedBox(width: 8)],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ExcludeSemantics(
-                        child: Text(
-                          title,
+          TvIdleCaption(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onCaptionTap ?? onTap,
+              // The card above is the button for screen readers (UI-021).
+              excludeFromSemantics: true,
+              child: Row(
+                children: [
+                  if (leading != null) ...[leading!, const SizedBox(width: 8)],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ExcludeSemantics(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                        ),
+                        Text(
+                          subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall,
+                          style: theme.textTheme.labelSmall,
                         ),
-                      ),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -355,6 +365,7 @@ class TwitchLiveCard extends StatelessWidget {
     return _MediaCard(
       seed: 'live-${stream.login}',
       imageUrl: stream.preview(640, 360),
+      live: stream.login,
       title: stream.displayName,
       subtitle: [stream.title, ?game, ?lang].join(' · '),
       width: width,

@@ -510,6 +510,39 @@ void main() {
       await settle(t, 2);
     });
 
+    // BUG-217: equal labels are told apart by the names of the files.
+    testWidgets('two versions called the same show their files', (t) async {
+      final film = LibraryItem(
+        id: 'm-dune',
+        kind: ItemKind.movie,
+        title: 'Dune',
+        year: 2021,
+        filePath: '/a/Dune.mkv',
+        durationMs: 155 * 60000,
+        addedAt: _now,
+        versionCount: 3,
+      );
+      final s = await _services(
+        [..._items, film],
+        versions: {
+          'm-dune': const [
+            MediaVersion(id: 'v1', label: 'SD', filePath: '/a/Dune.mkv'),
+            MediaVersion(id: 'v2', label: 'SD', filePath: r'C:\a\Dune.dub.mkv'),
+            MediaVersion(id: 'v3', label: '4K', filePath: '/a/Dune.4k.mkv'),
+          ],
+        },
+      );
+      await _pump(t, s);
+      await t.tap(_poster('m-dune'), buttons: kSecondaryMouseButton);
+      await settle(t, 4);
+      await _tapKey(t, 'item-menu-play');
+      expect(find.textContaining('Dune.mkv'), findsOneWidget);
+      expect(find.text('Dune.dub.mkv'), findsOneWidget);
+      expect(find.textContaining('Dune.4k.mkv'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+
     testWidgets('two files of one film: one card, a version picker on play', (
       t,
     ) async {

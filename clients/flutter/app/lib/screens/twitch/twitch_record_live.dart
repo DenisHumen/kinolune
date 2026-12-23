@@ -12,8 +12,10 @@
 // feeds). Store builds have none of this (ADR-0007): callers check
 // `AppFlavor.twitchArchive`, and the widgets render nothing without it.
 //
-// «Записывать на сервере» (SRV-016) is not offered yet: the family server
-// has no Twitch tasks.
+// With an own Kinolune server the button first asks where (SRV-016): here,
+// this broadcast, or on the server, which then records every broadcast of
+// the channel by itself. The server is signed in to Twitch on the way when
+// it is not yet; its channels are in «Настройки → Сервер».
 
 import 'dart:async';
 
@@ -23,10 +25,13 @@ import '../../flavor.dart';
 import '../../l10n/l10n.dart';
 import '../../offline/offline_ui.dart' show formatOfflineSize;
 import '../../services/app_services.dart';
+import '../../sources/source_manager.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_archive.dart';
 import '../../twitch/twitch_downloads.dart';
 import '../../twitch/twitch_live_recordings.dart';
+import '../server_owner_session.dart';
+import '../server_twitch_section.dart';
 import 'twitch_archive_screens.dart' show confirmRecordWarning;
 import 'twitch_widgets.dart' show formatLength;
 import '../../widgets/k_overlays.dart';
@@ -147,6 +152,17 @@ class _TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
     final m = model;
     if (m == null || _busy) return;
     final services = Services.read(context);
+    final servers = services.serverSetup == null
+        ? const <ManagedSource>[]
+        : [
+            for (final s in services.managedSources)
+              if (s.type == SourceType.kinolune) s,
+          ];
+    if (servers.isNotEmpty) {
+      final where = await _askWhere(servers);
+      if (where == null || !mounted) return;
+      if (where.$1 case final server?) return _startOnServer(server);
+    }
     if (!await confirmRecordWarning(context)) return;
     if (!mounted) return;
     final l = context.l10n;
@@ -169,6 +185,103 @@ class _TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
       });
     } catch (e) {
       if (mounted) _snack(l.twitchRecordLiveError('$e'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Null: closed; `(null,)`: this device.
+  Future<(ManagedSource?,)?> _askWhere(List<ManagedSource> servers) {
+    final l = context.l10n;
+    Widget option(
+      BuildContext context,
+      Key key,
+      IconData icon,
+      String title,
+      String hint,
+      ManagedSource? server,
+    ) => SimpleDialogOption(
+      key: key,
+      onPressed: () => Navigator.of(context).pop((server,)),
+      child: Row(
+        children: [
+          Icon(icon),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.bodyLarge),
+                Text(
+                  hint,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: KColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    return showKDialog<(ManagedSource?,)>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        key: const ValueKey('twitch-record-where'),
+        title: Text(l.twitchRecordWhereTitle),
+        children: [
+          option(
+            context,
+            const ValueKey('twitch-record-here'),
+            Icons.devices_outlined,
+            l.twitchRecordHere,
+            l.twitchRecordHereHint,
+            null,
+          ),
+          for (final s in servers)
+            option(
+              context,
+              ValueKey('twitch-record-server-${s.id}'),
+              Icons.dns_outlined,
+              l.twitchRecordOnServer(s.name),
+              l.twitchRecordOnServerHint,
+              s,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _startOnServer(ManagedSource server) async {
+    if (!await confirmRecordWarning(context) || !mounted) return;
+    final session = await ownerSession(context, server);
+    if (session == null || !mounted) return;
+    final l = context.l10n;
+    setState(() => _busy = true);
+    try {
+      final twitch = await session.twitch();
+      if (!mounted) return;
+      if (twitch == null || !twitch.available) {
+        _snack(switch (twitch?.unavailableReason) {
+          'disabled' => l.serverTwitchDisabled,
+          'no_client_id' => l.serverTwitchNoClientId,
+          _ => l.serverTwitchUnsupported,
+        });
+        return;
+      }
+      if (!twitch.signedIn && !await showServerTwitchSignIn(context, session)) {
+        return;
+      }
+      // A channel the server has already keeps its settings.
+      final known = (await session.twitchRules()).any(
+        (r) => r.login == widget.login.toLowerCase() && r.rule.enabled,
+      );
+      final rule = known ? null : await session.setTwitchRule(widget.login);
+      if (!mounted) return;
+      _snack(
+        l.twitchRecordOnServerDone(server.name, rule?.name ?? widget.login),
+      );
+    } catch (e) {
+      if (mounted) _snack(serverTwitchErrorText(l, e, login: widget.login));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

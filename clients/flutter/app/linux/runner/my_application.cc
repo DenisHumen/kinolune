@@ -7,6 +7,7 @@
 
 #include <string.h>
 
+#include "display_window.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "mini_window.h"
 #include "twitch_webview.h"
@@ -235,6 +236,9 @@ static void my_application_activate(GApplication* application) {
 
   // PLAY-DSK-005: the mini window of the player.
   mini_window_register(view, window);
+
+  // PLAY-DSK-008: the monitor a film fills.
+  display_window_register(view, window);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

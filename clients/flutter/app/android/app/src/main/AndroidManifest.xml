@@ -78,6 +78,8 @@
                 <data android:scheme="kinolune" android:host="oauth"/>
                 <!-- SRV-023: «Найден новый сервер» (kinolune://setup?server=<id>). -->
                 <data android:scheme="kinolune" android:host="setup"/>
+                <!-- BUG-072: «Найдено ваше устройство» (kinolune://family/join). -->
+                <data android:scheme="kinolune" android:host="family"/>
             </intent-filter>
             <!-- PLAY-AND-009: voice search ("search for … on Kinolune") opens Search with the query. -->
             <intent-filter>

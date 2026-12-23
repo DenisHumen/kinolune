@@ -139,6 +139,7 @@ ErrorFix sourceErrorFix(SourceErrorCode code) => switch (code) {
   SourceErrorCode.shareListRefused ||
   SourceErrorCode.notADirectory ||
   SourceErrorCode.invalidPath ||
+  SourceErrorCode.alreadyAdded ||
   SourceErrorCode.notIndexable => ErrorFix.editSource,
   SourceErrorCode.unreachable ||
   SourceErrorCode.timedOut ||

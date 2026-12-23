@@ -95,6 +95,9 @@ sealed class AppLink {
         return q.isEmpty ? null : SearchLink(q);
       case 'remote' when seg.length == 1:
         return RemoteLink(seg.first);
+      // BUG-072: «Найдено ваше устройство» told while the app was closed.
+      case 'family' when seg.length == 1 && seg.first == 'join':
+        return const FamilyJoinLink();
       // NET-017: a cloud sign-in coming back to the app.
       case 'oauth':
         return OAuthLink(link.trim());
@@ -199,6 +202,11 @@ class TwitchLiveLink extends AppLink {
 class RemoteLink extends AppLink {
   const RemoteLink(this.deviceId);
   final String deviceId;
+}
+
+/// Home, where the card joins this device with the others (BUG-072).
+class FamilyJoinLink extends AppLink {
+  const FamilyJoinLink();
 }
 
 class SearchLink extends AppLink {
@@ -351,6 +359,8 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       // Nothing plays there any more: the app is just open.
       if (services.remote[deviceId] == null) return;
       await openRemote(shell.context, services.remote, deviceId);
+    case FamilyJoinLink():
+      homeNav();
     case SearchLink(:final query):
       shell.select(Section.search);
       final nav = shell.navigatorOf(Section.search);

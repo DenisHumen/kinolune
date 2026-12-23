@@ -165,13 +165,15 @@ void main() {
   });
 
   group('RefreshRates', () {
-    test('whole hertz of Windows', () {
-      expect(RefreshRates.ofWhole(23), closeTo(23.976, .001));
-      expect(RefreshRates.ofWhole(59), closeTo(59.94, .001));
-      expect(RefreshRates.ofWhole(119), closeTo(119.88, .001));
-      expect(RefreshRates.ofWhole(24), 24);
-      expect(RefreshRates.ofWhole(144), 144);
-      expect(RefreshRates.ofWhole(165), 165);
+    test('hertz of Windows are whole, of Linux exact', () {
+      expect(RefreshRates.hzOf(59.0), 59);
+      expect(RefreshRates.hzOf(143.97), 143.97);
+      expect(RefreshRates.hzOf(23), closeTo(23.976, .001));
+      expect(RefreshRates.hzOf(59), closeTo(59.94, .001));
+      expect(RefreshRates.hzOf(119), closeTo(119.88, .001));
+      expect(RefreshRates.hzOf(24), 24);
+      expect(RefreshRates.hzOf(144), 144);
+      expect(RefreshRates.hzOf(165), 165);
     });
 
     test('the rate a video plays best at', () {
@@ -189,6 +191,12 @@ void main() {
       expect(RefreshRates.choose(monitor, 144, 23.976), 144);
       expect(RefreshRates.choose(monitor, 180, 25), 50);
       expect(RefreshRates.choose(monitor, 180, 60), 180);
+
+      // Linux: xrandr cuts to two digits, monitors are a little off.
+      const linux = [23.98, 24.0, 50.0, 59.94, 60.0, 143.97];
+      expect(RefreshRates.choose(linux, 60.0, 23.976), 23.98);
+      expect(RefreshRates.choose(linux, 60.0, 24), 24);
+      expect(RefreshRates.choose(linux, 143.97, 29.97), 59.94);
 
       expect(RefreshRates.choose(const [60], 60, 24), isNull);
       expect(RefreshRates.choose(const [60], 60, 0), isNull);
