@@ -204,6 +204,7 @@ void main() {
         'devices',
         'twitch',
         'addSource',
+        'sourceCredit',
         'sources',
         'settings',
         'subtitles',
