@@ -18,6 +18,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/pin_limiter.dart';
+import 'package:kinolune/profiles/pin_pad.dart' show showPinDialog;
 import 'package:kinolune/profiles/profile_controller.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
@@ -497,6 +498,42 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await settle(t, 2);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  // BUG-267: a link that waited for the profile opens during the check.
+  testWidgets('the PIN dialog closes itself, not a page opened above it', (
+    t,
+  ) async {
+    final s = await _services();
+    await _open(t, s);
+    final context = t.element(find.byType(AppShell));
+    const page = ValueKey('opened-above');
+    bool? ok;
+    unawaited(
+      showPinDialog(
+        context,
+        title: 'PIN',
+        check: (pin) async {
+          unawaited(
+            Navigator.of(context, rootNavigator: true).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(key: page),
+              ),
+            ),
+          );
+          return PinCheck.ok;
+        },
+      ).then((v) => ok = v),
+    );
+    await settle(t, 4);
+    await _tapPin(t, '1234');
+    await settle(t, 6);
+    expect(ok, isTrue);
+    expect(find.byKey(page), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('pin-dialog'), skipOffstage: false),
+      findsNothing,
+    );
+  });
 
   testWidgets('Search Lock asks for the parent PIN before Search', (t) async {
     final s = await _services();
