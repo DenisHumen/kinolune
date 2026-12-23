@@ -17,15 +17,21 @@ After=alpha-admin-console.socket systemd-user-sessions.service plymouth-quit-wai
 Conflicts=getty@%i.service kmsconvt@%i.service
 After=getty@%i.service kmsconvt@%i.service
 Before=getty.target
+# Without getty nothing else is on this screen: never give up on it.
+StartLimitIntervalSec=0
 
 [Service]
 Type=idle
 User=kinolune-console
 Environment=TERM=linux LANG=C.UTF-8
 EnvironmentFile=-/etc/locale.conf
-# As root and only for this terminal: the default font lacks some signs.
-ExecStartPre=-+/usr/bin/setfont -C /dev/%I ter-v16n
+# As root. The kernel writes its messages (audit records among them) over the
+# screen: off while the program has it, they stay in the journal. The font is
+# for this terminal only: the default one lacks some signs. One command: a
+# separate dmesg loses the terminal and dies of SIGHUP.
+ExecStartPre=-+/usr/bin/sh -c '/usr/bin/dmesg --console-off; exec /usr/bin/setfont -C /dev/%I ter-v16n'
 ExecStart=/usr/bin/kinolune-console --screen
+ExecStopPost=-+/usr/bin/dmesg --console-on
 StandardInput=tty-force
 StandardOutput=tty
 StandardError=journal

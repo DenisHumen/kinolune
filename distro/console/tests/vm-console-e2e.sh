@@ -155,7 +155,8 @@ E2E_PASSWORD="${PASSWORD}" python3 -B "${TESTS}/vm_console_e2e.py" tty1 "${VM_MO
     || die "tty1 does not run as its own user"
 vm "systemctl start getty@tty2.service && systemctl is-active --quiet getty@tty2.service" \
     || die "no log-in on tty2"
-log "OK tty1 under its own user, the log-in on tty2 stays"
+vm "journalctl -k -b --no-pager | grep -q 'kinolune e2e'" || die "the kernel message is not in the journal"
+log "OK tty1 under its own user, the kernel does not write over it, the log-in on tty2 stays"
 
 denied="$(vm "journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'kinolune-console|console.sock|setfont'" || true)"
 [[ -z "${denied}" ]] || die "SELinux denials: ${denied}"

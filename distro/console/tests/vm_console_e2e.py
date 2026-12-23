@@ -59,7 +59,8 @@ def pool(command):
     t.type(PASSWORD)
     t.focus("Erase")
     t.key("enter")
-    t.wait("/ console", gone=["3 of 3"], timeout=180)
+    # The page of the running task has the same title, not the layout.
+    t.wait("/ console", "raid1/raid1", gone=["3 of 3"], timeout=180)
     leave(t)
 
 
@@ -143,6 +144,13 @@ def tty1(command, monitor):
     type_keys("4")
     if "•" not in wait("Media server"):
         raise Failed("no signs of the font of the screen")
+    # The kernel must not write over the screen: an error and what the log-ins
+    # over SSH leave in the audit log meanwhile.
+    subprocess.run([*command, "echo '<3>kinolune e2e' > /dev/kmsg"], check=True)
+    time.sleep(3)
+    s = text()
+    if "kinolune e2e" in s or "audit:" in s or "Media server" not in s:
+        raise Failed("kernel messages on tty1:\n" + s)
 
 
 if __name__ == "__main__":
