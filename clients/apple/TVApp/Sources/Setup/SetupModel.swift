@@ -39,6 +39,8 @@ final class SetupModel: ObservableObject {
     private var stoppedByHand = false
     /// What ``fill(source:)`` reads now; nil: every source.
     private var current: Int64?
+    /// Answered while a scan went that may have passed them by.
+    private var answered: Set<Int64> = []
     /// LIB-030: a repair at launch came before the service was open.
     private var fillWhenOpen = false
     /// Files or profiles came: the screens read the library again.
@@ -162,9 +164,13 @@ final class SetupModel: ObservableObject {
     /// BUG-266: a source that did not answer before does now: a scan tried
     /// while its server was off does not count.
     func answers(source id: Int64) {
-        // Its scan goes on right now.
-        if filling, current == nil || current == id { return }
         guard !stoppedByHand else { return }
+        // The scan that goes on may have tried it already: the core knows
+        // when it ends.
+        if filling, current == nil || current == id {
+            answered.insert(id)
+            return
+        }
         asked.remove(id)
         Task { await fillArrived() }
     }
@@ -277,6 +283,10 @@ final class SetupModel: ObservableObject {
                 let next: Int64? = again.count == 1 ? again.first ?? nil : nil
                 again = []
                 fill(source: next)
+            } else if !answered.isEmpty {
+                asked.subtract(answered)
+                answered = []
+                await fillArrived()
             }
         }
     }
@@ -292,6 +302,7 @@ final class SetupModel: ObservableObject {
 
     func stopFilling() {
         again = []
+        answered = []
         guard filling else { return }
         stopping = true
         stoppedByHand = true

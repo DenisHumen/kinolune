@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // BUG-266: a source whose server was off during the first scan is read when
 // the server is back, without a restart of the app.
+import Combine
 import PACore
 import XCTest
 @testable import TVApp
@@ -87,6 +88,22 @@ final class SourceRetryTests: XCTestCase {
         // It answered before: nothing new.
         await model.check(9)
         XCTAssertEqual(answered, [9])
+        try await finish(setup)
+    }
+
+    /// The scan of every source had tried it before it answered.
+    func testASourceThatAnswersDuringAScanIsReadAfterIt() async throws {
+        let setup = SetupModel()
+        let service = FixtureSetup(hasPhone: false)
+        await setup.open(service: service)
+        var ended = 0
+        let reports = setup.$report.sink { if $0 != nil { ended += 1 } }
+        defer { reports.cancel() }
+        setup.fill()
+        service.arrive(9)
+        setup.answers(source: 9)
+        try await until("the first scan ends") { ended == 1 }
+        try await until("the source is read") { setup.progress != nil }
         try await finish(setup)
     }
 
