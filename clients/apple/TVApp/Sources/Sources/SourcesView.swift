@@ -87,6 +87,9 @@ struct SourcesView: View {
     @StateObject private var model: SourcesModel
     @EnvironmentObject private var setup: SetupModel
     @EnvironmentObject private var router: AppRouter
+    /// Nothing before the first answer: the first row takes the focus, and
+    /// the order depends on whether there are sources.
+    @State private var loaded = false
 
     init(library: PlaybackLibrary?) {
         _model = StateObject(wrappedValue: SourcesModel(library: library))
@@ -95,66 +98,59 @@ struct SourcesView: View {
     var body: some View {
         ZStack {
             List {
-                // TV-008: adding and reading them on the TV itself.
-                Section {
-                    FillCard()
-                    Button("Transfer settings from your phone") { router.open(.setup) }
-                        .accessibilityIdentifier("sources-phone")
-                    Button("Add manually") { router.open(.addSource) }
-                        .accessibilityIdentifier("sources-add")
-                    Button("Scan again") { setup.fill() }
-                        .disabled(setup.progress != nil || model.rows.isEmpty)
-                        .accessibilityIdentifier("sources-scan")
-                }
-                Section {
-                    if model.rows.isEmpty {
-                        Text(model.error ?? String(localized: "No sources in this library."))
-                            .foregroundStyle(Theme.Color.textSecondary)
-                            .accessibilityIdentifier("sources-empty")
-                    }
-                    if let error = model.error, !model.rows.isEmpty {
-                        // A failed action (a password the Keychain did not
-                        // take) shows over the rows, not only on an empty list.
-                        Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Theme.Color.accentText)
-                            .accessibilityIdentifier("sources-error")
-                    }
-                    ForEach(model.rows) { row in
-                        Button {
-                            if row.source.passwordMissing || row.check.isPasswordNeeded {
-                                model.passwordFor = row
-                            } else {
-                                Task { await model.check(row.id) }
-                            }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(row.source.name).font(.headline)
-                                    Spacer()
-                                    Text(row.source.kind.uppercased())
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.Color.textSecondary)
+                if loaded {
+                    if model.rows.isEmpty { actions }
+                    Section {
+                        if model.rows.isEmpty {
+                            Text(model.error ?? String(localized: "No sources in this library."))
+                                .foregroundStyle(Theme.Color.textSecondary)
+                                .accessibilityIdentifier("sources-empty")
+                        }
+                        if let error = model.error, !model.rows.isEmpty {
+                            // A failed action (a password the Keychain did not
+                            // take) shows over the rows, not only on an empty list.
+                            Label(error, systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(Theme.Color.accentText)
+                                .accessibilityIdentifier("sources-error")
+                        }
+                        ForEach(model.rows) { row in
+                            Button {
+                                if row.source.passwordMissing || row.check.isPasswordNeeded {
+                                    model.passwordFor = row
+                                } else {
+                                    Task { await model.check(row.id) }
                                 }
-                                Text(row.source.address)
-                                    .font(.callout)
-                                    .foregroundStyle(Theme.Color.textSecondary)
-                                Text(SourcesModel.status(of: row))
-                                    .font(.callout)
-                                    .foregroundStyle(row.source.passwordMissing ? Theme.Color.accentText : Theme.Color.textSecondary)
-                                    .accessibilityIdentifier("source-status-\(row.id)")
+                            } label: {
+                                // System styles: they turn dark on the white of
+                            // the focused row.
+                            VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Text(row.source.name).font(.headline)
+                                        Spacer()
+                                        Text(row.source.kind.uppercased())
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Text(row.source.address)
+                                        .font(.callout)
+                                        .foregroundStyle(.secondary)
+                                    Text(SourcesModel.status(of: row))
+                                        .font(.callout)
+                                        .foregroundStyle(row.source.passwordMissing ? .primary : .secondary)
+                                        .accessibilityIdentifier("source-status-\(row.id)")
+                                }
+                                .padding(.vertical, 6)
                             }
-                            .padding(.vertical, 6)
+                            .accessibilityIdentifier("source-\(row.id)")
+                            .contextMenu {
+                                Button("Check Connection") { Task { await model.check(row.id) } }
+                                Button("Enter Password") { model.passwordFor = row }
+                            }
                         }
-                        .accessibilityIdentifier("source-\(row.id)")
-                        .contextMenu {
-                            Button("Check Connection") { Task { await model.check(row.id) } }
-                            Button("Enter Password") { model.passwordFor = row }
-                        }
+                    } header: {
+                        Text("Sources")
                     }
-                } header: {
-                    Text("Sources")
-                } footer: {
-                    Text("Select a source to check it, or to enter its password when it needs one. Hold Select for more. Passwords stay in this Apple TV's Keychain.")
+                    if !model.rows.isEmpty { actions }
                 }
             }
             .disabled(model.passwordFor != nil)
@@ -172,10 +168,28 @@ struct SourcesView: View {
         .padding(.horizontal, Theme.safeHorizontal)
         .padding(.vertical, Theme.safeVertical)
         .v2Background()
-        .task { await model.load() }
+        .task {
+            await model.load()
+            loaded = true
+        }
         .onChange(of: setup.progress == nil) { _, _ in Task { await model.load() } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-sources")
+    }
+
+    /// TV-008: adding and reading them on the TV itself. Under the sources,
+    /// above the note that there are none.
+    private var actions: some View {
+        Section {
+            FillCard()
+            Button("Transfer settings from your phone") { router.open(.setup) }
+                .accessibilityIdentifier("sources-phone")
+            Button("Add manually") { router.open(.addSource) }
+                .accessibilityIdentifier("sources-add")
+            Button("Scan again") { setup.fill() }
+                .disabled(setup.progress != nil || model.rows.isEmpty)
+                .accessibilityIdentifier("sources-scan")
+        }
     }
 }
 
