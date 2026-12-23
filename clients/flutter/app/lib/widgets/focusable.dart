@@ -15,7 +15,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion, PaTokens;
+import 'package:pa_design/pa_design.dart'
+    show PaMotion, PaSpectralBorder, PaSpectralRing, PaTokens;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
@@ -42,6 +43,7 @@ class KFocusable extends StatefulWidget {
     this.lift = false,
     this.onHighlightChange,
     this.shadow = true,
+    this.frame = true,
     this.below,
   });
 
@@ -64,6 +66,10 @@ class KFocusable extends StatefulWidget {
   /// Cast the focus shadow and glow; off for flat rows inside a glass panel
   /// (settings), where the panel clips them into a dark band (DSN-029).
   final bool shadow;
+
+  /// Draw the line round the element in focus; off where something else
+  /// shows the focus (the lens of the navigation, DSN-053).
+  final bool frame;
   final VoidCallback? onActivate;
 
   /// Long press, right click or the menu key (UI-008), or holding OK /
@@ -261,7 +267,6 @@ class _KFocusableState extends State<KFocusable>
     // by a gap and there is no glow around it. Tokens are for 1920×1080, the
     // TV density draws them at half size.
     final ring = widget.lift && d.isTv;
-    final ringColor = _focused ? KColors.focusRing : Colors.transparent;
     const ringWidth = PaTokens.focusRingWidth / 2;
     const ringGap = PaTokens.focusRingGap / 2;
 
@@ -437,21 +442,13 @@ class _KFocusableState extends State<KFocusable>
                       // and removing it changed the widget tree and re-created
                       // the focus nodes of buttons inside (UI-021: Shift+Tab
                       // got stuck next to a source row's Rescan and Remove).
-                      foregroundDecoration: BoxDecoration(
-                        borderRadius: radius,
-                        border: ring
-                            ? Border.all(
-                                color: ringColor,
-                                width: ringWidth,
-                                // Its inner edge is [ringGap] off the card.
-                                strokeAlign: 1 + 2 * ringGap / ringWidth,
-                              )
-                            : Border.all(
-                                color: _focused && !d.isPhone
-                                    ? KColors.onArt.withValues(alpha: .85)
-                                    : Colors.transparent,
-                                width: d.isTv ? 2 : 1.5,
-                              ),
+                      // DSN-053: the line is an edge of glass: a white core
+                      // with dispersed light on both sides.
+                      foregroundDecoration: _SpectralDecoration(
+                        radius: widget.radius ?? d.cardRadius,
+                        opacity: _focused && !d.isPhone && widget.frame ? 1 : 0,
+                        width: ring ? ringWidth : 1.5,
+                        gap: ring ? ringGap : (widget.light ? 0 : 2.5),
                       ),
                       child: ClipRRect(
                         borderRadius: radius,
@@ -477,6 +474,55 @@ class _KFocusableState extends State<KFocusable>
         ),
       ),
     );
+  }
+}
+
+/// The spectral line of the focus as a decoration, so that it fades in and
+/// out with the container that carries it.
+class _SpectralDecoration extends Decoration {
+  const _SpectralDecoration({
+    required this.radius,
+    required this.opacity,
+    required this.width,
+    required this.gap,
+  });
+
+  final double radius, opacity, width, gap;
+
+  @override
+  Decoration? lerpFrom(Decoration? a, double t) => a is _SpectralDecoration
+      ? _SpectralDecoration(
+          radius: radius,
+          opacity: a.opacity + (opacity - a.opacity) * t,
+          width: width,
+          gap: gap,
+        )
+      : super.lerpFrom(a, t);
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _SpectralBoxPainter(this);
+}
+
+class _SpectralBoxPainter extends BoxPainter {
+  const _SpectralBoxPainter(this.d);
+
+  final _SpectralDecoration d;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size;
+    if (size == null || d.opacity <= 0) return;
+    canvas
+      ..save()
+      ..translate(offset.dx, offset.dy);
+    PaSpectralBorder(
+      radius: math.min(d.radius, size.shortestSide / 2),
+      opacity: d.opacity.clamp(0.0, 1.0),
+      width: d.width,
+      gap: d.gap,
+    ).paint(canvas, size);
+    canvas.restore();
   }
 }
 
@@ -755,7 +801,24 @@ class KButton extends StatefulWidget {
     this.autofocus = false,
     this.focusNode,
     this.expand = false,
+    this.lens = false,
+    this.tall = false,
+    this.progress,
+    this.detail,
   });
+
+  /// The one main action of a page (DSN-053): the sign sits in a disc of
+  /// black glass with the ring of dispersed light round it.
+  final bool lens;
+
+  /// As tall as the [lens] button it stands beside.
+  final bool tall;
+
+  /// How far the film was watched, 0..1: the ring runs that far.
+  final double? progress;
+
+  /// A quiet second line («8 min left») under the label of a [lens] button.
+  final String? detail;
 
   final String label;
   final IconData? icon;
@@ -791,9 +854,12 @@ class _KButtonState extends State<KButton> {
       focusScale: d.focusScaleButton,
       radius: 999,
       light: false,
-      semanticLabel: widget.label,
+      semanticLabel: widget.detail == null
+          ? widget.label
+          : '${widget.label}, ${widget.detail}',
       builder: (context, active) {
         final focused = active;
+        if (widget.lens) return _lensBody(context, d, theme, active);
         final Color bg, fg;
         if (focused) {
           bg = KColors.focusFill;
@@ -809,6 +875,9 @@ class _KButtonState extends State<KButton> {
         final vPad = d.isTv ? 10.0 : 11.0;
         return AnimatedContainer(
           duration: KMotion.focus,
+          constraints: BoxConstraints(
+            minHeight: widget.tall ? _discOf(d) + 2 * _discInset : 0,
+          ),
           padding: EdgeInsets.symmetric(
             horizontal: d.isTv ? 22 : 20,
             vertical: vPad,
@@ -845,6 +914,93 @@ class _KButtonState extends State<KButton> {
           ),
         );
       },
+    );
+  }
+}
+
+const _discInset = 5.0;
+double _discOf(KDensity d) => d.isTv ? 36 : (d.isPhone ? 46 : 44);
+
+extension on _KButtonState {
+  /// White capsule, black disc: the radii are concentric.
+  Widget _lensBody(
+    BuildContext context,
+    KDensity d,
+    ThemeData theme,
+    bool active,
+  ) {
+    // On a TV only the focused button is lit; elsewhere it always is: the
+    // one white thing on the page.
+    final lit = active || !d.isTv;
+    final bg = lit ? KColors.focusFill : KColors.onArt.withValues(alpha: .16);
+    final fg = lit ? KColors.focusLabel : KColors.onArt;
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final disc = _discOf(d);
+    const inset = _discInset;
+    final label = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          widget.label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: fg,
+            fontSize: d.isTv ? null : 16,
+            height: 1.2,
+            letterSpacing: -.2,
+          ),
+        ),
+        if (widget.detail case final detail?)
+          Text(
+            detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: fg.withValues(alpha: .72),
+              height: 1.25,
+            ),
+          ),
+      ],
+    );
+    return AnimatedContainer(
+      duration: KMotion.focus,
+      constraints: BoxConstraints(minHeight: disc + 2 * inset),
+      padding: EdgeInsets.fromLTRB(inset, inset, d.isTv ? 20 : 24, inset),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular((disc / 2 + inset) * scale),
+      ),
+      child: ExcludeSemantics(
+        child: Row(
+          mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: disc,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: KColors.sunken,
+                ),
+                child: PaSpectralRing(
+                  progress: widget.progress,
+                  active: active,
+                  inset: d.isTv ? 4 : 5,
+                  width: d.isTv ? 1.25 : 1.5,
+                  child: Icon(
+                    widget.icon,
+                    color: KColors.onArt,
+                    size: disc * .54,
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(width: d.isTv ? 11 : 13),
+            Flexible(child: label),
+          ],
+        ),
+      ),
     );
   }
 }

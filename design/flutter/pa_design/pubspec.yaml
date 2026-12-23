@@ -24,6 +24,8 @@ flutter:
   # Liquid glass lens (DSN-050), see lib/src/liquid_glass.dart.
   shaders:
     - shaders/liquid_glass.frag
+    # The ring of dispersed light (DSN-053), see lib/src/spectral.dart.
+    - shaders/spectral_ring.frag
   fonts:
     - family: Inter
       fonts:

@@ -77,19 +77,31 @@ class _QuietBackdrop extends StatelessWidget {
             key: const ValueKey('backdrop-wash'),
             opacity: on ? 1 : 0,
             duration: PaMotion.of(context).normal,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    (tint ?? KColors.bgBase).withValues(alpha: .30),
-                    (tint ?? KColors.bgBase).withValues(alpha: .12),
-                    (tint ?? KColors.bgBase).withValues(alpha: 0),
-                  ],
-                  stops: const [0, .3, .62],
-                ),
-              ),
+            // DSN-053: the light of the film falls through the whole room
+            // and changes together with the picture, evenly and slowly.
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: tint ?? KColors.bgBase),
+              duration: PaMotion.of(context)
+                  .duration(const Duration(milliseconds: 900)),
+              curve: Curves.easeInOut,
+              builder: (context, colour, _) {
+                final c = colour ?? KColors.bgBase;
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        c.withValues(alpha: .28),
+                        c.withValues(alpha: .26),
+                        c.withValues(alpha: .16),
+                        c.withValues(alpha: .05),
+                      ],
+                      stops: const [0, .45, .75, 1],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),

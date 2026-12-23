@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// A film opens out of its poster (DSN-053). The poster that was touched
+// grows into the page: its corners straighten, its picture gives way to the
+// page behind it, the list sinks into the dark underneath; going back the
+// page folds into the same poster. One spring drives all of it, so «Back»
+// in the middle turns it round where it is, and on a touch screen a swipe
+// from the edge moves it by hand. With Reduce Motion, or when the poster is
+// not known (a search result, a link), the page opens as any other.
+
+import 'package:flutter/physics.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
+
+import '../theme/kinolune_theme.dart';
+
+/// The poster a page grows out of.
+@immutable
+class FilmOrigin {
+  const FilmOrigin({
+    required this.id,
+    required this.rect,
+    required this.radius,
+    required this.art,
+  });
+
+  /// The title on the poster.
+  final String id;
+
+  /// Global place of the poster.
+  final Rect rect;
+  final double radius;
+
+  /// The same picture, drawn over the page while it grows.
+  final WidgetBuilder art;
+
+  static FilmOrigin? _last;
+
+  /// Remembers the poster under [context] as it is activated; the page that
+  /// opens for [id] in the same moment grows out of it.
+  static void mark(
+    BuildContext? context,
+    String id, {
+    required double radius,
+    required WidgetBuilder art,
+  }) {
+    _last = null;
+    final box = context?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached) return;
+    final rect = MatrixUtils.transformRect(
+      box.getTransformTo(null),
+      Offset.zero & box.size,
+    );
+    if (rect.isEmpty) return;
+    final mark = FilmOrigin(id: id, rect: rect, radius: radius, art: art);
+    _last = mark;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (identical(_last, mark)) _last = null;
+    });
+  }
+
+  /// The poster just activated for [id], once.
+  static FilmOrigin? take(String id) {
+    final last = _last;
+    _last = null;
+    return last?.id == id ? last : null;
+  }
+}
+
+/// The page of a film that grows out of [origin].
+class FilmRoute<T> extends PageRoute<T> {
+  FilmRoute({required this.builder, required this.origin});
+
+  final WidgetBuilder builder;
+  final FilmOrigin origin;
+
+  Rect? _from;
+  Size? _size;
+
+  /// Settles in about half a second, without a bounce at the edges of the
+  /// screen.
+  static final _spring = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 250,
+    ratio: 1,
+  );
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 520);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 420);
+
+  @override
+  Simulation? createSimulation({required bool forward}) => SpringSimulation(
+    _spring,
+    controller!.value,
+    forward ? 1 : 0,
+    controller!.velocity,
+    snapToEnd: true,
+    tolerance: const Tolerance(distance: .002, velocity: .02),
+  );
+
+  /// Where the poster is inside the navigator; null after the window
+  /// changed its size (the poster is somewhere else then).
+  Rect? _place(BoxConstraints box) {
+    if (_from == null) {
+      final nav = navigator?.context.findRenderObject();
+      if (nav is! RenderBox || !nav.hasSize) return null;
+      _from = origin.rect.shift(-nav.localToGlobal(Offset.zero));
+      _size = box.biggest;
+    }
+    return _size == box.biggest ? _from : null;
+  }
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => Semantics(
+    scopesRoute: true,
+    explicitChildNodes: true,
+    child: builder(context),
+  );
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final page = KPageTransitionsBuilder.withBackdrop(this, child);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final from = _place(box);
+        return _EdgeSwipe(
+          route: this,
+          enabled: KDensity.of(context).isPhone,
+          child: AnimatedBuilder(
+            animation: animation,
+            child: page,
+            builder: (context, child) =>
+                _grow(context, box.biggest, from, animation.value, child!),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _grow(
+    BuildContext context,
+    Size size,
+    Rect? from,
+    double v,
+    Widget page,
+  ) {
+    final whole = Offset.zero & size;
+    final rect = from == null ? whole : Rect.lerp(from, whole, v)!;
+    final done = v >= 1;
+    // The page keeps its layout and is only drawn smaller, as wide as the
+    // window: nothing of it is cut off on the way.
+    final scale = done ? 1.0 : rect.width / size.width;
+    final radius = done ? 0.0 : origin.radius * (1 - v) + 84 * v * (1 - v);
+    final poster = from == null
+        ? 0.0
+        : 1 - Curves.easeInOut.transform((v / .55).clamp(0.0, 1.0));
+    // The same tree from the first frame to the last: the page keeps its
+    // state.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        IgnorePointer(
+          child: ColoredBox(
+            color: KColors.sunken.withValues(
+              alpha: done ? 0 : .78 * v.clamp(0.0, 1.0),
+            ),
+          ),
+        ),
+        Positioned.fromRect(
+          rect: rect,
+          child: Opacity(
+            opacity: from == null ? v.clamp(0.0, 1.0) : 1,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Under the page while the window is taller than it.
+                  ColoredBox(color: KColors.bgBase),
+                  OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minWidth: size.width,
+                    maxWidth: size.width,
+                    minHeight: size.height,
+                    maxHeight: size.height,
+                    child: Transform.scale(
+                      scale: scale,
+                      alignment: Alignment.topCenter,
+                      child: page,
+                    ),
+                  ),
+                  if (poster > 0)
+                    IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: Opacity(
+                          opacity: poster,
+                          child: FittedBox(
+                            fit: BoxFit.cover,
+                            alignment: const Alignment(0, -.4),
+                            clipBehavior: Clip.hardEdge,
+                            child: SizedBox.fromSize(
+                              size: origin.rect.size,
+                              child: Builder(builder: origin.art),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A swipe from the start edge folds the page back into its poster under
+/// the finger; let go early and it opens again.
+class _EdgeSwipe extends StatefulWidget {
+  const _EdgeSwipe({
+    required this.route,
+    required this.enabled,
+    required this.child,
+  });
+
+  final FilmRoute<Object?> route;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<_EdgeSwipe> createState() => _EdgeSwipeState();
+}
+
+class _EdgeSwipeState extends State<_EdgeSwipe> {
+  static const _edge = 24.0;
+  NavigatorState? _nav;
+
+  // The route's own controller is what the finger moves.
+  // ignore: invalid_use_of_protected_member
+  AnimationController? get _c => widget.route.controller;
+
+  double get _sign => Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+
+  void _start(DragStartDetails _) {
+    if (!widget.route.isCurrent || widget.route.isFirst) return;
+    _nav = widget.route.navigator?..didStartUserGesture();
+  }
+
+  void _move(DragUpdateDetails d) {
+    if (_nav == null) return;
+    _c?.value -= d.primaryDelta! * _sign / (context.size!.width * .9);
+  }
+
+  void _end(double velocity) {
+    final nav = _nav, c = _c;
+    _nav = null;
+    if (nav == null || c == null) return;
+    if (velocity * _sign > 500 || c.value < .62) {
+      nav.pop();
+    } else {
+      c.animateWith(SpringSimulation(FilmRoute._spring, c.value, 1, 0));
+    }
+    nav.didStopUserGesture();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      widget.child,
+      if (widget.enabled)
+        PositionedDirectional(
+          start: 0,
+          top: 0,
+          bottom: 0,
+          width: _edge,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            excludeFromSemantics: true,
+            onHorizontalDragStart: _start,
+            onHorizontalDragUpdate: _move,
+            onHorizontalDragEnd: (d) => _end(d.primaryVelocity ?? 0),
+            onHorizontalDragCancel: () => _end(0),
+          ),
+        ),
+    ],
+  );
+}
+
+/// The route of a title's page: out of its poster when it was just
+/// activated, the usual one otherwise.
+Route<void> filmRoute(BuildContext context, String id, WidgetBuilder page) {
+  final origin = FilmOrigin.take(id);
+  if (origin == null || PaMotion.of(context).reduceMotion) {
+    return MaterialPageRoute<void>(builder: page);
+  }
+  return FilmRoute<void>(builder: page, origin: origin);
+}

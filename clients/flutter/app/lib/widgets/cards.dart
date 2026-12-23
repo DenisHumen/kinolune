@@ -14,6 +14,7 @@ import '../integration/library.dart';
 import '../review/review_marks.dart';
 import '../screens/playback.dart' show playVideo;
 import '../screens/quick_look.dart';
+import '../shell/film_route.dart';
 import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
@@ -108,6 +109,26 @@ class PosterCard extends StatelessWidget {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final review = reviewMark ? ReviewTileMark(itemId: item.id) : null;
+    // DSN-053: the page of the title grows out of its picture.
+    BuildContext? picture;
+    Widget poster() => Artwork(
+      url: item.posterUrl,
+      seed: item.id,
+      style: ArtStyle.poster,
+      title: item.title,
+      subtitle: item.year?.toString(),
+    );
+    final onTap = this.onTap == null
+        ? null
+        : () {
+            FilmOrigin.mark(
+              picture,
+              item.id,
+              radius: d.cardRadius,
+              art: (_) => poster(),
+            );
+            this.onTap!();
+          };
     final play =
         onPlay ??
         (item.kind == ItemKind.movie || item.kind == ItemKind.episode
@@ -153,12 +174,11 @@ class PosterCard extends StatelessWidget {
                 final art = WatchedDim(
                   watched: watched,
                   highlighted: active,
-                  child: Artwork(
-                    url: item.posterUrl,
-                    seed: item.id,
-                    style: ArtStyle.poster,
-                    title: item.title,
-                    subtitle: item.year?.toString(),
+                  child: Builder(
+                    builder: (context) {
+                      picture = context;
+                      return poster();
+                    },
                   ),
                 );
                 // UI-057: «Новая серия в чт» / «Сериал завершён».

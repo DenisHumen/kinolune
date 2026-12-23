@@ -23,6 +23,7 @@ import '../review/hash_notices.dart';
 import '../review/review_inbox_screen.dart';
 import '../services/app_services.dart';
 import '../shell/breakpoints.dart';
+import '../shell/section_active.dart';
 import '../sources/server_family.dart';
 import '../sources/source_address.dart' show playlistDisplay;
 import '../sync/family_join.dart' show HomeFamilyBanner;
@@ -35,6 +36,7 @@ import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
+import 'detail_sections.dart' show DetailArtTint;
 import 'file_browser_screen.dart';
 import 'home_continue_vod.dart';
 import 'home_feed.dart';
@@ -264,8 +266,17 @@ class _HomeScreenState extends State<HomeScreen> {
         if (initial != null)
           ListenableBuilder(
             listenable: Listenable.merge([_featured, _continue]),
-            builder: (context, _) =>
-                _Hero(pick: _currentPick(initial), mainAction: _mainAction),
+            builder: (context, _) {
+              final pick = _currentPick(initial);
+              // DSN-053: the film on the picture lights the whole page.
+              return DetailArtTint(
+                item: pick.item,
+                // The light goes out with the picture: other sections
+                // share the backdrop of the shell.
+                on: SectionActive.of(context),
+                child: _Hero(pick: pick, mainAction: _mainAction),
+              );
+            },
           )
         else
           SizedBox(height: d.safeTop(context)),
@@ -644,12 +655,6 @@ double _landscapeRowHeight(KDensity d, TextScaler scaler) =>
     cardCaptionHeight(d, scaler) +
     (d.isTv ? 12 : 6);
 
-String _kindBadge(AppLocalizations l, ContinueKind k) => switch (k) {
-  ContinueKind.movie => l.homeBadgeMovie,
-  ContinueKind.episode => l.homeBadgeEpisode,
-  ContinueKind.twitchVod => l.homeBadgeTwitchVod,
-};
-
 /// The shared Continue row: movies, episodes and Twitch VODs with a type
 /// badge, most recently played first. A still is sharp whole with a bar;
 /// the time left is said once, under the card (DSN-033).
@@ -704,7 +709,8 @@ class _ContinueRow extends StatelessWidget {
                       (vodTitle == l.homeBadgeTwitchVod
                           ? null
                           : l.homeBadgeTwitchVod))
-                : _kindBadge(l, e.kind),
+                // Quiet cards (DSN-053): the caption says «S1 · E2».
+                : null,
             badgeLeading: vod && e.channelName != null
                 ? ContinueVodAvatar(
                     key: ValueKey('continue-vod-avatar-${e.id}'),
@@ -783,7 +789,6 @@ class _UpNextRow extends StatelessWidget {
             imageUrl: e.episode.backdropUrl ?? e.show.backdropUrl,
             title: e.show.title,
             subtitle: '${episodeCode(l, e.episode)} · ${e.episode.title}',
-            badge: l.homeBadgeEpisode,
             previewItem: e.show,
             onDetails: () => openItem(context, e.show),
             onFocus: (f) => onFocus(e, f),
@@ -975,13 +980,14 @@ class _Hero extends StatelessWidget {
     final screen = MediaQuery.sizeOf(context).height;
     final top = d.safeTop(context);
     final base = d.isTv
-        ? screen * .66
+        ? screen * .74
+        // DSN-053: the picture is the room; the row below still shows its
+        // first card (UI-072).
         : d.isCompact(context)
-        // UI-072: half a phone screen, so «Продолжить» below fits whole.
-        ? (screen * .5).clamp(360.0, 500.0)
+        ? (screen * .6).clamp(400.0, 560.0)
         : d.isPhone
-        ? (screen * .58).clamp(400.0, 560.0)
-        : (screen * .6).clamp(400.0, 640.0);
+        ? (screen * .62).clamp(440.0, 680.0)
+        : (screen * .74).clamp(440.0, 860.0);
     return math.max(base, top + 240);
   }
 
@@ -1044,6 +1050,11 @@ class _Hero extends StatelessWidget {
           label: label,
           icon: icon,
           primary: true,
+          // DSN-053: the ring says how far the film was watched, the
+          // second line how much is left.
+          lens: true,
+          progress: resume?.progress.fraction,
+          detail: resume == null ? null : formatRemaining(l, resume.progress),
           focusNode: mainAction,
           onPressed: play,
         ),
@@ -1051,6 +1062,7 @@ class _Hero extends StatelessWidget {
           key: const ValueKey('home-hero-details'),
           label: l.homeDetails,
           icon: Icons.info_outline,
+          tall: true,
           onPressed: () => openItem(context, item),
         ),
       ],
@@ -1062,7 +1074,7 @@ class _Hero extends StatelessWidget {
             key: ValueKey(pick.key),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              BannerTitle(item: item, facts: facts),
+              BannerTitle(item: item, facts: facts, large: true),
               if (episode != null) ...[
                 const SizedBox(height: 4),
                 Text(
@@ -1085,29 +1097,9 @@ class _Hero extends StatelessWidget {
                   item.overview!,
                   maxLines: d.isTv || d.isPhone ? 2 : 3,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: KColors.textSecondary,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: KColors.textPrimary.withValues(alpha: .8),
                   ),
-                ),
-              ],
-              if (resume != null) ...[
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    SizedBox(
-                      width: d.isTv ? 200 : 160,
-                      child: KProgressBar(value: resume.progress.fraction),
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        formatRemaining(l, resume.progress),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium,
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ],

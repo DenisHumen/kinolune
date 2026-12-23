@@ -39,7 +39,6 @@ import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/hero_art.dart';
 import 'season_art.dart';
-import '../widgets/k_panel.dart';
 
 // ------------------------------------------------------------------ badges
 
@@ -432,8 +431,8 @@ class _DetailHeroState extends State<DetailHero> {
     final heroHeight =
         (screen.height *
                 (d.isCompact(context)
-                    ? .58
-                    : (d.isPhone ? .7 : (d.isTv ? .86 : .8))))
+                    ? .64
+                    : (d.isPhone ? .7 : (d.isTv ? .9 : .84))))
             .floorToDouble();
     _heroHeight = heroHeight;
     // BUG-095: below the notch and the status bar (the back button sits in
@@ -444,7 +443,7 @@ class _DetailHeroState extends State<DetailHero> {
     final topPad = math.max(
       d.safeTop(context) + (d.isTv ? 0 : 56),
       d.isCompact(context) && screen.height > screen.width
-          ? screen.height * .27
+          ? screen.height * .36
           : 0.0,
     );
     final trailer = _trailer;
@@ -574,7 +573,13 @@ class _DetailHeroState extends State<DetailHero> {
                     // picture, and the actions must stay above the seasons
                     // and episodes, so «down» from them lands on the first
                     // episode, not on one to the right.
-                    child: d.isCompact(context) || d.isTv || !widget.poster
+                    // DSN-053: and only where the page has no wide picture:
+                    // the poster became the page, it is not shown twice.
+                    child:
+                        d.isCompact(context) ||
+                            d.isTv ||
+                            !widget.poster ||
+                            (widget.item.backdropUrl ?? '').isNotEmpty
                         ? widget.child
                         : Row(
                             crossAxisAlignment: CrossAxisAlignment.end,
@@ -693,11 +698,11 @@ class DetailBackdrop extends StatelessWidget {
                   end: Alignment.bottomCenter,
                   colors: [
                     bg.withValues(alpha: 0),
-                    bg.withValues(alpha: .1),
-                    bg.withValues(alpha: .78),
+                    bg.withValues(alpha: .06),
+                    bg.withValues(alpha: .7),
                     bg.withValues(alpha: .92),
                   ],
-                  stops: const [0, .22, .46, 1],
+                  stops: const [0, .34, .62, 1],
                 ),
               ),
             )
@@ -715,13 +720,22 @@ class DetailBackdrop extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: AlignmentDirectional.centerStart,
                       end: AlignmentDirectional.centerEnd,
-                      colors: [
-                        bg.withValues(alpha: .8),
-                        bg.withValues(alpha: .9),
-                        bg.withValues(alpha: phone ? .7 : .55),
-                        bg.withValues(alpha: phone ? .6 : .06),
-                      ],
-                      stops: [0, at(0), at(.5), 1],
+                      colors: phone
+                          ? [
+                              bg.withValues(alpha: .8),
+                              bg.withValues(alpha: .9),
+                              bg.withValues(alpha: .7),
+                              bg.withValues(alpha: .6),
+                            ]
+                          : [
+                              for (final a in const [
+                                .72, .67, .5, .27, .08, 0.0, //
+                              ])
+                                bg.withValues(alpha: a),
+                            ],
+                      stops: phone
+                          ? [0, at(0), at(.5), 1]
+                          : [0, at(.14), at(.32), at(.5), at(.66), at(.82)],
                     ),
                   ),
                 );
@@ -808,8 +822,9 @@ class GlassBackButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => KPanel(
-    borderRadius: BorderRadius.circular(999),
+  Widget build(BuildContext context) => PaGlass(
+    level: PaGlassLevel.thin,
+    borderRadius: BorderRadius.circular(24),
     child: IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
@@ -824,8 +839,16 @@ class GlassBackButton extends StatelessWidget {
 /// the dominant colour of the poster, muted; the demo library's drawn art
 /// gives its own colour. Without art the palette light stays.
 class DetailArtTint extends StatelessWidget {
-  const DetailArtTint({super.key, required this.item, required this.child});
+  const DetailArtTint({
+    super.key,
+    required this.item,
+    required this.child,
+    this.on = true,
+  });
   final LibraryItem item;
+
+  /// False: no light, the tree stays the same.
+  final bool on;
   final Widget child;
 
   @override
@@ -834,7 +857,7 @@ class DetailArtTint extends StatelessWidget {
     if (url == null || url.isEmpty) return child;
     if (url.startsWith(kDemoArtScheme)) {
       return KBackdropTint(
-        colour: PaAccent.muted(generatedArtColour(item.id)),
+        colour: on ? PaAccent.muted(generatedArtColour(item.id)) : null,
         child: child,
       );
     }
@@ -845,7 +868,7 @@ class DetailArtTint extends StatelessWidget {
         builder: (context) {
           final a = PaDynamicAccent.maybeOf(context)?.accent;
           return KBackdropTint(
-            colour: a == null ? null : PaAccent.muted(a),
+            colour: a == null || !on ? null : PaAccent.muted(a),
             child: child,
           );
         },

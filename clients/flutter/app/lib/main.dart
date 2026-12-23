@@ -7,7 +7,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_design/pa_design.dart'
-    show PaLiquidGlass, PaPerformanceProfile;
+    show PaLiquidGlass, PaPerformanceProfile, PaSpectralShader;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_platform_secrets/pa_platform_secrets.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
@@ -140,6 +140,8 @@ Future<void> main(List<String> args) async {
   // keeps the frosted recipe. Loaded before the first frame so the glass
   // does not change under the eye.
   if (performance == PaPerformanceProfile.full) await PaLiquidGlass.preload();
+  // DSN-053: the ring of light is a small picture without blur, for all.
+  await PaSpectralShader.preload();
   // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
   Haptics.instance.supported = formFactor == FormFactor.phone;
   // UI-065: soft interface sounds, on by default on TV only (Android plays

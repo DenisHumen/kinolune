@@ -219,7 +219,7 @@ class _TitleBannerState extends State<TitleBanner> {
       ),
     );
     Widget picture(Widget? over) => HeroFadeOut(
-      from: .55,
+      from: .42,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -313,7 +313,12 @@ class _TitleBannerState extends State<TitleBanner> {
                 if (widget.actions.isNotEmpty) ...[
                   SizedBox(height: d.isTv ? 14 : 18),
                   // Wraps on a narrow page (long labels in Russian).
-                  Wrap(spacing: 12, runSpacing: 8, children: widget.actions),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: widget.actions,
+                  ),
                 ],
               ],
             ),
@@ -348,7 +353,15 @@ class _TitleBannerState extends State<TitleBanner> {
 
 /// The logo of a title on its banner, else its name.
 class BannerTitle extends StatelessWidget {
-  const BannerTitle({super.key, required this.item, required this.facts});
+  const BannerTitle({
+    super.key,
+    required this.item,
+    required this.facts,
+    this.large = false,
+  });
+
+  /// The banner of Home (DSN-053): the largest type of the app.
+  final bool large;
 
   final LibraryItem item;
   final TitleFacts facts;
@@ -365,7 +378,15 @@ class BannerTitle extends StatelessWidget {
       logoUrl: d.isPhone ? null : facts.details?.logoUrl,
       logoHeight: d.isTv ? 64 : 84,
       style: d.isCompact(context)
-          ? theme.textTheme.headlineLarge
+          ? (large
+                ? theme.textTheme.displayLarge
+                : theme.textTheme.headlineLarge)
+          : large
+          ? theme.textTheme.displayLarge?.copyWith(
+              fontSize: theme.textTheme.displayLarge!.fontSize! * 1.18,
+              letterSpacing:
+                  -.022 * theme.textTheme.displayLarge!.fontSize! * 1.18,
+            )
           : theme.textTheme.displayMedium,
     );
   }
@@ -470,22 +491,25 @@ class _BannerScrim extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  KColors.bgBase.withValues(alpha: .35),
+                  KColors.bgBase.withValues(alpha: .3),
                   KColors.bgBase.withValues(alpha: 0),
-                  // UI-072: the text block starts at about the middle; it
+                  KColors.bgBase.withValues(alpha: .08),
+                  // UI-072: the text block starts below the middle; it
                   // reads on a light still.
-                  KColors.bgBase.withValues(alpha: .72),
+                  KColors.bgBase.withValues(alpha: .7),
                   KColors.bgBase.withValues(alpha: .86),
                 ],
-                stops: const [0, .25, .52, .8],
+                stops: const [0, .2, .42, .66, .86],
               )
             : LinearGradient(
                 begin: AlignmentDirectional.centerStart,
                 end: AlignmentDirectional.centerEnd,
                 colors: [
-                  KColors.bgBase.withValues(alpha: .8),
-                  KColors.bgBase.withValues(alpha: .9),
-                  KColors.bgBase.withValues(alpha: .45),
+                  KColors.bgBase.withValues(alpha: .72),
+                  KColors.bgBase.withValues(alpha: .66),
+                  KColors.bgBase.withValues(alpha: .46),
+                  KColors.bgBase.withValues(alpha: .22),
+                  KColors.bgBase.withValues(alpha: .06),
                   KColors.bgBase.withValues(alpha: 0),
                 ],
                 stops: _textScrimStops(c.maxWidth, bleed),
@@ -498,8 +522,8 @@ class _BannerScrim extends StatelessWidget {
 /// Stops of the text scrim over [total] px whose first [bleed] px run under
 /// the sidebar: dark from the page's start edge, clear at 80 % of the page.
 List<double> _textScrimStops(double total, double bleed) {
-  if (!total.isFinite || total <= 0) return const [0, 0, .45, .8];
+  if (!total.isFinite || total <= 0) return const [0, .14, .3, .46, .6, .74];
   final page = (total - bleed).clamp(1.0, double.infinity);
   double at(double share) => (bleed + page * share) / total;
-  return [0, at(0), at(.45), at(.8)];
+  return [0, at(.14), at(.3), at(.46), at(.6), at(.74)];
 }

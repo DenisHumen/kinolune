@@ -25,7 +25,8 @@ class KPanel extends StatelessWidget {
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: borderRadius,
     child: ColoredBox(
-      color: KColors.bgElevated,
+      // DSN-053: a breath above the page, whatever light falls on it.
+      color: KColors.overlay(.055),
       child: padding == null ? child : Padding(padding: padding!, child: child),
     ),
   );

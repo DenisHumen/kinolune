@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import 'package:flutter/material.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion, PaSpectralRing;
 
 import 'min_tap_target.dart';
 import 'player_glyphs.dart';
@@ -22,6 +22,7 @@ class FocusIconButton extends StatefulWidget {
     this.focusNode,
     this.active = false,
     this.filled = false,
+    this.ring = false,
   }) : assert(icon != null || glyph != null);
 
   final IconData? icon;
@@ -43,6 +44,10 @@ class FocusIconButton extends StatefulWidget {
   /// Solid background even without focus (primary action).
   final bool filled;
 
+  /// The one main button (DSN-053): a disc of black glass with the ring of
+  /// dispersed light.
+  final bool ring;
+
   @override
   State<FocusIconButton> createState() => _FocusIconButtonState();
 }
@@ -50,6 +55,16 @@ class FocusIconButton extends StatefulWidget {
 class _FocusIconButtonState extends State<FocusIconButton> {
   bool _focused = false;
   bool _hovered = false;
+
+  Widget _withRing(bool active, Widget sign) => widget.ring
+      ? PaSpectralRing(
+          active: active,
+          strength: _focused ? 0 : 1,
+          inset: widget.size * .055,
+          width: widget.size * .03,
+          child: Center(child: sign),
+        )
+      : Center(child: sign);
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +75,8 @@ class _FocusIconButtonState extends State<FocusIconButton> {
         ? PaTokens.text
         : hi
         ? PaTokens.text.withValues(alpha: .16)
+        : widget.ring
+        ? PaTokens.sunken.withValues(alpha: .5)
         : const Color(0x00000000);
     final fg = (_focused || widget.filled)
         ? PaTokens.focusLabel
@@ -106,17 +123,15 @@ class _FocusIconButtonState extends State<FocusIconButton> {
                   width: widget.size,
                   height: widget.size,
                   decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-                  child: Center(
-                    child: switch (widget.glyph) {
-                      final glyph? => PlayerGlyphIcon(
-                        glyph,
-                        color: colour,
-                        size: glyphSize,
-                        label: widget.glyphLabel,
-                      ),
-                      null => Icon(widget.icon, color: colour, size: glyphSize),
-                    },
-                  ),
+                  child: _withRing(hi, switch (widget.glyph) {
+                    final glyph? => PlayerGlyphIcon(
+                      glyph,
+                      color: colour,
+                      size: glyphSize,
+                      label: widget.glyphLabel,
+                    ),
+                    null => Icon(widget.icon, color: colour, size: glyphSize),
+                  }),
                 ),
               ),
             ),
@@ -169,9 +184,8 @@ class _FocusListRowState extends State<FocusListRow> {
           Scrollable.ensureVisible(
             context,
             alignment: 0.5,
-            duration: PaMotion.of(
-              context,
-            ).duration(const Duration(milliseconds: 150)),
+            duration: PaMotion.of(context)
+                .duration(const Duration(milliseconds: 150)),
           );
         }
       },

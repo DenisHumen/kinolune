@@ -8,9 +8,12 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+
+import 'drops.dart';
 
 /// Optics of one thickness of glass, in the engine's design units (a lens
 /// is shaded 120 units tall; see the shader).
@@ -32,6 +35,8 @@ class PaLiquidOptics {
     this.caustic = 0.08,
     this.topReflection = 0.3,
     this.topBase = 0.02,
+    this.spectral = 0,
+    this.shade = 0,
   });
 
   /// Share of the `glass.<level>.blur` token kept under the lens: Liquid
@@ -77,16 +82,52 @@ class PaLiquidOptics {
   /// Reflection over the whole face.
   final double topBase;
 
+  /// Dispersed light in the edge: blue, white, amber (DSN-053).
+  final double spectral;
+
+  /// How much bright content behind the glass is held back, so that labels
+  /// read over a white picture while dark colours stay as they are.
+  final double shade;
+
   /// Chips, controls and the player's OSD: nearly clear, the lens shows.
-  static const thin = PaLiquidOptics(frost: 0.15);
+  static const thin = PaLiquidOptics(
+      frost: 0.3, rim: 0.12, fresnel: 0.25, spectral: 0.9, shade: 0.9);
 
   /// Panels, menus, bars.
-  static const regular =
-      PaLiquidOptics(frost: 0.35, magnify: 0.06, dispersion: 0.08);
+  static const regular = PaLiquidOptics(
+      frost: 0.45,
+      magnify: 0.04,
+      dispersion: 0.1,
+      rim: 0.1,
+      fresnel: 0.2,
+      spectral: 0.8,
+      shade: 1.1);
 
   /// Sheets and dialogs: text sits on it, so more frost and less bend.
-  static const thick =
-      PaLiquidOptics(frost: 0.55, refract: 28, magnify: 0.03, dispersion: 0.05);
+  static const thick = PaLiquidOptics(
+      frost: 0.6,
+      refract: 28,
+      magnify: 0.02,
+      dispersion: 0.08,
+      rim: 0.08,
+      fresnel: 0.15,
+      spectral: 0.7,
+      shade: 1.4);
+
+  /// Floating controls (DSN-053, [PaGlassDrops]): almost black, optical, a
+  /// clear spectral edge.
+  static const control = PaLiquidOptics(
+      frost: 0.32,
+      refract: 30,
+      magnify: 0,
+      dispersion: 0.3,
+      rim: 0.08,
+      fresnel: 0.12,
+      inner: 0.03,
+      caustic: 0.02,
+      topReflection: 0.12,
+      spectral: 1,
+      shade: 1.55);
 }
 
 /// The liquid glass shader, loaded once for the app.
@@ -134,8 +175,20 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
     required this.blurSigma,
     required this.saturation,
     required this.tint,
+    this.drops = const [],
+    this.blend = 0,
+    this.glint = -.5,
     super.child,
   });
+
+  /// Shapes of the glass inside the box (DSN-053); empty: the whole box.
+  final List<PaDrop> drops;
+
+  /// Reach of the neck between two drops, logical px.
+  final double blend;
+
+  /// Where the light sits along the glass, -1 (start) to 1 (end).
+  final double glint;
 
   /// Corner radius (one for all corners).
   final double radius;
@@ -161,7 +214,10 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
         saturation: saturation,
         tint: tint,
         devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1,
-      );
+      )
+        ..drops = drops
+        ..blend = blend
+        ..glint = glint;
 
   @override
   void updateRenderObject(BuildContext context, RenderPaLiquidBackdrop r) {
@@ -171,6 +227,9 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
       ..blurSigma = blurSigma
       ..saturation = saturation
       ..tint = tint
+      ..drops = drops
+      ..blend = blend
+      ..glint = glint
       ..devicePixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
   }
 }
@@ -213,6 +272,15 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
   Color _tint;
   set tint(Color v) => _set(_tint != v, () => _tint = v);
 
+  List<PaDrop> _drops = const [];
+  set drops(List<PaDrop> v) => _set(!listEquals(_drops, v), () => _drops = v);
+
+  double _blend = 0;
+  set blend(double v) => _set(_blend != v, () => _blend = v);
+
+  double _glint = -.5;
+  set glint(double v) => _set(_glint != v, () => _glint = v);
+
   double _dpr;
   set devicePixelRatio(double v) => _set(_dpr != v, () => _dpr = v);
 
@@ -223,6 +291,7 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
   }
 
   final _clip = LayerHandle<ClipRRectLayer>();
+  final _clipDrops = LayerHandle<ClipPathLayer>();
   final _filter = LayerHandle<BackdropFilterLayer>();
   Rect? _paintedRect;
   bool _watching = false;
@@ -253,6 +322,24 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     final scale = size.height > 0 ? global.height / (size.height * _dpr) : 1.0;
     final local = Offset.zero & size;
     final r = math.min(_radius, size.shortestSide / 2);
+    if (_drops.isNotEmpty) {
+      _clip.layer = null;
+      _clipDrops.layer = context.pushClipPath(
+        needsCompositing,
+        offset,
+        local,
+        PaDrop.outline(_drops, _blend),
+        (context, offset) {
+          final filter = _filter.layer ??= BackdropFilterLayer();
+          filter.filter =
+              _imageFilter(program, global, r * _dpr * scale, scale);
+          context.pushLayer(filter, super.paint, offset);
+        },
+        oldLayer: _clipDrops.layer,
+      );
+      return;
+    }
+    _clipDrops.layer = null;
     _clip.layer = context.pushClipRRect(
       needsCompositing,
       offset,
@@ -307,6 +394,23 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     f(_tint.b);
     f(_tint.a);
     f(_dpr * scale);
+    f(o.spectral);
+    f(o.shade);
+    f(_glint);
+    final drops = _drops.take(4).toList();
+    f(drops.length.toDouble());
+    final px = _dpr * scale;
+    f(_blend * px);
+    for (var d = 0; d < 4; d++) {
+      final rect = d < drops.length ? drops[d].rect : Rect.zero;
+      f(g.left + rect.left * px);
+      f(g.top + rect.top * px);
+      f(rect.width * px);
+      f(rect.height * px);
+    }
+    for (var d = 0; d < 4; d++) {
+      f(d < drops.length ? drops[d].radius * px : 0);
+    }
     final lens = ui.ImageFilter.shader(shader);
     final sigma = _blurSigma * _dpr * scale;
     if (sigma <= 0.3) return lens;
@@ -340,6 +444,7 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
   @override
   void dispose() {
     _clip.layer = null;
+    _clipDrops.layer = null;
     _filter.layer = null;
     super.dispose();
   }

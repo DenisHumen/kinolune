@@ -329,6 +329,8 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       key: detailPlayKey,
       autofocus: !d.isPhone,
       primary: true,
+      lens: true,
+      progress: progress?.fraction,
       expand: d.isCompact(context),
       icon: Icons.play_arrow_rounded,
       label: progress != null

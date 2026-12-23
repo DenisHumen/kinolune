@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// The movements of the liquid bars (DSN-053): the lens under the chosen tab
+// goes over like a drop — its front edge leaves first, the back edge
+// catches up — and the bar steps back while the page is scrolled down.
+// Everything is a spring, so a new target takes over from wherever the
+// movement is, with its speed.
+
+import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
+
+/// A stretch from [left] to [right] whose edges are springs of their own.
+class LiquidSpan extends ChangeNotifier {
+  LiquidSpan(TickerProvider vsync)
+    : _l = AnimationController.unbounded(vsync: vsync),
+      _r = AnimationController.unbounded(vsync: vsync) {
+    _l.addListener(notifyListeners);
+    _r.addListener(notifyListeners);
+  }
+
+  final AnimationController _l, _r;
+  double? _toLeft, _toRight;
+
+  static final _front = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 520,
+    ratio: .86,
+  );
+  static final _back = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 260,
+    ratio: .9,
+  );
+
+  double get left => _l.value;
+  double get right => _r.value;
+
+  /// It is between two places.
+  bool get moving => _l.isAnimating || _r.isAnimating;
+
+  /// Goes to [left]..[right]; the first time, or with [still], at once.
+  void go(double left, double right, {bool still = false}) {
+    if (left == _toLeft && right == _toRight) return;
+    final first = _toLeft == null;
+    _toLeft = left;
+    _toRight = right;
+    if (first || still) {
+      _l.value = left;
+      _r.value = right;
+      return;
+    }
+    final forward = left > _l.value;
+    _l.animateWith(
+      SpringSimulation(forward ? _back : _front, _l.value, left, _l.velocity),
+    );
+    _r.animateWith(
+      SpringSimulation(forward ? _front : _back, _r.value, right, _r.velocity),
+    );
+  }
+
+  @override
+  void dispose() {
+    _l.dispose();
+    _r.dispose();
+    super.dispose();
+  }
+}
+
+/// 0..1 on a spring, a little past the ends on the way.
+class LiquidStep extends ChangeNotifier {
+  LiquidStep(TickerProvider vsync, {double value = 0})
+    : _c = AnimationController.unbounded(vsync: vsync, value: value),
+      _to = value {
+    _c.addListener(notifyListeners);
+  }
+
+  final AnimationController _c;
+  double _to;
+
+  static final _spring = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 210,
+    ratio: .84,
+  );
+
+  double get value => _c.value;
+
+  void go(double to, {bool still = false}) {
+    if (to == _to) return;
+    _to = to;
+    if (still) {
+      _c.value = to;
+      return;
+    }
+    _c.animateWith(SpringSimulation(_spring, _c.value, to, _c.velocity));
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+}
+
+/// Watches the page under the bars: they step back after a short way down
+/// and return as soon as the page goes up, or at its top.
+class BarsStepBack extends StatefulWidget {
+  const BarsStepBack({super.key, required this.back, required this.child});
+
+  /// True while the bars are stepped back.
+  final ValueNotifier<bool> back;
+  final Widget child;
+
+  /// This far from the top the bars stay whole.
+  static const _keep = 72.0;
+
+  /// The way in one direction before they change.
+  static const _way = 28.0;
+
+  @override
+  State<BarsStepBack> createState() => _BarsStepBackState();
+}
+
+class _BarsStepBackState extends State<BarsStepBack> {
+  double _way = 0;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    if (n is UserScrollNotification && n.direction == ScrollDirection.idle) {
+      _way = 0;
+    }
+    if (n is! ScrollUpdateNotification) return false;
+    final by = n.scrollDelta ?? 0;
+    if (n.metrics.pixels < BarsStepBack._keep) {
+      _way = 0;
+      _set(false);
+      return false;
+    }
+    // The bounce at the end of a list is not a wish to go up.
+    if (n.metrics.outOfRange) return false;
+    if (by.sign != _way.sign) _way = 0;
+    _way += by;
+    if (_way > BarsStepBack._way) _set(true);
+    if (_way < -BarsStepBack._way) _set(false);
+    return false;
+  }
+
+  void _set(bool v) {
+    if (widget.back.value != v) widget.back.value = v;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: widget.child,
+      );
+}
+
+/// Reduce Motion for the liquid bars.
+bool liquidStill(BuildContext context) => PaMotion.of(context).reduceMotion;

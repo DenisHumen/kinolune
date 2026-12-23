@@ -40,6 +40,16 @@ uniform vec2 uLightDir;
 uniform float uLightMix;
 uniform vec4 uTint;        // tint colour (rgb) and how much of it covers the glass
 uniform float uDevicePx;   // physical px per logical px
+uniform float uSpectral;   // dispersed light in the edge (DSN-053)
+uniform float uShade;      // how much bright content is held back
+uniform float uGlint;      // where the light sits along the glass, -1..1
+uniform float uCount;      // drops on this surface; 0: the rect is the glass
+uniform float uBlend;      // reach of the neck between two drops, px
+uniform vec4 uDrop0;       // left, top, width, height, input px
+uniform vec4 uDrop1;
+uniform vec4 uDrop2;
+uniform vec4 uDrop3;
+uniform vec4 uDropRadius;  // px
 
 uniform sampler2D uTexture;
 
@@ -60,7 +70,33 @@ float roundRect(vec2 p, vec2 b, float r) {
 vec2 gHalf;
 float gRadius;
 
-float shape(vec2 p) { return roundRect(p, gHalf, gRadius); }
+float drop(vec2 p, vec4 r, float radius) {
+  vec2 b = r.zw * 0.5 / uUnit;
+  vec2 c = (r.xy + r.zw * 0.5 - uRect.xy - uRect.zw * 0.5) / uUnit;
+  return roundRect(p - c, b, min(radius / uUnit, min(b.x, b.y)));
+}
+
+// Two drops of the same liquid: a neck grows where they come close.
+float join(float a, float b, float k) {
+  float h = max(k - abs(a - b), 0.0) / k;
+  return min(a, b) - h * h * k * 0.25;
+}
+
+float shape(vec2 p) {
+  if (uCount < 0.5) return roundRect(p, gHalf, gRadius);
+  float k = max(uBlend / uUnit, 0.001);
+  float d = drop(p, uDrop0, uDropRadius.x);
+  if (uCount > 1.5) d = join(d, drop(p, uDrop1, uDropRadius.y), k);
+  if (uCount > 2.5) d = join(d, drop(p, uDrop2, uDropRadius.z), k);
+  if (uCount > 3.5) d = join(d, drop(p, uDrop3, uDropRadius.w), k);
+  return d;
+}
+
+// White light spread by the edge: blue outside, amber inside.
+vec3 disperse(float x) {
+  vec3 at = (vec3(x) - vec3(-0.62, 0.0, 0.62)) / vec3(0.62, 0.50, 0.62);
+  return exp(-at * at);
+}
 
 // The reference darkens linear colour; on sRGB values the same factor is k^(1/2.2).
 float dim(float k) { return pow(clamp(k, 0.0, 1.0), 1.0 / 2.2); }
@@ -77,11 +113,9 @@ void main() {
   vec2 local = (frag - centerPx) / uUnit;
   gHalf = uRect.zw * 0.5 / uUnit;
   gRadius = min(uRadius / uUnit, min(gHalf.x, gHalf.y));
+  // Inside or outside, the shader ends in one place: an early return with a
+  // sampler breaks its compilation on Windows (flutter/flutter#190809).
   float dist = shape(local);
-  if (dist > 0.0) {
-    fragColor = vec4(backdrop(frag), 1.0);
-    return;
-  }
   float bevel = min(uBevel, max(gRadius * 1.2, 1.0));
 
   // Surface normal from the bevel height field.
@@ -113,6 +147,11 @@ void main() {
   float nx = local.x / gHalf.x;
   float top = (1.0 - smoothstep(-0.05, 0.75, ny)) * (1.0 - nx * 0.12) * uTopRefl * 0.6 + uTopBase;
   glass *= pow(clamp(1.0 - vec3(1.0, 1.0, 0.72) * top, 0.0, 1.0), vec3(1.0 / 2.2));
+
+  // Bright content is held back, dark content keeps its colour: a label
+  // reads over a white frame and the glass still shows what is behind.
+  float light = dot(glass, vec3(0.2126, 0.7152, 0.0722));
+  glass /= 1.0 + uShade * light;
 
   // Tint of the material (the page colour veil of our tokens).
   glass = mix(glass, uTint.rgb, uTint.a);
@@ -147,6 +186,24 @@ void main() {
 
   // Caustic: warm light gathering inside the bottom edge.
   glass += vec3(1.0, 0.92, 0.86) * smoothstep(0.72, 0.98, depth) * down * uCaustic;
+
+  // The spectral edge (DSN-053): a hair-thin line of dispersed light. It
+  // is brightest where the edge faces the light and opposite to it, runs
+  // out along the straight sides, and takes its strength from the picture
+  // behind the glass: over an empty page the edge is quiet.
+  if (uSpectral > 0.0) {
+    float inside = -dist * uUnit / uDevicePx;  // logical px from the edge
+    float along = clamp(lightCos, -1.0, 1.0);
+    float a = pow(max(along, 0.0), 2.5) * exp(-pow((nx - uGlint) / 0.55, 2.0));
+    float b = pow(max(-along, 0.0), 2.5) * exp(-pow((nx + uGlint) / 0.55, 2.0));
+    float hot = max(a, b * 0.85);
+    float width = mix(0.55, 1.5, hot);
+    float x = (width * 1.25 - inside) / width;
+    float env = dot(backdrop(centerPx + (local - dir * 6.0) * uUnit), vec3(0.2126, 0.7152, 0.0722));
+    // A darkened rim under the line gives the edge its depth.
+    glass *= 1.0 - 0.28 * exp(-pow((inside - width * 2.4) / 1.8, 2.0));
+    glass += disperse(x) * uSpectral * (0.15 + 0.10 * env + hot * (0.42 + 0.8 * env));
+  }
 
   // Antialiased edge against the plain backdrop.
   float aa = 1.0 / uUnit;
