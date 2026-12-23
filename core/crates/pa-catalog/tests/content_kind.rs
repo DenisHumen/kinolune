@@ -90,6 +90,7 @@ fn tmdb(rec: &Arc<Recorder>) -> MetadataProviders {
         anime_titles: None,
         extra: Default::default(),
         ai: None,
+        translator: None,
     }
 }
 

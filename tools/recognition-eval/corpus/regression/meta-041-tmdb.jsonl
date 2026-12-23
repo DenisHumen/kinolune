@@ -12,7 +12,7 @@
 {"ids": {"tmdb": "movie:990410012"}, "kind": "movie", "year": 2016, "titles": ["Экипаж", "Flight Crew"]}
 {"ids": {"tmdb": "movie:990410013"}, "kind": "movie", "year": 2017, "titles": ["Движение вверх", "Three Seconds"]}
 {"ids": {"tmdb": "movie:990410014"}, "kind": "movie", "year": 1975, "titles": ["Ирония судьбы, или С лёгким паром!", "The Irony of Fate"]}
-{"ids": {"tmdb": "movie:990410015"}, "kind": "movie", "year": 2017, "titles": ["Cyborgs: Heroes Never Die"]}
+{"ids": {"tmdb": "movie:990410015"}, "kind": "movie", "year": 2017, "titles": ["Cyborgs: Heroes Never Die"], "original_language": "uk"}
 {"ids": {"tmdb": "movie:990410016"}, "kind": "movie", "year": 2023, "titles": ["Dovbush"]}
 {"ids": {"tmdb": "tv:990410017"}, "kind": "series", "year": 2013, "titles": ["Attack on Titan", "進撃の巨人"], "anime": true, "original_language": "ja"}
 {"ids": {"tmdb": "tv:990410018"}, "kind": "series", "year": 2009, "titles": ["Fullmetal Alchemist: Brotherhood", "鋼の錬金術師 FULLMETAL ALCHEMIST"], "anime": true, "original_language": "ja"}
