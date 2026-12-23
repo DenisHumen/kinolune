@@ -204,6 +204,9 @@ class _Harness {
   final engines = _Engines();
   final chats = <ManualChatFeed>[];
 
+  /// The signed-in user of the chat.
+  String? me;
+
   void register() {
     services.twitch.nativePlayer = (context, target) => openTwitchNative(
       context,
@@ -211,7 +214,7 @@ class _Harness {
       source: source,
       engineFactory: engines.create,
       chat: (context, login) async {
-        final f = ManualChatFeed(channel: login);
+        final f = ManualChatFeed(channel: login, ownLogin: me);
         chats.add(f);
         return f;
       },
@@ -1011,6 +1014,72 @@ void main() {
         await settle(t, 6);
         expect(backend.clipRequests, ['7001']);
         expect(find.byKey(const ValueKey('twitch-clip-ready')), findsOneWidget);
+        await _close(t);
+      });
+    }
+
+    // TWI-052: the chat is hidden, somebody answers the user.
+    for (final (name, ff, size, noted) in [
+      ('phone', FormFactor.phone, const Size(390, 844), true),
+      ('tv', FormFactor.tv, _tv, true),
+      ('computer', FormFactor.desktop, _desktop, false),
+    ]) {
+      testWidgets('a reply while the chat is hidden, on a $name', (t) async {
+        setSurface(t, size);
+        final h = await _harness()
+          ..me = 'moon_watcher';
+        await _play(
+          t,
+          h,
+          const TwitchPlayTarget.live('pixelheron'),
+          formFactor: ff,
+        );
+        // A TV opens without the chat.
+        if (ff != FormFactor.tv) _state(t).toggleChat();
+        await settle(t, 4);
+        final feed = h.chats.single;
+        ChatLine answer(String id, {bool toMe = true}) => ChatLine(
+          id: id,
+          login: 'pixel_owl',
+          fragments: [ChatFragment.text('text $id')],
+          replyTo: toMe ? 'moon_watcher' : 'other',
+          replyParentId: 'p',
+          replyParentLogin: toMe ? 'moon_watcher' : 'other',
+          mention: true,
+        );
+        final notice = find.byKey(const ValueKey('twitch-chat-mention-notice'));
+        Badge badge() {
+          t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
+          return t.widget<Badge>(
+            find.byKey(const ValueKey('twitch-chat-toggle-mentions')),
+          );
+        }
+
+        t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
+        feed.add([LineAdded(answer('one'))]);
+        await settle(t, 4);
+        expect(notice, noted ? findsOneWidget : findsNothing);
+        if (noted) {
+          expect(
+            find.descendant(of: notice, matching: find.text('text one')),
+            findsOneWidget,
+          );
+        }
+        // A highlighted word is counted, but nobody spoke to the user.
+        feed.add([LineAdded(answer('two', toMe: false))]);
+        await settle(t, 4);
+        expect(find.text('text two'), findsNothing);
+        expect(badge().isLabelVisible, isTrue);
+        expect((badge().label! as Text).data, '2');
+        await t.pump(const Duration(seconds: 6));
+        expect(notice, findsNothing);
+
+        // Shown: nothing is missed any more; hidden again: from zero.
+        _state(t).toggleChat();
+        await settle(t, 4);
+        _state(t).toggleChat();
+        await settle(t, 4);
+        expect(badge().isLabelVisible, isFalse);
         await _close(t);
       });
     }

@@ -66,6 +66,7 @@ import '../../flavor.dart';
 import '../../features/twitch/chat/chat_host.dart';
 import '../../features/twitch/chat/chat_model.dart';
 import '../../features/twitch/chat/chat_panel.dart';
+import '../../features/twitch/chat/mention_notice.dart';
 import '../../features/twitch/chat/replay_feed.dart';
 import '../../features/twitch/chat/replay_panel.dart';
 import '../../l10n/l10n.dart';
@@ -403,6 +404,11 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
   /// Chat width beside the video; null: the default share of the window.
   double? _chatWidth;
   var _chatStarted = false;
+
+  /// TWI-052: mentions that came while the chat was hidden, and the last
+  /// line that answered or named the user then.
+  final _missedMentions = ValueNotifier<int>(0);
+  final _addressed = ValueNotifier<ChatLine?>(null);
   bool? _chatOn;
   var _theater = false;
 
@@ -711,6 +717,8 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     }
     _live?.close();
     _vod?.close();
+    _missedMentions.dispose();
+    _addressed.dispose();
     // The panel owns the chat controller; the feed is ours.
     _chat?.close();
     final twitch = _services.twitch;
@@ -1323,18 +1331,30 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
             icon: const Icon(Icons.crop_7_5_rounded),
             onPressed: toggleTheater,
           ),
-        IconButton(
-          key: const ValueKey('twitch-chat-toggle'),
-          color: KColors.onArt,
-          tooltip: (_chatOn ?? true)
-              ? l.twitchPlayerHideChat
-              : l.twitchPlayerShowChat,
-          icon: Icon(
-            (_chatOn ?? true)
-                ? Icons.speaker_notes_off_outlined
-                : Icons.chat_outlined,
+        ValueListenableBuilder<int>(
+          valueListenable: _missedMentions,
+          builder: (context, missed, _) => IconButton(
+            key: const ValueKey('twitch-chat-toggle'),
+            color: KColors.onArt,
+            tooltip: (_chatOn ?? true)
+                ? l.twitchPlayerHideChat
+                : missed > 0
+                ? l.twitchPlayerShowChatMentions(missed)
+                : l.twitchPlayerShowChat,
+            icon: Badge(
+              key: const ValueKey('twitch-chat-toggle-mentions'),
+              isLabelVisible: !(_chatOn ?? true) && missed > 0,
+              backgroundColor: KColors.live,
+              textColor: KColors.onArt,
+              label: Text(missed > 99 ? '99+' : '$missed'),
+              child: Icon(
+                (_chatOn ?? true)
+                    ? Icons.speaker_notes_off_outlined
+                    : Icons.chat_outlined,
+              ),
+            ),
+            onPressed: toggleChat,
           ),
-          onPressed: toggleChat,
         ),
       ],
     ];
@@ -1513,6 +1533,8 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                 key: const ValueKey('twitch-player-chat'),
                 feed: feed,
                 onReopen: widget.chat == null ? _reopenChat : null,
+                missedMentions: _missedMentions,
+                onAddressed: (line) => _addressed.value = line,
               ),
       ),
     );
@@ -1520,13 +1542,14 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       valueListenable: SystemPip.instance.active,
       builder: (context, pip, _) => LayoutBuilder(
         builder: (context, c) {
+          // TWI-051: the mini window shows only the video too.
+          final videoOnly = pip || TwitchMiniMode.of(context);
           final layout = twitchChatLayout(
             size: c.biggest,
             formFactor: f,
             chatOn: _chatOn ?? true,
             theater: _theater,
-            // TWI-051: the mini window shows only the video too.
-            pip: pip || TwitchMiniMode.of(context),
+            pip: videoOnly,
           );
           switch (layout) {
             case TwitchChatLayout.none:
@@ -1535,7 +1558,27 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                 fit: StackFit.expand,
                 children: [
                   video,
-                  Offstage(child: chat),
+                  // Its tickers stop: emotes cost nothing, and the panel
+                  // counts the mentions the user does not see (TWI-052).
+                  Offstage(
+                    child: ExcludeFocus(
+                      child: TickerMode(enabled: false, child: chat),
+                    ),
+                  ),
+                  if (!videoOnly && f != FormFactor.desktop)
+                    SafeArea(
+                      child: Align(
+                        alignment: AlignmentDirectional.topEnd,
+                        child: Padding(
+                          padding: EdgeInsets.all(f == FormFactor.tv ? 48 : 12),
+                          child: ChatMentionNotice(
+                            line: _addressed,
+                            ownLogin: feed.ownLogin,
+                            onTap: f == FormFactor.tv ? null : toggleChat,
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               );
             case TwitchChatLayout.below:
