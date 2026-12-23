@@ -34,6 +34,7 @@
 | Настройки | Там же | Работа приложения |
 | Адреса ваших источников (SMB, NFS, WebDAV, Plex, Jellyfin, Emby, ваш сервер) | Там же | Подключение к источникам |
 | **Пароли, токены и API-ключи** (сетевые папки, Plex/Jellyfin/Emby, Twitch, Trakt, OpenSubtitles, AniDB, ваши ключи TMDB, TVDB, LLM и др.) | **Системное защищённое хранилище:** Keychain (iOS, iPadOS, tvOS, macOS), Android Keystore, Windows Credential Manager/DPAPI, Secret Service (Linux). Если на Linux его нет — зашифрованный файл, и приложение предупредит об этом | Вход в ваши сервисы. В логи и отчёты секреты не попадают: они маскируются |
+| Копия для Apple Watch: последний главный экран (названия, прогресс до шести недосмотренных) и показанные картинки, до 20 МБ и не дольше 30 дней | Кэш приложения на ваших часах. **Не хранится**, если включён App Lock или у профиля свой PIN; стирается, когда часы узнают от iPhone о блокировке или смене профиля | Показ медиатеки на часах. Данные идут с iPhone на часы средствами Apple и не попадают к нам |
 | Логи | Папка приложения, с ротацией | Диагностика; пути и токены из логов вырезаются |
 | Отчёты о сбоях | Папка приложения, **только при включённой настройке** | Диагностика (§6) |
 
@@ -164,6 +165,7 @@ It does not cover the third-party services the app contacts (§4), app stores (A
 | Settings | Same | App operation |
 | Your sources (SMB, NFS, WebDAV, Plex, Jellyfin, Emby, your server) | Same | Connecting to them |
 | **Passwords, tokens and API keys** (shares, Plex/Jellyfin/Emby, Twitch, Trakt, OpenSubtitles, AniDB, your own TMDB/TVDB/LLM keys, …) | **OS secure storage:** Keychain (iOS, iPadOS, tvOS, macOS), Android Keystore, Windows Credential Manager/DPAPI, Secret Service (Linux). If unavailable on Linux, an encrypted file is used and the app warns you | Signing in to your services. Secrets are masked in logs and reports |
+| Copy for Apple Watch: the last home screen (titles, progress of up to six unfinished ones) and the pictures shown, up to 20 MB and no longer than 30 days | Cache of the app on your watch. **Not kept** when App Lock is on or the profile has its own PIN; erased once the watch hears from the iPhone about a lock or another profile | Showing your library on the watch. The data goes from the iPhone to the watch by Apple's means and never reaches us |
 | Logs | App folder, rotated | Diagnostics; paths and tokens are stripped |
 | Crash reports | App folder, **only if enabled** | Diagnostics (§6) |
 
