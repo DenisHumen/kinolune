@@ -252,6 +252,7 @@
 | [0260](0260-nfs-own-client.md) | NFS-бэкенд: свой клиент NFSv3 и v4.0 на Rust вместо libnfs | Предложен | NET-005 |
 | [0261](0261-ios-background-downloads.md) | Фоновые загрузки на iOS: процесс держит `BGContinuedProcessingTask` (iOS 26), остаток докачивает `BGProcessingTask`; фонового `URLSession` нет | Предложен | NET-022 |
 | [NNNN](NNNN-cluster-compaction-and-catch-up.md) | Кластер сжимает журналы, отставший сервер догоняет по кадру `base`; «забыть» сервер — не отзыв доступа | Предложен | SYNC-019 |
+| [NNNN](NNNN-server-takes-app-ops-into-its-log.md) | Сервер пишет операции приложений в свой журнал: запуски приложения не растят вектор версий | Предложен | SYNC-024 |
 
 ## Запланированные ADR
 
