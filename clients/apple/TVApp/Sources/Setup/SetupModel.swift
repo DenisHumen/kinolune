@@ -98,9 +98,11 @@ final class SetupModel: ObservableObject {
         } elsewhere: { [weak self] device, item in
             Task { @MainActor in self?.onPlayingElsewhere?(device, item) }
         })
-        // In order: «closed» must not overtake the last state.
+        // In order: «closed» must not overtake the last state, nor
+        // «playing» the state of the title that was asked for (EXT-005).
         let queue = DispatchQueue(label: "app.kinolune.tv.remote", qos: .utility)
         RemoteLink.shared.tell = { playing in queue.async { made.tellPlaying(playing) } }
+        RemoteLink.shared.answer = { ask, answer in queue.async { made.answer(ask, answer) } }
         LivePlayback.shared.tell = { beat in queue.async { made.beat(beat) } }
         await foreground()
         if fillWhenOpen {

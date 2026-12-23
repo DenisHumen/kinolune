@@ -24,6 +24,8 @@ final class FakePlayerBackend: PlayerBackend {
     var closed = false
     var playing = false
     var videoSuspended = false
+    /// What the engine says about the file; 0: it does not know.
+    var durationMs: UInt64 = 3_000_000
     /// The file does not open, with this message.
     var refuses: String?
     var fallback: (() throws -> PlayerBackend)?
@@ -37,7 +39,7 @@ final class FakePlayerBackend: PlayerBackend {
             emit(.error(error: .Unsupported(details: refuses)))
             return
         }
-        emit(.loaded(durationMs: 3_000_000, videoWidth: 1920, videoHeight: 1080))
+        emit(.loaded(durationMs: durationMs, videoWidth: 1920, videoHeight: 1080))
         emit(.tracksChanged(audio: SimulatedBackend.audio, subtitles: SimulatedBackend.subtitles))
         emit(.position(positionMs: request.startPositionMs, bufferedMs: request.startPositionMs))
         if request.play { try play() }
@@ -91,6 +93,9 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
     /// Items the core picked the system player for.
     var systemPlayer: Set<String> = []
     var askPassword = false
+    /// What the source says about every file.
+    var check = PlayCheck.ready
+    var durationMs: UInt64 = 3_000_000
     var segments: [PlaySkipSegment] = []
     var seekPreviews: SeekPreviews?
     /// Runs inside `checkPlay` (off the main actor), as a slow NAS would.
@@ -104,7 +109,7 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
         return PlayTarget(
             itemId: itemID, kind: episode ? .episode : .movie, title: "Title \(itemID)",
             showTitle: episode ? "Show" : nil, posterUrl: "https://example.invalid/p.jpg", season: episode ? 1 : nil, episode: episode ? 1 : nil,
-            uris: ["http://127.0.0.1:1/token/1/\(itemID).mkv"], systemPlayer: systemPlayer.contains(itemID), startPositionMs: resumeMs, durationMs: 3_000_000,
+            uris: ["http://127.0.0.1:1/token/1/\(itemID).mkv"], systemPlayer: systemPlayer.contains(itemID), startPositionMs: resumeMs, durationMs: durationMs,
             sourceId: 7, relPath: "\(itemID).mkv", sourceName: "NAS",
             passwordMissing: false,
             subtitles: [PlaySubtitle(uri: "http://127.0.0.1:1/token/1/\(itemID).en.srt", title: "\(itemID).en.srt",
@@ -119,7 +124,7 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
         if askPassword, lock.withLock({ _passwords[target.sourceId] }) == nil {
             return .passwordNeeded(sourceId: target.sourceId, sourceName: "NAS", username: "viewer")
         }
-        return .ready
+        return check
     }
 
     func saveProgress(itemID: String, positionMs: UInt64, durationMs _: UInt64, watched: Bool) throws {
@@ -367,6 +372,27 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(library.passwords[7], "typed")
         XCTAssertEqual(m.phase, .playing)
         XCTAssertEqual(backend.opened.count, 1)
+    }
+
+    /// EXT-005: asked before anything is closed; a source that says nothing
+    /// does not hold the answer.
+    func testWhyATitleCannotOpen() async {
+        let all: [(PlayCheck, String?)] = [
+            (.ready, nil),
+            (.passwordNeeded(sourceId: 7, sourceName: "NAS", username: nil), "password"),
+            (.unreachable(details: "x"), "source_off"),
+            (.notFound(details: "x"), "not_found"),
+            (.failed(details: "x"), "failed"),
+        ]
+        for (check, why) in all {
+            library.check = check
+            let said = await PlayerModel.refusal(of: "m1", in: library)
+            XCTAssertEqual(said, why)
+        }
+        library.check = .ready
+        library.duringCheck = { _ in Thread.sleep(forTimeInterval: 1) }
+        let silent = await PlayerModel.refusal(of: "m1", in: library, limit: .milliseconds(50))
+        XCTAssertEqual(silent, "source_off")
     }
 
     func testSplitMoviesPlayAsOneEDLTimeline() {
