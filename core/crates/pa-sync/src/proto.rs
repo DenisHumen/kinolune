@@ -29,6 +29,8 @@
 //!   [`Message::Vv`], [`Message::Want`] and [`Message::Digest`] run
 //!   anti-entropy. A peer of protocol 1 ignores them and keeps the journal
 //!   cursors.
+//! - `base` says where compacted logs go on (SYNC-019, [`BaseFrame`]). A
+//!   peer that does not know it ignores it and still gets the ops.
 //! - `time` measures the clock offset between two nodes with four stamps,
 //!   as NTP does (SYNC-018, [`crate::skew`]). A peer that does not know it
 //!   ignores it, so it needs no new protocol version.
@@ -42,7 +44,7 @@ use crate::Error;
 use crate::hlc::{Hlc, is_valid_device_id};
 use crate::input::InputFrame;
 use crate::music::MusicFrame;
-use crate::nodelog::{Digest, LogMeta, Range, VersionVector};
+use crate::nodelog::{BaseFrame, Digest, LogMeta, Range, VersionVector};
 use crate::op::{Op, OpId, check_ref};
 use crate::outbox;
 use crate::remote::RemoteFrame;
@@ -470,6 +472,9 @@ pub enum Message {
     /// Digest of the materialised state (protocol 2).
     #[serde(rename = "digest")]
     Digest(DigestFrame),
+    /// Where the sender's compacted logs go on (SYNC-019).
+    #[serde(rename = "base")]
+    Base(BaseFrame),
     /// Clock offset measurement (SYNC-018). Point to point, never stored.
     #[serde(rename = "time")]
     Time(TimeFrame),
@@ -543,6 +548,7 @@ impl Message {
             Self::Vv(v) => v.vv.validate(),
             Self::Want(r) => r.validate(),
             Self::Digest(d) => d.digest.validate(),
+            Self::Base(b) => b.validate(),
             Self::Time(t) => {
                 if t.t2.is_some() != t.t3.is_some() {
                     return Err(Error::Invalid("time stamps"));

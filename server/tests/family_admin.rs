@@ -309,8 +309,36 @@ async fn the_owner_merges_two_servers_from_the_app() {
     assert_eq!(found.items.len(), 1, "search: one card");
     assert_eq!(found.items[0].sources.len(), 2, "search: two sources");
 
+    // SYNC-019: what the app shows about a member; one that is connected
+    // cannot be taken off the list.
+    let (oa, b_id) = (Arc::clone(&owner_a), b.id.clone());
+    blocking(move || {
+        // Its name and vector come right after the handshake.
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        let m = loop {
+            let m = oa.family_status().unwrap().members.remove(0);
+            if m.name.is_some() && m.lag_ops.is_some() && m.last_seen_ms.is_some() {
+                break m;
+            }
+            assert!(std::time::Instant::now() < until, "{m:?}");
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        assert_eq!((m.silent_since_ms, m.needs_update), (None, None));
+        let refused = oa.remove_family_member(&b_id);
+        assert!(matches!(refused, Err(Error::Status(409, _))), "{refused:?}");
+        let refused = oa.remove_family_member("nobody");
+        assert!(matches!(refused, Err(Error::NotFound(_))), "{refused:?}");
+    })
+    .await;
+
     // B is switched off: only its own titles go, silently.
     b.stop().await;
+    let (oa, b_id) = (Arc::clone(&owner_a), b.id.clone());
+    eventually("B is off the list", move || {
+        oa.remove_family_member(&b_id).ok()?;
+        Some(oa.family_status().unwrap())
+    })
+    .await;
     let f = family.clone();
     let (all, offline) = blocking(move || titles(&f)).await;
     assert_eq!(all, [t("Arrival", 1), t("Dune", 1)]);
