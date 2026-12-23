@@ -559,7 +559,8 @@ func TestUpdateProxy(t *testing.T) {
 	r = c.do("PUT", "/api/v1/system/update/settings", map[string]string{"window": "02:00-04:00"})
 	want(t, r, 200, "")
 	// alpha-updated's own errors pass through unchanged.
-	want(t, c.do("POST", "/api/v1/system/update/rollback", map[string]bool{"reboot": true}), 409, "conflict")
+	r = c.do("POST", "/api/v1/system/update/rollback", map[string]any{"reboot": true, "confirm": confirmToken(t, c, "rollback", map[string]any{"reboot": true})})
+	want(t, r, 409, "conflict")
 	want(t, c.do("GET", "/api/v1/system/update/../../../v1/status", nil), 404, "")
 	want(t, c.do("GET", "/api/v1/system/update/nope", nil), 404, "not_found")
 	want(t, c.do("PATCH", "/api/v1/system/update/settings", nil), 405, "method_not_allowed")
@@ -577,6 +578,60 @@ func TestUpdateProxy(t *testing.T) {
 	// Agent down.
 	e.stopUpd()
 	want(t, c.do("GET", "/api/v1/system/update/status", nil), 502, "update_agent_unavailable")
+}
+
+// confirmToken asks for the token of an update request that reboots.
+func confirmToken(t *testing.T, c *client, action string, body map[string]any) string {
+	t.Helper()
+	r := c.do("POST", "/api/v1/system/update/"+action, body)
+	want(t, r, 409, "confirmation_required")
+	token, _ := r.body["confirm_token"].(string)
+	if token == "" || r.body["action"] != "update-"+action || r.body["expires_in"] != float64(60) {
+		t.Fatalf("%s", r.raw)
+	}
+	return token
+}
+
+// Installing at once and rolling back reboot the server: both need the
+// one-time token (DIST-039). The maintenance window does not.
+func TestUpdateConfirmation(t *testing.T) {
+	e := newEnv(t)
+	c := e.admin()
+	apply, rollback := "/api/v1/system/update/apply", "/api/v1/system/update/rollback"
+	now := map[string]any{"when": "now"}
+	with := func(body map[string]any, token string) map[string]any {
+		out := map[string]any{"confirm": token}
+		for k, v := range body {
+			out[k] = v
+		}
+		return out
+	}
+	// Whatever is not exactly the window is confirmed; nothing reaches the agent.
+	for _, b := range []any{nil, map[string]any{}, now, map[string]any{"when": "Maintenance"}, map[string]any{"when": 1}} {
+		want(t, c.do("POST", apply, b), 409, "confirmation_required")
+	}
+	want(t, c.do("POST", rollback, nil), 409, "confirmation_required")
+	want(t, c.do("POST", rollback, map[string]any{"reboot": false, "when": "maintenance"}), 409, "confirmation_required")
+	want(t, c.do("POST", apply, with(now, "wrong")), 409, "confirmation_invalid")
+	want(t, c.do("POST", apply, []string{"x"}), 400, "bad_request")
+	// A token belongs to its action and session, and works once.
+	want(t, c.do("POST", rollback, with(nil, confirmToken(t, c, "apply", now))), 409, "confirmation_invalid")
+	want(t, c.do("POST", "/api/v1/power/reboot", with(nil, confirmToken(t, c, "apply", now))), 409, "confirmation_invalid")
+	want(t, e.admin().do("POST", apply, with(now, confirmToken(t, c, "apply", now))), 409, "confirmation_invalid")
+	token := confirmToken(t, c, "apply", now)
+	e.offset.Store(int64(2 * time.Minute))
+	want(t, c.do("POST", apply, with(now, token)), 409, "confirmation_invalid")
+	if got := e.updated.requests(); len(got) != 0 {
+		t.Fatalf("reached the agent without a confirmation: %q", got)
+	}
+	token = confirmToken(t, c, "apply", now)
+	c.do("POST", apply, with(now, token))
+	want(t, c.do("POST", apply, with(now, token)), 409, "confirmation_invalid")
+	c.do("POST", apply, map[string]any{"when": "maintenance"})
+	// The agent refuses unknown fields: our token does not reach it.
+	if got, exp := e.updated.requests(), []string{`POST /v1/update/apply {"when":"now"}`, `POST /v1/update/apply {"when":"maintenance"}`}; !slices.Equal(got, exp) {
+		t.Fatalf("forwarded %q\nwant %q", got, exp)
+	}
 }
 
 func TestSystemInfo(t *testing.T) {

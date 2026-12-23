@@ -144,6 +144,14 @@ impl FollowSink for Replica {
     }
 }
 
+fn origin(replica: &Replica, now_ms: i64) -> Origin {
+    if replica.is_past(now_ms) {
+        Origin::Past { at_ms: now_ms }
+    } else {
+        Origin::Local
+    }
+}
+
 impl ProgressSink for Replica {
     fn device_id(&self) -> &str {
         Replica::device_id(self)
@@ -156,7 +164,7 @@ impl ProgressSink for Replica {
         now_ms: i64,
     ) -> Result<(), SinkError> {
         let op = self.record(conn, op_body(change.clone()), now_ms)?;
-        progress_parts::apply(conn, &change, &part_stamp(&op)?, Origin::Local)?;
+        progress_parts::apply(conn, &change, &part_stamp(&op)?, origin(self, now_ms))?;
         Ok(())
     }
 }
@@ -185,7 +193,8 @@ impl ProgressSink for AliasedSink<'_> {
             self.aliases.clone(),
             now_ms,
         )?;
-        progress_parts::apply(conn, &change, &part_stamp(&op)?, Origin::Local)?;
+        let origin = origin(self.replica, now_ms);
+        progress_parts::apply(conn, &change, &part_stamp(&op)?, origin)?;
         Ok(())
     }
 }
