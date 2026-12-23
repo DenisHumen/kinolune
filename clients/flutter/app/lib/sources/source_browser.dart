@@ -195,6 +195,9 @@ class CatalogSourceBrowser implements SourceBrowser {
   final RustLibrary library;
   final SourceManager manager;
 
+  /// Folders read for [fileEntry]: many files of one folder ask once.
+  final _folders = <(String, String), Future<Map<String, BrowseEntry>>>{};
+
   Future<List<BrowseEntry>> _catalog(String sourceId, String dir) async {
     try {
       return [
@@ -238,10 +241,13 @@ class CatalogSourceBrowser implements SourceBrowser {
   Future<BrowseEntry?> fileEntry(ManagedSource source, String relPath) async {
     final slash = relPath.lastIndexOf('/');
     final dir = slash < 0 ? '' : relPath.substring(0, slash);
-    for (final e in await _catalog(source.id, dir)) {
-      if (!e.isFolder && e.relPath == relPath) return e;
-    }
-    return null;
+    final files = _folders[(source.id, dir)] ??= () async {
+      return {
+        for (final e in await _catalog(source.id, dir))
+          if (!e.isFolder) e.relPath: e,
+      };
+    }();
+    return (await files)[relPath];
   }
 
   @override

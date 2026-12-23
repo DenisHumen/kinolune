@@ -40,7 +40,9 @@ final class OpenFiles: NSObject {
         let paths = args["paths"] as? [String] ?? []
         self.answer(result) {
           // The first file ends up on top.
-          for path in paths.reversed() { self.recents.note(path, profile: profile) }
+          for path in paths.prefix(RecentFiles.limit).reversed() {
+            self.recents.note(path, profile: profile)
+          }
           return self.recents.list(profile: profile)
         }
       case "recents":
