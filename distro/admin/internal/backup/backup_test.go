@@ -186,3 +186,25 @@ func TestS3Probe(t *testing.T) {
 		}
 	}
 }
+
+// A storage that does not answer is a failure soon, not after restic's
+// quarter of an hour; one that refuses is left to restic to word.
+func TestS3Reach(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }))
+	m, tg := &Manager{}, Target{Spec: s3()}
+	tg.Endpoint = srv.URL
+	if err := m.s3reach(context.Background(), tg, Secret{"AK", "SK"}); err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+	if testing.Short() {
+		return
+	}
+	start := time.Now()
+	if err := m.s3reach(context.Background(), tg, Secret{"AK", "SK"}); ErrorCode(err) != FailNetwork {
+		t.Fatalf("%v", err)
+	}
+	if d := time.Since(start); d > time.Minute {
+		t.Fatalf("took %v", d)
+	}
+}

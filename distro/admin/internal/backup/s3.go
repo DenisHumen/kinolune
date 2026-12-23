@@ -60,6 +60,24 @@ func (m *Manager) s3probe(ctx context.Context, t Target, sec Secret) ([]string, 
 	return warn, nil
 }
 
+// s3reach: the storage answers, whatever it says. restic itself goes on
+// trying for a quarter of an hour, which is right in the middle of a copy and
+// far too long before one: the owner would look at "copying" all that time.
+func (m *Manager) s3reach(ctx context.Context, t Target, sec Secret) error {
+	var err error
+	for _, wait := range []time.Duration{0, 5 * time.Second, 15 * time.Second} {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
+		}
+		if _, err = m.s3do(ctx, t, sec, http.MethodHead, "/"+t.Bucket, ""); err == nil {
+			return nil
+		}
+	}
+	return failed(FailNetwork, "%w", err)
+}
+
 // s3do sends one empty request signed with AWS Signature Version 4.
 func (m *Manager) s3do(ctx context.Context, t Target, sec Secret, method, path, query string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(t.Endpoint, "/")+path, nil)

@@ -488,6 +488,11 @@ func (m *Manager) open(ctx context.Context, t Target, f func(env []string) error
 	if err != nil {
 		return err
 	}
+	if t.Kind == KindS3 {
+		if err := m.s3reach(ctx, t, sec); err != nil {
+			return err
+		}
+	}
 	return m.withDisk(ctx, t, func() error {
 		env, err := m.env(ctx, t, sec, m.file("keys", t.ID))
 		if err != nil {
