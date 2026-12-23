@@ -148,8 +148,8 @@ pub enum Error {
     Library(#[from] pa_library::Error),
 }
 
-/// How old a change may be to count as made now ([`Replica::change_time`]).
-pub const PAST_MS: u64 = 60 * 1000;
+/// How old a change may be to count as made now ([`Replica::is_past`]).
+const PAST_MS: u64 = 60 * 1000;
 
 /// Sync state of one device: its clock and the merged state. The state is
 /// in memory; persisting it into library tables is up to the caller.
@@ -234,17 +234,12 @@ impl Replica {
         &mut self.clock
     }
 
-    /// The time [`Replica::record`] would stamp a change made at `now_ms`
-    /// with. A moment more than [`PAST_MS`] ago was not read from this
-    /// device's clock just now (a mark of a tracker, the state of a media
-    /// server): it stays as it is, although its op gets a stamp of today.
-    pub fn change_time(&self, now_ms: i64) -> i64 {
+    /// Whether a change of `now_ms` was not read from this device's clock just
+    /// now, but happened earlier: a mark of a tracker, the state of a media
+    /// server. Its op gets a stamp of today, its row keeps the moment.
+    pub fn is_past(&self, now_ms: i64) -> bool {
         let physical = u64::try_from(now_ms).unwrap_or(0);
-        if self.time.physical_ms().saturating_sub(physical) > PAST_MS {
-            return now_ms;
-        }
-        let hlc = self.time.tick(&mut self.clock.clone(), physical);
-        i64::try_from(hlc.wall_ms).unwrap_or(now_ms)
+        self.time.physical_ms().saturating_sub(physical) > PAST_MS
     }
 
     /// Records a local change at `now_ms` (Unix ms): stamps it, applies it

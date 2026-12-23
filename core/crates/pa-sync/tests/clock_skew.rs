@@ -11,7 +11,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use pa_library::progress::{self, PositionReport, Thresholds};
+use pa_library::progress::{self, ContinueQuery, PositionReport, Thresholds};
 use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
 use pa_sync::proto::{self, Message, TimeFrame};
@@ -694,4 +694,18 @@ fn an_imported_moment_keeps_its_time() {
     let long_ago = T0 - 30 * DAY;
     let at = save(&mut conn, &mut pc, 40 * MIN, long_ago);
     assert_eq!(at, long_ago.cast_signed());
+
+    // Hidden from «Continue» since then: an import does not bring it back.
+    let shown = |conn: &Connection| {
+        progress::continue_watching(conn, &Thresholds::default(), 1, &ContinueQuery::default())
+            .unwrap()
+            .len()
+    };
+    assert_eq!(shown(&conn), 1);
+    let now = (T0 + 5 * MIN).cast_signed();
+    progress::hide_from_continue(&conn, 1, &film(), now).unwrap();
+    save(&mut conn, &mut pc, 41 * MIN, long_ago + MIN);
+    assert_eq!(shown(&conn), 0);
+    save(&mut conn, &mut pc, 42 * MIN, T0 + 5 * MIN);
+    assert_eq!(shown(&conn), 1);
 }
