@@ -72,7 +72,9 @@ import '../widgets/k_overlays.dart';
 /// the heartbeats of the session ([HandoffController.report]).
 ///
 /// Without [askVersion] a movie with several versions plays its default one:
-/// another device asked for it (EXT-002).
+/// another device asked for it (EXT-002). Media3 is not used then: it tells
+/// no state, so the remote could neither see nor control it (EXT-005). Once
+/// [wanted] says no, a player that is not open yet does not open.
 Future<void> playVideo(
   BuildContext context,
   LibraryItem original, {
@@ -80,12 +82,14 @@ Future<void> playVideo(
   bool fromStart = false,
   ServerTranscode? transcode,
   bool askVersion = true,
+  bool Function()? wanted,
 }) async {
   // SRV-025: a title only the user's servers have picks its server.
   if (isFamilyItem(original)) return openFamilyTitle(context, original);
   // LIB-010: a movie with several versions asks which one to play.
   final item = askVersion ? await chooseVersion(context, original) : original;
   if (item == null || !context.mounted) return;
+  bool dropped() => !(wanted?.call() ?? true);
   // LIB-020: a disc image and the like say why instead of opening the player.
   if (item.unplayable case final reason?) {
     return showUnplayable(context, reason);
@@ -94,7 +98,7 @@ Future<void> playVideo(
   // PLAY-017: a Blu-ray or DVD plays its main title; a protected one says
   // so instead.
   final disc = await discOf(services.library, item);
-  if (!context.mounted) return;
+  if (!context.mounted || dropped()) return;
   if (disc?.protection != null) {
     return showUnplayable(context, Unplayable.protectedDisc);
   }
@@ -108,7 +112,7 @@ Future<void> playVideo(
     startPositionMs,
     fromStart: fromStart,
   );
-  if (!context.mounted) return;
+  if (!context.mounted || dropped()) return;
   final request = await _request(
     services,
     l,
@@ -117,22 +121,29 @@ Future<void> playVideo(
     transcode: transcode,
     disc: disc,
   );
-  if (!context.mounted) return;
+  if (!context.mounted || dropped()) return;
   // UI-014: track panels across the top with tabs for the remote.
   final tv = FormFactorScope.of(context) == FormFactor.tv;
   final reporter = JellyfinReporter(services.jellyfin);
   // SYNC-011: start/pause/stop of what plays reach Trakt.
   final trakt = TraktScrobbler(services.trakt);
+  // PLAY-012: the OSD's cast button reads the engine's position.
+  final engineRef = _EngineRef()..item = item;
   // PLAY-AND-003: Media3 (beta) plays the file natively; the standard
   // player opens when it cannot. PLAY-AND-007: what Auto gives the libmpv
   // fallback (AVI, WMV…) goes there without starting Media3.
-  if (androidPlayerChoiceAvailable &&
+  if (askVersion &&
+      androidPlayerChoiceAvailable &&
       services.androidPlayer.value == AndroidPlayer.media3 &&
       media3Plays(request.uri) &&
       await media3Chosen(services.library, item, request.uri) &&
       context.mounted) {
-    handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
-    final saver = _saver(services, item, reporter, null, trakt);
+    engineRef.player = handoff.begin(
+      item.id,
+      start,
+      durationMs: item.durationMs ?? 0,
+    );
+    final saver = _saver(services, item, reporter, engineRef, trakt);
     final last = await playInMedia3(
       request,
       itemId: item.id,
@@ -141,7 +152,7 @@ Future<void> playVideo(
     );
     if (last != null) {
       saver(last.positionMs, last.durationMs);
-      handoff.end();
+      handoff.end(player: engineRef.player);
       reporter.close();
       trakt.close();
       if (musicInterrupted) offerMusicResume(services, messenger, l);
@@ -160,15 +171,18 @@ Future<void> playVideo(
   // (read before the player opens, so the first audio starts right).
   final passthrough = AudioPassthrough(mode: services.audioOutputMode.value);
   await passthrough.prepare();
-  if (!context.mounted) return;
-  handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
-  // PLAY-012: the OSD's cast button reads the engine's position.
-  final engineRef = _EngineRef()..item = item;
+  if (!context.mounted || dropped()) return;
+  engineRef.player = handoff.begin(
+    item.id,
+    start,
+    durationMs: item.durationMs ?? 0,
+  );
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => HandoffScope(
         controller: handoff,
+        player: engineRef.player,
         child: PlayerScreen(
           request: request,
           engineFactory: engineRef.wrap(
@@ -417,6 +431,9 @@ class _EngineRef {
   /// The item playing now (Up Next moves it on).
   late LibraryItem item;
 
+  /// Its handoff session ([HandoffController.begin]).
+  Object? player;
+
   PlayerEngineFactory wrap(PlayerEngineFactory base) =>
       ({bool video = true}) => engine = base(video: video);
 }
@@ -597,7 +614,7 @@ void Function(int, int) _saver(
         updatedAt: DateTime.now(),
       ),
     );
-    services.handoff.report(item.id, pos, dur);
+    services.handoff.report(item.id, pos, dur, player: playing?.player);
     reporter.report(item.id, pos);
     trakt?.report(item.id, pos, dur);
   };

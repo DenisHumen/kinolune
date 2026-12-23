@@ -70,6 +70,7 @@ class HandoffController extends ChangeNotifier {
 
   // The session of this device.
   String? _itemId;
+  Object? _player;
   PlayerEngine? _engine;
   ResumeHint? _baseline;
   int _lastPos = 0;
@@ -78,6 +79,10 @@ class HandoffController extends ChangeNotifier {
 
   /// Item playing here, if any.
   String? get playingItemId => _itemId;
+
+  /// The player the session belongs to: what [begin] returned. Up Next
+  /// keeps it, another player gets another one.
+  Object? get player => _itemId == null ? null : _player;
 
   /// The engine that plays it, once there is one.
   PlayerEngine? get engine => _itemId == null ? null : _engine;
@@ -210,8 +215,17 @@ class HandoffController extends ChangeNotifier {
   }
 
   /// [itemId] starts here at [startMs]: other devices of the profile pause
-  /// it (takeover) and see it playing.
-  void begin(String itemId, int startMs, {int durationMs = 0}) {
+  /// it (takeover) and see it playing. Returns the player for [report] and
+  /// [end]: one that closes late must not touch the session of the next.
+  Object begin(String itemId, int startMs, {int durationMs = 0}) {
+    // The player before it is still closing: its engine is not the new one.
+    if (_itemId != null) _engine = null;
+    final player = _player = Object();
+    _begin(itemId, startMs, durationMs);
+    return player;
+  }
+
+  void _begin(String itemId, int startMs, int durationMs) {
     if (_itemId != null && _itemId != itemId) _stop();
     _itemId = itemId;
     _lastPos = startMs;
@@ -226,12 +240,12 @@ class HandoffController extends ChangeNotifier {
 
   /// A progress report of the player for [itemId] (every second while
   /// playing, on pause, seek and exit): the heartbeat. An Up Next item
-  /// starts a new session.
-  void report(String itemId, int positionMs, int durationMs) {
+  /// starts a new session of the same [player].
+  void report(String itemId, int positionMs, int durationMs, {Object? player}) {
     // A late report after the player closed starts nothing.
-    if (_itemId == null) return;
+    if (_itemId == null || !_owns(player)) return;
     if (_itemId != itemId) {
-      begin(itemId, positionMs, durationMs: durationMs);
+      _begin(itemId, positionMs, durationMs);
       return;
     }
     _lastPos = positionMs;
@@ -250,11 +264,15 @@ class HandoffController extends ChangeNotifier {
     _beat(_state);
   }
 
-  /// The player closed.
-  void end() {
-    if (_itemId == null) return;
+  /// [player] has the session; null does not say which one it is.
+  bool _owns(Object? player) => player == null || identical(player, _player);
+
+  /// The [player] closed.
+  void end({Object? player}) {
+    if (_itemId == null || !_owns(player)) return;
     _stop();
     _engine = null;
+    _player = null;
     _baseline = null;
     offer.value = null;
     pausedFor.value = null;
