@@ -162,6 +162,11 @@ pub struct AnidbEpisode {
     #[serde(rename = "type")]
     pub kind: String,
     pub number: u32,
+    /// Predictions only: the AniDB entry the number counts in. Every season
+    /// of a series is an entry of its own, so a number of another entry than
+    /// the label's is not the same episode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

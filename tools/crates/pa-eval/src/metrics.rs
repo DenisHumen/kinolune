@@ -123,6 +123,7 @@ pub fn score_item(
             let got = prediction.and_then(|p| keys(p.episodes.iter().map(Some), scheme));
             let ok = decision == Decision::Auto
                 && work == WorkOutcome::Correct
+                && (scheme != "anidb" || same_entry(work_label, prediction))
                 && got.as_ref() == Some(&want);
             episodes.insert(scheme.to_owned(), ok);
         }
@@ -175,6 +176,17 @@ pub fn ids_match(truth: &Ids, guess: &Ids) -> bool {
         }
     }
     shared > 0
+}
+
+/// The AniDB entry the predicted numbers count in, when the recognizer names
+/// one, is the labelled one.
+fn same_entry(work_label: Option<(&str, &Ids)>, prediction: Option<&FilePrediction>) -> bool {
+    let want = work_label.and_then(|(_, ids)| ids.anidb);
+    prediction
+        .into_iter()
+        .flat_map(|p| &p.episodes)
+        .filter_map(|n| n.anidb.as_ref()?.entry)
+        .all(|entry| Some(entry) == want)
 }
 
 /// Sorted positions in `scheme`, or `None` if any episode lacks it.
@@ -383,5 +395,55 @@ impl Metrics {
             c.accuracy = ratio(c.correct, c.labelled);
         }
         m
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::recognizer::WorkGuess;
+
+    #[test]
+    fn an_anidb_number_counts_only_in_the_labelled_entry() {
+        let label: FileLabel = serde_json::from_value(serde_json::json!({
+            "path": "Show - 03.mkv",
+            "role": "main",
+            "work": "w1",
+            "episodes": [{ "type": "regular",
+                           "numbering": { "anidb": { "type": "regular", "number": 3 } } }],
+        }))
+        .unwrap();
+        let truth = Ids {
+            tmdb: Some("tv:1".to_owned()),
+            anidb: Some(100),
+            ..Ids::default()
+        };
+        let ok = |entry: Option<u64>| {
+            let prediction = FilePrediction {
+                path: label.path.clone(),
+                work: Some(WorkGuess {
+                    kind: None,
+                    ids: Ids {
+                        tmdb: Some("tv:1".to_owned()),
+                        ..Ids::default()
+                    },
+                }),
+                confidence: 1.0,
+                episodes: vec![Numbering {
+                    anidb: Some(crate::corpus::AnidbEpisode {
+                        kind: "regular".to_owned(),
+                        number: 3,
+                        entry,
+                    }),
+                    ..Numbering::default()
+                }],
+                ..FilePrediction::default()
+            };
+            let work = Some(("anime", &truth));
+            score_item("c", &[], &label, work, &[prediction], 0.9).episodes["anidb"]
+        };
+        assert!(ok(Some(100)));
+        assert!(!ok(Some(200)), "episode 3 of another season");
+        assert!(ok(None));
     }
 }
