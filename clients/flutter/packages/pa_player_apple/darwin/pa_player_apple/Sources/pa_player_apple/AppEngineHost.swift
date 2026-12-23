@@ -227,6 +227,8 @@ final class AppEngineHost {
         window.onWillStart = { [weak self, weak player] in
             self?.pipOwner = player
             self?.pipReturns = false
+            // The app may be in the background already.
+            player?.engine.setVideoSuspended(false)
             self?.pipChanged(active: true, dismissed: false)
         }
         window.onRestore = { [weak self] done in

@@ -79,7 +79,7 @@ final class EmbeddedPlayerTests: XCTestCase {
         XCTAssertTrue(wait { states.last?["loaded"] as? Bool == true })
         try send(film, "setRate", ["rate": 1.5])
         try send(film, "setVolume", ["volume": 30])
-        try send(film, "setAudioTrack", ["track": "2"])
+        try send(film, "setAudioTrack", ["track": "a1"])
         try send(film, "addSubtitle", ["uri": fixture("external.srt"), "title": "external.srt", "language": "en", "select": false])
         XCTAssertTrue(wait { (states.last?["subtitle_tracks"] as? [Any])?.count == 2 })
         let tracks = try XCTUnwrap(states.last?["subtitle_tracks"] as? [[String: Any]])
@@ -101,6 +101,22 @@ final class EmbeddedPlayerTests: XCTestCase {
         XCTAssertTrue(try film.handle("nonsense", [:]) == nil)
         XCTAssertThrowsError(try film.handle("seek", [:]))
         XCTAssertThrowsError(try film.handle("open", ["uri": ""]))
+    }
+
+    /// What the first film still had to say is not taken for the second.
+    func testEveryMessageNamesItsFilm() throws {
+        let film = player()
+        defer { film.close() }
+        try send(film, "open", ["film": 1, "uri": fixture("contract-1.mkv"), "start_ms": 5000, "play": true])
+        XCTAssertTrue(wait { messages.contains { $0["type"] as? String == "position" } })
+        // On its way when the next one is opened.
+        try send(film, "pause")
+        try send(film, "open", ["film": 2, "uri": fixture("contract-2.mkv"), "start_ms": 0, "play": false])
+        XCTAssertTrue(wait { messages.contains { $0["film"] as? Int == 2 && $0["type"] as? String == "position" } })
+        let second = messages.filter { $0["film"] as? Int == 2 }
+        XCTAssertTrue((second.first?["state"] as? String)?.contains("\"loaded\":false") == true)
+        XCTAssertFalse(second.contains { ($0["position_ms"] as? UInt64 ?? 0) >= 5000 })
+        XCTAssertEqual(Set(messages.compactMap { $0["film"] as? Int }), [1, 2])
     }
 
     /// The app then plays it with its other engine.

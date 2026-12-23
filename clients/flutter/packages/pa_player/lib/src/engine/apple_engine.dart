@@ -136,6 +136,15 @@ class AppleEngine
   /// Seeks on their way: a position from before them is old.
   int _seeks = 0;
 
+  /// The usual engine plays this film from the start ([_refusal]).
+  bool _refused = false;
+
+  /// Our engine has this film open.
+  bool _loaded = false;
+
+  /// It has told where the film is: until then its state says zero.
+  bool _positioned = false;
+
   @override
   ValueListenable<EngineState> get state => _state;
 
@@ -184,7 +193,26 @@ class AppleEngine
     _external.clear();
     _seeks = 0;
     _hold = null;
+    _loaded = _positioned = false;
     final refusal = _refusal(uris);
+    _refused = refusal != null;
+    final dropped = _refused ? null : _dropFallback();
+    // Before anything is waited for: the screen sets the delays right after
+    // this call, and what then goes to the usual engine must start from here,
+    // not from where the film before it was.
+    if (_fallback == null) {
+      _surface.value = _Surface.none;
+      _set(
+        EngineState(
+          position: start,
+          buffering: true,
+          rate: _rate,
+          volume: _volume,
+          subtitleDelay: _subtitleDelay,
+          stats: _state.value.stats,
+        ),
+      );
+    }
     if (refusal != null) {
       debugPrint('pa_player: the usual engine plays: $refusal');
       await _closeNative(releaseAudio: false);
@@ -198,21 +226,12 @@ class AppleEngine
         autoLoadSubtitles: autoLoadSubtitles,
       );
     }
-    await _dropFallback();
-    if (_disposed || film != _film) return;
-    _surface.value = _Surface.none;
-    _set(
-      EngineState(
-        position: start,
-        buffering: true,
-        rate: _rate,
-        volume: _volume,
-        subtitleDelay: _subtitleDelay,
-        stats: _state.value.stats,
-      ),
-    );
+    await dropped;
+    // A setting only the usual engine has may have come meanwhile.
+    if (_disposed || film != _film || _fallback != null) return;
     try {
       await _command('open', {
+        'film': film,
         'uri': _uri,
         'start_ms': start.inMilliseconds,
         'play': play,
@@ -225,12 +244,12 @@ class AppleEngine
   /// Our engine cannot go on with this film: the usual one does, from the
   /// same place, with the same tracks, speed and volume.
   Future<void> _giveUp(int film, String why) async {
-    if (_disposed || film != _film || _fallback != null) return;
+    if (_disposed || film != _film || _fallback != null || _refused) return;
     final uri = _uri;
     if (uri == null) return;
     debugPrint('pa_player: the usual engine takes over: $why');
     final from = _state.value;
-    final loaded = from.duration > Duration.zero;
+    final loaded = _loaded;
     // Until the usual engine has the film the screen keeps the place: a zero
     // here would be saved as the progress.
     _hold = from;
@@ -243,7 +262,8 @@ class AppleEngine
       [uri],
       start: from.completed ? Duration.zero : from.position,
       play: _play,
-      autoLoadSubtitles: _autoSubtitles,
+      // Those next to the film are in [_external] already.
+      autoLoadSubtitles: _autoSubtitles && !loaded,
     );
     if (ready == null) return;
     await ready;
@@ -384,7 +404,9 @@ class AppleEngine
     if (engine == null) return;
     var s = engine.state.value;
     if (_hold case final hold?) {
-      if (s.duration > Duration.zero || s.error != null) {
+      if (s.duration > Duration.zero ||
+          s.position > Duration.zero ||
+          s.error != null) {
         _hold = null;
       } else {
         s = s.copyWith(
@@ -505,9 +527,13 @@ class AppleEngine
 
   void _onEvent(Map<String, Object?> event) {
     if (_disposed || _fallback != null || _native == null) return;
+    // What was on its way when the next film was opened.
+    if (event['film'] case final int film when film != _film) return;
     switch (event['type']) {
       case 'position':
-        if (_seeks > 0 || _state.value.duration <= Duration.zero) return;
+        if (!_loaded) return;
+        _positioned = true;
+        if (_seeks > 0) return;
         _set(
           _state.value.copyWith(
             position: _ms(event['position_ms']),
@@ -585,7 +611,10 @@ class AppleEngine
       unawaited(_giveUp(_film, '$error'));
       return;
     }
-    final loaded = s['loaded'] == true;
+    final loaded = _loaded = s['loaded'] == true;
+    final playing = s['playing'] == true;
+    // Also what the user did in the window of the system (PiP).
+    if (loaded && playing != _state.value.playing) _play = playing;
     final audio = [
       for (final t in (s['audio_tracks'] as List? ?? const []).cast<Map>())
         _audio(t.cast()),
@@ -604,11 +633,12 @@ class AppleEngine
     }
     _set(
       _state.value.copyWith(
-        position: loaded && _seeks == 0 ? _ms(s['position_ms']) : null,
+        position: loaded && _positioned && _seeks == 0
+            ? _ms(s['position_ms'])
+            : null,
         buffer: loaded ? _ms(s['buffered_ms']) : null,
-        // A file without a duration is still a loaded one.
         duration: loaded ? _ms(s['duration_ms']) : null,
-        playing: s['playing'] == true,
+        playing: playing,
         buffering: !loaded || s['buffering'] == true,
         completed: s['completed'] == true,
         rate: (s['rate'] as num?)?.toDouble(),
@@ -759,10 +789,7 @@ class AppleEngine
 
   @override
   Future<void> addExternalSubtitle(String uri, {String? title}) => addSubtitle(
-    ExternalSubtitle(
-      uri: uri,
-      title: title ?? Uri.decodeFull(_plain(uri).split('/').last),
-    ),
+    ExternalSubtitle(uri: uri, title: title ?? _plain(uri).split('/').last),
     select: true,
   );
 
@@ -956,7 +983,7 @@ class AppleEngine
   }
 
   Future<void> _readStats() async {
-    if (_native == null || _state.value.duration <= Duration.zero) return;
+    if (_native == null || !_loaded) return;
     final film = _film;
     try {
       final json = await _command('stats');

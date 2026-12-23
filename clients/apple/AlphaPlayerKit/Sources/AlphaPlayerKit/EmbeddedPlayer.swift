@@ -27,6 +27,9 @@ public typealias EmbeddedPlayerView = NSView
 ///   film is open;
 /// - `["type": "subtitle", "text": String or nil]`: plain text, drawn by the
 ///   app. ASS, PGS and VobSub are drawn into the film.
+///
+/// Each has the `film` of the `open` it belongs to: a message of the film
+/// before may still be on its way when the next one is opened.
 public final class EmbeddedPlayer {
     public let engine: SampleBufferEngine
     /// Black, and the film in it where `place` puts it; the film may be
@@ -38,6 +41,7 @@ public final class EmbeddedPlayer {
     private let picture: SampleBufferVideoView
     private let hub = EngineEventHub()
     private var send: (([String: Any]) -> Void)?
+    private let film = FilmNumber()
 
     public init(muted: Bool = false, pictureInPicture: Bool = false, log: ((String) -> Void)? = nil, send: @escaping ([String: Any]) -> Void) {
         // The proxy of the app runs in its own copy of the core, so no URL
@@ -60,24 +64,31 @@ public final class EmbeddedPlayer {
             }
         }
         engine.setListener(listener: hub)
-        hub.add { [weak self] event, state in
-            DispatchQueue.main.async { self?.receive(event, state) }
+        // Not through `self`, which must not end on the engine queue.
+        hub.add { [weak self, number = film] event, state in
+            if case .loading = event { number.current = number.asked }
+            let film = number.current
+            DispatchQueue.main.async { [weak self] in self?.receive(event, state, film) }
         }
-        engine.setSubtitleTextHandler { [weak self] text in
-            DispatchQueue.main.async { self?.send?(["type": "subtitle", "text": text.map { $0 as Any } ?? NSNull()]) }
+        engine.setSubtitleTextHandler { [weak self, number = film] text in
+            let film = number.current
+            DispatchQueue.main.async { [weak self] in
+                self?.send?(["type": "subtitle", "film": film, "text": text.map { $0 as Any } ?? NSNull()])
+            }
         }
     }
 
-    private func receive(_ event: EngineEvent, _ state: EngineState) {
+    private func receive(_ event: EngineEvent, _ state: EngineState, _ film: Int) {
         guard let send else { return }
         pictureInPicture?.update(event: event, state: state)
         switch event {
         case let .position(position, buffered):
-            send(["type": "position", "position_ms": position, "buffered_ms": buffered])
+            send(["type": "position", "film": film, "position_ms": position, "buffered_ms": buffered])
         case .loaded:
             // First what the film is: the state makes the app look at it.
             send([
                 "type": "opened",
+                "film": film,
                 "stats": (try? engine.stats().jsonObject) ?? [:],
                 "chapters": engine.chapters.map { chapter -> [String: Any] in
                     var map: [String: Any] = ["start_ms": chapter.startMs]
@@ -88,7 +99,7 @@ public final class EmbeddedPlayer {
             ])
             fallthrough
         default:
-            send(["type": "state", "state": engineStateToJson(state: state)])
+            send(["type": "state", "film": film, "state": engineStateToJson(state: state)])
         }
     }
 
@@ -109,6 +120,7 @@ public final class EmbeddedPlayer {
         }
         switch method {
         case "open":
+            film.asked = (args["film"] as? NSNumber)?.intValue ?? 0
             try engine.openMedia(request: OpenRequest(
                 items: [MediaSource(uri: text("uri"), title: nil)], index: 0,
                 startPositionMs: UInt64(max(0, number("start_ms"))), play: args["play"] as? Bool ?? true
@@ -166,6 +178,15 @@ public final class EmbeddedPlayer {
     }
 
     deinit { try? engine.closeEngine() }
+}
+
+/// Which film the events of the engine are about.
+private final class FilmNumber: @unchecked Sendable {
+    /// Of the last `open`. Main thread; the engine queue reads it while `open`
+    /// waits for that queue.
+    var asked = 0
+    /// Of the event being sent. Engine queue only.
+    var current = 0
 }
 
 /// Black behind the film, which it cuts at its edges. Never in the way of a

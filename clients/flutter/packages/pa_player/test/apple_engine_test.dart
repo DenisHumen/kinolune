@@ -28,6 +28,7 @@ class _Native {
       if (refuse[call.method] case final code?) {
         throw PlatformException(code: code, message: 'no');
       }
+      if (call.method == 'open') film = args['film']! as int;
       if (call.method == 'probe') return true;
       if (call.method == 'stats') return stats;
       return null;
@@ -41,6 +42,9 @@ class _Native {
   /// Method → error code.
   final refuse = <String, String>{};
   int id = 0;
+
+  /// Of the last `open`: every message names it.
+  int film = 0;
 
   Map<String, Object?> stats = {
     'engine': 'Kinolune',
@@ -84,7 +88,7 @@ class _Native {
       messenger.handlePlatformMessage(
         _channel.name,
         _channel.codec.encodeMethodCall(
-          MethodCall('event', {'id': to ?? id, ...event}),
+          MethodCall('event', {'id': to ?? id, 'film': film, ...event}),
         ),
         (_) {},
       );
@@ -94,9 +98,13 @@ class _Native {
     return send({'type': 'state', 'state': jsonEncode(state)});
   }
 
+  /// As the engine does it: the place comes after the first states, which
+  /// say zero.
   Future<void> loaded({int at = 0, List<Object?> chapters = const []}) async {
     await send({'type': 'opened', 'stats': stats, 'chapters': chapters});
-    await change({'position_ms': at});
+    await change({'position_ms': 0});
+    state = {...state, 'position_ms': at};
+    await send({'type': 'position', 'position_ms': at, 'buffered_ms': at});
   }
 }
 
@@ -149,6 +157,7 @@ void main() {
       autoLoadSubtitles: false,
     );
     expect(native.last('open'), {
+      'film': 1,
       'uri': 'http://127.0.0.1:9/x/film.mkv',
       'start_ms': 120000,
       'play': true,
@@ -232,6 +241,47 @@ void main() {
       'buffered_ms': 301000,
     });
     expect(e.state.value.position, const Duration(milliseconds: 300500));
+    await e.dispose();
+  });
+
+  test('a film that goes on is never at zero', () async {
+    final e = make();
+    final positions = <Duration>[];
+    e.state.addListener(() => positions.add(e.state.value.position));
+    await e.open(
+      ['/f/film.mkv'],
+      start: const Duration(minutes: 2),
+      autoLoadSubtitles: false,
+    );
+    await native.loaded(at: 120000);
+    expect(positions, everyElement(const Duration(minutes: 2)));
+    await e.dispose();
+  });
+
+  test('the film before has no say in the next one', () async {
+    final e = make();
+    await e.open(['/f/1.mkv'], autoLoadSubtitles: false);
+    await native.loaded(at: 200000);
+    await e.open(['/f/2.mkv'], autoLoadSubtitles: false);
+    expect(e.state.value.position, Duration.zero);
+    expect(e.state.value.duration, Duration.zero);
+    // A pause just before was on its way.
+    await native.send({
+      'type': 'state',
+      'film': 1,
+      'state': jsonEncode({...native.state, 'position_ms': 200000}),
+    });
+    expect(e.state.value.position, Duration.zero);
+    expect(e.state.value.duration, Duration.zero);
+    await e.dispose();
+  });
+
+  test('a subtitle file with a percent sign in its name', () async {
+    final e = make();
+    await e.open(['/f/film.mkv'], autoLoadSubtitles: false);
+    await native.loaded();
+    await e.addExternalSubtitle('/f/100%.srt');
+    expect(native.last('addSubtitle')['title'], '100%.srt');
     await e.dispose();
   });
 
@@ -320,6 +370,44 @@ void main() {
       await native.change({'error': null, 'position_ms': 9000});
       expect(usual, hasLength(1));
       expect(e.state.value.position, const Duration(seconds: 5));
+      await e.dispose();
+    });
+
+    test('a delay set right after open: the new film, once', () async {
+      // The player screen does so for a series with a remembered delay.
+      for (final uri in ['/f/2.mkv', 'https://host/2.m3u8']) {
+        usual.clear();
+        final e = make();
+        await e.open(['/f/1.mkv'], autoLoadSubtitles: false);
+        await native.loaded(at: 200000);
+        final opened = e.open(
+          [uri],
+          start: const Duration(minutes: 1),
+          autoLoadSubtitles: false,
+        );
+        final delayed = e.setAudioDelay(const Duration(milliseconds: 100));
+        await opened;
+        await delayed;
+        await _settle();
+        expect(usual.single.uris, [uri]);
+        expect(usual.single.calls.where((c) => c.startsWith('open')), [
+          'open:1:0:60000:true',
+        ]);
+        expect(native.last('open')['uri'], '/f/1.mkv');
+        await e.dispose();
+      }
+    });
+
+    test('a pause in the window of the system stays one', () async {
+      final e = make();
+      await e.open(['/f/film.mkv'], autoLoadSubtitles: false);
+      await native.loaded(at: 1000);
+      await native.change({'playing': false});
+      await native.change({
+        'error': {'kind': 'decoder', 'details': 'x'},
+      });
+      await _settle();
+      expect(usual.single.calls, contains('open:1:0:1000:false'));
       await e.dispose();
     });
 
@@ -447,6 +535,17 @@ void main() {
       ],
       ['Film.ass', 'film.en.srt'],
     );
+    // The usual engine gets the same ones, not a second set of its own.
+    await native.change({
+      'error': {'kind': 'decoder', 'details': 'x'},
+    });
+    await _settle();
+    await _settle();
+    expect(usual.single.autoLoadSubtitles, isFalse);
+    expect(usual.single.addedSubtitles.map((s) => s.title), [
+      'Film.ass',
+      'film.en.srt',
+    ]);
     await e.dispose();
   });
 
