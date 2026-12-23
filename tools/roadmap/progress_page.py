@@ -128,7 +128,7 @@ def load_prs(path: Path | None, repo: str) -> list[PullRequest] | None:
         res = subprocess.run(
             ["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "500",
              "--json", "number,title,headRefName,isDraft,url"],
-            capture_output=True, text=True, check=True, timeout=120,
+            capture_output=True, encoding="utf-8", check=True, timeout=120,
         )
         return prs_from_json(json.loads(res.stdout or "[]"))
     except (subprocess.SubprocessError, OSError, ValueError):

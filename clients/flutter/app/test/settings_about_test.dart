@@ -145,6 +145,11 @@ void main() {
       final status = find.byKey(const ValueKey('settings-recognition-status'));
       await _reveal(t, status);
       expect(find.text(_en.settingsLibraryAutoHint), findsOneWidget);
+      // By the clock of now: a loaded machine may take a minute to get here.
+      lib.recognitionStatus = lib.recognitionStatus.copyWith(
+        lastCheck: DateTime.now(),
+      );
+      await settle(t, 3);
       expect(
         t.widget<Text>(check).data,
         _en.settingsAutoCheckLast(_en.settingsAutoCheckJustNow),
@@ -264,8 +269,11 @@ void main() {
     });
 
     testWidgets(
-      'MUS-009: exclusive output on Windows, off until asked for',
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      'MUS-009: exclusive output on Windows and a Mac, off until asked for',
+      variant: const TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+      }),
       (t) async {
         final prefs = MemoryPreferences();
         final s = await _services(prefs: prefs);

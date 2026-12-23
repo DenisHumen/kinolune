@@ -25,6 +25,17 @@ it: when the only remote branch naming the task is exactly the planned branch
 and no open PR names the task, `claim` reuses that branch (and the worktree, if
 it is on that branch) and only opens the draft PR.
 
+A task that is not in the plan yet (REPO-021) is claimed by its workstream:
+
+    python3 tools/roadmap/roadmap.py claim BUG --new "[P2] Title" --scope lib --slug x
+
+The number is the next one free on `origin/main`, in the open PRs and in the
+remote branches, so two machines do not give one number to two tasks. Its file
+docs/tasks/<workstream>/<ID>.md is written by the claimant.
+
+`check_pr` is the other half (REPO-021, workflow DCO): a PR is red while an
+older open PR holds the same task, however the two were opened.
+
 Every `git` and `gh` call goes through one injectable `run` function, so the
 unit tests (test_claim.py) need neither git nor GitHub. `gh` gets argument
 lists, never a shell; the PR body goes through stdin.
@@ -68,7 +79,9 @@ Runner = Callable[..., str]
 
 def subprocess_run(cmd: list[str], input: str | None = None) -> str:
     try:
-        res = subprocess.run(cmd, input=input, capture_output=True, text=True, timeout=300)
+        # UTF-8 by name: Windows would read Russian titles in its own code page.
+        res = subprocess.run(cmd, input=input, capture_output=True, encoding="utf-8",
+                             timeout=300)
     except (OSError, subprocess.SubprocessError) as exc:
         raise CommandError(cmd, -1, str(exc)) from exc
     if res.returncode != 0:
@@ -151,6 +164,48 @@ def claiming_prs(prs: list[dict], task_id: str) -> list[dict]:
         if in_title or branch_names_task(str(pr.get("headRefName", "")), task_id):
             out.append(pr)
     return sorted(out, key=lambda p: int(p.get("number", 0)))
+
+
+#: A line of the PR body that says two PRs of one task are meant.
+TOGETHER_RE = re.compile(r"^\s*(?:Вместе с|Together with)\b(?P<prs>[^\n]*)", re.M | re.I)
+
+
+def together(body: str) -> set[int]:
+    """Numbers of the PRs this one shares its task with on purpose."""
+    return {int(n) for line in TOGETHER_RE.finditer(body or "")
+            for n in re.findall(r"(?:#|/pull/)(\d+)", line["prs"])}
+
+
+def pr_ids(pr: dict) -> set[str]:
+    """Tasks a PR holds: IDs of its title and of its branch."""
+    ids = set(roadmap.PR_ID_RE.findall(str(pr.get("title", ""))))
+    m = re.match(rf"[a-z]+/({roadmap.ID_RE})(?:-|$)", str(pr.get("headRefName", "")))
+    return ids | ({m[1]} if m else set())
+
+
+def double_claims(number: int, prs: list[dict]) -> list[tuple[str, dict]]:
+    """Tasks of PR `number` that an older open PR holds, with that PR."""
+    mine = next((p for p in prs if int(p.get("number", 0)) == number), None)
+    if mine is None:
+        return []
+    meant = together(str(mine.get("body", "")))
+    return [(task_id, pr) for task_id in sorted(pr_ids(mine))
+            for pr in claiming_prs(prs, task_id)
+            if int(pr.get("number", 0)) < number
+            and int(pr.get("number", 0)) not in meant and not stale(pr)]
+
+
+def next_id(workstream: str, tasks: list[roadmap.Task], prs: list[dict],
+            branches: list[str]) -> str:
+    """The first number after every one taken on main, in a PR or a branch."""
+    taken = {t.id for t in tasks}
+    for pr in prs:
+        taken |= pr_ids(pr)
+    for branch in branches:
+        taken |= pr_ids({"headRefName": branch})
+    numbers = [int(i[len(workstream) + 1:]) for i in taken
+               if re.fullmatch(rf"{re.escape(workstream)}-\d{{3}}", i)]
+    return f"{workstream}-{max(numbers, default=0) + 1:03d}"
 
 
 def remote_branches(ls_remote: str) -> list[str]:
@@ -257,7 +312,7 @@ def base_roadmap(run: Runner) -> str:
 
 def open_prs(run: Runner) -> list[dict]:
     out = run(["gh", "pr", "list", "--state", "open", "--limit", "500",
-               "--json", "number,title,headRefName,url,isDraft,updatedAt"])
+               "--json", "number,title,headRefName,url,isDraft,updatedAt,body"])
     return json.loads(out or "[]")
 
 
@@ -281,12 +336,24 @@ def claim(args: argparse.Namespace, run: Runner = subprocess_run, out=sys.stdout
         else:
             text = base_roadmap(run)
         tasks, report = roadmap.lint(text)
-        if report.errors:
-            return refuse(f"{ROADMAP_PATH} on {BASE} has lint errors")
-        why = refusal(task_id, tasks)
-        if why:
-            return refuse(why)
-        task = next(t for t in tasks if t.id == task_id)
+        if args.new:
+            workstreams = {t.workstream for t in tasks}
+            if task_id not in workstreams:
+                return refuse(f"--new takes a workstream ({', '.join(sorted(workstreams))}), "
+                              f"not {args.id}: the number is given here")
+            task_id = next_id(task_id, tasks, open_prs(run),
+                              remote_branches(run(["git", "ls-remote", "--heads", "origin"])))
+            task = roadmap.parse(f"- [ ] **{task_id}** {args.new.strip()}\n")[0]
+        else:
+            # An error in another task (say a number given twice) must not
+            # stop everybody's claims: they would be made by hand then.
+            broken = [e for e in report.errors if re.search(rf"\b{task_id}\b", str(e))]
+            if broken:
+                return refuse(f"{task_id} has lint errors on {BASE}: {broken[0]}")
+            why = refusal(task_id, tasks)
+            if why:
+                return refuse(why)
+            task = next(t for t in tasks if t.id == task_id)
 
         taken = [p for p in claiming_prs(open_prs(run), task_id) if not stale(p)]
         if taken:
@@ -331,6 +398,9 @@ def claim(args: argparse.Namespace, run: Runner = subprocess_run, out=sys.stdout
         url = url.strip()
         say(f"claimed {task_id}: {url}")
         say(f"worktree: {plan.worktree} (branch {plan.branch})")
+        if args.new:
+            say(f"{task_id} is not in the plan yet: write "
+                f"docs/tasks/{task.workstream}/{task_id}.md in the first commit")
 
         # Two agents may have passed the checks at the same moment.
         first = claiming_prs(open_prs(run), task_id)
@@ -357,6 +427,26 @@ def claim(args: argparse.Namespace, run: Runner = subprocess_run, out=sys.stdout
 
 def _quote(arg: str) -> str:
     return arg if re.fullmatch(r"[\w@%+=:,./\[\]-]+", arg) else "'" + arg.replace("'", "'\\''") + "'"
+
+
+def check_pr(number: int, run: Runner = subprocess_run, out=sys.stdout, err=sys.stderr) -> int:
+    """CI: 1 when an older open PR holds a task of this one."""
+    try:
+        doubles = double_claims(number, open_prs(run))
+    except CommandError as exc:
+        print(f"claims not checked: {exc}", file=err)
+        return EXIT_REFUSED
+    for task_id, pr in doubles:
+        print(f"::error title=Task already taken::{task_id} is held by the older PR "
+              f"#{pr.get('number')} {pr.get('url', '')}. Close this one, or, when both are "
+              f"meant, write a line \"Вместе с #{pr.get('number')}\" in its description.", file=out)
+    if not doubles:
+        print("no older open PR holds the tasks of this one", file=out)
+    return EXIT_REFUSED if doubles else EXIT_OK
+
+
+def cmd_claims(args: argparse.Namespace) -> int:
+    return check_pr(args.pr)
 
 
 def cmd_claim(args: argparse.Namespace) -> int:

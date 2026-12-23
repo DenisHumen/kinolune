@@ -200,6 +200,10 @@ abstract class Preferences {
   /// (META-030); absent = on.
   static const animeDataUpdates = 'metadata_anime_data_updates';
 
+  /// 'false' stops the translation of titles for the search (META-041);
+  /// absent = on.
+  static const titleTranslation = 'metadata_title_translation';
+
   /// Frames of unrecognised anime go to trace.moe (META-031): 'false' =
   /// the user turned it off, 'true' = turned on; absent = on (the default
   /// since META-042, ADR-0105). Before META-042 turning it off removed the

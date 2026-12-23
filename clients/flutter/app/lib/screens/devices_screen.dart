@@ -145,7 +145,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
       SyncErrorCode.notFound => l.devicesErrorNotFound,
       SyncErrorCode.alreadyPaired => l.devicesErrorAlreadyPaired,
       SyncErrorCode.refused => l.devicesErrorRefused,
-      SyncErrorCode.unavailable => l.devicesUnavailable(kAppName),
+      SyncErrorCode.unavailable => l.devicesUnavailable,
       SyncErrorCode.other => l.devicesErrorOther,
     };
   }
@@ -268,19 +268,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 20),
-                        child: Text(
-                          l.devicesSyncNote,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                      ),
                       // UI-053: «Синхронизация через NAS на паузе…».
                       const SyncPausedPlate(),
                       if (!sync.available)
-                        _Panel(
-                          title: l.devicesTitle,
-                          children: [Text(l.devicesUnavailable(kAppName))],
+                        Text(
+                          l.devicesUnavailable,
+                          style: theme.textTheme.bodyMedium,
                         )
                       else ...[
                         // SYNC-015: join the user's devices in the LAN.
@@ -293,6 +286,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           ),
                         _Panel(
                           title: l.devicesPairedTitle,
+                          help: [
+                            l.devicesSyncNote,
+                            if (sync.fingerprint.isNotEmpty)
+                              l.devicesFingerprint(sync.fingerprint),
+                          ].join('\n\n'),
                           children: [
                             if (others.isEmpty)
                               Padding(
@@ -321,28 +319,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
                             devices: devices,
                           ),
                         _Panel(
-                          title: l.newDeviceSendPanelTitle,
-                          subtitle: l.newDeviceSendPanelBody(kAppName),
-                          children: [
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: KButton(
-                                key: const ValueKey('devices-setup-new'),
-                                label: l.newDeviceSendAction,
-                                icon: Icons.tv,
-                                onPressed: _busy
-                                    ? null
-                                    : () => openSendSetup(
-                                        context,
-                                        scanQr: widget.scanQr,
-                                      ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        _Panel(
                           title: l.devicesAddTitle,
-                          subtitle: l.devicesAddBody,
+                          help:
+                              '${l.devicesAddBody}\n\n'
+                              '${l.newDeviceSendPanelBody(kAppName)}',
                           children: [
                             if (_invite case final invite?)
                               _InviteView(invite: invite, onHide: _hideCode)
@@ -354,14 +334,28 @@ class _DevicesScreenState extends State<DevicesScreen> {
                                       ? null
                                       : (v) => setState(() => _share = v),
                                 ),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: KButton(
-                                  label: l.devicesShowCode,
-                                  icon: Icons.qr_code_2,
-                                  primary: others.isEmpty,
-                                  onPressed: _busy ? null : _showCode,
-                                ),
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 12,
+                                children: [
+                                  KButton(
+                                    label: l.devicesShowCode,
+                                    icon: Icons.qr_code_2,
+                                    primary: others.isEmpty,
+                                    onPressed: _busy ? null : _showCode,
+                                  ),
+                                  KButton(
+                                    key: const ValueKey('devices-setup-new'),
+                                    label: l.newDeviceSendAction,
+                                    icon: Icons.tv,
+                                    onPressed: _busy
+                                        ? null
+                                        : () => openSendSetup(
+                                            context,
+                                            scanQr: widget.scanQr,
+                                          ),
+                                  ),
+                                ],
                               ),
                             ],
                           ],
@@ -369,7 +363,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                         _Panel(
                           key: _joinPanel,
                           title: l.devicesJoinTitle,
-                          subtitle: l.devicesJoinBody,
+                          help: l.devicesJoinBody,
                           children: [
                             Wrap(
                               spacing: 12,
@@ -415,11 +409,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           ],
                         ),
                         _FolderSyncPanel(onPair: _showJoin, family: _family),
-                        if (me != null || sync.fingerprint.isNotEmpty)
-                          Text(
-                            l.devicesFingerprint(sync.fingerprint),
-                            style: theme.textTheme.labelSmall,
-                          ),
                       ],
                     ],
                   ),
@@ -636,7 +625,7 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
     final unpaired = state.enabled && state.error == FolderSyncError.unpaired;
     return _Panel(
       title: l.devicesFolderTitle,
-      subtitle: l.devicesFolderBody,
+      help: l.devicesFolderBody,
       children: [
         Row(
           children: [
@@ -743,20 +732,33 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
   }
 }
 
-class _Panel extends StatelessWidget {
+class _Panel extends StatefulWidget {
   const _Panel({
     super.key,
     required this.title,
     required this.children,
     this.subtitle,
+    this.help,
   });
 
   final String title;
   final String? subtitle;
+
+  /// How it works, behind the «i» of the title: the panel itself is for
+  /// doing, not for reading.
+  final String? help;
   final List<Widget> children;
 
   @override
+  State<_Panel> createState() => _PanelState();
+}
+
+class _PanelState extends State<_Panel> {
+  bool _help = false;
+
+  @override
   Widget build(BuildContext context) {
+    final _Panel(:title, :subtitle, :help, :children) = widget;
     final theme = Theme.of(context);
     final d = KDensity.of(context);
     return Padding(
@@ -772,10 +774,33 @@ class _Panel extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(title, style: theme.textTheme.titleLarge),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(title, style: theme.textTheme.titleLarge),
+                  ),
+                  if (help != null)
+                    IconButton(
+                      key: const ValueKey('devices-help'),
+                      tooltip: context.l10n.frameSearchNoticeMore,
+                      isSelected: _help,
+                      color: KColors.textSecondary,
+                      onPressed: () => setState(() => _help = !_help),
+                      icon: const Icon(Icons.info_outline, size: 20),
+                    ),
+                ],
+              ),
               if (subtitle != null) ...[
                 const SizedBox(height: 2),
-                Text(subtitle!, style: theme.textTheme.bodySmall),
+                Text(subtitle, style: theme.textTheme.bodySmall),
+              ],
+              if (_help && help != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  help,
+                  key: const ValueKey('devices-help-text'),
+                  style: theme.textTheme.bodySmall,
+                ),
               ],
               const SizedBox(height: 12),
               ...children,

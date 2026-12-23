@@ -81,7 +81,16 @@ EXTRA_INPUTS: dict[str, tuple[str, ...]] = {
     "design/tokens/generated/web/tokens.css": ("pa-server",),
 }
 # Crates rust.yml also tests on Windows and macOS (job test-os).
-OS_CRATES = ("pa-vfs", "pa-secrets", "pa-log", "pa-library")
+OS_CRATES = (
+    "pa-vfs",
+    "pa-secrets",
+    "pa-log",
+    "pa-library",
+    # BUG-208: host paths, file URIs, volumes and repairs of a held database.
+    "pa-storage",
+    "pa-sources",
+    "pa-catalog",
+)
 # Files that never feed a workspace test: docs, and the cargo-fuzz crate
 # (outside the workspace, built by fuzz.yml).
 IGNORED = re.compile(r"(\.md|LICENSE[^/]*|\.gitignore)\Z|\Acore/fuzz/")

@@ -141,7 +141,10 @@ class MusicPlayerController extends ChangeNotifier {
     final e = _engine;
     if (!_loaded || e is! BitPerfectEngine || _ducked) return false;
     if (effectiveAudioProfile.replayGain != ReplayGainMode.off) return false;
-    return (e as BitPerfectEngine).bitPerfect;
+    final f = audioFormat;
+    if (f != null && !f.isLossless) return false; // MP3: nothing to keep
+    final output = e as BitPerfectEngine;
+    return output.bitPerfect && (f?.bitDepth ?? 0) <= output.exactBits;
   }
 
   /// «FLAC · 24/96 · bit-perfect» for the playing track; null if unknown.

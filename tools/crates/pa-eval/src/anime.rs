@@ -19,6 +19,10 @@
 //! it or starts with it (case and punctuation ignored), as the real
 //! searches return such titles first. Records are synthetic, not provider
 //! data.
+//!
+//! The offline translator of titles answers from its recorded output
+//! (`--translations`, JSONL `{"title": "Кіборги", "names": ["Cyborgs"]}`): the
+//! models are too large for the repository.
 
 use pa_recognition::title::normalize::fold;
 use serde::Deserialize;
@@ -135,6 +139,23 @@ fn matches(query: &str, title: &str) -> bool {
 #[derive(Debug, Clone, Default)]
 pub struct SyntheticAnime {
     entries: Vec<AnimeEntry>,
+    translations: Vec<Translation>,
+}
+
+/// What the translator answered for a title.
+#[derive(Debug, Clone, Deserialize)]
+struct Translation {
+    title: String,
+    names: Vec<String>,
+}
+
+/// One value per line.
+fn jsonl<T: serde::de::DeserializeOwned>(text: &str) -> Result<Vec<T>, String> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, l)| !l.trim().is_empty())
+        .map(|(i, l)| serde_json::from_str(l).map_err(|e| format!("line {}: {e}", i + 1)))
+        .collect()
 }
 
 impl SyntheticAnime {
@@ -143,13 +164,19 @@ impl SyntheticAnime {
     /// # Errors
     /// A line that is not an entry.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let entries = text
-            .lines()
-            .enumerate()
-            .filter(|(_, l)| !l.trim().is_empty())
-            .map(|(i, l)| serde_json::from_str(l).map_err(|e| format!("line {}: {e}", i + 1)))
-            .collect::<Result<_, _>>()?;
-        Ok(Self { entries })
+        Ok(Self {
+            entries: jsonl(text)?,
+            translations: Vec::new(),
+        })
+    }
+
+    /// With the translator's recorded output, from JSONL.
+    ///
+    /// # Errors
+    /// A line that is not a translation.
+    pub fn with_translations(mut self, text: &str) -> Result<Self, String> {
+        self.translations = jsonl(text)?;
+        Ok(self)
     }
 
     fn answer(&self, request: &ProviderRequest) -> Option<Value> {
@@ -181,6 +208,11 @@ impl SyntheticAnime {
                     "kitsu" => hits.map(AnimeEntry::kitsu).collect(),
                     _ => hits.map(AnimeEntry::jikan).collect(),
                 }))
+            }
+            ("translator", "titles") => {
+                let title = get("title")?;
+                let known = self.translations.iter().find(|t| t.title == title)?;
+                Some(json!(known.names))
             }
             _ => None,
         }
