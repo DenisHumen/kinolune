@@ -8,7 +8,13 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerDownEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaGlass, PaGlassLevel, PaGlassSettings, PaPerformanceProfile;
+    show
+        PaFoldPane,
+        PaFoldSide,
+        PaGlass,
+        PaGlassLevel,
+        PaGlassSettings,
+        PaPerformanceProfile;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../engine/audio_processing.dart';
@@ -2260,52 +2266,76 @@ class PlayerScreenState extends State<PlayerScreen>
                             onScaleStart: _onScaleStart,
                             onScaleUpdate: _onScaleUpdate,
                             onScaleEnd: _onScaleEnd,
-                            child: _ZoomedVideo(state: this),
+                            // UI-080: on a half-open iPhone Duo the
+                            // picture is above the fold (left of it), the
+                            // controls are below (right).
+                            child: PaFoldPane(
+                              side: PaFoldSide.first,
+                              child: _ZoomedVideo(state: this),
+                            ),
                           ),
                         ),
                         _DimLayer(state: this),
-                        ValueListenableBuilder<EngineState>(
-                          valueListenable: engine.state,
-                          builder: (context, s, _) => SubtitleOverlay(
-                            // Styled ASS and bitmaps are in the video (PLAY-006).
-                            lines:
-                                s.subtitleTrack?.isOff == true ||
-                                    s.subtitleRenderer ==
-                                        SubtitleRenderer.engine
-                                ? const []
-                                : s.subtitleLines,
-                            appearance: subtitleAppearance,
+                        PaFoldPane(
+                          side: PaFoldSide.first,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ValueListenableBuilder<EngineState>(
+                                valueListenable: engine.state,
+                                builder: (context, s, _) => SubtitleOverlay(
+                                  // Styled ASS and bitmaps are in the video (PLAY-006).
+                                  lines:
+                                      s.subtitleTrack?.isOff == true ||
+                                          s.subtitleRenderer ==
+                                              SubtitleRenderer.engine
+                                      ? const []
+                                      : s.subtitleLines,
+                                  appearance: subtitleAppearance,
+                                ),
+                              ),
+                              _BufferingIndicator(engine: engine),
+                              // In a PiP window: the picture and subtitles only.
+                              if (!inPip) ...[
+                                ValueListenableBuilder<bool>(
+                                  valueListenable: statsVisible,
+                                  builder: (context, on, _) => on
+                                      ? StatsOverlay(engine: engine, zoom: zoom)
+                                      : const SizedBox.shrink(),
+                                ),
+                                OsdFeedbackPill(feedback: feedback),
+                                HoldSpeedBadge(holding: holding),
+                              ],
+                            ],
                           ),
                         ),
-                        _BufferingIndicator(engine: engine),
-                        // In a PiP window: the picture and subtitles only.
-                        if (!inPip) ...[
-                          ValueListenableBuilder<bool>(
-                            valueListenable: statsVisible,
-                            builder: (context, on, _) => on
-                                ? StatsOverlay(engine: engine, zoom: zoom)
-                                : const SizedBox.shrink(),
-                          ),
-                          OsdFeedbackPill(feedback: feedback),
-                          HoldSpeedBadge(holding: holding),
-                          ListenableBuilder(
-                            listenable: osd,
-                            builder: (context, _) => _Osd(
-                              state: this,
-                              visible: osd.visible,
-                              panel: osd.panel,
+                        if (!inPip)
+                          PaFoldPane(
+                            side: PaFoldSide.second,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                ListenableBuilder(
+                                  listenable: osd,
+                                  builder: (context, _) => _Osd(
+                                    state: this,
+                                    visible: osd.visible,
+                                    panel: osd.panel,
+                                  ),
+                                ),
+                                _SkipButtonLayer(state: this),
+                                ListenableBuilder(
+                                  listenable: upNext,
+                                  builder: (context, _) => upNext.visible
+                                      ? _UpNextCard(state: this)
+                                      : const SizedBox.shrink(),
+                                ),
+                                _SleepTimerLayer(state: this),
+                                _PlaybackErrorLayer(state: this),
+                              ],
                             ),
-                          ),
-                          _SkipButtonLayer(state: this),
-                          ListenableBuilder(
-                            listenable: upNext,
-                            builder: (context, _) => upNext.visible
-                                ? _UpNextCard(state: this)
-                                : const SizedBox.shrink(),
-                          ),
-                          _SleepTimerLayer(state: this),
-                          _PlaybackErrorLayer(state: this),
-                        ] else if (pip.window)
+                          )
+                        else if (pip.window)
                           _MiniWindowControls(state: this),
                       ],
                     ),

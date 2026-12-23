@@ -3,7 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaFold, PaMotion;
 
 import '../engine/player_engine.dart';
 import '../l10n/pa_player_strings.dart';
@@ -126,9 +126,16 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     return o.supported ? o : null;
   }
 
+  /// UI-080: one queue for both layouts, so it keeps its place when an iPhone
+  /// Duo opens or closes.
+  final _queueKey = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
     final session = _session;
+    // UI-080: the cover on one side of the fold, the buttons on the other.
+    final fold = PaFold.of(context);
+    final inset = MediaQuery.paddingOf(context);
     final lyrics = session == null || !_showLyrics
         ? null
         : NowPlayingLyrics(
@@ -182,6 +189,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       builder: (context, c) => c.maxWidth >= 900
                           ? _Wide(
                               controller: controller,
+                              queueKey: _queueKey,
+                              fold: fold == null || fold.horizontal
+                                  ? null
+                                  : fold.bounds.translate(-inset.left, 0),
                               onSave: widget.onSaveQueue,
                               output: _output,
                               lyricsToggle: toggle,
@@ -189,6 +200,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                             )
                           : _Narrow(
                               controller: controller,
+                              queueKey: _queueKey,
+                              fold: fold == null || !fold.horizontal
+                                  ? null
+                                  : fold.bounds.translate(0, -inset.top),
                               onSave: widget.onSaveQueue,
                               output: _output,
                               lyricsToggle: toggle,
@@ -226,6 +241,8 @@ class _Wide extends StatelessWidget {
   const _Wide({
     required this.controller,
     required this.lyricsToggle,
+    required this.queueKey,
+    this.fold,
     this.onSave,
     this.output,
     this.lyrics,
@@ -238,10 +255,29 @@ class _Wide extends StatelessWidget {
   /// Shown in place of the queue.
   final Widget? lyrics;
 
+  final Key queueKey;
+
+  /// The fold down the middle, in this widget's coordinates.
+  final Rect? fold;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _layout);
+
+  Widget _layout(BuildContext context, BoxConstraints box) {
+    // The gap between the columns; the fold lies in it.
+    final fold = this.fold;
+    final split =
+        fold != null && fold.left > 200 && box.maxWidth - fold.right > 200;
+    final side = split ? 32.0 : 64.0;
+    final gap = split ? fold.width + 32 : 64.0;
+    final (left, right) = split
+        ? (
+            (fold.left - 16 - side).round(),
+            (box.maxWidth - fold.right - 16 - side).round(),
+          )
+        : (5, 4);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(64, 24, 64, 40),
+      padding: EdgeInsets.fromLTRB(side, 24, side, 40),
       child: Column(
         children: [
           _TopBar(output: output, lyrics: lyricsToggle),
@@ -250,7 +286,7 @@ class _Wide extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
-                  flex: 5,
+                  flex: left,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -262,12 +298,16 @@ class _Wide extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 64),
+                SizedBox(width: gap),
                 Expanded(
-                  flex: 4,
+                  flex: right,
                   child:
                       lyrics ??
-                      NowPlayingQueue(controller: controller, onSave: onSave),
+                      NowPlayingQueue(
+                        key: queueKey,
+                        controller: controller,
+                        onSave: onSave,
+                      ),
                 ),
               ],
             ),
@@ -282,6 +322,8 @@ class _Narrow extends StatefulWidget {
   const _Narrow({
     required this.controller,
     required this.lyricsToggle,
+    required this.queueKey,
+    this.fold,
     this.onSave,
     this.output,
     this.lyrics,
@@ -299,6 +341,11 @@ class _Narrow extends StatefulWidget {
   /// of the title and the transport, sized to fit, so the controls are on
   /// screen without scrolling. Null when upright.
   final double? landscapeHeight;
+
+  final Key queueKey;
+
+  /// The fold across the page, in this widget's coordinates.
+  final Rect? fold;
 
   @override
   State<_Narrow> createState() => _NarrowState();
@@ -349,6 +396,13 @@ class _NarrowState extends State<_Narrow> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final onSave = widget.onSave;
+    // UI-080: the cover (or the lyrics) ends above the fold, the title and the
+    // buttons start below it.
+    const top = _TopBar.height + 8;
+    final fold = widget.fold;
+    final above = fold != null && fold.top - top >= 160 + 16
+        ? fold.top - top - 16
+        : null;
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -367,15 +421,25 @@ class _NarrowState extends State<_Narrow> {
                 _sideBySide(height)
               else ...[
                 if (widget.lyrics case final lyrics?)
-                  SizedBox(height: 420, child: lyrics)
+                  SizedBox(height: above ?? 420, child: lyrics)
                 else
                   Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 420),
+                      constraints: BoxConstraints(
+                        maxWidth: above == null || above > 420 ? 420 : above,
+                      ),
                       child: _PulsingArtwork(controller: controller),
                     ),
                   ),
-                const SizedBox(height: 28),
+                SizedBox(
+                  height: above == null
+                      ? 28
+                      : fold!.height +
+                            32 +
+                            (widget.lyrics == null && above > 420
+                                ? above - 420
+                                : 0),
+                ),
                 _Info(controller: controller),
                 const SizedBox(height: 12),
                 _Transport(controller: controller),
@@ -384,7 +448,11 @@ class _NarrowState extends State<_Narrow> {
               SizedBox(
                 key: _queueKey,
                 height: 480,
-                child: NowPlayingQueue(controller: controller, onSave: onSave),
+                child: NowPlayingQueue(
+                  key: widget.queueKey,
+                  controller: controller,
+                  onSave: onSave,
+                ),
               ),
             ],
           ),
@@ -396,6 +464,9 @@ class _NarrowState extends State<_Narrow> {
 
 class _TopBar extends StatelessWidget {
   const _TopBar({this.output, this.onQueue, this.lyrics});
+
+  /// The buttons are 48 px, with 8 px around them.
+  static const height = 48.0 + 16;
 
   /// The lyrics button; none when null or unavailable.
   final _LyricsToggle? lyrics;
