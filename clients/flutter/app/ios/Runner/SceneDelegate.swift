@@ -22,6 +22,12 @@ class SceneDelegate: FlutterSceneDelegate {
 /// Dart already runs in an engine without a screen, and this one shows it: an
 /// engine of its own would open the library and the download queue twice.
 final class MainViewController: FlutterViewController {
+  // UI-080: the fold of a half-open iPhone Duo.
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    DeviceFold.shared.watch(view)
+  }
+
   required init(coder: NSCoder) {
     if let engine = BackgroundDownloads.shared.headlessEngine, engine.viewController == nil {
       super.init(engine: engine, nibName: nil, bundle: nil)

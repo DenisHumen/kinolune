@@ -25,6 +25,9 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		9A1B2C3D4E5F600000000001 /* KeychainSecrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000002 /* KeychainSecrets.swift */; };
 		9A1B2C3D4E5F6000000B2161 /* FolderAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000B2162 /* FolderAccess.swift */; };
+		9A1B2C3D4E5F608000000001 /* DeviceFold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F608000000002 /* DeviceFold.swift */; };
+		9A1B2C3D4E5F608000000003 /* FoldProbeView.m in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F608000000004 /* FoldProbeView.m */; };
+		9A1B2C3D4E5F608000000006 /* DeviceFoldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F608000000007 /* DeviceFoldTests.swift */; };
 		9A1B2C3D4E5F600000000011 /* PushBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000012 /* PushBridge.swift */; };
 		9A1B2C3D4E5F600000000031 /* DownloadPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000032 /* DownloadPolicy.swift */; };
 		9A1B2C3D4E5F600000000021 /* BackgroundDownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000022 /* BackgroundDownloads.swift */; };
@@ -108,6 +111,10 @@
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000000002 /* KeychainSecrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainSecrets.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000B2162 /* FolderAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderAccess.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F608000000002 /* DeviceFold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceFold.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F608000000005 /* FoldProbeView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FoldProbeView.h; sourceTree = "<group>"; };
+		9A1B2C3D4E5F608000000004 /* FoldProbeView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = FoldProbeView.m; sourceTree = "<group>"; };
+		9A1B2C3D4E5F608000000007 /* DeviceFoldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceFoldTests.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000000012 /* PushBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushBridge.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000000032 /* DownloadPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadPolicy.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000000022 /* BackgroundDownloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundDownloads.swift; sourceTree = "<group>"; };
@@ -170,6 +177,7 @@
 			children = (
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
 				9A1B2C3D4E5F6000000B2164 /* FolderAccessTests.swift */,
+				9A1B2C3D4E5F608000000007 /* DeviceFoldTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -236,6 +244,9 @@
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				9A1B2C3D4E5F600000000002 /* KeychainSecrets.swift */,
 				9A1B2C3D4E5F6000000B2162 /* FolderAccess.swift */,
+				9A1B2C3D4E5F608000000002 /* DeviceFold.swift */,
+				9A1B2C3D4E5F608000000005 /* FoldProbeView.h */,
+				9A1B2C3D4E5F608000000004 /* FoldProbeView.m */,
 				9A1B2C3D4E5F600000000012 /* PushBridge.swift */,
 				9A1B2C3D4E5F600000000032 /* DownloadPolicy.swift */,
 				9A1B2C3D4E5F600000000022 /* BackgroundDownloads.swift */,
@@ -500,6 +511,7 @@
 			files = (
 				331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */,
 				9A1B2C3D4E5F6000000B2163 /* FolderAccessTests.swift in Sources */,
+				9A1B2C3D4E5F608000000006 /* DeviceFoldTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -512,6 +524,8 @@
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				9A1B2C3D4E5F600000000001 /* KeychainSecrets.swift in Sources */,
 				9A1B2C3D4E5F6000000B2161 /* FolderAccess.swift in Sources */,
+				9A1B2C3D4E5F608000000001 /* DeviceFold.swift in Sources */,
+				9A1B2C3D4E5F608000000003 /* FoldProbeView.m in Sources */,
 				9A1B2C3D4E5F600000000011 /* PushBridge.swift in Sources */,
 				9A1B2C3D4E5F600000000031 /* DownloadPolicy.swift in Sources */,
 				9A1B2C3D4E5F600000000021 /* BackgroundDownloads.swift in Sources */,

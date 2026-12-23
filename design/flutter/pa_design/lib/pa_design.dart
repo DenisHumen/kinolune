@@ -7,7 +7,8 @@
 /// `PaHero`), the card with hover preview (`PaCard`, `PaCardRow`,
 /// `PaCardStyle`, `PaDim`, `PaCardHover`), the dynamic accent (`PaAccent`, `PaContrast`,
 /// `PaDynamicAccent`, `PaArtAccent`), ambient light (`PaAmbientLight`), the
-/// device performance profile (`PaDeviceFacts`) and the bundled Inter
+/// device performance profile (`PaDeviceFacts`), the fold of a half-open
+/// device (`PaFold`, `PaFoldPane`) and the bundled Inter
 /// Variable font.
 library;
 
@@ -15,6 +16,7 @@ export 'src/accent.dart';
 export 'src/ambient.dart';
 export 'src/card.dart';
 export 'src/card_row.dart';
+export 'src/fold.dart';
 export 'src/glass.dart';
 export 'src/icon_view.dart';
 export 'src/icons.g.dart';

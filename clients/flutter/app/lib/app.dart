@@ -32,6 +32,7 @@ import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
 import 'personal/personal_screen.dart' show PersonalPrivacy;
 import 'platform/app_menu.dart';
+import 'platform/device_fold.dart';
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
 import 'profiles/just_watch_screen.dart';
@@ -337,7 +338,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
               // BUG-134: iOS «Reduce Motion» for every screen and route.
               builder: (context, locale, _) => SemanticsRestart(
                 tag: _services.tvMode.on,
-                child: SystemReduceMotion(child: _app(tv, locale)),
+                child: SystemReduceMotion(
+                  // UI-080: the fold of a half-open iPhone Duo.
+                  child: FoldMedia(child: _app(tv, locale)),
+                ),
               ),
             );
           },
