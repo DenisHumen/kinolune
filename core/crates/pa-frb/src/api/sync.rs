@@ -798,6 +798,24 @@ impl SyncLibrary for CatalogSync {
     fn restored_at(&self) -> u64 {
         u64::try_from(self.0.restored_at()).unwrap_or(0)
     }
+
+    fn chat_hello(&self) -> Vec<String> {
+        self.0.chat_hello().unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "history of chat not compared");
+            Vec::new()
+        })
+    }
+
+    fn chat_news(&self) -> Vec<String> {
+        self.0.chat_news().unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "history of chat not sent");
+            Vec::new()
+        })
+    }
+
+    fn chat_receive(&self, body: &str) -> std::result::Result<Vec<String>, String> {
+        self.0.chat_receive(body).map_err(|e| e.to_string())
+    }
 }
 
 /// Pairing and LAN sync of this app.
