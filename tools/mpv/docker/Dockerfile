@@ -24,7 +24,7 @@ FROM ${BASE_IMAGE}
 RUN mingw=""; [ "$(dpkg --print-architecture)" = amd64 ] && mingw="gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 mingw-w64-x86-64-dev"; \
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         bash ca-certificates curl xz-utils bzip2 unzip patch file binutils \
-        build-essential pkgconf meson ninja-build nasm python3 \
+        build-essential pkgconf cmake meson ninja-build nasm python3 \
         zlib1g-dev libva-dev libdrm-dev libegl-dev libpulse-dev libasound2-dev libfontconfig-dev hwdata \
         $mingw \
     && rm -rf /var/lib/apt/lists/*

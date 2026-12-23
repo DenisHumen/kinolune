@@ -575,6 +575,13 @@ pub struct CoreMetadataSettings {
     /// what the device already has is read (META-030 setting, on by
     /// default).
     pub anime_data_updates: bool,
+    /// «Перевод названий для поиска» (META-041): Russian and Ukrainian
+    /// titles no database knows are translated to English on the device and
+    /// searched again. On by default in the app.
+    pub title_translation: bool,
+    /// A missing translation model may be downloaded now (13 MB a
+    /// language); off on mobile data.
+    pub title_models_download: bool,
     /// Ask again at once for works whose last fetch failed (the network
     /// came back, LIB-024) instead of waiting for their retry time.
     pub retry_failed: bool,
@@ -607,6 +614,15 @@ pub struct CoreMetadataSettings {
     pub ai_share_names: bool,
 }
 
+/// The title translation models on the device (META-041).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreTitleModels {
+    /// Bytes they take; 0: none downloaded.
+    pub bytes: u32,
+    /// Bytes a download of one language takes at most.
+    pub download_bytes: u32,
+}
+
 impl std::fmt::Debug for CoreMetadataSettings {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let set = |k: &Option<String>| k.as_ref().map(|_| "<set>");
@@ -619,6 +635,8 @@ impl std::fmt::Debug for CoreMetadataSettings {
             .field("cache_dir", &self.cache_dir)
             .field("anime_db_bundled", &self.anime_db_bundled)
             .field("anime_data_updates", &self.anime_data_updates)
+            .field("title_translation", &self.title_translation)
+            .field("title_models_download", &self.title_models_download)
             .field("retry_failed", &self.retry_failed)
             .field("anime_frame_search", &self.anime_frame_search)
             .field("anidb_username", &self.anidb_username)
@@ -1433,6 +1451,19 @@ impl CoreLibrary {
             settings.anime_db_bundled.as_deref(),
             settings.anime_data_updates,
         );
+        if settings.title_translation {
+            use c::pa_metadata::http::{HttpTransport, UreqTransport};
+            let transport = settings.title_models_download.then(|| {
+                Arc::new(UreqTransport::with_timeout(
+                    c::pa_metadata::USER_AGENT,
+                    std::time::Duration::from_secs(300),
+                )) as Arc<dyn HttpTransport>
+            });
+            providers.translator = Some(Arc::new(c::TitleModels::new(
+                self.catalog.title_models_dir(),
+                transport,
+            )));
+        }
         if let Some(tmdb) = &providers.tmdb {
             // TMDB terms: nothing cached for longer than six months.
             tmdb.purge_expired();
@@ -1599,6 +1630,31 @@ impl CoreLibrary {
     /// device. Reads nothing from the files and sends nothing.
     pub fn frames_to_send(&self) -> Result<u32> {
         Ok(count(self.catalog.frames_to_send()?))
+    }
+
+    /// The title translation models on the device (META-041).
+    pub fn title_models(&self) -> CoreTitleModels {
+        use c::pa_translate::Pair;
+        let size = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+        CoreTitleModels {
+            bytes: size(self.catalog.title_models().size()),
+            download_bytes: size(
+                Pair::ALL
+                    .iter()
+                    .map(|p| p.download_size())
+                    .max()
+                    .unwrap_or(0),
+            ),
+        }
+    }
+
+    /// Deletes the translation models; a title that needs one downloads it
+    /// again while the setting is on.
+    pub fn delete_title_models(&self) -> Result<()> {
+        self.catalog
+            .title_models()
+            .remove()
+            .map_err(|e| LibraryError::new("io", e.to_string()))
     }
 
     /// The frame stage of [`fetch_metadata`](Self::fetch_metadata): reported
@@ -2486,6 +2542,8 @@ mod tests {
             cache_dir: String::new(),
             anime_db_bundled: None,
             anime_data_updates: false,
+            title_translation: false,
+            title_models_download: false,
             retry_failed: false,
             anime_frame_search: false,
             anidb_username: None,

@@ -46,7 +46,8 @@ mpv_target_flags() {
 -Daudiotrack=enabled -Daaudio=enabled -Dopensles=enabled" ;;
         windows)
             echo "-Dwin32-threads=enabled -Dgl-win32=enabled -Dgl-dxinterop=enabled \
--Dd3d-hwaccel=enabled -Dwasapi=enabled -Diconv=disabled" ;;
+-Dd3d-hwaccel=enabled -Dwasapi=enabled -Diconv=disabled \
+-Dshaderc=enabled -Dspirv-cross=enabled -Dd3d11=enabled" ;;
         darwin)
             # No Swift (cocoa-cb) and no Cocoa window: the render API serves
             # media_kit (macOS), and vo=gpu-next draws over Vulkan (MoltenVK)
@@ -133,11 +134,11 @@ build_libplacebo() {
         rm -rf "${third:?}/$dir"; mkdir -p "$third/$dir"
         tar -xf "$file" -C "$third/$dir" --strip-components=1
     done
-    # OpenGL only: that is what the libmpv render API (media_kit) uses. Vulkan
-    # and D3D11 need shaderc/glslang and come with the native HDR output
-    # (PLAY-DSK-003). Dolby Vision: RPU reshaping is libplacebo's own code
-    # (-Ddovi); libdovi (-Dlibdovi, PLAY-014, built by build_libdovi) parses
-    # the raw RPU for the per-scene brightness used by the tone mapping.
+    # OpenGL: that is what the libmpv render API (media_kit) uses. Windows adds
+    # D3D11 for the HDR output in full screen (PLAY-DSK-003). Dolby Vision: RPU
+    # reshaping is libplacebo's own code (-Ddovi); libdovi (-Dlibdovi, PLAY-014,
+    # built by build_libdovi) parses the raw RPU for the per-scene brightness
+    # used by the tone mapping.
     # MinGW: libplacebo builds a UCRT math import library with dlltool, which
     # meson looks up by its generic name unless the cross file names it.
     if [ "$T_OS" = windows ]; then
@@ -153,10 +154,11 @@ build_libplacebo() {
         MPV_MACHINE_EXTRA="$BUILD_DIR/libplacebo-deps.ini"
         write_deps_search_file "$MPV_MACHINE_EXTRA"
     fi
-    # shellcheck disable=SC2086 # $vk is a flag list
+    local d3d="-Dd3d11=disabled -Dshaderc=disabled"
+    [ "$T_OS" = windows ] && d3d="-Dd3d11=enabled -Dshaderc=enabled"
+    # shellcheck disable=SC2086 # $vk and $d3d are flag lists
     _mpv_meson libplacebo "$src" static "$DEPS_PREFIX" \
-        $vk -Dopengl=enabled -Dgl-proc-addr=enabled -Dd3d11=disabled \
-        -Dshaderc=disabled -Dlcms=disabled \
+        $vk $d3d -Dopengl=enabled -Dgl-proc-addr=enabled -Dlcms=disabled \
         -Ddovi=enabled -Dlibdovi=enabled -Dunwind=disabled -Dxxhash=disabled \
         -Ddemos=false -Dtests=false -Dbench=false -Dfuzz=false
     MPV_MACHINE_EXTRA=""
@@ -271,6 +273,63 @@ build_glslang() {
         || die "cmake configure failed for glslang"
     cmake --build "$bdir" -j "$(jobs)" >&2 || die "build failed for glslang"
     cmake --install "$bdir" >&2 || die "install failed for glslang"
+}
+
+# CMake for the MinGW cross build, installed statically into DEPS_PREFIX.
+_mingw_cmake() { # <pkg> <src> args...
+    local pkg="$1" src="$2" bdir; shift 2
+    bdir="$BUILD_DIR/$pkg"
+    rm -rf "$bdir"
+    log "cmake: $pkg"
+    cmake -S "$src" -B "$bdir" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$DEPS_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
+        -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_RC_COMPILER="$WINDRES" \
+        -DCMAKE_AR="$(command -v "$AR")" -DCMAKE_RANLIB="$(command -v "$RANLIB")" \
+        -DCMAKE_C_FLAGS="$T_CFLAGS" -DCMAKE_CXX_FLAGS="$T_CFLAGS" \
+        -DBUILD_SHARED_LIBS=OFF "$@" >&2 || die "cmake configure failed for $pkg"
+    cmake --build "$bdir" -j "$(jobs)" >&2 || die "build failed for $pkg"
+    cmake --install "$bdir" >&2 || die "install failed for $pkg"
+}
+
+# Windows: the shader compilers of the Direct3D 11 renderer (PLAY-DSK-003).
+# mpv and libplacebo look for "shaderc" and "spirv-cross-c-shared"; both names
+# get a .pc file of our static libraries here. The static libstdc++ comes with
+# the link of libmpv (build_mpv); naming it here brings its DLL in as well.
+build_windows_d3d11() {
+    [ "$T_OS" = windows ] || return 0
+    local src cross pkg file dir pc="$DEPS_PREFIX/lib/pkgconfig"
+    src="$(mpv_unpack shaderc "$SRC_DIR")"
+    for pkg in glslang spirv_tools spirv_headers; do
+        file="$(fetch "$pkg")"
+        dir="$src/third_party/${pkg//_/-}"
+        rm -rf "$dir"; mkdir -p "$dir"
+        tar -xf "$file" -C "$dir" --strip-components=1
+    done
+    _mingw_cmake shaderc "$src" \
+        -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON -DSHADERC_SKIP_EXECUTABLES=ON \
+        -DSHADERC_SKIP_COPYRIGHT_CHECK=ON -DENABLE_GLSLANG_BINARIES=OFF -DENABLE_PCH=OFF \
+        -DGLSLANG_TESTS=OFF -DSPIRV_SKIP_EXECUTABLES=ON -DSPIRV_SKIP_TESTS=ON -DSPIRV_WERROR=OFF
+    cross="$(mpv_unpack spirv_cross "$SRC_DIR")"
+    _mingw_cmake spirv_cross "$cross" \
+        -DSPIRV_CROSS_SHARED=OFF -DSPIRV_CROSS_STATIC=ON -DSPIRV_CROSS_CLI=OFF \
+        -DSPIRV_CROSS_ENABLE_TESTS=OFF
+    mkdir -p "$pc"
+    # shellcheck disable=SC2016 # ${prefix} and friends are pkg-config variables
+    {
+        printf 'prefix=%s\nlibdir=${prefix}/lib\nincludedir=${prefix}/include\n\n' "$DEPS_PREFIX"
+        printf 'Name: shaderc\nDescription: static shaderc with glslang and SPIRV-Tools\n'
+        printf 'Version: %s\nLibs: -L${libdir} -lshaderc_combined\n' "$SHADERC_VERSION"
+        printf 'Cflags: -I${includedir}\n'
+    } > "$pc/shaderc.pc"
+    # shellcheck disable=SC2016
+    {
+        printf 'prefix=%s\nlibdir=${prefix}/lib\nincludedir=${prefix}/include/spirv_cross\n\n' "$DEPS_PREFIX"
+        printf 'Name: spirv-cross-c-shared\nDescription: static C API of SPIRV-Cross\n'
+        printf 'Version: %s\nLibs: -L${libdir}' "$(sed -n 's/^Version: //p' "$pc/spirv-cross-c.pc" | head -n 1)"
+        printf ' -lspirv-cross-%s' c hlsl msl cpp reflect glsl core
+        printf '\nCflags: -I${includedir}\n'
+    } > "$pc/spirv-cross-c-shared.pc"
 }
 
 build_libdisplay_info() {

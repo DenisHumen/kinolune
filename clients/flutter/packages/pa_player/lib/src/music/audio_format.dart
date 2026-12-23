@@ -97,6 +97,9 @@ class AudioFormat {
 /// The libmpv engine can say so with an exclusive output (MUS-009).
 abstract interface class BitPerfectEngine {
   bool get bitPerfect;
+
+  /// How many bits of a sample the output keeps: 24 for floats.
+  int get exactBits;
 }
 
 /// The technical term, the same in every language.
