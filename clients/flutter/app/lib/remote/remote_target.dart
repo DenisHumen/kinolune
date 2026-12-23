@@ -349,7 +349,7 @@ class RemoteTarget {
     final String? item;
     try {
       if (c.profile != await sync.syncProfile()) {
-        return say(RemoteAnswerAt.no, RemoteNo.profile);
+        return await say(RemoteAnswerAt.no, RemoteNo.profile);
       }
       item = await sync.itemByKeys(key, c.aliases);
     } catch (e) {
