@@ -117,6 +117,8 @@ pub struct TechInfo {
     pub frame_rate: Option<f64>,
     /// HDR formats, strongest first: `dolby_vision`, `hdr10_plus`, `hdr10`, `hlg`.
     pub hdr: Vec<String>,
+    /// Dolby Vision profile (5, 7, 8…), if the probe read it.
+    pub dv_profile: Option<i64>,
     /// Audio format slugs in stream order (`eac3`, `atmos`, `dts_hd_ma`…).
     pub audio_formats: Vec<String>,
     /// ISO 639-2 languages of the audio streams.
@@ -218,6 +220,10 @@ fn tech(conn: &Connection, file_id: i64) -> Result<Option<TechInfo>, Error> {
         bit_depth: int("bit_depth"),
         frame_rate,
         hdr,
+        dv_profile: video
+            .pointer("/dolby_vision/profile")
+            .and_then(Value::as_i64)
+            .filter(|p| *p > 0),
         audio_formats: json_strings(audio),
         audio_langs: json_strings(alangs),
         sub_langs: json_strings(slangs),

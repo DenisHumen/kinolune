@@ -50,7 +50,8 @@ fn movie_details_have_extras_logo_and_tech() {
          WHERE path LIKE '%Arrival.2016.2160p.mkv'",
         params![
             r#"{"index":0,"codec":"hevc","profile":"Main 10","width":3840,"height":1600,
-                "frame_rate":[24000,1001],"bit_depth":10,"hdr":["dolby_vision","hdr10"]}"#
+                "frame_rate":[24000,1001],"bit_depth":10,"hdr":["dolby_vision","hdr10"],
+                "dolby_vision":{"profile":7,"level":6,"compatibility_id":6}}"#
         ],
     )
     .unwrap();
@@ -65,6 +66,7 @@ fn movie_details_have_extras_logo_and_tech() {
     assert_eq!(tech.bit_depth, Some(10));
     assert!((tech.frame_rate.unwrap() - 23.976).abs() < 0.001);
     assert_eq!(tech.hdr, ["dolby_vision", "hdr10"]);
+    assert_eq!(tech.dv_profile, Some(7));
     assert_eq!(tech.audio_formats, ["truehd", "atmos", "ac3"]);
     assert_eq!(tech.audio_langs, ["eng", "rus"]);
     assert_eq!(tech.sub_langs, ["rus"]);
