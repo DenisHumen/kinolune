@@ -11,7 +11,6 @@ import 'dart:convert' show ascii;
 import 'dart:ffi';
 import 'dart:io' show Platform;
 import 'dart:isolate';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:pa_haptics/pa_haptics.dart';

@@ -2,7 +2,6 @@
 //
 // PLAY-023: the filter that measures the sound, what it prints, and the
 // player screen that hands it to the vibration.
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';

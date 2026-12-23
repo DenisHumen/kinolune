@@ -3,7 +3,6 @@
 // PLAY-023: the native side of the vibration with the film.
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
