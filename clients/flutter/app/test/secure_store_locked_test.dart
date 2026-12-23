@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// BUG-254: iOS starts the app in the background while the iPhone is locked.
+// BUG-256: iOS starts the app in the background while the iPhone is locked.
 // The keychain refuses then; nothing may be lost, nothing may pretend to be
 // saved, and the secrets are there once the app comes to the front.
 

@@ -30,7 +30,7 @@ String secretBackendName(String backend) => switch (backend) {
   _ => backend,
 };
 
-/// BUG-254: runs [save]. When the keychain does not take a secret, says so
+/// BUG-256: runs [save]. When the keychain does not take a secret, says so
 /// and answers false.
 Future<bool> saveSecret(
   BuildContext context,

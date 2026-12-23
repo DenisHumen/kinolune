@@ -3,7 +3,7 @@
 import 'package:kinolune/services/secure_store.dart';
 
 /// The keychain of an iPhone: while [locked] it neither gives nor takes, and
-/// what it holds stays (BUG-254).
+/// what it holds stays (BUG-256).
 class LockingSecureStore extends MemorySecureStore {
   bool locked = false;
 

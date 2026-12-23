@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// BUG-254: the cloud account over a keychain that is locked at the start or
+// BUG-256: the cloud account over a keychain that is locked at the start or
 // at a write. The session is unknown then, not absent.
 
 import 'dart:async';

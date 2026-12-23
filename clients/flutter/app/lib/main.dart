@@ -580,7 +580,7 @@ Future<void> main(List<String> args) async {
   services.liveNotifications.setPower(
     formFactor == FormFactor.phone ? LivePower.battery : LivePower.plugged,
   );
-  // BUG-254: started in the background on a locked iPhone, the app has no
+  // BUG-256: started in the background on a locked iPhone, the app has no
   // secrets until it comes to the front. Before `init`, which reads them.
   AppLifecycleListener(onResume: () => unawaited(services.readMissedSecrets()));
   await services.init();

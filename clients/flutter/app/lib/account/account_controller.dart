@@ -273,7 +273,7 @@ class AccountController extends ChangeNotifier {
 
   Future<void>? _restoring;
 
-  /// BUG-254: the keychain refused the saved session (the app was started
+  /// BUG-256: the keychain refused the saved session (the app was started
   /// on a locked iPhone). It is unknown, not absent, until the app comes to
   /// the front.
   bool _unread = false;
