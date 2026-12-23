@@ -37,6 +37,7 @@ pub mod family_admin;
 #[cfg(feature = "fuzzing")]
 pub mod fuzzing;
 mod http;
+pub mod install_count;
 pub mod jobs;
 pub mod libraries;
 pub mod logging;
@@ -343,6 +344,7 @@ pub struct Server {
     twitch: twitch::TwitchControl,
     /// Compatibility with the current apps (PKG-001).
     compat: compat::CompatWatch,
+    install_count: install_count::InstallCount,
     os_updater: os_update::OsUpdater,
     /// Access from outside the home over iroh (SRV-013), until `run`.
     remote: Option<remote::Remote>,
@@ -562,6 +564,7 @@ impl Server {
             remote,
             remote_info,
             compat: compat::CompatWatch::new(&config.updates),
+            install_count: install_count::InstallCount::open(&config.stats, data_dir),
             os_updater: os_update::OsUpdater::new(config.updates.os_agent.clone()),
             anidb,
             previews,
@@ -688,6 +691,11 @@ impl Server {
     /// Compatibility with the current apps (PKG-001): the last check.
     pub fn compat(&self) -> &compat::CompatWatch {
         &self.compat
+    }
+
+    /// The anonymous count of installs (SUB-030).
+    pub fn install_count(&self) -> &install_count::InstallCount {
+        &self.install_count
     }
 
     /// AniDB with the owner's account (SRV-024).

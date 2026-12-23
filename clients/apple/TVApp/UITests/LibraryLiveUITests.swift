@@ -37,6 +37,8 @@ final class LibraryLiveUITests: XCTestCase {
         try XCTSkipIf(environment("TV_LIVE_MOVIE") == nil, "set TEST_RUNNER_TV_LIVE_MOVIE to walk a real library")
         let app = XCUIApplication()
         app.launchArguments += arguments
+        // For example `-AppleLanguages (ru)`.
+        app.launchArguments += (environment("TV_WALKTHROUGH_ARGS") ?? "").split(separator: " ").map(String.init)
         app.launch()
         let home = app.staticTexts["screen-home"]
         let picker = app.staticTexts["profile-picker"]
@@ -137,6 +139,41 @@ final class LibraryLiveUITests: XCTestCase {
                 press(.up, 3)
             }
             app.terminate()
+        }
+    }
+
+    /// The other tabs and the pages behind Settings, in the order of the bar.
+    /// By position: the titles depend on the language.
+    func testTheOtherTabs() throws {
+        let app = try start()
+        press(.right, 3)
+        for name in ["twitch", "music", "search"] {
+            shot("tab-\(name)", settle: 4)
+            press(.right)
+        }
+        shot("tab-settings")
+        press(.down, 3)
+        press(.select)
+        shot("sources", settle: 4)
+        press(.down, 3)
+        shot("sources-down")
+    }
+
+    /// TV-021: `TEST_RUNNER_TV_LIVE_QUERY` finds something, in Latin or Cyrillic.
+    func testSearchFinds() throws {
+        guard let query = environment("TV_LIVE_QUERY") else { throw XCTSkip("no words to search given") }
+        let app = try start()
+        press(.right, 5)
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        press(.down)
+        for (index, words) in query.split(separator: "|").enumerated() {
+            field.typeText(String(words))
+            shot("search-\(index)", settle: 4)
+            let found = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'card-'"))
+            print("LIVE search \(index): \(found.count) cards, first \(found.firstMatch.exists)")
+            XCTAssertTrue(found.firstMatch.exists, "\(words)")
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: words.count))
         }
     }
 }
