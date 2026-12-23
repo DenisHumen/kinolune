@@ -23,13 +23,15 @@ struct ContinueTitleIntent: AppIntent {
     store?.read()?.items.first?.link?.absoluteString
   }
 
+  /// On the main actor: ``open`` ends in a Flutter channel.
+  @MainActor
   func perform() async throws -> some IntentResult {
     guard let link = Self.link(in: .shared()) else { return .result() }
     // The system may have just started the app.
-    for _ in 0..<30 where await Self.open == nil {
+    for _ in 0..<30 where Self.open == nil {
       try? await Task.sleep(for: .milliseconds(200))
     }
-    await Self.open?(link)
+    Self.open?(link)
     return .result()
   }
 }
