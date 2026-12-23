@@ -87,7 +87,9 @@ final class PlayerScreenTests: XCTestCase {
             items: [MediaSource(uri: "file:///no-such-film.mp4", title: nil)],
             index: 0, startPositionMs: 0, play: true
         )
-        let backends: [PlayerBackend] = [SystemPlayerBackend(), SampleBufferBackend()]
+        let backends: [PlayerBackend] = [
+            SystemPlayerBackend(engines: [.avFoundation, .mpv]), SampleBufferBackend(engines: [.videoToolbox, .mpv]),
+        ]
         for backend in backends {
             try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
             try backend.open(request)
