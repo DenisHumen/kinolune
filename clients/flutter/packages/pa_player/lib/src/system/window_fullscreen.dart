@@ -6,7 +6,13 @@ import 'package:media_kit_video/media_kit_video.dart' as mkv;
 /// does (media_kit_video: Win32 on Windows, GTK on Linux, the system UI
 /// on phones). Other screens with video (the Twitch embed, TWI-029) use it
 /// so they need no window code of their own.
-Future<void> setWindowFullscreen(bool on) {
+///
+/// [viewer]: the screen with video that asks (its State); null: the app
+/// itself (F11, TV mode). What the app asked for is the app's, also when a
+/// viewer had filled the window before or leaves full screen for a while.
+Future<void> setWindowFullscreen(bool on, {Object? viewer}) {
+  if (viewer == null) _app = on;
+  _viewer = on && !_app ? viewer : null;
   final done = on
       ? mkv.defaultEnterNativeFullscreen()
       : mkv.defaultExitNativeFullscreen();
@@ -19,3 +25,31 @@ Future<void> setWindowFullscreen(bool on) {
 /// green button and the desktop's own shortcuts are not seen here.)
 ValueListenable<bool> get windowFullscreen => _fullscreen;
 final _fullscreen = ValueNotifier<bool>(false);
+
+/// The app itself wants full screen.
+bool _app = false;
+
+/// The viewer that filled the window, if the app did not.
+Object? _viewer;
+
+/// The window is fullscreen because of [viewer]: Back and closing it undo
+/// that.
+bool ownsWindowFullscreen(Object viewer) => identical(_viewer, viewer);
+
+/// [viewer] closes: its own full screen ends with it. If it left the app's,
+/// the window is an ordinary one from now on.
+Future<void> closeWindowFullscreen(Object viewer) async {
+  if (ownsWindowFullscreen(viewer)) {
+    await setWindowFullscreen(false, viewer: viewer);
+  } else if (!_fullscreen.value) {
+    _app = false;
+  }
+}
+
+/// The app's full screen comes back after the mini window, unless the app
+/// left it meanwhile.
+Future<void> restoreAppFullscreen(Object viewer) async {
+  if (_app && !_fullscreen.value) {
+    await setWindowFullscreen(true, viewer: viewer);
+  }
+}

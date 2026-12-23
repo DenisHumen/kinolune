@@ -974,8 +974,9 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 | BOOK-25 | Книга, найденная в Open Library: на странице блок «О книге» (`audiobook-about:*`, `audiobook-description`) с описанием и подписью «Описание: Open Library», обложка из Open Library, если в папке своей нет | 🤖 | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | BOOK-26 | Длинное описание свёрнуто до 5 строк; «Показать полностью» (`audiobook-description-more`) → текст целиком, кнопка «Свернуть» → снова 5 строк | 🤖 | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | BOOK-27 | Книга без автора или с неточным совпадением: вместо описания строка «Не уверены, что это за книга…» (`audiobook-needs-review`), данных из интернета нет | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| BOOK-28 | BUG-233: книга из одного файла с сетевой папки, на середине сервер выключен и буфер кончился → книга не «Прослушано», место сохранено; связь вернулась, «Слушать» (`book-play`) → с того же места, а не с начала | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 
-Автотесты: BOOK-01…BOOK-05, BOOK-07, BOOK-10, BOOK-12, BOOK-14…BOOK-19, BOOK-23 — `test/audiobooks_test.dart` (desktop, phone); BOOK-22 — `test/audiobooks_test.dart` (desktop); BOOK-24 — `test/content_kinds_test.dart` (desktop, phone); BOOK-25 — `test/audiobook_metadata_test.dart` (desktop, phone); BOOK-26 — `test/audiobook_metadata_test.dart` (phone); BOOK-27 — `test/audiobook_metadata_test.dart` (desktop).
+Автотесты: BOOK-28 — `pa_player/test/book_player_test.dart`; BOOK-01…BOOK-05, BOOK-07, BOOK-10, BOOK-12, BOOK-14…BOOK-19, BOOK-23 — `test/audiobooks_test.dart` (desktop, phone); BOOK-22 — `test/audiobooks_test.dart` (desktop); BOOK-24 — `test/content_kinds_test.dart` (desktop, phone); BOOK-25 — `test/audiobook_metadata_test.dart` (desktop, phone); BOOK-26 — `test/audiobook_metadata_test.dart` (phone); BOOK-27 — `test/audiobook_metadata_test.dart` (desktop).
 
 ## 11. Twitch
 
@@ -2749,7 +2750,7 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | DESK-18 | Windows и Linux: Ctrl+1…Ctrl+7 → разделы в порядке бокового меню (скрытый раздел — ничего), Ctrl+F → «Поиск», Ctrl+, → «Настройки», Ctrl+O → «Источники»; на ТВ и до выбора профиля — ничего | — | — | — | — | — | — | 🤖 | 🤖 |
 | DESK-19 | Боковая кнопка мыши «Назад» → как «Назад»: сначала закрывается плеер, диалог или страница поверх приложения, затем страница раздела, затем открывается «Главная»; на «Главной» ничего не происходит, приложение не закрывается; на ТВ и до выбора профиля — ничего | — | — | — | — | — | 🤖 | ✅ 2026-12-16 | 🤖 |
 | DESK-20 | Windows и Linux: F11 → окно на весь экран (без заголовка и панели задач), ещё раз F11 → обычное окно; в плеере F по-прежнему работает | — | — | — | — | — | — | ✅ 2026-12-16 | 🤖 |
-| DESK-34 | BUG-233: окно уже на весь экран (F11 или «Режим ТВ»), открыть фильм → Esc закрывает фильм, окно остаётся на весь экран; F, двойной щелчок или кнопка (`osd-fullscreen`) сразу делают окно обычным; после F в плеере F11 срабатывает с первого раза | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
+| DESK-34 | BUG-233: окно уже на весь экран (F11 или «Режим ТВ»), открыть фильм → Esc закрывает фильм, окно остаётся на весь экран; F, двойной щелчок или кнопка (`osd-fullscreen`) сразу делают окно обычным; после F в плеере F11 срабатывает с первого раза; F в плеере, затем «Режим ТВ» → Esc закрывает фильм, окно на весь экран; мини-окно (P) и обратно → снова весь экран; в эфире и записи Twitch (`twitch-embed-fullscreen`) F и Esc убирают только полный экран плеера | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
 | DESK-21 | Linux: Ctrl+Q закрывает Kinolune, как другие приложения GNOME и KDE; на Windows Ctrl+Q ничего не делает (там Alt+F4) | — | — | — | — | — | — | ✅ 2026-12-16 | 🤖 |
 | DESK-22 | «Режим ТВ» (`nav-tv-mode`, `settings-tv-mode`, меню «Вид» `menu:tvModeTitle`, Ctrl+Shift+T / ⌘⇧T, ключ запуска --tv): весь экран, меню сверху, крупные карточки; раздел и страница те же; выход (`nav-tv-mode-leave`) → обычное окно; «Открывать при запуске» (`settings-tv-mode-on-start`) | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
 | DESK-23 | Геймпад: LB/RB — разделы, крестовина и стик — по карточкам, зажатие повторяет, A — открыть, B — назад, Y — меню, X — пауза, LT/RT — перемотка; окно не впереди → ничего | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
@@ -2760,7 +2761,7 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | DESK-26 | Плеер: J — назад, K — пауза, L — вперёд | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
 | DESK-27 | Linux, мини-окно (DESK-24): у окна нет рамки рабочего стола — за края и углы (`mini-window-edge-*`, курсор-стрелка) окно меняет размер, картинка следует за краем; за середину картинки — по-прежнему едет | — | — | — | — | — | — | — | ✅ 2026-12-18 |
 
-Автотесты: DESK-33, DESK-34 — `pa_player/test/player_end_test.dart`, DESK-34 ещё `test/app_menu_test.dart`; DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`; DESK-18…DESK-21 — `test/app_menu_test.dart`; DESK-22, DESK-23 — `test/tv_mode_test.dart`; DESK-24, DESK-26 — `pa_player/test/media_session_test.dart`. DESK-28 — `packages/pa_player/test/display_match_test.dart`, на Linux ещё `linux_display_test.dart`.
+Автотесты: DESK-33, DESK-34 — `pa_player/test/player_end_test.dart`, DESK-34 ещё `test/app_menu_test.dart`, `test/twitch_embed_test.dart`; DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`; DESK-18…DESK-21 — `test/app_menu_test.dart`; DESK-22, DESK-23 — `test/tv_mode_test.dart`; DESK-24, DESK-26 — `pa_player/test/media_session_test.dart`. DESK-28 — `packages/pa_player/test/display_match_test.dart`, на Linux ещё `linux_display_test.dart`.
 
 ### Меню-бар macOS
 

@@ -90,4 +90,4 @@ With the system "Remove animations" setting or Android battery saver, the header
 
 ## If a file does not play
 
-ISO disc images and some rare formats do not play yet; Kinolune shows "This file can't be played" with the reason. If the network or the drive is lost in the middle of a movie, it shows "The video broke off": your place is saved, and "Try again" goes on from it. For everything else see [Troubleshooting](12-troubleshooting.md).
+ISO disc images and some rare formats do not play yet; Kinolune shows "This file can't be played" with the reason. If the network or the drive is lost in the middle of a movie, it shows "Playback was interrupted": your place is saved, and "Try again" goes on from it. For everything else see [Troubleshooting](12-troubleshooting.md).

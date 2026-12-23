@@ -593,7 +593,7 @@ class PaPlayerStrings {
     errorNothingToPlay: 'Neither picture nor sound can be played',
     errorNothingToPlayHint:
         "This device doesn't support the format of the file's tracks.",
-    errorInterrupted: 'The video broke off',
+    errorInterrupted: 'Playback was interrupted',
     errorInterruptedHint:
         'Check the network folder, server or drive. Your place is saved.',
     skipBackBy: _enSkipBack,

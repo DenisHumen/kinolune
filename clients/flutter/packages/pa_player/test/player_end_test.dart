@@ -107,7 +107,7 @@ void main() {
       expect(h.progress.last, (at.inMilliseconds, 7200000));
       expect(h.finished, 0);
       expect(_key('up-next'), findsNothing);
-      expect(find.text('The video broke off'), findsOneWidget);
+      expect(find.text('Playback was interrupted'), findsOneWidget);
       for (var i = 0; i < 12; i++) {
         await t.pump(const Duration(seconds: 1));
       }
@@ -256,6 +256,101 @@ void main() {
       expect(find.byType(PlayerScreen), findsNothing);
       expect(window, isEmpty);
     }, skip: skip);
+
+    Future<void> press(WidgetTester t, LogicalKeyboardKey key) async {
+      await t.sendKeyEvent(key);
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('the app takes over the player\'s own (TV mode turned on '
+        'during the film)', (t) async {
+      final h = _Harness();
+      await h.open(t);
+      await press(t, LogicalKeyboardKey.keyF);
+      await setWindowFullscreen(true);
+      window.clear();
+      await press(t, LogicalKeyboardKey.escape);
+      expect(find.byType(PlayerScreen), findsNothing);
+      expect(window, isEmpty);
+      expect(windowFullscreen.value, isTrue);
+    }, skip: skip);
+
+    testWidgets('the app left its own during the film: the next F is the '
+        'player\'s', (t) async {
+      await setWindowFullscreen(true);
+      final h = _Harness();
+      await h.open(t);
+      await setWindowFullscreen(false);
+      await press(t, LogicalKeyboardKey.keyF);
+      await press(t, LogicalKeyboardKey.escape);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      expect(window, [enter, leave, enter, leave]);
+      await _close(t);
+      expect(windowFullscreen.value, isFalse);
+    }, skip: skip);
+
+    testWidgets('left with F and the film closed: the next film starts '
+        'anew', (t) async {
+      await setWindowFullscreen(true);
+      await _Harness().open(t);
+      await press(t, LogicalKeyboardKey.keyF);
+      await _close(t);
+      await _Harness().open(t);
+      await press(t, LogicalKeyboardKey.keyF);
+      await _close(t);
+      expect(windowFullscreen.value, isFalse);
+    }, skip: skip);
+
+    group('the app\'s own and the mini window:', () {
+      // The window calls of both channels, in order.
+      setUp(() {
+        messenger.setMockMethodCallHandler(_pip, (call) async {
+          if (call.method == 'enter' || call.method == 'leave') {
+            window.add('mini ${call.method}');
+          }
+          return true;
+        });
+      });
+
+      for (final (name, key) in [
+        ('P', LogicalKeyboardKey.keyP),
+        ('F', LogicalKeyboardKey.keyF),
+      ]) {
+        testWidgets('P, $name brings it back', (t) async {
+          await setWindowFullscreen(true);
+          await _Harness().open(t);
+          await press(t, LogicalKeyboardKey.keyP);
+          expect(window, [enter, leave, 'mini enter']);
+          expect(windowFullscreen.value, isFalse);
+          await press(t, key);
+          expect(window.skip(3), ['mini leave', enter]);
+          expect(windowFullscreen.value, isTrue);
+          // Still the app's.
+          await press(t, LogicalKeyboardKey.escape);
+          expect(find.byType(PlayerScreen), findsNothing);
+          expect(windowFullscreen.value, isTrue);
+        }, skip: skip);
+      }
+
+      testWidgets('closing the mini window brings it back', (t) async {
+        await setWindowFullscreen(true);
+        await _Harness().open(t);
+        await press(t, LogicalKeyboardKey.keyP);
+        await _close(t);
+        expect(window.skip(3), ['mini leave', enter]);
+        expect(windowFullscreen.value, isTrue);
+      }, skip: skip);
+
+      testWidgets('not when the app left it meanwhile', (t) async {
+        await setWindowFullscreen(true);
+        await _Harness().open(t);
+        await press(t, LogicalKeyboardKey.keyP);
+        await setWindowFullscreen(false);
+        await press(t, LogicalKeyboardKey.keyP);
+        expect(windowFullscreen.value, isFalse);
+        await _close(t);
+      }, skip: skip);
+    });
 
     testWidgets('the player\'s own ends with Esc or with the player', (
       t,

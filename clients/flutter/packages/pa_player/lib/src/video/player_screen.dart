@@ -382,11 +382,8 @@ class PlayerScreenState extends State<PlayerScreen>
   /// mode).
   bool get _fullscreen => _isDesktop && windowFullscreen.value;
 
-  /// It did when the player opened: it is the app's, and stays (BUG-233).
-  final bool _fullscreenBefore = windowFullscreen.value;
-
-  /// The player made it fill the screen: Back and closing undo that.
-  bool _ownFullscreen = false;
+  /// The app's full screen (F11, TV mode) waits for the mini window to end.
+  bool _miniFromFullscreen = false;
   bool _closing = false;
   Offset? _doubleTapAt;
 
@@ -631,13 +628,30 @@ class PlayerScreenState extends State<PlayerScreen>
     final h = s.videoHeight ?? 0;
     if (w > 0 && h > 0) _videoSize = (w, h);
     osd.hide();
-    if (_ownFullscreen) await toggleFullscreen();
-    await pip.enter(width: _videoSize?.$1, height: _videoSize?.$2);
+    // The mini window is made of an ordinary one: on Linux the desktop
+    // takes it off the full screen and nothing puts it back (BUG-233).
+    final small = pip.window && pip.active.value;
+    if (_fullscreen && !small) {
+      _miniFromFullscreen = !ownsWindowFullscreen(this);
+      await toggleFullscreen();
+    }
+    final entered = await pip.enter(
+      width: _videoSize?.$1,
+      height: _videoSize?.$2,
+    );
+    if (!entered) await _restoreFullscreen();
+  }
+
+  Future<void> _restoreFullscreen() async {
+    if (!_miniFromFullscreen) return;
+    _miniFromFullscreen = false;
+    await restoreAppFullscreen(this);
   }
 
   /// A computer's mini window becomes the large one again.
   Future<void> leaveMiniWindow() async {
     await pip.leave();
+    await _restoreFullscreen();
     if (mounted) _rootFocus.requestFocus();
   }
 
@@ -1020,13 +1034,7 @@ class PlayerScreenState extends State<PlayerScreen>
   bool _ended(EngineState s) =>
       s.completed &&
       s.duration > Duration.zero &&
-      (_endHandled || _live || _nearEnd(s));
-
-  static bool _nearEnd(EngineState s) {
-    final slack = s.duration * 0.02;
-    const least = Duration(seconds: 5);
-    return s.duration - s.position <= (slack > least ? slack : least);
-  }
+      (_endHandled || _live || s.nearEnd);
 
   /// The source was lost in the middle of the item.
   bool _brokeOff(EngineState s) =>
@@ -1346,7 +1354,7 @@ class PlayerScreenState extends State<PlayerScreen>
     pip.active.removeListener(_syncDimming);
     windowFullscreen.removeListener(_onWindowFullscreen);
     unawaited(pip.configure(autoEnter: false));
-    unawaited(pip.leave());
+    final large = pip.leave();
     unawaited(pip.fullscreen(false));
     osd.removeListener(_onOsd);
     widget.subtitleSettings?.removeListener(_onSubtitleSettings);
@@ -1382,7 +1390,13 @@ class PlayerScreenState extends State<PlayerScreen>
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
     // Not now: its listeners may not rebuild while the tree is locked.
-    if (_ownFullscreen) scheduleMicrotask(() => setWindowFullscreen(false));
+    unawaited(
+      large.then(
+        (_) => _miniFromFullscreen
+            ? _restoreFullscreen()
+            : closeWindowFullscreen(this),
+      ),
+    );
     super.dispose();
   }
 
@@ -1770,13 +1784,10 @@ class PlayerScreenState extends State<PlayerScreen>
 
   Future<void> toggleFullscreen() async {
     if (!_isDesktop) return;
-    final on = !_fullscreen;
-    _ownFullscreen = on && !_fullscreenBefore;
-    await setWindowFullscreen(on);
+    await setWindowFullscreen(!_fullscreen, viewer: this);
   }
 
   void _onWindowFullscreen() {
-    if (!_fullscreen) _ownFullscreen = false;
     _syncDimming();
     if (mounted) setState(() {});
   }
@@ -1811,7 +1822,7 @@ class PlayerScreenState extends State<PlayerScreen>
       leaveMiniWindow();
       return;
     }
-    if (_ownFullscreen) {
+    if (ownsWindowFullscreen(this)) {
       toggleFullscreen();
       return;
     }

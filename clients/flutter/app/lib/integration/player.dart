@@ -44,6 +44,8 @@ export 'package:pa_player/pa_player.dart'
         // TWI-029 the Twitch embed's fullscreen on desktops
         setWindowFullscreen,
         windowFullscreen,
+        ownsWindowFullscreen,
+        closeWindowFullscreen,
         // PLAY-007 subtitles
         ExternalSubtitle,
         SubtitleAppearance,
