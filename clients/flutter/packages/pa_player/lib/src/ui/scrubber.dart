@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import 'package:flutter/material.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaEdgeLight, PaMotion, PaSpectralEdge;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../trickplay.dart';
@@ -274,9 +275,12 @@ class _ScrubberState extends State<Scrubber> {
         // DSN-047: in the player bar it is a pill and always there.
         final knob = _focused ? 22.0 : (active ? 18.0 : 0.0);
         const round = 22.0;
-        final knobWidth = widget.inline ? 22.0 * widget.scale : round;
-        final knobHeight = widget.inline ? 16.0 * widget.scale : round;
-        final knobScale = widget.inline ? (active ? 1.0 : .84) : knob / round;
+        // DSN-053: while it is held, pointed at or focused, the pill turns
+        // into a small lens over the line, as sliders of glass do.
+        final knobWidth = widget.inline ? 34.0 * widget.scale : round;
+        final knobHeight = widget.inline ? 22.0 * widget.scale : round;
+        final knobScale = widget.inline ? (active ? 1.0 : .56) : knob / round;
+        final lens = widget.inline && active;
         // The pill stays on the line; the round knob may stand half over.
         final over = widget.inline ? 0.0 : knobWidth / 2;
         final left = widget.inline
@@ -299,17 +303,27 @@ class _ScrubberState extends State<Scrubber> {
                   scale: knobScale,
                   duration: motion.instant,
                   curve: motion.standard,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: PaTokens.text,
-                      borderRadius: BorderRadius.circular(knobHeight),
-                      // The remote's focus: a ring in the accent.
-                      border: _focused
-                          ? Border.all(color: PaTokens.accent, width: 3)
-                          : null,
-                      boxShadow: [
-                        BoxShadow(color: PaTokens.shadow, blurRadius: 6),
-                      ],
+                  child: PaSpectralEdge(
+                    radius: knobHeight / 2,
+                    light: _focused ? PaEdgeLight.focus : PaEdgeLight.lit,
+                    visible: lens,
+                    child: AnimatedContainer(
+                      duration: motion.instant,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: lens ? PaTokens.sunken : PaTokens.text,
+                        borderRadius: BorderRadius.circular(knobHeight),
+                        // The remote's focus: a ring in the accent.
+                        border: _focused && !widget.inline
+                            ? Border.all(color: PaTokens.accent, width: 3)
+                            : null,
+                        boxShadow: [
+                          BoxShadow(color: PaTokens.shadow, blurRadius: 6),
+                        ],
+                      ),
+                      child: lens
+                          ? _MagnifiedLine(height: h * 1.7)
+                          : const SizedBox.expand(),
                     ),
                   ),
                 ),
@@ -421,6 +435,28 @@ class _ScrubberState extends State<Scrubber> {
       ],
     );
   }
+}
+
+/// The line under the lens of the playhead, larger: played before the
+/// middle, still to come after it.
+class _MagnifiedLine extends StatelessWidget {
+  const _MagnifiedLine({required this.height});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SizedBox(
+      height: height,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: ColoredBox(color: PaTokens.text)),
+          Expanded(child: ColoredBox(color: PaTokens.track)),
+        ],
+      ),
+    ),
+  );
 }
 
 /// The preview above the bar at [fraction] of its width, kept inside it.

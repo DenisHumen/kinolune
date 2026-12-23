@@ -107,11 +107,22 @@ class LiquidStep extends ChangeNotifier {
 /// Watches the page under the bars: they step back after a short way down
 /// and return as soon as the page goes up, or at its top.
 class BarsStepBack extends StatefulWidget {
-  const BarsStepBack({super.key, required this.back, required this.child});
+  const BarsStepBack({
+    super.key,
+    required this.back,
+    required this.scrolled,
+    required this.child,
+  });
 
   /// True while the bars are stepped back.
   final ValueNotifier<bool> back;
+
+  /// True while the page is not at its top: something runs under the bars.
+  final ValueNotifier<bool> scrolled;
   final Widget child;
+
+  /// From here on the page counts as scrolled.
+  static const scrolledFrom = 20.0;
 
   /// This far from the top the bars stay whole.
   static const _keep = 72.0;
@@ -132,6 +143,7 @@ class _BarsStepBackState extends State<BarsStepBack> {
       _way = 0;
     }
     if (n is! ScrollUpdateNotification) return false;
+    widget.scrolled.value = n.metrics.pixels > BarsStepBack.scrolledFrom;
     final by = n.scrollDelta ?? 0;
     if (n.metrics.pixels < BarsStepBack._keep) {
       _way = 0;

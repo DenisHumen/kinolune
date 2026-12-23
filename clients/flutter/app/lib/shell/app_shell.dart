@@ -5,9 +5,9 @@
 // * compact (< 600) — bottom tabs «Home · Library · Twitch · Music · Personal ·
 //   Search»; Library holds Movies and TV Shows, profile and settings sit
 //   behind the avatar on Home;
-// * medium (< 1024) — rail (narrow sidebar);
-// * expanded and large — compact Apple-like sidebar (DSN-035), can shrink
-//   to icons;
+// * wider windows (computers and tablets) — a bar of glass that floats over
+//   the page at the top (DSN-053); from 1024 the user may choose the compact
+//   Apple-like sidebar (DSN-035) instead, which can shrink to icons;
 // * Android TV — top menu, D-pad focus; moving focus along the menu switches
 //   the section (tvOS tab bar behaviour), Back goes up to the menu, then Home.
 // The Twitch section is hidden unless enabled in Settings, and for
@@ -17,11 +17,9 @@
 // TWI-051: a minimized Twitch live stream floats over every section
 // (twitch_mini_player.dart); not on TV.
 //
-// Redesign v2 (DSN-030, docs/design/vision-v2.md): the chrome is minimal
-// liquid glass (PaGlass) floating over the page's ambient background — a
-// floating glass tab bar on phones, a slim floating glass sidebar or rail on
-// tablets and computers, a glass capsule of tabs on TV. The destinations
-// are the same as before: nothing moved deeper.
+// DSN-030, DSN-053 (docs/design/design-system-v3.md): the chrome is drops of
+// dark optical glass over the page, one surface each. The destinations are
+// the same as before: nothing moved deeper.
 
 import 'dart:async';
 import 'dart:io';
@@ -82,7 +80,6 @@ import 'liquid_span.dart';
 import 'phone_tab_bar.dart';
 import 'section_active.dart';
 import 'shell_bleed.dart';
-import 'tablet_tab_bar.dart';
 
 enum Section {
   home(Icons.home_outlined, Icons.home_rounded),
@@ -140,6 +137,7 @@ class AppShellState extends State<AppShell> {
       s: _RebuildObserver(() {
         if (!mounted) return;
         barsBack.value = false;
+        _syncScrolled();
         setState(() {});
       }),
   };
@@ -158,6 +156,17 @@ class AppShellState extends State<AppShell> {
 
   /// The page is scrolled down: the floating bars step back (DSN-053).
   final barsBack = ValueNotifier<bool>(false);
+
+  /// Something of the page runs under the bars: they get a shade.
+  final barsOver = ValueNotifier<bool>(false);
+
+  /// [barsOver] of the page that is on screen now.
+  void _syncScrolled() {
+    final nav = _navKeys[_section]!.currentState;
+    final page = nav == null ? null : _pageScrollable(nav.context);
+    barsOver.value =
+        page != null && page.position.pixels > BarsStepBack.scrolledFrom;
+  }
 
   /// The title of the phone's top bar (DSN-046).
   final inlineTitle = InlineTitleController();
@@ -231,6 +240,9 @@ class AppShellState extends State<AppShell> {
     if (s == Section.movies || s == Section.shows) _lastLibrary = s;
     barsBack.value = false;
     setState(() => _section = s);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncScrolled();
+    });
   }
 
   /// BUG-025: tapping the section that is already selected (sidebar, rail,
@@ -480,6 +492,7 @@ class AppShellState extends State<AppShell> {
     AppLinkQueue.instance.detach(_takeLink);
     inlineTitle.dispose();
     barsBack.dispose();
+    barsOver.dispose();
     twitchMini.dispose();
     AppShell.chromeLeft.value = 0;
     AppMenuModel.instance.detach(this);
@@ -669,7 +682,7 @@ class AppShellState extends State<AppShell> {
         child: TwitchMiniPlayerHost(
           controller: twitchMini,
           padding: const EdgeInsets.only(bottom: 76),
-          child: BarsStepBack(back: barsBack, child: stack),
+          child: BarsStepBack(back: barsBack, scrolled: barsOver, child: stack),
         ),
       ),
     );
@@ -678,26 +691,27 @@ class AppShellState extends State<AppShell> {
         _section == Section.home &&
         !_nestedCanPop &&
         !(d.isTv && !_menuFocus[Section.home]!.hasFocus);
-    final sidebar = size == WindowSize.large ? 220.0 : 204.0;
-    // The sidebar reports its own edge: it can shrink to icons (DSN-035).
-    if (layout != NavLayout.sidebar || d.isDesktop) _setChromeLeft(0);
-    final Widget body = switch (layout) {
-      NavLayout.topMenu => _TvLayout(shell: this, content: content),
-      // DSN-053: on a computer the page runs edge to edge under the bar.
-      NavLayout.sidebar || NavLayout.rail when d.isDesktop => _DesktopLayout(
-        shell: this,
-        content: content,
-      ),
-      NavLayout.sidebar => _SidebarLayout(
-        shell: this,
-        content: content,
-        width: sidebar,
-      ),
-      // DSN-046: a tablet has its tabs at the top, a small desktop window
-      // keeps the rail.
-      NavLayout.rail => _TabletLayout(shell: this, content: content),
-      NavLayout.tabs => _PhoneLayout(shell: this, content: content),
-    };
+    // DSN-053: a wide window keeps its sections in the bar at the top, or in
+    // the sidebar (DSN-035) when the user asked for it.
+    final Widget body = ValueListenableBuilder<bool>(
+      valueListenable: Services.of(context).navSidebar,
+      builder: (context, inSidebar, _) {
+        final sidebar = layout == NavLayout.sidebar && inSidebar;
+        // The sidebar reports its own edge: it can shrink to icons.
+        if (!sidebar) _setChromeLeft(0);
+        return switch (layout) {
+          NavLayout.topMenu => _TvLayout(shell: this, content: content),
+          NavLayout.sidebar when sidebar => _SidebarLayout(
+            shell: this,
+            content: content,
+            width: size == WindowSize.large ? 220 : 204,
+          ),
+          NavLayout.sidebar ||
+          NavLayout.rail => _BarLayout(shell: this, content: content),
+          NavLayout.tabs => _PhoneLayout(shell: this, content: content),
+        };
+      },
+    );
     return PopScope(
       canPop: canExit,
       onPopInvokedWithResult: (didPop, _) {
@@ -1627,25 +1641,31 @@ class _SidebarItem extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------- desktop
+// ------------------------------------------------- desktop and tablet: the bar
 
-/// A computer (DSN-053): the page runs edge to edge and the navigation
-/// floats over it as drops of glass ([GlassNavBar]); the logo stands on the
-/// left, downloads, scanning and «Режим ТВ» beside the tools.
-class _DesktopLayout extends StatelessWidget {
-  const _DesktopLayout({required this.shell, required this.content});
+/// A computer and a tablet (DSN-053): the page runs edge to edge and the
+/// navigation floats over it as drops of glass ([GlassNavBar]); the logo
+/// stands on the left, search, settings (the profile on a tablet) and
+/// «Режим ТВ» on the right, downloads and scanning in the corner below.
+class _BarLayout extends StatelessWidget {
+  const _BarLayout({required this.shell, required this.content});
 
   final AppShellState shell;
   final Widget content;
 
   static const _top = 14.0;
 
+  /// Narrower than this the logo gives its place to the sections.
+  static const _logoFrom = 900.0;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
     final media = MediaQuery.of(context);
-    final tv = Services.of(context).tvMode;
+    final services = Services.of(context);
+    final tv = services.tvMode;
+    final touch = !d.isDesktop;
     final tabs = [
       for (final s in shell.menuSections)
         if (s != Section.search && s != Section.settings) s,
@@ -1653,14 +1673,19 @@ class _DesktopLayout extends StatelessWidget {
     final tools = [Section.search, Section.settings];
     final at = tabs.indexOf(shell.section);
     final tool = tools.indexOf(shell.section);
-    GlassNavItem item(Section s) => GlassNavItem(
+    GlassNavItem item(Section s, {Widget? sign, String? label}) => GlassNavItem(
       key: ValueKey('nav-${s.name}'),
       icon: _barIcon(s),
-      label: s.label(l),
-      onTap: () => shell.select(s),
+      label: label ?? s.label(l),
+      sign: sign,
+      onTap: () {
+        if (touch && s != shell.section) Haptics.play(HapticEvent.pageChange);
+        shell.select(s);
+      },
     );
     final bar = GlassNavBar.heightOf(d);
     final top = media.padding.top;
+    final logo = media.size.width >= _logoFrom;
     return Scaffold(
       key: const ValueKey('nav-desktop'),
       body: Stack(
@@ -1671,19 +1696,22 @@ class _DesktopLayout extends StatelessWidget {
               data: media.copyWith(
                 padding: media.padding.copyWith(top: top + _top + bar),
               ),
-              child: content,
+              child: ShellBarScope(height: bar, child: content),
             ),
           ),
-          _BarShade(back: shell.barsBack, height: top + _top + bar + 44),
-          Positioned(
-            left: d.pageInsets.left,
-            top: top + _top,
-            height: bar,
-            child: _StepAside(
-              back: shell.barsBack,
-              child: const Center(child: KinoluneLogo(size: 22)),
+          const _StatusBarScrim(),
+          _BarShade(over: shell.barsOver, height: top + _top + bar + 44),
+          if (logo)
+            Positioned(
+              left: d.pageInsets.left,
+              top: top + _top,
+              height: bar,
+              // A page opened from another has «Back» in this place.
+              child: _StepAside(
+                away: shell._nestedCanPop,
+                child: const Center(child: KinoluneLogo(size: 22)),
+              ),
             ),
-          ),
           Positioned(
             left: d.pageInsets.left,
             right: d.pageInsets.right,
@@ -1692,9 +1720,17 @@ class _DesktopLayout extends StatelessWidget {
               child: GlassNavBar(
                 key: const ValueKey('nav-desktop-bar'),
                 back: shell.barsBack,
+                lead: logo ? 150 : (shell._nestedCanPop ? bar : 0),
                 tabs: [for (final s in tabs) item(s)],
                 tools: [
-                  for (final s in tools) item(s),
+                  item(Section.search),
+                  touch
+                      ? item(
+                          Section.settings,
+                          label: l.navProfile,
+                          sign: _ProfileSign(size: bar - 22),
+                        )
+                      : item(Section.settings),
                   if (tv.supported)
                     GlassNavItem(
                       key: const ValueKey('nav-tv-mode'),
@@ -1711,7 +1747,7 @@ class _DesktopLayout extends StatelessWidget {
           // What runs in the background, quietly in the corner.
           Positioned(
             right: d.pageInsets.right,
-            bottom: 20,
+            bottom: 20 + media.padding.bottom,
             width: 236,
             child: _BackgroundWork(shell: shell),
           ),
@@ -1722,11 +1758,11 @@ class _DesktopLayout extends StatelessWidget {
               top: top + _top + bar + 10,
               child: SystemStatusButtons(network: NetworkStatusButton()),
             ),
-          const Positioned(
+          Positioned(
             left: 24,
             right: 24,
-            bottom: 20,
-            child: Center(
+            bottom: 20 + media.padding.bottom,
+            child: const Center(
               child: _MiniPlayer(maxWidth: 1040, style: MiniPlayerStyle.bar),
             ),
           ),
@@ -1736,13 +1772,32 @@ class _DesktopLayout extends StatelessWidget {
   }
 }
 
+/// The picture of the active profile (UI-015), or a plain sign.
+class _ProfileSign extends StatelessWidget {
+  const _ProfileSign({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      switch (Services.of(context).profileControl.active) {
+        final p? => ProfileAvatar.of(p, size: size),
+        null => CircleAvatar(
+          radius: size / 2,
+          backgroundColor: KColors.bgElevated2,
+          foregroundColor: KColors.textPrimary,
+          child: Icon(Icons.person_rounded, size: size * .62),
+        ),
+      };
+}
+
 /// The page darkens a little under the floating bar once it is scrolled, as
 /// one even band without an edge: the drops keep their contrast and no
 /// caption runs through between them.
 class _BarShade extends StatelessWidget {
-  const _BarShade({required this.back, required this.height});
+  const _BarShade({required this.over, required this.height});
 
-  final ValueListenable<bool> back;
+  final ValueListenable<bool> over;
   final double height;
 
   @override
@@ -1753,7 +1808,7 @@ class _BarShade extends StatelessWidget {
     height: height,
     child: IgnorePointer(
       child: ValueListenableBuilder<bool>(
-        valueListenable: back,
+        valueListenable: over,
         builder: (context, on, child) => AnimatedOpacity(
           // At its top a page starts below the bar and a picture brings a
           // shade of its own: nothing to darken yet.
@@ -1783,21 +1838,46 @@ class _BarShade extends StatelessWidget {
   );
 }
 
-/// Leaves while the bars are stepped back.
+/// Fades out of the way while [away].
 class _StepAside extends StatelessWidget {
-  const _StepAside({required this.back, required this.child});
+  const _StepAside({required this.away, required this.child});
 
-  final ValueListenable<bool> back;
+  final bool away;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: back,
+  Widget build(BuildContext context) => AnimatedOpacity(
+    opacity: away ? 0 : 1,
+    duration: PaMotion.of(context).fast,
     child: child,
-    builder: (context, on, child) => AnimatedOpacity(
-      opacity: on ? 0 : 1,
-      duration: PaMotion.of(context).fast,
-      child: child,
+  );
+}
+
+/// The page sinks into the dark under the tabs of a phone, eased and without
+/// an edge: a caption never runs through the glass half cut.
+class _BottomShade extends StatelessWidget {
+  const _BottomShade();
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: MediaQuery.paddingOf(context).bottom + 34,
+    child: IgnorePointer(
+      child: DecoratedBox(
+        key: const ValueKey('nav-tabs-shade'),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              for (final a in const [0.0, .1, .36, .66, .84, .92])
+                KColors.bgBase.withValues(alpha: a),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -1836,6 +1916,8 @@ class _BackgroundWork extends StatelessWidget {
   }
 }
 
+/// BUG-174: a narrow bar shows the sections without words, so films and
+/// shows need signs of their own.
 IconData _barIcon(Section s) => switch (s) {
   Section.shows => CupertinoIcons.tv,
   Section.movies => CupertinoIcons.film,
@@ -1843,120 +1925,6 @@ IconData _barIcon(Section s) => switch (s) {
 };
 
 // ---------------------------------------------------------------- phone
-
-class _TabletLayout extends StatelessWidget {
-  const _TabletLayout({required this.shell, required this.content});
-
-  final AppShellState shell;
-  final Widget content;
-
-  /// The bar and the gap under it, added to the top inset of the pages.
-  static const _bar = TabletTabBar.height + 10;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final sections = [
-      for (final s in shell.menuSections)
-        if (s != Section.settings) s,
-    ];
-    final at = sections.indexOf(shell.section);
-    final media = MediaQuery.of(context);
-    final top = media.padding.top;
-    final settings = shell.section == Section.settings;
-    return Scaffold(
-      key: const ValueKey('nav-top-tabs'),
-      body: Stack(
-        children: [
-          Positioned.fill(
-            // Headers start below the bar, pictures run under it.
-            child: MediaQuery(
-              data: media.copyWith(
-                padding: media.padding.copyWith(top: top + _bar),
-              ),
-              child: content,
-            ),
-          ),
-          const _StatusBarScrim(),
-          Positioned(
-            top: top + 8,
-            left: 20,
-            right: 20,
-            height: TabletTabBar.height,
-            child: FocusTraversalGroup(
-              child: Row(
-                children: [
-                  // As wide as the buttons on the right: the tabs stay in
-                  // the middle of the page.
-                  const SizedBox(width: 112),
-                  Expanded(
-                    child: Center(
-                      child: TabletTabBar(
-                        tabs: [
-                          for (final s in sections)
-                            PhoneTab(
-                              icon: _tabletIcon(s),
-                              selectedIcon: _tabletIcon(s),
-                              label: s.label(l),
-                            ),
-                        ],
-                        selected: at < 0 ? null : at,
-                        iconOnly: {sections.indexOf(Section.search)},
-                        onSelected: (i) {
-                          if (i != at) Haptics.play(HapticEvent.pageChange);
-                          shell.select(sections[i]);
-                        },
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 112,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        _DownloadsEntry(shell: shell, phone: true),
-                        Semantics(
-                          selected: settings,
-                          child: IconButton(
-                            key: const ValueKey('nav-profile'),
-                            tooltip: l.navProfile,
-                            onPressed: () => shell.select(Section.settings),
-                            icon: switch (Services.of(context)
-                                .profileControl
-                                .active) {
-                              final p? => ProfileAvatar.of(p, size: 34),
-                              null => CircleAvatar(
-                                radius: 17,
-                                backgroundColor: KColors.bgElevated2,
-                                foregroundColor: KColors.textPrimary,
-                                child: const Icon(
-                                  Icons.person_rounded,
-                                  size: 21,
-                                ),
-                              ),
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 16 + media.padding.bottom,
-            child: const Center(
-              child: _MiniPlayer(maxWidth: 1040, style: MiniPlayerStyle.bar),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 class _PhoneLayout extends StatelessWidget {
   const _PhoneLayout({required this.shell, required this.content});
@@ -2018,6 +1986,7 @@ class _PhoneLayout extends StatelessWidget {
               child: content,
             ),
           ),
+          const _BottomShade(),
           const _StatusBarScrim(),
           InlineTitleBar(
             controller: shell.inlineTitle,
@@ -2031,16 +2000,7 @@ class _PhoneLayout extends StatelessWidget {
                 key: const ValueKey('nav-profile'),
                 tooltip: l.navProfile,
                 onPressed: () => shell.select(Section.settings),
-                icon: switch (Services.of(context).profileControl.active) {
-                  // UI-015: the active profile's avatar.
-                  final p? => ProfileAvatar.of(p, size: 32),
-                  null => CircleAvatar(
-                    radius: 16,
-                    backgroundColor: KColors.bgElevated2,
-                    foregroundColor: KColors.textPrimary,
-                    child: const Icon(Icons.person_rounded, size: 20),
-                  ),
-                },
+                icon: const _ProfileSign(size: 32),
               ),
             ),
           if (shell.section == Section.home && !shell._nestedCanPop)
@@ -2088,14 +2048,6 @@ class _PhoneLayout extends StatelessWidget {
 }
 
 /// Outline and filled glyphs of a phone tab.
-/// BUG-174: a small tablet shows the tabs without words, so films and
-/// shows need signs of their own.
-IconData _tabletIcon(Section s) => switch (s) {
-  Section.movies => CupertinoIcons.film,
-  Section.shows => CupertinoIcons.tv,
-  _ => _phoneIcons(s).$1,
-};
-
 (IconData, IconData) _phoneIcons(Section s) => switch (s) {
   Section.home => (CupertinoIcons.house, CupertinoIcons.house_fill),
   Section.movies || Section.shows => (
@@ -2164,15 +2116,12 @@ class _TvLayout extends StatelessWidget {
               ),
             ),
           ),
-          _BarShade(back: shell.barsBack, height: _top + bar + 40),
+          _BarShade(over: shell.barsOver, height: _top + bar + 40),
           Positioned(
             left: d.pageInsets.left,
             top: _top,
             height: bar,
-            child: _StepAside(
-              back: shell.barsBack,
-              child: const Center(child: KinoluneLogo(size: 22)),
-            ),
+            child: const Center(child: KinoluneLogo(size: 22)),
           ),
           Positioned(
             left: d.pageInsets.left,
@@ -2184,7 +2133,7 @@ class _TvLayout extends StatelessWidget {
                   Expanded(
                     child: GlassNavBar(
                       back: shell.barsBack,
-                      sideRoom: 120,
+                      lead: 130,
                       tabs: [for (final s in tabs) item(s)],
                       tools: [for (final s in tools) item(s)],
                       selectedTab: at < 0 ? null : at,

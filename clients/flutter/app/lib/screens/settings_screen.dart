@@ -18,7 +18,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
 import 'package:pa_player/pa_player.dart'
     show
         ReplayGainMode,
@@ -176,8 +176,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// The group shown next to the list (two panes); the first one at start.
   SettingsGroup? _selected;
 
+  /// The group the remote is on (TV): the other half of the screen says
+  /// what is inside.
+  final _aimed = ValueNotifier<SettingsGroup?>(null);
+
   @override
   void dispose() {
+    _aimed.dispose();
     _query.dispose();
     _field.dispose();
     super.dispose();
@@ -310,6 +315,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             );
+            if (d.isTv) {
+              return _tvPanes(
+                context,
+                search: search,
+                groups: groups,
+                found: found,
+              );
+            }
             // Not lazy: a few panels only, and every row stays reachable by
             // focus traversal (TV remote) and by `ensureVisible`.
             return SingleChildScrollView(
@@ -339,6 +352,76 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
         );
       },
+    );
+  }
+
+  /// A TV (DSN-053): the group under the remote stands large on the left,
+  /// the list on the right, so the whole screen speaks and not one corner.
+  Widget _tvPanes(
+    BuildContext context, {
+    required Widget search,
+    required List<SettingsGroup> groups,
+    required Widget? found,
+  }) {
+    final d = KDensity.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 9,
+          child: ExcludeSemantics(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                d.pageInsets.left,
+                d.safeTop(context),
+                d.gap * 2,
+                24,
+              ),
+              child: ValueListenableBuilder<SettingsGroup?>(
+                valueListenable: _aimed,
+                builder: (context, aimed, _) =>
+                    _GroupSign(group: aimed ?? groups.first),
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          flex: 11,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              0,
+              0,
+              d.pageInsets.right,
+              d.bottomOf(context) + 90,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(top: d.safeTop(context), bottom: 12),
+                  child: Text(
+                    context.l10n.navSettings,
+                    style: Theme.of(context).textTheme.headlineLarge,
+                  ),
+                ),
+                // SUB-002: the account place, hidden until M13.
+                const KinolunePlusAccountSlot(),
+                search,
+                if (_query.text.trim().isEmpty &&
+                    Services.of(context).sources.isEmpty)
+                  const _FirstSourceButton(),
+                found ??
+                    _GroupList(
+                      groups: groups,
+                      onAim: (g) => _aimed.value = g,
+                      onOpen: (g) =>
+                          _push(context, SettingsGroupScreen(group: g)),
+                    ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -513,7 +596,15 @@ class _FirstSourceButton extends StatelessWidget {
 
 /// The glass list of groups: an icon, the name and what is inside.
 class _GroupList extends StatelessWidget {
-  const _GroupList({required this.groups, required this.onOpen, this.selected});
+  const _GroupList({
+    required this.groups,
+    required this.onOpen,
+    this.selected,
+    this.onAim,
+  });
+
+  /// The focus came to a group (TV).
+  final ValueChanged<SettingsGroup>? onAim;
 
   final List<SettingsGroup> groups;
   final ValueChanged<SettingsGroup> onOpen;
@@ -564,6 +655,7 @@ class _GroupList extends StatelessWidget {
                 group: g,
                 selected: selected == null ? null : g == selected,
                 onTap: () => onOpen(g),
+                onAim: onAim == null ? null : () => onAim!(g),
               ),
             ],
           ],
@@ -578,7 +670,10 @@ class _GroupTile extends StatelessWidget {
     required this.group,
     required this.onTap,
     required this.selected,
+    this.onAim,
   });
+
+  final VoidCallback? onAim;
 
   final SettingsGroup group;
   final VoidCallback onTap;
@@ -595,6 +690,7 @@ class _GroupTile extends StatelessWidget {
       child: KFocusable(
         key: ValueKey('settings-group-${group.name}'),
         onActivate: onTap,
+        onFocusChange: onAim == null ? null : (f) => f ? onAim!() : null,
         // A flat plaque inside the glass list: no lift and no shadow, the
         // glass would clip them (DSN-029 review).
         focusScale: 1.0,
@@ -649,7 +745,7 @@ class _GroupTile extends StatelessWidget {
                         ),
                       ),
                       // The other pane says it under its title.
-                      if (selected == null)
+                      if (selected == null && !d.isTv)
                         Text(
                           group.subtitle(l),
                           style: theme.textTheme.labelSmall?.copyWith(
@@ -667,6 +763,58 @@ class _GroupTile extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// The group under the remote, large: its sign in a lens of dark glass with
+/// the ring of light, its name and what is inside.
+class _GroupSign extends StatelessWidget {
+  const _GroupSign({required this.group});
+
+  final SettingsGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    const disc = 132.0;
+    return AnimatedSwitcher(
+      duration: PaMotion.of(context).fast,
+      layoutBuilder: (current, before) =>
+          Stack(alignment: Alignment.topLeft, children: [...before, ?current]),
+      child: Column(
+        key: ValueKey(group),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(height: MediaQuery.sizeOf(context).height * .14),
+          SizedBox.square(
+            dimension: disc,
+            child: PaMoonRing(
+              greet: true,
+              inset: 7,
+              scale: 1.9,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: KColors.lens,
+                ),
+                child: Icon(group.icon, size: 52, color: KColors.onArt),
+              ),
+            ),
+          ),
+          const SizedBox(height: 22),
+          Text(group.title(l), style: theme.textTheme.displayMedium),
+          const SizedBox(height: 6),
+          Text(
+            group.subtitle(l),
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: KColors.textSecondary,
+            ),
+          ),
+        ],
       ),
     );
   }

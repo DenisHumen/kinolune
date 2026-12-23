@@ -41,8 +41,8 @@ uniform float uLightMix;
 uniform vec4 uTint;        // tint colour (rgb) and how much of it covers the glass
 uniform float uDevicePx;   // physical px per logical px
 uniform float uSpectral;   // dispersed light in the edge (DSN-053)
-uniform float uShade;      // how much bright content is held back
-uniform float uGlint;      // where the light sits along the glass, -1..1
+uniform float uCeiling;    // brightest the glass gets (sRGB luma); < 0: darkest, for dark text; 0: off
+uniform vec2 uEdgeLight;   // towards the light of the scene, length 0..1
 uniform float uCount;      // drops on this surface; 0: the rect is the glass
 uniform float uBlend;      // reach of the neck between two drops, px
 uniform vec4 uDrop0;       // left, top, width, height, input px
@@ -92,10 +92,34 @@ float shape(vec2 p) {
   return d;
 }
 
-// White light spread by the edge: blue outside, amber inside.
-vec3 disperse(float x) {
-  vec3 at = (vec3(x) - vec3(-0.62, 0.0, 0.62)) / vec3(0.62, 0.50, 0.62);
-  return exp(-at * at);
+// The piece of glass a point of the rim belongs to: its centre (xy) and its
+// half size (zw). Between two drops it goes over smoothly, so the light on
+// the neck has no seam.
+vec4 piece(vec2 p) {
+  if (uCount < 0.5) return vec4(0.0, 0.0, gHalf);
+  vec4 d = vec4(drop(p, uDrop0, uDropRadius.x), 1e3, 1e3, 1e3);
+  if (uCount > 1.5) d.y = drop(p, uDrop1, uDropRadius.y);
+  if (uCount > 2.5) d.z = drop(p, uDrop2, uDropRadius.z);
+  if (uCount > 3.5) d.w = drop(p, uDrop3, uDropRadius.w);
+  vec4 w = exp(-0.3 * (d - min(min(d.x, d.y), min(d.z, d.w))));
+  w /= w.x + w.y + w.z + w.w;
+  vec4 r = uDrop0 * w.x + uDrop1 * w.y + uDrop2 * w.z + uDrop3 * w.w;
+  return vec4((r.xy + r.zw * 0.5 - uRect.xy - uRect.zw * 0.5) / uUnit,
+              r.zw * 0.5 / uUnit);
+}
+
+// 1 on a plain rim, 0 where two drops flow together: the joint is clear.
+float plainRim(vec2 p, float d) {
+  if (uCount < 1.5) return 1.0;
+  float m = min(drop(p, uDrop0, uDropRadius.x), drop(p, uDrop1, uDropRadius.y));
+  if (uCount > 2.5) m = min(m, drop(p, uDrop2, uDropRadius.z));
+  if (uCount > 3.5) m = min(m, drop(p, uDrop3, uDropRadius.w));
+  return 1.0 - smoothstep(0.0, 3.0, m - d);
+}
+
+float line(float d, float w) {
+  float x = d / w;
+  return exp(-x * x);
 }
 
 // The reference darkens linear colour; on sRGB values the same factor is k^(1/2.2).
@@ -148,10 +172,16 @@ void main() {
   float top = (1.0 - smoothstep(-0.05, 0.75, ny)) * (1.0 - nx * 0.12) * uTopRefl * 0.6 + uTopBase;
   glass *= pow(clamp(1.0 - vec3(1.0, 1.0, 0.72) * top, 0.0, 1.0), vec3(1.0 / 2.2));
 
-  // Bright content is held back, dark content keeps its colour: a label
-  // reads over a white frame and the glass still shows what is behind.
-  float light = dot(glass, vec3(0.2126, 0.7152, 0.0722));
-  glass /= 1.0 + uShade * light;
+  // Smoked glass: what is bright is held back, what is dark passes
+  // untouched, so a label reads over a white frame without a veil over all.
+  if (uCeiling != 0.0) {
+    float m = abs(uCeiling);
+    vec3 g = uCeiling > 0.0 ? glass : 1.0 - glass;
+    float l = dot(g, vec3(0.2126, 0.7152, 0.0722));
+    g *= m * (1.0 - exp(-l / m)) / max(l, 1e-4);
+    g = min(g, vec3(m * 1.35));
+    glass = uCeiling > 0.0 ? g : 1.0 - g;
+  }
 
   // Tint of the material (the page colour veil of our tokens).
   glass = mix(glass, uTint.rgb, uTint.a);
@@ -187,22 +217,30 @@ void main() {
   // Caustic: warm light gathering inside the bottom edge.
   glass += vec3(1.0, 0.92, 0.86) * smoothstep(0.72, 0.98, depth) * down * uCaustic;
 
-  // The spectral edge (DSN-053): a hair-thin line of dispersed light. It
-  // is brightest where the edge faces the light and opposite to it, runs
-  // out along the straight sides, and takes its strength from the picture
-  // behind the glass: over an empty page the edge is quiet.
+  // The spectral edge (DSN-053), the formula of spectral_edge.frag on the
+  // outline of the drops: a hair of white light that gathers towards the
+  // light and opposite to it and splits into its colours there. It takes a
+  // part of its strength from the picture behind: over an empty page the
+  // edge is quiet.
   if (uSpectral > 0.0) {
-    float inside = -dist * uUnit / uDevicePx;  // logical px from the edge
-    float along = clamp(lightCos, -1.0, 1.0);
-    float a = pow(max(along, 0.0), 2.5) * exp(-pow((nx - uGlint) / 0.55, 2.0));
-    float b = pow(max(-along, 0.0), 2.5) * exp(-pow((nx + uGlint) / 0.55, 2.0));
-    float hot = max(a, b * 0.85);
-    float width = mix(0.55, 1.5, hot);
-    float x = (width * 1.25 - inside) / width;
+    float d = dist * uUnit / uDevicePx + 0.8;  // logical px from the line
+    vec4 own = piece(local);
+    vec2 q = local - own.xy;
+    vec2 hot = uEdgeLight * own.zw;
+    float reach = max(min(own.z, own.w) * 1.5, own.z * 0.63);
+    float a = length(q - hot) / reach;
+    float b = length(q + hot) / (reach * 0.8);
+    float clear = plainRim(local, dist);
+    float gather = (exp(-a * a) + 0.62 * exp(-b * b)) * clear;
     float env = dot(backdrop(centerPx + (local - dir * 6.0) * uUnit), vec3(0.2126, 0.7152, 0.0722));
+    float w = 0.55 * (0.75 + 1.05 * gather);
+    float phase = atan(q.y / own.w, q.x / own.z);
+    float s = 0.55 * (0.35 + gather) * sin(phase * 2.0 + 0.9) * clear;
+    vec3 rgb = vec3(line(d - s, w), line(d, w * 0.96), line(d + s, w));
+    rgb = mix(rgb, vec3(max(rgb.r, max(rgb.g, rgb.b))), 0.16);
     // A darkened rim under the line gives the edge its depth.
-    glass *= 1.0 - 0.28 * exp(-pow((inside - width * 2.4) / 1.8, 2.0));
-    glass += disperse(x) * uSpectral * (0.15 + 0.10 * env + hot * (0.42 + 0.8 * env));
+    glass *= 1.0 - 0.34 * line(d + 2.2, 1.9);
+    glass += uSpectral * (rgb * gather * (0.42 + 0.5 * env) + line(d, 0.6) * (0.10 + 0.08 * env));
   }
 
   // Antialiased edge against the plain backdrop.

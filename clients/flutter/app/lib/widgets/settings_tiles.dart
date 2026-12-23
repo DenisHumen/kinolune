@@ -18,6 +18,7 @@ import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
 import 'k_overlays.dart';
 import 'k_panel.dart';
+import 'k_switch.dart';
 
 /// A titled panel of settings rows.
 class SettingsSection extends StatelessWidget {
@@ -262,31 +263,13 @@ class SettingsSwitchTile extends StatelessWidget {
     onTap: () => _toggle(!value),
     trailing: ExcludeFocus(
       child: ExcludeSemantics(
-        child: Switch.adaptive(
-          value: value,
-          onChanged: _toggle,
-          // DSN-029 review: the off state stays readable on the glass
-          // (WCAG 1.4.11): a lighter thumb and outline; on is the theme's.
-          thumbColor: _offOnly(KColors.textSecondary),
-          trackOutlineColor: _offOnly(KColors.textTertiary),
-          trackColor: _offOnly(KColors.overlay(.06)),
-        ),
+        child: KSwitch(value: value, onChanged: _toggle),
       ),
     ),
     toggled: value,
     haptic: null,
   );
 }
-
-/// [color] for a switch that is off and enabled; the theme otherwise.
-WidgetStateProperty<Color?> _offOnly(Color color) =>
-    WidgetStateProperty.resolveWith(
-      (states) =>
-          states.contains(WidgetState.selected) ||
-              states.contains(WidgetState.disabled)
-          ? null
-          : color,
-    );
 
 /// A row that shows the current choice and opens a dialog to pick another.
 /// Options get the keys `<key>-<index>` when the tile has a [ValueKey].
@@ -329,11 +312,12 @@ class SettingsChoiceTile<T> extends StatelessWidget {
                 inMutuallyExclusiveGroup: true,
                 child: Row(
                   children: [
-                    Icon(
-                      o == value
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                      size: 20,
+                    // DSN-053: the chosen one has a tick, the others nothing.
+                    SizedBox(
+                      width: 20,
+                      child: o == value
+                          ? const Icon(Icons.check_rounded, size: 20)
+                          : null,
                     ),
                     const SizedBox(width: 12),
                     Expanded(child: Text(label(o))),

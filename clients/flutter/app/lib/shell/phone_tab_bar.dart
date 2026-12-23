@@ -13,10 +13,10 @@
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart'
-    show PaDrop, PaGlassDrops, PaSpectralBorder;
+import 'package:pa_design/pa_design.dart' show PaDrop, PaGlassDrops;
 
 import '../theme/kinolune_theme.dart';
+import '../widgets/sliding_lens.dart' show KLens;
 import 'liquid_span.dart';
 
 /// One tab of a [PhoneTabBar].
@@ -53,8 +53,7 @@ class PhoneTabBar extends StatefulWidget {
   final bool searchSelected;
   final VoidCallback onSearch;
 
-  /// The page is scrolled down: the bar steps back. Tapping the drop that
-  /// is left opens it again.
+  /// The page is scrolled down: the bar steps back.
   final ValueNotifier<bool>? back;
 
   static const height = 58.0;
@@ -106,12 +105,10 @@ class _PhoneTabBarState extends State<PhoneTabBar>
     super.dispose();
   }
 
+  /// The drop that is left opens the bar and, as a tap on the current tab
+  /// always does, takes the page to its root or to its top.
   void _tap(int i) {
-    // The drop that is left opens the bar; the tabs are then in reach.
-    if (_back?.value ?? false) {
-      widget.back!.value = false;
-      return;
-    }
+    widget.back?.value = false;
     widget.onSelected(i);
   }
 
@@ -179,7 +176,6 @@ class _PhoneTabBarState extends State<PhoneTabBar>
     return PaGlassDrops(
       key: const ValueKey('nav-tabs-glass'),
       blend: 5 + 34 * near,
-      glint: ((lens.center.dx / width) * 2 - 1).clamp(-1.0, 1.0) * .7,
       drops: [PaDrop.capsule(capsule), PaDrop.capsule(search)],
       child: Stack(
         clipBehavior: Clip.none,
@@ -190,21 +186,9 @@ class _PhoneTabBarState extends State<PhoneTabBar>
               child: IgnorePointer(
                 child: Opacity(
                   opacity: lensOn,
-                  child: CustomPaint(
+                  child: KLens(
                     key: const ValueKey('nav-tabs-lens'),
-                    foregroundPainter: PaSpectralBorder(
-                      radius: lens.height / 2,
-                      width: .8,
-                      gap: -.8,
-                      opacity: .3,
-                      quiet: true,
-                    ),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: KColors.overlay(.13),
-                        borderRadius: BorderRadius.circular(lens.height),
-                      ),
-                    ),
+                    radius: lens.height / 2,
                   ),
                 ),
               ),

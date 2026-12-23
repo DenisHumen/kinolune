@@ -68,13 +68,16 @@ void main() {
     });
   }
 
-  testWidgets('phone: the drop that is left opens the bar', (t) async {
+  testWidgets('phone: a tap on the drop that is left goes to the top', (
+    t,
+  ) async {
     await _open(t, FormFactor.phone, const Size(390, 844));
     await t.dragFrom(const Offset(195, 400), const Offset(0, -350));
     await settle(t, 10);
     await t.tap(find.byKey(const ValueKey('nav-tab-0')));
     await settle(t, 10);
     expect(_shell(t).barsBack.value, isFalse);
+    expect(_shell(t).barsOver.value, isFalse, reason: 'at the top again');
     expect(_shell(t).section, Section.home);
     await _close(t);
   });

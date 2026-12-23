@@ -38,6 +38,8 @@ import 'package:flutter/services.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import 'focusable.dart' show clearOfBar;
+
 /// Turns the TV focus engine on for everything below (the app on TV).
 class TvFocusEngine extends StatefulWidget {
   const TvFocusEngine({super.key, this.enabled = true, required this.child});
@@ -304,7 +306,8 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       ]) {
         unawaited(Scrollable.ensureVisible(ctx, alignmentPolicy: policy));
       }
-      if (frames > 1) _keepInView(node, frames - 1);
+      if (frames > 1) return _keepInView(node, frames - 1);
+      clearOfBar(node);
     });
     WidgetsBinding.instance.scheduleFrame();
   }

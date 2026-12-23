@@ -59,6 +59,7 @@ import '../widgets/cards.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/hero_scrim.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/watched_art.dart';
 import 'detail_actions.dart';
@@ -770,9 +771,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                 maxLines: d.isTv || d.isCompact(context)
                     ? 3
                     : (d.isPhone ? 6 : 4),
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: KColors.textSecondary,
-                ),
+                style: theme.textTheme.bodyLarge?.copyWith(color: textOnHero),
               ),
             ),
           ],
@@ -782,160 +781,155 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
 
     final cast = details.credits;
     final techItem = t?.episode.item;
-    // DSN-030: the page's ambient light takes the poster's colour; the
-    // scaffold is clear, the backdrop of the route shows through.
-    return DetailArtTint(
-      item: show,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: DetailPageBody(
-          child: CustomScrollView(
-            // BUG-019: a screen of episodes ahead is built before it scrolls
-            // in, so a wheel flick or the D-pad never meets an empty row.
-            scrollCacheExtent: const ScrollCacheExtent.viewport(1),
-            slivers: [
-              SliverToBoxAdapter(
-                child: DetailHero(
-                  item: show,
-                  trailer: _trailer,
-                  art: heroArt,
-                  child: info,
-                ),
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: DetailPageBody(
+        child: CustomScrollView(
+          // BUG-019: a screen of episodes ahead is built before it scrolls
+          // in, so a wheel flick or the D-pad never meets an empty row.
+          scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+          slivers: [
+            SliverToBoxAdapter(
+              child: DetailHero(
+                item: show,
+                trailer: _trailer,
+                art: heroArt,
+                child: info,
               ),
-              // UI-072: one season needs no tab on a phone.
-              if (seasons.length > 1 ||
-                  (seasons.isNotEmpty && !d.isCompact(context)))
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      left: d.pageInsets.left,
-                      right: d.pageInsets.right,
-                      top: d.isTv ? 12 : 16,
-                    ),
-                    // DSN-030: the seasons as tabs on one glass capsule.
-                    child: _ArrowKeys(
-                      onRight: () => _focus(_allNode),
-                      child: SeasonTabs(
-                        children: [
-                          for (final s in seasons)
-                            LiquidTab(
-                              key: ValueKey('show-season-$s'),
-                              focusNode: s == season ? _seasonNode : null,
-                              label: _seasonLabel(l, eps.order, s),
-                              selected: s == season,
-                              onTap: () => setState(() {
-                                _season = s;
-                                _seasonFromRoute = false;
-                              }),
-                              onMenu: canMark
-                                  ? (p) => showSeasonMarkMenu(
-                                      context,
-                                      eps.inSeason(s),
-                                      position: p,
-                                    )
-                                  : null,
-                            ),
-                        ],
-                      ),
-                    ),
+            ),
+            // UI-072: one season needs no tab on a phone.
+            if (seasons.length > 1 ||
+                (seasons.isNotEmpty && !d.isCompact(context)))
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: d.pageInsets.left,
+                    right: d.pageInsets.right,
+                    top: d.isTv ? 12 : 16,
                   ),
-                ),
-              // UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч 30 мин»; UI-055:
-              // «Все серии» opens the season as a grid.
-              if (inSeason.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      left: d.pageInsets.left,
-                      right: d.pageInsets.right,
-                      top: d.isTv ? 10 : 12,
-                    ),
-                    child: Row(
+                  // DSN-030: the seasons as tabs on one glass capsule.
+                  child: _ArrowKeys(
+                    onRight: () => _focus(_allNode),
+                    child: SeasonTabs(
                       children: [
-                        Expanded(
-                          child: Text(
-                            seasonLine,
-                            key: const ValueKey('show-runtime-season'),
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontSize: d.type.caption + 1,
-                              color: KColors.textSecondary,
-                            ),
+                        for (final s in seasons)
+                          LiquidTab(
+                            key: ValueKey('show-season-$s'),
+                            focusNode: s == season ? _seasonNode : null,
+                            label: _seasonLabel(l, eps.order, s),
+                            selected: s == season,
+                            onTap: () => setState(() {
+                              _season = s;
+                              _seasonFromRoute = false;
+                            }),
+                            onMenu: canMark
+                                ? (p) => showSeasonMarkMenu(
+                                    context,
+                                    eps.inSeason(s),
+                                    position: p,
+                                  )
+                                : null,
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        _ArrowKeys(
-                          onLeft: () => _focus(_seasonNode),
-                          onUp: () => _focus(_seasonNode),
-                          child: d.isCompact(context)
-                              ? TextButton(
-                                  key: showAllEpisodesKey,
-                                  focusNode: _allNode,
-                                  onPressed: () => _openAll(eps, tab),
-                                  child: Text(l.showEpisodesAll),
-                                )
-                              : KButton(
-                                  key: showAllEpisodesKey,
-                                  focusNode: _allNode,
-                                  icon: Icons.grid_view_rounded,
-                                  label: l.showEpisodesAll,
-                                  onPressed: () => _openAll(eps, tab),
-                                ),
-                        ),
                       ],
                     ),
                   ),
                 ),
-              // UI-055: one lazy row of the season's episodes (BUG-019: a
-              // thousand of them as fast as ten).
-              if (inSeason.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: d.isTv ? 4 : 6),
-                    child: _SeasonRow(
-                      // A new row per order and season: it opens on «Далее».
-                      key: ValueKey('episodes-${eps.order.name}-$season'),
-                      episodes: inSeason,
-                      order: eps.order,
-                      hideSpoilers: hideSpoilers,
-                      nextId: _nextId(eps),
-                      all: eps.episodes,
-                      canMark: canMark,
-                      onUp: _upFromRow,
-                      upcoming: upcoming,
-                    ),
-                  ),
-                ),
-              // SUB-023: only where this title has achievements.
+              ),
+            // UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч 30 мин»; UI-055:
+            // «Все серии» opens the season as a grid.
+            if (inSeason.isNotEmpty)
               SliverToBoxAdapter(
-                child: ItemAchievements(
-                  itemId: _show.id,
-                  section: (title, strip) =>
-                      DetailSection(title: title, child: strip),
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: d.pageInsets.left,
+                    right: d.pageInsets.right,
+                    top: d.isTv ? 10 : 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          seasonLine,
+                          key: const ValueKey('show-runtime-season'),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontSize: d.type.caption + 1,
+                            color: KColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      _ArrowKeys(
+                        onLeft: () => _focus(_seasonNode),
+                        onUp: () => _focus(_seasonNode),
+                        child: d.isCompact(context)
+                            ? TextButton(
+                                key: showAllEpisodesKey,
+                                focusNode: _allNode,
+                                onPressed: () => _openAll(eps, tab),
+                                child: Text(l.showEpisodesAll),
+                              )
+                            : KButton(
+                                key: showAllEpisodesKey,
+                                focusNode: _allNode,
+                                icon: Icons.grid_view_rounded,
+                                label: l.showEpisodesAll,
+                                onPressed: () => _openAll(eps, tab),
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              if (cast.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: DetailSection(
-                    title: l.detailCastCrew,
-                    child: CreditsRow(credits: cast),
-                  ),
-                ),
-              if (techItem != null && (_targetTech != null || _probes))
-                SliverToBoxAdapter(
-                  child: DetailSection(
-                    title: l.detailTechInfo,
-                    child: TechInfoSection(
-                      item: techItem,
-                      tech: _targetTech,
-                      notProbedHint: _probes && _targetTech == null,
-                    ),
-                  ),
-                ),
+            // UI-055: one lazy row of the season's episodes (BUG-019: a
+            // thousand of them as fast as ten).
+            if (inSeason.isNotEmpty)
               SliverToBoxAdapter(
-                child: SizedBox(height: d.bottomOf(context) + 24),
+                child: Padding(
+                  padding: EdgeInsets.only(top: d.isTv ? 4 : 6),
+                  child: _SeasonRow(
+                    // A new row per order and season: it opens on «Далее».
+                    key: ValueKey('episodes-${eps.order.name}-$season'),
+                    episodes: inSeason,
+                    order: eps.order,
+                    hideSpoilers: hideSpoilers,
+                    nextId: _nextId(eps),
+                    all: eps.episodes,
+                    canMark: canMark,
+                    onUp: _upFromRow,
+                    upcoming: upcoming,
+                  ),
+                ),
               ),
-            ],
-          ),
+            // SUB-023: only where this title has achievements.
+            SliverToBoxAdapter(
+              child: ItemAchievements(
+                itemId: _show.id,
+                section: (title, strip) =>
+                    DetailSection(title: title, child: strip),
+              ),
+            ),
+            if (cast.isNotEmpty)
+              SliverToBoxAdapter(
+                child: DetailSection(
+                  title: l.detailCastCrew,
+                  child: CreditsRow(credits: cast),
+                ),
+              ),
+            if (techItem != null && (_targetTech != null || _probes))
+              SliverToBoxAdapter(
+                child: DetailSection(
+                  title: l.detailTechInfo,
+                  child: TechInfoSection(
+                    item: techItem,
+                    tech: _targetTech,
+                    notProbedHint: _probes && _targetTech == null,
+                  ),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: SizedBox(height: d.bottomOf(context) + 24),
+            ),
+          ],
         ),
       ),
     );

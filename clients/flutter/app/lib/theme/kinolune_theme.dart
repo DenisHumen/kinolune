@@ -117,6 +117,10 @@ abstract final class KColors {
   /// Darkest backdrop (behind video, under shadows of text over artwork).
   static Color get sunken => _c.bgSunken;
 
+  /// The body of dark glass (the lens of the main button): the deepest tone
+  /// of the dark scheme in both themes, so its light reads.
+  static Color get lens => _palette.dark.bgSunken;
+
   /// TV focused button: white fill, dark label (01 §4.5 focus/*).
   static Color get focusFill => _c.focusFill;
   static Color get focusLabel => _c.focusLabel;

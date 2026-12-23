@@ -2,8 +2,8 @@
 //
 // A film opens out of its poster (DSN-053). The poster that was touched
 // grows into the page: its corners straighten, its picture gives way to the
-// page behind it, the list sinks into the dark underneath; going back the
-// page folds into the same poster. One spring drives all of it, so «Back»
+// picture of the page, then the words come ([filmWords]); the list sinks
+// into the dark underneath. Going back the page folds into the same poster. One spring drives all of it, so «Back»
 // in the middle turns it round where it is, and on a touch screen a swipe
 // from the edge moves it by hand. With Reduce Motion, or when the poster is
 // not known (a search result, a link), the page opens as any other.
@@ -174,7 +174,7 @@ class FilmRoute<T> extends PageRoute<T> {
     final radius = done ? 0.0 : origin.radius * (1 - v) + 84 * v * (1 - v);
     final poster = from == null
         ? 0.0
-        : 1 - Curves.easeInOut.transform((v / .55).clamp(0.0, 1.0));
+        : 1 - Curves.easeInOut.transform((v / .42).clamp(0.0, 1.0));
     // The same tree from the first frame to the last: the page keeps its
     // state.
     return Stack(
@@ -309,6 +309,18 @@ class _EdgeSwipeState extends State<_EdgeSwipe> {
     ],
   );
 }
+
+/// How far the words of the page of [context] are there: on a page that
+/// grows out of its poster they come after the picture and leave before it,
+/// so nothing half transparent lies over the poster. 1 on any other page.
+Animation<double> filmWords(BuildContext context) =>
+    switch (ModalRoute.of(context)) {
+      final FilmRoute<Object?> r => CurvedAnimation(
+        parent: r.animation!,
+        curve: const Interval(.5, .92, curve: Curves.easeOut),
+      ),
+      _ => kAlwaysCompleteAnimation,
+    };
 
 /// The route of a title's page: out of its poster when it was just
 /// activated, the usual one otherwise.

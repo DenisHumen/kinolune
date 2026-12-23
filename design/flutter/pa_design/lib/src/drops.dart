@@ -138,7 +138,7 @@ class PaGlassDrops extends StatelessWidget {
     super.key,
     required this.drops,
     this.blend = 18,
-    this.glint = -.5,
+    this.edge = 1,
     this.presence = 1,
     this.child,
   }) : assert(drops.length <= 4);
@@ -149,9 +149,9 @@ class PaGlassDrops extends StatelessWidget {
   /// Two drops closer than this begin to flow into each other.
   final double blend;
 
-  /// Where the light sits along the glass, -1 (start) to 1 (end): it
-  /// answers the pointer, or slides with the chosen item.
-  final double glint;
+  /// Strength of the spectral edge: below 1 where another element of the
+  /// screen is the one to look at (the menu of a TV under the focus).
+  final double edge;
 
   /// 0..1: how much of the material is there while it appears.
   final double presence;
@@ -174,7 +174,7 @@ class PaGlassDrops extends StatelessWidget {
     final Widget glass;
     if (!opaque && PaLiquidGlass.available) {
       final light = t.tint.computeLuminance() >= .4;
-      final optics = PaLiquidOptics.control.over(t.tint);
+      final optics = PaLiquidOptics.control.over(t.tint).lit(edge);
       glass = PaLiquidBackdrop(
         radius: 0,
         optics: optics,
@@ -183,7 +183,6 @@ class PaGlassDrops extends StatelessWidget {
         tint: t.tint.withValues(alpha: (light ? plainVeil : veil) * p),
         drops: drops,
         blend: blend,
-        glint: glint,
       );
     } else {
       final paint = CustomPaint(

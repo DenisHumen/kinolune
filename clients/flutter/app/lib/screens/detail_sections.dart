@@ -12,22 +12,16 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart'
-    show
-        PaAccent,
-        PaArtAccent,
-        PaCardRow,
-        PaDynamicAccent,
-        PaGlass,
-        PaGlassLevel;
+import 'package:pa_design/pa_design.dart' show PaCardRow, PaGlass, PaGlassLevel;
 
 import '../cast/cast_plan.dart' show containerOf;
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../shell/film_route.dart' show filmWords;
+import '../shell/glass_nav_bar.dart' show ShellBarScope;
 import '../shell/shell_bleed.dart';
-import '../theme/backdrop.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
@@ -35,7 +29,9 @@ import '../trailers/trailer_platform.dart' show TrailerSurface;
 import '../widgets/artwork.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/cards.dart';
+import '../widgets/art_room.dart';
 import '../widgets/focusable.dart';
+import '../widgets/hero_scrim.dart';
 import '../widgets/format.dart';
 import '../widgets/hero_art.dart';
 import 'season_art.dart';
@@ -351,6 +347,9 @@ class _DetailHeroState extends State<DetailHero> {
   ValueListenable<TickerModeData>? _ticker;
   double _heroHeight = 0;
 
+  /// DSN-053: the words come after the picture of a page that grows.
+  Animation<double>? _words;
+
   TrailerController? get _trailer => widget.trailer;
 
   @override
@@ -481,60 +480,66 @@ class _DetailHeroState extends State<DetailHero> {
           start: -ShellBleed.startOf(context),
           end: 0,
           height: heroHeight,
-          // Drawn again by the shell in the strip under the panel.
-          child: trailer == null
-              ? ShellBleedArt(
-                  under: DetailBackdrop(
-                    item: widget.item,
-                    art: widget.art,
-                    still: true,
-                  ),
-                  child: DetailBackdrop(item: widget.item, art: widget.art),
-                )
-              : ListenableBuilder(
-                  listenable: trailer,
-                  builder: (context, _) {
-                    final mode = trailer.mode;
-                    final s = trailer.surface;
-                    // UI-066: the trailer plays over the show's backdrop,
-                    // not the selected season's.
-                    final onStage =
-                        s != null &&
-                        (mode == TrailerBannerMode.fullBleed ||
-                            mode == TrailerBannerMode.framed);
-                    final art = onStage ? null : widget.art;
-                    final backdrop = DetailBackdrop(
+          // DSN-053: the picture is the lamp of the page.
+          child: ArtRoomSource(
+            backdropUrl: (widget.art ?? DetailArt.of(widget.item)).backdropUrl,
+            posterUrl: (widget.art ?? DetailArt.of(widget.item)).posterUrl,
+            seed: widget.item.id,
+            // Drawn again by the shell in the strip under the panel.
+            child: trailer == null
+                ? ShellBleedArt(
+                    under: DetailBackdrop(
                       item: widget.item,
-                      art: art,
-                      moving: trailer.backdropMoves,
-                      video: mode == TrailerBannerMode.fullBleed && s != null
-                          ? s
-                          : null,
-                    );
-                    // Phones and desktops: a tap on the banner opens the
-                    // trailer (TVs: «вверх»).
-                    final banner = d.isTv || trailer.trailer == null
-                        ? backdrop
-                        : GestureDetector(
-                            key: const ValueKey('trailer-banner-tap'),
-                            behavior: HitTestBehavior.opaque,
-                            // Screen readers use the «Трейлер» button.
-                            excludeFromSemantics: true,
-                            onTap: () => trailer.openFullScreen(context),
-                            child: backdrop,
-                          );
-                    // The trailer's moving picture leaves the still one
-                    // there (the seam hides under the panel's edge).
-                    return ShellBleedArt(
-                      under: DetailBackdrop(
+                      art: widget.art,
+                      still: true,
+                    ),
+                    child: DetailBackdrop(item: widget.item, art: widget.art),
+                  )
+                : ListenableBuilder(
+                    listenable: trailer,
+                    builder: (context, _) {
+                      final mode = trailer.mode;
+                      final s = trailer.surface;
+                      // UI-066: the trailer plays over the show's backdrop,
+                      // not the selected season's.
+                      final onStage =
+                          s != null &&
+                          (mode == TrailerBannerMode.fullBleed ||
+                              mode == TrailerBannerMode.framed);
+                      final art = onStage ? null : widget.art;
+                      final backdrop = DetailBackdrop(
                         item: widget.item,
                         art: art,
-                        still: true,
-                      ),
-                      child: banner,
-                    );
-                  },
-                ),
+                        moving: trailer.backdropMoves,
+                        video: mode == TrailerBannerMode.fullBleed && s != null
+                            ? s
+                            : null,
+                      );
+                      // Phones and desktops: a tap on the banner opens the
+                      // trailer (TVs: «вверх»).
+                      final banner = d.isTv || trailer.trailer == null
+                          ? backdrop
+                          : GestureDetector(
+                              key: const ValueKey('trailer-banner-tap'),
+                              behavior: HitTestBehavior.opaque,
+                              // Screen readers use the «Трейлер» button.
+                              excludeFromSemantics: true,
+                              onTap: () => trailer.openFullScreen(context),
+                              child: backdrop,
+                            );
+                      // The trailer's moving picture leaves the still one
+                      // there (the seam hides under the panel's edge).
+                      return ShellBleedArt(
+                        under: DetailBackdrop(
+                          item: widget.item,
+                          art: art,
+                          still: true,
+                        ),
+                        child: banner,
+                      );
+                    },
+                  ),
+          ),
         ),
         if (trailer != null && frame != null)
           ListenableBuilder(
@@ -564,8 +569,10 @@ class _DetailHeroState extends State<DetailHero> {
                   canRequestFocus: false,
                   skipTraversal: true,
                   onFocusChange: (has) => _onFocus(has, d.isTv),
-                  child: KeyedSubtree(
+                  child: FadeTransition(
                     key: _info,
+                    opacity: _words ??= filmWords(context),
+                    alwaysIncludeSemantics: true,
                     // DSN-030: the poster beside the title on tablets and
                     // desktops. Not on phones (the title runs across the
                     // artwork) and not on TVs: there the backdrop is the
@@ -634,13 +641,6 @@ class DetailBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // UI-021: on phones the title and metadata run across the whole width,
-    // so the scrim stays dark on the right too (a light backdrop left the
-    // metadata at about 2:1).
-    final d = KDensity.of(context);
-    final phone = d.isPhone;
-    final screen = MediaQuery.sizeOf(context);
-    final compact = phone && screen.height > screen.width;
     // DSN-040: edge to edge at any window shape; a narrower picture is
     // continued in its own colours (a poster when there is no backdrop).
     final a = this.art ?? DetailArt.of(item);
@@ -652,8 +652,6 @@ class DetailBackdrop extends StatelessWidget {
         seed: item.id,
       ),
     );
-    final bleed = ShellBleed.startOf(context);
-    final bg = KColors.bgBase;
     final v = video;
     return HeroFadeOut(
       from: .62,
@@ -675,73 +673,7 @@ class DetailBackdrop extends StatelessWidget {
               ),
               child: v.build(context),
             ),
-          // DSN-046: on a phone the picture is clear above the title and goes
-          // dark only under the words, which run over its lower part.
-          if (compact)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    bg.withValues(alpha: 0),
-                    bg.withValues(alpha: .06),
-                    bg.withValues(alpha: .7),
-                    bg.withValues(alpha: .92),
-                  ],
-                  stops: const [0, .34, .62, 1],
-                ),
-              ),
-            )
-          else
-            // Under the sidebar the art stays a little lighter than at the
-            // page's start edge, for the glass to pick up its colours.
-            LayoutBuilder(
-              builder: (context, c) {
-                final w = c.maxWidth;
-                final page = w.isFinite && w > bleed ? w - bleed : w;
-                double at(double share) =>
-                    w.isFinite && w > 0 ? (bleed + page * share) / w : share;
-                return DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: AlignmentDirectional.centerStart,
-                      end: AlignmentDirectional.centerEnd,
-                      colors: phone
-                          ? [
-                              bg.withValues(alpha: .8),
-                              bg.withValues(alpha: .9),
-                              bg.withValues(alpha: .7),
-                              bg.withValues(alpha: .6),
-                            ]
-                          : [
-                              for (final a in const [
-                                .72, .67, .5, .27, .08, 0.0, //
-                              ])
-                                bg.withValues(alpha: a),
-                            ],
-                      stops: phone
-                          ? [0, at(0), at(.5), 1]
-                          : [0, at(.14), at(.32), at(.5), at(.66), at(.82)],
-                    ),
-                  ),
-                );
-              },
-            ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  bg.withValues(alpha: .5),
-                  bg.withValues(alpha: 0),
-                  bg.withValues(alpha: .55),
-                ],
-                stops: const [0, .3, 1],
-              ),
-            ),
-          ),
+          const HeroScrim(),
         ],
       ),
     );
@@ -808,18 +740,21 @@ class DetailPageBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     if (d.isTv || !Navigator.of(context).canPop()) return child;
+    // DSN-053: under the floating bar the button stands in its row.
+    final bar = ShellBarScope.heightOf(context);
     return Stack(
       fit: StackFit.expand,
       children: [
         child,
         Positioned(
-          left: d.pageInsets.left - 8,
-          top: 0,
+          left: d.pageInsets.left - (bar > 0 ? 0 : 8),
+          top: bar > 0 ? -bar - 8 : 0,
           child: SafeArea(
             bottom: false,
             child: Padding(
               padding: const EdgeInsets.only(top: 8),
               child: GlassBackButton(
+                size: bar > 0 ? bar : 48,
                 tooltip: context.l10n.commonBack,
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
@@ -837,64 +772,39 @@ class GlassBackButton extends StatelessWidget {
     super.key,
     required this.tooltip,
     required this.onPressed,
+    this.size = 48,
   });
   final String tooltip;
   final VoidCallback onPressed;
+  final double size;
 
   @override
   Widget build(BuildContext context) => PaGlass(
     level: PaGlassLevel.thin,
-    borderRadius: BorderRadius.circular(24),
-    child: IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      color: KColors.onArt,
-      icon: const BackButtonIcon(),
+    borderRadius: BorderRadius.circular(size / 2),
+    child: SizedBox.square(
+      dimension: size,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        color: KColors.onArt,
+        icon: const BackButtonIcon(),
+      ),
     ),
   );
 }
 
-/// Tints the page's ambient light with the colour of [item]'s artwork
-/// (DSN-030, palette-v2: a Detail page takes the light of its poster):
-/// the dominant colour of the poster, muted; the demo library's drawn art
-/// gives its own colour. Without art the palette light stays.
-class DetailArtTint extends StatelessWidget {
-  const DetailArtTint({
-    super.key,
-    required this.item,
-    required this.child,
-    this.on = true,
-  });
-  final LibraryItem item;
-
-  /// False: no light, the tree stays the same.
-  final bool on;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final url = item.posterUrl ?? item.backdropUrl;
-    if (url == null || url.isEmpty) return child;
-    if (url.startsWith(kDemoArtScheme)) {
-      return KBackdropTint(
-        colour: on ? PaAccent.muted(generatedArtColour(item.id)) : null,
-        child: child,
-      );
-    }
-    return PaArtAccent(
-      image: artworkProvider(url),
-      background: KColors.bgBase,
-      child: Builder(
-        builder: (context) {
-          final a = PaDynamicAccent.maybeOf(context)?.accent;
-          return KBackdropTint(
-            colour: a == null || !on ? null : PaAccent.muted(a),
-            child: child,
-          );
-        },
-      ),
-    );
-  }
+/// The one large line of a page with a picture (DSN-053): calm, tight and
+/// bigger than anything else on the screen.
+TextStyle heroTitleStyle(BuildContext context, {double scale = 1}) {
+  final d = KDensity.of(context);
+  final base = Theme.of(context).textTheme.displayLarge!;
+  final size = base.fontSize! * scale * (d.isCompact(context) ? 1.12 : 1.42);
+  return base.copyWith(
+    fontSize: size,
+    height: 1.04,
+    letterSpacing: -size * .026,
+  );
 }
 
 /// The clearlogo, else the title in the display style.
@@ -926,7 +836,7 @@ class DetailTitle extends StatelessWidget {
     final text = Text(
       item.title,
       key: textKey,
-      style: style ?? Theme.of(context).textTheme.displayLarge,
+      style: style ?? heroTitleStyle(context),
       textAlign: centred ? TextAlign.center : null,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,

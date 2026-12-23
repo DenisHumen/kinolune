@@ -315,6 +315,14 @@ abstract class PlayerEngine {
   Future<void> dispose();
 }
 
+/// An engine whose picture can be drawn a second time, for the light round
+/// it (DSN-053). Optional, as the other abilities.
+abstract interface class AmbientVideoEngine {
+  /// The current frame filling its box; null while it cannot be copied (the
+  /// video is in a window of its own).
+  Widget? buildAmbient(BuildContext context);
+}
+
 /// An engine that can measure playback (dropped frames, bitrates, cache)
 /// for the stats overlay (UI-013). Optional: the OSD checks for it, so
 /// other [PlayerEngine]s keep compiling.

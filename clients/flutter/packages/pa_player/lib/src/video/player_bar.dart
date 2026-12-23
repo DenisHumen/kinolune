@@ -321,7 +321,6 @@ class _PlayerBarRowState extends State<PlayerBarRow>
                 // The necks are long while the drops part, gone at rest.
                 blend: 5 + 38 * layout.scale * (1 - sides),
                 presence: (t * 2.6).clamp(0.0, 1.0),
-                glint: -.35,
                 drops: drops,
               ),
             ),
@@ -377,6 +376,7 @@ FocusIconButton transportButton(
   required VoidCallback? onPressed,
   String? label,
   FocusNode? focusNode,
+  double? progress,
 }) {
   final main = glyph == PlayerGlyph.play || glyph == PlayerGlyph.pause;
   final skip = glyph == PlayerGlyph.back || glyph == PlayerGlyph.forward;
@@ -388,6 +388,7 @@ FocusIconButton transportButton(
     onPressed: onPressed,
     focusNode: focusNode,
     ring: main,
+    progress: progress,
     size: (main ? 56 : 48) * layout.scale,
     iconSize: (main ? 30 : (skip ? 30 : 23)) * layout.scale,
   );

@@ -16,7 +16,14 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaMotion, PaSpectralBorder, PaSpectralRing, PaTokens;
+    show
+        PaEdgeLight,
+        PaLight,
+        PaLightScope,
+        PaMoonRing,
+        PaMotion,
+        PaSpectralDecoration,
+        PaTokens;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
@@ -117,6 +124,10 @@ class _KFocusableState extends State<KFocusable>
   bool _pressed = false;
   bool _highlighted = false;
 
+  /// The focus as it is drawn: on a computer only once a key moved it, so a
+  /// page opened with the mouse shows no ring (DSN-053).
+  bool get _focusShown => _focused && KFocusLook.of(context);
+
   /// Tells [KFocusable.onHighlightChange] about a change of the highlight.
   void _syncHighlight() {
     final keyboard =
@@ -125,6 +136,18 @@ class _KFocusableState extends State<KFocusable>
     if (h == _highlighted) return;
     _highlighted = h;
     widget.onHighlightChange?.call(h);
+  }
+
+  /// The card of a TV that has the focus: it is the lamp of the screen, the
+  /// others step back into the dark (DSN-053). Null: none, all are lit.
+  static final _lamp = ValueNotifier<Object?>(null);
+
+  void _light(bool on) {
+    if (on) {
+      _lamp.value = this;
+    } else if (identical(_lamp.value, this)) {
+      _lamp.value = null;
+    }
   }
 
   Offset _pointer = _stillLight;
@@ -154,6 +177,9 @@ class _KFocusableState extends State<KFocusable>
     TvIdle.idle.removeListener(_onIdle);
     _hold?.cancel();
     _breath.dispose();
+    if (identical(_lamp.value, this)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _light(false));
+    }
     super.dispose();
   }
 
@@ -203,6 +229,7 @@ class _KFocusableState extends State<KFocusable>
     widget.onFocusChange?.call(f);
     _syncHighlight();
     final d = KDensity.of(context);
+    if (d.isTv && widget.lift) _light(f);
     if (f && d.isTv && !_reduceMotion) {
       _breath.repeat(reverse: true);
     } else {
@@ -242,8 +269,9 @@ class _KFocusableState extends State<KFocusable>
     final d = KDensity.of(context);
     final motion = PaMotion.of(context);
     final still = motion.reduceMotion;
-    final active = _focused || _hovered;
-    final lifted = _focused || (widget.lift && _hovered);
+    final focused = _focusShown;
+    final active = focused || _hovered;
+    final lifted = focused || (widget.lift && _hovered);
     final rawScale = _pressed
         ? .97
         : lifted
@@ -255,20 +283,40 @@ class _KFocusableState extends State<KFocusable>
     // fades (below).
     final idle = d.isTv && TvIdle.idle.value;
     final scale = motion.scale(
-      idle && _focused ? rawScale * tvIdleFocusBoost : rawScale,
+      idle && focused ? rawScale * tvIdleFocusBoost : rawScale,
     );
     final radius = BorderRadius.circular(widget.radius ?? d.cardRadius);
-    final showGlow = widget.shadow && _focused && (d.isTv || d.isDesktop);
     // DSN-030: a lifted card casts the token shadow (`card.focus.shadow`).
     final showShadow =
-        showGlow || (widget.shadow && widget.lift && _hovered && !d.isPhone);
+        widget.shadow && !d.isPhone && (focused || (widget.lift && _hovered));
 
-    // BUG-205, ADR-0258 (K14): on a TV the ring of a card stands off its art
-    // by a gap and there is no glow around it. Tokens are for 1920×1080, the
-    // TV density draws them at half size.
+    // BUG-205, ADR-0258 (K14), DSN-053: one form of focus everywhere — a
+    // full line of white light, split at its two crescents, that stands off
+    // the element by a dark gap, so it reads on a white button and on a
+    // white poster. Tokens are for 1920×1080, the TV density draws them at
+    // half size. A card under the pointer gets the light on its rim instead.
     final ring = widget.lift && d.isTv;
-    const ringWidth = PaTokens.focusRingWidth / 2;
     const ringGap = PaTokens.focusRingGap / 2;
+    final pill = (widget.radius ?? 0) >= 100;
+    final focusEdge = focused && !d.isPhone && widget.frame;
+    final hoverEdge =
+        !focusEdge && widget.lift && widget.light && _hovered && !d.isPhone;
+    final edge = PaSpectralDecoration(
+      radius: widget.radius ?? d.cardRadius,
+      light: hoverEdge ? PaEdgeLight.lit : PaEdgeLight.focus,
+      opacity: focusEdge || hoverEdge ? 1 : 0,
+      gap: hoverEdge || !widget.shadow
+          ? 0
+          : pill
+          ? ringGap + 2.5
+          : ringGap + (ring ? 1.5 : 1),
+      scale: d.isTv ? 1.25 : 1,
+      towards: hoverEdge && !still
+          ? Offset(_pointer.dx * 2 - 1, _pointer.dy * 2 - 1)
+          : PaLight.rest,
+      quiet: PaSpectralDecoration.quietOf(context),
+      dark: PaSpectralDecoration.darkOf(context),
+    );
 
     final content = AnimatedBuilder(
       animation: _breath,
@@ -284,6 +332,21 @@ class _KFocusableState extends State<KFocusable>
           fit: StackFit.passthrough,
           children: [
             child!,
+            if (d.isTv && widget.lift)
+              Positioned.fill(
+                child: IgnorePointer(
+                  // A veil, not an opacity: no layer of its own on a weak TV.
+                  child: ValueListenableBuilder<Object?>(
+                    valueListenable: _lamp,
+                    builder: (context, lamp, _) => AnimatedContainer(
+                      duration: motion.duration(KMotion.focus),
+                      color: KColors.bgBase.withValues(
+                        alpha: lamp == null || identical(lamp, this) ? 0 : .34,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (widget.light)
               Positioned.fill(
                 child: IgnorePointer(
@@ -297,9 +360,7 @@ class _KFocusableState extends State<KFocusable>
                           center: Alignment(light.dx * 2 - 1, light.dy * 2 - 1),
                           radius: 1.1,
                           colors: [
-                            KColors.onArt.withValues(
-                              alpha: _focused ? .22 : .12,
-                            ),
+                            KColors.onArt.withValues(alpha: focused ? .16 : .1),
                             KColors.onArt.withValues(alpha: 0),
                           ],
                         ),
@@ -406,50 +467,27 @@ class _KFocusableState extends State<KFocusable>
                       duration: motion.duration(KMotion.focus),
                       decoration: BoxDecoration(
                         borderRadius: radius,
-                        boxShadow: ring
-                            ? [
-                                if (showShadow) ...[
-                                  BoxShadow(
-                                    color: PaTokens.focusShadow.color,
-                                    blurRadius:
-                                        PaTokens.focusShadow.blurRadius / 2,
-                                    offset: PaTokens.focusShadow.offset / 2,
-                                  ),
-                                  // The gap, over whatever is behind the card.
-                                  BoxShadow(
-                                    color: KColors.bgBase,
-                                    spreadRadius: ringGap,
-                                  ),
-                                ],
-                              ]
-                            : showShadow
-                            ? [
-                                const BoxShadow(
-                                  color: Color(0x73000000),
-                                  blurRadius: 24,
-                                  offset: Offset(0, 10),
-                                ),
-                                if (showGlow)
-                                  BoxShadow(
-                                    color: KColors.focusGlow,
-                                    blurRadius: 22,
-                                    spreadRadius: 1,
-                                  ),
-                              ]
-                            : const [],
+                        boxShadow: [
+                          if (showShadow) ...[
+                            BoxShadow(
+                              color: PaTokens.focusShadow.color,
+                              blurRadius: PaTokens.focusShadow.blurRadius / 2,
+                              offset: PaTokens.focusShadow.offset / 2,
+                            ),
+                            // The gap, over whatever is behind the card.
+                            if (focused && widget.lift)
+                              BoxShadow(
+                                color: KColors.bgBase,
+                                spreadRadius: ringGap + 1,
+                              ),
+                          ],
+                        ],
                       ),
                       // Always a decoration (transparent without focus): adding
                       // and removing it changed the widget tree and re-created
                       // the focus nodes of buttons inside (UI-021: Shift+Tab
                       // got stuck next to a source row's Rescan and Remove).
-                      // DSN-053: the line is an edge of glass: a white core
-                      // with dispersed light on both sides.
-                      foregroundDecoration: _SpectralDecoration(
-                        radius: widget.radius ?? d.cardRadius,
-                        opacity: _focused && !d.isPhone && widget.frame ? 1 : 0,
-                        width: ring ? ringWidth : 1.5,
-                        gap: ring ? ringGap : (widget.light ? 0 : 2.5),
-                      ),
+                      foregroundDecoration: edge,
                       child: ClipRRect(
                         borderRadius: radius,
                         // Always in the tree (opacity 1 most of the time), so
@@ -458,7 +496,7 @@ class _KFocusableState extends State<KFocusable>
                         // computers look exactly as before.
                         child: TvIdleDim(
                           key: const ValueKey('k-focusable-idle-dim'),
-                          opacity: idle && !_focused ? tvIdleDimOpacity : 1,
+                          opacity: idle && !focused ? tvIdleDimOpacity : 1,
                           duration: motion.duration(
                             idle ? KMotion.focusOut * 3 : KMotion.focus,
                           ),
@@ -477,53 +515,37 @@ class _KFocusableState extends State<KFocusable>
   }
 }
 
-/// The spectral line of the focus as a decoration, so that it fades in and
-/// out with the container that carries it.
-class _SpectralDecoration extends Decoration {
-  const _SpectralDecoration({
-    required this.radius,
-    required this.opacity,
-    required this.width,
-    required this.gap,
-  });
+/// Whether the focus is drawn (DSN-053): on a TV always; on a computer
+/// from the first key that moves it until the next click, so a page opened
+/// with the mouse has no ring on its first button.
+class KFocusLook extends InheritedWidget {
+  const KFocusLook({super.key, required this.shown, required super.child});
 
-  final double radius, opacity, width, gap;
+  final bool shown;
 
-  @override
-  Decoration? lerpFrom(Decoration? a, double t) => a is _SpectralDecoration
-      ? _SpectralDecoration(
-          radius: radius,
-          opacity: a.opacity + (opacity - a.opacity) * t,
-          width: width,
-          gap: gap,
-        )
-      : super.lerpFrom(a, t);
+  /// True where nothing says otherwise.
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<KFocusLook>()?.shown ?? true;
 
-  @override
-  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
-      _SpectralBoxPainter(this);
-}
+  /// [of] without listening to it, for handlers.
+  static bool shownIn(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<KFocusLook>()?.shown ?? true;
 
-class _SpectralBoxPainter extends BoxPainter {
-  const _SpectralBoxPainter(this.d);
+  /// Keys that move the focus: after one of them it has to be seen.
+  static bool moves(LogicalKeyboardKey key) => _moving.contains(key);
 
-  final _SpectralDecoration d;
+  static final _moving = <LogicalKeyboardKey>{
+    LogicalKeyboardKey.tab,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
+    LogicalKeyboardKey.select,
+    LogicalKeyboardKey.gameButtonA,
+  };
 
   @override
-  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
-    final size = configuration.size;
-    if (size == null || d.opacity <= 0) return;
-    canvas
-      ..save()
-      ..translate(offset.dx, offset.dy);
-    PaSpectralBorder(
-      radius: math.min(d.radius, size.shortestSide / 2),
-      opacity: d.opacity.clamp(0.0, 1.0),
-      width: d.width,
-      gap: d.gap,
-    ).paint(canvas, size);
-    canvas.restore();
-  }
+  bool updateShouldNotify(KFocusLook old) => old.shown != shown;
 }
 
 /// How long OK / Select is held to open the context menu (QA-015), as a
@@ -588,16 +610,30 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
   FocusNode? _last;
   _TabMove? _move;
 
+  /// The last thing used was a key that moves the focus.
+  bool _keys = false;
+
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_changed);
+    HardwareKeyboard.instance.addHandler(_key);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_changed);
+    HardwareKeyboard.instance.removeHandler(_key);
     super.dispose();
+  }
+
+  bool _key(KeyEvent e) {
+    if (e is KeyDownEvent && KFocusLook.moves(e.logicalKey)) _byKeys(true);
+    return false;
+  }
+
+  void _byKeys(bool v) {
+    if (v != _keys && mounted) setState(() => _keys = v);
   }
 
   /// Notes a Tab move before the traversal makes it (the focus change
@@ -642,26 +678,8 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
       ]) {
         unawaited(Scrollable.ensureVisible(ctx, alignmentPolicy: policy));
       }
-      _clearOfBar(node!);
+      clearOfBar(node!);
     });
-  }
-
-  /// DSN-053: the navigation floats over the top of the page. What was
-  /// scrolled in just at the edge would stand under it (WCAG 2.4.11), so
-  /// the page goes a little further.
-  void _clearOfBar(FocusNode node) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = node.context;
-      if (!mounted || ctx == null || !ctx.mounted) return;
-      if (!identical(FocusManager.instance.primaryFocus, node)) return;
-      final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);
-      if (page == null || !page.position.hasContentDimensions) return;
-      final under = MediaQuery.paddingOf(page.context).top + 8 - node.rect.top;
-      final p = page.position;
-      if (under <= 0 || p.pixels <= p.minScrollExtent) return;
-      p.jumpTo(math.max(p.minScrollExtent, p.pixels - under));
-    });
-    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// When [move] took focus into lists it did not start in, scrolls the
@@ -782,8 +800,39 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
         () => _tabbed(forward: false),
       ),
     },
-    child: widget.child,
+    // The input device decides two looks more (DSN-053): whether the focus
+    // is drawn, and where the light on the glass stands (at the mouse).
+    child: PaLightScope(
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _byKeys(false),
+        child: KFocusLook(shown: !widget.enabled || _keys, child: widget.child),
+      ),
+    ),
   );
+}
+
+/// DSN-053: the navigation floats over the top of the page. What was scrolled
+/// in just at the edge would stand under it (WCAG 2.4.11), so the page goes
+/// a little further once [node] has the focus.
+void clearOfBar(FocusNode node) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final ctx = node.context;
+    if (ctx == null || !ctx.mounted || !node.hasPrimaryFocus) return;
+    final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);
+    if (page == null || !page.position.hasContentDimensions) return;
+    final view = page.context.findRenderObject();
+    if (view is! RenderBox || !view.hasSize) return;
+    final top = view.localToGlobal(Offset.zero).dy;
+    final bar = MediaQuery.paddingOf(page.context).top;
+    // Only a list that runs under the bar.
+    if (top >= bar) return;
+    final under = bar + 8 - node.rect.top;
+    final p = page.position;
+    if (under <= 0 || p.pixels <= p.minScrollExtent) return;
+    p.jumpTo(math.max(p.minScrollExtent, p.pixels - under));
+  });
+  WidgetsBinding.instance.scheduleFrame();
 }
 
 /// Flutter's own Tab action, after a note of the move (UI-060).
@@ -1000,14 +1049,14 @@ extension on _KButtonState {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: KColors.sunken,
+                  color: KColors.lens,
                 ),
-                child: PaSpectralRing(
+                child: PaMoonRing(
                   greet: true,
                   progress: widget.progress,
                   active: active,
-                  inset: d.isTv ? 4 : 5,
-                  width: d.isTv ? 1.25 : 1.5,
+                  inset: 3.4 * disc / 44,
+                  scale: disc / 40,
                   child: Icon(
                     widget.icon,
                     color: KColors.onArt,

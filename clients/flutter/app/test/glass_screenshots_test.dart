@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Glass and light, variant C (DSN-053): Home, the page of a film, the
-// player with its controls and Settings on a phone (390×844), a computer
-// (1440×900) and a TV (1920×1080 pixels), and film strips of two motions:
-// a film opening out of its poster, the player's controls appearing. The
+// Glass and light (DSN-053): Home with a grey and a colourful film, the page
+// of a film and of a show, the player with its controls, Movies, Search and
+// Settings on a phone (390×844), a tablet, a computer (1440×900) and a TV
+// (1920×1080 pixels), and film strips of the motions: a film opening out of
+// its poster, the player's controls appearing, the bars stepping back. The
 // library is the demo one with the open films. The images go to
-// $KINOLUNE_SCREENSHOTS_DIR when it is set. Refraction needs Impeller:
+// $KINOLUNE_SCREENSHOTS_DIR when it is set, without it only the walk through
+// the screens is checked. Refraction needs Impeller:
 //   KINOLUNE_SCREENSHOTS_DIR=/tmp/shots \
-//     flutter test --enable-impeller test/glass_c_screenshots_test.dart
+//     flutter test --enable-impeller test/glass_screenshots_test.dart
 
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,7 +27,13 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaAmbientLight, PaAmbientMode, PaLiquidGlass, PaSpectralShader;
+    show
+        PaAmbientLight,
+        PaAmbientMode,
+        PaLiquidGlass,
+        PaRoomField,
+        PaRoomShader,
+        PaSpectral;
 import 'package:pa_player/pa_player.dart'
     show MediaTrack, PlaybackChapter, PlayerScreen;
 import 'package:pa_player/testing.dart';
@@ -34,6 +43,7 @@ import 'support/test_app.dart';
 const _targets = <(String, FormFactor, Size, double)>[
   ('phone', FormFactor.phone, Size(390, 844), 2),
   ('desktop', FormFactor.desktop, Size(1440, 900), 1),
+  ('tablet', FormFactor.phone, Size(834, 1112), 1.5),
   ('tv', FormFactor.tv, Size(960, 540), 2),
 ];
 
@@ -124,7 +134,10 @@ void main() {
   setUpAll(() async {
     await loadAppFonts();
     await PaLiquidGlass.preload();
-    await PaSpectralShader.preload();
+    await PaSpectral.preload();
+    await PaRoomShader.preload();
+    // The light is worked out in the test's own isolate.
+    PaRoomField.synchronous = true;
   });
   setUp(() {
     PaAmbientLight.forceMode = PaAmbientMode.still;
@@ -172,6 +185,76 @@ void main() {
       await _done(t);
     });
 
+    if (!tv) {
+      film('home of a colourful film, $name', (t) async {
+        setSurface(t, size, dpr: dpr);
+        await t.pumpWidget(testApp(await _services(), formFactor: ff));
+        await settle(t, 20);
+        final poster = find.byWidgetPredicate(
+          (w) => w is PosterCard && w.item.title == 'Cosmos Laundromat',
+        );
+        await t.scrollUntilVisible(
+          poster.first,
+          200,
+          scrollable: pageScrollables().first,
+        );
+        await Scrollable.ensureVisible(poster.evaluate().first, alignment: .5);
+        await settle(t, 6);
+        if (ff == FormFactor.desktop) {
+          // The film under the pointer is the lamp. The drag above was a
+          // finger; the pointer chooses.
+          FocusManager.instance.highlightStrategy =
+              FocusHighlightStrategy.alwaysTraditional;
+          final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+          await mouse.addPointer(location: Offset.zero);
+          await mouse.moveTo(t.getCenter(poster.first));
+          await settle(t, 6);
+          await _load(t);
+          await mouse.moveTo(const Offset(1430, 500));
+          t.state<ScrollableState>(pageScrollables().first).position.jumpTo(0);
+          await settle(t, 6);
+          await _load(t);
+          await _frame(t, 'home-colour-$name');
+          await mouse.removePointer();
+          FocusManager.instance.highlightStrategy =
+              FocusHighlightStrategy.automatic;
+        } else {
+          await t.tap(poster.first);
+          await settle(t, 20);
+          await _load(t);
+          await _frame(t, 'film-colour-$name');
+        }
+        await _done(t);
+      });
+    }
+
+    film('movies, show and search, $name', (t) async {
+      setSurface(t, size, dpr: dpr);
+      await t.pumpWidget(
+        testApp(await _services(), formFactor: ff, section: Section.movies),
+      );
+      await settle(t, 20);
+      if (tv) await pressKey(t, LogicalKeyboardKey.arrowDown, times: 2);
+      await _load(t);
+      await _frame(t, 'movies-$name');
+      final shell = t.state<AppShellState>(find.byType(AppShell));
+      shell.select(Section.shows);
+      await settle(t, 14);
+      await t.tap(find.byType(PosterCard).hitTestable().first);
+      await settle(t, 20);
+      await _load(t);
+      await _frame(t, 'show-$name');
+      shell.select(Section.search);
+      await settle(t, 14);
+      await _load(t);
+      await _frame(t, 'search-$name');
+      shell.select(Section.music);
+      await settle(t, 14);
+      await _load(t);
+      await _frame(t, 'music-$name');
+      await _done(t);
+    });
+
     film('film and player, $name', (t) async {
       setSurface(t, size, dpr: dpr);
       await t.pumpWidget(
@@ -209,6 +292,7 @@ void main() {
   }
 
   for (final (name, ff, size, dpr) in _targets) {
+    if (name == 'tablet') continue;
     film('strip: a film opens from its poster, $name', (t) async {
       setSurface(t, size, dpr: dpr);
       await t.pumpWidget(

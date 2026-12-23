@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import 'package:flutter/material.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion, PaSpectralRing;
+import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
 
 import 'min_tap_target.dart';
 import 'player_glyphs.dart';
@@ -23,6 +23,7 @@ class FocusIconButton extends StatefulWidget {
     this.active = false,
     this.filled = false,
     this.ring = false,
+    this.progress,
   }) : assert(icon != null || glyph != null);
 
   final IconData? icon;
@@ -48,6 +49,10 @@ class FocusIconButton extends StatefulWidget {
   /// dispersed light.
   final bool ring;
 
+  /// How far the film was watched, 0..1: the lit part of the ring. Null
+  /// where it has no length (a broadcast): only light.
+  final double? progress;
+
   @override
   State<FocusIconButton> createState() => _FocusIconButtonState();
 }
@@ -57,11 +62,13 @@ class _FocusIconButtonState extends State<FocusIconButton> {
   bool _hovered = false;
 
   Widget _withRing(bool active, Widget sign) => widget.ring
-      ? PaSpectralRing(
+      ? PaMoonRing(
           active: active,
-          strength: _focused ? 0 : 1,
-          inset: widget.size * .055,
-          width: widget.size * .03,
+          progress: widget.progress,
+          // On the white disc of the focus only the disc speaks.
+          gain: _focused ? 0 : 1,
+          inset: widget.size * .06,
+          scale: widget.size / 44,
           child: Center(child: sign),
         )
       : Center(child: sign);
@@ -76,7 +83,7 @@ class _FocusIconButtonState extends State<FocusIconButton> {
         : hi
         ? PaTokens.text.withValues(alpha: .16)
         : widget.ring
-        ? PaTokens.sunken.withValues(alpha: .5)
+        ? PaTokens.sunken.withValues(alpha: .72)
         : const Color(0x00000000);
     final fg = (_focused || widget.filled)
         ? PaTokens.focusLabel

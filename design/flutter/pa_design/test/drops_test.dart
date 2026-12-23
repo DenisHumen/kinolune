@@ -58,7 +58,7 @@ void main() {
 
   testWidgets('the ring turns for a while and rests', (t) async {
     await t.pumpWidget(const Center(
-      child: SizedBox.square(dimension: 44, child: PaSpectralRing(greet: true)),
+      child: SizedBox.square(dimension: 44, child: PaMoonRing(greet: true)),
     ));
     await t.pump(const Duration(milliseconds: 100));
     expect(t.binding.hasScheduledFrame, isTrue);
@@ -72,7 +72,7 @@ void main() {
       child: Center(
         child: SizedBox.square(
           dimension: 44,
-          child: PaSpectralRing(greet: true),
+          child: PaMoonRing(greet: true),
         ),
       ),
     ));

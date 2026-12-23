@@ -244,7 +244,7 @@ void main() {
     expect(find.byType(MovieDetailScreen), findsOneWidget);
   });
 
-  testWidgets('rail: re-tapping pops to the root', (t) async {
+  testWidgets('tablet: re-tapping pops to the root', (t) async {
     setSurface(t, _tablet, dpr: 2);
     await t.pumpWidget(
       testApp(
@@ -254,7 +254,7 @@ void main() {
       ),
     );
     await settle(t);
-    expect(find.byKey(const ValueKey('nav-top-tabs')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-desktop-bar')), findsOneWidget);
     await _openMovie(t);
     await t.tap(
       find.descendant(

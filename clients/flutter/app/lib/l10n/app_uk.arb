@@ -2050,6 +2050,8 @@
   "settingsMusicReplayGain": "Вирівнювання гучності (ReplayGain)",
   "settingsMusicSubtitle": "Як відтворюються альбоми й треки",
   "settingsMusicTitle": "Музика",
+  "settingsNavSidebar": "Бічна панель",
+  "settingsNavSidebarSubtitle": "Розділи збоку від сторінки, а не вгорі",
   "settingsNavigationTitle": "Навігація",
   "settingsNetworkSubtitle": "Як застосунок підключається до мережевих джерел",
   "settingsNetworkTitle": "Мережа",

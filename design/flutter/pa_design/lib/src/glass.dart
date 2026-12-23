@@ -122,11 +122,15 @@ class PaGlass extends StatelessWidget {
     this.borderRadius = BorderRadius.zero,
     this.padding = EdgeInsets.zero,
     this.mode,
+    this.edge = 1,
     this.child,
   });
 
   /// Thickness of the material.
   final PaGlassLevel level;
+
+  /// Strength of the spectral edge of the lens; 0: none.
+  final double edge;
 
   /// Corner radii of the panel (clip, tint, edge and shadow follow them).
   final BorderRadius borderRadius;
@@ -173,6 +177,17 @@ class PaGlass extends StatelessWidget {
     );
   }
 
+  /// A picture blurred into light ([radius] in logical px), a little more
+  /// saturated: blur greys colours out.
+  static ImageFilter ambientFilter(double radius) => ImageFilter.compose(
+        outer: ColorFilter.matrix(saturationMatrix(1.25)),
+        inner: ImageFilter.blur(
+          sigmaX: sigmaOf(radius),
+          sigmaY: sigmaOf(radius),
+          tileMode: TileMode.decal,
+        ),
+      );
+
   /// Lens of [level] for liquid glass with refraction (DSN-050).
   static PaLiquidOptics opticsOf(PaGlassLevel level) => switch (level) {
         PaGlassLevel.thin => PaLiquidOptics.thin,
@@ -196,7 +211,7 @@ class PaGlass extends StatelessWidget {
         borderRadius.bottomLeft == radius &&
         borderRadius.bottomRight == radius;
     if (!opaque && uniform && PaLiquidGlass.available) {
-      final optics = opticsOf(level).over(t.tint);
+      final optics = opticsOf(level).over(t.tint).lit(edge);
       return CustomPaint(
         painter: _OutsideShadowPainter(t.shadow, borderRadius),
         child: PaLiquidBackdrop(

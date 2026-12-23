@@ -7915,6 +7915,14 @@
   "settingsMusicReplayGain": "Volume levelling (ReplayGain)",
   "settingsMusicSubtitle": "How albums and tracks play",
   "settingsMusicTitle": "Music",
+  "settingsNavSidebar": "Sidebar",
+  "@settingsNavSidebar": {
+    "description": "Settings, Interface: a switch. Wide windows show the sections (Home, Movies...) in a sidebar instead of the floating bar at the top."
+  },
+  "settingsNavSidebarSubtitle": "Sections beside the page instead of at the top",
+  "@settingsNavSidebarSubtitle": {
+    "description": "Settings, Interface: the line under settingsNavSidebar."
+  },
   "settingsNavigationTitle": "Navigation",
   "settingsNetworkSubtitle": "How the app connects to network sources",
   "settingsNetworkTitle": "Network",

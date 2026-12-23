@@ -34,6 +34,7 @@ import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/hero_scrim.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart' show showKSheet;
 import '../widgets/k_panel.dart';
@@ -1844,7 +1845,7 @@ class _LibraryBanner extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: KColors.textSecondary),
+                      ?.copyWith(color: textOnHero),
                 ),
               ],
             ],

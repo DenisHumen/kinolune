@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// DSN-053: where the light on the glass stands, and the quieter edge.
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_design/pa_design.dart';
+
+void main() {
+  tearDown(PaSpectral.reset);
+
+  const box = Rect.fromLTWH(100, 100, 200, 50);
+
+  test('at rest the light comes from the upper left', () {
+    final d = PaLight().towards(box);
+    expect(d.dx, lessThan(0));
+    expect(d.dy, lessThan(0));
+    expect(d.distance, lessThanOrEqualTo(1));
+  });
+
+  test('a tilt of the device moves the light the other way', () {
+    final light = PaLight();
+    final rest = light.towards(box);
+    var told = 0;
+    light
+      ..addListener(() => told++)
+      ..tilt = const Offset(-.6, 0);
+    expect(light.towards(box).dx, greaterThan(rest.dx));
+    // A tremble of the hand is not a move.
+    light.tilt = const Offset(-.605, 0);
+    expect(told, 1);
+    light.tilt = const Offset(-9, 9);
+    expect(light.tilt, const Offset(-1, 1));
+    expect(light.towards(box).distance, lessThanOrEqualTo(1.0001));
+  });
+
+  Widget app(PaLight? Function(PaLight?) see, {bool still = false}) =>
+      MediaQuery(
+        data: MediaQueryData(disableAnimations: still),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: PaLightScope(
+            child: Builder(builder: (context) {
+              see(PaLightScope.maybeOf(context));
+              return const SizedBox.expand();
+            }),
+          ),
+        ),
+      );
+
+  testWidgets('the light glides to the mouse and rests', (t) async {
+    late PaLight light;
+    await t.pumpWidget(app((l) => light = l!));
+    final mouse = await t.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryButton,
+    );
+    await mouse.addPointer(location: const Offset(10, 10));
+    await mouse.moveTo(const Offset(20, 20));
+    await t.pump();
+    await mouse.moveTo(const Offset(290, 125));
+    await t.pump(const Duration(milliseconds: 16));
+    await t.pump(const Duration(milliseconds: 16));
+    expect(light.pointer!.dx, inExclusiveRange(20, 290), reason: 'on its way');
+    await t.pumpAndSettle();
+    expect(light.pointer, const Offset(290, 125));
+    expect(light.towards(box).dx, greaterThan(.5));
+    await mouse.removePointer();
+  });
+
+  testWidgets('Reduce Motion: the light stays where it is', (t) async {
+    late PaLight light;
+    await t.pumpWidget(app((l) => light = l!, still: true));
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(10, 10));
+    await mouse.moveTo(const Offset(300, 200));
+    await t.pumpAndSettle();
+    expect(light.pointer, isNull);
+    await mouse.removePointer();
+  });
+
+  testWidgets('loading under Reduce Motion does not turn', (t) async {
+    await t.pumpWidget(const MediaQuery(
+      data: MediaQueryData(disableAnimations: true),
+      child: Center(
+        child: SizedBox.square(dimension: 40, child: PaMoonRing(busy: true)),
+      ),
+    ));
+    expect(t.hasRunningAnimations, isFalse);
+    await t.pumpWidget(const MediaQuery(
+      data: MediaQueryData(),
+      child: Center(
+        child: SizedBox.square(dimension: 40, child: PaMoonRing(busy: true)),
+      ),
+    ));
+    expect(t.hasRunningAnimations, isTrue);
+  });
+
+  testWidgets('without the shader or on a weak device a plain line is drawn',
+      (t) async {
+    Future<void> pump(PaPerformanceProfile p) => t.pumpWidget(Center(
+          child: PaGlassSettings(
+            performance: p,
+            child: const SizedBox.square(
+              dimension: 60,
+              child: PaMoonRing(progress: .4),
+            ),
+          ),
+        ));
+    final ring = find.byWidgetPredicate((w) => '${w.runtimeType}' == '_Edge');
+    await pump(PaPerformanceProfile.full);
+    expect(ring, paints..arc());
+    await pump(PaPerformanceProfile.reduced);
+    expect(ring, paints..arc());
+  });
+}

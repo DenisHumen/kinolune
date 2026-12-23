@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// The compact Apple-like sidebar (DSN-035) on a desktop and a tablet in
-// landscape: narrow panel, ~30 px rows (taller on a tablet), small grey
+// The compact Apple-like sidebar (DSN-035), the user's choice in Settings
+// since DSN-053, on a desktop and a tablet in landscape: narrow panel, ~30 px rows (taller on a tablet), small grey
 // section headers, a button that shrinks it to icons and back, remembered
 // on the device. The TV menu is not touched. Goldens use the default test
 // font, like test/home_golden_test.dart. Refresh deliberately:
@@ -10,6 +10,7 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/widgets/logo.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,16 +39,23 @@ Finder _row(String text) => find
 Finder _tooltip(String message) =>
     find.byWidgetPredicate((w) => w is Tooltip && w.message == message);
 
+/// Demo services with «Боковая панель» on.
+Future<AppServices> _withSidebar([MemoryPreferences? prefs]) async {
+  final p = prefs ?? MemoryPreferences();
+  await p.write(Preferences.navSidebar, 'true');
+  return demoServices(preferences: p);
+}
+
 void main() {
   final targets = <(String, FormFactor, Size, double)>[
-    // DSN-053: a computer has the floating bar (liquid_shell_test.dart).
+    ('desktop', FormFactor.desktop, const Size(1280, 800), 34),
     ('tablet', FormFactor.phone, const Size(1180, 820), 44),
   ];
 
   for (final (name, ff, size, maxRow) in targets) {
     testWidgets('$name: compact rows, headers, narrow panel', (t) async {
       setSurface(t, size);
-      await t.pumpWidget(testApp(await demoServices(), formFactor: ff));
+      await t.pumpWidget(testApp(await _withSidebar(), formFactor: ff));
       await settle(t);
 
       final width = t.getSize(_panel()).width;
@@ -82,7 +90,7 @@ void main() {
   testWidgets('the toggle shrinks the sidebar to icons and back', (t) async {
     setSurface(t, const Size(1180, 820));
     final prefs = MemoryPreferences();
-    final services = await demoServices(preferences: prefs);
+    final services = await _withSidebar(prefs);
     await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
     await settle(t);
     expect(_inSidebar('Movies'), findsOneWidget);
@@ -120,7 +128,7 @@ void main() {
     setSurface(t, const Size(1180, 820));
     final prefs = MemoryPreferences();
     await prefs.write(Preferences.sidebarCollapsed, 'true');
-    final services = await demoServices(preferences: prefs);
+    final services = await _withSidebar(prefs);
     await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
     await settle(t);
     expect(t.getSize(_panel()).width, lessThan(70));
@@ -135,10 +143,7 @@ void main() {
     final prefs = MemoryPreferences();
     await prefs.write(Preferences.sidebarCollapsed, 'true');
     await t.pumpWidget(
-      testApp(
-        await demoServices(preferences: prefs),
-        formFactor: FormFactor.phone,
-      ),
+      testApp(await _withSidebar(prefs), formFactor: FormFactor.phone),
     );
     await settle(t);
     final doubled = <String>[];
@@ -161,6 +166,29 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
     semantics.dispose();
+  });
+
+  testWidgets('the choice in Settings swaps the bar and the sidebar', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final prefs = MemoryPreferences();
+    final services = await demoServices(preferences: prefs);
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    expect(find.byKey(const ValueKey('nav-desktop-bar')), findsOneWidget);
+    expect(_sidebar, findsNothing);
+    await services.setNavSidebar(true);
+    await settle(t);
+    expect(_sidebar, findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-desktop-bar')), findsNothing);
+    expect(await prefs.read(Preferences.navSidebar), 'true');
+    await services.setNavSidebar(false);
+    await settle(t);
+    expect(_sidebar, findsNothing);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
   });
 
   testWidgets('TV keeps its top menu, no sidebar toggle', (t) async {

@@ -7,6 +7,9 @@
 /// `PaHero`), the card with hover preview (`PaCard`, `PaCardRow`,
 /// `PaCardStyle`, `PaDim`, `PaCardHover`), the dynamic accent (`PaAccent`, `PaContrast`,
 /// `PaDynamicAccent`, `PaArtAccent`), ambient light (`PaAmbientLight`), the
+/// optical glass of DSN-053: drops (`PaGlassDrops`), the spectral edge and the
+/// ring (`PaSpectralEdge`, `PaMoonRing`), the light of the art on the page
+/// (`PaRoomField`), the
 /// device performance profile (`PaDeviceFacts`) and the bundled Inter
 /// Variable font.
 library;
@@ -22,6 +25,7 @@ export 'src/icons.g.dart';
 export 'src/liquid_glass.dart';
 export 'src/motion.dart';
 export 'src/performance.dart';
+export 'src/room_light.dart';
 export 'src/source_badge.dart';
 export 'src/sources.g.dart';
 export 'src/spectral.dart';

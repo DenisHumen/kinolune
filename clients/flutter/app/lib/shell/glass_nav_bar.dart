@@ -4,19 +4,21 @@
 // float over a page which runs edge to edge. The sections are words on one
 // capsule, search and settings a drop of their own. While the page is
 // scrolled down the bar steps back: the capsule draws together to the
-// current section, search flows into it, and both open again when the page
-// goes up, the pointer comes near or a key moves the focus into the bar.
-// One surface of glass for everything: one blur, however many drops.
+// current section, and it opens again when the page goes up, the pointer
+// comes near or a key moves the focus into the bar. The tools stay: search,
+// settings and «Режим ТВ» are always one press away. One surface of glass
+// for everything: one blur, however many drops. A tablet has the same bar,
+// a little taller, with the profile in place of the settings sign.
 
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart'
-    show PaDrop, PaGlassDrops, PaSpectralBorder;
+import 'package:pa_design/pa_design.dart' show PaDrop, PaGlassDrops;
 
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/sliding_lens.dart' show KLens;
 import 'liquid_span.dart';
 
 /// One place of the bar: a word (a section) or a sign (a tool).
@@ -29,7 +31,11 @@ class GlassNavItem {
     this.focusNode,
     this.onFocus,
     this.autofocus = false,
+    this.sign,
   });
+
+  /// Drawn instead of [icon]: the picture of the profile.
+  final Widget? sign;
 
   final Key? key;
   final IconData icon;
@@ -40,6 +46,21 @@ class GlassNavItem {
   final bool autofocus;
 }
 
+/// Tells the pages under the floating bar how tall it is: «Back» of a film's
+/// page stands in its row, in the place of the logo.
+class ShellBarScope extends InheritedWidget {
+  const ShellBarScope({super.key, required this.height, required super.child});
+
+  final double height;
+
+  /// 0 where no bar floats over the page or it has no place for a button.
+  static double heightOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ShellBarScope>()?.height ?? 0;
+
+  @override
+  bool updateShouldNotify(ShellBarScope old) => old.height != height;
+}
+
 class GlassNavBar extends StatefulWidget {
   const GlassNavBar({
     super.key,
@@ -48,12 +69,12 @@ class GlassNavBar extends StatefulWidget {
     required this.selectedTab,
     required this.selectedTool,
     required this.back,
-    this.sideRoom = 150,
+    this.lead = 150,
   });
 
   final List<GlassNavItem> tabs;
 
-  /// The first one (search) stays when the bar steps back.
+  /// They stay when the bar steps back.
   final List<GlassNavItem> tools;
   final int? selectedTab;
   final int? selectedTool;
@@ -61,10 +82,10 @@ class GlassNavBar extends StatefulWidget {
   /// The page is scrolled: step back.
   final ValueListenable<bool> back;
 
-  /// Free on both sides of the capsule (the logo, the tools).
-  final double sideRoom;
+  /// Taken at the start by the logo; 0 without it.
+  final double lead;
 
-  static double heightOf(KDensity d) => d.isTv ? 40 : 46;
+  static double heightOf(KDensity d) => d.isTv ? 40 : (d.isPhone ? 52 : 46);
 
   @override
   State<GlassNavBar> createState() => _GlassNavBarState();
@@ -82,7 +103,7 @@ class _GlassNavBarState extends State<GlassNavBar>
   bool get _back =>
       widget.back.value &&
       !_near &&
-      _focused == null &&
+      (_focused == null || !KFocusLook.shownIn(context)) &&
       widget.selectedTab != null;
 
   @override
@@ -178,15 +199,17 @@ class _GlassNavBarState extends State<GlassNavBar>
     var widths = _widths(context, style, d.isTv ? 15 : 16);
     double sum(Iterable<double> w) => w.fold(0, (a, b) => a + b);
     // BUG-174: words that do not fit become signs, not a hidden tab.
-    final words = sum(widths) + 2 * inset <= width - 2 * widget.sideRoom;
+    final toolsW = widget.tools.length * cell + 2 * inset;
+    const gap = 12.0;
+    final lead = widget.lead > 0 ? widget.lead + gap : 0.0;
+    final words = sum(widths) + 2 * inset <= width - lead - toolsW - gap;
     if (!words) widths = [for (final _ in widths) cell + 8];
 
     final full = sum(widths) + 2 * inset;
-    // In the middle of the window, or as near as the tools allow.
-    final toolsW = widget.tools.length * cell + 2 * inset;
+    // In the middle of the window, or as near as its neighbours allow.
     final left = math.max(
-      math.min((width - full) / 2, width - toolsW - 12 - full),
-      0.0,
+      math.min((width - full) / 2, width - toolsW - gap - full),
+      math.min(lead, math.max(width - toolsW - gap - full, 0.0)),
     );
     final openCapsule = Rect.fromLTWH(left, 0, full, h);
     final openTools = Rect.fromLTWH(width - toolsW, 0, toolsW, h);
@@ -197,12 +220,14 @@ class _GlassNavBarState extends State<GlassNavBar>
       x += w;
     }
     final at = widget.selectedTab ?? 0;
-    // Stepped back: the word of the section and the search sign in one drop.
+    // Stepped back: only the word of the section, where the capsule was.
     final small = widths[at] + 2 * inset;
-    final smallH = h - 4;
-    final joined = small + smallH - 8;
-    final shutCapsule = Rect.fromLTWH((width - joined) / 2, 0, small, smallH);
-    final shutTools = Rect.fromLTWH(shutCapsule.right - 8, 0, smallH, smallH);
+    final shutCapsule = Rect.fromLTWH(
+      openCapsule.center.dx - small / 2,
+      0,
+      small,
+      h,
+    );
 
     return SizedBox(
       height: h,
@@ -211,7 +236,7 @@ class _GlassNavBarState extends State<GlassNavBar>
         builder: (context, _) {
           final t = _step.value;
           final capsule = Rect.lerp(openCapsule, shutCapsule, t)!;
-          final tools = Rect.lerp(openTools, shutTools, t)!;
+          final tools = openTools;
           final fade = (1 - t * 2.6).clamp(0.0, 1.0);
           final rowH = capsule.height;
           double tabLeft(int i) =>
@@ -219,11 +244,7 @@ class _GlassNavBarState extends State<GlassNavBar>
               inset +
               offsets[at] * (1 - t) +
               (offsets[i] - offsets[at]) * (1 - .3 * t);
-          double toolLeft(int i) =>
-              tools.left +
-              (tools.height - cell) / 2 * t +
-              inset * (1 - t) +
-              i * cell * (1 - .3 * t);
+          double toolLeft(int i) => tools.left + inset + i * cell;
 
           // The lens follows the choice; its place is relative to the open
           // bar, so stepping back carries it along.
@@ -259,7 +280,9 @@ class _GlassNavBarState extends State<GlassNavBar>
           return PaGlassDrops(
             key: const ValueKey('nav-top-glass'),
             blend: 22,
-            glint: ((lens.center.dx / width) * 2 - 1).clamp(-1.0, 1.0) * .8,
+            // On a TV the strong edge belongs to the focus: the menu is
+            // quiet until the remote comes up to it.
+            edge: d.isTv ? (_focused == null ? .4 : .7) : 1,
             drops: [
               PaDrop.capsule(capsule),
               PaDrop.capsule(tools),
@@ -272,24 +295,10 @@ class _GlassNavBarState extends State<GlassNavBar>
                   Positioned.fromRect(
                     rect: lens,
                     child: IgnorePointer(
-                      child: CustomPaint(
+                      child: KLens(
                         key: const ValueKey('nav-top-lens'),
-                        foregroundPainter: PaSpectralBorder(
-                          radius: lens.height / 2,
-                          width: .8,
-                          gap: -.8,
-                          opacity: lit ? 0 : .3,
-                          quiet: true,
-                        ),
-                        child: AnimatedContainer(
-                          duration: KMotion.focusOut,
-                          decoration: BoxDecoration(
-                            color: lit
-                                ? KColors.focusFill
-                                : KColors.overlay(.13),
-                            borderRadius: BorderRadius.circular(lens.height),
-                          ),
-                        ),
+                        radius: lens.height / 2,
+                        lit: lit,
                       ),
                     ),
                   ),
@@ -321,7 +330,7 @@ class _GlassNavBarState extends State<GlassNavBar>
                       style: style,
                       selected: i == widget.selectedTool,
                       lit: _focused == widget.tabs.length + i,
-                      opacity: i == 0 ? 1 : fade,
+                      opacity: 1,
                       onFocus: (f) => _onFocus(widget.tabs.length + i, item, f),
                     ),
                   ),
@@ -382,7 +391,8 @@ class _Item extends StatelessWidget {
                   // Which one is chosen says the lens, not a fainter word.
                   style: style?.copyWith(color: color),
                 )
-              : Icon(item.icon, size: d.isTv ? 19 : 20, color: color),
+              : item.sign ??
+                    Icon(item.icon, size: d.isTv ? 19 : 20, color: color),
         ),
       ),
     );

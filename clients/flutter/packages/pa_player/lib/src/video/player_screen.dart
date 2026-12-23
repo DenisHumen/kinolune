@@ -8,7 +8,14 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerDownEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaGlass, PaGlassLevel, PaGlassSettings, PaPerformanceProfile;
+    show
+        PaDrop,
+        PaGlass,
+        PaGlassDrops,
+        PaGlassLevel,
+        PaGlassSettings,
+        PaMoonRing,
+        PaPerformanceProfile;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../engine/audio_processing.dart';
@@ -37,6 +44,7 @@ import 'osd_overlays.dart';
 import 'osd_panels.dart';
 import 'player_bar.dart';
 import 'player_bar_strings.dart';
+import 'player_light.dart';
 import 'player_unavailable.dart';
 import 'progress_reporter.dart';
 import 'screen_brightness.dart';
@@ -2804,10 +2812,8 @@ class _BufferingIndicator extends StatelessWidget {
                 child: SizedBox(
                   width: 56,
                   height: 56,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 3,
-                    color: PaTokens.text,
-                  ),
+                  // DSN-053: the ring of the play button, turning.
+                  child: const PaMoonRing(busy: true, scale: 1.3),
                 ),
               )
             : const SizedBox.shrink(),
@@ -2839,124 +2845,147 @@ class _Osd extends StatelessWidget {
     // Reduce Motion: no slide, an instant fade (design 01 §4.7).
     final still = MediaQuery.of(context).disableAnimations;
     final fade = still ? Duration.zero : PaTokens.osdFade;
+    Widget shade({required bool top, required double height}) => Positioned(
+      left: 0,
+      right: 0,
+      top: top ? 0 : null,
+      bottom: top ? null : 0,
+      height: height,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: top ? Alignment.topCenter : Alignment.bottomCenter,
+            end: top ? Alignment.bottomCenter : Alignment.topCenter,
+            // DSN-030: a calm veil of the palette's deepest tone
+            // (`bg.sunken`) behind the title and the timeline, eased by hand.
+            colors: [
+              for (final a in const [.82, .7, .5, .24, .07, 0.0])
+                PaTokens.sunken.withValues(alpha: a),
+            ],
+          ),
+        ),
+      ),
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
+        // DSN-053: the film lights the bands above and below it on a phone.
+        if (compact)
+          ListenableBuilder(
+            listenable: Listenable.merge([state.zoom, state.pinchScale]),
+            builder: (context, _) =>
+                state.zoom.value == VideoZoom.fit && state.pinchScale.value == 1
+                ? TweenAnimationBuilder<double>(
+                    tween: Tween(end: visible ? 1 : 0),
+                    duration: still ? Duration.zero : PaTokens.osdFade * 2,
+                    builder: (context, presence, _) => OsdAmbientBands(
+                      engine: engine,
+                      presence: AlwaysStoppedAnimation(presence),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        // Shades only: swipes and taps go through to the picture.
         IgnorePointer(
-          ignoring: !visible,
           child: AnimatedOpacity(
             key: const ValueKey('osd'),
             opacity: visible ? 1 : 0,
             duration: fade,
-            child: AnimatedSlide(
-              offset: visible || still ? Offset.zero : const Offset(0, 0.02),
-              duration: fade,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // scrims
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: 170,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          // DSN-030: a calm veil of the palette's
-                          // deepest tone (`bg.sunken`) behind the title.
-                          colors: [
-                            PaTokens.sunken.withValues(alpha: .7),
-                            PaTokens.sunken.withValues(alpha: .4),
-                            PaTokens.sunken.withValues(alpha: .1),
-                            PaTokens.sunken.withValues(alpha: 0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: 260,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.bottomCenter,
-                          end: Alignment.topCenter,
-                          // The timeline stands on it without a plate.
-                          colors: [
-                            PaTokens.sunken.withValues(alpha: .78),
-                            PaTokens.sunken.withValues(alpha: .5),
-                            PaTokens.sunken.withValues(alpha: .14),
-                            PaTokens.sunken.withValues(alpha: 0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  // A TV panel across the top covers the title bar.
-                  if (placement != OsdPanelPlacement.top ||
-                      panel == OsdPanel.none)
-                    Positioned(
-                      left: compact ? 8 : 24,
-                      right: compact ? 8 : 24,
-                      top: 16,
-                      child: SafeArea(
-                        bottom: false,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Row(
-                              children: [
-                                FocusIconButton(
-                                  icon: Icons.arrow_back_rounded,
-                                  tooltip: l.back,
-                                  onPressed: state.exit,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        req.title,
-                                        key: const ValueKey('osd-title'),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: PaTokens.text,
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -.2,
-                                        ),
-                                      ),
-                                      _ChapterLine(state: state),
-                                    ],
-                                  ),
-                                ),
-                                ...?state.widget.osdActions?.call(context),
-                                if (compact && state.widget.osdActions == null)
-                                  _MoreButtons(state: state, layout: layout),
-                              ],
-                            ),
-                            // The app's own buttons fill the title row.
-                            if (compact && state.widget.osdActions != null)
-                              _MoreButtons(state: state, layout: layout),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                shade(top: true, height: 190),
+                shade(top: false, height: layout.scale * 260),
+              ],
             ),
           ),
         ),
+        // A TV panel across the top covers the title bar.
+        if (placement != OsdPanelPlacement.top || panel == OsdPanel.none)
+          Positioned(
+            left: compact ? 12 : 24,
+            right: compact ? 12 : 24,
+            top: 16,
+            child: IgnorePointer(
+              ignoring: !visible,
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Row(
+                      children: [
+                        _OnDrop(
+                          visible: visible,
+                          duration: fade,
+                          child: FocusIconButton(
+                            icon: Icons.arrow_back_rounded,
+                            tooltip: l.back,
+                            onPressed: state.exit,
+                          ),
+                        ),
+                        SizedBox(width: compact ? 12 : 16),
+                        Expanded(
+                          child: _FadeWith(
+                            visible: visible,
+                            duration: fade,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  req.title,
+                                  key: const ValueKey('osd-title'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: PaTokens.text,
+                                    fontSize: compact
+                                        ? 20
+                                        : (state.widget.tvLayout ? 28 : 26),
+                                    height: 1.15,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: compact ? -.4 : -.6,
+                                    shadows: _overPicture,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                _ChapterLine(state: state),
+                              ],
+                            ),
+                          ),
+                        ),
+                        for (final w
+                            in state.widget.osdActions?.call(context) ??
+                                const <Widget>[])
+                          _FadeWith(
+                            visible: visible,
+                            duration: fade,
+                            child: w,
+                          ),
+                        if (compact && state.widget.osdActions == null)
+                          _OnDrop(
+                            visible: visible,
+                            duration: fade,
+                            child: _MoreButtons(state: state, layout: layout),
+                          ),
+                      ],
+                    ),
+                    // The app's own buttons fill the title row.
+                    if (compact && state.widget.osdActions != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: _OnDrop(
+                          visible: visible,
+                          duration: fade,
+                          child: _MoreButtons(state: state, layout: layout),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         // DSN-053: the controls are not part of the fade: they grow out of
         // the play button as glass (a blur inside a fading layer has
         // nothing to look through).
@@ -3046,6 +3075,68 @@ class _Osd extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Words straight on the picture stand on a soft dark of their own.
+List<Shadow> get _overPicture => [
+  Shadow(color: PaTokens.sunken.withValues(alpha: .75), blurRadius: 14),
+  Shadow(color: PaTokens.sunken.withValues(alpha: .5), blurRadius: 3),
+];
+
+/// Words and signs of the controls: they fade (Reduce Motion: at once).
+class _FadeWith extends StatelessWidget {
+  const _FadeWith({
+    required this.visible,
+    required this.duration,
+    required this.child,
+  });
+
+  final bool visible;
+  final Duration duration;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+    opacity: visible ? 1 : 0,
+    duration: duration,
+    child: child,
+  );
+}
+
+/// Buttons over the picture on a drop of glass of their own (DSN-053). The
+/// glass gathers and thins out by itself: a blur inside a fading layer has
+/// nothing to look through. No glass where there is no button.
+class _OnDrop extends StatelessWidget {
+  const _OnDrop({
+    required this.visible,
+    required this.duration,
+    required this.child,
+  });
+
+  final bool visible;
+  final Duration duration;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: visible ? 1 : 0),
+          duration: duration,
+          builder: (context, t, _) => LayoutBuilder(
+            builder: (context, box) => t <= .01 || box.maxWidth < 8
+                ? const SizedBox.shrink()
+                : PaGlassDrops(
+                    drops: [PaDrop.capsule(Offset.zero & box.biggest)],
+                    presence: t,
+                  ),
+          ),
+        ),
+      ),
+      _FadeWith(visible: visible, duration: duration, child: child),
+    ],
+  );
 }
 
 /// Chapters, picture in picture, fullscreen: at the right end of the bar,
@@ -3156,6 +3247,9 @@ class _BottomBar extends StatelessWidget {
             s.playing ? PlayerGlyph.pause : PlayerGlyph.play,
             key: const ValueKey('osd-play'),
             focusNode: state._playFocus,
+            progress: live || s.duration <= Duration.zero
+                ? null
+                : s.position.inMilliseconds / s.duration.inMilliseconds,
             tooltip: s.playing ? l.pause : l.play,
             onPressed: state.togglePlay,
           ),
@@ -3303,8 +3397,10 @@ class _ChapterLine extends StatelessWidget {
         final chapters = state.chaptersOf(s);
         final i = chapterIndexAt(chapters, s.position);
         final style = TextStyle(
-          color: PaTokens.text.withValues(alpha: .84),
+          color: PaTokens.text.withValues(alpha: .88),
           fontSize: 15,
+          fontWeight: FontWeight.w500,
+          shadows: _overPicture,
         );
         final ends = state.widget.liveBar == null && s.duration > Duration.zero;
         return Wrap(

@@ -6,10 +6,46 @@
 // the list (Settings on a computer).
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaSpectralBorder;
+import 'package:pa_design/pa_design.dart' show PaEdgeLight, PaSpectralEdge;
 
 import '../shell/liquid_span.dart';
 import '../theme/kinolune_theme.dart';
+
+/// The body of a lens under a chosen item: a lighter spot of the surface it
+/// lies on with the spectral edge round it. It has no backdrop of its own:
+/// glass is not laid on glass. [lit]: the focus of the remote is on it.
+class KLens extends StatelessWidget {
+  const KLens({super.key, required this.radius, this.lit = false});
+
+  final double radius;
+  final bool lit;
+
+  @override
+  Widget build(BuildContext context) => PaSpectralEdge(
+    radius: radius,
+    light: PaEdgeLight.quiet,
+    visible: !lit,
+    child: AnimatedContainer(
+      duration: KMotion.focusOut,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: lit
+              ? [KColors.focusFill, KColors.focusFill, KColors.focusFill]
+              : [
+                  KColors.overlay(.16),
+                  KColors.overlay(.08),
+                  KColors.overlay(.12),
+                ],
+          stops: const [0, .62, 1],
+        ),
+      ),
+      child: const SizedBox.expand(),
+    ),
+  );
+}
 
 class SlidingLens extends StatefulWidget {
   const SlidingLens({
@@ -81,21 +117,7 @@ class _SlidingLensState extends State<SlidingLens>
                         8.0,
                         double.infinity,
                       ),
-                      child: CustomPaint(
-                        foregroundPainter: PaSpectralBorder(
-                          radius: widget.radius,
-                          width: .8,
-                          gap: -.8,
-                          opacity: .3,
-                          quiet: true,
-                        ),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: KColors.overlay(.1),
-                            borderRadius: BorderRadius.circular(widget.radius),
-                          ),
-                        ),
-                      ),
+                      child: KLens(radius: widget.radius),
                     ),
                   ],
                 ),

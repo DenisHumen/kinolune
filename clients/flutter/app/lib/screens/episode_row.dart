@@ -294,6 +294,8 @@ class _EpisodeRowState extends State<EpisodeRow> {
           if (ctx != null && ctx.mounted) {
             Scrollable.ensureVisible(
               ctx,
+              // Clear of the menu that floats over the page.
+              alignment: .2,
               duration: _reduceMotion ? Duration.zero : KMotion.focus,
             );
           }

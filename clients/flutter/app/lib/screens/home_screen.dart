@@ -23,7 +23,6 @@ import '../review/hash_notices.dart';
 import '../review/review_inbox_screen.dart';
 import '../services/app_services.dart';
 import '../shell/breakpoints.dart';
-import '../shell/section_active.dart';
 import '../sources/server_family.dart';
 import '../sources/source_address.dart' show playlistDisplay;
 import '../sync/family_join.dart' show HomeFamilyBanner;
@@ -34,9 +33,9 @@ import '../twitch/twitch_service.dart' show TwitchPlayTarget;
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/hero_scrim.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
-import 'detail_sections.dart' show DetailArtTint;
 import 'file_browser_screen.dart';
 import 'home_continue_vod.dart';
 import 'home_feed.dart';
@@ -268,14 +267,7 @@ class _HomeScreenState extends State<HomeScreen> {
             listenable: Listenable.merge([_featured, _continue]),
             builder: (context, _) {
               final pick = _currentPick(initial);
-              // DSN-053: the film on the picture lights the whole page.
-              return DetailArtTint(
-                item: pick.item,
-                // The light goes out with the picture: other sections
-                // share the backdrop of the shell.
-                on: SectionActive.of(context),
-                child: _Hero(pick: pick, mainAction: _mainAction),
-              );
+              return _Hero(pick: pick, mainAction: _mainAction);
             },
           )
         else
@@ -720,8 +712,10 @@ class _ContinueRow extends StatelessWidget {
                 : null,
             progress: e.progress.fraction,
             remaining: watchedLeft(l, e.progress),
-            // DSN-030: the glass preview after 3 s on desktop and TV.
-            previewItem: e.show ?? item,
+            // DSN-030: the glass preview after 3 s on a computer. On a TV the
+            // picture above is the preview (DSN-053): a window over it would
+            // cover the neighbours and «Подробнее».
+            previewItem: d.isTv ? null : e.show ?? item,
             onDetails: item == null
                 ? null
                 : () => openItem(context, e.show ?? item),
@@ -789,7 +783,7 @@ class _UpNextRow extends StatelessWidget {
             imageUrl: e.episode.backdropUrl ?? e.show.backdropUrl,
             title: e.show.title,
             subtitle: '${episodeCode(l, e.episode)} · ${e.episode.title}',
-            previewItem: e.show,
+            previewItem: d.isTv ? null : e.show,
             onDetails: () => openItem(context, e.show),
             onFocus: (f) => onFocus(e, f),
             onTap: () => playVideo(context, e.episode),
@@ -1097,9 +1091,7 @@ class _Hero extends StatelessWidget {
                   item.overview!,
                   maxLines: d.isTv || d.isPhone ? 2 : 3,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: KColors.textPrimary.withValues(alpha: .8),
-                  ),
+                  style: theme.textTheme.bodyLarge?.copyWith(color: textOnHero),
                 ),
               ],
             ],

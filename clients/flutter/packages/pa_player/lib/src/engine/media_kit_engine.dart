@@ -113,6 +113,7 @@ class MediaKitEngine
         PlaylistEditingEngine,
         AudioProcessingEngine,
         AudioPassthroughEngine,
+        AmbientVideoEngine,
         BitPerfectEngine,
         VideoTrackEngine,
         NativeVideoEngine {
@@ -1549,6 +1550,19 @@ class MediaKitEngine
     } catch (_) {
       // No video output: the controller has logged it.
     }
+  }
+
+  /// DSN-053: the same texture once more.
+  @override
+  Widget? buildAmbient(BuildContext context) {
+    final c = _controller;
+    if (c == null || _window.value != null) return null;
+    return ValueListenableBuilder<int?>(
+      valueListenable: c.id,
+      builder: (context, id, _) => id == null
+          ? const SizedBox.shrink()
+          : Texture(textureId: id, filterQuality: FilterQuality.low),
+    );
   }
 
   @override

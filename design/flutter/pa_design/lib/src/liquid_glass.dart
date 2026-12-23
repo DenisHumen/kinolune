@@ -14,6 +14,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'drops.dart';
+import 'spectral.dart';
 
 /// Optics of one thickness of glass, in the engine's design units (a lens
 /// is shaded 120 units tall; see the shader).
@@ -36,7 +37,7 @@ class PaLiquidOptics {
     this.topReflection = 0.3,
     this.topBase = 0.02,
     this.spectral = 0,
-    this.shade = 0,
+    this.ceiling = 0,
   });
 
   /// Share of the `glass.<level>.blur` token kept under the lens: Liquid
@@ -82,15 +83,38 @@ class PaLiquidOptics {
   /// Reflection over the whole face.
   final double topBase;
 
-  /// Dispersed light in the edge: blue, white, amber (DSN-053).
+  /// Strength of the spectral edge (DSN-053), see spectral.dart.
   final double spectral;
 
-  /// How much bright content behind the glass is held back, so that labels
-  /// read over a white picture while dark colours stay as they are.
-  final double shade;
+  /// The brightest the glass lets anything behind it get (sRGB luma), so
+  /// light text on it keeps its contrast over a white picture while dark
+  /// pictures pass clear. Below 0: the darkest, for dark text. 0: no limit.
+  final double ceiling;
+
+  /// The same lens with another strength of its edge.
+  PaLiquidOptics lit(double by) => by == 1 ? this : _with(spectral * by);
+
+  PaLiquidOptics _with(double spectral) => PaLiquidOptics(
+        frost: frost,
+        bevel: bevel,
+        refract: refract,
+        magnify: magnify,
+        dispersion: dispersion,
+        bendCurve: bendCurve,
+        edgeBand: edgeBand,
+        rim: rim,
+        rimWidth: rimWidth,
+        fresnel: fresnel,
+        inner: inner,
+        caustic: caustic,
+        topReflection: topReflection,
+        topBase: topBase,
+        spectral: spectral,
+        ceiling: ceiling,
+      );
 
   /// The same lens for a light veil ([tint]): there the words are dark, so
-  /// bright content is not held back.
+  /// dark content is held back instead of bright.
   PaLiquidOptics over(Color tint) => tint.computeLuminance() < .4
       ? this
       : PaLiquidOptics(
@@ -109,11 +133,12 @@ class PaLiquidOptics {
           topReflection: 0,
           topBase: 0,
           spectral: spectral * .6,
+          ceiling: -ceiling,
         );
 
   /// Chips, controls and the player's OSD: nearly clear, the lens shows.
   static const thin = PaLiquidOptics(
-      frost: 0.3, rim: 0.12, fresnel: 0.25, spectral: 0.9, shade: 0.9);
+      frost: 0.3, rim: 0.12, fresnel: 0.25, spectral: 0.9, ceiling: 0.38);
 
   /// Panels, menus, bars.
   static const regular = PaLiquidOptics(
@@ -123,7 +148,7 @@ class PaLiquidOptics {
       rim: 0.1,
       fresnel: 0.2,
       spectral: 0.8,
-      shade: 1.1);
+      ceiling: 0.34);
 
   /// Sheets and dialogs: text sits on it, so more frost and less bend.
   static const thick = PaLiquidOptics(
@@ -134,7 +159,7 @@ class PaLiquidOptics {
       rim: 0.08,
       fresnel: 0.15,
       spectral: 0.7,
-      shade: 1.4);
+      ceiling: 0.3);
 
   /// Floating controls (DSN-053, [PaGlassDrops]): almost black, optical, a
   /// clear spectral edge.
@@ -149,7 +174,7 @@ class PaLiquidOptics {
       caustic: 0.02,
       topReflection: 0.12,
       spectral: 1,
-      shade: 1.55);
+      ceiling: 0.32);
 }
 
 /// The liquid glass shader, loaded once for the app.
@@ -199,7 +224,6 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
     required this.tint,
     this.drops = const [],
     this.blend = 0,
-    this.glint = -.5,
     super.child,
   });
 
@@ -208,9 +232,6 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
 
   /// Reach of the neck between two drops, logical px.
   final double blend;
-
-  /// Where the light sits along the glass, -1 (start) to 1 (end).
-  final double glint;
 
   /// Corner radius (one for all corners).
   final double radius;
@@ -239,7 +260,7 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
       )
         ..drops = drops
         ..blend = blend
-        ..glint = glint;
+        ..light = PaLightScope.maybeOf(context);
 
   @override
   void updateRenderObject(BuildContext context, RenderPaLiquidBackdrop r) {
@@ -251,7 +272,7 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
       ..tint = tint
       ..drops = drops
       ..blend = blend
-      ..glint = glint
+      ..light = PaLightScope.maybeOf(context)
       ..devicePixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
   }
 }
@@ -300,8 +321,28 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
   double _blend = 0;
   set blend(double v) => _set(_blend != v, () => _blend = v);
 
-  double _glint = -.5;
-  set glint(double v) => _set(_glint != v, () => _glint = v);
+  /// The light of the scene: the edge leans to it.
+  PaLight? _light;
+  set light(PaLight? v) {
+    if (v == _light) return;
+    if (attached) _light?.removeListener(_lightMoved);
+    _light = v;
+    if (attached) v?.addListener(_lightMoved);
+    markNeedsPaint();
+  }
+
+  Offset _drawnLight = PaLight.rest;
+
+  /// In coarse steps: every step draws the backdrop again.
+  void _lightMoved() {
+    if (!hasSize || _optics.spectral <= 0) return;
+    if ((_towards() - _drawnLight).distance > .04) markNeedsPaint();
+  }
+
+  Offset _towards() =>
+      _light?.towards(MatrixUtils.transformRect(
+          getTransformTo(null), Offset.zero & size)) ??
+      PaLight.rest;
 
   double _dpr;
   set devicePixelRatio(double v) => _set(_dpr != v, () => _dpr = v);
@@ -417,8 +458,10 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     f(_tint.a);
     f(_dpr * scale);
     f(o.spectral);
-    f(o.shade);
-    f(_glint);
+    f(o.ceiling);
+    _drawnLight = _towards();
+    f(_drawnLight.dx);
+    f(_drawnLight.dy);
     final drops = _drops.take(4).toList();
     f(drops.length.toDouble());
     final px = _dpr * scale;
@@ -460,7 +503,14 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
+    _light?.addListener(_lightMoved);
     _scheduleCheck();
+  }
+
+  @override
+  void detach() {
+    _light?.removeListener(_lightMoved);
+    super.detach();
   }
 
   @override
