@@ -658,7 +658,12 @@ Future<void> main(List<String> args) async {
       unawaited(account.restored().then((_) => watch.check()));
       account.beforeSignOut = () async {
         for (final a in [...registrar.known]) {
-          await account.pushTarget(a.platform, a.token, remove: true);
+          // One the backend refuses does not keep the others there.
+          try {
+            await account.pushTarget(a.platform, a.token, remove: true);
+          } catch (e) {
+            debugPrint('Push address not taken back: $e');
+          }
         }
       };
       AppLifecycleListener(onResume: () => unawaited(tokens.takePending()));
