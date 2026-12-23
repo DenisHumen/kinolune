@@ -161,8 +161,7 @@ class RemoteController extends ChangeNotifier {
       if (last == null || heard.difference(last) > remoteStateTtl ~/ 2) {
         await sync.reconnect();
       }
-      final id = '${heard.microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
-      final body = command.by(await sync.syncProfile(), id: id).encode();
+      final body = command.by(await sync.syncProfile(), id: _newId()).encode();
       for (var i = 0; i < tries; i++) {
         final answer = _answer(deviceId);
         await sync.sendRemote(RemoteFrameKind.command, body, to: deviceId);
@@ -174,6 +173,63 @@ class RemoteController extends ChangeNotifier {
     return false;
   }
 
+  /// Asks [to] to play what [from] plays, from its place; true once it does.
+  /// A device that cannot says so with `ended`; an older one says nothing.
+  Future<bool> askToTake(
+    String to, {
+    required String from,
+    int tries = 6,
+    Duration wait = const Duration(milliseconds: 1500),
+  }) async {
+    final answer = Completer<bool>();
+    final sub = sync.events.listen((e) {
+      final f = e.remote;
+      if (f == null || f.deviceId != to || answer.isCompleted) return;
+      switch (f.kind) {
+        case RemoteFrameKind.state:
+          answer.complete(true);
+        case RemoteFrameKind.ended:
+          answer.complete(false);
+        case RemoteFrameKind.command:
+          break;
+      }
+    });
+    try {
+      final body = RemoteCommand(
+        RemoteButton.take,
+        from: from,
+      ).by(await sync.syncProfile(), id: _newId()).encode();
+      for (var i = 0; i < tries && !answer.isCompleted; i++) {
+        await sync.sendRemote(RemoteFrameKind.command, body, to: to);
+        await Future.any([answer.future, Future<void>.delayed(wait)]);
+      }
+    } catch (e) {
+      debugPrint('Remote: not asked to play there: $e');
+    } finally {
+      await sub.cancel();
+    }
+    return answer.isCompleted && await answer.future;
+  }
+
+  /// After a sleep the connections are gone: makes them again and waits up
+  /// to [wait] for a player to report. Does nothing while one is heard.
+  Future<void> freshen({Duration wait = const Duration(seconds: 6)}) async {
+    final now = _clock();
+    if (_heard.values.any((t) => now.difference(t) <= remoteStateTtl ~/ 2)) {
+      return;
+    }
+    final state = sync.events
+        .where((e) => e.remote?.kind == RemoteFrameKind.state)
+        .first
+        .then((_) {}, onError: (_) {});
+    try {
+      await sync.reconnect();
+    } catch (e) {
+      debugPrint('Remote: not connected again: $e');
+    }
+    await state.timeout(wait, onTimeout: () {});
+  }
+
   /// The next frame of [deviceId].
   Future<bool> _answer(String deviceId) => sync.events
       .map((e) => e.remote)
@@ -182,6 +238,9 @@ class RemoteController extends ChangeNotifier {
       .then((_) => true, onError: (_) => false);
 
   static final _random = Random();
+
+  String _newId() =>
+      '${_clock().microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
 
   /// When each device was heard last.
   final _heard = <String, DateTime>{};
@@ -200,6 +259,14 @@ class RemoteController extends ChangeNotifier {
       RemoteButton.pause => s.copyWith(positionMs: pos, playing: false),
       RemoteButton.seek => s.copyWith(positionMs: within(command.ms)),
       RemoteButton.skip => s.copyWith(positionMs: within(pos + command.ms)),
+      RemoteButton.volumeUp => s.copyWith(
+        positionMs: pos,
+        volume: (s.volume + remoteVolumeStep).clamp(0, 100),
+      ),
+      RemoteButton.volumeDown => s.copyWith(
+        positionMs: pos,
+        volume: (s.volume - remoteVolumeStep).clamp(0, 100),
+      ),
       _ => null,
     };
     if (next == null) return;

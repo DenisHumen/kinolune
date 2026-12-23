@@ -32,7 +32,7 @@ class RemoteIsland {
     bool Function()? asleep,
     bool? supported,
   }) : _poster = poster ?? _loadPoster,
-       _asleep = asleep ?? _iosAsleep,
+       _asleep = asleep ?? iosAsleep,
        supported =
            supported ?? (!kIsWeb && (Platform.isIOS || Platform.isMacOS));
 
@@ -46,7 +46,7 @@ class RemoteIsland {
   Timer? _waking;
   AppLifecycleListener? _lifecycle;
 
-  static bool _iosAsleep() =>
+  static bool iosAsleep() =>
       !kIsWeb &&
       Platform.isIOS &&
       WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed;
@@ -236,7 +236,10 @@ class RemoteIsland {
     'skip-back' => const RemoteCommand(RemoteButton.skip, ms: -10000),
     'skip-forward' => const RemoteCommand(RemoteButton.skip, ms: 10000),
     _ => switch (RemoteButton.values.asNameMap()[key]) {
-      null || RemoteButton.seek || RemoteButton.skip => null,
+      null ||
+      RemoteButton.seek ||
+      RemoteButton.skip ||
+      RemoteButton.take => null,
       final button => RemoteCommand(button),
     },
   };
