@@ -24,8 +24,9 @@ class AppDelegate: FlutterAppDelegate {
   override func applicationShouldHandleReopen(
     _ sender: NSApplication, hasVisibleWindows flag: Bool
   ) -> Bool {
-    if !flag {
-      for case let window as MainFlutterWindow in sender.windows { window.makeKeyAndOrderFront(nil) }
+    // Not [flag]: the remote's capsule (UI-051) is a visible window, too.
+    for case let window as MainFlutterWindow in sender.windows where !window.isVisible {
+      window.makeKeyAndOrderFront(nil)
     }
     return true
   }
