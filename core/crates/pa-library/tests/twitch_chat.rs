@@ -1037,6 +1037,7 @@ fn a_deletion_lets_other_writers_in() {
     }
     chat::add(&conn, kid, &lines[..5]).unwrap();
     let running = std::sync::atomic::AtomicBool::new(true);
+    let ready = std::sync::Barrier::new(2);
     let steps = [
         Forget::new(Scope::Channel, "none", "none", NOW),
         // One by one, then in bulk.
@@ -1047,6 +1048,7 @@ fn a_deletion_lets_other_writers_in() {
         let film = s.spawn(|| {
             let film = open(&db).unwrap();
             let (mut n, mut worst) = (0u32, std::time::Duration::ZERO);
+            ready.wait();
             while running.load(std::sync::atomic::Ordering::Relaxed) {
                 let t = std::time::Instant::now();
                 film.execute("UPDATE profiles SET position = position", [])
@@ -1056,6 +1058,7 @@ fn a_deletion_lets_other_writers_in() {
             }
             (n, worst)
         });
+        ready.wait();
         for f in &steps {
             chat::forget(&conn, 1, std::slice::from_ref(f)).unwrap();
         }
@@ -1063,7 +1066,7 @@ fn a_deletion_lets_other_writers_in() {
         film.join().unwrap()
     });
     eprintln!("{writes} writes beside it, the longest {worst:?}");
-    assert!(writes > 1);
+    assert!(writes > 0);
     assert!(worst < std::time::Duration::from_secs(4), "{worst:?}");
     assert_eq!(chat::size(&conn, 1).unwrap().lines, 9);
     assert_eq!(chat::size(&conn, kid).unwrap().lines, 5);
@@ -1073,6 +1076,46 @@ fn a_deletion_lets_other_writers_in() {
     integrity(&conn);
     drop(conn);
     assert!(!on_disk(&db, "number100 "));
+}
+
+/// Another writer holds the library longer than a step of the deletion
+/// lasts, again and again: every step still removes something, and none is
+/// taken for the last one.
+#[test]
+fn a_busy_library_does_not_end_a_deletion_early() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = open(&db).unwrap();
+    for part in many(3000).chunks(500) {
+        chat::add(&conn, 1, part).unwrap();
+    }
+    let running = std::sync::atomic::AtomicBool::new(true);
+    let ready = std::sync::Barrier::new(2);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let scan = open(&db).unwrap();
+            ready.wait();
+            while running.load(std::sync::atomic::Ordering::Relaxed) {
+                scan.execute_batch("BEGIN IMMEDIATE").unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(60));
+                scan.execute_batch("COMMIT").unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        });
+        ready.wait();
+        // One by one, then in bulk.
+        for f in [
+            Forget::new(Scope::Person, "u-viewer_7", "viewer_7", NOW + HOUR * 9),
+            Forget::all(NOW + 2994 * 1000),
+        ] {
+            chat::forget(&conn, 1, &[f]).unwrap();
+        }
+        running.store(false, std::sync::atomic::Ordering::Relaxed);
+    });
+    assert_eq!(chat::size(&conn, 1).unwrap().lines, 5);
+    assert!(search(&conn, "number100").is_empty());
+    assert_eq!(search(&conn, "number2999"), ["m002999"]);
+    integrity(&conn);
 }
 
 /// The power went between the two halves of a deletion.

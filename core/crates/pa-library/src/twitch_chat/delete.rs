@@ -16,7 +16,8 @@ use super::{
 };
 use crate::Error;
 
-/// Longest work of one transaction.
+/// A transaction takes no more work after this long. The wait for the
+/// database counts too, so each does one piece of work before it looks.
 const STEP: Duration = Duration::from_millis(25);
 /// The database is free for others in between: this long at least, and half
 /// as long as the step took with its commit, which a slow disk makes long.
@@ -275,17 +276,17 @@ fn one_by_one(conn: &Connection, profile: i64, f: &Forget) -> Result<(), Error> 
     while ids.peek().is_some() {
         let start = Instant::now();
         securely(conn, |conn| {
-            while start.elapsed() < STEP
-                && let Some((id, whole)) = ids.next()
-            {
+            while let Some((id, whole)) = ids.next() {
                 // As it is by now: somebody else may have been here.
-                let Some((_, line)) = find_row(conn, id)? else {
-                    continue;
-                };
-                if whole {
-                    remove_row(conn, id, &line)?;
-                } else {
-                    drop_quote(conn, id, false)?;
+                if let Some((_, line)) = find_row(conn, id)? {
+                    if whole {
+                        remove_row(conn, id, &line)?;
+                    } else {
+                        drop_quote(conn, id, false)?;
+                    }
+                }
+                if start.elapsed() >= STEP {
+                    break;
                 }
             }
             Ok(())
@@ -366,9 +367,8 @@ fn in_bulk(conn: &Connection, profile: i64, f: &Forget) -> Result<(), Error> {
     })?;
     loop {
         let start = Instant::now();
-        let n = securely(conn, |conn| {
-            let mut n = 0;
-            while start.elapsed() < STEP {
+        let all_gone = securely(conn, |conn| {
+            loop {
                 let step = conn
                     .prepare_cached(
                         "DELETE FROM twitch_chat_lines WHERE id IN (
@@ -376,14 +376,15 @@ fn in_bulk(conn: &Connection, profile: i64, f: &Forget) -> Result<(), Error> {
                              LIMIT ?3)",
                     )?
                     .execute(params![profile, f.until_ms, BULK_STEP])?;
-                n += step;
                 if step == 0 {
-                    break;
+                    return Ok(true);
+                }
+                if start.elapsed() >= STEP {
+                    return Ok(false);
                 }
             }
-            Ok(n)
         })?;
-        if n == 0 {
+        if all_gone {
             break;
         }
         pause(conn, start);
