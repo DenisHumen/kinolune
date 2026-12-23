@@ -242,6 +242,35 @@ pub struct FamilyMember {
     pub connected: bool,
     #[serde(default)]
     pub last_seen_ms: Option<i64>,
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Silent for so long that the others do not wait for it any more.
+    #[serde(default)]
+    pub silent_since_ms: Option<i64>,
+    /// Changes the server holds that this member does not have yet; `None`
+    /// from a server before API 1.17.
+    #[serde(default)]
+    pub lag_ops: Option<u64>,
+    /// Its clock minus the time of the family.
+    #[serde(default)]
+    pub clock_offset_ms: Option<i64>,
+    #[serde(default)]
+    pub clock_diverged: bool,
+    #[serde(default)]
+    pub needs_update: Option<NeedsUpdate>,
+}
+
+/// Which of two servers is too old for the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NeedsUpdate {
+    /// The server that was asked.
+    This,
+    /// The member.
+    Member,
+    /// A value of a newer server.
+    #[serde(other)]
+    Other,
 }
 
 /// The server family of a server (`GET /api/v1/family`).
@@ -325,6 +354,23 @@ impl Client {
             return Ok(None);
         }
         Ok(Some(read_json::<FamilyKeyBody>(response)?.key))
+    }
+
+    /// Takes a server that is gone for good off the member list, so that
+    /// the others stop waiting for it.
+    ///
+    /// # Errors
+    ///
+    /// `Status(409)` while it is connected, [`Error::NotFound`] when it is
+    /// not on the list.
+    pub fn remove_family_member(&self, server_id: &str) -> Result<()> {
+        let url = self.url(&format!("/api/v1/family/members/{}", encode(server_id)));
+        let response = self.send(&|h| h.delete(&url))?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(status_error(response))
+        }
     }
 
     /// Takes this server out of its family.

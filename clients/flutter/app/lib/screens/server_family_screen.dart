@@ -13,6 +13,7 @@
 
 import 'dart:async';
 
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
@@ -203,6 +204,113 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
     );
   }
 
+  /// What the other members say about [id]: the worst of it.
+  FamilyMemberState? _heard(String? id) {
+    FamilyMemberState? out;
+    for (final r in _members) {
+      for (final m in r.status?.members ?? const <FamilyMemberState>[]) {
+        if (id == null || m.serverId != id) continue;
+        if (out == null || _badness(m) > _badness(out)) out = m;
+      }
+    }
+    return out;
+  }
+
+  static int _badness(FamilyMemberState m) => m.needsUpdate != null
+      ? 4
+      : m.silentSince != null
+      ? 3
+      : m.clockDiverged
+      ? 2
+      : (m.lagOps ?? 0) > 0
+      ? 1
+      : 0;
+
+  /// What is wrong with a member, null when nothing is.
+  String? _trouble(AppLocalizations l, FamilyMemberState? m) {
+    if (m == null) return null;
+    final silent = m.silentSince;
+    return switch (m) {
+      // «This» is the server that was asked: its own row says it.
+      _ when m.needsUpdate == FamilyNeedsUpdate.member => l.familyNeedsUpdate,
+      _ when silent != null => l.familySilentSince(
+        DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag())
+            .format(silent),
+      ),
+      _ when m.clockDiverged => l.familyClockDiverged,
+      _ when (m.lagOps ?? 0) > 0 => l.familyLag(m.lagOps!),
+      _ => null,
+    };
+  }
+
+  /// A server asked by itself, and one of the others is too new for it.
+  bool _outdated(_Row r) => (r.status?.members ?? const []).any(
+    (m) => m.needsUpdate == FamilyNeedsUpdate.asked,
+  );
+
+  /// Members of the family that are not among the servers of the app.
+  List<FamilyMemberState> get _strangers {
+    final known = {for (final r in _rows.values) ?r.status?.serverId};
+    // Not answering now: its id is not known here.
+    final offline = {
+      for (final r in _rows.values)
+        if (r.status == null) ...[r.server.peerAddress, r.server.name],
+    };
+    final ids = {
+      for (final r in _members)
+        for (final m in r.status?.members ?? const <FamilyMemberState>[])
+          if (m.serverId != null &&
+              !known.contains(m.serverId) &&
+              !offline.contains(m.address) &&
+              !offline.contains(m.name))
+            m.serverId!,
+    };
+    return [for (final id in ids) _heard(id)!];
+  }
+
+  bool _strangerConnected(String id) => _members.any(
+    (r) => (r.status?.members ?? const []).any(
+      (m) => m.serverId == id && m.connected,
+    ),
+  );
+
+  /// Takes a server the app does not have off the member list.
+  Future<void> _forget(FamilyMemberState gone) async {
+    final l = context.l10n;
+    final name = gone.name ?? l.familyServerUnnamed;
+    final ok = await showKDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: Text(l.familyForgetConfirm(name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l.commonCancel),
+          ),
+          FilledButton(
+            key: const ValueKey('family-forget-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l.familyForget),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    // One of them is enough: the list reaches the rest from it.
+    var done = false;
+    for (final r in _members) {
+      try {
+        await r.admin?.removeMember(gone.serverId!);
+        done = done || r.admin != null;
+      } catch (_) {}
+    }
+    await _load();
+    if (!mounted) return;
+    if (!done) _say(l.familyFailed(name));
+    setState(() => _busy = false);
+  }
+
   Future<void> _remove(_Row gone) async {
     final l = context.l10n;
     final ok = await showKDialog<bool>(
@@ -340,7 +448,14 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
                   color: _connected(r) ? KColors.accent : KColors.textSecondary,
                 ),
                 title: Text(r.server.name),
-                subtitle: Text(_stateOf(l, r)),
+                subtitle: Text(
+                  [
+                    _stateOf(l, r),
+                    ?(_outdated(r)
+                        ? l.familyNeedsUpdate
+                        : _trouble(l, _heard(r.status?.serverId))),
+                  ].join(' · '),
+                ),
                 trailing: r.status?.managed == FamilyManaged.api
                     ? TextButton(
                         key: ValueKey('family-remove-${r.server.sourceId}'),
@@ -348,6 +463,32 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
                         child: Text(l.familyRemove),
                       )
                     : null,
+              ),
+            for (final m in _strangers)
+              ListTile(
+                key: ValueKey('family-other-${m.serverId}'),
+                leading: Icon(
+                  _strangerConnected(m.serverId!) ? Icons.link : Icons.link_off,
+                  color: _strangerConnected(m.serverId!)
+                      ? KColors.accent
+                      : KColors.textSecondary,
+                ),
+                title: Text(m.name ?? m.address ?? l.familyServerUnnamed),
+                subtitle: Text(
+                  [
+                    _strangerConnected(m.serverId!)
+                        ? l.familyConnected
+                        : l.familyNotConnected,
+                    ?_trouble(l, m),
+                  ].join(' · '),
+                ),
+                trailing: _strangerConnected(m.serverId!)
+                    ? null
+                    : TextButton(
+                        key: ValueKey('family-forget-${m.serverId}'),
+                        onPressed: _busy ? null : () => _forget(m),
+                        child: Text(l.familyForget),
+                      ),
               ),
           ],
         ],

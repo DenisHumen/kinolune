@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.16"
+    "version": "1.17"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -1172,6 +1172,78 @@
           },
           "404": {
             "description": "In no family",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/family/members/{server_id}": {
+      "delete": {
+        "tags": [
+          "family"
+        ],
+        "summary": "Takes a server that is gone for good off the list of members.",
+        "description": "The others stop waiting for it to catch up. It still knows the family\nkey and comes back when it connects; join the others to a new key to\nshut it out. For administrators.",
+        "operationId": "removeFamilyMember",
+        "parameters": [
+          {
+            "name": "server_id",
+            "in": "path",
+            "description": "Id of the server",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Off the list"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "In no family, or no such member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The server is connected",
             "content": {
               "application/json": {
                 "schema": {
@@ -6626,9 +6698,30 @@
             ],
             "description": "`host:port` this server links to, if it does."
           },
+          "clock_diverged": {
+            "type": "boolean",
+            "description": "Its clock is too far off."
+          },
+          "clock_offset_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its clock minus the time of the family, ms; `None`: not measured."
+          },
           "connected": {
             "type": "boolean",
             "description": "Linked right now."
+          },
+          "lag_ops": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many changes this server holds that it does not have yet.",
+            "minimum": 0
           },
           "last_seen_ms": {
             "type": [
@@ -6636,7 +6729,25 @@
               "null"
             ],
             "format": "int64",
-            "description": "When a link with it last began or ended (Unix ms)."
+            "description": "When it was last heard from, here or by another member (Unix ms)."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its name; `None` for a server from before API 1.17."
+          },
+          "needs_update": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NeedsUpdate",
+                "description": "The server that must be updated before the two understand each\nother."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "server_id": {
             "type": [
@@ -6644,6 +6755,14 @@
               "null"
             ],
             "description": "Its server id; `None` for a peer address it has not reached yet."
+          },
+          "silent_since_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "«Не отвечает с …»: silent for over 30 days, the others do not wait\nfor it any more (Unix ms)."
           }
         }
       },
@@ -8332,6 +8451,14 @@
           "direct_play",
           "remux",
           "transcode"
+        ]
+      },
+      "NeedsUpdate": {
+        "type": "string",
+        "description": "Which of two servers is too old for the other.",
+        "enum": [
+          "this",
+          "member"
         ]
       },
       "NetworkCheck": {

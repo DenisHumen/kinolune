@@ -2255,6 +2255,10 @@
   "@errorUnreachable": {
     "description": "UI-044: error code unreachable."
   },
+  "familyClockDiverged": "Its clock is wrong",
+  "@familyClockDiverged": {
+    "description": "A member whose clock differs from the others by minutes."
+  },
   "familyConnected": "Connected",
   "@familyConnected": {
     "description": "A member linked with the others."
@@ -2265,6 +2269,20 @@
     "placeholders": {
       "name": {
         "type": "String"
+      }
+    }
+  },
+  "familyForget": "Forget",
+  "@familyForget": {
+    "description": "Button: takes a server that is gone for good off the list of the family."
+  },
+  "familyForgetConfirm": "Forget “{name}”? The other servers will stop waiting for it to catch up. If it connects again, it comes back.",
+  "@familyForgetConfirm": {
+    "description": "Confirmation of familyForget.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "NAS"
       }
     }
   },
@@ -2401,6 +2419,15 @@
   "@familyJoinWaitingTitle": {
     "description": "SYNC-015: the request is sent."
   },
+  "familyLag": "{count, plural, one{{count} change behind} other{{count} changes behind}}",
+  "@familyLag": {
+    "description": "How many changes a member of the server family does not have yet.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "familyMembers": "Family",
   "@familyMembers": {
     "description": "Header of the family members list."
@@ -2420,6 +2447,10 @@
   "familyNeedTwo": "Merging needs two Kinolune servers or more. Add another one in Sources.",
   "@familyNeedTwo": {
     "description": "Shown with fewer than two servers."
+  },
+  "familyNeedsUpdate": "Update this server",
+  "@familyNeedsUpdate": {
+    "description": "A member whose version is too old for the others."
   },
   "familyNotConnected": "Not connected yet",
   "@familyNotConnected": {
@@ -2515,6 +2546,16 @@
   "familySignIn": "Sign in",
   "@familySignIn": {
     "description": "Button of the owner sign-in dialog."
+  },
+  "familySilentSince": "No answer since {date}",
+  "@familySilentSince": {
+    "description": "A member silent for over 30 days: the others do not wait for it any more.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "3 Nov 2026"
+      }
+    }
   },
   "familySourceGone": "This server is out of reach right now",
   "@familySourceGone": {
