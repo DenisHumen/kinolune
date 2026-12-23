@@ -131,10 +131,12 @@ void main() {
         final calls = <MethodCall>[];
         messenger.setMockMethodCallHandler(commands, (call) async {
           calls.add(call);
-          if (call.method == 'jump')
+          if (call.method == 'jump') {
             throw PlatformException(code: 'invalid_argument');
-          if (call.method == 'stats')
+          }
+          if (call.method == 'stats') {
             return jsonEncode({'video_codec': 'hevc', 'dropped_frames': 0});
+          }
           return null;
         });
         messenger.setMockStreamHandler(
