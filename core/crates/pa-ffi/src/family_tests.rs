@@ -324,6 +324,92 @@ fn a_phone_sets_up_the_tv() {
         .unwrap();
     let phone_id = phone.device_id().to_owned();
     assert_eq!(take(&phone_id, "t2"), (Some(item.clone()), 70_000));
+    // «Open this title» (EXT-005): the TV finds it by the family's key and
+    // answers the device that asked.
+    let answers = phone.subscribe();
+    let open = |profile: &str, id: &str, key: &str| {
+        let body = serde_json::json!({
+            "v": 1, "profile": profile, "id": id, "do": "open", "key": key
+        });
+        let to = Some(family.service.device_id());
+        phone
+            .remote_send(RemoteAction::Command, to, &body.to_string())
+            .unwrap();
+    };
+    let ask = |id: &str| FamilyAsk {
+        device: phone_id.clone(),
+        id: id.into(),
+    };
+    let asked = |id: &str, profile_ok: bool, item_id: Option<String>| FamilyRemoteCommand::Open {
+        ask: ask(id),
+        profile_ok,
+        item_id,
+    };
+    let key = keys.key.to_string();
+    heard.1.lock().unwrap().clear();
+    open(&profile, "", &key);
+    open(&profile, "o1", &key);
+    open(&profile, "o1", &key);
+    open("somebody-else", "o2", &key);
+    open(&profile, "o3", "tmdb:movie:1");
+    open(&profile, "o4", "no key");
+    wait("the TV is asked to open titles", || {
+        heard.1.lock().unwrap().len() >= 4
+    });
+    assert_eq!(
+        *heard.1.lock().unwrap(),
+        [
+            asked("o1", true, Some(item.clone())),
+            asked("o2", false, None),
+            asked("o3", true, None),
+            asked("o4", true, None),
+        ],
+        "a question comes once, one without an id never"
+    );
+    let answered = || {
+        let mut got: Option<serde_json::Value> = None;
+        wait("the phone hears the answer", || {
+            got = answers.try_iter().find_map(|e| match e {
+                ServiceEvent::Remote(r) if r.action == RemoteAction::Command => {
+                    Some(serde_json::from_str(&r.body).unwrap())
+                }
+                _ => None,
+            });
+            got.is_some()
+        });
+        got.unwrap()
+    };
+    let other = FamilyAsk {
+        device: "someone-else".into(),
+        id: "o9".into(),
+    };
+    family.answer(other, FamilyOpenAnswer::Playing).unwrap();
+    family.answer(ask("o1"), FamilyOpenAnswer::Opening).unwrap();
+    // The first answer the phone hears is its own.
+    let first = answered();
+    assert_eq!(first["v"], 1);
+    assert_eq!(first["do"], "answer");
+    assert_eq!(first["re"], "o1");
+    assert_eq!(first["at"], "opening");
+    assert!(first.get("why").is_none() && first.get("profile").is_none());
+    // The answer was lost: the question comes again and gets the last one.
+    open(&profile, "o1", &key);
+    let again = answered();
+    assert_eq!((&again["re"], &again["at"]), (&first["re"], &first["at"]));
+    assert_ne!(again["id"], first["id"]);
+    family.answer(ask("o1"), FamilyOpenAnswer::Playing).unwrap();
+    assert_eq!(answered()["at"], "playing");
+    open(&profile, "o1", &key);
+    assert_eq!(answered()["at"], "playing");
+    let why = "not_found".to_owned();
+    family
+        .answer(ask("o3"), FamilyOpenAnswer::No { why })
+        .unwrap();
+    let no = answered();
+    assert_eq!(no["re"], "o3");
+    assert_eq!(no["at"], "no");
+    assert_eq!(no["why"], "not_found");
+    assert_eq!(heard.1.lock().unwrap().len(), 4, "repeats open nothing");
     // A source the phone adds later comes over the sync with its password,
     // and waits to be read here.
     lib.catalog
@@ -464,6 +550,28 @@ fn a_phone_sets_up_the_tv() {
     family.leave().unwrap();
     assert!(!family.is_paired());
     assert_eq!(lib.sources().unwrap().len(), 4);
+}
+
+#[test]
+fn the_last_answers_are_kept_for_each_device() {
+    let ask = |device: &str, id: usize| FamilyAsk {
+        device: device.into(),
+        id: id.to_string(),
+    };
+    let mut answers = Answers::default();
+    answers.keep(ask("phone", 0), FamilyOpenAnswer::Opening);
+    answers.keep(ask("phone", 0), FamilyOpenAnswer::Playing);
+    assert_eq!(
+        answers.of(&ask("phone", 0)),
+        Some(&FamilyOpenAnswer::Playing)
+    );
+    assert_eq!(answers.of(&ask("tablet", 0)), None, "its own question");
+    for id in 1..=ASKS_KEPT {
+        answers.keep(ask("phone", id), FamilyOpenAnswer::Opening);
+    }
+    assert_eq!(answers.of(&ask("phone", 0)), None);
+    assert!(answers.of(&ask("phone", 1)).is_some());
+    assert_eq!(answers.0.len(), ASKS_KEPT);
 }
 
 #[test]
