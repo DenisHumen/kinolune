@@ -646,7 +646,10 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
             )
           : KeyedSubtree(
               key: ValueKey('twitch-embed-surface-$_attempt'),
-              child: ForeignPlayerScope(child: _surface.build(context)),
+              child: ForeignPlayerScope(
+                watching: true,
+                child: _surface.build(context),
+              ),
             ),
     );
     final feed = _chat;

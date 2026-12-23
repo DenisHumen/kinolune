@@ -42,6 +42,7 @@ pub mod music;
 pub mod personal;
 pub mod profiles;
 pub mod progress;
+pub mod progress_parts;
 pub mod repair;
 pub mod search;
 pub mod skip;

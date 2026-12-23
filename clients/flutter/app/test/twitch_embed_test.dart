@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/features/twitch/chat/chat_model.dart';
 import 'package:kinolune/integration/library.dart' show Progress;
+import 'package:kinolune/integration/player.dart' show PlaybackActivity;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/twitch/twitch_embed_desktop.dart';
@@ -277,6 +278,8 @@ void main() {
       await _tap(t, find.byKey(const ValueKey('twitch-vod-9101')));
       expect(find.byKey(const ValueKey('twitch-embed')), findsOneWidget);
       expect(find.byKey(const ValueKey('fake-embed-webview')), findsOneWidget);
+      // BUG-235: a silent update waits for the official player, too.
+      expect(PlaybackActivity.busy.value, isTrue);
       final page = FakeEmbedSurface.created.single;
       expect(page.html, contains('"video":"v9101"'));
       expect(page.html, contains('"parent":["$twitchEmbedParent"]'));
@@ -312,6 +315,7 @@ void main() {
       );
       await settle(t);
       expect(find.byKey(const ValueKey('twitch-embed')), findsNothing);
+      expect(PlaybackActivity.busy.value, isFalse);
       expect(
         (await services.library.progress('twitch:vod:9101'))?.positionMs,
         1300000,
