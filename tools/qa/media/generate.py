@@ -231,7 +231,9 @@ def hevc_to(ctx: Ctx, raw: Path, rels: list[str], tags: list[str], dovi=False, m
 
 def hdrmeta(*args) -> None:
     if not HDRMETA_BIN.exists():
-        run([*NICE, "cargo", "build", "--release", "--quiet", "-j", "4"], cwd=HDRMETA_DIR)
+        # The folder is named: CARGO_TARGET_DIR of the caller would put the program elsewhere.
+        run([*NICE, "cargo", "build", "--release", "--quiet", "-j", "4", "--target-dir", str(HDRMETA_DIR / "target")],
+            cwd=HDRMETA_DIR)
     run([str(HDRMETA_BIN), *map(str, args)])
 
 
