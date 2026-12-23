@@ -40,7 +40,7 @@ class Cask(unittest.TestCase):
         self.assertIn(f'sha256 arm:   "{arm}",\n         intel: "{intel}"', text)
         self.assertNotIn("@", text)
         self.assertNotIn("emplate", text)
-        self.assertTrue(text.startswith("# SPDX-License-Identifier: MPL-2.0\ncask "))
+        self.assertTrue(text.startswith("# SPDX-" + "License-Identifier: MPL-2.0\ncask "))
 
     def test_file_that_is_not_the_released_one_fails(self) -> None:
         self.write_sums(dict.fromkeys(self.digests, "0" * 64))
