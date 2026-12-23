@@ -313,6 +313,7 @@ class OwnVideosScreen extends StatelessWidget {
                     d.bottomOf(context) + 24,
                   ),
                   gridDelegate: CardGridDelegate(
+                    foldGutter: d.foldGutter,
                     minItemWidth: d.landscapeWidth,
                     mainSpacing: 18,
                     crossSpacing: d.gap,

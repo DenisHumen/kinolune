@@ -106,6 +106,9 @@ class _SourcesScreenState extends State<SourcesScreen> {
     final listError = services.managedSourcesError;
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: ListView(
           padding: EdgeInsets.only(bottom: d.bottomOf(context) + 90),
           children: [
@@ -123,7 +126,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
               ),
             PageTitle(l.sourcesTitle),
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+              padding: d.pageSides,
               child: Align(
                 alignment: Alignment.topLeft,
                 child: ConstrainedBox(

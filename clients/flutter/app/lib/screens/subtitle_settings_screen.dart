@@ -70,6 +70,9 @@ class _SubtitleSettingsScreenState extends State<SubtitleSettingsScreen>
     final l = context.l10n;
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: ValueListenableBuilder<SubtitleSettings>(
           valueListenable: services.subtitleSettings,
           builder: (context, s, _) {

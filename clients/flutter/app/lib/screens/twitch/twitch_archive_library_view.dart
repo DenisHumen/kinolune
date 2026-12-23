@@ -150,7 +150,7 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final pad = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
+    final pad = d.pageSides;
     final lib = _lib;
     final f = _filter;
     if (widget.loaded && lib.streamers.isEmpty) {

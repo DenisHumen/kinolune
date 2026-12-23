@@ -31,7 +31,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaFold, PaGlass, PaGlassLevel, PaMotion;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
@@ -1816,6 +1817,14 @@ class _TabletLayout extends StatelessWidget {
     final media = MediaQuery.of(context);
     final top = media.padding.top;
     final settings = shell.section == Section.settings;
+    // UI-080: a half-open iPhone Duo folds along the middle of the bar. The
+    // tabs keep left of the fold, the buttons and the mini player right of it.
+    final divide = switch (PaFold.of(context)) {
+      final f? when !f.horizontal => f,
+      _ => null,
+    };
+    final left = 20 + media.padding.left;
+    final right = 20 + media.padding.right;
     return Scaffold(
       key: const ValueKey('nav-top-tabs'),
       body: Stack(
@@ -1832,15 +1841,15 @@ class _TabletLayout extends StatelessWidget {
           const _StatusBarScrim(),
           Positioned(
             top: top + 8,
-            left: 20,
-            right: 20,
+            left: left,
+            right: right,
             height: TabletTabBar.height,
             child: FocusTraversalGroup(
               child: Row(
                 children: [
                   // As wide as the buttons on the right: the tabs stay in
                   // the middle of the page.
-                  const SizedBox(width: 112),
+                  SizedBox(width: divide == null ? 112 : 0),
                   Expanded(
                     child: Center(
                       child: TabletTabBar(
@@ -1861,8 +1870,9 @@ class _TabletLayout extends StatelessWidget {
                       ),
                     ),
                   ),
+                  SizedBox(width: divide?.bounds.width ?? 0),
                   SizedBox(
-                    width: 112,
+                    width: divide == null ? 112 : divide.second.width - right,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
@@ -1897,8 +1907,8 @@ class _TabletLayout extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: 16,
-            right: 16,
+            left: 16 + (divide?.second.left ?? media.padding.left),
+            right: 16 + media.padding.right,
             bottom: 16 + media.padding.bottom,
             child: const Center(
               child: _MiniPlayer(maxWidth: 1040, style: MiniPlayerStyle.bar),
@@ -1919,6 +1929,8 @@ class _PhoneLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    // UI-080: the camera and the status bar at the side of an iPhone Duo.
+    final side = MediaQuery.paddingOf(context);
     // Section.movies stands for the Library tab (Movies and TV Shows).
     final tabs = [
       Section.home,
@@ -1976,7 +1988,7 @@ class _PhoneLayout extends StatelessWidget {
           ),
           if (shell.section == Section.home && !shell._nestedCanPop)
             Positioned(
-              right: 8,
+              right: 8 + side.right,
               top: MediaQuery.paddingOf(context).top + 4,
               child: IconButton(
                 key: const ValueKey('nav-profile'),
@@ -1996,22 +2008,22 @@ class _PhoneLayout extends StatelessWidget {
             ),
           if (shell.section == Section.home && !shell._nestedCanPop)
             Positioned(
-              right: 52,
+              right: 52 + side.right,
               top: MediaQuery.paddingOf(context).top + 4,
               child: _DownloadsEntry(shell: shell, phone: true),
             ),
           // DIST-032: Wi-Fi and network (Linux with NetworkManager only).
           if (shell.section == Section.home && !shell._nestedCanPop)
             Positioned(
-              right: 100,
+              right: 100 + side.right,
               top: MediaQuery.paddingOf(context).top + 8,
               child: SystemStatusButtons(
                 network: NetworkStatusButton(size: 20),
               ),
             ),
           Positioned(
-            left: 8,
-            right: 8,
+            left: 8 + side.left,
+            right: 8 + side.right,
             bottom: 0,
             // Above the tab bar: the body's padding is the bar's height.
             child: Builder(

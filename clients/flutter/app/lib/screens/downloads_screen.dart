@@ -153,7 +153,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   /// settings.
   Widget _narrow(BuildContext context, OfflineController offline) {
     final d = KDensity.of(context);
-    final side = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
+    final side = d.pageSides;
     return FocusTraversalGroup(
       child: ListView(
         key: const ValueKey('downloads-narrow'),
@@ -234,9 +234,11 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       return [
         Padding(
           key: const ValueKey('downloads-empty'),
-          padding: EdgeInsets.symmetric(
-            horizontal: d.pageInsets.left,
-            vertical: 24,
+          padding: EdgeInsets.fromLTRB(
+            d.pageInsets.left,
+            24,
+            d.pageInsets.right,
+            24,
           ),
           child: EmptyState(
             icon: Icons.download_for_offline_outlined,

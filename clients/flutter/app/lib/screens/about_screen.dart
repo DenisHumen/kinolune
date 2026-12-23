@@ -36,6 +36,9 @@ class AboutScreen extends StatelessWidget {
     final info = Services.of(context).buildInfo;
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,

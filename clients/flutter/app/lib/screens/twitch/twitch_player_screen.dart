@@ -57,6 +57,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaFold;
 import 'package:pa_library/pa_library.dart' show RustLibrary;
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
@@ -1614,6 +1615,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
             theater: _theater,
             pip: videoOnly,
           );
+          // UI-080: half open, the film and the chat lie on two sides of the
+          // fold.
+          final fold = twitchFold(context, c.biggest);
           switch (layout) {
             case TwitchChatLayout.none:
               // Hidden, not removed: it keeps its lines and its listener.
@@ -1652,13 +1656,18 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                     // 16:9, but tall enough for the player's controls
                     // (a phone's 16:9 strip is ~200 dp).
                     child: SizedBox(
-                      height: math.max(
-                        c.maxWidth * 9 / 16,
-                        math.min(c.maxHeight * 0.45, 340.0),
-                      ),
+                      height: fold != null && fold.horizontal
+                          ? fold.first.height -
+                                MediaQuery.paddingOf(context).top
+                          : math.max(
+                              c.maxWidth * 9 / 16,
+                              math.min(c.maxHeight * 0.45, 340.0),
+                            ),
                       child: video,
                     ),
                   ),
+                  if (fold != null && fold.horizontal)
+                    SizedBox(height: fold.bounds.height),
                   Expanded(
                     child: ColoredBox(color: KColorsChat.bg, child: chat),
                   ),
@@ -1666,15 +1675,20 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
               );
             case TwitchChatLayout.side:
               final tv = f == FormFactor.tv;
+              final book = fold != null && !fold.horizontal;
               final width = tv
                   ? c.maxWidth * 0.28
+                  : book
+                  ? fold.second.width
                   : twitchSideChatWidth(_chatWidth, c.maxWidth);
               return Row(
                 children: [
                   Expanded(child: video),
                   // TWI-016: drag to resize (a pointer device; TV and
                   // touch keep the default width).
-                  if (!tv)
+                  if (book)
+                    SizedBox(width: fold.bounds.width)
+                  else if (!tv)
                     TwitchChatResizeHandle(
                       // From the state, not this build: several drag
                       // events may come before the next frame.
@@ -1703,7 +1717,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                 ],
               );
             case TwitchChatLayout.overlay:
-              final width = f == FormFactor.phone
+              final width = fold != null && !fold.horizontal
+                  ? fold.second.width
+                  : f == FormFactor.phone
                   ? c.maxWidth * 0.38
                   : (c.maxWidth * 0.3).clamp(300.0, 420.0);
               return Stack(
@@ -1740,6 +1756,11 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     );
   }
 }
+
+/// UI-080: the fold that divides [room]; null when the player does not have
+/// the whole window.
+PaFold? twitchFold(BuildContext context, Size room) =>
+    room == MediaQuery.sizeOf(context) ? PaFold.of(context) : null;
 
 /// The strip between the video and the chat: dragging it changes the chat
 /// width (TWI-016).

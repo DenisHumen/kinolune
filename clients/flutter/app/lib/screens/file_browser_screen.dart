@@ -410,6 +410,9 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
         onKeyEvent: _onKey,
         child: Scaffold(
           body: SafeArea(
+            // UI-080: the sides are in pageInsets.
+            left: false,
+            right: false,
             child: CustomScrollView(
               key: const ValueKey('browser-scroll'),
               slivers: [
@@ -501,9 +504,11 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
                 else if (entries.isEmpty)
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: d.pageInsets.left,
-                        vertical: 16,
+                      padding: EdgeInsets.fromLTRB(
+                        d.pageInsets.left,
+                        16,
+                        d.pageInsets.right,
+                        16,
                       ),
                       child: Text(
                         l.browserEmpty,

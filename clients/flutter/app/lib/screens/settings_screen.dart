@@ -283,7 +283,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               );
             }
             Widget column(Widget child) => Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+              padding: d.pageSides,
               child: Align(
                 alignment: Alignment.topLeft,
                 child: ConstrainedBox(
@@ -414,6 +414,9 @@ class SettingsGroupScreen extends StatelessWidget {
     final l = context.l10n;
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: SingleChildScrollView(
           key: const ValueKey('settings-content'),
           padding: EdgeInsets.fromLTRB(

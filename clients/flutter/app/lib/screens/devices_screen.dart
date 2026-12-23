@@ -243,6 +243,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
     final formFactor = FormFactorScope.of(context);
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: ListView(
           padding: EdgeInsets.only(bottom: d.bottomOf(context) + 90),
           children: [
@@ -260,7 +263,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
               ),
             PageTitle(l.devicesTitle),
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+              padding: d.pageSides,
               child: Align(
                 alignment: Alignment.topLeft,
                 child: ConstrainedBox(

@@ -660,7 +660,7 @@ class _HomeRows extends StatelessWidget {
           TwitchRowTitle(l.twitchCategories),
           gap(
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+              padding: d.pageSides,
               child: FocusTraversalGroup(
                 child: Wrap(
                   spacing: 8,
@@ -1091,9 +1091,11 @@ class ChannelTile extends StatelessWidget {
         ? l.twitchLastLive(timeAgo(l, services.clock(), last))
         : l.twitchOffline;
     return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: d.pageInsets.left - 8,
-        vertical: 2,
+      padding: EdgeInsets.fromLTRB(
+        d.pageInsets.left - 8,
+        2,
+        d.pageInsets.right - 8,
+        2,
       ),
       child: KFocusable(
         onActivate: () {
@@ -1241,7 +1243,7 @@ class _SearchTabState extends State<_SearchTab> {
           ),
         ),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+          padding: d.pageSides,
           child: FocusTraversalGroup(
             child: Wrap(
               spacing: 8,
@@ -1272,7 +1274,7 @@ class _SearchTabState extends State<_SearchTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+          padding: d.pageSides,
           child: NamedField(
             name: l.twitchSearchHint,
             controller: _controller,
@@ -1325,9 +1327,11 @@ class _SearchTabState extends State<_SearchTab> {
               children: [
                 if (add != null)
                   Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: d.pageInsets.left,
-                      vertical: 4,
+                    padding: EdgeInsets.fromLTRB(
+                      d.pageInsets.left,
+                      4,
+                      d.pageInsets.right,
+                      4,
                     ),
                     child: Wrap(
                       spacing: 12,

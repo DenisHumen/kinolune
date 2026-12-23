@@ -30,6 +30,7 @@ import '../shell/inline_title.dart';
 import '../shell/section_active.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/alphabet_scrubber.dart';
+import '../widgets/anchored_grid.dart';
 import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
@@ -378,6 +379,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   }
 
   CardGridDelegate _gridDelegate(KDensity d) => CardGridDelegate(
+    foldGutter: d.foldGutter,
     // Under the banner of a TV a whole row fits.
     // UI-072: three posters across a phone, not two; two with large text, or
     // nothing is left of the names (BUG-218).
@@ -613,7 +615,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     ),
   );
 
-  Widget _foundSliver(KDensity d, List<Object> found) => SliverGrid(
+  Widget _foundSliver(KDensity d, List<Object> found) => AnchoredSliverGrid(
     gridDelegate: _gridDelegate(d),
     delegate: SliverChildBuilderDelegate((context, i) {
       final hit = found[i];
@@ -675,6 +677,8 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     // The index is 24 px wide at 4 px from the edge: keep the grid clear of
     // it (it overlapped the last poster column on desktop).
     final right = showIndex ? d.pageInsets.right + 28 : d.pageInsets.right;
+    // UI-080: half open, the middle of the grid is the fold.
+    final left = d.foldGutter == null ? d.pageInsets.left : right;
     _indexMinTop = d.safeTop(context) + 56;
     _indexOffset = hasBanner ? bannerHeight + 8 : 0;
     if (showIndex) {
@@ -810,7 +814,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 )
               : SliverPadding(
                   padding: EdgeInsets.fromLTRB(
-                    d.pageInsets.left,
+                    left,
                     d.isTv ? 6 : 0,
                     right,
                     d.bottomOf(context) + 24,
@@ -823,7 +827,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             shows: widget.kind == ItemKind.show,
             gridDelegate: _gridDelegate(d),
             padding: EdgeInsets.fromLTRB(
-              d.pageInsets.left,
+              left,
               d.isTv ? 6 : 0,
               right,
               d.isTv ? 22 : 18,
@@ -858,7 +862,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           else
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
-                d.pageInsets.left,
+                left,
                 d.isTv ? 6 : 0,
                 right,
                 d.bottomOf(context) + 24,
@@ -911,44 +915,45 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     );
   }
 
-  Widget _gridSliver(KDensity d, PagedItems paged, int total) => SliverGrid(
-    gridDelegate: _gridDelegate(d),
-    delegate: SliverChildBuilderDelegate((context, i) {
-      final item = paged.itemAt(i);
-      if (item == null) return const _LoadingPoster();
-      if (item.id == _pendingSelected?.id) {
-        // Its page is back after a library change: the banner follows the
-        // poster that still holds the focus.
-        _pendingSelected = null;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _selected.value == null) _selected.value = item;
-        });
-      }
-      final badge = _badges[item.id];
-      return LayoutBuilder(
-        builder: (tile, c) => PosterCard(
-          key: ValueKey(item.id),
-          item: item,
-          width: c.maxWidth,
-          onTap: () => openItem(context, item),
-          onHighlight: (h) => _highlight(item, h, tile),
-          onContextMenu: (p) => _openMenu(item, p),
-          // UI-068: muted when watched; the grid knows it already.
-          watched: badge?.state == WatchState.watched,
-          reviewMark: false,
-          // The banner says what the title is.
-          preview: false,
-          titleLines: _titleLines(d),
-          overlay: _PosterBadges(
-            item: item,
-            library: _services.library,
-            badge: badge,
-            isNew: _isNew(item, badge),
-          ),
-        ),
+  Widget _gridSliver(KDensity d, PagedItems paged, int total) =>
+      AnchoredSliverGrid(
+        gridDelegate: _gridDelegate(d),
+        delegate: SliverChildBuilderDelegate((context, i) {
+          final item = paged.itemAt(i);
+          if (item == null) return const _LoadingPoster();
+          if (item.id == _pendingSelected?.id) {
+            // Its page is back after a library change: the banner follows the
+            // poster that still holds the focus.
+            _pendingSelected = null;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _selected.value == null) _selected.value = item;
+            });
+          }
+          final badge = _badges[item.id];
+          return LayoutBuilder(
+            builder: (tile, c) => PosterCard(
+              key: ValueKey(item.id),
+              item: item,
+              width: c.maxWidth,
+              onTap: () => openItem(context, item),
+              onHighlight: (h) => _highlight(item, h, tile),
+              onContextMenu: (p) => _openMenu(item, p),
+              // UI-068: muted when watched; the grid knows it already.
+              watched: badge?.state == WatchState.watched,
+              reviewMark: false,
+              // The banner says what the title is.
+              preview: false,
+              titleLines: _titleLines(d),
+              overlay: _PosterBadges(
+                item: item,
+                library: _services.library,
+                badge: badge,
+                isNew: _isNew(item, badge),
+              ),
+            ),
+          );
+        }, childCount: total),
       );
-    }, childCount: total),
-  );
 
   Widget _listSliver(KDensity d, PagedItems paged, int total) =>
       SliverFixedExtentList(
