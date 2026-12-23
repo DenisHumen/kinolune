@@ -54,10 +54,7 @@ class _System {
       case 'state':
         return [
           for (final t in titles.values)
-            {
-              for (final MapEntry(:key, :value) in t.entries)
-                key: ?value,
-            },
+            {for (final MapEntry(:key, :value) in t.entries) key: ?value},
         ];
       case 'clear':
         titles.clear();
