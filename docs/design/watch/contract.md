@@ -2,7 +2,7 @@
 
 # Медиатека на часах: контракт между частями (EXT-005)
 
-Решение — ADR-NNNN ([`docs/adr/NNNN-watch-library.md`](../../adr/NNNN-watch-library.md)), вид экранов — [`mockups.html`](mockups.html), кадры между устройствами — [sync-protocol §7.7](../../api/sync-protocol.md). Здесь точные слова и подписи, по которым части пишутся независимо. Если код и этот файл расходятся, правится то, что ошибочно, а не «оба понемногу».
+Решение — ADR-NNNN ([`docs/adr/NNNN-watch-library.md`](../../adr/NNNN-watch-library.md)), вид экранов — [`mockups.html`](mockups.html), кадры между устройствами — [sync-protocol §7.7](../../api/sync-protocol.md). Здесь точные слова и подписи, по которым части пишутся независимо. Если код и этот файл расходятся, правится то, что ошибочно, а не «оба понемногу». Сверено с кодом ветки 2026-12-23, до первой сборки.
 
 ```text
 часы (S5, S7) ─ WatchConnectivity ─ WatchBridge.swift (S4) ─ канал ─ watch_remote.dart, watch_library.dart (S3)
@@ -25,13 +25,13 @@
 | Часть | Файлы |
 |---|---|
 | S1 ядро | `core/crates/pa-catalog/src/sync.rs`, `core/crates/pa-frb/src/api/sync.rs`, `core/crates/pa-ffi/src/family.rs`, `family_tests.rs`, `core/crates/pa-sync/src/lan/service.rs`, `core/crates/pa-sync/tests/service.rs`; привязки FRB — только генератором |
-| S2 пульт в Dart | в `clients/flutter/app/lib`: `remote/remote_protocol.dart`, `remote/remote_controller.dart`, `remote/remote_target.dart`, `remote/remote_target_host.dart`, `screens/playback.dart`, `sync/device_sync.dart`, `sync/handoff.dart`, `sync/handoff_ui.dart`, `fakes/fake_device_sync.dart`; `clients/flutter/app/macos/Runner/MainFlutterWindow.swift`; `test/remote_control_test.dart` |
+| S2 пульт в Dart | в `clients/flutter/app/lib`: `remote/remote_protocol.dart`, `remote/remote_controller.dart`, `remote/remote_target.dart`, `remote/remote_target_host.dart`, `remote/remote_island.dart` (одна строка: у `open` нет клавиши), `screens/playback.dart`, `sync/device_sync.dart`, `sync/handoff.dart`, `sync/handoff_ui.dart`, `fakes/fake_device_sync.dart`; `clients/flutter/app/macos/Runner/MainFlutterWindow.swift`; `test/remote_control_test.dart` |
 | S3 медиатека для часов | `remote/watch_library.dart` (новый), `remote/watch_remote.dart`, `services/app_services.dart`, `services/preferences.dart`, `profiles/profile_controller.dart`; `test/watch_library_test.dart` (новый), `test/watch_remote_test.dart` |
-| S4 iPhone | `clients/flutter/app/ios/Runner/WatchBridge.swift`, `WatchArt.swift` (новый), `Runner.xcodeproj/project.pbxproj` |
-| S5 логика часов | всё в `clients/apple/WatchApp/WatchRemoteKit/` |
+| S4 iPhone | `clients/flutter/app/ios/Runner/WatchBridge.swift`, `WatchArt.swift` (новый), `Runner.xcodeproj/project.pbxproj`; `clients/flutter/app/ios/RunnerTests/WatchArtTests.swift` (новый) |
+| S5 логика часов | всё в `clients/apple/WatchApp/WatchRemoteKit/`; `clients/apple/WatchApp/Sources/WatchLink.swift` |
 | S6 Apple TV | в `clients/apple/TVApp`: `Sources/Player/RemoteLink.swift`, `Sources/Player/PlayerModel.swift`, `Sources/TopShelf/TopShelfSync.swift`, `Sources/Setup/LibrarySetup.swift`, `Sources/Setup/SetupModel.swift` и их тесты |
-| S7 экраны часов | `clients/apple/WatchApp/Sources`, `Resources` (с `PrivacyInfo.xcprivacy`), `README.md`, `project.yml` |
-| S8 документы | `docs/tasks/`, `docs/ROADMAP.md`, `docs/checks/ios/EXT-005.md`, `docs/legal/privacy-policy.md` §3, `store-privacy.md` |
+| S7 экраны часов | в `clients/apple/WatchApp`: `Sources` (кроме `WatchLink.swift`), `Tests`, `Resources` (с `PrivacyInfo.xcprivacy`), `README.md`, `project.yml` |
+| S8 документы | этот файл, `docs/tasks/EXT/EXT-005.md`, `docs/checks/ios/EXT-005.md`, `docs/qa/test-catalog.md`, `docs/legal/privacy-policy.md` §3, `store-privacy.md`, `clients/apple/AGENTS.md`, `packaging/app/ios/README.md` |
 
 Файл принадлежит одной части. `WatchWire.swift` и `WatchLibraryWire.swift` пишет S5, в Runner их подключает S4.
 
@@ -49,7 +49,7 @@
 | `home` | — | |
 | `list` | `of`, `offset` | `of` ∈ `movies`, `shows`, `recent`, `favorites`; `offset` ≥ 0 |
 | `title` | `id` | фильм, сериал или серия |
-| `episodes` | `id` (сериал), `season`, `offset` | `season` 0 — «Особые» |
+| `episodes` | `id` (сериал), `season`, `offset` | `season` 0 — спецвыпуски |
 | `search` | `q` | 1–80 знаков после обрезки пробелов |
 | `art` | `items:[{id, key}]`, `shape`, `max` | 1–4 пары; `shape` ∈ `poster`, `wide`; `max` 8000–45000 байт |
 | `devices` | — | |
@@ -105,7 +105,7 @@
 - `Device`: `{id, name, kind, plays, away?}`. `away` в EXT-005 iPhone не шлёт; часы читают, нет поля — дома.
 - Порядок: играющие, затем телевизоры, компьютеры, планшеты, этот iPhone. Чужих телефонов и серверов нет.
 - `chosen`: 1) первое играющее; 2) последнее успешное (`watch_last_device`), если есть в списке; 3) первое в списке; пусто — ключа нет.
-- Картинка `none` — нет вовсе, до конца сессии плитка с названием. `stale` — ключ у тайтла уже другой: перечитать страницу карточки один раз. Ключ ни в одном списке — не поместился, спросить снова.
+- Картинка `none` — нет вовсе или iPhone не смог её получить (нет сети, ошибка чтения): до конца сессии плитка с названием. `stale` — ключ у тайтла уже другой: перечитать страницу карточки один раз. Ключ ни в одном списке — не поместился, спросить снова.
 - Пустая медиатека: `sections:[]` и `continue:[]`.
 
 ### 1.5. Состояние (`state`, сообщение и application context)
@@ -116,7 +116,7 @@
 - `idle:true` — известно, что ничего не играет;
 - `unknown:true` — плееры ещё не известны; экран пульта не меняется.
 
-Всегда, когда медиатека загружена: `keep:Bool`, `locked:Bool` и `scope:String` (его нет без активного профиля). `devices` есть у плеера и у `idle`. Старые часы `unknown` не разбирают и пропускают.
+Всегда, когда медиатека загружена: `keep:Bool`, `locked:Bool` и `scope:String` (его нет без активного профиля, например в демо). Нет `scope` — нет новости о профиле, это не другой профиль; в `home` `scope` есть всегда. `devices` есть у плеера и у `idle`. Старые часы `unknown` не разбирают и пропускают.
 
 `scope` = FNV-1a 64 (16 hex) от `<libraryId>|<id профиля>|<syncId>`. Имени профиля нет.
 
@@ -163,6 +163,8 @@
 | нет устройств (макет `none`) | Open Kinolune on the TV | Откройте Kinolune на телевизоре | Відкрийте Kinolune на телевізорі |
 | запуск, всё ожидание | Turning on | Включаю | Вмикаю |
 
+Экран замка — «Откройте Kinolune на iPhone» с мелкой строкой «Медиатека под замком» (The library is locked). «Громче» и «Тише» на пульте произносит только VoiceOver. Все строки — в `clients/apple/WatchApp/Resources/*.lproj`.
+
 ## 2. iPhone: Swift ↔ Dart (S4 ↔ S3)
 
 Канал `app.kinolune/watch_remote`.
@@ -196,7 +198,7 @@ enum WatchArt {
 }
 ```
 
-Номера в `project.pbxproj`: `WatchLibraryWire.swift` — `E80200000000000000000005/06`, `WatchArt.swift` — `E80200000000000000000007/08`.
+Номера в `project.pbxproj`: `WatchLibraryWire.swift` — `E80200000000000000000005/06`, `WatchArt.swift` — `E80200000000000000000007/08`, `WatchArtTests.swift` — `E80200000000000000000009/0A`.
 
 ## 3. iPhone: Dart (S3)
 
@@ -267,6 +269,14 @@ bool get mayLeaveApp; // !(appLock && _canLock) && !(active != null && asksOwnPi
 
 Устройства не из семьи — `refused/offline`. `devices` перед ответом зовёт `wakeFamily()`, если приложение спит. Этот iPhone в списке, если играет или `!asleep()`.
 
+Уточнения:
+
+- Повтор `start` с текущим `try` проверяет замок, но не `startable`: только что открытый фильм мог уйти из списков режима «просто смотреть».
+- Запрос с негодными полями получает `gone`.
+- `devices` и `start` в спящем приложении ждут первое устройство в сети не дольше 3 с в сумме: сразу после `connected()` `wakeFamily()` ничего не делает.
+- Без своего `RemoteTarget` этого iPhone в списке `devices` нет.
+- В `devices` состояния (§1.5) может быть чужой телефон, который играет, как в EXT-002. На странице `devices` его нет никогда.
+
 `Preferences.watchLastDevice = 'watch_last_device'`.
 
 ## 4. Dart: пульт (S2)
@@ -328,7 +338,7 @@ Future<RemoteNo?> openHere(String itemId, {required String id, required Duration
 | было `online`, 12 с ни одного ответа | `silent`, сразу |
 | `limit` кончился раньше | `starting`, если ничего не отправлено, иначе `opening` |
 
-`sendSurely` считает подтверждением только `state` и `ended`.
+`sendSurely` считает подтверждением только `state` и `ended`. Кадры обрабатываются по одному, в порядке прихода: `playing` и `ended` не обгоняют `state`, который ждёт имени профиля.
 
 **Адресат: порядок проверок.** Вопрос без `id` или `key` пропускается.
 
@@ -345,10 +355,13 @@ Future<RemoteNo?> openHere(String itemId, {required String id, required Duration
 - Тот же тайтл уже играет или открывается: не открывать заново, снять с паузы, новый `id` получает тот же исход.
 - Одна очередь на `open` и `take`: побеждает новейший, вытесненный `open` получает `no/failed`, `take` — `ended`. Старый плеер не закрылся за 2 с → `failed`, второй не открывается.
 - До шага 8 играющее не трогается. Отказ на шагах 1–7 оставляет старый фильм на экране.
-- Успех: движок создан для этого запроса, ошибки нет, и длительность больше нуля либо позиция пошла вперёд без буферизации. Ошибка движка раньше → `failed`. 45 с → `failed`.
+- Успех: движок создан для этого запроса, ошибки нет, и длительность больше нуля либо позиция пошла вперёд без буферизации. Ошибка движка раньше → `failed`. Плеер не создан вовсе → `failed` сразу. 45 с → `failed`.
 - Порядок кадров: `state` нового тайтла, затем `playing`. Названия ждать до 1 с, потом ответить и без него.
 - Удалённый запуск играет стандартным движком и при выбранном Media3 (`askVersion: false`).
 - `HandoffController.end` и поздний `report` закрытого плеера не трогают сессию нового.
+- `source_off` отвечают только диски: их читают до закрытия старого плеера. Молчащий источник обычного файла — ошибка движка, `failed`; текст на часах тот же.
+- `take` проходит те же `gate` и очередь: приложение не на экране или файл не открылся → `ended`. `take` уже играющего тайтла перематывает его на место другого устройства.
+- Стрим Twitch и файл, открытый мимо медиатеки, сессии не имеют и под новым плеером остаются, как у `take` в EXT-002.
 - `openHere` идёт той же очередью и с теми же шагами 1, 3, 7 и 8, без кадров.
 
 ## 5. Устройство ↔ устройство
@@ -409,6 +422,9 @@ func failed(itemID: String, why: String)
 - Тот же тайтл уже открыт: снять с паузы, не открывать заново.
 - `PlayCheck`: `passwordNeeded` → `password`, `unreachable` → `source_off`, `notFound` → `not_found`, `failed` → `failed`. Успех — `.loaded`, и без длительности: тогда `state` с `dur: 0` тоже шлётся. Срок 45 с. Ошибка сообщается один раз; запасной движок ошибкой не считается.
 - `startAt` — `nil`: с сохранённого места.
+- Источник спрашивают дважды: до закрытия старого фильма (до 20 с, молчит → `source_off`) и самим плеером. На `password` окно пароля само не открывается.
+- `take` без тайтла отвечает `ended` и ничего не закрывает. `take`, вытесненный другим `take`, молчит: его `ended` прочёл бы и новый.
+- Запуск видео закрывает полноэкранную музыку и плеер Twitch. Экран, который остался поверх вкладок дольше 2 с, — `failed`; старый плеер к этому времени уже закрыт.
 
 ## 8. Часы: пакет WatchRemoteKit (S5) для S4 и S7
 
@@ -497,6 +513,8 @@ public enum WatchStart: Equatable, Sendable {
     @Published public private(set) var start: WatchStart
     /// Grows when everything is wiped: open pages go back to Home.
     @Published public private(set) var epoch: Int
+    /// Keys whose title has another picture by now: a page that shows one reads itself again, once.
+    @Published public private(set) var staleArt: Set<String>
     public init(link: PhoneLink, remote: WatchRemote, cache: WatchCache, now: @escaping () -> Date = Date.init)
 
     // From WatchLink
@@ -521,14 +539,15 @@ public enum WatchStart: Equatable, Sendable {
 
 - `WatchLink` ставит `library` слабой ссылкой и передаёт всё ей; `remote.received` он сам не зовёт. Приватность из ответов с `state` доходит до `WatchLibrary` внутри пакета. Кэш не показывается до `activated`.
 - Кэш: `home.json` (последняя `home`, даты и порядок картинок) и файлы JPEG. Пишется только при `keep:true`; картинки живут 30 дней, вместе не больше 20 МБ. Даты файлов не читаются.
-- До первого живого `home` `art` отдаёт только сохранённое, а за остальным ждёт этого ответа. Начать фильм можно только со страницы, полученной живьём: `play` берёт карточку из `title` или `episodes`.
+- Файлы кэша на часах закрыты полной защитой (`complete`): пока часы заблокированы, они не читаются.
+- До первого живого `home` `art` отдаёт только сохранённое, а за остальным ждёт этого ответа или возвращения iPhone. Ждущий запрос снимает отмена задачи (`.task(id:)` ячейки). Начать фильм можно только со страницы, полученной живьём: `play` берёт карточку из `title` или `episodes`.
 - Беды: `unreachable` → `phoneAway`; старая версия → `updatePhone`; `locked` → `locked`; `starting`, `timedOut`, `failed` → один повтор, затем `openPhone`. С кэшем `phase` остаётся `ready`.
-- `play`: новый `try` на нажатие; для той же пары тайтл и устройство он сохраняется, пока нет окончательного ответа. `opening`, `starting`, `timedOut`, `failed` → повтор с тем же `try`, `refresh` вместо него не нужен. `unreachable` дольше 5 с → `trouble(.phoneAway)`. 60 с без исхода → `cannotOpen`, если было `opening`, иначе `silent`. `locked` → `trouble(.locked)`, стирание и один `remote.refresh()`: фильм мог открыться. `gone` → `refused(.noFile, …)`.
+- `play`: новый `try` на нажатие; для той же пары тайтл и устройство он сохраняется, пока нет окончательного ответа, и не дольше 60 с после последнего вопроса. `opening`, `starting`, `timedOut`, `failed` → повтор с тем же `try`, `refresh` вместо него не нужен. `unreachable` дольше 5 с → `trouble(.phoneAway)`. 60 с без исхода → `cannotOpen`, если было `opening`, иначе `silent`. `locked` → `trouble(.locked)`, стирание и один `remote.refresh()`: фильм мог открыться. `gone` → `refused(.noFile, …)`.
 - `started` ставится, когда `remote.player` — этого устройства, либо через 10 с после `ok:true` без него.
 
-**Экраны (S7).** Корень — медиатека. Пульт открывается сам: один раз при появлении приложения, если что-то играет, и на `started` с непустым `remote.player`; строка «Сейчас играет» ведёт к нему с главного экрана. Пульт закрывается в медиатеку, только если уже показал плеер и плеер исчез. `started` без плеера возвращает на страницу тайтла. Экран запуска можно закрыть (`closeStart()`): фильм при этом может включиться. На `epoch` навигация сбрасывается к корню. Название поверх картинки не рисуется, только на пустой плитке; VoiceOver читает его всегда. Заголовок «Не дома» — только при `away:true`.
+**Экраны (S7).** Корень — медиатека. Пульт открывается сам: один раз при появлении приложения, если что-то играет и открыт корень, и на `started` с непустым `remote.player`; строка «Сейчас играет» ведёт к нему с главного экрана. Пульт закрывается в медиатеку, только если уже показал плеер и плеер исчез. `started` без плеера возвращает на страницу тайтла. Экран запуска можно закрыть (`closeStart()`): фильм при этом может включиться. На `epoch` навигация сбрасывается к корню, но открытый пульт остаётся: он показывает плеер, а не медиатеку. Название рисуется поверх широкого кадра (на нём надписи нет) и на пустой плитке, поверх постера — нет; VoiceOver читает его всегда. Заголовок «Не дома» — только при `away:true`.
 
-Опрос: `refreshHome()` и `remote.refresh()` при выходе на экран, дальше `remote.refresh()` каждые 10 с.
+Опрос: `refreshHome()` и `remote.refresh()` при выходе на экран, дальше `remote.refresh()` каждые 10 с. Пока показано «Откройте Kinolune на iPhone» из-за молчания, так же повторяется и `refreshHome()`. Возврат к корню перечитывает его.
 
 ## 9. Проверки на стыках
 
@@ -539,7 +558,11 @@ public enum WatchStart: Equatable, Sendable {
 | S1 | ключ фильма находит его в другой базе с другими номерами; скрытый от профиля — `None`; повтор `id` получает сохранённый ответ; ответ слышит только спросивший; `stop()` очищает `visible` |
 | S2 | `ended` старого плеера — не ответ; два `id` на один тайтл — один плеер; два спросивших — один плеер и два окончательных ответа; диск, который не отвечает, не задерживает `opening`; движок с длительностью 0 — успех; `state` раньше `playing`; `answer` не подтверждает клавишу |
 | S3 | в ответах нет `null`, путей, `127.0.0.1` и `://`, кроме `files` у `art`; холодный старт с запросом медиатеки не шлёт `idle`; `sync.start()`, который не заканчивается, не мешает медиатеке, а `start` отвечает `starting` в срок; включённый App Lock без плеера шлёт `keep:false, locked:true`; замок между `title` и `start`; детский профиль |
+| S4 | ответ `art` целиком не больше `max`; нечитаемая картинка — в `none` |
 | S5 | провод проходит через настоящий property list; контекст часовой давности с `keep:false` стирает файлы до первого кадра; потерянный ответ `start` повторяется с тем же `try`; `playing` раньше `state` не закрывает пульт |
 | S6 | отказ не закрывает играющий фильм; `loaded` и ошибка сообщаются один раз; порядок причин |
+| S7 | строки трёх языков совпадают по ключам и значениям; стирание закрывает медиатеку и оставляет пульт; каждый ответ выдуманного iPhone проходит через провод |
+
+У `WatchBridge.swift` своих тестов нет: один ответ, таймер 23 с и фоновая задача проверяются только на паре.
 
 Настоящая пара нужна для скорости, диктовки, размера ответа и сна NAS: `docs/checks/ios/EXT-005.md`.
