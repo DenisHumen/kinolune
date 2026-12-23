@@ -43,7 +43,7 @@ struct NoticeActionsTests {
     #expect(NoticeActions.stale(film, WatchPrivacy(scope: open.scope, keep: false, locked: false)))
     #expect(NoticeActions.stale(film, WatchPrivacy(scope: open.scope, keep: true, locked: true)))
     #expect(NoticeActions.stale(film, WatchPrivacy(scope: "another", keep: true, locked: false)))
-    #expect(NoticeActions.stale(film, WatchPrivacy(keep: true, locked: false)))
+    #expect(!NoticeActions.stale(film, WatchPrivacy(keep: true, locked: false)), "no news of a profile")
   }
 
   @Test func channelsAndDownloadsStay() {

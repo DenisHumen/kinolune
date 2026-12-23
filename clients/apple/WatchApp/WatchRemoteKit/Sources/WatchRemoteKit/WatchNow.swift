@@ -55,7 +55,8 @@ public struct WatchNowRecord: Codable, Equatable, Sendable {
 
     /// Nil: the state changes nothing (a player that is not known yet).
     public init?(_ state: WatchState, seen: Date, after old: WatchNowRecord?) {
-        let scope = state.privacy?.scope
+        // No scope is no news about the profile.
+        let scope = state.privacy?.scope ?? old?.scope
         if !state.hidden, !state.known, old == nil || old?.scope == scope { return nil }
         self.init(at: state.at, seen: seen, scope: scope)
         guard !state.hidden, state.known, let player = state.player else { return }
@@ -166,7 +167,7 @@ public final class WatchNowStore {
 
     /// The iPhone said «locked» without a state.
     public func hide(now: Date) {
-        let new = WatchNowRecord(at: now, seen: now)
+        let new = WatchNowRecord(at: now, seen: now, scope: record?.scope)
         put(new, redraw: new.looksOther(than: record))
     }
 

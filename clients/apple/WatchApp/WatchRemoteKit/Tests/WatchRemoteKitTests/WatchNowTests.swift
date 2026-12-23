@@ -132,7 +132,8 @@ final class WatchNowTests: XCTestCase {
     func testAnUnknownPlayerLeavesTheTitleOfItsProfileOnly() {
         store.take(film(), confirmed: false, now: t0)
         store.take(bare(open, after: 10), confirmed: false, now: t0 + 10)
-        XCTAssertNotNil(kept?.now)
+        store.take(bare(WatchPrivacy(keep: true, locked: false), after: 15), confirmed: false, now: t0 + 15)
+        XCTAssertNotNil(kept?.now, "no scope is no other profile")
         store.take(bare(WatchPrivacy(scope: "bb", keep: true, locked: false), after: 20), confirmed: false, now: t0 + 20)
         XCTAssertNil(kept?.now)
     }

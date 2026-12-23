@@ -199,8 +199,10 @@ final class NoticeActions {
     guard let payload, let link = URLComponents(string: payload), link.scheme == "kinolune",
       link.host == "item"
     else { return false }
-    return rules.locked || !rules.keep
-      || link.queryItems?.first(where: { $0.name == "s" })?.value != rules.scope
+    if rules.locked || !rules.keep { return true }
+    // No scope is no news about the profile.
+    guard let scope = rules.scope else { return false }
+    return link.queryItems?.first(where: { $0.name == "s" })?.value != scope
   }
 
   /// One pressed button: the system is told once that it is done.

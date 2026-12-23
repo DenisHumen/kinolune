@@ -225,7 +225,10 @@ extension WatchState {
         // `old` is nil in a new process: the watch may show anything.
         if hidden { return old.map { !$0.hidden && $0.player != nil } ?? (privacy != nil) }
         let shown = old.flatMap { $0.hidden ? nil : $0 }
-        if shown?.player != nil, shown?.privacy?.scope != privacy?.scope { return true }
+        // No scope is no news about the profile.
+        if let scope = privacy?.scope, let was = shown?.privacy?.scope, shown?.player != nil, scope != was {
+            return true
+        }
         guard known, left > reserve else { return false }
         return player?.device != shown?.player?.device || player?.title != shown?.player?.title
             || player?.playing != shown?.player?.playing
