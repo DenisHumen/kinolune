@@ -1650,7 +1650,9 @@ fn a_stopped_device_forgets_who_was_visible() {
         let tv = devices.iter().find(|d| !d.this_device);
         tv.expect("the TV is in the family").online
     };
-    wait("no link to the TV", Duration::from_secs(15), || !tv_online());
+    wait("no link to the TV", Duration::from_secs(15), || {
+        !tv_online()
+    });
     let sink = bonjour.0.lock().unwrap().clone().expect("browsing");
     // Without an address nobody connects to it.
     let id = tv.service.device_id().as_bytes().to_vec();
