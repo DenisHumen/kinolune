@@ -2846,7 +2846,7 @@
   "twitchChatThirdPartyEmotes": "[7ŢṼ, ƁéţţéŕŢŢṼ áñð ƑƑŽ éɱóţéš············]",
   "twitchChatThirdPartyEmotesHint": "[Éɱóţéš šţŕéáɱéŕš áðð ţĥŕóúĝĥ ţĥéšé šéŕṽíçéš. Ţĥéíŕ ļíšţš áñð íɱáĝéš áŕé ļóáðéð šţŕáíĝĥţ ƒŕóɱ ţĥé šéŕṽíçéš.···········································]",
   "twitchChatThreadOpen": "[Šĥóŵ ŕéþļíéš·····]",
-  "twitchChatThreadTitle": "{count, plural, =0{Ţĥŕéáð···} one{Ţĥŕéáð:··· {count} ŕéþļý··} other{Ţĥŕéáð:··· {count} ŕéþļíéš···}}",
+  "twitchChatThreadTitle": "{count, plural, =0{Ţĥŕéáð ŵíţĥóúţ ŕéþļíéš·········} one{Ţĥŕéáð:··· {count} ŕéþļý··} other{Ţĥŕéáð:··· {count} ŕéþļíéš···}}",
   "twitchChatTimedOut": "{name} ŵáš ţíɱéð óúţ ƒóŕ······· {seconds, plural, one{{seconds} šéçóñð···} other{{seconds} šéçóñðš···}}",
   "twitchChatTitle": "[Çĥáţ:·· {channel}]",
   "twitchChatUpgradeAllow": "[Åļļóŵ··]",

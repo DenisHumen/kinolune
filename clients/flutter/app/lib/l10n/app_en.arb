@@ -10602,7 +10602,7 @@
   "@twitchChatThreadOpen": {
     "description": "Opens a chat message with all its replies."
   },
-  "twitchChatThreadTitle": "{count, plural, =0{Thread} one{Thread: {count} reply} other{Thread: {count} replies}}",
+  "twitchChatThreadTitle": "{count, plural, =0{Thread without replies} one{Thread: {count} reply} other{Thread: {count} replies}}",
   "@twitchChatThreadTitle": {
     "description": "Title of a chat message with its replies.",
     "placeholders": {
