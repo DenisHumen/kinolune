@@ -351,7 +351,9 @@ void main() {
       await t.pumpWidget(testApp(a.services));
       await settle(t);
       expect(pages.frontOf(a.services), isNull);
-      final shell = t.state<AppShellState>(find.byType(AppShell));
+      final shell = t.state<AppShellState>(
+        find.byType(AppShell, skipOffstage: false),
+      );
       openAppLink(shell, const ItemLink('s1')).ignore();
       await settle(t);
       expect(pages.frontOf(a.services), 's1');
@@ -373,7 +375,7 @@ void main() {
 
     Future<void> open(WidgetTester t, String link) async {
       openAppLink(
-        t.state<AppShellState>(find.byType(AppShell)),
+        t.state<AppShellState>(find.byType(AppShell, skipOffstage: false)),
         AppLink.parse(link)!,
       ).ignore();
       await settle(t);
@@ -511,7 +513,9 @@ void main() {
       final a = await app(t);
       await t.pumpWidget(testApp(a.services));
       await settle(t);
-      final shell = t.state<AppShellState>(find.byType(AppShell));
+      final shell = t.state<AppShellState>(
+        find.byType(AppShell, skipOffstage: false),
+      );
       for (final key in ['tmdb:movie:7', 'tmdb:episode:42:2:5']) {
         final link = 'kinolune://handoff?key=$key&t=1800000&at=$at';
         openAppLink(shell, AppLink.parse(link)!).ignore();
