@@ -30,6 +30,10 @@ on:
       - design/**
       - clients/flutter/app/assets/**
       - clients/apple/**
+      # PKG-013: the privacy manifests and the sources they speak for.
+      - clients/flutter/app/ios/**
+      - clients/flutter/app/macos/**
+      - packaging/app/apple/**
       - docs/design/references/**
       - .github/workflows/legal.yml
   push:
@@ -46,6 +50,10 @@ on:
       - design/**
       - clients/flutter/app/assets/**
       - clients/apple/**
+      # PKG-013: the privacy manifests and the sources they speak for.
+      - clients/flutter/app/ios/**
+      - clients/flutter/app/macos/**
+      - packaging/app/apple/**
       - docs/design/references/**
       - .github/workflows/legal.yml
 
@@ -73,3 +81,5 @@ jobs:
         run: python3 -B -m unittest discover -s tools/legal -t tools/legal -v
       - name: Licence policy
         run: python3 -B tools/legal/licence_audit.py check
+      - name: Privacy manifests of the Apple apps (PKG-013)
+        run: python3 -B tools/legal/privacy_manifests.py check
