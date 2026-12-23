@@ -138,6 +138,7 @@ mod folder_probe;
 pub mod folder_rules;
 mod folder_sync;
 pub mod frame_search;
+pub mod franchise;
 mod guard;
 mod import_v0;
 mod index;
@@ -217,6 +218,7 @@ pub use frame_search::{
     FfmpegFrames, FrameReader, FrameSearchOptions, FrameSearchProgress, FrameSearchReport,
     FrameSource,
 };
+pub use franchise::FranchiseNext;
 pub use import_v0::ImportReport;
 pub use items::{Item, ItemKind, ItemRef, SearchGroup, Unplayable};
 pub use knowledge::{KnowledgePlan, NfoReport, NfoTarget, RenameTarget};

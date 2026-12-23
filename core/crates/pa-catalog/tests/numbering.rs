@@ -292,6 +292,7 @@ fn anime_titles() -> pa_catalog::AnimeTitles {
         episodes: Some(episodes),
         year: Some(2020),
         synonyms: synonyms.iter().map(|s| (*s).to_owned()).collect(),
+        ..Default::default()
     };
     pa_catalog::AnimeTitles::new(vec![
         entry(9001, "Kaiju", 4, &[]),

@@ -129,6 +129,93 @@ void main() {
     await settle(t, 2);
   });
 
+  testWidgets('the show is over: the next title of the franchise is offered', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final engine = FakePlayerEngine(
+      loadedDuration: const Duration(minutes: 40),
+    );
+    final library = FakeLibrary.demo(scanStepDelay: Duration.zero);
+    final services = AppServices(
+      library: library,
+      secureStore: MemorySecureStore(),
+      playerEngineFactory: ({bool video = true}) => engine,
+    );
+    await services.init();
+    services.locale.value = const Locale('ru');
+    final show = (await library.shows().first).firstWhere(
+      (s) => s.id == 'show-moonlit-bureau',
+    );
+    final other = (await library.shows().first).firstWhere(
+      (s) => s.id == 'show-coastline',
+    );
+    final last = (await library.episodes(show.id).first).last;
+    final first = (await library.episodes(other.id).first).first;
+    library.franchises[last.id] = FranchiseNext(title: other, play: first);
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+
+    final context = t.element(find.byType(Scaffold).first);
+    playVideo(context, last);
+    await settle(t);
+    engine.finish();
+    await t.pump();
+    await t.pump();
+    expect(find.text('Дальше по франшизе'), findsOneWidget);
+    expect(
+      t.widget<Text>(find.byKey(const ValueKey('up-next-title'))).data,
+      other.title,
+    );
+    expect(find.byKey(const ValueKey('up-next-episode')), findsOneWidget);
+    await capture(t, 'meta-044-up-next');
+    await t.pump(const Duration(seconds: 15));
+    expect(engine.uris, [last.filePath], reason: 'offered, not started');
+
+    await t.tap(find.byKey(const ValueKey('up-next-play')));
+    await t.pump();
+    await t.pump();
+    expect(engine.uris, [first.filePath]);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('a movie something follows offers it, any other does not', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final library = FakeLibrary.demo(scanStepDelay: Duration.zero);
+    final services = AppServices(
+      library: library,
+      secureStore: MemorySecureStore(),
+      playerEngineFactory: ({bool video = true}) =>
+          FakePlayerEngine(loadedDuration: const Duration(minutes: 40)),
+    );
+    await services.init();
+    final movies = await library.movies().first;
+    library.franchises[movies[0].id] = FranchiseNext(
+      title: movies[1],
+      play: movies[1],
+    );
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    for (final (movie, follows) in [(movies[0], true), (movies[1], false)]) {
+      playVideo(t.element(find.byType(Scaffold).first), movie);
+      await settle(t);
+      final player = t.widget<PlayerScreen>(find.byType(PlayerScreen));
+      expect(player.loadNext != null, follows, reason: movie.title);
+      if (follows) {
+        final next = (await player.loadNext!())!;
+        expect(next.franchiseTitle, movies[1].title);
+        expect(next.loadNext, isNull);
+      }
+      Navigator.of(t.element(find.byType(PlayerScreen))).pop();
+      await settle(t);
+    }
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('movies have no Up Next', (t) async {
     final library = FakeLibrary.demo(scanStepDelay: Duration.zero);
     final movie = (await library.movies().first).first;

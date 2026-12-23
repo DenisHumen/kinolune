@@ -156,10 +156,18 @@ Future<void> playVideo(
   // (read before the player opens, so the first audio starts right).
   final passthrough = AudioPassthrough(mode: services.audioOutputMode.value);
   await passthrough.prepare();
-  if (!context.mounted) return;
-  handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
   // PLAY-012: the OSD's cast button reads the engine's position.
   final engineRef = _EngineRef()..item = item;
+  final loadNext = await _nextLoader(
+    services,
+    l,
+    item,
+    reporter,
+    engineRef,
+    trakt,
+  );
+  if (!context.mounted) return;
+  handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
@@ -189,7 +197,7 @@ Future<void> playVideo(
                     ),
                   ),
                 ],
-          loadNext: _nextLoader(services, l, item, reporter, engineRef, trakt),
+          loadNext: loadNext,
           // QA-015: off only stops the countdown; «Далее» stays.
           continuousPlayback: services.continuousPlayback.value,
           subtitleSettings: services.subtitleSettings,
@@ -628,27 +636,41 @@ class ProgressWriter {
   }
 }
 
-/// Up Next for an episode: the next one of its show, from its saved
-/// position if it is in progress. With continuous playback off (Settings →
+/// Up Next: the next episode of the show, from its saved position if it is
+/// in progress; after the last one, and after a movie, the next title of the
+/// franchise (META-044). With continuous playback off (Settings →
 /// Playback, UI-016) the card still comes, without the countdown (QA-015).
-Future<UpNextItem?> Function()? _nextLoader(
+Future<Future<UpNextItem?> Function()?> _nextLoader(
   AppServices services,
   AppLocalizations l,
   LibraryItem item,
   JellyfinReporter reporter, [
   _EngineRef? playing,
   TraktScrobbler? trakt,
-]) {
-  if (item.kind != ItemKind.episode) return null;
+]) async {
   final library = services.library;
+  final franchises = library is LibraryFranchises
+      ? library as LibraryFranchises
+      : null;
+  final episode = item.kind == ItemKind.episode;
+  // Only a movie something follows gets a loader: after any other one the
+  // player plays it again.
+  if (!episode &&
+      (item.kind != ItemKind.movie ||
+          await franchises?.franchiseNext(item.id) == null)) {
+    return null;
+  }
   return () async {
-    final next = await library.nextEpisode(item.id);
+    final own = episode ? await library.nextEpisode(item.id) : null;
+    final other = own == null ? await franchises?.franchiseNext(item.id) : null;
+    final next = own ?? other?.play;
     if (next == null) return null;
     final start = resumePositionMs(await library.progress(next.id));
     return UpNextItem(
       request: await _request(services, l, next, start, eager: false),
       onProgress: _saver(services, next, reporter, playing, trakt),
-      loadNext: _nextLoader(services, l, next, reporter, playing, trakt),
+      loadNext: await _nextLoader(services, l, next, reporter, playing, trakt),
+      franchiseTitle: other?.title.title,
     );
   };
 }

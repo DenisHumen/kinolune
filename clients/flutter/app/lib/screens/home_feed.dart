@@ -16,7 +16,9 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import '../fakes/fake_home_catalog.dart';
 import '../fakes/fake_library.dart';
 import '../integration/library.dart';
+import '../l10n/l10n.dart';
 import '../library/continue_hidden.dart';
+import '../widgets/format.dart';
 
 /// What a card of the Continue row is; shown as a type badge.
 enum ContinueKind { movie, episode, twitchVod }
@@ -71,20 +73,33 @@ class ContinueEntry {
 /// `TwitchService.continueEntries` (TWI-013, wired by the shell).
 typedef ContinueSource = Stream<List<ContinueEntry>>;
 
-/// Up Next: the episode after the last finished one of a show.
+/// Up Next: the episode after the last finished one of a show, or the next
+/// title of its franchise once the show is over (META-044).
 class UpNextEntry {
   const UpNextEntry({
     required this.episode,
     required this.show,
     required this.after,
+    this.franchise = false,
   });
 
+  /// What plays: an episode of [show], or [show] itself if it is a movie.
   final LibraryItem episode;
   final LibraryItem show;
+
+  /// Another title of the franchise of what was finished.
+  final bool franchise;
 
   /// When the previous episode was finished.
   final DateTime after;
 }
+
+/// The line under the title of an Up Next card: the episode, or the year of
+/// a movie.
+String? upNextSubtitle(AppLocalizations l, UpNextEntry e) =>
+    e.episode.kind == ItemKind.episode
+    ? '${episodeCode(l, e.episode)} · ${e.episode.title}'
+    : e.episode.year?.toString();
 
 enum HomeShelfKind { recentMovies, recentShows, smart, genre }
 
@@ -269,6 +284,14 @@ class HomeFeed {
         out.add(e);
       }
     }
+    // A title of the franchise that is being watched has its own card.
+    final watched = {for (final s in shows) s.id};
+    final offered = <String>{};
+    out.removeWhere(
+      (e) =>
+          e.franchise &&
+          (watched.contains(e.show.id) || !offered.add(e.show.id)),
+    );
     out.sort((a, b) => b.after.compareTo(a.after));
     return out;
   }
@@ -289,10 +312,25 @@ class HomeFeed {
     if (last == null || lastP == null || !_finished(lastP)) return null;
     // PLAY-005: the same rule the player uses for its Up Next card.
     final next = await library.nextEpisode(last.id);
-    if (next == null) return null;
+    if (next == null) return _franchiseNext(last, lastP);
     final np = await library.progress(next.id);
     if (np != null && (np.watched || np.positionMs > 0)) return null;
     return UpNextEntry(episode: next, show: show, after: lastP.updatedAt);
+  }
+
+  Future<UpNextEntry?> _franchiseNext(LibraryItem last, Progress p) async {
+    if (library is! LibraryFranchises) return null;
+    final next = await (library as LibraryFranchises).franchiseNext(last.id);
+    if (next == null) return null;
+    final np = await library.progress(next.play.id);
+    // Started: it is in the Continue row.
+    if (np != null && np.positionMs > 0) return null;
+    return UpNextEntry(
+      episode: next.play,
+      show: next.title,
+      after: p.updatedAt,
+      franchise: true,
+    );
   }
 
   /// Favorites pinned to Home (LIB-010), newest first; empty on a library

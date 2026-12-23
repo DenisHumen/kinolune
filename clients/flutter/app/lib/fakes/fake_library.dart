@@ -47,7 +47,8 @@ class FakeLibrary
         LibraryAudiobooks,
         LibraryWatchMarks,
         LibraryMediaDelete,
-        LibraryAiring {
+        LibraryAiring,
+        LibraryFranchises {
   FakeLibrary({this.scanStepDelay = const Duration(milliseconds: 60)});
 
   /// A library of exactly [items] (tests: large grids), with [progress] and
@@ -445,6 +446,13 @@ class FakeLibrary
       current,
     );
   }
+
+  /// META-044: the answers of [franchiseNext] by item.
+  final franchises = <String, FranchiseNext>{};
+
+  @override
+  Future<FranchiseNext?> franchiseNext(String itemId) async =>
+      await nextEpisode(itemId) == null ? franchises[itemId] : null;
 
   @override
   Future<List<LibraryItem>> search(String query, {int limit = 100}) async {

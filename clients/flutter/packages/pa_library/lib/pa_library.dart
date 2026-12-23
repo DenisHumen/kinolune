@@ -7,6 +7,7 @@ library;
 
 export 'src/ai_fallback.dart';
 export 'src/airing.dart';
+export 'src/franchise.dart';
 export 'src/anime_db.dart';
 export 'src/audiobooks.dart';
 export 'src/content_kinds.dart';

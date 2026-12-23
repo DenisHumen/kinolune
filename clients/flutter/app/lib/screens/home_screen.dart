@@ -300,7 +300,13 @@ class _HomeScreenState extends State<HomeScreen> {
           create: feed.upNext,
           builder: (context, next) => _UpNextRow(
             entries: next ?? const [],
-            onFocus: (e, f) => _feature(_HeroPick(e.show, next: e.episode), f),
+            onFocus: (e, f) => _feature(
+              _HeroPick(
+                e.show,
+                next: e.episode.kind == ItemKind.episode ? e.episode : null,
+              ),
+              f,
+            ),
           ),
         ),
         // One «Недавно добавленные» row of movies and shows.
@@ -756,7 +762,8 @@ class _ContinueRow extends StatelessWidget {
   }
 }
 
-/// Up Next: the next episode of shows whose last episode was finished.
+/// Up Next: the next episode of shows whose last episode was finished, or
+/// the next title of the franchise.
 class _UpNextRow extends StatelessWidget {
   const _UpNextRow({required this.entries, required this.onFocus});
 
@@ -782,8 +789,8 @@ class _UpNextRow extends StatelessWidget {
             seed: e.episode.id,
             imageUrl: e.episode.backdropUrl ?? e.show.backdropUrl,
             title: e.show.title,
-            subtitle: '${episodeCode(l, e.episode)} · ${e.episode.title}',
-            badge: l.homeBadgeEpisode,
+            subtitle: upNextSubtitle(l, e),
+            badge: e.franchise ? l.homeBadgeFranchise : l.homeBadgeEpisode,
             previewItem: e.show,
             onDetails: () => openItem(context, e.show),
             onFocus: (f) => onFocus(e, f),

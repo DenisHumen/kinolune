@@ -179,6 +179,26 @@ void main() {
     });
   });
 
+  test('UpNextController never starts another title by itself', () {
+    fakeAsync((async) {
+      final played = <String>[];
+      final c = UpNextController(onPlay: (i) => played.add(i.request.uri));
+      c.show(
+        UpNextItem(
+          request: const PlayRequest(uri: 'n', title: 'S1E1'),
+          onProgress: (_, _) {},
+          franchiseTitle: 'Railgun',
+        ),
+      );
+      async.elapse(const Duration(minutes: 1));
+      expect(c.phase, UpNextPhase.offered);
+      expect(played, isEmpty);
+      c.playNow();
+      expect(played, ['n']);
+      c.dispose();
+    });
+  });
+
   // SYNC-014: a save every second, so a kill or a power cut loses at most
   // a second.
   testWidgets('a kill at any moment loses at most 1 s', (t) async {

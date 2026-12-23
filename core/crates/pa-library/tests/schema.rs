@@ -123,6 +123,7 @@ const TABLES: &[&str] = &[
     "work_candidates",
     "work_certifications",
     "work_credits",
+    "work_franchise",
     "work_genres",
     "work_metadata",
     "work_ratings",
@@ -575,6 +576,7 @@ fn build_graph(conn: &Connection) -> Graph {
         INSERT INTO twitch_record_rules (profile_id, user_id, categories_filter_json, created_at_ms, updated_at_ms)
             VALUES (2, '141981764', '[\"509658\"]', {now}, {now});
 
+        INSERT INTO work_franchise (work_id, franchise, released) VALUES (30, 7, 200810);
         INSERT INTO work_genres (work_id, provider, name) VALUES (30, 'tmdb', 'Drama');
         INSERT INTO achievement_unlocks (profile_id, achievement_id, unlocked_at_ms)
             VALUES (1, 'first-film', {now});

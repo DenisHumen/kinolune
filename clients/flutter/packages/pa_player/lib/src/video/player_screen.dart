@@ -1200,6 +1200,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (seg.kind == SkipKind.credits &&
         toEnd &&
         next != null &&
+        !next.franchise &&
         !sleepTimer.holdsUpNext) {
       playNext(next, auto: true);
       return;
@@ -1777,7 +1778,9 @@ class PlayerScreenState extends State<PlayerScreen>
     final next = _next;
     if (next == null) return null;
     return (
-      tooltip: PaPlayerStrings.of(context).nextEpisode,
+      tooltip: next.franchise
+          ? PaPlayerStrings.of(context).upNextFranchise
+          : PaPlayerStrings.of(context).nextEpisode,
       run: () => playNext(next),
     );
   }
@@ -2527,12 +2530,12 @@ class _UpNextCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  l.upNext,
+                  item.franchise ? l.upNextFranchise : l.upNext,
                   style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  item.request.title,
+                  item.franchiseTitle ?? item.request.title,
                   key: const ValueKey('up-next-title'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -2542,6 +2545,20 @@ class _UpNextCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (item.franchise &&
+                    item.franchiseTitle != item.request.title) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    item.request.title,
+                    key: const ValueKey('up-next-episode'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: PaTokens.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
                 if (controller.phase == UpNextPhase.countdown) ...[
                   const SizedBox(height: 4),
                   Text(
@@ -2562,7 +2579,11 @@ class _UpNextCard extends StatelessWidget {
                       key: const ValueKey('up-next-play'),
                       onPressed: controller.playNow,
                       icon: const Icon(Icons.play_arrow_rounded),
-                      label: Text(credits == null ? l.playNow : l.nextEpisode),
+                      label: Text(
+                        credits == null || item.franchise
+                            ? l.playNow
+                            : l.nextEpisode,
+                      ),
                     ),
                     if (afterCredits)
                       TextButton(
