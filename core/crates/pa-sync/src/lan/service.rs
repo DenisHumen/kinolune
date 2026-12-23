@@ -926,6 +926,9 @@ impl SyncService {
         let mut state = lock(&self.inner.state);
         state.running = None;
         state.solo = None;
+        // Nobody hears who leaves while the node is stopped (EXT-005); the
+        // next start is told who is visible then.
+        state.visible.clear();
     }
 
     /// Another transport (the shared folder, SYNC-007) wrote changes of
@@ -3591,10 +3594,12 @@ fn watch_visible(
             }
             Err(std_mpsc::RecvTimeoutError::Disconnected) => return,
         };
+        let Some(inner) = weak.upgrade() else { return };
+        let mut state = lock(&inner.state);
+        // The node goes under this lock: nothing is noted after a stop.
         if node.strong_count() == 0 {
             return;
         }
-        let Some(inner) = weak.upgrade() else { return };
         let changed = match event {
             DiscoveryEvent::Found(s) | DiscoveryEvent::Updated(s)
                 if s.kind == ServiceKind::SyncPeer =>
@@ -3602,7 +3607,7 @@ fn watch_visible(
                 match s.id() {
                     Some(id) => {
                         ids.insert(s.instance.to_lowercase(), id.to_owned());
-                        lock(&inner.state).visible.insert(id.to_owned())
+                        state.visible.insert(id.to_owned())
                     }
                     None => false,
                 }
@@ -3611,11 +3616,12 @@ fn watch_visible(
                 kind: ServiceKind::SyncPeer,
                 instance,
             } => match ids.remove(&instance.to_lowercase()) {
-                Some(id) => lock(&inner.state).visible.remove(&id),
+                Some(id) => state.visible.remove(&id),
                 None => false,
             },
             _ => false,
         };
+        drop(state);
         if changed {
             inner.emit(&ServiceEvent::DevicesChanged);
         }
