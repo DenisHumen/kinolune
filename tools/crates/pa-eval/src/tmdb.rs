@@ -362,6 +362,12 @@ impl CascadeSources for EvalSources<'_, '_> {
     fn mal_of_kitsu(&self, kitsu: u64) -> Option<u64> {
         pa_catalog::metadata::mal_of_kitsu(self.mappings?, kitsu)
     }
+
+    fn translate(&self, title: &str) -> Vec<String> {
+        self.call("translator", "titles", "title", title.to_owned())
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default()
+    }
 }
 
 /// Facts of a `tmdb/details` response (the TMDB `/movie/{id}` or

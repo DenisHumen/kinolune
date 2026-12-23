@@ -1104,6 +1104,10 @@ class AppServices extends ChangeNotifier {
   /// anime-offline-database release and the Anime-Lists list. On by default.
   final ValueNotifier<bool> animeDataUpdates = ValueNotifier(true);
 
+  /// Titles nobody knows are translated on the device for the search
+  /// (META-041). On by default.
+  final ValueNotifier<bool> titleTranslation = ValueNotifier(true);
+
   /// Anime recognised by its frames through trace.moe (META-031): the
   /// switch in Settings. On by default since META-042 (ADR-0105); frames
   /// leave the device only once [frameSearchNoticeSeen] is true as well.
@@ -1409,6 +1413,15 @@ class AppServices extends ChangeNotifier {
     await _initAnimeDb(
       await preferences.read(Preferences.animeDataUpdates) != 'false',
     );
+    titleTranslation.value =
+        await preferences.read(Preferences.titleTranslation) != 'false';
+    if (library case final LibraryTitleTranslation t) {
+      t.titleTranslation = titleTranslation.value;
+      // A model is 13 MB: not over mobile data.
+      t.mayDownloadTitleModels = () =>
+          (offline?.network ?? OfflineNetwork.unmetered) ==
+          OfflineNetwork.unmetered;
+    }
     // META-042: on unless the user turned it off; an old explicit 'true'
     // already saw what the switch does.
     final frames = await preferences.read(Preferences.animeFrameSearch);
@@ -1869,9 +1882,18 @@ class AppServices extends ChangeNotifier {
     unawaited(startWatching(scanOnStart: false));
   }
 
+  /// Sources asked for while another scan ran (BUG-228).
+  final _scanQueue = <String>{};
+
   /// Scans one source or all of them; progress is published via [scanProgress].
+  /// One scan at a time: a source asked for during another waits its turn.
   Future<void> scan({String? sourceId}) async {
-    if (_scanRunning) return;
+    if (_scanRunning) {
+      if (sourceId != null && !scanningSources.contains(sourceId)) {
+        _scanQueue.add(sourceId);
+      }
+      return;
+    }
     final targets = sourceId == null
         ? _sources.where((s) => _scannable(s, explicit: false)).toList()
         : _sources
@@ -1914,6 +1936,12 @@ class AppServices extends ChangeNotifier {
       error: errors.isEmpty ? null : errors.join('\n'),
     );
     notifyListeners();
+    // One removed meanwhile starts nothing: on to the next.
+    while (!_scanRunning && _scanQueue.isNotEmpty) {
+      final next = _scanQueue.first;
+      _scanQueue.remove(next);
+      unawaited(scan(sourceId: next));
+    }
     _scanArrived();
   }
 
@@ -2355,6 +2383,17 @@ class AppServices extends ChangeNotifier {
     }
   }
 
+  Future<void> setTitleTranslation(bool value) async {
+    titleTranslation.value = value;
+    if (library case final LibraryTitleTranslation t) {
+      t.titleTranslation = value;
+    }
+    await preferences.write(
+      Preferences.titleTranslation,
+      value ? null : 'false',
+    );
+  }
+
   Future<void> setAnimeDataUpdates(bool value) async {
     animeDataUpdates.value = value;
     final lib = library;
@@ -2501,11 +2540,12 @@ class AppServices extends ChangeNotifier {
   static ReplayGainMode _replayGain(String? name) => ReplayGainMode.values
       .firstWhere((m) => m.name == name, orElse: () => ReplayGainMode.auto);
 
-  /// MUS-009: an audio device for the player alone, on Windows and on Linux
-  /// with a sound server that can hand it over.
+  /// MUS-009: an audio device for the player alone, on Windows, on a Mac and
+  /// on Linux with a sound server that can hand it over.
   static bool get musicExclusiveAvailable =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.macOS ||
           defaultTargetPlatform == TargetPlatform.linux &&
               LinuxExclusiveDevice.available);
 
@@ -2739,6 +2779,7 @@ class AppServices extends ChangeNotifier {
     audioOutputMode.dispose();
     androidPlayer.dispose();
     animeDataUpdates.dispose();
+    titleTranslation.dispose();
     animeFrameSearch.dispose();
     aiFallback.dispose();
     frameSearchNoticeSeen.dispose();
