@@ -12,7 +12,9 @@
 ; The app updates itself by running a newer installer silently:
 ;   kinolune-<v>-windows-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1 /RELAUNCH=1
 ; /UPDATE=1 waits (up to a minute) until the running app has quit;
-; /RELAUNCH=1 starts the new version at the end.
+; /RELAUNCH=1 starts the new version at the end. Without /RELAUNCH=1 (the
+; update on quitting) an app that still runs after the minute was opened
+; again by the user: setup quits and changes nothing (BUG-235).
 ;
 ; Defines (ISCC /D...): AppVersion (semver), AppVersionNumbers (a.b.c.d),
 ; SourceDir (the unpacked zip folder), OutputDir, SetupIcon (optional .ico).
@@ -125,6 +127,14 @@ begin
     begin
       Sleep(500);
       Waited := Waited + 1;
+    end;
+    { The update on quitting, and the user has opened the app again: never
+      close it under them. The app offers the update again by itself. }
+    if CheckForMutexes('{#AppMutexName}') and not RelaunchRequested then
+    begin
+      Log('Kinolune is open again: the update waits for the next time.');
+      Result := False;
+      Exit;
     end;
   end;
   Result := True;

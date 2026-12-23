@@ -469,6 +469,18 @@ void main() {
       },
     );
 
+    test('Windows: the installer leaves a reopened app alone (BUG-235)', () {
+      // No Inno Setup here: the script's own words. The behaviour is
+      // checked by the installer smoke test of release-app.yml.
+      final iss = File('../../../packaging/app/windows/kinolune.iss')
+          .readAsStringSync();
+      final init = iss.substring(iss.indexOf('function InitializeSetup'));
+      final afterWait = init.substring(init.indexOf('Sleep(500)'));
+      expect(afterWait, contains('CheckForMutexes'));
+      expect(afterWait, contains('RelaunchRequested'));
+      expect(afterWait, contains('Result := False'));
+    });
+
     test(
       'notify only: the release is offered, nothing is downloaded',
       () async {
