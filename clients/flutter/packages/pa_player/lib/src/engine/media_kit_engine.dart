@@ -996,7 +996,7 @@ class MediaKitEngine
     _retryExclusive();
     await _ready;
     await _startBuffer(_opened);
-    // Linux: the device is being taken for passthrough (PLAY-DSK-004).
+    // Linux and macOS: the device is being taken for passthrough (PLAY-DSK-004).
     if (_exclusive.passthrough) await _exclusiveStep;
     final p = _player.platform;
     if (!_disposed &&
@@ -1352,7 +1352,7 @@ class MediaKitEngine
     // Diagnostics overrides (mpvOptions) win.
     if (_disposed || p is! mk.NativePlayer) return;
     if (mpvOptions.containsKey('audio-spdif')) return;
-    if (_device is LinuxExclusiveDevice) {
+    if (_device is! MpvExclusiveDevice) {
       _receiver = codecs;
       _exclusive.retry();
       // First of all: [open] waits for the device.
@@ -1368,14 +1368,14 @@ class MediaKitEngine
     }
   }
 
-  /// Given codecs on Windows and Linux: there libmpv stops without sound
+  /// Given codecs on the desktops: there libmpv stops without sound
   /// when the device refuses them.
   final PassthroughGuard _passthrough = PassthroughGuard();
 
-  /// Linux: what the receiver takes. The sound server does not pass it on
-  /// unless the user has set it up, so the player goes to the device itself,
-  /// but only for a track that is one of these; the others stay in the
-  /// desktop's mix, with its volume.
+  /// Linux and macOS: what the receiver takes. The system's mix does not pass
+  /// it on (on Linux unless the user has set it up), so the player goes to the
+  /// device itself, but only for a track that is one of these; the others stay
+  /// in the mix, with its volume.
   String _receiver = '';
   bool _spdifSet = false;
 
