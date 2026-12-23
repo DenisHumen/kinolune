@@ -27,6 +27,8 @@ class MainFlutterWindow: NSWindow {
     // UI-022: kinolune:// links for Dart and the menu bar's "Close Window".
     let messenger = flutterViewController.engine.binaryMessenger
     LaunchLinks.shared.attach(messenger, window: self)
+    // BUG-263: Restart, Shut Down and Log Out wait for Dart.
+    SessionEnd.shared.attach(messenger)
     // PLAY-012: AirPlay for the cast button.
     AirPlayBridge.shared.attach(messenger, view: flutterViewController.view)
     // UI-051: the remote in the notch or the menu bar.
