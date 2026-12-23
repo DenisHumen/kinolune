@@ -22292,6 +22292,7 @@ fn wire__crate__api__sync__CoreSync_cloud_sync_now_impl(
             let api_base_url = <String>::sse_decode(&mut deserializer);
             let api_account_id = <String>::sse_decode(&mut deserializer);
             let api_service_token = <String>::sse_decode(&mut deserializer);
+            let api_heard = <Option<i64>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::sync::CoreSyncError>((move || {
@@ -22314,6 +22315,7 @@ fn wire__crate__api__sync__CoreSync_cloud_sync_now_impl(
                         api_base_url,
                         api_account_id,
                         api_service_token,
+                        api_heard,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -35758,6 +35760,7 @@ impl SseDecode for crate::api::sync::CoreCloudSync {
         let mut var_devices = <u32>::sse_decode(deserializer);
         let mut var_readOnly = <bool>::sse_decode(deserializer);
         let mut var_pending = <i64>::sse_decode(deserializer);
+        let mut var_retryAfterMs = <Option<i64>>::sse_decode(deserializer);
         return crate::api::sync::CoreCloudSync {
             enabled: var_enabled,
             last_sync_ms: var_lastSyncMs,
@@ -35765,6 +35768,7 @@ impl SseDecode for crate::api::sync::CoreCloudSync {
             devices: var_devices,
             read_only: var_readOnly,
             pending: var_pending,
+            retry_after_ms: var_retryAfterMs,
         };
     }
 }
@@ -49081,6 +49085,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::sync::CoreCloudSync {
             self.devices.into_into_dart().into_dart(),
             self.read_only.into_into_dart().into_dart(),
             self.pending.into_into_dart().into_dart(),
+            self.retry_after_ms.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -58110,6 +58115,7 @@ impl SseEncode for crate::api::sync::CoreCloudSync {
         <u32>::sse_encode(self.devices, serializer);
         <bool>::sse_encode(self.read_only, serializer);
         <i64>::sse_encode(self.pending, serializer);
+        <Option<i64>>::sse_encode(self.retry_after_ms, serializer);
     }
 }
 

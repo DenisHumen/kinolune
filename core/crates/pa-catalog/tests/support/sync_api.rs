@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: MPL-2.0
+//! BUG-246: a fake of the account backend's sync API that counts requests.
+//! Files in memory; a device is known by its service token.
+
+use std::collections::BTreeMap;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+
+#[derive(Default)]
+struct State {
+    /// Content and the time of the last change (a counter).
+    files: BTreeMap<String, (Vec<u8>, i64)>,
+    /// Writes by device: what the others are told.
+    writes: BTreeMap<String, i64>,
+    log: Vec<String>,
+    /// Answer 429 with this `Retry-After`.
+    busy: Option<String>,
+}
+
+type Hook = Arc<dyn Fn() + Send + Sync>;
+
+pub struct FakeApi {
+    pub base: String,
+    state: Arc<Mutex<State>>,
+    hook: Arc<Mutex<Hook>>,
+}
+
+impl FakeApi {
+    pub fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let state = Arc::<Mutex<State>>::default();
+        let hook: Arc<Mutex<Hook>> = Arc::new(Mutex::new(Arc::new(|| {})));
+        let (served, hooked) = (Arc::clone(&state), Arc::clone(&hook));
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                serve(stream, &served, &hooked);
+            }
+        });
+        Self { base, state, hook }
+    }
+
+    /// Called while a write is under way.
+    pub fn on_put(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *self.hook.lock().unwrap() = Arc::new(hook);
+    }
+
+    pub fn take_log(&self) -> Vec<String> {
+        std::mem::take(&mut self.state.lock().unwrap().log)
+    }
+
+    pub fn count(&self, method: &str) -> usize {
+        let state = self.state.lock().unwrap();
+        state.log.iter().filter(|l| l.starts_with(method)).count()
+    }
+
+    pub fn writes(&self) -> i64 {
+        self.state.lock().unwrap().writes.values().sum()
+    }
+
+    /// The number `device` is told: how often the others wrote.
+    pub fn others(&self, device: &str) -> i64 {
+        let state = self.state.lock().unwrap();
+        let others = state.writes.iter().filter(|(d, _)| *d != device);
+        others.map(|(_, n)| n).sum()
+    }
+
+    pub fn busy(&self, retry_after: Option<&str>) {
+        self.state.lock().unwrap().busy = retry_after.map(str::to_owned);
+    }
+
+    pub fn forget_files(&self) {
+        self.state.lock().unwrap().files.clear();
+    }
+}
+
+fn serve(mut stream: TcpStream, state: &Mutex<State>, hook: &Mutex<Hook>) {
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let mut line = String::new();
+    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+        return;
+    }
+    let mut parts = line.split_whitespace();
+    let method = parts.next().unwrap().to_owned();
+    let target = parts.next().unwrap().replace("%2F", "/");
+    let mut headers = BTreeMap::new();
+    loop {
+        let mut h = String::new();
+        reader.read_line(&mut h).unwrap();
+        let Some((k, v)) = h.trim_end().split_once(':') else {
+            break;
+        };
+        headers.insert(k.to_ascii_lowercase(), v.trim().to_owned());
+    }
+    let len = headers
+        .get("content-length")
+        .map_or(0, |v| v.parse().unwrap());
+    let mut body = vec![0; len];
+    reader.read_exact(&mut body).unwrap();
+    let device = headers["authorization"].replace("Bearer ", "");
+    if method == "PUT" {
+        let hook = Arc::clone(&hook.lock().unwrap());
+        hook();
+    }
+    let (status, extra, out) = answer(&method, &target, &device, body, &mut state.lock().unwrap());
+    let head = format!(
+        "HTTP/1.1 {status} X\r\ncontent-length: {}\r\n{extra}connection: close\r\n\r\n",
+        out.len()
+    );
+    let _ = stream.write_all(head.as_bytes());
+    let _ = stream.write_all(&out);
+}
+
+fn answer(
+    method: &str,
+    target: &str,
+    device: &str,
+    body: Vec<u8>,
+    state: &mut State,
+) -> (u16, String, Vec<u8>) {
+    state.log.push(format!("{method} {device} {target}"));
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let q: BTreeMap<&str, &str> = query
+        .split('&')
+        .filter_map(|kv| kv.split_once('='))
+        .collect();
+    let name = q.get("path").copied().unwrap_or_default().to_owned();
+    let number = |k: &str| q[k].parse::<usize>().unwrap();
+    let plain = |status: u16, out: &str| (status, String::new(), out.as_bytes().to_vec());
+    if let Some(after) = &state.busy {
+        return (429, format!("retry-after: {after}\r\n"), b"{}".to_vec());
+    }
+    match (method, path) {
+        ("GET", "/v1/sync/files") => {
+            let dir = format!("{}/", q["dir"]);
+            let list: Vec<_> = state
+                .files
+                .iter()
+                .filter(|(k, _)| k.strip_prefix(&dir).is_some_and(|n| !n.contains('/')))
+                .map(|(k, (v, t))| serde_json::json!({"path": k, "size": v.len(), "updated_ms": t}))
+                .collect();
+            plain(200, &serde_json::json!({ "files": list }).to_string())
+        }
+        ("GET", "/v1/sync/file") => {
+            let Some((v, _)) = state.files.get(&name) else {
+                return plain(404, "{}");
+            };
+            let start = number("start").min(v.len());
+            let end = (start + number("len")).min(v.len());
+            let size = format!("x-file-size: {}\r\n", v.len());
+            (200, size, v[start..end].to_vec())
+        }
+        ("PUT", "/v1/sync/file") => {
+            let offset = number("offset");
+            let time: i64 = state.writes.values().sum::<i64>() + 1;
+            let file = state.files.entry(name.clone()).or_default();
+            if offset > file.0.len() {
+                if file.0.is_empty() {
+                    state.files.remove(&name);
+                }
+                return plain(416, "{}");
+            }
+            file.0.truncate(offset);
+            file.0.extend_from_slice(&body);
+            file.1 = time;
+            *state.writes.entry(device.to_owned()).or_default() += 1;
+            plain(200, "{}")
+        }
+        ("DELETE", "/v1/sync/file") => {
+            let status = if state.files.remove(&name).is_some() {
+                204
+            } else {
+                404
+            };
+            plain(status, "")
+        }
+        _ => plain(404, "{}"),
+    }
+}
