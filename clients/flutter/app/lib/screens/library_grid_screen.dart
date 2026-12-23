@@ -1676,12 +1676,7 @@ class _ListRow extends StatelessWidget {
                   child: WatchedDim(
                     watched: b?.state == WatchState.watched,
                     highlighted: focused,
-                    child: Artwork(
-                      url: item.posterUrl,
-                      seed: item.id,
-                      style: ArtStyle.poster,
-                      title: item.title,
-                    ),
+                    child: PosterArt(item: item),
                   ),
                 ),
               ),

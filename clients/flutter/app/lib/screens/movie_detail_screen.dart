@@ -24,6 +24,7 @@ import '../cast/cast_play.dart';
 import '../cast/cast_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../review/field_sources.dart';
 import '../review/frame_search_notice.dart';
 import '../review/review_inbox_screen.dart';
 import '../offline/offline_ui.dart';
@@ -484,6 +485,8 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
               ),
             ),
           ],
+          // META-043: free texts and pictures name their author.
+          SourceCredits(sources: details.fieldSources),
         ],
       ),
     );

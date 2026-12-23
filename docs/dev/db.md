@@ -106,6 +106,7 @@ erDiagram
   profiles ||--o{ smart_shelves : ""
   works ||--o{ work_genres : ""
   works ||--o{ work_credits : ""
+  works ||--o{ work_field_sources : ""
   works ||--o{ work_ratings : ""
   files ||--o{ skip_segments : ""
   files ||--o| skip_analysis : ""
@@ -442,6 +443,10 @@ AniDB-часть аниме-произведения: `anidb_aid`, франши�
 ### `work_genres`
 
 Жанры произведения по провайдеру (`tmdb` — названия на языке метаданных, `anilist` — английские, только если у TMDB жанров нет). Пишет прогон метаданных (`META-013`, `pa_library::views::set_work_genres`); фильтр по жанру сравнивает без учёта регистра.
+
+### `work_field_sources`
+
+Источник каждого поля карточки (`META-043`): `field` (`title`, `year`, `runtime`, `overview`, `genres`, `people`, `poster`, `backdrop`), `provider`, адрес страницы `url`, подпись `credit` (автор и лицензия — её просят CC BY-SA и файлы Commons) и `agreed` — сколько источников дали то же значение. Пишет прогон метаданных вместе с карточкой, показывает страница «Исправить распознавание»; строки уходят вместе с данными провайдеров, когда пользователь выбирает другое совпадение.
 
 ### `work_credits`
 

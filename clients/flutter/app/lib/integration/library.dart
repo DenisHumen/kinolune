@@ -127,9 +127,11 @@ export 'package:pa_library/pa_library.dart'
         CreditPerson,
         ExternalId,
         ExternalRating,
+        FieldSource,
         HdrFormat,
         ItemDetails,
         LibraryDetails,
+        LibraryTitleFrames,
         LibraryOriginalLanguage,
         SeasonArt,
         // UI-036 trailers
