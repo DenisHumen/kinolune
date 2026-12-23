@@ -154,6 +154,7 @@ void main() {
         LinuxExclusiveDevice(
           findOutput: () async => output,
           busy: (_) => busy,
+          shortest: const Duration(milliseconds: 100),
           bus: () => DBusClient(address),
         );
     const usb = AlsaOutput(card: 1, pcm: 'hw:1,0');
@@ -167,7 +168,10 @@ void main() {
       final owner = await other.getNameOwner(_name);
       expect(owner, isNot(other.uniqueName));
       expect(owner, isNotNull);
+      final held = Stopwatch()..start();
       await d.give();
+      // Not at once: the sound server is still putting the card away.
+      expect(held.elapsedMilliseconds, greaterThan(50));
       expect(await other.getNameOwner(_name), isNot(owner));
       expect(d.shared, {'audio-device': 'auto'});
     });
@@ -211,7 +215,7 @@ void main() {
       expect(await ask(0), isFalse);
       expect(lost, 0);
       expect(await ask(100), isTrue);
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await Future<void>.delayed(const Duration(milliseconds: 400));
       expect(lost, 1);
       expect(await other.getNameOwner(_name), isNull);
     });
