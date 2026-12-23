@@ -92,22 +92,6 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(setup.report?.cancelled, true)
     }
 
-    func testASourceOfAnotherDeviceIsReadOnce() async throws {
-        let setup = SetupModel()
-        let service = FixtureSetup(hasPhone: false)
-        await setup.open(service: service)
-        XCTAssertNil(setup.progress)
-        service.arrive(9)
-        await setup.fillArrived()
-        XCTAssertNotNil(setup.progress)
-        setup.stopFilling()
-        try await until("the scan stops") { setup.report != nil }
-        // Still unread (its server may be off): the next change of the
-        // family does not start it again.
-        await setup.fillArrived()
-        XCTAssertNil(setup.progress)
-    }
-
     // BUG-261: the source of another device is read once its password is
     // typed here, also after a wrong one was tried.
     func testARightPasswordStartsReadingTheSource() async throws {
@@ -154,6 +138,22 @@ final class SetupModelTests: XCTestCase {
         try await until("the scan stops") { setup.report != nil }
         // Stopped by hand: looking at the source does not start it again.
         await sources.check(9, setup: setup)
+        XCTAssertNil(setup.progress)
+    }
+
+    func testASourceOfAnotherDeviceIsReadOnce() async throws {
+        let setup = SetupModel()
+        let service = FixtureSetup(hasPhone: false)
+        await setup.open(service: service)
+        XCTAssertNil(setup.progress)
+        service.arrive(9)
+        await setup.fillArrived()
+        XCTAssertNotNil(setup.progress)
+        setup.stopFilling()
+        try await until("the scan stops") { setup.report != nil }
+        // Still unread (its server may be off): the next change of the
+        // family does not start it again.
+        await setup.fillArrived()
         XCTAssertNil(setup.progress)
     }
 
