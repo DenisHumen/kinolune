@@ -114,11 +114,13 @@ fn renumber(
                 .episodes
                 .iter()
                 .map(|x| Numbering {
+                    tvdb_absolute: x
+                        .tvdb_absolute
+                        .or_else(|| x.tmdb.and_then(|t| absolute(t.season, t.episode))),
                     tmdb: x.tmdb.map(|t| SeasonEpisode {
                         season: t.season,
                         episode: t.episode,
                     }),
-                    tvdb_absolute: x.tvdb_absolute,
                     ..Default::default()
                 })
                 .collect();
@@ -417,6 +419,13 @@ fn evidence(
     out
 }
 
+/// The first season counts from the first episode, so `1x16` is also the
+/// 16th episode of the series; the corpus labels some long series by the
+/// running count alone.
+fn absolute(season: u32, episode: u32) -> Option<u32> {
+    (season == 1).then_some(episode)
+}
+
 fn numbering(plan: &FilePlan) -> Vec<Numbering> {
     let n = |v: Option<i64>| v.and_then(|v| u32::try_from(v).ok());
     plan.episodes
@@ -424,6 +433,7 @@ fn numbering(plan: &FilePlan) -> Vec<Numbering> {
         .filter_map(|e| match (n(e.season), n(e.episode), n(e.absolute)) {
             (Some(season), Some(episode), _) => Some(Numbering {
                 tmdb: Some(SeasonEpisode { season, episode }),
+                tvdb_absolute: absolute(season, episode),
                 ..Default::default()
             }),
             (_, None, Some(absolute)) => Some(Numbering {
@@ -846,6 +856,17 @@ mod tests {
             .iter()
             .map(|r| r["ids"]["tmdb"].as_str().unwrap())
             .collect()
+    }
+
+    #[test]
+    fn the_first_season_is_also_the_running_count() {
+        assert_eq!(absolute(1, 16), Some(16));
+        assert_eq!(
+            absolute(2, 4),
+            None,
+            "the size of season 1 is not known here"
+        );
+        assert_eq!(absolute(0, 1), None, "a special");
     }
 
     #[test]

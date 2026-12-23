@@ -329,7 +329,7 @@ daily:
   - {t: "The Late Show with Stephen Colbert", y: 2015}
   - {t: "Conan", y: 2010}
   - {t: "Last Week Tonight with John Oliver", y: 2014}
-  - {t: "Jeopardy!", y: 1984}
+  - {t: "Jeopardy!", y: 1984, wd: Q499767}
   - {t: "WWE Raw", y: 1993}
   - {t: "The View", y: 1997}
   - {t: "Real Time with Bill Maher", y: 2003}
