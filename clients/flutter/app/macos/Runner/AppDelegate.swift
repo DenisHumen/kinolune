@@ -25,7 +25,7 @@ class AppDelegate: FlutterAppDelegate {
     restorationHandler: @escaping ([NSUserActivityRestoring]) -> Void
   ) -> Bool {
     guard let link = SystemLink.of(userActivity) else { return false }
-    LaunchLinks.shared.show(link)
+    SystemLink.open(link)
     return true
   }
 

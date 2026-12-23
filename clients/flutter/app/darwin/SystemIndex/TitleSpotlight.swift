@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // UI-077 (ADR-NNNN): the titles of the catalog in Spotlight.
+import AppIntents
 import CoreSpotlight
 import Foundation
 import UniformTypeIdentifiers

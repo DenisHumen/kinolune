@@ -217,6 +217,15 @@ struct SystemIndexTests {
     #expect(SystemLink.of(NSUserActivity(activityType: "app.kinolune.other")) == nil)
   }
 
+  @Test func aTapThatComesTwiceOpensOnePage() {
+    var echo = LinkEcho()
+    #expect(echo.isNew("kinolune://item/m1", at: 10))
+    #expect(!echo.isNew("kinolune://item/m1", at: 11))
+    #expect(echo.isNew("kinolune://item/m2", at: 11.5))
+    #expect(echo.isNew("kinolune://item/m1", at: 12))
+    #expect(echo.isNew("kinolune://item/m1", at: 12 + LinkEcho.time))
+  }
+
   @Test func spotlightShowsNameYearAndPoster() {
     let title = CatalogTitle(
       id: "m1", title: "First", original: "Primero", year: 2031, show: false, art: "p")

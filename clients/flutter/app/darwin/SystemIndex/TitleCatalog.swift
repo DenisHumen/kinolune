@@ -175,8 +175,10 @@ enum SystemLink {
     return item(id)
   }
 
-  /// Hands a link to Dart, now or when it asks (LaunchLinks).
-  @MainActor static func open(_ link: String) {
+  /// Hands a link to Dart, now or when it asks (LaunchLinks). On the main
+  /// thread.
+  static func open(_ link: String) {
+    guard echo.isNew(link, at: ProcessInfo.processInfo.systemUptime) else { return }
     #if os(macOS)
       LaunchLinks.shared.show(link)
     #else
@@ -184,9 +186,25 @@ enum SystemLink {
     #endif
   }
 
+  private static var echo = LinkEcho()
+
   private static func escape(_ text: String) -> String {
     let plain = CharacterSet(
       charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
     return text.addingPercentEncoding(withAllowedCharacters: plain) ?? ""
+  }
+}
+
+/// One tap on a result of Spotlight may come twice: as an `OpenIntent` and as
+/// a user activity. The second is dropped.
+struct LinkEcho {
+  static let time: TimeInterval = 3
+
+  private var last: (link: String, at: TimeInterval)?
+
+  mutating func isNew(_ link: String, at now: TimeInterval) -> Bool {
+    if let last = last, last.link == link, now - last.at < Self.time { return false }
+    last = (link, now)
+    return true
   }
 }
