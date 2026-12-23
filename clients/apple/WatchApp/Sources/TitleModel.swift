@@ -73,7 +73,11 @@ final class TitleModel: ObservableObject {
     /// The picture that was tapped stays; another one only instead of an old
     /// or a missing one.
     var pictured: WatchCard {
-        guard let key = card.wide, !library.staleArt.contains(key) else { return page?.card ?? card }
+        guard let key = card.wide, !library.staleArt.contains(key) else {
+            // The page of an episode is that of its show; its own card is `play`.
+            let play = page?.play
+            return play?.id == card.id ? play ?? card : page?.card ?? card
+        }
         return card
     }
 

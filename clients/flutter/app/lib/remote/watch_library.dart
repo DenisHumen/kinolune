@@ -209,28 +209,45 @@ class WatchLibrary {
     if (item == null || item.kind == ItemKind.track) return null;
     if (!await _allowed(id)) return null;
     final library = await _libraryId();
-    if (item.kind != ItemKind.show) {
-      final card = _card(
-        library,
-        item,
-        show: await _showOf(item),
-        progress: await _library.progress(id),
-      );
-      return {'card': card, 'play': card};
+    if (item.kind == ItemKind.show) {
+      final episodes = await _showEpisodes(id);
+      final next = showContinueTarget(episodes.episodes)?.episode;
+      return {
+        'card': _card(library, item),
+        if (next != null)
+          'play': _card(
+            library,
+            next.item,
+            show: item,
+            progress: next.progress,
+          ),
+        if (episodes.episodes.isNotEmpty && !_profiles.justWatchActive)
+          'seasons': _seasons(episodes),
+      };
     }
-    final episodes = await _showEpisodes(id);
-    final next = showContinueTarget(episodes.episodes)?.episode;
+    final show = await _showOf(item);
+    final play = _card(
+      library,
+      item,
+      show: show,
+      progress: await _library.progress(id),
+    );
+    // An episode opens the page of its show, with itself to play. The «just
+    // watch» mode has no such page: the show may not be on its screen.
+    if (show == null || _profiles.justWatchActive) {
+      return {'card': play, 'play': play};
+    }
     return {
-      'card': _card(library, item),
-      if (next != null)
-        'play': _card(library, next.item, show: item, progress: next.progress),
-      if (episodes.episodes.isNotEmpty && !_profiles.justWatchActive)
-        'seasons': [
-          for (final n in episodes.seasons)
-            {'n': n, 'count': episodes.inSeason(n).length},
-        ],
+      'card': _card(library, show),
+      'play': play,
+      'seasons': _seasons(await _showEpisodes(show.id)),
     };
   }
+
+  static List<Map<String, Object?>> _seasons(ShowEpisodes episodes) => [
+    for (final n in episodes.seasons)
+      {'n': n, 'count': episodes.inSeason(n).length},
+  ];
 
   Future<Map<String, Object?>?> _episodes(Map<Object?, Object?> args) async {
     final id = args['id'], season = args['season'], offset = _offset(args);

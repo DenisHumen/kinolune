@@ -324,6 +324,17 @@ void main() {
       );
     });
 
+    test('an episode opens its show, with itself to play', () async {
+      final show = await _page(w, 'title', {'id': 's1'});
+      final page = await _page(w, 'title', {'id': 'e1x3'});
+      expect(page['card'], show['card']);
+      expect(page['seasons'], show['seasons']);
+      final play = page['play']! as _Json;
+      expect((play['id'], play['kind']), ('e1x3', 'episode'));
+      expect((play['season'], play['episode']), (1, 3));
+      expect(play['title'], 'Paper Coast');
+    });
+
     test('search finds films and shows only', () async {
       final p = await _page(w, 'search', {'q': ' film '});
       expect(_cards(p), hasLength(20));
@@ -363,7 +374,7 @@ void main() {
         ]),
       );
       Future<_Json> card(String id) async =>
-          (await _page(w, 'title', {'id': id}))['card']! as _Json;
+          (await _page(w, 'title', {'id': id}))['play']! as _Json;
       final long = (await card('m1'))['title']! as String;
       expect(long.characters.length, 80);
       expect(long, endsWith('👨‍👩‍👧…'));
@@ -466,8 +477,11 @@ void main() {
           _episode(1, 2),
         ]),
       );
-      Future<_Json> card(String id) async =>
-          (await _page(w, 'title', {'id': id}))['card']! as _Json;
+      Future<_Json> card(String id) async {
+        final p = await _page(w, 'title', {'id': id});
+        return p[id == 's1' ? 'card' : 'play']! as _Json;
+      }
+
       final show = await card('s1');
       final first = await card('e1x1'), second = await card('e1x2');
       expect(first['art'], show['art']);
@@ -669,6 +683,11 @@ void main() {
       final show = await _page(w, 'title', {'id': 'show-moonlit-bureau'});
       expect(show, isNot(contains('seasons')));
       expect((show['play']! as _Json)['id'], 'show-moonlit-bureau-s2e4');
+      // The show of this one is not on the screen: only the episode is told.
+      final page = await _page(w, 'title', {'id': 'show-signal-fires-s1e4'});
+      expect(page.keys, ['card', 'play']);
+      expect((page['card']! as _Json)['id'], 'show-signal-fires-s1e4');
+      expect(page['play'], page['card']);
     });
 
     test('what may be started', () async {
