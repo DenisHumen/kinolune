@@ -164,8 +164,9 @@ void main() {
         library: _Translating(bytes: 18046308),
       );
       await open(t, services, formFactor: ff);
-      await t.ensureVisible(delete);
-      await settle(t, 2);
+      await Scrollable.ensureVisible(t.element(tile), alignment: 0.4);
+      await settle(t, 4);
+      expect(delete, findsOneWidget);
       expect(t.takeException(), isNull);
       await capture(t, 'title-translation-$name');
       await close(t);

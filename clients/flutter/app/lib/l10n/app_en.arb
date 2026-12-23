@@ -8306,8 +8306,8 @@
   "@settingsTitleTranslation": {
     "description": "Switch (META-041): a Russian or Ukrainian title no database knows is translated to English on the device and searched again."
   },
-  "settingsTitleTranslationSubtitle": "Titles no database knows are searched in English. The translation runs on the device",
-  "settingsTitleTranslationSubtitleSize": "Titles no database knows are searched in English. The translation runs on the device; the first time it downloads up to {size} per language, not over mobile data",
+  "settingsTitleTranslationSubtitle": "Titles no database knows are searched in English. Translated on the device",
+  "settingsTitleTranslationSubtitleSize": "Titles no database knows are searched in English. Translated on the device, up to {size} to download per language",
   "@settingsTitleTranslationSubtitleSize": {
     "description": "Subtitle of the switch; size is like «13 MB».",
     "placeholders": {

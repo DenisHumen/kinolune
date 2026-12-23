@@ -74,7 +74,7 @@ class _TitleTranslationSettingsState extends State<TitleTranslationSettings> {
           valueListenable: services.titleTranslation,
           builder: (context, on, _) => SettingsSwitchTile(
             key: const ValueKey('settings-title-translation'),
-            icon: Icons.g_translate,
+            icon: Icons.manage_search,
             title: l.settingsTitleTranslation,
             subtitle: models == null
                 ? l.settingsTitleTranslationSubtitle
@@ -93,6 +93,7 @@ class _TitleTranslationSettingsState extends State<TitleTranslationSettings> {
             subtitle: l.settingsTitleModelsSize(
               formatSize(l, locale, models.bytes),
             ),
+            trailing: const SizedBox.shrink(),
             onTap: _delete,
           ),
       ],
