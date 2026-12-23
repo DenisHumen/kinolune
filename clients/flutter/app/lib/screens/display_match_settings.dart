@@ -19,8 +19,8 @@ import '../widgets/settings_tiles.dart';
 /// диапазона» stays hidden until the app plays through Media3 (UI-013).
 const kNativeHdrPlayback = false;
 
-/// «Частота монитора как у видео» (PLAY-DSK-008): Windows and Linux, in a
-/// window and in TV mode alike.
+/// «Частота монитора как у видео» (PLAY-DSK-008, PLAY-APL-009): in a window
+/// and in TV mode alike.
 Widget monitorFrameRateTile(BuildContext context) {
   final services = Services.of(context);
   final l = context.l10n;
