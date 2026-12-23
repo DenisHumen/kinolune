@@ -19,6 +19,7 @@
 //! pa-eval episodes --report CUR.json [--baseline BASE.json] [--categories A1,A2,A3,A4,A16]
 //!             [--schemes anidb,tmdb] [--target-pct 97] [--md OUT.md]
 //! pa-eval parse [--json OUT.json] [--md OUT.md] CORPUS.jsonl...
+//! pa-eval prelabel DUMP.jsonl > PRELABELS.jsonl
 //! pa-eval external [--guessit SUITE.yml]... [--anitomy DATA.json] [--source TEXT]...
 //!             [--min-case-pct 85] [--json OUT.json] [--md OUT.md]
 //!             [--cases OUT.jsonl] [--misses OUT.jsonl]
@@ -74,6 +75,7 @@ const USAGE: &str = "usage:
   pa-eval episodes --report CUR.json [--baseline BASE.json] [--categories A1,A2,A3,A4,A16]
               [--schemes anidb,tmdb] [--target-pct 97] [--md OUT.md]
   pa-eval parse [--json OUT.json] [--md OUT.md] CORPUS.jsonl...
+  pa-eval prelabel DUMP.jsonl > PRELABELS.jsonl
   pa-eval external [--guessit SUITE.yml]... [--anitomy DATA.json] [--source TEXT]...
               [--min-case-pct 85] [--json OUT.json] [--md OUT.md]
               [--cases OUT.jsonl] [--misses OUT.jsonl]
@@ -89,6 +91,7 @@ fn main() -> ExitCode {
         Some("errors") => cmd_errors(&args[1..]),
         Some("episodes") => cmd_episodes(&args[1..]),
         Some("parse") => cmd_parse(&args[1..]),
+        Some("prelabel") => cmd_prelabel(&args[1..]),
         Some("external") => cmd_external(&args[1..]),
         Some("positions") => cmd_positions(&args[1..]),
         Some("-h" | "--help") => {
@@ -513,6 +516,16 @@ fn cmd_parse(args: &[String]) -> Result<ExitCode, String> {
         Some(path) => write(path, &report.to_markdown())?,
         None => print!("{}", report.to_markdown()),
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The parser's reading of every name of a library dump, for the labelling
+/// tool (META-019). The dump has no labels yet, so it is not a corpus.
+fn cmd_prelabel(args: &[String]) -> Result<ExitCode, String> {
+    let [path] = args else {
+        return Err(USAGE.to_owned());
+    };
+    print!("{}", pa_eval::parsing::prelabel(&read(path)?)?);
     Ok(ExitCode::SUCCESS)
 }
 
