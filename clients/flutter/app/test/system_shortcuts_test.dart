@@ -13,6 +13,8 @@ import 'package:kinolune/platform/app_links.dart';
 import 'package:kinolune/platform/continue_widget.dart';
 import 'package:kinolune/platform/system_shortcuts.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:pa_player/pa_player.dart'
+    show MediaSessionInfo, MediaSessionKind;
 
 import 'support/test_app.dart';
 
