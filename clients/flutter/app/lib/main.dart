@@ -144,7 +144,7 @@ Future<void> main(List<String> args) async {
   Haptics.instance.supported = formFactor == FormFactor.phone;
   // PLAY-023: a film's bass in the hand; on by itself on the iPhone only.
   FilmHaptics.instance.onByDefault = Platform.isIOS;
-  await FilmHaptics.instance.detect();
+  unawaited(FilmHaptics.instance.detect());
   // UI-065: soft interface sounds, on by default on TV only (Android plays
   // them; elsewhere the backend is silent); never over a video.
   UiSounds.instance

@@ -2,6 +2,8 @@
 //
 // PLAY-023: settings, rules, the sound and the motor together, on fakes.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +27,12 @@ class _Film implements FilmSoundSource {
   int stops = 0;
   bool running = false;
   double rate = 1;
+
+  /// The engine takes its time to stop.
+  Completer<void>? slowStop;
+
+  /// The engine is gone and says so with an error.
+  bool gone = false;
 
   /// The place of the film at [_at].
   double _place = 0;
@@ -58,10 +66,13 @@ class _Film implements FilmSoundSource {
   }
 
   @override
-  Future<void> stop() async => stops++;
+  Future<void> stop() async {
+    stops++;
+    await slowStop?.future;
+  }
 
   @override
-  Future<double?> heard() async => place;
+  Future<double?> heard() async => gone ? throw StateError('gone') : place;
 
   @override
   List<SoundWindow> read() {
@@ -276,6 +287,30 @@ void main() {
     play();
     await run(tester, 100);
     expect(film.starts, 1);
+    expect(fake.batches, isEmpty);
+    await end(tester);
+  });
+
+  testWidgets('the motor is let go before the engine is done', (tester) async {
+    await begin(tester);
+    play();
+    await run(tester, 200);
+    film.slowStop = Completer<void>();
+    final done = session!.dispose();
+    await tester.pump();
+    expect(film.stops, 1);
+    expect(fake.stops, 1, reason: 'the next player may have it by now');
+    film.slowStop!.complete();
+    await done;
+    expect(fake.stops, 1);
+  });
+
+  testWidgets('a clock that fails is no error of the app', (tester) async {
+    await begin(tester);
+    film.gone = true;
+    play();
+    await run(tester, 200);
+    expect(tester.takeException(), isNull);
     expect(fake.batches, isEmpty);
     await end(tester);
   });

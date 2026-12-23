@@ -6,7 +6,6 @@
 // measure them, though: a side branch of an `af` filter mixes to mono, cuts
 // the bass out, takes the level of every 12 ms and prints it with its time
 // into a pipe. The film's own sound passes through unchanged.
-import 'dart:async';
 import 'dart:convert' show ascii;
 import 'dart:ffi';
 import 'dart:io' show Platform;

@@ -299,9 +299,11 @@ class FilmHapticsSession {
       _timer?.cancel();
       _timer = null;
       _scheduler.reset();
-      await source.stop();
+      // The hand first: the engine may take a while, longest when it is
+      // being disposed, and the next player may have the motor by then.
       await service.backend.flush();
       await service.backend.stop();
+      await source.stop();
     }
   }
 
@@ -346,6 +348,11 @@ class FilmHapticsSession {
     final double? heard;
     try {
       heard = await source.heard();
+    } catch (e) {
+      // The engine went away while it was asked.
+      debugPrint('Film haptics: clock: $e');
+      _nextClock = before + clockEvery;
+      return;
     } finally {
       _asking = false;
     }
