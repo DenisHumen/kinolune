@@ -259,6 +259,8 @@ class _PlayerVolumeState extends State<PlayerVolume> {
           onPressed: widget.onMute,
         ),
         Semantics(
+          // BUG-211: its own node, or the title of the film joins the label.
+          container: true,
           slider: true,
           label: PaPlayerStrings.of(context).volume,
           value: '${(value * 100).round()} %',

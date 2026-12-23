@@ -82,14 +82,18 @@ import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_native.dart';
 import '../../twitch/twitch_service.dart';
 import '../../twitch/twitch_skip_chatting.dart';
+import '../../twitch/twitch_watch_host.dart'
+    show twitchPlayLinkKind, twitchReplyLinkKind;
 import '../../twitch/twitch_watch_remote.dart';
 import '../../widgets/error_boundary.dart';
 import '../../widgets/k_slider.dart';
-import 'channel/channel_links.dart' show ChannelLinksData, loadChannelPanels;
+import 'channel/channel_links.dart'
+    show ChannelLinksData, channelLinkToPhone, loadChannelPanels;
 import 'twitch_chat_links.dart';
 import 'twitch_clip.dart';
 import 'twitch_follow.dart';
 import 'twitch_record_live.dart';
+import 'twitch_tv_panel.dart';
 import 'twitch_widgets.dart';
 import '../../widgets/k_overlays.dart';
 
@@ -1143,6 +1147,10 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                 !isLive &&
                 _chapters.length > 1 &&
                 FormFactorScope.of(context) == FormFactor.tv,
+            // TWI-021: «вниз» on the remote.
+            onArrowDown: FormFactorScope.of(context) == FormFactor.tv
+                ? () => unawaited(openTvPanel(context))
+                : null,
             timelineHeader: isLive || _chapters.length < 2
                 ? null
                 : (context, s) => TwitchChapterStrip(
@@ -1447,6 +1455,61 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       ),
     );
     if (picked != null) await setQuality(picked);
+  }
+
+  /// The information panel of a TV (TWI-021): what plays, the chapters,
+  /// quality, latency, the chat and the phone.
+  Future<void> openTvPanel(BuildContext context) async {
+    if (_quality == null || _tvPanelOpen) return;
+    _tvPanelOpen = true;
+    _playerKey.currentState?.osd.hide();
+    try {
+      await showTwitchTvPanel(context, model: () => _tvPanelModel(context));
+    } finally {
+      _tvPanelOpen = false;
+    }
+  }
+
+  var _tvPanelOpen = false;
+
+  TwitchTvPanelModel _tvPanelModel(BuildContext context) {
+    final l = context.l10n;
+    final login = widget.target.login ?? '';
+    final twitch = _services.twitch;
+    final live = isLive && login.isNotEmpty
+        ? twitch.liveOf(twitch.channelOf(login))
+        : null;
+    final position = _engine?.state.value.position ?? Duration.zero;
+    final toPhone = channelLinkToPhone;
+    final hasChat = (isLive && _chat != null) || _replay != null;
+    return TwitchTvPanelModel(
+      title: _title(context),
+      category: isLive ? live?.gameName : null,
+      chapters: isLive || _chapters.length < 2 ? const [] : _chapters,
+      position: position,
+      onChapter: seekTo,
+      quality: qualityLabel(l, _quality!),
+      onQuality: () => _chooseQuality(context),
+      latency: !playingLive
+          ? null
+          : _mode == LiveLatencyMode.lowLatency
+          ? l.twitchPlayerLowLatency
+          : l.twitchPlayerStable,
+      onLatency: () => _chooseMode(context),
+      chatOn: hasChat ? _chatOn ?? true : null,
+      onChat: toggleChat,
+      onReply: toPhone == null || !isLive || login.isEmpty
+          ? null
+          : () => toPhone(widget.target.url, kind: twitchReplyLinkKind),
+      onPhone: toPhone == null || (isLive && login.isEmpty)
+          ? null
+          : () => toPhone(
+              isLive
+                  ? widget.target.url
+                  : '${widget.target.url}?t=${position.inSeconds}s', // l10n-ignore
+              kind: twitchPlayLinkKind,
+            ),
+    );
   }
 
   Future<void> _chooseMode(BuildContext context) async {

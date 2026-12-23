@@ -85,6 +85,36 @@ final class SampleBufferEngineMediaTests: XCTestCase {
         return engine
     }
 
+    /// A hidden app: the sound and the clock go on, the picture comes back
+    /// from the same decoder, and a film may end meanwhile.
+    func testHiddenAppPlaysOnWithoutThePicture() throws {
+        let engine = try play(TestMedia.directory("PA_PLAYER_FIXTURES").appendingPathComponent("contract-1.mkv"))
+        defer { try? engine.closeEngine() }
+        XCTAssertNil(engine.state().error)
+        let path = engine.videoPath
+        engine.setVideoSuspended(true)
+        let hiddenAt = try XCTUnwrap(engine.playbackClockMs)
+        XCTAssertTrue(waitUntil(timeout: 10) { (engine.playbackClockMs ?? 0) > hiddenAt + 1500 })
+        XCTAssertFalse(engine.state().buffering)
+
+        // Seeking from the lock screen does not wait for a picture.
+        try engine.seek(positionMs: 500)
+        XCTAssertTrue(engine.settle())
+        XCTAssertTrue(waitUntil(timeout: 10) { (engine.playbackClockMs ?? 0) > 1000 })
+
+        engine.setVideoSuspended(false)
+        XCTAssertTrue(engine.settle())
+        XCTAssertEqual(engine.videoPath, path)
+        let shownAt = try XCTUnwrap(engine.playbackClockMs)
+        XCTAssertTrue(waitUntil(timeout: 10) { (engine.playbackClockMs ?? 0) > shownAt + 500 })
+        XCTAssertNotEqual(engine.displayLayer.status, .failed)
+        XCTAssertNil(engine.state().error)
+
+        engine.setVideoSuspended(true)
+        try engine.seek(positionMs: engine.state().durationMs - 400)
+        XCTAssertTrue(waitUntil(timeout: 10) { engine.state().completed })
+    }
+
     /// Every MKV of QA-002 opens and its clock moves, whatever decodes it.
     func testQAMediaMKVsPlay() throws {
         let dir = try TestMedia.directory("PA_QA_MEDIA")
@@ -133,7 +163,7 @@ final class SampleBufferEngineMediaTests: XCTestCase {
 }
 
 final class SampleBufferFormatTests: XCTestCase {
-    private static let codecs = ["h264", "hevc", "av1", "vp9"].reduce(into: [String: UnsafeMutablePointer<CChar>]()) {
+    private static let codecs = ["h264", "hevc", "av1", "vp9", "truehd", "eac3", "dts"].reduce(into: [String: UnsafeMutablePointer<CChar>]()) {
         $0[$1] = strdup($1)
     }
 
@@ -167,6 +197,26 @@ final class SampleBufferFormatTests: XCTestCase {
         seven.dovi_profile = 7
         XCTAssertEqual(SampleBufferFormats.dynamicRange(seven), .hdr10, "the base layer of profile 7")
         XCTAssertNil(SampleBufferFormats.playedDolbyVision(seven))
+    }
+
+    /// PLAY-APL-008: Atmos in E-AC-3 goes to the receiver, in TrueHD it is
+    /// lost with the decoding.
+    func testSoundObjects() {
+        var truehd = stream("truehd")
+        truehd.channels = 8
+        XCTAssertNil(SampleBufferFormats.objects(truehd, passthrough: false, channelsOut: 8))
+        truehd.lossless_objects = true
+        XCTAssertEqual(SampleBufferFormats.objects(truehd, passthrough: false, channelsOut: 0),
+                       .lost(format: "Dolby Atmos", channels: 8))
+        var dts = stream("dts")
+        dts.lossless_objects = true
+        XCTAssertEqual(SampleBufferFormats.objects(dts, passthrough: false, channelsOut: 6),
+                       .lost(format: "DTS:X", channels: 6))
+        var eac3 = stream("eac3")
+        eac3.atmos = true
+        XCTAssertEqual(SampleBufferFormats.objects(eac3, passthrough: true, channelsOut: 0), .kept)
+        XCTAssertEqual(SampleBufferFormats.objects(eac3, passthrough: false, channelsOut: 6),
+                       .lost(format: "Dolby Atmos", channels: 6))
     }
 
     func testAnnexB() {

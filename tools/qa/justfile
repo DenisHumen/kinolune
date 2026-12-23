@@ -28,3 +28,7 @@ media-library *args:
 # Unit tests of the media tooling (no FFmpeg needed)
 media-selftest:
     python3 -m unittest discover -s {{media_tools}} -p 'test_*.py'
+
+# Playback matrix (QA-003): `cases`, `libmpv`, `report`; see tools/qa/playback/README.md
+playback-matrix *args:
+    python3 {{source_directory()}}/playback/matrix.py {{args}}

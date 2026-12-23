@@ -15,6 +15,16 @@ public final class MPVMetalLayer: CAMetalLayer {
             }
         }
     }
+
+    /// BUG-214: nobody else sets the size. A layer without one makes libmpv
+    /// give up on the video and play the sound alone, so an empty view gets
+    /// the smallest size the setter takes; libmpv picks a new one up itself.
+    func fit(_ size: CGSize, scale: CGFloat) {
+        contentsScale = scale
+        let pixels = CGSize(width: max(2, (size.width * scale).rounded()),
+                            height: max(2, (size.height * scale).rounded()))
+        if drawableSize != pixels { drawableSize = pixels }
+    }
 }
 
 #if canImport(UIKit)
@@ -44,7 +54,16 @@ public final class MPVVideoView: UIView {
     private func setUp() {
         backgroundColor = .black
         metalLayer.framebufferOnly = true
-        metalLayer.contentsScale = UIScreen.main.nativeScale
+        fitLayer()
+    }
+
+    override public func layoutSubviews() {
+        super.layoutSubviews()
+        fitLayer()
+    }
+
+    private func fitLayer() {
+        (layer as? MPVMetalLayer)?.fit(bounds.size, scale: UIScreen.main.nativeScale)
     }
 }
 
@@ -53,7 +72,8 @@ import AppKit
 
 /// A layer-hosting view with an `MPVMetalLayer` (macOS).
 public final class MPVVideoView: NSView {
-    public let metalLayer: CAMetalLayer = MPVMetalLayer()
+    private let mpvLayer = MPVMetalLayer()
+    public var metalLayer: CAMetalLayer { mpvLayer }
 
     override public init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -70,11 +90,26 @@ public final class MPVVideoView: NSView {
         metalLayer.backgroundColor = NSColor.black.cgColor
         layer = metalLayer
         wantsLayer = true
+        fitLayer()
+    }
+
+    override public func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        fitLayer()
+    }
+
+    override public func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        fitLayer()
     }
 
     override public func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        metalLayer.contentsScale = window?.backingScaleFactor ?? 1
+        fitLayer()
+    }
+
+    private func fitLayer() {
+        mpvLayer.fit(bounds.size, scale: window?.backingScaleFactor ?? 1)
     }
 }
 #endif

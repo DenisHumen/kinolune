@@ -19,10 +19,10 @@ internal object MkvAttachments {
 
     const val MAX_TOTAL_BYTES = 64L * 1024 * 1024
     private const val WINDOW = 64 * 1024
-    private const val MAX_TOP_LEVEL = 256
+    internal const val MAX_TOP_LEVEL = 256
 
-    private const val ID_EBML = 0x1A45DFA3L
-    private const val ID_SEGMENT = 0x18538067L
+    internal const val ID_EBML = 0x1A45DFA3L
+    internal const val ID_SEGMENT = 0x18538067L
     private const val ID_SEEK_HEAD = 0x114D9B74L
     private const val ID_SEEK = 0x4DBBL
     private const val ID_SEEK_ID = 0x53ABL
@@ -32,7 +32,7 @@ internal object MkvAttachments {
     private const val ID_FILE_NAME = 0x466EL
     private const val ID_FILE_MIME = 0x4660L
     private const val ID_FILE_DATA = 0x465CL
-    private const val ID_CLUSTER = 0x1F43B675L
+    internal const val ID_CLUSTER = 0x1F43B675L
 
     private val FONT_MIMES = setOf(
         "application/x-truetype-font", "application/x-font-ttf", "application/x-font-otf",
@@ -117,9 +117,9 @@ internal object MkvAttachments {
     }
 
     /** An element: [size] is -1 for "unknown size". */
-    private class Element(val id: Long, val dataStart: Long, val size: Long)
+    internal class Element(val id: Long, val dataStart: Long, val size: Long)
 
-    private class Reader(private val source: Source) {
+    internal class Reader(private val source: Source) {
         private var windowStart = 0L
         private var window = ByteArray(0)
 

@@ -230,7 +230,7 @@ void main() {
     await settle(t, 8);
     expect(_key('item-file-info'), findsOneWidget);
     expect(find.text(l.libraryMenuFileInfo), findsOneWidget);
-    expect(find.text('matroska,webm'), findsOneWidget);
+    expect(find.text('MKV'), findsOneWidget);
     expect(
       find.textContaining('/media/Movies/Alpha Station.mkv'),
       findsWidgets,

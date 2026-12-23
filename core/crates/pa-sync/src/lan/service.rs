@@ -20,8 +20,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use pa_discovery::{
-    Advertiser, Announcement, DeviceClass, Discovery, DiscoveryEvent, MdnsBackend, MdnsConfig,
-    PlatformAdvertiser, PlatformBackend, PlatformBrowser, Registration, ServiceKind, host_for_id,
+    Advertiser, Announcement, DeviceClass, DiscoveredService, Discovery, DiscoveryEvent,
+    MdnsBackend, MdnsConfig, PlatformAdvertiser, PlatformBackend, PlatformBrowser, Registration,
+    ServiceKind, host_for_id,
 };
 use pa_model::MediaKey;
 use pa_pairing::pair::{Invitation, Joined, PairingCode, QR_PREFIX, QrInvite};
@@ -164,6 +165,10 @@ impl ServiceConfig {
         self.dir.join("roster.json")
     }
 
+    fn alone_path(&self) -> PathBuf {
+        self.dir.join(ALONE_FILE)
+    }
+
     fn shared_path(&self) -> PathBuf {
         self.dir.join("shared.json")
     }
@@ -246,14 +251,25 @@ pub struct NearbyFamily {
     pub family_id: String,
     /// Names of its visible devices, sorted.
     pub devices: Vec<String>,
-    /// How many of this device's network sources a lone device of this
-    /// family has too (BUG-072): compared by [`source_mark`] only.
+    /// How many of this device's network sources a device of this family
+    /// has too (BUG-072): compared by [`source_mark`] only.
     pub shared_sources: usize,
 }
 
 /// TXT key of a lone device's source marks (BUG-072): [`source_mark`]s,
 /// comma-separated.
 pub const TXT_SOURCES: &str = "src";
+
+/// TXT key of a family member's answer to a lone device (BUG-072): the same
+/// offer as a lone device's, with the marks of [`TXT_SOURCES`] both have.
+/// Other members do not answer it.
+pub const TXT_MEMBER: &str = "mem";
+
+/// Written into [`ServiceConfig::dir`] while this device is not joined with
+/// others, removed once it is (BUG-072): what looks at the network while the
+/// app is closed reads it (`pa-server-notice`, the Android check).
+/// `{"v":1,"device_id":"…","marks":["…"]}`.
+pub const ALONE_FILE: &str = "alone.json";
 
 /// At most this many marks go into the TXT record.
 pub const MAX_SOURCE_MARKS: usize = 16;
@@ -293,6 +309,17 @@ pub fn source_mark(address: &str) -> Option<String> {
         .chain_update(normalized.as_bytes())
         .finalize();
     Some(digest[..4].iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// The family a `_alpha-pair._tcp` service offers to join; `None` for the
+/// steps of a join (SYNC-015).
+fn offered_family(s: &DiscoveredService) -> Option<&str> {
+    let step = [TXT_JOIN, TXT_FOR, TXT_ACK]
+        .iter()
+        .any(|k| s.txt.get(k).is_some());
+    (s.kind == ServiceKind::Pairing && !step)
+        .then(|| s.txt.get(TXT_FAMILY))
+        .flatten()
 }
 
 fn valid_mark(mark: &str) -> bool {
@@ -619,6 +646,8 @@ struct State {
     solo: Option<Registration>,
     /// Marks of this device's network sources (BUG-072), sorted.
     source_marks: Vec<String>,
+    /// While paired: the marks `solo` answers lone devices with, sorted.
+    answered: Vec<String>,
 }
 
 struct Mdns {
@@ -719,6 +748,20 @@ impl crate::folder::FolderPeer for SyncService {
 
     fn library_changed(&self) {
         self.library_changed();
+    }
+}
+
+impl crate::folder::CloudPeer for SyncService {
+    fn cloud_pending(&self) {
+        self.cloud_pending();
+    }
+
+    fn family_mail(&self) -> std::result::Result<Option<(String, String)>, String> {
+        self.family_mail().map_err(|e| e.to_string())
+    }
+
+    fn take_family_mail(&self, text: &str) -> std::result::Result<bool, String> {
+        self.take_family_mail(text).map_err(|e| e.to_string())
     }
 }
 
@@ -1034,6 +1077,8 @@ impl SyncService {
     /// [`source_mark`]s go into the lone device's offer on mDNS, so another
     /// lone device with the same source can say so. Local folders are
     /// skipped; at most [`MAX_SOURCE_MARKS`]. Re-announces only on change.
+    /// A device of a family announces none by itself: while a lone device is
+    /// in sight, it answers with those of its marks both have.
     pub fn set_source_marks(&self, addresses: &[String]) {
         Inner::set_source_marks(&self.inner, addresses);
     }
@@ -2117,12 +2162,15 @@ impl Inner {
             state.port = node.local_addr().port();
             state.published.clear();
             state.solo = None;
+            state.answered.clear();
             state.running = Some(Running {
                 node,
                 _tasks: tasks,
                 _announcement: announcement,
             });
         }
+        self.note_alone();
+        self.answer_lone();
         self.flush.notify_one();
         self.emit(&ServiceEvent::DevicesChanged);
         Ok(true)
@@ -2558,12 +2606,32 @@ impl Inner {
     /// While unpaired: offers this device as a family to join on mDNS
     /// (SYNC-015) and watches for requests. Safe to call again.
     fn announce_solo(self: &Arc<Self>) {
+        self.note_alone();
         let Some(mdns) = self.mdns() else { return };
         self.watch_joins(&mdns);
         let mut state = lock(&self.state);
-        if state.solo.is_some() || Self::paired(&state) {
+        if Self::paired(&state) {
             return;
         }
+        if !state.answered.is_empty() {
+            // Left from the family.
+            state.answered.clear();
+            state.solo = None;
+        }
+        if state.solo.is_none() {
+            state.solo = self.announce_offer(&mdns, &state, &state.source_marks, false);
+        }
+    }
+
+    /// This device's offer on mDNS: to join it, or (`member`) the answer of
+    /// a family to a lone device with the same sources.
+    fn announce_offer(
+        &self,
+        mdns: &Mdns,
+        state: &State,
+        marks: &[String],
+        member: bool,
+    ) -> Option<Registration> {
         let mut txt = vec![
             ("txtvers".into(), "1".into()),
             ("id".into(), self.identity.device_id().to_owned()),
@@ -2572,10 +2640,13 @@ impl Inner {
                 join_proto::TXT_KIND.into(),
                 kind_of(self.config.class).as_str().into(),
             ),
-            (TXT_FAMILY.into(), self.own_family_id(&state)),
+            (TXT_FAMILY.into(), self.own_family_id(state)),
         ];
-        if !state.source_marks.is_empty() {
-            txt.push((TXT_SOURCES.into(), state.source_marks.join(",")));
+        if !marks.is_empty() {
+            txt.push((TXT_SOURCES.into(), marks.join(",")));
+        }
+        if member {
+            txt.push((TXT_MEMBER.into(), "1".into()));
         }
         let a = Announcement {
             kind: ServiceKind::Pairing,
@@ -2584,11 +2655,77 @@ impl Inner {
             port: join_proto::ANNOUNCE_PORT,
             txt,
         };
-        state.solo = mdns
-            .advertiser
+        mdns.advertiser
             .announce(&a)
             .inspect_err(|e| tracing::warn!(error = %e, "join: offer not announced"))
-            .ok();
+            .ok()
+    }
+
+    /// While paired: tells the lone devices in sight which of the marks they
+    /// announce this device has too (BUG-072). Nothing they did not say
+    /// themselves goes on the LAN, and nothing at all without them.
+    fn answer_lone(self: &Arc<Self>) {
+        let Some(mdns) = self.mdns() else { return };
+        let offers = mdns.discovery.services_of(ServiceKind::Pairing);
+        let mut state = lock(&self.state);
+        if !Self::paired(&state) {
+            return;
+        }
+        let own = self.own_family_id(&state);
+        let theirs: HashSet<&str> = offers
+            .iter()
+            .filter(|s| s.txt.get(TXT_MEMBER).is_none())
+            .filter(|s| offered_family(s).is_some_and(|f| f != own))
+            .filter_map(|s| s.txt.get(TXT_SOURCES))
+            .flat_map(|marks| marks.split(','))
+            .collect();
+        let both: Vec<String> = state
+            .source_marks
+            .iter()
+            .filter(|m| theirs.contains(m.as_str()))
+            .cloned()
+            .collect();
+        if state.answered == both {
+            return;
+        }
+        // The old one goes first: both have the same name.
+        state.solo = None;
+        if !both.is_empty() {
+            state.solo = self.announce_offer(&mdns, &state, &both, true);
+        }
+        state.answered = both;
+    }
+
+    /// Keeps [`ALONE_FILE`] in step with the family.
+    fn note_alone(&self) {
+        let path = self.config.alone_path();
+        let text = {
+            let state = lock(&self.state);
+            (!Self::paired(&state)).then(|| {
+                serde_json::json!({
+                    "v": 1,
+                    "device_id": self.identity.device_id(),
+                    "marks": state.source_marks,
+                })
+                .to_string()
+            })
+        };
+        let done = match text {
+            None => match std::fs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            },
+            Some(text) if std::fs::read_to_string(&path).is_ok_and(|old| old == text) => Ok(()),
+            Some(text) => {
+                let tmp = path.with_extension("tmp");
+                std::fs::create_dir_all(&self.config.dir)
+                    .and_then(|()| std::fs::write(&tmp, text))
+                    .and_then(|()| std::fs::rename(&tmp, &path))
+            }
+        };
+        if let Err(e) = done {
+            tracing::warn!(error = %e, "sync: {ALONE_FILE} not written");
+        }
     }
 
     /// Starts the watcher of join requests once (SYNC-015).
@@ -2614,16 +2751,20 @@ impl Inner {
         marks.sort();
         marks.dedup();
         marks.truncate(MAX_SOURCE_MARKS);
-        let reannounce = {
+        let (paired, reannounce) = {
             let mut state = lock(&self.state);
             if state.source_marks == marks {
                 return;
             }
             state.source_marks = marks;
+            let paired = Self::paired(&state);
             // The offer carries the marks: announce it again.
-            state.solo.take().is_some()
+            (paired, !paired && state.solo.take().is_some())
         };
-        if reannounce {
+        self.note_alone();
+        if paired {
+            self.answer_lone();
+        } else if reannounce {
             self.announce_solo();
         }
     }
@@ -2650,12 +2791,7 @@ impl Inner {
         let mut families: BTreeMap<String, Vec<String>> = BTreeMap::new();
         // Devices alone that offer themselves (SYNC-015).
         for s in mdns.discovery.services_of(ServiceKind::Pairing) {
-            let offer = s.txt.get(TXT_FAMILY).filter(|_| {
-                s.txt.get(TXT_JOIN).is_none()
-                    && s.txt.get(TXT_FOR).is_none()
-                    && s.txt.get(TXT_ACK).is_none()
-            });
-            let Some(family) = offer.filter(|f| own.as_deref() != Some(*f)) else {
+            let Some(family) = offered_family(&s).filter(|f| own.as_deref() != Some(*f)) else {
                 continue;
             };
             let name = s
@@ -3402,6 +3538,13 @@ fn watch_join_requests(weak: &Weak<Inner>, events: &std_mpsc::Receiver<Discovery
             Err(std_mpsc::RecvTimeoutError::Disconnected) => return,
         };
         let Some(inner) = weak.upgrade() else { return };
+        let offers = match &event {
+            DiscoveryEvent::Found(s) | DiscoveryEvent::Updated(s) => offered_family(s).is_some(),
+            DiscoveryEvent::Lost { kind, .. } => *kind == ServiceKind::Pairing,
+        };
+        if offers {
+            inner.answer_lone();
+        }
         let changed = match event {
             DiscoveryEvent::Found(s) | DiscoveryEvent::Updated(s)
                 if s.kind == ServiceKind::Pairing && s.txt.get(TXT_JOIN).is_some() =>

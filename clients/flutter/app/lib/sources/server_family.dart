@@ -188,12 +188,32 @@ class FamilyMemberState {
     this.serverId,
     this.address,
     this.connected = false,
+    this.lastSeen,
+    this.name,
+    this.silentSince,
+    this.lagOps,
+    this.clockDiverged = false,
+    this.needsUpdate,
   });
 
   final String? serverId;
   final String? address;
   final bool connected;
+  final DateTime? lastSeen;
+  final String? name;
+
+  /// Silent for over 30 days: the others do not wait for it any more.
+  final DateTime? silentSince;
+
+  /// Changes it does not have yet; null from an older server.
+  final int? lagOps;
+  final bool clockDiverged;
+  final FamilyNeedsUpdate? needsUpdate;
 }
+
+/// Which of two servers is too old for the other: the one that was asked
+/// or the member it tells about.
+enum FamilyNeedsUpdate { asked, member }
 
 /// Where the family of a server comes from.
 enum FamilyManaged { none, api, config, other }
@@ -238,6 +258,9 @@ abstract class FamilyAdmin {
 
   /// The key of its family, null outside one.
   Future<String?> key();
+
+  /// Takes a server that is gone for good off the member list.
+  Future<void> removeMember(String serverId);
 
   Future<void> leave();
 

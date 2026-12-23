@@ -38,6 +38,8 @@ import 'offline/background_downloads.dart';
 import 'offline/network_watch.dart';
 import 'offline/offline_downloads.dart';
 import 'os_update/os_update_controller.dart';
+import 'platform/mac_accessibility.dart';
+import 'platform/mac_field_names.dart';
 import 'platform/app_links.dart';
 import 'platform/notice_agent.dart';
 import 'platform/form_factor.dart';
@@ -107,9 +109,14 @@ import 'sync/cloud_sync_controller.dart' show watchCloudSync;
 import 'notices/platform_push.dart';
 import 'notices/push_relay.dart';
 import 'sources/plus_relay.dart';
+import 'platform/folder_access.dart';
 
 Future<void> main(List<String> args) async {
   KinoluneBinding.ensureInitialized();
+  // BUG-211: VoiceOver and «Reduce motion» of a Mac.
+  unawaited(MacAccessibility.startOnMac());
+  // BUG-210: names and errors of text fields for VoiceOver.
+  MacFieldNames.startOnMac();
   // UI-022: `kinolune://` links and files of the command line (desktop).
   LaunchLinks.initial = args;
   try {
@@ -160,6 +167,7 @@ Future<void> main(List<String> args) async {
   SourceDiscovery discovery = const NoSourceDiscovery();
   var rescan = false;
   var v0SourceIds = const <String, String>{};
+  var movedFolders = const <String, String>{};
   var buildInfo = const BuildInfo();
   ImageCacheControl? imageCache;
   TwitchBackend? twitchBackend;
@@ -185,6 +193,8 @@ Future<void> main(List<String> args) async {
     // Rust core by default (UI-024); the v0 database is imported on the first
     // start and kept as kinolune.db.v0.bak. v0 is the fallback.
     // BUG-078: never an empty library in place of the user's one.
+    // BUG-216: before anything reads the folders outside the app.
+    movedFolders = await FolderAccess.instance.restore();
     final opened = await _openLibrary(dir.path, formFactor);
     library = opened.library;
     rescan = opened.importedV0;
@@ -483,6 +493,7 @@ Future<void> main(List<String> args) async {
     library: library,
     secureStore: PlatformSecureStore(),
     v0SourceIds: v0SourceIds,
+    movedFolders: movedFolders,
     preferences: preferences,
     sourceManager: sourceManager,
     jellyfin: jellyfin,
@@ -564,14 +575,17 @@ Future<void> main(List<String> args) async {
   );
   _watchLiveNotifications(services);
   unawaited(services.serverNotices?.start());
-  // BUG-072: «Найдено ваше устройство» while the app runs; not on a TV
-  // (the banner on Home is enough there) and not with demo data.
-  if (!AppConfig.demo && formFactor != FormFactor.tv) {
+  // BUG-072: «Найдено ваше устройство» while the app runs, not with demo
+  // data. A TV only shares the marks of its sources: the banner on Home is
+  // enough there.
+  if (!AppConfig.demo) {
     FamilyNotices(
       sync: services.sync,
       preferences: services.preferences,
       sourceAddresses: () => networkSourceAddresses(services.sourceManager),
+      shown: services.serverNotices?.seen,
       inFront: () =>
+          formFactor == FormFactor.tv ||
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
       show: (notice) {
         final l = lookupAppLocalizations(

@@ -1,6 +1,0 @@
-- [ ] **PLAY-DSK-008** AFR на десктопе [P2]
-  - Что: смена частоты дисплея: Windows — `ChangeDisplaySettingsEx`; Linux — xrandr или wlr-output-management; `display-fps-override`; опция выключена по умолчанию.
-  - deps: PLAY-DSK-002 · size: M · parallel: yes · веха: M10 · ref: 02 §2.7
-  - done when: 23.976-контент переключает монитор на 24 Гц и возвращает частоту после выхода.
-  - Сделано частично 2026-12-22 (feat/PLAY-DSK-008-afr): Windows. Настройка «Частота монитора как у видео» (выключена), `WindowDisplayMatcher` в `pa_player`, канал `app.kinolune/display` в раннере (`display_mode.cpp`). Частота меняется, только пока окно закрывает монитор (F, F11, режим ТВ), и возвращается в окне, при выходе и при аварийном завершении. Заодно исправлен выбор дорожки: `DisplayMatcher` ждал выбранную вручную видеодорожку, поэтому при стандартном плеере частота не менялась и на Android TV. Проверено вживую на мониторе 50–180 Гц: фильм 24 к/с → 120 Гц и обратно.
-  - Осталось: Linux (xrandr, wlr-output-management); монитор или телевизор с режимом 24 Гц и HDR — `docs/checks/windows/PLAY-DSK-008.md`.

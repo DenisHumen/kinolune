@@ -137,8 +137,11 @@ pub const REVIEW: f64 = 0.70;
 ///   it as a head title, decided alone with the same year;
 /// - `scorer_v4` (META-041): title variants (without service words,
 ///   transliterated) and the cascade of providers find Russian and
-///   Ukrainian titles the earlier versions left unfound.
-pub const MODEL_VERSION: &str = "scorer_v5";
+///   Ukrainian titles the earlier versions left unfound;
+/// - `scorer_v5` (META-038): seasons decided from the whole release folder;
+/// - `scorer_v6` (META-041): the cascade asks the anime database on the
+///   device first and finds films and Ukrainian names by it.
+pub const MODEL_VERSION: &str = "scorer_v6";
 
 /// SQL (on `matches AS m`): a match of a `not_found` work that carries
 /// the version of the scorer that found nothing (BUG-009): an automatic
@@ -2219,7 +2222,9 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
         && !work.frames
         && part.error.is_none()
         && part.fatal.is_none()
-        && part.local.is_none()
+        // The local database knows the entry, but no list gives its TMDB
+        // work: its names may find it.
+        && (part.local.is_none() || part.fetched.tmdb.is_none())
         && part.fetched.confidence.is_none_or(|c| c < AUTO)
         && (part.fetched.tmdb.is_none() || part.fetched.confidence.is_some())
         && let Some(client) = providers.tmdb()
@@ -2351,6 +2356,14 @@ fn cascade_into(
         kitsu: providers.extra.kitsu.as_deref(),
         jikan: providers.extra.jikan.as_deref(),
         mappings: providers.anime_mappings.as_deref(),
+        titles: providers.anime_titles.as_deref(),
+        known: part.local.as_ref().and_then(|l| {
+            use pa_anime_mappings::IdRef;
+            let id = (l.anidb.map(IdRef::AniDb))
+                .or(l.mal.map(IdRef::Mal))
+                .or(l.anilist.map(IdRef::AniList))?;
+            Some(AnimeHit::from(providers.anime_titles.as_deref()?.find(id)?))
+        }),
     };
     let mut trace = json!({});
     let verdict = match cascade::run(&work.query(), first, &mut sources, &mut trace) {
@@ -2371,7 +2384,8 @@ fn cascade_into(
     if trace.as_object().is_some_and(|o| !o.is_empty()) {
         part.fetched.explanation["cascade"] = trace;
     }
-    let Some(v) = verdict else {
+    // An entry the local database is sure of is not made doubtful.
+    let Some(v) = verdict.filter(|v| part.local.is_none() || v.confidence >= AUTO) else {
         return;
     };
     if first.is_some_and(|(id, _)| id == v.tmdb) {
