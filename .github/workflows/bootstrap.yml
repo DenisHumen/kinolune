@@ -15,8 +15,6 @@ on:
   # CI-017: heavy — not on PRs; weekly (new versions of everything it
   # downloads) and by hand.
   workflow_dispatch:
-  push:
-    branches: [ci/REPO-008-clean-bootstrap]
   schedule:
     - cron: "15 2 * * 0"
 
