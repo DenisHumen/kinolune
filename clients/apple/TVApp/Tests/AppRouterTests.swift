@@ -35,13 +35,19 @@ final class AppRouterTests: XCTestCase {
         let router = AppRouter(sound: { _ in })
         router.open(.setup, in: .settings)
         router.open(.item(id: "m1"), in: .home)
-        router.close(.addSource, in: .settings)
+        router.close(.addSource, in: .settings, visit: router.visit(of: .addSource))
         XCTAssertEqual(router.stack(of: .settings), [.setup])
         XCTAssertEqual(router.stack(of: .home), [.item(id: "m1")])
 
         router.open(.addSource, in: .settings)
+        let first = router.visit(of: .addSource)
+        router.pop(in: .settings)
+        router.open(.addSource, in: .settings)
+        // The form opened again is another one: what is typed there stays.
+        router.close(.addSource, in: .settings, visit: first)
+        XCTAssertEqual(router.stack(of: .settings), [.setup, .addSource])
         router.selection = .home
-        router.close(.addSource, in: .settings)
+        router.close(.addSource, in: .settings, visit: router.visit(of: .addSource))
         XCTAssertEqual(router.stack(of: .settings), [.setup])
         XCTAssertEqual(router.stack(of: .home), [.item(id: "m1")])
     }
