@@ -6,6 +6,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
@@ -839,6 +840,35 @@ void main() {
       await settle(tester, 4);
       expect(find.textContaining(en.sourcesRemoveDownloads), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, en.settingsRemove));
+      await settle(tester, 6);
+      expect(services.managedSource(nas.id), isNull);
+      expect(offline.downloads, isEmpty);
+    });
+
+    // BUG-234: another device removed the source; its row is already gone.
+    testWidgets('a source removed by sync takes its downloads along', (
+      tester,
+    ) async {
+      final backend = FakeOfflineBackend()..addCopy('m1', 'Dune', 1 << 20);
+      final offline = OfflineController(backend);
+      final sync = FakeDeviceSync(id: 'pc', name: 'PC');
+      final services = await demoServices(offline: offline, sync: sync);
+      await offline.refresh();
+      final nas = await services.createSource(
+        const SourceDraft(
+          type: SourceType.smb,
+          name: 'NAS',
+          address: 'smb://nas/media',
+        ),
+      );
+      backend.leftBySource = {'m1'};
+      // A change that removes no source does not look for left copies.
+      sync.remoteChange();
+      await settle(tester, 6);
+      expect(offline.downloads, hasLength(1));
+      await services.sourceManager.delete(nas.id);
+      await services.library.removeSource(nas.id);
+      sync.remoteChange();
       await settle(tester, 6);
       expect(services.managedSource(nas.id), isNull);
       expect(offline.downloads, isEmpty);

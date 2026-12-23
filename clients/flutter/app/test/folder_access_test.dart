@@ -131,6 +131,53 @@ void main() {
       expect(s.managedSources, hasLength(3));
     });
 
+    // BUG-234: the edit form must not make the overlap either.
+    test('an edited source does not overlap one of the library', () async {
+      final s = await start();
+      SourceDraft all(String path, {bool scan = true, String name = 'All'}) =>
+          SourceDraft(
+            type: SourceType.local,
+            name: name,
+            address: path,
+            scanIntoLibrary: scan,
+          );
+      Matcher refused(SourceErrorCode code) =>
+          throwsA(isA<SourceException>().having((e) => e.code, 'code', code));
+      final films = await s.createSource(_folder('/srv/media/Films'));
+      final outer = await s.createSource(all('/srv/media', scan: false));
+      // The scan is switched on.
+      await expectLater(
+        s.updateSource(outer.id, all('/srv/media')),
+        refused(SourceErrorCode.holdsAdded),
+      );
+      expect(s.managedSource(outer.id)!.scanIntoLibrary, isFalse);
+      // The folder is changed.
+      final other = await s.createSource(all('/srv/other'));
+      await expectLater(
+        s.updateSource(other.id, all('/srv/media')),
+        refused(SourceErrorCode.holdsAdded),
+      );
+      await expectLater(
+        s.updateSource(other.id, all('/srv/media/Films/2020')),
+        refused(SourceErrorCode.alreadyAdded),
+      );
+      expect(s.managedSource(other.id)!.address, '/srv/other');
+      // A source is not in its own way: a new name, a folder above.
+      await s.updateSource(other.id, all('/srv/other', name: 'Other'));
+      await s.updateSource(films.id, _folder('/srv/media'));
+      expect(s.managedSource(films.id)!.address, '/srv/media');
+    });
+
+    // BUG-234: sources that overlap since before can still be edited.
+    test('an old overlap does not block other settings', () async {
+      final s = await start();
+      await s.createSource(_folder('/srv/media/Films'));
+      final outer = await s.sourceManager.create(_folder('/srv/media'));
+      await s.refreshSources();
+      await s.updateSource(outer.id, _folder('/srv/media/', name: 'All'));
+      expect(s.managedSource(outer.id)!.name, 'All');
+    });
+
     test('a removed source leaves no access to its folder', () async {
       runner((_) async => null);
       FolderAccess.instance = FolderAccess(channel: channel, onIos: true);

@@ -1579,6 +1579,7 @@ class AppServices extends ChangeNotifier {
       _sourcesDirty = false;
       try {
         await refreshSources();
+        await _dropLeftDownloads();
         _scanArrived();
       } catch (_) {
         // The next change or the Sources screen reads them again.
@@ -1591,6 +1592,24 @@ class AppServices extends ChangeNotifier {
       }
     } while (_sourcesDirty);
     _sourcesBusy = false;
+  }
+
+  /// Sources read so far whose downloads were not dropped yet. Kept apart
+  /// from [_managed]: any read may be the first without a removed source.
+  final Set<String> _withDownloads = {};
+
+  /// BUG-234: a source removed on another device leaves its downloads here
+  /// as one removed by [deleteSource] does.
+  Future<void> _dropLeftDownloads() async {
+    final gone = _withDownloads.difference({for (final m in _managed) m.id});
+    if (gone.isEmpty) return;
+    try {
+      await offline?.sourceRemoved();
+      _withDownloads.removeAll(gone);
+    } catch (e) {
+      // The next change or the next start deletes them.
+      debugPrint('Downloads of removed sources not deleted: $e');
+    }
   }
 
   /// Sources scanned here because they came with sync, and whether they had
@@ -1677,6 +1696,7 @@ class AppServices extends ChangeNotifier {
   Future<void> _loadManaged() async {
     try {
       _managed = await sourceManager.list();
+      _withDownloads.addAll(_managed.map((m) => m.id));
       _managedError = null;
     } catch (e) {
       _managedError = e;
@@ -1689,18 +1709,22 @@ class AppServices extends ChangeNotifier {
   /// Adds a source through [sourceManager]. Its password stays in the
   /// core's secret store only (LIB-018): the core reads the share itself.
   Future<ManagedSource> createSource(SourceDraft draft) async {
-    if (draft.scanIntoLibrary) {
-      if (_sourceHolding(draft).$1 != null) {
-        throw SourceException(SourceErrorCode.alreadyAdded, draft.address);
-      }
-      if (_sourceInside(draft) case final inner?) {
-        throw SourceException(
-          SourceErrorCode.holdsAdded,
-          displayLocalPath(inner.address),
-        );
-      }
-    }
+    if (draft.scanIntoLibrary) _refuseOverlap(draft);
     return _addSource(draft);
+  }
+
+  /// Throws when a library source other than [except] (the one being
+  /// edited) holds the local folder of [draft] or lies in it.
+  void _refuseOverlap(SourceDraft draft, {String? except}) {
+    if (_sourceHolding(draft, except: except).$1 != null) {
+      throw SourceException(SourceErrorCode.alreadyAdded, draft.address);
+    }
+    if (_sourceInside(draft, except: except) case final inner?) {
+      throw SourceException(
+        SourceErrorCode.holdsAdded,
+        displayLocalPath(inner.address),
+      );
+    }
   }
 
   Future<ManagedSource> _addSource(SourceDraft draft) async {
@@ -1714,10 +1738,14 @@ class AppServices extends ChangeNotifier {
   /// The library source whose folder is the local folder of [draft] or
   /// holds it: added once more, every file would be there twice (BUG-217).
   /// `same`: it is that very folder.
-  (ManagedSource?, {bool same}) _sourceHolding(SourceDraft draft) {
+  (ManagedSource?, {bool same}) _sourceHolding(
+    SourceDraft draft, {
+    String? except,
+  }) {
     if (draft.type != SourceType.local) return (null, same: false);
     final folder = _plainFolder(draft.address);
     for (final m in _libraryFolders) {
+      if (m.id == except) continue;
       final root = _plainFolder(m.address);
       if (p.equals(root, folder)) return (m, same: true);
       if (p.isWithin(root, folder)) return (m, same: false);
@@ -1728,11 +1756,13 @@ class AppServices extends ChangeNotifier {
   /// The library source whose folder lies in the local folder of [draft]:
   /// with both, every file of the inner one would be there twice
   /// (BUG-234).
-  ManagedSource? _sourceInside(SourceDraft draft) {
+  ManagedSource? _sourceInside(SourceDraft draft, {String? except}) {
     if (draft.type != SourceType.local) return null;
     final folder = _plainFolder(draft.address);
     return _libraryFolders
-        .where((m) => p.isWithin(folder, _plainFolder(m.address)))
+        .where(
+          (m) => m.id != except && p.isWithin(folder, _plainFolder(m.address)),
+        )
         .firstOrNull;
   }
 
@@ -1789,7 +1819,20 @@ class AppServices extends ChangeNotifier {
 
   /// Saves edited settings; [SourceDraft.password] null keeps the password,
   /// empty removes it. The watcher follows the new auto-scan setting.
+  /// A new folder, or one that goes into the library now, must not overlap
+  /// another source (BUG-234); sources that overlap since before can still
+  /// be edited.
   Future<ManagedSource> updateSource(String id, SourceDraft draft) async {
+    final before = managedSource(id);
+    if (draft.scanIntoLibrary &&
+        (before == null ||
+            !before.scanIntoLibrary ||
+            !p.equals(
+              _plainFolder(before.address),
+              _plainFolder(draft.address),
+            ))) {
+      _refuseOverlap(draft, except: id);
+    }
     final saved = await sourceManager.update(id, draft);
     await refreshSources();
     unawaited(startWatching(scanOnStart: false));
@@ -1851,6 +1894,7 @@ class AppServices extends ChangeNotifier {
     await removeSource(id);
     try {
       await offline?.sourceRemoved();
+      _withDownloads.remove(id);
     } catch (e) {
       // The next start deletes them.
       debugPrint('Downloads of source $id not deleted: $e');
