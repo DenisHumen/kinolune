@@ -389,6 +389,10 @@ pub struct Compacted {
     /// Ops no log holds any more: superseded ones and the tombstones. A
     /// hub drops them from its journal.
     pub gone: BTreeSet<OpId>,
+    /// Time of the newest dropped tombstone, 0 if none: a later change of
+    /// this node must be stamped after it even if the clock went back,
+    /// for a member that still holds the tombstone (SYNC-020).
+    pub forgotten_ms: u64,
 }
 
 /// When tombstones were first seen stable and what the cluster held then.
@@ -866,6 +870,7 @@ impl NodeLog {
                         && r.at_ms.saturating_add(DEVICE_MARGIN_MS) <= devices_ms =>
                 {
                     gone.push((register.clone(), op.op_id));
+                    out.forgotten_ms = out.forgotten_ms.max(op.hlc.wall_ms);
                 }
                 Some(_) => {}
             }

@@ -151,12 +151,15 @@ impl ProgressSink for OwnOps<'_> {
         body.validate()?;
         let mut hlc = self.hub.tick();
         // The person changed what this server shows. That must win even if
-        // the shown value was stamped by a clock from the future.
-        if let Some((shown, _)) = self.journal.nodes().winner(&body.register())
-            && hlc <= *shown
-        {
-            hlc.wall_ms = shown.wall_ms;
-            hlc.counter = shown.counter.saturating_add(1);
+        // the shown value was stamped by a clock from the future, or if the
+        // clock went back since a deletion that only others remember.
+        if let Some((shown, _)) = self.journal.nodes().winner(&body.register()) {
+            if hlc <= *shown {
+                hlc.wall_ms = shown.wall_ms;
+                hlc.counter = shown.counter.saturating_add(1);
+            }
+        } else {
+            hlc.wall_ms = hlc.wall_ms.max(self.journal.forgotten_ms()? + 1);
         }
         let frame = OpFrame::plain(&Op {
             op_id: OpId::new_v7(),
