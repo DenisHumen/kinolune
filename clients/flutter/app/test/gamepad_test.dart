@@ -42,22 +42,25 @@ class _Actions implements PadActions {
 
 void main() {
   late StreamController<PadInput> pad;
-  late StreamController<void> lost;
+  late StreamController<String> lost;
   late GamepadInput input;
   late List<String> keys;
   late _Actions actions;
   var front = true, take = true;
 
-  void down(GamepadButton b) => pad.add(PadInput.button(b, 1));
-  void up(GamepadButton b) => pad.add(PadInput.button(b, 0));
-  void axis(GamepadAxis a, double v) => pad.add(PadInput.axis(a, v));
+  void down(GamepadButton b, [String id = '']) =>
+      pad.add(PadInput.button(b, 1, gamepad: id));
+  void up(GamepadButton b, [String id = '']) =>
+      pad.add(PadInput.button(b, 0, gamepad: id));
+  void axis(GamepadAxis a, double v, [String id = '']) =>
+      pad.add(PadInput.axis(a, v, gamepad: id));
   int count(String key) => keys.where((k) => k == key).length;
 
   void listen({bool playing = false}) {
     front = true;
     actions = _Actions(playing: playing);
     pad = StreamController<PadInput>.broadcast(sync: true);
-    lost = StreamController<void>.broadcast(sync: true);
+    lost = StreamController<String>.broadcast(sync: true);
     input = GamepadInput(
       actions: actions,
       input: pad.stream,
@@ -141,7 +144,7 @@ void main() {
     down(GamepadButton.a);
     down(GamepadButton.back);
     await t.pump(const Duration(milliseconds: 420));
-    lost.add(null);
+    lost.add('');
     expect(keys.toSet(), containsAll(['xArrow Down', 'xGame Button A']));
     final n = keys.length;
     await t.pump(const Duration(seconds: 5));
@@ -157,7 +160,7 @@ void main() {
     axis(GamepadAxis.leftStickX, 1);
     axis(GamepadAxis.rightStickY, -1);
     await t.pump(const Duration(milliseconds: 100));
-    lost.add(null);
+    lost.add('');
     final n = keys.length, at = actions.scrolled;
     expect(at, greaterThan(0));
     await t.pump(const Duration(seconds: 3));
@@ -213,6 +216,78 @@ void main() {
     expect(keys.last, '-Arrow Right');
     axis(GamepadAxis.leftStickY, -1);
     expect(keys.last, '+Arrow Down');
+  });
+
+  testWidgets('a stick at rest does not stop a held D-pad', (t) async {
+    await start(t);
+    down(GamepadButton.dpadDown);
+    for (var i = 0; i < 100; i++) {
+      axis(GamepadAxis.leftStickX, .012 + (i % 5) * .04);
+      axis(GamepadAxis.leftStickY, -.2 + (i % 3) * .1);
+      await t.pump(const Duration(milliseconds: 8));
+    }
+    // 400, 510, 620, 730.
+    expect(count('=Arrow Down'), 4);
+    expect(count('-Arrow Down'), 0);
+    // Nor is the arrow the stick's while the D-pad holds it.
+    axis(GamepadAxis.leftStickX, 1);
+    axis(GamepadAxis.leftStickX, 0);
+    expect(keys.where((k) => k.contains('Right')), isEmpty);
+    up(GamepadButton.dpadDown);
+    expect(keys.last, '-Arrow Down');
+    axis(GamepadAxis.leftStickX, 1);
+    expect(keys.last, '+Arrow Right');
+    // The D-pad takes it over; the release of the stick is not its own.
+    down(GamepadButton.dpadUp);
+    axis(GamepadAxis.leftStickX, 0);
+    axis(GamepadAxis.leftStickY, 0);
+    expect(keys.last, '+Arrow Up');
+    up(GamepadButton.dpadUp);
+    expect(keys.last, '-Arrow Up');
+  });
+
+  testWidgets('a second gamepad does not disturb the first', (t) async {
+    await start(t);
+    axis(GamepadAxis.leftStickY, -1, 'one');
+    axis(GamepadAxis.rightStickY, -1, 'one');
+    for (var i = 0; i < 20; i++) {
+      axis(GamepadAxis.leftStickY, .01 * (i % 3), 'two');
+      axis(GamepadAxis.rightStickY, .01 * (i % 3), 'two');
+      await t.pump(const Duration(milliseconds: 20));
+      axis(GamepadAxis.leftStickY, -1, 'one');
+    }
+    expect(count('+Arrow Down'), 1);
+    expect(count('-Arrow Down'), 0);
+    expect(actions.scrolled, greaterThan(300));
+    // The other one is unplugged: what this one holds goes on.
+    down(GamepadButton.a, 'one');
+    down(GamepadButton.y, 'two');
+    lost.add('two');
+    final n = count('=Arrow Down');
+    await t.pump(const Duration(seconds: 1));
+    expect(count('=Arrow Down'), greaterThan(n + 5));
+    expect(count('xGame Button A'), 0);
+    // This one is: only now it stops.
+    lost.add('one');
+    expect(count('xArrow Down'), 1);
+    expect(count('xGame Button A'), 1);
+    final all = keys.length, at = actions.scrolled;
+    await t.pump(const Duration(seconds: 2));
+    expect((keys.length, actions.scrolled), (all, at));
+  });
+
+  testWidgets('one gamepad that the system shows as two presses once', (
+    t,
+  ) async {
+    await start(t);
+    for (final b in [GamepadButton.a, GamepadButton.dpadDown]) {
+      keys.clear();
+      down(b, 'one');
+      down(b, 'two');
+      up(b, 'one');
+      up(b, 'two');
+      expect(keys.length, 2, reason: '$b: $keys');
+    }
   });
 
   testWidgets('View switches the TV mode when held, a tap does nothing', (
@@ -332,7 +407,7 @@ void main() {
     testWidgets('a gamepad lost with A down opens nothing', (t) async {
       await card(t, menu: true);
       down(GamepadButton.a);
-      lost.add(null);
+      lost.add('');
       await t.pump(const Duration(seconds: 3));
       expect((opened, menus), (0, 0));
       await end(t);

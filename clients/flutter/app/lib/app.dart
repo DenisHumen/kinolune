@@ -143,6 +143,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
           actions: ShellPadActions(
             () => _services.tvMode,
             navigator: _navigatorKey,
+            locked: () => _services.profileControl.locked,
           ),
         )
       : null;

@@ -30,7 +30,13 @@ import 'package:kinolune/twitch/twitch_service.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
-    show LyricsFullscreen, LyricsSession, PlayerEngineFactory;
+    show
+        LyricsFullscreen,
+        LyricsSession,
+        PlayRequest,
+        PlayerEngineFactory,
+        PlayerScreen;
+import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
 
@@ -76,6 +82,8 @@ class _Tile implements MultiviewStream {
   @override
   void dispose() {}
 }
+
+const _ok = Text('ok');
 
 NavigatorState _root(WidgetTester t) =>
     t.state<NavigatorState>(find.byType(Navigator).first);
@@ -224,6 +232,34 @@ void main() {
     await close(t);
   });
 
+  testWidgets('a held Back closes one dialog, also over a text field', (
+    t,
+  ) async {
+    await open(t, tv: true);
+    for (final (name, content) in [
+      ('below', const TextField(autofocus: true) as Widget),
+      ('top', TextButton(autofocus: true, onPressed: () {}, child: _ok)),
+    ]) {
+      unawaited(
+        showDialog<void>(
+          context: _shellContext(t),
+          builder: (_) => AlertDialog(key: ValueKey(name), content: content),
+        ),
+      );
+      await settle(t, 6);
+    }
+    await t.sendKeyDownEvent(LogicalKeyboardKey.escape);
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+      await t.sendKeyRepeatEvent(LogicalKeyboardKey.escape);
+    }
+    await t.sendKeyUpEvent(LogicalKeyboardKey.escape);
+    await settle(t, 4);
+    expect(find.byKey(const ValueKey('top')), findsNothing);
+    expect(find.byKey(const ValueKey('below')), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('a dialog that a click beside does not close', (t) async {
     await open(t, tv: true);
     unawaited(
@@ -277,6 +313,28 @@ void main() {
     expect((opened, menus), (0, 1));
     await target.run(const RemoteCommand(RemoteButton.ok));
     expect((opened, menus), (1, 1));
+
+    // Over the video player a hold is nothing yet: neither a pause nor Back.
+    final engine = FakePlayerEngine();
+    _push(
+      t,
+      PlayerScreen(
+        request: const PlayRequest(uri: '/m/e1.mkv', title: 'Movie'),
+        onProgress: (_, _) {},
+        engineFactory: ({bool video = true}) => engine,
+      ),
+    );
+    await settle(t);
+    expect(PlayerScreen.anyOpen.value, isTrue);
+    expect(engine.state.value.playing, isTrue);
+    await target.run(const RemoteCommand(RemoteButton.okHold));
+    await settle(t, 4);
+    expect(engine.state.value.playing, isTrue);
+    for (var i = 0; i < 3; i++) {
+      await target.run(const RemoteCommand(RemoteButton.backHold));
+      await settle(t, 4);
+    }
+    expect(find.byType(PlayerScreen), findsOneWidget);
     await close(t);
   });
 }

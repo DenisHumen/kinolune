@@ -335,26 +335,34 @@ class _FilesScreenState extends State<FilesScreen> {
     final dialog = showKDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (c) => AlertDialog(
-        key: const ValueKey('files-transfer'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(move ? l.filesMoving(e.name) : l.filesCopying(e.name)),
-            const SizedBox(height: 16),
-            ValueListenableBuilder<double?>(
-              valueListenable: progress,
-              builder: (_, v, _) => LinearProgressIndicator(value: v),
+      // Back is its only button: the window goes when the work has stopped,
+      // never while it goes on unseen (BUG-257).
+      builder: (c) => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) files.files.cancel(task);
+        },
+        child: AlertDialog(
+          key: const ValueKey('files-transfer'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(move ? l.filesMoving(e.name) : l.filesCopying(e.name)),
+              const SizedBox(height: 16),
+              ValueListenableBuilder<double?>(
+                valueListenable: progress,
+                builder: (_, v, _) => LinearProgressIndicator(value: v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => files.files.cancel(task),
+              child: Text(l.commonCancel),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => files.files.cancel(task),
-            child: Text(l.commonCancel),
-          ),
-        ],
       ),
     );
     var closed = false;

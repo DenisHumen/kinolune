@@ -145,16 +145,20 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
     return false;
   }
 
-  /// Off a TV: a held A of a gamepad presses once too.
+  /// Off a TV a held OK presses once too: Flutter's own Enter goes on, and a
+  /// menu that a hold opened would be picked from at once.
   static final _always = <ShortcutActivator, Intent>{
-    _Repeats({LogicalKeyboardKey.gameButtonA}): const DoNothingIntent(),
+    _Repeats(_selectKeys, inFields: false): const DoNothingIntent(),
   };
 
   static final _shortcuts = <ShortcutActivator, Intent>{
     ..._moves,
     for (final key in _ownBackKeys)
       SingleActivator(key, includeRepeats: false): const _TvBackIntent(),
-    _Repeats({..._selectKeys, ..._ownBackKeys}): const DoNothingIntent(),
+    _Repeats(_selectKeys, inFields: false): const DoNothingIntent(),
+    // Also in a text field: there Flutter's own Esc would close one dialog
+    // after another.
+    _Repeats(_ownBackKeys): const DoNothingIntent(),
   };
 
   /// Back that the engine does itself. On Android the Back key is left
@@ -210,19 +214,21 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
   }
 }
 
-/// A key that goes on because it is held; the letters of a text field are
-/// none of this.
+/// A key that goes on because it is held.
 class _Repeats extends ShortcutActivator {
-  const _Repeats(this.keys);
+  const _Repeats(this.keys, {this.inFields = true});
 
   final Set<LogicalKeyboardKey> keys;
+
+  /// Also while a text field has the focus; there a held Enter is new lines.
+  final bool inFields;
 
   @override
   Iterable<LogicalKeyboardKey> get triggers => keys;
 
   @override
   bool accepts(KeyEvent event, HardwareKeyboard state) =>
-      event is KeyRepeatEvent && !_typing;
+      event is KeyRepeatEvent && (inFields || !_typing);
 
   static bool get _typing {
     final context = FocusManager.instance.primaryFocus?.context;
@@ -272,6 +278,15 @@ class _TvBackAction extends Action<_TvBackIntent> {
 
   static const _dismiss = DismissIntent();
 
+  /// Closes the menu or the dialog the focus is in, if one says how.
+  static bool dismiss() {
+    final context = _context;
+    final action = context == null ? null : _dismissOf(context);
+    if (context == null || action == null) return false;
+    Actions.of(context).invokeAction(action, _dismiss, context);
+    return true;
+  }
+
   static Action<DismissIntent>? _dismissOf(BuildContext context) {
     final action = Actions.maybeFind<DismissIntent>(context);
     if (action == null) return null;
@@ -304,15 +319,16 @@ class _TvBackAction extends Action<_TvBackIntent> {
 
   @override
   void invoke(_TvBackIntent intent) {
+    if (dismiss()) return;
     final context = _context;
     if (context == null) return;
-    if (_dismissOf(context) case final action?) {
-      Actions.of(context).invokeAction(action, _dismiss, context);
-      return;
-    }
     unawaited(_navigatorOf(context)?.maybePop());
   }
 }
+
+/// Closes the menu the focus is in, or a dialog that a click beside it
+/// closes. False when there is none: Back is then for the page.
+bool closeFocusedMenu() => _TvBackAction.dismiss();
 
 /// The last focused element of each row.
 final _lastInRow = Expando<FocusNode>('tv-row-focus');

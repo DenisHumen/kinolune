@@ -122,6 +122,20 @@ void main() {
     expect(log.length, 4);
   });
 
+  // Windows and Linux report the next press of a key whose release is lost
+  // as a repeat. It looks like a key held since the page before, so it is
+  // not a press.
+  testWidgets('repeats without a press open nothing', (t) async {
+    down();
+    await t.pump(kNoRelease);
+    expect(log, ['press']);
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(seconds: 2));
+      repeat();
+    }
+    expect(log, ['press']);
+  });
+
   testWidgets('a key taken away opens nothing', (t) async {
     down();
     hold.handle(

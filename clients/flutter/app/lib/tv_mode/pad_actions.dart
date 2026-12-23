@@ -7,21 +7,28 @@ import 'package:flutter/widgets.dart';
 import '../integration/player.dart' show PlayerScreen, SystemMediaSession;
 import '../platform/app_menu.dart' show AppMenuModel;
 import '../shell/app_shell.dart' show AppShellState, Section;
+import '../widgets/tv_focus.dart' show closeFocusedMenu;
 import 'gamepad_input.dart';
 import 'tv_mode.dart';
 
 /// The gamepad's buttons that act on the app itself (TV-005).
 class ShellPadActions implements PadActions {
-  ShellPadActions(this._tvMode, {this.navigator});
+  ShellPadActions(this._tvMode, {this.navigator, this.locked});
 
   final TvMode Function() _tvMode;
 
   /// The app's root navigator: pages over the shell.
   final GlobalKey<NavigatorState>? navigator;
 
+  /// App Lock covers the app: what is under it stays as it is (BUG-257).
+  final bool Function()? locked;
+
+  bool get _locked => locked?.call() ?? false;
+
   /// The shell, unless a page or a dialog is over it: what changes there
   /// would not be seen.
   AppShellState? get _shell {
+    if (_locked) return null;
     final shell = AppMenuModel.instance.shell;
     if (shell == null || !shell.mounted) return null;
     return ModalRoute.of(shell.context)?.isCurrent ?? true ? shell : null;
@@ -46,7 +53,10 @@ class ShellPadActions implements PadActions {
   void toggleTvMode() => _tvMode().toggle();
 
   @override
-  void back() => unawaited(navigator?.currentState?.maybePop());
+  void back() {
+    if (_locked || closeFocusedMenu()) return;
+    unawaited(navigator?.currentState?.maybePop());
+  }
 
   @override
   void scroll(double by) {
