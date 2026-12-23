@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
@@ -456,6 +457,46 @@ void main() {
     await settle(t, 4);
     expect(find.byKey(const ValueKey('profiles-app-lock')), findsOneWidget);
   });
+
+  // BUG-267: the iOS app switcher keeps the last frame; a Mac says
+  // `inactive` when another window is clicked.
+  testWidgets(
+    'App Lock covers the app switcher of iOS, not a window without focus',
+    (t) async {
+      final ios = defaultTargetPlatform == TargetPlatform.iOS;
+      final cover = find.byKey(const ValueKey('personal-privacy-cover'));
+      Future<void> go(AppLifecycleState state) async {
+        t.binding.handleAppLifecycleStateChanged(state);
+        await settle(t, 2);
+      }
+
+      final prefs = _prefs()..values[Preferences.profilesAppLock] = 'true';
+      final s = await _services(prefs: prefs);
+      await _open(t, s);
+      await _tapPin(t, '1234');
+      await go(AppLifecycleState.inactive);
+      expect(cover, ios ? findsOneWidget : findsNothing);
+      await go(AppLifecycleState.resumed);
+      expect(cover, findsNothing);
+      expect(find.byKey(const ValueKey('profiles-app-lock')), findsNothing);
+      // The island on the Lock Screen follows the same lock.
+      expect(s.remoteIsland.mayShowTitle!(), !ios);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
+  );
+
+  testWidgets('without App Lock nothing covers the app', (t) async {
+    final s = await _services();
+    await _open(t, s);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await settle(t, 2);
+    expect(find.byKey(const ValueKey('personal-privacy-cover')), findsNothing);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(t, 2);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('Search Lock asks for the parent PIN before Search', (t) async {
     final s = await _services();
