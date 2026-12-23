@@ -1,6 +1,6 @@
 Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
 
-  Summary               │ New storage                                     3 of 3
+  Summary               │ New pool                                        3 of 3
   Storage         ■     │
   Shared folders        │ Everything on the chosen disks now will be erased.
   Services        ■     │

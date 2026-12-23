@@ -4,13 +4,13 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Storage         ■     │
   Shared folders        │ | Running                                         0:00
   Services        ■     │
-  Network               │ Creating the storage archive. This takes from a few
-  Updates         ▲     │ seconds to a few minutes.
+  Network               │ Creating pool archive. This takes from a few seconds
+  Updates         ▲     │ to a few minutes.
   Users                 │
-  Log                   │ You can go to another section: the work goes on on the
-  Power                 │ server.
+  Log                   │ You can go to another section: the server keeps
+  Power                 │ working on it.
                         │
-                        │ > To the storage list
+                        │ > To the list of pools
                         │
                         │
                         │

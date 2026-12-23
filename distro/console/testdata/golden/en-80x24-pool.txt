@@ -10,7 +10,7 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Log                   │ Used    2.8 of 4.0 TB (70 %)
   Power                 │ Free    1.2 TB
                         │
-                        │ Disks of the storage
+                        │ Disks in the pool
                         │   ● sdb1       Healthy           errors: 0
                         │   ■ ID 2       Missing
                         │
