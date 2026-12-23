@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 
 /// BUG-216: folders outside the app. The path alone does not let the app in,
 /// so the runner shows the picker itself, keeps the bookmark of the chosen
-/// folder and opens it on every start (channel `app.kinolune/folders`,
-/// lib/platform/folder_access.dart).
+/// folder and opens it on every start and when the app comes back (channel
+/// `app.kinolune/folders`, lib/platform/folder_access.dart).
 final class FolderAccess: NSObject, UIDocumentPickerDelegate {
   static let shared = FolderAccess()
 
@@ -99,13 +99,16 @@ final class FolderBookmarks {
     }
   }
 
-  /// Opens every folder; those found at another path, old to new. They are
-  /// told again on every start until `follow`. One that is not there now (a
-  /// drive) keeps its bookmark for the next start.
+  /// Opens every folder that is not open; those found at another path, old to
+  /// new. They are told again on every call until `follow`: the answer of a
+  /// slow one may have come too late. One that is not there now (a drive)
+  /// keeps its bookmark for the next call (BUG-266).
   func open() -> [String: String] {
-    var moved: [String: String] = [:]
     // Finding a folder may take a while: not under the lock.
-    let closed = lock.withLock { stored.filter { opened[$0.key] == nil } }
+    let (closed, told) = lock.withLock {
+      (stored.filter { opened[$0.key] == nil }, opened.filter { $0.key != $0.value.path })
+    }
+    var moved = told.mapValues(\.path)
     for (path, bookmark) in closed {
       var stale = false
       guard let url = try? URL(
