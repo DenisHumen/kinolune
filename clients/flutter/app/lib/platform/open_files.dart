@@ -37,6 +37,10 @@ bool _isSubtitle(String path) =>
 /// Files opened so far: those that wait give way to newer ones.
 int _turn = 0;
 
+/// Films opened here and not closed yet. [PlayerScreen.anyOpen] leaves out a
+/// player that is being prepared or still comes in.
+int _films = 0;
+
 /// Plays the files of [link] in [shell]; [home] shows Home and gives the
 /// context to play from.
 Future<void> openFiles(
@@ -96,18 +100,23 @@ Future<void> openFiles(
     ]);
     return;
   }
-  await playOpenedFiles(context, [
-    for (final f in files)
-      OpenedFile(
-        f.path,
-        item: f.item,
-        subtitles: [
-          for (final s in subtitles)
-            if (files.length == 1 || _belongs(s, f.path))
-              ExternalSubtitle(uri: s, title: p.basename(s)),
-        ],
-      ),
-  ]);
+  _films++;
+  try {
+    await playOpenedFiles(context, [
+      for (final f in files)
+        OpenedFile(
+          f.path,
+          item: f.item,
+          subtitles: [
+            for (final s in subtitles)
+              if (files.length == 1 || _belongs(s, f.path))
+                ExternalSubtitle(uri: s, title: p.basename(s)),
+          ],
+        ),
+    ], wanted: () => turn == _turn);
+  } finally {
+    _films--;
+  }
 }
 
 /// Tells in one line why nothing opened.
@@ -133,7 +142,7 @@ Future<void> _unlocked(ProfileController control) {
 /// The film that plays now gives way: its position is saved as it closes.
 Future<void> _closePlayer(BuildContext context) async {
   final playing = PlayerScreen.anyOpen;
-  if (!playing.value) return;
+  if (!playing.value && _films == 0) return;
   final closed = Completer<void>();
   void check() {
     if (!playing.value && !closed.isCompleted) closed.complete();
@@ -141,7 +150,9 @@ Future<void> _closePlayer(BuildContext context) async {
 
   playing.addListener(check);
   Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
-  await closed.future.timeout(const Duration(seconds: 2), onTimeout: () {});
+  if (playing.value) {
+    await closed.future.timeout(const Duration(seconds: 2), onTimeout: () {});
+  }
   playing.removeListener(check);
 }
 
@@ -179,10 +190,12 @@ class _LibraryFiles {
 
   final Library _library;
   final SourceBrowser _browser;
-  final List<ManagedSource> _sources;
+
+  /// Null when they could not be read: any file may lie in one of them.
+  final List<ManagedSource>? _sources;
 
   static Future<_LibraryFiles> read(AppServices services) async {
-    var sources = const <ManagedSource>[];
+    List<ManagedSource>? sources;
     try {
       sources = await services.sourceManager.list();
     } on Object catch (e) {
@@ -196,7 +209,7 @@ class _LibraryFiles {
   }
 
   Future<_Found> find(String path) async {
-    var inSource = false;
+    var inSource = _sources == null;
     try {
       final places = await OpenRecent.instance.places(path);
       final found = [
@@ -229,7 +242,7 @@ class _LibraryFiles {
   /// The local sources that hold one of [paths], the innermost first.
   List<(ManagedSource, String)> _local(Set<String> paths) {
     final roots = [
-      for (final s in _sources)
+      for (final s in _sources ?? const <ManagedSource>[])
         if (localRootOf(s) case final root?) (s, root),
     ]..sort((a, b) => b.$2.length.compareTo(a.$2.length));
     return [
@@ -244,7 +257,7 @@ class _LibraryFiles {
   List<(ManagedSource, String)> _onServer(String share) {
     final file = share.split('/').where((n) => n.isNotEmpty).toList();
     return [
-      for (final s in _sources)
+      for (final s in _sources ?? const <ManagedSource>[])
         if (s.type == SourceType.smb)
           if (_below(s.address, file) case final relPath?) (s, relPath),
     ];

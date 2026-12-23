@@ -179,7 +179,7 @@ class ShellMenuActions implements AppMenuActions {
     final uri = await OpenRecent.instance.open(file);
     if (uri != null) return _play([uri]);
     final shell = _shell;
-    if (shell == null) return;
+    if (shell == null || !shell.mounted) return;
     showOpenProblem(shell, shell.context.l10n.openFilesMissing);
   }
 

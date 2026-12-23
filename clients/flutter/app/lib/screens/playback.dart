@@ -72,11 +72,13 @@ import '../widgets/k_overlays.dart';
 /// the heartbeats of the session ([HandoffController.report]).
 ///
 /// [opened] (UI-079): the files the user opened together, this item first;
-/// they play one after another instead of the next episode.
+/// they play one after another instead of the next episode. [wanted]: false
+/// once a newer file was opened while this one was being prepared.
 Future<void> playVideo(
   BuildContext context,
   LibraryItem original, {
   List<OpenedFile> opened = const [],
+  bool Function()? wanted,
   int startPositionMs = 0,
   bool fromStart = false,
   ServerTranscode? transcode,
@@ -121,6 +123,7 @@ Future<void> playVideo(
     request = request.withOpenedSubtitles(opened.first.subtitles);
   }
   if (!context.mounted) return;
+  if (wanted != null && !wanted()) return;
   // UI-014: track panels across the top with tabs for the remote.
   final tv = FormFactorScope.of(context) == FormFactor.tv;
   final reporter = JellyfinReporter(services.jellyfin);
@@ -164,6 +167,7 @@ Future<void> playVideo(
   final passthrough = AudioPassthrough(mode: services.audioOutputMode.value);
   await passthrough.prepare();
   if (!context.mounted) return;
+  if (wanted != null && !wanted()) return;
   handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
   // PLAY-012: the OSD's cast button reads the engine's position.
   final engineRef = _EngineRef()..item = item;
@@ -693,8 +697,9 @@ class OpenedFile {
 /// title, from the saved position; any other one without progress.
 Future<void> playOpenedFiles(
   BuildContext context,
-  List<OpenedFile> files,
-) async {
+  List<OpenedFile> files, {
+  bool Function()? wanted,
+}) async {
   final first = files.first;
   final item = first.item;
   if (item == null) {
@@ -708,7 +713,13 @@ Future<void> playOpenedFiles(
   final library = Services.read(context).library;
   final start = resumePositionMs(await library.progress(item.id));
   if (!context.mounted) return;
-  await playVideo(context, item, opened: files, startPositionMs: start);
+  await playVideo(
+    context,
+    item,
+    opened: files,
+    wanted: wanted,
+    startPositionMs: start,
+  );
 }
 
 /// Up Next of files opened together (UI-079): [files] in their order. One

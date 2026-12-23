@@ -212,6 +212,23 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('a second file at once leaves one player, not two', (t) async {
+    final app = await _start(t);
+    AppLinkQueue.instance.add(const FileLink('/elsewhere/one.mkv'));
+    final players = find.byType(PlayerScreen, skipOffstage: false);
+    for (var i = 0; i < 50 && players.evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 5));
+    }
+    // The first player still comes in.
+    expect(players, findsOneWidget);
+    expect(PlayerScreen.anyOpen.value, isFalse);
+    await _open(t, ['/media/Films/First.mkv']);
+    expect(players, findsOneWidget);
+    expect(_player(t).request.title, 'First Film');
+    expect(app.films.where((e) => !e.disposed), hasLength(1));
+    await _close(t);
+  });
+
   testWidgets('subtitles opened with a film are shown over it', (t) async {
     await _start(t);
     await _open(t, ['/elsewhere/other.name.srt', '/elsewhere/holiday.mkv']);
