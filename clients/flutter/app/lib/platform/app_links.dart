@@ -410,31 +410,8 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       final ctx = homeNav()?.context;
       if (item == null || ctx == null || !ctx.mounted) return;
       await playLibraryItem(ctx, item);
-    case TitleHandoffLink(:final key, :final film):
-      final item = await titleOfHandoffKey(services.library, key);
-      if (!shell.mounted) return;
-      if (item == null) {
-        ScaffoldMessenger.maybeOf(shell.context)?.showSnackBar(
-          SnackBar(
-            key: const ValueKey('handoff-not-here'),
-            content: Text(shell.context.l10n.handoffNotHere),
-          ),
-        );
-        return;
-      }
-      if (film != null && item.kind != ItemKind.show) {
-        await _playHandedOver(shell, homeNav, item, film);
-        return;
-      }
-      final showId = item.showId;
-      final show = item.kind == ItemKind.episode && showId != null
-          ? await services.library.item(showId)
-          : null;
-      if (!shell.mounted) return;
-      await _leavePlayer(shell);
-      final ctx = homeNav()?.context;
-      if (ctx == null || !ctx.mounted) return;
-      openItem(ctx, item, show: show);
+    case TitleHandoffLink():
+      await _handOver(shell, homeNav, link);
     case SearchLink(:final query):
       shell.select(Section.search);
       final nav = shell.navigatorOf(Section.search);
@@ -515,13 +492,70 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
   }
 }
 
+/// The title [_handOver] opens now; done when its page or player is there.
+Future<void>? _handingOver;
+
+/// UI-082: what another device hands over. One at a time: a second click
+/// there must not put a second player over the first.
+Future<void> _handOver(
+  AppShellState shell,
+  NavigatorState? Function() homeNav,
+  TitleHandoffLink link,
+) async {
+  final services = Services.read(shell.context);
+  while (_handingOver != null) {
+    // The one before may ask which version to play: no answer is needed now.
+    if (services.handoff.playingItemId == null) _closeAll(shell);
+    await _handingOver;
+    if (!shell.mounted) return;
+  }
+  final done = Completer<void>();
+  _handingOver = done.future;
+  void opened() {
+    if (done.isCompleted) return;
+    _handingOver = null;
+    done.complete();
+  }
+
+  try {
+    final item = await titleOfHandoffKey(services.library, link.key);
+    if (!shell.mounted) return;
+    if (item == null) {
+      ScaffoldMessenger.maybeOf(shell.context)?.showSnackBar(
+        SnackBar(
+          key: const ValueKey('handoff-not-here'),
+          content: Text(shell.context.l10n.handoffNotHere),
+        ),
+      );
+      return;
+    }
+    final film = link.film;
+    if (film != null && item.kind != ItemKind.show) {
+      await _playHandedOver(shell, homeNav, item, film, opened);
+      return;
+    }
+    final showId = item.showId;
+    final show = item.kind == ItemKind.episode && showId != null
+        ? await services.library.item(showId)
+        : null;
+    if (!shell.mounted) return;
+    await _leavePlayer(shell);
+    final ctx = homeNav()?.context;
+    if (ctx == null || !ctx.mounted) return;
+    openItem(ctx, item, show: show);
+  } finally {
+    opened();
+  }
+}
+
 /// UI-082: the film [item] goes on where another device had it, unless a
-/// newer position is known here.
+/// newer position is known here. [opened] is called once its player is there.
 Future<void> _playHandedOver(
   AppShellState shell,
   NavigatorState? Function() homeNav,
   LibraryItem item,
   ({int ms, int at}) film,
+  void Function() opened,
 ) async {
   final services = Services.read(shell.context);
   final own = await services.library.progress(item.id);
@@ -548,26 +582,43 @@ Future<void> _playHandedOver(
   await _leavePlayer(shell);
   final ctx = homeNav()?.context;
   if (ctx == null || !ctx.mounted) return;
-  await playVideo(ctx, item, startPositionMs: ms, positionAtMs: at);
+  void begun() {
+    if (handoff.playingItemId != item.id) return;
+    // The session begins just before the player is built.
+    unawaited(WidgetsBinding.instance.endOfFrame.then((_) => opened()));
+  }
+
+  handoff.session.addListener(begun);
+  try {
+    await playVideo(ctx, item, startPositionMs: ms, positionAtMs: at);
+  } finally {
+    handoff.session.removeListener(begun);
+  }
 }
+
+/// Closes what lies over the shell.
+void _closeAll(AppShellState shell) => Navigator.of(
+  shell.context,
+  rootNavigator: true,
+).popUntil((route) => route.isFirst);
 
 /// Closes the player on screen, if any, and waits until it is gone: it saves
 /// its position and ends its session as it goes.
 Future<void> _leavePlayer(AppShellState shell) async {
   final open = PlayerScreen.anyOpen;
-  if (!open.value) return;
+  final handoff = Services.read(shell.context).handoff;
+  _closeAll(shell);
+  // [PlayerScreen.anyOpen] is late for a player that is still coming in.
+  bool here() => open.value || handoff.engine != null;
+  if (!here()) return;
   final gone = Completer<void>();
   void check() {
-    if (!open.value && !gone.isCompleted) gone.complete();
+    if (!here() && !gone.isCompleted) gone.complete();
   }
 
-  open.addListener(check);
-  Navigator.of(
-    shell.context,
-    rootNavigator: true,
-  ).popUntil((route) => route.isFirst);
+  final changes = Listenable.merge([open, handoff.session])..addListener(check);
   await gone.future.timeout(const Duration(seconds: 2), onTimeout: () {});
-  open.removeListener(check);
+  changes.removeListener(check);
 }
 
 /// Links of the desktop: the arguments of the first start ([initial], set by

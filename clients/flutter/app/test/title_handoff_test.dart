@@ -310,6 +310,40 @@ void main() {
       expect(a.system.calls, isEmpty);
     });
 
+    testWidgets('ends when a kid takes over during a film', (t) async {
+      const kid = LibraryProfile(
+        id: 2,
+        syncId: 'p-kim',
+        name: 'Kim',
+        isKid: true,
+      );
+      final a = await app(
+        t,
+        profiles: FakeProfiles(
+          profiles: const [
+            LibraryProfile(id: 1, syncId: 'default', name: 'Alex'),
+            kid,
+          ],
+        ),
+      );
+      final film = newEngine();
+      a.services.handoff.engineFactory(({bool video = true}) => film)();
+      a.services.handoff.begin('m1', 0);
+      await film.open(['x']);
+      await t.pump();
+      expect(a.system.offered!['key'], 'tmdb:movie:7');
+      await a.services.profileControl.switchTo(kid);
+      await t.pump();
+      expect(a.system.calls.last.$1, 'clear');
+      // The film goes on, and says nothing.
+      a.wait(const Duration(minutes: 1));
+      film.advance(const Duration(minutes: 1));
+      await t.pump();
+      expect(a.system.calls.last.$1, 'clear');
+      a.services.handoff.end();
+      await t.pump();
+    });
+
     testWidgets('follows the pages of the app', (t) async {
       setSurface(t, const Size(1280, 800));
       final a = await app(t);
@@ -469,6 +503,24 @@ void main() {
       expect(find.byType(PlayerScreen), findsOneWidget);
       expect(a.engines.last.state.value.position.inMilliseconds, 1800000);
       expect(a.engines.last.state.value.playing, isTrue);
+      await close(t);
+    });
+
+    testWidgets('two in a row: one player, of the last', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final a = await app(t);
+      await t.pumpWidget(testApp(a.services));
+      await settle(t);
+      final shell = t.state<AppShellState>(find.byType(AppShell));
+      for (final key in ['tmdb:movie:7', 'tmdb:episode:42:2:5']) {
+        final link = 'kinolune://handoff?key=$key&t=1800000&at=$at';
+        openAppLink(shell, AppLink.parse(link)!).ignore();
+      }
+      await settle(t, 30);
+      expect(find.byType(PlayerScreen, skipOffstage: false), findsOneWidget);
+      expect(a.services.handoff.playingItemId, 'e1');
+      expect(a.engines.first.disposed, isTrue);
+      expect(a.engines.last.calls.first, 'open:1:0:1800000:true');
       await close(t);
     });
 
