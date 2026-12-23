@@ -218,7 +218,8 @@ class PaGlass extends StatelessWidget {
     Widget panel = CustomPaint(
       painter: _GlassPainter(
         fill: opaque ? t.fallback : t.tint,
-        sheen: t.sheen,
+        // A solid panel is one even colour: light on glass, not on it.
+        sheen: opaque ? null : t.sheen,
         radius: borderRadius,
       ),
       foregroundPainter: _RimPainter(t.highlight, borderRadius),
@@ -248,7 +249,7 @@ class _GlassPainter extends CustomPainter {
   });
 
   final Color fill;
-  final Color sheen;
+  final Color? sheen;
   final BorderRadius radius;
 
   @override
@@ -256,6 +257,8 @@ class _GlassPainter extends CustomPainter {
     final rect = Offset.zero & size;
     final rrect = radius.toRRect(rect);
     canvas.drawRRect(rrect, Paint()..color = fill);
+    final sheen = this.sheen;
+    if (sheen == null) return;
     // Sheen: light along the top edge, eased out by ~45 % of the height.
     canvas.drawRRect(
       rrect,

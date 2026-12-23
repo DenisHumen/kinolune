@@ -93,3 +93,33 @@ fn uploads_moves_and_trash_reach_the_library() {
     cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
     assert_eq!(movie_titles(&cat), ["Dune", "The Matrix"]);
 }
+
+/// BUG-234: only the letter case of a folder's name changes: the files
+/// under the old name leave the library, and the film stays one film.
+#[test]
+fn a_case_only_folder_rename_does_not_double_the_film() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    media(&root, "Movies/Dune (2021)/Dune.2021.2160p.WEB-DL.mkv", 1);
+    let cat = Catalog::open(dir.path().join("db/library.db")).unwrap();
+    cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    let id = cat.sources().unwrap()[0].id;
+
+    let vfs = LocalFs::new(&root).unwrap();
+    let mv = files::rename(
+        &vfs,
+        &p("/Movies/Dune (2021)"),
+        "dune (2021)",
+        Conflict::KeepBoth,
+    )
+    .unwrap();
+    let r = cat
+        .refresh_after_write(id, &mv.touched, &CancelToken::new())
+        .unwrap();
+    assert_eq!((r.added, r.removed), (1, 1), "{r:?}");
+    let movies = cat.movies().unwrap();
+    assert_eq!(movies.len(), 1, "{movies:?}");
+    assert_eq!(cat.versions(movies[0].id).unwrap().len(), 1);
+}

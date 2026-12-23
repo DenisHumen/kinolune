@@ -56,6 +56,14 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Engine edits in flight: its playlist index lags behind the queue.
   int _editing = 0;
+
+  /// Loads in flight ([_whileLoading]): the engine still reports the index
+  /// of the playlist it had (BUG-235).
+  int _loading = 0;
+
+  /// That index, until the engine reports another one: the new index may
+  /// come after [PlayerEngine.open] has finished.
+  int? _staleIndex;
   PlayRequest? _lastRecorded;
   bool _interrupted = false;
 
@@ -149,8 +157,14 @@ class MusicPlayerController extends ChangeNotifier {
 
   void _onEngine() {
     final s = _s;
+    if (_loading == 0 &&
+        (s.playlistIndex != _staleIndex || s.playlistIndex == queue.position)) {
+      _staleIndex = null;
+    }
     if (_loaded &&
         _editing == 0 &&
+        _loading == 0 &&
+        _staleIndex == null &&
         s.playlistIndex != queue.position &&
         s.playlistIndex >= 0 &&
         s.playlistIndex < queue.length) {
@@ -171,13 +185,29 @@ class MusicPlayerController extends ChangeNotifier {
   Future<void> _load({Duration start = Duration.zero, bool play = true}) async {
     _loaded = true;
     _pendingStart = Duration.zero;
-    await _e.open(
-      [for (final t in queue.ordered) t.uri],
-      index: queue.position,
-      start: start,
-      play: play,
+    await _whileLoading(
+      () => _e.open(
+        [for (final t in queue.ordered) t.uri],
+        index: queue.position,
+        start: start,
+        play: play,
+      ),
     );
     _noteCurrent();
+  }
+
+  /// Runs [load], which hands a new queue to the engine: until the engine is
+  /// there, its playlist index does not move [queue].
+  Future<void> _whileLoading(Future<void> Function() load) async {
+    if (_loading == 0) _staleIndex = _s.playlistIndex;
+    _loading++;
+    try {
+      await load();
+    } finally {
+      _loading--;
+    }
+    // What the engine reported meanwhile (it skipped a broken file).
+    if (_loading == 0) _onEngine();
   }
 
   /// Opens the restored queue in the engine (first play after [restore]).
@@ -199,9 +229,11 @@ class MusicPlayerController extends ChangeNotifier {
     this.queue.replace(queue, index: index, source: source);
     if (this.queue.isEmpty) return;
     final first = this.queue.current!;
-    await _e.setRepeat(this.queue.repeat);
-    await _applyProfile();
-    await _load(start: Duration(milliseconds: first.startPositionMs));
+    await _whileLoading(() async {
+      await _e.setRepeat(this.queue.repeat);
+      await _applyProfile();
+      await _load(start: Duration(milliseconds: first.startPositionMs));
+    });
     notifyListeners();
   }
 
@@ -414,10 +446,14 @@ class MusicPlayerController extends ChangeNotifier {
   Future<void> setShuffle(bool on) async {
     if (on == queue.shuffle) return;
     queue.setShuffle(on);
-    await _applyProfile();
     if (_loaded && _engine != null && !queue.isEmpty) {
-      // Re-send the playlist in the new order, continuing the current track.
-      await _load(start: position, play: playing);
+      await _whileLoading(() async {
+        await _applyProfile();
+        // Re-send the playlist in the new order, continuing the current track.
+        await _load(start: position, play: playing);
+      });
+    } else {
+      await _applyProfile();
     }
     notifyListeners();
   }
