@@ -88,6 +88,10 @@ abstract class SourceBrowser {
   /// Entries of folder [dir] (relative, `''` = root) of [source], unsorted.
   Future<BrowseListing> list(ManagedSource source, String dir);
 
+  /// What the library knows about file [relPath] of [source] (UI-079);
+  /// null for a file it does not have. Nothing is read from the source.
+  Future<BrowseEntry?> fileEntry(ManagedSource source, String relPath);
+
   /// What the player opens for file [relPath] of [source] when the file
   /// has no library item; null if it cannot be played from here.
   String? fileUri(ManagedSource source, String relPath);
@@ -231,6 +235,16 @@ class CatalogSourceBrowser implements SourceBrowser {
   }
 
   @override
+  Future<BrowseEntry?> fileEntry(ManagedSource source, String relPath) async {
+    final slash = relPath.lastIndexOf('/');
+    final dir = slash < 0 ? '' : relPath.substring(0, slash);
+    for (final e in await _catalog(source.id, dir)) {
+      if (!e.isFolder && e.relPath == relPath) return e;
+    }
+    return null;
+  }
+
+  @override
   String? fileUri(ManagedSource source, String relPath) {
     final root = localRootOf(source);
     if (root != null) return joinLocal(root, relPath);
@@ -316,6 +330,20 @@ class MemorySourceBrowser implements SourceBrowser {
         for (final e in treeListing(root, dir, paths)) withItem(e),
       ], liveError: e.code == SourceErrorCode.unsupported ? null : e);
     }
+  }
+
+  @override
+  Future<BrowseEntry?> fileEntry(ManagedSource source, String relPath) async {
+    final root = _slashes(_trim(localRootOf(source) ?? source.address));
+    final item = (await _items())[_slashes(joinLocal(root, relPath))];
+    if (item == null) return null;
+    return BrowseEntry(
+      name: relPath.split('/').last,
+      relPath: relPath,
+      isFolder: false,
+      itemId: item.id,
+      durationMs: item.durationMs,
+    );
   }
 
   @override
