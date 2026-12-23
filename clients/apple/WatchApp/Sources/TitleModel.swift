@@ -125,6 +125,11 @@ final class Pages: ObservableObject {
     private var single = false
     private var offset = 0
     private var busy = false
+    /// The rows of this reading: `items` stay as they were until it has come
+    /// as far as they go.
+    private var read: [WatchCard] = []
+    /// How many rows the screen needs; one more once the last one was seen.
+    private var wanted = 0
     /// An answer to what was asked before `start` is not for this list.
     private var turn = 0
 
@@ -138,7 +143,8 @@ final class Pages: ObservableObject {
         }
     }
 
-    /// `keep`: the old rows stay until the new ones are here.
+    /// `keep`: the old rows stay until as many new ones are here, so the list
+    /// keeps its length and its place.
     func start(single: Bool = false, keep: Bool = false, _ load: @escaping Load) {
         self.load = load
         self.single = single
@@ -146,7 +152,13 @@ final class Pages: ObservableObject {
         offset = 0
         busy = false
         tail = .loading
-        if !keep { items = [] }
+        read = []
+        if keep {
+            wanted = max(wanted, items.count)
+        } else {
+            items = []
+            wanted = 0
+        }
         next()
     }
 
@@ -161,7 +173,9 @@ final class Pages: ObservableObject {
 
     /// The row `card` is on the screen: the last one brings the next page.
     func shown(_ card: WatchCard) {
-        if card.id == items.last?.id, tail == .more { next() }
+        guard card.id == items.last?.id else { return }
+        wanted = items.count + 1
+        if tail == .more { next() }
     }
 
     func more() async {
@@ -169,20 +183,26 @@ final class Pages: ObservableObject {
         busy = true
         tail = .loading
         let mine = turn
-        let answer = await load(offset)
-        guard mine == turn else { return }
-        busy = false
-        switch answer {
-        case let .page(page):
-            var seen = Set(offset == 0 ? [] : items.map(\.id))
-            let new = page.items.filter { seen.insert($0.id).inserted }
-            items = offset == 0 ? new : items + new
-            offset += page.items.count
-            tail = single || page.items.isEmpty || offset >= page.total ? .end : .more
-        case .gone:
-            tail = .gone
-        case let .trouble(trouble):
-            tail = .trouble(trouble)
+        while true {
+            let answer = await load(offset)
+            guard mine == turn else { return }
+            switch answer {
+            case let .page(page):
+                var seen = Set(read.map(\.id))
+                let new = page.items.filter { seen.insert($0.id).inserted }
+                read += new
+                offset += page.items.count
+                let whole = single || page.items.isEmpty || offset >= page.total
+                if !whole, offset < wanted { continue }
+                items = read
+                tail = whole ? .end : .more
+            case .gone:
+                tail = .gone
+            case let .trouble(trouble):
+                tail = .trouble(trouble)
+            }
+            busy = false
+            return
         }
     }
 }

@@ -1,9 +1,34 @@
 // SPDX-License-Identifier: MPL-2.0
 // EXT-005: a list that comes in pages; the page of a title.
 @testable import WatchApp
+import Combine
 import UIKit
 import WatchRemoteKit
 import XCTest
+
+/// An iPhone where the title has new pictures since the list was read.
+@MainActor
+private final class RenewedPhone: PhoneLink {
+    let page: WatchTitle
+    let reachable = true
+
+    init(_ page: WatchTitle) { self.page = page }
+
+    func ask(_ request: WatchRequest, limit _: TimeInterval) async -> PhoneAnswer {
+        let answer: WatchPage
+        switch request {
+        case .home:
+            answer = .home(WatchHome(scope: "aa", keep: false, sections: [.shows], search: false, continuing: []))
+        case .title:
+            answer = .title(page)
+        case let .art(asks, _, _):
+            answer = .art(WatchArtPage(art: [:], none: [], stale: asks.map(\.key)))
+        default:
+            return .reply(WatchReply(ok: false, no: .gone))
+        }
+        return .reply(WatchReply(ok: true, page: answer))
+    }
+}
 
 @MainActor
 final class PagesTests: XCTestCase {
@@ -81,6 +106,105 @@ final class PagesTests: XCTestCase {
         pages.start { _ in .page(WatchItems(items: new, offset: 0, total: 1)) }
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertEqual(pages.items, new)
+    }
+
+    /// Rows of a list that is read again, with a mark to tell them apart.
+    private func marked(_ range: Range<Int>, _ mark: String) -> [WatchCard] {
+        cards(range).map { card in
+            var card = card
+            card.title += mark
+            return card
+        }
+    }
+
+    private func part(_ all: [WatchCard], _ offset: Int) -> WatchAnswer<WatchItems> {
+        .page(WatchItems(items: Array(all[offset..<min(offset + 20, all.count)]), offset: offset, total: all.count))
+    }
+
+    func testAListReadAgainKeepsItsLength() async throws {
+        let pages = Pages(), old = marked(0..<70, " old"), new = marked(0..<70, " new")
+        pages.start { [unowned self] in part(old, $0) }
+        try await settle(pages)
+        await pages.more()
+        XCTAssertEqual(pages.items.count, 40)
+        var asked: [Int] = [], seen: [[WatchCard]] = []
+        let watching = pages.$items.sink { seen.append($0) }
+        pages.start(keep: true) { [unowned self] offset in
+            asked.append(offset)
+            return part(new, offset)
+        }
+        try await settle(pages)
+        XCTAssertEqual(asked, [0, 20])
+        XCTAssertEqual(seen, [Array(old[..<40]), Array(new[..<40])], "never shorter in between")
+        XCTAssertEqual(pages.tail, .more)
+        watching.cancel()
+        await pages.more()
+        await pages.more()
+        XCTAssertEqual(pages.items, new)
+        XCTAssertEqual(pages.tail, .end)
+    }
+
+    func testAnErrorWhileAListIsReadAgain() async throws {
+        let pages = Pages(), old = marked(0..<40, " old"), new = marked(0..<40, " new")
+        pages.start { [unowned self] in part(old, $0) }
+        try await settle(pages)
+        await pages.more()
+        var asked: [Int] = []
+        pages.start(keep: true) { [unowned self] offset in
+            asked.append(offset)
+            return asked.count == 2 ? .trouble(.openPhone) : part(new, offset)
+        }
+        try await settle(pages)
+        XCTAssertEqual(pages.tail, .trouble(.openPhone))
+        XCTAssertEqual(pages.items, old)
+        await pages.more()
+        XCTAssertEqual(pages.items, new)
+        XCTAssertEqual(asked, [0, 20, 20])
+    }
+
+    /// The last row does not appear a second time: it is remembered.
+    func testTheEndSeenWhileAListIsReadAgain() async throws {
+        let pages = Pages(), all = cards(0..<60)
+        pages.start { [unowned self] in part(all, $0) }
+        try await settle(pages)
+        pages.start(keep: true) { [unowned self] in part(all, $0) }
+        pages.shown(all[19])
+        try await settle(pages)
+        XCTAssertEqual(pages.items.count, 40)
+        XCTAssertEqual(pages.tail, .more)
+    }
+
+    func testAnEpisodeWithAnOldPictureTakesItsNewOne() async {
+        let episode = WatchCard(id: "e2", kind: .episode, title: "Harbor Lights", wide: "00000000000000a1")
+        var fresh = episode, show = episode
+        fresh.wide = "00000000000000a2"
+        (show.id, show.kind, show.wide) = ("s1", .show, "00000000000000a3")
+        let link = RenewedPhone(WatchTitle(card: show, play: fresh))
+        let library = WatchLibrary(
+            link: link, remote: WatchRemote(link: link),
+            cache: WatchCache(directory: FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString, isDirectory: true)))
+        await library.refreshHome()
+        let model = TitleModel(card: episode, library: library)
+        XCTAssertEqual(model.pictured, episode)
+        await model.load()
+        XCTAssertEqual(model.pictured, episode, "the picture that was tapped stays")
+        let data = await library.art(episode, .wide)
+        XCTAssertNil(data)
+        XCTAssertEqual(library.staleArt, ["00000000000000a1"])
+        XCTAssertEqual(model.pictured, fresh, "its own card, not that of the show")
+        // Without a picture from the start; and a show takes its own card.
+        var bare = episode
+        bare.wide = nil
+        let other = TitleModel(card: bare, library: library)
+        XCTAssertEqual(other.pictured, bare)
+        await other.load()
+        XCTAssertEqual(other.pictured, fresh)
+        var old = show
+        old.wide = nil
+        let whole = TitleModel(card: old, library: library)
+        await whole.load()
+        XCTAssertEqual(whole.pictured, show)
     }
 
     func testTheDeviceOfThePhoneUntilOneIsPicked() async {

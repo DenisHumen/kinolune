@@ -70,10 +70,9 @@ struct EpisodesScreen: View {
     }
 
     private func read() {
-        // Back from the film the marks are read again; a list that was
-        // scrolled further stays where it is.
+        // Back from the film the marks are read again.
         let again = shown == season
-        if again, pages.tail == .loading || pages.items.count > 30 { return }
+        if again, pages.tail == .loading { return }
         shown = season
         let show = model.page?.card.id ?? model.card.id
         pages.start(keep: again) { [library, season] offset in
