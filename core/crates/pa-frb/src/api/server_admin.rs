@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use flutter_rust_bridge::frb;
-use pa_remote::admin::{Content, FamilyManaged, NewLibrary};
+use pa_remote::admin::{Content, FamilyManaged, NeedsUpdate, NewLibrary};
 use pa_remote::{Client, Config, Event, Fingerprint, Trust};
 
 use crate::frb_generated::StreamSink;
@@ -231,6 +231,14 @@ pub struct CoreServerFamilyMember {
     pub address: Option<String>,
     pub connected: bool,
     pub last_seen_ms: Option<i64>,
+    pub name: Option<String>,
+    /// Silent for over 30 days: the others do not wait for it any more.
+    pub silent_since_ms: Option<i64>,
+    /// Changes it does not have yet; `None` from an older server.
+    pub lag_ops: Option<u32>,
+    pub clock_diverged: bool,
+    /// `this` (the server that was asked) or `member` must be updated.
+    pub needs_update: Option<String>,
 }
 
 /// The server family of a server (SRV-025).
@@ -673,6 +681,17 @@ impl CoreServerAdmin {
                     address: m.address,
                     connected: m.connected,
                     last_seen_ms: m.last_seen_ms,
+                    name: m.name,
+                    silent_since_ms: m.silent_since_ms,
+                    lag_ops: m.lag_ops.map(|n| u32::try_from(n).unwrap_or(u32::MAX)),
+                    clock_diverged: m.clock_diverged,
+                    needs_update: m.needs_update.and_then(|n| {
+                        Some(match n {
+                            NeedsUpdate::This => "this".into(),
+                            NeedsUpdate::Member => "member".into(),
+                            NeedsUpdate::Other => return None,
+                        })
+                    }),
                 })
                 .collect(),
         })
@@ -689,6 +708,11 @@ impl CoreServerAdmin {
     /// outside a family. Stays in memory; only over HTTPS.
     pub fn family_key(&self) -> AdminResult<Option<String>> {
         Ok(self.client.family_key()?)
+    }
+
+    /// Takes a server that is gone for good off the member list.
+    pub fn family_remove_member(&self, server_id: String) -> AdminResult<()> {
+        Ok(self.client.remove_family_member(&server_id)?)
     }
 
     /// Takes this server out of its family.

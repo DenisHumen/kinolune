@@ -288,6 +288,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
             crate::family_admin::leave
         ))
         .routes(routes!(crate::family_admin::key))
+        .routes(routes!(crate::family_admin::remove_member))
         .routes(routes!(
             crate::anidb::status,
             crate::anidb::set,

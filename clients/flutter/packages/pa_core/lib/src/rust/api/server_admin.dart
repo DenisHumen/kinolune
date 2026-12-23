@@ -71,6 +71,9 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
   /// Takes this server out of its family.
   Future<void> familyLeave();
 
+  /// Takes a server that is gone for good off the member list.
+  Future<void> familyRemoveMember({required String serverId});
+
   /// The server family of this server (SRV-025).
   Future<CoreServerFamilyStatus> familyStatus();
 
@@ -508,12 +511,28 @@ class CoreServerFamilyMember {
   final String? address;
   final bool connected;
   final PlatformInt64? lastSeenMs;
+  final String? name;
+
+  /// Silent for over 30 days: the others do not wait for it any more.
+  final PlatformInt64? silentSinceMs;
+
+  /// Changes it does not have yet; `None` from an older server.
+  final int? lagOps;
+  final bool clockDiverged;
+
+  /// `this` (the server that was asked) or `member` must be updated.
+  final String? needsUpdate;
 
   const CoreServerFamilyMember({
     this.serverId,
     this.address,
     required this.connected,
     this.lastSeenMs,
+    this.name,
+    this.silentSinceMs,
+    this.lagOps,
+    required this.clockDiverged,
+    this.needsUpdate,
   });
 
   @override
@@ -521,7 +540,12 @@ class CoreServerFamilyMember {
       serverId.hashCode ^
       address.hashCode ^
       connected.hashCode ^
-      lastSeenMs.hashCode;
+      lastSeenMs.hashCode ^
+      name.hashCode ^
+      silentSinceMs.hashCode ^
+      lagOps.hashCode ^
+      clockDiverged.hashCode ^
+      needsUpdate.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -531,7 +555,12 @@ class CoreServerFamilyMember {
           serverId == other.serverId &&
           address == other.address &&
           connected == other.connected &&
-          lastSeenMs == other.lastSeenMs;
+          lastSeenMs == other.lastSeenMs &&
+          name == other.name &&
+          silentSinceMs == other.silentSinceMs &&
+          lagOps == other.lagOps &&
+          clockDiverged == other.clockDiverged &&
+          needsUpdate == other.needsUpdate;
 }
 
 /// The server family of a server (SRV-025).

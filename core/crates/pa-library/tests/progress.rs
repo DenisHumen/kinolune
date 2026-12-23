@@ -935,6 +935,32 @@ fn remote_changes_follow_lww_and_monotonic_watched() {
         key: k,
     };
     assert!(!progress::apply_remote(&conn, &stranger, T0, "tv").unwrap());
+
+    // SYNC-019: the mark goes although the position is newer.
+    let key: MediaKey = "tmdb:movie:77".parse().unwrap();
+    let mark = ProgressChange::Watched {
+        profile: "default".into(),
+        key: key.clone(),
+    };
+    let later = ProgressChange::Position {
+        profile: "default".into(),
+        key: key.clone(),
+        kind: MediaKind::Movie,
+        position_ms: 5_000,
+        duration_ms: None,
+    };
+    progress::apply_remote(&conn, &mark, T0, "tv").unwrap();
+    progress::apply_remote(&conn, &later, T0 + 9, "tv").unwrap();
+    assert!(progress::forget_watched(&conn, "default", &key).unwrap());
+    assert!(!progress::forget_watched(&conn, "default", &key).unwrap());
+    let row: (i64, bool, i64) = conn
+        .query_row(
+            "SELECT position_ms, watched, updated_at_ms FROM progress WHERE media_key = ?1",
+            [key.to_string()],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(row, (5_000, false, T0 + 9));
 }
 
 #[test]

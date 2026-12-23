@@ -367,6 +367,7 @@ impl Server {
             let auth_config = config.auth.clone();
             let tls_config = config.tls.clone();
             let family_config = config.family.clone();
+            let server_name = announce::display_name(config.discovery.name.as_deref());
             let anidb_config = config.anidb.clone();
             let trickplay_config = config.trickplay.clone();
             let transcode_config = config.transcode.clone();
@@ -408,6 +409,7 @@ impl Server {
                     hub.pairing()
                         .set_fingerprint(identity.fingerprint().to_string());
                 }
+                hub.set_name(&server_name);
                 // SRV-022: the owner put this server into a family, in the
                 // config or from an app (SRV-025).
                 let family = family_admin::FamilyControl::open(
@@ -897,6 +899,8 @@ impl Server {
             announcer.clone(),
             family_stopped,
         ));
+        // SYNC-019: the journal forgets what nobody needs any more.
+        tokio::spawn(self.hub.clone().compact_regularly());
         // SRV-016: the Twitch monitor starts when the server is signed in.
         {
             let twitch = self.twitch.clone();

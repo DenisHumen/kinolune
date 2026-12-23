@@ -14,14 +14,14 @@
 //!   stability). Only that prefix may be compacted and only its tombstones
 //!   dropped ([`crate::nodelog::NodeLog::compact`]). A member silent for
 //!   longer than [`SILENT_MS`] leaves the barrier by itself; back again,
-//!   it takes a snapshot ([`crate::nodelog::NodeLog::needs_snapshot`]).
+//!   it goes on from the base ([`crate::nodelog::NodeLog::needs_base`]).
 //! - [`compat`]: a member whose protocol is too far from this build's
 //!   keeps receiving and storing ops (the logs carry unknown payloads
 //!   unchanged) but does not apply them: «обновите сервер».
 //! - [`rows`]: what the admin's «Кластер» page shows per member
 //!   (SRV-014): reachability, lag in ops, clock offset, «не отвечает с …».
 //!
-//! A new member takes a [`crate::nodelog::Snapshot`] and the membership
+//! A new member takes the base ([`crate::nodelog::BaseFrame`]) and the membership
 //! from any member, then catches up through the logs as usual. A client
 //! keeps its own vector, so it can switch servers without losing ops.
 //!
@@ -38,6 +38,47 @@ use crate::nodelog::VersionVector;
 use crate::op::OpId;
 use crate::proto::{ProtoRange, negotiate};
 use crate::skew::ClockStatus;
+
+/// `t` of [`ClusterFrame`].
+pub const FRAME_CLUSTER: &str = "family.cluster";
+
+/// `family.cluster`: what a server says about one member, itself or
+/// another it heard from. Only servers that proved the family key send and
+/// get it; devices never do. Passing on what was heard keeps the barrier
+/// right when two members have no link with each other.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClusterFrame {
+    /// [`FRAME_CLUSTER`].
+    pub t: String,
+    pub node: String,
+    #[serde(flatten)]
+    pub ack: Ack,
+    /// The member list as the sender knows it (with its own entry only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<Membership>,
+}
+
+impl ClusterFrame {
+    /// The frame about `node`.
+    pub fn new(node: &str, ack: Ack, members: Option<Membership>) -> Self {
+        Self {
+            t: FRAME_CLUSTER.to_owned(),
+            node: node.to_owned(),
+            ack,
+            members,
+        }
+    }
+
+    /// Parses and checks `text` if it is a cluster frame.
+    pub fn parse(text: &str) -> Option<Self> {
+        let frame = serde_json::from_str::<Self>(text).ok()?;
+        let ok = frame.t == FRAME_CLUSTER
+            && is_valid_device_id(&frame.node)
+            && frame.ack.vv.validate().is_ok()
+            && frame.members.iter().all(|m| m.validate().is_ok());
+        ok.then_some(frame)
+    }
+}
 
 /// A member silent this long leaves the barrier by itself (ADR-0157 §6:
 /// 30 days).
@@ -319,15 +360,21 @@ impl Membership {
 }
 
 /// What a member acknowledged and when it was last heard from.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ack {
     pub vv: VersionVector,
     /// Last time it was heard from (cluster time, ms).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen_ms: Option<u64>,
+    /// Every device paired with it had synced by this time (`None`: it did
+    /// not say, a build before SYNC-019).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices_ms: Option<u64>,
 }
 
 /// The barrier of causal stability: what every member holds.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct Barrier {
     acks: BTreeMap<String, Ack>,
 }
@@ -365,6 +412,35 @@ impl Barrier {
     pub fn seen(&mut self, node: &str, now_ms: u64) {
         let ack = self.acks.entry(node.to_owned()).or_default();
         ack.seen_ms = Some(ack.seen_ms.map_or(now_ms, |s| s.max(now_ms)));
+    }
+
+    /// Takes what another member heard from `node`, or what `node` says
+    /// itself. A stamp from the future counts as `now_ms`.
+    pub fn merge(&mut self, node: &str, heard: &Ack, now_ms: u64) {
+        let ack = self.acks.entry(node.to_owned()).or_default();
+        for (origin, seq) in &heard.vv.0 {
+            ack.vv.raise(origin, *seq);
+        }
+        let newer = heard.seen_ms.map(|s| s.min(now_ms)) >= ack.seen_ms;
+        if newer {
+            ack.seen_ms = heard.seen_ms.map(|s| s.min(now_ms)).or(ack.seen_ms);
+            // The newest word: a device paired today moves it back.
+            ack.devices_ms = heard.devices_ms;
+        }
+    }
+
+    /// The time by which every device of the cluster had synced: this
+    /// node's own `mine_ms` and what the counted members say. 0 while one
+    /// of them has not said.
+    pub fn devices_ms(&self, members: &Membership, me: &str, mine_ms: u64, now_ms: u64) -> u64 {
+        members
+            .members()
+            .into_iter()
+            .filter(|(node, info)| {
+                *node != me && now_ms.saturating_sub(self.last_heard(node, info)) <= SILENT_MS
+            })
+            .map(|(node, _)| self.get(node).and_then(|a| a.devices_ms).unwrap_or(0))
+            .fold(mine_ms, u64::min)
     }
 
     /// Forgets a node that left the cluster.
