@@ -45,6 +45,16 @@ trait Notifications {
     fn notification_closed(&self, id: u32, reason: u32) -> zbus::Result<()>;
 }
 
+/// Whether the app runs: it owns its D-Bus name then (GApplication).
+pub fn app_running() -> bool {
+    Connection::session()
+        .and_then(|c| {
+            let name = zbus::names::BusName::try_from(DESKTOP_ENTRY)?;
+            Ok(zbus::blocking::fdo::DBusProxy::new(&c)?.name_has_owner(name)?)
+        })
+        .unwrap_or(false)
+}
+
 type Links = Arc<Mutex<HashMap<u32, String>>>;
 
 /// [`Notifier`] over the freedesktop notification service.
@@ -54,6 +64,8 @@ pub struct FreedesktopNotifier {
     /// Notice key → notification id, so the same notice replaces itself.
     shown: Mutex<HashMap<String, u32>>,
     action_label: String,
+    /// The button of a found device (BUG-072).
+    open_label: String,
 }
 
 impl FreedesktopNotifier {
@@ -114,17 +126,25 @@ impl FreedesktopNotifier {
             links,
             shown: Mutex::default(),
             action_label: action_label.to_owned(),
+            open_label: action_label.to_owned(),
         })
+    }
+
+    /// The button text of a found device ("Open").
+    #[must_use]
+    pub fn open_label(mut self, label: &str) -> Self {
+        label.clone_into(&mut self.open_label);
+        self
     }
 }
 
 impl Notifier for FreedesktopNotifier {
     fn notify(&self, notice: &Notice) -> Result<(), NotifyError> {
         let replaces = lock(&self.shown).get(&notice.key).copied().unwrap_or(0);
-        let actions: Vec<&str> = if notice.link.is_some() {
-            vec!["default", self.action_label.as_str()]
-        } else {
-            Vec::new()
+        let actions: Vec<&str> = match notice.link.as_deref() {
+            Some(crate::family::JOIN_LINK) => vec!["default", self.open_label.as_str()],
+            Some(_) => vec!["default", self.action_label.as_str()],
+            None => Vec::new(),
         };
         let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
         hints.insert("desktop-entry", Value::from(DESKTOP_ENTRY));

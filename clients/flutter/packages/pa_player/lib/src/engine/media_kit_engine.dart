@@ -19,6 +19,7 @@ import 'adaptive_buffer.dart';
 import 'audio_processing.dart';
 import 'audio_profile.dart';
 import 'embed_probe.dart';
+import '../system/linux_passthrough.dart';
 import 'exclusive_device.dart';
 import 'exclusive_output.dart';
 import 'macos_gl.dart';
@@ -964,9 +965,13 @@ class MediaKitEngine
     _flagsGeneration++;
     _chapterGeneration++;
     _errors.reset();
+    _audioCodec = _audioId = '';
+    if (_receiver.isNotEmpty) unawaited(_followPassthrough());
     _retryExclusive();
     await _ready;
     await _startBuffer(_opened);
+    // Linux: the device is being taken for passthrough (PLAY-DSK-004).
+    if (_exclusive.passthrough) await _exclusiveStep;
     final p = _player.platform;
     if (!_disposed &&
         p is mk.NativePlayer &&
@@ -1147,8 +1152,23 @@ class MediaKitEngine
     try {
       if (_exclusiveSet) {
         _exclusiveSet = _unchanged = false;
+        final film = _spdifSet;
+        if (film) {
+          _spdifSet = false;
+          _passthrough.codecs = '';
+          await p.setProperty('audio-spdif', '');
+        }
         await _setOutput(p, _device.shared);
         await _device.give();
+        // libmpv drops the audio track when the device takes PCM neither.
+        if (film && !_disposed && await p.getProperty('aid') == 'no') {
+          // By its number: «auto» means none here. Dropped at once, it was
+          // never reported, then the first one.
+          final id = _audioId.isNotEmpty
+              ? _audioId
+              : _tracks.audio.map((t) => t.id).where(_real).firstOrNull;
+          if (id != null) await p.setProperty('aid', id);
+        }
         return;
       }
       final own = await _device.take(onLost: _onDeviceLost);
@@ -1164,6 +1184,11 @@ class MediaKitEngine
         for (final name in ExclusiveOutput.properties) {
           await p.observeProperty(name, (_) => _readOutput(p));
         }
+      }
+      if (_exclusive.passthrough) {
+        _spdifSet = true;
+        _passthrough.codecs = _receiver;
+        await p.setProperty('audio-spdif', _receiver);
       }
       await _setOutput(p, own);
     } catch (e) {
@@ -1270,6 +1295,14 @@ class MediaKitEngine
     // Diagnostics overrides (mpvOptions) win.
     if (_disposed || p is! mk.NativePlayer) return;
     if (mpvOptions.containsKey('audio-spdif')) return;
+    if (_device is LinuxExclusiveDevice) {
+      _receiver = codecs;
+      _exclusive.retry();
+      // First of all: [open] waits for the device.
+      final step = _followPassthrough();
+      if (codecs.isNotEmpty) await _watchCodec(p);
+      return step;
+    }
     if (Platform.isWindows) _passthrough.codecs = codecs;
     try {
       await p.setProperty('audio-spdif', codecs);
@@ -1278,8 +1311,47 @@ class MediaKitEngine
     }
   }
 
-  /// Given codecs on Windows only: that is where libmpv was seen to stop.
+  /// Given codecs on Windows and Linux: there libmpv stops without sound
+  /// when the device refuses them.
   final PassthroughGuard _passthrough = PassthroughGuard();
+
+  /// Linux: what the receiver takes. The sound server does not pass it on
+  /// unless the user has set it up, so the player goes to the device itself,
+  /// but only for a track that is one of these; the others stay in the
+  /// desktop's mix, with its volume.
+  String _receiver = '';
+  bool _spdifSet = false;
+
+  /// The codec of the playing audio track, as mpv says, and its number;
+  /// empty before.
+  String _audioCodec = '';
+  String _audioId = '';
+  bool _watchesCodec = false;
+
+  Future<void> _watchCodec(mk.NativePlayer p) async {
+    if (_watchesCodec) return;
+    _watchesCodec = true;
+    await p.observeProperty('current-tracks/audio/id', (id) async {
+      if (id.isNotEmpty) _audioId = id;
+    });
+    await p.observeProperty('current-tracks/audio/codec', (codec) async {
+      if (codec.isEmpty || codec == _audioCodec) return;
+      _audioCodec = codec;
+      await _followPassthrough();
+    });
+  }
+
+  /// Before the track is known the device is taken, so that the first sound
+  /// already starts the right way.
+  Future<void> _followPassthrough() {
+    final on =
+        _receiver.isNotEmpty &&
+        (_audioCodec.isEmpty ||
+            LinuxPassthrough.passes(_audioCodec, _receiver));
+    if (on == _exclusive.passthrough) return _exclusiveStep;
+    _exclusive.passthrough = on;
+    return _applyExclusive();
+  }
 
   @override
   Future<void> setVideoTrack(MediaTrack track) async {

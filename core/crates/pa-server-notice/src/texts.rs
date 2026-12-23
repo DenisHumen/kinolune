@@ -21,6 +21,39 @@ pub fn new_server(locale: &str, name: &str) -> (String, String) {
     }
 }
 
+/// Title and body of "found your device" (BUG-072), the words of the app's
+/// own notice.
+pub fn found_device(locale: &str, name: &str, same_source: bool) -> (String, String) {
+    let (title, same, body) = match language(locale) {
+        "ru" => (
+            format!("Найдено ваше устройство «{name}»"),
+            "На нём тот же источник. ",
+            "Объедините, чтобы прогресс и медиатека были общими.",
+        ),
+        "uk" => (
+            format!("Знайдено ваш пристрій «{name}»"),
+            "На ньому те саме джерело. ",
+            "Об’єднайте, щоб прогрес і медіатека були спільними.",
+        ),
+        _ => (
+            format!("Found your device “{name}”"),
+            "It has the same media source. ",
+            "Join it so progress and the library are shared.",
+        ),
+    };
+    let same = if same_source { same } else { "" };
+    (title, format!("{same}{body}"))
+}
+
+/// The label of that notification's action.
+pub fn open(locale: &str) -> &'static str {
+    match language(locale) {
+        "ru" => "Открыть",
+        "uk" => "Відкрити",
+        _ => "Open",
+    }
+}
+
 /// The label of the notification's action.
 pub fn set_up(locale: &str) -> &'static str {
     match language(locale) {
@@ -59,5 +92,9 @@ mod tests {
         assert_eq!(new_server("uk-UA", "x").0, "Знайдено новий сервер Kinolune");
         assert_eq!(new_server("de", "x").0, "New Kinolune server found");
         assert_eq!(set_up("en"), "Set up");
+        let (title, body) = found_device("uk", "ТВ", true);
+        assert_eq!(title, "Знайдено ваш пристрій «ТВ»");
+        assert!(body.starts_with("На ньому те саме джерело. Об’єднайте"));
+        assert!(!found_device("ru", "ТВ", false).1.contains("источник"));
     }
 }

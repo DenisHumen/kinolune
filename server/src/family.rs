@@ -846,7 +846,7 @@ where
     };
     match msg {
         Message::Op(frame) => match hub
-            .ingest(frame, remote.link_id, &mut remote.adoption)
+            .ingest(frame, remote.link_id, None, &mut remote.adoption)
             .await
         {
             Ok(Stored::Kept { gap: Some(gap), .. }) => send(ws, &Message::Want(gap)).await?,
