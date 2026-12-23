@@ -168,7 +168,7 @@ final class PlayerModelTests: XCTestCase {
         library = FakePlaybackLibrary()
         // The beta engine may be on in the simulator the tests run in.
         let defaults = UserDefaults.standard
-        let before = defaults.object(forKey: PlayerBackends.ownEngineKey)
+        let before = defaults.object(forKey: PlayerBackends.ownEngineKey) as? Bool
         defaults.set(false, forKey: PlayerBackends.ownEngineKey)
         addTeardownBlock { UserDefaults.standard.set(before, forKey: PlayerBackends.ownEngineKey) }
     }
