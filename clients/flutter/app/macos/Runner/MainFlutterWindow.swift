@@ -29,6 +29,8 @@ class MainFlutterWindow: NSWindow {
     LaunchLinks.shared.attach(messenger, window: self)
     // UI-077: the library for Siri, Shortcuts and Spotlight.
     SystemIndexBridge.shared.attach(messenger)
+    // UI-082: the title on screen for the other devices (Handoff).
+    TitleHandoffBridge.shared.attach(messenger)
     // PLAY-012: AirPlay for the cast button.
     AirPlayBridge.shared.attach(messenger, view: flutterViewController.view)
     // UI-051: the remote in the notch or the menu bar.

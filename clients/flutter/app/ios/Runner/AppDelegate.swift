@@ -49,6 +49,10 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneSystemIndex") {
       SystemIndexBridge.shared.attach(registrar.messenger())
     }
+    // UI-082: the title on screen for the other devices (Handoff).
+    if let registrar = registry.registrar(forPlugin: "KinoluneTitleHandoff") {
+      TitleHandoffBridge.shared.attach(registrar.messenger())
+    }
     // SUB-013: APNs token and the pushes received while the app was closed.
     if let registrar = registry.registrar(forPlugin: "KinolunePush") {
       PushBridge.shared.attach(registrar.messenger())

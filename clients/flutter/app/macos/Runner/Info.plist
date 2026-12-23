@@ -48,6 +48,11 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- UI-082: Handoff of the title on screen (darwin/Handoff). -->
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>app.kinolune.title</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

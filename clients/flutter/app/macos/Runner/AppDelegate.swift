@@ -19,7 +19,8 @@ class AppDelegate: FlutterAppDelegate {
     return true
   }
 
-  /// UI-077: a title found in Spotlight opens its page.
+  /// UI-077: a title found in Spotlight opens its page; UI-082: so does one
+  /// that another device hands over.
   override func application(
     _ application: NSApplication, continue userActivity: NSUserActivity,
     restorationHandler: @escaping ([NSUserActivityRestoring]) -> Void
