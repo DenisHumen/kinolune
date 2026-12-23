@@ -51,6 +51,21 @@ cd clients/flutter/app && flutter build ios --simulator --debug
 после первой сборки, выполните `flutter clean` или удалите `ios/Pods`, чтобы CocoaPods пересобрал
 `media_kit_video` уже с libmpv.
 
+## Свой движок Apple (PLAY-APL-014)
+
+После шагов 2 и 3 и перед сборкой:
+
+```sh
+PA_FLAVOR=full tools/bindings/build-xcframework.sh ios ios-sim
+clients/apple/MPVLGPL/scripts/make-xcframeworks.sh clients/apple/MPVLGPL/Frameworks \
+  /tmp/libmpv-ios-arm64 /tmp/libmpv-ios-sim-arm64
+packaging/app/apple-engine.sh on ios && (cd clients/flutter/app && flutter pub get)
+```
+
+В настройках появится «Новый движок плеера». libmpv и FFmpeg приходят вместе с движком, а
+`Mpv.xcframework` только переотдаёт их media_kit. Изменения в `pubspec.lock` и `ios/` после скрипта не
+коммитить. Вернуть как было: `packaging/app/apple-engine.sh off`, шаг 2 и `flutter pub get`.
+
 ## Проверки
 
 - CI `flutter.yml` → `ios` (оба флейвора): `Mpv` и шесть фреймворков FFmpeg в `Runner.app/Frameworks`,

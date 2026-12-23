@@ -66,13 +66,21 @@ lic="$app/Contents/Resources/licenses"
 mkdir -p "$lic"
 
 # libmpv: embedded by the pod; check it is ours and LGPL.
-mpv="$fw/Mpv.framework/Mpv"
-[ -f "$mpv" ] || die "Mpv.framework missing: was packaging/app/macos/mpv-frameworks.sh run before the build?"
-grep -aq -- '-Dgpl=false' "$mpv" || die "Mpv.framework is not an -Dgpl=false build"
-if grep -aq -- '-Dgpl=true' "$mpv"; then die "Mpv.framework contains -Dgpl=true"; fi
-[ -d "$fw/Mpv.framework/Resources/licenses" ] || die "Mpv.framework has no licences"
+# With our own engine (apple-engine.sh) Mpv.framework only re-exports
+# Libmpv.framework, which has the code and the licences.
+[ -f "$fw/Mpv.framework/Mpv" ] || die "Mpv.framework missing: was packaging/app/macos/mpv-frameworks.sh run before the build?"
+libmpv=Mpv
+if [ -d "$fw/Libmpv.framework" ]; then
+    libmpv=Libmpv
+    if grep -aq -- '-Dgpl=' "$fw/Mpv.framework/Mpv"; then die "two copies of libmpv: Mpv.framework and Libmpv.framework"; fi
+fi
+mpv="$fw/$libmpv.framework/$libmpv"
+[ -f "$mpv" ] || die "$libmpv.framework has no binary"
+grep -aq -- '-Dgpl=false' "$mpv" || die "$libmpv.framework is not an -Dgpl=false build"
+if grep -aq -- '-Dgpl=true' "$mpv"; then die "$libmpv.framework contains -Dgpl=true"; fi
+[ -d "$fw/$libmpv.framework/Resources/licenses" ] || die "$libmpv.framework has no licences"
 mkdir -p "$lic/libmpv"
-cp "$fw/Mpv.framework/Resources/licenses/"* "$lic/libmpv/"
+cp "$fw/$libmpv.framework/Resources/licenses/"* "$lic/libmpv/"
 
 # libsmb2 (optional: without it SMB sources report the library as missing).
 if [ "${#smb2_dirs[@]}" -gt 0 ]; then
