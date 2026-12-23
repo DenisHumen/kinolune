@@ -1,5 +1,6 @@
-- [ ] **PLAY-APL-003** Мост ByteSource для Apple-движков
+- [x] **PLAY-APL-003** Мост ByteSource для Apple-движков
   - Что: ByteSource → AVIO (MPVKit, свой движок) и pa-proxy для AVPlayer.
   - deps: PLAY-APL-001, NET-007, NET-008 · size: S · parallel: yes · веха: M5 · ref: 02 §4
   - done when: файл с SMB играет во всех трёх движках.
   - Сделано частично 2026-12-03 (ADR-0222): `pa-proxy::is_local` и UniFFI `stream_is_local`; в `AlphaPlayerKit` — `ByteSourceResolver` и `CoreByteStream` (блоки по 512 КиБ из `CoreByteSource`), протокол mpv `pa-core://` через `stream_cb` в `MPVEngine` (URL прокси этой копии ядра читаются без HTTP, остальные — как раньше), колбэки FFmpeg AVIO `CoreAVIO` для своего движка, AVPlayer — через `pa-proxy` (ATS `NSAllowsLocalNetworking` в tvOS-приложении). Тесты (контрактные случаи `MPVEngine` через `pa-core://`, чтение, AVIO) прошли в Linux-прогоне. Осталось для галочки: сборка и тесты на Mac, подключить `CoreAVIO` в своём движке (PLAY-APL-005), одна копия ядра во Flutter-приложении, живая проверка файла с SMB во всех трёх движках на устройстве.
+  - Сделано 2026-12-23: проверено вживую на симуляторе Apple TV 4K (tvOS 27.2) со своим сервером SMB и паролем: libmpv, свой движок (`CoreAVIO`, H.264 в MKV) и AVPlayer (HDR10 в MP4, через прокси) играют, перематывают и продолжают. Повторить — `PlayLiveUITests`, `docs/checks/done/tvos-PLAY-APL-003.md`. Во Flutter-приложении движки по-прежнему читают через прокси. На настоящем Apple TV — вместе с `docs/checks/tvos/TV-008.md`, шаг 5.
