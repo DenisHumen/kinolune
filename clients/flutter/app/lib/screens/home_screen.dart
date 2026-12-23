@@ -23,6 +23,7 @@ import '../review/review_inbox_screen.dart';
 import '../services/app_services.dart';
 import '../shell/breakpoints.dart';
 import '../sources/server_family.dart';
+import '../sources/source_address.dart' show playlistDisplay;
 import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
 import '../theme/kinolune_theme.dart';
@@ -931,7 +932,10 @@ class _SourceCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        source.path,
+                        displayFilePath(
+                          AppLocalizations.of(context),
+                          playlistDisplay(source.path),
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelSmall,

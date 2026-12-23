@@ -164,6 +164,11 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
         if let audioOutput = config.audioOutput {
             try required("ao", audioOutput)
         }
+        #if os(iOS) || os(tvOS)
+        // BUG-222: otherwise mpv reopens the session of PlaybackAudioSession
+        // as one shared with other apps, and the system shows no player.
+        optional("audio-exclusive", "yes")
+        #endif
         for option in config.extraOptions {
             try required(option.name, option.value)
         }
