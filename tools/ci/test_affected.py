@@ -112,7 +112,7 @@ WORKFLOWS = REPO / ".github/workflows"
 HEAVY = ("ffi-bindings", "flavors", "flutter", "pa-core", "rust", "server")
 # CI-017: not on PRs at all (main, nightly, weekly).
 OFF_PR = (
-    "android-core", "apple-core", "distro", "distro-iso", "distro-go", "ffmpeg", "fuzz",
+    "android", "android-core", "apple-core", "distro", "distro-iso", "distro-go", "ffmpeg", "fuzz",
     "libmpv", "libsmb2", "linux-packages", "netem", "net-integration", "soak", "test-media",
 )
 

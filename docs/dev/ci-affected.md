@@ -13,7 +13,7 @@ Flutter), clippy, rustfmt, «FRB bindings up to date», GPL canary, hygiene, roa
 **Полный набор, как раньше:** push в `main`, расписание (ночные прогоны), ручной запуск
 (`workflow_dispatch`), `merge_group` и вызов из другого workflow (`release-app.yml`,
 `prebuilt.yml`, `apple-core.yml` → `libmpv.yml`). Фильтры путей у push не менялись. У workflow
-без push-триггера (`android-core`, `linux-packages`, `soak`, `site`) сети после
+без push-триггера (`android`, `android-core`, `linux-packages`, `soak`, `site`) сети после
 слияния нет, их защищают проверки ниже: «CI paths in sync» и проверка лимита 300 файлов.
 `apple-core` с CI-014 идёт целиком каждую ночь.
 
