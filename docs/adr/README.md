@@ -260,6 +260,7 @@
 | [NNNN](NNNN-server-takes-app-ops-into-its-log.md) | Сервер пишет операции приложений в свой журнал: запуски приложения не растят вектор версий | Предложен | SYNC-024 |
 | [NNNN](NNNN-console-tui-over-local-api.md) | Терминал управляет сервером через тот же API по локальному сокету: вход и подтверждения общие с веб-управлением | Предложен | DIST-039 |
 | [NNNN](NNNN-macos-hdr-layer-under-flutter.md) | HDR и Dolby Vision 5 на macOS: слой Metal под прозрачным Flutter, HDR и в окне; HDR слоя включается с главного потока | Принят | PLAY-DSK-003 |
+| [NNNN](NNNN-iphone-duo-fold-in-media-query.md) | Сгиб iPhone Duo читает нативная часть и кладёт в `MediaQuery.displayFeatures`; содержимое по одну сторону сгиба, управление по другую | Предложен | UI-080 |
 
 ## Запланированные ADR
 
