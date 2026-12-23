@@ -102,7 +102,7 @@ You can open the assistant again: Settings → About → Setup assistant.
 
 | Installed as | What happens |
 |---|---|
-| Windows installer, macOS, Linux AppImage | The update is downloaded and verified in the background. When it is ready, press "Restart". On Windows it is also installed when you quit the app. Kinolune never restarts by itself in the middle of a movie or a stream; if you open it again right away, the update waits for the next time |
+| Windows installer, macOS, Linux AppImage | The update is downloaded and verified in the background. When it is ready, press "Restart". On Windows it is also installed when you quit the app; if you open Kinolune again right away, the update waits until the next time you quit. Kinolune never restarts by itself in the middle of a movie or a stream |
 | Android | "Download" → system installer → Update. If Android asks, allow Kinolune to install apps ("Allow installs", then "Try again") |
 | Windows zip, Linux tar.gz, .deb/.rpm packages, Flatpak, Snap | The app only tells you about the new version; "Download" opens the right file in your browser |
 

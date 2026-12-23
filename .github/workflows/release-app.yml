@@ -928,6 +928,26 @@ jobs:
           $after = (Get-Item (Join-Path $app 'unins000.dat')).LastWriteTimeUtc
           $mutex.ReleaseMutex(); $mutex.Dispose()
           if ($p.ExitCode -eq 0 -or $before -ne $after) { Write-Output "::error::setup updated a reopened app (exit code $($p.ExitCode))"; exit 1 }
+          # The same, but the old copy had quit before the new one started:
+          # the mutex is let go, setup sees that, and it is taken again.
+          $log = "$shots\setup-reopened-late.log"
+          $mutex = New-Object System.Threading.Mutex($true, 'Local\app.kinolune.Kinolune')
+          $p = Start-Process -FilePath $setup -PassThru `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/UPDATE=1', "/LOG=$log"
+          $null = $p.Handle # keeps ExitCode readable without -Wait
+          Start-Sleep -Seconds 3
+          $mutex.ReleaseMutex(); $mutex.Dispose()
+          $seen = $false
+          for ($i = 0; $i -lt 600 -and -not $seen -and -not $p.HasExited; $i++) {
+            $seen = (Test-Path $log) -and [bool](Select-String -Path $log -Pattern 'Kinolune has quit' -SimpleMatch -Quiet)
+            if (-not $seen) { Start-Sleep -Milliseconds 100 }
+          }
+          $mutex = New-Object System.Threading.Mutex($true, 'Local\app.kinolune.Kinolune')
+          $done = $p.WaitForExit(120000)
+          $after = (Get-Item (Join-Path $app 'unins000.dat')).LastWriteTimeUtc
+          $mutex.ReleaseMutex(); $mutex.Dispose()
+          if (-not $seen) { Write-Output '::error::setup never saw the app quit'; exit 1 }
+          if (-not $done -or $p.ExitCode -eq 0 -or $before -ne $after) { Write-Output "::error::setup updated an app reopened after it had quit (finished: $done, exit code $($p.ExitCode))"; exit 1 }
           # kinolune:// links open the installed app (UI-022, HKCU).
           $open = (Get-ItemProperty -Path 'HKCU:\Software\Classes\kinolune\shell\open\command').'(default)'
           Write-Output "kinolune:// handler: $open"

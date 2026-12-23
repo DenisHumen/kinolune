@@ -474,11 +474,25 @@ void main() {
       // checked by the installer smoke test of release-app.yml.
       final iss = File('../../../packaging/app/windows/kinolune.iss')
           .readAsStringSync();
-      final init = iss.substring(iss.indexOf('function InitializeSetup'));
+      String part(String from, String to) {
+        final start = iss.indexOf(from);
+        expect(start, isNonNegative, reason: from);
+        return iss.substring(start, iss.indexOf(to, start));
+      }
+
+      final rule = part('function ReopenedByUser', '\nend;');
+      expect(rule, contains('not RelaunchRequested'));
+      expect(rule, contains('CheckForMutexes'));
+      // After the wait for the old copy, and again for a few seconds after
+      // it has quit: a new copy may start only then.
+      final init = part('function InitializeSetup', '\nend;');
       final afterWait = init.substring(init.indexOf('Sleep(500)'));
-      expect(afterWait, contains('CheckForMutexes'));
-      expect(afterWait, contains('RelaunchRequested'));
-      expect(afterWait, contains('Result := False'));
+      expect('if ReopenedByUser then'.allMatches(afterWait), hasLength(2));
+      expect('Result := False'.allMatches(afterWait), hasLength(2));
+      // And right before running apps are closed and files replaced.
+      final step = part('procedure CurStepChanged', '\nend;');
+      expect(step, contains('(CurStep = ssInstall) and ReopenedByUser'));
+      expect(step, contains('Abort'));
     });
 
     test(
