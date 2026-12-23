@@ -56,7 +56,7 @@ class _System {
           for (final t in titles.values)
             {
               for (final MapEntry(:key, :value) in t.entries)
-                if (value != null) key: value,
+                key: ?value,
             },
         ];
       case 'clear':
