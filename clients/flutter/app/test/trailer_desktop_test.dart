@@ -59,6 +59,8 @@ class _View implements TwitchEmbedSurface {
 PlayerEngine _noEngine({bool video = true}) => throw UnimplementedError();
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   tearDown(() {
     TrailerPlatform.desktopWeb = null;
     TrailerPlatform.desktopWebExclusive = false;
@@ -132,7 +134,18 @@ void main() {
     expect(s.showing.value, isTrue);
     made.single.onMessage('error');
     expect(s.failed.value, isTrue);
+    expect(s.refused, isFalse, reason: 'may be the network');
     expect(s.showing.value, isFalse);
+    s.dispose();
+  });
+
+  // UI-036: only YouTube's «not embeddable» errors bring the next video.
+  test('page events: a video that never plays embedded is refused', () {
+    final (factory, made) = _factory();
+    final s = DesktopWebTrailerSurface('<p>', factory);
+    made.single.onMessage('refused');
+    expect(s.failed.value, isTrue);
+    expect(s.refused, isTrue);
     s.dispose();
   });
 
