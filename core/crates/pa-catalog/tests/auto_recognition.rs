@@ -494,6 +494,7 @@ fn providers(fake: &Arc<FakeTmdb>) -> MetadataProviders {
         anime_titles: None,
         extra: Default::default(),
         ai: None,
+        translator: None,
     }
 }
 
