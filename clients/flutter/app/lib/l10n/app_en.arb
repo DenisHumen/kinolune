@@ -7719,6 +7719,14 @@
   "@settingsExperimentalAchievements": {
     "description": "Experimental features (SUB-023)"
   },
+  "settingsExperimentalAppleEngine": "New player engine",
+  "@settingsExperimentalAppleEngine": {
+    "description": "Experimental features (PLAY-APL-014)"
+  },
+  "settingsExperimentalAppleEngineHint": "Films play through Apple's video system",
+  "@settingsExperimentalAppleEngineHint": {
+    "description": "Experimental features (PLAY-APL-014)"
+  },
   "settingsExperimentalSubtitle": "Not finished yet and may change. Turned on for this device only",
   "@settingsExperimentalSubtitle": {
     "description": "Experimental features (SUB-023)"

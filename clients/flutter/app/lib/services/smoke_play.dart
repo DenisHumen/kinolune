@@ -9,6 +9,9 @@
 //
 // The release workflow starts the packaged app like this and checks that it
 // survives playback (alpha.11 on macOS crashed as soon as a video started).
+// KINOLUNE_SMOKE_ENGINE=apple plays it on our own Apple engine whatever the
+// settings say (PLAY-APL-014), where the build has it.
+//
 // Off by default: without the variable nothing is registered.
 
 import 'dart:async';
@@ -44,7 +47,11 @@ void armSmokePlay(
                 title: path.split(Platform.pathSeparator).last,
               ),
               onProgress: (_, _) {},
-              engineFactory: s.playerEngineFactory,
+              engineFactory:
+                  Platform.environment['KINOLUNE_SMOKE_ENGINE'] == 'apple' &&
+                      AppleEngine.available.value
+                  ? AppleEngine.wrap()
+                  : s.filmEngineFactory,
               subtitleSettings: s.subtitleSettings,
               subtitleLanguages: s.subtitleLanguages,
               seekStep: Duration(seconds: s.skipSeconds.value),

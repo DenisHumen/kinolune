@@ -170,7 +170,7 @@ Future<void> playVideo(
           engineFactory: engineRef.wrap(
             display.wrap(
               passthrough.wrap(
-                handoff.engineFactory(services.playerEngineFactory),
+                handoff.engineFactory(services.filmEngineFactory),
               ),
             ),
           ),
@@ -690,7 +690,7 @@ Future<void> playLooseFile(
         request: request,
         // A file outside the library has no progress to keep.
         onProgress: (_, _) {},
-        engineFactory: services.playerEngineFactory,
+        engineFactory: services.filmEngineFactory,
         subtitleSettings: services.subtitleSettings,
         subtitleLanguages: services.subtitleLanguages,
         seekStep: Duration(seconds: services.skipSeconds.value),
