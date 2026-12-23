@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../branding.dart';
@@ -22,6 +23,9 @@ String secretBackendName(String backend) => switch (backend) {
   'secret-service' => 'Secret Service', // l10n-ignore
   'keychain' => 'Keychain', // l10n-ignore
   'credential-manager' => 'Windows Credential Manager', // l10n-ignore
+  // The phone's own store, reached through the app: Android or iOS.
+  'platform' when defaultTargetPlatform == TargetPlatform.iOS =>
+    'Keychain', // l10n-ignore
   'platform' => 'Android Keystore', // l10n-ignore
   _ => backend,
 };
