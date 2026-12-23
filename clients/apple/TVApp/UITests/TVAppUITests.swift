@@ -57,50 +57,31 @@ final class TVAppUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Movies"].takesFocus())
     }
 
-    // BUG-101: the core version moved from Home to Settings → About.
-    func testSettingsShowsCoreVersion() {
+    // BUG-101, BUG-241: Settings have rows only; the words about a row are on
+    // the left while it has the focus. The versions are on the Status page.
+    func testSettingsExplainTheFocusedRow() {
         let app = launch()
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
-
-        let remote = XCUIRemote.shared
-        remote.press(.up)
-        remote.press(.up)
-        for _ in 0 ..< tabs.count - 1 { remote.press(.right) }
-        XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
-
-        let version = app.buttons["settings-core-version"]
-        XCTAssertTrue(version.waitForExistence(timeout: 10))
-        XCTAssertTrue(version.label.contains("Core version"), version.label)
-        XCTAssertTrue(app.buttons["settings-flavor"].label.contains("store"))
-    }
-
-    // TV-006: Settings → Storage shows the library database and the image
-    // cache; the storage opens at launch and ends up Ready.
-    func testSettingsShowsStorage() {
-        let app = launch()
-        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
-
-        let remote = XCUIRemote.shared
-        remote.press(.up)
-        remote.press(.up)
-        for _ in 0 ..< tabs.count - 1 { remote.press(.right) }
-        XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
-
-        // TV-011: Storage is below Profile, About, Sounds and Kinolune+;
-        // the remote scrolls the list down to it.
-        let clear = app.buttons["settings-clear-cache"]
-        XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
-        for _ in 0 ..< 24 where !clear.hasFocus {
-            remote.press(.down)
+        let tab = app.tabBars.buttons["Settings"]
+        for _ in 0 ..< tabs.count where !tab.hasFocus {
+            XCUIRemote.shared.press(.right)
+            Thread.sleep(forTimeInterval: 0.5)
         }
-        XCTAssertTrue(clear.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["settings-library-items"].exists)
-        XCTAssertTrue(app.buttons["settings-cache-size"].exists)
-        let status = app.buttons["settings-storage-status"]
-        XCTAssertTrue(status.exists)
-        let ready = NSPredicate(format: "label CONTAINS 'Ready'")
-        expectation(for: ready, evaluatedWith: status)
-        waitForExpectations(timeout: 15)
+        XCTAssertTrue(tab.takesFocus())
+        XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
+        attachScreenshot("settings")
+        focusRow("settings-lyrics-online", in: app)
+        attachScreenshot("settings-explained")
+
+        // The storage opens at launch: the cache has a size and can be cleared.
+        focusRow("settings-clear-cache", in: app)
+        XCTAssertTrue(app.buttons["settings-clear-cache"].isEnabled)
+        focusRow("settings-status", in: app)
+        attachScreenshot("settings-bottom")
+        XCUIRemote.shared.press(.select)
+        let version = app.buttons["status-core-version"]
+        XCTAssertTrue(version.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["status-flavor"].label.contains("store"))
     }
 
     // TV-007: Home shows Continue Watching and the recently added rows; Select
@@ -596,6 +577,13 @@ final class TVAppUITests: XCTestCase {
 
     /// Down the Settings list to a switch, and Select on it.
     private func toggle(_ id: String, in app: XCUIApplication) {
+        focusRow(id, in: app)
+        XCUIRemote.shared.press(.select)
+        settle()
+    }
+
+    /// Down the Settings list to a row.
+    private func focusRow(_ id: String, in app: XCUIApplication) {
         let row = app.descendants(matching: .any)[id]
         // The focus belongs to the list cell, the identifier to the switch
         // in it: the cell whose frame holds the switch.
@@ -612,8 +600,6 @@ final class TVAppUITests: XCTestCase {
             found = focused()
         }
         XCTAssertTrue(found, id)
-        XCUIRemote.shared.press(.select)
-        settle()
     }
 
     /// Mean brightness (0…1) of the middle of an element on the screen.

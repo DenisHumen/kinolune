@@ -41,7 +41,8 @@
 "Watched" = "Просмотрено";
 "Dim Watched" = "Приглушать просмотренное";
 "Watched at the End" = "Просмотренное в конце списка";
-"Watched titles look a little greyer until selected. At the end, they come after the rest in Movies and TV Shows; Continue Watching stays as it is." = "Просмотренное чуть серее, пока не выбрано. В конце списка — после остального в разделах «Фильмы» и «Сериалы»; «Продолжить просмотр» не меняется.";
+"Watched titles look a little greyer until selected." = "Просмотренное чуть серее, пока не выбрано.";
+"Watched titles come after the rest in Movies and TV Shows." = "Просмотренное стоит после остального в «Фильмах» и «Сериалах».";
 
 /* Source password */
 "Enter the password for «%@»" = "Введите пароль для источника «%@»";
@@ -148,19 +149,16 @@
 "Ask Who's Watching at Launch" = "Спрашивать при запуске, кто смотрит";
 "App Lock" = "Блокировка приложения";
 "App Lock asks a PIN when Kinolune opens and when you come back to it." = "PIN нужен при запуске Kinolune и при возвращении в неё.";
-"App Lock and parental control need a parent PIN. Set one in Kinolune on a phone or a computer." = "Для блокировки и родительского контроля нужен родительский PIN. Задайте его в Kinolune на телефоне или компьютере.";
+"Set a parent PIN in Kinolune on a phone or a computer first." = "Сначала задайте родительский PIN в Kinolune на телефоне или компьютере.";
 "About" = "О приложении";
 "Library, sources, versions" = "Медиатека, источники, версии";
 "Interface Sounds" = "Звуки интерфейса";
-"Sounds" = "Звуки";
 "Soft sounds when you move around and press the remote. Never during a video." = "Тихие звуки при перемещении и нажатиях на пульте. Во время видео их нет.";
-"Storage" = "Хранилище";
 "Clear Image Cache" = "Очистить кэш картинок";
 "Kid profile" = "Детский профиль";
 "%@ on this Apple TV" = "%@ на этом Apple TV";
 "Opening…" = "Открывается…";
 "Restoring images…" = "Загружаются картинки…";
-"Ready" = "Готово";
 "The library is not open." = "Медиатека не открыта.";
 "Checking…" = "Проверяется…";
 "Connected" = "Подключён";
@@ -214,7 +212,7 @@
 "The file of this track is gone." = "Файла этого трека больше нет.";
 "This track can't be played" = "Не удаётся воспроизвести этот трек";
 "Look up lyrics online" = "Искать тексты песен в интернете";
-"Lyrics the files do not have are looked up on LRCLIB: the artist, title, album and length of the track are sent." = "Если текста нет в файле, он ищется в LRCLIB: туда уходят исполнитель, название, альбом и длительность трека.";
+"Sends the artist, title, album and length of the track to LRCLIB." = "Исполнитель, название, альбом и длительность трека уходят в LRCLIB.";
 
 /* Twitch (TV-012) */
 "Audio only" = "Только звук";

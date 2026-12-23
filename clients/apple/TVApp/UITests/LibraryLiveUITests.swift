@@ -102,6 +102,10 @@ final class LibraryLiveUITests: XCTestCase {
         for _ in 0 ..< 8 where !app.tabBars.buttons["Settings"].hasFocus { press(.right) }
         XCTAssertTrue(app.tabBars.buttons["Settings"].takesFocus())
         shot("settings")
+        press(.down, 4)
+        shot("settings-explained")
+        press(.down, 12)
+        shot("settings-bottom")
     }
 
     func testUpFromTheFirstRowReachesTheTabs() throws {
