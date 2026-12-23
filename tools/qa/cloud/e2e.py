@@ -610,17 +610,21 @@ def chat(r: Run) -> None:
     phone("round")
     check("and does not bring it back", phone("chat")["people"] == ["e2e_viewer_osprey"], phone("chat"))
 
-    # Everything, as the button in the settings does.
+    # Everything, as the button in the settings does, with both open: the TV
+    # hears of it by itself.
+    tv = r.device("TV")
+    time.sleep(3)
+    check("the TV still has the other conversation", tv("chat")["people"] == ["e2e_viewer_osprey"], tv("chat"))
     phone("chat_forget", scope="all")
+    until("the whole history is gone on the open TV", lambda: tv("chat")["lines"] == 0, 30)
     phone("round")
-    got = phone("chat")
-    check("the whole history is deleted on the phone", got["lines"] == 0 and not got["deleting"], got)
+    tv("round")
+    for d in (phone, tv):
+        got = d("chat")
+        check(f"{d.name}: nothing is left, here or in the cloud", got["lines"] == 0 and not got["deleting"], got)
     left = [f["size"] for f in pages(phone).values()]
     check(f"in the cloud only sealed notes of the deletion are left: {left} bytes", max(left) <= 1024, left)
     phone.stop()
-    tv = r.device("TV")
-    tv("round")
-    check("and on the TV", tv("chat")["lines"] == 0, tv("chat"))
     fresh = r.device("Fresh")
     fresh.sign_in(r.login)
     fresh("chat_sync", on=True)
