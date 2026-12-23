@@ -188,6 +188,8 @@ void main() {
         'tvMode',
         // SUB-023.
         'achievement',
+        // SUB-030.
+        'installCount',
         'nav',
         'app',
         'shell',
