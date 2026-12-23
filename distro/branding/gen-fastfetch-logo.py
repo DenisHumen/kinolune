@@ -103,7 +103,7 @@ def main():
         lines.pop(0)
     while lines and blank(lines[-1]):
         lines.pop()
-    sys.stdout.write("\n".join(lines) + "\n")
+    sys.stdout.buffer.write(("\n".join(lines) + "\n").encode())
 
 
 if __name__ == "__main__":

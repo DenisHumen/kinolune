@@ -207,7 +207,7 @@ static void my_application_activate(GApplication* application) {
   GdkRGBA background_color;
   // Background defaults to black, override it here if necessary, e.g. #00000000
   // for transparent.
-  gdk_rgba_parse(&background_color, "#0B0B0F");
+  gdk_rgba_parse(&background_color, "#08080A");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   // TWI-029: the Flutter view under an overlay, so the Twitch embed's web
