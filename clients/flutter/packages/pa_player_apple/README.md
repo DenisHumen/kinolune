@@ -56,7 +56,7 @@ void osdMain() {
 
 Только Swift Package Manager (включён во Flutter по умолчанию): `darwin/pa_player_apple/Package.swift` подключает AlphaPlayerKit по пути в репозитории (переопределение — `PA_ALPHAPLAYERKIT_PATH`), а тот — `PACore` из `tools/bindings/PACore`, поэтому сначала `tools/bindings/build-xcframework.sh` (нужен Mac с Xcode). Минимум — iOS 15 и macOS 12.
 
-libmpv и FFmpeg — наши LGPL-2.1-сборки (пакет [`MPVLGPL`](../../../apple/MPVLGPL/README.md), PLAY-APL-013): перед сборкой примера заполните его `Frameworks/`. В сборку приложения Kinolune плагин добавляет `packaging/app/apple-engine.sh` (раздел ниже).
+libmpv и FFmpeg — наши LGPL-2.1-сборки (пакет [`MPVLGPL`](../../../apple/MPVLGPL/README.md), PLAY-APL-013): перед сборкой примера заполните его `Frameworks/`. В сборку приложения Kinolune плагин добавляет `packaging/app/apple-engine.sh` ([macOS](../../../../packaging/app/macos/README.md), [iOS](../../../../packaging/app/ios/README.md)); без него на его месте пустой пакет `../pa_player_apple_none` с тем же именем.
 
 ## Пример и тесты
 
