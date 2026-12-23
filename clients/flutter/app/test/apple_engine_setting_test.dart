@@ -18,11 +18,14 @@ void main() {
   const channel = MethodChannel(AppleEngine.channelName);
   const key = ValueKey('settings-experimental-apple-engine');
 
-  /// Whether the native side is in the build.
+  /// Whether the native side is in the build. Without it the handler answers
+  /// as the system does; with no handler at all the call would wait forever.
   Future<void> native(WidgetTester t, {required bool there}) async {
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       channel,
-      there ? (call) async => call.method == 'probe' ? true : null : null,
+      (call) async => there
+          ? (call.method == 'probe' ? true : null)
+          : throw MissingPluginException(),
     );
     await AppleEngine.probe(supported: true);
   }
