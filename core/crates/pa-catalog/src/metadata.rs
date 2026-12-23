@@ -142,8 +142,10 @@ pub const REVIEW: f64 = 0.70;
 /// - `scorer_v6` (META-041): the cascade asks the anime database on the
 ///   device first and finds films and Ukrainian names by it;
 /// - `scorer_v7` (META-041): titles nobody knows are translated on the
-///   device and searched in English.
-pub const MODEL_VERSION: &str = "scorer_v7";
+///   device and searched in English;
+/// - `scorer_v8` (BUG-256): an OVA the anime database knows is that entry,
+///   not the series TMDB offers for its name.
+pub const MODEL_VERSION: &str = "scorer_v8";
 
 /// SQL (on `matches AS m`): a match of a `not_found` work that carries
 /// the version of the scorer that found nothing (BUG-009): an automatic
@@ -671,6 +673,9 @@ struct AnimeData {
 /// The fetched metadata of one work.
 #[derive(Debug, Default)]
 struct Fetched {
+    /// TMDB answered, and the work is an entry of its own without a TMDB
+    /// series ([`stands_alone`]).
+    alone: bool,
     tmdb: Option<TmdbData>,
     anime: Option<AnimeData>,
     /// Match confidence when a search decided; `None` when the work was
@@ -784,7 +789,7 @@ pub(crate) fn work_query(conn: &Connection, id: i64) -> Result<Option<WorkQuery>
 }
 
 fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
-    let Some((kind, title, year)) = conn
+    let Some((kind, title, mut year)) = conn
         .query_row(
             "SELECT kind, title, year FROM works WHERE id = ?1",
             [id],
@@ -875,6 +880,9 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
         params![id, MODEL_VERSION],
         |r| r.get(0),
     )?;
+    if rescore {
+        (titles, year) = as_written(conn, id, titles, year)?;
+    }
     let frames = anilist_id.is_some() && crate::frame_search::decided_by_frames(conn, id)?;
     let mut dates = Vec::new();
     {
@@ -926,6 +934,41 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
         hashes,
         sample,
     }))
+}
+
+/// The titles and the year of a work as its files give them. A decision
+/// taken again must not start from the title and the year the last one
+/// wrote: an uncertain match (`Fairy Tail` for `Fairy Tail OVA`) would then
+/// find itself by its own name and become certain (BUG-256).
+fn as_written(
+    conn: &Connection,
+    id: i64,
+    titles: Vec<String>,
+    year: Option<i64>,
+) -> Result<(Vec<String>, Option<i64>), Error> {
+    let mut stmt = conn
+        .prepare("SELECT text FROM titles WHERE work_id = ?1 AND source = 'local' ORDER BY id")?;
+    let mut local: Vec<String> = Vec::new();
+    for t in stmt.query_map([id], |r| r.get::<_, String>(0))? {
+        let t = t?;
+        if !local.contains(&t) {
+            local.push(t);
+        }
+    }
+    // The year the last decision was asked with, if it kept its signals.
+    let asked: Option<Option<i64>> = conn
+        .query_row(
+            "SELECT json_extract(explanation_json, '$.signals.file_year') FROM matches
+             WHERE work_id = ?1 AND state <> 'rejected' AND json_valid(explanation_json)
+               AND json_type(explanation_json, '$.signals') = 'object' LIMIT 1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok((
+        if local.is_empty() { titles } else { local },
+        asked.unwrap_or(year),
+    ))
 }
 
 /// What the files of a work say (META-014 pair features): written
@@ -1039,7 +1082,8 @@ const TYPE_MARKERS: &[&str] = &[
 ];
 
 /// The type marker (`ova`, `movie`…) of the work's main title that the
-/// candidate's `matched` title does not have, if any (META-016).
+/// candidate's `matched` title does not have, if any (META-016). The plural
+/// (`OVAs`) is the same marker.
 fn lost_marker(work: &WorkQuery, matched: &str) -> Option<&'static str> {
     let words = |s: &str| -> Vec<String> {
         pa_recognition::title::normalize::fold(s)
@@ -1049,10 +1093,12 @@ fn lost_marker(work: &WorkQuery, matched: &str) -> Option<&'static str> {
     };
     let title = words(work.titles.first()?);
     let matched = words(matched);
-    TYPE_MARKERS
-        .iter()
-        .copied()
-        .find(|m| title.iter().any(|w| w == m) && !matched.iter().any(|w| w == m))
+    TYPE_MARKERS.iter().copied().find(|m| {
+        title.iter().any(|w| w == m)
+            && !matched
+                .iter()
+                .any(|w| w.strip_suffix('s').unwrap_or(w) == m.trim_end_matches('s'))
+    })
 }
 
 /// The ranking of a work's search results.
@@ -1255,7 +1301,13 @@ pub fn local_anime(
     if work.kind != "anime" || titles.is_empty() {
         return None;
     }
-    let found = titles.index().search(&title_query(work), RANKED);
+    // `Fairy Tail OVA` is its own entry, not the series `Fairy Tail`: an
+    // entry without the type marker of the name is not the work (BUG-256).
+    let mut found = titles.index().search(&title_query(work), RANKED);
+    found.retain(|c| {
+        let titles = &titles.index().record(c.record).titles;
+        lost_marker(work, titles.get(c.title).map_or("", String::as_str)).is_none()
+    });
     let best = found
         .iter()
         .max_by(|a, b| a.score.total_cmp(&b.score).then(b.record.cmp(&a.record)))?;
@@ -1314,6 +1366,63 @@ pub fn local_anime(
         score,
         tmdb_tv,
     })
+}
+
+/// What the local anime database says about a TMDB match that is not
+/// certain ([`own_entry`], BUG-256).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnEntry {
+    /// The entry is, or belongs to, this TMDB series.
+    Series(u32),
+    /// The entry has no TMDB series: the match is another work.
+    NoSeries,
+}
+
+/// An anime work whose best TMDB match `found` lacks the type marker of its
+/// name ([`lost_marker`]: `Fairy Tail OVA` is offered as `Fairy Tail`),
+/// while the local database knows the very entry: the entry decides, not
+/// the user. Its series comes from the Anime-Lists list; an entry the list
+/// knows without one is shown by AniList alone. Any other doubt (a tie of
+/// same-named works) stays with the user: `None` leaves the match as it is.
+#[must_use]
+pub fn own_entry(
+    work_kind: &str,
+    found: &SearchMatch,
+    local: &LocalAnime,
+    mappings: Option<&pa_anime_mappings::MappingIndex>,
+) -> Option<OwnEntry> {
+    if work_kind != "anime" || found.score >= AUTO || found.signals.lost_marker.is_none() {
+        return None;
+    }
+    if let Some(tv) = local.tmdb_tv {
+        return Some(OwnEntry::Series(tv));
+    }
+    no_series(local, mappings).then_some(OwnEntry::NoSeries)
+}
+
+/// The Anime-Lists list knows the entry and gives it no TMDB series, and
+/// AniList can show it. Without the list, or for an entry it does not
+/// know, a missing series says nothing.
+fn no_series(local: &LocalAnime, mappings: Option<&pa_anime_mappings::MappingIndex>) -> bool {
+    local.tmdb_tv.is_none()
+        && local.anilist.is_some()
+        && local
+            .anidb
+            .zip(mappings)
+            .and_then(|(id, m)| m.find(pa_anime_mappings::IdRef::AniDb(id)))
+            .is_some_and(|e| e.anime_list.is_some())
+}
+
+/// `work` is named as an OVA, a special or a film of a franchise and its
+/// entry has no TMDB series ([`own_entry`]): the title cascade, which drops
+/// such words, would only find the series again.
+#[must_use]
+pub fn stands_alone(
+    work: &WorkQuery,
+    local: &LocalAnime,
+    mappings: Option<&pa_anime_mappings::MappingIndex>,
+) -> bool {
+    lost_marker(work, "").is_some() && no_series(local, mappings)
 }
 
 fn tmdb_kind(work: &WorkQuery) -> MediaKind {
@@ -1750,7 +1859,8 @@ fn fetch_tmdb(
     client: &TmdbClient,
     work: &WorkInfo,
     mappings: Option<&pa_anime_mappings::MappingIndex>,
-    local: Option<&LocalAnime>,
+    // The local database's entry, and whether AniList can show it.
+    (local, anilist): (Option<&LocalAnime>, bool),
     anime: Option<&crate::AnimeTitles>,
     explanation: &mut serde_json::Value,
     candidates: &mut Vec<ScoredResult>,
@@ -1768,7 +1878,14 @@ fn fetch_tmdb(
         // Recognised by its frames (META-031): the names TMDB did not know
         // are not asked again; AniList is read by the id.
         None if work.frames => return Ok(None),
-        None => match search_into(client, work, candidates)? {
+        None => match search_into(client, work, candidates)?.filter(|m| {
+            let own = local.and_then(|l| own_entry(&work.kind, m, l, mappings));
+            match own {
+                Some(OwnEntry::Series(_)) => false,
+                Some(OwnEntry::NoSeries) => !anilist,
+                None => true,
+            }
+        }) {
             Some(m) => {
                 explanation["tmdb"] = json!({
                     "id": m.result.id,
@@ -2040,7 +2157,7 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             client,
             work,
             providers.anime_mappings.as_deref(),
-            part.local.as_ref(),
+            (part.local.as_ref(), providers.anilist.is_some()),
             providers.anime_titles.as_deref(),
             &mut part.fetched.explanation,
             &mut part.fetched.candidates,
@@ -2067,7 +2184,7 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
                         client,
                         &by_id,
                         providers.anime_mappings.as_deref(),
-                        None,
+                        (None, false),
                         providers.anime_titles.as_deref(),
                         &mut ignored,
                         &mut Vec::new(),
@@ -2187,7 +2304,7 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             client,
             &by_id,
             Some(mappings),
-            specials.as_ref(),
+            (specials.as_ref(), false),
             providers.anime_titles.as_deref(),
             &mut ignored,
             &mut Vec::new(),
@@ -2223,6 +2340,14 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             Err(Failure::Transient(e)) => part.error = Some(e),
         }
     }
+    let alone = undecided
+        && providers.anilist.is_some()
+        && part
+            .local
+            .as_ref()
+            .is_some_and(|l| stands_alone(&anime_query, l, providers.anime_mappings.as_deref()));
+    part.fetched.alone =
+        alone && part.fetched.tmdb.is_none() && part.error.is_none() && part.fatal.is_none();
     // Russian and Ukrainian titles no database knows as written, and
     // matches only one database vouches for: the cascade of META-041.
     if undecided
@@ -2232,6 +2357,7 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
         // The local database knows the entry, but no list gives its TMDB
         // work: its names may find it.
         && (part.local.is_none() || part.fetched.tmdb.is_none())
+        && !alone
         && part.fetched.confidence.is_none_or(|c| c < AUTO)
         && (part.fetched.tmdb.is_none() || part.fetched.confidence.is_some())
         && let Some(client) = providers.tmdb()
@@ -2314,7 +2440,7 @@ fn ai_into(
         client,
         &by_id,
         providers.anime_mappings.as_deref(),
-        None,
+        (None, false),
         providers.anime_titles.as_deref(),
         &mut ignored,
         &mut Vec::new(),
@@ -2409,7 +2535,7 @@ fn cascade_into(
         client,
         &by_id,
         providers.anime_mappings.as_deref(),
-        None,
+        (None, false),
         providers.anime_titles.as_deref(),
         &mut ignored,
         &mut Vec::new(),
@@ -3053,6 +3179,16 @@ fn apply(
     }
     let lang = lang_of(language);
     let mut target = work.id;
+    // A decision taken again for another TMDB work, or for none: what the
+    // earlier one wrote (ids, episode titles, pictures) is not this work's.
+    if work.rescore
+        && work.tmdb_id.is_some_and(|old| match &fetched.tmdb {
+            Some(t) => t.details.id != old,
+            None => fetched.alone,
+        })
+    {
+        crate::review::clear_provider_data(tx, target, now)?;
+    }
     if let Some(t) = &fetched.tmdb {
         target = claim_external(
             tx,
