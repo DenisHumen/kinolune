@@ -2414,6 +2414,7 @@ abstract class RustLibApi extends BaseApi {
     required String baseUrl,
     required String accountId,
     required String serviceToken,
+    PlatformInt64? heard,
   });
 
   Future<CoreSyncDevice> crateApiSyncCoreSyncConnectServer({
@@ -20076,6 +20077,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String baseUrl,
     required String accountId,
     required String serviceToken,
+    PlatformInt64? heard,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -20088,6 +20090,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(baseUrl, serializer);
           sse_encode_String(accountId, serializer);
           sse_encode_String(serviceToken, serializer);
+          sse_encode_opt_box_autoadd_i_64(heard, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -20100,7 +20103,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_core_sync_error,
         ),
         constMeta: kCrateApiSyncCoreSyncCloudSyncNowConstMeta,
-        argValues: [that, baseUrl, accountId, serviceToken],
+        argValues: [that, baseUrl, accountId, serviceToken, heard],
         apiImpl: this,
       ),
     );
@@ -20109,7 +20112,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSyncCoreSyncCloudSyncNowConstMeta =>
       const TaskConstMeta(
         debugName: "CoreSync_cloud_sync_now",
-        argNames: ["that", "baseUrl", "accountId", "serviceToken"],
+        argNames: ["that", "baseUrl", "accountId", "serviceToken", "heard"],
       );
 
   @override
@@ -31582,8 +31585,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreCloudSync dco_decode_core_cloud_sync(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return CoreCloudSync(
       enabled: dco_decode_bool(arr[0]),
       lastSyncMs: dco_decode_opt_box_autoadd_i_64(arr[1]),
@@ -31591,6 +31594,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       devices: dco_decode_u_32(arr[3]),
       readOnly: dco_decode_bool(arr[4]),
       pending: dco_decode_i_64(arr[5]),
+      retryAfterMs: dco_decode_opt_box_autoadd_i_64(arr[6]),
     );
   }
 
@@ -40254,6 +40258,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_devices = sse_decode_u_32(deserializer);
     var var_readOnly = sse_decode_bool(deserializer);
     var var_pending = sse_decode_i_64(deserializer);
+    var var_retryAfterMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     return CoreCloudSync(
       enabled: var_enabled,
       lastSyncMs: var_lastSyncMs,
@@ -40261,6 +40266,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       devices: var_devices,
       readOnly: var_readOnly,
       pending: var_pending,
+      retryAfterMs: var_retryAfterMs,
     );
   }
 
@@ -51407,6 +51413,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.devices, serializer);
     sse_encode_bool(self.readOnly, serializer);
     sse_encode_i_64(self.pending, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.retryAfterMs, serializer);
   }
 
   @protected
@@ -61897,16 +61904,20 @@ class CoreSyncImpl extends RustOpaque implements CoreSync {
   /// with a Kinolune+ service token for `sync` the app got for
   /// `account_id`; every request is signed by this device's key. The app
   /// calls it when it comes to the front, after local changes, and every
-  /// few minutes (SUB-012).
+  /// few minutes (SUB-012). `heard`: the last number of the open event
+  /// stream, so that the round asks only for what changed (BUG-246);
+  /// `None` without a stream and for the rounds that look at everything.
   Future<CoreCloudSync> cloudSyncNow({
     required String baseUrl,
     required String accountId,
     required String serviceToken,
+    PlatformInt64? heard,
   }) => RustLib.instance.api.crateApiSyncCoreSyncCloudSyncNow(
     that: this,
     baseUrl: baseUrl,
     accountId: accountId,
     serviceToken: serviceToken,
+    heard: heard,
   );
 
   /// Connects the user's own server (SYNC-023): its device id, the

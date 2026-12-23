@@ -24,11 +24,14 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// with a Kinolune+ service token for `sync` the app got for
   /// `account_id`; every request is signed by this device's key. The app
   /// calls it when it comes to the front, after local changes, and every
-  /// few minutes (SUB-012).
+  /// few minutes (SUB-012). `heard`: the last number of the open event
+  /// stream, so that the round asks only for what changed (BUG-246);
+  /// `None` without a stream and for the rounds that look at everything.
   Future<CoreCloudSync> cloudSyncNow({
     required String baseUrl,
     required String accountId,
     required String serviceToken,
+    PlatformInt64? heard,
   });
 
   /// Connects the user's own server (SYNC-023): its device id, the
@@ -358,6 +361,10 @@ class CoreCloudSync {
   /// Own changes not in the cloud yet.
   final PlatformInt64 pending;
 
+  /// The server asked to be left alone this long (BUG-246): no round
+  /// before that.
+  final PlatformInt64? retryAfterMs;
+
   const CoreCloudSync({
     required this.enabled,
     this.lastSyncMs,
@@ -365,6 +372,7 @@ class CoreCloudSync {
     required this.devices,
     required this.readOnly,
     required this.pending,
+    this.retryAfterMs,
   });
 
   @override
@@ -374,7 +382,8 @@ class CoreCloudSync {
       lastError.hashCode ^
       devices.hashCode ^
       readOnly.hashCode ^
-      pending.hashCode;
+      pending.hashCode ^
+      retryAfterMs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -386,7 +395,8 @@ class CoreCloudSync {
           lastError == other.lastError &&
           devices == other.devices &&
           readOnly == other.readOnly &&
-          pending == other.pending;
+          pending == other.pending &&
+          retryAfterMs == other.retryAfterMs;
 }
 
 /// What kind of device this app runs on (orders the hub election: desktop,

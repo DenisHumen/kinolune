@@ -123,7 +123,8 @@ final class UISounds: ObservableObject {
     private let defaults: UserDefaults
     private let clock: () -> TimeInterval
     private let systemQuiet: () -> Bool
-    private var holds = 0
+    /// Screens with a video that are open now.
+    private(set) var holds = 0
     private var loaded = false
     private var pending: [UISound] = []
     private var last: [UISound: TimeInterval] = [:]
@@ -217,6 +218,24 @@ final class UISounds: ObservableObject {
         loaded = true
         backend.preload(UISound.allCases.flatMap(\.files))
     }
+}
+
+/// No interface sounds while the view, a video player, is on screen.
+private struct QuietInterfaceSounds: ViewModifier {
+    @State private var release: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { if release == nil { release = UISounds.shared.holdQuiet() } }
+            .onDisappear {
+                release?()
+                release = nil
+            }
+    }
+}
+
+extension View {
+    func quietInterfaceSounds() -> some View { modifier(QuietInterfaceSounds()) }
 }
 
 /// Select (the clickpad press) anywhere in the window plays the select
