@@ -2,7 +2,9 @@
 //! Injects synthetic dynamic HDR metadata into a raw HEVC (Annex B) stream.
 //!
 //! ```text
-//! pa-hdrmeta dovi <5|8.1|8.4> <in.hevc> <out.hevc>
+//! pa-hdrmeta dovi <5|7-mel|7-fel|8.1|8.4> <in.hevc> <out.hevc>
+//! pa-hdrmeta dovi-el <7-mel|7-fel> <in.hevc> <out.hevc>
+//! pa-hdrmeta rpu <profile>
 //! pa-hdrmeta hdr10plus <in.hevc> <out.hevc>
 //! ```
 //!
@@ -11,6 +13,12 @@
 //!   `dovi_tool generate`). Container signalling (`dvcC`/`dvvC`, the Matroska
 //!   BlockAdditionMapping) is written later by FFmpeg when it re-muxes the
 //!   stream, see `generate.py`.
+//!   Profile 7 also gets an enhancement layer, interleaved as on MKV rips: the
+//!   NAL units of the picture wrapped into NAL type 63. Its RPU is a profile
+//!   8.1 one turned into MEL, and for FEL with a made-up residual (NLQ) part.
+//! * `dovi-el` writes that enhancement layer as a stream of its own (NAL units
+//!   of the picture as they are, plus the RPU), for files with two tracks.
+//! * `rpu` prints one RPU NAL unit in hex, for unit tests.
 //! * `hdr10plus` inserts one ST 2094-40 prefix SEI (ITU-T T.35) in front of the
 //!   first slice of every access unit.
 //!
@@ -21,6 +29,8 @@
 use std::{env, fs, process::ExitCode};
 
 use dolby_vision::rpu::{
+    ConversionMode,
+    dovi_rpu::DoviRpu,
     extension_metadata::blocks::{ExtMetadataBlock, ExtMetadataBlockLevel1},
     generate::{GenerateConfig, GenerateProfile, VideoShot},
 };
@@ -34,15 +44,23 @@ const NAL_SPS: u8 = 33;
 const NAL_PPS: u8 = 34;
 const NAL_AUD: u8 = 35;
 const NAL_SEI_PREFIX: u8 = 39;
+/// NAL type 63, layer 0, temporal id 0: an enhancement layer NAL unit follows.
+const EL_NAL_HEADER: [u8; 2] = [0x7E, 0x01];
 const START_CODE: &[u8] = &[0, 0, 0, 1];
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let result = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["dovi", profile, input, output] => run(input, output, Mode::Dovi(profile.to_owned())),
+        ["dovi-el", profile, input, output] => {
+            run(input, output, Mode::DoviLayer(profile.to_owned()))
+        }
+        ["rpu", profile] => print_rpu(profile),
         ["hdr10plus", input, output] => run(input, output, Mode::Hdr10Plus),
         _ => Err(
-            "usage: pa-hdrmeta dovi <5|8.1|8.4> <in.hevc> <out.hevc>\n       \
+            "usage: pa-hdrmeta dovi <5|7-mel|7-fel|8.1|8.4> <in.hevc> <out.hevc>\n       \
+                  pa-hdrmeta dovi-el <7-mel|7-fel> <in.hevc> <out.hevc>\n       \
+                  pa-hdrmeta rpu <profile>\n       \
                   pa-hdrmeta hdr10plus <in.hevc> <out.hevc>"
                 .into(),
         ),
@@ -61,6 +79,7 @@ fn main() -> ExitCode {
 
 enum Mode {
     Dovi(String),
+    DoviLayer(String),
     Hdr10Plus,
 }
 
@@ -82,7 +101,21 @@ fn run(input: &str, output: &str, mode: Mode) -> Res<usize> {
                 for nal in au {
                     push_nal(&mut out, nal);
                 }
+                if profile.starts_with('7') {
+                    for nal in au {
+                        push_nal(&mut out, &[&EL_NAL_HEADER, *nal].concat());
+                    }
+                }
                 push_nal(&mut out, &rpu); // RPU goes last in the access unit
+            }
+        }
+        Mode::DoviLayer(profile) => {
+            let rpus = dovi_rpus(&profile, aus.len())?;
+            for (au, rpu) in aus.iter().zip(rpus) {
+                for nal in au {
+                    push_nal(&mut out, nal);
+                }
+                push_nal(&mut out, &rpu);
             }
         }
         Mode::Hdr10Plus => {
@@ -103,12 +136,39 @@ fn run(input: &str, output: &str, mode: Mode) -> Res<usize> {
     Ok(aus.len())
 }
 
-fn dovi_rpus(profile: &str, frames: usize) -> Res<Vec<Vec<u8>>> {
-    let profile = match profile {
+fn print_rpu(profile: &str) -> Res<usize> {
+    let rpus = dovi_rpus(profile, 1)?;
+    let hex: String = rpus[0].iter().map(|b| format!("{b:02x}")).collect();
+    println!("{hex}");
+    Ok(1)
+}
+
+/// Profile 7 RPUs from profile 8.1 ones.
+fn to_profile7(rpus: &mut [DoviRpu], fel: bool) -> Res<()> {
+    for rpu in rpus {
+        rpu.convert_with_mode(ConversionMode::ToMel)?;
+        let nlq = rpu.rpu_data_mapping.as_mut().and_then(|m| m.nlq.as_mut());
+        let nlq = nlq.ok_or("no NLQ part in a MEL RPU")?;
+        if fel {
+            nlq.nlq_offset = [512; 3];
+            nlq.linear_deadzone_slope = [4096; 3];
+            nlq.linear_deadzone_threshold = [1024; 3];
+        }
+    }
+    Ok(())
+}
+
+fn dovi_rpus(name: &str, frames: usize) -> Res<Vec<Vec<u8>>> {
+    let profile = match name {
+        "7-mel" | "7-fel" => GenerateProfile::Profile81,
         "5" => GenerateProfile::Profile5,
         "8.1" => GenerateProfile::Profile81,
         "8.4" => GenerateProfile::Profile84,
-        other => return Err(format!("unsupported DV profile {other} (use 5, 8.1 or 8.4)").into()),
+        other => {
+            return Err(
+                format!("unsupported DV profile {other} (use 5, 7-mel, 7-fel, 8.1 or 8.4)").into(),
+            );
+        }
     };
     // One shot, constant L1 (min/max/avg PQ) — enough for parsers and players
     // to recognise and apply the RPU.
@@ -130,6 +190,9 @@ fn dovi_rpus(profile: &str, frames: usize) -> Res<Vec<Vec<u8>>> {
         ..Default::default()
     };
     let mut rpus = config.generate_rpu_list()?;
+    if name.starts_with('7') {
+        to_profile7(&mut rpus, name == "7-fel")?;
+    }
     Ok(GenerateConfig::encode_rpus(&mut rpus))
 }
 
