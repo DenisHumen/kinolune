@@ -773,7 +773,7 @@ class _AddedSources extends StatelessWidget {
                     Icons.error_outline,
                     key: ValueKey('onboarding-failed-${s.id}'),
                     size: 20,
-                    color: theme.colorScheme.error,
+                    color: KColors.statusProblem,
                   )
                 else
                   const Icon(Icons.check_circle_outline, size: 20),
