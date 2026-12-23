@@ -140,9 +140,11 @@ final class SidecarSubtitlesTests: XCTestCase {
     }
 
     func testBracketsThatAreNotMarkupStay() {
-        for text in ["<<Bonjour>>", "I <3 you", "{laughs} Hi", "a < b", "<", "</", "{", "{\\an8", "<i"] {
+        for text in ["<<Bonjour>>", "<Anna> Hi", "<i'm> here", "I <3 you", "{laughs} Hi", "a < b", "<", "</", "{", "{\\an8", "<i"] {
             XCTAssertEqual(SidecarSubtitles.clean(text, format: .srt), text)
         }
+        XCTAssertEqual(SidecarSubtitles.clean("<<Bonjour>> <3", format: .webvtt), "<<Bonjour>> <3")
+        XCTAssertEqual(SidecarSubtitles.clean("<<I>Bonjour</I>><br/>", format: .srt), "<Bonjour>")
         XCTAssertEqual(SidecarSubtitles.clean("{\\an8}<i>Up</i> <font color=\"#fff\">there</font>", format: .srt), "Up there")
         XCTAssertEqual(SidecarSubtitles.clean("<v Anna>One <00:01.000><c.yellow>two</c>", format: .webvtt), "One two")
     }

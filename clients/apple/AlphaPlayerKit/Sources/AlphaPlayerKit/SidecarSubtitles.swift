@@ -160,15 +160,26 @@ public struct SidecarSubtitles: Equatable, Sendable {
         return out
     }
 
+    /// Tags of WebVTT and those met in SRT files. Any other word in angle
+    /// brackets is text: `<<Bonjour>>`, `<Anna>`.
+    private static let tags: Set<String> = [
+        "b", "i", "u", "s", "c", "v", "lang", "ruby", "rt",
+        "font", "em", "strong", "strike", "span", "br", "p", "div",
+    ]
+
     /// The closing bracket of the markup that `text` starts with, if it does.
     private static func markupEnd(_ text: Substring, format: Format) -> Substring.Index? {
         guard let bracket = text.first else { return nil }
         let body = text.dropFirst()
         switch bracket {
         case "<":
-            let next = body.first == "/" ? body.dropFirst().first : body.first
-            guard let name = next, name.isASCII, name.isLetter || (format == .webvtt && name.isNumber) else { return nil }
-            return body.firstIndex(of: ">")
+            let inside = body.first == "/" ? body.dropFirst() : body
+            let name = inside.prefix(while: { $0.isASCII && ($0.isLetter || $0.isNumber) })
+            guard let after = inside.dropFirst(name.count).first else { return nil }
+            let isTag = tags.contains(name.lowercased())
+                ? after.isWhitespace || after == "." || after == "/" || after == ">"
+                : format == .webvtt && after == ":" && name.first?.isNumber == true
+            return isTag ? body.firstIndex(of: ">") : nil
         case "{" where format == .srt && body.first == "\\":
             return body.firstIndex(of: "}")
         default:
