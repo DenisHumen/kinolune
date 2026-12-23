@@ -21,8 +21,9 @@ Future<void> setWindowFullscreen(bool on, {Object? viewer}) {
 }
 
 /// What [setWindowFullscreen] did last: one state for the player's F, F11
-/// and TV mode (BUG-233), so each knows what the others did. (The macOS
-/// green button and the desktop's own shortcuts are not seen here.)
+/// and TV mode (BUG-233), so each knows what the others did. On a Mac the
+/// system tells the rest ([noteWindowFullscreen]); the shortcuts of other
+/// desktops are not seen here.
 ValueListenable<bool> get windowFullscreen => _fullscreen;
 final _fullscreen = ValueNotifier<bool>(false);
 
@@ -53,3 +54,18 @@ Future<void> restoreAppFullscreen(Object viewer) async {
     await setWindowFullscreen(true, viewer: viewer);
   }
 }
+
+/// The window went in or out of full screen, maybe without the app (a Mac's
+/// green button, its menu; BUG-237). [forMini]: only for the mini window, so
+/// what the app wants stays.
+void noteWindowFullscreen(bool on, {bool forMini = false}) {
+  if (!on) {
+    _viewer = null;
+    if (!forMini) _app = false;
+  }
+  _fullscreen.value = on;
+}
+
+/// The full screen that no viewer made (the green button's, too) is to come
+/// back after the mini window: [restoreAppFullscreen].
+void keepWindowFullscreen() => _app = true;
