@@ -54,12 +54,13 @@ abstract interface class NativeVideoTarget {
   Future<void> close();
 }
 
-/// HDR in full screen on Windows (PLAY-DSK-003, `app.kinolune/video_window`):
-/// while the window fills a monitor that shows HDR and the film is HDR, the
-/// picture goes to a window under the app's one with the brightness of the
-/// film; the controls stay on top. Otherwise libmpv maps the film to SDR in
-/// the texture, as everywhere. Dolby Vision profile 5 always has the window
-/// ([VideoWindowUse.always]).
+/// HDR on Windows and macOS (PLAY-DSK-003, `app.kinolune/video_window`): an
+/// HDR film goes to a window under the app's one (on macOS a layer under the
+/// Flutter view) with the brightness of the film; the controls stay on top.
+/// The system side says when (`hdr`): on Windows while the app fills a monitor
+/// that shows HDR, on macOS on any display that can, in a window as well.
+/// Otherwise libmpv maps the film to SDR in the texture, as everywhere. Dolby
+/// Vision profile 5 always has the window ([VideoWindowUse.always]).
 class HdrWindow with WidgetsBindingObserver {
   HdrWindow({
     MethodChannel? channel,
@@ -88,7 +89,7 @@ class HdrWindow with WidgetsBindingObserver {
 
   static bool get available =>
       !kIsWeb &&
-      Platform.isWindows &&
+      (Platform.isWindows || Platform.isMacOS) &&
       !Platform.environment.containsKey('FLUTTER_TEST');
 
   final MethodChannel _channel;
