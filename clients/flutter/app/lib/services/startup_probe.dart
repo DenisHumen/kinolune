@@ -71,19 +71,19 @@ class _StartupProbe {
     if (_posterUs == null && _hasPoster()) _posterUs = Timeline.now;
   }
 
-  /// The end of the frame that was being built at [us]; null while it is
-  /// not reported.
+  /// The end of the frame that showed what was built at [us]; null while
+  /// it is not reported. Frames overlap (one is drawn while the next is
+  /// built), so it is the one whose build [us] is in, or the next one when
+  /// that build was not drawn (start/first_frame.dart).
   int? _shown(int us) {
+    // A post-frame callback runs right after the build.
+    const after = 2000;
     for (final t in _timings) {
-      if (t.timestampInMicroseconds(FramePhase.buildStart) <= us &&
-          us <= t.timestampInMicroseconds(FramePhase.rasterFinish)) {
+      if (us <= t.timestampInMicroseconds(FramePhase.buildFinish) + after) {
         return t.timestampInMicroseconds(FramePhase.rasterFinish);
       }
     }
-    final later = _timings.any(
-      (t) => t.timestampInMicroseconds(FramePhase.buildStart) > us,
-    );
-    return later ? us : null;
+    return null;
   }
 
   void _look() {

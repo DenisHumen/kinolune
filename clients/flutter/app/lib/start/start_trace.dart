@@ -62,17 +62,7 @@ class StartTrace {
 
   bool _reported = false;
 
-  final _home = Completer<void>();
-
-  void mark(String name) {
-    marks.putIfAbsent(name, _clock);
-    if (name == 'home' && !_home.isCompleted) _home.complete();
-  }
-
-  /// The first screen is built (the mark `home`). [atMost]: a start in the
-  /// background builds none, and the services must come all the same.
-  Future<void> homeBuilt({Duration atMost = const Duration(seconds: 1)}) =>
-      _home.future.timeout(atMost, onTimeout: () {});
+  void mark(String name) => marks.putIfAbsent(name, _clock);
 
   /// Runs [body] as the step [name]. The zone counts the main thread time
   /// of everything the step starts, until the step ends.

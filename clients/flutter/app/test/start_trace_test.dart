@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/start/first_frame.dart';
 import 'package:kinolune/start/start_picture.dart';
 import 'package:kinolune/start/start_trace.dart';
 
@@ -84,17 +85,35 @@ void main() {
     ]);
   });
 
-  test('the services wait for Home, a start without one does not', () async {
-    final t = trace();
-    var waited = false;
-    unawaited(t.homeBuilt().then((_) => waited = true));
-    t.mark('run_app');
-    await Future<void>.delayed(Duration.zero);
-    expect(waited, isFalse);
-    t.mark('home');
-    await Future<void>.delayed(Duration.zero);
-    expect(waited, isTrue);
-    await trace().homeBuilt(atMost: const Duration(milliseconds: 5));
+  group('the first frame', () {
+    testWidgets('is drawn when the first screen has its content', (t) async {
+      final b = t.binding..resetFirstFrameSent();
+      final t0 = trace();
+      var done = false;
+      unawaited(drawFirstScreen(() {}, trace: t0).then((_) => done = true));
+      await t.pump(const Duration(milliseconds: 20));
+      expect(b.sendFramesToEngine, isFalse);
+      expect(done, isFalse);
+      t0.mark('home');
+      await t.pump(const Duration(milliseconds: 8));
+      expect(done, isTrue);
+      expect(b.sendFramesToEngine, isTrue);
+      await t.pump();
+    });
+
+    testWidgets('comes anyway when the library is slow', (t) async {
+      final b = t.binding..resetFirstFrameSent();
+      var done = false;
+      unawaited(
+        drawFirstScreen(() {}, trace: trace()).then((_) => done = true),
+      );
+      for (var i = 0; i < 300 && !done; i++) {
+        await t.pump(const Duration(milliseconds: 4));
+      }
+      expect(done, isTrue);
+      expect(b.sendFramesToEngine, isTrue);
+      await t.pump();
+    });
   });
 
   group('the start picture', () {

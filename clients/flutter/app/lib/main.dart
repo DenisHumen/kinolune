@@ -29,6 +29,7 @@ import 'services/preferences.dart';
 import 'services/startup_probe.dart';
 import 'start/app_start.dart';
 import 'start/demo_start.dart';
+import 'start/first_frame.dart';
 import 'start/follow_services.dart';
 import 'start/join_services.dart';
 import 'start/open_library.dart';
@@ -67,10 +68,8 @@ Future<void> main(List<String> args) async {
   final start = await _openApp(device);
   await start.first(args);
   await FolderAccess.soon(folders);
-  _show(start.services, device);
-
-  // The services take the main thread too: Home is drawn before them.
-  await trace.homeBuilt();
+  // The services take the main thread too: they come after Home.
+  await _show(start.services, device);
   final twitch = await joinServices(start, folders: folders);
   await followServices(start, twitch);
   trace
@@ -111,18 +110,20 @@ Future<AppStart> _openApp(StartDevice device) async {
   );
 }
 
-void _show(AppServices services, StartDevice device) {
+Future<void> _show(AppServices services, StartDevice device) {
   // QA-006: cold-start timing, only with KINOLUNE_STARTUP_PROBE set.
   armStartupProbe();
   StartTrace.instance
     ..mark('run_app')
     ..screenShown = true;
-  runApp(
-    KinoluneApp(
-      services: services,
-      formFactor: device.formFactor,
-      performance: device.performance,
-      libmpvMissing: libmpvMissing(),
+  return drawFirstScreen(
+    () => runApp(
+      KinoluneApp(
+        services: services,
+        formFactor: device.formFactor,
+        performance: device.performance,
+        libmpvMissing: libmpvMissing(),
+      ),
     ),
   );
 }

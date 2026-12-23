@@ -32,7 +32,7 @@ String _function(String file, String from, {String indent = ''}) {
 void main() {
   test('main() waits for the device and the library before the screen', () {
     final body = _function('lib/main.dart', 'Future<void> main(');
-    final screen = body.indexOf('_show(start.services');
+    final screen = body.indexOf('await _show(start.services');
     expect(screen, isNonNegative);
     expect(_awaited(body.substring(0, screen)), [
       'readStartDevice',
@@ -42,7 +42,7 @@ void main() {
       'FolderAccess.soon', // A quarter of a second at most, iOS only.
     ]);
     expect(_awaited(body.substring(screen)), [
-      'trace.homeBuilt', // The services join after the first screen.
+      '_show', // Home; the services join after it.
       'joinServices',
       'followServices',
     ]);
