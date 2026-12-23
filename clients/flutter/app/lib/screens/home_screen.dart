@@ -15,6 +15,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
+import '../diagnostics/install_count_notice.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../review/frame_search_notice.dart';
@@ -244,6 +245,8 @@ class _HomeScreenState extends State<HomeScreen> {
           const HomeLiveShelf(key: ValueKey('home-live'), padTop: true),
           // BUG-072: another device of the user's is on the LAN.
           const HomeFamilyBanner(padTop: true),
+          // SUB-030: what is counted, said before the first count.
+          const InstallCountNoticeBanner(padTop: true),
           Expanded(child: empty),
         ],
       );
@@ -276,6 +279,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const HashNoticesBanner(),
         // META-042: frames go to trace.moe — said once, before the first.
         const FrameSearchNoticeBanner(),
+        // SUB-030: installs are counted — said before the first count.
+        const InstallCountNoticeBanner(),
         // SRV-021: a Kinolune server without an owner on the network.
         const ServerFoundBanner(),
         // BUG-072: another device of the user's is on the LAN.

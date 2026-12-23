@@ -49,6 +49,17 @@ void main() {
       );
     });
 
+    test('log lines lost in a burst are not fatal', () {
+      expect(
+        PlaybackErrorTracker().onLog(
+          prefix: 'overflow',
+          level: 'fatal',
+          text: 'log message buffer overflow: 149 messages skipped',
+        ),
+        isNull,
+      );
+    });
+
     test('a file that cannot be opened is fatal while opening', () {
       final t = PlaybackErrorTracker();
       expect(

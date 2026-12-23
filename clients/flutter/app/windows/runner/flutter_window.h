@@ -13,6 +13,7 @@
 #include "display_mode.h"
 #include "mini_window.h"
 #include "system_media.h"
+#include "video_window.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -66,6 +67,8 @@ class FlutterWindow : public Win32Window {
       display_channel_;
   std::unique_ptr<DisplayMode> display_mode_;
 
+  // PLAY-DSK-003: HDR video under the window.
+  std::unique_ptr<VideoWindow> video_window_;
   // PLAY-DSK-004: what a receiver takes (`app.kinolune/audio_passthrough`).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       passthrough_channel_;

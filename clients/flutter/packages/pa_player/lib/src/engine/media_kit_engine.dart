@@ -13,6 +13,7 @@ import '../music/audio_format.dart' show BitPerfectEngine;
 import '../play_request.dart';
 import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
+import '../system/hdr_window.dart';
 import '../tracks/track_policy.dart';
 import '../video/osd_model.dart';
 import 'adaptive_buffer.dart';
@@ -111,7 +112,8 @@ class MediaKitEngine
         AudioProcessingEngine,
         AudioPassthroughEngine,
         BitPerfectEngine,
-        VideoTrackEngine {
+        VideoTrackEngine,
+        NativeVideoEngine {
   ///
   /// [videoTexture]: `false` plays video without a Flutter texture (no
   /// VideoController), for tests on real libmpv with `vo=null`: the video
@@ -367,6 +369,26 @@ class MediaKitEngine
       } catch (e) {
         debugPrint('pa_player: subtitle fonts failed: $e');
       }
+    }
+    // PLAY-DSK-003. The gamma is empty while the output is set up again: that
+    // is not a new video.
+    for (final name in const [
+      'video-params/gamma',
+      'current-tracks/video/dolby-vision-profile',
+    ]) {
+      unawaited(
+        p
+            .observeProperty(name, (value) async {
+              if (_disposed) return;
+              if (name != 'video-params/gamma') {
+                _dvProfile = value;
+              } else if (value.isNotEmpty) {
+                _gamma = value;
+              }
+              _windowUse.value = VideoWindowUse.of(_gamma, _dvProfile);
+            })
+            .catchError((Object e) => debugPrint('pa_player: $name: $e')),
+      );
     }
     // mpv's own selection is the truth: media_kit does not see tracks
     // selected by mpv or by `sub-add … select`.
@@ -1507,7 +1529,7 @@ class MediaKitEngine
   Widget buildVideo(BuildContext context, {BoxFit fit = BoxFit.contain}) {
     final c = _controller;
     if (c == null) return const SizedBox.expand();
-    return mkv.Video(
+    final texture = mkv.Video(
       controller: c,
       fit: fit,
       fill: const Color(0xFF000000),
@@ -1521,10 +1543,105 @@ class MediaKitEngine
         visible: false,
       ),
     );
+    return ValueListenableBuilder<NativeVideoTarget?>(
+      valueListenable: _window,
+      child: texture,
+      builder: (context, window, child) {
+        if (window != null) unawaited(_fitWindow(fit));
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            child!,
+            if (window != null) VideoHole(onPlaced: window.place),
+          ],
+        );
+      },
+    );
+  }
+
+  // ---- PLAY-DSK-003: HDR video in a window of its own -----------------------
+
+  String _gamma = '';
+  String _dvProfile = '';
+  final ValueNotifier<VideoWindowUse> _windowUse = ValueNotifier(
+    VideoWindowUse.none,
+  );
+  final ValueNotifier<NativeVideoTarget?> _window = ValueNotifier(null);
+  BoxFit? _windowFit;
+
+  @override
+  ValueListenable<VideoWindowUse> get windowUse => _windowUse;
+
+  @override
+  Future<bool> showInWindow(NativeVideoTarget target) async {
+    final p = _player.platform;
+    if (_disposed || p is! mk.NativePlayer) return false;
+    try {
+      final vid = await p.getProperty('vid');
+      await p.setProperty('wid', '${target.handle}');
+      await p.setProperty('gpu-api', 'd3d11');
+      // The film's own colours and brightness go to the monitor.
+      await p.setProperty('target-colorspace-hint', 'yes');
+      await p.setProperty('vo', 'gpu-next');
+      final vo = await p.getProperty('current-vo');
+      if (vo != 'gpu-next') {
+        debugPrint('pa_player: no HDR output (vo: $vo)');
+        await _textureOutput(p);
+        // mpv drops the video track when it cannot open the output.
+        await p.setProperty('vid', vid);
+        return false;
+      }
+      _windowFit = null;
+      _window.value = target;
+      return true;
+    } catch (e) {
+      debugPrint('pa_player: HDR output failed: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<void> showInTexture() async {
+    final p = _player.platform;
+    if (_window.value == null || p is! mk.NativePlayer) return;
+    _window.value = null;
+    try {
+      await _textureOutput(p);
+    } catch (e) {
+      debugPrint('pa_player: texture output failed: $e');
+    }
+  }
+
+  static Future<void> _textureOutput(mk.NativePlayer p) async {
+    await p.setProperty('vo', 'libmpv');
+    await p.setProperty('wid', '-1');
+    // The texture takes the shape of the video; the widget fits it.
+    await p.setProperty('panscan', '0');
+    await p.setProperty('keepaspect', 'yes');
+  }
+
+  /// In its own window mpv fits the picture, not the widget.
+  Future<void> _fitWindow(BoxFit fit) async {
+    final p = _player.platform;
+    if (_windowFit == fit || _disposed || p is! mk.NativePlayer) return;
+    _windowFit = fit;
+    try {
+      await p.setProperty('panscan', fit == BoxFit.cover ? '1' : '0');
+      await p.setProperty('keepaspect', fit == BoxFit.fill ? 'no' : 'yes');
+    } catch (e) {
+      debugPrint('pa_player: video fit failed: $e');
+    }
   }
 
   @override
   Future<void> dispose() async {
+    if (_disposed) return;
+    // The window goes before libmpv, which ends some seconds later.
+    final window = _window.value;
+    if (window != null) {
+      await showInTexture();
+      await window.close();
+    }
     if (_disposed) return;
     _disposed = true;
     _live.remove(this);
