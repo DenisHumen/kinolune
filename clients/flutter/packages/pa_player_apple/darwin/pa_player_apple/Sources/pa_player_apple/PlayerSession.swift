@@ -66,7 +66,7 @@ final class PlayerSession {
         let commands = CommandTarget()
         self.commands = commands
         let successor = Successor()
-        if request.ownEngine {
+        if request.engines.first == .videoToolbox {
             surface = .own(commands: commands.handle)
             engine = FallbackEngine(first: surface.engine, fallback: successor.take)
         } else {

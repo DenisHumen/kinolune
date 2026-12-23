@@ -52,8 +52,23 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(PaPlayerApple.channel, null));
 
-      await PaPlayerApple.open(const [PlayerItem('/m/a.mkv')], ownEngine: true);
+      await PaPlayerApple.open(const [
+        PlayerItem(
+          '/m/a.mkv',
+          facts: {
+            'container': 'matroska,webm',
+            'hdr': ['hdr10'],
+          },
+        ),
+      ], ownEngine: true);
       expect((request! as Map)['own_engine'], true);
+      expect(((request! as Map)['items'] as List).single, {
+        'uri': '/m/a.mkv',
+        'facts': {
+          'container': 'matroska,webm',
+          'hdr': ['hdr10'],
+        },
+      });
     });
 
     test('rejects an empty playlist', () {

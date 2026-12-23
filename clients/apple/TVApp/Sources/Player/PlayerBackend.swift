@@ -6,9 +6,10 @@
 // PLAY-APL-003). `SimulatedBackend` plays a made-up 20 s clip on a timer
 // for UI tests without media; unit tests have their own fake.
 // `SampleBufferBackend` is our own engine (PLAY-APL-005), a beta choice in
-// Settings; a file it cannot open goes on in libmpv.
-// `SystemPlayerBackend` is AVPlayer (PLAY-APL-002): the core picks it for HDR
-// and Dolby Vision in MP4 and MOV, which libmpv only tone-maps here.
+// Settings. `SystemPlayerBackend` is AVPlayer (PLAY-APL-002) for HDR and Dolby
+// Vision in MP4 and MOV, which libmpv only tone-maps here. The core says in
+// which order they try a film (PLAY-APL-011); one that cannot open it hands it
+// to the next.
 import AlphaPlayerKit
 import Foundation
 import os
@@ -38,43 +39,62 @@ protocol PlayerBackend: AnyObject {
     func close()
     /// Another engine for a file this one could not open; nil: none.
     var fallback: (() throws -> PlayerBackend)? { get }
-    /// AVPlayer, which takes only what the core picked for it.
-    var isSystemPlayer: Bool { get }
+    /// This engine and the ones that would take over from it, in order;
+    /// empty: made up for tests.
+    var engines: [EngineKind] { get }
     /// Dolby Atmos or DTS:X of the track that plays; nil: none, or unknown.
     var soundObjects: SoundObjects? { get }
 }
 
 extension PlayerBackend {
-    var fallback: (() throws -> PlayerBackend)? { nil }
-    var isSystemPlayer: Bool { false }
+    var fallback: (() throws -> PlayerBackend)? { PlayerBackends.next(after: engines) }
     var soundObjects: SoundObjects? { nil }
 }
 
-/// Picks the engine for an item: the simulated clip of the fixture, the
-/// system player where the core says it shows more, or libmpv.
+/// Makes the engine for an item: the simulated clip of the fixture, or the
+/// first engine of the core's order (`AppleEngines`, PLAY-APL-011).
 enum PlayerBackends {
     static func make(for target: PlayTarget) throws -> PlayerBackend {
-        let uris = target.uris
-        if let uri = uris.first, uri.hasPrefix(FixturePlayback.simulatedURI) {
+        if let uri = target.uris.first, uri.hasPrefix(FixturePlayback.simulatedURI) {
             let ms = URLComponents(string: uri)?.queryItems?.first { $0.name == "ms" }?.value.flatMap(UInt64.init)
             return SimulatedBackend(durationMs: ms ?? 20000)
         }
-        // PLAY-APL-005: the own engine is a choice in Settings until it was
-        // checked on real devices. Split movies are an mpv timeline.
-        if uris.count == 1, UserDefaults.standard.bool(forKey: ownEngineKey) {
-            return SampleBufferBackend()
-        }
-        if target.systemPlayer { return SystemPlayerBackend() }
-        return try MPVBackend()
+        let choice = choose(for: target)
+        logger.notice("engine: \(String(describing: choice.reason), privacy: .public) (\(choice.details, privacy: .public))")
+        return try make(choice.engines)
     }
 
-    /// Whether the next item needs another engine than `backend`: libmpv and
-    /// our engine take every file, AVPlayer only its own, and only the core
-    /// knows which those are.
-    static func fits(_ backend: PlayerBackend, _ target: PlayTarget) -> Bool {
-        if backend.isSystemPlayer { return target.systemPlayer }
-        return !target.systemPlayer || UserDefaults.standard.bool(forKey: ownEngineKey)
+    /// The first of `engines`; the rest take over if it cannot open the film.
+    static func make(_ engines: [EngineKind]) throws -> PlayerBackend {
+        switch engines.first {
+        case .avFoundation: return SystemPlayerBackend(engines: engines)
+        case .videoToolbox: return SampleBufferBackend(engines: engines)
+        default: return try MPVBackend()
+        }
     }
+
+    /// Makes the engine that follows the first of `engines`; nil: none does.
+    static func next(after engines: [EngineKind]) -> (() throws -> PlayerBackend)? {
+        let rest = Array(engines.dropFirst())
+        guard !rest.isEmpty else { return nil }
+        return { try make(rest) }
+    }
+
+    /// Whether `backend` also plays the next item, or that one needs its own.
+    static func fits(_ backend: PlayerBackend, _ target: PlayTarget) -> Bool {
+        if target.uris.first?.hasPrefix(FixturePlayback.simulatedURI) == true { return backend.engines.isEmpty }
+        return backend.engines == choose(for: target).engines
+    }
+
+    static func choose(for target: PlayTarget) -> AppleEngineChoice {
+        AppleEngines.choose(
+            target.media,
+            hosted: [.avFoundation, .videoToolbox, .mpv],
+            ownEngine: UserDefaults.standard.bool(forKey: ownEngineKey)
+        )
+    }
+
+    private static let logger = Logger(subsystem: "app.kinolune.tv", category: "engine-choice")
 
     /// `UserDefaults`: «Kinolune engine (beta)».
     static let ownEngineKey = "player_own_engine"
@@ -132,10 +152,10 @@ final class SystemPlayerBackend: PlayerBackend {
     private let gate: LoadGate
     private let surface: CaptionedSurface
     var videoView: UIView? { surface }
-    var fallback: (() throws -> PlayerBackend)? { { try MPVBackend() } }
-    var isSystemPlayer: Bool { true }
+    let engines: [EngineKind]
 
-    init() {
+    init(engines: [EngineKind]) {
+        self.engines = engines
         let logger = Logger(subsystem: "app.kinolune.tv", category: "avplayer")
         engine = AVPlayerEngine(configuration: AVPlayerEngineConfiguration(
             log: { line in logger.notice("\(line, privacy: .private)") }
@@ -187,10 +207,11 @@ final class SampleBufferBackend: PlayerBackend {
     private let gate: LoadGate
     private let surface: CaptionedSurface
     var videoView: UIView? { surface }
-    var fallback: (() throws -> PlayerBackend)? { { try MPVBackend() } }
+    let engines: [EngineKind]
     var soundObjects: SoundObjects? { engine.soundObjects }
 
-    init() {
+    init(engines: [EngineKind]) {
+        self.engines = engines
         let logger = Logger(subsystem: "app.kinolune.tv", category: "engine")
         engine = SampleBufferEngine(configuration: SampleBufferEngineConfiguration(
             log: { line in logger.notice("\(line, privacy: .private)") }
@@ -275,6 +296,7 @@ private final class CaptionedSurface: UIView {
 
 final class MPVBackend: PlayerBackend {
     let hub = EngineEventHub()
+    let engines: [EngineKind] = [.mpv]
     private let view = MPVVideoView(frame: .zero)
     private let engine: MPVEngine
     #if targetEnvironment(simulator)
@@ -382,6 +404,7 @@ final class SampleBufferView: UIView {
 /// timer (UI tests without media files).
 final class SimulatedBackend: PlayerBackend {
     let hub = EngineEventHub()
+    let engines: [EngineKind] = []
     var videoView: UIView? { surface }
 
     private let surface: UIView = {
