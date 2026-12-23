@@ -819,7 +819,7 @@
   "libraryDeleteSize": "Освободится {size}",
   "libraryDeleteTitle": "Удалить «{title}»?",
   "libraryDeleteToTrash": "В корзину",
-  "libraryDeleteTrashNote": "«В корзину» — файлы попадут в корзину источника и пролежат там 30 дней. «Удалить насовсем» — без корзины, вернуть будет нельзя.",
+  "libraryDeleteTrashNote": "В корзине файлы хранятся 30 дней.",
   "libraryDeleteTrashed": "Перенесено в корзину источника",
   "libraryEmptyHint": "Добавьте источник в настройках и отсканируйте медиатеку",
   "libraryFavoriteAdded": "Добавлено в избранное",

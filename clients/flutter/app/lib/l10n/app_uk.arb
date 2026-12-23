@@ -819,7 +819,7 @@
   "libraryDeleteSize": "Звільниться {size}",
   "libraryDeleteTitle": "Видалити «{title}»?",
   "libraryDeleteToTrash": "До кошика",
-  "libraryDeleteTrashNote": "«До кошика» — файли потраплять до кошика джерела й лежатимуть там 30 днів. «Видалити назавжди» — без кошика, повернути не вийде.",
+  "libraryDeleteTrashNote": "У кошику файли зберігаються 30 днів.",
   "libraryDeleteTrashed": "Перенесено до кошика джерела",
   "libraryEmptyHint": "Додайте джерело в налаштуваннях і проскануйте медіатеку",
   "libraryFavoriteAdded": "Додано до обраного",
