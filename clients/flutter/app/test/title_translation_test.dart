@@ -123,6 +123,29 @@ void main() {
     await close(t);
   });
 
+  // BUG-269: the shell keeps Settings alive, so the size was read once.
+  testWidgets('models downloaded while Settings is open can be deleted', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final library = _Translating();
+    final services = await demoServices(
+      advancedSettings: true,
+      library: library,
+    );
+    await open(t, services);
+    expect(delete, findsNothing);
+
+    library
+      ..bytes = 18046308
+      ..recognitionStatus = library.recognitionStatus.copyWith(
+        lastCheck: DateTime(2026, 12, 23),
+      );
+    await settle(t, 4);
+    expect(find.text(ru.settingsTitleModelsSize('18 МБ')), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('a failed deletion is said and the models stay', (t) async {
     setSurface(t, const Size(1280, 800));
     final services = await demoServices(

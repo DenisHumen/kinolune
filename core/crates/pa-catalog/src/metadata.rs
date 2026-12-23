@@ -4213,17 +4213,29 @@ fn is_latin_only(s: &str) -> bool {
     s.chars().all(|c| !c.is_alphabetic() || c.is_ascii())
 }
 
-/// A synonym the scan took from the file name with letters outside ASCII
-/// (Cyrillic, CJK, ...), the oldest first.
+/// A title the scan took from the file with letters outside ASCII
+/// (Cyrillic, CJK, ...): the file's own name, then the other names, the
+/// oldest first. A name several works share is the folder they lie in
+/// (`Хорошее кино/`), not a title of any of them (BUG-269).
 fn local_script_synonym(tx: &Transaction<'_>, work: i64) -> Result<Option<String>, Error> {
     let mut stmt = tx.prepare_cached(
-        "SELECT text FROM titles WHERE work_id = ?1 AND source = 'local' AND kind = 'synonym' \
-         ORDER BY id",
+        "SELECT text, kind = 'main' FROM titles
+         WHERE work_id = ?1 AND source = 'local' AND kind IN ('main', 'synonym')
+         ORDER BY kind <> 'main', id",
     )?;
-    let rows = stmt.query_map([work], |r| r.get::<_, String>(0))?;
-    for text in rows {
-        let text = text?;
-        if !is_latin_only(&text) && !text.trim().is_empty() {
+    let mut shared = tx.prepare_cached(
+        "SELECT EXISTS (SELECT 1 FROM titles
+                        WHERE text = ?2 AND source = 'local' AND work_id <> ?1)",
+    )?;
+    let rows = stmt.query_map([work], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?))
+    })?;
+    for row in rows {
+        let (text, main) = row?;
+        if is_latin_only(&text) || text.trim().is_empty() {
+            continue;
+        }
+        if main || !shared.query_row(params![work, text], |r| r.get::<_, bool>(0))? {
             return Ok(Some(text));
         }
     }
