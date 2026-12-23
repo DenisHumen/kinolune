@@ -31,6 +31,10 @@
 		A4CF50513C2211745FE87BE5 /* RemoteActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0A1F2EF30769E8AA5C8357 /* RemoteActivityWidget.swift */; };
 		D99D51BFC05682601DABA210 /* RemoteActivityShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0EDD0588E5878C9B615AF6 /* RemoteActivityShared.swift */; };
 		EA8826A844046644245FFF54 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9007FF9FC3768FDDBFA44788 /* Localizable.strings */; };
+		9A1B2C3D4E5F6000000E1401 /* AppEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000E1402 /* AppEngine.swift */; };
+		9A1B2C3D4E5F6000000E1403 /* CarPlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000E1404 /* CarPlay.swift */; };
+		9A1B2C3D4E5F6000000E1405 /* CarPlayModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000E1406 /* CarPlayModel.swift */; };
+		9A1B2C3D4E5F6000000E1407 /* CarPlayModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000E1408 /* CarPlayModelTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -116,6 +120,11 @@
 		D35B1277835CFE4202428203 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		D6299ED0043988F73AF57159 /* uk */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = RemoteActivity.xcconfig; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000E1402 /* AppEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEngine.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000E1404 /* CarPlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlay.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000E1406 /* CarPlayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayModel.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000E1408 /* CarPlayModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayModelTests.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000E1409 /* CarPlay.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CarPlay.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -170,6 +179,7 @@
 			children = (
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
 				9A1B2C3D4E5F6000000B2164 /* FolderAccessTests.swift */,
+				9A1B2C3D4E5F6000000E1408 /* CarPlayModelTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -239,6 +249,10 @@
 				9A1B2C3D4E5F600000000012 /* PushBridge.swift */,
 				9A1B2C3D4E5F600000000032 /* DownloadPolicy.swift */,
 				9A1B2C3D4E5F600000000022 /* BackgroundDownloads.swift */,
+				9A1B2C3D4E5F6000000E1402 /* AppEngine.swift */,
+				9A1B2C3D4E5F6000000E1404 /* CarPlay.swift */,
+				9A1B2C3D4E5F6000000E1406 /* CarPlayModel.swift */,
+				9A1B2C3D4E5F6000000E1409 /* CarPlay.entitlements */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				72B6DA94E367A91C19027436 /* RemoteIsland.swift */,
 			);
@@ -500,6 +514,7 @@
 			files = (
 				331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */,
 				9A1B2C3D4E5F6000000B2163 /* FolderAccessTests.swift in Sources */,
+				9A1B2C3D4E5F6000000E1407 /* CarPlayModelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -515,6 +530,9 @@
 				9A1B2C3D4E5F600000000011 /* PushBridge.swift in Sources */,
 				9A1B2C3D4E5F600000000031 /* DownloadPolicy.swift in Sources */,
 				9A1B2C3D4E5F600000000021 /* BackgroundDownloads.swift in Sources */,
+				9A1B2C3D4E5F6000000E1401 /* AppEngine.swift in Sources */,
+				9A1B2C3D4E5F6000000E1403 /* CarPlay.swift in Sources */,
+				9A1B2C3D4E5F6000000E1405 /* CarPlayModel.swift in Sources */,
 				D99D51BFC05682601DABA210 /* RemoteActivityShared.swift in Sources */,
 				0B18800FB8CB05968B0614AB /* RemoteIsland.swift in Sources */,
 			);
@@ -659,6 +677,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/CarPlay.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
@@ -868,6 +887,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/CarPlay.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
@@ -890,6 +910,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/CarPlay.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
