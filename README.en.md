@@ -95,7 +95,7 @@ Everything that runs at home is free forever. A Kinolune+ subscription is only f
 
 ## Contributing
 
-[How to help](.github/CONTRIBUTING.md) · [tasks](docs/tasks/) · [plan and progress](docs/roadmap/plan.md) · [discussions](https://github.com/DenisHumen/kinolune/discussions) · [architecture](docs/dev/architecture.md) · [rules for AI agents](AGENTS.md)
+[How to help](.github/CONTRIBUTING.md) · [build it yourself](docs/dev/setup.md) (in Russian) · [tasks](docs/tasks/) · [plan and progress](docs/roadmap/plan.md) · [discussions](https://github.com/DenisHumen/kinolune/discussions) · [architecture](docs/dev/architecture.md) · [rules for AI agents](AGENTS.md)
 
 ---
 
