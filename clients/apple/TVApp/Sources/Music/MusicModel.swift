@@ -39,6 +39,18 @@ final class MusicModel: ObservableObject {
         await reload()
     }
 
+    /// Another profile: nothing of the one before stays (BUG-261).
+    func clear() {
+        loads += 1
+        phase = .loading
+        show(
+            MusicLibrary(
+                tracks: [], albums: [], artists: [], mixes: [],
+                recentlyPlayed: [], recentlyAdded: [], frequentlyPlayed: []
+            ), []
+        )
+    }
+
     func reload() async {
         guard let library else { return }
         loads += 1

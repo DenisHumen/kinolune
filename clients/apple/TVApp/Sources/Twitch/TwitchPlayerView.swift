@@ -79,6 +79,7 @@ struct TwitchPlayerView: View {
             }
         }
         .onDisappear { model.stop() }
+        .quietInterfaceSounds()
         .confirmationDialog("Quality", isPresented: $choosesQuality) {
             ForEach(model.qualities, id: \.url) { quality in
                 Button(title(quality)) { model.choose(quality) }
