@@ -276,7 +276,7 @@ fn one_by_one(conn: &Connection, profile: i64, f: &Forget) -> Result<(), Error> 
     while ids.peek().is_some() {
         let start = Instant::now();
         securely(conn, |conn| {
-            while let Some((id, whole)) = ids.next() {
+            for (id, whole) in ids.by_ref() {
                 // As it is by now: somebody else may have been here.
                 if let Some((_, line)) = find_row(conn, id)? {
                     if whole {
