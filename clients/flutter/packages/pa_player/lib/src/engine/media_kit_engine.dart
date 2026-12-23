@@ -1107,6 +1107,10 @@ class MediaKitEngine
   bool _exclusiveSet = false;
   bool _watchesOutput = false;
   bool _unchanged = false;
+  int _exactBits = 32;
+
+  @override
+  int get exactBits => _exactBits;
 
   /// Known only for an exclusive output; [MusicPlayerController] adds what
   /// it does itself (ReplayGain, ducking).
@@ -1235,10 +1239,14 @@ class MediaKitEngine
   Future<void> _readOutput(mk.NativePlayer p) async {
     if (_disposed || !_exclusiveSet) return;
     try {
-      _unchanged = ExclusiveOutput.unchanged({
+      final output = {
         for (final name in ExclusiveOutput.properties)
           name: await p.getProperty(name),
-      });
+      };
+      _exactBits = ExclusiveOutput.exactBits(
+        output['audio-out-params/format'] ?? '',
+      );
+      _unchanged = ExclusiveOutput.unchanged(output);
     } catch (e) {
       debugPrint('pa_player: audio output not read: $e');
     }

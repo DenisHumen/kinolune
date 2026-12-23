@@ -264,8 +264,11 @@ void main() {
     });
 
     testWidgets(
-      'MUS-009: exclusive output on Windows, off until asked for',
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      'MUS-009: exclusive output on Windows and a Mac, off until asked for',
+      variant: const TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+      }),
       (t) async {
         final prefs = MemoryPreferences();
         final s = await _services(prefs: prefs);
