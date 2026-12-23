@@ -22,6 +22,7 @@ import '../subtitles/subtitle_overlay.dart';
 import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
 import '../subtitles/subtitle_style.dart';
+import '../system/hdr_window.dart';
 import '../system/media_session.dart';
 import '../system/pip.dart';
 import '../tracks/track_policy.dart';
@@ -322,6 +323,9 @@ class PlayerScreenState extends State<PlayerScreen>
     implements SleepTimerHost {
   late final PlayerEngine engine;
 
+  /// PLAY-DSK-003: an HDR film in full screen, on Windows.
+  final HdrWindow _hdr = HdrWindow();
+
   /// The sleep timer and «Вы ещё смотрите?» (PLAY-022).
   late final SleepTimerController sleepTimer;
   bool _ownSleepTimer = false;
@@ -464,7 +468,7 @@ class PlayerScreenState extends State<PlayerScreen>
     super.initState();
     final factory = widget.engineFactory ?? MediaKitEngine.create;
     try {
-      engine = factory(video: true);
+      engine = _hdr.wrap(factory)(video: true);
     } on PlayerEngineUnavailable catch (e) {
       debugPrint('PlayerScreen: $e');
       _engineUnavailable = true;
@@ -1314,6 +1318,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _rootFocus.dispose();
     _scrubberFocus.dispose();
     _playFocus.dispose();
+    unawaited(_hdr.dispose());
     engine.dispose();
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
