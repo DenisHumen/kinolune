@@ -12,9 +12,9 @@ private enum TestKeychain {
   static var works: Bool { KeychainService("test.probe").load("none") == nil }
 }
 
-/// BUG-256: secrets are readable after the first unlock, and the ones made
+/// BUG-259: secrets are readable after the first unlock, and the ones made
 /// before are moved in place. A simulator cannot be locked: what happens then
-/// is in test/secure_store_locked_test.dart and docs/checks/ios/BUG-256.md.
+/// is in test/secure_store_locked_test.dart and docs/checks/ios/BUG-259.md.
 @Suite(.enabled(if: TestKeychain.works, "needs a signed build"))
 final class KeychainServiceTests {
   private let name = "test.\(UUID().uuidString)"
@@ -26,7 +26,7 @@ final class KeychainServiceTests {
         as CFDictionary)
   }
 
-  /// As flutter_secure_storage made them before BUG-256.
+  /// As flutter_secure_storage made them before BUG-259.
   private func addOld(_ key: String, _ value: String) -> OSStatus {
     SecItemAdd(
       [

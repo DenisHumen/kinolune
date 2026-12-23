@@ -228,7 +228,7 @@ void main() {
     await s.flush();
   });
 
-  // BUG-256: a keychain that is locked (a start in the background).
+  // BUG-259: a keychain that is locked (a start in the background).
   test('a locked keychain loses no service', () async {
     final first = controller();
     addTearDown(first.dispose);

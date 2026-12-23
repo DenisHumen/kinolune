@@ -14,7 +14,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// for an unlock prompt nobody sees), values are kept in memory for the
 /// session only. On iPhone and iPad ([KeychainSecureStore]) a call that
 /// fails throws [SecureStoreException] instead: the keychain is there, it
-/// only cannot answer now (BUG-256).
+/// only cannot answer now (BUG-259).
 abstract class SecureStore {
   Future<String?> read(String key);
   Future<void> write(String key, String? value);
@@ -59,7 +59,7 @@ SecureStore platformSecureStore() =>
     ? KeychainSecureStore()
     : PlatformSecureStore();
 
-/// BUG-256: the Keychain of iPhone and iPad, over the app's runner
+/// BUG-259: the Keychain of iPhone and iPad, over the app's runner
 /// (`ios/Runner/KeychainSecrets.swift`).
 ///
 /// iOS may start the app in the background while the device is locked, and
@@ -125,7 +125,7 @@ class KeychainSecureStore implements SecureStore {
   }
 }
 
-/// BUG-256: what the app loads from the [SecureStore] at its start. A load
+/// BUG-259: what the app loads from the [SecureStore] at its start. A load
 /// the keychain refused waits here, and runs [again] when the app comes to
 /// the front.
 class SecretLoads {

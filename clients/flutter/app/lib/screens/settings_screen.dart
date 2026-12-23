@@ -1847,7 +1847,7 @@ class _MetadataSectionState extends State<_MetadataSection> {
   bool _obscure = true;
 
   /// The kept key was not read (yet): an empty field does not mean there is
-  /// none (BUG-256).
+  /// none (BUG-259).
   bool _unread = true;
 
   @override

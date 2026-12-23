@@ -87,7 +87,7 @@ void main() {
     final refused = await search.search(const ['rus']);
     expect(refused.failure, SubtitleSearchFailure.login);
 
-    // BUG-256: a locked keychain costs the account, not the search.
+    // BUG-259: a locked keychain costs the account, not the search.
     final locked = subtitleSearchFor(
       library,
       LockingSecureStore()..locked = true,

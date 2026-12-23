@@ -1556,7 +1556,7 @@ class AppServices extends ChangeNotifier {
     unawaited(liveUploads.start());
   }
 
-  /// BUG-256: secrets a locked keychain refused, read at every coming of
+  /// BUG-259: secrets a locked keychain refused, read at every coming of
   /// the app to the front until it gives them.
   final _secretLoads = SecretLoads();
   static const _aiHelper = 'the AI helper';
@@ -2546,7 +2546,7 @@ class AppServices extends ChangeNotifier {
     }
 
     var key = clean(settings.apiKey);
-    // BUG-256: the form could not show the kept key, so no key there does not
+    // BUG-259: the form could not show the kept key, so no key there does not
     // mean "remove it". It is kept only for the address it was made for.
     if (!off &&
         key == null &&

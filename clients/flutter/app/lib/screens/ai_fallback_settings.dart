@@ -82,7 +82,7 @@ class _AiFallbackSettingsFormState extends State<AiFallbackSettingsForm> {
       ),
     );
     if (!mounted || !saved) return;
-    // BUG-256: a kept key the form could not show before.
+    // BUG-259: a kept key the form could not show before.
     _key.text = services.aiFallback.value.apiKey ?? '';
     messenger?.showSnackBar(SnackBar(content: Text(l.settingsAiSaved)));
   }

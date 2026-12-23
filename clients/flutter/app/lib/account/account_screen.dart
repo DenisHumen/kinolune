@@ -544,7 +544,7 @@ String accountErrorText(AppLocalizations l, String code) => switch (code) {
   // again, like an expired sign-in page.
   'expired' || 'id_token_reused' => l.accountErrorExpired,
   'unauthorized' => l.accountErrorUnauthorized,
-  // BUG-256: the keychain did not take the session.
+  // BUG-259: the keychain did not take the session.
   'not_saved' => l.secretsNotSaved,
   _ => l.accountErrorServer,
 };

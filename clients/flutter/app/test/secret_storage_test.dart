@@ -101,7 +101,7 @@ void main() {
     });
   });
 
-  // BUG-256: an iPhone said its secrets were in the Android Keystore.
+  // BUG-259: an iPhone said its secrets were in the Android Keystore.
   test('the platform store is named after the platform', () {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;

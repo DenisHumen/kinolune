@@ -38,7 +38,7 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
   bool _loaded = false;
 
   /// The kept account was not read (yet): empty fields do not mean there is
-  /// none (BUG-256).
+  /// none (BUG-259).
   bool _unread = true;
   bool _hidePassword = true;
   bool _hideKey = true;

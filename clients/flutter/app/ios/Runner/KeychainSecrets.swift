@@ -11,7 +11,7 @@ import UIKit
 ///
 /// - `pa_platform_secrets` (UI-038, CORE-015): the core calls Dart, Dart calls
 ///   this channel;
-/// - `app.kinolune/secure_store` (BUG-256): `KeychainSecureStore` in
+/// - `app.kinolune/secure_store` (BUG-259): `KeychainSecureStore` in
 ///   lib/services/secure_store.dart. Its items were made by
 ///   flutter_secure_storage, readable only while the device is unlocked, so a
 ///   start in the background on a locked iPhone could not read them.
@@ -65,7 +65,7 @@ final class KeychainSecrets {
     return channel
   }
 
-  // MARK: - Items made before BUG-256
+  // MARK: - Items made before BUG-259
 
   /// Moves the old items to `KeychainService.accessible`, now or as soon as
   /// the device is unlocked: a locked one does not let them be changed.
