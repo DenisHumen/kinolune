@@ -161,6 +161,8 @@ BUILD_PATTERNS = (
     "packaging/app/**",
     # BUG-094: packaging/app/ios/mpv-frameworks.sh runs it for the iOS app.
     "clients/apple/MPVLGPL/scripts/**",
+    # EXT-002: Runner compiles the protocol file of the watch app.
+    "clients/apple/WatchApp/WatchRemoteKit/Sources/**",
     # BUG-094: the iOS build embeds libmpv from libmpv.yml and its recipes.
     ".github/workflows/libmpv.yml",
     "tools/mpv/**",

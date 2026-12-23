@@ -3,6 +3,8 @@
 # tvOS Simulator, macOS universal) + SwiftPM package PACore; XCTest calls
 # coreVersion() on macOS and on iOS and tvOS simulators.
 # TV-001: the tvOS app skeleton (job `tvapp`).
+# EXT-002: the Apple Watch app (job `watchapp`): tests of WatchRemoteKit and
+# an unsigned simulator build.
 # PLAY-APL-001: AlphaPlayerKit on top of that xcframework: PlayerEngine
 # contract suite and QA-002 MKVs on iOS and tvOS simulators (job `player`).
 # PLAY-APL-013: AlphaPlayerKit links our LGPL-2.1 libmpv + FFmpeg (package
@@ -46,6 +48,7 @@ jobs:
     outputs:
       core: ${{ github.event_name != 'pull_request' && 'true' || steps.core.outputs.run }}
       tvapp: ${{ github.event_name != 'pull_request' && 'true' || steps.tvapp.outputs.run }}
+      watchapp: ${{ github.event_name != 'pull_request' && 'true' || steps.watchapp.outputs.run }}
       mpv: ${{ github.event_name != 'pull_request' && 'true' || steps.mpv.outputs.run }}
       player: ${{ github.event_name != 'pull_request' && 'true' || steps.player.outputs.run }}
       audiokit: ${{ github.event_name != 'pull_request' && 'true' || steps.audiokit.outputs.run }}
@@ -89,6 +92,18 @@ jobs:
             Cargo.toml
             Cargo.lock
             rust-toolchain.toml
+            .github/workflows/apple-core.yml
+            !**/*.md
+        run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD
+
+      - name: WatchApp inputs
+        id: watchapp
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          PATTERNS: |
+            clients/apple/WatchApp/**
+            design/tokens/palettes/onyx.tokens.json
             .github/workflows/apple-core.yml
             !**/*.md
         run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD
@@ -242,6 +257,38 @@ jobs:
   # TV-001: tvOS app (clients/apple/TVApp). Builds its own tvOS-simulator slice
   # (debug) to run in parallel with the xcframework job; XcodeGen generates the
   # Xcode project (ADR-0023); unit and UI tests; Home screenshot as an artifact.
+  watchapp:
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.watchapp != 'false'))) }}
+    name: WatchApp tests and build
+    needs: plan
+    # The image of the iOS job of flutter.yml.
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      XCODEGEN_VERSION: "2.45.4"
+      XCODEGEN_SHA256: 090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Protocol and state (swift test)
+        working-directory: clients/apple/WatchApp/WatchRemoteKit
+        run: swift test
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Unsigned build for the simulator
+        working-directory: clients/apple/WatchApp
+        run: |
+          xcodegen generate
+          xcodebuild build -project WatchApp.xcodeproj -scheme WatchApp \
+            -destination 'generic/platform=watchOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/watch" CODE_SIGNING_ALLOWED=NO
+
   tvapp:
     if: ${{ !cancelled() && needs.mpv-xcframeworks.result == 'success' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.tvapp != 'false'))) }}
     name: TVApp build, tests and screenshot
