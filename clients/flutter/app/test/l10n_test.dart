@@ -286,6 +286,8 @@ void main() {
         'account',
         // META-042: the one-time notice about trace.moe frame search.
         'frameSearch',
+        // META-043: which database each field of a title came from.
+        'fieldSources',
         // UI-039: uploading from a computer's browser into «Личное».
         'webUpload',
       ];
