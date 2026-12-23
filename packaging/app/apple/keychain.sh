@@ -75,7 +75,10 @@ create() {
     fi
     rm -f "${dir:?}/owner.p12"
 
-    search_list > "$dir/search-list"
+    # Under its final name only when complete: delete would put an empty list
+    # back, and the user's keychains would be gone from it.
+    search_list > "$dir/search-list.new" || die "the keychain search list cannot be read"
+    mv "$dir/search-list.new" "$dir/search-list"
     # set-keychain-settings without -t and -l: no lock while Apple's notary
     # service works. -x: the key cannot be exported from the keychain.
     security_stdin <<COMMANDS || die "the keychain was not created: $(tail -n1 "$dir/security.log")"

@@ -357,6 +357,8 @@ elif name == "security":
             if fail and line.startswith(fail):
                 sys.stderr.write("refused\n"); sys.exit(1)
     elif args[0] == "list-keychains" and "-s" not in args:
+        if fail == "list-keychains":
+            sys.exit(1)
         print('    "/Users/x/Library/Keychains/login.keychain-db"')
     elif args[0] == "find-identity":
         print((root / "identities").read_text())
@@ -447,6 +449,13 @@ class Scripts(unittest.TestCase):
             self.assertNotEqual(done.returncode, 0, command)
             self.run_script("apple/keychain.sh", "delete", self.signing)
             self.assertFalse(self.signing.exists())
+
+    def test_a_search_list_that_was_not_read_is_not_overwritten(self) -> None:
+        done = self.create(FAKE_FAIL="list-keychains")
+        self.assertIn("search list", done.stderr)
+        self.run_script("apple/keychain.sh", "delete", self.signing)
+        self.assertFalse(self.signing.exists())
+        self.assertEqual([c for c in self.calls("security") if "-s" in c], [])
 
     def test_bad_secrets_have_a_clear_message(self) -> None:
         for env, message in (
