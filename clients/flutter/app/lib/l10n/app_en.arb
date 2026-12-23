@@ -10525,6 +10525,26 @@
       }
     }
   },
+  "twitchChatNoticeMention": "@{name} mentions you",
+  "@twitchChatNoticeMention": {
+    "description": "Note over the video while the chat is hidden: somebody named the user.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Some_User"
+      }
+    }
+  },
+  "twitchChatNoticeReply": "@{name} replied to you",
+  "@twitchChatNoticeReply": {
+    "description": "Note over the video while the chat is hidden: a reply to the user.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Some_User"
+      }
+    }
+  },
   "twitchChatOpen": "Open chat",
   "@twitchChatOpen": {
     "description": "Button that opens a channel's chat."
@@ -10554,6 +10574,10 @@
         "example": "some_user"
       }
     }
+  },
+  "twitchChatReplyToYou": "Reply to you",
+  "@twitchChatReplyToYou": {
+    "description": "Above a reply to the user's own chat message."
   },
   "twitchChatReplyingTo": "Replying to @{name}",
   "@twitchChatReplyingTo": {
@@ -10628,6 +10652,20 @@
   "twitchChatThirdPartyEmotesHint": "Emotes streamers add through these services. Their lists and images are loaded straight from the services.",
   "@twitchChatThirdPartyEmotesHint": {
     "description": "Chat settings: explanation under the third-party emotes switch (TWI-023)."
+  },
+  "twitchChatThreadOpen": "Show replies",
+  "@twitchChatThreadOpen": {
+    "description": "Opens a chat message with all its replies."
+  },
+  "twitchChatThreadTitle": "{count, plural, =0{Thread without replies} one{Thread: {count} reply} other{Thread: {count} replies}}",
+  "@twitchChatThreadTitle": {
+    "description": "Title of a chat message with its replies.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
   },
   "twitchChatTimedOut": "{name} was timed out for {seconds, plural, one{{seconds} second} other{{seconds} seconds}}",
   "@twitchChatTimedOut": {
@@ -11436,6 +11474,16 @@
   "twitchPlayerShowChat": "Show chat",
   "@twitchPlayerShowChat": {
     "description": "Button: show the Twitch chat next to the video."
+  },
+  "twitchPlayerShowChatMentions": "{count, plural, one{Show chat: {count} mention} other{Show chat: {count} mentions}}",
+  "@twitchPlayerShowChatMentions": {
+    "description": "Tooltip of the chat button in the player while the chat is hidden and the user was mentioned.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
   },
   "twitchPlayerSource": "{quality} (source)",
   "@twitchPlayerSource": {
