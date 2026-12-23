@@ -648,6 +648,9 @@ jobs:
             --tries 3 --connect-timeout 210 \
             -- flutter drive -d macos --driver test_driver/integration_test.dart \
             --target integration_test/player_test.dart
+      - name: Crash reports of the example
+        if: ${{ failure() }}
+        run: python3 -B tools/ci/crash_reports.py pa_player_apple_example
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
