@@ -1880,7 +1880,7 @@
   },
   "devicesHideCode": "Hide code",
   "devicesJoinBody": "On the other device open Settings → Devices → Show code.",
-  "devicesJoinTitle": "Enter the code of another device",
+  "devicesJoinTitle": "Enter a code",
   "devicesJoined": "Connected to {name}",
   "@devicesJoined": {
     "placeholders": {

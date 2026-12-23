@@ -456,7 +456,7 @@
   "devicesHandoffPlayingOn": "Играет на {device}",
   "devicesHideCode": "Скрыть код",
   "devicesJoinBody": "На другом устройстве откройте Настройки → Устройства → Показать код.",
-  "devicesJoinTitle": "Ввести код другого устройства",
+  "devicesJoinTitle": "Ввести код",
   "devicesJoined": "Подключено к {name}",
   "devicesLeave": "Выйти",
   "devicesLeaveBody": "Устройство забудет связанные устройства. Его собственный прогресс останется.",

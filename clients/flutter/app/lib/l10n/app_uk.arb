@@ -456,7 +456,7 @@
   "devicesHandoffPlayingOn": "Відтворюється на {device}",
   "devicesHideCode": "Приховати код",
   "devicesJoinBody": "На іншому пристрої відкрийте Налаштування → Пристрої → Показати код.",
-  "devicesJoinTitle": "Ввести код іншого пристрою",
+  "devicesJoinTitle": "Ввести код",
   "devicesJoined": "Підключено до {name}",
   "devicesLeave": "Вийти",
   "devicesLeaveBody": "Пристрій забуде з'єднані пристрої. Його власний прогрес залишиться.",
