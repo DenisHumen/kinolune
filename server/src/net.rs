@@ -132,6 +132,9 @@ impl axum::serve::Listener for FilteredListener {
                 Ok((stream, peer)) if (self.allows)(peer.ip()) => {
                     // Over the connection limit: closed at once (SRV-017).
                     if let Some(slot) = self.conns.admit(peer.ip()) {
+                        // Two small frames in a row (an op and its ack)
+                        // would wait 40 ms for the delayed ACK of the peer.
+                        let _ = stream.set_nodelay(true);
                         return (Limited::new(stream, slot), peer);
                     }
                 }

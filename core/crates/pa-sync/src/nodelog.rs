@@ -65,6 +65,22 @@ pub const BUCKETS: u8 = 16;
 /// How often nodes compare digests (ADR-0157 §2: every 10 minutes).
 pub const DIGEST_INTERVAL_MS: u64 = 10 * 60 * 1000;
 
+/// Prefix of the log ids of one run of an app: its log lives in memory and
+/// ends with the run ([`is_run_log`]).
+const RUN_PREFIX: &str = "run-";
+
+/// A log id for a run of an app that starts now (SYNC-024).
+pub fn new_run_log() -> String {
+    format!("{RUN_PREFIX}{}", uuid::Uuid::now_v7())
+}
+
+/// Whether `origin` is the log of one run of an app. A server that gets
+/// such an op from a device writes it into its own log instead: otherwise
+/// every start of every app would stay in the vectors for good.
+pub fn is_run_log(origin: &str) -> bool {
+    origin.starts_with(RUN_PREFIX)
+}
+
 const DOMAIN: &[u8] = b"kinolune.log.v1\0";
 
 fn hex(bytes: &[u8]) -> String {
@@ -247,6 +263,20 @@ impl VersionVector {
                 to: *s,
             })
             .collect()
+    }
+
+    /// This vector cut to [`MAX_VECTOR_LEN`], the longest logs first: a
+    /// longer one is refused by the peer together with its `hello`. What is
+    /// left out only looks as if it was not held, so it is sent again and
+    /// not compacted.
+    pub fn fit(self) -> Self {
+        if self.0.len() <= MAX_VECTOR_LEN {
+            return self;
+        }
+        let mut all: Vec<(String, u64)> = self.0.into_iter().collect();
+        all.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.cmp(&a.0)));
+        all.truncate(MAX_VECTOR_LEN);
+        Self(all.into_iter().collect())
     }
 
     /// Checks size and ids.
@@ -512,6 +542,8 @@ pub struct NodeLog {
     opaque: BTreeMap<(String, u64), Entry>,
     /// Rounds that kept tombstones wait for.
     rounds: BTreeMap<u64, Round>,
+    /// Only in an app ([`is_run_log`]): where servers wrote the ops, by op.
+    places: HashMap<OpId, Vec<(String, u64)>>,
 }
 
 /// What a node stores of its compacted logs, to start again from.
@@ -539,6 +571,7 @@ impl NodeLog {
             kept: BTreeMap::new(),
             opaque: BTreeMap::new(),
             rounds: BTreeMap::new(),
+            places: HashMap::new(),
         })
     }
 
@@ -646,6 +679,12 @@ impl NodeLog {
         let real = entry.hash();
         if real != hash {
             return Inserted::Corrupt { want: one };
+        }
+        if is_run_log(&self.me) && !is_run_log(&entry.origin) {
+            let places = self.places.entry(entry.op_id).or_default();
+            if !places.iter().any(|(o, _)| *o == entry.origin) {
+                places.push((entry.origin.clone(), entry.seq));
+            }
         }
         let log = self.logs.entry(entry.origin.clone()).or_default();
         if entry.seq <= log.base {
@@ -903,7 +942,8 @@ impl NodeLog {
     /// Everything a peer with vector `theirs` lacks, in the order to send
     /// it: the entries of the log, and before them the base with its kept
     /// entries if the peer lacks compacted ones ([`BaseFrame`]) and `pacer`
-    /// lets them through.
+    /// lets them through. An op of a run ([`is_run_log`]) that the peer
+    /// holds in the log of a server is left out.
     pub fn catch_up(&self, theirs: &VersionVector, pacer: &mut BasePacer) -> Vec<Message> {
         let mut out = Vec::new();
         if self.needs_base(theirs) && pacer.allows(Instant::now()) {
@@ -923,6 +963,13 @@ impl NodeLog {
         out.extend(
             self.missing_for(theirs)
                 .iter()
+                .filter(|e| {
+                    !is_run_log(&e.origin)
+                        || !self
+                            .places
+                            .get(&e.op_id)
+                            .is_some_and(|p| p.iter().any(|(o, s)| theirs.get(o) >= *s))
+                })
                 .map(|e| Message::Op(e.frame())),
         );
         out

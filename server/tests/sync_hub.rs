@@ -1000,3 +1000,99 @@ async fn a_compacted_hub_brings_a_new_device_up_to_date() {
     drop(check(&run, 5).await);
     run.stop().await;
 }
+
+/// SYNC-024: 5000 starts of an app, a change in each, leave no logs of
+/// their own in the vector; a device that joins later gets every change.
+/// An app that runs since before a compaction cannot bring a dropped op
+/// back, and it is told where its op is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn runs_of_an_app_do_not_grow_the_vector() {
+    let tmp = tempfile::tempdir().unwrap();
+    let run = Running::start(tmp.path()).await;
+    let (mut phone, _) = connect(run.addr, "phone", None).await;
+    let mut all = SyncState::default();
+    let mut entry = |n: u32, origin: &str| {
+        let op = progress_op("phone", 1 + n % 50, 1_000, 1_000 + u64::from(n));
+        all.apply(&op);
+        let mut log = NodeLog::new(origin).unwrap();
+        log.append_frame(&OpFrame::plain(&op).unwrap()).frame()
+    };
+    let first = entry(0, &pa_sync::nodelog::new_run_log());
+    send(&mut phone, &Message::Op(first.clone())).await;
+    let got = drain(&mut phone).await;
+    let [Message::Op(moved), Message::Ack(_)] = got.as_slice() else {
+        panic!("{got:?}");
+    };
+    assert_eq!(moved.op_id, first.op_id);
+    assert_eq!(moved.log.as_ref().unwrap().origin, run.hub_id);
+
+    for n in 1..5_000 {
+        let frame = entry(n, &pa_sync::nodelog::new_run_log());
+        send(&mut phone, &Message::Op(frame)).await;
+        // Read as we go: the answers must not pile up.
+        for _ in 0..2 {
+            recv(&mut phone).await.unwrap();
+        }
+    }
+    let vv = run.hub.vector();
+    assert_eq!(vv.0.len(), 1, "only the log of the hub");
+    assert_eq!(vv.get(&run.hub_id), 5_000);
+
+    // An app of an older build does not mark its log, but says it in
+    // `hello.head`.
+    let mut old = open(run.addr).await;
+    send(
+        &mut old,
+        &Message::Hello(Hello {
+            proto: ProtoRange::LOCAL,
+            device_id: "old".into(),
+            role: Role::Device,
+            cursor: None,
+            head: Some(Cursor {
+                log: "0193-old-run".into(),
+                seq: 1,
+            }),
+            nonce: None,
+            vv: Some(vv),
+            restored: None,
+        }),
+    )
+    .await;
+    send(&mut old, &Message::Op(entry(5_000, "0193-old-run"))).await;
+    drain(&mut old).await;
+    assert_eq!(run.hub.vector().0.len(), 1);
+
+    let hub = run.hub.clone();
+    tokio::task::spawn_blocking(move || hub.compact())
+        .await
+        .unwrap()
+        .unwrap();
+    drain(&mut phone).await;
+    // The first op was replaced long ago; it comes once more.
+    send(&mut phone, &Message::Op(first.clone())).await;
+    let got = drain(&mut phone).await;
+    assert!(
+        got.iter()
+            .any(|m| matches!(m, Message::Ack(a) if a.op_id == first.op_id && a.seq.is_none())),
+        "{got:?}"
+    );
+    assert!(!got.iter().any(|m| matches!(m, Message::Op(_))), "{got:?}");
+    assert_eq!(run.hub.vector().get(&run.hub_id), 5_001);
+
+    let (mut tv, hello) = connect_as(
+        run.addr,
+        "tv",
+        ProtoRange::LOCAL,
+        Some(VersionVector::default()),
+    )
+    .await;
+    assert_eq!(hello.vv.unwrap().0.len(), 1);
+    let mut state = SyncState::default();
+    for m in drain(&mut tv).await {
+        if let Message::Op(f) = m {
+            state.apply(&f.open().unwrap());
+        }
+    }
+    assert_eq!(state, all);
+    run.stop().await;
+}
