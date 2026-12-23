@@ -41,11 +41,11 @@ void main() {
       'start.first',
       'FolderAccess.soon', // A quarter of a second at most, iOS only.
     ]);
-    expect(
-      body.substring(screen),
-      contains('joinServices'),
-      reason: 'the services join after the first screen',
-    );
+    expect(_awaited(body.substring(screen)), [
+      'trace.homeBuilt', // The services join after the first screen.
+      'joinServices',
+      'followServices',
+    ]);
   });
 
   test('opening the library waits for nothing else', () {

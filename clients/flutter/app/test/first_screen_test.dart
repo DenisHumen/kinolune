@@ -16,6 +16,7 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
+import 'package:kinolune/integration/library.dart' show ItemKind;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -24,12 +25,14 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/sources/discovery.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/start/app_start.dart';
 import 'package:kinolune/start/late_device_sync.dart';
 import 'package:kinolune/start/late_sources.dart';
 import 'package:kinolune/start/late_twitch_backend.dart';
 import 'package:kinolune/start/start_device.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/twitch/live_notifications.dart';
 import 'package:kinolune/twitch/twitch_backend.dart';
 import 'package:pa_design/pa_design.dart' show PaPerformanceProfile;
 import 'package:material_ui/material_ui.dart';
@@ -50,6 +53,35 @@ class _HungStore implements SecureStore {
 
   @override
   Future<void> write(String key, String? value) => _hang();
+}
+
+/// The system asks the user, who does not answer.
+class _AskingNotifier extends NoLiveNotifier {
+  int asked = 0;
+
+  @override
+  Future<bool> init() {
+    asked++;
+    return Completer<bool>().future;
+  }
+}
+
+class _SilentLive implements LiveEventSource {
+  @override
+  Stream<LiveEvent> start(List<LiveWatch> channels, LivePower power) =>
+      const Stream.empty();
+
+  @override
+  void update(List<LiveWatch> channels) {}
+
+  @override
+  void setPower(LivePower power) {}
+
+  @override
+  void pollNow() {}
+
+  @override
+  void stop() {}
 }
 
 /// No connection ever ends.
@@ -164,7 +196,12 @@ void main() {
     s.join((s) {});
     await t.pump();
     expect(t.getRect(_hero), hero);
-    await t.runAsync(s.initRest);
+    // Files and the test's own clock take turns.
+    unawaited(s.initRest());
+    for (var i = 0; i < 100 && !s.joined; i++) {
+      await t.runAsync(() => Future<void>.delayed(Duration.zero));
+      await t.pump();
+    }
     await settle(t, 6);
 
     expect(s.joined, isTrue);
@@ -268,6 +305,50 @@ void main() {
     expect(started, isTrue);
     expect(seen, contains(SyncEventKind.cloudPending));
     expect(sync.devices(), fake.devices());
+  });
+
+  test('what could not be opened is «none», nobody waits for it', () async {
+    final start = _start(store: MemorySecureStore());
+    await start.first(const []);
+    final sources = start.sources.list();
+    final families = start.servers.catalog(ItemKind.movie);
+    final syncing = start.sync.start();
+    start.settle();
+    expect(await sources, isA<List<ManagedSource>>());
+    expect((await families).titles, isEmpty);
+    expect(await syncing, isFalse);
+    expect(start.services.twitch.backend, isA<LocalTwitchBackend>());
+    // And what did open stays.
+    final other = _start(store: MemorySecureStore());
+    final real = FakeSourceManager(other.library);
+    other.sources.attach(real);
+    other.settle();
+    List<String> ids(List<ManagedSource> l) => [for (final m in l) m.id];
+    expect(ids(await other.sources.list()), ids(await real.list()));
+  });
+
+  test('the question about notifications holds nothing up', () async {
+    final notifier = _AskingNotifier();
+    final demo = FakeTwitchBackend.demo(now: DateTime(2026, 12, 23));
+    final s = AppServices(
+      library: FakeLibrary.demo(),
+      secureStore: MemorySecureStore(),
+      preferences: MemoryPreferences()
+        ..values[Preferences.onboardingDone] = 'true',
+      twitchBackend: demo,
+      liveNotifier: notifier,
+      liveSources: (_) => _SilentLive(),
+    );
+    await s.initFirst();
+    await s.twitch.addFavorite(demo.channels.first);
+    await s.initRest();
+    expect(s.joined, isTrue);
+    expect(notifier.asked, 0);
+    unawaited(s.initLive());
+    for (var i = 0; i < 20 && notifier.asked == 0; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(notifier.asked, 1);
   });
 
   test('a setting made early reaches the source manager', () async {

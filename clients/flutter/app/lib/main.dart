@@ -69,7 +69,8 @@ Future<void> main(List<String> args) async {
   await FolderAccess.soon(folders);
   _show(start.services, device);
 
-  await WidgetsBinding.instance.endOfFrame;
+  // The services take the main thread too: Home is drawn before them.
+  await trace.homeBuilt();
   final twitch = await joinServices(start, folders: folders);
   await followServices(start, twitch);
   trace

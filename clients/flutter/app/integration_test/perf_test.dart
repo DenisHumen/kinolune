@@ -13,6 +13,7 @@
 // dart-defines:
 //   KINOLUNE_PERF_ONLY=grid_scroll_demo,osd_toggle  only these scenarios
 //   KINOLUNE_PERF_CORE=true    also the real-core grid (scans 10 000 files)
+//   KINOLUNE_PERF_FILMS=5000   how many titles instead of 10 000
 //   KINOLUNE_PERF_CORE_DIR=/abs/dir  where the core library lives; reused
 //                              when already scanned (default: a temp dir)
 //   KINOLUNE_PERF_SLOWDOWN_MS=4  burn this much CPU in every frame (the
@@ -64,7 +65,10 @@ const _logResults = bool.fromEnvironment('KINOLUNE_PERF_LOG');
 const _repeats = int.fromEnvironment('KINOLUNE_PERF_REPEATS', defaultValue: 3);
 
 /// Titles in the grid scenarios.
-const gridItems = 10000;
+const gridItems = int.fromEnvironment(
+  'KINOLUNE_PERF_FILMS',
+  defaultValue: 10000,
+);
 
 bool _enabled(String name) =>
     _only.isEmpty || _only.split(',').map((s) => s.trim()).contains(name);

@@ -84,6 +84,19 @@ void main() {
     ]);
   });
 
+  test('the services wait for Home, a start without one does not', () async {
+    final t = trace();
+    var waited = false;
+    unawaited(t.homeBuilt().then((_) => waited = true));
+    t.mark('run_app');
+    await Future<void>.delayed(Duration.zero);
+    expect(waited, isFalse);
+    t.mark('home');
+    await Future<void>.delayed(Duration.zero);
+    expect(waited, isTrue);
+    await trace().homeBuilt(atMost: const Duration(milliseconds: 5));
+  });
+
   group('the start picture', () {
     testWidgets('a quick start never shows it', (t) async {
       var shown = 0;

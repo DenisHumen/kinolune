@@ -23,11 +23,13 @@ import '../services/image_cache_control.dart';
 import '../services/preferences.dart';
 import '../services/secure_store.dart';
 import '../sources/discovery.dart';
+import '../sources/library_source_manager.dart';
 import '../sources/server_family.dart';
 import '../sync/device_sync.dart';
 import '../sync/remote_input_platform.dart';
 import '../twitch/core_twitch_backend.dart';
 import '../twitch/live_notifications_platform.dart';
+import '../twitch/twitch_backend.dart' show LocalTwitchBackend;
 import 'late_device_sync.dart';
 import 'late_sources.dart';
 import 'late_twitch_backend.dart';
@@ -143,6 +145,16 @@ class AppStart {
     // SUB-030: one anonymous count a day, after the notice on Home, which
     // is there from the first frame or not at all.
     unawaited(services.installCount?.start() ?? Future.value());
+  }
+
+  /// After everything was tried: a place that is still empty gets «there is
+  /// none», so nobody waits for a service that will not come.
+  void settle() {
+    sources.attach(LibrarySourceManager(library));
+    discovery.attach(const NoSourceDiscovery());
+    sync.attach(const NoDeviceSync());
+    servers.attach(const NoServerFamilyLink());
+    twitch.attach(const LocalTwitchBackend());
   }
 }
 

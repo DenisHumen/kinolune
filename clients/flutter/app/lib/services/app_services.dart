@@ -1358,6 +1358,7 @@ class AppServices extends ChangeNotifier {
   Future<void> init() async {
     await initFirst();
     await initRest();
+    await initLive();
   }
 
   /// UI-076: what the first screen shows, from this device only: settings,
@@ -1513,7 +1514,12 @@ class AppServices extends ChangeNotifier {
     }
     // LIB-028: cards of uploads of this and the other devices.
     unawaited(liveUploads.start());
-    // The system may ask the user about notifications here: last.
+  }
+
+  /// The Twitch watcher and what it records. The system may ask the user
+  /// about notifications here, and the answer may take minutes: last, and
+  /// nothing of the start waits for it.
+  Future<void> initLive() async {
     // TWI-009: after the profile is known (no notifications for kids).
     await liveNotifications.init();
     // TWI-019: name templates, and channels with a record rule keep the

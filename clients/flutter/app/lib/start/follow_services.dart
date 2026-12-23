@@ -50,7 +50,7 @@ Future<void> followServices(AppStart start, TwitchStart twitch) async {
   unawaited(
     collectAndroidExitReasons(Diagnostics.instance, services.preferences),
   );
-  _watchLiveNotifications(services);
+  unawaited(_startLive(services));
   unawaited(services.serverNotices?.start());
   _familyNotices(start);
   // LIB-024: sources are checked when the app comes back and when the
@@ -86,6 +86,16 @@ Future<void> followServices(AppStart start, TwitchStart twitch) async {
   // the remote flag `plus.enabled`, so stopping sales never ends a
   // subscription that was paid for.
   if (kinolunePlusActive) unawaited(startPlusStoreSync());
+}
+
+/// The system may ask about notifications here: nothing waits for it.
+Future<void> _startLive(AppServices services) async {
+  try {
+    await services.initLive();
+  } catch (e) {
+    debugPrint('Live notifications not started: $e');
+  }
+  _watchLiveNotifications(services);
 }
 
 void _registerTwitchPlayers(AppStart start, TwitchStart found) {

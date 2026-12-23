@@ -62,25 +62,40 @@ class StartTrace {
 
   bool _reported = false;
 
-  void mark(String name) => marks.putIfAbsent(name, _clock);
+  final _home = Completer<void>();
+
+  void mark(String name) {
+    marks.putIfAbsent(name, _clock);
+    if (name == 'home' && !_home.isCompleted) _home.complete();
+  }
+
+  /// The first screen is built (the mark `home`). [atMost]: a start in the
+  /// background builds none, and the services must come all the same.
+  Future<void> homeBuilt({Duration atMost = const Duration(seconds: 1)}) =>
+      _home.future.timeout(atMost, onTimeout: () {});
 
   /// Runs [body] as the step [name]. The zone counts the main thread time
   /// of everything the step starts, until the step ends.
   Future<T> step<T>(String name, Future<T> Function() body) async {
     final s = _begin(name);
-    var depth = 0;
+    // Since when the step's code runs now; null while it waits.
+    int? running;
+    void count() {
+      final from = running;
+      if (from == null) return;
+      running = null;
+      final took = _clock() - from;
+      s.busyUs += took;
+      if (took > s.longestUs) s.longestUs = took;
+    }
+
     R timed<R>(R Function() f) {
-      if (s.endUs != null || depth > 0) return f();
-      depth++;
-      final from = _clock();
+      if (s.endUs != null || running != null) return f();
+      running = _clock();
       try {
         return f();
       } finally {
-        depth--;
-        // What waited for the step may go on within this call: not its time.
-        final took = (s.endUs ?? _clock()) - from;
-        s.busyUs += took;
-        if (took > s.longestUs) s.longestUs = took;
+        count();
       }
     }
 
@@ -99,6 +114,9 @@ class StartTrace {
       s.failed = true;
       rethrow;
     } finally {
+      // What waited for the step may go on within the same call: that is
+      // not its time any more.
+      count();
       s.endUs = _clock();
     }
   }

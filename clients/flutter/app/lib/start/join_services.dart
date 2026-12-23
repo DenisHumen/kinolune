@@ -86,12 +86,13 @@ Future<TwitchStart> joinServices(
   final twitch = TwitchStart();
   services.movedFolders = await folders;
   if (start.library case final RustLibrary library when start.onRustCore) {
-    await _sources(start, library);
-    await _servers(start, library);
-    await _family(start, library);
-    await _twitch(start, library, twitch);
-    await _device(start, library);
+    await _group('sources', _sources(start, library));
+    await _group('servers', _servers(start, library));
+    await _group('family', _family(start, library));
+    await _group('twitch', _twitch(start, library, twitch));
+    await _group('device', _device(start, library));
   }
+  start.settle();
   await _open('services.rest', services.initRest);
   return twitch;
 }
@@ -104,6 +105,15 @@ Future<T?> _open<T>(String name, Future<T> Function() open) async {
   } catch (e) {
     debugPrint('$name unavailable: $e');
     return null;
+  }
+}
+
+/// A group that fails halfway keeps what it has opened; the next ones go on.
+Future<void> _group(String name, Future<void> opened) async {
+  try {
+    await opened;
+  } catch (e) {
+    debugPrint('Start group $name failed: $e');
   }
 }
 
@@ -120,10 +130,7 @@ Future<void> _sources(AppStart start, RustLibrary library) async {
   );
   // LIB-018: the core scans and streams SMB and WebDAV sources itself,
   // with the passwords of the store opened above.
-  await StartTrace.instance.step(
-    'library.sources',
-    () => library.connectSources(dir),
-  );
+  await _open('library.sources', () => library.connectSources(dir));
   // UI-005: the Rust source manager over the same database. Without it
   // (the secret store cannot open) the Sources screen runs reduced: local
   // folders only.
