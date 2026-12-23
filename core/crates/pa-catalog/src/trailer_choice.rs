@@ -62,7 +62,7 @@ impl Catalog {
         let now = crate::now_ms();
         let conn = self.lock();
         conn.execute(
-            "DELETE FROM trailer_refused WHERE refused_at_ms NOT BETWEEN ?1 AND ?2",
+            "DELETE FROM trailer_refused WHERE refused_at_ms <= ?1 OR refused_at_ms > ?2",
             [now - REFUSED_MS, now],
         )?;
         conn.execute(
