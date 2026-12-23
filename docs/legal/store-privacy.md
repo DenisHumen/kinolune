@@ -9,7 +9,8 @@
 | Факт | Источник |
 |---|---|
 | У проекта нет серверов; данные о пользователях разработчикам не приходят | S §1, §5 |
-| SDK аналитики, рекламы и крэш-репортинга нет; телеметрия только по opt-in | ROADMAP §0.3 п. 10 |
+| SDK аналитики, рекламы и крэш-репортинга нет | ROADMAP §0.3 п. 10 |
+| Обезличенный счётчик установок (SUB-030) есть **только в сборках с `KINOLUNE_ACCOUNT_URL`**: включён по умолчанию, до первой отправки — карточка на Главной, выключатель в «Конфиденциальности». Пока адреса нет, данные разработчику не приходят | privacy-policy §5.1, ADR-0228 |
 | Crash-отчёты сохраняются локально только по opt-in и отправляются вручную пользователем (через issue на GitHub) | CORE-008, UI-017 |
 | Секреты лежат в Keychain и Android Keystore | CORE-007 |
 | Приложение само (своим кодом, не через SDK) обращается к TMDB, AniList, Shikimori, OpenSubtitles, SubDL, MusicBrainz, LRCLIB, Twitch и др.; Trakt и AcoustID — только по opt-in; trace.moe (кадры нераспознанного аниме и похожего на аниме, META-031, META-042) — включено по умолчанию, но первые кадры уходят только после одноразового уведомления в приложении, выключается в настройках | privacy-policy §4 |
@@ -28,6 +29,12 @@
 - SDK третьих сторон, то есть «third-party partners» в смысле Apple, в приложении нет. TMDB, Twitch и другие сервисы вызываются нашим собственным кодом по запросу пользователя, их код в приложение не встроен.
 - Crash-отчёты пользователь отправляет сам, вручную, через GitHub, выбирая это каждый раз. Сбор не регулярный и не автоматический.
 - Данные, которые собирает Apple (например, «Share with App Developers»), разработчик не декларирует: «You are not responsible for disclosing data collected by Apple». Если владелец начнёт **использовать** крэш-логи из App Store Connect/Xcode Organizer, вопрос стоит перепроверить **[проверить]**.
+
+**Сборка со счётчиком установок** (задан `KINOLUNE_ACCOUNT_URL`, SUB-030) — «Data Not Collected» уже неверно, отвечать так **[проверить]**:
+
+| Категория → тип | Связано с пользователем | Трекинг | Цель |
+|---|---|---|---|
+| Usage Data → Other Usage Data (платформа, версия, факт запуска за день) | Нет | Нет | Analytics |
 
 **Консервативный вариант** — если ревьюер Apple считает провайдеров метаданных «партнёрами» **[проверить]**:
 
@@ -69,9 +76,10 @@
 | Messages → **Other in-app messages** | Yes | No (user-initiated) | Yes | Optional | App functionality | Сообщения в чат Twitch, которые отправляет пользователь |
 | Personal info → **User IDs** | Yes | No (user-initiated) | Yes | Optional | App functionality, Account management | Логин или токен пользователя в Twitch, Trakt, OpenSubtitles, AniDB — передаются только самому сервису при входе |
 | Audio → **Other audio files** **[проверить]** | Yes | No | Yes | Optional | App functionality | Акустический отпечаток для AcoustID — только при opt-in. Если фича в store-сборке выключена, строку убрать |
+| App info and performance → **Other app performance data** **[проверить]** — только сборка с `KINOLUNE_ACCOUNT_URL` (SUB-030) | Yes | No | No | Optional (выключается в настройках) | Analytics | Счётчик установок: платформа, версия, случайный идентификатор одного дня |
 
 **Не декларируем** (и почему):
-- *App info and performance → Crash logs / Diagnostics*: приложение само ничего не отправляет. Пользователь вручную прикладывает файл к issue на GitHub — это его действие вне приложения.
+- *App info and performance → Crash logs / Diagnostics*: отчёты и логи приложение само не отправляет. Пользователь вручную прикладывает файл к issue на GitHub — это его действие вне приложения.
 - *Location*: геолокация не запрашивается. IP-адрес виден сервисам, но не используется для определения местоположения.
 - *Device or other IDs*: рекламный ID и Android ID не используются.
 - *Financial info*: IAP-«чаевые» обрабатывает Google Play Billing, приложение платёжных данных не видит.
@@ -88,6 +96,7 @@
 - [ ] Добавлен контактный email для вопросов приватности (нужен Google Play).
 - [ ] Ссылка на политику есть в экране «О программе» (UI-016) и в карточках сторов.
 - [ ] Список сервисов в §4 политики совпадает с фактическим кодом store-сборки: каждый новый сетевой провайдер сначала добавляется в политику.
+- [ ] Если в сборке задан `KINOLUNE_ACCOUNT_URL`: ответы дополнены счётчиком установок (§1, §2.2).
 - [ ] `PrivacyInfo.xcprivacy` собран и проверен (Xcode → Privacy Report).
 
 ---
@@ -97,4 +106,5 @@
 Draft answers for the App Store "App Privacy" label and the Google Play Data safety form for **store builds** (not legal advice; items marked **[проверить]** need owner confirmation at submission time).
 
 - **App Store:** recommended **"Data Not Collected"**. The developer receives no data; there are no third-party SDKs ("third-party partners" in Apple's definition means code you add to the app); crash reports are exported manually by the user; data collected by Apple itself is not the developer's to disclose. Conservative alternative: *Search History — not linked to user, no tracking, App Functionality*. Tracking: No. Also ship a `PrivacyInfo.xcprivacy` with no tracking and correct Required Reason API entries.
+- **Builds with the install count** (`KINOLUNE_ACCOUNT_URL` is set, SUB-030): "Data Not Collected" no longer holds; declare *Usage Data — Other Usage Data, not linked to the user, no tracking, Analytics* (App Store) and *Other app performance data, optional, Analytics* (Google Play).
 - **Google Play:** Google defines "collect" as any transmission off the device, so the recommended conservative answer declares: In-app search history (metadata lookups), Other actions (Trakt, opt-in), Other in-app messages (Twitch chat), User IDs (sign-in to Twitch/Trakt/OpenSubtitles/AniDB), and possibly the AcoustID fingerprint (opt-in). All are for App functionality, none are shared (user-initiated), and all are encrypted in transit. Crash logs, location, device IDs and financial info are not declared. "No data collected" is a possible but riskier alternative.

@@ -4,7 +4,7 @@
 //! ```text
 //! pa-eval run [--recognizer naive|parser|abstain|scorer|tmdb|search|recorded] [--tape TAPE.jsonl]
 //!             [--synthetic-tmdb RECORDS.jsonl]... [--record-tmdb OUT.jsonl] [--threshold X]
-//!             [--synthetic-anime ANIME.jsonl]
+//!             [--synthetic-anime ANIME.jsonl] [--translations TITLES.jsonl]
 //!             [--anime AOD.jsonl] [--catalog RECORDS.jsonl]... [--signals OUT.jsonl]
 //!             [--anime-lists ANIME-LIST.xml] [--parses PARSES.jsonl] [--predictions PRED.jsonl]
 //!             [--name NAME]
@@ -60,7 +60,7 @@ impl Provider for MissLog {
 const USAGE: &str = "usage:
   pa-eval run [--recognizer naive|parser|abstain|scorer|tmdb|search|recorded] [--tape TAPE.jsonl]
               [--synthetic-tmdb RECORDS.jsonl]... [--record-tmdb OUT.jsonl] [--threshold X]
-              [--synthetic-anime ANIME.jsonl]
+              [--synthetic-anime ANIME.jsonl] [--translations TITLES.jsonl]
               [--anime AOD.jsonl] [--catalog RECORDS.jsonl]... [--signals OUT.jsonl]
               [--anime-lists ANIME-LIST.xml] [--kinds movie,show] [--no-validate] [--json OUT.json] [--md OUT.md]
               [--parses PARSES.jsonl] [--predictions PRED.jsonl] [--name NAME]
@@ -163,6 +163,7 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
             "--signals",
             "--synthetic-tmdb",
             "--synthetic-anime",
+            "--translations",
             "--record-tmdb",
             "--kinds",
             "--anime-lists",
@@ -307,11 +308,19 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
     };
     let mut tmdb = Some(tmdb);
     let mut with_anime = match opt(&opts, "--synthetic-anime") {
-        Some(path) => Some(pa_eval::anime::WithAnime {
-            anime: pa_eval::anime::SyntheticAnime::parse(&read(path)?)
-                .map_err(|e| format!("{path}: {e}"))?,
-            inner: tmdb.take().expect("the TMDB provider"),
-        }),
+        Some(path) => {
+            let mut anime = pa_eval::anime::SyntheticAnime::parse(&read(path)?)
+                .map_err(|e| format!("{path}: {e}"))?;
+            if let Some(path) = opt(&opts, "--translations") {
+                anime = anime
+                    .with_translations(&read(path)?)
+                    .map_err(|e| format!("{path}: {e}"))?;
+            }
+            Some(pa_eval::anime::WithAnime {
+                anime,
+                inner: tmdb.take().expect("the TMDB provider"),
+            })
+        }
         None => None,
     };
     let provider: &mut dyn Provider = match &mut with_anime {

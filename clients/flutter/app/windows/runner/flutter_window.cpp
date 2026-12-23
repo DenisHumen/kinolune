@@ -112,6 +112,10 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  // PLAY-DSK-003: HDR video in full screen.
+  video_window_ = std::make_unique<VideoWindow>(
+      GetHandle(), flutter_controller_->engine()->messenger());
+
   // UI-022: `take` gives Dart the arguments of second starts that came
   // before it listened; new ones arrive as `open` (OpenLinks).
   links_channel_ =
@@ -351,6 +355,7 @@ void FlutterWindow::SendMediaCommand(SystemMedia::Command command,
 }
 
 void FlutterWindow::OnDestroy() {
+  video_window_ = nullptr;
   passthrough_channel_ = nullptr;
   display_mode_ = nullptr;
   display_channel_ = nullptr;
@@ -383,6 +388,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     SendMediaCommand(static_cast<SystemMedia::Command>(wparam),
                      static_cast<int64_t>(lparam));
     return 0;
+  }
+
+  if (video_window_) {
+    video_window_->OnMessage(message);
   }
 
   // Give Flutter, including plugins, an opportunity to handle window messages.

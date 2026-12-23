@@ -19,6 +19,7 @@ import 'build_info.dart';
 import 'config.dart';
 import 'diagnostics/core_diagnostics.dart';
 import 'diagnostics/diagnostics.dart';
+import 'diagnostics/install_count.dart';
 import 'features/music/scrobbling.dart';
 import 'features/updates/update_setup.dart';
 import 'fakes/fake_device_sync.dart';
@@ -550,6 +551,16 @@ Future<void> main(List<String> args) async {
             // PKG-024: a TV never restarts by itself.
             tv: formFactor == FormFactor.tv,
           ),
+    // SUB-030: only in builds with our backend.
+    installCount: AppConfig.demo
+        ? null
+        : InstallCount.open(
+            backendUrl: AppConfig.accountBackendUrl,
+            preferences: preferences,
+            formFactor: formFactor,
+            version: kBuildVersion,
+            tablet: _isTablet(),
+          ),
     // UI-025: the demo's personal libraries (PIN 2468).
     personal: AppConfig.demo ? FakePersonalMedia.demo() : null,
     // META-016: the demo's review inbox.
@@ -613,6 +624,8 @@ Future<void> main(List<String> args) async {
   // LIB-024: sources are checked when the app comes back and when the
   // network returns; no manual rescan.
   if (!AppConfig.demo) LibraryAutoCheck.attach(services.checkLibraryNow);
+  // SUB-030: one anonymous count a day, after the notice on Home.
+  unawaited(services.installCount?.start() ?? Future.value());
   // SYNC-014: folder sync looks often in front, rarely in the background.
   if (!AppConfig.demo) watchSyncPace(services.sync);
   // SUB-012: cloud sync rounds (only with an account backend).
@@ -992,4 +1005,12 @@ void _applyPlusConfig(core.CoreRemoteConfig config) {
     debugPrint('Remote config unavailable: $e');
     return (null, false, null);
   }
+}
+
+/// An iPad (SUB-030 counts it apart from an iPhone); Android tablets count
+/// as Android.
+bool _isTablet() {
+  final view = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
+  return view != null &&
+      view.physicalSize.shortestSide / view.devicePixelRatio >= 600;
 }

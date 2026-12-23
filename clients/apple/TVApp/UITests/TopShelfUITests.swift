@@ -44,7 +44,7 @@ final class TopShelfUITests: XCTestCase {
 
         // A page opened by a link leaves the focus in the tab bar.
         remote.press(.down)
-        XCTAssertTrue(app.buttons["detail-play"].hasFocus)
+        XCTAssertTrue(app.buttons["detail-play"].takesFocus())
 
         // From a page, with its player open: the link wins.
         remote.press(.select)
