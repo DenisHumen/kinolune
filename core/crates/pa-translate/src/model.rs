@@ -96,7 +96,9 @@ impl Weights {
         for (_, _, dims, _) in &heads {
             let bytes = r.take(dims.checked_mul(4).ok_or(TRUNCATED)?)?;
             let dims: Vec<usize> = bytes
-                .as_chunks::<4>().0.iter()
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|b| u32::from_le_bytes(*b) as usize)
                 .collect();
             shapes.push(match dims[..] {
@@ -180,7 +182,9 @@ impl Weights {
             return Err(Error::Tensor(name.to_owned()));
         }
         Ok(self.data[t.start..t.start + n * 4]
-            .as_chunks::<4>().0.iter()
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(f32_at)
             .collect())
     }

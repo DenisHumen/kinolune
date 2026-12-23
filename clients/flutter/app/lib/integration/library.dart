@@ -201,6 +201,9 @@ export 'package:pa_library/pa_library.dart'
         AnimeDbOrigin,
         AnimeDbRefresh,
         AnimeDbStatus,
+        // META-041 titles translated for the search
+        LibraryTitleTranslation,
+        TitleModels,
         TrickplayPreview,
         TrickplayPreviews,
         // DSN-037 stills of the hover preview

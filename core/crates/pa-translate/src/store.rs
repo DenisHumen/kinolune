@@ -329,9 +329,7 @@ mod tests {
             answer(url)
         };
         for _ in 0..2 {
-            store
-                .install_files(Pair::RuEn, &files(), &fetch)
-                .unwrap();
+            store.install_files(Pair::RuEn, &files(), &fetch).unwrap();
         }
         assert_eq!(*asked.borrow(), 2, "the second time nothing is asked");
         assert!(store.has(Pair::RuEn, &files()));

@@ -15,6 +15,8 @@ use pa_metadata::http::{HttpRequest, HttpTransport};
 use pa_recognition::title::variants::is_ukrainian;
 use pa_translate::{Pair, Store, StoreError, Translator};
 
+use crate::Catalog;
+
 /// Translations asked for one title.
 const COUNT: usize = 4;
 
@@ -23,6 +25,24 @@ pub trait TitleTranslator: Send + Sync {
     /// Translations of a Russian or Ukrainian `title`, the surest first;
     /// empty when it cannot be translated now.
     fn translate(&self, title: &str) -> Vec<String>;
+}
+
+impl Catalog {
+    /// Where the translation models of this library live: next to its
+    /// database, in the app's data. The system does not clear them on its
+    /// own, as it may a cache.
+    pub fn title_models_dir(&self) -> PathBuf {
+        self.path()
+            .parent()
+            .unwrap_or(std::path::Path::new("."))
+            .join("models")
+            .join("translate")
+    }
+
+    /// The downloaded translation models.
+    pub fn title_models(&self) -> Store {
+        Store::new(self.title_models_dir())
+    }
 }
 
 /// [`TitleTranslator`] by the models in a directory of the app's data.
@@ -163,5 +183,28 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let models = TitleModels::new(dir.path(), None);
         assert!(models.translate("Кіборги").is_empty());
+    }
+
+    /// Downloads the real models from Mozilla and translates with them.
+    #[test]
+    #[ignore = "network: 25 MB from the CDN of Mozilla"]
+    fn the_real_models_are_downloaded_once_and_translate() {
+        let dir = tempfile::tempdir().unwrap();
+        let web = pa_metadata::http::UreqTransport::with_timeout(
+            pa_metadata::USER_AGENT,
+            std::time::Duration::from_secs(300),
+        );
+        let models = TitleModels::new(dir.path(), Some(Arc::new(web)));
+        let cyborgs = models.translate("Кіборги");
+        assert!(cyborgs.contains(&"Cyborgs".to_owned()), "{cyborgs:?}");
+        let note = models.translate("Тетрадь смерти");
+        assert!(note.iter().any(|t| t.contains("Death Note")), "{note:?}");
+        // The next run needs no network.
+        let offline = TitleModels::new(dir.path(), None);
+        assert_eq!(offline.translate("Кіборги"), cyborgs);
+        let store = Store::new(dir.path());
+        assert!(store.size() > 30_000_000);
+        store.remove().unwrap();
+        assert_eq!(store.size(), 0);
     }
 }

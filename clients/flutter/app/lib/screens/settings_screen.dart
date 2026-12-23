@@ -81,6 +81,7 @@ import 'sources_screen.dart';
 import 'subtitle_settings_screen.dart';
 import 'track_settings_screen.dart';
 import 'server_manage_screen.dart';
+import 'title_translation_settings.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_play.dart' show showTwitchSignIn;
 import 'twitch/twitch_widgets.dart' show TwitchAccountAvatar;
@@ -1009,6 +1010,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsMetadataLanguage,
         l.settingsAnimeDbTitle,
         l.settingsAnimeFrameSearch,
+        l.settingsTitleTranslation,
         l.settingsExtraProvidersTitle,
         l.settingsAiTitle,
         'LLM',
@@ -1922,6 +1924,8 @@ class _MetadataSectionState extends State<_MetadataSection> {
         ),
         // META-030: the anime database and its daily update.
         const AnimeDbSettings(),
+        // META-041: titles translated on the device for the search.
+        const TitleTranslationSettings(),
         // META-012: the optional TheTVDB and Fanart.tv keys.
         const _ExtraProviderKeys(),
         // META-011: the optional AniDB account, desktops only.

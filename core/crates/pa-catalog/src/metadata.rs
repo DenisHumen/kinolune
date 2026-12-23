@@ -2425,7 +2425,12 @@ fn cascade_into(
                 "score": round3(v.confidence),
             });
             ex["signals"] = serde_json::to_value(MatchSignals {
-                provider: if v.translated { "translation" } else { "cascade" }.to_owned(),
+                provider: if v.translated {
+                    "translation"
+                } else {
+                    "cascade"
+                }
+                .to_owned(),
                 title: round3(v.confidence),
                 tier: "variant".to_owned(),
                 matched_title: data.details.title.clone(),

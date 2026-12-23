@@ -82,8 +82,7 @@ impl Vocab {
                 _ => {}
             }
         }
-        let id =
-            u32::try_from(self.pieces.len()).map_err(|_| Error::Model("too many pieces"))?;
+        let id = u32::try_from(self.pieces.len()).map_err(|_| Error::Model("too many pieces"))?;
         let kind = match kind {
             1 | 4 if !text.is_empty() && id > UNK && !is_control(&text) => {
                 self.longest = self.longest.max(text.chars().count());
