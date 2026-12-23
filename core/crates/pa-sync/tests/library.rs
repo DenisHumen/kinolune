@@ -370,19 +370,23 @@ fn rows_of_the_version_before_keep_their_time() {
     use pa_sync::{Hlc, Op, OpId};
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("library.db");
-    let old = pa_library::open(&path).unwrap();
+    let mut old = pa_library::rusqlite::Connection::open(&path).unwrap();
+    pa_library::configure(&old).unwrap();
+    // The last migration before `progress_parts`.
+    let before = pa_library::MIGRATIONS
+        .iter()
+        .map(|m| m.version)
+        .rfind(|v| *v < 202702051000)
+        .unwrap();
+    pa_library::migrate_until(&mut old, Some(before)).unwrap();
     let t = u64::try_from(T0).unwrap();
-    // As it was before the migration: rows, no parts, no history line.
+    // As it was before the migration: rows, no parts.
     old.execute_batch(&format!(
-        "DROP TRIGGER progress_parts_profile_deleted;
-         DROP TABLE progress_parts;
-         DELETE FROM {} WHERE version >= 202702051000;
-         INSERT INTO progress (profile_id, media_key, source_type, position_ms, duration_ms,
+        "INSERT INTO progress (profile_id, media_key, source_type, position_ms, duration_ms,
                                watched, updated_at_ms, device_id) VALUES
              (1, 'tmdb:movie:1', 'movie', 7000000, 8000000, 1, {T0}, 'tv'),
              (1, 'tmdb:movie:2', 'movie', 0, 8000000, 0, {T0}, 'tv'),
-             (1, 'tmdb:movie:3', 'movie', 500000, 8000000, 0, {T0}, 'tv');",
-        pa_library::HISTORY_TABLE
+             (1, 'tmdb:movie:3', 'movie', 500000, 8000000, 0, {T0}, 'tv');"
     ))
     .unwrap();
     drop(old);

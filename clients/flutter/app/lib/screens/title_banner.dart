@@ -14,6 +14,7 @@
 // user has only passed over.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
@@ -194,7 +195,12 @@ class _TitleBannerState extends State<TitleBanner> {
     final video = mode == TrailerBannerMode.fullBleed ? c?.surface : null;
 
     // An online trailer's frame: beside the text, 16:9, nothing over it.
-    final room = widget.height - widget.top - widget.bottom;
+    // On a TV it goes to the edge of the banner to keep the least size.
+    final below = widget.height - widget.top;
+    final room = math.max(
+      below - widget.bottom,
+      math.min(below, trailerFrameMinHeight),
+    );
     final frameWidth = (room * 16 / 9).clamp(0.0, page * .46);
     final fits = frameWidth * 9 / 16 >= trailerFrameMinHeight;
     if (c != null) {
