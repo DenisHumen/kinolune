@@ -251,6 +251,20 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(library.saves, [])
     }
 
+    /// The same between the opening and the first report of a position.
+    func testLeavingBeforeTheFirstPositionKeepsThePlace() async {
+        library.resumeMs = 600_000
+        backend.silent = true
+        let m = await started()
+        backend.emit(.loading(index: 0))
+        backend.emit(.loaded(durationMs: 3_000_000, videoWidth: 1920, videoHeight: 1080))
+        await settle()
+        XCTAssertEqual(m.positionMs, 600_000, "the bar does not jump to 0:00")
+        m.stop()
+        await settle()
+        XCTAssertEqual(library.saves, [.init(itemID: "m1", positionMs: 600_000, watched: false)])
+    }
+
     func testTheEndIsSavedAsWatched() async {
         let m = await started()
         var closed = false

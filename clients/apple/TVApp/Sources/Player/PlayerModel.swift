@@ -395,7 +395,9 @@ final class PlayerModel: ObservableObject {
             }
         }
         if case .loaded = event { fileOpened = true }
-        positionMs = state.positionMs
+        // A file that opens is at 0 for the engine until its first report of
+        // a position: the place to start from stays on screen and in saves.
+        if case .position = event { positionMs = state.positionMs }
         if state.durationMs > 0 { durationMs = state.durationMs }
         bufferedMs = state.bufferedMs
         buffering = state.buffering
