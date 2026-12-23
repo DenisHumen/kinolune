@@ -33,12 +33,13 @@ use pa_catalog::pa_metadata::shikimori::AnimeShort;
 use pa_catalog::pa_metadata::tmdb::{Details, MediaKind, SearchResult};
 use pa_catalog::pa_metadata::{jikan, kitsu};
 use pa_catalog::recognize::{FilePlan, PlanRole, WorkPlan, group_works, plan_files};
+use pa_recognition::numbering::Canonical;
 use pa_recognition::title::normalize::fold;
 use pa_recognition::title::{TitleRecord, WorkKind};
 use pa_scanner::structure::{ListedFile, Role, StructureOptions, analyze};
 use serde_json::{Value, json};
 
-use crate::corpus::{CaseInput, Ids, Numbering, SeasonEpisode};
+use crate::corpus::{AnidbEpisode, CaseInput, Ids, Numbering, SeasonEpisode};
 use crate::provider::{Provider, ProviderError, ProviderRequest};
 use crate::recognizer::{FilePrediction, Recognizer, WorkGuess, from_product_parse};
 use pa_anime_mappings::MappingIndex;
@@ -114,6 +115,18 @@ fn renumber(
                 .episodes
                 .iter()
                 .map(|x| Numbering {
+                    anidb: match x.canonical {
+                        Canonical::Anidb {
+                            anidb,
+                            kind,
+                            number,
+                        } => Some(AnidbEpisode {
+                            kind: kind.as_str().to_owned(),
+                            number,
+                            entry: Some(u64::from(anidb)),
+                        }),
+                        Canonical::Tmdb(_) => None,
+                    },
                     tvdb_absolute: x
                         .tvdb_absolute
                         .or_else(|| x.tmdb.and_then(|t| absolute(t.season, t.episode))),
