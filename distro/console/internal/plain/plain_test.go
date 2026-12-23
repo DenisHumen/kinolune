@@ -81,6 +81,28 @@ func TestCreatePool(t *testing.T) {
 	}
 }
 
+// The name from the system is offered once.
+func TestKnownUser(t *testing.T) {
+	api := fake.New(t).Home()
+	var out strings.Builder
+	answers := []string{"wrong", fake.User, fake.Password, "0"}
+	next := func() (string, error) {
+		if len(answers) == 0 {
+			return "", io.EOF
+		}
+		s := answers[0]
+		answers = answers[1:]
+		return s, nil
+	}
+	m := ui.New(ui.Options{Client: api.Client(), Lang: "en", Still: true})
+	if err := Run(m, IO{Out: &out, Line: next, Secret: next, User: "boris"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(answers) > 0 || strings.Count(out.String(), "boris") != 1 {
+		t.Error(answers, out.String())
+	}
+}
+
 func TestDown(t *testing.T) {
 	api := fake.New(t).Home()
 	api.Down(true)

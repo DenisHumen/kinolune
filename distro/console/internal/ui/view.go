@@ -46,7 +46,11 @@ func (m *Model) View() string {
 			lines[i] = pad + lines[i]
 		}
 	}
-	return strings.Join(lines, "\n")
+	out := strings.Join(lines, "\n")
+	if m.o.Console {
+		out = kit.Console(out)
+	}
+	return out
 }
 
 // frame puts the header above and the keys below h-3 lines of content.

@@ -31,6 +31,8 @@ type Options struct {
 	Addr func() string
 	// ASCII: the terminal has no UTF-8.
 	ASCII bool
+	// Console: the terminal is the server's own screen, with its small font.
+	Console bool
 	// Kiosk: the server's own screen (tty1). Leaving returns to the log-in.
 	Kiosk bool
 	// Still: no ticks and no held-key guard (plain mode).

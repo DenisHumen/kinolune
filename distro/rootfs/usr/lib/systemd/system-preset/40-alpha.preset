@@ -31,4 +31,6 @@ enable alpha-pool-health.timer
 # SSH is off by default (DIST-018); alpha-ssh-firstboot turns it on when keys were installed.
 disable sshd.service
 disable cockpit.socket
+# DIST-039: management on tty1 waits for the owner's decision, see the unit.
+disable kinolune-console@.service
 disable bootc-fetch-apply-updates.timer

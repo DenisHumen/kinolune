@@ -116,5 +116,11 @@ var asciiGlyphs = strings.NewReplacer(
 	"↑↓", "Up/Down", "↑", "Up", "↓", "Down", "←", "Left", "→", "Right", "×", "x",
 )
 
+var consoleGlyphs = strings.NewReplacer("●", "•", "○", "-")
+
+// Console replaces the signs that Terminus, the font of the server's own
+// screen, does not have.
+func Console(s string) string { return consoleGlyphs.Replace(s) }
+
 // ASCII replaces frames and signs with plain characters.
 func ASCII(s string) string { return asciiGlyphs.Replace(s) }

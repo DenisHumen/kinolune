@@ -29,6 +29,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/console/internal/client"
 	"github.com/DenisHumen/kinolune/distro/console/internal/plain"
+	_ "github.com/DenisHumen/kinolune/distro/console/internal/quiet" // before Bubble Tea
 	"github.com/DenisHumen/kinolune/distro/console/internal/ui"
 	"github.com/DenisHumen/kinolune/distro/i18n"
 )
@@ -45,6 +46,7 @@ type mode struct {
 	ascii  bool
 	screen bool // the server's own screen
 	serial bool
+	linux  bool // a Linux console, tty1 to tty6
 	mouse  bool
 }
 
@@ -89,7 +91,7 @@ func pick(f flags, env func(string) string, outTTY bool) mode {
 	charset := strings.ToLower(first(env, "LC_ALL", "LC_CTYPE", "LANG"))
 	m := mode{lang: f.lang, screen: f.screen,
 		ascii:  !strings.Contains(charset, "utf-8") && !strings.Contains(charset, "utf8"),
-		serial: strings.HasPrefix(term, "vt")}
+		serial: strings.HasPrefix(term, "vt"), linux: term == "linux"}
 	m.plain = f.plain || env("KINOLUNE_TUI") == "plain" || env("NO_COLOR") != "" || term == "dumb" || term == "" || !outTTY
 	if m.lang == "" {
 		m.lang = i18n.Match(first(env, "LC_ALL", "LC_MESSAGES", "LANG"))
@@ -133,7 +135,7 @@ func run(f flags, how mode) error {
 	c := client.New(f.socket)
 	// Whatever ends the program, the session on the server ends too.
 	defer func() { c.Logout(context.Background()) }()
-	o := ui.Options{Client: c, Lang: how.lang, ASCII: how.ascii, Kiosk: how.screen, Still: how.plain, Ctx: ctx, Addr: address()}
+	o := ui.Options{Client: c, Lang: how.lang, ASCII: how.ascii, Console: how.linux, Kiosk: how.screen, Still: how.plain, Ctx: ctx, Addr: address()}
 	if !how.screen {
 		o.User = os.Getenv("USER")
 	}
@@ -142,7 +144,7 @@ func run(f flags, how mode) error {
 	}
 	m := ui.New(o)
 	if how.plain {
-		return talk(ctx, m)
+		return talk(ctx, m, o.User)
 	}
 	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithContext(ctx), tea.WithoutSignalHandler()}
 	if how.serial {
@@ -161,7 +163,7 @@ func run(f flags, how mode) error {
 
 // talk is the plain mode. A signal cannot interrupt the reading of a line, so
 // the program ends without waiting for it.
-func talk(ctx context.Context, m *ui.Model) error {
+func talk(ctx context.Context, m *ui.Model, user string) error {
 	fd := os.Stdin.Fd()
 	was, err := term.GetState(fd)
 	if err != nil {
@@ -170,7 +172,7 @@ func talk(ctx context.Context, m *ui.Model) error {
 	in := bufio.NewReader(os.Stdin)
 	done := make(chan error, 1)
 	go func() {
-		done <- plain.Run(m, plain.IO{Out: os.Stdout, Line: func() (string, error) { return in.ReadString('\n') },
+		done <- plain.Run(m, plain.IO{Out: os.Stdout, User: user, Line: func() (string, error) { return in.ReadString('\n') },
 			Secret: func() (string, error) {
 				b, err := term.ReadPassword(fd)
 				fmt.Println()

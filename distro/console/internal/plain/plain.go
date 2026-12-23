@@ -24,7 +24,7 @@ type IO struct {
 	Out io.Writer
 	// Line reads a line; Secret one that is not shown.
 	Line, Secret func() (string, error)
-	// User: the name is known already.
+	// User is the name for the first try, if it is known.
 	User string
 }
 
@@ -140,6 +140,7 @@ func (p *program) login() error {
 		if l.Text, _, _ = strings.Cut(l.Text, ":"); !l.Secret && p.User != "" {
 			p.print(l.Text + ": " + p.User)
 			p.Fill(l.ID, p.User)
+			p.User = "" // the next try may be somebody else
 			continue
 		}
 		if err := p.fill(l); err != nil {
