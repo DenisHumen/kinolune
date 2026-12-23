@@ -124,32 +124,49 @@ class RemoteController extends ChangeNotifier {
   Future<void> _onEvent(SyncEvent e) async {
     final frame = e.remote;
     if (frame == null) return;
-    _heard[frame.deviceId] = _clock();
+    final at = _heard[frame.deviceId] = _clock();
+    // Frames count in the order they came: «playing» and `ended` do not
+    // overtake the state before them.
+    while (_reading != null) {
+      await _reading;
+    }
+    if (_disposed) return;
     switch (frame.kind) {
       case RemoteFrameKind.state:
-        final state = RemoteState.decode(frame.body);
-        if (state == null) return;
-        final String mine;
         try {
-          mine = await sync.syncProfile();
-        } catch (_) {
-          return;
+          await (_reading = _onState(frame, at));
+        } finally {
+          _reading = null;
         }
-        if (_disposed) return;
-        if (state.profile != mine) return _drop(frame.deviceId);
-        _put(
-          RemotePlayer(
-            deviceId: frame.deviceId,
-            deviceName: frame.deviceName,
-            state: state,
-            at: _clock(),
-          ),
-        );
       case RemoteFrameKind.ended:
         _drop(frame.deviceId);
       case RemoteFrameKind.command:
         _onAnswer(frame);
     }
+  }
+
+  /// The state that waits for the name of the profile.
+  Future<void>? _reading;
+
+  Future<void> _onState(RemoteControlFrame frame, DateTime at) async {
+    final state = RemoteState.decode(frame.body);
+    if (state == null) return;
+    final String mine;
+    try {
+      mine = await sync.syncProfile();
+    } catch (_) {
+      return;
+    }
+    if (_disposed) return;
+    if (state.profile != mine) return _drop(frame.deviceId);
+    _put(
+      RemotePlayer(
+        deviceId: frame.deviceId,
+        deviceName: frame.deviceName,
+        state: state,
+        at: at,
+      ),
+    );
   }
 
   void _put(RemotePlayer p) {

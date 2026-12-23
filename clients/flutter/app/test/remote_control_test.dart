@@ -24,6 +24,7 @@ import 'package:kinolune/remote/remote_target.dart';
 import 'package:kinolune/remote/remote_ui.dart';
 import 'package:kinolune/screens/playback.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/sync/handoff.dart';
@@ -232,6 +233,38 @@ class _Discs extends FakeLibrary implements LibraryDisc {
     'm3' => Completer<DiscPlayback?>().future,
     _ => Future.value(),
   };
+}
+
+/// The core answers a moment later which profile it is.
+class _SlowProfile extends FakeDeviceSync {
+  _SlowProfile() : super(id: 'kphone', name: 'Phone');
+
+  @override
+  Future<String> syncProfile() =>
+      Future.delayed(const Duration(milliseconds: 100), () => profile);
+}
+
+/// Looks titles up only once told to.
+class _SlowLookup extends FakeDeviceSync {
+  _SlowLookup(this.slow, FakeSyncLan lan)
+    : super(id: 'ktv', name: 'Big TV', lan: lan);
+
+  final String slow;
+  final found = Completer<void>();
+
+  @override
+  Future<String?> itemByKeys(String key, List<String> aliases) async {
+    if (key == slow) await found.future;
+    return super.itemByKeys(key, aliases);
+  }
+}
+
+/// The settings of a series cannot be read, so its player does not open.
+class _BrokenPreferences extends MemoryPreferences {
+  @override
+  Future<String?> read(String key) => key.startsWith('subtitle_series_')
+      ? Future.error(StateError('gone'))
+      : super.read(key);
 }
 
 /// Takes the app down with its timers.
@@ -742,6 +775,32 @@ void main() {
       c.dispose();
     });
 
+    testWidgets('frames count in the order they came', (t) async {
+      final phone = _SlowProfile();
+      final c = RemoteController(phone)..start();
+      void hear(RemoteFrameKind kind, String body) => phone.receiveRemote(
+        RemoteControlFrame(kind: kind, deviceId: 'ktv', body: body),
+      );
+      final asked = ask(c);
+      await t.pump();
+      hear(RemoteFrameKind.state, _state.encode());
+      hear(
+        RemoteFrameKind.command,
+        const RemoteAnswer('q1', RemoteAnswerAt.playing).encode(id: 'a'),
+      );
+      await t.pump();
+      expect((asked.done, c['ktv']), (false, null));
+      await t.pump(const Duration(milliseconds: 100));
+      expect((asked.done, asked.no), (true, null));
+      expect(c['ktv']!.state.title, 'Harbor Lights');
+      // No ghost of a player that ended meanwhile.
+      hear(RemoteFrameKind.state, _state.encode());
+      hear(RemoteFrameKind.ended, '{"v":1}');
+      await t.pump(const Duration(milliseconds: 100));
+      expect(c.players, isEmpty);
+      c.dispose();
+    });
+
     testWidgets('it cannot, and says why', (t) async {
       final (tv, phone) = await _pair();
       final c = RemoteController(phone);
@@ -1028,6 +1087,28 @@ void main() {
       d.dispose();
     });
 
+    testWidgets('an older one does not push out the newest', (t) async {
+      final lan = FakeSyncLan();
+      final tv = _SlowLookup('fake:one', lan);
+      final phone = FakeDeviceSync(id: 'kphone', name: 'Phone', lan: lan);
+      await phone.join((await tv.invite()).code);
+      final d = _Device(tv)..play('one');
+      await t.pump();
+      d.reading = Completer<void>();
+      _askFor(tv, 'one', id: 'q1');
+      await t.pump();
+      _askFor(tv, 'two', id: 'q1', from: 'kpc');
+      await t.pump();
+      tv.found.complete();
+      await t.pump();
+      expect(_answers(tv).last, no(RemoteNo.failed));
+      d.reading!.complete();
+      await t.pump();
+      expect(d.opened, ['one', 'two']);
+      expect(_answers(tv).last, ('kpc', RemoteAnswerAt.playing, null));
+      d.dispose();
+    });
+
     testWidgets('a pushed out «take» ends', (t) async {
       final (tv, _) = await _pair();
       final d = _Device(tv)..reading = Completer<void>();
@@ -1167,6 +1248,7 @@ void main() {
       WidgetTester t, {
       FakeLibrary? library,
       LibraryProfiles? profiles,
+      Preferences? preferences,
     }) async {
       setSurface(t, const Size(1280, 720));
       final (tv, _) = await _pair();
@@ -1183,6 +1265,7 @@ void main() {
         },
         sync: tv,
         profileStore: profiles,
+        preferences: preferences,
         clock: () => demoNow,
       );
       await s.init();
@@ -1251,6 +1334,36 @@ void main() {
       expect(find.byType(PlayerScreen), findsOneWidget);
       expect(engines.single.state.value.playing, isTrue);
       expect(s.handoff.playingItemId, _Discs.film.id);
+      await _close(t, s);
+    });
+
+    testWidgets('a player that does not open is told at once', (t) async {
+      final (s, tv, engines) = await app(
+        t,
+        library: FakeLibrary.items(const [
+          LibraryItem(
+            id: 's1',
+            kind: ItemKind.show,
+            title: 'First Show',
+            filePath: '/media/Shows/First Show',
+          ),
+          LibraryItem(
+            id: 'e1',
+            kind: ItemKind.episode,
+            title: 'Part 1',
+            showId: 's1',
+            season: 1,
+            episode: 1,
+            filePath: '/media/Shows/First Show/1.mkv',
+          ),
+        ]),
+        preferences: _BrokenPreferences(),
+      );
+      _askFor(tv, 'e1', id: 'q1');
+      await settle(t);
+      expect(_answers(tv).last.$3, RemoteNo.failed);
+      expect(engines, isEmpty);
+      expect(t.takeException(), isNull);
       await _close(t, s);
     });
 

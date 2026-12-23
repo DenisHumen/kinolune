@@ -405,7 +405,8 @@ class RemoteTarget {
     final older = number < _newest;
     if (!older) _newest = number;
     if (now?.itemId == itemId) return now!.done.future;
-    if (older && handoff.playingItemId != itemId) {
+    // What plays may go on for an older one, but not in place of a newer.
+    if (older && (now != null || handoff.playingItemId != itemId)) {
       return Future.value(RemoteNo.failed);
     }
     if (now != null) _finish(now, RemoteNo.failed);

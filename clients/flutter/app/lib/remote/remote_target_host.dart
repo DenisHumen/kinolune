@@ -152,6 +152,18 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
     if (!wanted() || context == null || !context.mounted) {
       return RemoteNo.failed;
     }
+    // Its future ends with the player: before the session began, that means
+    // that there was no player at all.
+    final begun = Completer<bool>();
+    void end(bool value) {
+      if (!begun.isCompleted) begun.complete(value);
+    }
+
+    void onSession() {
+      if (s.handoff.playingItemId == item.id) end(true);
+    }
+
+    s.handoff.session.addListener(onSession);
     unawaited(
       playVideo(
         context,
@@ -159,9 +171,17 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
         startPositionMs: from,
         askVersion: false,
         wanted: wanted,
+      ).then(
+        (_) => end(false),
+        onError: (Object e) {
+          debugPrint('Remote: player not opened: ${e.runtimeType}');
+          end(false);
+        },
       ),
     );
-    return null;
+    final plays = await begun.future;
+    s.handoff.session.removeListener(onSession);
+    return plays ? null : RemoteNo.failed;
   }
 
   /// A disc is read before the old player closes: a protected one has a
