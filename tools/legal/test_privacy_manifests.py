@@ -78,6 +78,10 @@ class BinaryTest(unittest.TestCase):
             (fw / "L").write_bytes(b"\xcf\xfa\xed\xfe")
             uses = lambda _: {"DiskSpace"}  # noqa: E731
             self.assertEqual(pm.check_bundle(app, uses), ["Frameworks/L.framework/L: DiskSpace is not declared"])
+            engine = app / "Frameworks/FlutterMacOS.framework"
+            engine.mkdir()
+            (engine / "FlutterMacOS").write_bytes(b"\xcf\xfa\xed\xfe")
+            self.assertEqual(len(pm.check_bundle(app, uses)), 1)  # Flutter's own engine for macOS is left out
             (app / "PrivacyInfo.xcprivacy").write_bytes(manifest(DiskSpace=["E174.1"]))
             self.assertEqual(pm.check_bundle(app, uses), [])
 

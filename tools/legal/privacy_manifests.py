@@ -202,10 +202,15 @@ def manifest_of(folder: Path) -> set[str]:
     return set()
 
 
+# Flutter's engine for macOS declares nothing. Apple asks for these reasons on
+# its other systems only, and the framework is not ours to change.
+NOT_OURS = "FlutterMacOS.framework"
+
+
 def check_bundle(bundle: Path, symbols=symbols_of) -> list[str]:
     wrong = []
     for path in sorted(bundle.rglob("*")):
-        if not is_mach_o(path):
+        if not is_mach_o(path) or NOT_OURS in path.parts:
             continue
         covered = set()
         for folder in path.parents:
