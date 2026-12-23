@@ -12,6 +12,7 @@
 #   picture, AAC (eng, default) + AAC (rus), mov_text (eng, not default),
 #   +faststart; the tracks of one type share an alternate group, so
 #   AVFoundation lists them as media selection options
+#   chapters.mkv    contract-1.mkv with the chapters Opening and Rest (4 s)
 #   external.srt
 #   subtitles/      ass.mkv, pgs.mkv, … (needs python3 and DejaVu Sans)
 
@@ -93,7 +94,12 @@ for tag in hvc1 hev1; do
     "${hevc[@]}" -pix_fmt yuv420p -tag:v "$tag" -c:a aac -b:a 96k \
     -movflags +faststart -shortest "$out/hevc-$tag.mp4"
 done
-rm -f "$out/embedded.srt"
+# PLAY-APL-014: the same film with two chapters.
+printf '%s\n' ';FFMETADATA1' '[CHAPTER]' 'TIMEBASE=1/1000' 'START=0' 'END=4000' 'title=Opening' \
+  '[CHAPTER]' 'TIMEBASE=1/1000' 'START=4000' 'END=12000' 'title=Rest' >"$out/chapters.txt"
+ffmpeg -hide_banner -nostdin -loglevel error -y -i "$out/contract-1.mkv" -i "$out/chapters.txt" \
+  -map 0 -map_chapters 1 -c copy "$out/chapters.mkv"
+rm -f "$out/embedded.srt" "$out/chapters.txt"
 
 # ASS, PGS and VobSub of the golden frames of PLAY-006 (PLAY-APL-010).
 python3 "$(dirname "${BASH_SOURCE[0]}")/../../../../tools/mpv/tests/subtitles/media.py" "$out/subtitles"

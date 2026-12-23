@@ -106,6 +106,10 @@ int64_t paff_duration_us(const PAFFInput *input);
 int64_t paff_bit_rate(const PAFFInput *input);
 int paff_stream_count(const PAFFInput *input);
 bool paff_stream(const PAFFInput *input, int index, PAFFStream *out);
+/// Chapters of the file. `title` may be NULL and is valid while open; times
+/// are microseconds from the start of the file.
+int paff_chapter_count(const PAFFInput *input);
+bool paff_chapter(const PAFFInput *input, int index, int64_t *start_us, int64_t *end_us, const char **title);
 /// Packets of other streams are skipped by the demuxer.
 void paff_enable(PAFFInput *input, int stream, bool enabled);
 
