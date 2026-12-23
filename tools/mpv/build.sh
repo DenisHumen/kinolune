@@ -206,6 +206,7 @@ build_target() {
     build_libplacebo
     build_libdisplay_info
     flatten_static_pc
+    install_egl_headers    # Windows only (PLAY-DSK-010)
     build_mpv
     build_android_helper
     prune_output

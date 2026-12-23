@@ -81,4 +81,4 @@ Movies, episodes and music from **network** sources (SMB, WebDAV, SFTP, FTP, Jel
 
 Download settings: "Download folder" (can be changed on a computer), "Wi-Fi only", "Delete watched" (at once, after 1, 7 or 30 days, or never). On Android a download keeps going with the app closed, with progress and buttons in a notification. Battery saver pauses downloads.
 
-"Delete download" deletes only the copy on the device — the movie stays in the library and plays from the source.
+"Delete download" deletes only the copy on the device — the movie stays in the library and plays from the source. Cancel also deletes the unfinished part at once. Deleting the source itself deletes its downloads too.

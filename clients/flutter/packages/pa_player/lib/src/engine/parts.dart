@@ -97,6 +97,15 @@ List<Duration>? partLengths(
   ];
 }
 
+/// The title of a chapter for people: null for a chapter without one and for
+/// the one mpv makes at the start of each of [parts], which it names after
+/// the part, a full path or a URL (BUG-252).
+String? chapterTitle(String title, List<String> parts) {
+  final t = title.trim();
+  if (t.isEmpty || (parts.length > 1 && parts.contains(t))) return null;
+  return t;
+}
+
 String _seconds(Duration d) => (d.inMicroseconds / 1e6).toStringAsFixed(3);
 
 /// One subtitle track for a timeline of several parts (LIB-021):
