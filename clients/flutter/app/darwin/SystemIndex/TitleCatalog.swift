@@ -178,7 +178,7 @@ enum SystemLink {
   /// Hands a link to Dart, now or when it asks (LaunchLinks). On the main
   /// thread.
   static func open(_ link: String) {
-    guard echo.isNew(link, at: ProcessInfo.processInfo.systemUptime) else { return }
+    guard echo.isNew(link, at: TimeInterval(DispatchTime.now().uptimeNanoseconds) / 1e9) else { return }
     #if os(macOS)
       LaunchLinks.shared.show(link)
     #else
