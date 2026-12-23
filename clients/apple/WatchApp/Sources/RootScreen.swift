@@ -28,12 +28,11 @@ struct RootScreen: View {
                 if scenePhase == .background { router.appeared() }
                 return
             }
-            await remote.refresh()
-            router.look(at: remote.screen)
+            await ask()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(WatchRemote.refreshEvery))
                 guard !Task.isCancelled else { return }
-                await remote.refresh()
+                await ask()
                 // Kinolune was opened on the iPhone meanwhile: no button for
                 // that. A lock and a way back it reports by itself.
                 if library.phase == .trouble(.openPhone) { await library.refreshHome() }
@@ -53,6 +52,13 @@ struct RootScreen: View {
             // A film was watched meanwhile, or a title is gone.
             if home { Task { await library.refreshHome() } }
         }
+    }
+
+    private func ask() async {
+        let sure = await remote.refresh()
+        // Away meanwhile: the next time in front asks again.
+        guard !Task.isCancelled else { return }
+        router.look(at: remote.screen, sure: sure)
     }
 
     @ViewBuilder

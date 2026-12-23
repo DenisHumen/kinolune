@@ -33,8 +33,10 @@ final class Router: ObservableObject {
     func appeared() { opensRemote = true }
 
     /// Something plays: its remote is what the wrist was raised for. Not
-    /// when the person is already choosing something.
-    func look(at screen: WatchRemote.Screen) {
+    /// when the person is already choosing something. `sure`: the iPhone has
+    /// just said so. The state it left earlier may say «nothing plays» about
+    /// a film that began since: that does not count yet.
+    func look(at screen: WatchRemote.Screen, sure: Bool = false) {
         guard opensRemote else { return }
         guard path.isEmpty else {
             opensRemote = false
@@ -45,7 +47,7 @@ final class Router: ObservableObject {
             opensRemote = false
             path = [.remote]
         case .idle:
-            opensRemote = false
+            if sure { opensRemote = false }
         case .connecting, .phoneAway:
             break
         }

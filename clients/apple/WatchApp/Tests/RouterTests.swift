@@ -25,9 +25,18 @@ final class RouterTests: XCTestCase {
 
     func testAFilmThatBeginsLaterDoesNotPushTheLibraryAway() {
         let router = Router()
-        router.look(at: .idle)
+        router.look(at: .idle, sure: true)
         router.look(at: playing)
         XCTAssertEqual(router.path, [])
+    }
+
+    func testAnOldStateDoesNotHoldTheRemoteBack() {
+        let router = Router()
+        // Left by the iPhone before the film began.
+        router.look(at: .idle)
+        XCTAssertEqual(router.path, [])
+        router.look(at: playing, sure: true)
+        XCTAssertEqual(router.path, [.remote])
     }
 
     func testTheRemoteDoesNotInterruptAChoice() {

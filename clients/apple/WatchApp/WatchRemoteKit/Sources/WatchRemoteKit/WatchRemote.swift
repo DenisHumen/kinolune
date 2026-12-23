@@ -56,6 +56,8 @@ public final class WatchRemote: ObservableObject {
     private var state: WatchState?
     /// Requests on their way; their answer is newer than any other state.
     private var asking = 0
+    /// What is shown came with an answer, and not from an earlier state.
+    private var told = false
     private var pressedAt: Date?
     private var crownSteps = 0
     private var crownTask: Task<Void, Never>?
@@ -126,11 +128,19 @@ public final class WatchRemote: ObservableObject {
 
     // MARK: To the iPhone
 
-    public func refresh() async {
-        guard link.reachable else { return away() }
+    /// True: the iPhone has just said what plays, or that nothing does. A
+    /// state it left earlier may be out of date.
+    @discardableResult
+    public func refresh() async -> Bool {
+        guard link.reachable else {
+            away()
+            return false
+        }
         if screen == .phoneAway { screen = .connecting }
-        guard asking == 0 else { return }
+        guard asking == 0 else { return false }
+        told = false
         _ = await ask(.refresh)
+        return told
     }
 
     public func togglePlay() async {
@@ -189,7 +199,10 @@ public final class WatchRemote: ObservableObject {
         }
         onReply?(reply)
         // While another key is on its way its answer is the newer one.
-        if asking == 0, crownSteps == 0, let new = reply.state, new.known { show(new) }
+        if asking == 0, crownSteps == 0, let new = reply.state, new.known {
+            show(new)
+            told = reply.ok
+        }
         return reply.ok
     }
 

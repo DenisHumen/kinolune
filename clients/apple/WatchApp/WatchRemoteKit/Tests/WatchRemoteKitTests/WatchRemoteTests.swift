@@ -71,6 +71,29 @@ final class WatchRemoteTests: XCTestCase {
         XCTAssertEqual(remote.screen, .connecting)
     }
 
+    func testOnlyAnAnswerIsSure() async {
+        // The iPhone left it before the film began.
+        remote.received(WatchState(player: nil, at: clock))
+        XCTAssertEqual(remote.screen, .idle)
+        let replies: [(WatchReply?, Bool)] = [
+            (nil, false),
+            (WatchReply(ok: true, state: nil), false),
+            (WatchReply(ok: true, state: WatchState(player: nil, known: false, at: clock)), false),
+            (WatchReply(ok: false, state: WatchState(player: nil, at: clock)), false),
+            (WatchReply(ok: true, state: WatchState(player: nil, at: clock)), true),
+            (WatchReply(ok: true, state: playing()), true),
+        ]
+        for (i, (reply, sure)) in replies.enumerated() {
+            phone.reply = reply
+            let answer = await remote.refresh()
+            XCTAssertEqual(answer, sure, "\(i)")
+        }
+        XCTAssertNotNil(remote.player)
+        phone.reachable = false
+        let away = await remote.refresh()
+        XCTAssertFalse(away)
+    }
+
     func testNotKnownIsNotNothing() async {
         remote.received(playing())
         clock += 1
