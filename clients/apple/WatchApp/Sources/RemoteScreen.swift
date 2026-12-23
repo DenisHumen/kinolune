@@ -139,6 +139,8 @@ private struct PlayerScreen: View {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
             turning = false
+            // Where the device really is: else the next turn would jump.
+            if let volume = remote.player?.volume { crown = Double(volume) }
         }
     }
 }

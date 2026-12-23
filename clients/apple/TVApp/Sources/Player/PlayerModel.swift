@@ -668,8 +668,11 @@ final class PlayerModel: ObservableObject {
     }
 
     func setVolume(_ volume: Double) {
-        guard phase == .playing else { return }
-        try? backend?.setVolume(min(max(volume, 0), 100))
+        guard phase == .playing, let backend else { return }
+        let to = min(max(volume, 0), 100)
+        // The engine reports it a moment later; steps of a watch's crown come
+        // faster and must add up (EXT-002).
+        if (try? backend.setVolume(to)) != nil { self.volume = to }
     }
 
     private func commitScrub(_ position: UInt64) {

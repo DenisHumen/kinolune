@@ -46,6 +46,8 @@ final class TopShelfModel: ObservableObject {
     func openPending(ready: () -> Bool, browse: BrowseModel, router: AppRouter) async {
         guard ready(), let link = pending else { return }
         pending = nil
+        // Another link may come in during the waits below.
+        let startAt = startAt
         let id = switch link {
         case let .item(id), let .play(id): id
         }

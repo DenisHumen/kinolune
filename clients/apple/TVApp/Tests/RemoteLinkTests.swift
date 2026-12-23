@@ -88,7 +88,12 @@ final class RemoteLinkTests: XCTestCase {
         link.run(.volumeDown)
         await settle()
         XCTAssertEqual(model.volume, 95)
-        for _ in 0 ..< 3 { link.run(.volumeUp) }
+        // Steps that come before the engine reported the first one add up.
+        for _ in 0 ..< 3 { link.run(.volumeDown) }
+        XCTAssertEqual(model.volume, 80)
+        await settle()
+        XCTAssertEqual(model.volume, 80)
+        for _ in 0 ..< 5 { link.run(.volumeUp) }
         await settle()
         XCTAssertEqual(model.volume, 100)
         // Down shows the bar, not the panel: its list needs the Siri Remote.
