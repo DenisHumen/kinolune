@@ -19,12 +19,14 @@ import '../play_request.dart';
 import '../subtitles/subtitle_policy.dart' show flagsFromTitle;
 import '../subtitles/subtitle_rendering.dart';
 import '../system/hdr_window.dart';
+import '../system/linux_passthrough.dart' show LinuxPassthrough;
 import '../system/pip.dart' show SystemPipEngine;
 import '../tracks/track_policy.dart' show audioFlagsFromTitle;
 import '../video/osd_model.dart';
 import 'audio_processing.dart';
 import 'audio_profile.dart';
-import 'media_kit_engine.dart' show MediaKitEngine, PlayerEngineUnavailable;
+import 'media_kit_engine.dart'
+    show EngineShutdown, MediaKitEngine, PlayerEngineUnavailable;
 import 'playback_activity.dart';
 import 'playback_error.dart';
 import 'playback_stats.dart';
@@ -32,7 +34,8 @@ import 'player_engine.dart';
 
 /// Our own Apple engine, and [fallback] for what it does not play: a file it
 /// refuses or breaks on, a movie of several parts, HLS, and settings only
-/// libmpv has (the sound shifted or processed, ASS in the user's style).
+/// libmpv has (the sound shifted or processed, untouched to a receiver, ASS
+/// in the user's style).
 ///
 /// The fallback takes over inside the engine: the screen sees one film going
 /// on. The next film starts with our engine again.
@@ -53,7 +56,18 @@ class AppleEngine
   }) : _makeFallback = fallback,
        _channel = channel {
     _channel.setMethodCallHandler(_onCall);
+    _all.add(this);
+    EngineShutdown.disposeToo = disposeAll;
+    EngineShutdown.ensureListening();
   }
+
+  /// Engines not yet disposed.
+  static final Set<AppleEngine> _all = {};
+
+  /// Before the app quits (BUG-253): the films end while Dart still hears the
+  /// native side, and none of them goes to a libmpv nobody would dispose.
+  static Future<void> disposeAll() =>
+      Future.wait([for (final e in _all.toList()) e.dispose()]);
 
   static const channelName = 'app.kinolune/apple_engine';
 
@@ -562,6 +576,10 @@ class AppleEngine
 
   void _onOpened(Map<String, Object?> event) {
     final stats = _stats(event['stats']);
+    if (_untouched(stats.audioCodec)) {
+      unawaited(_giveUp(_film, 'the receiver takes ${stats.audioCodec}'));
+      return;
+    }
     final chapters = [
       for (final c in (event['chapters'] as List? ?? const []).cast<Map>())
         PlaybackChapter(
@@ -766,6 +784,11 @@ class AppleEngine
   @override
   Future<void> setAudioTrack(MediaTrack track) async {
     if (_fallback case final engine?) return engine.setAudioTrack(track);
+    final known = _state.value.audioTracks.where((t) => t == track).firstOrNull;
+    if (known != null && _untouched(known.codec)) {
+      _set(_state.value.copyWith(audioTrack: known));
+      return _giveUp(_film, 'the receiver takes ${known.codec}');
+    }
     await _orGiveUp('setAudioTrack', {'track': track.id});
   }
 
@@ -932,6 +955,11 @@ class AppleEngine
     }
   }
 
+  /// The user wants [codec] sent to the receiver as it is (PLAY-DSK-004): on
+  /// a Mac only libmpv does that. Tracks in other codecs stay here.
+  bool _untouched(String? codec) =>
+      LinuxPassthrough.passes(codec, _passthrough ?? '');
+
   @override
   Future<void> setAudioPassthrough(String codecs) async {
     _passthrough = codecs;
@@ -1079,6 +1107,7 @@ class AppleEngine
     if (_disposed) return;
     _film++;
     _disposed = true;
+    _all.remove(this);
     _statsTimer?.cancel();
     PlaybackActivity.forget(this);
     await _closeNative(releaseAudio: _fallback == null);

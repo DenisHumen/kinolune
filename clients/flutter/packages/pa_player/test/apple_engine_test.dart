@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
+import 'package:pa_player/src/engine/media_kit_engine.dart' show EngineShutdown;
 import 'package:pa_player/src/system/hdr_window.dart' show VideoHole;
 import 'package:pa_player/testing.dart';
 
@@ -469,6 +470,42 @@ void main() {
       await e.dispose();
     });
 
+    test('PLAY-DSK-004: Dolby Digital for a receiver', () async {
+      native.stats = {...native.stats, 'audio_codec': 'ac3'};
+      final e = make();
+      await e.setAudioPassthrough('ac3');
+      await e.open(['/f/film.mkv'], start: const Duration(minutes: 3));
+      expect(usual, isEmpty);
+      await native.loaded(at: 180000);
+      await _settle();
+      expect(usual.single.audioPassthrough, 'ac3');
+      // As if it were opened there at once: the screen chooses the tracks.
+      expect(usual.single.calls.last, 'open:1:0:180000:true');
+      expect(usual.single.autoLoadSubtitles, isTrue);
+      await e.dispose();
+    });
+
+    test('PLAY-DSK-004: only a track the receiver takes', () async {
+      final e = make();
+      await e.setAudioPassthrough('ac3');
+      await e.open(['/f/film.mkv'], autoLoadSubtitles: false);
+      await native.loaded(at: 1000);
+      await native.change({
+        'audio_tracks': [
+          {'id': '1', 'codec': 'eac3'},
+          {'id': '2', 'codec': 'ac3'},
+          {'id': '3', 'codec': 'aac'},
+        ],
+      });
+      await e.setAudioTrack(e.state.value.audioTracks.last);
+      expect(usual, isEmpty);
+      expect(native.last('setAudioTrack'), {'track': '3'});
+      await e.setAudioTrack(e.state.value.audioTracks[1]);
+      expect(usual.single.calls, contains('open:1:0:1000:true'));
+      expect(usual.single.state.value.audioTrack!.id, 'a2');
+      await e.dispose();
+    });
+
     test('ASS in the style of the user', () async {
       final e = make();
       await e.open(['/f/film.mkv'], autoLoadSubtitles: false);
@@ -575,6 +612,103 @@ void main() {
     await e.seek(const Duration(seconds: 1));
     expect(native.calls, isEmpty);
     expect(e.state.value, same(before));
+  });
+
+  test('BUG-253: the app quits: every film ends, none moves on', () async {
+    final films = [make(), make()];
+    for (final e in films) {
+      await e.open(['/f/film.mkv'], autoLoadSubtitles: false);
+    }
+    final handed = make();
+    await handed.open(['https://host/a.m3u8']);
+    await EngineShutdown.disposeAll();
+    expect(native.methods.where((m) => m == 'close'), hasLength(2));
+    expect(usual.single.disposed, isTrue);
+    // libmpv started now would outlive Dart and crash.
+    for (final id in [1, 2]) {
+      await native.send({
+        'type': 'state',
+        'state': jsonEncode({
+          'loaded': false,
+          'error': {'kind': 'source', 'details': 'x'},
+        }),
+      }, to: id);
+    }
+    await films.first.setAudioDelay(const Duration(milliseconds: 100));
+    await _settle();
+    expect(usual, hasLength(1));
+    // The screen is still there and closes later.
+    await films.first.dispose();
+    expect(native.methods.where((m) => m == 'close'), hasLength(2));
+  });
+
+  testWidgets('a Mac: the film stays in the mini window', (t) async {
+    addTearDown(t.view.reset);
+    addTearDown(() => noteWindowFullscreen(false));
+    final pip = SystemPip(
+      channel: const MethodChannel('test/mini'),
+      enabled: true,
+      window: true,
+      leavesFullscreen: true,
+    );
+    final pipCalls = <String>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('test/mini'),
+      (call) async {
+        pipCalls.add(call.method);
+        return call.method == 'isSupported' || call.method == 'enter'
+            ? true
+            : null;
+      },
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: PlayerScreen(
+          request: const PlayRequest(uri: '/f/film.mkv', title: 'Film'),
+          onProgress: (_, _) {},
+          engineFactory: AppleEngine.wrap(base),
+          pip: pip,
+        ),
+      ),
+    );
+    await t.pump();
+    await native.loaded();
+    await t.pump();
+    await t.pump();
+    final mini = find.byKey(const ValueKey('mini-window'));
+    await t.tap(find.byKey(const ValueKey('osd-pip')));
+    await t.pump();
+    await t.pump();
+    expect(mini, findsOneWidget);
+    // The same film, where the small window has it.
+    final large = t.view.physicalSize;
+    t.view.physicalSize = const Size(1260, 708);
+    await t.pump();
+    await t.pump();
+    expect(find.byType(VideoHole), findsOneWidget);
+    final placed = native.last('place');
+    expect((placed['width'], placed['height']), (1260.0, 708.0));
+    expect(native.methods, isNot(contains('close')));
+
+    // The usual engine goes on in the same window.
+    await native.change({
+      'error': {'kind': 'decoder', 'details': 'x'},
+    });
+    await t.pump();
+    await t.pump();
+    expect(find.byType(VideoHole), findsNothing);
+    expect(mini, findsOneWidget);
+    expect(pipCalls, isNot(contains('leave')));
+
+    t.view.physicalSize = large;
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    await t.pump();
+    expect(pipCalls, contains('leave'));
+    expect(mini, findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 31));
   });
 
   testWidgets('the player screen: black, then a hole over the film', (t) async {
