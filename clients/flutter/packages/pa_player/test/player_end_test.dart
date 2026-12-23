@@ -120,10 +120,12 @@ void main() {
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       expect(h.engine.state.value.playing, isTrue);
+      // Saved when the window was hidden; the film went on after that.
+      h.engine.emit((s) => s.copyWith(position: const Duration(minutes: 6)));
       h.progress.clear();
       await tell('closed');
       expect(h.engine.state.value.playing, isFalse);
-      expect(h.progress.toSet(), {(300000, 7200000)});
+      expect(h.progress.toSet(), {(360000, 7200000)});
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await t.pump();
