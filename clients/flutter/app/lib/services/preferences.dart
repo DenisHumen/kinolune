@@ -155,6 +155,10 @@ abstract class Preferences {
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';
 
+  /// MUS-011: 'true' — music plays through the own engine, on this device
+  /// (iPhone, iPad, Mac).
+  static const experimentalOwnAudio = 'experimental_own_audio';
+
   /// SUB-023: 'false' — no window / no sound of an unlocked achievement.
   static const achievementWindow = 'achievement_window';
   static const achievementSound = 'achievement_sound';

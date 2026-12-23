@@ -1973,6 +1973,8 @@
   "settingsEpisodeOrder": "Порядок серий по умолчанию",
   "settingsEpisodeOrderSubtitle": "Для сериалов, у которых порядок не выбран на их странице. Если данных нет, остаётся порядок TMDB.",
   "settingsExperimentalAchievements": "Страница в профиле и окно, когда открывается новое",
+  "settingsExperimentalOwnAudio": "Свой движок музыки",
+  "settingsExperimentalOwnAudioSubtitle": "Без пауз между треками; при сбое играет обычный",
   "settingsExperimentalSubtitle": "Ещё не доделаны и могут измениться. Включаются только на этом устройстве",
   "settingsExperimentalTitle": "Экспериментальные функции",
   "settingsExtraKeysSaved": "Ключи сохранены",

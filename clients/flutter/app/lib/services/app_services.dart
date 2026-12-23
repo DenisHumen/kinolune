@@ -86,6 +86,7 @@ import 'settings_group.dart';
 import 'anime_db_asset.dart';
 import 'image_cache_control.dart';
 import 'local_profile.dart';
+import 'own_music_engine.dart';
 import 'preferences.dart';
 import 'secret_storage.dart';
 import 'secure_store.dart';
@@ -186,9 +187,13 @@ class AppServices extends ChangeNotifier {
        clock = clock ?? DateTime.now,
        sourceManager = sourceManager ?? LibrarySourceManager(library),
        availability = availability ?? NoAvailability(),
-       systemLocale = systemLocale ?? _platformLocale,
-       music =
-           music ?? MusicPlayerController(engineFactory: playerEngineFactory) {
+       systemLocale = systemLocale ?? _platformLocale {
+    ownMusicEngine = OwnMusicEngine(this.preferences);
+    this.music =
+        music ??
+        MusicPlayerController(
+          engineFactory: ownMusicEngine.factory(playerEngineFactory),
+        );
     // DSN-031: the choice or the system flag reaches the glass at once.
     reduceTransparencyMode.addListener(_applyReduceTransparency);
     this.systemTransparency.reduce.addListener(_applyReduceTransparency);
@@ -612,7 +617,7 @@ class AppServices extends ChangeNotifier {
   /// start (LIB-015): the app kept SMB passwords under the v0 id.
   final Map<String, String> v0SourceIds;
   final Preferences preferences;
-  final MusicPlayerController music;
+  late final MusicPlayerController music;
 
   /// Audiobooks and their player (MUS-018), made on first use.
   AudiobookService get audiobooks => _audiobooks ??= AudiobookService(
@@ -1141,6 +1146,9 @@ class AppServices extends ChangeNotifier {
   /// UI language.
   final ValueNotifier<String?> metadataLanguage = ValueNotifier(null);
 
+  /// MUS-011: the choice of the engine that plays music.
+  late final OwnMusicEngine ownMusicEngine;
+
   /// Overrides the media_kit engine (tests use pa_player's FakePlayerEngine).
   final PlayerEngineFactory? playerEngineFactory;
 
@@ -1435,6 +1443,7 @@ class AppServices extends ChangeNotifier {
       (o) => o.name == order,
       orElse: () => EpisodeOrder.tmdb,
     );
+    await ownMusicEngine.load();
     await music.setAudioProfile(
       music.audioProfile.copyWith(
         gapless: await preferences.read(Preferences.musicGapless) != 'false',
@@ -2881,6 +2890,7 @@ class AppServices extends ChangeNotifier {
     traktSync?.dispose();
     _audiobooks?.dispose();
     music.dispose();
+    ownMusicEngine.dispose();
     super.dispose();
   }
 }

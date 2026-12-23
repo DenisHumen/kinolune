@@ -48,6 +48,7 @@ import '../profiles/profile_picker.dart';
 import '../profiles/profiles_screen.dart';
 import '../services/app_services.dart';
 import '../services/image_cache_control.dart';
+import '../services/own_music_engine.dart';
 import '../sources/source_address.dart' show playlistDisplay;
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_settings_section.dart';
@@ -1077,7 +1078,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         advanced: true,
         terms: [l.filesStorageTitle, l.filesStorageHint],
       ),
-    if (services.achievements.available)
+    if (ExperimentalSettingsSection.offered(services))
       _Entry(
         SettingsGroup.about,
         const ExperimentalSettingsSection(),
@@ -1085,7 +1086,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         terms: [
           l.settingsExperimentalTitle,
           l.settingsExperimentalSubtitle,
-          l.achievementsTitle,
+          if (services.achievements.available) l.achievementsTitle,
+          if (OwnMusicEngine.available) l.settingsExperimentalOwnAudio,
         ],
       ),
     _Entry(
