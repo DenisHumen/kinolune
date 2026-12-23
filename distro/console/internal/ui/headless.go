@@ -77,6 +77,9 @@ func (m *Model) Page() (string, []Line) {
 	p := m.page()
 	var out []Line
 	for _, r := range m.rowsOf(p) {
+		if r.cont {
+			continue // the terminal wraps a paragraph itself
+		}
 		l := Line{ID: r.id, Text: r.text}
 		if r.full != "" {
 			l.Text = r.full

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/DenisHumen/kinolune/distro/console/kit"
 )
@@ -149,6 +151,20 @@ func (m *Model) day(at time.Time) string {
 		s += " " + strconv.Itoa(at.Year())
 	}
 	return s
+}
+
+// since is a time after «с»: «07:05» of today, «25 ноя, 07:59» of another day.
+func (m *Model) since(at time.Time) string {
+	if d := m.day(at); d != m.t("tui.today") {
+		return d + ", " + at.Local().Format("15:04")
+	}
+	return at.Local().Format("15:04")
+}
+
+// lower is s with a small first letter, for a phrase it does not start.
+func lower(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToLower(r)) + s[n:]
 }
 
 // when is «сегодня, 07:05».

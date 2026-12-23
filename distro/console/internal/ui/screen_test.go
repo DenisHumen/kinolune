@@ -33,6 +33,8 @@ var screens = []struct {
 	{"overview", true, func(a *app) { a.keys("1") }},
 	{"storage", true, func(a *app) { a.open(secStorage) }},
 	{"pool", false, func(a *app) { a.open(secStorage); a.press1("pool:media") }},
+	{"pool-not-mounted", false, func(a *app) { notMounted(a); a.press1("pool:media") }},
+	{"storage-not-mounted", false, notMounted},
 	{"drive", false, func(a *app) { a.open(secStorage); a.press1("disk:WDC-WD-C5678") }},
 	{"wizard1", false, func(a *app) { a.open(secStorage); a.press1("create"); a.keys("space", "down") }},
 	{"wizard2", false, func(a *app) { wizard2(a) }},
@@ -74,6 +76,16 @@ var screens = []struct {
 	{"poweroff", false, func(a *app) { a.open(secPower); a.press1("poweroff") }},
 	{"help", false, func(a *app) { a.keys("f1") }},
 	{"quit", false, func(a *app) { a.keys("ctrl+c") }},
+}
+
+// notMounted is a pool that did not come up after a restart.
+func notMounted(a *app) {
+	a.api.Edit("storage", func(d map[string]any) {
+		p := d["pools"].([]any)[0].(map[string]any)
+		p["mounted"], p["health"], p["size"], p["free"] = false, nil, 0, 0
+	})
+	a.open(secStorage)
+	a.keys("f5")
 }
 
 func wizard2(a *app) {
@@ -148,6 +160,9 @@ func TestGoldenOutside(t *testing.T) {
 	kittest.Golden(t, golden("ru-200x60-login"), a.View(), kittest.Screen{W: 200, H: 60, Forbidden: notInFont})
 }
 
+// cutLabel is a name of facts that did not fit its column.
+var cutLabel = regexp.MustCompile(`^.{25}…  `)
+
 // check is what every screen must satisfy whatever it shows.
 func check(t *testing.T, a *app) {
 	t.Helper()
@@ -162,6 +177,11 @@ func check(t *testing.T, a *app) {
 	}
 	if want := 1; marks != want && !a.help && !strings.Contains(flat(v), "↑↓ ") || marks > 1 {
 		t.Errorf("%d rows are marked:\n%s", marks, v)
+	}
+	for _, r := range a.page().rows() {
+		if cutLabel.MatchString(r.text) {
+			t.Errorf("a label is cut: %q", r.text)
+		}
 	}
 	if a.login == nil && !a.help {
 		if keys := a.keysOf(a.page()); width(keys) > minW {

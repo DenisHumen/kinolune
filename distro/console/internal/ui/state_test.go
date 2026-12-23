@@ -131,7 +131,7 @@ func TestQuitWhileLocked(t *testing.T) {
 		t.Error("the server's own screen asks about leaving before the log-in")
 	}
 	a.keys("="+fake.Password, "enter")
-	a.has("Создаю хранилище archive")
+	a.has("Создание хранилища archive")
 }
 
 // The server's own screen does not tell the last administrator's name.
@@ -393,7 +393,7 @@ func TestJournalMouse(t *testing.T) {
 		a := home(t, api)
 		a.open(secJournal)
 		a.press1("alpha-media.service")
-		a.has("запись59", "следим")
+		a.has("запись59", "обновляется")
 		return a
 	}
 	a := open()
@@ -401,7 +401,7 @@ func TestJournalMouse(t *testing.T) {
 		a.run(a.send(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp}))
 		a.View()
 	}
-	a.hasNot("запись59", "следим")
+	a.hasNot("запись59", "обновляется")
 	a = open()
 	at := a.hits[3]
 	for range 2 {
@@ -493,7 +493,7 @@ func TestNetworkMessages(t *testing.T) {
 	a.open(secNetwork)
 	a.press1("net:a7d2e0f4-2b6c-4e8a-9f1d-0c3b5a7e9d21")
 	a.press1("up")
-	a.has("Подключаю HomeWiFi…")
+	a.has("Подключение HomeWiFi…")
 	a.keys("esc")
 	a.press1("net:5b1c3c1e-8f3e-4c39-9c8d-1f2a3b4c5d6e")
 	a.press1("down")

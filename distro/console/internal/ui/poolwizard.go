@@ -266,12 +266,8 @@ func (m *Model) wizardGoal(w *newPool) *page {
 		rows = append(rows, row{})
 		rows = append(rows, m.indented(m.t("pool.goal_"+w.goal+"_text"))...)
 		if a := w.plans[w.goal]; a != nil {
-			tolerates := m.t("tui.none")
-			if a.Plan.Tolerates > 0 {
-				tolerates = m.n("pool.tolerates_count", a.Plan.Tolerates)
-			}
 			rows = append(rows, row{})
-			rows = append(rows, m.facts(m.t("pool.capacity"), m.bytes(a.Plan.Capacity), m.t("pool.tolerates"), tolerates, m.t("pool.layout"), a.Layout)...)
+			rows = append(rows, m.facts(m.t("pool.layout"), m.layoutName(a.Layout))...)
 		}
 		return append(rows, row{}, button("next", m.t("tui.next"), "tui.k.next", func() tea.Cmd {
 			switch e := m.goalTrouble(w, w.goal); {
@@ -291,7 +287,7 @@ func (m *Model) wizardGoal(w *newPool) *page {
 // wizardErase is step 3: the name of the pool, the names of the disks and
 // the password.
 func (m *Model) wizardErase(w *newPool) *page {
-	name := textField("name", "pool.name", false)
+	name := textField("name", "tui.pool_name", false)
 	name.In.CharLimit = 16
 	f := eraseForm("tui.disk_names", name)
 	p := &page{title: m.newPoolTitle, right: m.stepOf(3), needs: []string{"storage", "disks"}, form: f}
@@ -314,15 +310,15 @@ func (m *Model) wizardErase(w *newPool) *page {
 		rows = append(rows, row{}, fields[0], row{})
 		rows = append(rows, m.para(m.t("tui.type_disks", "names", strings.Join(devNames(list), " ")))...)
 		rows = append(rows, fields[1:]...)
-		title := f.Value("name")
-		if title == "" {
-			title = "…"
+		erase := m.t("tui.create_erase")
+		if title := f.Value("name"); title != "" {
+			erase = m.t("pool.create_named", "name", title)
 		}
 		if len(rows)+2 > m.bodyH() {
 			// The warning at the top is out of sight here.
 			rows = append(append(rows, row{}), m.para(m.t("pool.erase_warning"))...)
 		}
-		return append(rows, row{}, button("go", m.t("pool.create_named", "name", title), "tui.k.run", func() tea.Cmd { return m.create(w, p) }))
+		return append(rows, row{}, button("go", erase, "tui.k.run", func() tea.Cmd { return m.create(w, p) }))
 	}
 	return p
 }

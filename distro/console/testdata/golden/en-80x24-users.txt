@@ -2,8 +2,8 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
 
   Summary               │ Users
   Storage         ■     │
-  Shared folders        │ > anna (you)          Administrator   folders: Yes
-  Services        ■     │   boris               User            folders: Yes
+  Shared folders        │ > anna (you)          Administrator   folders: yes
+  Services        ■     │   boris               User            folders: yes
   Network               │
   Updates         ▲     │   Add user…
   Users                 │

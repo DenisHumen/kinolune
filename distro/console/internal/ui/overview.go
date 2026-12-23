@@ -127,10 +127,6 @@ func (m *Model) problems() []problem {
 	if n := data[client.Network](m, "network"); n != nil && slices.Contains([]string{"none", "limited", "portal"}, n.Connectivity) {
 		out = append(out, problem{warn, m.t("net.conn." + n.Connectivity), func() tea.Cmd { return m.goTo(secNetwork, nil) }, secNetwork})
 	}
-	if u := data[client.Update](m, "update"); u != nil && u.Update.Available != nil {
-		out = append(out, problem{warn, m.t("tui.update_ready", "v", u.Update.Available.Name()),
-			func() tea.Cmd { return m.goTo(secUpdates, nil) }, secUpdates})
-	}
 	for _, n := range m.unread() {
 		lv := noticeLevel(n)
 		if lv != warn && lv != bad ||
@@ -140,6 +136,11 @@ func (m *Model) problems() []problem {
 		}
 		title, _ := m.noticeWords(n)
 		out = append(out, problem{lv, title, func() tea.Cmd { return m.push(m.noticePage(n.ID)) }, secOverview})
+	}
+	// After the troubles: an update can wait.
+	if u := data[client.Update](m, "update"); u != nil && u.Update.Available != nil {
+		out = append(out, problem{warn, m.t("tui.update_ready", "v", u.Update.Available.Name()),
+			func() tea.Cmd { return m.goTo(secUpdates, nil) }, secUpdates})
 	}
 	slices.SortStableFunc(out, func(a, b problem) int { return int(b.level) - int(a.level) })
 	return out
@@ -191,19 +192,11 @@ func (m *Model) noticeWords(n client.Notice) (string, string) {
 	}
 	switch n.Code {
 	case "disk_smart":
-		disk := shortDev(p("disk"))
-		if ds := data[client.Disks](m, "disks"); ds != nil {
-			for _, d := range ds.Drives {
-				if slices.Contains(d.Devices, "/dev/"+disk) {
-					disk = driveModel(d)
-				}
-			}
-		}
 		text := m.t("node.n_smart_text")
 		if msg := n.Params["message"]; msg != "" {
 			text += "\n" + msg
 		}
-		return m.t("node.n_smart_title", "model", disk), text
+		return m.t("node.n_smart_title", "model", shortDev(p("disk"))), text
 	case "space_low", "space_full":
 		free := p("free")
 		if b, err := strconv.ParseUint(n.Params["free_bytes"], 10, 64); err == nil {
@@ -213,7 +206,7 @@ func (m *Model) noticeWords(n client.Notice) (string, string) {
 		if f, err := strconv.ParseFloat(share, 64); err == nil {
 			share = percent(f, 100)
 		}
-		return m.t("node.n_space_title", "name", p("path")), m.t("node.n_space_text", "percent", share, "free", free)
+		return m.t("tui.space_title", "name", p("path")), m.t("node.n_space_text", "percent", share, "free", free)
 	case "scrub_errors":
 		return m.t("notice.scrub_errors.title", "pool", p("pool")), m.t("node.n_scrub_text", "errors", p("errors"))
 	case "raid_disk_failed", "raid_degraded", "raid_rebuilt":
@@ -259,24 +252,35 @@ func (m *Model) overviewPage() *page {
 			m.t("node.uptime"), m.duration(time.Duration(s.Uptime)*time.Second),
 			m.t("net.col.address"), m.o.Addr(),
 			m.t("tui.web"), "https://"+s.Hostname+".local")...)
-		if list := m.unread(); len(list) > 0 {
-			rows = append(rows, row{}, row{text: m.t("notice.title"), bold: true})
-			for _, n := range list {
-				title, _ := m.noticeWords(n)
-				rows = append(rows, button("n"+n.ID, m.cols(37, noticeLevel(n).sign()+" "+title, m.when(n.Last)), "tui.k.open",
-					func() tea.Cmd { return m.push(m.noticePage(n.ID)) }))
-			}
-		}
-		return rows
+		// The ones that ask for something are above, or on the page of their
+		// disk or pool.
+		return append(rows, m.noticeRows(func(n client.Notice) bool { return noticeLevel(n) == ok })...)
 	}
 	return p
+}
+
+// noticeRows are the unread notices that match, under their title.
+func (m *Model) noticeRows(match func(client.Notice) bool) []row {
+	var rows []row
+	for _, n := range m.unread() {
+		if !match(n) {
+			continue
+		}
+		if rows == nil {
+			rows = []row{{}, {text: m.t("notice.title"), bold: true}}
+		}
+		title, _ := m.noticeWords(n)
+		rows = append(rows, button("n"+n.ID, m.cols(37, noticeLevel(n).sign()+" "+title, m.when(n.Last)), "tui.k.open",
+			func() tea.Cmd { return m.push(m.noticePage(n.ID)) }))
+	}
+	return rows
 }
 
 // attention is the top of the overview: what to do, or that all is well.
 func (m *Model) attention() []row {
 	list := m.problems()
 	if len(list) > 0 {
-		rows := []row{m.state(list[0].level, m.t("tui.st.warn")), {}}
+		rows := []row{{text: m.t("tui.attention", "n", len(list)), bold: true}}
 		for i, x := range list {
 			rows = append(rows, button("p"+strconv.Itoa(i), x.level.sign()+" "+x.text, "tui.k.open", x.open))
 		}

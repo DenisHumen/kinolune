@@ -106,7 +106,7 @@ func (m *Model) updatesPage() *page {
 		if u.Operation == nil {
 			rows = append(rows, m.updateActions(s)...)
 		}
-		set := strings.ToLower(m.channelName(s.Settings.Channel))
+		set := m.t("tui.channel", "c", strings.ToLower(m.channelName(s.Settings.Channel)))
 		if s.Settings.Window != "" {
 			set += ", " + s.Settings.Window
 		}
@@ -126,13 +126,13 @@ func (m *Model) updateActions(s *client.Update) []row {
 	}
 	const path = "/system/update/"
 	send := func(id, label, method, to string, body any, said string) row {
-		return button(id, m.t(label), "tui.k.run", func() tea.Cmd {
+		return button(id, label, "tui.k.run", func() tea.Cmd {
 			return m.change(method, path+to, body, nil, func() tea.Cmd { m.say(m.t(said), false); return nil })
 		})
 	}
 	var rows []row
 	if u.State == "available" {
-		rows = append(rows, send("download", "upd.download", "POST", "download", nil, "upd.downloading"))
+		rows = append(rows, send("download", m.t("upd.download"), "POST", "download", nil, "upd.downloading"))
 	}
 	ready := u.State == "available" || u.State == "downloaded" || u.State == "staged"
 	if ready {
@@ -147,21 +147,25 @@ func (m *Model) updateActions(s *client.Update) []row {
 		}))
 	}
 	if u.PendingApply {
-		rows = append(rows, send("unwindow", "upd.cancel_window", "DELETE", "apply", nil, "common.saved"))
+		rows = append(rows, send("unwindow", m.t("upd.cancel_window"), "DELETE", "apply", nil, "common.saved"))
 	} else if ready {
-		rows = append(rows, send("window", "upd.apply_window", "POST", "apply", map[string]any{"when": "maintenance"}, "upd.scheduled"))
+		label := m.t("upd.apply_window")
+		if w := s.Settings.Window; w != "" {
+			label = m.t("tui.apply_at", "w", w)
+		}
+		rows = append(rows, send("window", label, "POST", "apply", map[string]any{"when": "maintenance"}, "upd.scheduled"))
 	}
 	if s.Rollback != nil && !s.RollbackQueued {
 		old := s.Rollback.Name()
 		rows = append(rows, button("rollback", more(m.t("tui.rollback_to", "v", old)), "tui.k.run", func() tea.Cmd {
 			return m.guarded(path+"rollback", map[string]any{"reboot": true},
 				func() string { return m.t("node.rollback_q", "v", old) },
-				func() []string { return []string{m.t("upd.rollback_text", "v", old)} },
+				func() []string { return []string{m.t("tui.rollback_text")} },
 				func() string { return m.t("upd.rollback_ok") },
 				func() tea.Cmd { m.say(m.t("upd.rolling_back"), false); return nil })
 		}))
 	}
-	return append(rows, send("check", "upd.check", "POST", "check", nil, "upd.checking"))
+	return append(rows, send("check", m.t("upd.check"), "POST", "check", nil, "upd.checking"))
 }
 
 func (m *Model) updateSettings() *page {

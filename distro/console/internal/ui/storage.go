@@ -4,8 +4,8 @@ package ui
 
 import (
 	"math"
+	"path"
 	"slices"
-	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -18,7 +18,7 @@ import (
 func (m *Model) poolTrouble(p client.Pool) string {
 	switch {
 	case p.Health == nil:
-		return m.t("tui.not_mounted")
+		return m.t("tui.pool_not_mounted")
 	case p.Health.State == "rebuilding":
 		return m.t("tui.pool_rebuilding")
 	}
@@ -43,7 +43,7 @@ func (m *Model) memberName(x client.Member) string {
 	case x.Device != "":
 		return shortDev(x.Device)
 	case x.Devid != 0:
-		return m.t("pool.devid") + " " + strconv.Itoa(x.Devid)
+		return m.t("tui.member", "n", x.Devid)
 	}
 	return m.t("pool.unknown_disk")
 }
@@ -123,7 +123,7 @@ func (m *Model) storagePage() *page {
 		}
 		for _, x := range st.Pools {
 			lv := poolLevel(x)
-			size := m.t("tui.not_mounted")
+			size := m.t("tui.pool_not_mounted")
 			if x.Size > 0 {
 				size = m.bytes(x.Size) + ", " + m.t("pool.used_meta", "p", percent(float64(x.Size-min(x.Free, x.Size)), float64(x.Size)))
 			}
@@ -131,7 +131,7 @@ func (m *Model) storagePage() *page {
 				func() tea.Cmd { return m.push(m.poolPage(x.Name)) }))
 			if lost := len(lostMembers(x)); lost > 0 {
 				rows = append(rows, row{text: "    " + m.n("tui.pool_lost", lost), dim: true})
-			} else if lv != ok {
+			} else if lv != ok && x.Health != nil {
 				rows = append(rows, row{text: "    " + m.poolTrouble(x), dim: true})
 			}
 		}
@@ -140,7 +140,7 @@ func (m *Model) storagePage() *page {
 		}
 		rows = append(rows, row{}, row{text: m.t("tree.drives"), bold: true})
 		for _, d := range ds.Drives {
-			rows = append(rows, m.driveRow(st, d))
+			rows = append(rows, m.driveRow(st, d)...)
 		}
 		if len(ds.Drives) == 0 {
 			rows = append(rows, row{text: "  " + m.t("disk.none")})
@@ -154,20 +154,43 @@ func (m *Model) storagePage() *page {
 	return p
 }
 
-func (m *Model) driveRow(st *client.Storage, d client.Drive) row {
+// driveRow is a drive: its state and what it is used for, on a second line
+// when both do not fit. A disk with files on it is never called free.
+func (m *Model) driveRow(st *client.Storage, d client.Drive) []row {
 	word := m.driveWord(d)
 	use := m.inPool(d)
+	i := slices.IndexFunc(st.Disks, func(c client.Candidate) bool { return c.ID == d.ID })
 	switch {
 	case d.System:
 		use = m.t("node.used_system")
-	case use == "" && slices.ContainsFunc(st.Disks, func(c client.Candidate) bool { return c.ID == d.ID }):
+	case use != "" || i < 0:
+	case st.Disks[i].HasData:
+		use = m.t("tui.has_data")
+	default:
 		use = m.t("tui.disk_free")
 	}
+	var below []row
 	if x := word + ", " + use; use != "" && kit.Width(x) <= bodyW-30 {
-		word = x // the state goes first when there is no room for both
+		word = x
+	} else if use != "" {
+		below = []row{{text: "    " + use, dim: true}}
 	}
-	return button("disk:"+d.ID, m.cols(12, driveLevel(d).sign()+" "+driveDev(d), 9, m.bytes(d.Size), 7, m.temp(d), word), "tui.k.open",
-		func() tea.Cmd { return m.push(m.drivePage(d.ID)) })
+	return append([]row{button("disk:"+d.ID, m.cols(12, driveLevel(d).sign()+" "+driveDev(d), 9, m.bytes(d.Size), 7, m.temp(d), word), "tui.k.open",
+		func() tea.Cmd { return m.push(m.drivePage(d.ID)) })}, below...)
+}
+
+// layoutName is the scheme in the words of the wizard, with its notation; one
+// this program does not know stays as it is.
+func (m *Model) layoutName(s string) string {
+	for _, x := range [][2]string{
+		{"btrfs raid1", "pool.goal_mirror"}, {"btrfs raid1c3", "pool.goal_safe"}, {"btrfs single", "pool.layout_single"},
+		{"mdadm raid5", "pool.goal_balanced"}, {"mdadm raid6", "pool.goal_safe"},
+	} {
+		if rest, found := strings.CutPrefix(s, x[0]); found && (rest == "" || rest[0] == '/' || rest[0] == ',') {
+			return m.t(x[1]) + " (" + x[0] + ")"
+		}
+	}
+	return s
 }
 
 func (m *Model) findPool(name string) (client.Pool, bool) {
@@ -182,7 +205,7 @@ func (m *Model) findPool(name string) (client.Pool, bool) {
 }
 
 func (m *Model) poolPage(name string) *page {
-	p := &page{title: func() string { return m.t("tree.storage") + " / " + name }, needs: []string{"storage", "disks"}}
+	p := &page{title: func() string { return m.t("tree.storage") + " / " + name }, needs: []string{"storage", "disks", "notices"}}
 	p.rows = func() []row {
 		if w := m.waiting("storage"); w != nil {
 			return w
@@ -213,21 +236,23 @@ func (m *Model) poolPage(name string) *page {
 			u := x.Size - min(x.Free, x.Size)
 			used, free = m.usedOf(u, x.Size)+" ("+percent(float64(u), float64(x.Size))+")", m.bytes(x.Free)
 		}
-		rows = append(rows, m.facts(m.t("pool.layout"), x.Layout, m.t("pool.used"), used, m.t("pool.free"), free)...)
+		rows = append(rows, m.facts(m.t("pool.layout"), m.layoutName(x.Layout), m.t("pool.used"), used, m.t("pool.free"), free)...)
 		if x.Health != nil && len(x.Health.Members) > 0 {
 			rows = append(rows, row{}, row{text: m.t("tui.pool_disks"), bold: true})
 			for _, d := range x.Health.Members {
 				rows = append(rows, m.memberRow(d))
 			}
 		}
-		if len(lost) == 0 {
-			return rows
+		switch {
+		case len(lost) == 0:
+		case len(data[client.Storage](m, "storage").Disks) == 0:
+			rows = append(append(rows, row{}), m.para(m.t("pool.replace_need_disk"))...)
+		default:
+			rows = append(rows, row{}, button("replace", more(m.t("pool.replace")), "tui.k.open", func() tea.Cmd { return m.push(m.replacePage(name)) }))
 		}
-		rows = append(rows, row{})
-		if len(data[client.Storage](m, "storage").Disks) == 0 {
-			return append(rows, m.para(m.t("pool.replace_need_disk"))...)
-		}
-		return append(rows, button("replace", more(m.t("pool.replace")), "tui.k.open", func() tea.Cmd { return m.push(m.replacePage(name)) }))
+		return append(rows, m.noticeRows(func(n client.Notice) bool {
+			return strings.HasPrefix(n.Code, "raid_") && path.Base(n.Params["array"]) == name
+		})...)
 	}
 	return p
 }
@@ -291,7 +316,7 @@ func (m *Model) driveByID(id string) (client.Drive, bool) {
 }
 
 func (m *Model) drivePage(id string) *page {
-	p := &page{needs: []string{"disks", "storage"}}
+	p := &page{needs: []string{"disks", "storage", "notices"}}
 	p.title = func() string {
 		name := id
 		if d, found := m.driveByID(id); found {
@@ -341,7 +366,11 @@ func (m *Model) drivePage(id string) *page {
 			rows = append(rows, row{})
 			rows = append(rows, m.para(m.t("disk.replace_advice"))...)
 		}
-		return rows
+		return append(rows, m.noticeRows(func(n client.Notice) bool {
+			return n.Code == "disk_smart" && slices.ContainsFunc(append([]string{d.ID}, d.Devices...), func(x string) bool {
+				return shortDev(x) == shortDev(n.Params["disk"])
+			})
+		})...)
 	}
 	return p
 }

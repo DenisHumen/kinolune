@@ -4,6 +4,7 @@ package ui
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -71,8 +72,9 @@ func (m *Model) networkPage() *page {
 		if len(n.Devices) == 0 {
 			rows = append(rows, row{text: "  " + m.t("net.empty")})
 		}
+		rows = append(rows, m.wifiRows(n)...)
 		rows = append(rows, row{}, row{text: m.t("net.saved"), bold: true})
-		rows = append(rows, m.savedRows(n)...)
+		rows = append(rows, m.savedRows()...)
 		rows = append(rows, row{}, row{text: m.t("tui.home_access"), bold: true})
 		return append(rows, m.openingRows()...)
 	}
@@ -90,7 +92,7 @@ func (m *Model) part(key string) []row {
 	return nil
 }
 
-func (m *Model) savedRows(n *client.Network) []row {
+func (m *Model) savedRows() []row {
 	rows := m.part("connections")
 	if rows == nil {
 		list := data[client.Connections](m, "connections").Connections
@@ -106,6 +108,11 @@ func (m *Model) savedRows(n *client.Network) []row {
 			rows = append(rows, row{text: "  " + m.t("net.saved_empty")})
 		}
 	}
+	return rows
+}
+
+// wifiRows is the switch of Wi-Fi, of a server that has it.
+func (m *Model) wifiRows(n *client.Network) []row {
 	wifi := false
 	for _, d := range n.Devices {
 		wifi = wifi || d.Type == "wifi"
@@ -113,25 +120,42 @@ func (m *Model) savedRows(n *client.Network) []row {
 	switch {
 	case !wifi:
 	case !n.WirelessHW:
-		rows = append(rows, m.indented(m.t("net.wifi_hw_off"))...)
+		return m.indented(m.t("net.wifi_hw_off"))
 	case n.Wireless:
-		rows = append(rows, row{id: "wifi", text: checkbox(true, m.t("net.wifi")), toggle: func() tea.Cmd {
+		return []row{{id: "wifi", text: checkbox(true, m.t("tui.wifi_on")), toggle: func() tea.Cmd {
 			return m.push(m.ask(func() string { return m.t("tui.wifi_off_q") },
 				func() []string { return []string{m.t("tui.net_down_warn")} },
 				func() string { return m.t("net.wifi_off") },
 				"PUT", "/network/wireless", map[string]bool{"enabled": false}, func() string { return m.t("common.saved") }))
-		}})
+		}}}
 	default:
-		rows = append(rows, row{id: "wifi", text: checkbox(false, m.t("net.wifi")), toggle: func() tea.Cmd {
+		return []row{{id: "wifi", text: checkbox(false, m.t("tui.wifi_on")), toggle: func() tea.Cmd {
 			return m.change("PUT", "/network/wireless", map[string]bool{"enabled": true}, nil, m.saved)
-		}})
+		}}}
 	}
-	return rows
+	return nil
 }
 
 func (m *Model) saved() tea.Cmd {
 	m.say(m.t("common.saved"), false)
 	return nil
+}
+
+// openingW is the column of the names of openings.
+const openingW = 30
+
+// openingPorts are the ports of an opening. firewalld names some of them; the
+// names a person knows stand here instead.
+func openingPorts(o client.Opening) string {
+	known := map[string]string{"cockpit": "9090/tcp", "mdns": "mDNS", "ws-discovery": "WS-Discovery"}
+	out := slices.Clone(o.Ports)
+	for _, s := range o.Services {
+		if known[s] != "" {
+			s = known[s]
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, ", ")
 }
 
 // openingRows are the services the home network may reach. SSH stands with
@@ -148,10 +172,12 @@ func (m *Model) openingRows() []row {
 				continue
 			}
 			name := o.Title
-			if m.d.Has("fw." + o.Name) {
+			if o.Name == "cockpit" {
+				name = m.t("tui.cockpit")
+			} else if m.d.Has("fw." + o.Name) {
 				name = m.t("fw." + o.Name)
 			}
-			rows = append(rows, row{id: "fw:" + o.Name, text: checkbox(o.Open, m.cols(26, name, strings.Join(append(o.Ports, o.Services...), ", "))), toggle: func() tea.Cmd {
+			rows = append(rows, row{id: "fw:" + o.Name, text: checkbox(o.Open, m.cols(openingW, name, openingPorts(o))), toggle: func() tea.Cmd {
 				return m.change("PUT", "/firewall/openings/"+url.PathEscape(o.Name), map[string]bool{"open": !o.Open}, nil, m.saved)
 			}})
 		}
@@ -160,24 +186,23 @@ func (m *Model) openingRows() []row {
 		return append(rows, x...)
 	}
 	s := data[client.SSH](m, "ssh")
-	return append(rows, row{id: "ssh", text: checkbox(s.Enabled, m.cols(26, m.t("tui.ssh"), m.n("tui.keys", s.Keys))), toggle: func() tea.Cmd { return m.push(m.sshPage()) }})
+	return append(rows, row{id: "ssh", text: checkbox(s.Enabled, m.cols(openingW, m.t("tui.ssh"), m.n("tui.keys", s.Keys))), toggle: func() tea.Cmd { return m.push(m.sshPage()) }})
 }
 
 // sshPage asks before the way into the server opens or closes.
 func (m *Model) sshPage() *page {
 	s := data[client.SSH](m, "ssh")
-	title := func() string { return m.t("ssh.title") }
-	set := func(on bool, text, act string) *page {
-		return m.ask(title, func() []string { return []string{m.t(text)} }, func() string { return m.t(act) },
+	set := func(on bool, title, text, act string) *page {
+		return m.ask(func() string { return m.t(title) }, func() []string { return []string{m.t(text)} }, func() string { return m.t(act) },
 			"PUT", "/ssh", map[string]bool{"enabled": on}, func() string { return m.t("common.saved") })
 	}
 	switch {
 	case s.Enabled:
-		return set(false, "tui.ssh_off_text", "tui.ssh_off")
+		return set(false, "tui.ssh_off_q", "tui.ssh_off_text", "tui.ssh_off")
 	case s.Keys == 0:
-		return &page{title: title, rows: func() []row { return m.para(m.t("tui.ssh_no_keys")) }}
+		return &page{title: func() string { return m.t("tui.ssh") }, rows: func() []row { return m.para(m.t("tui.ssh_no_keys")) }}
 	}
-	return set(true, "ssh.confirm", "tui.ssh_on")
+	return set(true, "tui.ssh_on_q", "tui.ssh_on_text", "tui.ssh_on")
 }
 
 // connectionPage is a saved network. Its address is changed nowhere yet: the

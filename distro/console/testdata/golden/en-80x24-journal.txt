@@ -21,4 +21,4 @@ Today
 
 
 ────────────────────────────────────────────────────────────────────────────────
-↑↓ select · E errors · F follow · / search · Esc back · ? help
+Enter full line · E errors · F follow · / search · Esc back · ? help

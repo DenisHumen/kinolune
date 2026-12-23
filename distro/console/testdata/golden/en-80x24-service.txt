@@ -2,16 +2,16 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
 
   Summary               │ Services / Shared folders (SMB)
   Storage         ■     │
-  Shared folders        │ ■ Not working
-  Services        ■     │   Last result: Exited with an error
+  Shared folders        │ ■ Not working since 25 Nov, 07:59
+  Services        ■     │   Last result: exited with an error
   Network               │
   Updates         ▲     │ Unit            smb.service
   Users                 │ Starts at boot  Yes
-  Log                   │ Since           25 Nov, 07:59
-  Power                 │ Restarts        2
-                        │
+  Log                   │ Restarts        2
+  Power                 │
                         │ > Restart
                         │   Open log
+                        │
                         │
                         │
                         │

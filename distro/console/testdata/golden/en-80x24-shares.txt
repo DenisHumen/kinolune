@@ -2,23 +2,23 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
 
   Summary               │ Shared folders
   Storage         ■     │
-  Shared folders        │ ■ Not working
-  Services        ■     │   File sharing is stopped. Restart it from Services.
-  Network               │ > Open service
-  Updates         ▲     │
-  Users                 │ Media library
-  Log                   │   \\kinolune\Media
-  Power                 │   smb://kinolune.local/Media
+  Shared folders        │ ■ File sharing is not working
+  Services        ■     │
+  Network               │ > Restart
+  Updates         ▲     │   Open log
+  Users                 │
+  Log                   │ Media library
+  Power                 │   Windows       \\kinolune\Media
+                        │   Mac, phone    smb://kinolune.local/Media
                         │   [ ] Open without a password, read only
                         │
                         │ Personal folders
-                        │   \\kinolune\Users
-                        │   smb://kinolune.local/Users
+                        │   Windows       \\kinolune\Users
+                        │   Mac, phone    smb://kinolune.local/Users
                         │
                         │ Time Machine backups
-                        │   smb://kinolune.local/TimeMachine
+                        │   Mac           smb://kinolune.local/TimeMachine
                         │   [x] Mac computers back up to the server
                         │
-                        │
 ────────────────────────────────────────────────────────────────────────────────
-↑↓ select · Enter open · Esc back · ? help
+↑↓ select · Enter confirm · Esc back · ? help

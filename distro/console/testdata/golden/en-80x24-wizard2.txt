@@ -7,16 +7,16 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Network               │   ( ) Most space          8.0 TB
   Updates         ▲     │ > (*) Mirror              4.0 TB
   Users                 │   ( ) Balance             4.0 TB
-  Log                   │   ( ) Safe                needs 3 disks
+  Log                   │   ( ) Safe                needs at least 3 disks
   Power                 │
                         │   Every file on two disks: half the space, one disk
                         │   may fail.
                         │
-                        │ Space for files      4.0 TB
-                        │ Disks that may fail  1 disk
-                        │ Layout               btrfs raid1/raid1
+                        │ Layout  Mirror (btrfs raid1)
                         │
                         │   Next
+                        │
+                        │
                         │
                         │
                         │

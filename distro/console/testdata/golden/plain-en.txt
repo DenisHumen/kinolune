@@ -30,7 +30,8 @@ Storage
 Drives
 2) [ok] nvme0n1  500 GB  38 C  OK, system
 3) [ok] sdb  4.0 TB  35 C  OK, media
-4) [!!] sdc  4.0 TB  41 C  Needs attention, free
+4) [!!] sdc  4.0 TB  41 C  Needs attention
+has data
 5) [ok] sdd  4.0 TB  33 C  OK, free
 6) [--] sde  8.0 TB  -  State unknown, free
 7) [XX] sdf  64 GB  -  Failing - replace
@@ -41,16 +42,15 @@ Number: 1
 
 Storage / media
 [!!] Needs attention
-The array is missing a disk. Files are safe, but the
-next failure loses them: replace the disk.
+A disk is missing. Files are safe, but if one more fails they may be lost. Replace the disk.
 
-Layout  btrfs raid1/raid1
+Layout  Mirror (btrfs raid1)
 Used  2.8 of 4.0 TB (70 %)
 Free  1.2 TB
 
 Disks in the pool
 [ok] sdb1  Healthy  errors: 0
-[XX] ID 2  Missing
+[XX] disk 2  Missing
 
 1) Replace disk...
 0) Back
@@ -63,7 +63,8 @@ Storage
 Drives
 2) [ok] nvme0n1  500 GB  38 C  OK, system
 3) [ok] sdb  4.0 TB  35 C  OK, media
-4) [!!] sdc  4.0 TB  41 C  Needs attention, free
+4) [!!] sdc  4.0 TB  41 C  Needs attention
+has data
 5) [ok] sdd  4.0 TB  33 C  OK, free
 6) [--] sde  8.0 TB  -  State unknown, free
 7) [XX] sdf  64 GB  -  Failing - replace

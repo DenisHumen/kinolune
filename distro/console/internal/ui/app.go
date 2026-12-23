@@ -435,6 +435,8 @@ type row struct {
 	id   string
 	text string
 	full string // the text not cut to the screen, for the plain mode
+	// cont is a line of a paragraph after the first, whose full has them all.
+	cont bool
 	bold bool
 	dim  bool
 	verb string // what Enter does, a tui.k.* key
@@ -919,8 +921,14 @@ func (m *Model) confirmPage(title func() string, body func() []string, ok func()
 // para is a paragraph.
 func (m *Model) para(s string) []row {
 	var out []row
-	for _, l := range kit.Wrap(m.a(s), bodyW) {
-		out = append(out, row{text: l})
+	for _, p := range strings.Split(s, "\n") {
+		for i, l := range kit.Wrap(m.a(p), bodyW) {
+			r := row{text: l, cont: i > 0}
+			if i == 0 {
+				r.full = p
+			}
+			out = append(out, r)
+		}
 	}
 	return out
 }
@@ -928,8 +936,14 @@ func (m *Model) para(s string) []row {
 // indented is a paragraph two cells to the right, dim.
 func (m *Model) indented(s string) []row {
 	var out []row
-	for _, l := range kit.Wrap(m.a(s), bodyW-2) {
-		out = append(out, row{text: "  " + l, dim: true})
+	for _, p := range strings.Split(s, "\n") {
+		for i, l := range kit.Wrap(m.a(p), bodyW-2) {
+			r := row{text: "  " + l, dim: true, cont: i > 0}
+			if i == 0 {
+				r.full = p
+			}
+			out = append(out, r)
+		}
 	}
 	return out
 }

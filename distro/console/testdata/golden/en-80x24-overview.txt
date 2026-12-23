@@ -1,15 +1,14 @@
 Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
 
-> Summary               │ Summary                                              ↓
+> Summary               │ Summary
   Storage         ■     │
-  Shared folders        │ ■ Needs attention
-  Services        ■     │
-  Network               │   ■ Disk sdf is failing
-  Updates         ▲     │   ■ Not working: Shared folders (SMB)
-  Users                 │   ▲ Pool media: a disk is missing
-  Log                   │   ▲ Disk sdc is wearing out
+  Shared folders        │ Needs attention: 6
+  Services        ■     │   ■ Disk sdf is failing
+  Network               │   ■ Shared folders (SMB): not working
+  Updates         ▲     │   ▲ Pool media: a disk is missing
+  Users                 │   ▲ Disk sdc is wearing out
+  Log                   │   ▲ /srv/media is almost full
   Power                 │   ▲ Update 45.20261218.1 is available
-                        │   ▲ /srv/media is almost full
                         │
                         │ CPU         25 %   ████░░░░░░░░░░░░  4 cores
                         │ Memory      25 %   ████░░░░░░░░░░░░  4.1 of 16 GB
@@ -18,6 +17,7 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
                         │ Uptime   3 d 4 h
                         │ Address  192.168.1.20
                         │ Web      https://kinolune.local
+                        │
                         │
                         │
 ────────────────────────────────────────────────────────────────────────────────

@@ -117,7 +117,7 @@ func (m *Model) journalPage(unit string) *page {
 			}
 			at := e.Time.Local().Format("15:04:05")
 			line := at + " " + kit.Pad(m.a(sign), kit.Width(m.a("■"))) + " " + strings.ReplaceAll(e.Message, "\n", " ")
-			r := button(id, m.cut(line, minW-2), "tui.k.open", func() tea.Cmd {
+			r := button(id, m.cut(line, minW-2), "tui.k.line", func() tea.Cmd {
 				follow = false
 				return m.push(m.entryPage(unit, e))
 			})

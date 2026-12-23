@@ -72,7 +72,7 @@ func TestCreatePool(t *testing.T) {
 		"2", "sdd sdc", // disks
 		"3", fake.Password, // password
 		"4", "0", "0", "0")
-	if !strings.Contains(out, "Создаю хранилище archive") || !strings.Contains(out, "Хранилище archive") {
+	if !strings.Contains(out, "Создание хранилища archive") || !strings.Contains(out, "Хранилище archive") {
 		t.Error(out)
 	}
 	sent := api.Sent()
@@ -193,5 +193,14 @@ func TestASCIIBytes(t *testing.T) {
 		if b >= 0x7f {
 			t.Fatalf("byte %#x in %q", b, out)
 		}
+	}
+}
+
+// A paragraph is one line: the terminal wraps it, a screen reader does not
+// stop in the middle of a sentence.
+func TestParagraph(t *testing.T) {
+	out := talk(t, fake.New(t).Home(), "ru", fake.User, fake.Password, "2", "1", "0", "0", "0")
+	if !strings.Contains(out, "\nНе хватает диска. Файлы целы, но если откажет ещё один, они могут пропасть. Замените диск.\n") {
+		t.Error(out)
 	}
 }

@@ -34,7 +34,7 @@ func (m *Model) usersPage() *page {
 			if name == m.c.User() {
 				name += " " + m.t("tui.you")
 			}
-			rows = append(rows, button("user:"+u.Name, m.cols(20, name, 16, m.role(u), m.t("tui.folders")+": "+yesNo(m, u.NAS)), "tui.k.open",
+			rows = append(rows, button("user:"+u.Name, m.cols(20, name, 16, m.role(u), m.t("tui.folders")+": "+lower(yesNo(m, u.NAS))), "tui.k.open",
 				func() tea.Cmd { return m.push(m.userPage(u.Name)) }))
 		}
 		rows = append(rows, row{}, button("add", more(m.t("node.user_add")), "tui.k.open", func() tea.Cmd { return m.push(m.addUser()) }), row{})
@@ -212,7 +212,7 @@ func (m *Model) deletePage(u client.User) *page {
 		title: func() string { return act() + "?" },
 		act:   act,
 		intro: func() []string {
-			return []string{m.t("users.delete_text", "name", u.Name), m.t("common.type_to_confirm", "text", u.Name)}
+			return []string{m.t("tui.delete_text", "name", u.Name), m.t("common.type_to_confirm", "text", u.Name)}
 		},
 		fields: []*kit.Field{textField("name", "tui.user_name", false)},
 		check: func(f *kit.Form) (string, string) {

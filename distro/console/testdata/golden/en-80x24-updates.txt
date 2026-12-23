@@ -14,10 +14,10 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
                         │
                         │ > Download update
                         │   Install now…
-                        │   Install in maintenance window
+                        │   Install at 03:00-05:00
                         │   Roll back to 45.20261120.1…
                         │   Check for updates
-                        │   Settings: stable, 03:00-05:00
+                        │   Settings: stable channel, 03:00-05:00
                         │
                         │
 ────────────────────────────────────────────────────────────────────────────────

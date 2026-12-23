@@ -122,7 +122,7 @@ func wizardTo3(t *testing.T) *app {
 		return nil
 	})
 	a.press1("next")
-	a.has("2 из 3", "(*) ", "нужно 3 диска", "4,0 ТБ")
+	a.has("2 из 3", "(*) ", "нужно хотя бы 3 диска", "4,0 ТБ")
 	a.choose("safe")
 	a.keys("space")
 	a.press1("next")
@@ -155,7 +155,7 @@ func TestCreatePool(t *testing.T) {
 		t.Error("the password is on the screen")
 	}
 	cmd := a.send(kittest.Key(t, "enter"))
-	a.has("Выполняется", "Создаю хранилище archive", "0:00")
+	a.has("Выполняется", "Создание хранилища archive", "0:00")
 	a.hasNot("%")
 	a.now = a.now.Add(75 * time.Second)
 	a.has("1:15")
@@ -197,7 +197,7 @@ func TestLockWhileWorking(t *testing.T) {
 	}
 	a.keys("="+fake.Password, "enter")
 	a.o.Still = true
-	a.has("Создаю хранилище archive")
+	a.has("Создание хранилища archive")
 	a.run(cmd)
 	a.has("Хранилище archive")
 }
@@ -207,9 +207,9 @@ func TestReplaceDisk(t *testing.T) {
 	a.keys("enter", "enter") // the first problem of the overview
 	a.open(secStorage)
 	a.press1("pool:media")
-	a.has("не хватает диска", "Отсутствует", "2,8 из 4,0 ТБ (70 %)")
+	a.has("Не хватает диска", "Отсутствует", "2,8 из 4,0 ТБ (70 %)")
 	a.press1("replace")
-	a.has("ID 2", "Выберите")
+	a.has("отсутствующего (диск 2)", "Выберите")
 	a.choose("WDC-WD-D9012")
 	a.keys("space")
 	a.typed("disks", "sde")
@@ -256,7 +256,7 @@ func TestUpdateApply(t *testing.T) {
 	a.press1("ok")
 	a.has("Установить обновление 45.20261218.1?", "Подтверждение устарело")
 	a.press1("ok")
-	a.has("Устанавливаю обновление и перезагружаюсь…")
+	a.has("Установка обновления, затем перезагрузка…")
 	a.sent(`POST /system/update/apply {"when":"now"}`, `POST /system/update/apply {"when":"now"}`,
 		`POST /system/update/apply {"confirm":"t3","when":"now"}`, `POST /system/update/apply {"when":"now"}`,
 		`POST /system/update/apply {"confirm":"t4","when":"now"}`)
@@ -267,7 +267,7 @@ func TestUpdateOther(t *testing.T) {
 	a.open(secUpdates)
 	a.press1("download")
 	a.press1("window")
-	a.has("Обновление установится в окне обслуживания.")
+	a.has("Обновление установится в назначенное время.")
 	a.press1("rollback")
 	a.has("Откатить к 45.20261120.1?")
 	a.press1("ok")
@@ -313,7 +313,7 @@ func TestPower(t *testing.T) {
 	a.has("Выключить сервер?", "Медиасервер: идёт воспроизведение")
 	a.press1("ok")
 	a.sent(`POST /power/poweroff {}`, `POST /power/poweroff {"confirm":"t2"}`)
-	a.has("Выключаюсь…")
+	a.has("Выключение…")
 	a.open(secPower)
 	a.press1("logout")
 	if a.login == nil || a.api.Sessions() != 0 {
@@ -421,7 +421,9 @@ func TestServices(t *testing.T) {
 	a.open(secServices)
 	a.press1("smb.service")
 	a.has("Не работает")
+	a.has("Не работает с 25 ноя, 07:59", "Последний результат: завершилась с ошибкой")
 	a.press1("restart")
+	a.has("Перезапущено: Общие папки (SMB)")
 	a.sent(`POST /services/smb.service/restart null`)
 	a.keys("esc")
 	a.press1("alpha-admin.service")
@@ -441,7 +443,7 @@ func TestJournal(t *testing.T) {
 	a := home(t, api)
 	a.open(secJournal)
 	a.press1("alpha-media.service")
-	a.has("Журнал / Медиасервер", "6 строк, следим", "Сегодня", "Playback started")
+	a.has("Журнал / Медиасервер", "6 строк, обновляется", "Сегодня", "Playback started")
 	if strings.Contains(a.View(), "\x1b[2J") {
 		t.Error("a control sequence reached the terminal")
 	}
@@ -456,14 +458,16 @@ func TestJournal(t *testing.T) {
 	a.keys("enter")
 	a.has("Запись", "Library scan finished in 9 min")
 	a.keys("esc", "f", "f")
-	a.hasNot("следим")
+	a.hasNot("обновляется")
 	a.sent()
 }
 
 func TestNotice(t *testing.T) {
 	a := home(t, fake.New(t).Home())
 	a.keys("enter")
-	a.press1("nid-space_low")
+	a.has("Требует внимания: 6", "▲ Папка /srv/media почти заполнена")
+	a.hasNot("Уведомления") // nothing is told twice
+	a.press1("p4")
 	a.has("/srv/media почти заполнена", "Занято 87 %")
 	a.press1("hide")
 	a.has("Обзор")
@@ -598,4 +602,90 @@ func TestSameNames(t *testing.T) {
 	if sameNames("", nil) {
 		t.Error("nothing is not a name")
 	}
+}
+
+// The page of the shared folders repairs them itself.
+func TestSharesRestart(t *testing.T) {
+	a := home(t, fake.New(t).Home())
+	a.open(secShares)
+	a.has("■ Общий доступ к файлам не работает", "Windows \\\\kinolune\\Media", "Mac, телефон smb://kinolune.local/Media", "Mac smb://kinolune.local/TimeMachine")
+	a.press1("restart")
+	a.has("Перезапущено: Общие папки (SMB)", "Медиатека")
+	a.sent(`POST /services/smb.service/restart null`)
+}
+
+// A notice about a listed disk or pool is not a second problem of the
+// overview, but it can be read and hidden on the page of the disk or pool.
+func TestNoticeOfDiskAndPool(t *testing.T) {
+	api := fake.New(t).Home()
+	api.Edit("notices", func(d map[string]any) {
+		n := d["notices"].([]any)
+		raid := map[string]any{"code": "raid_degraded", "id": "id-raid", "level": "critical", "last": "2026-12-20T09:00:00Z",
+			"params": map[string]any{"array": "media"}, "read": false}
+		whole := map[string]any{"code": "raid_rebuilt", "id": "id-whole", "level": "info", "last": "2026-12-19T09:00:00Z",
+			"params": map[string]any{"array": "other"}, "read": false}
+		d["notices"] = append(n, raid, whole)
+	})
+	for i, id := range []string{"id-space_low", "id-disk_smart", "id-raid"} {
+		api.On("POST /notices/"+id+"/read", func(fake.Request) *fake.Answer {
+			api.Edit("notices", func(d map[string]any) { d["notices"].([]any)[i].(map[string]any)["read"] = true })
+			return nil
+		})
+	}
+	a := home(t, api)
+	a.has("Требует внимания: 6")
+	a.hasNot("без запаса")
+	a.open(secOverview)
+	a.choose("nid-whole") // news stays in its list
+	a.open(secStorage)
+	a.press1("disk:WDC-WD-C5678")
+	a.press1("nid-disk_smart")
+	a.has("Диск sdc изнашивается", "Reallocated sectors")
+	a.press1("hide")
+	a.has("Хранилище / sdc")
+	a.hasNot("Уведомления")
+	a.keys("esc")
+	a.press1("pool:media")
+	a.press1("nid-raid")
+	a.press1("hide")
+	a.has("Хранилище / media")
+	a.hasNot("Уведомления")
+	a.sent(`POST /notices/id-disk_smart/read null`, `POST /notices/id-raid/read null`)
+}
+
+// A disk with files on it is not called free, whatever its state is.
+func TestDiskWithData(t *testing.T) {
+	api := fake.New(t).Home()
+	api.Edit("storage", func(d map[string]any) { d["disks"].([]any)[1].(map[string]any)["has_data"] = true })
+	for lang, want := range map[string][]string{"ru": {"есть данные", "свободен"}, "uk": {"є дані", "вільний"}, "en": {"has data", "free"}} {
+		a := home(t, api, func(o *Options) { o.Lang = lang })
+		a.open(secStorage)
+		v := a.View()
+		if strings.Count(v, want[0]) != 2 || strings.Count(v, want[1]) != 1 {
+			t.Errorf("%s:\n%s", lang, v)
+		}
+	}
+}
+
+func TestLayoutName(t *testing.T) {
+	m := New(Options{Client: fake.New(t).Client(), Lang: "ru"})
+	for in, want := range map[string]string{"btrfs raid1/raid1": "Зеркало (btrfs raid1)", "btrfs raid1c3/raid1c3": "Надёжно (btrfs raid1c3)",
+		"btrfs single/dup": "Без копии (btrfs single)", "mdadm raid5, btrfs single/dup": "Баланс (mdadm raid5)",
+		"mdadm raid6, btrfs single/dup": "Надёжно (mdadm raid6)", "btrfs raid10/raid1": "btrfs raid10/raid1", "zfs": "zfs", "": ""} {
+		if got := m.layoutName(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+// What the line of keys promises: the arrows change a choice.
+func TestChoiceKeys(t *testing.T) {
+	a := home(t, fake.New(t).Home())
+	a.open(secUpdates)
+	a.press1("settings")
+	a.has("Канал < Стабильный >", "←→ изменить")
+	a.keys("right")
+	a.has("Канал < Бета >")
+	a.keys("left")
+	a.has("Канал < Стабильный >")
 }

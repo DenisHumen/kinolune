@@ -2,14 +2,13 @@
 
                                                             > Summary               │ Summary
                                                               Storage         ■     │
-                                                              Shared folders        │ ■ Needs attention
-                                                              Services        ■     │
-                                                              Network               │   ■ Disk sdf is failing
-                                                              Updates         ▲     │   ■ Not working: Shared folders (SMB)
-                                                              Users                 │   ▲ Pool media: a disk is missing
-                                                              Log                   │   ▲ Disk sdc is wearing out
+                                                              Shared folders        │ Needs attention: 6
+                                                              Services        ■     │   ■ Disk sdf is failing
+                                                              Network               │   ■ Shared folders (SMB): not working
+                                                              Updates         ▲     │   ▲ Pool media: a disk is missing
+                                                              Users                 │   ▲ Disk sdc is wearing out
+                                                              Log                   │   ▲ /srv/media is almost full
                                                               Power                 │   ▲ Update 45.20261218.1 is available
-                                                                                    │   ▲ /srv/media is almost full
                                                                                     │
                                                                                     │ CPU         25 %   ████░░░░░░░░░░░░  4 cores
                                                                                     │ Memory      25 %   ████░░░░░░░░░░░░  4.1 of 16 GB
@@ -19,9 +18,10 @@
                                                                                     │ Address  192.168.1.20
                                                                                     │ Web      https://kinolune.local
                                                                                     │
-                                                                                    │ Notices
-                                                                                    │   ▲ /srv/media is almost full          Today, 12:00
-                                                                                    │   ▲ Disk WDC WD40EFRX is wearing out   Today, 12:00
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
                                                                                     │
                                                                                     │
                                                                                     │

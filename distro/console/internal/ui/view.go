@@ -279,6 +279,9 @@ func (m *Model) keysOf(p *page) string {
 		space := ""
 		if r.toggle != nil || r.field != nil && r.field.Kind != kit.Text {
 			space = "tui.k.mark"
+			if r.field != nil && r.field.Kind == kit.Choice {
+				space = "tui.k.change"
+			}
 		}
 		verb := r.verb
 		if r.field != nil {
@@ -290,7 +293,7 @@ func (m *Model) keysOf(p *page) string {
 		return m.keyLine("tui.k.move", "tui.k.toggle", "tui.k.back", "tui.k.help")
 	}
 	if p.wide {
-		return m.keyLine("tui.k.move", p.hint, "tui.k.back", "tui.k.help")
+		return m.keyLine(r.verb, p.hint, "tui.k.back", "tui.k.help") // no room for the arrows
 	}
 	return m.keyLine("tui.k.move", r.verb, p.hint, "tui.k.back", "tui.k.help")
 }

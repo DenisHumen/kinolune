@@ -3,16 +3,16 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Summary               │ Storage / media
   Storage         ■     │
   Shared folders        │ ▲ Needs attention
-  Services        ■     │   The array is missing a disk. Files are safe, but the
-  Network               │   next failure loses them: replace the disk.
+  Services        ■     │   A disk is missing. Files are safe, but if one more
+  Network               │   fails they may be lost. Replace the disk.
   Updates         ▲     │
-  Users                 │ Layout  btrfs raid1/raid1
+  Users                 │ Layout  Mirror (btrfs raid1)
   Log                   │ Used    2.8 of 4.0 TB (70 %)
   Power                 │ Free    1.2 TB
                         │
                         │ Disks in the pool
                         │   ● sdb1       Healthy           errors: 0
-                        │   ■ ID 2       Missing
+                        │   ■ disk 2     Missing
                         │
                         │ > Replace disk…
                         │

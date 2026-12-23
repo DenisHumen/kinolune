@@ -16,8 +16,8 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
                         │
                         │ Copy the files you need off this drive and replace it.
                         │
-                        │
-                        │
+                        │ Notices
+                        │   ▲ Disk sdc is wearing out            Today, 12:00
                         │
                         │
 ────────────────────────────────────────────────────────────────────────────────

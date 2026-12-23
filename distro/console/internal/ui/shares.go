@@ -20,6 +20,7 @@ func (m *Model) sharesPage() *page {
 			})
 		}
 	}
+	address := func(who, where string) row { return row{text: "  " + m.cols(14, who, where)} }
 	p.rows = func() []row {
 		if w := m.waiting("sharing"); w != nil {
 			return w
@@ -27,11 +28,11 @@ func (m *Model) sharesPage() *page {
 		var rows []row
 		if sv := data[client.Services](m, "services"); sv != nil {
 			if i := slices.IndexFunc(sv.Services, func(s client.Service) bool { return s.Name == "smb.service" }); i >= 0 {
-				smb := sv.Services[i]
-				rows = append(rows, m.serviceState(smb))
-				if serviceLevel(smb) == bad {
-					rows = append(rows, m.indented(m.t("share.smb_failed"))...)
-					rows = append(rows, button("smb", m.t("share.smb_open"), "tui.k.open", func() tea.Cmd { return m.goTo(secServices, m.servicePage(smb.Name)) }))
+				if smb := sv.Services[i]; serviceLevel(smb) == bad {
+					rows = append(rows, m.state(bad, m.t("tui.share_failed")), row{})
+					rows = append(rows, m.serviceActions(smb)...)
+				} else {
+					rows = append(rows, m.serviceState(smb))
 				}
 				rows = append(rows, row{})
 			}
@@ -48,10 +49,14 @@ func (m *Model) sharesPage() *page {
 			rows = append(rows, row{text: name, bold: true})
 			tm := s.Name == "TimeMachine"
 			if !tm {
-				rows = append(rows, row{text: `  \\` + m.info.Hostname + `\` + s.Name})
+				rows = append(rows, address("Windows", `\\`+m.info.Hostname+`\`+s.Name))
 			}
 			if !tm || sh.TimeMachine {
-				rows = append(rows, row{text: "  smb://" + m.info.Hostname + ".local/" + s.Name})
+				who := m.t("tui.mac_phone")
+				if tm {
+					who = "Mac"
+				}
+				rows = append(rows, address(who, "smb://"+m.info.Hostname+".local/"+s.Name))
 			}
 			switch {
 			case s.Name == "Media":

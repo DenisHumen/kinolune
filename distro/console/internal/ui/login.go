@@ -85,7 +85,7 @@ func (m *Model) toLogin(why string, locked bool) {
 		}
 		rows = append(rows, row{}, row{})
 		if m.info.Hostname != "" {
-			rows = append(rows, row{text: m.t("tui.web") + ": https://" + m.info.Hostname + ".local"})
+			rows = append(rows, row{text: m.t("tui.web_at", "url", "https://"+m.info.Hostname+".local")})
 		}
 		if !m.o.ASCII {
 			rows = append(rows, row{text: m.t("common.language") + ": " + i18n.Names[m.d.Lang] + " (F2)"})
