@@ -1,0 +1,38 @@
+{
+  "booted": {
+    "digest": "sha256:45.20261201.1",
+    "version": "45.20261201.1"
+  },
+  "os_version": "45.20261201.1",
+  "rollback": {
+    "digest": "sha256:45.20261120.1",
+    "version": "45.20261120.1"
+  },
+  "rollback_queued": false,
+  "settings": {
+    "auto": "download",
+    "channel": "stable",
+    "window": "03:00-05:00"
+  },
+  "tracking": "ghcr.io/denishumen/alpha-os:stable",
+  "update": {
+    "available": {
+      "digest": "sha256:45.20261218.1",
+      "version": "45.20261218.1"
+    },
+    "current_version": "45.20261201.1",
+    "last_check": "2026-12-20T10:00:00Z",
+    "operation": null,
+    "pending_apply": false,
+    "rollout": {
+      "allowed": true,
+      "notes": {
+        "en": "Faster library scans. HDMI audio fixed.",
+        "ru": "Быстрее сканирование медиатеки. Исправлен звук по HDMI.",
+        "uk": "Швидше сканування медіатеки. Виправлено звук через HDMI."
+      },
+      "size": 734003200
+    },
+    "state": "available"
+  }
+}

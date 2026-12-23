@@ -5,6 +5,7 @@ go 1.24.2
 toolchain go1.24.13
 
 require (
+	github.com/DenisHumen/kinolune/distro/console v0.0.0
 	github.com/charmbracelet/bubbles v1.0.1
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
@@ -36,3 +37,7 @@ require (
 	golang.org/x/sys v0.38.0 // indirect
 	golang.org/x/text v0.28.0 // indirect
 )
+
+replace github.com/DenisHumen/kinolune/distro/console => ../console
+
+replace github.com/DenisHumen/kinolune/distro/i18n => ../i18n

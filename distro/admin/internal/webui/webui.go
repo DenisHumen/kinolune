@@ -19,6 +19,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/DenisHumen/kinolune/distro/i18n"
 )
 
 //go:embed static
@@ -43,27 +45,37 @@ var assets = func() map[string]asset {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(b)
-		ct := mime.TypeByExtension(path.Ext(p))
-		switch path.Ext(p) {
-		case ".js":
-			ct = "text/javascript; charset=utf-8"
-		case ".json":
-			ct = "application/json"
-		case ".svg":
-			ct = "image/svg+xml"
-		}
-		if ct == "" {
-			ct = "application/octet-stream"
-		}
-		m[strings.TrimPrefix(p, "static/")] = asset{body: b, ctype: ct, etag: `"` + hex.EncodeToString(sum[:8]) + `"`}
+		m[strings.TrimPrefix(p, "static/")] = newAsset(p, b)
 		return nil
 	})
 	if err != nil {
 		panic(err)
 	}
+	// The strings are shared with the terminal interface (distro/i18n).
+	for _, l := range i18n.Langs {
+		name := l + ".json"
+		b, _ := i18n.File(name)
+		m["i18n/"+name] = newAsset(name, b)
+	}
 	return m
 }()
+
+func newAsset(p string, b []byte) asset {
+	sum := sha256.Sum256(b)
+	ct := mime.TypeByExtension(path.Ext(p))
+	switch path.Ext(p) {
+	case ".js":
+		ct = "text/javascript; charset=utf-8"
+	case ".json":
+		ct = "application/json"
+	case ".svg":
+		ct = "image/svg+xml"
+	}
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	return asset{body: b, ctype: ct, etag: `"` + hex.EncodeToString(sum[:8]) + `"`}
+}
 
 // Names lists the embedded files (relative to Prefix), for tests.
 func Names() []string {
