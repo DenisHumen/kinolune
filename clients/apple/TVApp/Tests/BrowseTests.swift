@@ -168,6 +168,42 @@ final class BrowseTests: XCTestCase {
         XCTAssertFalse(model.home.recentMovies.contains { $0.id == "m3" })
     }
 
+    // BUG-261: another profile whose lists cannot be read sees nothing of
+    // the one before.
+    @MainActor
+    func testAnotherProfileLeavesNothingBehind() async {
+        let library = ShrinkingLibrary()
+        let model = BrowseModel { library }
+        await model.load()
+        XCTAssertFalse(model.movies.isEmpty)
+        library.breakHome()
+        model.clear()
+        await model.load()
+        guard case .failed = model.phase else { return XCTFail("\(model.phase)") }
+        XCTAssertTrue(model.home.isEmpty)
+        XCTAssertTrue(model.movies.isEmpty)
+        XCTAssertTrue(model.shows.isEmpty)
+    }
+
+    // BUG-261: a load that began for the profile before (a scan ended) is
+    // dropped when it ends after the switch.
+    @MainActor
+    func testAReadOfTheProfileBeforeIsDropped() async throws {
+        let library = ShrinkingLibrary()
+        let model = BrowseModel { library }
+        library.holdHome(true)
+        let old = Task { await model.load() }
+        for _ in 0 ..< 500 where !library.homeAsked { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(library.homeAsked)
+        model.clear()
+        library.holdHome(false)
+        await old.value
+        XCTAssertTrue(model.home.isEmpty)
+        XCTAssertTrue(model.movies.isEmpty)
+        await model.load()
+        XCTAssertFalse(model.movies.isEmpty)
+    }
+
     @MainActor
     func testLoadReadsTheListsAgain() async {
         let library = ShrinkingLibrary()
@@ -185,6 +221,15 @@ private final class ShrinkingLibrary: LibraryBrowsing, @unchecked Sendable {
     private let base = FixtureLibrary()
     private let lock = NSLock()
     private var gone: Set<String> = []
+    private var broken = false
+    private var held = false
+    private var asked = false
+
+    /// Home cannot be read any more.
+    func breakHome() { lock.withLock { broken = true } }
+    /// Home answers only once it is let go.
+    func holdHome(_ on: Bool) { lock.withLock { held = on } }
+    var homeAsked: Bool { lock.withLock { asked } }
 
     func remove(_ id: String) { lock.withLock { _ = gone.insert(id) } }
 
@@ -193,6 +238,10 @@ private final class ShrinkingLibrary: LibraryBrowsing, @unchecked Sendable {
     }
 
     func home(rowLimit: Int) throws -> HomeContent {
+        struct Broken: Error {}
+        lock.withLock { asked = true }
+        while lock.withLock({ held }) { Thread.sleep(forTimeInterval: 0.01) }
+        if lock.withLock({ broken }) { throw Broken() }
         var home = try base.home(rowLimit: rowLimit)
         home.continueWatching = keep(home.continueWatching)
         home.recentMovies = keep(home.recentMovies)

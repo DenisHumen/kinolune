@@ -336,6 +336,19 @@ final class MusicPlayerTests: XCTestCase {
         }
     }
 
+    // BUG-261: another profile whose music cannot be read sees none.
+    func testAnotherProfileLeavesNoMusicBehind() async {
+        let music = MusicModel()
+        await music.load(FixtureMusic.shared)
+        XCTAssertFalse(music.isEmpty)
+        music.clear()
+        XCTAssertTrue(music.isEmpty)
+        XCTAssertTrue(music.albums.isEmpty)
+        XCTAssertTrue(music.playlists.isEmpty)
+        XCTAssertNil(music.album("album-1"))
+        XCTAssertEqual(music.phase, .loading)
+    }
+
     func testLyricsFollowTheTrack() async throws {
         try await start("a", "b")
         try await wait("words") { player.lyrics == .ready(MusicLyrics(lines: [], plain: "Words")) }

@@ -27,6 +27,11 @@ final class BrowseModel: ObservableObject {
     /// The open library, nil until it is open.
     private(set) var library: LibraryBrowsing?
     private let open: @Sendable () throws -> LibraryBrowsing
+    /// The library is open and its lists are not read yet, at every load:
+    /// who watches is asked before anything of the last profile shows.
+    var onOpened: ((ProfileService?) async -> Void)?
+    /// Grows with every ``clear()``: what was read before it is dropped.
+    private var clears = 0
 
     init(
         settings: ViewSettings? = nil,
@@ -59,6 +64,7 @@ final class BrowseModel: ObservableObject {
         let open = self.open
         let existing = library
         let rows = Self.rowLimit
+        let clears = self.clears
         // The settings of the profile first: one of them is the order.
         let opened: Result<(LibraryBrowsing, [String: String?]), Error> =
             await Task.detached(priority: .userInitiated) {
@@ -70,7 +76,8 @@ final class BrowseModel: ObservableObject {
         if case let .success((lib, family)) = opened {
             // One open library, also when two loads overlap at launch.
             if library == nil { library = lib }
-            settings.apply(family: family)
+            if clears == self.clears { settings.apply(family: family) }
+            await onOpened?(lib.profileService)
         }
         let watchedLast = settings.watchedLast
         let result: Result<(LibraryBrowsing, HomeContent, [TVItem], [TVItem]), Error> =
@@ -86,6 +93,7 @@ final class BrowseModel: ObservableObject {
         switch result {
         case let .success((lib, home, movies, shows)):
             library = lib
+            guard clears == self.clears else { return }
             // The setting changed meanwhile: its own load brings the order.
             guard watchedLast == settings.watchedLast else { return }
             self.home = home
@@ -93,8 +101,18 @@ final class BrowseModel: ObservableObject {
             self.shows = shows
             phase = .ready
         case let .failure(error):
+            guard clears == self.clears else { return }
             phase = .failed(String(describing: error))
         }
+    }
+
+    /// Another profile: nothing of the one before stays, also when its own
+    /// lists cannot be read (BUG-261).
+    func clear() {
+        clears += 1
+        home = HomeContent()
+        movies = []
+        shows = []
     }
 
     /// TV-020: the cards follow at once.
