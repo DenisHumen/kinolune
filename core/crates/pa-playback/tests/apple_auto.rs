@@ -302,7 +302,10 @@ fn the_device_decides_too() {
     };
     let hdr = film(MP4, "hevc", HDR10, &["aac"]);
     let off = select_apple_engines(&hdr, &plugin, false);
-    assert_eq!((off.engines.as_slice(), off.reason), (LIBMPV, PlaysEverything));
+    assert_eq!(
+        (off.engines.as_slice(), off.reason),
+        (LIBMPV, PlaysEverything)
+    );
     let on = select_apple_engines(&hdr, &plugin, true);
     assert_eq!((on.engines.as_slice(), on.reason), (OWN, OwnEngine));
 
@@ -336,5 +339,8 @@ fn facts_come_as_json_with_any_field_missing() {
             "audio_formats":["aac"],"file_name":"/films/a.mp4","source":"network"}"#,
     )
     .unwrap();
-    assert_eq!(select_apple_engines(&facts, &device(), false).engines, SYSTEM);
+    assert_eq!(
+        select_apple_engines(&facts, &device(), false).engines,
+        SYSTEM
+    );
 }

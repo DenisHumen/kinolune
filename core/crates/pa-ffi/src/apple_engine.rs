@@ -89,7 +89,10 @@ mod tests {
         assert_eq!(facts.hdr, ["hdr10"]);
         assert_eq!(facts.source, Some(SourceKind::Network));
         for bad in ["", "[]x", r#"{"hdr":7}"#] {
-            assert_eq!(apple_media_facts_from_json(bad.into()), AppleMediaFacts::default());
+            assert_eq!(
+                apple_media_facts_from_json(bad.into()),
+                AppleMediaFacts::default()
+            );
         }
     }
 }

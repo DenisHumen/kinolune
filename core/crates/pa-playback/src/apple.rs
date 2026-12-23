@@ -208,7 +208,10 @@ fn chip_format(codec: VideoCodec, media: &AppleMediaFacts) -> bool {
         .to_ascii_lowercase();
     match codec {
         VideoCodec::H264 => {
-            depth <= 8 && !["high 10", "4:2:2", "4:4:4"].iter().any(|p| profile.contains(p))
+            depth <= 8
+                && !["high 10", "4:2:2", "4:4:4"]
+                    .iter()
+                    .any(|p| profile.contains(p))
         }
         VideoCodec::Hevc => depth <= 10,
         // High is 4:4:4, Professional 4:2:2 or 12 bits.

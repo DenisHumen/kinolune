@@ -6,7 +6,13 @@ import 'package:flutter/services.dart';
 /// One playlist item (`MediaSource` of the contract) with what the system
 /// media controls (lock screen, Control Center, the Mac menu bar) show.
 class PlayerItem {
-  const PlayerItem(this.uri, {this.title, this.subtitle, this.artworkPath, this.facts});
+  const PlayerItem(
+    this.uri, {
+    this.title,
+    this.subtitle,
+    this.artworkPath,
+    this.facts,
+  });
 
   /// `file://` URI or path, or `http(s)://` (including the loopback pa-proxy).
   final String uri;
@@ -73,13 +79,15 @@ class PaPlayerApple {
       'native_osd': nativeOsd,
       'osd_entrypoint': osdEntrypoint,
     });
-    return state == null ? null : (jsonDecode(state) as Map).cast<String, Object?>();
+    return state == null
+        ? null
+        : (jsonDecode(state) as Map).cast<String, Object?>();
   }
 
   /// Starts the OSD engine in advance so opening the player does not wait
   /// for Dart to start.
-  static Future<void> prewarmOsd({String osdEntrypoint = 'osdMain'}) =>
-      channel.invokeMethod<void>('prewarmOsd', {'osd_entrypoint': osdEntrypoint});
+  static Future<void> prewarmOsd({String osdEntrypoint = 'osdMain'}) => channel
+      .invokeMethod<void>('prewarmOsd', {'osd_entrypoint': osdEntrypoint});
 
   /// Whether this device can show picture in picture.
   static Future<bool> isPictureInPictureSupported() async =>
