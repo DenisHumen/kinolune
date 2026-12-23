@@ -138,7 +138,8 @@ struct PinPadView: View {
         case "delete":
             if !entered.isEmpty { entered.removeLast() }
         case "ok":
-            guard entered.count >= Self.minDigits else { return }
+            // While something else is checked the digits stay for the next OK.
+            guard entered.count >= Self.minDigits, !busy else { return }
             let pin = entered
             entered = ""
             onSubmit(pin)

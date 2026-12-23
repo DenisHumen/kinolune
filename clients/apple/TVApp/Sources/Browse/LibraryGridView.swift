@@ -12,6 +12,8 @@ struct LibraryGridView: View {
     @StateObject private var dwell = FocusDwell()
 
     private var items: [TVItem] { tab == .movies ? browse.movies : browse.shows }
+    /// The poster focused last, as the list has it now.
+    private var shown: TVItem? { items.current(dwell.shown) }
 
     private let columns = Array(
         repeating: GridItem(.fixed(PosterCard.width), spacing: Theme.rowSpacing, alignment: .top),
@@ -22,7 +24,7 @@ struct LibraryGridView: View {
         ScrollViewReader { page in
             wall(first: CardFocus.from(dwell).onFocus { page.toTop(Self.top) })
         }
-        .background(ItemAmbientBackground(item: dwell.shown))
+        .background(ItemAmbientBackground(item: shown))
     }
 
     private static let top = "grid-top"
@@ -48,14 +50,14 @@ struct LibraryGridView: View {
                     // Room is kept for the plaque: the wall does not jump
                     // when the first poster takes the focus.
                     ZStack(alignment: .bottomLeading) {
-                        if let item = dwell.shown ?? items.first {
+                        if let item = shown ?? items.first {
                             SelectionPlaque(item: item, compact: true)
                                 .id(item.id)
                                 .transition(.opacity)
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 250, alignment: .bottomLeading)
-                    .animation(.easeInOut(duration: 0.25), value: dwell.shown?.id)
+                    .animation(.easeInOut(duration: 0.25), value: shown?.id)
                 }
                 if browse.phase == .ready, items.isEmpty {
                     EmptyLibraryNote(
