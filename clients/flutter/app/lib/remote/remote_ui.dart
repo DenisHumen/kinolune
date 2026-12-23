@@ -34,12 +34,16 @@ Future<void> openRemote(
   BuildContext context,
   RemoteController remote,
   String deviceId,
-) => Navigator.of(context, rootNavigator: true).push(
-  MaterialPageRoute<void>(
-    fullscreenDialog: true,
-    builder: (_) => RemoteScreen(remote: remote, deviceId: deviceId),
-  ),
-);
+) async {
+  // BUG-262: the island is tapped while the remote is on the screen.
+  if (_RemoteScreenState._open?._show(remote, deviceId) ?? false) return;
+  await Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => RemoteScreen(remote: remote, deviceId: deviceId),
+    ),
+  );
+}
 
 /// Rebuilds [builder] every second while [playing]: the position runs on
 /// between two reports.
@@ -231,16 +235,32 @@ class _RemoteScreenState extends State<RemoteScreen> {
   late RemotePlayer? _last = widget.remote[_deviceId];
   bool _closing = false;
 
+  static _RemoteScreenState? _open;
+
+  /// Shows [deviceId] here; false when this screen is not the one in front.
+  bool _show(RemoteController remote, String deviceId) {
+    final player = remote[deviceId];
+    if (player == null || _closing || !identical(remote, _c)) return false;
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    setState(() {
+      _deviceId = deviceId;
+      _last = player;
+    });
+    return true;
+  }
+
   RemoteController get _c => widget.remote;
 
   @override
   void initState() {
     super.initState();
+    _open = this;
     _c.addListener(_onChange);
   }
 
   @override
   void dispose() {
+    if (identical(_open, this)) _open = null;
     _c.removeListener(_onChange);
     super.dispose();
   }

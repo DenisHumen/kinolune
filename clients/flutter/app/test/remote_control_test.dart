@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/platform/app_links.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/remote/remote_controller.dart';
 import 'package:kinolune/remote/remote_island.dart';
@@ -233,6 +234,79 @@ void main() {
       expect(find.byKey(const ValueKey('remote-screen')), findsNothing);
       expect(find.byType(RemoteMiniBar), findsNothing);
       await _close(t, s);
+    });
+
+    // BUG-262: a tap on the Dynamic Island.
+    group('a link to the remote', () {
+      tearDown(AppLinkQueue.instance.reset);
+      // The covered pages count: one remote, not two on top of each other.
+      final remotes = find.byType(RemoteScreen, skipOffstage: false);
+
+      Future<(FakeDeviceSync, AppServices)> app(WidgetTester t) async {
+        setSurface(t, const Size(393, 852));
+        final (tv, phone) = await _pair();
+        final s = await _services(phone);
+        await s.startSync();
+        await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+        await settle(t);
+        return (tv, s);
+      }
+
+      testWidgets('waits for the TV to speak, opens one remote', (t) async {
+        final (tv, s) = await app(t);
+        AppLinkQueue.instance.add(const RemoteLink('ktv'));
+        await settle(t, 10);
+        // Tapped again: nothing seemed to happen.
+        AppLinkQueue.instance.add(const RemoteLink('ktv'));
+        await settle(t, 20);
+        expect(remotes, findsNothing);
+        await _tell(tv, _state);
+        await settle(t);
+        expect(find.byKey(const ValueKey('remote-screen')), findsOneWidget);
+        expect(remotes, findsOneWidget);
+        // The remote is there already.
+        AppLinkQueue.instance.add(const RemoteLink('ktv'));
+        await settle(t);
+        expect(remotes, findsOneWidget);
+        await _close(t, s);
+      });
+
+      testWidgets('gives up on a silent TV', (t) async {
+        final (tv, s) = await app(t);
+        AppLinkQueue.instance.add(const RemoteLink('ktv'));
+        await settle(t, 100);
+        await _tell(tv, _state);
+        await settle(t);
+        expect(find.byType(RemoteMiniBar), findsOneWidget);
+        expect(remotes, findsNothing);
+        expect(AppLinkQueue.instance.pending, isEmpty);
+        await _close(t, s);
+      });
+    });
+
+    test('what was heard before the sleep is no news', () async {
+      final (tv, phone) = await _pair();
+      var now = DateTime(2026, 12, 16, 20);
+      final c = RemoteController(phone, clock: () => now)..start();
+      await _tell(tv, _state);
+      await pumpEventQueue();
+      expect(await c.playing('ktv'), isNotNull);
+
+      now = now.add(const Duration(minutes: 10));
+      // The timer of the player stood still as well.
+      expect(c['ktv'], isNotNull);
+      expect(
+        await c.playing('ktv', wait: const Duration(milliseconds: 20)),
+        isNull,
+      );
+      RemotePlayer? player;
+      final asked = c.playing('ktv').then((p) => player = p);
+      await pumpEventQueue();
+      expect(player, isNull);
+      await _tell(tv, _state);
+      await asked;
+      expect(player!.at, now);
+      c.dispose();
     });
 
     testWidgets('swiped away until something else plays', (t) async {

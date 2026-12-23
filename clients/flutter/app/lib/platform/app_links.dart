@@ -343,7 +343,11 @@ Future<void> openAppLink(AppShellState shell, AppLink link) async {
   await _openInShell(shell, link);
 }
 
+/// The number of links opened so far: one that waits gives way to a newer.
+int _turn = 0;
+
 Future<void> _openInShell(AppShellState shell, AppLink link) async {
+  final turn = ++_turn;
   final services = Services.read(shell.context);
   NavigatorState? homeNav() {
     if (!shell.mounted) return null;
@@ -362,8 +366,11 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       if (ctx == null || !ctx.mounted) return;
       await openNewServer(ctx, id, address: address);
     case RemoteLink(:final deviceId):
+      // BUG-262: the phone slept or has just started the app, and the device
+      // says only every few seconds what it plays.
+      final player = await services.remote.playing(deviceId);
       // Nothing plays there any more: the app is just open.
-      if (services.remote[deviceId] == null) return;
+      if (player == null || turn != _turn || !shell.mounted) return;
       await openRemote(shell.context, services.remote, deviceId);
     case FamilyJoinLink():
       homeNav();
