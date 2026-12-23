@@ -364,6 +364,9 @@ void main() {
     expect(full.muted, isFalse, reason: 'full screen has sound');
     expect(full.playing, isTrue);
     await capture(t, 'full_screen_online');
+    // BUG-263: a Mac's window was closed, the app stays.
+    SystemPip.instance.dismissals.value++;
+    expect(full.playing, isFalse);
     // BUG-140: Esc on a computer goes back to the page.
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(t, 6);

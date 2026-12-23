@@ -457,10 +457,15 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
       debugPrint('Trailer surface not created: $e');
     }
     unawaited(_surface?.play());
+    SystemPip.instance.dismissals.addListener(_pause);
   }
+
+  /// BUG-263: a Mac's window was closed, the app stays.
+  void _pause() => unawaited(_surface?.pause());
 
   @override
   void dispose() {
+    SystemPip.instance.dismissals.removeListener(_pause);
     unawaited(_surface?.dispose());
     super.dispose();
   }

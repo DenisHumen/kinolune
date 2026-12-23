@@ -168,3 +168,82 @@ struct RemotePanelEndTests {
     #expect(!reopened)
   }
 }
+
+/// BUG-263: full screen, the closed window and the other monitors.
+@MainActor
+struct MiniWindowTests {
+  private let window = FakeWindow.make()
+  private let messenger = FakeMessenger()
+  private let mini = MiniWindow()
+
+  init() { mini.attach(messenger, window: window) }
+
+  @Test func fullScreenTakenBackDuringTheAnimation() async throws {
+    mini.setFullscreen(true)
+    try await turns()
+    #expect(window.toggles == 1)
+    // Once before macOS tells of the animation, once during it.
+    mini.setFullscreen(false)
+    try await turns()
+    window.begin()
+    mini.setFullscreen(false)
+    try await turns()
+    #expect(window.toggles == 1)
+    window.end()
+    try await turns()
+    #expect(window.toggles == 2)
+    window.begin()
+    window.end()
+    try await turns()
+    #expect(window.toggles == 2)
+    #expect(!window.styleMask.contains(.fullScreen))
+    // Dart hears only the end.
+    #expect(messenger.pip == ["fullscreen false"])
+  }
+
+  @Test func theLastRequestWins() async throws {
+    mini.setFullscreen(true)
+    try await turns()
+    window.begin()
+    mini.setFullscreen(false)
+    mini.setFullscreen(true)
+    window.end()
+    try await turns()
+    #expect(window.toggles == 1)
+    #expect(messenger.pip == ["fullscreen true"])
+  }
+
+  @Test func dartHearsThatTheWindowIsClosed() async throws {
+    window.post(NSWindow.willMiniaturizeNotification)
+    try await turns()
+    #expect(messenger.pip.isEmpty)
+    window.post(NSWindow.willCloseNotification)
+    try await turns()
+    #expect(messenger.pip == ["closed"])
+  }
+
+  @Test func theShadesFollowTheMonitors() async throws {
+    let left = NSRect(x: 0, y: 0, width: 8, height: 8)
+    let right = NSRect(x: 20, y: 0, width: 8, height: 8)
+    mini.otherScreens = { _ in [left] }
+    mini.dim(true)
+    #expect(mini.shades.map({ $0.frame }) == [left])
+    // Another monitor.
+    mini.otherScreens = { _ in [left, right] }
+    NotificationCenter.default.post(
+      name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+    try await turns()
+    #expect(mini.shades.map({ $0.frame }) == [left, right])
+    // The film's own is gone, the window moves to the one that was dark.
+    mini.otherScreens = { _ in [] }
+    window.post(NSWindow.didChangeScreenNotification)
+    try await turns()
+    #expect(mini.shades.isEmpty)
+    // Not dimmed: a new monitor stays bright.
+    mini.dim(false)
+    mini.otherScreens = { _ in [left] }
+    window.post(NSWindow.didChangeScreenNotification)
+    try await turns()
+    #expect(mini.shades.isEmpty)
+  }
+}

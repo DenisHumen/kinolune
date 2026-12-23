@@ -615,7 +615,7 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
-  /// The user closed the PiP window: the video stops, as in other apps.
+  /// The user closed the window with the video: it stops, as in other apps.
   void _onPipDismissed() {
     if (!mounted || _closing) return;
     engine.pause();

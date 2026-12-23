@@ -616,7 +616,8 @@ class TwitchMultiviewScreen extends StatefulWidget {
 }
 
 /// Public for tests.
-class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
+class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen>
+    with WidgetsBindingObserver {
   late final MultiviewController controller;
   final Map<String, MultiviewStream> _streams = {};
   final List<FocusNode> _slotFocus = [
@@ -644,12 +645,30 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    SystemPip.instance.dismissals.addListener(_onWindowClosed);
     controller = MultiviewController(widget.logins, max: widget.max)
       ..addListener(_changed);
     _sync();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _announce();
     });
+  }
+
+  /// BUG-263: a Mac's window was closed and the app stays: nothing is heard
+  /// until the window is back.
+  var _windowClosed = false;
+
+  void _onWindowClosed() {
+    _windowClosed = true;
+    _sync();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_windowClosed) return;
+    _windowClosed = false;
+    _sync();
   }
 
   void _changed() {
@@ -698,7 +717,7 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
     _streams.removeWhere((k, _) => !logins.contains(k));
     final heard = controller.audioLogin;
     for (final login in logins) {
-      final muted = login != heard;
+      final muted = login != heard || _windowClosed;
       final quality = controller.qualityOf(login);
       final s = _streams[login];
       if (s == null) {
@@ -714,6 +733,8 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    SystemPip.instance.dismissals.removeListener(_onWindowClosed);
     final announced = _announced;
     if (announced != null) _watch?.stopWatching(login: announced);
     controller.dispose();
