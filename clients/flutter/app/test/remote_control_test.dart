@@ -1420,6 +1420,8 @@ void main() {
       }
       await settle(t, 2);
       await _close(t, s);
+      // On a Mac the islands of the tests before wake too.
+      await t.pump(const Duration(seconds: 8));
     });
 
     testWidgets('the choice of a profile is not made', (t) async {

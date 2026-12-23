@@ -355,7 +355,7 @@ class RemoteController extends ChangeNotifier {
     );
     await there.future;
     timer.cancel();
-    await sub.cancel();
+    unawaited(sub.cancel());
   }
 
   /// The question goes again this often until its last answer.
