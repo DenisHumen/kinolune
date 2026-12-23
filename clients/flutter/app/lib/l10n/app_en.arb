@@ -1336,6 +1336,26 @@
   "@browserUp": {
     "description": "Tooltip of the back button of the file browser inside a folder."
   },
+  "carplayChooseProfile": "Choose a profile on iPhone",
+  "@carplayChooseProfile": {
+    "description": "CarPlay: shown instead of the library while the app on the phone asks who is watching or for a profile's PIN."
+  },
+  "carplayNoFavorites": "No favorite tracks yet",
+  "@carplayNoFavorites": {
+    "description": "CarPlay: the empty Favorites list (music only)."
+  },
+  "carplayNoMusic": "No music in this profile",
+  "@carplayNoMusic": {
+    "description": "CarPlay: shown instead of the library when the active profile may not play music."
+  },
+  "carplayNothingPlayed": "Nothing played yet",
+  "@carplayNothingPlayed": {
+    "description": "CarPlay: the empty Recently played list."
+  },
+  "carplayUnlock": "Unlock Kinolune on iPhone",
+  "@carplayUnlock": {
+    "description": "CarPlay: shown instead of the library while App Lock is on."
+  },
   "castAirPlay": "AirPlay",
   "@castAirPlay": {
     "description": "The AirPlay entry in the cast device list (PLAY-012)."

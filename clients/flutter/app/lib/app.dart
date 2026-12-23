@@ -32,6 +32,7 @@ import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
 import 'personal/personal_screen.dart' show PersonalPrivacy;
 import 'platform/app_menu.dart';
+import 'platform/carplay.dart';
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
 import 'profiles/just_watch_screen.dart';
@@ -293,6 +294,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
     await demo.init();
     _noticeFeeds.dispose();
     _noticeFeeds = NoticeFeeds(demo)..start();
+    CarPlay.current?.use(demo);
     setState(() => _services = demo);
   }
 
