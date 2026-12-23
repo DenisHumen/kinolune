@@ -186,7 +186,13 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                   ),
                   SafeArea(
                     child: LayoutBuilder(
-                      builder: (context, c) => c.maxWidth >= 900
+                      // UI-080: a book has two columns also when the camera at
+                      // the side takes a part of the width.
+                      builder: (context, c) =>
+                          c.maxWidth >= 900 ||
+                              (c.maxWidth >= 700 &&
+                                  fold != null &&
+                                  !fold.horizontal)
                           ? _Wide(
                               controller: controller,
                               queueKey: _queueKey,

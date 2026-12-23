@@ -246,8 +246,9 @@ class KDensity {
   final double focusScaleButton;
   final KType type;
 
-  /// UI-080: the width of the fold that runs down the middle of a half-open
-  /// iPhone Duo; null everywhere else. Grids keep their gap over it.
+  /// UI-080: the width of the strip in the middle of the page that covers the
+  /// fold of a half-open iPhone Duo held as a book; null everywhere else. Grids
+  /// keep their gap over it.
   final double? foldGutter;
 
   /// The left and right [pageInsets] alone.
@@ -287,9 +288,19 @@ class KDensity {
     if (!d.isPhone) return d;
     final side = MediaQuery.maybePaddingOf(context) ?? EdgeInsets.zero;
     final fold = PaFold.of(context);
-    final gutter = fold == null || fold.horizontal ? null : fold.bounds.width;
+    final gutter = fold == null || fold.horizontal
+        ? null
+        : _gutter(fold.bounds, fold.window.width);
     if (side.left == 0 && side.right == 0 && gutter == null) return d;
     return d._within(side, gutter);
+  }
+
+  /// A strip around the middle of the page that covers the whole [fold], also
+  /// when it lies a little aside; null when it lies far from the middle.
+  static double? _gutter(Rect fold, double width) {
+    final middle = width / 2;
+    final half = math.max(middle - fold.left, fold.right - middle);
+    return half > width / 6 ? null : half * 2;
   }
 
   KDensity _within(EdgeInsets side, double? gutter) {

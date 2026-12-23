@@ -125,6 +125,14 @@ void main() {
     expect(_rect(t, 'np-title').right, lessThanOrEqualTo(_book.left));
     expect(_rect(t, 'np-play').right, lessThanOrEqualTo(_book.left));
     expect(_rect(t, 'np-tab-history').left, greaterThanOrEqualTo(_book.right));
+
+    // The camera at the side leaves less than 900 px.
+    t.view.padding = const FakeViewPadding(left: 59);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(_rect(t, 'np-title').right, lessThanOrEqualTo(_book.left));
+    expect(_rect(t, 'np-play').right, lessThanOrEqualTo(_book.left));
+    expect(_rect(t, 'np-tab-history').left, greaterThanOrEqualTo(_book.right));
     await _close(t);
   }, variant: _iOS);
 }
