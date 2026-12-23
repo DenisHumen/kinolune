@@ -83,6 +83,7 @@ pub const MIGRATIONS: &[MigrationFile] = &[
     migration!(202701310900, "202701310900_UI-074_trailer_choice"),
     migration!(202702010900, "202702010900_BUG-152_extra_durations"),
     migration!(202702020900, "202702020900_SUB-020_achievements"),
+    migration!(202702101000, "202702101000_TWI-053_twitch_chat"),
 ];
 
 impl MigrationFile {

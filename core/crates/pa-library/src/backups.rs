@@ -65,6 +65,9 @@ pub const USER_TABLES: &[&str] = &[
     "personal_library_folders",
     "twitch_favorites",
     "twitch_record_rules",
+    "twitch_chat_lines",
+    "twitch_chat_forgets",
+    "twitch_chat_prefs",
     "sync_outbox",
 ];
 

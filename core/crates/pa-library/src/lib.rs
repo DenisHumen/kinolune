@@ -19,7 +19,8 @@
 //! own categories, tags and star ratings; LIB-022) and [`personal`]
 //! (personal media libraries with locks, never recognized; UI-025) and
 //! [`taste`] (on-device watch journal, taste and the `Recommender` seam;
-//! LIB-032).
+//! LIB-032) and [`twitch_chat`] (the user's Twitch conversations and the
+//! recent chat; TWI-053).
 //!
 //! ```
 //! let conn = pa_library::open_in_memory().unwrap();
@@ -47,6 +48,7 @@ pub mod search;
 pub mod skip;
 pub mod taste;
 pub mod twitch;
+pub mod twitch_chat;
 pub mod views;
 
 use std::fmt;
@@ -204,6 +206,8 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection, Error> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     migrate(&mut conn)?;
     container::follow(&conn, &path.to_string_lossy())?;
+    // TWI-053: after a rollback the lines the user deleted since go again.
+    twitch_chat::reapply(&conn, path)?;
     profiles::activate_recent(&conn)?;
     Ok(conn)
 }
