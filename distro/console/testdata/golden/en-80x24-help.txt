@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+Keys
+
+  ↑ ↓ Home End PgUp PgDn    move
+  Enter, →                  open or confirm
+  Esc, ←                    back, from a section to the menu
+  Tab, Shift+Tab            next and previous field
+  Space                     mark, switch
+  1-9                       section (in the menu)
+  ?, F1                     this help
+  F2                        language
+  F5                        refresh
+  E, F, /                   in the journal: errors, follow, search
+  Ctrl+C                    leave
+  Mouse                     click selects, a second one opens
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+Any key closes the help

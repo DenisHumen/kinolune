@@ -1,0 +1,13 @@
+{
+  "layout": "btrfs single/dup",
+  "plan": {
+    "capacity": 4000787030016,
+    "goal": "max_space",
+    "layout": {
+      "data": "single",
+      "metadata": "dup"
+    },
+    "tolerates": 0,
+    "unused": 0
+  }
+}

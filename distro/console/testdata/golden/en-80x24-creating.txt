@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Storage / archive
+  Storage         ■     │
+  Shared folders        │ | Running                                         0:00
+  Services        ■     │
+  Network               │ Creating the storage archive. This takes from a few
+  Updates         ▲     │ seconds to a few minutes.
+  Users                 │
+  Log                   │ You can go to another section: the work goes on on the
+  Power                 │ server.
+                        │
+                        │ > To the storage list
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter open · Esc back · ? help

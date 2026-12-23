@@ -1,0 +1,22 @@
+{
+  "cpus": 2,
+  "hostname": "kinolune",
+  "install": {
+    "data_pool": "media",
+    "data_pool_path": "/var/srv/pools/media",
+    "installed_at": "2026-11-20T10:00:00Z",
+    "language": "uk",
+    "update_channel": "stable"
+  },
+  "kernel": "6.17.0-200.fc45.x86_64",
+  "load": [
+    0.5,
+    0.4,
+    0.3
+  ],
+  "memory_available": 12288000000,
+  "memory_total": 16384000000,
+  "os_version": "0.1.0",
+  "tls_fingerprint": "ab:cd",
+  "uptime_seconds": 3600
+}

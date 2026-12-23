@@ -15,6 +15,9 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+// Width is the number of cells s takes.
+func Width(s string) int { return lipgloss.Width(s) }
+
 // Fit puts left and right on one line of width w, padded with spaces.
 func Fit(left, right string, w int) string {
 	gap := w - lipgloss.Width(left) - lipgloss.Width(right)
@@ -109,8 +112,8 @@ var asciiGlyphs = strings.NewReplacer(
 	"●   ", "[ok]", "▲   ", "[!!]", "■   ", "[XX]", "○   ", "[--]",
 	"●", "[ok]", "▲", "[!!]", "■", "[XX]", "○", "[--]",
 	"─", "-", "│", "|", "█", "#", "░", ".", "·", "-", "…", "...",
-	"—", "-", "–", "-", "«", "\"", "»", "\"", "’", "'", "°", "", "№", "No",
-	"↑↓", "Up/Down", "←", "Left", "→", "Right",
+	"—", "-", "–", "-", "«", "\"", "»", "\"", "“", "\"", "”", "\"", "’", "'", "°", "", "№", "No",
+	"↑↓", "Up/Down", "↑", "Up", "↓", "Down", "←", "Left", "→", "Right", "×", "x",
 )
 
 // ASCII replaces frames and signs with plain characters.

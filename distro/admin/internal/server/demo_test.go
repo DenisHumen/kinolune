@@ -35,18 +35,17 @@ func TestDemoServer(t *testing.T) {
 	if addr == "" {
 		t.Skip("ALPHA_ADMIN_DEMO is not set")
 	}
-	e := newEnv(t)
-	withAccounts(e)
-	store := &notify.Store{Dir: t.TempDir()}
-	_, _, _ = store.Add(notify.Notice{Key: "smart:sdb", Code: notify.CodeSMART, Level: notify.Warning,
-		Params: map[string]string{"disk": "sdb", "message": "Reallocated sectors: 24 (was 0)"}})
-	_, _, _ = store.Add(notify.Notice{Key: "space:media", Code: notify.CodeSpaceLow, Level: notify.Warning,
-		Params: map[string]string{"path": "/srv/media", "percent": "87", "free": "512 GB"}})
-	e.srv.Notices = store
-	e.srv.Updates = updproxy.New(demoUpdated(t))
-	e.srv.Metrics = demoMetrics()
-	demoPool(t, e)
-	demoJournal(t, e)
+	e := demoEnv(t)
+	// The same demo for kinolune-console (DIST-039), on a unix socket.
+	if sock := os.Getenv("ALPHA_ADMIN_DEMO_CONSOLE"); sock != "" {
+		cln, err := net.Listen("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cln.Close()
+		go func() { _ = (&http.Server{Handler: e.srv, ConnContext: ConsoleConn}).Serve(cln) }()
+		t.Logf("demo console socket %s", sock)
+	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +58,23 @@ func TestDemoServer(t *testing.T) {
 		r.Header.Del("Referer")
 		e.srv.ServeHTTP(w, r)
 	})))
+}
+
+// demoEnv is the fake system of the demo and of the console fixtures.
+func demoEnv(t *testing.T) *env {
+	e := newEnv(t)
+	withAccounts(e)
+	store := &notify.Store{Dir: t.TempDir()}
+	_, _, _ = store.Add(notify.Notice{Key: "smart:sdb", Code: notify.CodeSMART, Level: notify.Warning,
+		Params: map[string]string{"disk": "sdb", "message": "Reallocated sectors: 24 (was 0)"}})
+	_, _, _ = store.Add(notify.Notice{Key: "space:media", Code: notify.CodeSpaceLow, Level: notify.Warning,
+		Params: map[string]string{"path": "/srv/media", "percent": "87", "free": "512 GB"}})
+	e.srv.Notices = store
+	e.srv.Updates = updproxy.New(demoUpdated(t))
+	e.srv.Metrics = demoMetrics()
+	demoPool(t, e)
+	demoJournal(t, e)
+	return e
 }
 
 // demoUpdated is a small update agent with state for the demo: an update
@@ -89,7 +105,7 @@ func demoUpdated(t *testing.T) string {
 				"ru": "Быстрее сканирование медиатеки. Исправлен звук по HDMI.", "en": "Faster library scans. HDMI audio fixed.",
 				"uk": "Швидше сканування медіатеки. Виправлено звук через HDMI."}, "size": 734003200}}
 		if opKind != "" && time.Since(opStart) < opFor {
-			u["operation"] = map[string]any{"kind": opKind, "progress": float64(time.Since(opStart)) / float64(opFor)}
+			u["operation"] = map[string]any{"kind": opKind, "started_at": opStart, "auto": false, "progress": float64(time.Since(opStart)) / float64(opFor)}
 		}
 		if state != "up-to-date" {
 			u["available"] = dep(next)
