@@ -356,15 +356,14 @@ def tty1_address(t, addr, end):
     t.wait("Try the new settings?", addr, "> Cancel")
     t.shot(f"22-{end}-question")
     t.key("down", "ret")
-    t.wait("New address: " + addr, "s left", "Keep the new address")
+    t.wait("New address: " + addr, "s left", "> Keep the new address")
     t.shot(f"23-{end}-countdown")
     if end == "start":
         return
     if end == "wait":
         t.wait("The previous settings are back", timeout=90)
     else:
-        t.focus("Keep the new address")
-        t.key("ret")
+        t.key("ret")  # it is chosen already
         t.wait("The new address is saved", addr)
     t.shot(f"24-{end}-end")
     t.key("ctrl-c")

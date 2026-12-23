@@ -57,9 +57,11 @@ ANYWHERE="${WORK_DIR}/vm-anywhere.sh"
     echo '#!/usr/bin/env bash'
     printf 'ssh=(ssh'
     printf ' %q' "${SSH_ANY[@]}"
-    printf ')\nfor p in %q %q; do\n' "${VM_SSH_PORT}" "${SSH_PORT2}"
+    # The address that answered last comes first: a minute is short.
+    printf ')\nlast="$(cat %q 2>/dev/null)"\nfor p in $last %q %q; do\n' "${ANYWHERE}.last" "${VM_SSH_PORT}" "${SSH_PORT2}"
     # shellcheck disable=SC2016 # for the script written here
     printf '%s\n' '    if "${ssh[@]}" -p "$p" root@127.0.0.1 true </dev/null 2>/dev/null; then' \
+        "        echo \"\$p\" > '${ANYWHERE}.last'" \
         '        exec "${ssh[@]}" -p "$p" root@127.0.0.1 "$@"' '    fi' 'done' 'exit 255'
 } > "${ANYWHERE}"
 chmod 0700 "${ANYWHERE}"
