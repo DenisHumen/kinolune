@@ -14,6 +14,7 @@ import '../config.dart';
 import '../diagnostics/install_count.dart';
 import '../features/music/scrobbling.dart';
 import '../integration/library.dart';
+import '../integration/player.dart' show PlayerEngineFactory;
 import '../l10n/l10n.dart';
 import '../network/network_setup.dart';
 import '../os_update/os_update_controller.dart';
@@ -44,6 +45,7 @@ class AppStart {
     Map<String, String> v0SourceIds = const {},
     BuildInfo buildInfo = const BuildInfo(),
     ImageCacheControl? imageCache,
+    PlayerEngineFactory? playerEngineFactory,
   }) {
     liveNotifier = PluginLiveNotifier(l10n: () => l10n);
     services = AppServices(
@@ -53,6 +55,7 @@ class AppStart {
       preferences: preferences,
       buildInfo: buildInfo,
       imageCache: imageCache,
+      playerEngineFactory: playerEngineFactory,
       // The v0 library has none of these: the app runs reduced.
       sourceManager: onRustCore ? sources : null,
       discovery: onRustCore ? discovery : const NoSourceDiscovery(),

@@ -37,6 +37,11 @@ import 'start/start_trace.dart';
 import 'widgets/artwork_image.dart';
 import 'widgets/error_boundary.dart';
 
+/// The engine of every player instead of libmpv, for the end-to-end test
+/// (integration_test/journey_test.dart, QA-004); set before [main].
+@visibleForTesting
+PlayerEngineFactory? debugPlayerEngineFactory;
+
 Future<void> main(List<String> args) async {
   final trace = StartTrace.instance
     ..startUs
@@ -99,6 +104,7 @@ Future<AppStart> _openApp(StartDevice device) async {
       preferences: FilePreferences('$dir/preferences.json'),
       buildInfo: opened.onRustCore ? coreBuildInfo() : const BuildInfo(),
       imageCache: images,
+      playerEngineFactory: debugPlayerEngineFactory,
     ),
   );
 }
