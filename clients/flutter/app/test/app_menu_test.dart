@@ -13,12 +13,15 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind, kBackMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/app.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/profiles/profile_controller.dart';
 import 'package:kinolune/screens/about_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
+import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
@@ -251,14 +254,17 @@ void main() {
 
     test('every item calls its action', () {
       final r = _Recorder();
-      final items = _items(
+      Map<String, PlatformMenuItem> items({required bool covered}) => _items(
         buildAppMenus(
           l: _en,
           actions: r,
           sections: [..._allSections, Section.twitch],
+          covered: covered,
           playback: _film,
         ),
       );
+      final shell = items(covered: false);
+      final player = items(covered: true);
       for (final label in [
         'About Kinolune',
         'Settings…',
@@ -282,7 +288,9 @@ void main() {
         'Kinolune Help',
         'Report a Problem…',
       ]) {
-        items[label]!.onSelected!();
+        // The panels of the tracks need the player on top.
+        final tracks = label == 'Audio' || label == 'Subtitles';
+        (tracks ? player : shell)[label]!.onSelected!();
       }
       expect(r.calls, [
         'about',
@@ -325,12 +333,13 @@ void main() {
     });
 
     test('what cannot run is greyed out (UI-081)', () {
-      Set<String> off(MenuPlayback playback) => {
+      Set<String> off(MenuPlayback playback, {bool covered = false}) => {
         for (final MapEntry(:key, :value) in _items(
           buildAppMenus(
             l: _en,
             actions: _Recorder(),
             sections: _allSections,
+            covered: covered,
             playback: playback,
           ),
         ).entries)
@@ -350,10 +359,8 @@ void main() {
         'Mute',
       };
       expect(off(MenuPlayback.none), playback);
-      expect(off(_film), isEmpty);
       // Over the shell: its pages cannot be seen, Back closes the player.
-      expect(off(const MenuPlayback(playerOpen: true)), {
-        ...playback,
+      expect(off(_film, covered: true), {
         'About Kinolune',
         'Settings…',
         'Sources…',
@@ -363,6 +370,8 @@ void main() {
         'TV Shows',
         'Music',
       });
+      // In the corner of the shell (TWI-051) the player has no panels.
+      expect(off(_film), {'Audio', 'Subtitles'});
     });
   });
 
@@ -486,6 +495,70 @@ void main() {
       actions.openSources();
       await settle(t);
       expect(find.byType(SourcesScreen), findsOneWidget);
+    });
+
+    testWidgets('the menus know what is over the shell (UI-081)', (t) async {
+      setSurface(t, const Size(1280, 800));
+      await t.pumpWidget(testApp(await demoServices()));
+      await settle(t);
+      final model = AppMenuModel.instance;
+      final shell = t.state<AppShellState>(find.byType(AppShell));
+      expect(model.covered, isFalse);
+
+      unawaited(
+        showDialog<void>(
+          context: shell.context,
+          builder: (_) => const Dialog(child: Text('over the shell')),
+        ),
+      );
+      await settle(t);
+      expect(model.covered, isTrue);
+      ShellMenuActions(model).back();
+      await settle(t);
+      expect(find.text('over the shell'), findsNothing);
+      expect(model.covered, isFalse);
+
+      // A page of a section is in the shell, not over it.
+      ShellMenuActions(model).openAbout();
+      await settle(t);
+      expect(model.covered, isFalse);
+    });
+
+    testWidgets('under App Lock the keys do not reach the app (UI-081)', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 800));
+      final prefs = MemoryPreferences()
+        ..values[Preferences.profilesPickerOnStart] = 'false'
+        ..values[Preferences.profilesAppLock] = 'true';
+      final services = await demoServices(
+        preferences: prefs,
+        profiles: FakeProfiles.demo(),
+      );
+      await t.pumpWidget(
+        KinoluneApp(
+          services: services,
+          formFactor: FormFactor.desktop,
+          menuBar: false,
+          shortcuts: true,
+        ),
+      );
+      await settle(t);
+      final model = AppMenuModel.instance;
+      final shell = t.state<AppShellState>(
+        find.byType(AppShell, skipOffstage: false),
+      );
+      expect(services.profileControl.locked, isTrue);
+      expect(model.shell, isNull);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await settle(t);
+      expect(shell.section, Section.home);
+
+      expect(await services.profileControl.unlockApp('1234'), PinCheck.ok);
+      await settle(t);
+      expect(model.shell, same(t.state<AppShellState>(find.byType(AppShell))));
     });
 
     test('playback goes to what plays now', () {

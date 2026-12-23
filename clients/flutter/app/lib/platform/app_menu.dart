@@ -79,8 +79,28 @@ class AppMenuModel extends ChangeNotifier {
   AppShellState? _shell;
   List<Section> _sections = const [];
   bool _notifyScheduled = false;
+  bool _covered = false;
+  bool _locked = false;
 
-  AppShellState? get shell => _shell;
+  /// Null also under App Lock: nothing acts on the app behind the PIN.
+  AppShellState? get shell => _locked ? null : _shell;
+
+  /// The player, a dialog or another page is over the shell
+  /// ([AppMenuCover]); a stream in the corner of it (TWI-051) is not.
+  bool get covered => _covered;
+  set covered(bool value) {
+    if (value == _covered) return;
+    _covered = value;
+    _notify();
+  }
+
+  /// App Lock is over everything.
+  bool get locked => _locked;
+  set locked(bool value) {
+    if (value == _locked) return;
+    _locked = value;
+    _notify();
+  }
 
   /// Sections of the navigation now (Twitch, Music… come and go).
   List<Section> get sections => _sections;
@@ -108,6 +128,19 @@ class AppMenuModel extends ChangeNotifier {
       _notifyScheduled = false;
       notifyListeners();
     });
+  }
+}
+
+/// Tells the menus whether [child], the shell, is the page on top.
+class AppMenuCover extends StatelessWidget {
+  const AppMenuCover({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    AppMenuModel.instance.covered = !(ModalRoute.isCurrentOf(context) ?? true);
+    return child;
   }
 }
 
@@ -256,7 +289,6 @@ class ShellMenuActions implements AppMenuActions {
 @immutable
 class MenuPlayback {
   const MenuPlayback({
-    this.playerOpen = false,
     this.active = false,
     this.next = false,
     this.previous = false,
@@ -270,12 +302,10 @@ class MenuPlayback {
   static const none = MenuPlayback();
 
   factory MenuPlayback.of(SystemMediaSession session) {
-    final open = PlayerScreen.anyOpen.value;
     final info = session.active?.info;
-    if (info == null) return MenuPlayback(playerOpen: open);
+    if (info == null) return none;
     final controls = session.active?.controls;
     return MenuPlayback(
-      playerOpen: open,
       active: true,
       next: info.hasNext,
       // A film goes back to its start.
@@ -289,9 +319,6 @@ class MenuPlayback {
     );
   }
 
-  /// The video player covers the shell: its sections cannot be seen.
-  final bool playerOpen;
-
   /// Something plays or is paused.
   final bool active;
   final bool next;
@@ -302,7 +329,6 @@ class MenuPlayback {
   final bool volume;
 
   List<bool> get _all => [
-    playerOpen,
     active,
     next,
     previous,
@@ -370,18 +396,22 @@ SingleActivator _cmd(LogicalKeyboardKey key, {bool alt = false}) =>
 
 /// The menus of the menu bar. [sections] are those of the navigation now;
 /// with [enabled] false (no shell yet) the app's own items are disabled.
+/// [covered]: the shell is under the player or a dialog, so its sections
+/// are off; the track panels need the player there.
 List<PlatformMenuItem> buildAppMenus({
   required AppLocalizations l,
   required AppMenuActions actions,
   required List<Section> sections,
   bool enabled = true,
+  bool covered = false,
   MenuPlayback playback = MenuPlayback.none,
 }) {
   // The system of an iPad closes windows, fills the screen and sets the
   // volume itself, and there is no TV mode.
   final ios = defaultTargetPlatform == TargetPlatform.iOS;
   final p = playback;
-  VoidCallback? on(VoidCallback f) => enabled && !p.playerOpen ? f : null;
+  VoidCallback? on(VoidCallback f) => enabled && !covered ? f : null;
+  final panels = enabled && covered;
   bool shown(Section s) => sections.contains(s);
   SingleActivator key(Section s) => _cmd(kSectionShortcuts[s]!);
   VoidCallback? open(Section s) => on(() => actions.openSection(s));
@@ -580,12 +610,12 @@ List<PlatformMenuItem> buildAppMenus({
             PlatformMenuItem(
               label: l.menuAudio,
               shortcut: _cmd(LogicalKeyboardKey.keyA, alt: true),
-              onSelected: p.audio ? actions.openAudio : null,
+              onSelected: panels && p.audio ? actions.openAudio : null,
             ),
             PlatformMenuItem(
               label: l.menuSubtitles,
               shortcut: _cmd(LogicalKeyboardKey.keyS, alt: true),
-              onSelected: p.subtitles ? actions.openSubtitles : null,
+              onSelected: panels && p.subtitles ? actions.openSubtitles : null,
             ),
           ],
         ),
@@ -751,6 +781,7 @@ class AppMenuBar extends StatelessWidget {
           actions: a,
           sections: m.sections,
           enabled: m.shell != null,
+          covered: m.covered,
           playback: _MenuPlaybackState.of(context),
         ),
         child: child!,
@@ -816,7 +847,6 @@ class _MenuPlaybackScopeState extends State<_MenuPlaybackScope> {
       );
     }
     widget.session.changes.addListener(_sync);
-    PlayerScreen.anyOpen.addListener(_sync);
   }
 
   @override
@@ -831,7 +861,6 @@ class _MenuPlaybackScopeState extends State<_MenuPlaybackScope> {
   @override
   void dispose() {
     widget.session.changes.removeListener(_sync);
-    PlayerScreen.anyOpen.removeListener(_sync);
     if (_framework case final delegate?) {
       WidgetsBinding.instance.platformMenuDelegate = delegate;
     }

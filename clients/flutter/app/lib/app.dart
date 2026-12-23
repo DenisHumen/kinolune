@@ -506,7 +506,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
                       // UI-015: App Lock covers everything until the PIN; the app
                       // under it keeps its state but takes no focus.
                       final profiles = _services.profileControl;
-                      if (_services.loaded && profiles.locked) {
+                      final locked = _services.loaded && profiles.locked;
+                      // UI-081: nor do the menus and shortcuts reach it.
+                      AppMenuModel.instance.locked = locked;
+                      if (locked) {
                         return Stack(
                           children: [
                             Positioned.fill(
