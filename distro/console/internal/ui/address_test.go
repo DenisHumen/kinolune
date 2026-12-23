@@ -63,7 +63,7 @@ func TestChangeAddress(t *testing.T) {
 	a.now = a.now.Add(2 * time.Second)
 	a.o.Still = false
 	a.run(a.onTick())
-	a.has("Новый адрес: 192.168.1.30", "Осталось 45 с", "https://192.168.1.30")
+	a.has("Новый адрес: 192.168.1.30", "Осталось 45 с", "https://192.168.1.30", "> Оставить новый адрес")
 	a.now = a.now.Add(time.Second)
 	a.has("Осталось 44 с")
 	setChange(a, "kept", false)

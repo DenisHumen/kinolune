@@ -163,9 +163,10 @@ func (m *Model) changePage() *page {
 		rows = append(rows, row{})
 		if c.Ready {
 			if !seen {
-				// The row appears under a key that may still be held.
-				seen, p.born = true, m.o.Now()
-				p.confirm = true
+				// It is what the person waits for, so it is chosen; but a key
+				// may still be held.
+				seen, p.born, p.confirm = true, m.o.Now(), true
+				p.focus = "keep"
 			}
 			rows = append(rows, button("keep", m.t("net.addr.keep"), "tui.k.run", func() tea.Cmd {
 				return m.change("POST", "/network/address-change/confirm", nil, nil, func() tea.Cmd { return nil })
