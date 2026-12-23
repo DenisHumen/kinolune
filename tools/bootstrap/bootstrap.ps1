@@ -48,7 +48,8 @@ foreach ($t in $required) {
     }
 }
 if (Have python) {
-    $pyv = (& python -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+    # Without double quotes: Windows PowerShell drops them from arguments.
+    $pyv = (& python -c 'import sys; print(*sys.version_info[:2], sep=chr(46))')
     if ([version]$pyv -ge [version]$V['MIN_PYTHON']) { Ok "python $pyv" } else { Fail "python $pyv < $($V['MIN_PYTHON'])" }
 }
 # MSVC toolchain for Rust (x86_64-pc-windows-msvc) and Flutter Windows desktop.

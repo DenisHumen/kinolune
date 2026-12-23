@@ -95,6 +95,8 @@ export const libraries = () => call('GET', '/api/v1/libraries/status');
 export const addLibrary = (name, path, content) => call('POST', '/api/v1/libraries', { name, path, content });
 export const removeLibrary = (id) => call('DELETE', `/api/v1/libraries/${id}`);
 export const rescan = () => call('POST', '/api/v1/libraries/scan');
+export const installCount = () => call('GET', '/api/v1/system/install-count');
+export const setInstallCount = (on) => call('PUT', '/api/v1/system/install-count', { on });
 export const network = () => call('GET', '/api/v1/system/network');
 export const users = () => call('GET', '/api/v1/users');
 export const addUser = (name, password) => call('POST', '/api/v1/users', { name, password });

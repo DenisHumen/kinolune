@@ -2,6 +2,7 @@
 // The first run: your account, your folders, your devices.
 
 import * as api from './api.js';
+import { installCount } from './count.js';
 import { createLibrary, kindSelect, picker } from './folders.js';
 import { t } from './i18n.js';
 import { linkPanel, scanPanel } from './link.js';
@@ -95,10 +96,13 @@ export function folders(info, done) {
 
 export async function devices(info, done) {
   const user = (await api.me()).user?.name;
+  const count = await installCount();
+  const error = errorLine();
   show({ server: info.name, step: 3, title: t('link.title'), text: t('link.text') },
-    linkPanel(user), scanPanel(),
-    el('div', { class: 'actions' }, el('button', { class: 'primary', type: 'button', 'data-test': 'finish', onclick: () => {
+    linkPanel(user), scanPanel(), count?.node, error,
+    el('div', { class: 'actions' }, el('button', { class: 'primary', type: 'button', 'data-test': 'finish', onclick: (e) => act(e.currentTarget, error, async () => {
+      await count?.save();
       sessionStorage.removeItem(STEP);
       done();
-    } }, t('finish'))));
+    }) }, t('finish'))));
 }

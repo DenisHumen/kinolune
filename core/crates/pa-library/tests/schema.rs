@@ -71,6 +71,7 @@ const TABLES: &[&str] = &[
     "profile_sync_tombstones",
     "profiles",
     "progress",
+    "progress_parts",
     "provider_cache",
     "search_docs",
     "search_fts",
@@ -492,6 +493,8 @@ fn build_graph(conn: &Connection) -> Graph {
         INSERT INTO display_preferences (profile_id, work_id, scheme) VALUES (2, 30, 'tvdb_aired');
         INSERT INTO progress (profile_id, media_key, source_type, position_ms, duration_ms, updated_at_ms, device_id)
             VALUES (2, 'tmdb:episode:1399:1:1', 'episode', 60000, 3600000, {now}, 'dev-a');
+        INSERT INTO progress_parts (profile, media_key, part, wall_ms, counter, device_id, source_type, position_ms)
+            VALUES ('kid', 'tmdb:episode:1399:1:1', 'position', {now}, 0, 'dev-a', 'episode', 60000);
         INSERT INTO favorites (profile_id, work_id, created_at_ms) VALUES (2, 30, {now});
         INSERT INTO favorites (profile_id, media_key, created_at_ms) VALUES (2, 'file:ab12', {now});
         INSERT INTO collections (id, profile_id, name, kind, created_at_ms, updated_at_ms)
@@ -896,6 +899,7 @@ fn deleting_a_profile_removes_its_state_and_keeps_jobs() {
     for table in [
         "display_preferences",
         "progress",
+        "progress_parts",
         "favorites",
         "collections",
         "collection_items",

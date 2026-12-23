@@ -28,7 +28,7 @@ Flutter), clippy, rustfmt, «FRB bindings up to date», GPL canary, hygiene, roa
 | `flavors.yml` | `rust` — при изменении ядра и инструментов флейворов; `android` — при изменении входов сборки приложения | оба |
 | `rust.yml`: rustfmt, clippy | весь воркспейс | весь воркспейс |
 | `rust.yml`: nextest и доктесты | изменённые крейты и все, кто от них зависит (`tools/ci/rust_impacted.py`) | весь воркспейс |
-| `rust.yml`: тесты на Windows и macOS | если затронут `pa-vfs`, `pa-secrets` или `pa-log` | всегда |
+| `rust.yml`: тесты на Windows и macOS | если затронут один из `OS_CRATES` (`tools/ci/rust_impacted.py`): `pa-vfs`, `pa-secrets`, `pa-log`, `pa-library`, `pa-storage`, `pa-sources`, `pa-catalog` | всегда |
 | `server.yml`: образы amd64 и arm64 (FFmpeg из исходников, `/health` образа, mDNS из соседнего контейнера, тесты транскода) | только при изменении `server/`, `packaging/server/`, `tools/ffmpeg/`, `Cargo.*`, toolchain, workflow или крейтов `pa-discovery`, `pa-probe`, `pa-trickplay` с их зависимостями (CI-014); бинарники и установка — при любом входе | всегда |
 | `apple-core.yml` | job `plan` выбирает: xcframework (ядро `crate:pa-ffi`), TVApp, libmpv, плеер, AudioKit, плагин — по своим входам (CI-014) | push-триггера нет; каждую ночь и вручную — всё |
 | `dco`, `hygiene` (с проверкой лимита 300 файлов) | на каждом PR | `hygiene` — да |

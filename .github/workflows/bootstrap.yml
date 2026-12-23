@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# REPO-008: a new developer's machine gets ready with `just bootstrap` and
+# nothing but what it prints — on a bare Ubuntu, macOS, Windows and in the Dev
+# Container — and the toolchains then build and test a piece of the core and
+# the app (`just bootstrap test`). GitHub's macOS and Windows images are not
+# bare: what they already have is only checked there.
+#
+# The Android SDK is skipped: its licences are for a person to accept.
+#
+# Read-only token, no secrets, every third-party action pinned to a full SHA.
+name: Bootstrap
+
+on:
+  # CI-017: heavy — not on PRs; weekly (new versions of everything it
+  # downloads) and by hand.
+  workflow_dispatch:
+  schedule:
+    - cron: "15 2 * * 0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  # The runner is thrown away: follow.sh and follow.ps1 may install packages.
+  KINOLUNE_THROWAWAY_MACHINE: "1"
+  # mise asks GitHub for its tools' releases; anonymous calls run out.
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  ubuntu:
+    name: Bare Ubuntu 24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bootstrap and test as a new user of a bare system
+        run: |
+          docker run --rm -e KINOLUNE_THROWAWAY_MACHINE -e GITHUB_TOKEN \
+            -v "$PWD:/src:ro" ubuntu:24.04 bash -euc '
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo ca-certificates >/dev/null
+              useradd -m -s /bin/bash dev
+              echo "dev ALL=(ALL) NOPASSWD:ALL" >/etc/sudoers.d/dev
+              cp -r /src /home/dev/kinolune
+              chown -R dev:dev /home/dev/kinolune
+              cd /home/dev/kinolune
+              sudo -u dev -H --preserve-env=KINOLUNE_THROWAWAY_MACHINE,GITHUB_TOKEN bash -euc "
+                tools/bootstrap/follow.sh --skip android
+                ~/.local/bin/mise exec -- just bootstrap test
+              "
+            '
+
+  macos:
+    name: macOS 15
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bootstrap
+        run: tools/bootstrap/follow.sh --skip android
+      - name: Test
+        run: mise exec -- just bootstrap test
+
+  windows:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        # Windows PowerShell 5.1: what `just` uses and every Windows has.
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bootstrap
+        run: tools/bootstrap/follow.ps1 -Skip android
+      - name: Test
+        run: |
+          # As in a new shell: what the installers added to PATH.
+          $env:PATH += ';' + [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          mise exec -- just bootstrap test
+          exit $LASTEXITCODE
+
+  devcontainer:
+    name: Dev Container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The image and the toolchains need the room.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/lib/android
+      - name: Build the image
+        run: docker build -f .devcontainer/Dockerfile -t kinolune-dev .
+      - name: Bootstrap and test inside
+        run: |
+          docker run --rm -e GITHUB_TOKEN -v "$PWD:/src:ro" kinolune-dev bash -euc '
+            cp -r /src ~/kinolune
+            cd ~/kinolune
+            mise trust --quiet .config/mise.toml
+            just bootstrap run --skip android
+            just bootstrap test
+          '

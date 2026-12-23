@@ -8,6 +8,7 @@
 just bootstrap          # ставит закреплённые тулчейны в домашний каталог и проверяет машину
 just bootstrap check    # только проверка: без sudo, без загрузок, ничего не меняет
 just bootstrap run --skip android,flutter   # Windows: -Skip android,flutter
+just bootstrap test     # поставленное работает: тесты pa-library (Rust и C) и pa_library (Flutter)
 ```
 
 Скрипт **никогда не вызывает sudo** и не повышает права. Если не хватает системных пакетов,
@@ -43,6 +44,18 @@ just bootstrap run --skip android,flutter   # Windows: -Skip android,flutter
 
 После установки включите mise в своей оболочке (`eval "$(mise activate bash)"` или аналог
 для zsh, fish, PowerShell), чтобы `flutter`, `go`, `java` брались из закреплённых версий.
+
+## Проверка на чистых системах
+
+[`bootstrap.yml`](../../.github/workflows/bootstrap.yml) раз в неделю и вручную ставит всё с нуля:
+голая Ubuntu 24.04 (новый пользователь), macOS 15, Windows и Dev Container. `follow.sh` и
+`follow.ps1` выполняют ровно то, что печатает `just bootstrap`, и запускают его снова, пока машина
+не готова, — так видно, что подсказок хватает; затем идёт `just bootstrap test`. Они ставят
+системные пакеты, поэтому работают только с `KINOLUNE_THROWAWAY_MACHINE=1`: на своей машине
+выполняйте напечатанные команды сами.
+
+Не проверяется: Android SDK (лицензии принимает человек) и то, что уже есть в образах GitHub для
+macOS и Windows (git, Python, Visual Studio).
 
 ## Dev Container
 

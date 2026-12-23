@@ -1909,12 +1909,21 @@ class AppServices extends ChangeNotifier {
     try {
       for (final s in targets) {
         String? sourceError;
+        // The source that did not let in or answer (BUG-230): told before the
+        // last update, which has no error of its own then.
+        String? refused;
         await for (final p in library.scan(sourceId: s.id)) {
           _scan = p;
           sourceError ??= p.error;
+          if (p.phase == ScanPhase.connecting) refused ??= p.error;
           if (p.isDone) {
             found += p.filesFound;
-            if (p.error != null) errors.add('${s.name}: ${p.error}');
+            if (p.error != null) {
+              errors.add('${s.name}: ${p.error}');
+            } else if (refused != null) {
+              // The core has put the source's name in front.
+              errors.add(refused);
+            }
           }
           notifyListeners();
         }

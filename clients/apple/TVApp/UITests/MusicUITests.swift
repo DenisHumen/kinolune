@@ -168,9 +168,12 @@ final class MusicUITests: XCTestCase {
         let title = app.staticTexts["now-playing-title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         wait(title, "label == %@", "Long Way Round", timeout: 15)
-        press(.menu, 2)
+        // One Menu closes Now Playing; a second one would close the album.
+        press(.menu)
+        XCTAssertTrue(app.staticTexts["music-title"].firstMatch.waitForExistence(timeout: 10), focused())
+        for _ in 0 ..< 8 where !app.tabBars.buttons["Music"].hasFocus { press(.up) }
+        XCTAssertTrue(app.tabBars.buttons["Music"].takesFocus(), focused())
         // Home: the first card of Continue Watching, Play.
-        press(.up, 3)
         press(.left, 4)
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 5))
         press(.down)
