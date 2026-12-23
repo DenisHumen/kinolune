@@ -805,6 +805,17 @@ impl Libraries {
             .ok()
             .flatten()
             .map(|loaded| Arc::new(pa_catalog::AnimeTitles::new(loaded.entries)));
+        if m.title_translation {
+            use pa_catalog::pa_metadata::http::UreqTransport;
+            let transport = UreqTransport::with_timeout(
+                pa_catalog::pa_metadata::USER_AGENT,
+                Duration::from_secs(300),
+            );
+            providers.translator = Some(Arc::new(pa_catalog::TitleModels::new(
+                self.inner.catalog.title_models_dir(),
+                Some(Arc::new(transport)),
+            )));
+        }
         if let Some(tmdb) = &providers.tmdb {
             // TMDB terms: nothing cached for longer than six months.
             tmdb.purge_expired();

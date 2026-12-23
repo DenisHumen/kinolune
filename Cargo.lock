@@ -4122,6 +4122,7 @@ dependencies = [
  "pa-secrets",
  "pa-sources",
  "pa-sync",
+ "pa-translate",
  "pa-vfs",
  "pa-vfs-http",
  "rusty-chromaprint",
@@ -4682,6 +4683,7 @@ dependencies = [
  "tower",
  "tracing",
  "tracing-subscriber",
+ "ureq",
  "utoipa",
  "utoipa-axum",
  "uuid",
@@ -4832,6 +4834,17 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "ureq",
+]
+
+[[package]]
+name = "pa-translate"
+version = "0.1.0"
+dependencies = [
+ "ruzstd",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "unicode-normalization",
 ]
 
 [[package]]

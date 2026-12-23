@@ -146,7 +146,7 @@ final class ProfileUITests: XCTestCase {
         XCTAssertTrue(app.otherElements["settings-locked"].waitForExistence(timeout: 10))
         XCUIRemote.shared.press(.down)
         enterPin(parentPin, in: app)
-        XCTAssertTrue(app.buttons["settings-status"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
         XCTAssertTrue(moveDown(to: app.cells.containing(.button, identifier: "settings-status").element))
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.buttons["status-db-path"].waitForExistence(timeout: 10))
@@ -192,8 +192,7 @@ final class ProfileUITests: XCTestCase {
         choose(profile: guestID, in: app)
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 10))
         openSettings(in: app)
-        let status = app.buttons["settings-status"]
-        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
         // A list row takes the focus as its cell.
         XCTAssertTrue(moveDown(to: app.cells.containing(.button, identifier: "settings-status").element))
         XCUIRemote.shared.press(.select)

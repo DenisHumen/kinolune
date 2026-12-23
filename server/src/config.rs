@@ -46,6 +46,9 @@
 //! language = "ru-RU"        # TMDB language
 //! tmdb_api_key = "…"        # optional: own key instead of the build's
 //! anime_data_updates = true # anime-offline-database and Anime-Lists updates
+//! title_translation = true  # Russian and Ukrainian titles nobody knows are
+//!                           # translated on the server for the search; the
+//!                           # models (13 MB a language) come from Mozilla
 //! ed2k = true               # background ed2k hashes of local files
 //! refresh_hours = 6         # how often stale/failed works are retried
 //!
@@ -134,6 +137,8 @@ pub const ENV_FFMPEG: &str = "ALPHA_MEDIA_FFMPEG";
 pub const ENV_TRANSCODE: &str = "ALPHA_MEDIA_TRANSCODE";
 /// See [`ENV_LISTEN`]: [`UpdatesConfig::compat_check`] (`on` or `off`).
 pub const ENV_COMPAT_CHECK: &str = "ALPHA_MEDIA_COMPAT_CHECK";
+/// See [`ENV_LISTEN`]: [`StatsConfig::install_count`] (`on` or `off`).
+pub const ENV_INSTALL_COUNT: &str = "ALPHA_MEDIA_INSTALL_COUNT";
 /// See [`ENV_LISTEN`]: [`UpdatesConfig::os_agent`].
 pub const ENV_OS_UPDATE_SOCKET: &str = "ALPHA_MEDIA_OS_UPDATE_SOCKET";
 /// See [`ENV_LISTEN`]: [`TranscodeConfig::hwaccel`] (SRV-009).
@@ -200,8 +205,33 @@ pub struct Config {
     pub twitch: TwitchConfig,
     /// Compatibility with the current apps by `releases.json` (PKG-001).
     pub updates: UpdatesConfig,
+    /// The anonymous count of installs (SUB-030).
+    pub stats: StatsConfig,
     /// Access from outside the home over iroh (SRV-013).
     pub remote: RemoteConfig,
+}
+
+/// The anonymous count of installs (`[stats]`, SUB-030, ADR-0228 §5).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StatsConfig {
+    /// `false`: this server is never counted and the web page does not ask.
+    /// `true` (the default): counted once the administrator was told.
+    pub install_count: bool,
+    /// Address of our backend. The default comes from the build
+    /// (`KINOLUNE_ACCOUNT_URL`); empty: no count.
+    pub url: String,
+}
+
+impl Default for StatsConfig {
+    fn default() -> Self {
+        Self {
+            install_count: true,
+            url: option_env!("KINOLUNE_ACCOUNT_URL")
+                .unwrap_or_default()
+                .to_owned(),
+        }
+    }
 }
 
 /// Access from outside the home over iroh (`[remote]`, SRV-013,
@@ -569,6 +599,10 @@ pub struct MetadataConfig {
     /// Download updates of the anime databases (anime-offline-database,
     /// Anime-Lists) at most once a day.
     pub anime_data_updates: bool,
+    /// Translate Russian and Ukrainian titles no database knows to English
+    /// for the search, on the server itself (META-041). The model of a
+    /// language is downloaded when a title first needs it.
+    pub title_translation: bool,
     /// Compute ed2k hashes of local files in the background (AniDB).
     pub ed2k: bool,
     /// Hours between background metadata runs (stale and failed works).
@@ -585,6 +619,7 @@ impl Default for MetadataConfig {
             tvdb_pin: None,
             fanart_api_key: None,
             anime_data_updates: true,
+            title_translation: true,
             ed2k: true,
             refresh_hours: 6,
         }
@@ -601,6 +636,7 @@ impl std::fmt::Debug for MetadataConfig {
             .field("tvdb_api_key", &self.tvdb_api_key.as_ref().map(|_| "…"))
             .field("fanart_api_key", &self.fanart_api_key.as_ref().map(|_| "…"))
             .field("anime_data_updates", &self.anime_data_updates)
+            .field("title_translation", &self.title_translation)
             .field("ed2k", &self.ed2k)
             .field("refresh_hours", &self.refresh_hours)
             .finish_non_exhaustive()
@@ -707,6 +743,7 @@ impl Default for Config {
             storage: StorageConfig::default(),
             twitch: TwitchConfig::default(),
             updates: UpdatesConfig::default(),
+            stats: StatsConfig::default(),
             remote: RemoteConfig::default(),
         }
     }
@@ -834,6 +871,9 @@ impl Config {
         }
         if let Some(value) = var(ENV_OS_UPDATE_SOCKET) {
             self.updates.os_agent = PathBuf::from(value);
+        }
+        if let Some(value) = var(ENV_INSTALL_COUNT) {
+            self.stats.install_count = parse_switch(ENV_INSTALL_COUNT, &value)?;
         }
         if let Some(value) = var(ENV_COMPAT_CHECK) {
             self.updates.compat_check = parse_switch(ENV_COMPAT_CHECK, &value)?;

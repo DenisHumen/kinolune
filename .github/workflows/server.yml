@@ -76,6 +76,7 @@ on:
       - "core/crates/pa-storage/**"
       - "core/crates/pa-subsonic/**"
       - "core/crates/pa-sync/**"
+      - "core/crates/pa-translate/**"
       - "core/crates/pa-trickplay/**"
       - "core/crates/pa-twitch/**"
       - "core/crates/pa-twitch-archive/**"
@@ -211,6 +212,8 @@ jobs:
     env:
       TARGET: ${{ matrix.arch }}-unknown-linux-${{ matrix.libc }}
       VERSION: ${{ needs.meta.outputs.version }}
+      # SUB-030: empty until the launch of Kinolune+: no count of installs.
+      KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -238,7 +241,8 @@ jobs:
           fi
           docker buildx create --use --name kinolune >/dev/null
           docker buildx build -f packaging/server/Dockerfile --target bundle "${ffmpeg[@]}" \
-            --provenance=false --output "type=local,dest=target/$TARGET/release" .
+            --build-arg KINOLUNE_ACCOUNT_URL --provenance=false \
+            --output "type=local,dest=target/$TARGET/release" .
           sudo cp -R "target/$TARGET/release/kinolune-server" /usr/local/lib/
       - name: Smoke test (/health)
         run: packaging/server/test/binary-smoke.sh bin "target/$TARGET/release/alpha-media"
@@ -307,6 +311,8 @@ jobs:
     env:
       VERSION: ${{ needs.meta.outputs.version }}
       PUSH: ${{ needs.meta.outputs.push }}
+      # SUB-030: empty until the launch of Kinolune+: no count of installs.
+      KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
       PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -316,7 +322,7 @@ jobs:
         run: |
           docker buildx create --use --name kinolune >/dev/null
           docker buildx build --platform "$PLATFORM" -f packaging/server/Dockerfile \
-            --build-arg "VERSION=$VERSION" --provenance=false \
+            --build-arg "VERSION=$VERSION" --build-arg KINOLUNE_ACCOUNT_URL --provenance=false \
             --load -t "kinolune-server:ci" .
       - name: Smoke test (/health)
         run: packaging/server/test/binary-smoke.sh image kinolune-server:ci
@@ -358,7 +364,7 @@ jobs:
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           # Same build (cached) pushed by digest; `manifest` joins the architectures.
           docker buildx build --platform "$PLATFORM" -f packaging/server/Dockerfile \
-            --build-arg "VERSION=$VERSION" --provenance=false \
+            --build-arg "VERSION=$VERSION" --build-arg KINOLUNE_ACCOUNT_URL --provenance=false \
             --output "type=image,name=$IMAGE_REPO,push-by-digest=true,name-canonical=true,push=true" \
             --metadata-file meta.json .
           digest="$(jq -r '."containerimage.digest"' meta.json)"

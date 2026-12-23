@@ -68,7 +68,7 @@ fn split_movie_and_dvd_title_set_play_all_parts_in_order() {
     assert_eq!(paths(&parts), [CD1, CD2]);
     assert_eq!(
         parts[1].local_path.as_deref(),
-        Some(root.join(CD2).to_str().unwrap())
+        Some(pa_vfs::host::join_relative(&root, CD2).to_str().unwrap())
     );
     assert_eq!(
         (parts[0].size_bytes, parts[1].size_bytes),

@@ -24,8 +24,9 @@
 //! Local changes go through a [`ProgressSink`] in the same transaction as the
 //! table write: `pa-sync` implements it for its `Replica`, which turns every
 //! [`ProgressChange`] into a sync op (`progress.upsert`, `watched`,
-//! `unwatch`) in the outbox. Changes received from other devices are written
-//! with [`apply_remote`].
+//! `unwatch`) in the outbox. Changes received from other devices are merged
+//! by [`crate::progress_parts`]; the server writes them from its journal
+//! ([`write_merged`]) or one by one ([`apply_remote`]).
 //!
 //! The writers open a savepoint, not a transaction: a caller may wrap many
 //! of them in one transaction of its own (UI-049, a whole season marked at
@@ -318,7 +319,7 @@ pub fn kind_of_key(key: &MediaKey) -> MediaKind {
     }
 }
 
-fn to_i64(v: u64, what: &'static str) -> Result<i64, Error> {
+pub(crate) fn to_i64(v: u64, what: &'static str) -> Result<i64, Error> {
     i64::try_from(v).map_err(|_| Error::Invalid(what))
 }
 
@@ -326,7 +327,7 @@ fn opt_u64(v: Option<i64>) -> Option<u64> {
     v.and_then(|v| u64::try_from(v).ok())
 }
 
-fn check_key(key: &MediaKey) -> Result<String, Error> {
+pub(crate) fn check_key(key: &MediaKey) -> Result<String, Error> {
     if key.is_valid() {
         Ok(key.to_string())
     } else {
