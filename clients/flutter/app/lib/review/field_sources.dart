@@ -30,9 +30,7 @@ const _names = {
 };
 
 String fieldSourceName(AppLocalizations l, String provider) =>
-    provider == 'wikipedia'
-    ? l.sourceWikipedia
-    : _names[provider] ?? provider;
+    provider == 'wikipedia' ? l.sourceWikipedia : _names[provider] ?? provider;
 
 String? _fieldName(AppLocalizations l, String field) => switch (field) {
   'title' => l.sourceFieldTitle,
@@ -99,10 +97,11 @@ class _FieldSourcesSectionState extends State<FieldSourcesSection> {
       children: [
         Text(l.fieldSourcesTitle, style: theme.textTheme.titleSmall),
         const SizedBox(height: 4),
-        for (final MapEntry(key: (provider, url), value: fields)
-            in groups.entries)
+        // One source may have two pages: a poster and a backdrop of Commons.
+        for (final (i, MapEntry(key: (provider, url), value: fields))
+            in groups.entries.indexed)
           _SourceRow(
-            key: ValueKey('field-source-$provider'),
+            key: ValueKey('field-source-$i-$provider'),
             name: fieldSourceName(l, provider),
             fields: [
               for (final f in fields)
@@ -138,9 +137,10 @@ class _SourceRow extends StatelessWidget {
     final open = KDensity.of(context).isTv ? null : page;
     return Row(
       children: [
-        Expanded(
+        // The link stands by its source, not at the far edge of a wide page.
+        Flexible(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(vertical: 6),
             child: Text.rich(
               TextSpan(
                 children: [
@@ -179,16 +179,14 @@ class SourceCredits extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
-    final style = Theme.of(
-      context,
-    ).textTheme.labelSmall?.copyWith(color: KColors.textSecondary);
+    final style = Theme.of(context).textTheme.labelSmall
+        ?.copyWith(color: KColors.textSecondary);
     // The same picture may be the poster and the backdrop.
     final seen = <String>{};
     final lines = [
       for (final s in sources)
         if (s.credit case final credit?
-            when _fieldName(l, s.field) != null &&
-                seen.add('${s.url}$credit'))
+            when _fieldName(l, s.field) != null && seen.add('${s.url}$credit'))
           (
             text: l.sourceCredit(
               _fieldName(l, s.field)!,
@@ -199,26 +197,27 @@ class SourceCredits extends StatelessWidget {
           ),
     ];
     if (lines.isEmpty) return const SizedBox.shrink();
-    return Padding(
+    return Container(
       key: const ValueKey('source-credits'),
+      width: d.isCompact(context) ? double.infinity : null,
       padding: const EdgeInsets.only(top: 8),
       child: Wrap(
         spacing: 16,
-        runSpacing: 4,
         children: [
           for (final line in lines)
-            line.page == null
-                ? Text(line.text, style: style)
-                : Semantics(
-                    link: true,
-                    child: InkWell(
-                      onTap: () => unawaited(openExternalLink(line.page!)),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Text(line.text, style: style),
-                      ),
-                    ),
-                  ),
+            Semantics(
+              link: line.page != null,
+              child: InkWell(
+                canRequestFocus: line.page != null,
+                onTap: line.page == null
+                    ? null
+                    : () => unawaited(openExternalLink(line.page!)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(line.text, style: style),
+                ),
+              ),
+            ),
         ],
       ),
     );

@@ -154,10 +154,7 @@ class PosterCard extends StatelessWidget {
                 final art = WatchedDim(
                   watched: watched,
                   highlighted: active,
-                  child: PosterArt(
-                    item: item,
-                    subtitle: item.year?.toString(),
-                  ),
+                  child: PosterArt(item: item, subtitle: item.year?.toString()),
                 );
                 // UI-057: «Новая серия в чт» / «Сериал завершён».
                 final airing = item.kind == ItemKind.show

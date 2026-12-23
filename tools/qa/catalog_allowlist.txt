@@ -191,6 +191,7 @@ source-smb-folder  # status text: chosen SMB share/folder in the edit form
 subsearch-*  # subtitle search panel view keyed by the file uri
 title-banner-name  # BUG-203: name or logo on the banner, cited as LIB-66
 title-banner-video  # BUG-203: the trailer over the banner, cited as LIB-84
+title-frame-box-*  # container of the file's frame in place of a poster (META-043), cited as REV-216
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
 trailer-frame-fade  # fade of the player over the picture of the trailer's frame (UI-074)

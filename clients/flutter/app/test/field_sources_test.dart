@@ -113,9 +113,10 @@ void main() {
     FormFactor ff,
     Size size, {
     bool frame = true,
+    ItemDetails details = _details,
   }) async {
     setSurface(t, size);
-    final lib = FakeLibrary.items([_movie], details: {_movie.id: _details});
+    final lib = FakeLibrary.items([_movie], details: {_movie.id: details});
     if (frame) {
       lib.titleFrames[_movie.id] = (await t.runAsync(_frame))!;
     }
@@ -209,15 +210,42 @@ void main() {
   });
 
   testWidgets('without a frame the drawn tile stays', (t) async {
-    await openPage(
-      t,
-      FormFactor.desktop,
-      const Size(1280, 800),
-      frame: false,
-    );
+    await openPage(t, FormFactor.desktop, const Size(1280, 800), frame: false);
     await decode(t);
     expect(find.byKey(const ValueKey('title-frame-box-m43')), findsWidgets);
     expect(find.byKey(const ValueKey('title-frame-m43')), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('two pictures of one source are two rows', (t) async {
+    await openPage(
+      t,
+      FormFactor.desktop,
+      const Size(1280, 900),
+      details: const ItemDetails(
+        fieldSources: [
+          FieldSource(
+            field: 'poster',
+            provider: 'commons',
+            url: 'https://commons.wikimedia.org/wiki/File:A.jpg',
+            credit: 'Awa Example · CC BY 3.0',
+          ),
+          FieldSource(
+            field: 'backdrop',
+            provider: 'commons',
+            url: 'https://commons.wikimedia.org/wiki/File:B.jpg',
+            credit: 'Bo Example · CC0',
+          ),
+        ],
+      ),
+    );
+    showFixMatchDialog(t.element(find.byType(AppShell)), _movie);
+    await settle(t, 12);
+    expect(t.takeException(), isNull);
+    expect(
+      find.byTooltip(ru.sourceOpen('Wikimedia Commons')),
+      findsNWidgets(2),
+    );
     await close(t);
   });
 
@@ -229,7 +257,7 @@ void main() {
     showFixMatchDialog(context, _movie);
     await settle(t, 12);
     expect(find.text(ru.fieldSourcesTitle), findsOneWidget);
-    final wikidata = find.byKey(const ValueKey('field-source-wikidata'));
+    final wikidata = find.byKey(const ValueKey('field-source-0-wikidata'));
     expect(
       find.descendant(
         of: wikidata,
@@ -243,7 +271,7 @@ void main() {
       findsOneWidget,
     );
     // An unknown field makes no empty row.
-    expect(find.byKey(const ValueKey('field-source-tmdb')), findsNothing);
+    expect(find.text('TMDB'), findsNothing);
     await capture(t, '03-sources-desktop');
     await t.tap(find.byTooltip(ru.sourceOpen('Wikidata')));
     await t.pump();

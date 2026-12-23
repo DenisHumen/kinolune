@@ -30,7 +30,7 @@ import '../shell/inline_title.dart';
 import '../shell/section_active.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/alphabet_scrubber.dart';
-import '../widgets/artwork.dart';
+import '../widgets/poster_art.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
