@@ -19,6 +19,7 @@ import 'package:kinolune/remote/remote_ui.dart';
 import 'package:kinolune/screens/playback.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show PlayerScreen;
@@ -268,6 +269,26 @@ void main() {
         AppLinkQueue.instance.add(const RemoteLink('ktv'));
         await settle(t);
         expect(remotes, findsOneWidget);
+        await _close(t, s);
+      });
+
+      testWidgets('does not cover what was opened meanwhile', (t) async {
+        final (tv, s) = await app(t);
+        AppLinkQueue.instance.add(const RemoteLink('ktv'));
+        await settle(t, 10);
+        final shell = t.element(find.byType(AppShell));
+        Navigator.of(shell, rootNavigator: true)
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(key: ValueKey('film')),
+              ),
+            )
+            .ignore();
+        await settle(t);
+        await _tell(tv, _state);
+        await settle(t);
+        expect(find.byKey(const ValueKey('film')), findsOneWidget);
+        expect(remotes, findsNothing);
         await _close(t, s);
       });
 

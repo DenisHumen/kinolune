@@ -368,9 +368,13 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
     case RemoteLink(:final deviceId):
       // BUG-262: the phone slept or has just started the app, and the device
       // says only every few seconds what it plays.
+      bool inFront() => ModalRoute.of(shell.context)?.isCurrent ?? true;
+      final wasInFront = inFront();
       final player = await services.remote.playing(deviceId);
       // Nothing plays there any more: the app is just open.
       if (player == null || turn != _turn || !shell.mounted) return;
+      // The user opened a film or a dialog meanwhile: nothing covers it.
+      if (wasInFront && !inFront()) return;
       await openRemote(shell.context, services.remote, deviceId);
     case FamilyJoinLink():
       homeNav();
