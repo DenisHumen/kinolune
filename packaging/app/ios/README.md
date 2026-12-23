@@ -51,9 +51,9 @@ cd clients/flutter/app && flutter build ios --simulator --debug
 после первой сборки, выполните `flutter clean` или удалите `ios/Pods`, чтобы CocoaPods пересобрал
 `media_kit_video` уже с libmpv.
 
-## Приложение для Apple Watch (EXT-002)
+## Приложение для Apple Watch (EXT-002, EXT-005)
 
-Обычная сборка iOS пульт на часах не содержит: цель watchOS в `Runner.xcodeproj` ломает
+Обычная сборка iOS приложения для часов не содержит: цель watchOS в `Runner.xcodeproj` ломает
 `flutter build ios --simulator` (ADR-NNNN `docs/adr/NNNN-watch-remote-through-the-phone.md`).
 Его кладёт отдельный шаг после сборки и до подписи:
 
