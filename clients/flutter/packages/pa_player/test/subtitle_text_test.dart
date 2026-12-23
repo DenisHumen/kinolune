@@ -48,7 +48,9 @@ void main() {
   });
 
   test('UTF-16 with a byte order mark, even cut short', () {
-    const text = '${_head}Ёлки-палки\r\n';
+    const text =
+        '$_head'
+        'Ёлки-палки\r\n';
     final little = [
       0xFF,
       0xFE,
