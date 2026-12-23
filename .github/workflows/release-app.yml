@@ -27,8 +27,8 @@
 #
 # Apple keys (PKG-008, docs/dev/apple-release.md) are read only by
 # `apple-preflight` and `macos-sign`, both in the environment `release` and
-# only for a tag. None set: `macos-sign` is skipped and the release is as it
-# always was. A part set: the release stops in `apple-preflight`, minutes
+# only for a tag. None set: `macos-sign` is skipped and the files are as they
+# always were (a reviewer of `release` also approves `apple-preflight`). A part set: the release stops in `apple-preflight`, minutes
 # after the tag.
 #
 # Only the `publish` job gets `contents: write`. Only the `sign` job sees the
@@ -1786,9 +1786,13 @@ jobs:
           # build it here too, so the nightly dry run catches a broken one.
           python3 tools/release/release_manifest.py --version "${TAG#app-v}" \
             --repo "$GITHUB_REPOSITORY" --assets release/assets --out "$RUNNER_TEMP/releases.json"
-          # PKG-008: the Homebrew cask of this release. It stays in the
-          # workflow artifact: nothing publishes it.
-          python3 -B tools/release/homebrew_cask.py --version "$VERSION" --assets release/assets --out release/homebrew/kinolune.rb
+          # PKG-008: the Homebrew cask of a signed release; the dry run tries
+          # it too. It stays in the workflow artifact, nothing publishes it, so
+          # it never holds a release back.
+          if [ "$MACOS_SIGNING" != off ]; then
+            python3 -B tools/release/homebrew_cask.py --version "$VERSION" --assets release/assets --out release/homebrew/kinolune.rb \
+              || echo "::warning::No Homebrew cask in this release"
+          fi
       - name: Release notes
         run: |
           notes=release/notes.md

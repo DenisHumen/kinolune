@@ -71,7 +71,7 @@ tools/release/precheck.sh 0.1.0-alpha.19 --notes notes.md --github-wait  # до�
 git tag -a app-v0.1.0-alpha.19 -F notes.md && git push origin app-v0.1.0-alpha.19
 ```
 
-Если в окружении `release` лежат ключи Apple (PKG-008), после тега GitHub попросит подтверждение несколько раз: сразу — проверка ключей (`Apple signing keys`), после сборки macOS — подпись и нотаризация, в конце — подпись `SHA256SUMS`. Без ключей Apple задача подписи macOS пропускается и релиз выходит как раньше. Ключи и ошибки — [apple-release.md](apple-release.md). iOS и tvOS в этот выпуск не входят: их отправляет в TestFlight отдельный ручной workflow `testflight.yml`.
+Если в окружении `release` лежат ключи Apple (PKG-008), после тега GitHub попросит подтверждение несколько раз: сразу — проверка ключей (`Apple signing keys`), после сборки macOS — подпись и нотаризация, в конце — подпись `SHA256SUMS`. Без ключей Apple задача подписи macOS пропускается и файлы релиза прежние, но если у окружения `release` есть ревьюер, подтвердить надо и первую задачу: `Apple signing keys` смотрит, есть ли ключи, и без неё релиз не соберётся. Ключи и ошибки — [apple-release.md](apple-release.md). iOS и tvOS в этот выпуск не входят: их отправляет в TestFlight отдельный ручной workflow `testflight.yml`.
 
 ## Права на запуск в CI
 

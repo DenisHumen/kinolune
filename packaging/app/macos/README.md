@@ -95,7 +95,7 @@ packaging/app/macos/package.sh clients/flutter/app/build/macos/Build/Products/Re
   `entitlements/app.kinolune.plist`. На настоящих ключах ещё не запускались. Что сделать владельцу —
   [docs/dev/apple-release.md](../../../docs/dev/apple-release.md).
 - Homebrew: шаблон cask — [`packaging/homebrew`](../../homebrew/kinolune.rb.in), заполняется на каждом
-  релизе и лежит в артефакте `release-<версия>`; нигде не опубликован.
+  подписанном релизе и лежит в артефакте `release-<версия>`; нигде не опубликован.
 - App Sandbox: выключен, пока у приложения нет security-scoped bookmarks для папок медиатеки
   (ADR-0089). Сборке для Mac App Store он понадобится.
 - Аппаратное декодирование с GL-интеропом VideoToolbox: libmpv собран без Cocoa (`gl-cocoa`), видео

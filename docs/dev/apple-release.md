@@ -116,4 +116,4 @@ base64 -i tvos-topshelf.mobileprovision | gh secret set APPLE_PROFILE_TVOS_TOPSH
 - **Часы (EXT-002)** встают в задачу `ios` на место с меткой `EXT-002`: готовое `WatchApp.app` кладётся в `Runner.app/Watch` до проверки состава, в `STORE_CODE` добавляется `app.kinolune.watchkitapp`, в секреты — `APPLE_PROFILE_WATCH_APP`.
 - Версия — из `.github/release-please-manifest.json` без `-alpha.N`, номер сборки — `<запуск>.<попытка>` workflow `TestFlight`.
 - Mac в TestFlight пока нельзя: нужен App Sandbox (ADR-0089).
-- Homebrew: каждый релиз кладёт заполненный `homebrew/kinolune.rb` в артефакт `release-<версия>`. Публиковать — только подписанную сборку и по решению владельца: свой tap или `homebrew/cask`.
+- Homebrew: каждый подписанный релиз кладёт заполненный `homebrew/kinolune.rb` в артефакт `release-<версия>`. Публиковать — только по решению владельца: свой tap или `homebrew/cask`.
