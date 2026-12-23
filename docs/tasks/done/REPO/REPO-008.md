@@ -1,0 +1,5 @@
+- [x] **REPO-008** Закрепить toolchain, `just bootstrap`, Dev Container
+  - Что: `mise.toml` (Flutter/Dart, JDK 17, Go, Node, cargo-ndk), `.xcode-version`, `just bootstrap` для Linux, macOS и Windows; `.devcontainer/` для Linux-части (Rust, Android SDK/NDK, Flutter Linux, Go, podman).
+  - deps: REPO-001 · size: M · parallel: yes · веха: M0 · ref: 04 §4.3
+  - done when: `just bootstrap && just test` проходит на чистых Ubuntu 24.04, macOS 15 и Windows 11, а также в devcontainer.
+  - Сделано 2026-12-23: сам bootstrap был готов раньше, не хватало доказательства. `bootstrap.yml` (раз в неделю и вручную) ставит всё с нуля на голой Ubuntu 24.04, macOS 15, Windows Server 2025 и в Dev Container: `follow.sh` и `follow.ps1` выполняют только напечатанные команды, затем `just bootstrap test` собирает и проверяет `pa-library` (Rust и C) и `pa_library` (Flutter). Полный `just test` на трёх системах гоняют `rust.yml` и `flutter.yml`. Найдено и исправлено: на Windows версия Python всегда считалась старше 3.10. Android SDK не проверяется (лицензии принимает человек); чистая Windows 11 — `docs/checks/windows/REPO-008.md`.
