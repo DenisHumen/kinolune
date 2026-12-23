@@ -575,14 +575,17 @@ Future<void> main(List<String> args) async {
   );
   _watchLiveNotifications(services);
   unawaited(services.serverNotices?.start());
-  // BUG-072: «Найдено ваше устройство» while the app runs; not on a TV
-  // (the banner on Home is enough there) and not with demo data.
-  if (!AppConfig.demo && formFactor != FormFactor.tv) {
+  // BUG-072: «Найдено ваше устройство» while the app runs, not with demo
+  // data. A TV only shares the marks of its sources: the banner on Home is
+  // enough there.
+  if (!AppConfig.demo) {
     FamilyNotices(
       sync: services.sync,
       preferences: services.preferences,
       sourceAddresses: () => networkSourceAddresses(services.sourceManager),
+      shown: services.serverNotices?.seen,
       inFront: () =>
+          formFactor == FormFactor.tv ||
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
       show: (notice) {
         final l = lookupAppLocalizations(

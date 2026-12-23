@@ -5,4 +5,8 @@
     <string name="server_notice_channel">New servers</string>
     <string name="server_notice_title">New Kinolune server found</string>
     <string name="server_notice_body">“%1$s” — tap to set it up</string>
+    <string name="family_notice_channel">Your devices</string>
+    <string name="family_notice_title">Found your device “%1$s”</string>
+    <string name="family_notice_body">Join it so progress and the library are shared.</string>
+    <string name="family_notice_body_same">It has the same media source. Join it so progress and the library are shared.</string>
 </resources>

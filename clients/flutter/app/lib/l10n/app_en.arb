@@ -6712,11 +6712,11 @@
   "@serverManageLibraries": {
     "description": "Heading of the server's libraries."
   },
-  "serverManageNoticeSwitch": "Tell about new servers on the network",
+  "serverManageNoticeSwitch": "Tell about new servers and your devices on the network",
   "@serverManageNoticeSwitch": {
     "description": "Settings switch: tell about new Kinolune servers on the network while the app is closed (SRV-023)."
   },
-  "serverManageNoticeSwitchSubtitle": "A notification when a new Kinolune server waits to be set up, also with the app closed",
+  "serverManageNoticeSwitchSubtitle": "A notification when a new Kinolune server waits to be set up or another device of yours appears, also with the app closed",
   "@serverManageNoticeSwitchSubtitle": {
     "description": "Subtitle of the new-server notice switch."
   },

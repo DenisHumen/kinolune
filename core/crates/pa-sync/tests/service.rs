@@ -10,15 +10,15 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use pa_discovery::{DeviceClass, Interfaces, MdnsConfig};
+use pa_discovery::{DeviceClass, Discovery, Interfaces, MdnsBackend, MdnsConfig, ServiceKind};
 use pa_library::progress::{self, PositionReport, Thresholds};
 use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
 use pa_secrets::{Backend, MemoryStore, SecretKey, SecretStore, SecretString};
 use pa_sync::input::{InputAction, InputField};
 use pa_sync::lan::service::{
-    InputRequest, RemoteControl, RemoteInput, RemoteMusic, RemoteTwitchWatch, ServiceConfig,
-    ServiceEvent, SyncLibrary, SyncService,
+    ALONE_FILE, InputRequest, RemoteControl, RemoteInput, RemoteMusic, RemoteTwitchWatch,
+    ServiceConfig, ServiceEvent, SyncLibrary, SyncService, TXT_SOURCES, source_mark,
 };
 use pa_sync::music::MusicAction;
 use pa_sync::remote::RemoteAction;
@@ -1324,6 +1324,87 @@ fn lone_devices_see_shared_sources_over_mdns() {
         nearby.first().is_some_and(|f| f.shared_sources == 1)
     });
     assert_eq!(nearby[0].devices, ["Phone"]);
+}
+
+/// BUG-072: a family tells a lone device that it has the same source, but
+/// announces no marks of its own: only the common ones, only while the lone
+/// device is there. `alone.json` follows the family.
+#[test]
+fn a_family_answers_a_lone_device_with_the_same_source() {
+    let mdns = MdnsConfig {
+        port: Some(private_port()),
+        interfaces: Interfaces::LoopbackOnly,
+        multicast_lock: None,
+    };
+    let alone = |a: &App| std::fs::read_to_string(a._dir.path().join(ALONE_FILE)).ok();
+    let tv = app("TV", DeviceClass::Tv, Some(mdns.clone()));
+    let pc = app("PC", DeviceClass::Desktop, Some(mdns.clone()));
+    tv.service.start().unwrap();
+    pc.service.start().unwrap();
+    tv.service.set_source_marks(&[
+        "smb://nas/Movies".to_owned(),
+        "smb://nas/Private".to_owned(),
+    ]);
+    let mark = source_mark("smb://nas/Movies").unwrap();
+    let private = source_mark("smb://nas/Private").unwrap();
+    let text = alone(&tv).unwrap();
+    assert!(text.contains(tv.service.device_id()) && text.contains(&mark));
+    let invite = tv.service.invite().unwrap();
+    pc.service.join(&invite.qr).unwrap();
+    wait("both are joined", Duration::from_secs(15), || {
+        tv.service.is_paired() && pc.service.is_paired()
+    });
+    assert_eq!((alone(&tv), alone(&pc)), (None, None));
+
+    // Everything the network hears of the marks.
+    let ear = Discovery::new(
+        MdnsBackend::with_config(mdns.clone()).unwrap(),
+        Vec::<String>::new(),
+    );
+    ear.browse([ServiceKind::Pairing]).unwrap();
+    let said_by_tv = || {
+        ear.services_of(ServiceKind::Pairing)
+            .into_iter()
+            .filter(|s| s.txt.get("id") == Some(tv.service.device_id()))
+            .find_map(|s| s.txt.get(TXT_SOURCES).map(str::to_owned))
+    };
+    wait(
+        "the offer of the TV is gone",
+        Duration::from_secs(15),
+        || said_by_tv().is_none(),
+    );
+
+    let phone = app("Phone", DeviceClass::Mobile, Some(mdns));
+    assert!(!phone.service.start().unwrap());
+    phone
+        .service
+        .set_source_marks(&["smb://NAS/Movies/".to_owned(), "smb://nas/Music".to_owned()]);
+    let shared = || {
+        let nearby = phone.service.families_nearby();
+        nearby
+            .first()
+            .map(|f| (f.devices.clone(), f.shared_sources))
+    };
+    let both = vec!["PC".to_owned(), "TV".to_owned()];
+    wait(
+        "the phone hears of the source",
+        Duration::from_secs(20),
+        || shared() == Some((both.clone(), 1)),
+    );
+    wait("the answer is on the air", Duration::from_secs(15), || {
+        said_by_tv().is_some()
+    });
+    let said = said_by_tv().unwrap();
+    assert_eq!(said, mark);
+    assert!(!said.contains(&private));
+
+    // The lone device drops the source: the family says nothing again.
+    phone
+        .service
+        .set_source_marks(&["smb://nas/Music".to_owned()]);
+    wait("the family is quiet", Duration::from_secs(20), || {
+        said_by_tv().is_none()
+    });
 }
 
 /// A phone's secret store (iOS, Android): it answers through the app's main
