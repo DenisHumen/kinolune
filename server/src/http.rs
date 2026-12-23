@@ -238,6 +238,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(healthz))
         .routes(routes!(sync_socket))
         .routes(routes!(pair_socket))
+        .routes(routes!(pair_join_socket))
         .routes(routes!(invite))
         .routes(routes!(devices))
         .routes(routes!(revoke))
@@ -757,6 +758,31 @@ async fn pair_socket(State(pairing): State<Pairing>, upgrade: WebSocketUpgrade) 
         .on_upgrade(move |socket| pairing.serve(socket))
 }
 
+/// Joins the family of the calling device (WebSocket).
+///
+/// The same pairing protocol with the roles swapped: the device is the
+/// inviter, the server types the code of its own open invitation. For a
+/// device that has a family already; a server with devices of its own
+/// answers `pair.in_use`.
+#[utoipa::path(
+    get,
+    path = "/api/v1/pair/join",
+    tag = "pairing",
+    operation_id = "pairJoinSocket",
+    responses(
+        (status = 101, description = "WebSocket: pairing messages follow"),
+        (status = 400, description = "Not a WebSocket upgrade"),
+        (status = 401, description = "Invalid access token", body = ApiError),
+        (status = 403, description = "From the network before the first administrator exists", body = ApiError),
+    )
+)]
+async fn pair_join_socket(State(pairing): State<Pairing>, upgrade: WebSocketUpgrade) -> Response {
+    upgrade
+        .max_message_size(pa_pairing::pair::MAX_FRAME_LEN)
+        .max_frame_size(pa_pairing::pair::MAX_FRAME_LEN)
+        .on_upgrade(move |socket| pairing.serve_join(socket))
+}
+
 /// Syncs a paired device (WebSocket).
 ///
 /// Upgrades to the sync protocol (`docs/api/sync-protocol.md`). Devices
@@ -955,6 +981,7 @@ mod tests {
                 ("GET", "/api/v1/devices"),
                 ("POST", "/api/v1/pair/invite"),
                 ("GET", "/api/v1/pair"),
+                ("GET", "/api/v1/pair/join"),
                 ("GET", "/api/v1/sync"),
                 ("POST", "/api/v1/auth/challenge"),
                 ("GET", "/api/v1/jobs"),

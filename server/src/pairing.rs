@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use axum::extract::ws::{Message as WsMessage, WebSocket};
-use pa_pairing::pair::{Invitation, Inviter, PairMessage, code};
+use pa_pairing::pair::{Invitation, Inviter, Joiner, PairMessage, code};
 use pa_pairing::{Device, DeviceIdentity, DeviceKind, Family, FamilyUpdate};
 use pa_secrets::{EncryptedFileStore, SecretStore};
 use serde::Serialize;
@@ -38,8 +38,15 @@ use crate::config::{ENV_SECRETS_KEY_FILE, SecretsConfig};
 pub const ROSTER_FILE: &str = "devices.json";
 /// WebSocket endpoint for pairing a new device.
 pub const PAIR_PATH: &str = "/api/v1/pair";
+/// WebSocket endpoint where the server joins the family of the device that
+/// calls (SYNC-023).
+pub const PAIR_JOIN_PATH: &str = "/api/v1/pair/join";
 /// Name of the server in device lists.
 pub const SERVER_NAME: &str = "Kinolune server";
+
+/// `pair.error` of a server with devices of its own, asked to join another
+/// family (`pa_sync::lan::server::IN_USE`).
+const IN_USE: &str = "pair.in_use";
 
 /// How long a pairing peer may take for each step.
 const STEP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -225,6 +232,15 @@ impl Pairing {
                 events,
             }),
         })
+    }
+
+    /// The nonce of the hub's `hello`: names the TLS certificate, so a
+    /// device that found this server by itself can check it (SYNC-023).
+    pub(crate) fn nonce(&self) -> Result<String, pa_pairing::Error> {
+        match self.inner.fingerprint.get() {
+            Some(fp) => pa_pairing::auth::bound_nonce(fp),
+            None => pa_pairing::auth::nonce(),
+        }
     }
 
     /// Family id.
@@ -468,6 +484,80 @@ impl Pairing {
         send(socket, &welcome).await;
         let _ = self.inner.events.send(FamilyEvent::Changed);
         Ok(device)
+    }
+}
+
+impl Pairing {
+    /// Runs one attempt of the open invitation the other way round
+    /// (SYNC-023): the calling device has a family already, and this server
+    /// joins it. The code proves the same as in [`Pairing::serve`]: an
+    /// administrator let the device in. Only a server without devices of
+    /// its own leaves its family.
+    pub(crate) async fn serve_join(self, mut socket: WebSocket) {
+        match self.join(&mut socket).await {
+            Ok(family) => tracing::info!(family, "pairing: joined the family of a device"),
+            Err(reason) => tracing::info!(reason, "pairing: attempt to join a family failed"),
+        }
+        let _ = socket.send(WsMessage::Close(None)).await;
+    }
+
+    fn has_devices(&self) -> bool {
+        self.family().roster().active().count() > 1
+    }
+
+    async fn join(&self, socket: &mut WebSocket) -> Result<String, &'static str> {
+        if self.has_devices() {
+            send(socket, &PairMessage::error(IN_USE, None)).await;
+            return Err("the server has devices of its own");
+        }
+        let code = {
+            let mut invitation = lock(&self.inner.invitation);
+            invitation.as_mut().and_then(|inv| {
+                // Counts the attempt like any other.
+                Inviter::start(inv, now_ms()).ok()?;
+                Some(inv.code().clone())
+            })
+        };
+        let Some(code) = code else {
+            send(socket, &PairMessage::error(code::EXPIRED, None)).await;
+            return Err("no open invitation");
+        };
+        // New keys: a family that removed this server once refuses the old
+        // ones for good.
+        let identity =
+            DeviceIdentity::generate(self.device_id()).map_err(|_| "no keys for the server")?;
+        let (mut joiner, hello) =
+            Joiner::start(&identity, SERVER_NAME, DeviceKind::Server, &code, None)
+                .map_err(|_| "cannot start")?;
+        send(socket, &hello).await;
+        let msg = recv(socket).await.ok_or("no hello")?;
+        let Ok(intro) = joiner.intro(&identity, &msg) else {
+            send(socket, &PairMessage::error(code::BAD_MESSAGE, None)).await;
+            return Err("bad hello");
+        };
+        send(socket, &intro).await;
+        let msg = recv(socket).await.ok_or("no welcome")?;
+        let joined = joiner.finish(&msg).map_err(|_| "refused by the device")?;
+        let family = joined.into_family(identity).map_err(|_| "bad welcome")?;
+        let id = family.family_id().to_owned();
+        let pairing = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut current = pairing.family();
+            // A device may have paired meanwhile.
+            if current.roster().active().count() > 1 {
+                return Err("a device paired meanwhile");
+            }
+            family
+                .save(pairing.inner.store.as_ref(), &pairing.inner.roster_path)
+                .map_err(|_| "family not saved")?;
+            *current = family;
+            Ok(())
+        })
+        .await
+        .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))?;
+        *lock(&self.inner.invitation) = None;
+        let _ = self.inner.events.send(FamilyEvent::Changed);
+        Ok(id)
     }
 }
 

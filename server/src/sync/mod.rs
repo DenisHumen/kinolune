@@ -988,7 +988,12 @@ impl Connection {
         family_epoch.mark_unchanged();
         // While a member of the server family is connected (SRV-025).
         let mut _presence = None;
-        let nonce = pa_pairing::auth::nonce().map_err(|e| ConnError::Random(e.to_string()))?;
+        let nonce = self
+            .hub
+            .inner
+            .pairing
+            .nonce()
+            .map_err(|e| ConnError::Random(e.to_string()))?;
         let hello = self.hub.hello(&nonce);
         self.send(&hello).await?;
 
@@ -1285,12 +1290,15 @@ impl Connection {
                         .playback
                         .lock()
                         .unwrap_or_else(|e| e.into_inner());
-                    cache.put(&update, text.clone(), Instant::now());
-                    let _ = self.hub.inner.now_playing.send(update);
-                    // Still under the lock: see the subscription in `run`.
-                    // The original frame: unknown fields of newer clients
-                    // survive.
-                    self.hub.publish(self.id, text);
+                    // Devices also pass on what they heard on the LAN
+                    // (SYNC-023): each update goes out once.
+                    if cache.put(&update, text.clone(), Instant::now()) {
+                        let _ = self.hub.inner.now_playing.send(update);
+                        // Still under the lock: see the subscription in
+                        // `run`. The original frame: unknown fields of newer
+                        // clients survive.
+                        self.hub.publish(self.id, text);
+                    }
                 }
             }
             // UI-027: remote text input, sealed; MUS-015: a music queue

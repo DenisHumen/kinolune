@@ -1,0 +1,568 @@
+// SPDX-License-Identifier: MPL-2.0
+//! SYNC-023 end to end: the app's sync service against a real server over
+//! TLS. A phone connects the server, a TV of the family finds it by itself;
+//! marks and the live position go through the server, and a device that lost
+//! its library gets the marks back from it.
+//!
+//! The devices never learn each other's address, so there is no other way
+//! than the server. mDNS runs on the loopback and a private port.
+
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use pa_discovery::{DeviceClass, Fingerprint, Interfaces, MdnsConfig, PinnedVerifier};
+use pa_library::progress::{self, PositionReport, Thresholds};
+use pa_library::rusqlite::Connection;
+use pa_model::{MediaKey, MediaKind};
+use pa_secrets::{MemoryStore, SecretStore};
+use pa_server::config::DiscoveryConfig;
+use pa_server::{Config, Server};
+use pa_sync::lan::server::{ServerAddress, ServerTrust};
+use pa_sync::lan::service::{ServiceConfig, ServiceEvent, SyncLibrary, SyncService};
+use pa_sync::proto::PlayState;
+use pa_sync::{Op, OpId, Replica, outbox};
+use tokio::runtime::Runtime;
+use tokio::sync::oneshot;
+use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
+use tokio_rustls::{TlsAcceptor, TlsConnector, rustls};
+
+/// What the card asks of a change on its way to another device.
+const FAST: Duration = Duration::from_secs(2);
+const SETTLE: Duration = Duration::from_secs(20);
+
+struct Library {
+    conn: Mutex<Connection>,
+    replica: Mutex<Option<Replica>>,
+    restored: AtomicU64,
+}
+
+impl Library {
+    fn new(restored: u64) -> Arc<Self> {
+        Arc::new(Self {
+            conn: Mutex::new(pa_library::open_in_memory().unwrap()),
+            replica: Mutex::new(None),
+            restored: AtomicU64::new(restored),
+        })
+    }
+
+    fn play(&self, key: &MediaKey, position_ms: u64) {
+        let mut conn = self.conn.lock().unwrap();
+        let mut replica = self.replica.lock().unwrap();
+        let report = PositionReport {
+            profile_id: 1,
+            key: key.clone(),
+            kind: MediaKind::Movie,
+            position_ms,
+            duration_ms: Some(6_000_000),
+        };
+        progress::report_position(
+            &mut conn,
+            replica.as_mut().expect("sync is on"),
+            &Thresholds::default(),
+            &report,
+            now_ms(),
+        )
+        .unwrap();
+    }
+
+    fn watched(&self, key: &MediaKey) {
+        let mut conn = self.conn.lock().unwrap();
+        let mut replica = self.replica.lock().unwrap();
+        let replica = replica.as_mut().expect("sync is on");
+        progress::mark_watched(&mut conn, replica, 1, key, now_ms()).unwrap();
+    }
+
+    fn get(&self, key: &MediaKey) -> Option<(u64, bool)> {
+        progress::get(&self.conn.lock().unwrap(), 1, key)
+            .unwrap()
+            .map(|p| (p.position_ms, p.watched))
+    }
+}
+
+impl SyncLibrary for Library {
+    fn enable(&self, device_id: &str) -> Result<(), String> {
+        let mut r = self.replica.lock().unwrap();
+        if r.as_ref().is_none_or(|r| r.device_id() != device_id) {
+            *r = Some(Replica::new(device_id).map_err(|e| e.to_string())?);
+        }
+        Ok(())
+    }
+    fn disable(&self) -> Result<(), String> {
+        *self.replica.lock().unwrap() = None;
+        Ok(())
+    }
+    fn pending(&self) -> Result<Vec<Op>, String> {
+        let conn = self.conn.lock().unwrap();
+        outbox::compact(&conn).map_err(|e| e.to_string())?;
+        Ok(outbox::due(&conn, i64::MAX, 256)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|p| p.op)
+            .collect())
+    }
+    fn ack(&self, op_id: OpId) -> Result<(), String> {
+        outbox::ack(&self.conn.lock().unwrap(), op_id)
+            .map(drop)
+            .map_err(|e| e.to_string())
+    }
+    fn apply(&self, op: &Op) -> Result<bool, String> {
+        let conn = self.conn.lock().unwrap();
+        let mut r = self.replica.lock().unwrap();
+        match r.as_mut() {
+            Some(r) => r
+                .receive_into(&conn, op, now_ms())
+                .map_err(|e| e.to_string()),
+            None => Ok(false),
+        }
+    }
+    fn restored_at(&self) -> u64 {
+        self.restored.load(Ordering::Relaxed)
+    }
+}
+
+fn now_ms() -> i64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    i64::try_from(since.as_millis()).unwrap()
+}
+
+fn mdns() -> MdnsConfig {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .subsec_nanos();
+    let n = nanos.wrapping_add(NEXT.fetch_add(7919, Ordering::Relaxed)) ^ std::process::id();
+    MdnsConfig {
+        port: Some(30_000 + u16::try_from(n % 20_000).unwrap()),
+        interfaces: Interfaces::LoopbackOnly,
+        multicast_lock: None,
+    }
+}
+
+struct Device {
+    service: SyncService,
+    library: Arc<Library>,
+}
+
+/// A device; the same `dir` and `store` give the same device again.
+fn device_in(
+    dir: PathBuf,
+    store: Arc<dyn SecretStore>,
+    name: &str,
+    class: DeviceClass,
+    mdns: Option<MdnsConfig>,
+    restored: u64,
+) -> Device {
+    let library = Library::new(restored);
+    let config = ServiceConfig {
+        bind_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
+        mdns,
+        flush_interval: Duration::from_millis(200),
+        ..ServiceConfig::new(dir, name, class)
+    };
+    let service =
+        SyncService::open(config, store, Arc::clone(&library) as Arc<dyn SyncLibrary>).unwrap();
+    Device { service, library }
+}
+
+fn device(dir: &Path, name: &str, class: DeviceClass, mdns: Option<MdnsConfig>) -> Device {
+    let store = Arc::new(MemoryStore::new());
+    device_in(dir.join(name), store, name, class, mdns, 0)
+}
+
+struct Home {
+    rt: Runtime,
+    id: String,
+    addr: SocketAddr,
+    pin: Fingerprint,
+    pairing: pa_server::pairing::Pairing,
+    stop: Option<oneshot::Sender<()>>,
+    task: Option<tokio::task::JoinHandle<Result<(), pa_server::Error>>>,
+}
+
+impl Home {
+    fn start(data: &Path, listen: SocketAddr, mdns: Option<MdnsConfig>) -> Self {
+        std::fs::create_dir_all(data).unwrap();
+        let rt = Runtime::new().unwrap();
+        let config = Config {
+            listen,
+            discovery: DiscoveryConfig {
+                enabled: mdns.is_some(),
+                ..DiscoveryConfig::default()
+            },
+            ..Config::default()
+        };
+        let mut server = rt.block_on(Server::bind(&config, data)).unwrap();
+        if let Some(mdns) = mdns {
+            server = server.with_mdns(mdns);
+        }
+        let id = server.hub().hub_id().to_owned();
+        assert_eq!(id, server.server_id(), "mDNS and the roster name one id");
+        let addr = server.local_addr().unwrap();
+        let pin = server.fingerprint().expect("TLS is on by default");
+        let pairing = server.hub().pairing().clone();
+        let (stop, stopped) = oneshot::channel::<()>();
+        let task = rt.spawn(server.run(async {
+            let _ = stopped.await;
+        }));
+        Self {
+            rt,
+            id,
+            addr,
+            pin,
+            pairing,
+            stop: Some(stop),
+            task: Some(task),
+        }
+    }
+
+    fn address(&self) -> ServerAddress {
+        let url = format!("https://{}", self.addr);
+        ServerAddress::parse(&url, Some(&self.pin.to_string())).unwrap()
+    }
+
+    /// What the app does: asks for an invitation and connects.
+    fn connect(&self, device: &Device) -> Result<(), String> {
+        let code = self.pairing.invite(false).unwrap().code;
+        device
+            .service
+            .connect_server(&self.id, self.address(), &code)
+            .map(drop)
+            .map_err(|e| e.code.to_owned())
+    }
+
+    fn sees(&self, device: &Device) -> bool {
+        self.online(device.service.device_id())
+    }
+
+    fn online(&self, id: &str) -> bool {
+        self.pairing
+            .devices()
+            .iter()
+            .any(|d| d.device_id == id && d.revoked_ms.is_none())
+    }
+
+    fn stop(mut self) {
+        let _ = self.stop.take().unwrap().send(());
+        let task = self.task.take().unwrap();
+        self.rt.block_on(task).unwrap().unwrap();
+    }
+}
+
+fn any_port() -> SocketAddr {
+    "127.0.0.1:0".parse().unwrap()
+}
+
+/// Waits for `ok`; returns how long it took.
+fn wait(what: &str, limit: Duration, mut ok: impl FnMut() -> bool) -> Duration {
+    let start = Instant::now();
+    while !ok() {
+        assert!(start.elapsed() < limit, "timed out: {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    start.elapsed()
+}
+
+fn linked(device: &Device, id: &str) -> bool {
+    device
+        .service
+        .devices()
+        .iter()
+        .any(|d| d.device_id == id && d.online)
+}
+
+fn movie(n: u32) -> MediaKey {
+    format!("tmdb:movie:{n}").parse().unwrap()
+}
+
+/// Phone and TV in one family, without a way to each other.
+fn pair(phone: &Device, tv: &Device) {
+    let invite = phone.service.invite().unwrap();
+    tv.service.join(&invite.qr).unwrap();
+    wait("the phone knows the TV", SETTLE, || {
+        phone.service.devices().len() >= 2 && phone.service.is_running()
+    });
+}
+
+/// Marks and the live position go both ways within the time of the card.
+fn both_ways(a: &Device, b: &Device, first: u32) {
+    for (n, (from, to)) in (first..).zip([(a, b), (b, a)]) {
+        let (seen, done) = (movie(n * 10), movie(n * 10 + 1));
+        from.library.play(&seen, 1_234_000);
+        from.library.watched(&done);
+        from.service.library_changed();
+        let took = wait("a mark through the server", FAST, || {
+            to.library.get(&seen) == Some((1_234_000, false))
+                && to.library.get(&done).is_some_and(|p| p.1)
+        });
+        println!("marks through the server: {took:?}");
+
+        // The bar moves every second: three beats, each one arrives.
+        for beat in 1..=3u64 {
+            let at = 1_234_000 + beat * 1000;
+            from.service
+                .heartbeat("1", &seen, at, Some(6_000_000), PlayState::Playing)
+                .unwrap();
+            let took = wait("the live position through the server", FAST, || {
+                to.service
+                    .playing_elsewhere()
+                    .iter()
+                    .any(|u| u.key == seen && u.position_ms == at)
+            });
+            println!("live position through the server: {took:?}");
+        }
+        from.service
+            .heartbeat("1", &seen, 1_240_000, Some(6_000_000), PlayState::Stopped)
+            .unwrap();
+        wait("the end of playback", FAST, || {
+            to.service.playing_elsewhere().is_empty()
+        });
+    }
+}
+
+#[test]
+fn a_phone_connects_the_server_and_the_tv_finds_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let net = mdns();
+    let home = Home::start(&tmp.path().join("home"), any_port(), Some(net.clone()));
+    let phone = device(tmp.path(), "phone", DeviceClass::Mobile, None);
+    let tv = device(tmp.path(), "tv", DeviceClass::Tv, Some(net));
+
+    // The phone is alone: it joins the family of the server.
+    home.connect(&phone).unwrap();
+    wait("the phone is linked", SETTLE, || linked(&phone, &home.id));
+    // Again: nothing to pair, the address is just kept.
+    phone
+        .service
+        .connect_server(&home.id, home.address(), "000000")
+        .unwrap();
+
+    // The TV pairs with the phone only. The server learns about it from the
+    // phone, and the TV finds the server on the network.
+    pair(&phone, &tv);
+    wait("the server knows the TV", SETTLE, || home.sees(&tv));
+    wait("the TV is linked", SETTLE, || linked(&tv, &home.id));
+    wait("the phone is linked again", SETTLE, || {
+        linked(&phone, &home.id)
+    });
+    assert!(!linked(&tv, phone.service.device_id()), "no other way");
+    both_ways(&phone, &tv, 1);
+
+    // A device removed on the phone is out on the server, too.
+    phone.service.unpair(tv.service.device_id()).unwrap();
+    wait("the server drops the TV", SETTLE, || !home.sees(&tv));
+    home.stop();
+}
+
+#[test]
+fn the_server_joins_a_family_that_exists() {
+    let tmp = tempfile::tempdir().unwrap();
+    let net = mdns();
+    let home = Home::start(&tmp.path().join("home"), any_port(), Some(net.clone()));
+    let phone = device(tmp.path(), "phone", DeviceClass::Mobile, None);
+    let tv = device(tmp.path(), "tv", DeviceClass::Tv, Some(net));
+    pair(&phone, &tv);
+    let family = phone.service.family_id().unwrap();
+    assert_ne!(home.pairing.family_id(), family);
+
+    // A wrong code changes nothing on either side.
+    let code = home.pairing.invite(false).unwrap().code;
+    let wrong = if code == "000000" { "111111" } else { "000000" };
+    let err = phone
+        .service
+        .connect_server(&home.id, home.address(), wrong)
+        .unwrap_err();
+    assert_eq!(err.code, "wrong_code", "{}", err.message);
+    assert_ne!(home.pairing.family_id(), family);
+
+    home.connect(&phone).unwrap();
+    assert_eq!(home.pairing.family_id(), family);
+    wait("the phone is linked", SETTLE, || linked(&phone, &home.id));
+
+    // The TV was told nothing, and there is no link to the phone to learn
+    // about the server from: it needs one for a moment.
+    let (at_phone, at_tv) = (
+        phone.service.sync_addr().unwrap(),
+        tv.service.sync_addr().unwrap(),
+    );
+    let phone_id = phone.service.device_id().to_owned();
+    phone
+        .service
+        .peer_up(tv.service.device_id(), DeviceClass::Tv, at_tv);
+    tv.service.peer_up(&phone_id, DeviceClass::Mobile, at_phone);
+    wait("the TV hears about the server and finds it", SETTLE, || {
+        linked(&tv, &home.id)
+    });
+    both_ways(&phone, &tv, 1);
+
+    // Another family cannot take a server that is in use.
+    let (pc, tablet) = (
+        device(tmp.path(), "pc", DeviceClass::Desktop, None),
+        device(tmp.path(), "tablet", DeviceClass::Mobile, None),
+    );
+    pair(&pc, &tablet);
+    assert_eq!(home.connect(&pc), Err("server_in_use".to_owned()));
+    assert_eq!(home.pairing.family_id(), family);
+    home.stop();
+}
+
+#[test]
+fn a_lost_library_comes_back_and_a_restarted_server_too() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("home");
+    let home = Home::start(&data, any_port(), None);
+    let store: Arc<dyn SecretStore> = Arc::new(MemoryStore::new());
+    let dir = tmp.path().join("phone");
+    let phone = device_in(
+        dir.clone(),
+        Arc::clone(&store),
+        "phone",
+        DeviceClass::Mobile,
+        None,
+        0,
+    );
+    home.connect(&phone).unwrap();
+    wait("the phone is linked", SETTLE, || linked(&phone, &home.id));
+    phone.library.play(&movie(1), 777_000);
+    phone.library.watched(&movie(2));
+    phone.service.library_changed();
+    wait("the server has the marks", FAST, || {
+        phone.library.pending().unwrap().is_empty()
+    });
+
+    // The server goes away and comes back at the same address: the app
+    // connects again by itself, and what changed meanwhile arrives.
+    let addr = home.addr;
+    home.stop();
+    wait("the link is gone", SETTLE, || {
+        phone
+            .service
+            .devices()
+            .iter()
+            .all(|d| d.this_device || !d.online)
+    });
+    phone.library.watched(&movie(3));
+    phone.service.library_changed();
+    let home = Home::start(&data, addr, None);
+    wait("the phone is back", SETTLE, || linked(&phone, &home.id));
+    wait("the change made offline arrives", FAST, || {
+        phone.library.pending().unwrap().is_empty()
+    });
+    drop(phone);
+
+    // The same phone with an empty library (a rollback, LIB-030). The
+    // server is the only other device.
+    let lost_at = u64::try_from(now_ms()).unwrap();
+    let phone = device_in(dir, store, "phone", DeviceClass::Mobile, None, lost_at);
+    assert_eq!(phone.library.get(&movie(1)), None);
+    let events = phone.service.subscribe();
+    assert!(
+        phone.service.start().unwrap(),
+        "the server is in the family"
+    );
+    wait("the marks come back", SETTLE, || {
+        phone.library.get(&movie(1)) == Some((777_000, false))
+            && phone.library.get(&movie(2)).is_some_and(|p| p.1)
+            && phone.library.get(&movie(3)).is_some_and(|p| p.1)
+    });
+    assert!(
+        events
+            .try_iter()
+            .any(|e| matches!(e, ServiceEvent::LibraryChanged))
+    );
+    home.stop();
+}
+
+/// A man in the middle with a certificate of its own that passes every
+/// byte on to the server.
+fn middleman(home: &Home) -> SocketAddr {
+    let pair = rcgen::KeyPair::generate().unwrap();
+    let cert = rcgen::CertificateParams::new(vec!["localhost".to_owned()])
+        .unwrap()
+        .self_signed(&pair)
+        .unwrap();
+    // Any side of a real TLS stack will do.
+    let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(ring_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(cert.der().to_vec())],
+            PrivateKeyDer::try_from(pair.serialize_der()).unwrap(),
+        )
+        .unwrap();
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    let acceptor = TlsAcceptor::from(Arc::new(config));
+    let connector = TlsConnector::from(Arc::new(PinnedVerifier::client_config(home.pin).unwrap()));
+    let target = home.addr;
+    let listener = home
+        .rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let addr = listener.local_addr().unwrap();
+    home.rt.spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let (acceptor, connector) = (acceptor.clone(), connector.clone());
+            tokio::spawn(async move {
+                let Ok(mut a) = acceptor.accept(tcp).await else {
+                    return;
+                };
+                let tcp = tokio::net::TcpStream::connect(target).await.unwrap();
+                let name = ServerName::try_from("localhost").unwrap();
+                let mut b = connector.connect(name, tcp).await.unwrap();
+                let _ = tokio::io::copy_bidirectional(&mut a, &mut b).await;
+            });
+        }
+    });
+    addr
+}
+
+/// The deprecated ring provider: see `pa_discovery::PinnedVerifier`.
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
+#[test]
+fn a_server_found_by_itself_must_vouch_for_its_certificate() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = Home::start(&tmp.path().join("home"), any_port(), None);
+    let phone = device(tmp.path(), "phone", DeviceClass::Mobile, None);
+    let tv = device(tmp.path(), "tv", DeviceClass::Tv, None);
+    home.connect(&phone).unwrap();
+    pair(&phone, &tv);
+    wait("the server knows the TV", SETTLE, || home.sees(&tv));
+
+    let at = |addr: SocketAddr| ServerAddress {
+        host: addr.ip().to_string(),
+        port: addr.port(),
+        trust: ServerTrust::Vouched,
+    };
+    // The bytes are the server's, the certificate is not.
+    assert!(
+        tv.service
+            .set_server_address(&home.id, at(middleman(&home)))
+            .unwrap()
+    );
+    let until = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < until {
+        assert!(!linked(&tv, &home.id), "a man in the middle got a link");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // The server itself is fine without a pin.
+    tv.service
+        .set_server_address(&home.id, at(home.addr))
+        .unwrap();
+    wait("the TV is linked", SETTLE, || linked(&tv, &home.id));
+    // Nobody pairs with a server that only vouches for itself.
+    let pc = device(tmp.path(), "pc", DeviceClass::Desktop, None);
+    let err = pc
+        .service
+        .connect_server(&home.id, at(home.addr), "123456")
+        .unwrap_err();
+    assert_eq!(err.code, "not_found");
+    home.stop();
+}

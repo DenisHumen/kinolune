@@ -13,6 +13,7 @@ use pa_pairing::{Family, FamilyUpdate};
 use tokio::sync::mpsc;
 
 use super::election::{Backoff, Election};
+use super::server::ServerAddress;
 use super::{LanConfig, LanEvent};
 use crate::OpId;
 use crate::hlc::Hlc;
@@ -42,8 +43,20 @@ pub(crate) enum Source {
 pub(crate) enum Side {
     /// We dialed the hub `hub_id`.
     Up { hub_id: String },
+    /// We dialed the user's server `hub_id` (SYNC-023), besides the hub.
+    Server { hub_id: String },
     /// A device dialed us.
     Down,
+}
+
+impl Side {
+    /// The hub at the other end; `None` when this device is the hub.
+    pub(crate) fn hub_id(&self) -> Option<&str> {
+        match self {
+            Self::Up { hub_id } | Self::Server { hub_id } => Some(hub_id),
+            Self::Down => None,
+        }
+    }
 }
 
 struct Link {
@@ -102,7 +115,11 @@ pub(crate) struct State {
     /// Last `pb.update` per title (and its frame), replayed to new links.
     playback: HashMap<(String, MediaKey), Cached>,
     /// Waiting for the hub's answer to a `pull` (SYNC-003, before playing).
-    pull_waiters: Vec<tokio::sync::oneshot::Sender<()>>,
+    pull_waiters: Vec<(u64, tokio::sync::oneshot::Sender<()>)>,
+    /// Where the family's servers are (SYNC-023), by device id.
+    servers: HashMap<String, Vec<ServerAddress>>,
+    /// Servers that let this device in since [`State::take_served`].
+    served: HashSet<String>,
     /// Newest stamp per message type and title: drops repeats and loops.
     seen: HashMap<(bool, String, MediaKey), Hlc>,
     /// Open input requests by session (UI-027), replayed to new links.
@@ -172,6 +189,8 @@ impl Shared {
             acked: HashMap::new(),
             playback: HashMap::new(),
             pull_waiters: Vec::new(),
+            servers: HashMap::new(),
+            served: HashSet::new(),
             seen: HashMap::new(),
             inputs: HashMap::new(),
             seen_inputs: HashSet::new(),
@@ -230,16 +249,22 @@ impl State {
     }
 
     pub(crate) fn link_ids(&self) -> Vec<String> {
-        let mut ids: Vec<String> = self.links.values().map(|l| l.device_id.clone()).collect();
+        let mut ids: Vec<String> = self
+            .links
+            .values()
+            // A server may still refuse this device.
+            .filter(|l| l.accepted || !matches!(l.side, Side::Server { .. }))
+            .map(|l| l.device_id.clone())
+            .collect();
         ids.sort();
         ids
     }
 
     /// Our `hello` on a link of `side`.
     pub(crate) fn hello(&self, side: &Side, nonce: String) -> Hello {
-        let (role, cursor) = match side {
-            Side::Up { hub_id } => (Role::Device, self.cursors.get(hub_id).cloned()),
-            Side::Down => (Role::Hub, None),
+        let (role, cursor) = match side.hub_id() {
+            Some(hub_id) => (Role::Device, self.cursors.get(hub_id).cloned()),
+            None => (Role::Hub, None),
         };
         Hello {
             proto: ProtoRange::LOCAL,
@@ -260,6 +285,13 @@ impl State {
             return;
         }
         self.restored = ms;
+        // A server keeps the ops but does not send them again on its own
+        // (SYNC-023): the app gets back what came in this run, too.
+        for f in self.journal.iter() {
+            if let Ok(op) = f.open() {
+                self.emit(LanEvent::Op(op));
+            }
+        }
         for link in self.links.values() {
             let _ = link.tx.send(None);
         }
@@ -294,7 +326,7 @@ impl State {
             self.peers_restored.insert(peer.device_id.clone(), ms);
         }
         let log = match &side {
-            Side::Up { .. } => peer.head.as_ref().map(|h| h.log.clone()),
+            Side::Up { .. } | Side::Server { .. } => peer.head.as_ref().map(|h| h.log.clone()),
             Side::Down => None,
         };
         let mut link = Link {
@@ -316,7 +348,18 @@ impl State {
             }
         }
         match &side {
-            Side::Up { hub_id } => {
+            Side::Up { hub_id } | Side::Server { hub_id } => {
+                // The hub sends its roster to whoever dials; it learns from
+                // them, too: this device may have admitted or removed one
+                // the hub has not heard of (a server never meets them).
+                if let Ok(update) = self.family.update_for(hub_id) {
+                    Self::send(
+                        &link.tx,
+                        &Message::Family(crate::proto::Family {
+                            body: update.to_json(),
+                        }),
+                    );
+                }
                 // Push what this hub journal lacks, then pull what we lack.
                 let acked = link.log.as_ref().and_then(|l| self.acked.get(l));
                 for f in self.journal.iter() {
@@ -379,11 +422,15 @@ impl State {
     }
 
     pub(crate) fn unregister(&mut self, id: u64) {
-        if let Some(link) = self.links.remove(&id)
-            && let Side::Up { hub_id } = link.side
-        {
-            // The answer will not come: waiters see a closed channel.
-            self.pull_waiters.clear();
+        let Some(link) = self.links.remove(&id) else {
+            return;
+        };
+        // The answer will not come: waiters see a closed channel.
+        self.pull_waiters.retain(|(from, _)| *from != id);
+        if matches!(link.side, Side::Server { .. }) && link.accepted {
+            self.emit(LanEvent::ServerLink(link.device_id.clone(), false));
+        }
+        if let Side::Up { hub_id } = link.side {
             // A replaced link may end after the new one is up: to the same
             // hub at a new address, or to a dead hub that answered a retry.
             // The hub is then whichever upstream link is left.
@@ -404,29 +451,54 @@ impl State {
         }
     }
 
-    /// Asks the hub for what this device lacks (SYNC-003: before playing).
-    /// The receiver fires when the hub has answered in full; `None` when
-    /// there is no hub link (this device is the hub, or alone).
-    pub(crate) fn request_pull(&mut self) -> Option<tokio::sync::oneshot::Receiver<()>> {
-        let (hub_id, tx, log) = self.links.values().find_map(|l| match &l.side {
-            Side::Up { hub_id } => Some((hub_id.clone(), l.tx.clone(), l.log.clone())),
-            Side::Down => None,
-        })?;
-        let cursor = self
-            .cursors
-            .get(&hub_id)
-            .filter(|c| Some(&c.log) == log.as_ref())
-            .cloned();
-        let (done, rx) = tokio::sync::oneshot::channel();
-        self.pull_waiters.push(done);
-        Self::send(
-            &tx,
-            &Message::Pull(Pull {
-                cursor,
-                limit: MAX_PULL_LIMIT,
-            }),
-        );
-        Some(rx)
+    /// Asks the hub and the servers for what this device lacks (SYNC-003:
+    /// before playing). A receiver fires when its hub has answered in full;
+    /// none when there is nobody to ask (this device is the hub, or alone).
+    pub(crate) fn request_pull(&mut self) -> Vec<tokio::sync::oneshot::Receiver<()>> {
+        let mut answers = Vec::new();
+        for (id, link) in &self.links {
+            let Some(hub_id) = link.side.hub_id() else {
+                continue;
+            };
+            let cursor = self
+                .cursors
+                .get(hub_id)
+                .filter(|c| Some(&c.log) == link.log.as_ref())
+                .cloned();
+            let (done, rx) = tokio::sync::oneshot::channel();
+            self.pull_waiters.push((*id, done));
+            Self::send(
+                &link.tx,
+                &Message::Pull(Pull {
+                    cursor,
+                    limit: MAX_PULL_LIMIT,
+                }),
+            );
+            answers.push(rx);
+        }
+        answers
+    }
+
+    pub(crate) fn is_linked_up(&self) -> bool {
+        self.links.values().any(|l| l.side.hub_id().is_some())
+    }
+
+    /// Where the server `device_id` is; empty: no link to it.
+    pub(crate) fn set_server(&mut self, device_id: &str, addresses: Vec<ServerAddress>) {
+        if addresses.is_empty() {
+            self.servers.remove(device_id);
+        } else {
+            self.servers.insert(device_id.to_owned(), addresses);
+        }
+    }
+
+    pub(crate) fn servers(&self) -> &HashMap<String, Vec<ServerAddress>> {
+        &self.servers
+    }
+
+    /// Whether `device_id` let this device in since the last call.
+    pub(crate) fn take_served(&mut self, device_id: &str) -> bool {
+        self.served.remove(device_id)
     }
 
     /// The last `pb.update` of another device per title, newest replay
@@ -509,7 +581,7 @@ impl State {
                     seq: Some(seq),
                     ..frame.clone()
                 },
-                Side::Up { .. } => frame.clone(),
+                Side::Up { .. } | Side::Server { .. } => frame.clone(),
             };
             Self::send(&link.tx, &Message::Op(out));
         }
@@ -769,7 +841,11 @@ impl State {
         // A hub that refuses us sends an `error` before it closes.
         if !link.accepted && !matches!(msg, Message::Error(_)) {
             link.accepted = true;
-            if let Side::Up { hub_id } = &link.side {
+            if let Side::Server { hub_id } = &link.side {
+                let id = hub_id.clone();
+                self.served.insert(id.clone());
+                self.emit(LanEvent::ServerLink(id, true));
+            } else if let Side::Up { hub_id } = &link.side {
                 // The hub accepted us: it is up (a background retry of a
                 // dead hub got through) and it is our hub now.
                 let hub = hub_id.clone();
@@ -783,9 +859,9 @@ impl State {
         let (tx, side, log) = (link.tx.clone(), link.side.clone(), link.log.clone());
         match msg {
             Message::Op(f) => {
-                if let (Side::Up { hub_id }, Some(log), Some(seq)) = (&side, &log, f.seq) {
+                if let (Some(hub_id), Some(log), Some(seq)) = (side.hub_id(), &log, f.seq) {
                     self.acked.entry(log.clone()).or_default().insert(f.op_id);
-                    let cursor = self.cursors.entry(hub_id.clone()).or_insert(Cursor {
+                    let cursor = self.cursors.entry(hub_id.to_owned()).or_insert(Cursor {
                         log: log.clone(),
                         seq: 0,
                     });
@@ -823,7 +899,7 @@ impl State {
                 }
             }
             Message::Change(c) => {
-                if let Side::Up { hub_id } = &side {
+                if let Some(hub_id) = side.hub_id() {
                     let cursor = self.cursors.get(hub_id).filter(|k| k.log == c.head.log);
                     if cursor.is_none_or(|k| k.seq < c.head.seq) {
                         Self::send(
@@ -844,13 +920,13 @@ impl State {
                 Self::send(&tx, &Message::PullEnd(end));
             }
             Message::PullEnd(end) => {
-                if let Side::Up { hub_id } = &side {
+                if let Some(hub_id) = side.hub_id() {
                     let more = end.more;
                     let cursor = end.cursor;
-                    self.cursors.insert(hub_id.clone(), cursor.clone());
+                    self.cursors.insert(hub_id.to_owned(), cursor.clone());
                     if !more {
                         self.emit(LanEvent::Pulled);
-                        for done in self.pull_waiters.drain(..) {
+                        for (_, done) in self.pull_waiters.extract_if(.., |(from, _)| *from == id) {
                             let _ = done.send(());
                         }
                     }
