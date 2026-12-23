@@ -346,10 +346,12 @@ void main() {
           ..start();
         if (ready) watch.familyStarted();
         await pumpEventQueue();
+        // A test may open twice: each time takes down its own.
+        final (w, r, services) = (watch, remote, s);
         addTearDown(() {
-          watch.dispose();
-          remote.dispose();
-          s.dispose();
+          w.dispose();
+          r.dispose();
+          services.dispose();
         });
       }
 
