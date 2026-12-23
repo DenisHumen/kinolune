@@ -3,14 +3,17 @@
 
     vm_console_e2e.py STEP [ARG] -- COMMAND...
 
-COMMAND starts kinolune-console over SSH; for tty1 it runs a command in the VM.
+COMMAND starts kinolune-console over SSH; for tty1 it runs a command in the VM
+(tty1 MONITOR SHOTS screen|broken|address ADDR keep|wait|start).
 """
 
 import os
 import socket
+import struct
 import subprocess
 import sys
 import time
+import zlib
 
 from term import Failed, Terminal
 
@@ -111,6 +114,18 @@ def address(command, end, addr, prefix, gateway, dns=""):
     leave(t)
 
 
+def keep(command):
+    """Logs in while a trial runs: the question is there at once."""
+    t = Terminal(command, 80, 24, {"TERM": "xterm-256color"})
+    t.wait("Password", timeout=30)
+    t.type(PASSWORD)
+    t.key("enter")
+    t.wait("New address: ", "> Keep the new address")
+    t.key("enter")
+    t.wait("The new address is saved")
+    leave(t)
+
+
 def journal(command):
     t = log_in(command, 200, 60)
     t.key("8", "enter")
@@ -147,55 +162,226 @@ def rollback(command, version):
     restart(t, version)
 
 
-SENDKEY = {"-": "minus", " ": "spc", "\n": "ret"}
+SENDKEY = {"-": "minus", " ": "spc", "\n": "ret", ".": "dot", "/": "slash", ",": "comma", "@": "shift-2"}
+UNIT = "kinolune-console@tty1.service"
 
 
-def tty1(command, monitor):
-    def text():
-        return subprocess.run([*command, "iconv -f UTF-32LE -t UTF-8 /dev/vcsu1"], capture_output=True,
-                              encoding="utf-8", check=True).stdout
+class Tty1:
+    """The screen of the VM: keys from the QEMU monitor, the text from
+    /dev/vcsu1, pictures from QEMU. `command` runs a shell command in the VM."""
 
-    def wait(*want):
-        end = time.monotonic() + 60
+    def __init__(self, command, monitor, shots):
+        self.command, self.monitor, self.shots = command, monitor, shots
+        os.makedirs(shots, exist_ok=True)
+
+    def vm(self, cmd, check=True):
+        return subprocess.run([*self.command, cmd], capture_output=True, encoding="utf-8", check=check).stdout
+
+    def text(self):
+        s = self.vm("stty size -F /dev/tty1; iconv -f UTF-32LE -t UTF-8 /dev/vcsu1", check=False)
+        size, _, cells = s.partition("\n")
+        if not cells:
+            return ""  # no connection just now: the address changes
+        cols = int(size.split()[1])
+        return "\n".join(cells[i:i + cols].rstrip() for i in range(0, len(cells), cols))
+
+    def wait(self, *want, gone=(), timeout=60):
+        end = time.monotonic() + timeout
+        s = ""
         while time.monotonic() < end:
-            s = text()
-            if all(w in s for w in want):
+            s = self.text() or s
+            if all(w in s for w in want) and not any(g in s for g in gone):
                 return s
             time.sleep(1)
-        raise Failed(f"no {want!r} on tty1:\n{s}")
+        raise Failed(f"no {want!r} (or still {gone!r}) on tty1:\n{s}")
 
-    def type_keys(s):
+    def tell(self, *lines):
         with socket.socket(socket.AF_UNIX) as m:
-            m.connect(monitor)
-            for c in s:
-                key = SENDKEY.get(c) or (f"shift-{c.lower()}" if c.isupper() else c)
-                m.sendall(f"sendkey {key}\n".encode())
+            m.connect(self.monitor)
+            for x in lines:
+                m.sendall((x + "\n").encode())
                 time.sleep(0.15)
             time.sleep(0.5)
 
-    wait("Password")
-    type_keys("anna\n" + PASSWORD)
-    if PASSWORD in text():
-        raise Failed("the password is on tty1")
-    type_keys("\n")
-    wait("Summary", "Power")
-    type_keys("4")
-    if "•" not in wait("Media server"):
+    def key(self, *names):
+        self.tell(*[f"sendkey {n}" for n in names])
+
+    def type(self, s):
+        self.key(*[SENDKEY.get(c) or (f"shift-{c.lower()}" if c.isupper() else c) for c in s])
+
+    def focus(self, text, limit=25):
+        for name in ["down"] * limit + ["up"] * limit:
+            if any("> " in r and text in r.split("> ", 1)[1] for r in self.text().split("\n")):
+                return
+            self.key(name)
+        raise Failed(f"cannot choose {text!r} on tty1:\n{self.text()}")
+
+    def shot(self, name):
+        """A picture of the screen, as PNG."""
+        ppm, png = os.path.join(self.shots, "tty1.ppm"), os.path.join(self.shots, name + ".png")
+        time.sleep(1)
+        self.tell(f"screendump {ppm}")
+        time.sleep(1)
+        with open(ppm, "rb") as f:
+            _, size, _, px = f.read().split(b"\n", 3)
+        w, h = map(int, size.split())
+        rows = b"".join(b"\0" + px[y * w * 3:(y + 1) * w * 3] for y in range(h))
+
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        with open(png, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+    def secret(self, s=PASSWORD):
+        self.type(s)
+        if s in self.text():
+            raise Failed("the password is on tty1")
+        self.type("\n")
+
+    def management(self):
+        self.wait("Server management", "Password", "F3 command line")
+
+    def enter(self):
+        """Logs in to the management."""
+        self.management()
+        self.type("anna\n")
+        self.secret()
+        self.wait("Summary", "Command line", "F2 language")
+
+    def shell(self):
+        """Logs in to the system at the ordinary log-in."""
+        self.wait("login:", gone=["Server management"])
+        self.type("anna\n")
+        self.wait("Password:")
+        self.secret()
+        self.wait("To manage the server, type menu", "]$")
+
+    def broken(self, on):
+        """A program that ends at once: /usr is read-only, so by a drop-in."""
+        d = "/run/systemd/system/kinolune-console@.service.d"
+        self.vm(f"mkdir -p {d} && printf '[Service]\\nExecStart=\\nExecStart=/usr/bin/false\\n' > {d}/broken.conf" if on
+                else f"rm {d}/broken.conf")
+        self.vm("systemctl daemon-reload")
+
+
+def tty1_screen(t):
+    """The first boot shows the management; the way to the command line and back."""
+    t.management()
+    t.shot("01-first-boot-management")
+    t.key("f3")
+    t.wait("Log in to use the command line", "login:", gone=["Server management"])
+    t.shot("02-command-line-log-in")
+    t.shell()
+    t.shot("03-logged-in")
+    t.type("menu\n")
+    t.wait("Server management", "Ctrl+C quit")
+    t.shot("04-menu-from-the-shell")
+    t.secret()  # the name is there already
+    t.wait("Summary", "Command line", "F2 language")
+    t.shot("05-management-in-the-shell")
+    t.key("0", "ret")
+    t.wait("back in the terminal", "type menu")
+    t.key("ret")
+    t.wait("]$", gone=["Summary"])
+    t.shot("06-back-in-the-shell")
+    t.type("exit\n")
+    t.management()
+    t.shot("07-after-exit-management")
+
+    t.enter()
+    t.type("4")
+    if "•" not in t.wait("Media server"):
         raise Failed("no signs of the font of the screen")
     # The kernel must not write over the screen: an error and what the log-ins
     # over SSH leave in the audit log meanwhile.
-    subprocess.run([*command, "echo '<3>kinolune e2e' > /dev/kmsg"], check=True)
+    t.vm("echo '<3>kinolune e2e' > /dev/kmsg")
     time.sleep(3)
-    s = text()
+    s = t.text()
     if "kinolune e2e" in s or "audit:" in s or "Media server" not in s:
         raise Failed("kernel messages on tty1:\n" + s)
+    t.shot("08-services")
+    t.type("0\n")
+    t.wait("The ordinary log-in of the system appears", "exit")
+    t.shot("09-command-line-page")
+    t.key("ret")
+    t.shell()
+    t.type("exit\n")
+    t.management()
+
+
+def tty1_broken(t):
+    """Neither a broken program nor a stopped alpha-admin leaves a dead screen."""
+    t.broken(True)
+    t.vm(f"systemctl restart {UNIT}")
+    t.wait("The management screen does not start", "login:")
+    t.shot("10-broken-program-log-in")
+    t.shell()
+    t.broken(False)
+    t.type("exit\n")
+    t.management()
+    t.vm("systemctl stop alpha-admin.service")
+    t.wait("Server management does not answer", "F3 command line")
+    t.shot("11-alpha-admin-stopped")
+    t.wait("The management service does not answer", "login:", timeout=150)
+    t.shot("12-alpha-admin-stopped-log-in")
+    t.vm("systemctl start alpha-admin.service")
+    t.shell()
+    t.type("exit\n")
+    t.management()
+
+
+def tty1_address(t, addr, end):
+    """Changes the address on the screen: keep, wait (nobody confirms) or
+    start (the script goes on while the trial runs)."""
+    t.enter()
+    t.type("5\n")
+    t.focus("Wired")
+    t.key("ret")
+    t.wait("Change address")
+    t.shot(f"20-{end}-network")
+    t.focus("Change address")
+    t.key("ret")
+    s = t.wait("Server address", "IPv4")
+    if "< Manual >" not in s:
+        t.focus("IPv4")
+        t.key("spc")
+        t.wait("< Manual >")
+    t.focus("Address ")
+    t.key("ctrl-u")
+    t.type(addr)
+    t.shot(f"21-{end}-form")
+    t.focus("Next")
+    t.key("ret")
+    t.wait("Try the new settings?", addr, "> Cancel")
+    t.shot(f"22-{end}-question")
+    t.key("down", "ret")
+    t.wait("New address: " + addr, "s left", "Keep the new address")
+    t.shot(f"23-{end}-countdown")
+    if end == "start":
+        return
+    if end == "wait":
+        t.wait("The previous settings are back", timeout=90)
+    else:
+        t.focus("Keep the new address")
+        t.key("ret")
+        t.wait("The new address is saved", addr)
+    t.shot(f"24-{end}-end")
+    t.key("ctrl-c")
+    t.wait("Leave server management?")
+    t.key("down", "ret")
+    t.management()
+
+
+def tty1(command, monitor, shots, step, *args):
+    {"screen": tty1_screen, "broken": tty1_broken, "address": tty1_address}[step](Tty1(command, monitor, shots), *args)
 
 
 if __name__ == "__main__":
     split = sys.argv.index("--")
     step, args = sys.argv[1], sys.argv[2:split]
     try:
-        {"pool": pool, "opening": opening, "journal": journal, "address": address, "update": update, "rollback": rollback,
+        {"pool": pool, "opening": opening, "journal": journal, "address": address, "keep": keep, "update": update, "rollback": rollback,
          "tty1": tty1}[step](sys.argv[split + 1:], *args)
     except Failed as e:
         sys.exit(f"FAILED {step}: {e}")
