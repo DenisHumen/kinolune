@@ -83,6 +83,7 @@ pub const MIGRATIONS: &[MigrationFile] = &[
     migration!(202701310900, "202701310900_UI-074_trailer_choice"),
     migration!(202702010900, "202702010900_BUG-152_extra_durations"),
     migration!(202702020900, "202702020900_SUB-020_achievements"),
+    migration!(202702030900, "202702030900_UI-036_trailer_refused"),
     migration!(202702061000, "202702061000_META-022_hash_dataset"),
 ];
 
