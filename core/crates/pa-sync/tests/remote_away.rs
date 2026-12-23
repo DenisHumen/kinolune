@@ -259,6 +259,7 @@ fn at_home_nobody_asks_for_the_subscription() {
             .unwrap()
     );
     assert_eq!(received(&tv).len(), 1);
+    assert!(phone.drain().0.is_empty(), "never both ways");
     assert!(
         tv.service
             .remote_send(RemoteAction::State, None, PLAYS)
@@ -268,8 +269,7 @@ fn at_home_nobody_asks_for_the_subscription() {
     let device = phone.device(&tv.id());
     assert!(device.online && !device.away);
     assert_eq!(ended.asked(), 0, "home is free");
-    assert!(phone.drain().0.is_empty(), "never both ways");
-    assert!(tv.drain().0.is_empty());
+    assert!(tv.drain().0.is_empty(), "never both ways");
 }
 
 #[test]
