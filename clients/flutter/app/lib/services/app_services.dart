@@ -1869,9 +1869,18 @@ class AppServices extends ChangeNotifier {
     unawaited(startWatching(scanOnStart: false));
   }
 
+  /// Sources asked for while another scan ran (BUG-228).
+  final _scanQueue = <String>{};
+
   /// Scans one source or all of them; progress is published via [scanProgress].
+  /// One scan at a time: a source asked for during another waits its turn.
   Future<void> scan({String? sourceId}) async {
-    if (_scanRunning) return;
+    if (_scanRunning) {
+      if (sourceId != null && !scanningSources.contains(sourceId)) {
+        _scanQueue.add(sourceId);
+      }
+      return;
+    }
     final targets = sourceId == null
         ? _sources.where((s) => _scannable(s, explicit: false)).toList()
         : _sources
@@ -1914,6 +1923,12 @@ class AppServices extends ChangeNotifier {
       error: errors.isEmpty ? null : errors.join('\n'),
     );
     notifyListeners();
+    // One removed meanwhile starts nothing: on to the next.
+    while (!_scanRunning && _scanQueue.isNotEmpty) {
+      final next = _scanQueue.first;
+      _scanQueue.remove(next);
+      unawaited(scan(sourceId: next));
+    }
     _scanArrived();
   }
 
