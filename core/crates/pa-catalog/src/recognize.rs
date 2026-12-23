@@ -41,7 +41,7 @@
 //! show. All titles of a work (`titles`) are keys, so a renamed work keeps
 //! catching files named the old way.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use pa_library::groups::{Group, GroupEntry, GroupKind, Role};
 use pa_library::rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -1258,6 +1258,33 @@ fn plan_changed(o: &Old, plan: Option<&FilePlan>) -> bool {
             && TitleKey::new(&o.title).loose != TitleKey::new(&plan.work.title).loose)
 }
 
+/// The names with a type marker (`Fairy Tail OVA`) of files that share a
+/// series with files named without it (`Fairy Tail`), by work.
+fn mixed_in(old: &[(Old, Option<FilePlan>)]) -> HashSet<(i64, String)> {
+    let mut names: HashMap<i64, HashSet<&str>> = HashMap::new();
+    for (o, plan) in old {
+        if let Some(p) = plan.as_ref().filter(|p| p.work.is_series()) {
+            names.entry(o.work_id).or_default().insert(&p.work.title);
+        }
+    }
+    names
+        .into_iter()
+        .flat_map(|(work, names)| {
+            let lost = |n: &&str| {
+                names
+                    .iter()
+                    .any(|other| crate::metadata::marker_lost(n, other).is_some())
+            };
+            names
+                .iter()
+                .copied()
+                .filter(lost)
+                .map(|n| (work, n.to_owned()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// Automatic decisions made by an older parser (META-032): every file of
 /// `source_id` whose live match is automatic (`rule` or `scorer`, no
 /// folder rule) and whose parse is older than [`parse::PARSER_VERSION`] is
@@ -1265,7 +1292,8 @@ fn plan_changed(o: &Old, plan: Option<&FilePlan>) -> bool {
 /// anew, when the plan now says something else: a movie that is an episode
 /// (or the other way round), episodes of another season (shows; anime
 /// episodes are renumbered by the metadata run), or another title for a
-/// work no provider matched (site junk in the old title). Otherwise only
+/// work no provider matched (site junk in the old title), or an OVA that
+/// shares a work with its series ([`mixed_in`]). Otherwise only
 /// the parse result is brought up to date. User and NFO decisions are never
 /// touched. Works left without files go with `remove_orphans`.
 fn replan_outdated(
@@ -1303,10 +1331,28 @@ fn replan_outdated(
     }
     let reviewed = old.len();
     let mut redone = 0usize;
+    let old: Vec<(Old, Option<FilePlan>)> = old
+        .into_iter()
+        .map(|o| {
+            let plan = planner.plan(&o.path);
+            (o, plan)
+        })
+        .collect();
+    let mixed_in = mixed_in(&old);
     let tx = conn.transaction()?;
-    for o in old {
-        let changed = plan_changed(&o, planner.plan(&o.path).as_ref());
-        if changed {
+    for (o, plan) in old {
+        // An OVA an uncertain match put into its series (BUG-258): out of
+        // it, with the name that would lead it back.
+        let mixed = plan
+            .as_ref()
+            .filter(|p| mixed_in.contains(&(o.work_id, p.work.title.clone())));
+        if let Some(p) = mixed {
+            tx.execute(
+                "DELETE FROM titles WHERE work_id = ?1 AND source = 'local' AND text = ?2",
+                params![o.work_id, p.work.title],
+            )?;
+        }
+        if mixed.is_some() || plan_changed(&o, plan.as_ref()) {
             redone += 1;
             tx.execute("DELETE FROM matches WHERE id = ?1", [o.match_id])?;
         } else {
