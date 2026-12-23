@@ -35,6 +35,8 @@ pa-scanner = { path = "../pa-scanner" }
 pa-secrets = { path = "../pa-secrets" }
 pa-sources = { path = "../pa-sources" }
 pa-sync = { path = "../pa-sync" }
+# Titles translated on the device for search (META-041).
+pa-translate = { path = "../pa-translate" }
 pa-vfs = { path = "../pa-vfs" }
 # `.strm` links (NET-018).
 pa-vfs-http = { path = "../pa-vfs-http" }

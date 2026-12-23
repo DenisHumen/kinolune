@@ -12,6 +12,8 @@
 // section, simple or rare, in any group. Every row is focusable for the TV
 // remote.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -81,6 +83,7 @@ import 'sources_screen.dart';
 import 'subtitle_settings_screen.dart';
 import 'track_settings_screen.dart';
 import 'server_manage_screen.dart';
+import 'title_translation_settings.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_play.dart' show showTwitchSignIn;
 import 'twitch/twitch_widgets.dart' show TwitchAccountAvatar;
@@ -1009,6 +1012,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsMetadataLanguage,
         l.settingsAnimeDbTitle,
         l.settingsAnimeFrameSearch,
+        l.settingsTitleTranslation,
         l.settingsExtraProvidersTitle,
         l.settingsAiTitle,
         'LLM',
@@ -1113,6 +1117,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
       advanced: true,
       terms: [
         l.settingsPrivacyTitle,
+        if (services.installCount != null) l.settingsInstallCount,
         l.settingsPrivacySecrets,
         l.settingsPrivacyClearSearch,
         l.settingsPrivacyPolicy,
@@ -1922,6 +1927,8 @@ class _MetadataSectionState extends State<_MetadataSection> {
         ),
         // META-030: the anime database and its daily update.
         const AnimeDbSettings(),
+        // META-041: titles translated on the device for the search.
+        const TitleTranslationSettings(),
         // META-012: the optional TheTVDB and Fanart.tv keys.
         const _ExtraProviderKeys(),
         // META-011: the optional AniDB account, desktops only.
@@ -2497,6 +2504,7 @@ class _PrivacySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
+    final installCount = services.installCount;
     final l = context.l10n;
     return SettingsSection(
       key: const ValueKey('settings-section-privacy'),
@@ -2504,10 +2512,25 @@ class _PrivacySection extends StatelessWidget {
       title: l.settingsPrivacyTitle,
       children: [
         Text(
-          l.settingsPrivacyBody(kAppName),
+          installCount == null
+              ? l.settingsPrivacyBody(kAppName)
+              : l.settingsPrivacyBodyCounted(kAppName),
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 8),
+        // SUB-030: the anonymous count, only in builds with our backend.
+        if (installCount != null)
+          ListenableBuilder(
+            listenable: installCount,
+            builder: (context, _) => SettingsSwitchTile(
+              key: const ValueKey('settings-install-count'),
+              icon: Icons.bar_chart_rounded,
+              title: l.settingsInstallCount,
+              subtitle: l.settingsInstallCountSubtitle,
+              value: installCount.on,
+              onChanged: (v) => unawaited(installCount.setOn(v)),
+            ),
+          ),
         // CORE-007: OS keychain or the encrypted fallback file.
         if (services.secretStorage.known)
           SettingsTile(

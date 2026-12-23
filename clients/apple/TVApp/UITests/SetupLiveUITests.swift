@@ -23,7 +23,7 @@ final class SetupLiveUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.5)
         }
         if !element.hasFocus { shot("live-stuck") }
-        XCTAssertTrue(element.hasFocus, element.identifier)
+        XCTAssertTrue(element.takesFocus(), element.identifier)
     }
 
     private func directory() -> URL? {
@@ -49,7 +49,7 @@ final class SetupLiveUITests: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 30))
         press(.down)
         if !button.hasFocus { press(.left) }
-        XCTAssertTrue(button.hasFocus)
+        XCTAssertTrue(button.takesFocus())
         press(.select)
         XCTAssertTrue(app.staticTexts["screen-setup"].waitForExistence(timeout: 10))
     }

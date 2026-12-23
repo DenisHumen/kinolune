@@ -27,6 +27,9 @@ List<PlayRequest> _tracks(int n, {AudioFormat? format = _hiRes}) => [
 class _BitPerfectEngine extends FakePlayerEngine implements BitPerfectEngine {
   @override
   bool bitPerfect = true;
+
+  @override
+  int exactBits = 32;
 }
 
 void _surface(WidgetTester t, Size size) {
@@ -124,8 +127,16 @@ void main() {
         await c.setDucked(true);
         expect(c.bitPerfect, isFalse, reason: 'ducked for another app');
         await c.setDucked(false);
+        engine.exactBits = 16;
+        expect(c.bitPerfect, isFalse, reason: 'the file holds more bits');
+        engine.exactBits = 24;
+        expect(c.bitPerfect, isTrue);
         engine.bitPerfect = false;
         expect(c.formatLine, 'FLAC · 24/96');
+
+        engine.bitPerfect = true;
+        await c.play(_tracks(1, format: const AudioFormat(codec: 'mp3')));
+        expect(c.bitPerfect, isFalse, reason: 'nothing lossless to keep');
       },
     );
   });

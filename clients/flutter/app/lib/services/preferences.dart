@@ -24,6 +24,21 @@ abstract class Preferences {
   /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).
   static const familyOfferSnoozedUntil = 'family_offer_snoozed_until';
 
+  /// SUB-030: 'false' turns the anonymous count of installs off; absent =
+  /// on.
+  static const installCount = 'install_count';
+
+  /// SUB-030: 'shown' once the Home card about the count was on the screen,
+  /// 'answered' after «Понятно», «Выключить» or the switch.
+  static const installCountNotice = 'install_count_notice';
+
+  /// SUB-030: the UTC day counted last; with the day's random id after a
+  /// space while the backend did not answer.
+  static const installCountDay = 'install_count_day';
+
+  /// SUB-030: 'true' after the first count of this install.
+  static const installCountKnown = 'install_count_known';
+
   /// BUG-072: JSON list of the nearby devices already notified about
   /// («Найдено ваше устройство»), `<family>/<name>` (`…/src` once for the
   /// same source), the newest last.
@@ -184,6 +199,10 @@ abstract class Preferences {
   /// 'false' stops the daily update of the anime databases from GitHub
   /// (META-030); absent = on.
   static const animeDataUpdates = 'metadata_anime_data_updates';
+
+  /// 'false' stops the translation of titles for the search (META-041);
+  /// absent = on.
+  static const titleTranslation = 'metadata_title_translation';
 
   /// Frames of unrecognised anime go to trace.moe (META-031): 'false' =
   /// the user turned it off, 'true' = turned on; absent = on (the default

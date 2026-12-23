@@ -39,6 +39,7 @@ import 'search_groups.dart';
 import 'skip_segments.dart';
 import 'smb.dart' show SmbUrl;
 import 'subtitles.dart';
+import 'title_translation.dart';
 import 'trailers.dart';
 import 'trickplay.dart';
 import 'twitch_sources.dart';
@@ -84,6 +85,7 @@ class RustLibrary
         LibraryTrickplay,
         LibraryPreviewFrames,
         LibraryAnimeDb,
+        LibraryTitleTranslation,
         LibraryProfiles,
         LibraryRepairs,
         LibrarySkipSegments,
@@ -825,6 +827,8 @@ class RustLibrary
         cacheDir: _metadataCacheDir,
         animeDbBundled: _animeDbBundledPath,
         animeDataUpdates: _animeDataUpdates,
+        titleTranslation: titleTranslation,
+        titleModelsDownload: titleTranslation && mayDownloadTitleModels(),
         retryFailed: retryFailed,
         animeFrameSearch: _animeFrameSearch,
         anidbUsername: _anidbUser,
@@ -2438,6 +2442,24 @@ class RustLibrary
   /// META-031: off until the app sets it (on by default since META-042,
   /// after its one-time notice); tests never send frames.
   bool _animeFrameSearch = false;
+
+  // title translation (META-041)
+
+  /// Off until the app sets it: tests download nothing.
+  @override
+  bool titleTranslation = false;
+
+  @override
+  bool Function() mayDownloadTitleModels = () => true;
+
+  @override
+  Future<TitleModels> titleModels() async {
+    final m = await _core.titleModels();
+    return TitleModels(bytes: m.bytes, downloadBytes: m.downloadBytes);
+  }
+
+  @override
+  Future<void> deleteTitleModels() => _core.deleteTitleModels();
 
   @override
   String? get animeDbBundledPath => _animeDbBundledPath;

@@ -407,13 +407,13 @@ impl Barrier {
         for (origin, seq) in &vv.0 {
             ack.vv.raise(origin, *seq);
         }
-        ack.seen_ms = Some(ack.seen_ms.map_or(now_ms, |s| s.max(now_ms)));
+        ack.seen_ms = Some(now_ms);
     }
 
     /// `node` was heard from at `now_ms` without a vector (a check).
     pub fn seen(&mut self, node: &str, now_ms: u64) {
         let ack = self.acks.entry(node.to_owned()).or_default();
-        ack.seen_ms = Some(ack.seen_ms.map_or(now_ms, |s| s.max(now_ms)));
+        ack.seen_ms = Some(now_ms);
     }
 
     /// Takes what another member heard from `node`, or what `node` says
@@ -423,6 +423,9 @@ impl Barrier {
         for (origin, seq) in &heard.vv.0 {
             ack.vv.raise(origin, *seq);
         }
+        // Neither is this node's own stamp from when its clock was ahead: it
+        // would make the member look alive for months (SYNC-020).
+        ack.seen_ms = ack.seen_ms.map(|s| s.min(now_ms));
         let newer = heard.seen_ms.map(|s| s.min(now_ms)) >= ack.seen_ms;
         if newer {
             ack.seen_ms = heard.seen_ms.map(|s| s.min(now_ms)).or(ack.seen_ms);
@@ -607,6 +610,28 @@ mod tests {
             proto: crate::proto::PROTOCOL_VERSION,
             since_ms: 0,
         }
+    }
+
+    /// SYNC-020: a node whose clock was months ahead and is right again.
+    #[test]
+    fn a_stamp_of_the_time_the_clock_was_ahead_is_forgotten() {
+        let (now, ahead) = (1_000 * SILENT_MS, 1_010 * SILENT_MS);
+        let mut b = Barrier::new();
+        b.ack("srv-a", &VersionVector::default(), ahead);
+        b.merge(
+            "srv-a",
+            &Ack {
+                seen_ms: Some(now),
+                devices_ms: Some(7),
+                ..Ack::default()
+            },
+            now,
+        );
+        let ack = b.get("srv-a").unwrap();
+        assert_eq!((ack.seen_ms, ack.devices_ms), (Some(now), Some(7)));
+        b.seen("srv-a", ahead);
+        b.ack("srv-a", &VersionVector::default(), now);
+        assert_eq!(b.get("srv-a").unwrap().seen_ms, Some(now));
     }
 
     #[test]
