@@ -15,7 +15,7 @@ struct MPVStats {
     }
 
     private func number(_ name: String) -> Double? {
-        text(name).flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        text(name).flatMap { Double($0) }.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
     }
 
     /// A whole number above zero.
@@ -45,7 +45,10 @@ struct MPVStats {
         }
         var output = text("video-target-params/gamma").flatMap { Self.range(gamma: $0, dolbyVision: nil) }
         if drawsSDR { output = range == nil ? nil : .sdr }
-        let network = source == .local ? nil : number("cache-speed").map { UInt64($0 * 8) }
+        let network: UInt64? = source == .local ? nil : number("cache-speed").map { UInt64($0 * 8) }
+        let decoderDropped: UInt64? = text("decoder-frame-drop-count").flatMap { UInt64($0) }
+        let fps: Double? = number("container-fps") ?? number("estimated-vf-fps")
+        let depth = Self.bitDepth(text("video-params/hw-pixelformat") ?? text("video-params/pixelformat"))
         return PlaybackStats(
             videoCodec: videoCodec,
             audioCodec: audioCodec,
@@ -59,14 +62,14 @@ struct MPVStats {
             videoProfile: text("current-tracks/video/codec-profile"),
             videoWidth: sized ? width : nil,
             videoHeight: sized ? height : nil,
-            videoFps: number("container-fps") ?? number("estimated-vf-fps"),
-            videoBitDepth: Self.bitDepth(text("video-params/hw-pixelformat") ?? text("video-params/pixelformat")),
+            videoFps: fps,
+            videoBitDepth: depth,
             dynamicRange: range,
             maxCll: hdr ? count("video-params/max-cll") : nil,
             maxFall: hdr ? count("video-params/max-fall") : nil,
             dvProfile: dolbyVision ? profile : nil,
             hwDecoder: hwdec,
-            decoderDroppedFrames: text("decoder-frame-drop-count").flatMap(UInt64.init),
+            decoderDroppedFrames: decoderDropped,
             outputRange: output,
             audioPath: path,
             audioChannels: count("audio-params/channel-count"),

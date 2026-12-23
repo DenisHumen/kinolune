@@ -11,12 +11,13 @@ extension PlayerRequest {
     /// the same HDR and Dolby Vision here.
     static let hosted: [EngineKind] = [.videoToolbox, .mpv]
 
-    /// Engines to try, best first. One engine plays the whole playlist, so
-    /// the parts of a split film anywhere in it decide for all of it.
-    var engines: [EngineKind] {
+    /// Engines to try, best first, and why. One engine plays the whole
+    /// playlist, so the parts of a split film anywhere in it decide for all
+    /// of it.
+    var choice: AppleEngineChoice {
         var media = facts
         media.split = media.split || open.items.contains { $0.uri.hasPrefix("edl://") }
-        return AppleEngines.choose(media, hosted: Self.hosted, ownEngine: ownEngine).engines
+        return AppleEngines.choose(media, hosted: Self.hosted, ownEngine: ownEngine)
     }
 
     /// The probe's facts of the first file to play; JSON object `facts` of a

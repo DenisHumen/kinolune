@@ -911,7 +911,7 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
             let hdr = range.map { $0.0 != .sdr } ?? false
             let local = Self.url(uri)?.isFileURL == true
             // Reading speed of HTTP and HLS; nothing for bytes from the core.
-            let speed = local ? nil : events.last.map(\.observedBitrate).flatMap { $0.isFinite && $0 > 0 ? UInt64($0) : nil }
+            let speed: UInt64? = local ? nil : events.last.map(\.observedBitrate).flatMap { $0.isFinite && $0 > 0 ? UInt64($0) : nil }
             let source: SourceKind = local ? .local : (item.duration.isIndefinite ? .live : .network)
             let ahead = item.preferredForwardBufferDuration
             return PlaybackStats(

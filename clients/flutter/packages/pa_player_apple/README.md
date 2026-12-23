@@ -21,7 +21,7 @@ final last = await PaPlayerApple.open([
 // last — EngineState в JSON после закрытия (position_ms, completed…), для «Продолжить просмотр»
 ```
 
-`ownEngine: true` (бета, [ADR-0254](../../../../docs/adr/0254-own-apple-engine.md)) — играет свой движок: HDR и Dolby Vision показывает система, PiP без второй отрисовки. Файл, который он не открыл, тут же играет libmpv. Разрезанные фильмы (`edl://`) и эфир всегда играет libmpv; порядок выбирает ядро (PLAY-APL-011), сведения о файле — `PlayerItem(facts: …)`, можно не передавать. AVPlayer в плагине нет.
+`ownEngine: true` (бета, [ADR-0254](../../../../docs/adr/0254-own-apple-engine.md)) — играет свой движок: HDR и Dolby Vision показывает система, PiP без второй отрисовки. Файл, который он не открыл, тут же играет libmpv. Разрезанные фильмы (`edl://`) и эфир всегда играет libmpv; порядок выбирает ядро (PLAY-APL-011), сведения о файле — `PlayerItem(facts: …)`, можно не передавать. Причина выбора — в журнале (`pa_player_apple: engine`). AVPlayer в плагине нет.
 
 Приложению нужно:
 

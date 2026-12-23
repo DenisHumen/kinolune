@@ -12,11 +12,22 @@ enum VideoStreamFacts {
     static func profileName(codec: String?, profile: Int) -> String? {
         switch codec {
         case "h264":
-            return [
-                66: "Baseline", 66 | 1 << 9: "Constrained Baseline", 77: "Main", 88: "Extended", 100: "High",
-                110: "High 10", 110 | 1 << 11: "High 10 Intra", 122: "High 4:2:2", 122 | 1 << 11: "High 4:2:2 Intra",
-                144: "High 4:4:4", 244: "High 4:4:4 Predictive", 244 | 1 << 11: "High 4:4:4 Intra",
-            ][profile]
+            // 512 is FFmpeg's flag for constrained, 2048 the one for intra.
+            switch profile {
+            case 66: return "Baseline"
+            case 66 + 512: return "Constrained Baseline"
+            case 77: return "Main"
+            case 88: return "Extended"
+            case 100: return "High"
+            case 110: return "High 10"
+            case 110 + 2048: return "High 10 Intra"
+            case 122: return "High 4:2:2"
+            case 122 + 2048: return "High 4:2:2 Intra"
+            case 144: return "High 4:4:4"
+            case 244: return "High 4:4:4 Predictive"
+            case 244 + 2048: return "High 4:4:4 Intra"
+            default: return nil
+            }
         case "hevc":
             return [1: "Main", 2: "Main 10", 3: "Main Still Picture", 4: "Rext", 9: "Scc"][profile]
         case "av1":

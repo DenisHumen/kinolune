@@ -66,7 +66,9 @@ final class PlayerSession {
         let commands = CommandTarget()
         self.commands = commands
         let successor = Successor()
-        if request.engines.first == .videoToolbox {
+        let choice = request.choice
+        NSLog("pa_player_apple: engine: %@ (%@)", "\(choice.reason)", choice.details)
+        if choice.engines.first == .videoToolbox {
             surface = .own(commands: commands.handle)
             engine = FallbackEngine(first: surface.engine, fallback: successor.take)
         } else {

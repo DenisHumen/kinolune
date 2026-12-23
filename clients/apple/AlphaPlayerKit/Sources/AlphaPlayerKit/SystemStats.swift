@@ -58,6 +58,26 @@ final class DroppedFrames: @unchecked Sendable {
     private var item = 0
     private var seen: UInt64 = 0
     private var total: UInt64 = 0
+    /// The current item has a reading of its own.
+    private var counted = false
+
+    /// A file is being opened: what the renderer dropped before, also while
+    /// nobody read the statistics, is not of this file.
+    func begin(item: Int, of layer: AVSampleBufferDisplayLayer) {
+        if #available(iOS 17.4, tvOS 17.4, macOS 14.4, *) {
+            layer.sampleBufferRenderer.loadVideoPerformanceMetrics { [weak self] metrics in
+                guard let metrics else { return }
+                self?.begin(item: item, at: UInt64(max(metrics.numberOfDroppedFrames, 0)))
+            }
+        }
+    }
+
+    func begin(item: Int, at reading: UInt64) {
+        lock.withLock {
+            enter(item)
+            if item == self.item, !counted { seen = reading }
+        }
+    }
 
     /// `item` changes with every opened file.
     func count(of layer: AVSampleBufferDisplayLayer, item: Int) -> UInt64 {
@@ -83,7 +103,10 @@ final class DroppedFrames: @unchecked Sendable {
             // A late answer for the file before: only the counter moves on.
             let late = item < self.item
             enter(item)
-            if !late { total += reading >= seen ? reading - seen : reading }
+            if !late {
+                total += reading >= seen ? reading - seen : reading
+                counted = true
+            }
             seen = reading
         }
     }
@@ -92,6 +115,7 @@ final class DroppedFrames: @unchecked Sendable {
         guard item > self.item else { return }
         self.item = item
         total = 0
+        counted = false
     }
 }
 

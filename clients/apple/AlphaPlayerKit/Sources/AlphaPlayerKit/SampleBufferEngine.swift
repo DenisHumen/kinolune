@@ -228,6 +228,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         showSubtitle(nil)
         emit(.loading(index: index))
         let generation = loadGeneration
+        dropped.begin(item: generation, of: displayLayer)
         let uri = items[Int(index)].uri
         guard !uri.isEmpty else {
             loadFailed("not a URL")

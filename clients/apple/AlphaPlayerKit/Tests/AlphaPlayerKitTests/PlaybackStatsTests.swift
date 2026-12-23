@@ -3,6 +3,7 @@
 // parts without Apple frameworks also run on Linux.
 
 @testable import AlphaPlayerKit
+import Foundation
 import PACore
 import XCTest
 
@@ -105,6 +106,18 @@ final class PlaybackStatsTests: XCTestCase {
         XCTAssertEqual(MPVStats.source(uri: MPVEDL.uri(parts: ["http://h/a.avi", "http://h/b.avi"])), .network)
     }
 
+    /// The Flutter OSD gets every field with the names of the core.
+    func testTheJSONCarriesTheModel() throws {
+        let json = read(film).jsonObject
+        XCTAssertTrue(JSONSerialization.isValidJSONObject(json))
+        XCTAssertEqual(json["dynamic_range"] as? String, "hdr10")
+        XCTAssertEqual(json["video_profile"] as? String, "Main 10")
+        XCTAssertEqual(json["video_bit_depth"] as? UInt8, 10)
+        XCTAssertEqual(json["source"] as? String, "network")
+        XCTAssertEqual(json["stalls"] as? UInt32, 2)
+        XCTAssertNil(json["dv_profile"], "unknown values are left out")
+    }
+
     func testProfilesHaveTheNamesOfFFmpeg() {
         XCTAssertEqual(VideoStreamFacts.profileName(codec: "hevc", profile: 2), "Main 10")
         XCTAssertEqual(VideoStreamFacts.profileName(codec: "h264", profile: 100), "High")
@@ -171,6 +184,11 @@ final class PlaybackStatsTests: XCTestCase {
         dropped.add(7, item: 1)
         dropped.add(9, item: 2)
         XCTAssertEqual(dropped.count(item: 2), 2, "a late answer for the file before does not count")
+        // Drops nobody asked about before the next file was opened.
+        dropped.begin(item: 3, at: 50)
+        XCTAssertEqual(dropped.count(item: 3), 0)
+        dropped.add(51, item: 3)
+        XCTAssertEqual(dropped.count(item: 3), 1)
     }
     #endif
 }
