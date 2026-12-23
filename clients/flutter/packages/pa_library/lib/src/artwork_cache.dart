@@ -33,8 +33,9 @@ abstract interface class ArtworkCache {
 
   /// [cached] and [resolve] for a picture over the whole width of a screen
   /// [width] physical pixels wide (BUG-260). Only [resolveScreen] takes the
-  /// provider's full size, where the ready sizes are too small; only a file
-  /// large enough counts as cached.
+  /// provider's full size, where the ready sizes are too small. Only a file
+  /// large enough counts: [cachedScreen] and [resolveScreen] are `null`
+  /// even when a smaller one is on disk ([cached] has that).
   String? cachedScreen(String url, {required int width});
   Future<String?> resolveScreen(String url, {required int width});
 }

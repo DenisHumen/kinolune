@@ -67,7 +67,7 @@ pub(crate) const BACKDROP_MAX: u32 = 1280;
 /// Widths of the copies the cache makes of an original for smaller screens.
 /// A few steps, so resizing a window does not make a copy per step; a wider
 /// screen gets the original itself (TMDB takes backdrops up to 3840 px).
-const SCREEN_COPIES: &[u32] = &[1920, 2560];
+pub(crate) const SCREEN_COPIES: &[u32] = &[1920, 2560];
 
 /// What a picture over the whole width of a screen is made from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +94,12 @@ pub fn screen_size(url: &str, width: u32) -> Option<ScreenSize> {
         original,
         copies: &SCREEN_COPIES[first..],
     })
+}
+
+/// `url` is an image of TMDB in full size.
+pub(crate) fn is_original(url: &str) -> bool {
+    url.strip_prefix(TMDB_IMAGE_PREFIX)
+        .is_some_and(|rest| rest.starts_with("original/"))
 }
 
 fn tmdb_url(width: u32, file: &str) -> String {

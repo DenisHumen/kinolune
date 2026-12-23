@@ -82,6 +82,7 @@ import '../platform/folder_access.dart';
 import '../platform/local_path.dart' show displayLocalPath;
 import '../platform/notice_agent.dart';
 import '../platform/system_transparency.dart';
+import '../widgets/artwork_image.dart' show mayDownloadFullSize;
 import 'settings_group.dart';
 import 'anime_db_asset.dart';
 import 'image_cache_control.dart';
@@ -1422,6 +1423,8 @@ class AppServices extends ChangeNotifier {
           (offline?.network ?? OfflineNetwork.unmetered) ==
           OfflineNetwork.unmetered;
     }
+    // BUG-260: nor the full size of a backdrop, megabytes each.
+    mayDownloadFullSize = () => offline?.network != OfflineNetwork.metered;
     // META-042: on unless the user turned it off; an old explicit 'true'
     // already saw what the switch does.
     final frames = await preferences.read(Preferences.animeFrameSearch);

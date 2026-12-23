@@ -267,6 +267,75 @@ fn details_prefer_a_backdrop_without_text() {
     assert_eq!(backdrop(Value::Null, &[]), None);
 }
 
+/// BUG-260: of the textless backdrops the first wide enough for a big screen.
+#[test]
+fn a_wide_backdrop_goes_before_a_small_one() {
+    let shown = |own: &str, backdrops: &[(&str, u32, Option<&str>)]| {
+        let images: Vec<Value> = backdrops
+            .iter()
+            .map(|(p, w, lang)| json!({"file_path": p, "width": w, "iso_639_1": lang}))
+            .collect();
+        let details: pa_metadata::tmdb::Details = serde_json::from_value(json!({
+            "id": 7, "backdrop_path": own, "images": {"backdrops": images},
+        }))
+        .unwrap();
+        details.textless_backdrop().unwrap().to_owned()
+    };
+    let (small, wide, wider) = (
+        ("/small.jpg", 1280, None),
+        ("/wide.jpg", 1920, None),
+        ("/wider.jpg", 3840, None),
+    );
+    let text = ("/ru.jpg", 3840, Some("ru"));
+    assert_eq!(shown("/ru.jpg", &[small, wide, wider, text]), "/wide.jpg");
+    assert_eq!(shown("/wider.jpg", &[small, wide, wider]), "/wider.jpg");
+    assert_eq!(shown("/small.jpg", &[wide, small]), "/wide.jpg");
+    // Only small ones: still one without text.
+    assert_eq!(shown("/ru.jpg", &[small, text]), "/small.jpg");
+}
+
+/// BUG-260: an answer stored before the images were asked for still serves
+/// without a key or a network, and is replaced when there is one.
+#[test]
+fn details_stored_by_an_earlier_version_are_a_fallback() {
+    let store = |f: &Fixture| {
+        let now = pa_metadata::clock::Clock::unix_secs(&*f.clock);
+        f.cache
+            .put(
+                "tmdb",
+                "tmdb:/movie/900001?language=ru-RU",
+                &CacheEntry {
+                    body: r#"{"id":900001,"title":"old"}"#.into(),
+                    fetched_at: now,
+                    expires_at: now + 1000,
+                },
+            )
+            .unwrap();
+    };
+    let title = |f: &Fixture| {
+        let details = f.client.details(MediaKind::Movie, 900001);
+        details.map(|d| d.title.unwrap_or_default())
+    };
+    let f = fixture_with(Keys::none());
+    assert_eq!(title(&f), Err(TmdbError::NoKey));
+    store(&f);
+    assert_eq!(title(&f).unwrap(), "old");
+
+    // Offline: the transport has no answer.
+    let f = fixture();
+    store(&f);
+    let offline = TmdbClient::new(
+        TmdbConfig::default(),
+        Keys::none().with_user_key(Some(USER_KEY)),
+        Arc::new(ReplayTransport::default()),
+        f.cache.clone(),
+        f.clock.clone(),
+    );
+    let old = offline.details(MediaKind::Movie, 900001).unwrap();
+    assert_eq!(old.title.as_deref(), Some("old"));
+    assert_ne!(title(&f).unwrap(), "old");
+}
+
 // --- Keys --------------------------------------------------------------------
 
 #[test]

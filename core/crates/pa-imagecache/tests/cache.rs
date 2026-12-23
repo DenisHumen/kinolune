@@ -400,7 +400,7 @@ fn a_small_original_is_kept_as_it_is() {
 }
 
 #[test]
-fn without_the_original_the_screen_gets_the_ready_size() {
+fn without_the_original_it_is_an_error_and_asked_for_again() {
     let dir = tempfile::tempdir().unwrap();
     let fake = tmdb(3840);
     fake.bodies
@@ -408,12 +408,19 @@ fn without_the_original_the_screen_gets_the_ready_size() {
         .unwrap()
         .insert(ORIGINAL.into(), (404, b"gone".to_vec()));
     let cache = open(&dir, &fake);
-    assert_eq!(width_of(&cache.get_screen(BACKDROP, 3840).unwrap()), 1280);
+    // Not the ready size in its place: the app would keep that as the sharp
+    // one. It shows the ready size itself.
+    assert!(matches!(
+        cache.get_screen(BACKDROP, 3840),
+        Err(Error::Status(404))
+    ));
+    assert_eq!(width_of(&cache.get(BACKDROP, Some(3840)).unwrap()), 1280);
     // Offline: whatever is on disk, for the screen and for a card.
     fake.bodies
         .lock()
         .unwrap()
         .insert(ORIGINAL.into(), (200, picture(3840)));
+    assert_eq!(width_of(&cache.get_screen(BACKDROP, 3840).unwrap()), 3840);
     let dir = tempfile::tempdir().unwrap();
     let cache = open(&dir, &fake);
     let large = cache.get_screen(BACKDROP, 1920).unwrap();
@@ -448,4 +455,68 @@ fn pictures_of_one_page_share_the_download() {
         }
     });
     assert_eq!(fake.calls(ORIGINAL), 1);
+}
+
+#[test]
+fn a_copy_of_an_original_serves_offline_at_any_width() {
+    // The still of an episode as a season's backdrop is stored as `original`.
+    let dir = tempfile::tempdir().unwrap();
+    let fake = tmdb(3840);
+    let cache = open(&dir, &fake);
+    let copy = cache.get_screen(ORIGINAL, 1920).unwrap();
+    // A small window and a card take the copy, without a download.
+    assert_eq!(cache.cached_screen(ORIGINAL, 1000), Some(copy.clone()));
+    assert_eq!(cache.get_screen(ORIGINAL, 1000).unwrap(), copy);
+    assert_eq!(cache.get(ORIGINAL, Some(400)).unwrap(), copy);
+    assert_eq!(fake.total_calls(), 1);
+    // A wider screen offline: not the sharp one, but not nothing either.
+    fake.offline.store(true, Ordering::SeqCst);
+    assert_eq!(cache.cached_screen(ORIGINAL, 2560), None);
+    assert!(cache.get_screen(ORIGINAL, 2560).is_err());
+    assert_eq!(cache.cached(ORIGINAL, Some(2560)), Some(copy.clone()));
+    assert_eq!(cache.get(ORIGINAL, Some(2560)).unwrap(), copy);
+}
+
+#[test]
+fn a_wider_file_replaces_the_narrower_copies() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = tmdb(3840);
+    let cache = open(&dir, &fake);
+    for (screen, width) in [(1920, 1920), (2560, 2560), (3840, 3840)] {
+        let path = cache.get_screen(BACKDROP, screen).unwrap();
+        assert_eq!(width_of(&path), width);
+        assert_eq!(cache.usage().files, 1, "screen {screen}");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(cache.get_screen(BACKDROP, 1920).unwrap(), path);
+    }
+}
+
+#[test]
+fn whole_screen_pictures_do_not_push_out_the_posters() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::new(300);
+    let poster = |i: usize| format!("https://image.tmdb.org/t/p/w342/p{i}.jpg");
+    let posters = |cache: &ImageCache| {
+        (0..100)
+            .filter(|&i| cache.cached(&poster(i), None).is_some())
+            .count()
+    };
+    let cache = ImageCache::open(dir.path(), options(100_000), fake.clone()).unwrap();
+    for i in 0..100 {
+        cache.get(&poster(i), None).unwrap();
+    }
+    fake.len.store(5_000, Ordering::SeqCst);
+    let mut last = None;
+    for i in 0..50 {
+        let url = format!("https://image.tmdb.org/t/p/w1280/b{i}.jpg");
+        last = Some(cache.get_screen(&url, 3840).unwrap());
+        assert!(cache.usage().bytes <= 30_000 + 25_000);
+    }
+    assert!(last.unwrap().is_file());
+    assert_eq!(posters(&cache), 100);
+    // The share is known after a restart too.
+    drop(cache);
+    let cache = ImageCache::open(dir.path(), options(60_000), fake.clone()).unwrap();
+    assert_eq!(posters(&cache), 100);
+    assert!(cache.usage().bytes <= 30_000 + 15_000);
 }

@@ -37,7 +37,8 @@ abstract class CoreImageCache implements RustOpaqueInterface {
   /// [`resolve`](Self::resolve) for a picture over the whole width of a
   /// screen `width` physical pixels wide: the only request that takes the
   /// provider's full size, and only where its ready sizes are too small
-  /// (BUG-260).
+  /// (BUG-260). An error when the full size cannot be had, even if a
+  /// smaller one is on disk ([`cached`](Self::cached) has that).
   Future<String> resolveScreen({required String url, required int width});
 
   /// Changes the size limit (evicts at once).

@@ -521,6 +521,19 @@ impl TmdbClient {
         };
         let cache_key = format!("{PROVIDER}:{}", request.canonical());
         let now = self.clock.unix_secs();
+        // Before BUG-260 details were asked for and stored without images:
+        // that answer still helps when there is no new one.
+        let earlier_key = request
+            .query
+            .iter()
+            .any(|(k, _)| k == "append_to_response")
+            .then(|| {
+                let mut earlier = request.clone();
+                earlier
+                    .query
+                    .retain(|(k, _)| k != "append_to_response" && k != "include_image_language");
+                format!("{PROVIDER}:{}", earlier.canonical())
+            });
         let cached = self.cache.get(&cache_key).ok().flatten();
         if let Some(entry) = &cached
             && entry.is_fresh(now)
@@ -534,6 +547,7 @@ impl TmdbClient {
             fresher => fresher.or(cached),
         };
         let stale = cached
+            .or_else(|| self.cache.get(&earlier_key?).ok().flatten())
             .filter(|e| stale_ok && e.is_usable(now))
             .map(|e| e.body);
 
