@@ -13,7 +13,7 @@
 
 ### 1. Коротко
 
-- **Мы не собираем ваши данные.** У проекта нет серверов, нет учётных записей, нет аналитики, рекламы и трекинга. Разработчики project_alpha не получают и не видят ваши медиатеки, историю просмотров, поисковые запросы, IP-адреса и пароли.
+- **Мы не собираем ваши данные.** В сегодняшних сборках нет связи с серверами проекта и учётных записей, а рекламы и трекинга нет ни в каких. Разработчики project_alpha не получают и не видят ваши медиатеки, историю просмотров, поисковые запросы, IP-адреса и пароли.
 - Единственное, что приложение и ваш медиасервер сами сообщают проекту, — **обезличенный счётчик установок** раз в день. Он есть только в сборках, которые знают адрес нашего сервера, о нём предупреждают до первой отправки, и он выключается (§5.1). Сегодня таких сборок нет.
 - Всё хранится **на ваших устройствах**: в приложении, на вашем медиасервере или NAS, в ваших сетевых папках.
 - Чтобы найти обложки, описания, субтитры и тексты песен, приложение **само обращается к публичным сервисам** (TMDB, AniList и др.). Эти сервисы видят ваш IP-адрес и сам запрос. Их список — в §4.
@@ -143,7 +143,7 @@
 
 ### 1. Summary
 
-- **We do not collect your data.** The project runs no servers, has no accounts, no analytics, no ads and no tracking. The project_alpha developers never receive or see your libraries, watch history, searches, IP address or passwords.
+- **We do not collect your data.** Today's builds have no connection to project servers and no accounts, and no build has ads or tracking. The project_alpha developers never receive or see your libraries, watch history, searches, IP address or passwords.
 - The only thing the app and your media server themselves tell the project is an **anonymous install count** once a day. It exists only in builds that know our server's address, you are told before the first one is sent, and you can turn it off (§5.1). There are no such builds today.
 - Everything stays **on your devices**: in the app, on your own media server or NAS, in your own network shares.
 - To fetch artwork, descriptions, subtitles and lyrics, the app **contacts public services directly** (TMDB, AniList, etc.). Those services see your IP address and the request itself; see §4.
