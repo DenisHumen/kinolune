@@ -86,7 +86,7 @@ jobs:
       packages: ${{ steps.impacted.outputs.packages }}
       filterset: ${{ steps.impacted.outputs.filterset }}
       tests: ${{ (github.event_name != 'pull_request' || steps.impacted.outputs.full != 'false' || steps.impacted.outputs.count != '0') && 'true' || 'false' }}
-      os_packages: ${{ github.event_name != 'pull_request' && 'pa-vfs pa-secrets pa-log pa-library' || steps.impacted.outputs.os_packages }}
+      os_packages: ${{ github.event_name != 'pull_request' && 'pa-vfs pa-secrets pa-log pa-library pa-storage pa-sources pa-catalog' || steps.impacted.outputs.os_packages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'

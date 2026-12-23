@@ -52,6 +52,8 @@ class TwitchAppChatPanel extends StatefulWidget {
     this.subtitle,
     this.actions = const [],
     this.showInput = true,
+    this.missedMentions,
+    this.onAddressed,
   });
 
   final ChatFeed feed;
@@ -62,6 +64,10 @@ class TwitchAppChatPanel extends StatefulWidget {
   final String? subtitle;
   final List<Widget> actions;
   final bool showInput;
+
+  /// Passed to [TwitchChatPanel]: mentions while the chat is hidden.
+  final ValueNotifier<int>? missedMentions;
+  final ValueChanged<ChatLine>? onAddressed;
 
   @override
   State<TwitchAppChatPanel> createState() => _TwitchAppChatPanelState();
@@ -186,6 +192,8 @@ class _TwitchAppChatPanelState extends State<TwitchAppChatPanel> {
         title: widget.title,
         subtitle: widget.subtitle,
         actions: widget.actions,
+        missedMentions: widget.missedMentions,
+        onAddressed: widget.onAddressed,
       ),
     );
   }
