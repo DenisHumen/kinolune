@@ -33,6 +33,7 @@ use pa_catalog::cloud_rounds::{CloudAccess, CloudRounds};
 use pa_catalog::folder_loop::{FolderSyncer, folder_round};
 use pa_catalog::pa_sync::handoff::{self, ResumePoint};
 use pa_catalog::pa_sync::input::{InputAction, InputField};
+use pa_catalog::pa_sync::lan::server::ServerAddress;
 use pa_catalog::pa_sync::lan::service::{
     DeviceStatus, InputRequest, JoinRequestInfo, RemoteInput, ServiceConfig, ServiceError,
     ServiceEvent, SyncLibrary, SyncService,
@@ -57,8 +58,8 @@ use crate::frb_generated::StreamSink;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreSyncError {
     /// `invalid_code`, `wrong_code`, `expired`, `not_found`,
-    /// `already_paired`, `refused`, `unknown_device`, `io`, `pairing`,
-    /// `secrets`.
+    /// `already_paired`, `refused`, `unknown_device`, `server_in_use`,
+    /// `io`, `pairing`, `secrets`.
     pub code: String,
     /// Human-readable message (no secrets, no codes).
     pub message: String,
@@ -1124,6 +1125,32 @@ impl CoreSync {
     /// code or the typed 6-digit code. Returns that device.
     pub fn join(&self, input: String) -> SyncResult<CoreSyncDevice> {
         Ok(self.service.join(&input)?.into())
+    }
+
+    /// Connects the user's own server (SYNC-023): its device id, the
+    /// address and the pinned certificate of the source, and the code of an
+    /// invitation the owner opened
+    /// ([`CoreServerAdmin::device_invite`](crate::api::server_admin::CoreServerAdmin::device_invite)).
+    /// Alone, this device joins the server's family; with other devices the
+    /// server joins theirs. For a server of the family only the address is
+    /// kept. `server_in_use`: both have devices of their own.
+    pub fn connect_server(
+        &self,
+        server_id: String,
+        address: String,
+        fingerprint: Option<String>,
+        code: String,
+    ) -> SyncResult<CoreSyncDevice> {
+        let address = ServerAddress::parse(&address, fingerprint.as_deref()).ok_or_else(|| {
+            CoreSyncError {
+                code: "not_found".into(),
+                message: "not an address of a server".into(),
+            }
+        })?;
+        Ok(self
+            .service
+            .connect_server(&server_id, address, &code)?
+            .into())
     }
 
     /// A new device (SYNC-015): families whose devices it sees on the LAN,

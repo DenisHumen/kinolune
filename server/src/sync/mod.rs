@@ -37,7 +37,8 @@ pub mod journal;
 mod materialize;
 mod playback;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -98,6 +99,8 @@ struct Inner {
     hub_id: String,
     library: Library,
     playback: Mutex<PlaybackCache>,
+    /// Hashes of the last ephemeral frames ([`Hub::is_first`]).
+    relayed: Mutex<VecDeque<u64>>,
     events: broadcast::Sender<Event>,
     /// Every accepted `pb.update`, for the event stream (`playback.now`,
     /// SRV-011).
@@ -174,6 +177,7 @@ impl Hub {
                 hub_id: journal.hub_id().to_owned(),
                 journal: Mutex::new(journal),
                 library,
+                relayed: Mutex::new(VecDeque::new()),
                 playback: Mutex::new(PlaybackCache::new(
                     Duration::from_secs(config.playback_ttl_secs),
                     config.playback_max_entries,
@@ -773,6 +777,25 @@ impl Hub {
         })
     }
 
+    /// Whether an ephemeral frame came for the first time. Devices pass on
+    /// what they heard on the LAN (SYNC-023), so one frame may come from
+    /// each of them; every frame carries a stamp, two are never equal.
+    fn is_first(&self, frame: &Utf8Bytes) -> bool {
+        const KEPT: usize = 256;
+        let mut hasher = std::hash::DefaultHasher::new();
+        frame.as_str().hash(&mut hasher);
+        let hash = hasher.finish();
+        let mut seen = self.inner.relayed.lock().unwrap_or_else(|e| e.into_inner());
+        if seen.contains(&hash) {
+            return false;
+        }
+        if seen.len() == KEPT {
+            seen.pop_front();
+        }
+        seen.push_back(hash);
+        true
+    }
+
     fn publish(&self, from: u64, frame: Utf8Bytes) {
         // No receivers is fine: nobody else is connected.
         let _ = self.inner.events.send(Event { from, frame });
@@ -1311,7 +1334,11 @@ impl Connection {
             | Message::Music(_)
             | Message::Upload(_)
             | Message::TwitchWatch(_)
-            | Message::Remote(_) => self.hub.publish(self.id, text),
+            | Message::Remote(_) => {
+                if self.hub.is_first(&text) {
+                    self.hub.publish(self.id, text);
+                }
+            }
             Message::Op(frame) => self.store(frame).await?,
             // SYNC-018: a device or a member measures its clock offset to
             // this server; answered point to point, never relayed.

@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.17"
+    "version": "1.18"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -3651,6 +3651,44 @@
             "bearer": []
           }
         ]
+      }
+    },
+    "/api/v1/pair/join": {
+      "get": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Joins the family of the calling device (WebSocket).",
+        "description": "The same pairing protocol with the roles swapped: the device is the\ninviter, the server types the code of its own open invitation. For a\ndevice that has a family already; a server with devices of its own\nanswers `pair.in_use`.",
+        "operationId": "pairJoinSocket",
+        "responses": {
+          "101": {
+            "description": "WebSocket: pairing messages follow"
+          },
+          "400": {
+            "description": "Not a WebSocket upgrade"
+          },
+          "401": {
+            "description": "Invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From the network before the first administrator exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/profile": {

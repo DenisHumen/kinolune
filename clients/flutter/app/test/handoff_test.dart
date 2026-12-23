@@ -9,12 +9,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/integration/library.dart' show Progress;
 import 'package:kinolune/screens/playback.dart';
+import 'package:kinolune/screens/routes.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show PlayerScreen;
 import 'package:pa_player/testing.dart';
@@ -127,6 +130,71 @@ void main() {
     expect(services.handoff.elsewhere, isEmpty);
     await _close(t);
     expect(sync.heartbeats.last.state, SyncPlayState.stopped);
+  });
+
+  testWidgets('SYNC-023: the card and the movie page move with the TV', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final (services, sync, _) = await _services();
+    await services.library.saveProgress(
+      Progress(
+        itemId: _movie,
+        positionMs: 600000,
+        durationMs: _duration,
+        updatedAt: demoNow,
+      ),
+    );
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    final card = find.byKey(const ValueKey('continue-$_movie'));
+    await scrollHomeTo(t, card);
+    double onCard() => t
+        .widget<LandscapeCard>(
+          find.descendant(of: card, matching: find.byType(LandscapeCard)),
+        )
+        .progress!;
+    expect(onCard(), closeTo(.1, .001));
+
+    Future<void> beat(
+      int positionMs, [
+      SyncPlayState state = SyncPlayState.playing,
+    ]) async {
+      sync.receiveHeartbeat(
+        deviceId: _tv,
+        deviceName: _tvName,
+        itemId: _movie,
+        positionMs: positionMs,
+        durationMs: _duration,
+        state: state,
+      );
+      await settle(t, 2);
+    }
+
+    // Every beat of the TV moves the bar, without a write to the library.
+    await beat(3000000);
+    expect(onCard(), closeTo(.5, .001));
+    expect(
+      t
+          .widget<KProgressBar>(find.byKey(const ValueKey('handoff-progress')))
+          .value,
+      closeTo(.5, .001),
+    );
+    await beat(3060000);
+    expect(onCard(), closeTo(.51, .001));
+
+    // The page of the film too.
+    final context = t.element(find.byType(Scaffold).first);
+    final item = (await services.library.item(_movie))!;
+    if (!context.mounted) return;
+    openItem(context, item);
+    await settle(t);
+    expect(find.textContaining('51:00'), findsWidgets);
+    await beat(3120000);
+    expect(find.textContaining('52:00'), findsWidgets);
+    expect(find.textContaining('51:00'), findsNothing);
+    // Over: no timer of the banner is left.
+    await beat(3120000, SyncPlayState.stopped);
   });
 
   testWidgets('banner in Russian', (t) async {
