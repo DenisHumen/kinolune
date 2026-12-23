@@ -103,10 +103,18 @@ final class SystemIndexBridge: NSObject {
     }
   }
 
+  /// On the main thread. Spotlight may answer late: iOS stops an app that
+  /// does not give the time back when it is over.
   private static func keepAwake() -> () -> Void {
     #if os(iOS)
-      let task = UIApplication.shared.beginBackgroundTask(withName: "system-index")
-      return { UIApplication.shared.endBackgroundTask(task) }
+      var task = UIBackgroundTaskIdentifier.invalid
+      let end: () -> Void = {
+        guard task != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
+      }
+      task = UIApplication.shared.beginBackgroundTask(withName: "system-index") { end() }
+      return end
     #else
       return {}
     #endif
