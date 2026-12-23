@@ -1,0 +1,33 @@
+From: Kinolune contributors
+Subject: [PATCH] meson: VideoToolbox frames in OpenGL without cocoa
+
+hwdec_mac_gl.c gives the decoder's IOSurface to OpenGL as a texture. It uses
+only the current CGL context, but meson allows it only together with the
+cocoa OpenGL window. Our macOS libmpv has no cocoa: the app draws through the
+render API in a CGL context of its own, so every decoded picture was copied
+through memory (videotoolbox-copy). Allow it with plain-gl too.
+Not sent upstream yet.
+
+--- a/meson.build
++++ b/meson.build
+@@ -1551,11 +1551,18 @@
+     sources += files('video/out/opengl/hwdec_vdpau.c')
+ endif
+ 
++# hwdec_mac_gl.c needs only the CGL context the embedder made current, no cocoa.
++cgl = dependency('appleframeworks', modules: ['OpenGL', 'IOSurface', 'CoreVideo'],
++                 required: false)
+ videotoolbox_gl = get_option('videotoolbox-gl').require(
+-    features['gl-cocoa'] or features['ios-gl'],
+-    error_message: 'gl-cocoa nor ios-gl could be found!',
++    features['gl-cocoa'] or features['ios-gl'] or
++    (darwin and plain_gl.allowed() and cgl.found()),
++    error_message: 'gl-cocoa, ios-gl nor plain-gl with CGL could be found!',
+ )
+ features += {'videotoolbox-gl': videotoolbox_gl.allowed()}
++if features['videotoolbox-gl'] and not features['gl-cocoa'] and not features['ios-gl']
++    dependencies += cgl
++endif
+ corevideo = dependency('appleframeworks', modules: ['CoreVideo'], required:
+     get_option('videotoolbox-pl').require(darwin))
+ videotoolbox_pl = get_option('videotoolbox-pl').require(

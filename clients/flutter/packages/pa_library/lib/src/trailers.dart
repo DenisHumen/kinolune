@@ -80,6 +80,11 @@ abstract interface class LibraryTrailers {
     String? serverUrl,
   });
 
+  /// UI-036: the site does not play [trailer] in its embedded player
+  /// (removed, private, embedding forbidden): the next [trailer] call
+  /// answers with another video of the title, or null.
+  Future<void> refuseTrailer(Trailer trailer);
+
   /// UI-074: finds the internet trailers of up to [limit] titles ahead of
   /// time, so their pages show them at once. How many were looked up; 0:
   /// nothing is left to do, or TMDB does not answer.

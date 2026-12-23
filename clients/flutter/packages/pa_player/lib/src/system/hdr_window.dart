@@ -54,12 +54,13 @@ abstract interface class NativeVideoTarget {
   Future<void> close();
 }
 
-/// HDR in full screen on Windows (PLAY-DSK-003, `app.kinolune/video_window`):
-/// while the window fills a monitor that shows HDR and the film is HDR, the
-/// picture goes to a window under the app's one with the brightness of the
-/// film; the controls stay on top. Otherwise libmpv maps the film to SDR in
-/// the texture, as everywhere. Dolby Vision profile 5 always has the window
-/// ([VideoWindowUse.always]).
+/// HDR on Windows and macOS (PLAY-DSK-003, `app.kinolune/video_window`): an
+/// HDR film goes to a window under the app's one (on macOS a layer under the
+/// Flutter view) with the brightness of the film; the controls stay on top.
+/// The system side says when (`hdr`): on Windows while the app fills a monitor
+/// that shows HDR, on macOS on any display that can, in a window as well.
+/// Otherwise libmpv maps the film to SDR in the texture, as everywhere. Dolby
+/// Vision profile 5 always has the window ([VideoWindowUse.always]).
 class HdrWindow with WidgetsBindingObserver {
   HdrWindow({
     MethodChannel? channel,
@@ -88,7 +89,7 @@ class HdrWindow with WidgetsBindingObserver {
 
   static bool get available =>
       !kIsWeb &&
-      Platform.isWindows &&
+      (Platform.isWindows || Platform.isMacOS) &&
       !Platform.environment.containsKey('FLUTTER_TEST');
 
   final MethodChannel _channel;
@@ -226,24 +227,37 @@ class _Target implements NativeVideoTarget {
 /// A hole in the app's window: what lies under it shows through, and
 /// [onPlaced] hears where the hole is, in pixels of the window.
 class VideoHole extends LeafRenderObjectWidget {
-  const VideoHole({required this.onPlaced, super.key});
+  const VideoHole({required this.onPlaced, super.key}) : _hole = true;
+
+  /// Only tells the place, without the hole.
+  const VideoHole.placeOnly({required this.onPlaced, super.key})
+    : _hole = false;
   final ValueChanged<Rect> onPlaced;
+  final bool _hole;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderVideoHole(onPlaced, MediaQuery.devicePixelRatioOf(context));
+      _RenderVideoHole(onPlaced, MediaQuery.devicePixelRatioOf(context), _hole);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
       (renderObject as _RenderVideoHole)
         ..onPlaced = onPlaced
+        ..hole = _hole
         ..pixelRatio = MediaQuery.devicePixelRatioOf(context);
 }
 
 class _RenderVideoHole extends RenderBox {
-  _RenderVideoHole(this.onPlaced, this._pixelRatio);
+  _RenderVideoHole(this.onPlaced, this._pixelRatio, this._hole);
   ValueChanged<Rect> onPlaced;
   Rect? _placed;
+
+  bool _hole;
+  set hole(bool v) {
+    if (v == _hole) return;
+    _hole = v;
+    markNeedsPaint();
+  }
 
   double _pixelRatio;
   set pixelRatio(double v) {
@@ -260,10 +274,12 @@ class _RenderVideoHole extends RenderBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    context.canvas.drawRect(
-      offset & size,
-      Paint()..blendMode = BlendMode.clear,
-    );
+    if (_hole) {
+      context.canvas.drawRect(
+        offset & size,
+        Paint()..blendMode = BlendMode.clear,
+      );
+    }
     final rect = MatrixUtils.transformRect(
       getTransformTo(null),
       Offset.zero & size,

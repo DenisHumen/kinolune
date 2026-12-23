@@ -7,4 +7,9 @@ require (
 	github.com/msteinert/pam/v2 v2.1.0
 )
 
-require golang.org/x/sys v0.27.0 // indirect
+require (
+	github.com/DenisHumen/kinolune/distro/i18n v0.0.0
+	golang.org/x/sys v0.27.0 // indirect
+)
+
+replace github.com/DenisHumen/kinolune/distro/i18n => ../i18n
