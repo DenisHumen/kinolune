@@ -2516,11 +2516,12 @@ class AppServices extends ChangeNotifier {
   static ReplayGainMode _replayGain(String? name) => ReplayGainMode.values
       .firstWhere((m) => m.name == name, orElse: () => ReplayGainMode.auto);
 
-  /// MUS-009: an audio device for the player alone, on Windows and on Linux
-  /// with a sound server that can hand it over.
+  /// MUS-009: an audio device for the player alone, on Windows, on a Mac and
+  /// on Linux with a sound server that can hand it over.
   static bool get musicExclusiveAvailable =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.macOS ||
           defaultTargetPlatform == TargetPlatform.linux &&
               LinuxExclusiveDevice.available);
 

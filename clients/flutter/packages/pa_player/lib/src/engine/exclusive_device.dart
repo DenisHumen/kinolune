@@ -6,14 +6,20 @@ import 'dart:io';
 import 'package:dbus/dbus.dart';
 import 'package:flutter/foundation.dart';
 
+import 'mac_exclusive_device.dart';
+
 /// How a system hands an audio device to one player (MUS-009).
 abstract interface class ExclusiveDevice {
-  /// WASAPI on Windows, ALSA on Linux where the sound server says which
-  /// device is the default one.
-  static ExclusiveDevice forThisSystem() =>
-      Platform.isLinux && !Platform.environment.containsKey('FLUTTER_TEST')
-      ? LinuxExclusiveDevice()
-      : const MpvExclusiveDevice();
+  /// WASAPI on Windows, CoreAudio on a Mac, ALSA on Linux where the sound
+  /// server says which device is the default one.
+  static ExclusiveDevice forThisSystem() {
+    if (Platform.environment.containsKey('FLUTTER_TEST')) {
+      return const MpvExclusiveDevice();
+    }
+    if (Platform.isLinux) return LinuxExclusiveDevice();
+    if (Platform.isMacOS) return MacExclusiveDevice();
+    return const MpvExclusiveDevice();
+  }
 
   /// The mpv properties that open the device for this player alone, or null
   /// when it is not to be had. [onLost]: another program needs it more.

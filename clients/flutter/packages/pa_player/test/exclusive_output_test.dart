@@ -66,6 +66,20 @@ void main() {
       );
     });
 
+    test('CoreAudio takes floats, which keep 24 bits', () {
+      expect(ExclusiveOutput.unchanged(p(outFormat: 'float')), isTrue);
+      expect(
+        ExclusiveOutput.unchanged(p(format: 's32', outFormat: 'float')),
+        isTrue,
+      );
+      expect(
+        ExclusiveOutput.unchanged(p(format: 'doublep', outFormat: 'float')),
+        isFalse,
+      );
+      expect(ExclusiveOutput.exactBits('float'), 24);
+      expect(ExclusiveOutput.exactBits('s32'), 32);
+    });
+
     test('anything that changes them', () {
       for (final changed in [
         p(outRate: '48000'), // resampled

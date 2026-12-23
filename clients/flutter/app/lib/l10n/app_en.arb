@@ -7904,7 +7904,7 @@
   "@settingsMusicExclusive": {
     "description": "Music settings on Windows and Linux: the switch of the exclusive output (MUS-009). Keep the term bit-perfect."
   },
-  "settingsMusicExclusiveSubtitle": "Other apps are silent while music plays, and the system volume may not work: turn your amplifier down first. Marked “bit-perfect” when the volume is 100% and ReplayGain and the equalizer are off.",
+  "settingsMusicExclusiveSubtitle": "Other apps go silent. Turn the amplifier down first",
   "@settingsMusicExclusiveSubtitle": {
     "description": "Under the switch of exclusive output (MUS-009)."
   },
