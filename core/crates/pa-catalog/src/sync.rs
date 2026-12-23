@@ -230,6 +230,10 @@ impl Catalog {
             crate::label_sync::retry_parked(&tx)?;
         }
         tx.commit()?;
+        if applied == pa_sync::profiles::Applied::Deleted {
+            // Its recent chat too (TWI-053).
+            self.chat_drop_strangers(&conn);
+        }
         Ok(applied != pa_sync::profiles::Applied::Unchanged)
     }
 

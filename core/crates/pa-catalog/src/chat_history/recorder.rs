@@ -4,13 +4,16 @@
 //! The chat hands over lines and never waits: a thread of the recorder
 //! writes them, conversations and moderation within a second, the crowd in
 //! larger batches. When the disk cannot keep up only the crowd is dropped.
+//! Closing a chat does not wait either: the thread writes the rest and tries
+//! again while the library is busy.
 
 use std::collections::{HashSet, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use pa_library::rusqlite::Connection;
 use pa_library::twitch_chat::{self as chat, Line, Me, Moderation, Prefs, recent};
 
 use super::{ChatShared, lock};
@@ -27,11 +30,15 @@ const MAX_CROWD: usize = 8192;
 const OWN: usize = 1000;
 /// Lines remembered for an answer of the user to one of them.
 const SEEN: usize = 1000;
+/// A closed chat tries to write its conversations this often, a second to
+/// ten apart: about ten minutes.
+const LAST_TRIES: u32 = 60;
 
 enum Item {
     Talk(Line),
     Crowd(Line),
-    Moderation(Moderation),
+    /// With Twitch's time when it came.
+    Moderation(Moderation, i64),
 }
 
 /// What became of the recording.
@@ -58,6 +65,8 @@ struct Queue {
     flush: u64,
     flushed: u64,
     closing: bool,
+    /// The thread is gone.
+    ended: bool,
     status: RecorderStatus,
 }
 
@@ -92,16 +101,41 @@ impl Queue {
     }
 }
 
-struct Inner {
+pub(super) struct Inner {
     queue: Mutex<Queue>,
     wake: Condvar,
     me: Me,
 }
 
+impl Inner {
+    /// See [`ChatRecorder::flush`]; no longer than until `end`.
+    pub(super) fn flush(&self, end: Option<Instant>) {
+        let mut q = lock(&self.queue);
+        q.flush += 1;
+        let ticket = q.flush;
+        self.wake.notify_all();
+        while q.flushed < ticket && !q.ended {
+            let rest = end.map_or(Duration::from_secs(60), |e| {
+                e.saturating_duration_since(Instant::now())
+            });
+            if rest.is_zero() {
+                return;
+            }
+            q = self
+                .wake
+                .wait_timeout(q, rest)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+}
+
 /// Records one chat view into the history of the profile that was active
-/// when it began. Dropping it writes what is left.
+/// when it began. Dropping it lets its thread write what is left and does
+/// not wait for that ([`finish`](Self::finish) does).
 pub struct ChatRecorder {
     inner: Arc<Inner>,
+    shared: Arc<ChatShared>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -137,6 +171,12 @@ impl Catalog {
             crowd: None,
             asked: true,
         };
+        super::keep_tidy(self.path(), &self.chat);
+        {
+            let mut all = lock(&self.chat.recorders);
+            all.retain(|r| r.strong_count() > 0);
+            all.push(Arc::downgrade(&inner));
+        }
         let shared = Arc::clone(&inner);
         let thread = std::thread::Builder::new()
             .name("chat-history".into())
@@ -144,6 +184,7 @@ impl Catalog {
             .map_err(|e| Error::Io(e.to_string()))?;
         Ok(ChatRecorder {
             inner,
+            shared: Arc::clone(&self.chat),
             thread: Some(thread),
         })
     }
@@ -153,6 +194,7 @@ impl ChatRecorder {
     /// A line of the live chat, as shown (after the viewer's filters).
     /// Never waits.
     pub fn line(&self, line: Line) {
+        self.shared.clock.heard(line.ts_ms);
         self.put(line, true);
     }
 
@@ -208,7 +250,7 @@ impl ChatRecorder {
             }
             Moderation::Channel { channel } => l.channel != *channel,
         });
-        q.put(Item::Moderation(what));
+        q.put(Item::Moderation(what, self.shared.clock.now_ms()));
         drop(q);
         self.inner.wake.notify_all();
     }
@@ -216,16 +258,15 @@ impl ChatRecorder {
     /// Waits until everything handed over so far was written, or could not
     /// be.
     pub fn flush(&self) {
-        let mut q = lock(&self.inner.queue);
-        q.flush += 1;
-        let ticket = q.flush;
-        self.inner.wake.notify_all();
-        while q.flushed < ticket && !q.closing {
-            q = self
-                .inner
-                .wake
-                .wait(q)
-                .unwrap_or_else(PoisonError::into_inner);
+        self.inner.flush(None);
+    }
+
+    /// Closes the recorder and waits until all of it is written.
+    pub fn finish(mut self) {
+        let thread = self.thread.take();
+        drop(self);
+        if let Some(t) = thread {
+            let _ = t.join();
         }
     }
 
@@ -239,13 +280,20 @@ impl Drop for ChatRecorder {
     fn drop(&mut self) {
         lock(&self.inner.queue).closing = true;
         self.inner.wake.notify_all();
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
-        }
     }
 }
 
 fn run(inner: &Inner, mut writer: Writer) {
+    /// Nobody waits for a thread that is gone, however it went.
+    struct End<'a>(&'a Inner);
+    impl Drop for End<'_> {
+        fn drop(&mut self) {
+            lock(&self.0.queue).ended = true;
+            self.0.wake.notify_all();
+        }
+    }
+    let _end = End(inner);
+    let mut last_tries = 0;
     loop {
         let mut q = lock(&inner.queue);
         loop {
@@ -274,27 +322,57 @@ fn run(inner: &Inner, mut writer: Writer) {
             Err(e) => {
                 tracing::warn!(target: "pa_catalog::chat_history", error = %e, "chat not written");
                 q.status.error = Some(e.to_string());
-                if !closing {
-                    // Tried again in a second, before what came meanwhile.
-                    let mut again: Vec<Item> = items
-                        .into_iter()
-                        .filter(|i| !matches!(i, Item::Crowd(_)))
-                        .collect();
-                    if !again.is_empty() {
-                        again.append(&mut q.items);
-                        q.items = again;
-                        q.hurry = true;
-                        q.since = Some(Instant::now());
-                    }
+                // Tried again in a second, before what came meanwhile.
+                let mut again: Vec<Item> = items
+                    .into_iter()
+                    .filter(|i| !matches!(i, Item::Crowd(_)))
+                    .collect();
+                if !again.is_empty() {
+                    again.append(&mut q.items);
+                    q.items = again;
+                    q.hurry = true;
+                    q.since = Some(Instant::now());
                 }
             }
         }
         q.flushed = q.flushed.max(ticket);
+        let left = !q.items.is_empty();
         drop(q);
         inner.wake.notify_all();
         if closing {
-            return;
+            if !left {
+                break;
+            }
+            last_tries += 1;
+            if last_tries > LAST_TRIES {
+                tracing::error!(target: "pa_catalog::chat_history", "a conversation is lost: the library cannot be written");
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(u64::from(last_tries.min(10))));
         }
+    }
+    writer.finish();
+}
+
+/// What a moderator did to the crowd that waits with it: the lines go, their
+/// quotes in other lines too.
+fn moderate_waiting(crowd: &mut Vec<Line>, what: &Moderation) {
+    let quoted = |l: &Line| match what {
+        Moderation::Message { message_id } => l.reply_id == *message_id,
+        Moderation::Person { channel, login } => {
+            l.channel.eq_ignore_ascii_case(channel) && l.reply_user.eq_ignore_ascii_case(login)
+        }
+        Moderation::Channel { .. } => false,
+    };
+    crowd.retain(|l| match what {
+        Moderation::Message { message_id } => l.message_id != *message_id,
+        Moderation::Person { channel, login } => {
+            !l.channel.eq_ignore_ascii_case(channel) || !l.author.eq_ignore_ascii_case(login)
+        }
+        Moderation::Channel { channel } => !l.channel.eq_ignore_ascii_case(channel),
+    });
+    for l in crowd.iter_mut().filter(|l| quoted(l)) {
+        l.reply_text.clear();
     }
 }
 
@@ -322,35 +400,38 @@ impl Writer {
             return Ok(None);
         };
         let prefs = chat::prefs(&conn, profile)?;
-        let now = now_ms();
-        let mut news = Vec::new();
-        let mut crowd_error = self.limit(&prefs).err();
-        // Moderation is about the lines before it, not the ones after.
-        for part in items.split_inclusive(|i| matches!(i, Item::Moderation(_))) {
-            if prefs.keep {
+        // One transaction, however much is moderated. Moderation is about
+        // the lines before it, not the ones after.
+        let (news, moderated) = chat::batch(&conn, |conn| {
+            let mut news = Vec::new();
+            let mut moderated = false;
+            for part in items.split_inclusive(|i| matches!(i, Item::Moderation(..))) {
                 let talk: Vec<Line> = part
                     .iter()
                     .filter_map(|i| match i {
-                        Item::Talk(l) => Some(l.clone()),
+                        Item::Talk(l) if prefs.keep => Some(l.clone()),
                         _ => None,
                     })
                     .collect();
                 if !talk.is_empty() {
-                    let merged = chat::add(&conn, profile, &talk)?;
+                    let merged = chat::add(conn, profile, &talk)?;
                     news.extend(merged.added.into_iter().chain(merged.changed));
                 }
+                if let Some(Item::Moderation(what, at)) = part.last() {
+                    let gone = chat::moderate(conn, profile, what, *at)?;
+                    moderated |= !gone.is_empty();
+                    news.extend(gone);
+                }
             }
-            let what = part.iter().find_map(|i| match i {
-                Item::Moderation(m) => Some(m),
-                _ => None,
-            });
-            if let Some(what) = what {
-                news.extend(chat::moderate(&conn, profile, what, now)?);
-            }
-            if crowd_error.is_none() {
-                crowd_error = self.write_crowd(&conn, profile, part, what, now).err();
-            }
+            Ok((news, moderated))
+        })?;
+        if moderated {
+            chat::checkpoint(&conn);
         }
+        let crowd_error = self
+            .limit(&prefs)
+            .and_then(|()| self.write_crowd(&conn, profile, items))
+            .err();
         let any = !news.is_empty();
         if any {
             self.shared.news(&self.profile, news);
@@ -385,29 +466,37 @@ impl Writer {
 
     fn write_crowd(
         &mut self,
-        conn: &pa_library::rusqlite::Connection,
+        conn: &Connection,
         profile: i64,
-        part: &[Item],
-        what: Option<&Moderation>,
-        now: i64,
+        items: &[Item],
     ) -> Result<(), Error> {
         let Some((_, writer)) = &mut self.crowd else {
             return Ok(());
         };
         let forgets = chat::forgets(conn, profile)?;
-        let lines: Vec<Line> = part
-            .iter()
-            .filter_map(|i| match i {
-                Item::Crowd(l) => chat::scrub(l, &forgets),
-                _ => None,
-            })
-            .collect();
-        if !lines.is_empty() {
-            writer.add(&lines, now)?;
+        let mut lines: Vec<Line> = Vec::new();
+        let mut what: Vec<Moderation> = Vec::new();
+        for i in items {
+            match i {
+                Item::Crowd(l) => lines.extend(chat::scrub(l, &forgets)),
+                Item::Moderation(m, _) => {
+                    moderate_waiting(&mut lines, m);
+                    what.push(m.clone());
+                }
+                Item::Talk(_) => {}
+            }
         }
-        if let Some(what) = what {
-            recent::moderate(Path::new(&self.dir), what, now)?;
-        }
+        // What is in the files is older than what waits.
+        recent::moderate(&self.dir, &what, self.shared.clock.now_ms())?;
+        // Also without a line: it deletes what is a day old.
+        writer.add(&lines, now_ms())?;
         Ok(())
+    }
+
+    /// The chat is closed: what moderators deleted leaves the copies too.
+    fn finish(&self) {
+        if let Err(e) = super::finish(&self.db) {
+            tracing::warn!(target: "pa_catalog::chat_history", error = %e, "copies not cleaned");
+        }
     }
 }

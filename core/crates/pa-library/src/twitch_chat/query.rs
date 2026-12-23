@@ -33,6 +33,10 @@ pub struct Person {
     pub lines: i64,
     /// Time of the last one (Unix ms).
     pub last_ms: i64,
+    /// Its text; empty when a moderator deleted it.
+    pub last_text: String,
+    /// The user wrote it.
+    pub last_own: bool,
 }
 
 /// What narrows a search by words.
@@ -116,17 +120,29 @@ pub fn search(
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-const PERSON: &str = "SELECT p.id, p.user_id, p.login, p.name, count(*), max(t.line_id) / 1024
+const PERSON: &str = "SELECT p.id, p.user_id, p.login, p.name, count(*), max(t.line_id)
      FROM twitch_chat_people p JOIN twitch_chat_talks t ON t.person_id = p.id";
 
-fn read_person(r: &Row<'_>) -> rusqlite::Result<Person> {
+/// A row of [`PERSON`] with the last line of the conversation.
+fn read_person(conn: &Connection, r: &Row<'_>) -> Result<Person, Error> {
+    let last: i64 = r.get(5)?;
+    let (last_text, last_own) = conn
+        .prepare_cached(
+            "SELECT text, account <> '' AND author_id = account FROM twitch_chat_lines
+             WHERE id = ?1",
+        )?
+        .query_row([last], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?
+        .unwrap_or_default();
     Ok(Person {
         id: r.get(0)?,
         user_id: r.get(1)?,
         login: r.get(2)?,
         name: r.get(3)?,
         lines: r.get(4)?,
-        last_ms: r.get(5)?,
+        last_ms: last / 1024,
+        last_text,
+        last_own,
     })
 }
 
@@ -147,9 +163,9 @@ pub fn people(
     while out.len() < limit
         && let Some(r) = rows.next()?
     {
-        let p = read_person(r)?;
-        if fold_words(&p.login).starts_with(&wanted) || fold_words(&p.name).starts_with(&wanted) {
-            out.push(p);
+        let (login, name): (String, String) = (r.get(2)?, r.get(3)?);
+        if fold_words(&login).starts_with(&wanted) || fold_words(&name).starts_with(&wanted) {
+            out.push(read_person(conn, r)?);
         }
     }
     Ok(out)
@@ -162,22 +178,18 @@ pub fn person(
     user_id: &str,
     login: &str,
 ) -> Result<Option<Person>, Error> {
-    Ok(conn
-        .prepare_cached(&format!(
-            "{PERSON} WHERE p.profile_id = ?1
+    let mut stmt = conn.prepare_cached(&format!(
+        "{PERSON} WHERE p.profile_id = ?1
                AND ((?2 <> '' AND p.user_id = ?2)
                     OR (p.login = ?3 AND (?2 = '' OR p.user_id = '')))
              GROUP BY p.id ORDER BY p.user_id = '', max(t.line_id) DESC LIMIT 1"
-        ))?
-        .query_row(
-            params![
-                profile,
-                user_id,
-                login.trim_start_matches('@').to_lowercase()
-            ],
-            read_person,
-        )
-        .optional()?)
+    ))?;
+    let mut rows = stmt.query(params![
+        profile,
+        user_id,
+        login.trim_start_matches('@').to_lowercase()
+    ])?;
+    rows.next()?.map(|r| read_person(conn, r)).transpose()
 }
 
 /// The conversation with a person ([`Person::id`]), newest first, before the
@@ -226,12 +238,12 @@ pub(super) fn around_in(
     ts_ms: i64,
     each: usize,
 ) -> Result<Vec<Found>, Error> {
-    // `+`: an index by profile would sort the whole profile; the rows are in
-    // the order of time already.
+    // `+`: an index by profile or channel would sort all of it; the rows are
+    // in the order of time already.
     let half = |cmp: &str, order: &str| -> Result<Vec<Found>, Error> {
         let mut stmt = conn.prepare_cached(&format!(
             "SELECT {COLUMNS} FROM {table} l
-             WHERE +l.profile_id = ?1 AND l.channel = ?2 AND l.id {cmp} ?3
+             WHERE +l.profile_id = ?1 AND +l.channel = ?2 AND l.id {cmp} ?3
              ORDER BY l.id {order} LIMIT ?4"
         ))?;
         let rows = stmt.query_map(

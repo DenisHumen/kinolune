@@ -61,6 +61,9 @@ pub struct Line {
     /// The quote of the answered line.
     #[serde(rename = "rm", skip_serializing_if = "String::is_empty")]
     pub reply_text: String,
+    /// A moderator deleted the answered line: no quote, whoever brings one.
+    #[serde(rename = "rd", skip_serializing_if = "is_false")]
+    pub quote_deleted: bool,
     #[serde(rename = "v", skip_serializing_if = "String::is_empty")]
     pub vod_id: String,
     #[serde(rename = "vo", skip_serializing_if = "is_zero")]
@@ -114,8 +117,24 @@ impl Line {
             text: String::new(),
             emotes: String::new(),
             reply_text: String::new(),
+            quote_deleted: false,
             ..self.clone()
         }
+    }
+
+    /// The same line without the quote of a line a moderator deleted.
+    pub(super) fn without_quote(&self) -> Self {
+        Self {
+            quote_deleted: true,
+            reply_text: String::new(),
+            ..self.clone()
+        }
+    }
+
+    /// Whether this version keeps less of the text than `other` because of
+    /// a moderator.
+    pub(super) fn is_stricter_than(&self, other: &Self) -> bool {
+        (self.deleted && !other.deleted) || (self.quote_deleted && !other.quote_deleted)
     }
 
     /// The least upper bound of two versions of one message: the same
@@ -144,7 +163,12 @@ impl Line {
             reply_user_id: most(&self.reply_user_id, &other.reply_user_id),
             reply_user: most(&self.reply_user, &other.reply_user),
             reply_name: most(&self.reply_name, &other.reply_name),
-            reply_text: most(&self.reply_text, &other.reply_text),
+            reply_text: if self.quote_deleted || other.quote_deleted {
+                String::new()
+            } else {
+                most(&self.reply_text, &other.reply_text)
+            },
+            quote_deleted: self.quote_deleted || other.quote_deleted,
             vod_id: vod_id.clone(),
             vod_offset_ms,
         };
@@ -169,6 +193,9 @@ impl Line {
         } else {
             self.clone()
         };
+        if l.quote_deleted {
+            l.reply_text.clear();
+        }
         l.vod_offset_ms = l.vod_offset_ms.max(0);
         for login in [&mut l.channel, &mut l.author, &mut l.reply_user] {
             *login = login.to_lowercase();
@@ -363,9 +390,10 @@ impl Forget {
                 && (id.is_empty() || self.key.starts_with('@')))
     }
 
-    /// Whether `line` goes with it.
+    /// Whether `line` goes with it. A message is one message: its time does
+    /// not matter, and the clock of the device may be wrong.
     pub fn matches(&self, line: &Line) -> bool {
-        line.ts_ms <= self.until_ms
+        (line.ts_ms <= self.until_ms || self.scope == Scope::Message)
             && match self.scope {
                 Scope::All => true,
                 Scope::Account => line.account == self.key,

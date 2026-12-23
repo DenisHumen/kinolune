@@ -312,7 +312,11 @@ fn a_moderator_deletes() {
     let one = Moderation::Message {
         message_id: "bad".into(),
     };
-    assert_eq!(chat::moderate(&conn, 1, &one, NOW + 5).unwrap(), ["bad"]);
+    // The answer changed too: its quote is news for the other devices.
+    assert_eq!(
+        chat::moderate(&conn, 1, &one, NOW + 5).unwrap(),
+        ["bad", "r"]
+    );
     let left = chat::get(&conn, 1, "bad").unwrap().unwrap();
     assert!(left.deleted);
     assert_eq!(
@@ -408,33 +412,103 @@ fn permutations(items: &mut Vec<usize>, from: usize, f: &mut impl FnMut(&[usize]
     }
 }
 
+/// A message has one id live and in the recording. The same words twice at
+/// once stay two lines, whoever brings them.
 #[test]
-fn a_replay_finds_the_live_line() {
+fn a_replay_completes_the_live_line() {
     let conn = open_in_memory().unwrap();
-    // «+1» twice at once stays two lines.
-    let one = line("live-1", "test_me", NOW, "+1");
-    let two = line("live-2", "test_me", NOW + 900, "+1");
-    chat::add(&conn, 1, &[one, two]).unwrap();
-    let replayed = |id: &str, ts: i64, offset: i64| {
-        let mut l = line(id, "test_me", ts, "+1");
-        l.vod_id = "900".into();
-        l.vod_offset_ms = offset;
-        l
+    let one = line("one", "test_me", NOW, "+1");
+    let two = line("two", "test_me", NOW + 900, "+1");
+    let replayed = |l: &Line, offset: i64| Line {
+        vod_id: "900".into(),
+        vod_offset_ms: offset,
+        ..l.clone()
     };
-    let batch = [
-        replayed("vod-1", NOW + 100, 7000),
-        replayed("vod-2", NOW + 1000, 8000),
-    ];
-    for _ in 0..2 {
-        assert!(chat::add(&conn, 1, &batch).unwrap().added.is_empty());
+    chat::add(&conn, 1, std::slice::from_ref(&two)).unwrap();
+    let batch = [replayed(&one, 7000), replayed(&two, 7900)];
+    let from = Origin::File {
+        dest: Dest::Cloud,
+        device: "tv",
+    };
+    for origin in [from, Origin::Here, Origin::Network] {
+        chat::merge(&conn, 1, &batch, origin).unwrap();
     }
-    let offsets = ["live-1", "live-2"]
+    assert!(!chat::add(&conn, 1, &[one, two]).unwrap().any());
+    let offsets = ["one", "two"]
         .map(|id| chat::get(&conn, 1, id).unwrap().unwrap())
         .map(|l| (l.vod_id, l.vod_offset_ms));
-    assert_eq!(offsets, [("900".into(), 7000), ("900".into(), 8000)]);
-    // Another moment of the recording is another line.
-    let later = [replayed("vod-3", NOW + 60_000, 67_000)];
-    assert_eq!(chat::add(&conn, 1, &later).unwrap().added, ["vod-3"]);
+    assert_eq!(offsets, [("900".into(), 7000), ("900".into(), 7900)]);
+}
+
+/// What a moderator did may be heard of before the line comes: a TV sees
+/// the deletion, the phone brings the line later.
+#[test]
+fn a_moderator_is_obeyed_in_any_order() {
+    let asked = line("q", "viewer_one", NOW, "awful zebra");
+    let mine = answer(line("r", "test_me", NOW + 1, "calm down"), &asked);
+    let said = line("s", "viewer_one", NOW + 2, "@test_me awful too");
+    let one = |id: &str| Moderation::Message {
+        message_id: id.into(),
+    };
+    let ban = Moderation::Person {
+        channel: "test_channel".into(),
+        login: "viewer_one".into(),
+    };
+    let clear = Moderation::Channel {
+        channel: "test_channel".into(),
+    };
+    for (what, reply_stays) in [
+        (vec![one("q"), one("s")], true),
+        (vec![ban], true),
+        (vec![clear], false),
+    ] {
+        for before in [true, false] {
+            let conn = open_in_memory().unwrap();
+            let moderate = || {
+                for m in &what {
+                    chat::moderate(&conn, 1, m, NOW + 10).unwrap();
+                }
+            };
+            let from = Origin::Network;
+            if before {
+                moderate();
+                let m = chat::merge(&conn, 1, &[mine.clone(), said.clone()], from).unwrap();
+                assert!(m.refused);
+                assert_eq!(m.corrected, ["r", "s"], "{what:?}");
+            } else {
+                chat::merge(&conn, 1, &[mine.clone(), said.clone()], from).unwrap();
+                moderate();
+            }
+            // And another copy does not bring it back.
+            chat::merge(&conn, 1, &[said.clone(), mine.clone()], from).unwrap();
+            let get = |id| chat::get(&conn, 1, id).unwrap().unwrap();
+            assert!(get("s").deleted && get("s").text.is_empty(), "{what:?}");
+            assert_eq!(get("r").reply_text, "", "{what:?} {before}");
+            assert_eq!(get("r").deleted, !reply_stays);
+            assert!(search(&conn, "awful").is_empty());
+            integrity(&conn);
+        }
+    }
+    // A later line of the same person, one of another channel, and one of
+    // the day before are not meant.
+    let conn = open_in_memory().unwrap();
+    let ban = Moderation::Person {
+        channel: "test_channel".into(),
+        login: "viewer_one".into(),
+    };
+    chat::moderate(&conn, 1, &ban, NOW).unwrap();
+    let mut other = line("o", "viewer_one", NOW - 1, "@test_me fine");
+    other.channel = "second".into();
+    let later = line("l", "viewer_one", NOW + 1, "@test_me fine");
+    let old = line("e", "viewer_one", NOW - 25 * HOUR, "@test_me fine");
+    chat::add(&conn, 1, &[other, later, old]).unwrap();
+    assert_eq!(search(&conn, "fine").len(), 3);
+    // Remembered for a month, not for ever.
+    assert_eq!(chat::expire_marks(&conn, NOW).unwrap(), 0);
+    assert_eq!(
+        chat::expire_marks(&conn, NOW + chat::MARKS_MS + 1).unwrap(),
+        1
+    );
 }
 
 #[test]
@@ -716,6 +790,37 @@ fn whose_file_has_a_line() {
 
 #[test]
 fn equal_digests_mean_equal_lines() {
+    // Everything that may change after a line was written counts.
+    let a = line("a", "viewer_one", NOW, "@test_me hi");
+    let mine = answer(line("r", "test_me", NOW, "yes"), &a);
+    let seen = |lines: &[Line], what: Option<&str>| {
+        let conn = open_in_memory().unwrap();
+        chat::add(&conn, 1, lines).unwrap();
+        if let Some(id) = what {
+            let m = Moderation::Message {
+                message_id: id.into(),
+            };
+            chat::moderate(&conn, 1, &m, NOW + 5).unwrap();
+        }
+        chat::digest(&conn, 1).unwrap()
+    };
+    let plain = seen(std::slice::from_ref(&mine), None);
+    let mut in_vod = mine.clone();
+    in_vod.vod_id = "900".into();
+    let mut later = in_vod.clone();
+    later.vod_offset_ms = 5;
+    let mut all = vec![
+        plain,
+        seen(std::slice::from_ref(&mine), Some("a")),
+        seen(&[mine], Some("r")),
+        seen(&[in_vod], None),
+        seen(&[later], None),
+    ];
+    let n = all.len();
+    all.sort();
+    all.dedup();
+    assert_eq!(all.len(), n);
+
     let (x, y) = (open_in_memory().unwrap(), open_in_memory().unwrap());
     let day = chat::DAY_MS;
     let a = line("a", "viewer_one", NOW, "@test_me hi");
@@ -817,12 +922,12 @@ fn the_recent_chat_obeys_deletes_and_shows_around() {
     let one = Moderation::Message {
         message_id: id.clone(),
     };
-    assert_eq!(recent::moderate(dir, &one, NOW).unwrap(), 1);
+    assert_eq!(recent::moderate(dir, &[one], NOW).unwrap(), 1);
     let ban = Moderation::Person {
         channel: "test_channel".into(),
         login: "viewer_6".into(),
     };
-    assert_eq!(recent::moderate(dir, &ban, NOW).unwrap(), 2);
+    assert_eq!(recent::moderate(dir, &[ban], NOW).unwrap(), 2);
     let f = Forget::new(Scope::Person, "u-viewer_7", "viewer_7", NOW + 1000);
     assert_eq!(recent::forget(dir, &[f]).unwrap(), 2);
     let left = recent::search(dir, "message", &WordFilter::default(), NOW, 1000).unwrap();
@@ -899,4 +1004,322 @@ fn the_size_is_honest() {
     #[allow(clippy::cast_precision_loss)]
     let ratio = said as f64 / real as f64;
     assert!((0.7..1.4).contains(&ratio), "said {said}, real {real}");
+}
+
+// --- Deleting much, and while others work ----------------------------------
+
+fn many(n: i64) -> Vec<Line> {
+    (0..n)
+        .map(|i| {
+            line(
+                &format!("m{i:06}"),
+                &format!("viewer_{}", i % 50),
+                NOW + i * 1000,
+                &format!("@test_me number{i} walrus and other words of a line"),
+            )
+        })
+        .collect()
+}
+
+/// The progress of a film is written while conversations are deleted: no
+/// writer waits longer than a fraction of what SQLite allows.
+#[test]
+fn a_deletion_lets_other_writers_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = open(&db).unwrap();
+    let kid = profiles::create(&conn, &settings("Second"), NOW)
+        .unwrap()
+        .id;
+    let lines = many(8000);
+    for part in lines.chunks(500) {
+        chat::add(&conn, 1, part).unwrap();
+    }
+    chat::add(&conn, kid, &lines[..5]).unwrap();
+    let running = std::sync::atomic::AtomicBool::new(true);
+    let steps = [
+        Forget::new(Scope::Channel, "none", "none", NOW),
+        // One by one, then in bulk.
+        Forget::new(Scope::Person, "u-viewer_7", "viewer_7", NOW + HOUR * 9),
+        Forget::all(NOW + 7990 * 1000),
+    ];
+    let (writes, worst) = std::thread::scope(|s| {
+        let film = s.spawn(|| {
+            let film = open(&db).unwrap();
+            let (mut n, mut worst) = (0u32, std::time::Duration::ZERO);
+            while running.load(std::sync::atomic::Ordering::Relaxed) {
+                let t = std::time::Instant::now();
+                film.execute("UPDATE profiles SET position = position", [])
+                    .expect("never «database is locked»");
+                worst = worst.max(t.elapsed());
+                n += 1;
+            }
+            (n, worst)
+        });
+        for f in &steps {
+            chat::forget(&conn, 1, std::slice::from_ref(f)).unwrap();
+        }
+        running.store(false, std::sync::atomic::Ordering::Relaxed);
+        film.join().unwrap()
+    });
+    eprintln!("{writes} writes beside it, the longest {worst:?}");
+    assert!(writes > 1);
+    assert!(worst < std::time::Duration::from_secs(4), "{worst:?}");
+    assert_eq!(chat::size(&conn, 1).unwrap().lines, 9);
+    assert_eq!(chat::size(&conn, kid).unwrap().lines, 5);
+    assert!(search(&conn, "number100").is_empty());
+    assert_eq!(search(&conn, "number7999"), ["m007999"]);
+    assert_eq!(chat::people(&conn, 1, "", 99).unwrap().len(), 9);
+    integrity(&conn);
+    drop(conn);
+    assert!(!on_disk(&db, "number100 "));
+}
+
+/// The power went between the two halves of a deletion.
+#[test]
+fn an_interrupted_deletion_goes_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = open(&db).unwrap();
+    chat::add(&conn, 1, &many(1200)).unwrap();
+    backups::make_copy(&conn, &db, backups::CopyKind::Daily).unwrap();
+    let copy = backups::list(&db)[0].path.clone();
+    assert!(!chat::unfinished(&conn).unwrap());
+    // Written down, and a part of the rows gone in bulk.
+    chat::remember(&conn, 1, &[Forget::all(NOW + HOUR * 9)]).unwrap();
+    conn.execute_batch(
+        "PRAGMA secure_delete = ON;
+         UPDATE twitch_chat_forgets SET applied = 2;
+         DELETE FROM twitch_chat_lines WHERE id IN (SELECT id FROM twitch_chat_lines LIMIT 700);",
+    )
+    .unwrap();
+    drop(conn);
+    let conn = open(&db).unwrap();
+    assert!(chat::unfinished(&conn).unwrap());
+    // From the first moment nothing of it is accepted.
+    assert!(!chat::add(&conn, 1, &many(3)).unwrap().any());
+    chat::forget_everywhere(&conn, &db).unwrap();
+    assert!(!chat::unfinished(&conn).unwrap());
+    assert_eq!(chat::size(&conn, 1).unwrap().lines, 0);
+    integrity(&conn);
+    for file in [&db, &copy] {
+        assert!(!on_disk(file, "walrus"), "{}", file.display());
+    }
+    assert!(
+        std::fs::read_to_string(chat::mirror_path(&db))
+            .unwrap()
+            .contains("\tall\t")
+    );
+}
+
+/// No room for the list beside the copies: an error, the lines go, and it
+/// is made good later.
+#[test]
+fn a_deletion_that_cannot_write_its_list_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = open(&db).unwrap();
+    chat::add(&conn, 1, &many(3)).unwrap();
+    // A folder in the place of the file.
+    std::fs::create_dir_all(chat::mirror_path(&db).join("in the way")).unwrap();
+    chat::remember(&conn, 1, &[Forget::all(NOW + HOUR)]).unwrap();
+    assert!(chat::forget_everywhere(&conn, &db).is_err());
+    assert_eq!(chat::size(&conn, 1).unwrap().lines, 0);
+    assert!(chat::unfinished(&conn).unwrap());
+    std::fs::remove_dir_all(chat::mirror_path(&db)).unwrap();
+    chat::forget_everywhere(&conn, &db).unwrap();
+    assert!(!chat::unfinished(&conn).unwrap());
+}
+
+/// Text a moderator deleted leaves the copies, and a rollback to one that
+/// was not reached does not bring it back.
+#[test]
+fn moderated_text_leaves_the_copies() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = open(&db).unwrap();
+    let bad = line("bad", "viewer_one", NOW, "@test_me awful walrus");
+    let known_by_quote = line("q", "viewer_two", NOW, "awful giraffe");
+    let mine = answer(line("r", "test_me", NOW + 1, "calm down"), &known_by_quote);
+    chat::add(&conn, 1, &[bad, mine]).unwrap();
+    let copy = backups::make_copy(&conn, &db, backups::CopyKind::Daily).unwrap();
+    let pristine = std::fs::read(&copy).unwrap();
+    for id in ["bad", "q"] {
+        let one = Moderation::Message {
+            message_id: id.into(),
+        };
+        chat::moderate(&conn, 1, &one, NOW + 5).unwrap();
+    }
+    assert!(chat::unfinished(&conn).unwrap());
+    chat::forget_everywhere(&conn, &db).unwrap();
+    assert!(!on_disk(&copy, "walrus") && !on_disk(&copy, "giraffe"));
+    assert!(backups::is_intact(&copy));
+    drop(conn);
+    std::fs::write(&copy, pristine).unwrap();
+    std::fs::write(&db, b"damaged").unwrap();
+    let (conn, report) = repair::open_repairing(&db).unwrap();
+    assert!(report.unwrap().restored.is_some());
+    assert!(search(&conn, "walrus").is_empty());
+    assert!(chat::get(&conn, 1, "bad").unwrap().unwrap().deleted);
+    assert_eq!(chat::get(&conn, 1, "r").unwrap().unwrap().reply_text, "");
+    assert!(!on_disk(&db, "walrus") && !on_disk(&db, "giraffe"));
+    integrity(&conn);
+}
+
+/// «Delete this conversation» takes everything that was shown in it, also
+/// what was written to the person under an old login.
+#[test]
+fn a_conversation_goes_whole_after_a_new_login() {
+    let conn = open_in_memory().unwrap();
+    let mut theirs = line("a", "old_nick", NOW, "@test_me hi");
+    let mine = line("b", "test_me", NOW + 1, "@old_nick secret answer");
+    chat::add(&conn, 1, &[theirs.clone(), mine.clone()]).unwrap();
+    (theirs.message_id, theirs.ts_ms) = ("c".into(), NOW + 2);
+    theirs.author = "new_nick".into();
+    chat::add(&conn, 1, &[theirs]).unwrap();
+    let person = chat::person(&conn, 1, "u-old_nick", "").unwrap().unwrap();
+    assert_eq!((person.login.as_str(), person.lines), ("new_nick", 3));
+    let f = Forget::new(Scope::Person, "u-old_nick", "new_nick", NOW + 9);
+    let all = chat::widened(&conn, 1, f).unwrap();
+    assert_eq!(all.len(), 2);
+    chat::forget(&conn, 1, &all).unwrap();
+    assert_eq!(chat::size(&conn, 1).unwrap().lines, 0);
+    // Another device that never saw the old login refuses it by its id.
+    let tv = open_in_memory().unwrap();
+    chat::add(&tv, 1, std::slice::from_ref(&mine)).unwrap();
+    chat::forget(&tv, 1, &all).unwrap();
+    assert!(!chat::add(&tv, 1, &[mine]).unwrap().any());
+    assert_eq!(chat::size(&tv, 1).unwrap().lines, 0);
+}
+
+/// A clock that is behind does not save the one message that was meant.
+#[test]
+fn a_message_goes_whatever_the_clock_says() {
+    let conn = open_in_memory().unwrap();
+    let l = line("a", "viewer_one", NOW, "@test_me hi");
+    chat::add(&conn, 1, std::slice::from_ref(&l)).unwrap();
+    let f = Forget::new(Scope::Message, "a", "", 1000);
+    chat::forget(&conn, 1, &[f]).unwrap();
+    assert!(!chat::add(&conn, 1, &[l]).unwrap().any());
+    assert_eq!(chat::size(&conn, 1).unwrap().lines, 0);
+}
+
+#[test]
+fn much_of_the_recent_chat_goes_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let mut w = recent::Writer::new(dir.to_path_buf(), 100 << 20);
+    let mut lines = crowd(20_000, NOW);
+    for l in &mut lines[15_000..] {
+        l.channel = "second".into();
+        l.channel_id = "c-2".into();
+    }
+    for part in lines.chunks(1000) {
+        w.add(part, NOW).unwrap();
+    }
+    let all = WordFilter::default();
+    let left = |q: &str| recent::search(dir, q, &all, NOW, 99_999).unwrap().len();
+    let big = recent::size(dir);
+    // Most of the file: the index is built anew for the rest.
+    let clear = Moderation::Channel {
+        channel: "test_channel".into(),
+    };
+    assert_eq!(
+        recent::moderate(dir, &[clear], NOW + 60_000).unwrap(),
+        15_000
+    );
+    assert_eq!((left("message"), left("@viewer_7")), (5000, 100));
+    assert!(recent::size(dir) < big / 2, "the room is given back");
+    assert_eq!(recent::newest_ms(dir).unwrap(), Some(NOW + 19_999));
+    // A part, then everything, under an open writer.
+    let f = Forget::new(Scope::Person, "u-viewer_7", "viewer_7", NOW + 60_000);
+    assert_eq!(recent::forget(dir, &[f]).unwrap(), 100);
+    assert_eq!((left("message"), left("@viewer_7")), (4900, 0));
+    let start = std::time::Instant::now();
+    assert_eq!(
+        recent::forget(dir, &[Forget::all(NOW + 60_000)]).unwrap(),
+        4900
+    );
+    assert!(start.elapsed() < std::time::Duration::from_secs(5));
+    assert!(recent::size(dir) < 100_000);
+    assert_eq!(w.add(&crowd(5, NOW + 70_000), NOW + 70_000).unwrap(), 5);
+    assert_eq!(left("message"), 5);
+    drop(w);
+    for (_, path) in std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| ((), e.unwrap().path()))
+    {
+        assert!(!on_disk(&path, "message 100 "));
+    }
+}
+
+/// The quote of a banned person goes, the answer of another viewer stays.
+#[test]
+fn moderation_reaches_quotes_in_the_recent_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let bad = line("q", "viewer_one", NOW, "awful zebra");
+    let reply = answer(line("r", "viewer_two", NOW + 1, "be nice"), &bad);
+    let other = answer(line("s", "viewer_three", NOW + 2, "indeed"), &bad);
+    let ban = Moderation::Person {
+        channel: "test_channel".into(),
+        login: "viewer_one".into(),
+    };
+    let one = Moderation::Message {
+        message_id: "q".into(),
+    };
+    for (i, what) in [ban, one].into_iter().enumerate() {
+        let dir = dir.join(i.to_string());
+        let mut w = recent::Writer::new(dir.clone(), 100 << 20);
+        w.add(&[bad.clone(), reply.clone(), other.clone()], NOW)
+            .unwrap();
+        assert_eq!(recent::moderate(&dir, &[what], NOW + 5).unwrap(), 1);
+        for id in ["r", "s"] {
+            let l = recent::get(&dir, id).unwrap().unwrap();
+            assert_eq!(l.reply_text, "");
+            assert!(!l.text.is_empty());
+        }
+    }
+}
+
+#[test]
+fn the_recent_chat_is_tidied_without_a_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("chat-recent");
+    let (mine, nobodys) = (root.join("mine"), root.join("nobodys"));
+    for d in [&mine, &nobodys] {
+        let mut w = recent::Writer::new(d.clone(), 100 << 20);
+        w.add(&crowd(5, NOW), NOW).unwrap();
+    }
+    recent::tidy(&root, NOW + HOUR, None);
+    assert!(recent::size(&mine) > 0 && recent::size(&nobodys) > 0);
+    recent::tidy(&root, NOW + HOUR, Some(std::slice::from_ref(&mine)));
+    assert!(recent::size(&mine) > 0 && !nobodys.exists());
+    recent::tidy(&root, NOW + 25 * HOUR, None);
+    assert_eq!(recent::size(&mine), 0);
+}
+
+/// Nothing else is there: whole tables go at once, and the library is as
+/// before the first line.
+#[test]
+fn everything_goes_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = open(&db).unwrap();
+    chat::add(&conn, 1, &many(1500)).unwrap();
+    let held = chat::lines_to_write(&conn, Dest::Cloud, "tv", 1, 0, false, 5).unwrap();
+    chat::written(&conn, Dest::Cloud, "tv", &held).unwrap();
+    chat::forget(&conn, 1, &[Forget::all(NOW + HOUR)]).unwrap();
+    assert_eq!(chat::size(&conn, 1).unwrap().lines, 0);
+    assert!(chat::people(&conn, 1, "", 9).unwrap().is_empty());
+    assert_eq!(chat::erased(&conn, Dest::Cloud).unwrap(), ["tv"]);
+    let keys: bool = conn
+        .query_row("PRAGMA foreign_keys", [], |r| r.get(0))
+        .unwrap();
+    assert!(keys);
+    integrity(&conn);
+    assert!(!on_disk(&db, "walrus"));
+    let later = line("later", "viewer_one", NOW + 2 * HOUR, "@test_me walrus");
+    chat::add(&conn, 1, &[later]).unwrap();
+    assert_eq!(search(&conn, "walrus"), ["later"]);
 }

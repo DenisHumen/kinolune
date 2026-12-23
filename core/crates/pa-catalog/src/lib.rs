@@ -358,6 +358,8 @@ impl Catalog {
             log_repair(r, "on open");
             mark_loss(&path, r);
         }
+        let chat = Arc::default();
+        chat_history::on_open(&conn, &path, &chat);
         Ok(Self {
             restored_at: AtomicI64::new(pa_library::backups::restored_at(&path)),
             path,
@@ -367,7 +369,7 @@ impl Catalog {
             index: Mutex::new(None),
             sync: Mutex::new(None),
             on_record: Mutex::new(None),
-            chat: Arc::default(),
+            chat,
             source_sync: Mutex::new(sync::SourceSyncCtx::default()),
             parent: Mutex::new(profiles::ParentSession::default()),
             personal: Mutex::new(personal::PersonalSession::default()),
@@ -480,6 +482,8 @@ impl Catalog {
     /// connection holding the log only makes it partial: `true` if the whole
     /// log was moved.
     pub fn checkpoint(&self) -> Result<bool, Error> {
+        // What a chat has just handed over is in the log then.
+        self.chat_settle(Duration::from_secs(2));
         let conn = self.lock();
         let busy: i64 = conn
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))

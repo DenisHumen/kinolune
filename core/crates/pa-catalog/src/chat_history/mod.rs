@@ -12,12 +12,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::{Duration, Instant};
 
 use pa_library::rusqlite::Connection;
 use pa_library::twitch_chat::{
-    self as chat, Dest, Forget, Found, Line, Person, Prefs, WordFilter, recent,
+    self as chat, Dest, FOREVER_MS, Forget, Found, Line, Person, Prefs, Scope, WordFilter, recent,
 };
 
 use crate::{Catalog, Error, now_ms};
@@ -34,9 +35,12 @@ const ASK_MS: i64 = 5 * 60 * 1000;
 /// News for the home network kept while nobody takes it; more of it is
 /// found by comparing.
 const MAX_NEWS: usize = 2000;
+/// The recent chat is looked through for what got old this often, also when
+/// no chat runs.
+const TIDY: Duration = Duration::from_secs(15 * 60);
 
 /// Shared by the catalog and its recorders.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct ChatShared {
     revision: AtomicU64,
     /// Message ids for the home network, by the sync id of the profile.
@@ -44,6 +48,49 @@ pub(crate) struct ChatShared {
     /// Asks for a round of cloud sync ([`Catalog::set_on_record`]).
     ask: Mutex<Option<pa_sync::OnRecord>>,
     asked_ms: AtomicI64,
+    clock: Clock,
+    /// Recorders that may still have something to write.
+    recorders: Mutex<Vec<Weak<recorder::Inner>>>,
+    /// The thread of [`TIDY`] runs.
+    tidying: AtomicBool,
+}
+
+impl std::fmt::Debug for ChatShared {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChatShared").finish_non_exhaustive()
+    }
+}
+
+/// Twitch's time, as far as a live chat has told it: the clock of the
+/// device may be wrong, and what a deletion covers is counted in Twitch's
+/// time.
+#[derive(Debug)]
+struct Clock {
+    /// How far Twitch is ahead of the device; [`i64::MIN`]: not known.
+    ahead_ms: AtomicI64,
+}
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self {
+            ahead_ms: AtomicI64::new(i64::MIN),
+        }
+    }
+}
+
+impl Clock {
+    /// A line of a live chat has just come. The one that was the least on
+    /// its way tells the most.
+    fn heard(&self, ts_ms: i64) {
+        self.ahead_ms.fetch_max(ts_ms - now_ms(), Ordering::AcqRel);
+    }
+
+    fn now_ms(&self) -> i64 {
+        match self.ahead_ms.load(Ordering::Acquire) {
+            i64::MIN => now_ms(),
+            ahead => now_ms() + ahead,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -99,28 +146,101 @@ impl ChatShared {
     }
 }
 
-/// Takes what is deleted in the library at `db` out of its copies and of the
-/// recent chat. Failures are logged: the copies that cannot be opened stay.
-fn wipe_copies(conn: &Connection, db: &Path) {
-    let done = chat::forget_everywhere(conn, db).and_then(|wiped| {
-        if wiped.unreadable > 0 {
-            tracing::warn!(
-                target: "pa_catalog::chat_history",
-                unreadable = wiped.unreadable,
-                "copies of the library that cannot be opened keep their chat"
-            );
-        }
+/// Takes what is deleted in the library at `db` out of it, of the recent
+/// chat and of the copies. What fails is done with the next start or the
+/// next deletion ([`chat::unfinished`]).
+fn wipe(conn: &Connection, db: &Path) -> Result<(), Error> {
+    // The recent chat first: it is quick and on the screen.
+    let recent = || -> Result<(), pa_library::Error> {
+        let day_ago = now_ms() - recent::KEEP_MS;
         for (id, sync_id) in profiles(conn)? {
-            let forgets = chat::forgets(conn, id)?;
-            if !forgets.is_empty() {
-                recent::forget(&chat::recent_dir(db, &sync_id), &forgets)?;
-            }
+            let mut forgets = chat::forgets(conn, id)?;
+            forgets.retain(|f| f.until_ms.max(f.at_ms) >= day_ago);
+            recent::forget(&chat::recent_dir(db, &sync_id), &forgets)?;
         }
         Ok(())
-    });
-    if let Err(e) = done {
+    };
+    let recent = recent();
+    let wiped = chat::forget_everywhere(conn, db)?;
+    if wiped.unreadable > 0 {
+        tracing::warn!(
+            target: "pa_catalog::chat_history",
+            unreadable = wiped.unreadable,
+            "copies of the library that cannot be opened keep their chat"
+        );
+    }
+    Ok(recent?)
+}
+
+/// [`wipe`] for what nobody waits for.
+fn wipe_copies(conn: &Connection, db: &Path) {
+    if let Err(e) = wipe(conn, db) {
         tracing::warn!(target: "pa_catalog::chat_history", error = %e, "copies not cleaned");
     }
+}
+
+/// Carries on what a crash or a full disk interrupted, and what moderators
+/// deleted, into the copies.
+fn finish(db: &Path) -> Result<(), Error> {
+    let conn = chat::connect(db)?;
+    if chat::unfinished(&conn)? {
+        wipe(&conn, db)?;
+    }
+    chat::expire_marks(&conn, now_ms())?;
+    Ok(())
+}
+
+/// The recent chat of the library at `db` when it opens: what is a day old
+/// goes, and what belongs to a profile that is no more. A deletion that was
+/// interrupted goes on in the background.
+pub(crate) fn on_open(conn: &Connection, db: &Path, shared: &Arc<ChatShared>) {
+    let unfinished = profiles(conn).and_then(|all| {
+        let known: Vec<PathBuf> = all.iter().map(|(_, s)| chat::recent_dir(db, s)).collect();
+        recent::tidy(&chat::recent_root(db), now_ms(), Some(&known));
+        chat::unfinished(conn)
+    });
+    if chat::recent_root(db).exists() {
+        keep_tidy(db, shared);
+    }
+    match unfinished {
+        Ok(false) => {}
+        Ok(true) => {
+            let db = db.to_path_buf();
+            let shared = Arc::clone(shared);
+            let _ = std::thread::Builder::new()
+                .name("chat-history-finish".into())
+                .spawn(move || {
+                    if let Err(e) = finish(&db) {
+                        tracing::warn!(target: "pa_catalog::chat_history", error = %e, "deletion not finished");
+                    }
+                    shared.changed();
+                });
+        }
+        Err(e) => {
+            tracing::warn!(target: "pa_catalog::chat_history", error = %e, "chat history not checked");
+        }
+    }
+}
+
+/// Starts the thread that deletes what gets a day old while the library is
+/// open. It ends with the library.
+fn keep_tidy(db: &Path, shared: &Arc<ChatShared>) {
+    if shared.tidying.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let root = chat::recent_root(db);
+    let alive = Arc::downgrade(shared);
+    let _ = std::thread::Builder::new()
+        .name("chat-history-tidy".into())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(TIDY);
+                if alive.strong_count() == 0 {
+                    return;
+                }
+                recent::tidy(&root, now_ms(), None);
+            }
+        });
 }
 
 fn profiles(conn: &Connection) -> Result<Vec<(i64, String)>, pa_library::Error> {
@@ -241,20 +361,105 @@ impl Catalog {
         })
     }
 
-    /// Deletes what `what` matches in the active profile for good: here, in
-    /// the recent chat, in the copies of the library, and with the next
-    /// rounds on the other devices, in the cloud and in the folder
-    /// ([`Catalog::chat_files_status`]).
+    /// Deletes what there is of `scope` now, for good: here, in the recent
+    /// chat, in the copies of the library, and with the next rounds on the
+    /// other devices, in the cloud and in the folder
+    /// ([`Catalog::chat_files_status`]). `forever`: later lines of the
+    /// person or channel are not kept either. An account is deleted in all
+    /// profiles, which share the sign-in, anything else in the active one.
+    ///
+    /// «Now» is the time of Twitch, whatever the clock of the device says.
+    /// An error: what is left is deleted with the next start.
+    pub fn chat_delete(
+        &self,
+        scope: Scope,
+        id: &str,
+        login: &str,
+        forever: bool,
+    ) -> Result<(), Error> {
+        let a = self.chat_active()?;
+        let of = match scope {
+            Scope::Account => profiles(&a.conn)?,
+            _ => vec![(a.id, a.sync_id.clone())],
+        };
+        for (profile, sync_id) in of {
+            let mut what = Forget::new(scope, id, login, self.chat.clock.now_ms());
+            // Nothing that is on the screen is «after» the deletion.
+            for newest in [
+                chat::newest_ms(&a.conn, profile)?,
+                recent::newest_ms(&chat::recent_dir(self.path(), &sync_id))?,
+            ] {
+                what.until_ms = what.until_ms.max(newest.unwrap_or(0));
+            }
+            // Later than any deletion of the same that is known, or it
+            // would not count.
+            what.at_ms = chat::forgets(&a.conn, profile)?
+                .iter()
+                .filter(|f| f.scope == what.scope && f.key == what.key)
+                .map(|f| f.at_ms.saturating_add(1))
+                .fold(now_ms(), i64::max);
+            if forever {
+                what.until_ms = FOREVER_MS;
+            }
+            let all = chat::widened(&a.conn, profile, what)?;
+            chat::remember(&a.conn, profile, &all)?;
+        }
+        self.wiped(&a, scope)
+    }
+
+    /// Deletes what `what` matches in the active profile, exactly as it
+    /// says; see [`Catalog::chat_delete`].
     pub fn chat_forget(&self, what: Forget) -> Result<(), Error> {
         let a = self.chat_active()?;
-        chat::forget(&a.conn, a.id, &[what])?;
+        chat::remember(&a.conn, a.id, std::slice::from_ref(&what))?;
+        self.wiped(&a, what.scope)
+    }
+
+    /// The second half of a deletion that was written down.
+    fn wiped(&self, a: &Active, scope: Scope) -> Result<(), Error> {
+        // The other devices hear of it even if something here fails.
+        for (id, sync_id) in profiles(&a.conn)? {
+            if id == a.id || scope == Scope::Account {
+                self.chat.head(&sync_id);
+            }
+        }
         // Also when it was no news: a copy may have come back.
-        wipe_copies(&a.conn, self.path());
-        self.chat.head(&a.sync_id);
-        if chat::prefs(&a.conn, a.id)?.sync == Some(true) {
+        let done = wipe(&a.conn, self.path());
+        self.chat.changed();
+        if !chat::synced_profiles(&a.conn)?.is_empty() {
             self.chat.ask(true);
         }
-        Ok(())
+        done
+    }
+
+    /// Conversation lines seen with a Twitch account, in all profiles: what
+    /// a deletion of [`Scope::Account`] takes.
+    pub fn chat_account_lines(&self, account: &str) -> Result<i64, Error> {
+        Ok(chat::account_lines(&chat::connect(self.path())?, account)?)
+    }
+
+    /// The recent chat of profiles that are no more goes.
+    pub(crate) fn chat_drop_strangers(&self, conn: &Connection) {
+        if let Ok(all) = profiles(conn) {
+            let known: Vec<PathBuf> = all
+                .iter()
+                .map(|(_, s)| chat::recent_dir(self.path(), s))
+                .collect();
+            recent::tidy(&chat::recent_root(self.path()), now_ms(), Some(&known));
+        }
+    }
+
+    /// Waits until what the chats handed over is written, but no longer than
+    /// `most`: the app is about to quit.
+    pub(crate) fn chat_settle(&self, most: Duration) {
+        let end = Instant::now() + most;
+        let running: Vec<_> = lock(&self.chat.recorders)
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect();
+        for r in running {
+            r.flush(Some(end));
+        }
     }
 
     /// The settings of the active profile.

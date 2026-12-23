@@ -104,6 +104,7 @@ const TABLES: &[&str] = &[
     "twitch_chat_forgets",
     "twitch_chat_lines",
     "twitch_chat_logs",
+    "twitch_chat_marks",
     "twitch_chat_people",
     "twitch_chat_prefs",
     "twitch_chat_search",
@@ -579,6 +580,7 @@ fn build_graph(conn: &Connection) -> Graph {
         INSERT INTO twitch_chat_people (id, profile_id, user_id, login) VALUES (127, 2, '1002', 'viewer_one');
         INSERT INTO twitch_chat_talks (person_id, line_id) VALUES (127, 126);
         INSERT INTO twitch_chat_forgets (profile_id, scope, key, until_ms, at_ms) VALUES (2, 'all', '', 1, 1);
+        INSERT INTO twitch_chat_marks (profile_id, kind, at_ms) VALUES (2, 'channel', 1);
         INSERT INTO twitch_chat_prefs (profile_id) VALUES (2);
         INSERT INTO twitch_chat_sync (dest) VALUES ('cloud');
         INSERT INTO twitch_chat_search (rowid, who, text) VALUES (126, '', 'hello');

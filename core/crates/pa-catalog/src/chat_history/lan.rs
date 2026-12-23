@@ -156,6 +156,8 @@ impl Catalog {
     /// within reach ([`pa_sync::lan::service::SyncLibrary::chat_hello`]).
     pub fn chat_hello(&self) -> Result<Vec<String>, Error> {
         let conn = chat::connect(self.path())?;
+        // Lines that are being deleted are not told of.
+        chat::finish_forgets(&conn)?;
         let mut out = Vec::new();
         for (id, p) in chat::synced_profiles(&conn)? {
             for body in heads(&conn, id, &p)?.iter().chain(&haves(&conn, id, &p)?) {
@@ -203,6 +205,7 @@ impl Catalog {
         let body: Body =
             serde_json::from_str(body).map_err(|_| Error::Invalid("chat message".into()))?;
         let conn = chat::connect(self.path())?;
+        chat::finish_forgets(&conn)?;
         let synced: BTreeMap<String, i64> = chat::synced_profiles(&conn)?
             .into_iter()
             .map(|(id, p)| (p, id))
@@ -210,7 +213,7 @@ impl Catalog {
         let answers = match body {
             Body::News { p, l, f, k, rest } => match synced.get(&p) {
                 Some(id) => {
-                    self.take_news(&conn, *id, &l, &f, k)?;
+                    self.take_news(&conn, (*id, &p), &l, &f, k)?;
                     if rest.is_empty() {
                         Vec::new()
                     } else {
@@ -241,7 +244,7 @@ impl Catalog {
     fn take_news(
         &self,
         conn: &Connection,
-        id: i64,
+        (id, p): (i64, &str),
         lines: &[Line],
         forgets: &[Forget],
         keep: Option<(bool, i64)>,
@@ -254,7 +257,12 @@ impl Catalog {
         if let Some((keep, at)) = keep {
             changed |= chat::merge_keep(conn, id, keep, at)?;
         }
-        changed |= chat::merge(conn, id, lines, Origin::Network)?.any();
+        let merged = chat::merge(conn, id, lines, Origin::Network)?;
+        changed |= merged.any();
+        if !merged.corrected.is_empty() {
+            // A moderator deleted it before it came: they all hear of it.
+            self.chat.news(p, merged.corrected);
+        }
         if changed {
             self.chat.changed();
         }

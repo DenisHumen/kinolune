@@ -14,6 +14,7 @@ use pa_catalog::pa_sync::folder::{FolderTrust, Refusal};
 use pa_catalog::pa_sync::pages;
 use pa_catalog::pa_sync::seal::SealKey;
 use pa_catalog::{Catalog, ProfileSettings};
+use pa_library::backups;
 use pa_library::twitch_chat::{Dest, Forget, Line, Me, Moderation, Scope, WordFilter};
 use pa_vfs::{ByteSource, DirEntry, LocalFs, Metadata, Vfs, VfsPath};
 
@@ -104,6 +105,7 @@ impl Device {
         for l in lines {
             r.line(l.clone());
         }
+        r.finish();
     }
 
     fn ids(&self) -> Vec<String> {
@@ -225,7 +227,7 @@ fn moderation_is_about_the_lines_before_it() {
         channel: "test_channel".into(),
         login: "viewer_one".into(),
     });
-    r.line(line("c", "viewer_one", t + 2, "@test_me sorry"));
+    r.line(line("c", "viewer_one", now() + 1000, "@test_me sorry"));
     r.flush();
     let f = WordFilter::default();
     assert!(c.chat_search("rude", &f, 10).unwrap().is_empty());
@@ -317,6 +319,226 @@ fn another_profile_does_not_see_it() {
     assert!(c.chat_search_recent("hello", &f, 10).unwrap().is_empty());
     c.switch_profile(mine, None, None).unwrap();
     assert_eq!(ids(&c), ["a"]);
+}
+
+/// The clock of the device is three minutes behind Twitch's: a line has just
+/// come «from the future», and still goes with everything else.
+#[test]
+fn a_wrong_clock_does_not_save_what_is_deleted() {
+    let (_dir, c) = open();
+    let twitch = || now() + 180_000;
+    let f = WordFilter::default();
+    let hears = |id: &str| {
+        let r = c.record_chat(me(), true).unwrap();
+        r.line(line(id, "viewer_one", twitch(), "@test_me hello"));
+        r.line(line(
+            &format!("{id}-crowd"),
+            "viewer_two",
+            twitch(),
+            "hello all",
+        ));
+        r.finish();
+        assert_eq!(ids(&c), [id]);
+    };
+    let gone = |what: &str| {
+        assert!(ids(&c).is_empty(), "{what}");
+    };
+    hears("a");
+    c.chat_delete(Scope::Message, "a", "", false).unwrap();
+    gone("a message");
+    hears("b");
+    c.chat_delete(Scope::Person, "id_viewer_one", "viewer_one", false)
+        .unwrap();
+    gone("a conversation");
+    assert_eq!(c.chat_search_recent("hello", &f, 9).unwrap().len(), 2);
+    // Again in the same moment: it counts too.
+    let r = c.record_chat(me(), true).unwrap();
+    r.line(line("d", "viewer_one", twitch(), "@test_me hello"));
+    r.finish();
+    assert_eq!(ids(&c), ["d"]);
+    c.chat_delete(Scope::Person, "id_viewer_one", "viewer_one", false)
+        .unwrap();
+    gone("the same once more");
+    c.chat_delete(Scope::All, "", "", false).unwrap();
+    assert!(c.chat_search_recent("hello", &f, 9).unwrap().is_empty());
+    // What is said afterwards is kept.
+    let r = c.record_chat(me(), true).unwrap();
+    r.line(line("e", "viewer_one", twitch() + 1000, "@test_me hello"));
+    r.finish();
+    assert_eq!(ids(&c), ["e"]);
+}
+
+/// And a clock that is ahead does not swallow what is said after.
+#[test]
+fn a_fast_clock_does_not_refuse_the_next_lines() {
+    let (_dir, c) = open();
+    let t = now() - 600_000;
+    let r = c.record_chat(me(), true).unwrap();
+    r.line(line("a", "viewer_one", t, "@test_me one"));
+    r.flush();
+    c.chat_delete(Scope::Person, "id_viewer_one", "viewer_one", false)
+        .unwrap();
+    assert!(ids(&c).is_empty());
+    r.line(line("b", "viewer_one", t + 60_000, "@test_me two"));
+    r.flush();
+    assert_eq!(ids(&c), ["b"]);
+}
+
+/// The library is busy when the chat is closed: closing does not wait, and
+/// the conversation is written later.
+#[test]
+fn closing_a_chat_neither_waits_nor_loses() {
+    let (_dir, c) = open();
+    let film = pa_library::twitch_chat::connect(c.path()).unwrap();
+    film.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let r = c.record_chat(me(), true).unwrap();
+    r.line(line("a", "viewer_one", now(), "@test_me important"));
+    let start = std::time::Instant::now();
+    drop(r);
+    assert!(start.elapsed() < std::time::Duration::from_secs(1));
+    // Longer than one write waits for the library.
+    std::thread::sleep(std::time::Duration::from_secs(7));
+    film.execute_batch("COMMIT").unwrap();
+    let mut left = 100;
+    while ids(&c).is_empty() && left > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        left -= 1;
+    }
+    assert_eq!(ids(&c), ["a"]);
+}
+
+/// Quitting right after closing: the last lines are on the disk.
+#[test]
+fn quitting_writes_what_was_just_said() {
+    let (dir, c) = open();
+    let r = c.record_chat(me(), true).unwrap();
+    r.line(line("a", "viewer_one", now(), "@test_me bye"));
+    drop(r);
+    c.checkpoint().unwrap();
+    let copy = dir.path().join("copy.db");
+    std::fs::copy(c.path(), &copy).unwrap();
+    assert_eq!(ids(&Catalog::open(&copy).unwrap()), ["a"]);
+}
+
+/// Strangers' messages are kept for a day also when no chat runs any more.
+#[test]
+fn the_recent_chat_does_not_outlive_its_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let recent = {
+        let c = Catalog::open(&db).unwrap();
+        let sync_id = c.active_profile().unwrap().sync_id;
+        pa_library::twitch_chat::recent_dir(&db, &sync_id)
+    };
+    let old = |recent: &Path| {
+        let t = now() - 10 * DAY;
+        let mut w = pa_library::twitch_chat::recent::Writer::new(recent.to_path_buf(), 1 << 30);
+        w.add(&[line("old", "viewer_two", t, "crowd")], t).unwrap();
+        assert!(pa_library::twitch_chat::recent::size(recent) > 0);
+    };
+    old(&recent);
+    // The library opens.
+    let c = Catalog::open(&db).unwrap();
+    assert_eq!(c.chat_size().unwrap().recent_bytes, 0);
+    // A chat where nothing for the recent chat comes.
+    old(&recent);
+    let r = c.record_chat(me(), true).unwrap();
+    r.line(line("a", "viewer_one", now(), "@test_me hi"));
+    r.finish();
+    assert_eq!(c.chat_size().unwrap().recent_bytes, 0);
+}
+
+#[test]
+fn a_deleted_profile_leaves_no_recent_chat() {
+    let (_dir, c) = open();
+    let mine = c.active_profile().unwrap().id;
+    let settings = ProfileSettings {
+        name: "Other".into(),
+        ..ProfileSettings::default()
+    };
+    let other = c.create_profile(&settings, None).unwrap();
+    c.switch_profile(other.id, None, None).unwrap();
+    let r = c.record_chat(me(), true).unwrap();
+    r.line(line("b", "viewer_one", now(), "crowd hello"));
+    r.line(line("a", "viewer_one", now(), "@test_me hello"));
+    r.finish();
+    let recent = pa_library::twitch_chat::recent_dir(c.path(), &other.sync_id);
+    assert!(recent.exists());
+    c.switch_profile(mine, None, None).unwrap();
+    c.delete_profile(other.id, None).unwrap();
+    assert!(!recent.exists());
+}
+
+/// The app has one Twitch sign-in for all profiles: signing out takes the
+/// conversations of the account from each of them.
+#[test]
+fn an_account_is_deleted_in_every_profile() {
+    let (_dir, c) = open();
+    let mine = c.active_profile().unwrap().id;
+    let settings = ProfileSettings {
+        name: "Other".into(),
+        ..ProfileSettings::default()
+    };
+    let r = c.record_chat(me(), true).unwrap();
+    r.line(line("a", "viewer_one", now(), "@test_me hello"));
+    r.finish();
+    let other = c.create_profile(&settings, None).unwrap();
+    c.switch_profile(other.id, None, None).unwrap();
+    assert_eq!(c.chat_account_lines("1001").unwrap(), 1);
+    assert_eq!(c.chat_account_lines("2002").unwrap(), 0);
+    c.chat_delete(Scope::Account, "1001", "", false).unwrap();
+    assert_eq!(c.chat_account_lines("1001").unwrap(), 0);
+    c.switch_profile(mine, None, None).unwrap();
+    assert!(ids(&c).is_empty());
+}
+
+/// The power went right after «Delete»: the next start finishes it, in the
+/// copies too.
+#[test]
+fn a_deletion_goes_on_after_a_crash() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    {
+        let c = Catalog::open(&db).unwrap();
+        let r = c.record_chat(me(), true).unwrap();
+        r.line(line("a", "viewer_one", now(), "@test_me walrus"));
+        r.finish();
+    }
+    let conn = pa_library::open(&db).unwrap();
+    let copy = backups::make_copy(&conn, &db, backups::CopyKind::Daily).unwrap();
+    pa_library::twitch_chat::remember(&conn, 1, &[Forget::all(now())]).unwrap();
+    drop(conn);
+    let c = Catalog::open(&db).unwrap();
+    let conn = pa_library::twitch_chat::connect(&db).unwrap();
+    let mut left = 100;
+    while pa_library::twitch_chat::unfinished(&conn).unwrap() && left > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        left -= 1;
+    }
+    assert!(ids(&c).is_empty());
+    let bytes = std::fs::read(&copy).unwrap();
+    assert!(!bytes.windows(6).any(|w| w == b"walrus"));
+}
+
+/// Closing the chat takes what a moderator deleted out of the copies.
+#[test]
+fn moderated_text_leaves_the_copies_with_the_chat() {
+    let (_dir, c) = open();
+    let r = c.record_chat(me(), true).unwrap();
+    r.line(line("a", "viewer_one", now(), "@test_me walrus"));
+    r.flush();
+    let conn = pa_library::twitch_chat::connect(c.path()).unwrap();
+    let copy = backups::make_copy(&conn, c.path(), backups::CopyKind::Daily).unwrap();
+    let has = || {
+        let bytes = std::fs::read(&copy).unwrap();
+        bytes.windows(6).any(|w| w == b"walrus")
+    };
+    assert!(has());
+    r.moderated(Moderation::Message {
+        message_id: "a".into(),
+    });
+    r.finish();
+    assert!(!has());
 }
 
 // --- Through files --------------------------------------------------------------
@@ -524,13 +746,44 @@ fn deleted_by_a_moderator_everywhere() {
     r.moderated(Moderation::Message {
         message_id: "a".into(),
     });
-    drop(r);
+    r.finish();
     for d in [&tv, &phone, &tv] {
         tick();
         d.round(&cloud);
     }
     assert!(phone.found("rude").is_empty());
     assert_eq!(phone.ids(), ["a"]);
+    assert!(!plain(&cloud, &key(1)).contains("rude"));
+}
+
+/// The phone writes a message down and is closed; the TV that never had it
+/// sees the deletion. The text stays nowhere.
+#[test]
+fn deleted_by_a_moderator_while_it_was_on_the_way() {
+    let (_dir, cloud) = storage();
+    let t = now() - 60_000;
+    let (phone, tv) = (device("phone"), device("tv"));
+    let asked = line("q", "viewer_two", t - 1, "rude question");
+    phone.say(&[
+        line("a", "viewer_one", t, "@test_me rude"),
+        answer("r", &asked, t, "fine"),
+    ]);
+    let r = tv.catalog.record_chat(me(), true).unwrap();
+    for id in ["a", "q"] {
+        r.moderated(Moderation::Message {
+            message_id: id.into(),
+        });
+    }
+    r.finish();
+    for d in [&phone, &tv, &phone, &tv, &phone] {
+        tick();
+        d.round(&cloud);
+    }
+    for d in [&phone, &tv] {
+        assert!(d.found("rude").is_empty(), "{}", d.id);
+        assert_eq!(d.found("fine"), ["r"]);
+        assert_eq!(d.ids().len(), 2);
+    }
     assert!(!plain(&cloud, &key(1)).contains("rude"));
 }
 
@@ -774,6 +1027,76 @@ fn news_reach_the_home_network_at_once() {
     // Without consent nothing is said and nothing taken.
     devices[0].catalog.set_chat_sync(false).unwrap();
     assert!(devices[0].catalog.chat_hello().unwrap().is_empty());
+}
+
+/// What a device missed is found by comparing, not only whole lines: the
+/// place in the recording, a deletion, the quote that went with it.
+#[test]
+fn what_was_missed_is_found_by_comparing() {
+    let devices = [device("phone"), device("tv")];
+    let t = now() - 60_000;
+    let asked = line("q", "viewer_two", t, "bad words");
+    let said = [
+        line("a", "viewer_one", t, "@test_me hi"),
+        line("b", "viewer_one", t + 1, "@test_me rude"),
+        answer("r", &asked, t + 2, "fine"),
+    ];
+    for d in &devices {
+        d.say(&said);
+        d.catalog.chat_news().unwrap();
+    }
+    let r = devices[0].catalog.record_chat(me(), true).unwrap();
+    r.replayed(Line {
+        vod_id: "900".into(),
+        vod_offset_ms: 7000,
+        ..said[0].clone()
+    });
+    for id in ["b", "q"] {
+        r.moderated(Moderation::Message {
+            message_id: id.into(),
+        });
+    }
+    r.finish();
+    // The news gets lost.
+    assert!(!devices[0].catalog.chat_news().unwrap().is_empty());
+    let hello = devices[1].catalog.chat_hello().unwrap();
+    deliver(&devices, 1, hello, &mut || false);
+    let get = |d: &Device, q: &str| {
+        let f = WordFilter::default();
+        d.catalog.chat_search(q, &f, 9).unwrap().remove(0).line
+    };
+    let tv = &devices[1];
+    assert_eq!(get(tv, "hi").vod_id, "900");
+    assert_eq!(get(tv, "fine").reply_text, "");
+    assert!(tv.found("rude").is_empty());
+    // Now they are equal: a hello is not answered with a request.
+    let hello = devices[1].catalog.chat_hello().unwrap();
+    for body in hello {
+        for a in devices[0].catalog.chat_receive(&body).unwrap() {
+            assert!(!a.contains("\"want\""), "{a}");
+        }
+    }
+}
+
+/// The deletion comes over the home network before the message does.
+#[test]
+fn a_moderator_is_told_back_over_the_home_network() {
+    let devices = [device("phone"), device("tv")];
+    devices[0].say(&[line("a", "viewer_one", now(), "@test_me rude")]);
+    let r = devices[1].catalog.record_chat(me(), true).unwrap();
+    r.moderated(Moderation::Message {
+        message_id: "a".into(),
+    });
+    r.finish();
+    let news = devices[0].catalog.chat_news().unwrap();
+    deliver(&devices, 0, news, &mut || false);
+    let back = devices[1].catalog.chat_news().unwrap();
+    deliver(&devices, 1, back, &mut || false);
+    for d in &devices {
+        assert!(d.found("rude").is_empty(), "{}", d.id);
+        assert_eq!(d.ids(), ["a"]);
+        assert!(d.catalog.chat_news().unwrap().is_empty(), "{}", d.id);
+    }
 }
 
 #[test]

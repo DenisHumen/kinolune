@@ -62,6 +62,28 @@ pub(super) fn mark_erased(conn: &Connection, id: i64) -> Result<(), Error> {
     Ok(())
 }
 
+/// [`mark_erased`] for every row of `profile` up to `until_ms`.
+pub(super) fn mark_erased_until(
+    conn: &Connection,
+    profile: i64,
+    until_ms: i64,
+) -> Result<(), Error> {
+    for dest in Dest::ALL {
+        let col = dest.holder();
+        let held: Vec<String> = conn
+            .prepare(&format!(
+                "SELECT DISTINCT {col} FROM twitch_chat_lines
+                 WHERE profile_id = ?1 AND ts_ms <= ?2 AND {col} IS NOT NULL AND {col} <> ?3"
+            ))?
+            .query_map(params![profile, until_ms, PROMISED], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        for device in held {
+            set_erased(conn, dest, &device, true)?;
+        }
+    }
+    Ok(())
+}
+
 /// The file of `device` has row `id`: as it is now (`complete`), or an older
 /// version of it. Of two files with the line the lower device id counts:
 /// that one keeps it when both are written anew.
@@ -162,8 +184,9 @@ pub(super) fn promise(conn: &Connection, id: i64) -> Result<(), Error> {
 pub fn expire_promises(conn: &Connection, dest: Dest, before_ms: i64) -> Result<usize, Error> {
     let col = dest.holder();
     Ok(conn.execute(
-        &format!("UPDATE twitch_chat_lines SET {col} = NULL WHERE {col} = ?1 AND ts_ms < ?2"),
-        params![PROMISED, before_ms],
+        // Literally `~`: only then the index of these few lines is used.
+        &format!("UPDATE twitch_chat_lines SET {col} = NULL WHERE {col} = '~' AND ts_ms < ?1"),
+        [before_ms],
     )?)
 }
 
@@ -268,18 +291,25 @@ pub fn set_swept(conn: &Connection, dest: Dest, done: &[Unswept]) -> Result<(), 
 /// Milliseconds of a day (UTC) of [`digest`].
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
-/// Per day of `profile`: how many lines and the XOR of their hashes (id and
-/// «deleted»). Equal digests mean the same lines.
+/// Per day of `profile`: how many lines and the XOR of their hashes. A hash
+/// is over everything of a line that may change after it was written, so
+/// equal digests mean the same lines in the same state.
 pub fn digest(conn: &Connection, profile: i64) -> Result<Vec<(i64, u32, u64)>, Error> {
     let mut stmt = conn.prepare_cached(
-        "SELECT ts_ms / ?2, message_id, deleted FROM twitch_chat_lines
-         WHERE profile_id = ?1 ORDER BY ts_ms",
+        "SELECT ts_ms / ?2, message_id,
+             deleted + 2 * quote_deleted + 4 * (reply_text <> ''), vod_id, vod_offset_ms
+         FROM twitch_chat_lines WHERE profile_id = ?1 ORDER BY ts_ms",
     )?;
     let mut rows = stmt.query(params![profile, DAY_MS])?;
     let mut out: Vec<(i64, u32, u64)> = Vec::new();
     while let Some(r) = rows.next()? {
         let day: i64 = r.get(0)?;
-        let hash = hash(&r.get::<_, String>(1)?, r.get(2)?);
+        let hash = hash([
+            r.get_ref(1)?.as_bytes().unwrap_or_default(),
+            &r.get::<_, i64>(2)?.to_le_bytes(),
+            r.get_ref(3)?.as_bytes().unwrap_or_default(),
+            &r.get::<_, i64>(4)?.to_le_bytes(),
+        ]);
         match out.last_mut() {
             Some((d, n, h)) if *d == day => {
                 *n += 1;
@@ -292,12 +322,12 @@ pub fn digest(conn: &Connection, profile: i64) -> Result<Vec<(i64, u32, u64)>, E
 }
 
 /// FNV-1a: stable across builds and platforms, both sides compute it.
-fn hash(message_id: &str, deleted: bool) -> u64 {
-    message_id
-        .bytes()
-        .chain([u8::from(deleted)])
+fn hash(parts: [&[u8]; 4]) -> u64 {
+    parts
+        .into_iter()
+        .flat_map(|p| p.iter().chain(&[0xff]))
         .fold(0xcbf2_9ce4_8422_2325, |h, b| {
-            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+            (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
         })
 }
 

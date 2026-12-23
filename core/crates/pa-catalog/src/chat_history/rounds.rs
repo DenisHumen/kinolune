@@ -218,6 +218,8 @@ impl Catalog {
         if profiles.is_empty() && st.own.is_none() {
             return Ok(false);
         }
+        // Lines that are being deleted are not written.
+        chat::finish_forgets(&conn)?;
         let mut round = Round {
             conn: &conn,
             vfs,

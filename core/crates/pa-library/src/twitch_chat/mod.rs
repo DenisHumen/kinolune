@@ -17,7 +17,8 @@
 //! ([`reapply`]).
 //!
 //! Merging does not depend on the order in which lines, moderation and
-//! forgets arrive ([`merge`]).
+//! forgets arrive ([`merge`]); a moderator's deletion waits a month for its
+//! message ([`MARKS_MS`]).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -26,12 +27,16 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::Error;
 
+mod copies;
+mod delete;
 mod files;
 mod line;
+mod moderate;
 mod query;
 pub mod recent;
-mod wipe;
 
+pub use copies::{Wiped, forget_everywhere, mirror_path, reapply, unfinished};
+pub use delete::{finish_forgets, forget, forgets, remember, widened};
 pub use files::{
     DAY_MS, Dest, Unswept, day_lines, digest, erased, expire_promises, lines_to_write, release,
     set_erased, set_swept, set_sync_state, sync_state, unswept, written,
@@ -39,11 +44,9 @@ pub use files::{
 pub use line::{
     FOREVER_MS, Forget, Line, MAX_TEXT, Me, Moderation, Scope, fold_words, mentions, scrub,
 };
+pub use moderate::{MARKS_MS, MODERATION_MS, batch, expire_marks, moderate};
 pub use query::{Found, Person, Size, WordFilter, around, people, person, search, size, talk};
-pub use wipe::{Wiped, forget_everywhere, mirror_path, reapply};
 
-/// Moderation that names a person or a whole chat reaches back this far.
-pub const MODERATION_MS: i64 = 24 * 60 * 60 * 1000;
 /// Lines of one `id` millisecond.
 const IDS_PER_MS: i64 = 1024;
 const FTS: &str = "twitch_chat_search";
@@ -67,6 +70,9 @@ pub struct Merged {
     pub added: Vec<String>,
     /// Message ids of lines that learned something (deleted, a VOD).
     pub changed: Vec<String>,
+    /// Message ids that a moderator had deleted, or their quotes, and the
+    /// one who sent them did not know: news for the other devices.
+    pub corrected: Vec<String>,
     /// Some lines or quotes were refused by a [`Forget`], or a moderator had
     /// deleted them: the file they came from still holds that text.
     pub refused: bool,
@@ -92,7 +98,7 @@ pub fn connect(db: &Path) -> Result<Connection, Error> {
 
 /// The id of the profile with this sync id.
 pub fn profile_id(conn: &Connection, sync_id: &str) -> Result<Option<i64>, Error> {
-    wipe::profile_id(conn, sync_id)
+    copies::profile_id(conn, sync_id)
 }
 
 /// Runs `f` as one transaction, or inside the caller's.
@@ -131,7 +137,7 @@ fn securely<T>(
 
 /// Old pages leave the write-ahead log too. Best effort: a reader may hold
 /// it, then the next checkpoint does it.
-fn checkpoint(conn: &Connection) {
+pub fn checkpoint(conn: &Connection) {
     if conn.is_autocommit() {
         let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
     }
@@ -140,7 +146,7 @@ fn checkpoint(conn: &Connection) {
 pub(crate) const COLUMNS: &str = "l.id, l.message_id, l.account, l.channel_id, l.channel, \
     l.author_id, l.author, l.author_name, l.ts_ms, l.text, l.emotes, l.action, l.deleted, \
     l.reply_id, l.reply_thread, l.reply_user_id, l.reply_user, l.reply_name, l.reply_text, \
-    l.vod_id, l.vod_offset_ms";
+    l.vod_id, l.vod_offset_ms, l.quote_deleted";
 
 /// A row of [`COLUMNS`].
 pub(crate) fn read_line(r: &Row<'_>) -> rusqlite::Result<(i64, Line)> {
@@ -167,6 +173,7 @@ pub(crate) fn read_line(r: &Row<'_>) -> rusqlite::Result<(i64, Line)> {
             reply_text: r.get(18)?,
             vod_id: r.get(19)?,
             vod_offset_ms: r.get(20)?,
+            quote_deleted: r.get(21)?,
         },
     ))
 }
@@ -182,9 +189,10 @@ pub(crate) fn write_line(
     conn.prepare_cached(&format!(
         "INSERT INTO {table} (id, message_id, account, channel_id, channel, author_id, author,
              author_name, ts_ms, text, emotes, action, deleted, reply_id, reply_thread,
-             reply_user_id, reply_user, reply_name, reply_text, vod_id, vod_offset_ms, profile_id)
+             reply_user_id, reply_user, reply_name, reply_text, vod_id, vod_offset_ms, profile_id,
+             quote_deleted)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-             ?19, ?20, ?21, ?22)
+             ?19, ?20, ?21, ?22, ?23)
          ON CONFLICT (profile_id, message_id) DO NOTHING"
     ))?
     .execute(params![
@@ -210,6 +218,7 @@ pub(crate) fn write_line(
         l.vod_id,
         l.vod_offset_ms,
         profile,
+        l.quote_deleted,
     ])
 }
 
@@ -302,6 +311,15 @@ fn find(conn: &Connection, profile: i64, message_id: &str) -> Result<Option<(i64
         .optional()?)
 }
 
+fn find_row(conn: &Connection, id: i64) -> Result<Option<(i64, Line)>, Error> {
+    Ok(conn
+        .prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM twitch_chat_lines l WHERE l.id = ?1"
+        ))?
+        .query_row([id], read_line)
+        .optional()?)
+}
+
 fn select(
     conn: &Connection,
     cond: &str,
@@ -349,53 +367,55 @@ pub fn merge(
 fn merge_one(
     conn: &Connection,
     profile: i64,
-    mut line: Line,
+    line: Line,
     incoming: &Line,
     origin: Origin<'_>,
     out: &mut Merged,
 ) -> Result<(), Error> {
-    // A quote of a line that a moderator deleted is not kept either.
-    if !line.reply_text.is_empty()
-        && conn
-            .prepare_cached(
-                "SELECT 1 FROM twitch_chat_lines
-                 WHERE profile_id = ?1 AND message_id = ?2 AND deleted = 1",
-            )?
-            .exists(params![profile, line.reply_id])?
-    {
-        line.reply_text.clear();
-    }
-    let stored = match find(conn, profile, &line.message_id)? {
-        // The replay of a recording may give the message another id (not
-        // known for sure): see `twin`.
-        None if !line.vod_id.is_empty() => twin(conn, profile, &line)?,
-        s => s,
-    };
-    let Some((id, stored)) = stored else {
+    let line = moderate::obey(conn, profile, line)?;
+    // A message has one id live and in the recording: no other way to know
+    // it again is needed.
+    let Some((id, stored)) = find(conn, profile, &line.message_id)? else {
         let id = line_id(conn, "twitch_chat_lines", line.ts_ms)?;
         write_line(conn, "twitch_chat_lines", profile, id, &line)?;
         index_add(conn, FTS, id, &line)?;
-        link_people(conn, profile, id, &line)?;
+        // The people of the text that is not kept: whose line it is.
+        link_people(conn, profile, id, incoming)?;
+        let complete = line == *incoming;
         match origin {
             Origin::Here => {}
-            Origin::Network => files::promise(conn, id)?,
-            Origin::File { dest, device } => {
-                files::seen_in(conn, id, dest, device, line == *incoming)?;
-            }
+            Origin::Network if complete => files::promise(conn, id)?,
+            Origin::Network => {}
+            Origin::File { dest, device } => files::seen_in(conn, id, dest, device, complete)?,
         }
         if line.deleted {
-            drop_quotes(conn, profile, &line.message_id)?;
+            out.changed
+                .extend(moderate::drop_quotes(conn, profile, &line.message_id)?);
+        }
+        if line.is_stricter_than(incoming) {
+            out.refused = true;
+            out.corrected.push(line.message_id.clone());
         }
         out.added.push(line.message_id);
         return Ok(());
     };
-    line.message_id.clone_from(&stored.message_id);
     let joined = stored.join(&line);
     let complete = joined == *incoming;
     out.refused |= (joined.deleted && !incoming.deleted)
         || (joined.reply_text.is_empty() && !incoming.reply_text.is_empty());
+    if joined.is_stricter_than(incoming) {
+        out.corrected.push(joined.message_id.clone());
+    }
     if joined != stored {
-        replace(conn, profile, id, &stored, &joined)?;
+        replace(conn, id, &stored, &joined)?;
+        if joined.deleted && !stored.deleted {
+            // An own line without its text no longer tells whom it
+            // mentioned: its people stay linked as they were.
+            out.changed
+                .extend(moderate::drop_quotes(conn, profile, &joined.message_id)?);
+        } else {
+            link_people(conn, profile, id, &joined)?;
+        }
         if origin == Origin::Network && complete {
             files::promise(conn, id)?;
         }
@@ -407,38 +427,10 @@ fn merge_one(
     Ok(())
 }
 
-/// The live line a replayed one repeats: the same author, channel and words
-/// within 3 seconds, not yet matched with a recording, or matched with this
-/// very moment of it.
-fn twin(conn: &Connection, profile: i64, line: &Line) -> Result<Option<(i64, Line)>, Error> {
-    Ok(conn
-        .prepare_cached(&format!(
-            "SELECT {COLUMNS} FROM twitch_chat_lines l
-             WHERE l.profile_id = ?1 AND l.ts_ms BETWEEN ?2 - 3000 AND ?2 + 3000
-               AND l.author = ?3 AND l.channel = ?4 AND l.text = ?5
-               AND (l.vod_id = '' OR (l.vod_id = ?6 AND l.vod_offset_ms = ?7))
-             ORDER BY l.vod_id = '', abs(l.ts_ms - ?2) LIMIT 1"
-        ))?
-        .query_row(
-            params![
-                profile,
-                line.ts_ms,
-                line.author,
-                line.channel,
-                line.text,
-                line.vod_id,
-                line.vod_offset_ms
-            ],
-            read_line,
-        )
-        .optional()?)
-}
-
 /// Puts `new` in place of `old` in row `id`. Nobody's file has the new
 /// version yet.
-fn replace(conn: &Connection, profile: i64, id: i64, old: &Line, new: &Line) -> Result<(), Error> {
-    let erases = new.deleted && !old.deleted;
-    if erases {
+fn replace(conn: &Connection, id: i64, old: &Line, new: &Line) -> Result<(), Error> {
+    if new.is_stricter_than(old) {
         files::mark_erased(conn, id)?;
     }
     index_remove(conn, FTS, id, old)?;
@@ -447,7 +439,7 @@ fn replace(conn: &Connection, profile: i64, id: i64, old: &Line, new: &Line) -> 
              author = ?6, author_name = ?7, ts_ms = ?8, text = ?9, emotes = ?10, action = ?11,
              deleted = ?12, reply_id = ?13, reply_thread = ?14, reply_user_id = ?15,
              reply_user = ?16, reply_name = ?17, reply_text = ?18, vod_id = ?19,
-             vod_offset_ms = ?20, cloud_holder = NULL, folder_holder = NULL
+             vod_offset_ms = ?20, quote_deleted = ?21, cloud_holder = NULL, folder_holder = NULL
          WHERE id = ?1",
     )?
     .execute(params![
@@ -471,40 +463,9 @@ fn replace(conn: &Connection, profile: i64, id: i64, old: &Line, new: &Line) -> 
         new.reply_text,
         new.vod_id,
         new.vod_offset_ms,
+        new.quote_deleted,
     ])?;
-    index_add(conn, FTS, id, new)?;
-    if erases {
-        // An own line without its text no longer tells whom it mentioned:
-        // its people stay linked as they were.
-        drop_quotes(conn, profile, &new.message_id)
-    } else {
-        link_people(conn, profile, id, new)
-    }
-}
-
-/// Wipes the quotes of a deleted message.
-fn drop_quotes(conn: &Connection, profile: i64, message_id: &str) -> Result<(), Error> {
-    let ids: Vec<i64> = conn
-        .prepare_cached(
-            "SELECT id FROM twitch_chat_lines
-             WHERE profile_id = ?1 AND reply_id = ?2 AND reply_id <> '' AND reply_text <> ''",
-        )?
-        .query_map(params![profile, message_id], |r| r.get(0))?
-        .collect::<Result<_, _>>()?;
-    for id in ids {
-        drop_quote(conn, id)?;
-    }
-    Ok(())
-}
-
-fn drop_quote(conn: &Connection, id: i64) -> Result<(), Error> {
-    files::mark_erased(conn, id)?;
-    conn.prepare_cached(
-        "UPDATE twitch_chat_lines
-         SET reply_text = '', cloud_holder = NULL, folder_holder = NULL WHERE id = ?1",
-    )?
-    .execute([id])?;
-    Ok(())
+    index_add(conn, FTS, id, new)
 }
 
 /// Links row `id` to the people of its conversation.
@@ -589,193 +550,6 @@ fn person_row(
     Ok(conn.last_insert_rowid())
 }
 
-/// Applies what a moderator did at `now_ms`: the text goes from the lines,
-/// the index and the quotes; id, author and time stay. Returns the message
-/// ids that changed.
-pub fn moderate(
-    conn: &Connection,
-    profile: i64,
-    what: &Moderation,
-    now_ms: i64,
-) -> Result<Vec<String>, Error> {
-    let out = securely(conn, |conn| {
-        let since = now_ms - MODERATION_MS;
-        let rows: Vec<(i64, Line)> = match what {
-            Moderation::Message { message_id } => {
-                find(conn, profile, message_id)?.into_iter().collect()
-            }
-            Moderation::Person { channel, login } => select(
-                conn,
-                "l.profile_id = ?1 AND l.ts_ms >= ?2 AND l.channel = ?3 AND l.author = ?4",
-                params![profile, since, channel.to_lowercase(), login.to_lowercase()],
-            )?,
-            Moderation::Channel { channel } => select(
-                conn,
-                "l.profile_id = ?1 AND l.ts_ms >= ?2 AND l.channel = ?3",
-                params![profile, since, channel.to_lowercase()],
-            )?,
-        };
-        let mut out = Vec::new();
-        for (id, old) in rows.into_iter().filter(|(_, l)| !l.deleted) {
-            let new = old.without_text();
-            replace(conn, profile, id, &old, &new)?;
-            out.push(new.message_id);
-        }
-        if let Moderation::Message { message_id } = what {
-            // The answered line may be known only by its quote.
-            drop_quotes(conn, profile, message_id)?;
-        }
-        Ok(out)
-    })?;
-    if !out.is_empty() {
-        checkpoint(conn);
-    }
-    Ok(out)
-}
-
-// --- Forgets ----------------------------------------------------------------
-
-/// What the user deleted in `profile`.
-pub fn forgets(conn: &Connection, profile: i64) -> Result<Vec<Forget>, Error> {
-    let mut stmt = conn.prepare_cached(
-        "SELECT scope, key, login, until_ms, at_ms FROM twitch_chat_forgets
-         WHERE profile_id = ?1 ORDER BY scope, key",
-    )?;
-    let mut rows = stmt.query([profile])?;
-    let mut out = Vec::new();
-    while let Some(r) = rows.next()? {
-        if let Some(scope) = Scope::parse(&r.get::<_, String>(0)?) {
-            out.push(Forget {
-                scope,
-                key: r.get(1)?,
-                login: r.get(2)?,
-                until_ms: r.get(3)?,
-                at_ms: r.get(4)?,
-            });
-        }
-    }
-    Ok(out)
-}
-
-/// Remembers `new` and removes what matches from the conversations of
-/// `profile` in this database. Returns the forgets that were news, with the
-/// range they really cover; none: nothing changed.
-///
-/// The copies and the list beside them are the business of
-/// [`forget_everywhere`].
-pub fn forget(conn: &Connection, profile: i64, new: &[Forget]) -> Result<Vec<Forget>, Error> {
-    let news = securely(conn, |conn| {
-        let mut news = Vec::new();
-        for f in new.iter().filter(|f| f.valid()) {
-            let known = forgets(conn, profile)?;
-            let mut f = f.clone();
-            if let Some(k) = known.iter().find(|k| k.scope == f.scope && k.key == f.key) {
-                if (f.at_ms, f.until_ms, &f.login) <= (k.at_ms, k.until_ms, &k.login) {
-                    continue;
-                }
-                // Taking a «never keep» back does not bring back what an
-                // earlier delete took.
-                if k.until_ms < FOREVER_MS {
-                    f.until_ms = f.until_ms.max(k.until_ms);
-                }
-            }
-            if known.iter().any(|k| k.covers(&f)) {
-                continue;
-            }
-            for k in known.iter().filter(|k| f.covers(k)) {
-                conn.execute(
-                    "DELETE FROM twitch_chat_forgets
-                     WHERE profile_id = ?1 AND scope = ?2 AND key = ?3",
-                    params![profile, k.scope.as_str(), k.key],
-                )?;
-            }
-            conn.execute(
-                "INSERT OR REPLACE INTO twitch_chat_forgets
-                     (profile_id, scope, key, login, until_ms, at_ms)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![
-                    profile,
-                    f.scope.as_str(),
-                    f.key,
-                    f.login,
-                    f.until_ms,
-                    f.at_ms
-                ],
-            )?;
-            remove_matching(conn, profile, &f)?;
-            news.push(f);
-        }
-        Ok(news)
-    })?;
-    if !news.is_empty() {
-        checkpoint(conn);
-    }
-    Ok(news)
-}
-
-fn remove_matching(conn: &Connection, profile: i64, f: &Forget) -> Result<(), Error> {
-    let until = f.until_ms;
-    // Narrowed by SQL, decided by `Forget::matches`.
-    let rows = match f.scope {
-        Scope::Message => select(
-            conn,
-            "l.profile_id = ?1 AND (l.message_id = ?2 OR (l.reply_id = ?2 AND l.reply_id <> ''))",
-            params![profile, f.key],
-        )?,
-        Scope::Account => select(
-            conn,
-            "l.profile_id = ?1 AND l.ts_ms <= ?2 AND l.account = ?3",
-            params![profile, until, f.key],
-        )?,
-        Scope::Channel => select(
-            conn,
-            "l.profile_id = ?1 AND l.ts_ms <= ?2 AND (l.channel_id = ?3 OR l.channel = ?4)",
-            params![profile, until, f.key, f.login],
-        )?,
-        Scope::All | Scope::Person => select(
-            conn,
-            "l.profile_id = ?1 AND l.ts_ms <= ?2",
-            params![profile, until],
-        )?,
-    };
-    let only = std::slice::from_ref(f);
-    for (id, line) in rows {
-        // Whom a deleted own line mentioned is known from the links only.
-        let linked = f.scope == Scope::Person && line.deleted && linked_to(conn, id, f)?;
-        match scrub(&line, only).filter(|_| !linked) {
-            None => {
-                files::mark_erased(conn, id)?;
-                index_remove(conn, FTS, id, &line)?;
-                conn.prepare_cached("DELETE FROM twitch_chat_lines WHERE id = ?1")?
-                    .execute([id])?;
-            }
-            Some(new) if new != line => drop_quote(conn, id)?,
-            Some(_) => {}
-        }
-    }
-    // People nobody talked with any more.
-    conn.execute(
-        "DELETE FROM twitch_chat_people WHERE profile_id = ?1 AND NOT EXISTS
-             (SELECT 1 FROM twitch_chat_talks t WHERE t.person_id = twitch_chat_people.id)",
-        [profile],
-    )?;
-    Ok(())
-}
-
-fn linked_to(conn: &Connection, line: i64, f: &Forget) -> Result<bool, Error> {
-    let mut stmt = conn.prepare_cached(
-        "SELECT p.user_id, p.login FROM twitch_chat_talks t
-         JOIN twitch_chat_people p ON p.id = t.person_id WHERE t.line_id = ?1",
-    )?;
-    let mut rows = stmt.query([line])?;
-    while let Some(r) = rows.next()? {
-        if f.names(&r.get::<_, String>(0)?, &r.get::<_, String>(1)?) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
 // --- Preferences ------------------------------------------------------------
 
 /// Settings of the history of one profile.
@@ -856,15 +630,39 @@ pub fn synced_profiles(conn: &Connection) -> Result<Vec<(i64, String)>, Error> {
 
 // --- Upkeep -------------------------------------------------------------------
 
-/// Takes the lines of a profile out of the index before the profile goes:
-/// the rows follow by cascade, the index would not. The text leaves the
-/// files of the devices with their next rounds.
+/// Removes the lines of a profile that is about to be deleted, in short
+/// steps: the rows would follow by cascade, but at once, and their words
+/// would stay in the index. The text leaves the files of the devices with
+/// their next rounds.
 pub(crate) fn before_profile_delete(conn: &Connection, profile: i64) -> Result<(), Error> {
-    for (id, line) in select(conn, "l.profile_id = ?1", [profile])? {
-        files::mark_erased(conn, id)?;
-        index_remove(conn, FTS, id, &line)?;
+    if let Some(newest) = newest_ms(conn, profile)? {
+        let at = forgets(conn, profile)?
+            .iter()
+            .map(|f| f.at_ms)
+            .fold(newest, i64::max);
+        let mut all = Forget::all(newest);
+        all.at_ms = at.saturating_add(1);
+        forget(conn, profile, &[all])?;
     }
     Ok(())
+}
+
+/// The time of the newest conversation line of `profile`.
+pub fn newest_ms(conn: &Connection, profile: i64) -> Result<Option<i64>, Error> {
+    Ok(conn.query_row(
+        "SELECT max(ts_ms) FROM twitch_chat_lines WHERE profile_id = ?1",
+        [profile],
+        |r| r.get(0),
+    )?)
+}
+
+/// Conversation lines seen with a Twitch account, in all profiles.
+pub fn account_lines(conn: &Connection, account: &str) -> Result<i64, Error> {
+    Ok(conn.query_row(
+        "SELECT count(*) FROM twitch_chat_lines WHERE account = ?1",
+        [account],
+        |r| r.get(0),
+    )?)
 }
 
 fn has_tables(conn: &Connection) -> Result<bool, Error> {
@@ -906,14 +704,19 @@ pub fn rebuild(conn: &Connection) -> Result<(), Error> {
     })
 }
 
-/// The folder of the recent chat of a profile beside the library at `db`.
+/// The folder with the recent chat of all profiles beside the library at
+/// `db`.
+pub fn recent_root(db: &Path) -> PathBuf {
+    db.parent()
+        .unwrap_or_else(|| Path::new(""))
+        .join("chat-recent")
+}
+
+/// The part of [`recent_root`] of one profile.
 pub fn recent_dir(db: &Path, profile_sync_id: &str) -> PathBuf {
     let name: String = profile_sync_id
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
-    db.parent()
-        .unwrap_or_else(|| Path::new(""))
-        .join("chat-recent")
-        .join(name)
+    recent_root(db).join(name)
 }

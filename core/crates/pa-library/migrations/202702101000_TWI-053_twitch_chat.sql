@@ -13,12 +13,20 @@
 --                      in the cloud / own folder holds the line; NULL: none.
 -- twitch_chat_people   who the user talked with. Derived from the lines.
 -- twitch_chat_talks    line -> person of the conversation. Derived.
+--                      `quote_deleted`: a moderator deleted the answered
+--                      line, no copy brings its quote back.
 -- twitch_chat_forgets  what the user deleted: nothing that matches comes
---                      back from another device or a backup.
+--                      back from another device or a backup. `applied`: the
+--                      lines are out of this database (0: not yet, 2: gone
+--                      in bulk, the index is still to be built anew).
+-- twitch_chat_marks    what moderators deleted lately, also of messages this
+--                      device does not have: another one may bring them
+--                      later. Kept for a month.
 -- twitch_chat_prefs    per profile: keep conversations (synced, the last
 --                      change wins) and sync them (this device; NULL: the
 --                      user was not asked yet, which means no).
--- twitch_chat_sync     per destination: state of the files (JSON).
+-- twitch_chat_sync     per destination: state of the files (JSON); `copies`:
+--                      whether the copies of the library are to be cleaned.
 -- twitch_chat_search   words of the lines, folded in Rust. Contentless with
 --                      `secure-delete`: a deleted text leaves the file.
 --
@@ -46,6 +54,7 @@ CREATE TABLE twitch_chat_lines (
     reply_user     TEXT    NOT NULL DEFAULT '',
     reply_name     TEXT    NOT NULL DEFAULT '',
     reply_text     TEXT    NOT NULL DEFAULT '',
+    quote_deleted  INTEGER NOT NULL DEFAULT 0 CHECK (quote_deleted IN (0, 1)),
     vod_id         TEXT    NOT NULL DEFAULT '',
     vod_offset_ms  INTEGER NOT NULL DEFAULT 0 CHECK (vod_offset_ms >= 0),
     cloud_holder   TEXT,
@@ -56,6 +65,10 @@ CREATE TABLE twitch_chat_lines (
 CREATE INDEX twitch_chat_lines_ts ON twitch_chat_lines (profile_id, ts_ms);
 CREATE INDEX twitch_chat_lines_reply ON twitch_chat_lines (profile_id, reply_id)
     WHERE reply_id <> '';
+-- Lines another device was to write into its file (`~`): few, asked for by
+-- every round.
+CREATE INDEX twitch_chat_lines_cloud ON twitch_chat_lines (ts_ms) WHERE cloud_holder = '~';
+CREATE INDEX twitch_chat_lines_folder ON twitch_chat_lines (ts_ms) WHERE folder_holder = '~';
 
 CREATE TABLE twitch_chat_people (
     id          INTEGER PRIMARY KEY,
@@ -90,10 +103,22 @@ CREATE TABLE twitch_chat_forgets (
     login         TEXT    NOT NULL DEFAULT '',
     until_ms      INTEGER NOT NULL,
     at_ms         INTEGER NOT NULL,
+    applied       INTEGER NOT NULL DEFAULT 0 CHECK (applied IN (0, 1, 2)),
     -- 1 once the files of that destination were gone through.
     swept_cloud   INTEGER NOT NULL DEFAULT 0 CHECK (swept_cloud IN (0, 1)),
     swept_folder  INTEGER NOT NULL DEFAULT 0 CHECK (swept_folder IN (0, 1)),
     PRIMARY KEY (profile_id, scope, key)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE twitch_chat_marks (
+    profile_id    INTEGER NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
+    kind          TEXT    NOT NULL CHECK (kind IN ('message', 'person', 'channel')),
+    channel       TEXT    NOT NULL DEFAULT '',
+    -- Message id, or login of the person; '' for a channel.
+    key           TEXT    NOT NULL DEFAULT '',
+    -- Twitch's time. A person and a channel: messages of the day before it.
+    at_ms         INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, kind, channel, key, at_ms)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE twitch_chat_prefs (
@@ -106,7 +131,7 @@ CREATE TABLE twitch_chat_prefs (
 ) STRICT;
 
 CREATE TABLE twitch_chat_sync (
-    dest   TEXT PRIMARY KEY CHECK (dest IN ('cloud', 'folder')),
+    dest   TEXT PRIMARY KEY CHECK (dest IN ('cloud', 'folder', 'copies')),
     state  TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(state))
 ) STRICT, WITHOUT ROWID;
 

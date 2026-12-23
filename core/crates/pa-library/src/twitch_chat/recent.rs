@@ -15,7 +15,7 @@ use rusqlite::{Connection, OpenFlags, params};
 
 use super::query::{around_in, match_words};
 use super::{
-    COLUMNS, Forget, Found, Line, Moderation, WordFilter, atomically, first_id, index_add,
+    COLUMNS, Forget, Found, Line, Moderation, Scope, WordFilter, atomically, first_id, index_add,
     index_remove, line_id, read_line, scrub, write_line,
 };
 use crate::Error;
@@ -41,8 +41,12 @@ CREATE TABLE lines (
     deleted INTEGER NOT NULL, reply_id TEXT NOT NULL, reply_thread TEXT NOT NULL,
     reply_user_id TEXT NOT NULL, reply_user TEXT NOT NULL, reply_name TEXT NOT NULL,
     reply_text TEXT NOT NULL, vod_id TEXT NOT NULL, vod_offset_ms INTEGER NOT NULL,
+    quote_deleted INTEGER NOT NULL,
     UNIQUE (profile_id, message_id)
 ) STRICT;
+CREATE INDEX lines_who ON lines (channel, author);
+CREATE INDEX lines_answered ON lines (channel, reply_user) WHERE reply_user <> '';
+CREATE INDEX lines_quotes ON lines (reply_id) WHERE reply_id <> '';
 CREATE VIRTUAL TABLE words USING fts5 (
     who, text, content = '', tokenize = \"unicode61 remove_diacritics 0 tokenchars '_'\"
 );
@@ -228,57 +232,250 @@ pub fn get(dir: &Path, message_id: &str) -> Result<Option<Line>, Error> {
     Ok(out)
 }
 
-/// Removes the lines `goes` picks among those from `since_ms` on.
-fn remove(dir: &Path, since_ms: i64, goes: impl Fn(&Line) -> bool) -> Result<usize, Error> {
+/// Taking a word out of the index costs about as much as putting this many
+/// lines into a new one.
+const REMOVE_COST: usize = 20;
+
+/// Rows of one file that go, and rows that only lose their quote.
+#[derive(Default)]
+struct Gone {
+    lines: Vec<i64>,
+    quotes: Vec<i64>,
+}
+
+/// Removes from every file what `pick` finds in it.
+fn thin(
+    dir: &Path,
+    pick: impl Fn(&Connection, &mut Gone) -> Result<(), Error>,
+) -> Result<usize, Error> {
     let mut n = 0;
     each(dir, |conn| {
-        let rows: Vec<(i64, Line)> = conn
-            .prepare(&format!(
-                "SELECT {COLUMNS} FROM lines l WHERE l.id >= ?1 ORDER BY l.id"
-            ))?
-            .query_map([first_id(since_ms)], read_line)?
-            .filter(|r| r.as_ref().map_or(true, |(_, l)| goes(l)))
-            .collect::<Result<_, _>>()?;
-        if rows.is_empty() {
-            return Ok(false);
-        }
-        atomically(conn, |conn| {
-            for (id, line) in &rows {
-                index_remove(conn, "words", *id, line)?;
-                conn.prepare_cached("DELETE FROM lines WHERE id = ?1")?
-                    .execute([id])?;
+        let gone = atomically(conn, |conn| {
+            let mut gone = Gone::default();
+            pick(conn, &mut gone)?;
+            gone.lines.sort_unstable();
+            gone.lines.dedup();
+            let mut wipe = conn.prepare_cached("UPDATE lines SET reply_text = '' WHERE id = ?1")?;
+            for id in &gone.quotes {
+                wipe.execute([id])?;
             }
-            Ok(())
+            remove(conn, &gone.lines)?;
+            Ok(gone)
         })?;
-        n += rows.len();
-        super::checkpoint(conn);
+        if !gone.lines.is_empty() || !gone.quotes.is_empty() {
+            n += gone.lines.len();
+            shrink(conn);
+            super::checkpoint(conn);
+        }
         Ok(false)
     })?;
     Ok(n)
 }
 
-/// Removes what a moderator deleted, whole: nobody's conversation is here.
-/// Quotes of it go with their lines.
-pub fn moderate(dir: &Path, what: &Moderation, now_ms: i64) -> Result<usize, Error> {
-    let since = now_ms - super::MODERATION_MS;
-    match what {
-        Moderation::Message { message_id } => remove(dir, since, |l| {
-            l.message_id == *message_id || (l.reply_id == *message_id && !l.reply_text.is_empty())
-        }),
-        Moderation::Person { channel, login } => {
-            let (channel, login) = (channel.to_lowercase(), login.to_lowercase());
-            remove(dir, since, |l| l.channel == channel && l.author == login)
+/// Removes rows and their words: word by word when they are few, else the
+/// index is built anew for the lines that stay.
+fn remove(conn: &Connection, ids: &[i64]) -> Result<(), Error> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let all: i64 = conn.query_row("SELECT count(*) FROM lines", [], |r| r.get(0))?;
+    let stay = usize::try_from(all).unwrap_or(0).saturating_sub(ids.len());
+    if ids.len() * REMOVE_COST < stay {
+        let mut read =
+            conn.prepare_cached(&format!("SELECT {COLUMNS} FROM lines l WHERE l.id = ?1"))?;
+        let mut delete = conn.prepare_cached("DELETE FROM lines WHERE id = ?1")?;
+        for id in ids {
+            let (_, line) = read.query_row([id], read_line)?;
+            index_remove(conn, "words", *id, &line)?;
+            delete.execute([id])?;
         }
-        Moderation::Channel { channel } => {
-            let channel = channel.to_lowercase();
-            remove(dir, since, |l| l.channel == channel)
+        return Ok(());
+    }
+    conn.execute("INSERT INTO words (words) VALUES ('delete-all')", [])?;
+    if stay == 0 {
+        // Without a condition: whole pages at once.
+        conn.execute("DELETE FROM lines", [])?;
+        return Ok(());
+    }
+    let mut delete = conn.prepare_cached("DELETE FROM lines WHERE id = ?1")?;
+    for id in ids {
+        delete.execute([id])?;
+    }
+    let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM lines l ORDER BY l.id"))?;
+    let mut rows = stmt.query([])?;
+    while let Some(r) = rows.next()? {
+        let (id, line) = read_line(r)?;
+        index_add(conn, "words", id, &line)?;
+    }
+    Ok(())
+}
+
+/// Gives the room of a file that is mostly empty back. The file itself
+/// stays: a running [`Writer`] has it open. Best effort.
+fn shrink(conn: &Connection) {
+    let pragma = |name: &str| conn.query_row(&format!("PRAGMA {name}"), [], |r| r.get::<_, i64>(0));
+    if let (Ok(free), Ok(all)) = (pragma("freelist_count"), pragma("page_count"))
+        && free > all / 2
+    {
+        let _ = conn.execute_batch("VACUUM");
+    }
+}
+
+fn ids(
+    conn: &Connection,
+    cond: &str,
+    args: impl rusqlite::Params,
+    into: &mut Vec<i64>,
+) -> Result<(), Error> {
+    let mut stmt = conn.prepare_cached(&format!("SELECT id FROM lines WHERE {cond}"))?;
+    for id in stmt.query_map(args, |r| r.get(0))? {
+        into.push(id?);
+    }
+    Ok(())
+}
+
+/// Removes what moderators deleted until `now_ms` (Twitch's time), whole:
+/// nobody's conversation is here. An answer to it stays without the quote.
+pub fn moderate(dir: &Path, what: &[Moderation], now_ms: i64) -> Result<usize, Error> {
+    if what.is_empty() {
+        return Ok(0);
+    }
+    let since = first_id(now_ms - super::MODERATION_MS);
+    thin(dir, |conn, gone| {
+        for m in what {
+            match m {
+                Moderation::Message { message_id } => {
+                    ids(
+                        conn,
+                        "profile_id = ?1 AND message_id = ?2",
+                        params![ONE, message_id],
+                        &mut gone.lines,
+                    )?;
+                    ids(
+                        conn,
+                        "reply_id = ?1 AND reply_id <> '' AND reply_text <> ''",
+                        [message_id],
+                        &mut gone.quotes,
+                    )?;
+                }
+                Moderation::Person { channel, login } => {
+                    let of = params![channel.to_lowercase(), login.to_lowercase(), since];
+                    ids(
+                        conn,
+                        "channel = ?1 AND author = ?2 AND +id >= ?3",
+                        of,
+                        &mut gone.lines,
+                    )?;
+                    ids(
+                        conn,
+                        "channel = ?1 AND reply_user = ?2 AND reply_user <> '' AND +id >= ?3
+                         AND reply_text <> ''",
+                        of,
+                        &mut gone.quotes,
+                    )?;
+                }
+                Moderation::Channel { channel } => ids(
+                    conn,
+                    "channel = ?1 AND +id >= ?2",
+                    params![channel.to_lowercase(), since],
+                    &mut gone.lines,
+                )?,
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Removes what the user deleted. A line that only quotes it stays without
+/// the quote.
+pub fn forget(dir: &Path, forgets: &[Forget]) -> Result<usize, Error> {
+    if forgets.is_empty() {
+        return Ok(0);
+    }
+    thin(dir, |conn, gone| {
+        for f in forgets {
+            let until = first_id(f.until_ms.saturating_add(1));
+            // Narrowed by SQL, decided by `scrub`.
+            let cond = match f.scope {
+                Scope::All => {
+                    ids(conn, "id < ?1", [until], &mut gone.lines)?;
+                    continue;
+                }
+                Scope::Account => {
+                    let of = params![until, f.key];
+                    ids(conn, "id < ?1 AND account = ?2", of, &mut gone.lines)?;
+                    continue;
+                }
+                Scope::Message => {
+                    "((l.profile_id = 1 AND l.message_id = ?2)
+                      OR (l.reply_id = ?2 AND l.reply_id <> '')) AND ?1 > 0 AND ?3 IS NOT NULL"
+                }
+                Scope::Channel => "l.id < ?1 AND (l.channel_id = ?2 OR l.channel = ?3)",
+                Scope::Person => {
+                    "l.id < ?1 AND (l.author_id = ?2 OR l.author = ?3 OR l.reply_user_id = ?2
+                      OR l.reply_user = ?3 OR l.author_id = l.account)"
+                }
+            };
+            let mut stmt =
+                conn.prepare_cached(&format!("SELECT {COLUMNS} FROM lines l WHERE {cond}"))?;
+            let mut rows = stmt.query(params![until, f.key, f.login])?;
+            while let Some(r) = rows.next()? {
+                let (id, line) = read_line(r)?;
+                match scrub(&line, std::slice::from_ref(f)) {
+                    None => gone.lines.push(id),
+                    Some(new) if new != line => gone.quotes.push(id),
+                    Some(_) => {}
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
+/// The time of the newest line.
+pub fn newest_ms(dir: &Path) -> Result<Option<i64>, Error> {
+    let mut out: Option<i64> = None;
+    each(dir, |conn| {
+        let last: Option<i64> =
+            conn.query_row("SELECT max(id) / 1024 FROM lines", [], |r| r.get(0))?;
+        out = out.max(last);
+        // Files follow each other in time.
+        Ok(out.is_some())
+    })?;
+    Ok(out)
+}
+
+/// Deletes the files in `dir` that are a day old and the oldest ones over
+/// `limit` bytes. A file that is being read stays until the next time.
+/// `open` is told the path of a file before it goes.
+fn expire_files(dir: &Path, now_ms: i64, limit: u64, mut open: impl FnMut(&Path)) {
+    let mut total = 0;
+    for (created, path) in files(dir) {
+        // A file «from the future»: the clock was set back.
+        let old = now_ms - created >= KEEP_MS || created > now_ms + KEEP_MS;
+        total += file_size(&path);
+        if old || total > limit {
+            open(&path);
+            crate::repair::remove_db(&path);
         }
     }
 }
 
-/// Removes what the user deleted. Lines that only quote it go too.
-pub fn forget(dir: &Path, forgets: &[Forget]) -> Result<usize, Error> {
-    remove(dir, 0, |l| scrub(l, forgets).as_ref() != Some(l))
+/// Deletes what is a day old in the folders of all profiles under `root`
+/// ([`super::recent_root`]), also when no chat runs. With `profiles` — their
+/// folders, all there are — also the folders of nobody.
+pub fn tidy(root: &Path, now_ms: i64, profiles: Option<&[PathBuf]>) {
+    for e in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        let dir = e.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        if profiles.is_some_and(|known| !known.contains(&dir)) {
+            let _ = clear(&dir);
+        } else {
+            expire_files(&dir, now_ms, u64::MAX, |_| {});
+        }
+    }
 }
 
 /// Writes the stream of one profile. One writer per folder.
@@ -342,7 +539,10 @@ impl Writer {
     fn turn(&mut self, now_ms: i64) -> Result<&Connection, Error> {
         let limit = self.limit;
         let fits = |created: i64, path: &Path| {
-            (0..FILE_MS).contains(&(now_ms - created)) && file_size(path) < limit / 4
+            // Not when it was deleted under the open connection.
+            (0..FILE_MS).contains(&(now_ms - created))
+                && path.exists()
+                && file_size(path) < limit / 4
         };
         let next = match self.current.take() {
             Some(c) if fits(c.0, &c.1) => c,
@@ -376,17 +576,11 @@ impl Writer {
     /// Deletes the files that are a day old and the oldest ones over the
     /// limit. A file that is being read stays until the next time.
     pub fn expire(&mut self, now_ms: i64) {
-        let mut total = 0;
-        for (created, path) in files(&self.dir) {
-            // A file «from the future»: the clock was set back.
-            let old = now_ms - created >= KEEP_MS || created > now_ms + KEEP_MS;
-            total += file_size(&path);
-            if old || total > self.limit {
-                if self.current.as_ref().is_some_and(|(_, p, _)| *p == path) {
-                    self.current = None;
-                }
-                crate::repair::remove_db(&path);
+        let current = &mut self.current;
+        expire_files(&self.dir, now_ms, self.limit, |path| {
+            if current.as_ref().is_some_and(|(_, p, _)| p == path) {
+                *current = None;
             }
-        }
+        });
     }
 }

@@ -67,6 +67,7 @@ pub const USER_TABLES: &[&str] = &[
     "twitch_record_rules",
     "twitch_chat_lines",
     "twitch_chat_forgets",
+    "twitch_chat_marks",
     "twitch_chat_prefs",
     "sync_outbox",
 ];

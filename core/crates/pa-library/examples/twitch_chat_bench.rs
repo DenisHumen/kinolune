@@ -12,7 +12,8 @@
 
 use std::time::{Duration, Instant};
 
-use pa_library::twitch_chat::{self as chat, Line, WordFilter, recent};
+use pa_library::rusqlite::Connection;
+use pa_library::twitch_chat::{self as chat, Forget, Line, Moderation, Scope, WordFilter, recent};
 
 const NOW: i64 = 1_790_000_000_000;
 
@@ -85,6 +86,8 @@ fn line(rng: &mut Rng, i: i64, step_ms: i64) -> Line {
 struct Stats {
     total: Duration,
     worst: Duration,
+    /// Batches of more than 100 ms.
+    slow: u32,
 }
 
 fn feed(n: i64, step_ms: i64, batch: i64, mut write: impl FnMut(&[Line])) -> Stats {
@@ -92,6 +95,7 @@ fn feed(n: i64, step_ms: i64, batch: i64, mut write: impl FnMut(&[Line])) -> Sta
     let mut s = Stats {
         total: Duration::ZERO,
         worst: Duration::ZERO,
+        slow: 0,
     };
     let mut i = 0;
     while i < n {
@@ -104,6 +108,7 @@ fn feed(n: i64, step_ms: i64, batch: i64, mut write: impl FnMut(&[Line])) -> Sta
         let t = t.elapsed();
         s.total += t;
         s.worst = s.worst.max(t);
+        s.slow += u32::from(t > Duration::from_millis(100));
     }
     s
 }
@@ -112,10 +117,11 @@ fn report(name: &str, n: i64, s: &Stats, bytes: u64) {
     let n = u32::try_from(n).unwrap_or(u32::MAX);
     println!(
         "{name}: {n} lines, {:.3} ms a line, 50 lines a second take {:.2} % of a core, \
-         worst batch {:.0} ms, {} bytes a line",
+         worst batch {:.0} ms, {} over 100 ms, {} bytes a line",
         s.total.as_secs_f64() * 1000.0 / f64::from(n),
         s.total.as_secs_f64() * 50.0 * 100.0 / f64::from(n),
         s.worst.as_secs_f64() * 1000.0,
+        s.slow,
         bytes / u64::from(n)
     );
 }
@@ -138,6 +144,41 @@ fn time(name: &str, mut f: impl FnMut() -> usize) {
         first.as_secs_f64() * 1000.0,
         all[7].as_secs_f64() * 1000.0,
         all[14].as_secs_f64() * 1000.0
+    );
+}
+
+/// Runs `f` once while another connection to `db` writes all the time, as
+/// the progress of a film does.
+fn beside_a_writer(name: &str, db: &std::path::Path, f: impl FnOnce()) {
+    let running = std::sync::atomic::AtomicBool::new(true);
+    let (took, (n, worst, failed)) = std::thread::scope(|s| {
+        let film = s.spawn(|| {
+            let film: Connection = chat::connect(db).expect("opened");
+            let (mut n, mut worst, mut failed) = (0u32, Duration::ZERO, 0u32);
+            while running.load(std::sync::atomic::Ordering::Relaxed) {
+                let t = Instant::now();
+                if film
+                    .execute("UPDATE profiles SET position = position", [])
+                    .is_err()
+                {
+                    failed += 1;
+                }
+                worst = worst.max(t.elapsed());
+                n += 1;
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            (n, worst, failed)
+        });
+        let t = Instant::now();
+        f();
+        let took = t.elapsed();
+        running.store(false, std::sync::atomic::Ordering::Relaxed);
+        (took, film.join().expect("the writer"))
+    });
+    println!(
+        "  {name}: {:.0} ms; another writer: {n} writes, the longest {:.0} ms, {failed} failed",
+        took.as_secs_f64() * 1000.0,
+        worst.as_secs_f64() * 1000.0
     );
 }
 
@@ -203,6 +244,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         usize::try_from(chat::size(&conn, 1).expect("read").lines).unwrap_or(0)
     });
 
+    beside_a_writer("delete a person", &db, || {
+        let f = Forget::new(Scope::Person, "100123", "viewer_123", i64::MAX);
+        chat::forget(&conn, 1, &[f]).expect("deleted");
+    });
+    beside_a_writer("delete the tenth part, line by line", &db, || {
+        let f = Forget::all(NOW + n / 10 * 60_000);
+        chat::forget(&conn, 1, &[f]).expect("deleted");
+    });
+    beside_a_writer("delete everything", &db, || {
+        chat::forget(&conn, 1, &[Forget::all(NOW + n * 60_000)]).expect("deleted");
+    });
+
     // The crowd: a million lines within one file's time.
     let recent_dir = dir.path().join("recent");
     let mut w = recent::Writer::new(recent_dir.clone(), 64 << 30);
@@ -228,5 +281,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .expect("read")
             .len()
     });
+    let of = |what: Moderation| {
+        let t = Instant::now();
+        let gone = recent::moderate(&recent_dir, &[what], now).expect("moderated");
+        println!(
+            "  a moderator: {gone} lines, {:.1} ms",
+            t.elapsed().as_secs_f64() * 1000.0
+        );
+    };
+    of(Moderation::Message {
+        message_id: "unknown".into(),
+    });
+    for who in ["viewer_3999", "viewer_123", "viewer_0"] {
+        of(Moderation::Person {
+            channel: "test_channel".into(),
+            login: who.into(),
+        });
+    }
+    let t = Instant::now();
+    let gone = recent::forget(&recent_dir, &[Forget::all(now)]).expect("deleted");
+    println!(
+        "  delete everything: {gone} lines, {:.0} ms, {} bytes left",
+        t.elapsed().as_secs_f64() * 1000.0,
+        recent::size(&recent_dir)
+    );
     Ok(())
 }
