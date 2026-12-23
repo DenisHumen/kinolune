@@ -29,6 +29,7 @@ set -euo pipefail
 dnf -y -q install --setopt=install_weak_deps=False golang gcc pam-devel samba samba-client python3 >/dev/null
 export GOTOOLCHAIN=local GOFLAGS="-trimpath -mod=readonly" GOCACHE=/tmp/gocache GOPATH=/tmp/gopath
 cp -a /src/distro/admin /tmp/admin
+cp -a /src/distro/i18n /tmp/i18n
 cd /tmp/admin
 mkdir -p /usr/libexec/alpha
 CGO_ENABLED=1 go build -tags pam -o /usr/libexec/alpha/alpha-admin-priv ./cmd/alpha-admin-priv

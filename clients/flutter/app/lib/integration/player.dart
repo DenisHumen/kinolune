@@ -8,6 +8,7 @@ export 'package:pa_player/pa_player.dart'
         PlayRequest,
         PlaybackChapter,
         PlayerScreen,
+        PlayerScreenState,
         MusicPlayerController,
         // MUS-018 audiobooks
         AudiobookRequest,
