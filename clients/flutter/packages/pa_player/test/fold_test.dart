@@ -104,7 +104,7 @@ void main() {
       for (var i = 0; i < 4; i++)
         PlayRequest(uri: '/music/$i.flac', title: 'Track $i', artist: 'Artist'),
     ]);
-    await music.next();
+    music.next();
     _screen(t, _inner, _laptop);
     await t.pumpWidget(MaterialApp(home: NowPlayingScreen(controller: music)));
     await t.pump(const Duration(milliseconds: 500));

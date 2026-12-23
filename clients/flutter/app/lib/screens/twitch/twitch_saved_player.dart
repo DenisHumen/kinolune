@@ -17,7 +17,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaFold;
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
