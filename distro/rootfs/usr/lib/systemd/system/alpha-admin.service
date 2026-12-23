@@ -7,12 +7,14 @@
 [Unit]
 Description=Kinolune OS admin backend (alpha-admin)
 Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/admin
-After=network-online.target dbus.service alpha-admin-auth.socket
-Wants=network-online.target alpha-admin-auth.socket
+After=network-online.target dbus.service alpha-admin-auth.socket alpha-admin-console.socket
+Wants=network-online.target alpha-admin-auth.socket alpha-admin-console.socket
 
 [Service]
 Type=simple
 ExecStart=/usr/libexec/alpha/alpha-admin
+# The terminal interface (DIST-039); the service starts without it too.
+Sockets=alpha-admin-console.socket
 User=alpha-admin
 Group=alpha-admin
 # Read the journal of our services (GET /api/v1/services/{unit}/journal).

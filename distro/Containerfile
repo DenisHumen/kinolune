@@ -150,7 +150,7 @@ RUN set -eux; \
     # Enable/disable services according to rootfs/usr/lib/systemd/system-preset/.
     # Cockpit is shipped but off; the admin UI turns it on for LAN only (05 §5.1).
     systemctl preset alpha-media.service alpha-admin.service alpha-admin-auth.socket alpha-updated.service alpha-updated.socket \
-        alpha-admin-priv.socket alpha-admin-storage.socket alpha-samba-config.service alpha-ssh-firstboot.service alpha-var-restore.service \
+        alpha-admin-priv.socket alpha-admin-storage.socket alpha-admin-console.socket alpha-samba-config.service alpha-ssh-firstboot.service alpha-var-restore.service \
         smb.service wsdd.service avahi-daemon.service firewalld.service smartd.service \
         chronyd.service sshd.service cockpit.socket greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
         alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service alpha-pool-health.timer; \
