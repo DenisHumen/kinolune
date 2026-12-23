@@ -134,8 +134,8 @@ class _HomeScreenState extends State<HomeScreen> {
               watchedLast: services.watchedLast,
               hidden: services.continueHidden,
             );
-      _movies = lib.movies();
-      _shows = lib.shows();
+      _movies = homeTitles(lib, ItemKind.movie, family);
+      _shows = homeTitles(lib, ItemKind.show, family);
       _tracks = lib.tracks();
       // One subscription for the hero and the Continue row (QA-006: the
       // row leaves and re-enters the list while scrolling).

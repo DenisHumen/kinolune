@@ -284,4 +284,29 @@ void main() {
       );
     });
   });
+
+  test('Home reads a page of titles, all of them only for servers', () async {
+    // UI-076: the whole list of a large library held up the first frame.
+    final family = ValueNotifier(false);
+    final page = StreamController<String>.broadcast();
+    final all = StreamController<String>.broadcast();
+    final seen = <String>[];
+    final sub = homePageOrAll(
+      page: () => page.stream,
+      all: () => all.stream,
+      needsAll: () => family.value,
+      changes: family,
+    ).listen(seen.add);
+    await Future<void>.delayed(Duration.zero);
+    expect((page.hasListener, all.hasListener), (true, false));
+    page.add('page');
+    await Future<void>.delayed(Duration.zero);
+    family.value = true;
+    expect((page.hasListener, all.hasListener), (false, true));
+    all.add('all');
+    await Future<void>.delayed(Duration.zero);
+    expect(seen, ['page', 'all']);
+    await sub.cancel();
+    expect(all.hasListener, isFalse);
+  });
 }

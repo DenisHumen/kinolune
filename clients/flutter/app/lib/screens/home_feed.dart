@@ -11,12 +11,14 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart'
+    show Listenable, ValueListenable, visibleForTesting;
 
 import '../fakes/fake_home_catalog.dart';
 import '../fakes/fake_library.dart';
 import '../integration/library.dart';
 import '../library/continue_hidden.dart';
+import '../sources/server_family.dart' show ServerFamily;
 
 /// What a card of the Continue row is; shown as a type badge.
 enum ContinueKind { movie, episode, twitchVod }
@@ -386,6 +388,58 @@ Stream<T> latestOnChange<T>(Stream<void> ticks, Future<T> Function() run) {
   );
   return c.stream;
 }
+
+/// The titles of [kind] Home shows: its row and the hero's first pick.
+///
+/// UI-076: one page of the core's list, in the order of the section, not
+/// all of it: five thousand films held the main thread for a tenth of a
+/// second before the first frame. With servers of the user ([family]) the
+/// whole list is needed: their titles are compared with it.
+Stream<List<LibraryItem>> homeTitles(
+  Library lib,
+  ItemKind kind,
+  ServerFamily? family,
+) {
+  Stream<List<LibraryItem>> all() =>
+      kind == ItemKind.show ? lib.shows() : lib.movies();
+  if (lib is! RustLibrary) return all();
+  return homePageOrAll(
+    page: () => lib
+        .watchQuery(LibraryQuery(kind), limit: HomeFeed.rowLimit)
+        .map((p) => p.items),
+    all: all,
+    needsAll: () =>
+        family != null && (family.active || family.titles(kind).isNotEmpty),
+    changes: family,
+  );
+}
+
+/// [page], or [all] from the moment [needsAll] says so ([changes] tells
+/// when to ask).
+@visibleForTesting
+Stream<T> homePageOrAll<T>({
+  required Stream<T> Function() page,
+  required Stream<T> Function() all,
+  required bool Function() needsAll,
+  required Listenable? changes,
+}) => Stream.multi((c) {
+  bool? whole;
+  StreamSubscription<T>? sub;
+  void follow() {
+    final now = needsAll();
+    if (now == whole) return;
+    whole = now;
+    unawaited(sub?.cancel());
+    sub = (now ? all : page)().listen(c.add, onError: c.addError);
+  }
+
+  follow();
+  changes?.addListener(follow);
+  c.onCancel = () {
+    changes?.removeListener(follow);
+    return sub?.cancel();
+  };
+});
 
 /// The latest list of each stream, concatenated, from the first list of the
 /// first stream on (UI-076: Home waits for the library, not only for Twitch);

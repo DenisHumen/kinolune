@@ -1462,6 +1462,13 @@ class AppServices extends ChangeNotifier {
     subtitleSettings.value = SubtitleSettings.fromJson(
       _json(await preferences.read(Preferences.subtitleSettings)),
     );
+    // META-042: on unless the user turned it off; an old explicit 'true'
+    // already saw what the switch does. Before Home, which has the notice.
+    final frames = await preferences.read(Preferences.animeFrameSearch);
+    frameSearchNoticeSeen.value =
+        frames == 'true' ||
+        await preferences.read(Preferences.animeFrameSearchNotice) == 'seen';
+    animeFrameSearch.value = frames != 'false';
     profile.value = await _loadProfile(
       LocalProfile.fromJson(
         _json(await preferences.read(Preferences.localProfile)),
@@ -1502,7 +1509,12 @@ class AppServices extends ChangeNotifier {
       // Nobody waits for what failed.
       if (!joined) _joining!.complete();
       notifyListeners();
+      _startWork();
     }
+  }
+
+  /// Scans, sync and uploads go on, whatever of the services failed.
+  void _startWork() {
     unawaited(startWatching());
     unawaited(startSync());
     // UI-035: unfinished uploads go on; old trash is purged.
@@ -1552,13 +1564,7 @@ class AppServices extends ChangeNotifier {
           (offline?.network ?? OfflineNetwork.unmetered) ==
           OfflineNetwork.unmetered;
     }
-    // META-042: on unless the user turned it off; an old explicit 'true'
-    // already saw what the switch does.
-    final frames = await preferences.read(Preferences.animeFrameSearch);
-    frameSearchNoticeSeen.value =
-        frames == 'true' ||
-        await preferences.read(Preferences.animeFrameSearchNotice) == 'seen';
-    _applyAnimeFrameSearch(frames != 'false');
+    _applyAnimeFrameSearch(animeFrameSearch.value);
     await _applyAiFallback(await _loadAiFallback());
     final limit = int.tryParse(
       await preferences.read(Preferences.imageCacheMaxBytes) ?? '',

@@ -537,22 +537,35 @@ class _KinoluneAppState extends State<KinoluneApp> {
                           _services.secretNoticePending;
                       // PKG-018: always in the tree of full builds, empty until the
                       // daily check finds a release.
-                      // UI-076: its place is there before the updates are
-                      // open, so the page under it is not moved in the tree.
-                      const updatesPlace = AppFlavor.selfUpdate;
-                      final updates = updatesPlace ? _services.updates : null;
+                      // UI-076: the place of the banners is always there, so
+                      // the page under them is not moved in the tree.
+                      final updates = AppFlavor.selfUpdate
+                          ? _services.updates
+                          : null;
                       // BUG-016: nothing over the video while a player is open; the
                       // banners come back when it closes, unless dismissed. (The
                       // navigator moves by its global key, as when a banner is
                       // dismissed; collapsing a banner above a playing video in
                       // place breaks the player's semantics geometry.)
                       final player = PlayerScreen.anyOpen.value;
-                      if (player ||
-                          (!_showLibmpvWarning &&
-                              !secretNotice &&
-                              !updatesPlace)) {
-                        return _notices(child!);
-                      }
+                      if (player) return _notices(child!);
+                      // UI-076: known only once the secret store is open,
+                      // after the first screen: like the updates it takes
+                      // no room from the page, which would jump.
+                      final secrets = secretNotice
+                          ? _TopBanner(
+                              key: const ValueKey('secret-fallback-notice'),
+                              icon: Icons.lock_open_outlined,
+                              text: secretFallbackNotice(
+                                l,
+                                _services.secretStorage,
+                              ),
+                              action: l.secretsNoticeOk,
+                              safeTop: !tv && !_showLibmpvWarning,
+                              onAction: () =>
+                                  unawaited(_services.dismissSecretNotice()),
+                            )
+                          : null;
                       return _notices(
                         Column(
                           children: [
@@ -564,40 +577,29 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                 onAction: () =>
                                     setState(() => _showLibmpvWarning = false),
                               ),
-                            if (secretNotice)
-                              _TopBanner(
-                                key: const ValueKey('secret-fallback-notice'),
-                                icon: Icons.lock_open_outlined,
-                                text: secretFallbackNotice(
-                                  l,
-                                  _services.secretStorage,
-                                ),
-                                action: l.secretsNoticeOk,
-                                safeTop: !_showLibmpvWarning,
-                                onAction: () =>
-                                    unawaited(_services.dismissSecretNotice()),
-                              ),
                             Expanded(
-                              child: !updatesPlace
-                                  ? child!
-                                  // DSN-034: on TV the banner takes a slot
-                                  // under the pages, so they end above it:
-                                  // rows scroll into view and focus never
-                                  // goes under the glass. The sections
-                                  // capsule at the top stays reachable.
-                                  : tv
+                              // DSN-034: on TV the banner takes a slot
+                              // under the pages, so they end above it:
+                              // rows scroll into view and focus never
+                              // goes under the glass. The sections
+                              // capsule at the top stays reachable.
+                              child: tv
                                   ? Column(
                                       children: [
                                         Expanded(child: child!),
                                         // The slot is page, not a strip.
                                         ColoredBox(
                                           color: KColors.bgBase,
-                                          child: updates == null
-                                              ? null
-                                              : _updateBanner(
+                                          child: Column(
+                                            children: [
+                                              ?secrets,
+                                              if (updates != null)
+                                                _updateBanner(
                                                   updates,
                                                   tv: true,
                                                 ),
+                                            ],
+                                          ),
                                         ),
                                       ],
                                     )
@@ -613,22 +615,27 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                         Positioned.fill(child: child!),
                                         ValueListenableBuilder<double>(
                                           valueListenable: AppShell.chromeLeft,
-                                          builder: (_, left, banner) =>
+                                          builder: (_, left, banners) =>
                                               Positioned(
                                                 top: 0,
                                                 left: left,
                                                 right: 0,
-                                                child: banner!,
+                                                child: banners!,
                                               ),
-                                          child: updates == null
-                                              ? const SizedBox.shrink()
-                                              : _updateBanner(
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              ?secrets,
+                                              if (updates != null)
+                                                _updateBanner(
                                                   updates,
                                                   tv: false,
                                                   safeTop:
                                                       !_showLibmpvWarning &&
                                                       !secretNotice,
                                                 ),
+                                            ],
+                                          ),
                                         ),
                                       ],
                                     ),

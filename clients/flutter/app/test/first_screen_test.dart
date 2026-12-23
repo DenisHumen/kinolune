@@ -21,6 +21,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/services/secret_storage.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/availability.dart';
@@ -198,7 +199,13 @@ void main() {
       start.availability.attach(FakeAvailability());
       start.servers.attach(const NoServerFamilyLink());
       start.twitch.attach(const LocalTwitchBackend());
-      s.join((s) {});
+      // No keychain here: said over the page, which stays where it is.
+      s.join(
+        (s) => s.secretStorage = const SecretStorageInfo(
+          backend: 'encrypted-file',
+          fallbackKind: SecretFallbackKind.unavailable,
+        ),
+      );
       await t.pump();
       expect(t.getRect(_hero), hero);
       // Files and the test's own clock take turns.
@@ -211,6 +218,10 @@ void main() {
 
       expect(s.joined, isTrue);
       expect(s.managedSources, isNotEmpty);
+      expect(
+        find.byKey(const ValueKey('secret-fallback-notice')),
+        findsOneWidget,
+      );
       expect(events, contains(SyncEventKind.devicesChanged));
       expect(t.getRect(_hero), hero);
       expect(t.state(find.byType(AppShell)), same(shell));
@@ -221,6 +232,15 @@ void main() {
       await _end(t);
     });
   }
+
+  test('frames already agreed to are not asked about again', () async {
+    final start = _start(
+      preferences: MemoryPreferences()
+        ..values[Preferences.animeFrameSearchNotice] = 'seen',
+    );
+    await start.first(const []);
+    expect(start.services.frameSearchNoticeSeen.value, isTrue);
+  });
 
   testWidgets('a locked app shows the lock first, never what is under it', (
     t,
