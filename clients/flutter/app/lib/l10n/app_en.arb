@@ -566,7 +566,6 @@
   "addSourceErrorPermission": "Storage permission is needed to read media files.",
   "addSourceErrorSmbForm": "Use the form smb://host/share/folder",
   "addSourceFolder": "Folder",
-  "addSourceFolderTip": "Tip: a network share mounted by your system (e.g. via the file manager) also works as a folder.",
   "addSourcePassword": "Password (optional)",
   "addSourcePasswordHelper": "Kept in the system keychain",
   "addSourcePickerTitle": "Choose a media folder",
@@ -2256,6 +2255,10 @@
   "@errorUnreachable": {
     "description": "UI-044: error code unreachable."
   },
+  "familyClockDiverged": "Its clock is wrong",
+  "@familyClockDiverged": {
+    "description": "A member whose clock differs from the others by minutes."
+  },
   "familyConnected": "Connected",
   "@familyConnected": {
     "description": "A member linked with the others."
@@ -2266,6 +2269,20 @@
     "placeholders": {
       "name": {
         "type": "String"
+      }
+    }
+  },
+  "familyForget": "Forget",
+  "@familyForget": {
+    "description": "Button: takes a server that is gone for good off the list of the family."
+  },
+  "familyForgetConfirm": "Forget “{name}”? The other servers will stop waiting for it to catch up. If it connects again, it comes back.",
+  "@familyForgetConfirm": {
+    "description": "Confirmation of familyForget.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "NAS"
       }
     }
   },
@@ -2402,6 +2419,15 @@
   "@familyJoinWaitingTitle": {
     "description": "SYNC-015: the request is sent."
   },
+  "familyLag": "{count, plural, one{{count} change behind} other{{count} changes behind}}",
+  "@familyLag": {
+    "description": "How many changes a member of the server family does not have yet.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "familyMembers": "Family",
   "@familyMembers": {
     "description": "Header of the family members list."
@@ -2421,6 +2447,10 @@
   "familyNeedTwo": "Merging needs two Kinolune servers or more. Add another one in Sources.",
   "@familyNeedTwo": {
     "description": "Shown with fewer than two servers."
+  },
+  "familyNeedsUpdate": "Update this server",
+  "@familyNeedsUpdate": {
+    "description": "A member whose version is too old for the others."
   },
   "familyNotConnected": "Not connected yet",
   "@familyNotConnected": {
@@ -2516,6 +2546,16 @@
   "familySignIn": "Sign in",
   "@familySignIn": {
     "description": "Button of the owner sign-in dialog."
+  },
+  "familySilentSince": "No answer since {date}",
+  "@familySilentSince": {
+    "description": "A member silent for over 30 days: the others do not wait for it any more.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "3 Nov 2026"
+      }
+    }
   },
   "familySourceGone": "This server is out of reach right now",
   "@familySourceGone": {
@@ -2950,10 +2990,12 @@
   "@frameSearchNoticeBody": {
     "description": "Home card: what is sent to trace.moe to recognise anime (META-042)."
   },
+  "frameSearchNoticeMore": "Details",
   "frameSearchNoticeOk": "Got it",
   "@frameSearchNoticeOk": {
     "description": "Home card button: accept, frames may be sent (META-042)."
   },
+  "frameSearchNoticeShort": "Kinolune will send a few frames to trace.moe, a third-party site.",
   "frameSearchNoticeTitle": "Recognising anime by its frames",
   "@frameSearchNoticeTitle": {
     "description": "Home card title: one-time notice before the first frames go to trace.moe (META-042)."
@@ -6662,11 +6704,11 @@
   "@serverManageLibraries": {
     "description": "Heading of the server's libraries."
   },
-  "serverManageNoticeSwitch": "Tell about new servers on the network",
+  "serverManageNoticeSwitch": "Tell about new servers and your devices on the network",
   "@serverManageNoticeSwitch": {
     "description": "Settings switch: tell about new Kinolune servers on the network while the app is closed (SRV-023)."
   },
-  "serverManageNoticeSwitchSubtitle": "A notification when a new Kinolune server waits to be set up, also with the app closed",
+  "serverManageNoticeSwitchSubtitle": "A notification when a new Kinolune server waits to be set up or another device of yours appears, also with the app closed",
   "@serverManageNoticeSwitchSubtitle": {
     "description": "Subtitle of the new-server notice switch."
   },
@@ -7285,6 +7327,109 @@
   "@serverSetupTitle": {
     "description": "Title of the server setup screen."
   },
+  "serverTwitchAdd": "Record",
+  "@serverTwitchAdd": {
+    "description": "Button next to the channel field."
+  },
+  "serverTwitchAddEmpty": "Enter a channel name, the one in twitch.tv/name.",
+  "@serverTwitchAddEmpty": {
+    "description": "Nothing usable was typed."
+  },
+  "serverTwitchAddLabel": "Channel name or link",
+  "@serverTwitchAddLabel": {
+    "description": "Field: a Twitch login or a twitch.tv link."
+  },
+  "serverTwitchBlocked": "Recording Twitch broadcasts is turned off now. The server starts by itself when it is back on.",
+  "@serverTwitchBlocked": {
+    "description": "Signed in, but the signed remote config does not allow recording."
+  },
+  "serverTwitchBody": "The server records the broadcasts of the channels you pick by itself, with your computer and phone off.",
+  "@serverTwitchBody": {
+    "description": "What the section does."
+  },
+  "serverTwitchChannels": "Channels",
+  "@serverTwitchChannels": {
+    "description": "The channels the server records."
+  },
+  "serverTwitchDisabled": "Twitch recording is turned off in the server settings.",
+  "@serverTwitchDisabled": {
+    "description": "The server has [twitch] enabled = false."
+  },
+  "serverTwitchNoChannels": "None yet. Add a channel and the server records every broadcast of it.",
+  "@serverTwitchNoChannels": {
+    "description": "Empty list of channels."
+  },
+  "serverTwitchNoClientId": "The server has no Twitch application id, so it cannot sign in.",
+  "@serverTwitchNoClientId": {
+    "description": "The server has no Twitch client id."
+  },
+  "serverTwitchNotFound": "There is no channel “{name}” on Twitch.",
+  "@serverTwitchNotFound": {
+    "description": "Twitch does not know the login.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverTwitchNotSignedIn": "Sign the server in to Twitch first.",
+  "@serverTwitchNotSignedIn": {
+    "description": "The server lost its sign-in."
+  },
+  "serverTwitchOpenPage": "Open the page",
+  "@serverTwitchOpenPage": {
+    "description": "Opens the Twitch activation page in the browser."
+  },
+  "serverTwitchRemove": "Stop recording",
+  "@serverTwitchRemove": {
+    "description": "Removes the channel from the server."
+  },
+  "serverTwitchRemoved": "The server no longer records {name}",
+  "@serverTwitchRemoved": {
+    "description": "Snack bar after removing, with undo.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverTwitchRetentionSubtitle": "The server deletes old recordings by itself",
+  "@serverTwitchRetentionSubtitle": {
+    "description": "Under «Storage» of a channel recorded by the server."
+  },
+  "serverTwitchSignIn": "Sign the server in to Twitch",
+  "@serverTwitchSignIn": {
+    "description": "Button and dialog title: the server signs in to Twitch with a code."
+  },
+  "serverTwitchSignInAgain": "Get a new code",
+  "@serverTwitchSignInAgain": {
+    "description": "After a failed or expired sign-in."
+  },
+  "serverTwitchSignOut": "Sign out of Twitch",
+  "@serverTwitchSignOut": {
+    "description": "Signs the server out of Twitch."
+  },
+  "serverTwitchSignOutConfirm": "Sign the server out of Twitch? It stops recording; the list of channels stays.",
+  "@serverTwitchSignOutConfirm": {
+    "description": "Confirmation of the sign-out."
+  },
+  "serverTwitchSignedIn": "The server is signed in as {name}",
+  "@serverTwitchSignedIn": {
+    "description": "The Twitch account of the server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverTwitchTitle": "Twitch recordings",
+  "@serverTwitchTitle": {
+    "description": "Section of the own server: it records Twitch broadcasts by itself (SRV-016)."
+  },
+  "serverTwitchUnsupported": "This server cannot record Twitch. Update it.",
+  "@serverTwitchUnsupported": {
+    "description": "Shown after «record on the server» when the server is too old or built without Twitch."
+  },
   "settingsAboutApp": "About {appName}",
   "@settingsAboutApp": {
     "placeholders": {
@@ -7436,7 +7581,7 @@
   },
   "settingsAudioOutputHintWindows": "Auto sends Dolby (Atmos too) and DTS untouched to a receiver that takes them over HDMI or S/PDIF, and the receiver shows the format. Then other apps have no sound during the film, and the volume is set on the receiver. Always decode turns everything into PCM: right for speakers and headphones.",
   "@settingsAudioOutputHintWindows": {
-    "description": "Playback settings on Windows: explanation of the sound choice (PLAY-DSK-004)."
+    "description": "Playback settings on Windows and Linux: explanation of the sound choice (PLAY-DSK-004)."
   },
   "settingsAutoCheckFailed": "Last automatic check failed: {error}",
   "@settingsAutoCheckFailed": {
@@ -7729,7 +7874,7 @@
   "settingsMetadataTitle": "Metadata",
   "settingsMonitorFrameRate": "Match the monitor to the video",
   "@settingsMonitorFrameRate": {
-    "description": "Playback settings on Windows: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
+    "description": "Playback settings on Windows and Linux: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
   },
   "settingsMonitorFrameRateSubtitle": "In full screen the monitor switches to the film’s frame rate, so motion is smoother. The screen goes dark for a second or two.",
   "@settingsMonitorFrameRateSubtitle": {
@@ -7737,9 +7882,9 @@
   },
   "settingsMusicExclusive": "Exclusive output (bit-perfect)",
   "@settingsMusicExclusive": {
-    "description": "Music settings on Windows: the switch of WASAPI exclusive output (MUS-009). Keep the term bit-perfect."
+    "description": "Music settings on Windows and Linux: the switch of the exclusive output (MUS-009). Keep the term bit-perfect."
   },
-  "settingsMusicExclusiveSubtitle": "Other apps are silent while music plays. Marked “bit-perfect” when the volume is 100% and ReplayGain and the equalizer are off.",
+  "settingsMusicExclusiveSubtitle": "Other apps are silent while music plays, and the system volume may not work: turn your amplifier down first. Marked “bit-perfect” when the volume is 100% and ReplayGain and the equalizer are off.",
   "@settingsMusicExclusiveSubtitle": {
     "description": "Under the switch of exclusive output (MUS-009)."
   },
@@ -8667,6 +8812,7 @@
     "description": "Under the Emby sign-in form. Emby Connect is Emby's online account service; keep the name."
   },
   "sourcesEmpty": "No sources yet. Add a folder on this device or a network share.",
+  "sourcesErrorAlreadyAdded": "This folder is already in the library.",
   "sourcesErrorAuth": "Wrong user name or password, or this user has no access to the share.",
   "sourcesErrorDetails": "Details",
   "@sourcesErrorDetails": {
@@ -8726,7 +8872,6 @@
   },
   "sourcesFormAdvanced": "Advanced",
   "sourcesFormAutoScan": "Rescan automatically",
-  "sourcesFormAutoScanHint": "Local folders: soon after files change. Network sources: at start, when you come back to the app, when the network returns and every 15 minutes.",
   "sourcesFormDomain": "Domain (optional)",
   "sourcesFormEncryption": "Encryption",
   "sourcesFormEncryptionAuto": "When the server offers it",
@@ -8775,7 +8920,6 @@
   },
   "sourcesFormPasswordKeep": "Leave empty to keep the saved password.",
   "sourcesFormScanIntoLibrary": "Add files to the library",
-  "sourcesFormScanIntoLibraryHint": "Off: the source is kept, but its files are not indexed.",
   "sourcesFormSftpUrlHelper": "The folder is an absolute path on the server; /~/… is under your home folder, no folder is the home folder.",
   "sourcesFormSftpUrlHint": "sftp://nas.local/srv/media",
   "@sourcesFormSftpUrlHint": {
@@ -8804,12 +8948,12 @@
   "@sourcesFormSync": {
     "description": "Switch in the source form: copy this network source to the paired devices (SYNC-010)."
   },
-  "sourcesFormSyncHint": "Paired TVs, phones and computers get this source. Local folders stay on this device.",
+  "sourcesFormSyncHint": "On your paired TVs, phones and computers.",
   "sourcesFormSyncPassword": "Include the password",
   "@sourcesFormSyncPassword": {
     "description": "Switch under 'Sync to my devices': the password travels too."
   },
-  "sourcesFormSyncPasswordHint": "End-to-end encrypted: only your paired devices can read it. Off: enter the password on each device.",
+  "sourcesFormSyncPasswordHint": "Only your devices can read it.",
   "sourcesFormTlsPin": "Certificate fingerprint (optional)",
   "sourcesFormTlsPinHelper": "For a self-signed certificate: its SHA-256 fingerprint.",
   "sourcesFormUrl": "Server address",
@@ -11301,6 +11445,14 @@
       }
     }
   },
+  "twitchRecordHere": "On this device",
+  "@twitchRecordHere": {
+    "description": "Records the current broadcast here."
+  },
+  "twitchRecordHereHint": "This broadcast, while Kinolune runs",
+  "@twitchRecordHereHint": {
+    "description": "Under «On this device»."
+  },
   "twitchRecordLive": "Record",
   "@twitchRecordLive": {
     "description": "Button of the live players that starts recording the broadcast (TWI-035, full builds)."
@@ -11356,6 +11508,31 @@
   "@twitchRecordLiveTooltip": {
     "description": "Tooltip of the Record button (TWI-035)."
   },
+  "twitchRecordOnServer": "On the server “{name}”",
+  "@twitchRecordOnServer": {
+    "description": "Records the channel on the own server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchRecordOnServerDone": "The server “{server}” records {channel}. Change it in Settings → Server.",
+  "@twitchRecordOnServerDone": {
+    "description": "Snack bar after choosing the server.",
+    "placeholders": {
+      "server": {
+        "type": "String"
+      },
+      "channel": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchRecordOnServerHint": "This and every next broadcast of the channel, even with this device off",
+  "@twitchRecordOnServerHint": {
+    "description": "Under «On the server»."
+  },
   "twitchRecordReadyBody": "It is in Recordings and downloads.",
   "@twitchRecordReadyBody": {
     "description": "Body of the notification of a finished recording (TWI-035)."
@@ -11370,8 +11547,12 @@
     }
   },
   "twitchRecordWarningAccept": "I understand",
-  "twitchRecordWarningBody": "Recordings are for your personal use only: Twitch's Terms of Service do not allow sharing or republishing them. Kinolune records on this device, keeps ads as Twitch shows them and does not bypass sub-only or other restrictions.",
+  "twitchRecordWarningBody": "Recordings are for your personal use only: Twitch's Terms of Service do not allow sharing or republishing them. Kinolune records for you, keeps ads as Twitch shows them and does not bypass sub-only or other restrictions.",
   "twitchRecordWarningTitle": "Record broadcasts?",
+  "twitchRecordWhereTitle": "Record where?",
+  "@twitchRecordWhereTitle": {
+    "description": "Choice after «Record» when the user has an own server."
+  },
   "twitchRecordingActive": "Recording",
   "twitchRecordingGaps": "{count, plural, one{{count} gap} other{{count} gaps}}",
   "@twitchRecordingGaps": {
@@ -11485,6 +11666,45 @@
   "twitchRemoteLinkOpen": "Open",
   "@twitchRemoteLinkOpen": {
     "description": "Button of the link card."
+  },
+  "twitchRemotePlayNotice": "Continue from “{device}”",
+  "@twitchRemotePlayNotice": {
+    "description": "Phone card: the TV sent the stream it plays.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchRemotePlayNoticeSome": "Continue from another device",
+  "@twitchRemotePlayNoticeSome": {
+    "description": "Same card when the device name is unknown."
+  },
+  "twitchRemotePlayOpen": "Watch here",
+  "@twitchRemotePlayOpen": {
+    "description": "Button of that card: plays the stream on the phone."
+  },
+  "twitchRemoteReplyBody": "The stream plays on “{device}”",
+  "@twitchRemoteReplyBody": {
+    "description": "Body of the reply card on the phone.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchRemoteReplyBodySome": "The stream plays on another device",
+  "@twitchRemoteReplyBodySome": {
+    "description": "Same body when the device name is unknown."
+  },
+  "twitchRemoteReplyNotice": "Reply in the chat of {channel}",
+  "@twitchRemoteReplyNotice": {
+    "description": "Phone card: the TV user wants to write in the chat of a channel.",
+    "placeholders": {
+      "channel": {
+        "type": "String"
+      }
+    }
   },
   "twitchRemoteSignInBody": "The code is already filled in: confirm on the Twitch page",
   "@twitchRemoteSignInBody": {
@@ -11709,6 +11929,18 @@
   "twitchTabSchedule": "Schedule",
   "twitchTabSearch": "Search",
   "twitchTabVods": "Videos",
+  "twitchTvPanelLabel": "Stream information",
+  "@twitchTvPanelLabel": {
+    "description": "Screen reader name of the TV player's panel opened with the down key."
+  },
+  "twitchTvPanelReply": "Reply from your phone",
+  "@twitchTvPanelReply": {
+    "description": "TV panel button: a card on the phone opens the chat of this stream."
+  },
+  "twitchTvPanelShowOnPhone": "Show on your phone",
+  "@twitchTvPanelShowOnPhone": {
+    "description": "TV panel button: a card on the phone plays this stream there."
+  },
   "twitchUnfollow": "Unfollow",
   "twitchUnfollowMessage": "The channel leaves your Kinolune favorites. Twitch lets apps only read follows, so the channel page opens on Twitch: press «Unfollow» there.",
   "twitchUnfollowOpened": "Press «Unfollow» on Twitch and come back — the button will update.",

@@ -5,4 +5,8 @@
     <string name="server_notice_channel">Новые серверы</string>
     <string name="server_notice_title">Найден новый сервер Kinolune</string>
     <string name="server_notice_body">«%1$s» — нажмите, чтобы настроить</string>
+    <string name="family_notice_channel">Ваши устройства</string>
+    <string name="family_notice_title">Найдено ваше устройство «%1$s»</string>
+    <string name="family_notice_body">Объедините, чтобы прогресс и медиатека были общими.</string>
+    <string name="family_notice_body_same">На нём тот же источник. Объедините, чтобы прогресс и медиатека были общими.</string>
 </resources>

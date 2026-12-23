@@ -40,6 +40,7 @@ import 'smb_setup.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/shift_guard.dart';
+import '../platform/folder_access.dart';
 
 /// Opens the add flow. With [type] the kind chooser is skipped; with
 /// [discovered] (a share from [SourceKindList]) the form is prefilled.
@@ -783,8 +784,8 @@ class _SourceFormState extends State<SourceForm> {
   Future<void> _browse() async {
     final l = context.l10n;
     try {
-      final dir = await FilePicker.getDirectoryPath(
-        dialogTitle: l.addSourcePickerTitle,
+      final dir = await FolderAccess.instance.pick(
+        title: l.addSourcePickerTitle,
       );
       if (dir != null) setState(() => _folder.text = dir);
     } catch (e) {
@@ -1017,8 +1018,6 @@ class _SourceFormState extends State<SourceForm> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        Text(l.addSourceFolderTip, style: theme.textTheme.bodySmall),
         if (_pickerError != null) ...[
           const SizedBox(height: 8),
           CalmErrorText(_pickerError!, style: theme.textTheme.bodySmall),
@@ -1214,7 +1213,6 @@ class _SourceFormState extends State<SourceForm> {
           contentPadding: EdgeInsets.zero,
           value: _scanIntoLibrary,
           title: Text(l.sourcesFormScanIntoLibrary),
-          subtitle: Text(l.sourcesFormScanIntoLibraryHint),
           onChanged: (v) => setState(() => _scanIntoLibrary = v),
         ),
       // LIB-005 watcher: events for local folders, a timer for the rest.
@@ -1224,7 +1222,6 @@ class _SourceFormState extends State<SourceForm> {
           contentPadding: EdgeInsets.zero,
           value: _autoScan,
           title: Text(l.sourcesFormAutoScan),
-          subtitle: Text(l.sourcesFormAutoScanHint),
           onChanged: (v) => setState(() => _autoScan = v),
         ),
       // SYNC-010: network sources can follow the user to paired devices.

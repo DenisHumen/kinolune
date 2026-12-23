@@ -158,5 +158,23 @@ void main() {
       'This device / Lantern / S01E01.mkv',
     );
     expect(displayFilePath(l, '/media/Films/A.mkv'), '/media/Films/A.mkv');
+    // BUG-220: a folder of «Files» by its name, not by the way to it.
+    const id = '01234567-89AB-CDEF-0123-456789ABCDEF';
+    expect(
+      displayFilePath(
+        l,
+        '/private/var/mobile/Containers/Shared/AppGroup/$id/'
+        'File Provider Storage/Films/',
+      ),
+      'File Provider Storage / Films',
+    );
+    expect(
+      displayFilePath(
+        l,
+        '/private/var/mobile/Library/Mobile Documents/'
+        'com~apple~CloudDocs/Films',
+      ),
+      'Films',
+    );
   });
 }

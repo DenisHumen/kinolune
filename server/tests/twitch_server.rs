@@ -182,6 +182,34 @@ async fn the_server_starts_recording_within_two_minutes_of_a_broadcast_start() {
     let (_, status) = http(addr, "GET", "/api/v1/twitch", "").await;
     assert_eq!(status["recordings_started"], 1, "{status}");
 
+    // The recordings are a library of personal videos: a finished one shows
+    // up by itself.
+    let file = data.join("recordings/somebody [7001]/2026/Test broadcast [s1]");
+    std::fs::create_dir_all(&file).unwrap();
+    std::fs::write(file.join("Test broadcast [s1].mkv"), b"not a real video").unwrap();
+    let library = loop {
+        let (_, list) = http(addr, "GET", "/api/v1/libraries/status", "").await;
+        let found = list["libraries"]
+            .as_array()
+            .and_then(|l| l.iter().find(|l| l["name"] == "Twitch").cloned());
+        if let Some(l) = found.filter(|l| l["files"] == 1) {
+            break l;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "the recording is not in the library: {list}"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+    assert_eq!(library["content"], "personal", "{library}");
+    // Removed by the owner, it stays removed.
+    let path = format!("/api/v1/libraries/{}", library["id"]);
+    let (code, body) = http(addr, "DELETE", &path, "").await;
+    assert!((200..300).contains(&code), "{code} {body}");
+    engine.rules_changed().await;
+    let (_, list) = http(addr, "GET", "/api/v1/libraries/status", "").await;
+    assert!(!list.to_string().contains("\"Twitch\""), "{list}");
+
     // Removing the rule leaves nothing to watch.
     let (code, _) = http(
         addr,

@@ -89,6 +89,9 @@ class FakeServerFamilyLink implements ServerFamilyLink {
       ),
   ];
 
+  /// Members of the family that are not among the app's servers.
+  final extraMembers = <FamilyMemberState>[];
+
   FamilyCatalogSnapshot _unite(bool Function(FakeFamilyTitle t) keep) {
     final out = <String, FamilyTitle>{};
     for (final s in servers) {
@@ -201,7 +204,10 @@ class FakeFamilyAdmin implements FamilyAdmin {
               serverId: o.serverId,
               address: o.peerAddress,
               connected: o.online,
+              name: o.name,
+              lagOps: 0,
             ),
+        if (key != null) ...link.extraMembers,
       ],
     );
   }
@@ -216,6 +222,13 @@ class FakeFamilyAdmin implements FamilyAdmin {
     server
       ..key = key
       ..peers = peers;
+  }
+
+  @override
+  Future<void> removeMember(String serverId) async {
+    _check();
+    link.calls.add('remove $serverId on ${server.name}');
+    link.extraMembers.removeWhere((m) => m.serverId == serverId);
   }
 
   @override
