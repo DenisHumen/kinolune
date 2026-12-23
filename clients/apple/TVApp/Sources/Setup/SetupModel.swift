@@ -159,14 +159,6 @@ final class SetupModel: ObservableObject {
         await fillArrived()
     }
 
-    /// A source that another device added, or a scan the app did not finish.
-    /// The core names a source whose server did not answer again (BUG-266).
-    func fillArrived() async {
-        guard let service else { return }
-        let waiting = await Task.detached { service.sourcesToFill() }.value
-        for id in waiting where asked.insert(id).inserted { fill(source: id) }
-    }
-
     /// BUG-266: a source that did not answer before does now: a scan tried
     /// while its server was off does not count.
     func answers(source id: Int64) {
@@ -175,6 +167,14 @@ final class SetupModel: ObservableObject {
         guard !stoppedByHand else { return }
         asked.remove(id)
         Task { await fillArrived() }
+    }
+
+    /// A source that another device added, or a scan the app did not finish.
+    /// The core names a source whose server did not answer again (BUG-266).
+    func fillArrived() async {
+        guard let service else { return }
+        let waiting = await Task.detached { service.sourcesToFill() }.value
+        for id in waiting where asked.insert(id).inserted { fill(source: id) }
     }
 
     // MARK: The phone
