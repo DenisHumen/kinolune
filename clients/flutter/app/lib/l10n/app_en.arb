@@ -4970,6 +4970,14 @@
   "nextcloudUntrusted": "The server's certificate is not signed by a known authority (a self-signed certificate). Trust it only if this fingerprint is the one of your server:",
   "nextcloudUseAppPassword": "Use an app password",
   "nextcloudWaiting": "Waiting for access to be granted…",
+  "noticeActionLater": "In an hour",
+  "@noticeActionLater": {
+    "description": "Button of a notification about a title, also on the watch: shows it again in an hour (EXT-003)."
+  },
+  "noticeActionTv": "On the TV",
+  "@noticeActionTv": {
+    "description": "Button of a notification about a title, also on the watch: plays it on the TV (EXT-003)."
+  },
   "noticeDownloadOffline": "Downloaded: available offline",
   "noticeDownloadTwitch": "Download finished",
   "noticeDownloadsOffline": "{count, plural, one{{count} download is ready} other{{count} downloads are ready}}",
@@ -5052,9 +5060,81 @@
   "@noticeOpen": {
     "description": "UI-026: default primary button of an in-app notice card."
   },
+  "noticeOpenOnPhone": "Open Kinolune on iPhone",
+  "@noticeOpenOnPhone": {
+    "description": "Notification after a button that could not be carried out (EXT-003)."
+  },
   "noticePlay": "Play",
   "noticeRecordingSaved": "Recording saved",
   "noticeResumeHere": "Resume here",
+  "noticeTitleGone": "Not in the library any more",
+  "@noticeTitleGone": {
+    "description": "Notification after «On the TV»: the title is gone."
+  },
+  "noticeTvCannotOpen": "{device} cannot open the file",
+  "@noticeTvCannotOpen": {
+    "description": "Notification after «On the TV»: why the title does not play there.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room"
+      }
+    }
+  },
+  "noticeTvDisabled": "Control is turned off on {device}",
+  "@noticeTvDisabled": {
+    "description": "Notification after «On the TV»: why the title does not play there.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room"
+      }
+    }
+  },
+  "noticeTvNoFile": "{device} does not have this file",
+  "@noticeTvNoFile": {
+    "description": "Notification after «On the TV»: why the title does not play there.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room"
+      }
+    }
+  },
+  "noticeTvNone": "Open Kinolune on the TV",
+  "@noticeTvNone": {
+    "description": "Notification after «On the TV»: no TV is in the network."
+  },
+  "noticeTvOpenThere": "Open Kinolune on {device} and choose your profile",
+  "@noticeTvOpenThere": {
+    "description": "Notification after «On the TV»: why the title does not play there.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room"
+      }
+    }
+  },
+  "noticeTvSilent": "{device} does not answer",
+  "@noticeTvSilent": {
+    "description": "Notification after «On the TV»: why the title does not play there.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room"
+      }
+    }
+  },
+  "noticeTvSlow": "{device} is taking long to start",
+  "@noticeTvSlow": {
+    "description": "Notification after «On the TV»: why the title does not play there.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room"
+      }
+    }
+  },
   "noticeTwitchVideo": "Twitch video",
   "noticeWatch": "Watch",
   "offlineActionCancel": "Cancel",
@@ -8424,7 +8504,7 @@
   "@settingsTwitchLiveDesktop": {
     "description": "Subtitle of the live notifications switch on desktop."
   },
-  "settingsTwitchLiveIos": "Only while Kinolune is open: iOS does not let apps check in the background reliably.",
+  "settingsTwitchLiveIos": "Arrive while Kinolune runs; iOS may stop it",
   "@settingsTwitchLiveIos": {
     "description": "Subtitle of the live notifications switch on iOS."
   },

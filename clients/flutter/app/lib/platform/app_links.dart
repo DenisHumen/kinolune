@@ -9,6 +9,7 @@
 // * `kinolune://twitch/live/<login>` — a channel's live stream (BUG-028:
 //   opens the player without a Twitch sign-in, as the VOD link does);
 // * `kinolune://search?q=<text>` — Search with the query;
+// * `kinolune://downloads` — «Downloads» (EXT-003, a notification);
 // * `kinolune://remote/<device>` — the remote of a device that plays
 //   (UI-050, a tap on the Dynamic Island);
 // * `kinolune://oauth?code=…&state=…` — a cloud sign-in coming back
@@ -36,6 +37,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../files/library_upload.dart' show openDownloadsScreen;
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../remote/remote_ui.dart' show openRemote;
@@ -99,6 +101,8 @@ sealed class AppLink {
       case 'search' when seg.isEmpty:
         final q = (u.queryParameters['q'] ?? '').trim();
         return q.isEmpty ? null : SearchLink(q);
+      case 'downloads' when seg.isEmpty:
+        return const DownloadsLink();
       case 'remote' when seg.length == 1:
         return RemoteLink(seg.first);
       // BUG-072: «Найдено ваше устройство» told while the app was closed.
@@ -208,6 +212,11 @@ class TwitchLiveLink extends AppLink {
 class RemoteLink extends AppLink {
   const RemoteLink(this.deviceId);
   final String deviceId;
+}
+
+/// «Downloads» (EXT-003).
+class DownloadsLink extends AppLink {
+  const DownloadsLink();
 }
 
 /// Home, where the card joins this device with the others (BUG-072).
@@ -365,6 +374,9 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       // Nothing plays there any more: the app is just open.
       if (services.remote[deviceId] == null) return;
       await openRemote(shell.context, services.remote, deviceId);
+    case DownloadsLink():
+      final ctx = homeNav()?.context;
+      if (ctx != null && ctx.mounted) openDownloadsScreen(ctx);
     case FamilyJoinLink():
       homeNav();
     case SearchLink(:final query):
@@ -430,6 +442,12 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       final item = await services.library.item(id);
       if (item == null) {
         debugPrint('Link to an unknown item');
+        return;
+      }
+      // A track has no page of its own (EXT-003: its download is ready).
+      if (link is ItemLink && item.kind == ItemKind.track) {
+        final ctx = homeNav()?.context;
+        if (ctx != null && ctx.mounted) openDownloadsScreen(ctx);
         return;
       }
       final showId = item.showId;

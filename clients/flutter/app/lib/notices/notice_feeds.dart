@@ -42,6 +42,7 @@ import 'availability_notices.dart';
 import 'in_app_notices.dart';
 import 'new_media_banner.dart' show maxNoticeMedia, noticeMediaPage;
 import 'notifier.dart';
+import 'title_notices.dart';
 
 /// How often the Twitch download and recording queues are read.
 const twitchQueuePoll = Duration(seconds: 30);
@@ -77,9 +78,14 @@ Future<LibraryItem> waitForArt(
 }
 
 class NoticeFeeds {
-  NoticeFeeds(this.services);
+  NoticeFeeds(this.services, {TitleNotices? titles})
+    : _titles = titles ?? TitleNotices(services);
 
   final AppServices services;
+
+  /// EXT-003: the same news as a system notification, while the app is away.
+  final TitleNotices _titles;
+  AppLifecycleListener? _lifecycle;
 
   InAppNotices get notices => services.notices;
 
@@ -101,6 +107,7 @@ class NoticeFeeds {
       return;
     }
     _started = true;
+    _lifecycle = AppLifecycleListener(onResume: _titles.cameBack);
     _profileId = services.profileControl.active?.id;
     _listen(services.profileControl, _onProfile);
     _followLibrary();
@@ -158,6 +165,7 @@ class NoticeFeeds {
     services.removeListener(_waitLoaded);
     _poll?.cancel();
     _availability?.dispose();
+    _lifecycle?.dispose();
     for (final s in _subs) {
       unawaited(s.cancel());
     }
@@ -190,6 +198,7 @@ class NoticeFeeds {
     _seen.clear();
     _since = null;
     services.achievements.profileChanged();
+    _titles.profileChanged();
   }
 
   // --------------------------------------------------------------- repair
@@ -265,6 +274,7 @@ class NoticeFeeds {
       if (at != null && (_since == null || at.isAfter(_since!))) _since = at;
     }
     if (fresh.isEmpty || _restricted) return;
+    if (kind == ItemKind.episode) unawaited(_titles.episodes(fresh));
     if (_batchId == null || !notices.contains(_batchId!)) {
       _batchId = 'library-${++_batchSeq}';
       _batch.clear();
@@ -587,6 +597,9 @@ class NoticeFeeds {
           : 'i${d.itemId}';
       final prev = _offline[key];
       _offline[key] = d.state;
+      if (_offlineSeeded && prev == null && d.state.isActive) {
+        unawaited(_titles.askOnce());
+      }
       final finished =
           d.state == OfflineState.done && (prev == null || prev.isActive);
       if (_offlineSeeded &&
@@ -594,6 +607,7 @@ class NoticeFeeds {
           prev != OfflineState.done &&
           off.isVisible(d)) {
         _downloaded(d);
+        unawaited(_titles.downloaded(d.itemId, d.title));
       }
     }
     _offlineSeeded = true;

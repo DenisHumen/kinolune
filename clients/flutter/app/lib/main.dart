@@ -585,6 +585,9 @@ Future<void> main(List<String> args) async {
     collectAndroidExitReasons(Diagnostics.instance, services.preferences),
   );
   _watchLiveNotifications(services);
+  // EXT-003: the buttons of notifications and the tap that started the app;
+  // the permission is not asked for here.
+  if (Platform.isIOS) unawaited(pluginNotifier.setUp());
   unawaited(services.serverNotices?.start());
   // BUG-072: «Найдено ваше устройство» while the app runs, not with demo
   // data. A TV only shares the marks of its sources: the banner on Home is

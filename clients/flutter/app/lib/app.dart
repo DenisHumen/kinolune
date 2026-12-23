@@ -31,6 +31,8 @@ import 'achievements/foreign_player.dart';
 import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
 import 'personal/personal_screen.dart' show PersonalPrivacy;
+import 'platform/app_links.dart'
+    show AppLink, AppLinkQueue, DownloadsLink, ItemLink;
 import 'platform/app_menu.dart';
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
@@ -166,6 +168,13 @@ class _KinoluneAppState extends State<KinoluneApp> {
     // BUG-072: «Найдено ваше устройство» opens Home with the join offer.
     if (isFamilyNoticeLink(payload)) {
       _onFamilyNotice(payload);
+      return;
+    }
+    // EXT-003: a download that is ready, a new episode. The link waits for
+    // the shell, and so for a lock or the profile picker.
+    final link = AppLink.parse(payload);
+    if (link is ItemLink || link is DownloadsLink) {
+      AppLinkQueue.instance.add(link!);
       return;
     }
     final login = twitchChannelOfPayload(payload);
