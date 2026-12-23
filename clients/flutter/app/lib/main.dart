@@ -112,6 +112,11 @@ import 'notices/push_relay.dart';
 import 'sources/plus_relay.dart';
 import 'platform/folder_access.dart';
 
+/// The engine of every player instead of libmpv, for the end-to-end test
+/// (integration_test/journey_test.dart, QA-004); set before [main].
+@visibleForTesting
+PlayerEngineFactory? debugPlayerEngineFactory;
+
 Future<void> main(List<String> args) async {
   KinoluneBinding.ensureInitialized();
   // BUG-211: VoiceOver and «Reduce motion» of a Mac.
@@ -492,6 +497,7 @@ Future<void> main(List<String> args) async {
   }
   services = AppServices(
     library: library,
+    playerEngineFactory: debugPlayerEngineFactory,
     secureStore: PlatformSecureStore(),
     v0SourceIds: v0SourceIds,
     movedFolders: movedFolders,

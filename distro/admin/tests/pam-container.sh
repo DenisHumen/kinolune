@@ -29,6 +29,8 @@ fi
 dnf -y -q install --setopt=install_weak_deps=False golang gcc pam-devel dbus-daemon passwd >/dev/null
 # Work on a copy: the source is mounted read-only.
 cp -a /src/distro/admin /work
+# go.mod replaces the shared strings module with ../i18n.
+cp -a /src/distro/i18n /i18n
 cd /work
 
 install -m 0644 /src/distro/rootfs/etc/pam.d/alpha-admin /etc/pam.d/alpha-admin

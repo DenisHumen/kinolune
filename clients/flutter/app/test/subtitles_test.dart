@@ -18,7 +18,6 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart' show PlayerScreen, PlayerScreenState;
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
