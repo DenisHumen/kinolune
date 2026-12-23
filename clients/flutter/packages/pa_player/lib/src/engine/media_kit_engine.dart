@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert' show jsonDecode;
 import 'dart:io' show File, Platform;
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
@@ -1608,7 +1609,13 @@ class MediaKitEngine
     try {
       final vid = await p.getProperty('vid');
       await p.setProperty('wid', '${target.handle}');
-      await p.setProperty('gpu-api', 'd3d11');
+      if (Platform.isMacOS) {
+        // The Metal layer, through MoltenVK.
+        await p.setProperty('gpu-api', 'vulkan');
+        await p.setProperty('gpu-context', 'moltenvk');
+      } else {
+        await p.setProperty('gpu-api', 'd3d11');
+      }
       // The film's own colours and brightness go to the monitor.
       await p.setProperty('target-colorspace-hint', 'yes');
       await p.setProperty('vo', 'gpu-next');
@@ -1695,7 +1702,8 @@ class MediaKitEngine
 /// Channel `app.kinolune/engine`, method `shutdown` (ADR-0068): the Android
 /// host destroys a Flutter engine that outlived its activity only after the
 /// libmpv players in it are gone; a player left running would call back
-/// into the dead isolate and crash the process.
+/// into the dead isolate and crash the process. A computer asks before it
+/// quits (BUG-253), with the same end if a film is still on.
 class EngineShutdown {
   EngineShutdown._();
 
@@ -1703,8 +1711,13 @@ class EngineShutdown {
   static bool _listening = false;
 
   static void ensureListening() {
-    if (_listening || kIsWeb || !Platform.isAndroid) return;
+    if (_listening || kIsWeb || Platform.isIOS) return;
+    if (Platform.environment.containsKey('FLUTTER_TEST')) return;
     _listening = true;
+    if (!Platform.isAndroid) {
+      onExit(MediaKitEngine.disposeAll);
+      return;
+    }
     const MethodChannel(channelName).setMethodCallHandler((call) async {
       if (call.method != 'shutdown') return null;
       debugPrint(
@@ -1714,6 +1727,23 @@ class EngineShutdown {
       return null;
     });
   }
+
+  /// Runs [dispose] before the app quits. One that hangs, on a dead network
+  /// folder say, does not keep the app open longer than [limit].
+  @visibleForTesting
+  static AppLifecycleListener onExit(
+    Future<void> Function() dispose, {
+    Duration limit = const Duration(seconds: 3),
+  }) => AppLifecycleListener(
+    onExitRequested: () async {
+      try {
+        await dispose().timeout(limit);
+      } catch (e) {
+        debugPrint('engine: players at the exit: $e');
+      }
+      return AppExitResponse.exit;
+    },
+  );
 }
 
 /// Flags of one track in mpv's `track-list`.
