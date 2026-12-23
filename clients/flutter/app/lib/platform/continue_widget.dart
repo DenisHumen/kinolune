@@ -258,8 +258,17 @@ class ContinueWidget {
     unawaited(_call('clear'));
   }
 
+  /// The app is not in front: iOS may stop it before a timer fires.
+  static bool get _away => switch (WidgetsBinding.instance.lifecycleState) {
+    AppLifecycleState.hidden || AppLifecycleState.paused => true,
+    _ => false,
+  };
+
   void _schedule() {
-    if (!_on || (_timer?.isActive ?? false)) return;
+    if (!_on) return;
+    // The place the player saves on the way out comes after [onHide].
+    if (_away) return _publish();
+    if (_timer?.isActive ?? false) return;
     _timer = Timer(delay, _publish);
   }
 
@@ -287,7 +296,13 @@ class ContinueWidget {
         if (missing is! List) return;
         // The row may have come again meanwhile, or be gone (a lock).
         for (final c in _cards ?? const <ContinueCard>[]) {
-          if (missing.contains(c.poster)) unawaited(_load(c));
+          if (!missing.contains(c.poster)) continue;
+          if (posters.containsKey(c.poster)) {
+            // Sent and not taken: the same bytes again would not help.
+            _failed.add(c.poster!);
+          } else {
+            unawaited(_load(c));
+          }
         }
       }),
     );

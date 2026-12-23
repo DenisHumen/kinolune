@@ -42,7 +42,7 @@ struct ContinueSnapshot: Codable, Equatable {
 
 /// The files of the snapshot in the App Group container.
 struct ContinueStore: Equatable {
-  /// App Group of the app and its widgets (Runner.entitlements).
+  /// App Group of the app and its widgets (Runner/AppGroup.entitlements).
   static let appGroup = "group.app.kinolune"
   /// Cards of the largest widget.
   static let limit = 8

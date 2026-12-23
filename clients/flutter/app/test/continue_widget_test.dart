@@ -6,6 +6,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
@@ -45,6 +46,9 @@ class _Container {
   List<Map<Object?, Object?>>? items;
   final posters = <String, Uint8List>{};
   int publishes = 0;
+
+  /// Posters cannot be stored.
+  bool refusesPosters = false;
   int clears = 0;
 
   List<Object?> get ids => [for (final i in items ?? const []) i['id']];
@@ -61,7 +65,9 @@ class _Container {
         publishes++;
         final args = call.arguments as Map<Object?, Object?>;
         items = (args['items']! as List).cast<Map<Object?, Object?>>();
-        posters.addAll((args['posters']! as Map).cast<String, Uint8List>());
+        if (!refusesPosters) {
+          posters.addAll((args['posters']! as Map).cast<String, Uint8List>());
+        }
         return [
           for (final i in items!)
             if (i['poster'] case final String name
@@ -183,8 +189,10 @@ void main() {
     WidgetTester t,
     AppServices services, {
     _Account? account,
+    bool refusesPosters = false,
+    Duration delay = const Duration(milliseconds: 10),
   }) async {
-    final container = _Container();
+    final container = _Container()..refusesPosters = refusesPosters;
     final messenger = t.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, container.handle);
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -193,7 +201,7 @@ void main() {
       supported: true,
       account: account,
       signedIn: account == null ? null : () => account.signedIn,
-      delay: const Duration(milliseconds: 10),
+      delay: delay,
       poster: (_) async => Uint8List.fromList([1]),
     );
     await t.runAsync(widget.start);
@@ -239,6 +247,61 @@ void main() {
     await t.runAsync(() async => widget.dispose());
     await settle(t);
     expect(container.items, isNull);
+  });
+
+  testWidgets('a poster that is not taken is not sent over and over', (
+    t,
+  ) async {
+    final services = await demoServices();
+    final (widget, container) = await started(
+      t,
+      services,
+      refusesPosters: true,
+    );
+    expect(container.items, isNotNull);
+    final publishes = container.publishes;
+    await settle(t);
+    expect(container.publishes, publishes);
+    widget.dispose();
+  });
+
+  testWidgets('in the background a change does not wait for the timer', (
+    t,
+  ) async {
+    final services = await demoServices();
+    final (widget, container) = await started(
+      t,
+      services,
+      delay: const Duration(minutes: 1),
+    );
+    expect(container.publishes, 0);
+    addTearDown(() {
+      t.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+    await t.runAsync(
+      () async => t.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden),
+    );
+    await settle(t);
+    expect(container.items, isNotNull);
+
+    // The player saves the place after the app has left the screen.
+    await t.runAsync(
+      () => services.library.saveProgress(
+        Progress(
+          itemId: 'movie-harbor-lights',
+          positionMs: 1800000,
+          durationMs: 6000000,
+          updatedAt: DateTime(2031),
+        ),
+      ),
+    );
+    await settle(t);
+    expect(container.ids.first, 'movie-harbor-lights');
+    widget.dispose();
   });
 
   testWidgets('App Lock and a PIN of the profile empty the widget', (t) async {
