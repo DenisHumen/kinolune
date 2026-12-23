@@ -108,7 +108,13 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 // DSN-030: an empty state in plain words, not a line of
                 // technical text.
                 Padding(
-                  padding: EdgeInsets.all(d.pageInsets.left + 8),
+                  // UI-080: the system insets of the sides only at the sides.
+                  padding: EdgeInsets.fromLTRB(
+                    d.pageInsets.left + 8,
+                    KDensity.forFactor(d.formFactor).pageInsets.left + 8,
+                    d.pageInsets.right + 8,
+                    KDensity.forFactor(d.formFactor).pageInsets.right + 8,
+                  ),
                   child: Column(
                     children: [
                       Icon(
