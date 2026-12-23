@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 struct State {
     /// Content and the time of the last change (a counter).
     files: BTreeMap<String, (Vec<u8>, i64)>,
+    clock: i64,
     /// Writes by device: what the others are told.
     writes: BTreeMap<String, i64>,
     log: Vec<String>,
@@ -153,7 +154,8 @@ fn answer(
         }
         ("PUT", "/v1/sync/file") => {
             let offset = number("offset");
-            let time: i64 = state.writes.values().sum::<i64>() + 1;
+            state.clock += 1;
+            let time = state.clock;
             let file = state.files.entry(name.clone()).or_default();
             if offset > file.0.len() {
                 if file.0.is_empty() {
@@ -164,7 +166,10 @@ fn answer(
             file.0.truncate(offset);
             file.0.extend_from_slice(&body);
             file.1 = time;
-            *state.writes.entry(device.to_owned()).or_default() += 1;
+            // A copy made before a rewrite is of no interest to the others.
+            if !name.ends_with(".part") {
+                *state.writes.entry(device.to_owned()).or_default() += 1;
+            }
             plain(200, "{}")
         }
         ("DELETE", "/v1/sync/file") => {

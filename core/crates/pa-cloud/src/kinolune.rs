@@ -32,6 +32,10 @@ const READ_MIN: u64 = 16 * 1024;
 /// and its tail.
 const KEEP_PIECE: usize = 64 * 1024;
 const KEEP_PIECES: usize = 4;
+/// How much of the known end is read again with what came after it: a
+/// journal written anew differs there (sealed lines are never the same
+/// twice).
+const OVERLAP: usize = 128;
 /// How long a server that is busy (429) is left alone when it does not say
 /// how long, and the longest wait it is believed.
 const BUSY: Duration = Duration::from_secs(15);
@@ -335,7 +339,7 @@ impl KinoluneSyncFs {
 
     /// The files of `dir` when the one write since the last round went to
     /// the end of the journal that changed last; its new bytes are kept.
-    /// `None`: it was something else. A wrong guess (two devices wrote) is
+    /// `None`: it was something else, or the journal was written anew. A wrong guess (two devices wrote) is
     /// only late: the number of the other write finds nothing new there, and
     /// then the folder is listed.
     fn peek(&self, dir: &str) -> pa_vfs::Result<Option<Files>> {
@@ -356,10 +360,21 @@ impl KinoluneSyncFs {
             return Ok(None);
         };
         let had = entry.0;
+        let Some(from) = had.checked_sub(OVERLAP as u64) else {
+            return Ok(None);
+        };
+        let end = {
+            let kept = self.api.files();
+            let file = kept.get(&path).filter(|f| f.size == had);
+            file.and_then(|f| f.get(from, OVERLAP)).map(<[u8]>::to_vec)
+        };
+        let Some(end) = end else {
+            return Ok(None);
+        };
         let r = self.api.call(
             "GET",
             &format!(
-                "/v1/sync/file?path={}&start={had}&len={KEEP_PIECE}",
+                "/v1/sync/file?path={}&start={from}&len={KEEP_PIECE}",
                 encode(&path)
             ),
             Vec::new(),
@@ -369,21 +384,21 @@ impl KinoluneSyncFs {
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e),
         };
-        let new = r.body.len() as u64;
+        let Some(added) = r.body.strip_prefix(end.as_slice()) else {
+            return Ok(None);
+        };
+        let new = added.len() as u64;
         // Whole lines, all of them, and more than before.
-        if new == 0 || r.file_size != Some(had + new) || r.body.last() != Some(&b'\n') {
+        if r.file_size != Some(had + new) || added.last() != Some(&b'\n') {
             return Ok(None);
         }
         *entry = (had + new, None);
         let mut kept = self.api.files();
         let file = kept.entry(path).or_default();
-        if file.size != had {
-            file.pieces.clear();
-        }
         file.size = had + new;
         file.updated_ms = None;
         file.peeked = true;
-        file.put(had, r.body);
+        file.put(had, added.to_vec());
         Ok(Some(files))
     }
 

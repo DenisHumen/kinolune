@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use pa_catalog::cloud_rounds::{CloudAccess, CloudRounds};
 use pa_catalog::pa_sync::folder::{CloudPeer, FolderPeer, FolderTrust};
 use pa_catalog::pa_sync::seal::SealKey;
-use pa_catalog::{Catalog, CloudSyncStatus};
+use pa_catalog::{Catalog, CloudSyncStatus, ProfileSettings};
 use pa_secrets::{MemoryStore, SecretStore};
 use pa_sources::device_key;
 use sync_api::FakeApi;
@@ -28,6 +28,16 @@ const GAP: u64 = 1_500;
 const SETTLE: u64 = 300;
 /// From the end of a round to the others being told, and to their round.
 const TOLD: u64 = 200;
+/// A server of several parts may look for the writes of its other parts only
+/// this often: the others are told at its next look.
+const LOOKS: u64 = 1_000;
+
+/// When a device is told of a write made at `now`.
+type Tell = fn(u64) -> u64;
+
+fn at_once(now: u64) -> u64 {
+    now + TOLD
+}
 
 struct Peer(&'static str);
 
@@ -207,6 +217,7 @@ fn simulate(
     api: &FakeApi,
     apps: &mut [App],
     ms: u64,
+    tell: Tell,
     change: impl Fn(u64) -> Option<i64>,
 ) -> (usize, usize, u64) {
     api.take_log();
@@ -240,7 +251,7 @@ fn simulate(
             if api.writes() != before {
                 for other in (0..apps.len()).filter(|o| *o != i) {
                     let n = api.others(apps[other].device.peer.0);
-                    told.push((now + TOLD, other, n));
+                    told.push((tell(now), other, n));
                 }
             }
             if i > 0 {
@@ -292,7 +303,7 @@ fn three_devices_and_a_film_stay_within_the_budget() {
     let media = film();
     let api = FakeApi::start();
     let mut apps = household(&api, media.path(), &["phone", "tv", "laptop"]);
-    let (minute, rounds, worst) = simulate(&api, &mut apps, 152_000, |now| {
+    let (minute, rounds, worst) = simulate(&api, &mut apps, 152_000, at_once, |now| {
         (now % 1_000 == 0 && now < 150_000).then(|| 1_000_000 + i64::try_from(now).unwrap())
     });
     eprintln!("film: {minute} requests a minute, {rounds} rounds, at most {worst} ms");
@@ -300,12 +311,34 @@ fn three_devices_and_a_film_stay_within_the_budget() {
     assert!(worst <= 2_000, "a position waited {worst} ms");
 }
 
+/// The same film when the server tells of a write only at its next look: the
+/// price is the same, a position comes up to 2.5 s late instead of 2.
+#[test]
+fn a_server_that_looks_once_a_second_tells_later() {
+    let media = film();
+    let looks: [Tell; 3] = [
+        |now| (now / LOOKS + 1) * LOOKS,
+        |now| ((now + 300) / LOOKS + 1) * LOOKS - 300,
+        |now| ((now + 700) / LOOKS + 1) * LOOKS - 700,
+    ];
+    for tell in looks {
+        let api = FakeApi::start();
+        let mut apps = household(&api, media.path(), &["phone", "tv", "laptop"]);
+        let (minute, rounds, worst) = simulate(&api, &mut apps, 63_000, tell, |now| {
+            (now % 1_000 == 0 && now < 60_000).then(|| 1_000_000 + i64::try_from(now).unwrap())
+        });
+        eprintln!("looks: {minute} requests a minute, {rounds} rounds, at most {worst} ms");
+        assert!(minute <= BUDGET, "{minute} requests a minute");
+        assert!(worst <= 2_500, "a position waited {worst} ms");
+    }
+}
+
 #[test]
 fn a_hundred_changes_in_a_row_cost_a_few_rounds() {
     let media = film();
     let api = FakeApi::start();
     let mut apps = household(&api, media.path(), &["phone", "tv", "laptop"]);
-    let (minute, rounds, worst) = simulate(&api, &mut apps, 6_000, |now| {
+    let (minute, rounds, worst) = simulate(&api, &mut apps, 6_000, at_once, |now| {
         (now % 20 == 0 && now < 2_000).then(|| 3_000_000 + i64::try_from(now).unwrap())
     });
     eprintln!("burst: {minute} requests, {rounds} rounds, at most {worst} ms");
@@ -416,15 +449,44 @@ fn a_rewritten_journal_is_read_on() {
             position += 1_000;
             save(&phone.catalog, position);
         }
-        let heard = api.others("tv");
         assert_eq!(phone.round(&api, Some(0)).last_error, None);
-        // Told of the first write of the round, then of the last.
-        for n in [heard + 1, api.others("tv")] {
-            assert_eq!(tv.round(&api, Some(n)).last_error, None);
-        }
+        assert_eq!(tv.round(&api, Some(api.others("tv"))).last_error, None);
         assert_eq!(tv.position(), position);
         let log = api.take_log();
         rewritten |= log.iter().any(|l| l.contains(".part&offset=0"));
     }
     assert!(rewritten, "the journal was not rewritten in this test");
+}
+
+/// The server lost the journal and it is written anew: with what waited it is
+/// longer than the old one. The number grows by one, as for an append, but
+/// the start is new too and must be read.
+#[test]
+fn a_longer_journal_written_anew_is_no_append() {
+    let media = film();
+    let api = FakeApi::start();
+    let apps = household(&api, media.path(), &["phone", "tv"]);
+    let (phone, tv) = (&apps[0].device, &apps[1].device);
+    // The TV learns that the phone is the one that writes.
+    for at in [1, 2, 3] {
+        save(&phone.catalog, 1_000_000 * at);
+        phone.round(&api, Some(0));
+        tv.round(&api, Some(api.others("tv")));
+    }
+    assert_eq!(tv.position(), 3_000_000);
+    save(&phone.catalog, 4_000_000);
+    for i in 0..20 {
+        let profile = ProfileSettings {
+            name: format!("P{i}"),
+            ..ProfileSettings::default()
+        };
+        phone.catalog.create_profile(&profile, None).unwrap();
+    }
+    let heard = api.others("tv");
+    api.forget_files();
+    assert_eq!(phone.round(&api, None).last_error, None);
+    assert_eq!(api.others("tv"), heard + 1);
+    let status = tv.round(&api, Some(heard + 1));
+    assert_eq!((status.last_error, status.skipped), (None, 0));
+    assert_eq!(tv.position(), 4_000_000);
 }
