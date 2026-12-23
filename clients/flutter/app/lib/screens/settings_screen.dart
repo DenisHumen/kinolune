@@ -48,6 +48,7 @@ import '../profiles/profile_picker.dart';
 import '../profiles/profiles_screen.dart';
 import '../services/app_services.dart';
 import '../services/image_cache_control.dart';
+import '../services/secure_store.dart';
 import '../sources/source_address.dart' show playlistDisplay;
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_settings_section.dart';
@@ -1844,14 +1845,27 @@ class _MetadataSectionState extends State<_MetadataSection> {
   bool _loaded = false;
   bool _obscure = true;
 
+  /// The kept key was not read (yet): an empty field does not mean there is
+  /// none (BUG-254).
+  bool _unread = true;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_loaded) return;
     _loaded = true;
-    Services.read(context).tmdbKey().then((k) {
-      if (mounted && k != null) setState(() => _key.text = k);
-    });
+    unawaited(
+      _read(Services.read(context))
+          .catchError((Object _) {}, test: (e) => e is SecureStoreException),
+    );
+  }
+
+  Future<void> _read(AppServices services) async {
+    final k = await services.tmdbKey();
+    _unread = false;
+    if (mounted && k != null && _key.text.isEmpty) {
+      setState(() => _key.text = k);
+    }
   }
 
   @override
@@ -1901,8 +1915,12 @@ class _MetadataSectionState extends State<_MetadataSection> {
             KButton(
               label: l.commonSave,
               onPressed: () async {
-                await Services.read(context).setTmdbKey(_key.text);
-                if (!context.mounted) return;
+                final services = Services.read(context);
+                final saved = await saveSecret(context, () async {
+                  if (_unread) await _read(services);
+                  await services.setTmdbKey(_key.text);
+                });
+                if (!context.mounted || !saved) return;
                 _say(
                   context,
                   _key.text.trim().isEmpty
@@ -1963,19 +1981,28 @@ class _ExtraProviderKeysState extends State<_ExtraProviderKeys> {
   final _fanart = TextEditingController();
   bool _loaded = false;
 
+  /// As in [_MetadataSectionState]: empty fields do not mean no keys.
+  bool _unread = true;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_loaded) return;
     _loaded = true;
-    final services = Services.read(context);
-    services.extraProviderKeys().then((k) {
-      if (!mounted) return;
-      setState(() {
-        _tvdb.text = k.tvdb ?? '';
-        _tvdbPin.text = k.tvdbPin ?? '';
-        _fanart.text = k.fanart ?? '';
-      });
+    unawaited(
+      _read(Services.read(context))
+          .catchError((Object _) {}, test: (e) => e is SecureStoreException),
+    );
+  }
+
+  Future<void> _read(AppServices services) async {
+    final k = await services.extraProviderKeys();
+    _unread = false;
+    if (!mounted) return;
+    setState(() {
+      if (_tvdb.text.isEmpty) _tvdb.text = k.tvdb ?? '';
+      if (_tvdbPin.text.isEmpty) _tvdbPin.text = k.tvdbPin ?? '';
+      if (_fanart.text.isEmpty) _fanart.text = k.fanart ?? '';
     });
   }
 
@@ -2041,12 +2068,16 @@ class _ExtraProviderKeysState extends State<_ExtraProviderKeys> {
             key: const ValueKey('settings-extra-keys-save'),
             label: l.commonSave,
             onPressed: () async {
-              await Services.read(context).setExtraProviderKeys(
-                tvdb: _tvdb.text,
-                tvdbPin: _tvdbPin.text,
-                fanart: _fanart.text,
-              );
-              if (!context.mounted) return;
+              final services = Services.read(context);
+              final saved = await saveSecret(context, () async {
+                if (_unread) await _read(services);
+                await services.setExtraProviderKeys(
+                  tvdb: _tvdb.text,
+                  tvdbPin: _tvdbPin.text,
+                  fanart: _fanart.text,
+                );
+              });
+              if (!context.mounted || !saved) return;
               _say(context, l.settingsExtraKeysSaved);
             },
           ),

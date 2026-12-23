@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'package:material_ui/material_ui.dart';
+
 import '../branding.dart';
 import '../l10n/l10n.dart';
 import '../services/secret_storage.dart';
+import '../services/secure_store.dart';
 
 /// "is locked", "did not respond"… — the end of "because the system
 /// keychain …".
@@ -22,6 +25,23 @@ String secretBackendName(String backend) => switch (backend) {
   'platform' => 'Android Keystore', // l10n-ignore
   _ => backend,
 };
+
+/// BUG-254: runs [save]. When the keychain does not take a secret, says so
+/// and answers false.
+Future<bool> saveSecret(
+  BuildContext context,
+  Future<void> Function() save,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final text = context.l10n.secretsNotSaved;
+  try {
+    await save();
+    return true;
+  } on SecureStoreException {
+    messenger?.showSnackBar(SnackBar(content: Text(text)));
+    return false;
+  }
+}
 
 /// Settings → Privacy: where secrets are.
 String secretStorageText(AppLocalizations l, SecretStorageInfo info) =>

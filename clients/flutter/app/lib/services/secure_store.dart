@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Secrets of the app (the TMDB key) in the platform keystore: Android
@@ -11,7 +12,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// available (e.g. no Secret Service on a headless desktop) or does not
 /// answer within [PlatformSecureStore.callTimeout] (a locked keyring waiting
 /// for an unlock prompt nobody sees), values are kept in memory for the
-/// session only.
+/// session only. On iPhone and iPad ([KeychainSecureStore]) a call that
+/// fails throws [SecureStoreException] instead: the keychain is there, it
+/// only cannot answer now (BUG-254).
 abstract class SecureStore {
   Future<String?> read(String key);
   Future<void> write(String key, String? value);
@@ -36,6 +39,134 @@ abstract class SecureStore {
   static String smbPassword(String sourceId) => 'smb_password_$sourceId';
 }
 
+/// The keychain did not give or take a secret. The secret itself is as it
+/// was. [code]: `locked` (the device is locked), `timeout`, `unavailable`
+/// (a build without a keychain) or `failed`.
+class SecureStoreException implements Exception {
+  const SecureStoreException(this.code, [this.message]);
+
+  final String code;
+  final String? message;
+
+  @override
+  String toString() =>
+      'SecureStoreException($code${message == null ? '' : ': $message'})';
+}
+
+/// The secure store of this platform.
+SecureStore platformSecureStore() =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+    ? KeychainSecureStore()
+    : PlatformSecureStore();
+
+/// BUG-254: the Keychain of iPhone and iPad, over the app's runner
+/// (`ios/Runner/KeychainSecrets.swift`).
+///
+/// iOS may start the app in the background while the device is locked, and
+/// the screen later takes over the same process. So one failed call says
+/// nothing about the next one: every call asks the Keychain, and a failure
+/// goes to the caller. Whoever needs the secret reads it again when the app
+/// comes to the front ([SecretLoads]).
+class KeychainSecureStore implements SecureStore {
+  KeychainSecureStore({
+    MethodChannel? channel,
+    this.callTimeout = PlatformSecureStore.callTimeout,
+  }) : _channel = channel ?? const MethodChannel('app.kinolune/secure_store');
+
+  final MethodChannel _channel;
+  final Duration callTimeout;
+
+  /// Only for `unavailable`: a simulator build without a signature has no
+  /// Keychain at all, and its secrets live as long as the session.
+  final _session = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async {
+    try {
+      return await _call<String>('load', {'key': key});
+    } on SecureStoreException catch (e) {
+      if (e.code != 'unavailable') rethrow;
+      return _session[key];
+    }
+  }
+
+  @override
+  Future<void> write(String key, String? value) async {
+    try {
+      if (value == null) {
+        await _call<bool>('remove', {'key': key});
+      } else {
+        await _call<void>('save', {'key': key, 'value': value});
+      }
+    } on SecureStoreException catch (e) {
+      if (e.code != 'unavailable') rethrow;
+      if (value == null) {
+        _session.remove(key);
+      } else {
+        _session[key] = value;
+      }
+    }
+  }
+
+  Future<T?> _call<T>(String method, Map<String, String> arguments) async {
+    try {
+      return await _channel
+          .invokeMethod<T>(method, arguments)
+          .timeout(callTimeout);
+    } on TimeoutException {
+      throw const SecureStoreException('timeout');
+    } on PlatformException catch (e) {
+      throw SecureStoreException(e.code, e.message);
+    } on MissingPluginException catch (e) {
+      throw SecureStoreException('unavailable', e.message);
+    }
+  }
+}
+
+/// BUG-254: what the app loads from the [SecureStore] at its start. A load
+/// the keychain refused waits here, and runs [again] when the app comes to
+/// the front.
+class SecretLoads {
+  final _missed = <String, Future<void> Function()>{};
+  int _fronts = 0;
+
+  /// Runs [load]. A [SecureStoreException] keeps it for [again]; other
+  /// errors go to the caller.
+  Future<void> run(String name, Future<void> Function() load) async {
+    while (true) {
+      final fronts = _fronts;
+      try {
+        await load();
+        _missed.remove(name);
+        return;
+      } on SecureStoreException catch (e) {
+        debugPrint('Secrets for $name not read: $e');
+        // The app came to the front while the keychain was refusing: that
+        // [again] did not know this load yet.
+        if (fronts != _fronts) continue;
+        _missed[name] = load;
+        return;
+      }
+    }
+  }
+
+  /// Runs the missed loads; whether there were any.
+  Future<bool> again() async {
+    _fronts++;
+    final missed = Map.of(_missed);
+    _missed.clear();
+    for (final MapEntry(key: name, value: load) in missed.entries) {
+      try {
+        await run(name, load);
+      } catch (e) {
+        debugPrint('Secrets for $name not used: $e');
+      }
+    }
+    return missed.isNotEmpty;
+  }
+}
+
+/// Every platform except iPhone and iPad.
 class PlatformSecureStore implements SecureStore {
   PlatformSecureStore();
 

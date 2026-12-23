@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// BUG-254: the cloud account over a keychain that is locked at the start or
+// at a write. The session is unknown then, not absent.
+
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_backend.dart';
+import 'package:kinolune/account/account_controller.dart';
+
+import 'support/fake_account_backend.dart';
+import 'support/locking_secure_store.dart';
+
+void main() {
+  late FakeAccountServer server;
+  late LockingSecureStore store;
+
+  AccountController controller() => AccountController(
+    backend: HttpAccountBackend(server.baseUrl),
+    store: store,
+    entitlements: MemoryEntitlements(),
+  );
+
+  Future<bool> signIn(AccountController c) =>
+      c.signIn(AccountProvider.google, (_) async => true);
+
+  setUp(() async {
+    server = await FakeAccountServer.start();
+    server.pendingPolls = 0;
+    store = LockingSecureStore();
+  });
+
+  tearDown(() => server.close());
+
+  test('started on a locked iPhone: signed in once in front', () async {
+    expect(await signIn(controller()), isTrue);
+    final kept = store.values[AccountController.sessionKey];
+    expect(kept, isNotNull);
+
+    store.locked = true;
+    final c = controller();
+    await c.restore();
+    expect(c.phase, AccountPhase.signedOut);
+    expect(store.values[AccountController.sessionKey], kept);
+    var known = false;
+    unawaited(c.restored().then((_) => known = true));
+
+    // Whoever waits for the session is not told "no account".
+    await pumpEventQueue();
+    expect(known, isFalse);
+
+    store.locked = false;
+    await Future.wait([c.cameToFront(), c.cameToFront()]);
+    await pumpEventQueue();
+    expect(known, isTrue);
+    expect(c.phase, AccountPhase.signedIn);
+    expect(c.account?.id, 'acc-1');
+    expect(c.error, isNull);
+  });
+
+  test('a keychain that refuses in front does not hold the waiters', () async {
+    store.locked = true;
+    final c = controller();
+    await c.restore();
+    await c.cameToFront();
+    await c.restored();
+    expect(c.phase, AccountPhase.signedOut);
+    // And the next time still asks.
+    store.locked = false;
+    final other = controller();
+    await signIn(other);
+    await c.cameToFront();
+    expect(c.phase, AccountPhase.signedIn);
+  });
+
+  test('a sign-in that is not saved says so and is saved later', () async {
+    final c = controller();
+    store.locked = true;
+    expect(await signIn(c), isTrue);
+    expect(c.phase, AccountPhase.signedIn);
+    expect(c.notSaved, isTrue);
+    expect(c.error, 'not_saved');
+    expect(store.values, isEmpty);
+
+    store.locked = false;
+    await c.cameToFront();
+    expect(c.notSaved, isFalse);
+    expect(c.error, isNull);
+    final next = controller();
+    await next.restore();
+    expect(next.phase, AccountPhase.signedIn);
+  });
+
+  test('a refresh on a locked iPhone keeps the saved session', () async {
+    final c = controller();
+    await signIn(c);
+    final kept = store.values[AccountController.sessionKey];
+    store.locked = true;
+    await c.refresh();
+    expect(c.error, isNull, reason: 'the same sign-in is still there');
+    expect(c.notSaved, isFalse);
+    expect(store.values[AccountController.sessionKey], kept);
+  });
+
+  test('a sign-out that is not saved is finished later', () async {
+    final c = controller();
+    await signIn(c);
+    store.locked = true;
+    await c.signOut();
+    expect(c.phase, AccountPhase.signedOut);
+    expect(c.notSaved, isTrue);
+    store.locked = false;
+    await c.cameToFront();
+    expect(store.values, isEmpty);
+    expect(c.notSaved, isFalse);
+  });
+}

@@ -1429,7 +1429,10 @@ class AppServices extends ChangeNotifier {
         frames == 'true' ||
         await preferences.read(Preferences.animeFrameSearchNotice) == 'seen';
     _applyAnimeFrameSearch(frames != 'false');
-    await _applyAiFallback(await _loadAiFallback());
+    await _secretLoads.run(
+      'the AI helper',
+      () async => _applyAiFallback(await _loadAiFallback()),
+    );
     final order = await preferences.read(Preferences.defaultEpisodeOrder);
     defaultEpisodeOrder.value = EpisodeOrder.values.firstWhere(
       (o) => o.name == order,
@@ -1497,7 +1500,7 @@ class AppServices extends ChangeNotifier {
     // MUS-003: the queue of the profile, paused where it stopped.
     unawaited(musicQueue.load());
     unawaited(
-      scrobbling.load().catchError((Object e) {
+      _secretLoads.run('scrobbling', scrobbling.load).catchError((Object e) {
         debugPrint('Scrobbling not loaded: $e');
       }),
     );
@@ -1513,19 +1516,23 @@ class AppServices extends ChangeNotifier {
     await _followMovedFolders();
     await _initOffline();
     await migrateLegacySmbPasswords();
-    final key = await secureStore.read(SecureStore.tmdbKey);
-    if (key != null && key.isNotEmpty) await library.setTmdbApiKey(key);
+    await _secretLoads.run('TMDB', () async {
+      final key = await secureStore.read(SecureStore.tmdbKey);
+      if (key != null && key.isNotEmpty) await library.setTmdbApiKey(key);
+    });
     // META-012: the optional TheTVDB and Fanart.tv keys.
     final lib = library;
     if (lib is RustLibrary) {
-      final extra = await extraProviderKeys();
-      if (extra.tvdb != null || extra.fanart != null) {
-        await lib.setExtraProviderKeys(
-          tvdb: extra.tvdb,
-          tvdbPin: extra.tvdbPin,
-          fanart: extra.fanart,
-        );
-      }
+      await _secretLoads.run('TheTVDB and Fanart.tv', () async {
+        final extra = await extraProviderKeys();
+        if (extra.tvdb != null || extra.fanart != null) {
+          await lib.setExtraProviderKeys(
+            tvdb: extra.tvdb,
+            tvdbPin: extra.tvdbPin,
+            fanart: extra.fanart,
+          );
+        }
+      });
       // META-011: the AniDB account (desktops only).
       if (anidbAvailable) {
         final anidb = await anidbAccount();
@@ -1547,6 +1554,21 @@ class AppServices extends ChangeNotifier {
     }
     // LIB-028: cards of uploads of this and the other devices.
     unawaited(liveUploads.start());
+  }
+
+  /// BUG-254: secrets a locked keychain refused, read at every coming of
+  /// the app to the front until it gives them.
+  final _secretLoads = SecretLoads();
+
+  /// The app came to the front: whatever could not read its secrets (the
+  /// app was started on a locked iPhone) reads them now.
+  Future<void> readMissedSecrets() async {
+    await Future.wait([
+      _secretLoads.again().then((any) {
+        if (any) notifyListeners();
+      }),
+      currentAccountController?.cameToFront() ?? Future.value(),
+    ]);
   }
 
   /// Listens to the sync service and starts it if devices are paired.
@@ -2531,6 +2553,8 @@ class AppServices extends ChangeNotifier {
             apiKey: clean(settings.apiKey),
             shareNames: settings.shareNames,
           );
+    // First: a key the keychain does not take leaves the old choice whole.
+    await secureStore.write(SecureStore.aiKey, stored.apiKey);
     await preferences.write(Preferences.aiMode, off ? null : stored.mode.name);
     await preferences.write(Preferences.aiEndpoint, clean(stored.endpoint));
     await preferences.write(Preferences.aiModel, clean(stored.model));
@@ -2538,7 +2562,6 @@ class AppServices extends ChangeNotifier {
       Preferences.aiShareNames,
       stored.shareNames ? 'true' : null,
     );
-    await secureStore.write(SecureStore.aiKey, stored.apiKey);
     await _applyAiFallback(stored);
   }
 
@@ -2770,7 +2793,7 @@ class AppServices extends ChangeNotifier {
     // MUS-003: the music queue and smart playlists are per profile.
     try {
       await musicQueue.switchProfile();
-      await scrobbling.switchProfile();
+      await _secretLoads.run('scrobbling', scrobbling.switchProfile);
       await smartPlaylists.load();
     } catch (e) {
       debugPrint('Music queue not switched for the profile: $e');
