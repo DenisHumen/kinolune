@@ -35,9 +35,11 @@ final class WindowControls {
     (scene as? UIWindowScene)?.sizeRestrictions?.minimumSize = Self.minimumSize
   }
 
-  /// Called whenever the view of the app is laid out.
+  /// Called whenever the view of the app is laid out. An iPhone has no such
+  /// buttons: its safe area is enough.
   func update(_ view: UIView) {
-    guard #available(iOS 26.0, *) else { return }
+    guard #available(iOS 26.0, *), view.traitCollection.userInterfaceIdiom == .pad
+    else { return }
     set(Double(view.edgeInsets(for: .safeArea(cornerAdaptation: .vertical)).top))
   }
 

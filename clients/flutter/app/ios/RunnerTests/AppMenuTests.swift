@@ -48,7 +48,8 @@ struct AppMenuTests {
     #expect(AppMenuEntry.input(key: 0x1_0000_0303) == UIKeyCommand.inputRightArrow)
     #expect(AppMenuEntry.input(key: 0x1_0000_0FFF) == nil)
     #expect(AppMenuEntry.modifiers(1) == .command)
-    #expect(AppMenuEntry.modifiers(15) == [.command, .shift, .alternate, .control])
+    let all: UIKeyModifierFlags = [.command, .shift, .alternate, .control]
+    #expect(AppMenuEntry.modifiers(15) == all)
   }
 
   @Test func groupsAndShortcuts() throws {
@@ -60,7 +61,8 @@ struct AppMenuTests {
     #expect(all.map(\.title) == ["Play/Pause", "Next"])
     let next = try #require(all.last as? UIKeyCommand)
     #expect(next.input == UIKeyCommand.inputRightArrow)
-    #expect(next.modifierFlags == [.command, .alternate])
+    let flags: UIKeyModifierFlags = [.command, .alternate]
+    #expect(next.modifierFlags == flags)
   }
 
   @Test func onlyAnotherMenuIsBuiltAgain() {
@@ -103,8 +105,8 @@ struct AppMenuTests {
   }
 
   @Test func rolesAreMenusOfTheSystem() {
-    #expect(AppMenu.parent("app") == .application)
-    #expect(AppMenu.parent("view") == .view)
+    #expect(AppMenu.parent("app") == UIMenu.Identifier.application)
+    #expect(AppMenu.parent("view") == UIMenu.Identifier.view)
     #expect(AppMenu.parent("playback") == nil)
   }
 
