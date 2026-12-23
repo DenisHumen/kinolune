@@ -12,12 +12,16 @@ final class TopShelfModel: ObservableObject {
     /// An item started from the Top Shelf.
     struct Play: Identifiable, Equatable {
         var itemID: String
+        /// Where another device of the family is in it (EXT-002).
+        var startAt: UInt64?
         let id = UUID()
     }
 
     @Published var playing: Play?
     /// A link that waits for the library, the picker or a PIN.
     @Published private(set) var pending: TopShelfLink?
+    /// The place for [pending] when another device gave it.
+    private var startAt: UInt64?
 
     let publisher: TopShelfPublisher
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
@@ -28,7 +32,14 @@ final class TopShelfModel: ObservableObject {
 
     func received(_ url: URL) {
         guard let link = TopShelfLink(url) else { return }
+        startAt = nil
         pending = link
+    }
+
+    /// EXT-002: the watch asks to play here what another device plays.
+    func take(itemID: String, positionMs: UInt64) {
+        startAt = positionMs
+        pending = .play(itemID)
     }
 
     /// Opens the waiting link once `ready` (the library is open, no gate).
@@ -55,7 +66,7 @@ final class TopShelfModel: ObservableObject {
             guard browse.playback != nil else { return }
             await Self.presentedScreenClosed()
             guard ready() else { return }
-            playing = Play(itemID: item.id)
+            playing = Play(itemID: item.id, startAt: startAt)
         }
     }
 
@@ -147,6 +158,16 @@ struct TopShelfSync: ViewModifier {
                 if gate != nil { model.playing = nil }
             }
             .onOpenURL { model.received($0) }
+            // EXT-002: under App Lock, a PIN or the picker the answer is «no».
+            .task {
+                RemoteLink.shared.open = { [model, browse, profiles] item, positionMs in
+                    guard browse.phase == .ready, browse.playback != nil,
+                          profiles.started, profiles.gate == nil
+                    else { return false }
+                    model.take(itemID: item, positionMs: positionMs)
+                    return true
+                }
+            }
             .onChange(of: LinkInput(pending: model.pending, ready: ready), initial: true) { _, _ in
                 Task { await model.openPending(ready: { ready }, browse: browse, router: router) }
             }
@@ -166,7 +187,7 @@ extension View {
             item: Binding(get: { model.playing }, set: { model.playing = $0 }),
             onDismiss: { Task { await browse.load() } },
             content: { play in
-                if let library = browse.playback { PlayerView(itemID: play.itemID, library: library) }
+                if let library = browse.playback { PlayerView(itemID: play.itemID, startAt: play.startAt, library: library) }
             }
         )
     }

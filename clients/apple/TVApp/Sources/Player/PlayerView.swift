@@ -21,8 +21,8 @@ struct PlayerView: View {
     @FocusState private var catcherFocused: Bool
     private let palette = RedesignPalette.current
 
-    init(itemID: String, library: PlaybackLibrary) {
-        _model = StateObject(wrappedValue: PlayerModel(itemID: itemID, library: library))
+    init(itemID: String, startAt: UInt64? = nil, library: PlaybackLibrary) {
+        _model = StateObject(wrappedValue: PlayerModel(itemID: itemID, startAt: startAt, library: library))
     }
 
     init(model: PlayerModel) {

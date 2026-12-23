@@ -20,6 +20,10 @@ final class RemoteLink {
     /// The family's sync; nil: the player closed.
     var tell: ((FamilyPlaying?) -> Void)?
 
+    /// EXT-002: opens a title at a position; false: not now (a PIN or the
+    /// profile picker is up).
+    var open: (@MainActor (_ itemID: String, _ positionMs: UInt64) -> Bool)?
+
     private let defaults: UserDefaults
     private let now: () -> Date
     private weak var player: PlayerModel?
@@ -75,7 +79,7 @@ final class RemoteLink {
         let moved = was.playing ? now().timeIntervalSince(sent.at) * 1000 * was.rate : 0
         let jump = abs(Double(player.positionMs) - Double(was.positionMs) - moved)
         if was.playing != player.playing || was.rate != player.rate || was.durationMs != player.durationMs
-            || abs(was.volume - player.volume) >= 1 || jump > 1500
+            || abs(was.volume - player.volume) >= 1 || was.next != player.hasNext || jump > 1500
         {
             send()
         }
@@ -88,7 +92,8 @@ final class RemoteLink {
         let state = FamilyPlaying(
             title: player.heading, subtitle: player.subheading, posterUrl: posterURL,
             positionMs: player.positionMs, durationMs: player.durationMs,
-            playing: player.playing, rate: player.rate, volume: min(player.volume, 100)
+            playing: player.playing, rate: player.rate, volume: min(player.volume, 100),
+            next: player.hasNext
         )
         sent = (state, now())
         tell?(state)
@@ -96,9 +101,16 @@ final class RemoteLink {
 
     // MARK: Doing
 
-    /// A key of a phone. Only while something plays: the screens of the app
-    /// follow the system's focus, which an app cannot move.
+    /// A key of a phone. Only while something plays (the screens of the app
+    /// follow the system's focus, which an app cannot move), but for «play
+    /// it there», which starts a title.
     func run(_ command: FamilyRemoteCommand) {
+        if case let .take(itemId, positionMs) = command {
+            guard allowed else { return }
+            // The player that opens answers; nobody else can say «no».
+            if itemId.map({ open?($0, positionMs) ?? false }) != true { tell?(nil) }
+            return
+        }
         guard allowed, let player, player.phase == .playing else { return }
         switch command {
         case .play: player.setPlaying(true)
@@ -117,6 +129,8 @@ final class RemoteLink {
         case let .skip(byMs):
             let to = Int64(clamping: player.positionMs) + byMs
             player.jump(to: to > 0 ? UInt64(to) : 0)
+        case .next: player.playNext()
+        case .take: break // Above: it needs no player.
         }
         // The answer: the phone sees that the key arrived.
         send()
