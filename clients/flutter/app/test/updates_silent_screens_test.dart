@@ -190,7 +190,7 @@ void main() {
       expect(c.whatsNew, isNull);
     });
 
-    testWidgets('BUG-246: the player may start in the middle of a build', (
+    testWidgets('BUG-250: the player may start in the middle of a build', (
       t,
     ) async {
       final playing = ValueNotifier(false);

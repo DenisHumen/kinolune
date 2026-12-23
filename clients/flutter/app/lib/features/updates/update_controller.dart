@@ -478,7 +478,7 @@ class UpdateController extends ChangeNotifier {
       }
     }
     // The player reports itself from its initState, in the middle of a
-    // build, and the banner of the shell listens to us (BUG-246).
+    // build, and the banner of the shell listens to us (BUG-250).
     scheduleMicrotask(() {
       if (!_disposed) notifyListeners();
     });
