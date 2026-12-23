@@ -5,7 +5,8 @@
 // Dart, and the process stays awake until Dart answered. EXT-005: the pages
 // of the library too; pictures are read and made small here (WatchArt.swift).
 // The words of both sides are in clients/apple/WatchApp/WatchRemoteKit
-// (WatchWire.swift, WatchLibraryWire.swift).
+// (WatchWire.swift, WatchLibraryWire.swift). EXT-003: the buttons of
+// notifications go to Dart the same way (NoticeActions.swift).
 import Flutter
 import UIKit
 import WatchConnectivity
@@ -19,6 +20,8 @@ final class WatchBridge: NSObject {
   private static let lastCall: TimeInterval = 23
   /// Reading and encoding of the pictures of one request.
   private static let artTime: TimeInterval = 5
+  /// A button of a notification may have started the app.
+  private static let dartStart: TimeInterval = 15
 
   /// A request of the watch: one answer, whoever is first with it.
   private final class Question {
@@ -39,12 +42,27 @@ final class WatchBridge: NSObject {
     var left: TimeInterval { max(0, WatchWire.phoneLimit - Date().timeIntervalSince(came)) }
   }
 
+  /// A question of this app itself: one answer too.
+  private final class Errand {
+    private(set) var done: (([String: Any]?) -> Void)?
+
+    init(_ done: @escaping ([String: Any]?) -> Void) { self.done = done }
+
+    func finish(_ answer: [String: Any]?) {
+      let tell = done
+      done = nil
+      tell?(answer)
+    }
+  }
+
   private let artQueue = DispatchQueue(label: "app.kinolune.watch-art", qos: .userInitiated)
   private var channel: FlutterMethodChannel?
   /// Dart listens; it calls `ready` once the library is loaded.
   private var dartListens = false
   private var waiting: [UUID: () -> Void] = [:]
   private var last: WatchState?
+  /// The state the watch face was last compared with.
+  private var face: WatchState?
 
   /// Before the app finished launching: a message waits for the delegate.
   func start() {
@@ -61,6 +79,9 @@ final class WatchBridge: NSObject {
     channel.setMethodCallHandler { [weak self] call, result in
       switch call.method {
       case "ready":
+        if let line = (call.arguments as? [String: Any])?["fallback"] as? String {
+          NoticeActions.shared.fallback = line
+        }
         self?.ready()
         result(nil)
       case "show":
@@ -83,6 +104,8 @@ final class WatchBridge: NSObject {
   private func show(_ args: [String: Any]) {
     guard let state = WatchState(dart: args, at: Date()) else { return }
     last = state
+    // Also without a watch: the notices are on the iPhone.
+    if let privacy = state.privacy { NoticeActions.shared.apply(privacy) }
     let session = WCSession.default
     guard WCSession.isSupported(), session.activationState == .activated,
       session.isPaired, session.isWatchAppInstalled
@@ -96,6 +119,38 @@ final class WatchBridge: NSObject {
       try session.updateApplicationContext(state.message)
     } catch {
       NSLog("Watch: state not sent: %@", "\(error)")
+    }
+    wakeFace(state)
+  }
+
+  /// EXT-003: Kinolune is on the watch face and shows something else now.
+  /// The system allows a few of these a day; over that they would wait in
+  /// the common queue, so none is sent.
+  private func wakeFace(_ state: WatchState) {
+    let session = WCSession.default
+    guard session.isComplicationEnabled else { return }
+    if state.wakes(after: face, left: session.remainingComplicationUserInfoTransfers) {
+      session.transferCurrentComplicationUserInfo(state.message)
+    }
+    // An unknown player changes nothing on the face, unless it hides.
+    if state.known || state.hidden { face = state }
+  }
+
+  /// Asks Dart for something the watch did not send; nil: no answer in time.
+  /// The caller keeps the process awake. `done` is called once.
+  func ask(
+    _ method: String, _ arguments: [String: Any], limit: TimeInterval,
+    _ done: @escaping ([String: Any]?) -> Void
+  ) {
+    let end = Date().addingTimeInterval(limit)
+    let errand = Errand(done)
+    DispatchQueue.main.asyncAfter(deadline: .now() + limit) { errand.finish(nil) }
+    whenDartListens(within: min(Self.dartStart, limit)) { [weak self] listens in
+      guard errand.done != nil else { return }
+      guard listens, let channel = self?.channel else { return errand.finish(nil) }
+      var all = arguments
+      all["leftMs"] = Int(max(0, end.timeIntervalSinceNow) * 1000)
+      channel.invokeMethod(method, arguments: all) { errand.finish($0 as? [String: Any]) }
     }
   }
 
@@ -228,6 +283,7 @@ extension WatchBridge: WCSessionDelegate {
         session.isPaired, session.isWatchAppInstalled
       else { return }
       try? session.updateApplicationContext(last.message)
+      self.wakeFace(last)
     }
   }
 

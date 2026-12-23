@@ -12,7 +12,9 @@
 		E80200000000000000000003 /* WatchWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80200000000000000000004 /* WatchWire.swift */; };
 		E80200000000000000000005 /* WatchLibraryWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80200000000000000000006 /* WatchLibraryWire.swift */; };
 		E80200000000000000000007 /* WatchArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80200000000000000000008 /* WatchArt.swift */; };
+		E8020000000000000000000B /* NoticeActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8020000000000000000000C /* NoticeActions.swift */; };
 		E80200000000000000000009 /* WatchArtTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8020000000000000000000A /* WatchArtTests.swift */; };
+		E8020000000000000000000D /* NoticeActionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8020000000000000000000E /* NoticeActionsTests.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		31E4D4D27943BB9C880DD95D /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B5809950DC2C62BAE78F5971 /* Pods_Runner.framework */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
@@ -100,7 +102,9 @@
 		E80200000000000000000004 /* WatchWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchWire.swift; path = ../../../../apple/WatchApp/WatchRemoteKit/Sources/WatchRemoteKit/WatchWire.swift; sourceTree = "<group>"; };
 		E80200000000000000000006 /* WatchLibraryWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchLibraryWire.swift; path = ../../../../apple/WatchApp/WatchRemoteKit/Sources/WatchRemoteKit/WatchLibraryWire.swift; sourceTree = "<group>"; };
 		E80200000000000000000008 /* WatchArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchArt.swift; sourceTree = "<group>"; };
+		E8020000000000000000000C /* NoticeActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoticeActions.swift; sourceTree = "<group>"; };
 		E8020000000000000000000A /* WatchArtTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchArtTests.swift; sourceTree = "<group>"; };
+		E8020000000000000000000E /* NoticeActionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoticeActionsTests.swift; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		75BF88B2AD7721A03D2CA57D /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -181,6 +185,7 @@
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
 				9A1B2C3D4E5F6000000B2164 /* FolderAccessTests.swift */,
 				E8020000000000000000000A /* WatchArtTests.swift */,
+				E8020000000000000000000E /* NoticeActionsTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -256,6 +261,7 @@
 				E80200000000000000000004 /* WatchWire.swift */,
 				E80200000000000000000006 /* WatchLibraryWire.swift */,
 				E80200000000000000000008 /* WatchArt.swift */,
+				E8020000000000000000000C /* NoticeActions.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -516,6 +522,7 @@
 				331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */,
 				9A1B2C3D4E5F6000000B2163 /* FolderAccessTests.swift in Sources */,
 				E80200000000000000000009 /* WatchArtTests.swift in Sources */,
+				E8020000000000000000000D /* NoticeActionsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -537,6 +544,7 @@
 				E80200000000000000000003 /* WatchWire.swift in Sources */,
 				E80200000000000000000005 /* WatchLibraryWire.swift in Sources */,
 				E80200000000000000000007 /* WatchArt.swift in Sources */,
+				E8020000000000000000000B /* NoticeActions.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

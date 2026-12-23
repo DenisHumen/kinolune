@@ -213,6 +213,25 @@ public struct WatchState: Equatable, Sendable {
     }
 }
 
+extension WatchState {
+    /// Titles may not leave the app now. An older iPhone app does not say.
+    public var hidden: Bool { privacy.map { $0.locked || !$0.keep } ?? true }
+
+    /// EXT-003: worth a wake-up of the watch app: what its complication shows
+    /// has changed. `left`: transfers the system still allows today; the last
+    /// `reserve` of them are for hiding a title.
+    public func wakes(after old: WatchState?, left: Int, reserve: Int = 5) -> Bool {
+        guard left > 0 else { return false }
+        // `old` is nil in a new process: the watch may show anything.
+        if hidden { return old.map { !$0.hidden && $0.player != nil } ?? (privacy != nil) }
+        let shown = old.flatMap { $0.hidden ? nil : $0 }
+        if shown?.player != nil, shown?.privacy?.scope != privacy?.scope { return true }
+        guard known, left > reserve else { return false }
+        return player?.device != shown?.player?.device || player?.title != shown?.player?.title
+            || player?.playing != shown?.player?.playing
+    }
+}
+
 /// The keys of the watch: those of the Dynamic Island (`RemoteIsland.keyOf`).
 public enum WatchKey: String, Sendable, CaseIterable {
     case play, pause, next, volumeUp, volumeDown
