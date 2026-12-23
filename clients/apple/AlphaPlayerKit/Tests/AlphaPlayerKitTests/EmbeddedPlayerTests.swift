@@ -170,6 +170,9 @@ final class EmbeddedPlayerTests: XCTestCase {
         #if os(macOS)
         XCTAssertNil(film.view.hitTest(NSPoint(x: 200, y: 200)))
         XCTAssertTrue(film.view.isFlipped)
+        // The window grows: the film does too, before the app says where.
+        film.view.setFrameSize(NSSize(width: 1000, height: 700))
+        XCTAssertEqual(picture.frame, CGRect(x: 100, y: 50, width: 840, height: 460))
         #endif
     }
 }

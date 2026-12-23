@@ -51,6 +51,11 @@ public final class EmbeddedPlayer {
         self.send = send
         picture = SampleBufferVideoView(engine: engine)
         view = EmbeddedHostView(frame: .zero)
+        #if !canImport(UIKit)
+        // On the way to full screen or the mini window the film grows with
+        // the window at once, not a moment later, when the app has placed it.
+        picture.autoresizingMask = [.width, .height]
+        #endif
         view.addSubview(picture)
         self.pictureInPicture = !pictureInPicture ? nil : PictureInPicture(engine: engine) { command in
             // The app sees the change as an event and tells the system.
