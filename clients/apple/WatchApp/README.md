@@ -26,10 +26,12 @@
 ## Сборка и тесты
 
 ```sh
-just apple watch-test    # swift test пакета, часы не нужны
-just apple watch-build   # симулятор часов, без подписи
-xcodebuild test -project WatchApp.xcodeproj -scheme WatchApp -destination 'id=<часы>'   # Tests/
+just apple watch-test       # swift test пакета, часы не нужны
+just apple watch-build      # симулятор часов, без подписи
+just apple watch-app-test   # Tests/ внутри приложения на симуляторе; другие часы — первым аргументом, по имени
 ```
+
+То же делает job `watchapp` в `.github/workflows/apple-core.yml`.
 
 Нужен Xcode с платформой watchOS.
 

@@ -26,9 +26,10 @@ just apple audio-test-linux       # без Mac: libmpv дистрибутива 
 just apple tv-core       # tools/bindings/build-xcframework.sh tvos tvos-sim
 just apple tv-test       # xcodegen generate + xcodebuild test (unit + UI)
 
-# Apple Watch (EXT-002, EXT-005): подробности, тесты экранов и -WatchFixture — WatchApp/README.md
-just apple watch-test    # протокол и состояние, swift test на Mac
-just apple watch-build   # сборка для симулятора часов без подписи
+# Apple Watch (EXT-002, EXT-005): подробности и -WatchFixture — WatchApp/README.md
+just apple watch-test       # протокол и состояние, swift test на Mac
+just apple watch-build      # сборка для симулятора часов без подписи
+just apple watch-app-test   # строки, навигация и списки: тесты в приложении на симуляторе часов
 ```
 
 - `TVApp.xcodeproj` и `WatchApp.xcodeproj` не коммитим: правки проекта — только в `project.yml`.
