@@ -374,6 +374,25 @@ pub fn move_and_rename(vfs: &dyn Vfs, base: &VfsPath) {
     assert_eq!(read_all(vfs, &r.path), b"film");
     let film = r.path;
 
+    // A case-only rename of a folder reports its parent too: files known
+    // under the old name are gone (BUG-234).
+    let low = files::create_folder(vfs, &dir, "films", Conflict::KeepBoth)
+        .expect("films")
+        .path;
+    put(vfs, &low, "in.txt", b"in", Conflict::KeepBoth);
+    let r = files::rename(vfs, &low, "Films", Conflict::KeepBoth).expect("folder case rename");
+    assert_eq!(r.path, at(&dir, "Films"));
+    assert_eq!(read_all(vfs, &at(&r.path, "in.txt")), b"in");
+    for (d, recursive) in [(&r.path, true), (&dir, false)] {
+        assert!(
+            r.touched
+                .iter()
+                .any(|t| t.dir == *d && t.recursive == recursive),
+            "{:?}",
+            r.touched
+        );
+    }
+
     // File into another folder.
     let m = files::move_within(vfs, &film, &b, None, Conflict::KeepBoth).expect("move file");
     assert_eq!(m.path, at(&b, "фильм.mkv"));

@@ -3,8 +3,8 @@
 // What trailers need from the platform (UI-036, ADR-0100): a surface that
 // plays one (our player for own and server files; the official embedded
 // player of YouTube or Vimeo in a WebView for TMDB videos), whether Battery
-// Saver is on, whether the network is mobile data, and opening the video's
-// page in the site's app where no WebView exists. UI-054: on Linux and
+// Saver is on, whether the network is mobile data, and opening a link the
+// user pressed in the player. UI-054: on Linux and
 // Windows the web view of the Twitch embed (TWI-029, ADR-0144: WebView2,
 // the system's WebKitGTK) plays the same page, once its runtime is found
 // ([registerDesktopTrailerEmbed]); without it no online video is offered.
@@ -22,6 +22,7 @@ import 'dart:io' show Platform;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
@@ -54,6 +55,11 @@ abstract class TrailerSurface {
 
   /// The video cannot play (removed, blocked, no network).
   ValueListenable<bool> get failed;
+
+  /// With [failed]: the site does not play this video in its embedded
+  /// player at all (removed, private, embedding forbidden); another video
+  /// may (UI-036).
+  bool get refused;
 
   /// A video that does not loop has played to its end (BUG-203).
   ValueListenable<bool> get ended;
@@ -175,6 +181,9 @@ class EngineTrailerSurface implements TrailerSurface {
   final bool muted;
   final bool loop;
   final PlayerEngine _engine;
+
+  @override
+  bool get refused => false;
   late final Future<void> _ready;
   bool _disposed = false;
 
@@ -269,7 +278,9 @@ String trailerEmbedHtml(
   return _page.replaceFirst('/*OPTIONS*/null', options);
 }
 
-// Events go to Dart as plain words: ready, playing, paused, ended, error.
+// Events go to Dart as plain words: ready, playing, paused, ended, error,
+// refused (this video never plays embedded: YouTube's errors 2, 100, 101
+// and 150).
 const _page = r'''<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -346,7 +357,9 @@ const _page = r'''<!DOCTYPE html>
             }, 400);
           }
         },
-        onError: function () { post('error'); }
+        onError: function (e) {
+          post([2, 100, 101, 150].indexOf(e.data) < 0 ? 'error' : 'refused');
+        }
       }
     });
   };
@@ -368,6 +381,7 @@ const _page = r'''<!DOCTYPE html>
 /// A TMDB video in the official embedded player of its site.
 class WebTrailerSurface implements TrailerSurface {
   WebTrailerSurface(String html) {
+    UserPress.watch();
     final PlatformWebViewControllerCreationParams params =
         WebViewPlatform.instance is WebKitWebViewPlatform
         ? WebKitWebViewControllerCreationParams(
@@ -401,10 +415,7 @@ class WebTrailerSurface implements TrailerSurface {
             if (!request.isMainFrame || request.url == base) {
               return NavigationDecision.navigate;
             }
-            final url = Uri.tryParse(request.url);
-            if (url != null && url.scheme == 'https') {
-              unawaited(openExternalLink(url));
-            }
+            openTrailerLink(Uri.tryParse(request.url));
             return NavigationDecision.prevent;
           },
         ),
@@ -414,6 +425,10 @@ class WebTrailerSurface implements TrailerSurface {
   }
 
   late final WebViewController _controller;
+  bool _refused = false;
+
+  @override
+  bool get refused => _refused;
 
   @override
   final ValueNotifier<bool> showing = ValueNotifier(false);
@@ -433,6 +448,10 @@ class WebTrailerSurface implements TrailerSurface {
       case 'ended':
         showing.value = false;
         ended.value = true;
+      case 'refused':
+        _refused = true;
+        showing.value = false;
+        failed.value = true;
       case 'error':
         failed.value = true;
         showing.value = false;
@@ -462,6 +481,49 @@ class WebTrailerSurface implements TrailerSurface {
 
   @override
   Future<void> dispose() => pause();
+}
+
+/// The user's last press in the app's window: what tells the YouTube logo
+/// or «Watch on YouTube» from a page that leaves by itself (UI-036).
+class UserPress {
+  static DateTime? _last;
+  static bool _listening = false;
+
+  /// Longest time from the press to the navigation it causes.
+  static const window = Duration(seconds: 2);
+
+  /// Starts to watch; call before the player is on the page.
+  static void watch() {
+    if (_listening) return;
+    _listening = true;
+    GestureBinding.instance.pointerRouter.addGlobalRoute((e) {
+      if (e is PointerDownEvent || e is PointerUpEvent) _last = clock();
+    });
+  }
+
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
+  /// The user pressed just now.
+  static bool get recent {
+    final last = _last;
+    return last != null && clock().difference(last).abs() <= window;
+  }
+}
+
+/// A link out of an embedded player: only the user's own press opens it, in
+/// the site's app or the browser. The end screen and redirects stay put.
+/// On a Mac the web view takes the mouse before Flutter sees it, so there
+/// every link counts as pressed.
+void openTrailerLink(Uri? url, {bool pressed = false}) {
+  if (url == null || url.scheme != 'https') return;
+  if (!pressed &&
+      defaultTargetPlatform != TargetPlatform.macOS &&
+      !UserPress.recent) {
+    debugPrint('Trailer page left by itself: stopped');
+    return;
+  }
+  unawaited(TrailerPlatform.instance.openExternal(url));
 }
 
 /// Whether [t] plays inside the app here: a file (ours or a server's), or
@@ -505,6 +567,7 @@ class DesktopWebTrailerSurface implements TrailerSurface {
     this._factory, {
     this.exclusive = false,
   }) {
+    UserPress.watch();
     _acquire();
   }
 
@@ -516,6 +579,10 @@ class DesktopWebTrailerSurface implements TrailerSurface {
 
   final _inner = ValueNotifier<TwitchEmbedSurface?>(null);
   var _disposed = false;
+  bool _refused = false;
+
+  @override
+  bool get refused => _refused;
 
   @override
   final ValueNotifier<bool> showing = ValueNotifier(false);
@@ -545,8 +612,9 @@ class DesktopWebTrailerSurface implements TrailerSurface {
       baseUrl: trailerEmbedBaseUrl(),
       onMessage: handle,
       onExternalLink: (url) {
-        // The YouTube logo or «Watch on YouTube»: the user's own click.
-        if (url.scheme == 'https') unawaited(openExternalLink(url));
+        // WebKitGTK reports the user's own clicks only, and its view takes
+        // them before Flutter sees them.
+        openTrailerLink(url, pressed: exclusive);
       },
     );
   }
@@ -567,6 +635,10 @@ class DesktopWebTrailerSurface implements TrailerSurface {
       case 'ended':
         showing.value = false;
         ended.value = true;
+      case 'refused':
+        _refused = true;
+        showing.value = false;
+        failed.value = true;
       case 'error':
         failed.value = true;
         showing.value = false;

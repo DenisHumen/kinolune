@@ -444,6 +444,9 @@ enum SourceErrorCode {
   /// The folder is a source already, or lies in one (BUG-217).
   alreadyAdded,
 
+  /// A folder of the library lies in this one (BUG-234).
+  holdsAdded,
+
   /// The backend is missing on this device (e.g. libsmb2 not installed).
   unsupported,
 

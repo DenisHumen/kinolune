@@ -97,17 +97,46 @@ class NativeVideoController extends PlatformVideoController {
 
         videoParamsWidth = width;
         videoParamsHeight = height;
+        _sentSize = null;
 
-        await _channel.invokeMethod(
-          'VideoOutputManager.SetSize',
-          {
-            'handle': handle.toString(),
-            'width': width.toString(),
-            'height': height.toString(),
-          },
-        );
+        await _sendSize(handle);
       }),
     );
+  }
+
+  /// The size sent last for the open video.
+  Size? _sentSize;
+
+  // Kinolune (PLAY-DSK-010): the texture is as large as the picture on the
+  // screen, not as the video.
+  Future<void> _sendSize(int handle) async {
+    final video = Size(
+      videoParamsWidth!.toDouble(),
+      videoParamsHeight!.toDouble(),
+    );
+    final size =
+        Platform.isWindows ? textureSize?.call(video) ?? video : video;
+    if (size == _sentSize) return;
+    _sentSize = size;
+    await _channel.invokeMethod(
+      'VideoOutputManager.SetSize',
+      {
+        'handle': handle.toString(),
+        'width': size.width.round().toString(),
+        'height': size.height.round().toString(),
+      },
+    );
+  }
+
+  @override
+  void updateTextureSize() {
+    lock.synchronized(() async {
+      if (videoParamsWidth == null || videoParamsHeight == null) return;
+      // A fixed size asked for with [setSize] stays.
+      if (width != null || height != null) return;
+      final handle = await player.handle;
+      if (_controllers[handle] == this) await _sendSize(handle);
+    });
   }
 
   /// {@macro native_video_controller}

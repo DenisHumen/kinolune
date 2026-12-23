@@ -5,9 +5,21 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
+    // One window: no «Show Tab Bar» in the View menu (BUG-251).
+    NSWindow.allowsAutomaticWindowTabbing = false
+
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
-    self.contentViewController = flutterViewController
+    // PLAY-DSK-003: a view around Flutter's own, so that the video can lie
+    // below it.
+    let content = NSViewController()
+    content.view = NSView(frame: flutterViewController.view.frame)
+    content.addChild(flutterViewController)
+    flutterViewController.view.frame = content.view.bounds
+    flutterViewController.view.autoresizingMask = [.width, .height]
+    content.view.addSubview(flutterViewController.view)
+    self.contentViewController = content
+    self.initialFirstResponder = flutterViewController.view
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
@@ -19,8 +31,12 @@ class MainFlutterWindow: NSWindow {
     AirPlayBridge.shared.attach(messenger, view: flutterViewController.view)
     // UI-051: the remote in the notch or the menu bar.
     RemotePanel.shared.attach(messenger, window: self)
+    // PLAY-APL-009: the monitor's refresh rate follows a full-screen film.
+    DisplayRate.shared.attach(messenger, window: self)
     // PLAY-DSK-005: the mini window and the other monitors.
     MiniWindow.shared.attach(messenger, window: self)
+    // PLAY-DSK-003: HDR video below the interface.
+    VideoLayer.shared.attach(messenger, window: self, flutter: flutterViewController)
     // DSN-031: the system «Reduce transparency» flag for the glass.
     SystemTransparency.shared.attach(messenger)
     // BUG-211: VoiceOver and «Reduce motion», which Flutter does not report.
@@ -45,6 +61,10 @@ class MainFlutterWindow: NSWindow {
 /// `enter` makes the window small, without a title bar and above all others,
 /// on every desktop; `leave` puts it back as it was; `drag` moves it with the
 /// mouse; `dim` darkens the other displays while a film fills one.
+///
+/// BUG-237: `enter` takes the window out of full screen itself, whoever made
+/// it full screen (the player, the green button, the menu), and always
+/// answers. `fullscreen` tells Dart when the window went in or out.
 final class MiniWindow: NSObject {
   static let shared = MiniWindow()
 
@@ -61,6 +81,21 @@ final class MiniWindow: NSObject {
   private var saved: Saved?
   private var shades: [NSWindow] = []
 
+  /// Going in and out of full screen is an animation: a window can neither
+  /// change nor turn back under it.
+  private enum Stage { case window, entering, full, leaving }
+  private var stage = Stage.window
+  private var observers: [NSObjectProtocol] = []
+
+  /// An `enter` that waits for the window: its shape and who is to be told.
+  private var wanted: Double?
+  private var waiting: [FlutterResult] = []
+  private var askedToLeave = false
+  private var deadline: DispatchWorkItem?
+
+  /// What waits for the end of an animation.
+  private var afterMove: [() -> Void] = []
+
   func attach(_ messenger: FlutterBinaryMessenger, window: NSWindow) {
     self.window = window
     let channel = FlutterMethodChannel(
@@ -74,13 +109,11 @@ final class MiniWindow: NSObject {
       case "enter":
         let width = (args["width"] as? NSNumber)?.doubleValue ?? 16
         let height = (args["height"] as? NSNumber)?.doubleValue ?? 9
-        self.whenNotFullscreen {
-          self.enter(aspect: width > 0 && height > 0 ? width / height : 16 / 9)
-          result(true)
-        }
+        self.request(aspect: width > 0 && height > 0 ? width / height : 16.0 / 9.0, result)
       case "leave":
+        self.answer(false)
         self.leave()
-        result(nil)
+        self.whenStill { result(nil) }
       case "drag":
         if let event = NSApp.currentEvent { self.window?.performDrag(with: event) }
         result(nil)
@@ -92,18 +125,100 @@ final class MiniWindow: NSObject {
       }
     }
     self.channel = channel
+    watch(window, NSWindow.willEnterFullScreenNotification, .entering)
+    watch(window, NSWindow.didEnterFullScreenNotification, .full)
+    watch(window, NSWindow.willExitFullScreenNotification, .leaving)
+    watch(window, NSWindow.didExitFullScreenNotification, .window)
   }
 
-  /// Leaving full screen is an animation: a window cannot change under it.
-  private func whenNotFullscreen(_ work: @escaping () -> Void) {
-    guard let window, window.styleMask.contains(.fullScreen) else { return work() }
-    var observer: NSObjectProtocol?
-    observer = NotificationCenter.default.addObserver(
-      forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main
-    ) { _ in
-      if let observer { NotificationCenter.default.removeObserver(observer) }
+  private func watch(_ window: NSWindow, _ name: Notification.Name, _ next: Stage) {
+    observers.append(
+      NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) {
+        [weak self] _ in self?.moved(to: next)
+      })
+  }
+
+  private func moved(to next: Stage) {
+    stage = next
+    if next == .full || next == .window {
+      channel?.invokeMethod("fullscreen", arguments: ["on": next == .full])
+      let work = afterMove
+      afterMove = []
+      work.forEach { $0() }
+    }
+    proceed()
+  }
+
+  /// `leave` during an animation answers after it: only then can Dart ask
+  /// for full screen again or for the way out of it.
+  private func whenStill(_ work: @escaping () -> Void) {
+    if stage == .entering || stage == .leaving {
+      afterMove.append(work)
+    } else {
       work()
     }
+  }
+
+  private func request(aspect: Double, _ result: @escaping FlutterResult) {
+    guard window != nil else { return result(false) }
+    guard saved == nil else { return result(true) }
+    wanted = aspect
+    waiting.append(result)
+    if deadline == nil {
+      let work = DispatchWorkItem { [weak self] in self?.giveUp() }
+      deadline = work
+      DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
+    }
+    proceed()
+  }
+
+  /// The next step of a waiting `enter`. Always on a later turn of the main
+  /// loop: AppKit is done with its notification and Flutter with its message.
+  private func proceed() {
+    guard wanted != nil else { return }
+    DispatchQueue.main.async { [weak self] in self?.step() }
+  }
+
+  private func step() {
+    guard let aspect = wanted, let window else { return }
+    switch stage {
+    case .entering, .leaving:
+      break  // The end of the animation comes back here.
+    case .full:
+      leaveFullScreen(window)
+    case .window:
+      // A window may have been full screen before anyone watched it.
+      if window.styleMask.contains(.fullScreen) {
+        leaveFullScreen(window)
+      } else {
+        enter(aspect: aspect)
+        answer(true)
+      }
+    }
+  }
+
+  private func leaveFullScreen(_ window: NSWindow) {
+    guard !askedToLeave else { return }
+    askedToLeave = true
+    window.toggleFullScreen(nil)
+  }
+
+  /// macOS did not let the window out of full screen in time.
+  private func giveUp() {
+    // A transition that failed has no notification: look at the window.
+    stage = window?.styleMask.contains(.fullScreen) == true ? .full : .window
+    answer(false)
+  }
+
+  /// Ends a waiting `enter`, if there is one.
+  private func answer(_ entered: Bool) {
+    deadline?.cancel()
+    deadline = nil
+    wanted = nil
+    askedToLeave = false
+    let results = waiting
+    waiting = []
+    results.forEach { $0(entered) }
   }
 
   private func enter(aspect: Double) {

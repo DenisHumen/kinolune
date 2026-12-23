@@ -53,6 +53,12 @@ impl Control {
     }
 }
 
+/// The share is a Linux NAS: a file kept here with a full-width `？` is
+/// served with a real `?`, which this disk (Windows) may not hold.
+fn on_disk(path: &VfsPath) -> VfsPath {
+    VfsPath::parse(&path.as_str().replace('?', "？")).unwrap()
+}
+
 #[derive(Debug)]
 pub struct Share {
     fs: LocalFs,
@@ -98,16 +104,21 @@ impl ByteSource for ShareFile {
 impl Vfs for Share {
     fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
         self.ctl.check()?;
-        self.fs.list(dir)
+        let mut entries = self.fs.list(&on_disk(dir))?;
+        for e in &mut entries {
+            e.name = e.name.replace('？', "?");
+            e.path = VfsPath::parse(&e.path.as_str().replace('？', "?"))?;
+        }
+        Ok(entries)
     }
     fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
         self.ctl.check()?;
-        self.fs.stat(path)
+        self.fs.stat(&on_disk(path))
     }
     fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
         self.ctl.check()?;
         Ok(Box::new(ShareFile {
-            inner: self.fs.open(path)?,
+            inner: self.fs.open(&on_disk(path))?,
             ctl: Arc::clone(&self.ctl),
             first: AtomicBool::new(true),
         }))

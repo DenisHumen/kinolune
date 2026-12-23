@@ -1,0 +1,20 @@
+{
+  "users": [
+    {
+      "admin": true,
+      "full_name": "",
+      "name": "anna",
+      "nas": true,
+      "samba": true,
+      "uid": 1000
+    },
+    {
+      "admin": false,
+      "full_name": "",
+      "name": "boris",
+      "nas": true,
+      "samba": false,
+      "uid": 1001
+    }
+  ]
+}

@@ -7,6 +7,7 @@
 # VM_EXTRA_DISKS="a.raw b.raw" attaches more virtio disks (vdb, vdc, ...).
 # VM_SMB_PORT=N also forwards 127.0.0.1:N to SMB (445) in the VM.
 # VM_ADMIN_PORT=N also forwards 127.0.0.1:N to alpha-admin (443) in the VM.
+# VM_MONITOR=path puts the QEMU monitor on a unix socket (sendkey, DIST-039).
 # QEMU_EXEC="docker exec <container>" runs QEMU through a helper container that has
 # qemu and /dev/kvm (the paths must be the same inside it).
 set -euo pipefail
@@ -44,6 +45,11 @@ for d in ${VM_EXTRA_DISKS:-}; do
     extra+=(-drive "file=${d},format=raw,if=virtio,cache=unsafe")
 done
 
+monitor=()
+if [[ -n "${VM_MONITOR:-}" ]]; then
+    monitor=(-monitor "unix:${VM_MONITOR},server=on,wait=off")
+fi
+
 log "Starting VM (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), ssh on 127.0.0.1:${VM_SSH_PORT}"
 "${qemu_exec[@]}" nice -n 10 qemu-system-x86_64 \
     -enable-kvm -machine q35 -cpu host \
@@ -54,5 +60,6 @@ log "Starting VM (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), ssh on 127.0.0.1:${VM_SSH_
     -netdev "user,id=n0,${fwd}" \
     -device virtio-net-pci,netdev=n0 \
     -display none -serial "file:${SERIAL}" \
+    "${monitor[@]}" \
     -daemonize -pidfile "${PIDFILE}"
 log "VM pid $("${qemu_exec[@]}" cat "${PIDFILE}"), serial log: ${SERIAL}"

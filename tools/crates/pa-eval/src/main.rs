@@ -192,16 +192,17 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
         })
         .unwrap_or_default();
     let mut scorer = None;
-    let mappings = match opt(&opts, "--anime-lists") {
+    let load_mappings = || match opt(&opts, "--anime-lists") {
         Some(path) => {
             let entries = pa_anime_mappings::anime_lists::parse(&read(path)?)
                 .map_err(|e| format!("{path}: {e}"))?;
             let mut index = pa_anime_mappings::MappingIndex::new();
             index.add_anime_lists(entries);
-            Some(index)
+            Ok::<_, String>(Some(index))
         }
-        None => None,
+        None => Ok(None),
     };
+    let mappings = load_mappings()?;
     let mut recognizer: Box<dyn Recognizer> = match opt(&opts, "--recognizer").unwrap_or("naive") {
         "naive" => Box::new(Naive),
         "parser" => Box::new(Parser),
@@ -331,7 +332,14 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
     let started = Instant::now();
     let report = match scorer.as_mut() {
         Some(s) => pa_eval::run(&corpus, s, provider, threshold),
-        None => pa_eval::run(&corpus, recognizer.as_mut(), provider, threshold),
+        // Any other recognizer: AniDB numbers where they are certain.
+        None => match load_mappings()? {
+            Some(m) => {
+                let mut with_numbers = pa_eval::one_entry::OneEntry::new(recognizer.as_mut(), m);
+                pa_eval::run(&corpus, &mut with_numbers, provider, threshold)
+            }
+            None => pa_eval::run(&corpus, recognizer.as_mut(), provider, threshold),
+        },
     };
     let report = if kinds.is_empty() {
         report
