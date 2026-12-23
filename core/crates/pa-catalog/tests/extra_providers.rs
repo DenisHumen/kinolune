@@ -230,6 +230,7 @@ fn providers(fake: &Arc<Fake>, o: &Options) -> MetadataProviders {
             jikan: None,
         },
         ai: None,
+        translator: None,
     }
 }
 

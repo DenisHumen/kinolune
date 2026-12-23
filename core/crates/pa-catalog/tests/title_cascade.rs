@@ -89,6 +89,17 @@ impl Fake {
                 "original_language":"ja","release_date":"2016-08-26","status":"Released",
                 "runtime":107,"genres":[{"id":16,"name":"Animation"}]}"#,
             ),
+            // A Ukrainian film TMDB knows by its English name only; another
+            // one of a word that is common in titles.
+            "/search/movie" if query == "Test Cyborgs" => ok(r#"{"page":1,"results":[
+                {"id":555,"title":"Test Cyborgs","original_title":"Test Cyborgs",
+                 "release_date":"2017-12-07","original_language":"uk","genre_ids":[10752]}
+            ]}"#),
+            "/movie/555" => ok(
+                r#"{"id":555,"title":"Test Cyborgs","original_title":"Test Cyborgs",
+                "original_language":"uk","release_date":"2017-12-07","status":"Released",
+                "runtime":113,"genres":[{"id":10752,"name":"War"}]}"#,
+            ),
             "/search/tv" | "/search/movie" => ok(r#"{"page":1,"results":[]}"#),
             "/tv/777" => ok(r#"{"id":777,"name":"A Certain Test Railgun",
                 "original_name":"とある試験の超電磁砲","original_language":"ja",
@@ -171,6 +182,7 @@ fn providers(fake: &Arc<Fake>, anime: bool) -> MetadataProviders {
         anime_titles: None,
         extra: Default::default(),
         ai: None,
+        translator: None,
     }
 }
 
@@ -350,6 +362,60 @@ fn ukrainian_names_are_found_through_the_local_database() {
             serde_json::json!(["anime_offline_database", "tmdb"])
         );
     }
+}
+
+/// The translator of the device, without its model.
+#[derive(Debug, Default)]
+struct Dictionary(Mutex<Vec<String>>);
+
+impl pa_catalog::TitleTranslator for Dictionary {
+    fn translate(&self, title: &str) -> Vec<String> {
+        self.0.lock().unwrap().push(title.to_owned());
+        match title {
+            "Тестові кіборги" => vec!["Trial Cyborgs".into(), "Test Cyborgs".into()],
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// A title no database has is translated on the device: with the year of the
+/// file the work is decided, without it the user is asked, and without a
+/// translator nothing changes.
+#[test]
+fn a_title_nobody_knows_is_found_by_its_translation() {
+    let of = |year: &str| format!("Фільми/Тестові кіборги{year}/Тестові кіборги{year}.mkv");
+    let (_dir, cat) = library_of(&[&of(" (2017)")]);
+    let mut p = providers(&Arc::new(Fake::default()), true);
+    assert_eq!(run(&cat, &p).matched, 0);
+
+    let dictionary = Arc::new(Dictionary::default());
+    p.translator = Some(dictionary.clone());
+    for (year, state, agreed) in [
+        (
+            " (2017)",
+            "auto",
+            serde_json::json!(["translation", "tmdb"]),
+        ),
+        ("", "auto_review", serde_json::json!([])),
+    ] {
+        let (dir, cat) = library_of(&[&of(year)]);
+        assert_eq!(run(&cat, &p).matched, 1, "{year}");
+        let conn = Connection::open(dir.path().join("library.db")).unwrap();
+        let matches = matches_of(&conn, 555);
+        assert_eq!(matches.len(), 1, "{year}");
+        assert_eq!(matches[0].0, state, "{}", matches[0].1);
+        let ex: serde_json::Value = serde_json::from_str(&matches[0].1).unwrap();
+        assert_eq!(ex["tmdb"]["via"], "translation", "{ex}");
+        assert_eq!(ex["tmdb"]["query"], "Test Cyborgs");
+        assert_eq!(ex["tmdb"]["agreed"], agreed);
+        assert_eq!(ex["signals"]["provider"], "translation");
+        // The translation is for the search only.
+        let title: String = conn
+            .query_row("SELECT title FROM works", [], |r| r.get(0))
+            .unwrap();
+        assert_ne!(title, "Trial Cyborgs");
+    }
+    assert_eq!(dictionary.0.lock().unwrap().len(), 2, "one title, one run");
 }
 
 /// A film without a year may be a live-action one of the same name: the

@@ -42,9 +42,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use pa_catalog::{Catalog, Item, ItemKind, ItemRef, LibraryQuery, SortField};
 use pa_imagecache::{CacheOptions, ImageCache};
-use pa_library::progress::{
-    self, PositionReport, ProgressChange, ProgressSink, SinkError, Thresholds,
-};
+use pa_library::progress::{self, PositionReport, Thresholds};
 use pa_library::rusqlite::{Connection, OptionalExtension, params};
 use pa_model::{MediaKey, PlaybackItem};
 use serde::{Deserialize, Serialize};
@@ -1709,19 +1707,15 @@ pub(crate) async fn progress_put(
     let device = p
         .device_id
         .unwrap_or_else(|| format!("session:{}", p.session_id));
-    let sink_hub = hub.clone();
-    let (item, ops) = library
-        .with_mut(move |conn| {
-            let mut sink = HubSink {
-                hub: &sink_hub,
-                device,
-                ops: Vec::new(),
-            };
+    // SRV-022: the change goes to devices and to the server family. It is
+    // journaled before the library is written: "saved" means saved.
+    let item = hub
+        .record_progress(device, move |conn, sink| {
             let now = now_ms();
             if let Some(position_ms) = update.position_ms {
                 progress::report_position(
                     conn,
-                    &mut sink,
+                    sink,
                     &Thresholds::default(),
                     &PositionReport {
                         profile_id: profile,
@@ -1735,53 +1729,19 @@ pub(crate) async fn progress_put(
             }
             match update.watched {
                 Some(true) => {
-                    progress::mark_watched(conn, &mut sink, profile, &key, now)?;
+                    progress::mark_watched(conn, sink, profile, &key, now)?;
                 }
                 Some(false) => {
-                    progress::mark_unwatched(conn, &mut sink, profile, &key, now)?;
+                    progress::mark_unwatched(conn, sink, profile, &key, now)?;
                 }
                 None => {}
             }
-            Ok((progress::get(conn, profile, &key)?, sink.ops))
+            progress::get(conn, profile, &key)
         })
         .await
         .map_err(library_error)?;
-    // SRV-022: the change goes to devices and to the server family.
-    hub.originate(ops).await;
     let item = item.ok_or(AuthError::NotFound("nothing stored"))?;
     Ok(private(Json(MediaProgress::from(item)).into_response()))
-}
-
-/// Progress changes made through the Media API become ops of this server
-/// (its own clock and log), sent to devices and the server family once the
-/// library transaction is done (SRV-022; was `LocalOnly`).
-struct HubSink<'a> {
-    hub: &'a Hub,
-    device: String,
-    ops: Vec<pa_sync::op::Op>,
-}
-
-impl ProgressSink for HubSink<'_> {
-    fn device_id(&self) -> &str {
-        &self.device
-    }
-
-    fn record_change(
-        &mut self,
-        _: &Connection,
-        change: ProgressChange,
-        _: i64,
-    ) -> Result<(), SinkError> {
-        let body = pa_sync::library::op_body(change);
-        body.validate()?;
-        self.ops.push(pa_sync::op::Op {
-            op_id: pa_sync::OpId::new_v7(),
-            hlc: self.hub.tick(),
-            aliases: Vec::new(),
-            body,
-        });
-        Ok(())
-    }
 }
 
 #[cfg(test)]

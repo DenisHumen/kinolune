@@ -217,7 +217,7 @@ final class ProfileUITests: XCTestCase {
             let wanted = ids.firstIndex(of: id)!
             XCUIRemote.shared.press(wanted > focused ? .right : .left)
         }
-        XCTAssertTrue(target.hasFocus, "profile-\(id) has no focus")
+        XCTAssertTrue(target.takesFocus(), "profile-\(id) has no focus")
         XCUIRemote.shared.press(.select)
     }
 
@@ -279,7 +279,7 @@ final class ProfileUITests: XCTestCase {
             waitForExpectations(timeout: 5)
         }
         move(to: "ok", in: app)
-        XCTAssertTrue(ok.hasFocus, "OK has no focus")
+        XCTAssertTrue(ok.takesFocus(), "OK has no focus")
         XCUIRemote.shared.press(.select)
     }
 
@@ -288,7 +288,7 @@ final class ProfileUITests: XCTestCase {
         remote.press(.up)
         remote.press(.up)
         for _ in 0 ..< 6 { remote.press(.right) }
-        XCTAssertTrue(app.tabBars.buttons["Settings"].hasFocus)
+        XCTAssertTrue(app.tabBars.buttons["Settings"].takesFocus())
     }
 
     private func movieCount(in app: XCUIApplication) -> String {

@@ -1,6 +1,6 @@
 # Политика конфиденциальности / Privacy Policy
 
-> Черновик для LEGAL-007 · версия 1 · 2026-11-13. Вступает в силу с первой публичной сборки.
+> Черновик для LEGAL-007 · версия 2 · 2026-12-22 (счётчик установок, §5.1). Вступает в силу с первой публичной сборки.
 > «project_alpha» — рабочее название. После DEC-004 его заменят на итоговое имя приложения и NAS-ОС.
 > Ответы для анкет App Store и Google Play: [store-privacy.md](store-privacy.md).
 > **Это не юридическая консультация.** Перед публикацией в сторах текст стоит показать юристу.
@@ -14,6 +14,7 @@
 ### 1. Коротко
 
 - **Мы не собираем ваши данные.** У проекта нет серверов, нет учётных записей, нет аналитики, рекламы и трекинга. Разработчики project_alpha не получают и не видят ваши медиатеки, историю просмотров, поисковые запросы, IP-адреса и пароли.
+- Единственное, что приложение само сообщает проекту, — **обезличенный счётчик установок** раз в день. Он есть только в сборках, которые знают адрес нашего сервера, о нём предупреждают до первой отправки, и он выключается (§5.1). Сегодня таких сборок нет.
 - Всё хранится **на ваших устройствах**: в приложении, на вашем медиасервере или NAS, в ваших сетевых папках.
 - Чтобы найти обложки, описания, субтитры и тексты песен, приложение **само обращается к публичным сервисам** (TMDB, AniList и др.). Эти сервисы видят ваш IP-адрес и сам запрос. Их список — в §4.
 - Отчёты о сбоях сохраняются **только если вы это включили**. Отправить отчёт можете **только вы, вручную**.
@@ -66,6 +67,7 @@
 | **Релеи iroh** (встроенный в ваш сервер или ваш собственный; ретранслятор Kinolune+ — только с подпиской) | Удалённый доступ к **вашему** серверу, если вы его включили | Соединение зашифровано от устройства до сервера; релей видит только IP-адреса и зашифрованный трафик, но не содержимое |
 | **GitHub** (github.com, raw.githubusercontent.com, GitHub Pages, ghcr.io) | Обновление таблиц маппинга аниме и подписанного конфига приложения; проверка обновлений в сборках вне сторов; загрузка обновлений NAS-ОС | Обычный HTTP-запрос файла (IP, User-Agent) |
 | **GitHub** (api.github.com, github.com, raw.githubusercontent.com): базы аниме | Раз в сутки, если не выключено в «Настройки → Метаданные → Обновлять базу аниме» (включено по умолчанию): проверка последнего выпуска anime-offline-database (cedya77, ODbL) и, если он новее, загрузка (~6 МБ) с проверкой; так же обновляется список сопоставлений эпизодов Anime-Lists | Прямой запрос с вашего устройства без учётной записи, токена и идентификаторов устройства; GitHub видит ваш IP-адрес и User-Agent приложения |
+| **Mozilla** (firefox-settings-attachments.cdn.mozilla.net): модели перевода названий | Включено по умолчанию, выключается в «Настройки → Метаданные → Перевод названий для поиска». Один раз на язык (русский, украинский), когда в медиатеке впервые встретилось название, которого нет в базах; загрузка до 13 МБ, в приложении — не через мобильную сеть | Обычный HTTP-запрос файла (IP, User-Agent). Сам перевод идёт на устройстве, название Mozilla не получает |
 | **Хостинг загрузок** (например, Cloudflare R2) | Скачивание ISO и обновлений NAS-ОС | Обычный HTTP-запрос файла |
 | **Провайдер LLM** (только ваш ключ API) | **Только если вы включили** помощь LLM в распознавании с собственным ключом | Имена файлов и папок, которые нужно распознать. По умолчанию используется локальная модель или функция выключена |
 
@@ -80,11 +82,29 @@
 - Не продаём и не передаём данные: у нас их нет.
 - Не просим создавать учётную запись проекта.
 
+### 5.1. Счётчик установок
+
+Чтобы знать, сколько людей пользуется Kinolune и на каких платформах, приложение раз в день (по UTC) отправляет проекту одну отметку:
+
+| Что | Пример | Зачем |
+|---|---|---|
+| Случайный идентификатор **на один день** | 32 случайных символа; завтра — другие | Не посчитать одну установку дважды за день. Связать два дня или узнать человека по нему нельзя |
+| Тип | «приложение» | Отличить приложение от медиасервера |
+| Платформа | `windows`, `android_tv` | Какие платформы развивать |
+| Версия приложения | `1.2.0` | Какие версии ещё в ходу |
+| «Первая отметка» | да — один раз за установку | Число новых установок |
+
+Больше в отметке ничего нет: ни имени устройства, ни аккаунта, ни сведений о медиатеке, источниках и просмотрах. Как при любом запросе, сервер видит IP-адрес, но в статистику он не записывается. Хэш дневного идентификатора удаляется через два дня, остаются только суммы по дням, платформам и версиям.
+
+- Счётчик включён по умолчанию, но **до первой отправки** приложение показывает на Главной карточку «Счётчик установок» с кнопками «Понятно» и «Выключить». Если на карточку не ответить, отметки начнутся со следующего запуска.
+- Выключить его можно в любой момент: «Настройки → Конфиденциальность → Учитывать эту установку». После этого ничего не отправляется.
+- В сборках без адреса нашего сервера счётчика нет вовсе, как и этого пункта настроек.
+
 ### 6. Отчёты о сбоях и диагностика
 
 - По умолчанию отчёты о сбоях **не сохраняются**. Если вы включите их в настройках, приложение сохранит отчёт **локально**.
 - Из отчёта и логов автоматически удаляются пути к вашим файлам, токены и пароли.
-- Приложение **ничего не отправляет само**. Чтобы помочь с ошибкой, вы можете экспортировать отчёт и **сами** приложить его к issue на GitHub. Перед отправкой его можно просмотреть. Опубликованный issue виден всем, и на него распространяется политика GitHub.
+- Отчёты и логи приложение **само не отправляет**. Чтобы помочь с ошибкой, вы можете экспортировать отчёт и **сами** приложить его к issue на GitHub. Перед отправкой его можно просмотреть. Опубликованный issue виден всем, и на него распространяется политика GitHub.
 - Магазины и ОС могут собирать собственную диагностику по вашим системным настройкам (например, «Делиться с разработчиками приложений» на устройствах Apple или отчёты о сбоях Android). Это регулируется политикой Apple или Google и включается и выключается в настройках системы.
 
 ### 7. Пожертвования
@@ -122,6 +142,7 @@
 ### 1. Summary
 
 - **We do not collect your data.** The project runs no servers, has no accounts, no analytics, no ads and no tracking. The project_alpha developers never receive or see your libraries, watch history, searches, IP address or passwords.
+- The only thing the app itself tells the project is an **anonymous install count** once a day. It exists only in builds that know our server's address, you are told before the first one is sent, and you can turn it off (§5.1). There are no such builds today.
 - Everything stays **on your devices**: in the app, on your own media server or NAS, in your own network shares.
 - To fetch artwork, descriptions, subtitles and lyrics, the app **contacts public services directly** (TMDB, AniList, etc.). Those services see your IP address and the request itself; see §4.
 - Crash reports are stored **only if you turn them on**, and are sent **only by you, manually**.
@@ -174,6 +195,7 @@ Requests go **from your device or your own server straight to the service**, nev
 | **iroh relays** (the one built into your server or your own; the Kinolune+ relay only with a subscription) | Remote access to **your** server, if enabled | Connections are end-to-end encrypted between device and server; a relay sees only IP addresses and encrypted traffic, never content |
 | **GitHub** (github.com, raw.githubusercontent.com, GitHub Pages, ghcr.io) | Updating anime mapping tables and the signed app config; update checks in non-store builds; NAS OS updates | Plain HTTP file request (IP, User-Agent) |
 | **GitHub** (api.github.com, github.com, raw.githubusercontent.com): anime databases | Once a day, unless turned off in Settings → Metadata → "Update the anime database" (on by default): the latest release of anime-offline-database (cedya77, ODbL) is checked and, if newer, downloaded (~6 MB) and verified; the Anime-Lists episode mapping list is refreshed the same way | A direct request from your device with no account, token or device identifier; GitHub sees your IP address and the app's User-Agent |
+| **Mozilla** (firefox-settings-attachments.cdn.mozilla.net): title translation models | On by default, can be turned off in Settings → Metadata → "Translate titles for search". Once per language (Russian, Ukrainian), when the library first has a title no database knows; up to 13 MB, in the app not over mobile data | Plain HTTP file request (IP, User-Agent). The translation itself runs on the device; Mozilla does not receive the title |
 | **Download hosting** (e.g. Cloudflare R2) | Downloading the NAS OS ISO and updates | Plain HTTP file request |
 | **LLM provider** (your own API key only) | **Only if you enable** LLM-assisted matching with your own key | File and folder names to be matched. By default a local model is used or the feature is off |
 
@@ -188,11 +210,29 @@ Sync between **your own** devices goes directly over your local network (mDNS di
 - No selling or sharing of data; we have none.
 - No project account is required.
 
+### 5.1. Install count
+
+To know how many people use Kinolune and on which platforms, the app sends the project one mark a day (UTC):
+
+| What | Example | Why |
+|---|---|---|
+| A random identifier **for one day** | 32 random characters; different ones tomorrow | Not to count one install twice a day. It cannot link two days or identify a person |
+| Kind | "app" | To tell the app from the media server |
+| Platform | `windows`, `android_tv` | Which platforms to work on |
+| App version | `1.2.0` | Which versions are still in use |
+| "First mark" | yes, once per install | The number of new installs |
+
+There is nothing else in it: no device name, no account, nothing about your library, sources or viewing. As with any request, the server sees an IP address, but it is not written to the statistics. The hash of the daily identifier is deleted after two days; only totals by day, platform and version remain.
+
+- The count is on by default, but **before the first mark is sent** the app shows a "Counting installs" card on Home with "Got it" and "Turn off". If you leave it unanswered, marks start with the next launch.
+- You can turn it off at any time: Settings → Privacy → "Count this install". Nothing is sent after that.
+- Builds without our server's address have no counter at all, and no such setting.
+
 ### 6. Crash reports and diagnostics
 
 - Crash reports are **off by default**. If you enable them, they are stored **locally**.
 - File paths, tokens and passwords are automatically removed from reports and logs.
-- The app **never sends anything by itself**. To report a problem, you can export a report, review it and attach it **yourself** to a GitHub issue. Published issues are public and fall under GitHub's privacy policy.
+- The app **never sends reports or logs by itself**. To report a problem, you can export a report, review it and attach it **yourself** to a GitHub issue. Published issues are public and fall under GitHub's privacy policy.
 - App stores and operating systems may collect their own diagnostics according to your system settings (for example Apple's "Share with App Developers" or Android crash reporting). That is governed by Apple's or Google's policies and controlled in system settings.
 
 ### 7. Donations
