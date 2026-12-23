@@ -375,3 +375,21 @@ func TestTitlesAreEnglishFallbacks(t *testing.T) {
 		t.Fatalf("%+v", u)
 	}
 }
+
+// A pool is built, and a disk erased, by the id of the drive: disks without a
+// serial number or with the same one must not share it (DIST-039).
+func TestDistinctIDs(t *testing.T) {
+	drives := []Drive{
+		{ID: "WDC-1", Devices: []string{"/dev/sda", "/dev/sda1"}},
+		{Devices: []string{"/dev/vda", "/dev/vda1"}},
+		{Devices: []string{"/dev/vdb"}},
+		{ID: "USB-0123", Devices: []string{"/dev/sdb"}},
+		{ID: "USB-0123", Devices: []string{"/dev/sdc"}},
+	}
+	distinctIDs(drives)
+	for i, want := range []string{"WDC-1", "vda", "vdb", "USB-0123@sdb", "USB-0123@sdc"} {
+		if drives[i].ID != want {
+			t.Errorf("drive %v has id %q, want %q", drives[i].Devices, drives[i].ID, want)
+		}
+	}
+}
