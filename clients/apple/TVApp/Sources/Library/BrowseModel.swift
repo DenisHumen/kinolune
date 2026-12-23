@@ -66,26 +66,27 @@ final class BrowseModel: ObservableObject {
         let rows = Self.rowLimit
         let clears = self.clears
         // The settings of the profile first: one of them is the order.
-        let opened: Result<(LibraryBrowsing, [String: String?]), Error> =
+        let tried: Result<(LibraryBrowsing, [String: String?]), Error> =
             await Task.detached(priority: .userInitiated) {
                 Result {
                     let lib = try existing ?? open()
                     return (lib, (try? lib.familySettings()) ?? [:])
                 }
             }.value
+        // One open library, also when two loads overlap at launch: the one
+        // whose profiles were started, not a second one opened here.
+        if library == nil, case let .success((lib, _)) = tried { library = lib }
+        let first = library
+        let opened = tried.map { (first ?? $0.0, $0.1) }
         if case let .success((lib, family)) = opened {
-            // One open library, also when two loads overlap at launch.
-            if library == nil { library = lib }
             if clears == self.clears { settings.apply(family: family) }
-            await onOpened?(profileService)
+            await onOpened?(lib.profileService)
         }
-        // Not the one this load opened: the profiles are those of the first.
-        let kept = library
         let watchedLast = settings.watchedLast
         let result: Result<(LibraryBrowsing, HomeContent, [TVItem], [TVItem]), Error> =
             await Task.detached(priority: .userInitiated) {
                 Result {
-                    let lib = try kept ?? opened.get().0
+                    let lib = try opened.get().0
                     return try (
                         lib, lib.home(rowLimit: rows),
                         lib.movies(watchedLast: watchedLast), lib.shows(watchedLast: watchedLast)
