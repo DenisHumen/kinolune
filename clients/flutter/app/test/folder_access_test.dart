@@ -364,6 +364,33 @@ void main() {
         }
       });
 
+      // BUG-266: no source on the drive, only the archive.
+      test('follow a drive connected later', () async {
+        runner(
+          (call) async => call.method == 'restore'
+              ? const {'/drive/VODs': '/drive 2/VODs'}
+              : null,
+        );
+        FolderAccess.instance = FolderAccess(channel: channel, onIos: true);
+        addTearDown(() => FolderAccess.instance = FolderAccess());
+        for (final (archive, folder, told) in [
+          (_Archive(), '/drive 2/VODs', ['restore', 'followed']),
+          (_Archive(writable: false), '/drive/VODs', ['restore']),
+        ]) {
+          calls.clear();
+          final library = FakeLibrary(scanStepDelay: Duration.zero);
+          final s = await demoServices(
+            library: library,
+            twitchArchive: archive,
+          );
+          final before = library.watchStarts;
+          await s.checkLibraryNow();
+          expect((await archive.settings()).downloadsDir, folder);
+          expect(calls.map((c) => c.method), told);
+          expect(library.watchStarts, before, reason: 'no source moved');
+        }
+      });
+
       test('stay open when a source with the same folder goes', () async {
         runner((_) async => null);
         FolderAccess.instance = FolderAccess(channel: channel, onIos: true);

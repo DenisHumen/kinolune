@@ -1341,7 +1341,11 @@ class AppServices extends ChangeNotifier {
       _reopening ??= _reopenFolders().whenComplete(() => _reopening = null);
 
   Future<void> _reopenFolders() async {
-    if (!_managed.any((m) => m.type == SourceType.local)) return;
+    // The folders of the Twitch archive may be on a drive too (BUG-262).
+    if (twitchArchive == null &&
+        !_managed.any((m) => m.type == SourceType.local)) {
+      return;
+    }
     // Before the folders open: the monitor may see them first.
     final down = {
       for (final m in _managed)
@@ -1356,10 +1360,15 @@ class AppServices extends ChangeNotifier {
       final moved = await FolderAccess.instance.restore(
         wait: const Duration(seconds: 5),
       );
+      // A move that nobody could follow yet comes again on every call: only
+      // a source at a new address needs a new watcher.
+      var followed = false;
       if (moved.isNotEmpty) {
+        final before = {for (final m in _managed) m.id: m.address};
         movedFolders = moved;
         await _followMovedFolders();
-        await refreshSources();
+        followed = _managed.any((m) => before[m.id] != m.address);
+        if (followed) await refreshSources();
       }
       final back = <String>[];
       await Future.wait([
@@ -1369,7 +1378,7 @@ class AppServices extends ChangeNotifier {
               if (ok) back.add(m.id);
             }),
       ]);
-      if (moved.isEmpty && back.isEmpty) return;
+      if (!followed && back.isEmpty) return;
       await startWatching(scanOnStart: false);
       for (final id in back) {
         availability.retry('source:$id');
