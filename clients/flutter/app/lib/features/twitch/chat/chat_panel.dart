@@ -10,6 +10,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart';
@@ -27,6 +28,7 @@ import 'chat_input.dart';
 import 'chat_model.dart';
 import 'chat_settings.dart';
 import 'chat_settings_page.dart';
+import 'chat_thread.dart';
 import 'chat_view.dart';
 import 'chat_viewer_card.dart';
 import 'core_chat_feed.dart';
@@ -85,6 +87,8 @@ class TwitchChatPanel extends StatefulWidget {
     this.subtitle,
     this.actions = const [],
     this.avatarLookup,
+    this.missedMentions,
+    this.onAddressed,
   });
 
   final ChatFeed feed;
@@ -92,6 +96,13 @@ class TwitchChatPanel extends StatefulWidget {
   /// Avatar url of a viewer for the viewer card (TWI-049); null: the
   /// app's Twitch service when signed in, else the initial letter.
   final ChatAvatarLookup? avatarLookup;
+
+  /// Mentions that came while the chat was hidden (its tickers are off,
+  /// TWI-052); 0 once it is shown.
+  final ValueNotifier<int>? missedMentions;
+
+  /// Somebody answered or named the user while the chat was hidden.
+  final ValueChanged<ChatLine>? onAddressed;
 
   /// Header text in place of `Чат: <channel>` (the VOD replay, TWI-016).
   final String? title;
@@ -213,10 +224,27 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
       case ChatViewerAction.mention:
         _setTab(0);
         _mention(line);
+      case ChatViewerAction.thread:
+        await _thread(line);
       case ChatViewerAction.hide:
         _hide(line);
       case null:
     }
+  }
+
+  /// The thread of [line]; "Reply" there answers its first line.
+  Future<void> _thread(ChatLine line) async {
+    final answer = await showChatThread(
+      context,
+      controller: _controller!,
+      line: line,
+      canSend: _canMention,
+      pauseAnimations:
+          widget.pauseAnimations ?? MediaQuery.disableAnimationsOf(context),
+    );
+    if (answer == null || !mounted) return;
+    _setTab(0);
+    _reply(answer);
   }
 
   void _setTab(int tab) {
@@ -225,12 +253,41 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
     if (tab == 1) _controller!.markMentionsRead();
   }
 
+  /// On screen: a hidden chat keeps its lines with its tickers off.
+  var _shown = true;
+
+  /// [ChatController.mentionTotal] when the chat was last on screen.
+  var _seenMentions = 0;
+
   void _controllerChanged() {
-    if (_tab == 1 && _controller!.unreadMentions > 0) {
+    final c = _controller!;
+    if (_shown) _seenMentions = c.mentionTotal;
+    if (_shown && _tab == 1 && c.unreadMentions > 0) {
       scheduleMicrotask(() {
-        if (mounted && _tab == 1) _controller?.markMentionsRead();
+        if (mounted && _shown && _tab == 1) _controller?.markMentionsRead();
       });
     }
+    _countMissed();
+  }
+
+  void _countMissed() {
+    final c = _controller!;
+    _seenMentions = math.min(_seenMentions, c.mentionTotal);
+    final missed = c.mentionTotal - _seenMentions;
+    final counter = widget.missedMentions;
+    final before = counter?.value ?? 0;
+    if (counter == null || missed == before) return;
+    final last = c.mentions.lastOrNull;
+    // Not during a build: the player listens.
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      counter.value = missed;
+      if (missed > before &&
+          last != null &&
+          last.addresses(widget.feed.ownLogin)) {
+        widget.onAddressed?.call(last);
+      }
+    });
   }
 
   final _bubbles = SentBubbleOverlay();
@@ -276,6 +333,11 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
       final s = widget.settings;
       if (s != null) _controller!.applySettings(s);
     }
+    final shown = TickerMode.valuesOf(context).enabled;
+    if (shown != _shown) {
+      _shown = shown;
+      _controllerChanged();
+    }
   }
 
   @override
@@ -310,7 +372,8 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
     final l = context.l10n;
     final canBlock = widget.onSettingsChanged != null;
     final canMention = _canMention;
-    if (!canBlock && !canMention) return;
+    final hasThread = _controller!.threadOf(line).length > 1;
+    if (!canBlock && !canMention && !hasThread) return;
     final name = line.displayName.isEmpty ? line.login : line.displayName;
     final picked = await showKSheet<String>(
       context: context,
@@ -331,6 +394,13 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
                 title: Text(l.twitchChatMentionUser(name)),
                 onTap: () => Navigator.of(context).pop('mention'),
               ),
+            if (hasThread)
+              ListTile(
+                key: const ValueKey('twitch-chat-action-thread'),
+                leading: const Icon(Icons.forum_outlined),
+                title: Text(l.twitchChatThreadOpen),
+                onTap: () => Navigator.of(context).pop('thread'),
+              ),
             if (canBlock)
               ListTile(
                 leading: const Icon(Icons.block_rounded),
@@ -349,6 +419,8 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
       case 'mention':
         _setTab(0);
         _mention(line);
+      case 'thread':
+        await _thread(line);
       case 'block':
         _save(_controller!.settings.block(line.login));
     }
@@ -426,6 +498,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
       pauseAnimations: paused,
       onLineAction: _lineActions,
       onLineTap: _lineTap,
+      onThreadTap: _thread,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -461,6 +534,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
                     mentionsOnly: true,
                     onLineAction: _lineActions,
                     onLineTap: _lineTap,
+                    onThreadTap: _thread,
                   ),
                 ),
             ],

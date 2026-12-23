@@ -23,6 +23,10 @@ issues *args:
 claim *args:
     @{{ python }} -B "{{ script }}" claim {{ args }}
 
+# No older open PR holds the task of this PR (REPO-021), e.g. `just roadmap claims --pr 1098`
+claims *args:
+    @{{ python }} -B "{{ script }}" claims {{ args }}
+
 # Unit tests of the roadmap tool
 test:
     @{{ python }} -B -m unittest discover -s "{{ source_directory() }}" -t "{{ source_directory() }}"
