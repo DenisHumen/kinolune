@@ -404,6 +404,29 @@ fn kid_profile_sees_nothing_outside_its_filters_through_any_api() {
     assert_eq!(lib.movie("Toy Story").local_poster, toy.local_poster);
 }
 
+/// EXT-005: a title the kid may not see does not open by its key either,
+/// and says no more than one that is not here.
+#[test]
+fn a_hidden_title_is_not_opened_by_its_key() {
+    let lib = setup();
+    let cat = &lib.cat;
+    let toy = lib.movie("Toy Story").id;
+    let ring = lib.movie("The Ring").id;
+    let keys = [toy, ring].map(|item| cat.sync_keys(item).unwrap().unwrap());
+    let open = |i: usize| {
+        cat.title_for_keys(&keys[i].key, &keys[i].alias_texts())
+            .unwrap()
+    };
+    assert_eq!((open(0), open(1)), (Some(toy), Some(ring)));
+    let settings = ProfileSettings {
+        restrict_folders: false,
+        ..kid_settings()
+    };
+    let kid = cat.create_profile(&settings, None).unwrap();
+    cat.switch_profile(kid.id, None, None).unwrap();
+    assert_eq!((open(0), open(1)), (Some(toy), None));
+}
+
 #[test]
 fn rating_policy_and_parent_ratings() {
     let lib = setup();

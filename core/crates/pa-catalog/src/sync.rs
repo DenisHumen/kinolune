@@ -433,6 +433,37 @@ impl Catalog {
         crate::matching::resolve(&conn, key, &pa_sync::matching::parse_aliases(aliases))
     }
 
+    /// The film or episode another device asks to open here (EXT-005):
+    /// [`item_for_keys`](Self::item_for_keys), but only one the active
+    /// profile sees and whose file is present. A hidden title is the same
+    /// `None` as a missing one: the answer goes to another device.
+    pub fn title_for_keys(
+        &self,
+        key: &MediaKey,
+        aliases: &[String],
+    ) -> Result<Option<ItemRef>, Error> {
+        let conn = self.lock();
+        let aliases = pa_sync::matching::parse_aliases(aliases);
+        let Some(item @ (ItemRef::Movie(_) | ItemRef::Episode(_))) =
+            crate::matching::resolve(&conn, key, &aliases)?
+        else {
+            return Ok(None);
+        };
+        Ok(crate::items::item(&conn, item)?.map(|i| i.id))
+    }
+
+    /// Changes when the library file is made anew (EXT-005): then the same
+    /// item ids name other titles. The creation time of the first profile,
+    /// which every library file gets when it is made.
+    pub fn library_id(&self) -> Result<String, Error> {
+        let created: i64 = self.lock().query_row(
+            "SELECT created_at_ms FROM profiles ORDER BY id LIMIT 1",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(format!("{created:x}"))
+    }
+
     /// Duration of the file `item` plays here (its default version), if
     /// known: a point of another version is carried onto it with
     /// [`ResumePoint::for_version`] (SYNC-004).
