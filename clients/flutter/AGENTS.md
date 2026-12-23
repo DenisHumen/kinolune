@@ -41,6 +41,8 @@ xcrun simctl openurl booted "kinolune://search?q=test"
 - Если репозиторий лежит в папке, которую синхронизирует iCloud (например, «Рабочий стол»), `codesign` падает с «resource fork, Finder information, or similar detritus not allowed»: iCloud ставит расширенные атрибуты на `build/`. Обход — сделать `app/build` ссылкой на папку вне iCloud (`ln -s /tmp/kinolune-ios-build build`).
 - Рабочую базу в симулятор — только копией: `sqlite3 <база> ".backup '<контейнер>/Library/Application Support/kinolune-core.db'"`, где контейнер — `xcrun simctl get_app_container booted app.kinolune data`.
 - libmpv для iOS ещё нет (BUG-094): медиатека открывается, воспроизведение недоступно. Секреты ядра на iOS хранятся в Keychain через канал `pa_platform_secrets` (`ios/Runner/KeychainSecrets.swift`).
+- Виджеты домашнего экрана (UI-040) и островок (UI-050) — один extension `ios/RemoteActivity`. App Group `group.app.kinolune` (`Runner/AppGroup.entitlements`) подключён только для симулятора; сборка для устройства идёт без него до подписи (PKG-012, ADR-NNNN).
+- Тесты Swift — `RunnerTests`, в CI не идут: `xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -destination 'id=<симулятор>' -only-testing:RunnerTests ARCHS=arm64`.
 - Папка приложения появляется в «Файлах» (`UIFileSharingEnabled`), только когда в `Documents` что-то лежит (BUG-096).
 
 ### Нативные LGPL-библиотеки (libmpv, libsmb2) для локальных сборок
