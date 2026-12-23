@@ -406,24 +406,32 @@ impl BaseFrame {
     }
 }
 
-/// How often one connection gets the whole base again.
+/// How often one connection gets the whole base again at most…
 pub const BASE_AGAIN: Duration = Duration::from_secs(60 * 60);
+/// …and how soon the second time; each next wait is twice as long.
+pub const BASE_RETRY: Duration = Duration::from_secs(10);
 
 /// A peer of an older build never takes the base, so its vector keeps
-/// asking for it: it gets the base once per connection and then every
-/// [`BASE_AGAIN`].
+/// asking for it: it gets the base once per connection and then ever more
+/// rarely, down to every [`BASE_AGAIN`]. A peer that could not store it (a
+/// full disk) gets it again soon (SYNC-020).
 #[derive(Debug, Clone, Default)]
 pub struct BasePacer {
     sent: Option<Instant>,
+    times: u32,
 }
 
 impl BasePacer {
     fn allows(&mut self, now: Instant) -> bool {
+        let wait = BASE_RETRY
+            .saturating_mul(1 << self.times.saturating_sub(1).min(16))
+            .min(BASE_AGAIN);
         let ok = self
             .sent
-            .is_none_or(|at| now.saturating_duration_since(at) >= BASE_AGAIN);
+            .is_none_or(|at| now.saturating_duration_since(at) >= wait);
         if ok {
             self.sent = Some(now);
+            self.times = self.times.saturating_add(1);
         }
         ok
     }
@@ -498,6 +506,14 @@ struct Kept {
     round: Option<u64>,
 }
 
+/// The entry that won a register: its stamp and its place.
+#[derive(Debug, Clone)]
+struct Winner {
+    stamp: Stamp,
+    origin: String,
+    seq: u64,
+}
+
 /// The logs a node holds: its own and every other origin's.
 #[derive(Debug, Clone)]
 pub struct NodeLog {
@@ -505,7 +521,7 @@ pub struct NodeLog {
     logs: BTreeMap<String, OriginLog>,
     /// Newest stamp per register among the readable stored entries: the
     /// state the logs materialise, for [`NodeLog::digest`].
-    winners: HashMap<String, Stamp>,
+    winners: HashMap<String, Winner>,
     /// Compacted entries that won their register, by register.
     kept: BTreeMap<String, Kept>,
     /// Compacted entries this build cannot read, by `(origin, seq)`.
@@ -626,9 +642,16 @@ impl NodeLog {
         let stamp: Stamp = (op.hlc, op.op_id);
         let register = op.body.register();
         match self.winners.get(&register) {
-            Some(kept) if *kept >= stamp => {}
+            Some(kept) if kept.stamp >= stamp => {}
             _ => {
-                self.winners.insert(register, stamp);
+                self.winners.insert(
+                    register,
+                    Winner {
+                        stamp,
+                        origin: entry.origin.clone(),
+                        seq: entry.seq,
+                    },
+                );
             }
         }
     }
@@ -819,7 +842,11 @@ impl NodeLog {
         }
         for (register, op_id) in &gone {
             self.kept.remove(register);
-            if self.winners.get(register).is_some_and(|w| w.1 == *op_id) {
+            if self
+                .winners
+                .get(register)
+                .is_some_and(|w| w.stamp.1 == *op_id)
+            {
                 self.winners.remove(register);
             }
         }
@@ -987,7 +1014,11 @@ impl NodeLog {
             .collect();
         for (register, op) in &lost {
             self.kept.remove(register);
-            if self.winners.get(register).is_some_and(|w| w.1 == op.op_id) {
+            if self
+                .winners
+                .get(register)
+                .is_some_and(|w| w.stamp.1 == op.op_id)
+            {
                 self.winners.remove(register);
             }
         }
@@ -1073,7 +1104,32 @@ impl NodeLog {
 
     /// Digest of the state the held entries materialise.
     pub fn digest(&self) -> Digest {
-        Digest::from_leaves(self.winners.iter().map(|(r, s)| (r.as_str(), s.1)))
+        Digest::from_leaves(self.winners.iter().map(|(r, w)| (r.as_str(), w.stamp.1)))
+    }
+
+    /// The stamp of the op that won `register` ([`OpBody::register`]).
+    ///
+    /// [`OpBody::register`]: crate::op::OpBody::register
+    pub fn winner(&self, register: &str) -> Option<&Stamp> {
+        self.winners.get(register).map(|w| &w.stamp)
+    }
+
+    /// The op that won `register`: what a node materialises for it
+    /// (SYNC-020).
+    pub fn winning_op(&self, register: &str) -> Option<Op> {
+        let w = self.winners.get(register)?;
+        let entry = self
+            .logs
+            .get(&w.origin)
+            .and_then(|l| l.entries.get(&w.seq))
+            .map(|(e, _)| e)
+            .or_else(|| self.kept.get(register).map(|k| &k.entry))?;
+        entry.open().filter(|op| op.op_id == w.stamp.1)
+    }
+
+    /// Every register with the stamp that won it.
+    pub fn winners(&self) -> impl Iterator<Item = (&str, &Stamp)> {
+        self.winners.iter().map(|(r, w)| (r.as_str(), &w.stamp))
     }
 
     /// Held entries whose op falls in one of `parts` (digest repair).
@@ -1191,6 +1247,53 @@ mod tests {
                 profile: "default".into(),
                 key: format!("tmdb:movie:{n}").parse().unwrap(),
             },
+        }
+    }
+
+    /// SYNC-020: a peer that could not store the base gets it again soon,
+    /// one that never takes it ever more rarely.
+    #[test]
+    fn the_base_is_sent_again_ever_more_rarely() {
+        let start = Instant::now();
+        let mut pacer = BasePacer::default();
+        let mut sent = Vec::new();
+        for secs in 0..4 * 3600 {
+            if pacer.allows(start + Duration::from_secs(secs)) {
+                sent.push(secs);
+            }
+        }
+        assert_eq!(sent[..5], [0, 10, 30, 70, 150]);
+        let last = &sent[sent.len() - 2..];
+        assert_eq!(last[1] - last[0], BASE_AGAIN.as_secs());
+    }
+
+    /// SYNC-020: the winner is the same whatever order the entries come in,
+    /// and is still there once compacted.
+    #[test]
+    fn the_winning_op_does_not_depend_on_the_order() {
+        let mut ops = [op(1, "srv-a"), op(2, "srv-b")];
+        ops[1].body = OpBody::Unwatch {
+            profile: "default".into(),
+            key: "tmdb:movie:1".parse().unwrap(),
+        };
+        let register = ops[0].body.register();
+        assert_eq!(register, ops[1].body.register());
+        let entries: Vec<Entry> = ops
+            .iter()
+            .map(|o| {
+                let mut log = NodeLog::new(&o.hlc.device).unwrap();
+                log.append_local(o.op_id, Payload::plain(o).unwrap())
+            })
+            .collect();
+        for order in [[0, 1], [1, 0]] {
+            let mut log = NodeLog::new("srv-c").unwrap();
+            for i in order {
+                log.insert(entries[i].clone(), &entries[i].hash());
+            }
+            assert_eq!(log.winning_op(&register).as_ref(), Some(&ops[1]));
+            let all = log.vector();
+            log.compact(&all, &all, 0, 0);
+            assert_eq!(log.winning_op(&register).as_ref(), Some(&ops[1]));
         }
     }
 
