@@ -5,6 +5,9 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
+    // One window: no «Show Tab Bar» in the View menu (BUG-251).
+    NSWindow.allowsAutomaticWindowTabbing = false
+
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     // PLAY-DSK-003: a view around Flutter's own, so that the video can lie

@@ -4240,6 +4240,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "flutter_rust_bridge",
+ "log",
  "pa-catalog",
  "pa-discovery",
  "pa-ffi",
@@ -4683,6 +4684,7 @@ dependencies = [
  "tower",
  "tracing",
  "tracing-subscriber",
+ "ureq",
  "utoipa",
  "utoipa-axum",
  "uuid",

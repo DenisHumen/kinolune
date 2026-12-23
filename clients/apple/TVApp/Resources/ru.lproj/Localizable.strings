@@ -60,7 +60,6 @@
 "No sources in this library." = "В этой медиатеке нет источников.";
 "Check Connection" = "Проверить подключение";
 "Enter Password" = "Ввести пароль";
-"Select a source to check it, or to enter its password when it needs one. Hold Select for more. Passwords stay in this Apple TV's Keychain." = "Нажмите на источник, чтобы проверить его или ввести пароль, если он нужен. Удерживайте кнопку для других действий. Пароли хранятся в Связке ключей этой Apple TV.";
 
 /* Tabs, Home, library, Detail, profiles, settings (BUG-132) */
 "Home" = "Главная";

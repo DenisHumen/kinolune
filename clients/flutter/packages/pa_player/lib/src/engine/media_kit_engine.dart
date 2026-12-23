@@ -14,6 +14,7 @@ import '../play_request.dart';
 import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
 import '../system/hdr_window.dart';
+import '../video/texture_size.dart';
 import '../tracks/track_policy.dart';
 import '../video/osd_model.dart';
 import 'adaptive_buffer.dart';
@@ -133,6 +134,7 @@ class MediaKitEngine
           enableHardwareAcceleration: gpuVideoOutputAvailable(),
         ),
       );
+      if (!kIsWeb && Platform.isWindows) unawaited(_sizeTexture());
     }
     _live.add(this);
     EngineShutdown.ensureListening();
@@ -767,6 +769,7 @@ class MediaKitEngine
     final p = _player.platform;
     if (_disposed || p is! mk.NativePlayer) return;
     final generation = ++_chapterGeneration;
+    final parts = partsOf(_opened ?? '') ?? const <String>[];
     try {
       final count = int.tryParse(await p.getProperty('chapter-list/count'));
       final out = <PlaybackChapter>[];
@@ -779,7 +782,7 @@ class MediaKitEngine
         out.add(
           PlaybackChapter(
             start: Duration(milliseconds: (time * 1000).round()),
-            title: title.trim().isEmpty ? null : title.trim(),
+            title: chapterTitle(title, parts),
           ),
         );
       }
@@ -995,7 +998,7 @@ class MediaKitEngine
     _retryExclusive();
     await _ready;
     await _startBuffer(_opened);
-    // Linux: the device is being taken for passthrough (PLAY-DSK-004).
+    // Linux and macOS: the device is being taken for passthrough (PLAY-DSK-004).
     if (_exclusive.passthrough) await _exclusiveStep;
     final p = _player.platform;
     if (!_disposed &&
@@ -1351,7 +1354,7 @@ class MediaKitEngine
     // Diagnostics overrides (mpvOptions) win.
     if (_disposed || p is! mk.NativePlayer) return;
     if (mpvOptions.containsKey('audio-spdif')) return;
-    if (_device is LinuxExclusiveDevice) {
+    if (_device is! MpvExclusiveDevice) {
       _receiver = codecs;
       _exclusive.retry();
       // First of all: [open] waits for the device.
@@ -1367,14 +1370,14 @@ class MediaKitEngine
     }
   }
 
-  /// Given codecs on Windows and Linux: there libmpv stops without sound
+  /// Given codecs on the desktops: there libmpv stops without sound
   /// when the device refuses them.
   final PassthroughGuard _passthrough = PassthroughGuard();
 
-  /// Linux: what the receiver takes. The sound server does not pass it on
-  /// unless the user has set it up, so the player goes to the device itself,
-  /// but only for a track that is one of these; the others stay in the
-  /// desktop's mix, with its volume.
+  /// Linux and macOS: what the receiver takes. The system's mix does not pass
+  /// it on (on Linux unless the user has set it up), so the player goes to the
+  /// device itself, but only for a track that is one of these; the others stay
+  /// in the mix, with its volume.
   String _receiver = '';
   bool _spdifSet = false;
 
@@ -1533,6 +1536,20 @@ class MediaKitEngine
     }
   }
 
+  /// PLAY-DSK-010: the texture has the pixels of the screen, not the film's.
+  final TextureSizer _sizer = TextureSizer();
+
+  Future<void> _sizeTexture() async {
+    try {
+      final c = await _controller!.platform.future;
+      if (_disposed) return;
+      c.textureSize = _sizer.of;
+      _sizer.onChanged = c.updateTextureSize;
+    } catch (_) {
+      // No video output: the controller has logged it.
+    }
+  }
+
   @override
   Widget buildVideo(BuildContext context, {BoxFit fit = BoxFit.contain}) {
     final c = _controller;
@@ -1556,11 +1573,15 @@ class MediaKitEngine
       child: texture,
       builder: (context, window, child) {
         if (window != null) unawaited(_fitWindow(fit));
+        _sizer.fit = fit;
         return Stack(
           fit: StackFit.expand,
           children: [
             child!,
-            if (window != null) VideoHole(onPlaced: window.place),
+            if (window != null)
+              VideoHole(onPlaced: window.place)
+            else if (!kIsWeb && Platform.isWindows)
+              VideoHole.placeOnly(onPlaced: (r) => _sizer.box = r.size),
           ],
         );
       },
@@ -1661,6 +1682,7 @@ class MediaKitEngine
     _live.remove(this);
     PlaybackActivity.forget(this);
     _probe?.cancel();
+    _sizer.dispose();
     _statsTimer?.cancel();
     _bufferTimer?.cancel();
     _release?.cancel();

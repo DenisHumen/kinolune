@@ -504,6 +504,22 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
                 404,
             )],
         ),
+        (
+            "GET /api/v1/system/install-count",
+            vec![call("GET", "/api/v1/system/install-count", 200)],
+        ),
+        (
+            "PUT /api/v1/system/install-count",
+            vec![
+                json(
+                    "PUT",
+                    "/api/v1/system/install-count",
+                    r#"{"on":false}"#,
+                    200,
+                ),
+                json("PUT", "/api/v1/system/install-count", "[]", 400),
+            ],
+        ),
         ("GET /api/v1/anidb", vec![call("GET", "/api/v1/anidb", 200)]),
         // Hardware transcoding (SRV-009): read and test again; the runs
         // themselves are tests/hwaccel.rs.

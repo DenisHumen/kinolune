@@ -23,7 +23,8 @@
 - Тихая установка: `kinolune-<v>-windows-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`;
   удаление: `%LOCALAPPDATA%\Programs\Kinolune\unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`.
   Приложение при обновлении добавляет `/UPDATE=1` (подождать, пока оно закроется) и `/RELAUNCH=1`
-  (запустить новую версию в конце).
+  (запустить новую версию в конце). Без `/RELAUNCH=1` установщик не трогает приложение, которое открыли
+  снова, пока он ждал: выходит с кодом 1.
 - Медиатека, настройки и журналы (`%APPDATA%\app.kinolune`) при обновлении и удалении остаются.
 - CI (`windows` в `release-app.yml`): тихая установка, проверка файлов, ярлыков и записи в
   «Приложениях», запуск 20 с, тихое удаление. `windows-update`: установленная версия `0.0.1-e2e.1`

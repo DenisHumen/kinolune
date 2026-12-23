@@ -541,6 +541,10 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
   StreamSubscription<void>? _filesSub;
   List<PersonalVideo>? _videos;
 
+  /// Nothing to search, sort or filter: the library holds no videos (or is
+  /// not read yet).
+  bool _bare = true;
+
   /// UI-033: «Продолжить» of this library (only while it is open).
   List<PersonalVideo> _continue = const [];
   List<MediaCategory> _categories = const [];
@@ -596,6 +600,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         _close();
         return;
       }
+      final all = _filter.isEmpty;
       final videos = await personal.videos(id, filter: _filter, sort: _sort);
       final resume = await personal.continueWatching(id);
       final categories = await personal.categories(id);
@@ -604,6 +609,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       setState(() {
         _library = current;
         _videos = videos;
+        if (all) _bare = videos.isEmpty;
         _continue = resume;
         _categories = categories;
         _tags = tags;
@@ -789,7 +795,6 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       content = EmptyState(
         icon: Icons.video_library_outlined,
         title: f.isEmpty ? l.personalEmptyLibrary : l.personalNoMatches,
-        message: f.isEmpty ? l.personalEmptyLibraryHint : null,
         action: f.isEmpty
             ? KButton(
                 primary: true,
@@ -890,20 +895,21 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           actions: [
-            PopupMenuButton<PersonalSort>(
-              key: const ValueKey('personal-sort'),
-              tooltip: l.personalSort,
-              icon: const Icon(Icons.sort),
-              initialValue: _sort,
-              onSelected: (s) {
-                setState(() => _sort = s);
-                _load();
-              },
-              itemBuilder: (_) => [
-                for (final s in PersonalSort.values)
-                  PopupMenuItem(value: s, child: Text(_sortLabel(l, s))),
-              ],
-            ),
+            if (!_bare)
+              PopupMenuButton<PersonalSort>(
+                key: const ValueKey('personal-sort'),
+                tooltip: l.personalSort,
+                icon: const Icon(Icons.sort),
+                initialValue: _sort,
+                onSelected: (s) {
+                  setState(() => _sort = s);
+                  _load();
+                },
+                itemBuilder: (_) => [
+                  for (final s in PersonalSort.values)
+                    PopupMenuItem(value: s, child: Text(_sortLabel(l, s))),
+                ],
+              ),
             if (Services.of(context).filesControl != null)
               IconButton(
                 key: const ValueKey('personal-files'),
@@ -939,48 +945,52 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                d.pageInsets.left,
-                4,
-                d.pageInsets.right,
-                4,
-              ),
-              child: NamedField(
-                name: l.personalSearch,
-                controller: _search,
-                child: TextField(
-                  key: const ValueKey('personal-search'),
+            if (!_bare)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  d.pageInsets.left,
+                  4,
+                  d.pageInsets.right,
+                  4,
+                ),
+                child: NamedField(
+                  name: l.personalSearch,
                   controller: _search,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: l.personalSearch,
-                    isDense: true,
-                  ),
-                  onChanged: (t) => _setFilter(
-                    PersonalFilter(
-                      categories: f.categories,
-                      tags: f.tags,
-                      ratings: f.ratings,
-                      text: t,
+                  child: TextField(
+                    key: const ValueKey('personal-search'),
+                    controller: _search,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search),
+                      hintText: l.personalSearch,
+                      isDense: true,
+                    ),
+                    onChanged: (t) => _setFilter(
+                      PersonalFilter(
+                        categories: f.categories,
+                        tags: f.tags,
+                        ratings: f.ratings,
+                        text: t,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            SizedBox(
-              height: 48,
-              child: BackdropGroup(
-                child: ListView.separated(
-                  key: const ValueKey('personal-filters'),
-                  scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-                  itemCount: chips.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) => Center(child: chips[i]),
+            if (!_bare)
+              SizedBox(
+                height: 48,
+                child: BackdropGroup(
+                  child: ListView.separated(
+                    key: const ValueKey('personal-filters'),
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: d.pageInsets.left,
+                    ),
+                    itemCount: chips.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) => Center(child: chips[i]),
+                  ),
                 ),
               ),
-            ),
             Expanded(child: content),
           ],
         ),
