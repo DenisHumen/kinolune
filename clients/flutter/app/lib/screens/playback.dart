@@ -70,17 +70,21 @@ import '../widgets/k_overlays.dart';
 /// devices where the title is; a newer position of another device wins
 /// over [startPositionMs] unless [fromStart]. The progress saves are also
 /// the heartbeats of the session ([HandoffController.report]).
+///
+/// Without [askVersion] a movie with several versions plays its default one:
+/// another device asked for it (EXT-002).
 Future<void> playVideo(
   BuildContext context,
   LibraryItem original, {
   int startPositionMs = 0,
   bool fromStart = false,
   ServerTranscode? transcode,
+  bool askVersion = true,
 }) async {
   // SRV-025: a title only the user's servers have picks its server.
   if (isFamilyItem(original)) return openFamilyTitle(context, original);
   // LIB-010: a movie with several versions asks which one to play.
-  final item = await chooseVersion(context, original);
+  final item = askVersion ? await chooseVersion(context, original) : original;
   if (item == null || !context.mounted) return;
   // LIB-020: a disc image and the like say why instead of opening the player.
   if (item.unplayable case final reason?) {

@@ -3,6 +3,8 @@
 // EXT-002: the remote on an Apple Watch: what the watch is told, what its
 // keys do, and «play it there» between two devices of the family.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
@@ -10,10 +12,12 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/remote/remote_controller.dart';
 import 'package:kinolune/remote/remote_protocol.dart';
+import 'package:kinolune/remote/remote_target.dart';
 import 'package:kinolune/remote/watch_remote.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/sync/handoff.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show PlayerScreen;
 import 'package:pa_player/testing.dart';
@@ -52,6 +56,20 @@ Future<(FakeDeviceSync, FakeDeviceSync, FakeDeviceSync)> _family({
 
 Future<void> _tell(FakeDeviceSync from, RemoteState state) =>
     from.sendRemote(RemoteFrameKind.state, state.encode());
+
+/// As mpv: the new volume is reported a moment after it was set.
+class _SlowVolume extends FakePlayerEngine {
+  double asked = 100;
+
+  @override
+  Future<void> setVolume(double volume) async {
+    asked = volume;
+    Timer(
+      const Duration(milliseconds: 50),
+      () => emit((s) => s.copyWith(volume: volume)),
+    );
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -98,12 +116,15 @@ void main() {
         calls.lastWhere((c) => c.method == 'show').arguments
             as Map<Object?, Object?>;
 
-    (RemoteController, WatchRemote) start(FakeDeviceSync phone) {
+    (RemoteController, WatchRemote) start(
+      FakeDeviceSync phone, {
+      bool asleep = false,
+    }) {
       final c = RemoteController(phone)..start();
       final watch = WatchRemote(
         c,
         channel: channel,
-        asleep: () => false,
+        asleep: () => asleep,
         supported: true,
       )..start();
       return (c, watch);
@@ -170,6 +191,48 @@ void main() {
       c.dispose();
     });
 
+    test('the player of the iPhone itself, with the app away', () async {
+      final (_, _, phone) = await _family();
+      final (c, watch) = start(phone, asleep: true);
+      final handoff = HandoffController(phone);
+      final engine = _SlowVolume();
+      handoff.engineFactory(({bool video = true}) => engine)();
+      handoff.begin(_movie, 0);
+      engine.emit((s) => s.copyWith(playing: true));
+      final target = RemoteTarget(
+        sync: phone,
+        handoff: handoff,
+        describe: (_) async =>
+            (title: 'Harbor Lights', subtitle: null, poster: null),
+        navigator: GlobalKey<NavigatorState>(),
+        goHome: () {},
+        allowed: ValueNotifier(true),
+        open: (_, _) async => false,
+        announce: false,
+      )..start();
+      watch.phone = target;
+      await pumpEventQueue();
+      expect(shown(), containsPair('device', 'kphone'));
+      expect(await ask('refresh'), isTrue);
+      expect(phone.reconnects, 0, reason: 'it plays, so iOS kept it awake');
+      expect(
+        await ask('key', {'device': 'kphone', 'key': 'volumeDown', 'times': 3}),
+        isTrue,
+      );
+      expect(engine.asked, 85, reason: 'each step counts');
+      expect(phone.sentRemote, isEmpty, reason: 'the family hears nothing');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(shown(), containsPair('volume', 85));
+      watch
+        ..phone = null
+        ..dispose();
+      target.dispose();
+      handoff
+        ..end()
+        ..dispose();
+      c.dispose();
+    });
+
     test('a free device takes the title, the old one pauses', () async {
       final (tv, pc, phone) = await _family();
       final (c, watch) = start(phone);
@@ -209,6 +272,27 @@ void main() {
       watch.dispose();
       c.dispose();
     });
+  });
+
+  test('a state of another profile is no «yes»', () async {
+    final (tv, pc, phone) = await _family();
+    final c = RemoteController(phone)..start();
+    var profile = 'kids';
+    pc.events.listen((e) async {
+      if (e.remote?.kind == RemoteFrameKind.command) {
+        await _tell(pc, _state.of(profile));
+      }
+    });
+    Future<bool> ask() => c.askToTake(
+      pc.id,
+      from: tv.id,
+      tries: 1,
+      wait: const Duration(milliseconds: 50),
+    );
+    expect(await ask(), isFalse);
+    profile = 'default';
+    expect(await ask(), isTrue);
+    c.dispose();
   });
 
   group('a TV with nothing open', () {

@@ -74,7 +74,7 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
       navigator: widget.navigatorKey,
       goHome: () => widget.goHome(),
       allowed: widget.enabled ? s.remoteAllowed : _always,
-      open: (id) => _open(s, id),
+      open: (id, positionMs) => _open(s, id, positionMs),
       announce: widget.enabled,
     )..start();
     if (!widget.enabled) s.watchRemote.phone = target;
@@ -88,9 +88,10 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
     _target = null;
   }
 
-  /// EXT-002: plays [id] here from where the other device is ([playVideo]
-  /// asks the family for the place).
-  Future<bool> _open(AppServices s, String id) async {
+  /// EXT-002: plays [id] here from [positionMs], where the other device is
+  /// ([playVideo] asks the family for a newer place). Nobody may be in front
+  /// of this screen, so it asks nothing.
+  Future<bool> _open(AppServices s, String id, int positionMs) async {
     bool covered() =>
         !s.loaded ||
         s.onboardingPending ||
@@ -98,7 +99,7 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
         s.profileControl.pickerPending;
     if (covered()) return false;
     final item = await s.library.item(id);
-    if (item == null) return false;
+    if (item == null || item.unplayable != null) return false;
     if (s.handoff.playingItemId != null) {
       widget.goHome();
       // The closing player ends the session of the old title.
@@ -108,7 +109,9 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
     }
     final context = widget.navigatorKey.currentContext;
     if (context == null || !context.mounted || covered()) return false;
-    unawaited(playVideo(context, item));
+    unawaited(
+      playVideo(context, item, startPositionMs: positionMs, askVersion: false),
+    );
     return true;
   }
 

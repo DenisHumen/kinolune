@@ -91,6 +91,10 @@ class WatchRemote {
   /// This iPhone; it may have no family yet.
   String get _myId => _me?.id ?? 'phone';
 
+  /// Its connections may be gone. Not while it plays itself: iOS keeps such
+  /// an app awake, and connecting again would only cut them.
+  bool get _slept => _asleep() && _phone?.here.value?.state.playing != true;
+
   /// What plays: on the other devices, then here.
   List<RemotePlayer> get _players {
     final here = _phone?.here.value;
@@ -193,7 +197,7 @@ class WatchRemote {
     try {
       switch (call.method) {
         case 'refresh':
-          if (_asleep()) await remote.freshen();
+          if (_slept) await remote.freshen();
           done = true;
         case 'key' when device is String:
           final ms = args['ms'], times = args['times'];
@@ -236,7 +240,7 @@ class WatchRemote {
 
   /// The watch controls [device]; one that plays nothing takes the title.
   Future<bool> _select(String device) async {
-    if (_asleep()) await remote.freshen();
+    if (_slept) await remote.freshen();
     final players = _players;
     final from = _current(players);
     if (players.any((p) => p.deviceId == device)) {

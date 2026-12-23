@@ -181,13 +181,23 @@ class RemoteController extends ChangeNotifier {
     int tries = 6,
     Duration wait = const Duration(milliseconds: 1500),
   }) async {
+    final String mine;
+    try {
+      mine = await sync.syncProfile();
+    } catch (e) {
+      debugPrint('Remote: no profile to ask for: $e');
+      return false;
+    }
     final answer = Completer<bool>();
     final sub = sync.events.listen((e) {
       final f = e.remote;
       if (f == null || f.deviceId != to || answer.isCompleted) return;
       switch (f.kind) {
         case RemoteFrameKind.state:
-          answer.complete(true);
+          // Another profile may be watching there: that is no «yes».
+          if (RemoteState.decode(f.body)?.profile == mine) {
+            answer.complete(true);
+          }
         case RemoteFrameKind.ended:
           answer.complete(false);
         case RemoteFrameKind.command:
@@ -198,7 +208,7 @@ class RemoteController extends ChangeNotifier {
       final body = RemoteCommand(
         RemoteButton.take,
         from: from,
-      ).by(await sync.syncProfile(), id: _newId()).encode();
+      ).by(mine, id: _newId()).encode();
       for (var i = 0; i < tries && !answer.isCompleted; i++) {
         await sync.sendRemote(RemoteFrameKind.command, body, to: to);
         await Future.any([answer.future, Future<void>.delayed(wait)]);

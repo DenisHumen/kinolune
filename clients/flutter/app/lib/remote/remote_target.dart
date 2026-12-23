@@ -55,9 +55,9 @@ class RemoteTarget {
   /// «Управление с других устройств».
   final ValueListenable<bool> allowed;
 
-  /// Plays a library item here from where the other device is; false: it
-  /// cannot (App Lock, no such title).
-  final Future<bool> Function(String itemId) open;
+  /// Plays a library item here from [positionMs], where the other device
+  /// is; false: it cannot (App Lock, no such title).
+  final Future<bool> Function(String itemId, int positionMs) open;
 
   /// False on a phone: it tells the family nothing and takes no commands
   /// from it; [here] and [run] serve the user's own watch (EXT-002).
@@ -84,6 +84,11 @@ class RemoteTarget {
   /// What was sent last and when: a jump is what does not fit it.
   EngineState? _sent;
   bool _sentNext = false;
+
+  /// The volume asked for last. The engine reports it a moment later, and
+  /// steps of a crown come faster than that.
+  double? _volumeAsked;
+  final Stopwatch _volumeSince = Stopwatch();
   final Stopwatch _since = Stopwatch();
 
   void start() {
@@ -137,6 +142,7 @@ class RemoteTarget {
   void _leave() {
     _engine?.state.removeListener(_onEngine);
     _engine = null;
+    _volumeAsked = null;
     _itemId = null;
     _title = null;
     _sent = null;
@@ -247,22 +253,24 @@ class RemoteTarget {
     if (id != null && _done.contains(id)) return;
     if (id != null) _remember(id);
     final item = await _playsOn(c.from);
-    if (item != null && await open(item)) return;
+    if (item != null && await open(item.id, item.positionMs)) return;
     await sync.sendRemote(RemoteFrameKind.ended, '{"v":1}', to: sender);
     if (_engine != null) _tell();
   }
 
-  /// The title [device] plays, in this library. Its heartbeat may still be
-  /// on the way.
-  Future<String?> _playsOn(String? device) async {
+  /// The title [device] plays, in this library, and where it is. Its
+  /// heartbeat may still be on the way.
+  Future<({String id, int positionMs})?> _playsOn(String? device) async {
     for (var i = 0; i < 4; i++) {
       if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 500));
       await handoff.refreshElsewhere();
-      final item = handoff.elsewhere
+      final there = handoff.elsewhere
           .where((p) => p.deviceId == device)
-          .firstOrNull
-          ?.itemId;
-      if (item != null) return item;
+          .firstOrNull;
+      final id = there?.itemId;
+      if (there != null && id != null) {
+        return (id: id, positionMs: there.positionMs);
+      }
     }
     return null;
   }
@@ -325,9 +333,21 @@ class RemoteTarget {
     );
   }
 
+  /// By then the engine has reported the volume it was given.
+  static const _volumeReport = Duration(seconds: 1);
+
   Future<void> _volume(double by) async {
     final engine = _engine;
     if (engine == null) return;
-    await engine.setVolume((engine.state.value.volume + by).clamp(0, 100));
+    final asked = _volumeAsked;
+    final from = asked != null && _volumeSince.elapsed < _volumeReport
+        ? asked
+        : engine.state.value.volume;
+    final double to = (from + by).clamp(0, 100);
+    _volumeAsked = to;
+    _volumeSince
+      ..reset()
+      ..start();
+    await engine.setVolume(to);
   }
 }
