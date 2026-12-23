@@ -9,6 +9,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
@@ -114,6 +115,32 @@ void main() {
       expect(sync.cloudRounds, isEmpty);
       expect(c.blocked, 'plus_required');
     });
+
+    test(
+      'a device event before the news of Kinolune+ takes no round',
+      () async {
+        final account = ValueNotifier(0);
+        addTearDown(account.dispose);
+        allowed = false;
+        final c = CloudSyncController(
+          sync: sync,
+          accountId: () => 'acc-1',
+          syncToken: () async => 'svc-sync',
+          baseUrl: () => Uri.parse('https://api.example.org'),
+          allowed: () => allowed,
+          account: account,
+        );
+        addTearDown(c.dispose);
+        await c.setEnabled(true);
+        expect(c.blocked, 'plus_required');
+        allowed = true;
+        sync.remoteHere(const []); // the devices changed
+        await _wait(20);
+        account.value++;
+        await _until('a round at once', () => sync.cloudRounds.length == 1);
+        expect(c.blocked, isNull);
+      },
+    );
 
     test('a refusal asks the account what happened', () async {
       await c.setEnabled(true);
@@ -332,6 +359,27 @@ void main() {
         3,
         4,
       ]);
+    });
+
+    test('a post that breaks does not hold the next ones', () async {
+      final posted = <String>[];
+      final broken = CloudSyncController(
+        sync: sync,
+        accountId: () => 'acc-1',
+        syncToken: () async => 'svc',
+        baseUrl: () => server.baseUrl,
+        remoteAllowed: () => true,
+        postRemote: (body) async {
+          posted.add(body);
+          if (posted.length == 1) throw StateError('broken');
+        },
+      );
+      addTearDown(broken.dispose);
+      sync
+        ..postAway('1')
+        ..postAway('2');
+      await _until('both', () => posted.length == 2);
+      expect(posted, ['1', '2']);
     });
 
     test('a lost stream, a hidden app: nobody is away', () async {

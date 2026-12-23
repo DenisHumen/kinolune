@@ -201,6 +201,7 @@ class CloudSyncController extends ChangeNotifier {
   /// Reads the state the core keeps.
   Future<void> load() async {
     _state = await sync.cloudSync();
+    _could = _can;
     _schedule();
     _listen();
     _notify();
@@ -209,6 +210,7 @@ class CloudSyncController extends ChangeNotifier {
   /// Turns cloud sync on (and runs a round) or off.
   Future<void> setEnabled(bool on) async {
     _state = await sync.setCloudSync(on);
+    _could = _can;
     _blocked = null;
     _failures = 0;
     _notify();
@@ -296,6 +298,8 @@ class CloudSyncController extends ChangeNotifier {
     });
   }
 
+  /// What [_can] said when a round was last started for it. Only what starts
+  /// a round sets it: else an account that came back would get none.
   bool _could = false;
 
   /// Signed in or out, Kinolune+ came or went.
@@ -317,11 +321,12 @@ class CloudSyncController extends ChangeNotifier {
   /// when there is none.
   void _listen() {
     final open = events;
-    _could = _can;
+    final can = _can;
+    if (!can) _could = false;
     final peer = _foreground || _sleep != null ? _remotePeer : null;
     final want =
         open != null &&
-        (peer != null || (_foreground && _could && !_state.readOnly));
+        (peer != null || (_foreground && can && !_state.readOnly));
     if (!want) {
       _reconnect?.cancel();
       _reconnect = null;
@@ -410,7 +415,7 @@ class CloudSyncController extends ChangeNotifier {
         // Late anyway.
       } on AccountException catch (e) {
         if (_refusals.contains(e.code)) refused?.call();
-      } on Exception {
+      } on Object {
         // One lost frame does not hold the next ones.
       }
     });
@@ -427,6 +432,7 @@ class CloudSyncController extends ChangeNotifier {
     _reconnect?.cancel();
     _reconnect = null;
     _lost = 0;
+    _could = _can;
     _listen();
     unawaited(runNow());
   }

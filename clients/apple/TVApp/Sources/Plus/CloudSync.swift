@@ -79,6 +79,7 @@ final class CloudSync: ObservableObject {
         allowAway()
         await readFamily()
         tick()
+        could = can
         listen()
         await runNow()
     }
@@ -86,6 +87,7 @@ final class CloudSync: ObservableObject {
     func setEnabled(_ on: Bool) async {
         guard let service else { return }
         await call { try service.setCloudSync(on) }
+        could = can
         failures = 0
         tick()
         await runNow()
@@ -152,6 +154,7 @@ final class CloudSync: ObservableObject {
         foreground = true
         // A new request: the old one may be long dead.
         closeNews()
+        could = can
         listen()
         go()
         Task { await account.refreshIfOlder(than: 15 * 60) }
@@ -229,7 +232,9 @@ final class CloudSync: ObservableObject {
     /// Opens the news when there is a reason for them, closes them when
     /// there is none.
     private func listen() {
-        could = can
+        // Only what starts a round raises it: else an account that came back
+        // would get none.
+        if !can { could = false }
         let peer = remotePeer
         guard foreground, peer != nil || (can && !status.readOnly) else { return closeNews() }
         // Paired or bought just now, or no longer: another request.

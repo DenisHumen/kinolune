@@ -1677,7 +1677,9 @@ class AppServices extends ChangeNotifier {
           SyncEventKind.uploads ||
           SyncEventKind.uploadCancel ||
           SyncEventKind.twitchWatch ||
-          SyncEventKind.remote:
+          SyncEventKind.remote ||
+          SyncEventKind.remoteAway ||
+          SyncEventKind.reconnecting:
         break;
     }
   }
