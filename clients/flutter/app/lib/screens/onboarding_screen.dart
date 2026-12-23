@@ -735,7 +735,8 @@ class _AddedSources extends StatelessWidget {
     } else if (services.scanning) {
       status = scanStatusText(l, p);
     } else if (p.error != null) {
-      status = l.settingsScanFailed(p.error!);
+      // What to do about it, not the core's own words (BUG-230).
+      status = sourceErrorText(l, classifySourceMessage(p.error!));
     } else {
       status = l.settingsScanUpToDate(p.filesFound);
     }
@@ -766,6 +767,13 @@ class _AddedSources extends StatelessWidget {
                   const SizedBox.square(
                     dimension: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else if (services.sessionScans[s.id]?.error != null)
+                  Icon(
+                    Icons.error_outline,
+                    key: ValueKey('onboarding-failed-${s.id}'),
+                    size: 20,
+                    color: theme.colorScheme.error,
                   )
                 else
                   const Icon(Icons.check_circle_outline, size: 20),
