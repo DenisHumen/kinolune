@@ -21,7 +21,7 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 20))
         press(.down)
         if !button.hasFocus { press(.left) }
-        XCTAssertTrue(button.hasFocus, focused())
+        XCTAssertTrue(button.takesFocus(), focused())
         press(.select)
         XCTAssertTrue(app.staticTexts["screen-setup"].waitForExistence(timeout: 10))
     }
@@ -61,7 +61,7 @@ final class SetupUITests: XCTestCase {
         let done = app.buttons["setup-done"]
         for _ in 0 ..< 4 where !done.hasFocus { press(.up) }
         for _ in 0 ..< 3 where !done.hasFocus { press(.down) }
-        XCTAssertTrue(done.hasFocus, focused())
+        XCTAssertTrue(done.takesFocus(), focused())
         press(.select)
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 10))
     }
@@ -71,13 +71,13 @@ final class SetupUITests: XCTestCase {
         let manual = app.buttons["setup-add-source"]
         XCTAssertTrue(manual.waitForExistence(timeout: 5))
         for _ in 0 ..< 3 where !manual.hasFocus { press(.down) }
-        XCTAssertTrue(manual.hasFocus, focused())
+        XCTAssertTrue(manual.takesFocus(), focused())
         press(.select)
         XCTAssertTrue(app.staticTexts["screen-add-source"].waitForExistence(timeout: 10))
         shot("03-add-source")
         let address = app.textFields["add-address"]
         for _ in 0 ..< 3 where !address.hasFocus { press(.down) }
-        XCTAssertTrue(address.hasFocus, focused())
+        XCTAssertTrue(address.takesFocus(), focused())
         press(.select)
         app.typeText("nas.local")
         press(.menu)
@@ -85,12 +85,12 @@ final class SetupUITests: XCTestCase {
         // Only a server: its folders are offered.
         let submit = app.buttons["add-submit"]
         for _ in 0 ..< 6 where !submit.hasFocus { press(.down) }
-        XCTAssertTrue(submit.hasFocus, focused())
+        XCTAssertTrue(submit.takesFocus(), focused())
         press(.select)
         let share = app.buttons["add-share-Movies"]
         XCTAssertTrue(share.waitForExistence(timeout: 5))
         shot("04-add-source-shares")
-        XCTAssertTrue(share.hasFocus, focused())
+        XCTAssertTrue(share.takesFocus(), focused())
         press(.select)
         // Back on the setup, where the files are being read.
         XCTAssertTrue(app.staticTexts["fill-progress"].waitForExistence(timeout: 10))
