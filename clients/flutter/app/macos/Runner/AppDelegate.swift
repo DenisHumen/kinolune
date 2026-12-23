@@ -19,6 +19,16 @@ class AppDelegate: FlutterAppDelegate {
     return true
   }
 
+  /// UI-077: a title found in Spotlight opens its page.
+  override func application(
+    _ application: NSApplication, continue userActivity: NSUserActivity,
+    restorationHandler: @escaping ([NSUserActivityRestoring]) -> Void
+  ) -> Bool {
+    guard let link = SystemLink.of(userActivity) else { return false }
+    LaunchLinks.shared.show(link)
+    return true
+  }
+
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
   }

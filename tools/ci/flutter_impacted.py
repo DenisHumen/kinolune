@@ -141,6 +141,7 @@ BUILD_PATTERNS = (
     "clients/flutter/**/pubspec.yaml",
     "clients/flutter/**/pubspec.lock",
     "clients/flutter/*/android/**",
+    "clients/flutter/*/darwin/**",
     "clients/flutter/*/ios/**",
     "clients/flutter/*/linux/**",
     "clients/flutter/*/macos/**",

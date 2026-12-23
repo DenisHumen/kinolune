@@ -45,6 +45,10 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneContinueWidget") {
       ContinueWidgetBridge.shared.attach(registrar.messenger())
     }
+    // UI-077: the library for Siri, Shortcuts and Spotlight.
+    if let registrar = registry.registrar(forPlugin: "KinoluneSystemIndex") {
+      SystemIndexBridge.shared.attach(registrar.messenger())
+    }
     // SUB-013: APNs token and the pushes received while the app was closed.
     if let registrar = registry.registrar(forPlugin: "KinolunePush") {
       PushBridge.shared.attach(registrar.messenger())

@@ -9,6 +9,17 @@ class SceneDelegate: FlutterSceneDelegate {
   ) {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
     LaunchLinks.shared.open(connectionOptions.urlContexts)
+    // UI-077: a title found in Spotlight.
+    LaunchLinks.shared.open(connectionOptions.userActivities.compactMap(SystemLink.of))
+  }
+
+  // UI-077: the same while the app runs.
+  override func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    guard let link = SystemLink.of(userActivity) else {
+      super.scene(scene, continue: userActivity)
+      return
+    }
+    LaunchLinks.shared.open([link])
   }
 
   // A link or file while the app runs.
