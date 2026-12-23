@@ -789,6 +789,14 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required PlatformInt64 nowMs,
   });
 
+  /// UI-036: `source` (`youtube` or `vimeo`) does not play `video_key` in
+  /// its embedded player: [`CoreLibrary::trailer`] picks the next video of
+  /// the title from now on, or none.
+  Future<void> refuseTrailer({
+    required String source,
+    required String videoKey,
+  });
+
   Future<bool> removeFromCollection({
     required PlatformInt64 id,
     required String itemId,

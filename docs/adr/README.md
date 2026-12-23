@@ -251,6 +251,7 @@
 | [0258](0258-kinolune-os-apple-style-direction.md) | Kinolune OS в духе экосистемы Apple: «Оникс», стекло только на плавающем слое | Принят | DSN-022 |
 | [0260](0260-nfs-own-client.md) | NFS-бэкенд: свой клиент NFSv3 и v4.0 на Rust вместо libnfs | Предложен | NET-005 |
 | [0261](0261-ios-background-downloads.md) | Фоновые загрузки на iOS: процесс держит `BGContinuedProcessingTask` (iOS 26), остаток докачивает `BGProcessingTask`; фонового `URLSession` нет | Предложен | NET-022 |
+| [NNNN](NNNN-trailer-end-refused-and-press.md) | Трейлер закрывается сам, недоступный ролик сменяется следующим, ссылки — только по нажатию | Принят | UI-036 |
 
 ## Запланированные ADR
 
