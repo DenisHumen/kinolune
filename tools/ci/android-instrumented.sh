@@ -11,9 +11,10 @@
 # from clients/android/player/tools/make-fixtures.sh. With several devices
 # attached ANDROID_SERIAL names the one to test on. `softwareGpu`: the emulator
 # draws on the CPU, so SubtitleSyncTest looks for drift, not for ±1 frame.
+# On a GitHub runner the emulator is stopped at the end (stop-emulator.sh).
 set -euo pipefail
 
-[ $# -eq 3 ] || { sed -n '4,14p' "$0"; exit 2; }
+[ $# -eq 3 ] || { sed -n '4,15p' "$0"; exit 2; }
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 inputs="$(cd "$1" && pwd)"
 jni="$(cd "$2" && pwd)"
@@ -25,6 +26,7 @@ if [ -z "${ANDROID_SERIAL:-}" ]; then
   [ "$count" -eq 1 ] || { echo "$count devices attached: set ANDROID_SERIAL" >&2; exit 1; }
 fi
 
+trap '"$ROOT/tools/ci/stop-emulator.sh"' EXIT
 failed=0
 gradle -p "$ROOT/clients/android/player" connectedDebugAndroidTest --console=plain \
   -PpaGenDir="$inputs/gen" -PpaFixturesDir="$inputs/fixtures" \
