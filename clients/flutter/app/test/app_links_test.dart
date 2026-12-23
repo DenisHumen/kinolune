@@ -22,7 +22,8 @@ import 'support/test_app.dart';
 const _channel = MethodChannel('app.kinolune/links');
 
 AppShellState _shell(WidgetTester t) =>
-    t.state<AppShellState>(find.byType(AppShell));
+    // The player covers the shell.
+    t.state<AppShellState>(find.byType(AppShell, skipOffstage: false));
 
 /// The runner hands over [args] as a second start does.
 Future<Object?> _open(WidgetTester t, List<String> args) async {
