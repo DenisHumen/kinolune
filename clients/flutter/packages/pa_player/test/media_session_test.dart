@@ -275,7 +275,8 @@ void main() {
         edges: edges,
         leavesFullscreen: mac,
       );
-      if (alreadyFullscreen) s.pip.windowFullscreen.value = true;
+      noteWindowFullscreen(alreadyFullscreen);
+      addTearDown(() => noteWindowFullscreen(false));
       final engine = FakePlayerEngine(
         loadedDuration: const Duration(minutes: 30),
       );
@@ -499,6 +500,8 @@ void main() {
           await t.pump();
           expect(s.pipCalls.last.method, 'leave');
           expect(asked, isEmpty, reason: 'macOS ignores it in an animation');
+          // The way into full screen ends in it, the way out does not.
+          await s.windowFullscreen(own);
           still.complete();
           await t.pump();
           expect(asked, [own ? exitFull : enterFull]);

@@ -76,11 +76,14 @@ final class SetupLiveUITests: XCTestCase {
         press(.select)
         XCTAssertTrue(app.staticTexts["add-error"].waitForExistence(timeout: 40))
         shot("live-01-wrong-password")
-        go(.up, to: app.secureTextFields["add-password"])
-        press(.select)
-        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + password)
+        // The form afresh: on tvOS 27.2 XCUITest no longer sees the focus of
+        // the button once an error was shown above it.
         press(.menu)
-        Thread.sleep(forTimeInterval: 1)
+        go(.down, to: app.buttons["setup-add-source"])
+        press(.select)
+        type(address, into: app.textFields["add-address"])
+        type(user, into: app.textFields["add-username"])
+        type(password, into: app.secureTextFields["add-password"])
         go(.down, to: submit)
         press(.select)
         XCTAssertTrue(app.staticTexts["fill-report"].waitForExistence(timeout: 90))

@@ -211,6 +211,7 @@ ChatLine coreChatLine(CoreChatMessage m) => ChatLine(
   replyParentId: m.replyParentId,
   replyParentLogin: m.replyParentLogin,
   replyParentBody: m.replyParentBody,
+  replyThreadId: m.replyThreadId,
   timeMs: m.tsMs.toInt(),
   noticeText: m.noticeText,
   highlighted: m.highlighted,

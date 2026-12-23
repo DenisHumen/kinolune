@@ -5,6 +5,8 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'window_fullscreen.dart';
+
 /// Picture-in-picture of the video player (PLAY-AND-008): Android
 /// `enterPictureInPictureMode`, entered by a button or by itself when the
 /// user leaves the app while a video plays (auto-enter on Android 12+,
@@ -20,7 +22,7 @@ import 'package:flutter/services.dart';
 /// Where the window has no frame of the desktop's ([edges], Linux), its
 /// edges are the app's: [resize] lets the desktop size it from one.
 /// A Mac also tells when the window went in or out of full screen
-/// ([windowFullscreen]): there the system's own buttons do that too.
+/// ([noteWindowFullscreen]): there the system's own buttons do that too.
 ///
 /// Elsewhere (and in tests, unless [enabled]) nothing happens and
 /// [supported] is false.
@@ -67,10 +69,6 @@ class SystemPip {
   /// is an animation that only the native side sees the end of (BUG-237).
   final bool leavesFullscreen;
 
-  /// The window is full screen, whoever made it so; null while the system
-  /// has not said (Windows and Linux never do).
-  final ValueNotifier<bool?> windowFullscreen = ValueNotifier(null);
-
   /// How long [enter] waits for a computer's window. The native side gives
   /// up earlier by itself.
   static const enterTimeout = Duration(seconds: 8);
@@ -89,6 +87,9 @@ class SystemPip {
 
   /// The last [enter] of a window that has no answer yet; null when none.
   Object? _entering;
+
+  /// [leave] has no answer yet.
+  bool _leaving = false;
 
   bool? _supported;
   String? _configured;
@@ -122,9 +123,11 @@ class SystemPip {
   /// [leave] came first.
   Future<bool> enter({int? width, int? height}) async {
     if (!enabled) return false;
+    final turn = Object();
+    // Before the call: the window may move, and tell so, during it.
+    if (window) _entering = turn;
     final answer = _call<bool>('enter', {'width': width, 'height': height});
     if (!window) return await answer ?? false;
-    final turn = _entering = Object();
     var late = false;
     final entered = await answer.timeout(
       enterTimeout,
@@ -147,7 +150,9 @@ class SystemPip {
   Future<void> leave() async {
     if (!enabled || !window || (!active.value && _entering == null)) return;
     _entering = null;
+    _leaving = true;
     await _call<void>('leave');
+    _leaving = false;
     active.value = false;
   }
 
@@ -186,7 +191,10 @@ class SystemPip {
   Future<Object?> _onCall(MethodCall call) async {
     final args = (call.arguments as Map?)?.cast<String, Object?>() ?? const {};
     if (call.method == 'fullscreen') {
-      windowFullscreen.value = args['on'] == true;
+      noteWindowFullscreen(
+        args['on'] == true,
+        forMini: _entering != null || _leaving,
+      );
     }
     if (call.method != 'changed') return null;
     onChanged(

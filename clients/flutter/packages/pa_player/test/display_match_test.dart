@@ -207,11 +207,14 @@ void main() {
   group('WindowDisplayMatcher', () {
     late bool fullscreen;
     late int rate;
+    late int own;
+    late List<int> rates;
     late bool allowed;
 
     setUp(() {
       fullscreen = false;
-      rate = 180;
+      rate = own = 180;
+      rates = [50, 60, 120, 144, 180];
       allowed = true;
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
@@ -222,13 +225,13 @@ void main() {
               'width': 3440,
               'height': 1440,
               'rate': rate,
-              'rates': [50, 60, 120, 144, 180],
+              'rates': rates,
             };
           case 'set':
             if (allowed) rate = (call.arguments as Map)['rate'] as int;
             return allowed;
           case 'restore':
-            rate = 180;
+            rate = own;
         }
         return null;
       });
@@ -289,6 +292,27 @@ void main() {
       await resized(m);
       expect(rate, 180, reason: 'closed');
     });
+
+    test(
+      'no mode fits the next video: the monitor goes back (BUG-233)',
+      () async {
+        fullscreen = true;
+        rates = [24, 60];
+        rate = own = 60;
+        final m = window();
+        final e = engineOf(m);
+        playVideo(e, 24);
+        await pumpEventQueue();
+        expect(rate, 24);
+        playVideo(e, 25);
+        await pumpEventQueue();
+        expect(changes(), ['set', 'restore']);
+        expect(rate, 60);
+        expect(m.mode.value, isNull);
+        await m.restore();
+        expect(changes(), ['set', 'restore']);
+      },
+    );
 
     test('closed while the monitor changes: put back after it', () async {
       fullscreen = true;

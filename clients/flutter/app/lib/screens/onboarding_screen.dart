@@ -823,7 +823,7 @@ class _DoneStep extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         if (!sync.available)
-          Text(l.devicesUnavailable(kAppName), style: theme.textTheme.bodySmall)
+          Text(l.devicesUnavailable, style: theme.textTheme.bodySmall)
         else ...[
           Align(
             alignment: AlignmentDirectional.centerStart,
