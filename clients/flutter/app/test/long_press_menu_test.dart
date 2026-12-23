@@ -361,8 +361,8 @@ void main() {
   ) async {
     final haptics = _fakeHaptics();
     final s = await _services(locale: const Locale('en'));
-    await _pump(t, s, _Device.phone);
-    await _openBy(t, _Device.phone, 'm-alpha');
+    await _pump(t, s, _Device.tablet);
+    await _openBy(t, _Device.tablet, 'm-alpha');
     haptics.clear();
     final from = t.getCenter(_key('item-menu-markWatched'));
     // «Trailer» sits in the quick row above (UI-063 layout).
@@ -381,6 +381,28 @@ void main() {
     expect(_menuOpen(), isFalse);
     // «Trailer» was picked: this movie has none, the snack bar says so.
     expect(find.text('No trailer found'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a menu taller than the screen scrolls and picks nothing', (
+    t,
+  ) async {
+    final s = await _services(locale: const Locale('en'));
+    await _pump(t, s, _Device.phone);
+    setSurface(t, const Size(390, 500), dpr: _Device.phone.dpr);
+    await settle(t, 2);
+    await _openBy(t, _Device.phone, 'm-alpha');
+    final row = _key('item-menu-markWatched');
+    final before = t.getCenter(row);
+    final g = await t.startGesture(const Offset(195, 400));
+    for (var i = 0; i < 6; i++) {
+      await g.moveBy(const Offset(0, -30));
+      await t.pump();
+    }
+    expect(t.getCenter(row).dy, lessThan(before.dy - 100));
+    await g.up();
+    await settle(t, 8);
+    expect(_menuOpen(), isTrue);
     await t.pumpWidget(const SizedBox());
   });
 
