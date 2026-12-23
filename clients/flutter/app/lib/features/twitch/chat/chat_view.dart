@@ -23,6 +23,9 @@
 //   the viewer card; the list holds still while the mouse is over it
 //   (setting) and says so; optional time before every line; the same
 //   view lists only the mentions (the "Mentions" tab).
+// * TWI-052: the quote reads "Replying to @name: text" with emotes, "Reply
+//   to you" for the user's own lines; a tap, Enter or OK on it opens the
+//   thread (chat_thread.dart), which is this view over the thread's lines.
 
 import 'dart:io';
 
@@ -30,9 +33,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
+import '../../../widgets/focusable.dart';
 import 'chat_controller.dart';
 import 'chat_model.dart';
 import 'name_color.dart';
+import 'sent_bubble.dart' show SentPiece, sentPieces;
 
 /// Sizes and colours of the chat for one density.
 @immutable
@@ -88,7 +93,10 @@ class TwitchChatView extends StatefulWidget {
     this.pauseAnimations = false,
     this.onLineAction,
     this.onLineTap,
+    this.onThreadTap,
     this.mentionsOnly = false,
+    this.thread,
+    this.scrollController,
   });
 
   final ChatController controller;
@@ -99,6 +107,15 @@ class TwitchChatView extends StatefulWidget {
   /// Lists the mentions of the user instead of the whole chat: no pause,
   /// newest at the bottom.
   final bool mentionsOnly;
+
+  /// The quote above a reply: its thread (TWI-052); null: plain text.
+  final void Function(ChatLine line)? onThreadTap;
+
+  /// Lists only the thread of this line, without the quotes.
+  final ChatLine? thread;
+
+  /// Scrolls the list from outside (the remote in a thread).
+  final ScrollController? scrollController;
 
   /// Long press or right click on a user's line (TWI-024: mention, block).
   final void Function(ChatLine line)? onLineAction;
@@ -114,7 +131,7 @@ class TwitchChatView extends StatefulWidget {
 const _pauseOffset = 48.0;
 
 class _TwitchChatViewState extends State<TwitchChatView> {
-  final _scroll = ScrollController();
+  late final _scroll = widget.scrollController ?? ScrollController();
   final _providers = <String, ImageProvider>{};
   final _built = Expando<_BuiltLine>();
   NameColors? _names;
@@ -124,17 +141,25 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   /// Paused by the mouse over the list (not by a scroll).
   var _hoverPaused = false;
 
-  /// The mentions as a list when [TwitchChatView.mentionsOnly].
-  List<ChatLine> _mentions = const [];
+  /// The mentions or the thread, when the view lists only those.
+  List<ChatLine> _picked = const [];
+
+  bool get _picks => widget.mentionsOnly || widget.thread != null;
+
+  List<ChatLine> _pick() => switch (widget.thread) {
+    final line? => _c.threadOf(line),
+    null => _c.mentions.toList(),
+  };
 
   ChatController get _c => widget.controller;
 
-  int get _count => widget.mentionsOnly ? _mentions.length : _c.length;
-  ChatLine _at(int i) => widget.mentionsOnly ? _mentions[i] : _c[i];
+  int get _count => _picks ? _picked.length : _c.length;
+  ChatLine _at(int i) => _picks ? _picked[i] : _c[i];
 
   @override
   void initState() {
     super.initState();
+    if (_picks) _picked = _pick();
     _c.addListener(_changed);
     _scroll.addListener(_scrolled);
   }
@@ -164,16 +189,16 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   @override
   void dispose() {
     _c.removeListener(_changed);
-    _scroll.dispose();
+    if (widget.scrollController == null) _scroll.dispose();
     super.dispose();
   }
 
   void _changed() => setState(() {
-    if (widget.mentionsOnly) _mentions = _c.mentions.toList();
+    if (_picks) _picked = _pick();
   });
 
   void _hover(bool inside) {
-    if (widget.mentionsOnly || !_c.settings.pauseOnHover) return;
+    if (_picks || !_c.settings.pauseOnHover) return;
     if (inside) {
       if (_c.following && _c.length > 0) {
         _hoverPaused = true;
@@ -187,7 +212,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   }
 
   void _scrolled() {
-    if (widget.mentionsOnly) return;
+    if (_picks) return;
     final o = _scroll.offset;
     if (o > _pauseOffset) {
       _c.pause();
@@ -217,9 +242,6 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   Widget build(BuildContext context) {
     final style = _style!;
     final l = context.l10n;
-    if (widget.mentionsOnly && _mentions.length != _c.mentions.length) {
-      _mentions = _c.mentions.toList();
-    }
     final count = _count;
     Widget list;
     if (count == 0) {
@@ -243,20 +265,23 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     } else {
       list = ListView.builder(
         controller: _scroll,
-        reverse: true,
+        // A thread reads from its first line; the chat from the newest.
+        reverse: widget.thread == null,
+        // As tall as the thread, up to the room the sheet gives.
+        shrinkWrap: widget.thread != null,
         padding: EdgeInsets.symmetric(vertical: style.lineGap),
         itemCount: count,
         findChildIndexCallback: (key) {
           // Lines keep their element (and layout) when new ones arrive.
           final id = (key as ValueKey<String>).value;
           for (var i = 0; i < count && i < 200; i++) {
-            if (_at(count - 1 - i).id == id) return i;
+            if (_at(_index(i, count)).id == id) return i;
           }
           return null;
         },
-        itemBuilder: (context, i) => _line(_at(count - 1 - i), style),
+        itemBuilder: (context, i) => _line(_at(_index(i, count)), style),
       );
-      if (!widget.mentionsOnly) {
+      if (!_picks) {
         list = MouseRegion(
           onEnter: (_) => _hover(true),
           onExit: (_) => _hover(false),
@@ -275,7 +300,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
         enabled: !widget.pauseAnimations,
         child: Stack(
           children: [
-            Positioned.fill(child: list),
+            if (widget.thread == null) Positioned.fill(child: list) else list,
             if (banner != null)
               Positioned(
                 top: 0,
@@ -289,7 +314,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
                 right: style.padding.right,
                 child: _Pill(text: '+${_c.skipped}', style: style),
               ),
-            if (!widget.mentionsOnly && !_c.following && count > 0)
+            if (!_picks && !_c.following && count > 0)
               Positioned(
                 bottom: style.fontSize,
                 left: 0,
@@ -312,11 +337,20 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     );
   }
 
+  int _index(int i, int count) => widget.thread == null ? count - 1 - i : i;
+
+  ChatLine? _parent(ChatLine line) {
+    final id = line.replyParentId;
+    return id == null ? null : _c.lineById(id);
+  }
+
   Widget _line(ChatLine line, ChatStyle style) {
     final times = _c.settings.showTimestamps;
+    final parentFate = _parent(line)?.fate;
     final built = _built[line];
     if (built != null &&
         built.fate == line.fate &&
+        built.parentFate == parentFate &&
         built.images == _c.imagesVersion &&
         built.times == times &&
         identical(built.style, style)) {
@@ -342,7 +376,14 @@ class _TwitchChatViewState extends State<TwitchChatView> {
       );
     }
     final w = KeyedSubtree(key: ValueKey(line.id), child: content);
-    _built[line] = _BuiltLine(w, line.fate, _c.imagesVersion, style, times);
+    _built[line] = _BuiltLine(
+      w,
+      line.fate,
+      parentFate,
+      _c.imagesVersion,
+      style,
+      times,
+    );
     return w;
   }
 
@@ -451,7 +492,9 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     final notice = line.noticeText;
     final mention = line.mention && !removed;
     final first = line.firstMessage && !removed;
-    final quote = line.isReply ? _quote(line, style) : null;
+    final quote = line.isReply && widget.thread == null
+        ? _quote(line, style)
+        : null;
     if (notice != null ||
         quote != null ||
         line.highlighted ||
@@ -511,30 +554,55 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     return body;
   }
 
-  /// One line above a reply: `↳ @Parent: text of the parent`. The text
-  /// comes from the parent on screen, else from Twitch's quote.
+  /// One line above a reply: `Replying to @Parent: text of the parent`, cut
+  /// at the width of the chat; a tap opens the thread. The text comes from
+  /// the parent on screen, else from Twitch's quote.
   Widget _quote(ChatLine line, ChatStyle style) {
     final l = context.l10n;
-    final id = line.replyParentId;
-    final parent = id == null ? null : _c.lineById(id);
+    final parent = _parent(line);
     final name = parent != null
         ? (parent.displayName.isEmpty ? parent.login : parent.displayName)
         : (line.replyTo ?? line.replyParentLogin ?? '');
-    final text = parent?.plainText ?? line.replyParentBody ?? '';
+    final title = line.repliesTo(_c.feed.ownLogin)
+        ? l.twitchChatReplyToYou
+        : l.twitchChatReplyingTo(name);
+    final emote = style.fontSize * 1.2;
     final small = style.body.copyWith(
       color: style.secondary,
       fontSize: style.fontSize * .85,
     );
-    return Padding(
-      key: const ValueKey('twitch-chat-reply-quote'),
-      padding: EdgeInsets.only(bottom: style.lineGap / 2),
+    final body = <InlineSpan>[
+      if (parent != null && parent.fate != ChatLineFate.shown)
+        TextSpan(
+          text: l.twitchChatMessageDeleted,
+          style: const TextStyle(fontStyle: FontStyle.italic),
+        )
+      else
+        for (final p in _quoted(parent, line.replyParentBody ?? '', style))
+          if (p.image case final image?)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Image(
+                image: image,
+                height: emote,
+                gaplessPlayback: true,
+                semanticLabel: p.text,
+              ),
+            )
+          else
+            TextSpan(text: p.text),
+    ];
+    Widget quote(bool focused) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: focused ? KColors.accent.withValues(alpha: .35) : null,
+        borderRadius: BorderRadius.circular(style.fontSize * .3),
+      ),
       child: Row(
         children: [
           Icon(
             Icons.subdirectory_arrow_right_rounded,
             size: style.fontSize,
             color: style.secondary,
-            semanticLabel: l.twitchChatReplyingTo(name),
           ),
           SizedBox(width: style.fontSize * .25),
           Flexible(
@@ -542,10 +610,11 @@ class _TwitchChatViewState extends State<TwitchChatView> {
               TextSpan(
                 children: [
                   TextSpan(
-                    text: '@$name',
+                    text: title,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  if (text.isNotEmpty) TextSpan(text: ': $text'),
+                  if (body.isNotEmpty) const TextSpan(text: ': '),
+                  ...body,
                 ],
               ),
               maxLines: 1,
@@ -556,6 +625,35 @@ class _TwitchChatViewState extends State<TwitchChatView> {
         ],
       ),
     );
+    final open = widget.onThreadTap;
+    return Padding(
+      key: const ValueKey('twitch-chat-reply-quote'),
+      padding: EdgeInsets.only(bottom: style.lineGap / 2),
+      child: open == null
+          ? quote(false)
+          : KFocusable(
+              onActivate: () => open(line),
+              light: false,
+              shadow: false,
+              focusScale: 1,
+              radius: style.fontSize * .3,
+              builder: (_, focused) => quote(focused),
+            ),
+    );
+  }
+
+  /// The quoted text with its emotes: those of the [parent] still kept, or
+  /// the channel's emotes found in Twitch's plain [body].
+  List<SentPiece> _quoted(ChatLine? parent, String body, ChatStyle style) {
+    ImageProvider? image(String key) => _provider(key, style.emoteHeight);
+    if (parent == null) return sentPieces(body, _c.feed.emotes, image);
+    return [
+      for (final f in parent.fragments)
+        if (f.emoteKey case final key? when image(key) != null)
+          SentPiece.emote(f.text, image(key)!)
+        else
+          SentPiece.text(f.text),
+    ];
   }
 
   Widget? _badge(ChatBadge b, ChatStyle style) {
@@ -603,9 +701,19 @@ String? chatTime(int? ms) {
 }
 
 class _BuiltLine {
-  _BuiltLine(this.widget, this.fate, this.images, this.style, this.times);
+  _BuiltLine(
+    this.widget,
+    this.fate,
+    this.parentFate,
+    this.images,
+    this.style,
+    this.times,
+  );
   final Widget widget;
   final ChatLineFate fate;
+
+  /// Of the line it answers: a deleted one is not quoted.
+  final ChatLineFate? parentFate;
   final int images;
   final ChatStyle style;
   final bool times;

@@ -32,6 +32,8 @@ pub struct SystemFs;
 
 impl FsStats for SystemFs {
     fn space(&self, path: &Path) -> io::Result<Space> {
+        // Windows answers for the volume of a path that is not there.
+        fs::metadata(path)?;
         let stats = fs4::statvfs(path)?;
         Ok(Space {
             total: stats.total_space(),
