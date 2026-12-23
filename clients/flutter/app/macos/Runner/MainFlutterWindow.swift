@@ -37,6 +37,9 @@ class MainFlutterWindow: NSWindow {
     MiniWindow.shared.attach(messenger, window: self)
     // PLAY-DSK-003: HDR video below the interface.
     VideoLayer.shared.attach(messenger, window: self, flutter: flutterViewController)
+    // UI-078: «Continue Watching» on the desktop and in the menu of the Dock icon.
+    ContinueWidgetBridge.shared.attach(messenger)
+    DockMenu.shared.attach(messenger, window: self)
     // DSN-031: the system «Reduce transparency» flag for the glass.
     SystemTransparency.shared.attach(messenger)
     // BUG-211: VoiceOver and «Reduce motion», which Flutter does not report.

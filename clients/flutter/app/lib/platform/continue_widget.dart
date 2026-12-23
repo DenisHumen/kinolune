@@ -4,7 +4,9 @@
 // (UI-040, ADR-NNNN), on the channel `app.kinolune/continue_widget`
 // (ios/Runner/ContinueWidgetBridge.swift). The widget is another process: it
 // reads a small snapshot from the App Group container, which this class keeps
-// in step with the Continue row of Home.
+// in step with the Continue row of Home. On a Mac (UI-078) the widget is on
+// the desktop and reads a folder of the app. The same titles go to the menu
+// of the app's icon ([SystemShortcuts]).
 //
 // The home screen is seen by anybody, before any PIN. With App Lock or a PIN
 // on the active profile there is no snapshot at all, and it goes away at
@@ -24,6 +26,7 @@ import '../screens/home_feed.dart';
 import '../services/app_services.dart';
 import '../widgets/artwork.dart';
 import '../widgets/artwork_image.dart';
+import 'system_shortcuts.dart';
 
 /// A started film or episode on the widget.
 @immutable
@@ -108,11 +111,13 @@ class ContinueWidget {
     this.channel = const MethodChannel('app.kinolune/continue_widget'),
     this.account,
     this.signedIn,
+    this.shortcuts,
     Future<Uint8List?> Function(ContinueCard card)? poster,
     bool? supported,
     this.delay = const Duration(seconds: 1),
   }) : _poster = poster ?? renderPoster,
-       supported = supported ?? (!kIsWeb && Platform.isIOS);
+       supported =
+           supported ?? (!kIsWeb && (Platform.isIOS || Platform.isMacOS));
 
   /// Cards of the largest widget.
   static const limit = 8;
@@ -128,6 +133,9 @@ class ContinueWidget {
   final Listenable? account;
   final bool Function()? signedIn;
 
+  /// The menu of the app's icon; works without the widget, too.
+  final SystemShortcuts? shortcuts;
+
   /// Changes within this time make one write (the player saves its place
   /// every few seconds).
   final Duration delay;
@@ -138,6 +146,9 @@ class ContinueWidget {
   int? _profile;
   bool _signedIn = false;
   bool _on = false;
+
+  /// There may be a widget to write for; [start] asks.
+  late bool _writes = supported;
   bool _following = false;
   Timer? _timer;
   AppLifecycleListener? _lifecycle;
@@ -156,17 +167,10 @@ class ContinueWidget {
   final _failed = <String>{};
 
   Future<void> start() async {
-    if (!supported) return;
     _on = true;
-    try {
-      // iOS 17 with the App Group of a signed build; nothing to do without.
-      if (await channel.invokeMethod<bool>('supported') != true) _on = false;
-    } on MissingPluginException {
-      _on = false;
-    } on PlatformException catch (e) {
-      debugPrint('Continue widget: $e');
-      _on = false;
-    }
+    _writes = supported && await _hasWidget();
+    final icon = _on && (await shortcuts?.start() ?? false);
+    if (!_writes && !icon) _on = false;
     if (!_on) return;
     _signedIn = signedIn?.call() ?? false;
     account?.addListener(_onAccount);
@@ -187,11 +191,24 @@ class ContinueWidget {
     _onChange();
   }
 
+  /// iOS 17 with the App Group of a signed build, or macOS 14.
+  Future<bool> _hasWidget() async {
+    try {
+      return await channel.invokeMethod<bool>('supported') == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException catch (e) {
+      debugPrint('Continue widget: $e');
+      return false;
+    }
+  }
+
   /// Takes the snapshot away: the library of these [services] is left.
   void dispose() {
     if (!_on) return;
     _withdraw();
     _on = false;
+    shortcuts?.dispose();
     _lifecycle?.dispose();
     account?.removeListener(_onAccount);
     services.profileControl.removeListener(_onChange);
@@ -207,6 +224,10 @@ class ContinueWidget {
         (p.active?.hasPin ?? false);
   }
 
+  /// Nor may what a kid watches.
+  bool get _closed =>
+      _hidden || (services.profileControl.active?.isKid ?? false);
+
   void _onAccount() {
     final now = signedIn?.call() ?? false;
     final out = _signedIn && !now;
@@ -221,8 +242,8 @@ class ContinueWidget {
   void _onChange() {
     if (!_on || !services.loaded) return;
     final profile = services.profileControl.active?.id;
-    if (_hidden || (_following && profile != _profile)) _withdraw();
-    if (_hidden || _following) return;
+    if (_closed || (_following && profile != _profile)) _withdraw();
+    if (_closed || _following) return;
     _following = true;
     _profile = profile;
     _row = HomeFeed(services.library, hidden: services.continueHidden)
@@ -248,12 +269,13 @@ class ContinueWidget {
     _cards = null;
     _ready.clear();
     _failed.clear();
+    shortcuts?.show(const []);
     _clear();
   }
 
   void _clear() {
     _written = null;
-    if (!_dirty) return;
+    if (!_dirty || !_writes) return;
     _dirty = false;
     unawaited(_call('clear'));
   }
@@ -279,11 +301,13 @@ class ContinueWidget {
     _timer?.cancel();
     final cards = _cards;
     if (!_on || cards == null) return;
-    if (_hidden || services.profileControl.active?.id != _profile) {
+    if (_closed || services.profileControl.active?.id != _profile) {
       _onChange();
       return;
     }
+    shortcuts?.show(cards);
     if (cards.isEmpty) return _clear();
+    if (!_writes) return;
     final items = [for (final c in cards) c.toMap()];
     final json = jsonEncode(items);
     if (json == _written && _ready.isEmpty) return;

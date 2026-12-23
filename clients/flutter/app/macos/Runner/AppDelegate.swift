@@ -19,6 +19,11 @@ class AppDelegate: FlutterAppDelegate {
     return true
   }
 
+  /// UI-078: started titles, Search and Play/Pause above the system's items.
+  override func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+    return DockMenu.shared.menu()
+  }
+
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
   }
