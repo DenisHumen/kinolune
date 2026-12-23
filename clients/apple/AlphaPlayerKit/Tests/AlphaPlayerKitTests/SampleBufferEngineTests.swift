@@ -170,6 +170,8 @@ final class SampleBufferEngineMediaTests: XCTestCase {
             let mpv = try MPVEngine(configuration: .headless)
             let both = FallbackEngine(first: SampleBufferEngine(configuration: SampleBufferEngineConfiguration(muted: true) { _ in })) { mpv }
             defer { try? both.closeEngine() }
+            // It learns of the refusal only while somebody listens.
+            both.setListener(listener: EngineEventHub())
             try both.openMedia(request: OpenRequest(
                 items: [MediaSource(uri: file.absoluteString, title: nil)], index: 0, startPositionMs: 0, play: true
             ))
