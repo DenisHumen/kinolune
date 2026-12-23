@@ -74,6 +74,21 @@ void main() {
     expect(c.phase, AccountPhase.signedIn);
   });
 
+  test('a failure that is no lock holds nobody', () async {
+    // It can come with the app in front: no return to the front follows.
+    expect(await signIn(controller()), isTrue);
+    store
+      ..locked = true
+      ..code = 'timeout';
+    final c = controller();
+    await c.restore();
+    await c.restored();
+    expect(c.phase, AccountPhase.signedOut);
+    store.locked = false;
+    await c.cameToFront();
+    expect(c.phase, AccountPhase.signedIn);
+  });
+
   test('a sign-in that is not saved says so and is saved later', () async {
     final c = controller();
     store.locked = true;

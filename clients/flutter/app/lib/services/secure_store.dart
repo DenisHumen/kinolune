@@ -118,7 +118,9 @@ class KeychainSecureStore implements SecureStore {
     } on PlatformException catch (e) {
       throw SecureStoreException(e.code, e.message);
     } on MissingPluginException catch (e) {
-      throw SecureStoreException('unavailable', e.message);
+      // Asked before the runner attached the channel to a new engine: an
+      // empty session here would read as "no secret".
+      throw SecureStoreException('failed', e.message);
     }
   }
 }
@@ -129,6 +131,12 @@ class KeychainSecureStore implements SecureStore {
 class SecretLoads {
   final _missed = <String, Future<void> Function()>{};
   int _fronts = 0;
+
+  /// Whether the load [name] still waits for the keychain.
+  bool isMissed(String name) => _missed.containsKey(name);
+
+  /// The user has set [name] anew: nothing is left to read for it.
+  void settle(String name) => _missed.remove(name);
 
   /// Runs [load]. A [SecureStoreException] keeps it for [again]; other
   /// errors go to the caller.

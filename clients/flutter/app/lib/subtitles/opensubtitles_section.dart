@@ -89,6 +89,8 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
     final OpenSubtitlesAccount account;
     try {
       if (_unread) await _read(services.secureStore);
+      // Closed meanwhile: the fields were not filled.
+      if (!mounted) return;
       account = OpenSubtitlesAccount(
         username: _login.text,
         password: _password.text,

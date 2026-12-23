@@ -7,13 +7,16 @@ import 'package:kinolune/services/secure_store.dart';
 class LockingSecureStore extends MemorySecureStore {
   bool locked = false;
 
+  /// [SecureStoreException.code] of a refusal.
+  String code = 'locked';
+
   /// Calls it refused.
   int refused = 0;
 
   void _check() {
     if (!locked) return;
     refused++;
-    throw const SecureStoreException('locked');
+    throw SecureStoreException(code);
   }
 
   @override

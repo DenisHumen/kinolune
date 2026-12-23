@@ -109,9 +109,16 @@ void main() {
       expect(await store.read('k'), 'v');
       await store.write('k', null);
       expect(await store.read('k'), isNull);
-      messenger.setMockMethodCallHandler(_channel, null);
-      await store.write('k', 'v');
-      expect(await store.read('k'), 'v');
+    });
+
+    test('a channel that is not attached yet is a refusal', () async {
+      final store = KeychainSecureStore();
+      messenger.setMockMethodCallHandler(
+        _channel,
+        (_) async => throw MissingPluginException(),
+      );
+      await expectLater(store.read('old'), _refused);
+      await expectLater(store.write('old', 'new'), _refused);
     });
 
     test('only iPhone and iPad use it', () {
@@ -204,6 +211,71 @@ void main() {
     expect(services.aiFallback.value.mode, AiFallbackMode.ownKey);
     expect(services.aiFallback.value.apiKey, 'ai');
     expect(store.values[SecureStore.tmdbKey], 'tmdb');
+  });
+
+  test('an AI key that was not read is not removed by a blank field', () async {
+    final store = LockingSecureStore();
+    store.values[SecureStore.aiKey] = 'ai';
+    store.locked = true;
+    final preferences = MemoryPreferences();
+    preferences.values
+      ..[Preferences.aiMode] = AiFallbackMode.ownKey.name
+      ..[Preferences.aiEndpoint] = 'https://ai.example.org/v1'
+      ..[Preferences.aiModel] = 'model';
+    final services = AppServices(
+      library: FakeLibrary.demo(scanStepDelay: Duration.zero),
+      secureStore: store,
+      preferences: preferences,
+    );
+    await services.init();
+    AiFallbackSettings blank(String endpoint) => AiFallbackSettings(
+      mode: AiFallbackMode.ownKey,
+      endpoint: endpoint,
+      model: 'other',
+      apiKey: '',
+    );
+    await expectLater(
+      services.setAiFallback(blank('https://ai.example.org/v1')),
+      _refused,
+    );
+    expect(preferences.values[Preferences.aiModel], 'model');
+
+    store.locked = false;
+    await services.setAiFallback(blank('https://ai.example.org/v1'));
+    expect(store.values[SecureStore.aiKey], 'ai');
+    expect(services.aiFallback.value.apiKey, 'ai');
+    expect(preferences.values[Preferences.aiModel], 'other');
+
+    // From now on the form shows the key: a blank field removes it.
+    await services.setAiFallback(blank('https://ai.example.org/v1'));
+    expect(store.values[SecureStore.aiKey], isNull);
+  });
+
+  test('an unread AI key never goes to another address', () async {
+    final store = LockingSecureStore();
+    store.values[SecureStore.aiKey] = 'ai';
+    store.locked = true;
+    final preferences = MemoryPreferences();
+    preferences.values
+      ..[Preferences.aiMode] = AiFallbackMode.ownKey.name
+      ..[Preferences.aiEndpoint] = 'https://ai.example.org/v1'
+      ..[Preferences.aiModel] = 'model';
+    final services = AppServices(
+      library: FakeLibrary.demo(scanStepDelay: Duration.zero),
+      secureStore: store,
+      preferences: preferences,
+    );
+    await services.init();
+    store.locked = false;
+    await services.setAiFallback(
+      const AiFallbackSettings(
+        mode: AiFallbackMode.ownKey,
+        endpoint: 'https://other.example.org/v1',
+        model: 'model',
+      ),
+    );
+    expect(services.aiFallback.value.apiKey, isNull);
+    expect(store.values[SecureStore.aiKey], isNull);
   });
 
   test('a key that is not saved is not used and not half saved', () async {

@@ -288,8 +288,9 @@ class AccountController extends ChangeNotifier {
   bool _unsaved = false;
 
   /// Completes once a [restore] started earlier has finished (at once
-  /// when none was started). A session the keychain refused to give is
-  /// waited for until [cameToFront].
+  /// when none was started). A session a locked device refused to give is
+  /// waited for until [cameToFront]. Other failures also come in front, where
+  /// nothing would end the wait: they hold nobody.
   Future<void> restored() async {
     await _restoring;
     if (_unread) await _known.future;
@@ -323,6 +324,7 @@ class AccountController extends ChangeNotifier {
     } on SecureStoreException catch (e) {
       debugPrint('Account session not read: $e');
       _unread = true;
+      if (e.code != 'locked' && !_known.isCompleted) _known.complete();
       return;
     }
     if (raw == null) return;

@@ -1918,6 +1918,8 @@ class _MetadataSectionState extends State<_MetadataSection> {
                 final services = Services.read(context);
                 final saved = await saveSecret(context, () async {
                   if (_unread) await _read(services);
+                  // Closed meanwhile: the fields were not filled.
+                  if (!mounted) return;
                   await services.setTmdbKey(_key.text);
                 });
                 if (!context.mounted || !saved) return;
@@ -2071,6 +2073,7 @@ class _ExtraProviderKeysState extends State<_ExtraProviderKeys> {
               final services = Services.read(context);
               final saved = await saveSecret(context, () async {
                 if (_unread) await _read(services);
+                if (!mounted) return;
                 await services.setExtraProviderKeys(
                   tvdb: _tvdb.text,
                   tvdbPin: _tvdbPin.text,

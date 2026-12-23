@@ -6,14 +6,17 @@ import Testing
 
 @testable import Runner
 
+/// A missing item reads as nil; without a Keychain it is an error. Outside the
+/// suite: its own attribute asks for it.
+private enum TestKeychain {
+  static var works: Bool { KeychainService("test.probe").load("none") == nil }
+}
+
 /// BUG-254: secrets are readable after the first unlock, and the ones made
 /// before are moved in place. A simulator cannot be locked: what happens then
 /// is in test/secure_store_locked_test.dart and docs/checks/ios/BUG-254.md.
-@Suite(.enabled(if: KeychainServiceTests.works, "needs a signed build"))
+@Suite(.enabled(if: TestKeychain.works, "needs a signed build"))
 final class KeychainServiceTests {
-  /// A missing item reads as nil; without a Keychain it is an error.
-  static var works: Bool { KeychainService("test.probe").load("none") == nil }
-
   private let name = "test.\(UUID().uuidString)"
   private var service: KeychainService { KeychainService(name) }
 

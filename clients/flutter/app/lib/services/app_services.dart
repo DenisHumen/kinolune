@@ -1430,7 +1430,7 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.animeFrameSearchNotice) == 'seen';
     _applyAnimeFrameSearch(frames != 'false');
     await _secretLoads.run(
-      'the AI helper',
+      _aiHelper,
       () async => _applyAiFallback(await _loadAiFallback()),
     );
     final order = await preferences.read(Preferences.defaultEpisodeOrder);
@@ -1559,6 +1559,7 @@ class AppServices extends ChangeNotifier {
   /// BUG-254: secrets a locked keychain refused, read at every coming of
   /// the app to the front until it gives them.
   final _secretLoads = SecretLoads();
+  static const _aiHelper = 'the AI helper';
 
   /// The app came to the front: whatever could not read its secrets (the
   /// app was started on a locked iPhone) reads them now.
@@ -2544,13 +2545,23 @@ class AppServices extends ChangeNotifier {
       return (off || t == null || t.isEmpty) ? null : t;
     }
 
+    var key = clean(settings.apiKey);
+    // BUG-254: the form could not show the kept key, so no key there does not
+    // mean "remove it". It is kept only for the address it was made for.
+    if (!off &&
+        key == null &&
+        _secretLoads.isMissed(_aiHelper) &&
+        clean(settings.endpoint) ==
+            await preferences.read(Preferences.aiEndpoint)) {
+      key = await secureStore.read(SecureStore.aiKey);
+    }
     final stored = off
         ? AiFallbackSettings.off
         : AiFallbackSettings(
             mode: settings.mode,
             endpoint: clean(settings.endpoint) ?? '',
             model: clean(settings.model) ?? '',
-            apiKey: clean(settings.apiKey),
+            apiKey: key,
             shareNames: settings.shareNames,
           );
     // First: a key the keychain does not take leaves the old choice whole.
@@ -2562,6 +2573,7 @@ class AppServices extends ChangeNotifier {
       Preferences.aiShareNames,
       stored.shareNames ? 'true' : null,
     );
+    _secretLoads.settle(_aiHelper);
     await _applyAiFallback(stored);
   }
 
