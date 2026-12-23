@@ -11,6 +11,8 @@ name: App end to end
 on:
   # CI-017: heavy — not on PRs; nightly and by hand.
   workflow_dispatch:
+  push:
+    branches: [test/QA-004-e2e-flutter]
   schedule:
     - cron: "30 0 * * *"
 

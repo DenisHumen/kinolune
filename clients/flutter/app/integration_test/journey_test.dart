@@ -45,6 +45,9 @@ void main() {
     final errorBuilder = ErrorWidget.builder;
     addTearDown(() => ErrorWidget.builder = errorBuilder);
 
+    // What the app knows about its sources, for a failure in CI.
+    var state = () => '';
+
     Future<void> until(
       String what,
       FutureOr<bool> Function() done, {
@@ -59,7 +62,9 @@ void main() {
               .map((e) => (e.widget as Text).data)
               .nonNulls
               .take(40);
-          fail('no $what in $seconds s; on screen: ${texts.join(' | ')}');
+          fail(
+            'no $what in $seconds s; on screen: ${texts.join(' | ')}${state()}',
+          );
         }
         await t.pump();
         await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -97,6 +102,17 @@ void main() {
       t.element(find.byType(MaterialApp).first),
     );
     expect(services.sources, isEmpty, reason: 'the profile is not empty');
+    state = () {
+      final p = services.scanProgress;
+      final s = services.managedSources.map((s) {
+        final i = s.status;
+        return '${s.type.name} online=${i.online} '
+            'scan=${i.lastScanStartedAt}…${i.lastScanFinishedAt} '
+            'error=${i.lastError}';
+      });
+      return '\nscan: ${p?.phase.name} found=${p?.filesFound} '
+          'error=${p?.error}\nsources: ${s.join('; ')}';
+    };
 
     // The server, by its address.
     await tap(key('onboarding-next'));

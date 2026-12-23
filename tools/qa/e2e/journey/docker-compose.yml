@@ -5,7 +5,7 @@
 services:
   webdav:
     image: rclone/rclone:1.71
-    command: [serve, webdav, /data, --addr, ":8080", --user, "${PA_E2E_WEBDAV_USER}", --pass, "${PA_E2E_WEBDAV_PASS}", --read-only]
+    command: [serve, webdav, /data, --addr, ":8080", --user, "${PA_E2E_WEBDAV_USER}", --pass, "${PA_E2E_WEBDAV_PASS}", --read-only, -vv]
     volumes:
       - ${PA_E2E_WEBDAV_DATA}:/data:ro
     ports:

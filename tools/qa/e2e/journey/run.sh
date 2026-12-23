@@ -18,6 +18,15 @@ work="$(mktemp -d)"
 export PA_E2E_WEBDAV_USER=kinolune PA_E2E_WEBDAV_PASS=journey-test PA_E2E_WEBDAV_DATA="$work/media"
 compose=(docker compose -p pa-e2e-journey -f "$here/docker-compose.yml")
 cleanup() {
+    status=$?
+    if [ "$status" != 0 ]; then
+        echo "The server's files and log:"
+        find "$work/media" -ls || true
+        curl -sS -u "$PA_E2E_WEBDAV_USER:$PA_E2E_WEBDAV_PASS" -X PROPFIND -H "Depth: 1" \
+            "http://127.0.0.1:18090/Films/Big%20Buck%20Bunny%20(2008)/" || true
+        echo
+        "${compose[@]}" logs --no-color --tail 80 || true
+    fi
     "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
     rm -rf "$work"
 }
