@@ -166,6 +166,12 @@ class _KFocusableState extends State<KFocusable>
   bool _pressed = false;
   bool _highlighted = false;
 
+  void _setHover(bool h) {
+    if (h == _hovered || !mounted) return;
+    setState(() => _hovered = h);
+    _syncHighlight();
+  }
+
   /// Tells [KFocusable.onHighlightChange] about a change of the highlight.
   void _syncHighlight() {
     final keyboard =
@@ -391,10 +397,6 @@ class _KFocusableState extends State<KFocusable>
             enabled: widget.focusable,
             onShowFocusHighlight: (_) {},
             onFocusChange: _setFocus,
-            onShowHoverHighlight: (h) {
-              setState(() => _hovered = h);
-              _syncHighlight();
-            },
             mouseCursor: widget.onActivate != null
                 ? SystemMouseCursors.click
                 : MouseCursor.defer,
@@ -417,7 +419,11 @@ class _KFocusableState extends State<KFocusable>
                 },
               ),
             },
+            // Not the detector's onShowHoverHighlight: on iOS and Android it
+            // stays silent until a key was pressed (UI-081).
             child: MouseRegion(
+              onEnter: (_) => _setHover(widget.focusable),
+              onExit: (_) => _setHover(false),
               onHover: (e) {
                 if (still) return;
                 final box = context.findRenderObject() as RenderBox?;
