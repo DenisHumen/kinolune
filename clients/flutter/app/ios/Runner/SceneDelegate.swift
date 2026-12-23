@@ -8,6 +8,7 @@ class SceneDelegate: FlutterSceneDelegate {
     options connectionOptions: UIScene.ConnectionOptions
   ) {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
+    WindowControls.shared.limit(scene)
     LaunchLinks.shared.open(connectionOptions.urlContexts)
   }
 
@@ -22,6 +23,12 @@ class SceneDelegate: FlutterSceneDelegate {
 /// Dart already runs in an engine without a screen, and this one shows it: an
 /// engine of its own would open the library and the download queue twice.
 final class MainViewController: FlutterViewController {
+  // UI-081: the buttons of an iPad window over the corner.
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    WindowControls.shared.update(view)
+  }
+
   required init(coder: NSCoder) {
     if let engine = BackgroundDownloads.shared.headlessEngine, engine.viewController == nil {
       super.init(engine: engine, nibName: nil, bundle: nil)

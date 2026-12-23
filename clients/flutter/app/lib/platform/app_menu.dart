@@ -9,6 +9,12 @@
 // picker) its items are disabled. Playback goes to whatever plays now, as
 // the system media keys do ([SystemMediaSession]).
 //
+// An iPad has the same menus (UI-081, ADR-NNNN): the menu bar of iPadOS 26 and
+// the list of shortcuts while ⌘ is held. The iOS engine draws no menus, so
+// they go over a channel of our own to ios/Runner/AppMenu.swift, in the same
+// words as to macOS. What the system has itself (closing the window, full
+// screen, the volume keys) is not in them there.
+//
 // Windows and Linux have no menu bar: their windows keep the plain native
 // title bar (runner), as research 01 §4.10 asks. They get the menu's
 // shortcuts with Ctrl instead of ⌘ ([buildDesktopShortcuts]): Ctrl+1…7 for
@@ -34,14 +40,18 @@ import '../screens/sources_screen.dart';
 import '../services/external_links.dart';
 import '../shell/app_shell.dart';
 
+/// The menus of iPhone and iPad (ios/Runner/AppMenu.swift).
+const kIosMenuChannel = OptionalMethodChannel('app.kinolune/menu');
+
 const _windowChannel = MethodChannel('app.kinolune/window');
 
 /// Help: the project's README; problems: a new issue.
 const kHelpUrl = '$kRepoUrl#readme';
 const kReportIssueUrl = '$kRepoUrl/issues/new/choose';
 
-/// Whether this build shows the macOS menu bar.
-bool get appMenuPlatform => !kIsWeb && Platform.isMacOS;
+/// Whether this build has the menus: the menu bar of macOS and iPadOS, the
+/// ⌘ list of a keyboard on an iPad or iPhone.
+bool get appMenuPlatform => !kIsWeb && (Platform.isMacOS || Platform.isIOS);
 
 /// Whether this build takes the Ctrl shortcuts of the menu (Windows, Linux).
 bool get desktopShortcutsPlatform =>
@@ -121,6 +131,13 @@ abstract class AppMenuActions {
   void quit();
   void playback(MediaSessionCommand command);
   void togglePlay();
+
+  /// UI-081: a jump, the track panels and the volume of what plays.
+  void seek({required bool forward});
+  void openAudio();
+  void openSubtitles();
+  void changeVolume({required bool up});
+  void toggleMute();
   void openHelp();
   void reportIssue();
 }
@@ -199,6 +216,24 @@ class ShellMenuActions implements AppMenuActions {
   @override
   void togglePlay() => _session.togglePlay();
 
+  MediaSessionControls? get _controls => _session.active?.controls;
+
+  @override
+  void seek({required bool forward}) => _session.seekBy(forward: forward);
+
+  @override
+  void openAudio() => _controls?.openAudio?.call();
+
+  @override
+  void openSubtitles() => _controls?.openSubtitles?.call();
+
+  @override
+  void changeVolume({required bool up}) =>
+      _controls?.changeVolume?.call(up ? 5 : -5);
+
+  @override
+  void toggleMute() => _controls?.toggleMute?.call();
+
   @override
   void openHelp() => unawaited(openExternalLink(Uri.parse(kHelpUrl)));
 
@@ -214,6 +249,98 @@ class ShellMenuActions implements AppMenuActions {
       debugPrint('Window $method failed: $e');
     }
   }
+}
+
+/// Which items of the menus can do something now; the others are greyed out
+/// (UI-081).
+@immutable
+class MenuPlayback {
+  const MenuPlayback({
+    this.playerOpen = false,
+    this.active = false,
+    this.next = false,
+    this.previous = false,
+    this.seek = false,
+    this.audio = false,
+    this.subtitles = false,
+    this.volume = false,
+  });
+
+  /// Nothing plays.
+  static const none = MenuPlayback();
+
+  factory MenuPlayback.of(SystemMediaSession session) {
+    final open = PlayerScreen.anyOpen.value;
+    final info = session.active?.info;
+    if (info == null) return MenuPlayback(playerOpen: open);
+    final controls = session.active?.controls;
+    return MenuPlayback(
+      playerOpen: open,
+      active: true,
+      next: info.hasNext,
+      // A film goes back to its start.
+      previous:
+          info.hasPrevious ||
+          info.kind == MediaSessionKind.video && info.seekable,
+      seek: session.canSeek,
+      audio: controls?.openAudio != null,
+      subtitles: controls?.openSubtitles != null,
+      volume: controls?.changeVolume != null,
+    );
+  }
+
+  /// The video player covers the shell: its sections cannot be seen.
+  final bool playerOpen;
+
+  /// Something plays or is paused.
+  final bool active;
+  final bool next;
+  final bool previous;
+  final bool seek;
+  final bool audio;
+  final bool subtitles;
+  final bool volume;
+
+  List<bool> get _all => [
+    playerOpen,
+    active,
+    next,
+    previous,
+    seek,
+    audio,
+    subtitles,
+    volume,
+  ];
+
+  @override
+  bool operator ==(Object other) =>
+      other is MenuPlayback && listEquals(other._all, _all);
+
+  @override
+  int get hashCode => Object.hashAll(_all);
+}
+
+/// Which menu of the system a top menu is: iPadOS has its own app, File,
+/// View and Help menus, and ours go into them.
+enum AppMenuRole { app, file, view, playback, window, help }
+
+/// A top menu that says its [role] to the platform (macOS does not ask).
+class AppMenu extends PlatformMenu {
+  const AppMenu({
+    required this.role,
+    required super.label,
+    required super.menus,
+  });
+
+  final AppMenuRole role;
+
+  @override
+  Iterable<Map<String, Object?>> toChannelRepresentation(
+    PlatformMenuDelegate delegate, {
+    required MenuItemSerializableIdGenerator getId,
+  }) => [
+    {...PlatformMenu.serialize(this, delegate, getId), 'role': role.name},
+  ];
 }
 
 /// ⌘1…⌘7 for the sections, in sidebar order; a hidden section keeps its
@@ -248,13 +375,19 @@ List<PlatformMenuItem> buildAppMenus({
   required AppMenuActions actions,
   required List<Section> sections,
   bool enabled = true,
+  MenuPlayback playback = MenuPlayback.none,
 }) {
-  VoidCallback? on(VoidCallback f) => enabled ? f : null;
+  // The system of an iPad closes windows, fills the screen and sets the
+  // volume itself, and there is no TV mode.
+  final ios = defaultTargetPlatform == TargetPlatform.iOS;
+  final p = playback;
+  VoidCallback? on(VoidCallback f) => enabled && !p.playerOpen ? f : null;
   bool shown(Section s) => sections.contains(s);
   SingleActivator key(Section s) => _cmd(kSectionShortcuts[s]!);
   VoidCallback? open(Section s) => on(() => actions.openSection(s));
   return [
-    PlatformMenu(
+    AppMenu(
+      role: AppMenuRole.app,
       label: kAppName,
       menus: [
         PlatformMenuItemGroup(
@@ -283,7 +416,8 @@ List<PlatformMenuItem> buildAppMenus({
         ..._system([PlatformProvidedMenuItemType.quit]),
       ],
     ),
-    PlatformMenu(
+    AppMenu(
+      role: AppMenuRole.file,
       label: l.menuFile,
       menus: [
         PlatformMenuItemGroup(
@@ -300,18 +434,20 @@ List<PlatformMenuItem> buildAppMenus({
             ),
           ],
         ),
-        PlatformMenuItemGroup(
-          members: [
-            PlatformMenuItem(
-              label: l.menuCloseWindow,
-              shortcut: _cmd(LogicalKeyboardKey.keyW),
-              onSelected: actions.closeWindow,
-            ),
-          ],
-        ),
+        if (!ios)
+          PlatformMenuItemGroup(
+            members: [
+              PlatformMenuItem(
+                label: l.menuCloseWindow,
+                shortcut: _cmd(LogicalKeyboardKey.keyW),
+                onSelected: actions.closeWindow,
+              ),
+            ],
+          ),
       ],
     ),
-    PlatformMenu(
+    AppMenu(
+      role: AppMenuRole.view,
       label: l.menuView,
       menus: [
         PlatformMenuItemGroup(
@@ -362,27 +498,29 @@ List<PlatformMenuItem> buildAppMenus({
             PlatformMenuItem(
               label: l.menuBack,
               shortcut: _cmd(LogicalKeyboardKey.bracketLeft),
-              onSelected: on(actions.back),
+              onSelected: enabled ? actions.back : null,
             ),
           ],
         ),
-        PlatformMenuItemGroup(
-          members: [
-            PlatformMenuItem(
-              label: l.tvModeTitle,
-              shortcut: const SingleActivator(
-                LogicalKeyboardKey.keyT,
-                meta: true,
-                shift: true,
+        if (!ios)
+          PlatformMenuItemGroup(
+            members: [
+              PlatformMenuItem(
+                label: l.tvModeTitle,
+                shortcut: const SingleActivator(
+                  LogicalKeyboardKey.keyT,
+                  meta: true,
+                  shift: true,
+                ),
+                onSelected: enabled ? actions.toggleTvMode : null,
               ),
-              onSelected: on(actions.toggleTvMode),
-            ),
-          ],
-        ),
+            ],
+          ),
         ..._system([PlatformProvidedMenuItemType.toggleFullScreen]),
       ],
     ),
-    PlatformMenu(
+    AppMenu(
+      role: AppMenuRole.playback,
       label: l.menuPlayback,
       menus: [
         PlatformMenuItemGroup(
@@ -392,12 +530,30 @@ List<PlatformMenuItem> buildAppMenus({
             PlatformMenuItem(
               label: l.menuPlayPause,
               shortcut: _cmd(LogicalKeyboardKey.keyP),
-              onSelected: actions.togglePlay,
+              onSelected: p.active ? actions.togglePlay : null,
             ),
             PlatformMenuItem(
               label: l.menuStop,
               shortcut: _cmd(LogicalKeyboardKey.period),
-              onSelected: () => actions.playback(MediaSessionCommand.stop),
+              onSelected: p.active
+                  ? () => actions.playback(MediaSessionCommand.stop)
+                  : null,
+            ),
+          ],
+        ),
+        // ⌘J and ⌘L: the player's own J and L; ⌘ with an arrow moves the
+        // caret in a text field.
+        PlatformMenuItemGroup(
+          members: [
+            PlatformMenuItem(
+              label: l.menuSkipForward,
+              shortcut: _cmd(LogicalKeyboardKey.keyL),
+              onSelected: p.seek ? () => actions.seek(forward: true) : null,
+            ),
+            PlatformMenuItem(
+              label: l.menuSkipBack,
+              shortcut: _cmd(LogicalKeyboardKey.keyJ),
+              onSelected: p.seek ? () => actions.seek(forward: false) : null,
             ),
           ],
         ),
@@ -406,28 +562,73 @@ List<PlatformMenuItem> buildAppMenus({
             PlatformMenuItem(
               label: l.menuNext,
               shortcut: _cmd(LogicalKeyboardKey.arrowRight, alt: true),
-              onSelected: () => actions.playback(MediaSessionCommand.next),
+              onSelected: p.next
+                  ? () => actions.playback(MediaSessionCommand.next)
+                  : null,
             ),
             PlatformMenuItem(
               label: l.menuPrevious,
               shortcut: _cmd(LogicalKeyboardKey.arrowLeft, alt: true),
-              onSelected: () => actions.playback(MediaSessionCommand.previous),
+              onSelected: p.previous
+                  ? () => actions.playback(MediaSessionCommand.previous)
+                  : null,
             ),
           ],
         ),
+        PlatformMenuItemGroup(
+          members: [
+            PlatformMenuItem(
+              label: l.menuAudio,
+              shortcut: _cmd(LogicalKeyboardKey.keyA, alt: true),
+              onSelected: p.audio ? actions.openAudio : null,
+            ),
+            PlatformMenuItem(
+              label: l.menuSubtitles,
+              shortcut: _cmd(LogicalKeyboardKey.keyS, alt: true),
+              onSelected: p.subtitles ? actions.openSubtitles : null,
+            ),
+          ],
+        ),
+        if (!ios)
+          PlatformMenuItemGroup(
+            members: [
+              PlatformMenuItem(
+                label: l.menuVolumeUp,
+                shortcut: _cmd(LogicalKeyboardKey.arrowUp),
+                onSelected: p.volume
+                    ? () => actions.changeVolume(up: true)
+                    : null,
+              ),
+              PlatformMenuItem(
+                label: l.menuVolumeDown,
+                shortcut: _cmd(LogicalKeyboardKey.arrowDown),
+                onSelected: p.volume
+                    ? () => actions.changeVolume(up: false)
+                    : null,
+              ),
+              PlatformMenuItem(
+                label: l.menuMute,
+                shortcut: _cmd(LogicalKeyboardKey.arrowDown, alt: true),
+                onSelected: p.volume ? actions.toggleMute : null,
+              ),
+            ],
+          ),
       ],
     ),
-    PlatformMenu(
-      label: l.menuWindow,
-      menus: [
-        ..._system([
-          PlatformProvidedMenuItemType.minimizeWindow,
-          PlatformProvidedMenuItemType.zoomWindow,
-        ]),
-        ..._system([PlatformProvidedMenuItemType.arrangeWindowsInFront]),
-      ],
-    ),
-    PlatformMenu(
+    if (!ios)
+      AppMenu(
+        role: AppMenuRole.window,
+        label: l.menuWindow,
+        menus: [
+          ..._system([
+            PlatformProvidedMenuItemType.minimizeWindow,
+            PlatformProvidedMenuItemType.zoomWindow,
+          ]),
+          ..._system([PlatformProvidedMenuItemType.arrangeWindowsInFront]),
+        ],
+      ),
+    AppMenu(
+      role: AppMenuRole.help,
       label: l.menuHelp,
       menus: [
         PlatformMenuItem(
@@ -469,7 +670,7 @@ Map<ShortcutActivator, VoidCallback> buildDesktopShortcuts({
   if (os == DesktopOs.linux) _ctrl(LogicalKeyboardKey.keyQ): actions.quit,
 };
 
-/// The menu bar over the app (macOS only; elsewhere [child] as is, with
+/// The menu bar over the app (macOS and iPadOS; elsewhere [child] as is, with
 /// the Ctrl shortcuts on Windows and Linux). With either, the mouse's Back
 /// button is Back (not on TV, phones and tablets: Android turns it into
 /// the system Back itself).
@@ -482,12 +683,16 @@ class AppMenuBar extends StatelessWidget {
     this.model,
     this.shortcuts,
     this.os,
+    this.session,
   });
 
   final Widget child;
 
-  /// Defaults to macOS.
+  /// Defaults to macOS and iOS.
   final bool? enabled;
+
+  /// What plays; defaults to the app's session.
+  final SystemMediaSession? session;
 
   /// The Ctrl shortcuts without a menu bar; defaults to Windows and Linux.
   final bool? shortcuts;
@@ -504,11 +709,16 @@ class AppMenuBar extends StatelessWidget {
     final keys = !menuBar && (shortcuts ?? desktopShortcutsPlatform);
     if (!menuBar && !keys) return child;
     final m = model ?? AppMenuModel.instance;
-    final a = actions ?? ShellMenuActions(m);
+    final a = actions ?? ShellMenuActions(m, session: session);
     return _MouseBack(
       model: m,
       actions: a,
-      child: keys ? _keys(m, a) : _menuBar(m, a),
+      child: keys
+          ? _keys(m, a)
+          : _MenuPlaybackScope(
+              session: session ?? SystemMediaSession.instance,
+              child: _menuBar(m, a),
+            ),
     );
   }
 
@@ -541,6 +751,7 @@ class AppMenuBar extends StatelessWidget {
           actions: a,
           sections: m.sections,
           enabled: m.shell != null,
+          playback: _MenuPlaybackState.of(context),
         ),
         child: child!,
       ),
@@ -573,4 +784,82 @@ class _MouseBack extends StatelessWidget {
     },
     child: child,
   );
+}
+
+/// Keeps the [MenuPlayback] of the menus: they are sent to the system again
+/// only when an item turns on or off, not on every tick of the player.
+class _MenuPlaybackScope extends StatefulWidget {
+  const _MenuPlaybackScope({required this.session, required this.child});
+
+  final SystemMediaSession session;
+  final Widget child;
+
+  @override
+  State<_MenuPlaybackScope> createState() => _MenuPlaybackScopeState();
+}
+
+class _MenuPlaybackScopeState extends State<_MenuPlaybackScope> {
+  late MenuPlayback _playback = MenuPlayback.of(widget.session);
+
+  /// The delegate of the framework while ours is in its place (iOS).
+  PlatformMenuDelegate? _framework;
+
+  @override
+  void initState() {
+    super.initState();
+    // Before the PlatformMenuBar below asks for it.
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final binding = WidgetsBinding.instance;
+      _framework = binding.platformMenuDelegate;
+      binding.platformMenuDelegate = DefaultPlatformMenuDelegate(
+        channel: kIosMenuChannel,
+      );
+    }
+    widget.session.changes.addListener(_sync);
+    PlayerScreen.anyOpen.addListener(_sync);
+  }
+
+  @override
+  void didUpdateWidget(_MenuPlaybackScope old) {
+    super.didUpdateWidget(old);
+    if (identical(old.session, widget.session)) return;
+    old.session.changes.removeListener(_sync);
+    widget.session.changes.addListener(_sync);
+    _playback = MenuPlayback.of(widget.session);
+  }
+
+  @override
+  void dispose() {
+    widget.session.changes.removeListener(_sync);
+    PlayerScreen.anyOpen.removeListener(_sync);
+    if (_framework case final delegate?) {
+      WidgetsBinding.instance.platformMenuDelegate = delegate;
+    }
+    super.dispose();
+  }
+
+  void _sync() {
+    if (!mounted) return;
+    final now = MenuPlayback.of(widget.session);
+    if (now != _playback) setState(() => _playback = now);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _MenuPlaybackState(playback: _playback, child: widget.child);
+}
+
+class _MenuPlaybackState extends InheritedWidget {
+  const _MenuPlaybackState({required this.playback, required super.child});
+
+  final MenuPlayback playback;
+
+  static MenuPlayback of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_MenuPlaybackState>()
+          ?.playback ??
+      MenuPlayback.none;
+
+  @override
+  bool updateShouldNotify(_MenuPlaybackState old) => playback != old.playback;
 }

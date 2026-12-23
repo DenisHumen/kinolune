@@ -34,6 +34,7 @@ import 'personal/personal_screen.dart' show PersonalPrivacy;
 import 'platform/app_menu.dart';
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
+import 'platform/window_controls.dart';
 import 'profiles/just_watch_screen.dart';
 import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
@@ -337,7 +338,9 @@ class _KinoluneAppState extends State<KinoluneApp> {
               // BUG-134: iOS «Reduce Motion» for every screen and route.
               builder: (context, locale, _) => SemanticsRestart(
                 tag: _services.tvMode.on,
-                child: SystemReduceMotion(child: _app(tv, locale)),
+                child: SystemReduceMotion(
+                  child: WindowControlsPadding(child: _app(tv, locale)),
+                ),
               ),
             );
           },
