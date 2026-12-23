@@ -5,19 +5,23 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
@@ -42,6 +46,8 @@ func TestDemoServer(t *testing.T) {
 		Params: map[string]string{"disk": "sdb", "message": "Reallocated sectors: 24 (was 0)"}})
 	_, _, _ = store.Add(notify.Notice{Key: "space:media", Code: notify.CodeSpaceLow, Level: notify.Warning,
 		Params: map[string]string{"path": "/srv/media", "percent": "87", "free": "512 GB"}})
+	_, _, _ = store.Add(notify.Notice{Key: "backup:d1d1d1d1d1", Code: notify.CodeBackupFailed, Level: notify.Critical,
+		Params: map[string]string{"name": "Disk in the safe", "id": "d1d1d1d1d1", "error": "restic: write data/3f: no space left on device (exit 1)"}})
 	e.srv.Notices = store
 	e.srv.Updates = updproxy.New(demoUpdated(t))
 	e.srv.Metrics = demoMetrics()
@@ -188,7 +194,8 @@ func demoPool(t *testing.T, e *env) {
 	old := storage.DefaultPaths
 	storage.DefaultPaths.Units = units
 	t.Cleanup(func() { storage.DefaultPaths = old })
-	e.srv.Storage = demoStorage{}
+	d := newDemoStorage()
+	e.srv.Storage, e.srv.Backups = d, d
 	if in := e.srv.Info.Install; in != nil {
 		in.DataPool = &struct {
 			Name       string `json:"name"`
@@ -198,13 +205,90 @@ func demoPool(t *testing.T, e *env) {
 	}
 }
 
-type demoStorage struct{}
+// demoStorage also plays the backup helper (DIST-027): versions and copies
+// with state, so that the pages can be walked through.
+type demoStorage struct {
+	mu   sync.Mutex
+	subs []snapshots.Subvolume
+	bk   privhelper.BackupState
+}
 
-func (demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.Response, error) {
-	return privhelper.Response{Health: map[string]storage.Health{"media": {
-		State: storage.HealthDegraded, Rebuild: -1,
-		Members: []storage.Member{{Device: "/dev/sdb1", Devid: 1, State: storage.MemberOK}, {Devid: 2, State: storage.MemberMissing}},
-	}}}, nil
+func newDemoStorage() *demoStorage {
+	now := time.Now().UTC().Truncate(time.Second)
+	d := &demoStorage{}
+	for _, sv := range snapshots.Subvolumes {
+		x := snapshots.Subvolume{Pool: "media", Subvolume: sv, Policy: snapshots.DefaultPolicy(sv), Default: snapshots.DefaultPolicy(sv)}
+		for i := range 9 {
+			at := now.AddDate(0, 0, -i).Add(-40 * time.Minute)
+			x.Snapshots = append(x.Snapshots, snapshots.Snapshot{ID: at.Format(snapshots.Layout), Time: at, Protected: x.Policy.Protected(at, now)})
+		}
+		d.subs = append(d.subs, x)
+	}
+	var copies []backup.Copy
+	for i := range 6 {
+		copies = append(copies, backup.Copy{ID: strings.Repeat(strconv.Itoa(i), 64), Time: now.AddDate(0, 0, -i).Add(-9 * time.Hour), Host: "kinolune",
+			Files: 18402 - int64(i)*31, Bytes: 214e9 - int64(i)*4e8, Sources: []string{"users", "media/photos"}})
+	}
+	spec := backup.Spec{Name: "B2", Kind: backup.KindS3, Endpoint: "https://s3.example.com", Bucket: "home-backup", Prefix: "kinolune/kinolune",
+		Sources: []string{"users", "media/photos"}, Every: backup.Daily, At: "03:00", Enabled: true}
+	disk := spec
+	disk.Name, disk.Kind, disk.Folder, disk.Every = "Disk in the safe", backup.KindUSB, "kinolune", backup.Weekly
+	d.bk = privhelper.BackupState{NAS: "kinolune", Sources: []string{"users", "media/media", "media/photos"}, Restores: []backup.Restore{},
+		Targets: []backup.View{
+			{Target: backup.Target{ID: "b2b2b2b2b2", Spec: spec, Confirmed: true, Created: now.AddDate(0, -2, 0)},
+				Status: backup.Status{Started: copies[0].Time, Success: copies[0].Time, Checked: copies[0].Time, DataChecked: copies[3].Time, Trial: copies[5].Time, Copies: copies}},
+			{Target: backup.Target{ID: "d1d1d1d1d1", Spec: disk, Confirmed: true, Created: now.AddDate(0, -2, 0)},
+				Status: backup.Status{Started: now.Add(-2 * time.Hour), Success: copies[4].Time, Checked: copies[4].Time, Trial: copies[4].Time, Error: backup.FailFull,
+					Details: "restic: write data/3f: no space left on device (exit 1)", Copies: copies[4:]}},
+		}}
+	return d
+}
+
+func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.Response, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var r privhelper.Response
+	if req.ActorPassword == "wrong" {
+		return r, privhelper.ErrDenied
+	}
+	switch req.Op {
+	case privhelper.OpPoolStatus:
+		r.Health = map[string]storage.Health{"media": {
+			State: storage.HealthDegraded, Rebuild: -1,
+			Members: []storage.Member{{Device: "/dev/sdb1", Devid: 1, State: storage.MemberOK}, {Devid: 2, State: storage.MemberMissing}},
+		}}
+	case privhelper.OpSnapshots:
+		r.Snapshots = d.subs
+	case privhelper.OpSnapshotFiles:
+		at := time.Now().AddDate(0, 0, -12).UTC()
+		r.Files = &snapshots.Listing{Path: req.Path, Entries: []snapshots.Entry{
+			{Name: "2025", Dir: true, Time: at, Now: "same"}, {Name: "2026", Dir: true, Time: at, Now: "same"},
+			{Name: "budget.xlsx", Size: 48123, Time: at, Now: "changed"}, {Name: "letter.odt", Size: 20480, Time: at, Now: "missing"},
+			{Name: "sea.jpg", Size: 5242880, Time: at, Now: "same"}}}
+	case privhelper.OpSnapshotRestore:
+		r.Done = req.Path
+	case privhelper.OpBackups:
+		st := d.bk
+		r.Backups = &st
+	case privhelper.OpBackupCreate:
+		v := backup.View{Target: backup.Target{ID: "c3c3c3c3c3", Spec: *req.Backup.Spec, Created: time.Now()}, Status: backup.Status{Copies: []backup.Copy{}}}
+		v.Folder = "kinolune"
+		d.bk.Targets = append(d.bk.Targets, v)
+		r.Backup, r.RecoveryKey = &v, "KINO-LUNE-DEMO-ONLY-NOTA-REAL-KEY2"
+	case privhelper.OpBackupConfirm:
+		if !strings.EqualFold(req.Backup.Key, "KEY2") {
+			return r, fmt.Errorf("%w: this is not the last group of the key", privhelper.ErrBadRequest)
+		}
+		d.bk.Targets[len(d.bk.Targets)-1].Confirmed = true
+	case privhelper.OpBackupInspect:
+		r.Inspection = &backup.Inspection{Copy: d.bk.Targets[0].Status.Copies[0], Missing: []backup.Person{{Name: "boris"}}}
+	case privhelper.OpBackupRestore:
+		x := *req.Backup.Restore
+		x.ID, x.Name, x.State, x.Percent, x.Started = "a4a4a4a4a4", "B2", "running", 0.42, time.Now()
+		d.bk.Restores = append(d.bk.Restores, x)
+		r.Restore = &x
+	}
+	return r, nil
 }
 
 // demoJournal is a journalctl stand-in: a few lines of a media server's

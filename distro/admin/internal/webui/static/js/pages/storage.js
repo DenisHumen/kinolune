@@ -28,7 +28,7 @@ const shortDev = (dev) => String(dev || '').replace(/^\/dev\//, '');
 
 // --- words ----------------------------------------------------------------------------------
 
-function levelWord(lv) {
+export function levelWord(lv) {
   return ({ ok: t('level.ok'), warn: t('level.warn'), bad: t('level.bad'), off: t('level.off') })[lv] || t('level.unknown');
 }
 
@@ -160,7 +160,7 @@ function candHint(d) {
 // --- page plumbing --------------------------------------------------------------------------
 
 /** Waits for the first answer of the sources the view needs (so the header and H1 exist when the view returns). */
-async function ready(ctx, keys) {
+export async function ready(ctx, keys) {
   const need = keys.filter((k) => { const s = ctx.store.get(k); return s.enabled && !s.at && !s.error; });
   if (need.length) await ctx.store.refresh(need);
 }
@@ -169,7 +169,7 @@ async function ready(ctx, keys) {
  * The object header, rebuilt only when what it shows changes (level, fact,
  * actions' state). Focus on a header control survives a rebuild.
  */
-function liveHeader(main, ctx) {
+export function liveHeader(main, ctx) {
   let el = null;
   let sig = '';
   return (opts) => {
@@ -195,7 +195,7 @@ function liveHeader(main, ctx) {
  * with the same key `update(node)` runs instead (tables keep focus that way).
  * A null key (or a null build) leaves the place empty.
  */
-function slot(parent) {
+export function slot(parent) {
   const mark = document.createComment('slot');
   parent.append(mark);
   let key;
@@ -212,7 +212,7 @@ function slot(parent) {
 }
 
 /** A warning when a source failed but older data is still shown. */
-function staleNote(s, keys) {
+export function staleNote(s, keys) {
   for (const k of keys) {
     const x = s.get(k);
     if (x.data && x.error) return { key: `${k}:${x.error.code}:${x.at}`, node: () => alert('warn', t('storage.stale', { time: time(x.at) }), ' ', errText(x.error)) };
@@ -220,7 +220,7 @@ function staleNote(s, keys) {
   return null;
 }
 
-const retry = (key) => () => store.refresh([key]);
+export const retry = (key) => () => store.refresh([key]);
 
 // --- shared tables --------------------------------------------------------------------------
 
@@ -346,7 +346,7 @@ async function unmount(dev) {
 // --- dialogs: create storage, replace a disk -------------------------------------------------
 
 /** A radio or checkbox with a title and a hint under it. */
-function choice({ type, name, value, checked, label, hint, testid, onChange }) {
+export function choice({ type, name, value, checked, label, hint, testid, onChange }) {
   const id = uid('ch');
   const hid = hint ? `${id}-hint` : null;
   const input = h('input', { type, name, value, checked, id, 'data-testid': testid, 'aria-describedby': hid });
@@ -358,7 +358,7 @@ function choice({ type, name, value, checked, label, hint, testid, onChange }) {
  * Asks for the administrator's password and runs `run(pw)`. A wrong password
  * asks again (with the error); other errors propagate. false when cancelled.
  */
-async function withAdminPassword({ intro, submit, run }) {
+export async function withAdminPassword({ intro, submit, run }) {
   let note = '';
   for (;;) {
     const r = await formDialog({
@@ -498,8 +498,8 @@ async function createWizard(ctx, started = () => {}) {
  * rebuild the header buttons; these keys keep a second request from starting
  * and build the buttons busy while the first one runs.
  */
-const inflight = new Set();
-async function exclusive(key, fn) {
+export const inflight = new Set();
+export async function exclusive(key, fn) {
   if (inflight.has(key)) return undefined;
   inflight.add(key);
   try { return await fn(() => store.touch(['storage'])); } finally {
