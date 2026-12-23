@@ -71,7 +71,7 @@ Kinolune finds intros, recaps and credits by comparing the episodes of a season 
 - "Skip after 3 seconds" or "Skip at once";
 - "Off".
 
-At the end of an episode an "Up next" card counts down: "Play now" or "Cancel". With "Continuous playback" off, the card stays but without a countdown.
+At the end of an episode an "Up next" card counts down: "Play now" or "Cancel". With "Continuous playback" off, the card stays but without a countdown. Pausing during the credits pauses the countdown too.
 
 ## Trailers
 
@@ -90,4 +90,4 @@ With the system "Remove animations" setting or Android battery saver, the header
 
 ## If a file does not play
 
-ISO disc images and some rare formats do not play yet; Kinolune shows "This file can't be played" with the reason. For everything else see [Troubleshooting](12-troubleshooting.md).
+ISO disc images and some rare formats do not play yet; Kinolune shows "This file can't be played" with the reason. If the network or the drive is lost in the middle of a movie, it shows "Playback was interrupted": your place is saved, and "Try again" goes on from it. For everything else see [Troubleshooting](12-troubleshooting.md).

@@ -128,7 +128,17 @@ class EngineState {
   final bool buffering;
 
   /// End of the media (or of the whole playlist) was reached.
+  /// libmpv says so too when it can read no more (the share or the drive
+  /// is gone, BUG-233): it is the end only if [nearEnd].
   final bool completed;
+
+  /// The position is at the duration, which some files overstate a little.
+  bool get nearEnd {
+    final slack = duration * 0.02;
+    const least = Duration(seconds: 5);
+    return duration - position <= (slack > least ? slack : least);
+  }
+
   final double rate;
 
   /// 0..100.

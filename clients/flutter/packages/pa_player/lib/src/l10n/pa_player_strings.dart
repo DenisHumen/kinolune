@@ -117,6 +117,8 @@ class PaPlayerStrings {
     required this.errorUnsupportedHint,
     required this.errorNothingToPlay,
     required this.errorNothingToPlayHint,
+    required this.errorInterrupted,
+    required this.errorInterruptedHint,
     required String Function(int seconds) skipBackBy,
     required String Function(int seconds) skipForwardBy,
     required String Function(int seconds) seconds,
@@ -371,12 +373,15 @@ class PaPlayerStrings {
   final String errorUnsupportedHint;
   final String errorNothingToPlay;
   final String errorNothingToPlayHint;
+  final String errorInterrupted;
+  final String errorInterruptedHint;
 
   /// Human title of a playback failure.
   String playbackErrorTitle(PlaybackErrorCode code) => switch (code) {
     PlaybackErrorCode.openFailed => errorOpenFailed,
     PlaybackErrorCode.unsupportedFormat => errorUnsupported,
     PlaybackErrorCode.nothingToPlay => errorNothingToPlay,
+    PlaybackErrorCode.interrupted => errorInterrupted,
   };
 
   /// What the person can do about a playback failure.
@@ -384,6 +389,7 @@ class PaPlayerStrings {
     PlaybackErrorCode.openFailed => errorOpenFailedHint,
     PlaybackErrorCode.unsupportedFormat => errorUnsupportedHint,
     PlaybackErrorCode.nothingToPlay => errorNothingToPlayHint,
+    PlaybackErrorCode.interrupted => errorInterruptedHint,
   };
   final String Function(int seconds) _skipBackBy;
   final String Function(int seconds) _skipForwardBy;
@@ -587,6 +593,9 @@ class PaPlayerStrings {
     errorNothingToPlay: 'Neither picture nor sound can be played',
     errorNothingToPlayHint:
         "This device doesn't support the format of the file's tracks.",
+    errorInterrupted: 'Playback was interrupted',
+    errorInterruptedHint:
+        'Check the network folder, server or drive. Your place is saved.',
     skipBackBy: _enSkipBack,
     skipForwardBy: _enSkipForward,
     seconds: _enSeconds,
@@ -709,6 +718,10 @@ class PaPlayerStrings {
     errorNothingToPlay: 'Не удаётся воспроизвести ни изображение, ни звук',
     errorNothingToPlayHint:
         'Это устройство не поддерживает формат дорожек файла.',
+    errorInterrupted: 'Видео прервалось',
+    errorInterruptedHint:
+        'Проверьте сетевую папку, сервер или диск. Место просмотра '
+        'сохранено.',
     skipBackBy: _ruSkipBack,
     skipForwardBy: _ruSkipForward,
     seconds: _ruSeconds,
@@ -906,6 +919,10 @@ class PaPlayerStrings {
         'Файл пошкоджений або це не відео. Спробуйте іншу копію.',
     errorNothingToPlay: 'Не вдається відтворити ні зображення, ні звук',
     errorNothingToPlayHint: 'Цей пристрій не підтримує формат доріжок файлу.',
+    errorInterrupted: 'Відео перервалося',
+    errorInterruptedHint:
+        'Перевірте мережеву папку, сервер або диск. Місце перегляду '
+        'збережено.',
     skipBackBy: _ukSkipBack,
     skipForwardBy: _ukSkipForward,
     seconds: _ruSeconds,
