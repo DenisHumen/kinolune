@@ -20,8 +20,9 @@ import 'trailer_controller.dart';
 /// Key of the «Трейлер» button (tests).
 const trailerButtonKey = ValueKey('detail-trailer');
 
-/// The smallest frame an online trailer plays in, logical pixels high.
-const trailerFrameMinHeight = 108.0;
+/// The smallest frame an online trailer plays in, logical pixels high:
+/// YouTube's rules want a player of at least 200 × 200.
+const trailerFrameMinHeight = 200.0;
 
 /// A backdrop that drifts and zooms very slowly while [moving] (the
 /// «живой» фон of a page without a playable trailer). Still otherwise.

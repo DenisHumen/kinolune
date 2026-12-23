@@ -338,7 +338,7 @@ Service titles (client-side by unit name, `svc.name.<unit>`; unknown units fall 
 | unit | en | ru | uk |
 |---|---|---|---|
 | alpha-media.service | Media server | Медиасервер | Медіасервер |
-| alpha-admin.service | Web admin | Веб-панель управления | Вебпанель керування |
+| alpha-admin.service | Web interface | Веб-управление | Вебкерування |
 | alpha-updated.service | Updates | Обновления | Оновлення |
 | smb.service | Shared folders (SMB) | Общие папки (SMB) | Спільні папки (SMB) |
 | wsdd.service | Windows network discovery | Видимость в сети Windows | Видимість у мережі Windows |
