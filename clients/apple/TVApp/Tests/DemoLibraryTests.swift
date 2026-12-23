@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-// PKG-013: the demo library: only clips that are in the build, played by the
-// system's player, beside the user's library and never instead of it.
+// PKG-013: the demo library: only clips that are in the build, played as any
+// other film, beside the user's library and never instead of it.
 import PACore
 import XCTest
 @testable import TVApp
@@ -28,7 +28,9 @@ final class DemoLibraryTests: XCTestCase {
         let item = try XCTUnwrap(library.movies(watchedLast: false).first)
         XCTAssertNil(item.posterURL)
         let target = try library.playTarget(itemID: item.id)
-        XCTAssertTrue(target.systemPlayer)
+        XCTAssertEqual(target.media.videoCodec, "h264")
+        // Whatever the settings say, an engine is there for it.
+        XCTAssertEqual(PlayerBackends.choose(for: target).engines.last, .mpv)
         XCTAssertTrue(target.uris[0].hasSuffix("/a.mp4"))
     }
 

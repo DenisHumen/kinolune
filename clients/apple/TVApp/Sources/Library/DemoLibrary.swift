@@ -133,8 +133,10 @@ final class DemoLibrary: LibraryBrowsing, PlaybackLibrary, @unchecked Sendable {
         return PlayTarget(
             itemId: clip.id, kind: .movie, title: clip.title, showTitle: nil, posterUrl: nil,
             season: nil, episode: nil, uris: [clip.uri],
-            // H.264 in MP4: the player of the system opens it from the bundle.
-            systemPlayer: clip.uri.hasSuffix(".mp4"),
+            // tools/demo/clips.py makes H.264 in MP4; the core picks the engine.
+            media: clip.uri.hasSuffix(".mp4")
+                ? AppleMediaFacts(container: "mov,mp4,m4a,3gp,3g2,mj2", videoCodec: "h264", source: .local)
+                : AppleMediaFacts(),
             startPositionMs: state.map { $0.watched ? 0 : $0.positionMs } ?? 0,
             durationMs: UInt64(clip.seconds) * 1000,
             sourceId: 0, relPath: clip.id, sourceName: String(localized: "Demo"),
