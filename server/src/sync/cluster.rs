@@ -178,6 +178,24 @@ mod tests {
         assert_eq!(Cluster::from_json(Some("{")), Cluster::default());
     }
 
+    /// The stand-in made at the handshake may be newer than what the member
+    /// said of itself; the name stays.
+    #[test]
+    fn a_stand_in_does_not_hide_the_name() {
+        let mut b = Cluster::default();
+        b.enter(Some("f"), "b", "Mini PC", 10);
+        let frames = b.frames("b", vv(1), 0, 10);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let mut a = Cluster::default();
+        a.enter(Some("f"), "a", "NAS", 11);
+        a.heard("b", 2, &vv(1), 11);
+        assert_eq!(a.members.get("b").unwrap().name, "");
+        for frame in &frames {
+            a.take(frame, "a", "NAS", 12);
+        }
+        assert_eq!(a.members.get("b").unwrap().name, "Mini PC");
+    }
+
     #[test]
     fn a_member_learns_of_the_others_and_names_itself() {
         let mut a = Cluster::default();

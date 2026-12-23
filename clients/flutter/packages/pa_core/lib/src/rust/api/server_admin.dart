@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `client`, `content_name`, `content`, `follow`, `from_client`, `invalid`, `is_timeout`, `of`, `plain`, `wait`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Asks the server at `address` who it is and whether it is set up, sending
 /// nothing secret. `expected_fingerprint` (the mDNS TXT `fp`): the
@@ -54,6 +54,9 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
   /// The AniDB account of this server (SRV-024); `None` for a server
   /// that does not know AniDB yet.
   Future<CoreServerAnidb?> anidbStatus();
+
+  /// Stops recording the channel with the Twitch id `user_id`.
+  Future<void> deleteTwitchRule({required String userId});
 
   /// The live events of the server until the stream `id` is closed
   /// (`core_stream_close`). A broken connection is opened again; the
@@ -118,6 +121,17 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
     String? window,
   });
 
+  /// Records the channel `login` on this server, or changes how; what is
+  /// `None` is the server's default.
+  Future<CoreServerTwitchRule> setTwitchRule({
+    required String login,
+    String? quality,
+    bool? withChat,
+    int? keepDays,
+    int? keepLast,
+    List<String>? categories,
+  });
+
   /// Creates the owner of a server that is not set up yet and signs in as
   /// them. `setup_code`: the one-time code the server's install printed
   /// (`setup-code.txt` in its data folder). `fingerprint`: the
@@ -155,6 +169,19 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
 
   /// The libraries with the state of scans.
   Future<CoreServerStatus> status();
+
+  /// Starts the server's Twitch sign-in; the server waits for the code.
+  Future<CoreServerTwitchLogin> twitchLogin();
+
+  /// The channels this server records.
+  Future<List<CoreServerTwitchRule>> twitchRules();
+
+  /// Signs the server out of Twitch; its rules stay.
+  Future<void> twitchSignOut();
+
+  /// Twitch on this server (SRV-016); `None` for a server that does not
+  /// know it yet.
+  Future<CoreServerTwitch?> twitchStatus();
 
   /// The signed-in owner's name.
   String user();
@@ -782,4 +809,156 @@ class CoreServerStatus {
           scanRunning == other.scanRunning &&
           filesFound == other.filesFound &&
           queuedScans == other.queuedScans;
+}
+
+/// Twitch on a server (SRV-016).
+class CoreServerTwitch {
+  final bool available;
+
+  /// `not_in_this_build`, `no_client_id` or `disabled`.
+  final String? unavailableReason;
+  final bool signedIn;
+
+  /// Twitch login of the server's account.
+  final String? login;
+
+  /// A sign-in that waits for its code.
+  final CoreServerTwitchLogin? pending;
+
+  /// The last sign-in failed: `access_denied`, `expired`, …
+  final String? loginError;
+  final bool recordingAllowed;
+
+  /// Why not, an error code.
+  final String? recordingBlocked;
+
+  /// Recordings started since the server started.
+  final int recordingsStarted;
+
+  const CoreServerTwitch({
+    required this.available,
+    this.unavailableReason,
+    required this.signedIn,
+    this.login,
+    this.pending,
+    this.loginError,
+    required this.recordingAllowed,
+    this.recordingBlocked,
+    required this.recordingsStarted,
+  });
+
+  @override
+  int get hashCode =>
+      available.hashCode ^
+      unavailableReason.hashCode ^
+      signedIn.hashCode ^
+      login.hashCode ^
+      pending.hashCode ^
+      loginError.hashCode ^
+      recordingAllowed.hashCode ^
+      recordingBlocked.hashCode ^
+      recordingsStarted.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerTwitch &&
+          runtimeType == other.runtimeType &&
+          available == other.available &&
+          unavailableReason == other.unavailableReason &&
+          signedIn == other.signedIn &&
+          login == other.login &&
+          pending == other.pending &&
+          loginError == other.loginError &&
+          recordingAllowed == other.recordingAllowed &&
+          recordingBlocked == other.recordingBlocked &&
+          recordingsStarted == other.recordingsStarted;
+}
+
+/// The code of a server's Twitch sign-in.
+class CoreServerTwitchLogin {
+  final String userCode;
+
+  /// The activation page, the code included.
+  final String verificationUri;
+
+  /// When the code stops working (Unix ms).
+  final PlatformInt64 expiresAtMs;
+
+  const CoreServerTwitchLogin({
+    required this.userCode,
+    required this.verificationUri,
+    required this.expiresAtMs,
+  });
+
+  @override
+  int get hashCode =>
+      userCode.hashCode ^ verificationUri.hashCode ^ expiresAtMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerTwitchLogin &&
+          runtimeType == other.runtimeType &&
+          userCode == other.userCode &&
+          verificationUri == other.verificationUri &&
+          expiresAtMs == other.expiresAtMs;
+}
+
+/// A channel a server records.
+class CoreServerTwitchRule {
+  final String userId;
+  final String? login;
+  final String? displayName;
+  final String quality;
+  final bool withChat;
+
+  /// Keep this many days.
+  final int? keepDays;
+
+  /// Keep this many latest recordings.
+  final int? keepLast;
+
+  /// Only these categories (game ids).
+  final List<String>? categories;
+  final bool enabled;
+
+  const CoreServerTwitchRule({
+    required this.userId,
+    this.login,
+    this.displayName,
+    required this.quality,
+    required this.withChat,
+    this.keepDays,
+    this.keepLast,
+    this.categories,
+    required this.enabled,
+  });
+
+  @override
+  int get hashCode =>
+      userId.hashCode ^
+      login.hashCode ^
+      displayName.hashCode ^
+      quality.hashCode ^
+      withChat.hashCode ^
+      keepDays.hashCode ^
+      keepLast.hashCode ^
+      categories.hashCode ^
+      enabled.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerTwitchRule &&
+          runtimeType == other.runtimeType &&
+          userId == other.userId &&
+          login == other.login &&
+          displayName == other.displayName &&
+          quality == other.quality &&
+          withChat == other.withChat &&
+          keepDays == other.keepDays &&
+          keepLast == other.keepLast &&
+          categories == other.categories &&
+          enabled == other.enabled;
 }

@@ -313,9 +313,16 @@ async fn the_owner_merges_two_servers_from_the_app() {
     // cannot be taken off the list.
     let (oa, b_id) = (Arc::clone(&owner_a), b.id.clone());
     blocking(move || {
-        let status = oa.family_status().unwrap();
-        let m = &status.members[0];
-        assert!(m.name.is_some() && m.lag_ops.is_some() && m.last_seen_ms.is_some());
+        // Its name and vector come right after the handshake.
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        let m = loop {
+            let m = oa.family_status().unwrap().members.remove(0);
+            if m.name.is_some() && m.lag_ops.is_some() && m.last_seen_ms.is_some() {
+                break m;
+            }
+            assert!(std::time::Instant::now() < until, "{m:?}");
+            std::thread::sleep(Duration::from_millis(50));
+        };
         assert_eq!((m.silent_since_ms, m.needs_update), (None, None));
         let refused = oa.remove_family_member(&b_id);
         assert!(matches!(refused, Err(Error::Status(409, _))), "{refused:?}");

@@ -6,7 +6,7 @@
 The server is fresh. The script does what a beginner does: opens the printed
 http:// address, goes on to HTTPS, creates the account with the setup code,
 picks two folders, watches the scan, «scans» the QR code with a phone, then
-adds a person and signs out and in. Every step is checked and leaves a
+adds a person, records a Twitch channel and signs out and in. Every step is checked and leaves a
 screenshot. --engine webkit|firefox|chromium.
 """
 
@@ -21,6 +21,65 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 PASSWORD = "a long home password"
+
+
+def twitch_section(page, texts: dict, url: str, shot) -> None:
+    """The Twitch section over a made-up /api/v1/twitch."""
+    code = {"user_code": "WXYZABCD", "verification_uri": "https://www.twitch.tv/activate?device-code=WXYZABCD", "expires_at_ms": 0}
+    state = {"available": True, "unavailable_reason": None, "signed_in": False, "login": None, "pending_login": None,
+             "login_error": "expired", "recording_allowed": False}
+    rules: list[dict] = []
+
+    def answer(route) -> None:
+        method, path = route.request.method, urllib.parse.urlparse(route.request.url).path
+        name = path.rsplit("/", 1)[-1]
+        if path.endswith("/login"):
+            state.update(pending_login=code, login_error=None)
+            return route.fulfill(status=202, json=code)
+        if path.endswith("/rules"):
+            return route.fulfill(json=rules)
+        if method == "PUT":
+            if name == "nobody":
+                return route.fulfill(status=404, json={"error": "no such Twitch channel"})
+            rules.append({"user_id": "7002", "login": name, "display_name": "LunaForge"})
+            return route.fulfill(json=rules[-1])
+        if method == "DELETE":
+            if "/rules/" in path:
+                rules.clear()
+            else:
+                state.update(signed_in=False, login=None)
+            return route.fulfill(status=204)
+        return route.fulfill(json=state)
+
+    api = re.compile(r"/api/v1/twitch(/|$)")
+    page.route(api, answer)
+    page.goto(url)
+    box = page.locator('[data-test="twitch"]')
+    expect(box).to_contain_text(texts["twitch.failed"])
+    page.locator('[data-test="twitch-sign-in"]').click()
+    expect(page.locator('[data-test="twitch-code"]')).to_have_text("WXYZABCD")
+    expect(box.locator("a")).to_have_attribute("href", code["verification_uri"])
+    shot("twitch-code")
+    state.update(signed_in=True, login="denys_tv", pending_login=None, recording_allowed=True)
+    expect(box).to_contain_text("denys_tv", timeout=10_000)
+    expect(box).to_contain_text(texts["twitch.none"])
+    channel = box.locator("input[name=channel]")
+    for typed, words in (("a b", texts["twitch.badname"]), ("nobody", texts["twitch.notfound"].replace("{name}", "nobody"))):
+        channel.fill(typed)
+        box.locator("button[type=submit]").click()
+        expect(box.locator("[role=alert]")).to_have_text(words)
+    channel.fill("https://www.twitch.tv/LunaForge")
+    box.locator("button[type=submit]").click()
+    expect(box.locator('[data-channel="lunaforge"]')).to_contain_text("LunaForge")
+    # What is being typed survives the page's own updates.
+    channel.fill("half")
+    page.wait_for_timeout(3_500)
+    expect(channel).to_have_value("half")
+    shot("twitch-channels")
+    page.once("dialog", lambda d: d.accept())
+    box.locator('[data-channel="lunaforge"] button').click()
+    expect(box.locator('[data-channel="lunaforge"]')).to_have_count(0)
+    page.unroute(api)
 
 
 def main() -> None:
@@ -151,6 +210,11 @@ def main() -> None:
         expect(sel("choose")).to_be_visible()
         page.goto(a.url.replace("http://", "https://"))
         expect(page.locator("h1")).to_have_text(texts["home.title"])
+
+        # Twitch (SRV-016): this server has no application id and says so; with
+        # one (answers made up here) — the code, then the channels.
+        expect(sel("twitch")).to_contain_text(texts["twitch.noid"])
+        twitch_section(page, texts, a.url.replace("http://", "https://"), shot)
 
         # 6. Signed out: the password is asked; a member does not manage.
         sel("sign-out").click()

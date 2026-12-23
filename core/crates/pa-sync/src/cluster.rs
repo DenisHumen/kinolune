@@ -273,7 +273,9 @@ impl Membership {
             .collect()
     }
 
-    /// Current members with their info (that of the newest live add).
+    /// Current members with their info: that of the newest live add. An
+    /// add without a name is a stand-in made by another member that has
+    /// only met the node; what the node says of itself goes first.
     pub fn members(&self) -> BTreeMap<&str, &MemberInfo> {
         self.adds
             .iter()
@@ -282,7 +284,7 @@ impl Membership {
                 let (_, info) = tags
                     .iter()
                     .filter(|(t, _)| !self.removed.contains(*t))
-                    .max_by(|a, b| a.0.cmp(b.0))?;
+                    .max_by_key(|(tag, info)| (!info.name.is_empty(), *tag))?;
                 Some((node.as_str(), info))
             })
             .collect()
