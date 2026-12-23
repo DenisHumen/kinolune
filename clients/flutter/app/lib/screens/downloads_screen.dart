@@ -15,7 +15,6 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../files/library_upload.dart';
@@ -32,6 +31,7 @@ import '../widgets/k_panel.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/k_overlays.dart';
+import '../platform/folder_access.dart';
 
 /// Choices of "delete watched": never, right away, after N days.
 const offlineDeleteWatchedOptions = <int?>[null, 0, 1, 7, 30];
@@ -666,8 +666,8 @@ class OfflineSettingsSection extends StatelessWidget {
     final l = context.l10n;
     String? dir;
     try {
-      dir = await FilePicker.getDirectoryPath(
-        dialogTitle: l.offlineSettingsFolderPick,
+      dir = await FolderAccess.instance.pick(
+        title: l.offlineSettingsFolderPick,
       );
     } catch (e) {
       debugPrint('Folder picker: $e');

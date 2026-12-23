@@ -22,6 +22,7 @@ import '../subtitles/subtitle_overlay.dart';
 import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
 import '../subtitles/subtitle_style.dart';
+import '../system/hdr_window.dart';
 import '../system/media_session.dart';
 import '../system/pip.dart';
 import '../tracks/track_policy.dart';
@@ -151,6 +152,7 @@ class PlayerScreen extends StatefulWidget {
     this.tvLayout = false,
     this.onSubtitleSettings,
     this.arrowChapters = false,
+    this.onArrowDown,
     this.timelineHeader,
     this.sleepTimer,
     this.sleepEndOfItem = true,
@@ -277,6 +279,11 @@ class PlayerScreen extends StatefulWidget {
   /// show the OSD. PageUp/PageDown jump to chapters either way.
   final bool arrowChapters;
 
+  /// ↓ with nothing below it: the OSD hidden (unless [arrowChapters] takes
+  /// it) or the focus on the timeline, the lowest row. Twitch on a TV opens
+  /// its information panel (TWI-021); null: ↓ only shows the OSD.
+  final VoidCallback? onArrowDown;
+
   /// A row above the scrubber, rebuilt with the playback state (Twitch:
   /// the chapter strip with game covers, TWI-027). Not shown with
   /// [liveBar].
@@ -315,6 +322,9 @@ class PlayerScreenState extends State<PlayerScreen>
     with WidgetsBindingObserver
     implements SleepTimerHost {
   late final PlayerEngine engine;
+
+  /// PLAY-DSK-003: an HDR film in full screen, on Windows.
+  final HdrWindow _hdr = HdrWindow();
 
   /// The sleep timer and «Вы ещё смотрите?» (PLAY-022).
   late final SleepTimerController sleepTimer;
@@ -458,7 +468,7 @@ class PlayerScreenState extends State<PlayerScreen>
     super.initState();
     final factory = widget.engineFactory ?? MediaKitEngine.create;
     try {
-      engine = factory(video: true);
+      engine = _hdr.wrap(factory)(video: true);
     } on PlayerEngineUnavailable catch (e) {
       debugPrint('PlayerScreen: $e');
       _engineUnavailable = true;
@@ -1308,6 +1318,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _rootFocus.dispose();
     _scrubberFocus.dispose();
     _playFocus.dispose();
+    unawaited(_hdr.dispose());
     engine.dispose();
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -1949,12 +1960,19 @@ class PlayerScreenState extends State<PlayerScreen>
         }
         return KeyEventResult.handled;
       }
+      final p = FocusManager.instance.primaryFocus;
+      final down = widget.onArrowDown;
+      if (down != null &&
+          k == LogicalKeyboardKey.arrowDown &&
+          (!wasVisible || p == _scrubberFocus)) {
+        if (!repeat) down();
+        return KeyEventResult.handled;
+      }
       osd.show();
       if (!wasVisible) {
         _scrubberFocus.requestFocus();
         return KeyEventResult.handled;
       }
-      final p = FocusManager.instance.primaryFocus;
       // DSN-047: the buttons stand above the timeline.
       if (k == LogicalKeyboardKey.arrowUp &&
           (p == _scrubberFocus || p == _rootFocus)) {

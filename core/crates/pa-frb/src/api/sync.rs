@@ -22,16 +22,16 @@
 //! Every method may block on the network or the secret store, so only the
 //! plain getters are `#[frb(sync)]`.
 
-use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use flutter_rust_bridge::frb;
+use pa_catalog::Catalog;
+use pa_catalog::cloud_rounds::{CloudAccess, CloudRounds};
+use pa_catalog::folder_loop::{FolderSyncer, folder_round};
 use pa_catalog::pa_sync::handoff::{self, ResumePoint};
-use pa_catalog::pa_sync::hlc::system_ms;
 use pa_catalog::pa_sync::input::{InputAction, InputField};
 use pa_catalog::pa_sync::lan::service::{
     DeviceStatus, InputRequest, JoinRequestInfo, RemoteInput, ServiceConfig, ServiceError,
@@ -45,13 +45,12 @@ use pa_catalog::pa_sync::seal::SealKey;
 use pa_catalog::pa_sync::twitch_watch::TwitchWatchAction;
 use pa_catalog::pa_sync::upload::UploadState;
 use pa_catalog::pa_sync::{Op, OpId};
-use pa_catalog::{Catalog, FolderJournal};
 use pa_catalog::{ItemRef, LOCAL_DEVICE_ID};
 use pa_discovery::DeviceClass;
 use pa_model::MediaKey;
+use pa_sources::device_key::allowed_backend;
 
 use crate::api::library::{CoreLibrary, twitch_vod_key};
-use crate::folder_pace::{self, FolderPace};
 use crate::frb_generated::StreamSink;
 
 /// Error of a sync call; Dart receives it as an exception.
@@ -251,68 +250,6 @@ impl From<pa_catalog::CloudSyncStatus> for CoreCloudSync {
     }
 }
 
-/// Whether account tokens may go to `base_url`: HTTPS, or plain HTTP to this
-/// very device (a local test backend). The same rule as
-/// `HttpAccountBackend.isAllowedBase` in the app.
-pub(crate) fn allowed_backend(base_url: &str) -> bool {
-    if base_url.starts_with("https://") {
-        return true;
-    }
-    let Some(rest) = base_url.strip_prefix("http://") else {
-        return false;
-    };
-    let authority = rest.split('/').next().unwrap_or_default();
-    ["127.0.0.1", "localhost", "[::1]"].iter().any(|host| {
-        authority.strip_prefix(host).is_some_and(|port| {
-            port.is_empty()
-                || port
-                    .strip_prefix(':')
-                    .is_some_and(|p| p.parse::<u16>().is_ok())
-        })
-    })
-}
-
-/// The credentials of one cloud round: the service token from the app and
-/// proofs by this device's key (kept in the secret store, never in Dart).
-#[derive(Debug)]
-pub(crate) struct CloudAuth {
-    pub(crate) account_id: String,
-    pub(crate) token: String,
-}
-
-impl pa_sources::pa_cloud::kinolune::SyncAuth for CloudAuth {
-    fn token(&self) -> Result<String, pa_vfs::VfsError> {
-        Ok(self.token.clone())
-    }
-
-    fn proof(
-        &self,
-        method: &str,
-        path_query: &str,
-        body: &[u8],
-        token: &str,
-    ) -> Result<String, pa_vfs::VfsError> {
-        let store = crate::api::secrets::store().map_err(|_| {
-            pa_vfs::VfsError::new(pa_vfs::ErrorKind::AuthenticationFailed, "no secret store")
-        })?;
-        let request = pa_plus_token::ProofRequest {
-            method,
-            path: path_query,
-            body,
-            token: Some(token),
-        };
-        crate::api::cloud_device::prove_in(
-            store.as_ref(),
-            &self.account_id,
-            &request,
-            i64::try_from(system_ms()).unwrap_or(i64::MAX),
-        )
-        .map_err(|_| {
-            pa_vfs::VfsError::new(pa_vfs::ErrorKind::AuthenticationFailed, "no device key")
-        })
-    }
-}
-
 impl From<pa_catalog::FolderSyncStatus> for CoreFolderSync {
     fn from(s: pa_catalog::FolderSyncStatus) -> Self {
         Self {
@@ -325,92 +262,6 @@ impl From<pa_catalog::FolderSyncStatus> for CoreFolderSync {
             pending: i64::try_from(s.pending).unwrap_or(i64::MAX),
         }
     }
-}
-
-/// The first round after start.
-const FOLDER_FIRST: Duration = Duration::from_secs(3);
-
-/// Folder sync while the app runs, at the pace of [`FolderPace`]
-/// (SYNC-014): rounds every second while a title plays, cheap looks every
-/// 1.5 s in front, a round every 30 s otherwise; until `stop` or until
-/// the catalog or the service is gone.
-fn folder_loop(
-    catalog: Weak<Catalog>,
-    service: Weak<SyncService>,
-    stop: &AtomicBool,
-    pace: &FolderPace,
-) {
-    let stopped = || stop.load(Ordering::Acquire);
-    let mut wait = FOLDER_FIRST;
-    let mut last_round: Option<Instant> = None;
-    let mut seen: Option<Vec<FolderJournal>> = None;
-    let mut changed_at = Instant::now();
-    loop {
-        let woken = pace.sleep(wait, &stopped);
-        if stopped() {
-            return;
-        }
-        let (Some(catalog), Some(service)) = (catalog.upgrade(), service.upgrade()) else {
-            return;
-        };
-        let (step, next) = pace.plan(last_round.map(|t| t.elapsed()), changed_at.elapsed(), woken);
-        wait = next;
-        let me = service.device_id().to_owned();
-        let round = match step {
-            folder_pace::Step::Round => true,
-            folder_pace::Step::Wait => false,
-            folder_pace::Step::Probe => {
-                let now = others(catalog.folder_probe().ok().flatten(), &me);
-                let changed = now.is_some() && now != seen;
-                if changed {
-                    changed_at = Instant::now();
-                }
-                changed
-            }
-        };
-        if round {
-            // SYNC-014: only rounds every second (a title plays) keep the
-            // connection; the others connect anew and notice a source that
-            // went away.
-            catalog.keep_folder_connection(pace.is_playing(system_ms()));
-            // The listing before the round: a change after it shows next time.
-            seen = others(catalog.folder_probe().ok().flatten(), &me);
-            // A failure is in the status the app shows; the next round retries.
-            let _ = folder_round(&catalog, &service);
-            last_round = Some(Instant::now());
-        }
-    }
-}
-
-/// The journals of the other devices in a probe.
-fn others(entries: Option<Vec<FolderJournal>>, me: &str) -> Option<Vec<FolderJournal>> {
-    entries.map(|list| {
-        list.into_iter()
-            .filter(|e| !e.name.starts_with(me))
-            .collect()
-    })
-}
-
-/// One round; tells the app when other devices' changes arrived.
-fn folder_round(catalog: &Catalog, service: &SyncService) -> SyncResult<CoreFolderSync> {
-    // BUG-040: ops move only with the family's keys, fresh every round.
-    let trust = service.folder_trust();
-    let run = catalog
-        .run_folder_sync(
-            service.device_id(),
-            trust
-                .as_ref()
-                .map(|t| t as &dyn pa_sync::folder::FolderTrust),
-        )
-        .map_err(catalog_error)?;
-    if run.status.last_error.is_some() {
-        // A broken connection is not kept for the next round (SYNC-014).
-        catalog.forget_folder_connection();
-    }
-    if run.changed > 0 {
-        service.library_changed();
-    }
-    Ok(run.status.into())
 }
 
 fn catalog_error(e: pa_catalog::Error) -> CoreSyncError {
@@ -954,23 +805,10 @@ impl SyncLibrary for CatalogSync {
 pub struct CoreSync {
     service: Arc<SyncService>,
     catalog: Arc<Catalog>,
-    /// Stops the folder sync thread (SYNC-007) when this is dropped.
-    folder_stop: Arc<AtomicBool>,
-    /// What sets the pace of folder sync (SYNC-014).
-    pace: Arc<FolderPace>,
-    /// Own changes were announced ([`CoreSyncEventKind::CloudPending`]) and
-    /// no round of cloud sync started since (SYNC-022).
-    cloud_pending: Arc<AtomicBool>,
-    /// What cloud rounds of one account (backend and id) keep between them.
-    cloud_cache: Mutex<(String, pa_sources::pa_cloud::kinolune::SyncCache)>,
-    /// Letters of other devices already read (SYNC-022), by content.
-    cloud_mail: Mutex<HashSet<u64>>,
-}
-
-impl Drop for CoreSync {
-    fn drop(&mut self) {
-        self.folder_stop.store(true, Ordering::Release);
-    }
+    /// The folder sync thread (SYNC-007) and its pace (SYNC-014).
+    folder: FolderSyncer,
+    /// Rounds of cloud sync and what they keep between them (SYNC-022).
+    cloud: CloudRounds,
 }
 
 fn io(e: impl std::fmt::Display) -> CoreSyncError {
@@ -1053,57 +891,16 @@ impl CoreSync {
             Arc::downgrade(&catalog),
             Arc::downgrade(&service),
         );
-        // SYNC-022: the app runs a cloud round soon after a change. The
-        // note goes out on another thread: the change still holds the
-        // library here.
-        let cloud_pending = Arc::new(AtomicBool::new(false));
-        {
-            let (tell, told) = std::sync::mpsc::channel::<()>();
-            let flag = Arc::clone(&cloud_pending);
-            catalog.set_on_record(pa_sync::OnRecord::new(move || {
-                if !flag.swap(true, Ordering::AcqRel) {
-                    let _ = tell.send(());
-                }
-            }));
-            let service = Arc::downgrade(&service);
-            std::thread::Builder::new()
-                .name("pa-sync-cloud".into())
-                .spawn(move || {
-                    while told.recv().is_ok() {
-                        let Some(service) = service.upgrade() else {
-                            return;
-                        };
-                        service.cloud_pending();
-                    }
-                })
-                .map(drop)
-                .unwrap_or_default();
-        }
+        // SYNC-022: the app runs a cloud round soon after a change.
+        let cloud = CloudRounds::start(&catalog, &service);
         // SYNC-007: rounds of folder sync while the app runs (nothing
         // happens while no folder is picked).
-        let folder_stop = Arc::new(AtomicBool::new(false));
-        let pace = Arc::new(FolderPace::default());
-        {
-            let (catalog, service, stop, pace) = (
-                Arc::downgrade(&catalog),
-                Arc::downgrade(&service),
-                Arc::clone(&folder_stop),
-                Arc::clone(&pace),
-            );
-            std::thread::Builder::new()
-                .name("pa-sync-folder".into())
-                .spawn(move || folder_loop(catalog, service, &stop, &pace))
-                .map(drop)
-                .unwrap_or_default();
-        }
+        let folder = FolderSyncer::start(&catalog, &service);
         Ok(Self {
             service,
             catalog: library.catalog(),
-            folder_stop,
-            pace,
-            cloud_pending,
-            cloud_cache: Mutex::default(),
-            cloud_mail: Mutex::default(),
+            folder,
+            cloud,
         })
     }
 
@@ -1178,76 +975,21 @@ impl CoreSync {
                 message: "the backend must be https".into(),
             });
         }
-        let cache = {
-            let owner = format!("{base_url} {account_id}");
-            let mut kept = self
-                .cloud_cache
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            if kept.0 != owner {
-                *kept = (owner, Default::default());
-            }
-            kept.1.clone()
-        };
-        let fs = pa_sources::pa_cloud::kinolune::KinoluneSyncFs::with_cache(
+        let store = crate::api::secrets::store().map_err(|e| CoreSyncError {
+            code: "secrets".into(),
+            message: e.message,
+        })?;
+        let access = CloudAccess {
             base_url,
-            Arc::new(CloudAuth {
-                account_id,
-                token: service_token,
-            }),
-            cache,
-        );
-        // A change from here on is for the next round: announced again.
-        self.cloud_pending.store(false, Ordering::Release);
-        // SYNC-022: devices that never share a network hear of each other
-        // here.
-        self.catalog.exchange_family_mail(
-            self.service.device_id(),
-            &fs,
-            &mut |text| self.take_mail(text),
-            &mut || self.service.family_mail().map_err(|e| e.to_string()),
-        );
-        let trust = self.service.folder_trust();
-        let run = self
-            .catalog
-            .run_cloud_sync(
-                self.service.device_id(),
-                trust
-                    .as_ref()
-                    .map(|t| t as &dyn pa_sync::folder::FolderTrust),
-                &fs,
-            )
-            .map_err(catalog_error)?;
-        if run.changed > 0 {
-            self.service.library_changed();
-        }
-        Ok(run.status.into())
-    }
-
-    /// A letter of another device, unless it was read already.
-    fn take_mail(&self, text: &str) -> Result<(), String> {
-        use std::hash::{DefaultHasher, Hash as _, Hasher as _};
-        let mut h = DefaultHasher::new();
-        text.hash(&mut h);
-        // Who may be read depends on the family: after a change the old
-        // letters are read again (a sender may be known now).
-        let seen = h.finish();
-        let mut read = self
-            .cloud_mail
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if read.contains(&seen) {
-            return Ok(());
-        }
-        if self
-            .service
-            .take_family_mail(text)
-            .map_err(|e| e.to_string())?
-        {
-            read.clear();
-        }
-        read.insert(seen);
-        Ok(())
+            account_id,
+            service_token,
+            store,
+        };
+        Ok(self
+            .cloud
+            .round(&self.catalog, &*self.service, access)
+            .map_err(catalog_error)?
+            .into())
     }
 
     /// Own changes no other device has acknowledged yet (the LAN outbox):
@@ -1282,7 +1024,9 @@ impl CoreSync {
     /// title plays, after a cheap look every 1.5 s in front when another
     /// device wrote, every 30 s otherwise (SYNC-014).
     pub fn folder_sync_now(&self) -> SyncResult<CoreFolderSync> {
-        folder_round(&self.catalog, &self.service)
+        Ok(folder_round(&self.catalog, &*self.service)
+            .map_err(catalog_error)?
+            .into())
     }
 
     /// The app is in front (`foreground`) or not, and its network is
@@ -1290,7 +1034,7 @@ impl CoreSync {
     /// background and on a metered network (SYNC-014). No setting.
     #[frb(sync)]
     pub fn set_app_state(&self, foreground: bool, metered: bool) {
-        self.pace.set_app_state(foreground, metered);
+        self.folder.set_app_state(foreground, metered);
     }
 
     /// This device's id.
@@ -1760,8 +1504,8 @@ impl CoreSync {
     ) -> SyncResult<bool> {
         // SYNC-014: the folder gets the position every second while a
         // title plays, at once on pause and stop.
-        self.pace
-            .heartbeat(matches!(state, CorePlayState::Playing), system_ms());
+        self.folder
+            .heartbeat(matches!(state, CorePlayState::Playing));
         if !self.service.is_running() {
             return Ok(false);
         }
@@ -1858,7 +1602,7 @@ impl CoreSync {
                 std::thread::Builder::new()
                     .name("pa-sync-pull".into())
                     .spawn(move || {
-                        let _ = folder_round(&catalog, &service);
+                        let _ = folder_round(&catalog, &*service);
                         let _ = tx.send(());
                     })
                     .ok()
@@ -1930,30 +1674,9 @@ impl CoreSync {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use pa_catalog::pa_sync::hlc::system_ms;
 
-    #[test]
-    fn account_tokens_go_over_https_or_to_this_device_only() {
-        for ok in [
-            "https://api.example.org",
-            "http://127.0.0.1:8650",
-            "http://localhost:1",
-            "http://[::1]:8650",
-            "http://127.0.0.1",
-        ] {
-            assert!(allowed_backend(ok), "{ok}");
-        }
-        for bad in [
-            "http://api.example.org",
-            "http://127.0.0.1.example.org",
-            "http://127.0.0.1:80@example.org",
-            "http://localhost.example.org:80",
-            "ftp://127.0.0.1",
-            "",
-        ] {
-            assert!(!allowed_backend(bad), "{bad}");
-        }
-    }
+    use super::*;
 
     fn device(dir: &Path, nas: &Path, name: &str) -> (CoreLibrary, CoreSync, i64) {
         let lib =
@@ -2056,8 +1779,8 @@ mod tests {
         pair(&a, &b);
         a.set_folder_sync(Some(src_a)).unwrap();
         b.set_folder_sync(Some(src_b)).unwrap();
-        // The loops start 3 s after the app (FOLDER_FIRST).
-        std::thread::sleep(FOLDER_FIRST + Duration::from_millis(200));
+        // The loops start 3 s after the app (`folder_loop::FIRST`).
+        std::thread::sleep(pa_catalog::folder_loop::FIRST + Duration::from_millis(200));
         let mut worst = Duration::ZERO;
         for second in 1..=4i64 {
             let pos = 600_000 + second * 1_000;

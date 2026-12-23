@@ -44,6 +44,23 @@
     <td width="50%"><img alt="Музыка" src="docs/screenshots/readme/desktop-music.png"></td>
     <td width="50%"><img alt="Twitch" src="docs/screenshots/readme/desktop-twitch.png"></td>
   </tr>
+  <tr>
+    <td width="50%"><img alt="Главная на Apple TV" src="docs/screenshots/readme/tv-home.png"></td>
+    <td width="50%"><img alt="Страница фильма на Apple TV" src="docs/screenshots/readme/tv-movie-detail.png"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img alt="Плеер на Apple TV" src="docs/screenshots/readme/tv-player.png"></td>
+    <td width="50%"><img alt="Серия на Apple TV" src="docs/screenshots/readme/tv-episode.png"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="25%"><img alt="Главная на iPhone" src="docs/screenshots/readme/phone-home.png"></td>
+    <td width="25%"><img alt="Страница фильма на iPhone" src="docs/screenshots/readme/phone-movie-detail.png"></td>
+    <td width="25%"><img alt="Библиотека на iPhone" src="docs/screenshots/readme/phone-library.png"></td>
+    <td width="25%"><img alt="Музыка на iPhone" src="docs/screenshots/readme/phone-music.png"></td>
+  </tr>
 </table>
 
 ## Скачать

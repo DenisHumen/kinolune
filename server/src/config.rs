@@ -755,6 +755,13 @@ pub struct SyncConfig {
     /// `error{unauthorized}`. `false` admits unpaired devices too (tests,
     /// a trusted loopback setup).
     pub require_pairing: bool,
+    /// How often the journal is compacted: entries that every member of
+    /// the server family holds and a newer one replaced are dropped
+    /// (SYNC-019). 0 turns it off.
+    pub compact_secs: u64,
+    /// How often linked servers of the family tell each other what they
+    /// hold; at least 1.
+    pub exchange_secs: u64,
 }
 
 impl Default for SyncConfig {
@@ -764,6 +771,8 @@ impl Default for SyncConfig {
             playback_max_entries: 10_000,
             max_connections: 256,
             require_pairing: true,
+            compact_secs: 3_600,
+            exchange_secs: 60,
         }
     }
 }

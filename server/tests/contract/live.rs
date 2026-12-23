@@ -466,6 +466,10 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![call("GET", "/api/v1/family/key", 200)],
         ),
         (
+            "DELETE /api/v1/family/members/{server_id}",
+            vec![call("DELETE", "/api/v1/family/members/nobody", 404)],
+        ),
+        (
             "DELETE /api/v1/family",
             vec![call("DELETE", "/api/v1/family", 204)],
         ),

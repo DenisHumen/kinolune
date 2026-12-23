@@ -14,10 +14,20 @@ import '../notices/in_app_notices.dart';
 import '../notices/notifier.dart';
 import '../screens/twitch/channel/channel_links.dart';
 import '../screens/twitch/twitch_remote_chat_screen.dart';
+import '../screens/twitch/twitch_play.dart' show playTwitch;
+import 'twitch_service.dart';
 import 'twitch_watch_remote.dart';
 
 /// [TwitchWatchController.sendLink] kind of the TV's Twitch sign-in page.
 const twitchSignInLinkKind = 'twitch-sign-in';
+
+/// The TV user wants to write in the chat of the stream on air: the phone's
+/// card opens its chat (TWI-021). The link is the channel's page.
+const twitchReplyLinkKind = 'twitch-reply';
+
+/// The TV user sends what plays to the phone: the card plays it there
+/// (TWI-021). The link is the channel's or the VOD's page.
+const twitchPlayLinkKind = 'twitch-play';
 
 /// The id of the «идёт эфир» card of [deviceId].
 String twitchWatchNoticeId(String deviceId) => 'twitch-watch-$deviceId';
@@ -129,6 +139,7 @@ class _TwitchWatchHostState extends State<TwitchWatchHost> {
       );
       return;
     }
+    if (link.domain == 'twitch.tv' && _onTvCard(m)) return;
     widget.notifier.post(
       InAppNotice(
         id: 'twitch-link-${m.deviceId}-${link.url}',
@@ -142,6 +153,61 @@ class _TwitchWatchHostState extends State<TwitchWatchHost> {
         duration: const Duration(seconds: 30),
       ),
     );
+  }
+
+  /// TWI-021: «Ответить с телефона» and «Показать на телефоне» of the TV's
+  /// information panel. False: not one of them.
+  bool _onTvCard(
+    ({String deviceId, String? name, String url, String? kind}) m,
+  ) {
+    final target = twitchTargetOfUrl(m.url);
+    if (target == null) return false;
+    final device = m.name;
+    switch (m.kind) {
+      case twitchReplyLinkKind when target.isLive:
+        final channel =
+            widget.controller.of(m.deviceId)?.state.name ?? target.login!;
+        widget.notifier.post(
+          InAppNotice(
+            id: twitchWatchNoticeId(m.deviceId),
+            kind: InAppNoticeKind.twitchChat,
+            title: (l) => l.twitchRemoteReplyNotice(channel),
+            body: (l) => device == null
+                ? l.twitchRemoteReplyBodySome
+                : l.twitchRemoteReplyBody(device),
+            actionLabel: (l) => l.twitchRemoteChatOpen,
+            onAction: (_) => widget.navigatorKey.currentState?.push(
+              MaterialPageRoute<void>(
+                builder: (_) => TwitchRemoteChatScreen(
+                  controller: widget.controller,
+                  deviceId: m.deviceId,
+                ),
+              ),
+            ),
+            duration: const Duration(minutes: 1),
+          ),
+        );
+        return true;
+      case twitchPlayLinkKind:
+        widget.notifier.post(
+          InAppNotice(
+            id: 'twitch-play-${m.deviceId}',
+            kind: InAppNoticeKind.twitchChat,
+            title: (l) => device == null
+                ? l.twitchRemotePlayNoticeSome
+                : l.twitchRemotePlayNotice(device),
+            body: (l) => target.login ?? l.twitchPlayerVod,
+            actionLabel: (l) => l.twitchRemotePlayOpen,
+            onAction: (_) {
+              final context = widget.navigatorKey.currentContext;
+              if (context != null) unawaited(playTwitch(context, target));
+            },
+            duration: const Duration(minutes: 1),
+          ),
+        );
+        return true;
+    }
+    return false;
   }
 
   @override

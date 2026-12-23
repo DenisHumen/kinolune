@@ -1,6 +1,6 @@
 # Политика конфиденциальности / Privacy Policy
 
-> Черновик для LEGAL-007 · версия 1 · 2026-11-13. Вступает в силу с первой публичной сборки.
+> Черновик для LEGAL-007 · версия 3 · 2026-12-23 (счётчик установок приложения и медиасервера, §5.1). Вступает в силу с первой публичной сборки.
 > «project_alpha» — рабочее название. После DEC-004 его заменят на итоговое имя приложения и NAS-ОС.
 > Ответы для анкет App Store и Google Play: [store-privacy.md](store-privacy.md).
 > **Это не юридическая консультация.** Перед публикацией в сторах текст стоит показать юристу.
@@ -14,6 +14,7 @@
 ### 1. Коротко
 
 - **Мы не собираем ваши данные.** У проекта нет серверов, нет учётных записей, нет аналитики, рекламы и трекинга. Разработчики project_alpha не получают и не видят ваши медиатеки, историю просмотров, поисковые запросы, IP-адреса и пароли.
+- Единственное, что приложение и ваш медиасервер сами сообщают проекту, — **обезличенный счётчик установок** раз в день. Он есть только в сборках, которые знают адрес нашего сервера, о нём предупреждают до первой отправки, и он выключается (§5.1). Сегодня таких сборок нет.
 - Всё хранится **на ваших устройствах**: в приложении, на вашем медиасервере или NAS, в ваших сетевых папках.
 - Чтобы найти обложки, описания, субтитры и тексты песен, приложение **само обращается к публичным сервисам** (TMDB, AniList и др.). Эти сервисы видят ваш IP-адрес и сам запрос. Их список — в §4.
 - Отчёты о сбоях сохраняются **только если вы это включили**. Отправить отчёт можете **только вы, вручную**.
@@ -80,11 +81,31 @@
 - Не продаём и не передаём данные: у нас их нет.
 - Не просим создавать учётную запись проекта.
 
+### 5.1. Счётчик установок
+
+Чтобы знать, сколько людей пользуется Kinolune и на каких платформах, приложение и медиасервер раз в день (по UTC) отправляют проекту по одной отметке:
+
+| Что | Пример | Зачем |
+|---|---|---|
+| Случайный идентификатор **на один день** | 32 случайных символа; завтра — другие | Не посчитать одну установку дважды за день. Связать два дня или узнать человека по нему нельзя |
+| Тип | «приложение» или «сервер» | Отличить приложение от медиасервера |
+| Платформа | `windows`, `android_tv`; у сервера `linux`, `windows`, `macos` или `docker` | Какие платформы развивать |
+| Версия приложения или сервера | `1.2.0` | Какие версии ещё в ходу |
+| «Первая отметка» | да — один раз за установку | Число новых установок |
+
+Больше в отметке ничего нет: ни имени устройства, ни аккаунта, ни сведений о медиатеке, источниках и просмотрах. Как при любом запросе, сервер видит IP-адрес, но в статистику он не записывается. Хэш дневного идентификатора удаляется через два дня, остаются только суммы по дням, платформам и версиям.
+
+- Счётчик включён по умолчанию, но **до первой отправки** приложение показывает на Главной карточку «Счётчик установок» с кнопками «Понятно» и «Выключить». Если на карточку не ответить, отметки начнутся со следующего запуска.
+- Выключить его можно в любой момент: «Настройки → Конфиденциальность → Учитывать эту установку». После этого ничего не отправляется.
+- **Медиасервер** ничего не отправляет, пока его администратор не ответит на веб-странице сервера, в мастере настройки или на главной: там написано, что уходит, и стоит галочка «Учитывать этот сервер» (по умолчанию включена). Если сервер настроен только через приложение и веб-страницу никто не открывал, отметок нет.
+- Выключить счётчик сервера можно той же галочкой, переменной `ALPHA_MEDIA_INSTALL_COUNT=off` или строкой `install_count = false` в разделе `[stats]` файла настроек.
+- В сборках без адреса нашего сервера счётчика нет вовсе, как и этих пунктов в приложении и на странице сервера.
+
 ### 6. Отчёты о сбоях и диагностика
 
 - По умолчанию отчёты о сбоях **не сохраняются**. Если вы включите их в настройках, приложение сохранит отчёт **локально**.
 - Из отчёта и логов автоматически удаляются пути к вашим файлам, токены и пароли.
-- Приложение **ничего не отправляет само**. Чтобы помочь с ошибкой, вы можете экспортировать отчёт и **сами** приложить его к issue на GitHub. Перед отправкой его можно просмотреть. Опубликованный issue виден всем, и на него распространяется политика GitHub.
+- Отчёты и логи приложение **само не отправляет**. Чтобы помочь с ошибкой, вы можете экспортировать отчёт и **сами** приложить его к issue на GitHub. Перед отправкой его можно просмотреть. Опубликованный issue виден всем, и на него распространяется политика GitHub.
 - Магазины и ОС могут собирать собственную диагностику по вашим системным настройкам (например, «Делиться с разработчиками приложений» на устройствах Apple или отчёты о сбоях Android). Это регулируется политикой Apple или Google и включается и выключается в настройках системы.
 
 ### 7. Пожертвования
@@ -122,6 +143,7 @@
 ### 1. Summary
 
 - **We do not collect your data.** The project runs no servers, has no accounts, no analytics, no ads and no tracking. The project_alpha developers never receive or see your libraries, watch history, searches, IP address or passwords.
+- The only thing the app and your media server themselves tell the project is an **anonymous install count** once a day. It exists only in builds that know our server's address, you are told before the first one is sent, and you can turn it off (§5.1). There are no such builds today.
 - Everything stays **on your devices**: in the app, on your own media server or NAS, in your own network shares.
 - To fetch artwork, descriptions, subtitles and lyrics, the app **contacts public services directly** (TMDB, AniList, etc.). Those services see your IP address and the request itself; see §4.
 - Crash reports are stored **only if you turn them on**, and are sent **only by you, manually**.
@@ -188,11 +210,31 @@ Sync between **your own** devices goes directly over your local network (mDNS di
 - No selling or sharing of data; we have none.
 - No project account is required.
 
+### 5.1. Install count
+
+To know how many people use Kinolune and on which platforms, the app and the media server each send the project one mark a day (UTC):
+
+| What | Example | Why |
+|---|---|---|
+| A random identifier **for one day** | 32 random characters; different ones tomorrow | Not to count one install twice a day. It cannot link two days or identify a person |
+| Kind | "app" or "server" | To tell the app from the media server |
+| Platform | `windows`, `android_tv`; for the server `linux`, `windows`, `macos` or `docker` | Which platforms to work on |
+| Version of the app or the server | `1.2.0` | Which versions are still in use |
+| "First mark" | yes, once per install | The number of new installs |
+
+There is nothing else in it: no device name, no account, nothing about your library, sources or viewing. As with any request, the server sees an IP address, but it is not written to the statistics. The hash of the daily identifier is deleted after two days; only totals by day, platform and version remain.
+
+- The count is on by default, but **before the first mark is sent** the app shows a "Counting installs" card on Home with "Got it" and "Turn off". If you leave it unanswered, marks start with the next launch.
+- You can turn it off at any time: Settings → Privacy → "Count this install". Nothing is sent after that.
+- The **media server** sends nothing until its administrator answers on the server's web page, in the setup or on the home page: it says what is sent and has a "Count this server" box (on by default). If the server was set up only through the app and nobody opened its web page, no marks are sent.
+- You can turn the server's count off with the same box, with `ALPHA_MEDIA_INSTALL_COUNT=off`, or with `install_count = false` in the `[stats]` section of its configuration file.
+- Builds without our server's address have no counter at all, and no such setting in the app or on the server's page.
+
 ### 6. Crash reports and diagnostics
 
 - Crash reports are **off by default**. If you enable them, they are stored **locally**.
 - File paths, tokens and passwords are automatically removed from reports and logs.
-- The app **never sends anything by itself**. To report a problem, you can export a report, review it and attach it **yourself** to a GitHub issue. Published issues are public and fall under GitHub's privacy policy.
+- The app **never sends reports or logs by itself**. To report a problem, you can export a report, review it and attach it **yourself** to a GitHub issue. Published issues are public and fall under GitHub's privacy policy.
 - App stores and operating systems may collect their own diagnostics according to your system settings (for example Apple's "Share with App Developers" or Android crash reporting). That is governed by Apple's or Google's policies and controlled in system settings.
 
 ### 7. Donations

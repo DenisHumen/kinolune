@@ -194,6 +194,19 @@ pub struct Library {
     path: Arc<PathBuf>,
 }
 
+/// Ends a transaction that a query left open. A savepoint whose commit
+/// failed (a full disk) stays open; everything written later on the shared
+/// connection would be part of it and be lost at the next stop (SYNC-020).
+pub(crate) fn end_transaction(conn: &Connection) {
+    if conn.is_autocommit() {
+        return;
+    }
+    match conn.execute_batch("ROLLBACK") {
+        Ok(()) => tracing::warn!("library: a transaction that failed to commit was rolled back"),
+        Err(e) => tracing::error!(error = %e, "library: transaction not rolled back"),
+    }
+}
+
 impl Library {
     /// Opens (creating and migrating if needed) the database file.
     pub fn open(path: &Path) -> Result<Self, Error> {
@@ -234,7 +247,9 @@ impl Library {
         let conn = Arc::clone(&self.conn);
         tokio::task::spawn_blocking(move || {
             let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
-            f(&conn)
+            let done = f(&conn);
+            end_transaction(&conn);
+            done
         })
         .await
         .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
@@ -249,7 +264,9 @@ impl Library {
         let conn = Arc::clone(&self.conn);
         tokio::task::spawn_blocking(move || {
             let mut conn = conn.lock().unwrap_or_else(|e| e.into_inner());
-            f(&mut conn)
+            let done = f(&mut conn);
+            end_transaction(&conn);
+            done
         })
         .await
         .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
@@ -268,7 +285,9 @@ impl Library {
     /// blocking thread: jobs, background runs).
     pub fn blocking<T>(&self, f: impl FnOnce(&Connection) -> T) -> T {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        f(&conn)
+        let done = f(&conn);
+        end_transaction(&conn);
+        done
     }
 
     /// Newest applied schema version.
@@ -369,6 +388,7 @@ impl Server {
             let auth_config = config.auth.clone();
             let tls_config = config.tls.clone();
             let family_config = config.family.clone();
+            let server_name = announce::display_name(config.discovery.name.as_deref());
             let anidb_config = config.anidb.clone();
             let trickplay_config = config.trickplay.clone();
             let transcode_config = config.transcode.clone();
@@ -410,6 +430,7 @@ impl Server {
                     hub.pairing()
                         .set_fingerprint(identity.fingerprint().to_string());
                 }
+                hub.set_name(&server_name);
                 // SRV-022: the owner put this server into a family, in the
                 // config or from an app (SRV-025).
                 let family = family_admin::FamilyControl::open(
@@ -905,10 +926,13 @@ impl Server {
             announcer.clone(),
             family_stopped,
         ));
+        // SYNC-019: the journal forgets what nobody needs any more.
+        tokio::spawn(self.hub.clone().compact_regularly());
         // SRV-016: the Twitch monitor starts when the server is signed in.
         {
             let twitch = self.twitch.clone();
-            tokio::spawn(async move { twitch.start().await });
+            let libraries = self.libraries.clone();
+            tokio::spawn(async move { twitch.start(libraries).await });
         }
         let hub = self.hub.clone();
         let events = self.events.clone();
@@ -1055,5 +1079,34 @@ pub async fn shutdown_signal() {
     tokio::select! {
         () = ctrl_c => tracing::info!(signal = "ctrl-c", "shutting down"),
         () = terminate => tracing::info!(signal = "sigterm", "shutting down"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// SYNC-020: the shared connection is never left inside a transaction.
+    #[test]
+    fn a_transaction_left_open_is_rolled_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let library = Library::open(&tmp.path().join("library.sqlite3")).unwrap();
+        library.blocking(|conn| {
+            conn.execute_batch(
+                "SAVEPOINT s; UPDATE profiles SET name = 'lost' WHERE sync_id = 'default'",
+            )
+            .unwrap();
+        });
+        library.blocking(|conn| {
+            assert!(conn.is_autocommit());
+            let lost: i64 = conn
+                .query_row(
+                    "SELECT count(*) FROM profiles WHERE name = 'lost'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(lost, 0);
+        });
     }
 }

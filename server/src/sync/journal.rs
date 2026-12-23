@@ -15,16 +15,33 @@
 //! hub's own log: the hub vouches for them. Schema 1 journals are migrated
 //! on open: their ops, in `seq` order, become the hub's own log, the same
 //! way on every start.
+//!
+//! SYNC-019 (ADR-0157 §6): the logs are compacted ([`SqliteJournal::compact`]).
+//! `node_base` says where each log goes on, `node_kept` holds the entries
+//! that won the compacted registers; ops that no log holds any more leave
+//! the journal too, their `seq` stays a hole.
 
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 use pa_library::rusqlite::{self, Connection, OptionalExtension, params};
 use pa_sync::OpId;
-use pa_sync::nodelog::{Digest, Entry, Inserted, NodeLog, Range, VersionVector};
-use pa_sync::proto::{Cursor, MAX_PULL_LIMIT, OpFrame, Payload, Pull, PullEnd};
+use pa_sync::cluster::Stability;
+use pa_sync::nodelog::{
+    Adopted, Adoption, BasePacer, Compacted, Digest, Entry, Head, Inserted, MAX_VECTOR_LEN,
+    NodeLog, Range, Round, Stored, VersionVector,
+};
+use pa_sync::proto::{Cursor, MAX_PULL_LIMIT, Message, OpFrame, Payload, Pull, PullEnd};
 
 /// Schema version in `PRAGMA user_version`.
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 4;
+
+/// How long the ids of ops that left the journal are remembered
+/// ([`SqliteJournal::is_forgotten`]): longer than an app stays open.
+const REMEMBER_MS: i64 = 90 * 24 * 60 * 60 * 1000;
+
+/// Key of [`SqliteJournal::forgotten_ms`] in `hub_meta`.
+const FORGOTTEN: &str = "forgotten_ms";
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS hub_meta (
@@ -48,6 +65,35 @@ CREATE TABLE IF NOT EXISTS node_log (
     hash   TEXT NOT NULL,
     PRIMARY KEY (origin, seq)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS node_base (
+    origin TEXT PRIMARY KEY,
+    seq    INTEGER NOT NULL,
+    hash   TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS node_kept (
+    origin TEXT NOT NULL,
+    seq    INTEGER NOT NULL,
+    prev   TEXT NOT NULL,
+    op_id  TEXT NOT NULL,
+    enc    TEXT NOT NULL,
+    body   TEXT NOT NULL,
+    hash   TEXT NOT NULL,
+    round  INTEGER,
+    PRIMARY KEY (origin, seq)
+) STRICT;
+CREATE TABLE IF NOT EXISTS node_round (
+    round    INTEGER PRIMARY KEY,
+    frontier TEXT NOT NULL,
+    at_ms    INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS device_seen (
+    device  TEXT PRIMARY KEY,
+    seen_ms INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS op_gone (
+    op_id   TEXT PRIMARY KEY,
+    gone_ms INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
 ";
 
 /// Error of the journal database.
@@ -104,9 +150,17 @@ impl SqliteJournal {
                 return Err(JournalError::Corrupt("id"));
             }
         }
-        let head: i64 = conn.query_row("SELECT coalesce(max(seq), 0) FROM journal", [], |r| {
+        let last: i64 = conn.query_row("SELECT coalesce(max(seq), 0) FROM journal", [], |r| {
             r.get(0)
         })?;
+        // The last ops may have left the journal (SYNC-019).
+        let head = conn
+            .query_row("SELECT value FROM hub_meta WHERE key = 'head'", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()?
+            .and_then(|v| v.parse::<i64>().ok())
+            .map_or(last, |h| h.max(last));
         let nodes = load_nodes(&conn, &hub_id)?;
         let mut journal = Self {
             conn,
@@ -160,12 +214,64 @@ impl SqliteJournal {
 
     /// The hub's version vector.
     pub fn vector(&self) -> VersionVector {
-        self.nodes.vector()
+        self.nodes.vector().fit()
+    }
+
+    /// Whether `op_id` was here and compaction dropped it: an app that has
+    /// been running since then may send it once more, and it must not
+    /// bring back what was deleted.
+    pub fn is_forgotten(&self, op_id: OpId) -> Result<bool, JournalError> {
+        Ok(self
+            .conn
+            .prepare_cached("SELECT 1 FROM op_gone WHERE op_id = ?1")?
+            .exists(params![op_id.to_string()])?)
     }
 
     /// Whether the journal holds `op_id`.
     pub fn contains(&self, op_id: OpId) -> Result<bool, JournalError> {
         Ok(self.seq_of(&op_id.to_string())?.is_some())
+    }
+
+    /// Runs `f` as one transaction. If it fails, nothing of it is kept, in
+    /// the file or in memory: a node that hands out a `seq` it did not
+    /// store would use it twice after a restart (SYNC-020, a full disk).
+    pub fn atomically<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Result<T, JournalError>,
+    ) -> Result<T, JournalError> {
+        self.conn.execute_batch("BEGIN IMMEDIATE")?;
+        let head = self.head;
+        let done = f(self).and_then(|t| {
+            self.conn.execute_batch("COMMIT")?;
+            Ok(t)
+        });
+        if done.is_err() {
+            if !self.conn.is_autocommit() {
+                // SQLite rolls some errors back itself.
+                let _ = self.conn.execute_batch("ROLLBACK");
+            }
+            self.head = head;
+            self.nodes = load_nodes(&self.conn, &self.hub_id)?;
+        }
+        done
+    }
+
+    /// Stores an op of this server: in its own log and in the journal.
+    pub fn store_own(&mut self, frame: OpFrame, now_ms: i64) -> Result<OpFrame, JournalError> {
+        self.atomically(|j| {
+            let log = j.vouch(&frame)?.frame().log;
+            let (seq, _) = j.append(&frame, now_ms)?;
+            Ok(OpFrame {
+                seq: Some(seq),
+                log,
+                ..frame
+            })
+        })
+    }
+
+    /// The logs, to read the state they materialise.
+    pub fn nodes(&self) -> &NodeLog {
+        &self.nodes
     }
 
     /// Stores the log entry a frame carries; `None` for a frame without
@@ -188,9 +294,168 @@ impl SqliteJournal {
         Ok(entry)
     }
 
-    /// Entries a peer with vector `theirs` lacks.
-    pub fn missing_for(&self, theirs: &VersionVector) -> Vec<Entry> {
-        self.nodes.missing_for(theirs)
+    /// Everything a peer with vector `theirs` lacks, in the order to send
+    /// it ([`NodeLog::catch_up`]).
+    pub fn catch_up(&self, theirs: &VersionVector, pacer: &mut BasePacer) -> Vec<Message> {
+        self.nodes.catch_up(theirs, pacer)
+    }
+
+    /// Whether the entry of `frame` was compacted here.
+    pub fn is_compacted(&self, frame: &OpFrame) -> bool {
+        frame
+            .log
+            .as_ref()
+            .is_some_and(|l| l.oseq <= self.nodes.base(&l.origin))
+    }
+
+    /// Goes on from the base a peer sent ([`NodeLog::adopt`]). `None`
+    /// if the base was not taken.
+    pub fn adopt(&mut self, from: &Adoption) -> Result<Option<Adopted>, JournalError> {
+        self.atomically(|j| {
+            let Some(done) = j.nodes.adopt(from) else {
+                return Ok(None);
+            };
+            j.store_compacted(&done.gone)?;
+            j.forget_until(done.cleared.iter().map(|op| op.hlc.wall_ms).max())?;
+            Ok(Some(done))
+        })
+    }
+
+    /// Compacts what the cluster allows ([`NodeLog::compact`]).
+    pub fn compact(
+        &mut self,
+        st: &Stability,
+        cluster_ms: u64,
+        devices_ms: u64,
+    ) -> Result<Compacted, JournalError> {
+        self.atomically(|j| {
+            let done = j
+                .nodes
+                .compact(&st.stable, &st.frontier, cluster_ms, devices_ms);
+            j.store_compacted(&done.gone)?;
+            j.forget_until(Some(done.forgotten_ms))?;
+            Ok(done)
+        })
+    }
+
+    /// Time of the newest deletion that left the journal. Another member
+    /// may still hold it, so a change made here goes after it (SYNC-020).
+    pub fn forgotten_ms(&self) -> Result<u64, JournalError> {
+        self.meta(FORGOTTEN)?.map_or(Ok(0), |ms| {
+            ms.parse().map_err(|_| JournalError::Corrupt("forgotten"))
+        })
+    }
+
+    fn forget_until(&self, at_ms: Option<u64>) -> Result<(), JournalError> {
+        match at_ms {
+            Some(ms) if ms > self.forgotten_ms()? => self.set_meta(FORGOTTEN, &ms.to_string()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Writes the compacted part as the logs hold it now and drops `gone`
+    /// from the journal. Within [`SqliteJournal::atomically`].
+    fn store_compacted(&self, gone: &BTreeSet<OpId>) -> Result<(), JournalError> {
+        let now_ms = super::now_ms();
+        let int = |n: u64| i64::try_from(n).map_err(|_| JournalError::Corrupt("seq"));
+        let now = self.nodes.stored();
+        let tx = &self.conn;
+        for (origin, head) in &now.heads {
+            let changed = tx.execute(
+                "INSERT INTO node_base (origin, seq, hash) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (origin) DO UPDATE SET seq = excluded.seq, hash = excluded.hash
+                 WHERE seq <> excluded.seq",
+                params![origin, int(head.seq)?, head.hash],
+            )?;
+            if changed > 0 {
+                tx.execute(
+                    "DELETE FROM node_log WHERE origin = ?1 AND seq <= ?2",
+                    params![origin, int(head.seq)?],
+                )?;
+            }
+        }
+        let mut stored: HashMap<(String, i64), Option<i64>> = tx
+            .prepare("SELECT origin, seq, round FROM node_kept")?
+            .query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?
+            .collect::<Result<_, _>>()?;
+        for (e, round) in &now.kept {
+            let round = round.map(int).transpose()?;
+            if stored.remove(&(e.origin.clone(), int(e.seq)?)) == Some(round) {
+                continue;
+            }
+            tx.prepare_cached(
+                "INSERT OR REPLACE INTO node_kept
+                 (origin, seq, prev, op_id, enc, body, hash, round)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            )?
+            .execute(params![
+                e.origin,
+                int(e.seq)?,
+                e.prev,
+                e.op_id.to_string(),
+                e.payload.enc,
+                e.payload.body,
+                e.hash(),
+                round
+            ])?;
+        }
+        for (origin, seq) in stored.into_keys() {
+            tx.prepare_cached("DELETE FROM node_kept WHERE origin = ?1 AND seq = ?2")?
+                .execute(params![origin, seq])?;
+        }
+        tx.execute("DELETE FROM node_round", [])?;
+        for (id, round) in &now.rounds {
+            tx.execute(
+                "INSERT INTO node_round (round, frontier, at_ms) VALUES (?1, ?2, ?3)",
+                params![
+                    int(*id)?,
+                    serde_json::to_string(&round.frontier).unwrap_or_default(),
+                    int(round.at_ms)?
+                ],
+            )?;
+        }
+        for op_id in gone {
+            tx.prepare_cached("DELETE FROM journal WHERE op_id = ?1")?
+                .execute(params![op_id.to_string()])?;
+            tx.prepare_cached("INSERT OR IGNORE INTO op_gone (op_id, gone_ms) VALUES (?1, ?2)")?
+                .execute(params![op_id.to_string(), now_ms])?;
+        }
+        tx.execute(
+            "DELETE FROM op_gone WHERE gone_ms < ?1",
+            params![now_ms - REMEMBER_MS],
+        )?;
+        // The head must not go back when the last op leaves the journal.
+        tx.execute(
+            "INSERT INTO hub_meta (key, value) VALUES ('head', ?1)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![self.head.to_string()],
+        )?;
+        Ok(())
+    }
+
+    /// `device` had received everything sent to it by `at_ms`.
+    pub fn device_synced(&self, device: &str, at_ms: u64) -> Result<(), JournalError> {
+        self.conn.execute(
+            "INSERT INTO device_seen (device, seen_ms) VALUES (?1, ?2)
+             ON CONFLICT (device) DO UPDATE SET seen_ms = max(seen_ms, excluded.seen_ms)",
+            params![device, i64::try_from(at_ms).unwrap_or(i64::MAX)],
+        )?;
+        Ok(())
+    }
+
+    /// The time by which all of `devices` had synced; 0 if one never did,
+    /// `u64::MAX` if there are none.
+    pub fn devices_synced(&self, devices: &[String]) -> Result<u64, JournalError> {
+        let mut all = u64::MAX;
+        for device in devices {
+            let seen: Option<i64> = self
+                .conn
+                .prepare_cached("SELECT seen_ms FROM device_seen WHERE device = ?1")?
+                .query_row(params![device], |r| r.get(0))
+                .optional()?;
+            all = all.min(seen.and_then(|s| u64::try_from(s).ok()).unwrap_or(0));
+        }
+        Ok(all)
     }
 
     /// Held entries of a range.
@@ -388,11 +653,14 @@ fn store_entry(conn: &Connection, e: &Entry) -> Result<(), JournalError> {
     Ok(())
 }
 
-/// The node logs of the file. Rows that do not chain any more (changed on
-/// disk) are left out and fetched again from peers.
-fn load_nodes(conn: &Connection, hub_id: &str) -> Result<NodeLog, JournalError> {
-    let mut stmt =
-        conn.prepare("SELECT origin, seq, prev, op_id, enc, body, hash FROM node_log")?;
+/// An entry and the compaction round it waits in.
+type Row = (Entry, Option<u64>);
+
+/// Rows of `sql` (origin, seq, prev, op_id, enc, body, hash, round) as
+/// entries, and how many do not match their hash. The stored hash catches a
+/// changed last entry too, which no later `prev` points at.
+fn load_entries(conn: &Connection, sql: &str) -> Result<(Vec<Row>, usize), JournalError> {
+    let mut stmt = conn.prepare(sql)?;
     let rows = stmt.query_map([], |r| {
         Ok((
             r.get::<_, String>(0)?,
@@ -402,12 +670,13 @@ fn load_nodes(conn: &Connection, hub_id: &str) -> Result<NodeLog, JournalError> 
             r.get::<_, String>(4)?,
             r.get::<_, String>(5)?,
             r.get::<_, String>(6)?,
+            r.get::<_, Option<i64>>(7)?,
         ))
     })?;
     let mut entries = Vec::new();
     let mut damaged = 0usize;
     for row in rows {
-        let (origin, seq, prev, op_id, enc, body, hash) = row?;
+        let (origin, seq, prev, op_id, enc, body, hash, round) = row?;
         let entry = Entry {
             origin,
             seq: u64::try_from(seq).map_err(|_| JournalError::Corrupt("seq"))?,
@@ -417,17 +686,80 @@ fn load_nodes(conn: &Connection, hub_id: &str) -> Result<NodeLog, JournalError> 
                 .map_err(|_| JournalError::Corrupt("op id"))?,
             payload: Payload { enc, body },
         };
-        // The stored hash catches a changed last entry too, which no later
-        // `prev` points at.
         if entry.hash() == hash {
-            entries.push(entry);
+            entries.push((entry, round.and_then(|r| u64::try_from(r).ok())));
         } else {
             damaged += 1;
         }
     }
-    let (nodes, refused) =
-        NodeLog::restore(hub_id, entries).map_err(|_| JournalError::Corrupt("id"))?;
-    let refused = refused + damaged;
+    Ok((entries, damaged))
+}
+
+/// The node logs of the file. Rows that do not chain any more (changed on
+/// disk) are left out and fetched again from peers.
+fn load_nodes(conn: &Connection, hub_id: &str) -> Result<NodeLog, JournalError> {
+    let (entries, damaged) = load_entries(
+        conn,
+        "SELECT origin, seq, prev, op_id, enc, body, hash, NULL FROM node_log",
+    )?;
+    let (kept, damaged_kept) = load_entries(
+        conn,
+        "SELECT origin, seq, prev, op_id, enc, body, hash, round FROM node_kept",
+    )?;
+    let mut heads: BTreeMap<String, Head> = conn
+        .prepare("SELECT origin, seq, hash FROM node_base")?
+        .query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get(2)?))
+        })?
+        .map(|row| {
+            let (origin, seq, hash) = row?;
+            let seq = u64::try_from(seq).map_err(|_| JournalError::Corrupt("seq"))?;
+            Ok((origin, Head { seq, hash }))
+        })
+        .collect::<Result<_, JournalError>>()?;
+    if damaged_kept > 0 {
+        // Without the base a member sends its own again, whole.
+        heads.retain(|origin, _| origin == hub_id);
+    }
+    let rounds = conn
+        .prepare("SELECT round, frontier, at_ms FROM node_round")?
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })?
+        .filter_map(|row| match row {
+            Ok((id, frontier, at_ms)) => Some(Ok((
+                u64::try_from(id).ok()?,
+                Round {
+                    frontier: serde_json::from_str(&frontier).ok()?,
+                    at_ms: u64::try_from(at_ms).ok()?,
+                },
+            ))),
+            Err(e) => Some(Err(e)),
+        })
+        .collect::<Result<_, rusqlite::Error>>()?;
+    let (nodes, refused) = NodeLog::restore_compacted(
+        hub_id,
+        Stored {
+            heads,
+            kept,
+            rounds,
+            entries: entries.into_iter().map(|(e, _)| e).collect(),
+        },
+    )
+    .map_err(|_| JournalError::Corrupt("id"))?;
+    let refused = refused + damaged + damaged_kept;
+    let logs = nodes.vector().0.len();
+    if logs > MAX_VECTOR_LEN {
+        tracing::warn!(
+            logs,
+            limit = MAX_VECTOR_LEN,
+            "sync: more node logs than a vector holds; the shortest are left out"
+        );
+    }
     if refused > 0 {
         tracing::warn!(
             refused,
@@ -467,6 +799,80 @@ mod tests {
                 body: format!("opaque-{n}"),
             },
         }
+    }
+
+    /// SYNC-020: what could not be stored (a full disk) is not held in
+    /// memory either, so its place in the log is given out once only.
+    #[test]
+    fn a_failed_store_leaves_nothing_behind() {
+        let own = |n: u64| {
+            OpFrame::plain(&pa_sync::Op {
+                op_id: OpId::new_v7(),
+                hlc: pa_sync::Hlc {
+                    wall_ms: 1_763_000_000_000 + n,
+                    counter: 0,
+                    device: "srv".into(),
+                },
+                aliases: Vec::new(),
+                body: pa_sync::OpBody::Watched {
+                    profile: "default".into(),
+                    key: format!("tmdb:movie:{n}").parse().unwrap(),
+                },
+            })
+            .unwrap()
+        };
+        let mut db = SqliteJournal::open_in_memory().unwrap();
+        db.store_own(own(1), 0).unwrap();
+        let (vector, head) = (db.vector(), db.head());
+        let failed: Result<(), _> = db.atomically(|j| {
+            let frame = own(2);
+            j.vouch(&frame)?;
+            j.append(&frame, 0)?;
+            Err(JournalError::Corrupt("disk full"))
+        });
+        assert!(failed.is_err());
+        assert_eq!((db.vector(), db.head()), (vector.clone(), head.clone()));
+        assert_eq!(db.nodes().winners().count(), 1);
+        let stored = db.store_own(own(3), 0).unwrap();
+        assert_eq!(stored.seq, Some(head.seq + 1));
+        let me = db.hub_id().to_owned();
+        assert_eq!(db.vector().get(&me), vector.get(&me) + 1);
+    }
+
+    /// SYNC-020: the time of a deletion is known after the deletion is gone.
+    #[test]
+    fn a_dropped_deletion_leaves_its_time() {
+        const AT: u64 = 1_763_000_000_000;
+        let mut db = SqliteJournal::open_in_memory().unwrap();
+        let unwatch = pa_sync::Op {
+            op_id: OpId::new_v7(),
+            hlc: pa_sync::Hlc {
+                wall_ms: AT,
+                counter: 0,
+                device: "srv".into(),
+            },
+            aliases: Vec::new(),
+            body: pa_sync::OpBody::Unwatch {
+                profile: "default".into(),
+                key: "tmdb:movie:1".parse().unwrap(),
+            },
+        };
+        db.store_own(OpFrame::plain(&unwatch).unwrap(), 0).unwrap();
+        let all = Stability {
+            stable: db.vector(),
+            frontier: db.vector(),
+            ..Stability::default()
+        };
+        assert!(
+            db.compact(&all, AT, u64::MAX)
+                .unwrap()
+                .tombstones
+                .is_empty()
+        );
+        assert_eq!(db.forgotten_ms().unwrap(), 0);
+        assert_eq!(db.compact(&all, AT, u64::MAX).unwrap().tombstones.len(), 1);
+        assert_eq!(db.nodes().winners().count(), 0);
+        assert_eq!(db.forgotten_ms().unwrap(), AT);
     }
 
     /// The SQLite journal answers exactly like the reference journal.
@@ -547,9 +953,9 @@ mod tests {
         assert_eq!(vector.get(&hub), 3);
         let first = SqliteJournal::open(&path)
             .unwrap()
-            .missing_for(&VersionVector::default());
+            .catch_up(&VersionVector::default(), &mut BasePacer::default());
         assert_eq!(first.len(), 3);
-        assert_eq!(first[0].op_id, frame(1).op_id);
+        assert!(matches!(&first[0], Message::Op(f) if f.op_id == frame(1).op_id));
 
         // An entry of another origin persists.
         let mut other = NodeLog::new("phone").unwrap();

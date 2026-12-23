@@ -35,12 +35,16 @@ class PaPlayerApple {
   /// Completes when the player closes, with the last engine state as JSON
   /// (`position_ms`, `duration_ms`, `completed`, `playlist_index`…), or
   /// `null`. [nativeOsd] shows the video without a Flutter OSD.
+  /// [ownEngine] (beta, PLAY-APL-005) plays with our own engine: HDR and
+  /// Dolby Vision as the system shows them; libmpv takes over by itself for a
+  /// file it cannot open.
   static Future<Map<String, Object?>?> open(
     List<PlayerItem> items, {
     int index = 0,
     int startPositionMs = 0,
     bool play = true,
     bool nativeOsd = false,
+    bool ownEngine = false,
     String osdEntrypoint = 'osdMain',
   }) async {
     if (items.isEmpty) throw ArgumentError.value(items, 'items', 'empty');
@@ -49,6 +53,7 @@ class PaPlayerApple {
       'index': index,
       'start_position_ms': startPositionMs,
       'play': play,
+      if (ownEngine) 'own_engine': true,
     };
     final state = await channel.invokeMethod<String>('open', {
       'request': jsonEncode(request),

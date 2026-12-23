@@ -15,13 +15,12 @@ library;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/focusable.dart';
+import '../widgets/notice_card.dart';
 
 /// The home card of the one-time trace.moe notice.
 class FrameSearchNoticeBanner extends StatefulWidget {
@@ -85,7 +84,8 @@ class _FrameSearchNoticeBannerState extends State<FrameSearchNoticeBanner> {
   }
 }
 
-/// What the notice says, with «Понятно» and «Выключить».
+/// What the notice says: one line, the rest behind «Подробнее» (BUG-220),
+/// with «Понятно» and «Выключить».
 class FrameSearchNoticeCard extends StatelessWidget {
   const FrameSearchNoticeCard({
     super.key,
@@ -99,76 +99,18 @@ class FrameSearchNoticeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 620),
-      child: PaGlass(
-        key: const ValueKey('home-frame-search-notice'),
-        level: PaGlassLevel.thick,
-        borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.image_search_outlined,
-                      color: KColors.accentSoft,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        l.frameSearchNoticeTitle,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  l.frameSearchNoticeBody,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: KColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  l.frameSearchNoticeWhere,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: KColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    KButton(
-                      key: const ValueKey('frame-search-notice-ok'),
-                      label: l.frameSearchNoticeOk,
-                      icon: Icons.check,
-                      primary: true,
-                      onPressed: onOk,
-                    ),
-                    KButton(
-                      key: const ValueKey('frame-search-notice-off'),
-                      label: l.frameSearchNoticeTurnOff,
-                      icon: Icons.block,
-                      onPressed: onTurnOff,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return NoticeCard(
+      key: const ValueKey('home-frame-search-notice'),
+      icon: Icons.image_search_outlined,
+      title: l.frameSearchNoticeTitle,
+      short: l.frameSearchNoticeShort,
+      moreKey: const ValueKey('frame-search-notice-more'),
+      body: l.frameSearchNoticeBody,
+      where: l.frameSearchNoticeWhere,
+      okKey: const ValueKey('frame-search-notice-ok'),
+      onOk: onOk,
+      offKey: const ValueKey('frame-search-notice-off'),
+      onTurnOff: onTurnOff,
     );
   }
 }

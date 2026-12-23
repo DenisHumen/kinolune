@@ -106,6 +106,7 @@ When signed in, turn on live alerts on the page of a favourite channel to get a 
 - **Record** in the live player and on the page of a live channel — records the stream from now on. While it records you see "Recording 1:23:45 · 2.1 GB" and a Stop button. Recording goes on after you close the player, as long as Kinolune is running.
 - When the stream ends, a notification says "Recording of <channel> is ready".
 - **Record** on a channel page also sets an automatic recording rule: quality, "Record chat", how many streams or days to keep, categories.
+- **Recording on your own server.** With [your own Kinolune server](13-server.md) connected, Record asks where to record. On the server means that it records this and every next stream of the channel by itself, even when your devices are off. Its Twitch sign-in and the list of channels are in Settings → Server → your server → Twitch recordings, or on the server's page in a browser. Finished recordings appear in the server's "Twitch" library.
 
 The first time, Kinolune reminds you that recordings are for personal use only: Twitch's terms do not allow redistributing or re-uploading them.
 

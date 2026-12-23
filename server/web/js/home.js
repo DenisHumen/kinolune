@@ -6,6 +6,7 @@ import { countSection } from './count.js';
 import { createLibrary, kindSelect, picker } from './folders.js';
 import { t, tn } from './i18n.js';
 import { linkPanel, scanPanel } from './link.js';
+import { twitchSection } from './twitch.js';
 import { act, el, errorLine, field, passwordField, show } from './ui.js';
 
 export function signIn(info, done) {
@@ -122,6 +123,7 @@ export async function home(info, signedOut) {
     foldersSection(),
     el('h2', {}, t('home.devices')), linkPanel(null),
     peopleSection(user),
+    twitchSection(),
     count,
     el('div', { class: 'row small muted' }, el('span', { class: 'grow' }, t('home.version', { version: info.version })),
       el('button', { type: 'button', class: 'text', 'data-test': 'sign-out', onclick: async () => { await api.signOut(); signedOut(); } }, t('home.signout'))));

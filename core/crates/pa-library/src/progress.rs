@@ -1060,6 +1060,20 @@ pub fn is_episode_watched(
     Ok(false)
 }
 
+/// Takes a watched mark back whatever the time of the row is, and leaves
+/// its position and time alone: the deletion of the mark went through the
+/// whole server family while this server was away, its time is not known
+/// any more (SYNC-019). Returns false if there was no mark.
+pub fn forget_watched(conn: &Connection, profile: &str, key: &MediaKey) -> Result<bool, Error> {
+    let n = conn.execute(
+        "UPDATE progress SET watched = 0
+         WHERE profile_id = (SELECT id FROM profiles WHERE sync_id = ?1)
+           AND media_key = ?2 AND watched = 1",
+        params![profile, check_key(key)?],
+    )?;
+    Ok(n > 0)
+}
+
 /// Writes a change received from another device (after the LWW merge of
 /// pa-sync). `at_ms` and `device_id` come from the op's HLC. Returns false
 /// if the profile is unknown here or the row already has newer data.
@@ -1140,4 +1154,100 @@ pub fn apply_remote(
         )?,
     };
     Ok(n == 1)
+}
+
+/// The position that won its register (SYNC-020).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergedPosition {
+    pub kind: MediaKind,
+    pub position_ms: u64,
+    pub duration_ms: Option<u64>,
+}
+
+/// A value of the merged sync state with the time and device of its op.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stamped<T> {
+    pub value: T,
+    pub at_ms: i64,
+    pub device_id: String,
+}
+
+/// Writes one title as the merged sync state has it: position and "watched"
+/// each come from the op that won them, so the row does not depend on the
+/// order the ops arrived in ([`apply_remote`] sees one op at a time and
+/// does). A part that is `None` has no op and stays as it is.
+///
+/// With `keep_newer` a row newer than both ops is left alone: it holds a
+/// change that never became an op. Returns true if the row changed; false
+/// too if the profile is unknown here.
+pub fn write_merged(
+    conn: &Connection,
+    profile: &str,
+    key: &MediaKey,
+    position: Option<&Stamped<MergedPosition>>,
+    watched: Option<&Stamped<bool>>,
+    keep_newer: bool,
+) -> Result<bool, Error> {
+    let last = match (position, watched) {
+        (Some(p), Some(w)) if p.at_ms >= w.at_ms => (p.at_ms, &p.device_id),
+        (_, Some(w)) => (w.at_ms, &w.device_id),
+        (Some(p), None) => (p.at_ms, &p.device_id),
+        (None, None) => return Ok(false),
+    };
+    let key_text = check_key(key)?;
+    let Some(profile_id): Option<i64> = conn
+        .query_row(
+            "SELECT id FROM profiles WHERE sync_id = ?1",
+            params![profile],
+            |r| r.get(0),
+        )
+        .optional()?
+    else {
+        return Ok(false);
+    };
+    if position.is_none() && watched.is_some_and(|w| !w.value) {
+        // Nothing was ever played: clear the mark, make no row.
+        let n = conn.execute(
+            "UPDATE progress SET watched = 0, updated_at_ms = ?3, device_id = ?4
+             WHERE profile_id = ?1 AND media_key = ?2 AND watched = 1
+               AND (NOT ?5 OR updated_at_ms <= ?3)",
+            params![profile_id, key_text, last.0, last.1, keep_newer],
+        )?;
+        return Ok(n > 0);
+    }
+    let value = position.map(|p| &p.value);
+    let n = conn.execute(
+        "INSERT INTO progress (profile_id, media_key, source_type, position_ms, duration_ms,
+                               watched, updated_at_ms, device_id)
+         VALUES (?1, ?2, ?3, coalesce(?4, 0), ?5, coalesce(?6, 0), ?7, ?8)
+         ON CONFLICT (profile_id, media_key) DO UPDATE SET
+             source_type = CASE WHEN ?4 IS NULL THEN source_type ELSE ?3 END,
+             position_ms = coalesce(?4, position_ms),
+             duration_ms = coalesce(?5, duration_ms),
+             watched = coalesce(?6, watched),
+             updated_at_ms = ?7,
+             device_id = ?8
+         WHERE (NOT ?9 OR updated_at_ms <= ?7)
+           AND (position_ms <> coalesce(?4, position_ms)
+                OR watched <> coalesce(?6, watched)
+                OR duration_ms IS NOT coalesce(?5, duration_ms)
+                OR updated_at_ms <> ?7)",
+        params![
+            profile_id,
+            key_text,
+            kind_str(value.map_or_else(|| kind_of_key(key), |v| v.kind)),
+            value
+                .map(|v| to_i64(v.position_ms, "position"))
+                .transpose()?,
+            value
+                .and_then(|v| v.duration_ms)
+                .map(|d| to_i64(d, "duration"))
+                .transpose()?,
+            watched.map(|w| w.value),
+            last.0,
+            last.1,
+            keep_newer,
+        ],
+    )?;
+    Ok(n > 0)
 }

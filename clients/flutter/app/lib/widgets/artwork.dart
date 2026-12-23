@@ -88,6 +88,8 @@ class BrandPlaceholder extends StatelessWidget {
                 children: [
                   Text(
                     t,
+                    // Drawn on the art, in its size (BUG-218).
+                    textScaler: TextScaler.noScaling,
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -100,6 +102,7 @@ class BrandPlaceholder extends StatelessWidget {
                   if (subtitle != null)
                     Text(
                       subtitle!,
+                      textScaler: TextScaler.noScaling,
                       style: TextStyle(
                         color: KColors.onArt.withValues(alpha: .6),
                         fontSize: (c.maxWidth * .07).clamp(6.0, 18.0),
@@ -220,6 +223,8 @@ class GeneratedArt extends StatelessWidget {
                 children: [
                   Text(
                     t.toUpperCase(),
+                    // Drawn on the art, in its size (BUG-218).
+                    textScaler: TextScaler.noScaling,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -237,6 +242,7 @@ class GeneratedArt extends StatelessWidget {
                     SizedBox(height: w * .025),
                     Text(
                       subtitle!,
+                      textScaler: TextScaler.noScaling,
                       maxLines: 1,
                       style: TextStyle(
                         color: KColors.onArt.withValues(alpha: .75),

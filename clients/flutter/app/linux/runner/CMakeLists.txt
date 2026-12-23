@@ -8,6 +8,7 @@ project(runner LANGUAGES CXX)
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME}
   "main.cc"
+  "display_window.cc"
   "linux_gpu.cc"
   "mini_window.cc"
   "my_application.cc"

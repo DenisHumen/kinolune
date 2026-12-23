@@ -56,13 +56,21 @@ class _Card extends StatelessWidget {
 /// phone answers; then «Смотреть» takes it. Hidden where sync cannot run
 /// and once this device is in a family.
 class NewDeviceQrPanel extends StatefulWidget {
-  const NewDeviceQrPanel({super.key, this.onDone, this.gapAfter = 0});
+  const NewDeviceQrPanel({
+    super.key,
+    this.onDone,
+    this.gapAfter = 0,
+    this.plain = false,
+  });
 
   /// «Смотреть» after the transfer: ends the first run.
   final VoidCallback? onDone;
 
   /// Space under the panel while it shows (none while hidden).
   final double gapAfter;
+
+  /// Without a card of its own, the code in the middle: inside a sheet.
+  final bool plain;
 
   @override
   State<NewDeviceQrPanel> createState() => _NewDeviceQrPanelState();
@@ -224,14 +232,33 @@ class _NewDeviceQrPanelState extends State<NewDeviceQrPanel> {
         ],
       ),
     );
+    if (widget.plain) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Center(
+            child: QrCodeView(
+              key: const ValueKey('new-device-qr'),
+              data: offer.qr,
+              size: 220,
+            ),
+          ),
+          const SizedBox(height: 20),
+          text,
+        ],
+      );
+    }
     return _Card(
       child: LayoutBuilder(
         builder: (context, c) {
-          final narrow = c.maxWidth < 440;
+          // A TV keeps the row in its half of the screen: the card and
+          // what is under it fit without scrolling.
+          final narrow = c.maxWidth < (d.isTv ? 340 : 440);
           final qr = QrCodeView(
             key: const ValueKey('new-device-qr'),
             data: offer.qr,
-            size: narrow ? 168 : (d.isTv ? 200 : 188),
+            size: narrow || c.maxWidth < 440 ? 168 : (d.isTv ? 200 : 188),
           );
           if (narrow) {
             return Column(

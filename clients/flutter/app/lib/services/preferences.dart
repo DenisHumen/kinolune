@@ -24,6 +24,21 @@ abstract class Preferences {
   /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).
   static const familyOfferSnoozedUntil = 'family_offer_snoozed_until';
 
+  /// SUB-030: 'false' turns the anonymous count of installs off; absent =
+  /// on.
+  static const installCount = 'install_count';
+
+  /// SUB-030: 'shown' once the Home card about the count was on the screen,
+  /// 'answered' after «Понятно», «Выключить» or the switch.
+  static const installCountNotice = 'install_count_notice';
+
+  /// SUB-030: the UTC day counted last; with the day's random id after a
+  /// space while the backend did not answer.
+  static const installCountDay = 'install_count_day';
+
+  /// SUB-030: 'true' after the first count of this install.
+  static const installCountKnown = 'install_count_known';
+
   /// BUG-072: JSON list of the nearby devices already notified about
   /// («Найдено ваше устройство»), `<family>/<name>` (`…/src` once for the
   /// same source), the newest last.
@@ -224,6 +239,10 @@ abstract class Preferences {
   /// ReplayGain mode of music (`off`, `track`, `album`, `auto`); absent =
   /// `auto`.
   static const musicReplayGain = 'music_replay_gain';
+
+  /// MUS-009: `true` gives the audio device to music alone (Windows). Stays
+  /// on this device: it is about its hardware.
+  static const musicExclusive = 'music_exclusive';
 
   /// Size limit of the image cache in bytes (LIB-013); absent = default.
   static const imageCacheMaxBytes = 'image_cache_max_bytes';

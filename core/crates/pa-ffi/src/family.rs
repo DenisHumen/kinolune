@@ -20,10 +20,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pa_catalog as c;
+use pa_catalog::cloud_rounds::{CloudAccess, CloudRounds};
+use pa_catalog::folder_loop::FolderSyncer;
 use pa_discovery::DeviceClass;
 use pa_sync::lan::service::{
     PlatformBonjour, ServiceConfig, ServiceError, ServiceEvent, SyncLibrary, SyncService,
 };
+use pa_sync::proto::PlayState;
 use pa_sync::remote::RemoteAction;
 use pa_sync::seal::SealKey;
 use pa_sync::{Op, OpId};
@@ -134,6 +137,9 @@ pub enum FamilyChange {
     Library,
     /// The list of devices or who is online.
     Devices,
+    /// Own changes wait for the cloud: run
+    /// [`FamilySync::cloud_sync_now`] soon (SYNC-022, SYNC-023).
+    CloudPending,
 }
 
 /// Called on a core thread: return fast.
@@ -145,6 +151,75 @@ pub trait FamilyListener: Send + Sync {
     fn on_playing_elsewhere(&self, device: String, item_id: String);
     /// A phone of the active profile pressed a key of its remote (UI-050).
     fn on_remote(&self, command: FamilyRemoteCommand);
+    /// Where another device of the active profile is in a title this library
+    /// has: every second while it plays, at once on pause and stop
+    /// (SYNC-023). Nothing is stored: the stored progress comes on its own.
+    fn on_playback(&self, playback: FamilyPlayback);
+}
+
+/// A title another device plays now (SYNC-023).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FamilyPlayback {
+    pub item_id: String,
+    pub position_ms: u64,
+    pub duration_ms: Option<u64>,
+    /// `false`: paused, buffering or stopped.
+    pub playing: bool,
+}
+
+/// Sync through a folder all devices of the family reach (SYNC-007,
+/// SYNC-023). The core picks the folder itself (SYNC-015).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FamilyFolder {
+    /// The source with the folder; `None` while none was found.
+    pub source_id: Option<i64>,
+    /// End of the last round that reached the folder (Unix ms).
+    pub last_sync_ms: Option<i64>,
+    /// `unavailable`, `denied`, `full`, `unpaired` or `other`.
+    pub last_error: Option<String>,
+    /// Other devices that write into the folder.
+    pub devices: u32,
+}
+
+impl From<c::FolderSyncStatus> for FamilyFolder {
+    fn from(s: c::FolderSyncStatus) -> Self {
+        Self {
+            source_id: s.source_id,
+            last_sync_ms: s.last_sync_ms,
+            last_error: s.last_error,
+            devices: s.devices,
+        }
+    }
+}
+
+/// Sync through our cloud (Kinolune+, SUB-012, SYNC-023).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FamilyCloud {
+    pub enabled: bool,
+    /// End of the last round that reached the cloud (Unix ms).
+    pub last_sync_ms: Option<i64>,
+    /// `unpaired` (no family), `denied` (no Kinolune+ or the token was
+    /// refused), `unavailable`, `full` or `other`.
+    pub last_error: Option<String>,
+    /// Other devices of the family seen in the cloud.
+    pub devices: u32,
+    /// The subscription ended: the cloud is only read.
+    pub read_only: bool,
+    /// Own changes not in the cloud yet.
+    pub pending: u64,
+}
+
+impl From<c::CloudSyncStatus> for FamilyCloud {
+    fn from(s: c::CloudSyncStatus) -> Self {
+        Self {
+            enabled: s.enabled,
+            last_sync_ms: s.last_sync_ms,
+            last_error: s.last_error,
+            devices: u32::try_from(s.devices).unwrap_or(u32::MAX),
+            read_only: s.read_only,
+            pending: s.pending,
+        }
+    }
 }
 
 /// What the player here does, for the remote on a phone (UI-050).
@@ -280,6 +355,11 @@ impl SyncLibrary for Library {
 pub struct FamilySync {
     service: Arc<SyncService>,
     library: Arc<CoreLibraryBrowser>,
+    /// Folder sync while the app runs, as in the Flutter app (SYNC-023).
+    folder: FolderSyncer,
+    cloud: CloudRounds,
+    /// Has the key that signs cloud requests ([`crate::cloud_device`]).
+    store: Arc<dyn pa_secrets::SecretStore>,
 }
 
 impl FamilySync {
@@ -290,9 +370,17 @@ impl FamilySync {
     ) -> Result<Arc<Self>> {
         library.catalog.set_source_secrets(Arc::clone(&store));
         let sync = Arc::new(Library(Arc::clone(&library.catalog)));
-        let service = Arc::new(SyncService::open(config, store, sync)?);
+        let service = Arc::new(SyncService::open(config, Arc::clone(&store), sync)?);
         library.set_family(&service);
-        Ok(Arc::new(Self { service, library }))
+        let folder = FolderSyncer::start(&library.catalog, &service);
+        let cloud = CloudRounds::start(&library.catalog, &service);
+        Ok(Arc::new(Self {
+            service,
+            library,
+            folder,
+            cloud,
+            store,
+        }))
     }
 
     fn received(&self, r: &pa_sync::lan::service::SetupReceived) -> Result<FamilySetupReceived> {
@@ -369,6 +457,88 @@ impl FamilySync {
         Ok(self.service.start()?)
     }
 
+    /// The app is in front or not: folder sync slows down in the background
+    /// and looks at once when the app comes back.
+    pub fn set_foreground(&self, foreground: bool) {
+        self.folder.set_app_state(foreground, false);
+    }
+
+    /// Sync through a shared folder and how its last round went.
+    pub fn folder_sync(&self) -> Result<FamilyFolder> {
+        let status = self.library.catalog.folder_sync_status();
+        Ok(status.map_err(FamilyError::failed)?.into())
+    }
+
+    /// Sync through the cloud and how its last round went.
+    pub fn cloud_sync(&self) -> Result<FamilyCloud> {
+        let status = self.library.catalog.cloud_sync_status();
+        Ok(status.map_err(FamilyError::failed)?.into())
+    }
+
+    /// Turns sync through the cloud on or off; the app runs
+    /// [`cloud_sync_now`](Self::cloud_sync_now) next.
+    pub fn set_cloud_sync(&self, on: bool) -> Result<FamilyCloud> {
+        let catalog = &self.library.catalog;
+        let status = catalog.set_cloud_sync(on, self.service.device_id());
+        Ok(status.map_err(FamilyError::failed)?.into())
+    }
+
+    /// One round against `base_url` (the account backend) with the `sync`
+    /// service token of `account_id`: after [`FamilyChange::CloudPending`],
+    /// when the backend says that another device wrote, when the app comes
+    /// to the front and every few minutes. Everything is sealed with the
+    /// family's key. Blocks on the network.
+    pub fn cloud_sync_now(
+        &self,
+        base_url: String,
+        account_id: String,
+        service_token: String,
+    ) -> Result<FamilyCloud> {
+        let access = CloudAccess {
+            base_url,
+            account_id,
+            service_token,
+            store: Arc::clone(&self.store),
+        };
+        let status = self
+            .cloud
+            .round(&self.library.catalog, &*self.service, access);
+        Ok(status.map_err(FamilyError::failed)?.into())
+    }
+
+    /// Where the player here is, every second while it plays and at once on
+    /// pause and stop: the other devices move their progress with it, and
+    /// the folder gets it within a second or two (SYNC-014, SYNC-023).
+    /// `false`: nobody could be told (no family, or no synced key yet).
+    pub fn heartbeat(
+        &self,
+        item_id: String,
+        position_ms: u64,
+        duration_ms: Option<u64>,
+        playing: bool,
+    ) -> Result<bool> {
+        self.folder.heartbeat(playing);
+        if !self.service.is_running() {
+            return Ok(false);
+        }
+        let catalog = &self.library.catalog;
+        let Ok(item) = item_id.parse::<c::ItemRef>() else {
+            return Ok(false);
+        };
+        let Some(keys) = catalog.sync_keys(item).map_err(FamilyError::failed)? else {
+            return Ok(false);
+        };
+        let profile = catalog.sync_profile().map_err(FamilyError::failed)?;
+        let state = if playing {
+            PlayState::Playing
+        } else {
+            PlayState::Paused
+        };
+        self.service
+            .heartbeat_keys(&profile, &keys, position_ms, duration_ms, state)?;
+        Ok(true)
+    }
+
     /// The app leaves the foreground.
     pub fn stop(&self) {
         self.service.stop();
@@ -400,6 +570,7 @@ impl FamilySync {
                     ServiceEvent::DevicesChanged | ServiceEvent::Paired { .. } => {
                         listener.on_change(FamilyChange::Devices);
                     }
+                    ServiceEvent::CloudPending => listener.on_change(FamilyChange::CloudPending),
                     ServiceEvent::Takeover(t) => {
                         if catalog.sync_profile().ok().as_ref() != Some(&t.profile) {
                             continue;
@@ -415,6 +586,20 @@ impl FamilySync {
                         if let Some(device) = from {
                             listener.on_playing_elsewhere(device.name, item.to_string());
                         }
+                    }
+                    ServiceEvent::Playback(u) => {
+                        if catalog.sync_profile().ok().as_ref() != Some(&u.profile) {
+                            continue;
+                        }
+                        let Ok(Some(item)) = catalog.item_for_keys(&u.key, &u.aliases) else {
+                            continue;
+                        };
+                        listener.on_playback(FamilyPlayback {
+                            item_id: item.to_string(),
+                            position_ms: u.position_ms,
+                            duration_ms: u.duration_ms,
+                            playing: u.state == PlayState::Playing,
+                        });
                     }
                     ServiceEvent::Remote(r) if r.action == RemoteAction::Command => {
                         let Ok(profile) = catalog.sync_profile() else {

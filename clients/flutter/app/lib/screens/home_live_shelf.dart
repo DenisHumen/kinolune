@@ -45,6 +45,7 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/rolling_count.dart';
 import 'twitch/twitch_browse.dart' show openTwitchChannel;
+import 'twitch/twitch_live_preview.dart';
 import 'twitch/twitch_play.dart' show playTwitch;
 import 'twitch/twitch_widgets.dart'
     show LiveBadge, TwitchAvatar, liveViewersIcon, twitchRowHeight;
@@ -740,6 +741,7 @@ class HomeLiveCard extends StatelessWidget {
                     url: stream.preview(640, 360),
                     seed: 'live-${stream.login}',
                   ),
+                  TwitchLivePreview(login: stream.login, focused: focused),
                   const Positioned(left: 8, top: 8, child: LiveBadge()),
                   // Both pills shrink to fit a narrow card (a TV row).
                   Positioned(

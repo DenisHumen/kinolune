@@ -188,6 +188,8 @@ void main() {
         'tvMode',
         // SUB-023.
         'achievement',
+        // SUB-030.
+        'installCount',
         'nav',
         'app',
         'shell',
@@ -208,6 +210,8 @@ void main() {
         'about',
         'onboarding',
         'secrets',
+        // SRV-016: Twitch on the user's own server.
+        'serverTwitch',
         'browser',
         'profiles',
         'offline',

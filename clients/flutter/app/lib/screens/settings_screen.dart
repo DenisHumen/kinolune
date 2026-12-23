@@ -12,13 +12,20 @@
 // section, simple or rare, in any group. Every row is focusable for the TV
 // remote.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart'
-    show SystemPip, ReplayGainMode, SkipMode, kSkipStepsSeconds;
+    show
+        ReplayGainMode,
+        SkipMode,
+        SystemPip,
+        WindowDisplayMatcher,
+        kSkipStepsSeconds;
 
 import '../achievements/achievements_controller.dart';
 import '../achievements/achievements_ui.dart';
@@ -84,6 +91,7 @@ import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
 import '../services/settings_group.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/named_field.dart';
 
 export '../services/settings_group.dart' show SettingsGroup;
 
@@ -208,23 +216,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onKeyEvent: _fieldKey,
         child: ListenableBuilder(
           listenable: _query,
-          builder: (context, _) => TextField(
-            key: const ValueKey('settings-search'),
+          builder: (context, _) => NamedField(
+            name: l.settingsSearchHint,
             controller: _query,
-            focusNode: _field,
-            textInputAction: TextInputAction.search,
-            style: Theme.of(context).textTheme.bodyLarge,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: l.settingsSearchHint,
-              suffixIcon: _query.text.isEmpty
-                  ? null
-                  : IconButton(
-                      key: const ValueKey('settings-search-clear'),
-                      tooltip: l.commonClear,
-                      onPressed: _query.clear,
-                      icon: const Icon(Icons.close),
-                    ),
+            child: TextField(
+              key: const ValueKey('settings-search'),
+              controller: _query,
+              focusNode: _field,
+              textInputAction: TextInputAction.search,
+              style: Theme.of(context).textTheme.bodyLarge,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: l.settingsSearchHint,
+                suffixIcon: _query.text.isEmpty
+                    ? null
+                    : IconButton(
+                        key: const ValueKey('settings-search-clear'),
+                        tooltip: l.commonClear,
+                        onPressed: _query.clear,
+                        icon: const Icon(Icons.close),
+                      ),
+              ),
             ),
           ),
         ),
@@ -1103,6 +1115,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
       advanced: true,
       terms: [
         l.settingsPrivacyTitle,
+        if (services.installCount != null) l.settingsInstallCount,
         l.settingsPrivacySecrets,
         l.settingsPrivacyClearSearch,
         l.settingsPrivacyPolicy,
@@ -1540,8 +1553,11 @@ class _PlaybackSection extends StatelessWidget {
           ),
         ),
         // PLAY-AND-005: frame rate and resolution of the TV.
-        // PLAY-DSK-008: the monitor of a Windows computer.
-        if (currentDesktopOs == DesktopOs.windows)
+        // PLAY-DSK-008: the monitor of a computer; on Linux where the
+        // desktop lets it be changed.
+        if (currentDesktopOs == DesktopOs.windows ||
+            currentDesktopOs == DesktopOs.linux &&
+                WindowDisplayMatcher.available)
           monitorFrameRateTile(context)
         else if (FormFactorScope.of(context) == FormFactor.tv)
           ...displayMatchTiles(context),
@@ -1745,6 +1761,15 @@ class _MusicSection extends StatelessWidget {
           },
           onChanged: (m) => services.setMusicAudio(replayGain: m),
         ),
+        if (AppServices.musicExclusiveAvailable)
+          SettingsSwitchTile(
+            key: const ValueKey('settings-music-exclusive'),
+            icon: Icons.high_quality_outlined,
+            title: l.settingsMusicExclusive,
+            subtitle: l.settingsMusicExclusiveSubtitle,
+            value: profile.exclusive,
+            onChanged: (v) => services.setMusicAudio(exclusive: v),
+          ),
         // MUS-015: the 10-band equalizer of the profile.
         const EqualizerTile(),
         // MUS-006: LRCLIB for lyrics the files do not have (privacy).
@@ -2475,6 +2500,7 @@ class _PrivacySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
+    final installCount = services.installCount;
     final l = context.l10n;
     return SettingsSection(
       key: const ValueKey('settings-section-privacy'),
@@ -2482,10 +2508,25 @@ class _PrivacySection extends StatelessWidget {
       title: l.settingsPrivacyTitle,
       children: [
         Text(
-          l.settingsPrivacyBody(kAppName),
+          installCount == null
+              ? l.settingsPrivacyBody(kAppName)
+              : l.settingsPrivacyBodyCounted(kAppName),
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 8),
+        // SUB-030: the anonymous count, only in builds with our backend.
+        if (installCount != null)
+          ListenableBuilder(
+            listenable: installCount,
+            builder: (context, _) => SettingsSwitchTile(
+              key: const ValueKey('settings-install-count'),
+              icon: Icons.bar_chart_rounded,
+              title: l.settingsInstallCount,
+              subtitle: l.settingsInstallCountSubtitle,
+              value: installCount.on,
+              onChanged: (v) => unawaited(installCount.setOn(v)),
+            ),
+          ),
         // CORE-007: OS keychain or the encrypted fallback file.
         if (services.secretStorage.known)
           SettingsTile(

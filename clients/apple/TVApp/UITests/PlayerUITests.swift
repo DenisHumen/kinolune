@@ -41,11 +41,11 @@ final class PlayerUITests: XCTestCase {
         XCTAssertTrue(app.buttons[card].waitForExistence(timeout: 20))
         remote.press(.down)
         for _ in 0 ..< rightPresses { remote.press(.right) }
-        XCTAssertTrue(app.buttons[card].hasFocus)
+        XCTAssertTrue(app.buttons[card].takesFocus())
         remote.press(.select)
         let play = app.buttons["detail-play"]
         XCTAssertTrue(play.waitForExistence(timeout: 10))
-        XCTAssertTrue(play.hasFocus)
+        XCTAssertTrue(play.takesFocus())
         remote.press(.select)
     }
 
@@ -86,16 +86,16 @@ final class PlayerUITests: XCTestCase {
         // Down opens the panel on Info; right moves to Subtitles.
         remote.press(.down)
         XCTAssertTrue(app.descendants(matching: .any)["player-panel"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["player-tab-info"].hasFocus)
+        XCTAssertTrue(app.buttons["player-tab-info"].takesFocus())
         shot("panel-info")
         remote.press(.right)
-        XCTAssertTrue(app.buttons["player-tab-subtitles"].hasFocus)
+        XCTAssertTrue(app.buttons["player-tab-subtitles"].takesFocus())
         remote.press(.down)
         let off = app.buttons["player-option-sub-off"]
         XCTAssertTrue(off.waitForExistence(timeout: 5))
         // Down lands on the option under the tab; left reaches the first.
         for _ in 0 ..< 4 where !off.hasFocus { remote.press(.left) }
-        XCTAssertTrue(off.hasFocus)
+        XCTAssertTrue(off.takesFocus())
         XCTAssertTrue(off.isSelected, "no subtitles at the start")
         let subtitleTracks = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'player-option-sub-' AND NOT identifier BEGINSWITH 'player-option-sub-delay' AND identifier != 'player-option-sub-off'"
@@ -110,13 +110,13 @@ final class PlayerUITests: XCTestCase {
         // Up to the tabs, right to Audio, pick the second track.
         remote.press(.up)
         remote.press(.right)
-        XCTAssertTrue(app.buttons["player-tab-audio"].hasFocus)
+        XCTAssertTrue(app.buttons["player-tab-audio"].takesFocus())
         remote.press(.down)
         let audioTracks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player-option-audio-'"))
         XCTAssertEqual(audioTracks.count, 2, "two audio tracks")
         XCTAssertTrue(audioTracks.element(boundBy: 0).isSelected)
         for _ in 0 ..< 3 where !audioTracks.element(boundBy: 0).hasFocus { remote.press(.left) }
-        XCTAssertTrue(audioTracks.element(boundBy: 0).hasFocus)
+        XCTAssertTrue(audioTracks.element(boundBy: 0).takesFocus())
         remote.press(.right)
         remote.press(.select)
         wait(audioTracks.element(boundBy: 1), "selected == true", timeout: 5)
@@ -187,7 +187,7 @@ final class PlayerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["source-password-title"].label.contains("Fixture NAS"))
         shot("source-password")
         let field = app.secureTextFields["source-password-field"]
-        XCTAssertTrue(field.hasFocus)
+        XCTAssertTrue(field.takesFocus())
         // Select opens the tvOS keyboard; type and confirm.
         remote.press(.select)
         app.typeText("fixture-only")

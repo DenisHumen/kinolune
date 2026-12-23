@@ -14,6 +14,7 @@ publish.workspace = true
 server-tests = []
 
 [dependencies]
+base64.workspace = true
 pa-cloud = { path = "../pa-cloud" }
 pa-dlna = { path = "../pa-dlna" }
 pa-jellyfin = { path = "../pa-jellyfin" }
@@ -21,6 +22,8 @@ pa-lan-probe = { path = "../pa-lan-probe" }
 pa-nextcloud = { path = "../pa-nextcloud" }
 pa-library = { path = "../pa-library" }
 pa-plex = { path = "../pa-plex" }
+# SUB-033: the device key of a cloud account and its request proofs.
+pa-plus-token = { path = "../pa-plus-token" }
 pa-remote = { path = "../pa-remote" }
 # NET-024: sources as targets of the availability monitor.
 pa-runtime = { path = "../pa-runtime" }

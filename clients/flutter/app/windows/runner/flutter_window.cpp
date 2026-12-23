@@ -6,6 +6,7 @@
 #include <optional>
 #include <thread>
 
+#include "audio_formats.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "launch_links.h"
 
@@ -111,6 +112,10 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  // PLAY-DSK-003: HDR video in full screen.
+  video_window_ = std::make_unique<VideoWindow>(
+      GetHandle(), flutter_controller_->engine()->messenger());
+
   // UI-022: `take` gives Dart the arguments of second starts that came
   // before it listened; new ones arrive as `open` (OpenLinks).
   links_channel_ =
@@ -212,6 +217,23 @@ bool FlutterWindow::OnCreate() {
         } else if (method == "dim") {
           mini_window_->Dim(map != nullptr && Flag(*map, "on"));
           result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+
+  // PLAY-DSK-004: the formats the audio device takes untouched.
+  passthrough_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "app.kinolune/audio_passthrough",
+          &flutter::StandardMethodCodec::GetInstance());
+  passthrough_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        if (call.method_name() == "spdif") {
+          result->Success(flutter::EncodableValue(PassthroughFormats()));
         } else {
           result->NotImplemented();
         }
@@ -333,6 +355,8 @@ void FlutterWindow::SendMediaCommand(SystemMedia::Command command,
 }
 
 void FlutterWindow::OnDestroy() {
+  video_window_ = nullptr;
+  passthrough_channel_ = nullptr;
   display_mode_ = nullptr;
   display_channel_ = nullptr;
   system_media_ = nullptr;
@@ -364,6 +388,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     SendMediaCommand(static_cast<SystemMedia::Command>(wparam),
                      static_cast<int64_t>(lparam));
     return 0;
+  }
+
+  if (video_window_) {
+    video_window_->OnMessage(message);
   }
 
   // Give Flutter, including plugins, an opportunity to handle window messages.

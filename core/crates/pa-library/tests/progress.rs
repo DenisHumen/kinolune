@@ -935,6 +935,32 @@ fn remote_changes_follow_lww_and_monotonic_watched() {
         key: k,
     };
     assert!(!progress::apply_remote(&conn, &stranger, T0, "tv").unwrap());
+
+    // SYNC-019: the mark goes although the position is newer.
+    let key: MediaKey = "tmdb:movie:77".parse().unwrap();
+    let mark = ProgressChange::Watched {
+        profile: "default".into(),
+        key: key.clone(),
+    };
+    let later = ProgressChange::Position {
+        profile: "default".into(),
+        key: key.clone(),
+        kind: MediaKind::Movie,
+        position_ms: 5_000,
+        duration_ms: None,
+    };
+    progress::apply_remote(&conn, &mark, T0, "tv").unwrap();
+    progress::apply_remote(&conn, &later, T0 + 9, "tv").unwrap();
+    assert!(progress::forget_watched(&conn, "default", &key).unwrap());
+    assert!(!progress::forget_watched(&conn, "default", &key).unwrap());
+    let row: (i64, bool, i64) = conn
+        .query_row(
+            "SELECT position_ms, watched, updated_at_ms FROM progress WHERE media_key = ?1",
+            [key.to_string()],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(row, (5_000, false, T0 + 9));
 }
 
 #[test]
@@ -953,4 +979,59 @@ fn hidden_column_comes_from_a_lib_011_migration() {
             .iter()
             .any(|m| m.name.contains("LIB-011") && m.version > 202_611_141_200)
     );
+}
+
+/// SYNC-020: the row comes from the ops that won, whatever was there.
+#[test]
+fn a_merged_title_does_not_depend_on_what_was_written_before() {
+    use pa_library::progress::{MergedPosition, Stamped, write_merged};
+    let stamp = |at_ms| Stamped {
+        value: MergedPosition {
+            kind: MediaKind::Movie,
+            position_ms: 5_000,
+            duration_ms: Some(100_000),
+        },
+        at_ms,
+        device_id: "tv".to_owned(),
+    };
+    let mark = |value, at_ms| Stamped {
+        value,
+        at_ms,
+        device_id: "phone".to_owned(),
+    };
+    let k = key("tmdb:movie:7");
+    let row = |conn: &Connection| {
+        let p = progress::get(conn, 1, &k).unwrap().unwrap();
+        (p.position_ms, p.duration_ms, p.watched, p.updated_at_ms)
+    };
+    let unmarked = mark(false, T0 + 5);
+    for watched_before in [false, true] {
+        let conn = pa_library::open_in_memory().unwrap();
+        if watched_before {
+            let was = mark(true, T0 + 1);
+            assert!(write_merged(&conn, "default", &k, None, Some(&was), false).unwrap());
+        }
+        let pos = stamp(T0 + 3);
+        let write = |keep| write_merged(&conn, "default", &k, Some(&pos), Some(&unmarked), keep);
+        assert!(write(false).unwrap());
+        assert_eq!(row(&conn), (5_000, Some(100_000), false, T0 + 5));
+        assert!(!write(false).unwrap(), "nothing left to change");
+        // A change that never became an op is newer: kept only on request.
+        conn.execute(
+            "UPDATE progress SET position_ms = 9000, updated_at_ms = ?1",
+            [T0 + 99],
+        )
+        .unwrap();
+        assert!(!write(true).unwrap());
+        assert_eq!(row(&conn).0, 9_000);
+        assert!(write(false).unwrap());
+        assert_eq!(row(&conn).0, 5_000);
+    }
+    // Unmarking what was never played makes no row.
+    let conn = pa_library::open_in_memory().unwrap();
+    assert!(!write_merged(&conn, "default", &k, None, Some(&unmarked), false).unwrap());
+    assert!(progress::get(&conn, 1, &k).unwrap().is_none());
+    // Nor does a profile this library does not know.
+    let pos = stamp(T0);
+    assert!(!write_merged(&conn, "nobody", &k, Some(&pos), None, false).unwrap());
 }

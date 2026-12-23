@@ -898,6 +898,7 @@ source = "blender"
 path = "external/blender/sintel_trailer-1080p.mp4"
 url = "https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4"
 size = 14621544
+sha256 = "34bbd52a4b89fdf63c8ace50b268da26653a59508288100cd3c23de276db7931"
 what = "Sintel, трейлер 1080p H.264 + AAC: реальная картинка и звук"
 used_by = ["QA-003", "PLAY-DSK-002", "PLAY-AND-002"]
 streams = [{ type = "video", codec = "h264", width = 1920 }, { type = "audio", codec = "aac" }]
@@ -908,6 +909,7 @@ source = "blender"
 path = "external/blender/Sintel_Trailer.480p.DivX_Home_Theater.divx"
 url = "https://download.blender.org/durian/trailer/Sintel_Trailer.480p.DivX_Home_Theater.divx"
 size = 10847244
+sha256 = "057011242dc3755823b4b34c51016c4012ffc1a5ab192dfe0dd69c0e4a52cb4f"
 what = "Реальный DivX (MPEG-4 ASP в AVI): fallback-путь Android"
 used_by = ["PLAY-AND-007"]
 
@@ -917,6 +919,7 @@ source = "blender"
 path = "external/blender/Sintel_Trailer1.1080p.DivX_Plus_HD.mkv"
 url = "https://download.blender.org/durian/trailer/Sintel_Trailer1.1080p.DivX_Plus_HD.mkv"
 size = 28211131
+sha256 = "c2ea5475b6772ca30307715cb104aece1e88cc3c73ce23348c4232ecd04a20f6"
 what = "Реальный MKV 1080p (DivX Plus HD) с несколькими дорожками"
 used_by = ["PLAY-005", "QA-003"]
 

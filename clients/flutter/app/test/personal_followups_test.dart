@@ -120,7 +120,7 @@ Future<ManagedSource> _addLocal(AppServices s) => s.createSource(
   const SourceDraft(
     type: SourceType.local,
     name: 'Видео с телефона',
-    address: '/media/phone',
+    address: '/phone',
   ),
 );
 

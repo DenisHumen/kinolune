@@ -7,11 +7,13 @@ project(runner LANGUAGES CXX)
 #
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
+  "audio_formats.cpp"
   "display_mode.cpp"
   "flutter_window.cpp"
   "main.cpp"
   "mini_window.cpp"
   "utils.cpp"
+  "video_window.cpp"
   "win32_window.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
   "Runner.rc"
@@ -36,8 +38,12 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
+# PLAY-DSK-003: whether the monitor shows HDR.
+target_link_libraries(${BINARY_NAME} PRIVATE "dxgi.lib")
 # DSN-031: RegGetValueW (the system "Transparency effects" switch).
 target_link_libraries(${BINARY_NAME} PRIVATE "advapi32.lib")
+# PLAY-DSK-004: CoCreateInstance (what the audio device takes).
+target_link_libraries(${BINARY_NAME} PRIVATE "ole32.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # PLAY-DSK-006: the Windows media panel. A target of its own: C++/WinRT needs

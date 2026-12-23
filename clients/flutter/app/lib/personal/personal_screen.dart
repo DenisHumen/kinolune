@@ -52,6 +52,7 @@ import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/video_frame_image.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/named_field.dart';
 
 /// The «Личные медиа» section root.
 class PersonalScreen extends StatefulWidget {
@@ -545,6 +546,9 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
   List<MediaCategory> _categories = const [];
   List<MediaTag> _tags = const [];
   PersonalFilter _filter = const PersonalFilter();
+
+  /// The sheet «Загрузить» is open: its button waits.
+  bool _choosing = false;
   PersonalSort _sort = PersonalSort.added;
   final _search = TextEditingController();
 
@@ -942,20 +946,24 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                 d.pageInsets.right,
                 4,
               ),
-              child: TextField(
-                key: const ValueKey('personal-search'),
+              child: NamedField(
+                name: l.personalSearch,
                 controller: _search,
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search),
-                  hintText: l.personalSearch,
-                  isDense: true,
-                ),
-                onChanged: (t) => _setFilter(
-                  PersonalFilter(
-                    categories: f.categories,
-                    tags: f.tags,
-                    ratings: f.ratings,
-                    text: t,
+                child: TextField(
+                  key: const ValueKey('personal-search'),
+                  controller: _search,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: l.personalSearch,
+                    isDense: true,
+                  ),
+                  onChanged: (t) => _setFilter(
+                    PersonalFilter(
+                      categories: f.categories,
+                      tags: f.tags,
+                      ratings: f.ratings,
+                      text: t,
+                    ),
                   ),
                 ),
               ),
@@ -983,7 +991,8 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
             null => null,
           },
         ),
-        floatingActionButton: Services.of(context).filesControl == null
+        floatingActionButton:
+            _choosing || Services.of(context).filesControl == null
             ? null
             : FloatingActionButton.extended(
                 key: const ValueKey('personal-upload'),
@@ -999,6 +1008,8 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
   /// UI-039: on a phone or a tablet also from a computer's browser.
   Future<void> _upload() async {
     final l = context.l10n;
+    // The white button would shine through the glass of the sheet.
+    setState(() => _choosing = true);
     final from = FormFactorScope.of(context) == FormFactor.desktop
         ? 'files'
         : await showKSheet<String>(
@@ -1030,7 +1041,9 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
               ),
             ),
           );
-    if (from == null || !mounted) return;
+    if (!mounted) return;
+    setState(() => _choosing = false);
+    if (from == null) return;
     if (from == 'web') {
       await openWebUpload(context, _library);
       return;

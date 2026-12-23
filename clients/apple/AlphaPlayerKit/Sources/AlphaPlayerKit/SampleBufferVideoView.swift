@@ -15,6 +15,7 @@ import AVKit
 /// A view that shows a `SampleBufferEngine`.
 public final class SampleBufferVideoView: UIView {
     private weak var engine: SampleBufferEngine?
+    private var textLayer: TextSubtitleLayer?
 
     #if os(tvOS)
     /// Match Content. On by default; the system applies it only if the user
@@ -39,9 +40,11 @@ public final class SampleBufferVideoView: UIView {
     public func attach(_ engine: SampleBufferEngine?) {
         self.engine?.onVideoChanged(nil)
         self.engine?.displayLayer.removeFromSuperlayer()
+        self.engine?.subtitles.layer.removeFromSuperlayer()
         self.engine = engine
         if let engine {
             layer.addSublayer(engine.displayLayer)
+            layer.addSublayer(engine.subtitles.layer)
             #if os(tvOS)
             engine.onVideoChanged { [weak self] in
                 DispatchQueue.main.async { self?.updateDisplayCriteria() }
@@ -54,12 +57,27 @@ public final class SampleBufferVideoView: UIView {
         #endif
     }
 
+    /// Shows text subtitles over the picture, for an app without its own
+    /// label. ASS, PGS and VobSub are always drawn.
+    public func showTextSubtitles() {
+        guard textLayer == nil else { return }
+        let text = TextSubtitleLayer()
+        textLayer = text
+        engine?.setSubtitleTextHandler { [weak text] string in
+            DispatchQueue.main.async { text?.show(string) }
+        }
+        layer.addSublayer(text)
+        setNeedsLayout()
+    }
+
     override public func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         engine?.displayLayer.frame = bounds
         CATransaction.commit()
+        engine?.subtitles.layOut(in: bounds, scale: traitCollection.displayScale, bottomUp: false)
+        textLayer?.layOut(in: bounds, scale: traitCollection.displayScale, bottomUp: false)
     }
 
     #if os(tvOS)
@@ -94,6 +112,7 @@ import AppKit
 /// displays).
 public final class SampleBufferVideoView: NSView {
     private weak var engine: SampleBufferEngine?
+    private var textLayer: TextSubtitleLayer?
 
     public init(engine: SampleBufferEngine) {
         super.init(frame: .zero)
@@ -109,8 +128,25 @@ public final class SampleBufferVideoView: NSView {
     /// Shows `engine`, or nothing.
     public func attach(_ engine: SampleBufferEngine?) {
         self.engine?.displayLayer.removeFromSuperlayer()
+        self.engine?.subtitles.layer.removeFromSuperlayer()
         self.engine = engine
-        if let engine { layer?.addSublayer(engine.displayLayer) }
+        if let engine {
+            layer?.addSublayer(engine.displayLayer)
+            layer?.addSublayer(engine.subtitles.layer)
+        }
+        needsLayout = true
+    }
+
+    /// Shows text subtitles over the picture, for an app without its own
+    /// label. ASS, PGS and VobSub are always drawn.
+    public func showTextSubtitles() {
+        guard textLayer == nil else { return }
+        let text = TextSubtitleLayer()
+        textLayer = text
+        engine?.setSubtitleTextHandler { [weak text] string in
+            DispatchQueue.main.async { text?.show(string) }
+        }
+        layer?.addSublayer(text)
         needsLayout = true
     }
 
@@ -120,6 +156,13 @@ public final class SampleBufferVideoView: NSView {
         CATransaction.setDisableActions(true)
         engine?.displayLayer.frame = bounds
         CATransaction.commit()
+        engine?.subtitles.layOut(in: bounds, scale: window?.backingScaleFactor ?? 2, bottomUp: true)
+        textLayer?.layOut(in: bounds, scale: window?.backingScaleFactor ?? 2, bottomUp: true)
+    }
+
+    override public func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
     }
 
     private func setUp() {
