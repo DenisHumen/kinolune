@@ -4011,6 +4011,10 @@
   "@menuBack": {
     "description": "macOS menu bar, View: goes back like Esc (⌘[)."
   },
+  "menuClearRecent": "Clear Menu",
+  "@menuClearRecent": {
+    "description": "macOS menu bar, File → Open Recent: forgets the files opened before."
+  },
   "menuCloseWindow": "Close Window",
   "@menuCloseWindow": {
     "description": "macOS menu bar, File: closes the window (⌘W)."
@@ -4036,6 +4040,14 @@
   "menuNext": "Next",
   "@menuNext": {
     "description": "macOS menu bar, Playback: next track or episode (⌥⌘→)."
+  },
+  "menuOpen": "Open…",
+  "@menuOpen": {
+    "description": "macOS menu bar, File: chooses video, music or subtitle files to play (⌘O)."
+  },
+  "menuOpenRecent": "Open Recent",
+  "@menuOpenRecent": {
+    "description": "macOS menu bar, File: submenu with the files opened before."
   },
   "menuPlayPause": "Play/Pause",
   "@menuPlayPause": {
@@ -4063,7 +4075,7 @@
   },
   "menuSources": "Sources…",
   "@menuSources": {
-    "description": "macOS menu bar, File: opens the Sources screen (⌘O)."
+    "description": "macOS menu bar, File: opens the Sources screen (⇧⌘O)."
   },
   "menuStop": "Stop",
   "@menuStop": {
@@ -5312,6 +5324,14 @@
   },
   "onboardingTransfer": "Transfer from another device",
   "onboardingTryDemo": "Try the demo library",
+  "openFilesMissing": "File not found",
+  "@openFilesMissing": {
+    "description": "A file of File → Open Recent is gone or its disk is not connected."
+  },
+  "openFilesNoVideo": "No video next to these subtitles",
+  "@openFilesNoVideo": {
+    "description": "The user opened a subtitle file and no video with its name lies beside it."
+  },
   "osUpdateCurrent": "Installed now: {version}",
   "@osUpdateCurrent": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036).",

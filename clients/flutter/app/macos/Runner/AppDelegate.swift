@@ -19,6 +19,13 @@ class AppDelegate: FlutterAppDelegate {
     return true
   }
 
+  /// UI-079: files from the Finder and the Dock icon, and `kinolune://` links.
+  override func application(_ application: NSApplication, open urls: [URL]) {
+    LaunchLinks.shared.open(urls: urls)
+    // The Dock lists recent files past App Lock and the profiles.
+    NSDocumentController.shared.clearRecentDocuments(nil)
+  }
+
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
   }

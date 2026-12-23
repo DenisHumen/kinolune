@@ -70,9 +70,13 @@ import '../widgets/k_overlays.dart';
 /// devices where the title is; a newer position of another device wins
 /// over [startPositionMs] unless [fromStart]. The progress saves are also
 /// the heartbeats of the session ([HandoffController.report]).
+///
+/// [opened] (UI-079): the files the user opened together, this item first;
+/// they play one after another instead of the next episode.
 Future<void> playVideo(
   BuildContext context,
   LibraryItem original, {
+  List<OpenedFile> opened = const [],
   int startPositionMs = 0,
   bool fromStart = false,
   ServerTranscode? transcode,
@@ -105,7 +109,7 @@ Future<void> playVideo(
     fromStart: fromStart,
   );
   if (!context.mounted) return;
-  final request = await _request(
+  var request = await _request(
     services,
     l,
     item,
@@ -113,6 +117,9 @@ Future<void> playVideo(
     transcode: transcode,
     disc: disc,
   );
+  if (opened.isNotEmpty) {
+    request = request.withOpenedSubtitles(opened.first.subtitles);
+  }
   if (!context.mounted) return;
   // UI-014: track panels across the top with tabs for the remote.
   final tv = FormFactorScope.of(context) == FormFactor.tv;
@@ -176,7 +183,8 @@ Future<void> playVideo(
           ),
           onProgress: _saver(services, item, reporter, engineRef, trakt),
           // PLAY-012: «На телевизор» from the player continues there.
-          osdActions: tv
+          // Not in a queue with files the library does not know (UI-079).
+          osdActions: tv || opened.any((f) => f.item == null)
               ? null
               : (context) => [
                   CastButton(
@@ -189,7 +197,16 @@ Future<void> playVideo(
                     ),
                   ),
                 ],
-          loadNext: _nextLoader(services, l, item, reporter, engineRef, trakt),
+          loadNext: opened.length > 1
+              ? _openedLoader(
+                  services,
+                  l,
+                  opened.sublist(1),
+                  reporter,
+                  engineRef,
+                  trakt,
+                )
+              : _nextLoader(services, l, item, reporter, engineRef, trakt),
           // QA-015: off only stops the countdown; «Далее» stays.
           continuousPlayback: services.continuousPlayback.value,
           subtitleSettings: services.subtitleSettings,
@@ -653,36 +670,135 @@ Future<UpNextItem?> Function()? _nextLoader(
   };
 }
 
+/// A video the user opened from outside the app (UI-079).
+class OpenedFile {
+  const OpenedFile(this.path, {this.item, this.subtitles = const []});
+
+  final String path;
+
+  /// The title of the library the file belongs to, playing this very file.
+  final LibraryItem? item;
+
+  /// Subtitle files opened together with it.
+  final List<ExternalSubtitle> subtitles;
+
+  /// The file as it is, outside the library.
+  PlayRequest get request => PlayRequest(
+    uri: path,
+    title: path.split(RegExp(r'[\\/]')).last,
+  ).withOpenedSubtitles(subtitles);
+}
+
+/// Plays [files] one after another (UI-079): a file of the library as its
+/// title, from the saved position; any other one without progress.
+Future<void> playOpenedFiles(
+  BuildContext context,
+  List<OpenedFile> files,
+) async {
+  final first = files.first;
+  final item = first.item;
+  if (item == null) {
+    return playLooseFile(
+      context,
+      first.request,
+      audio: false,
+      after: files.sublist(1),
+    );
+  }
+  final library = Services.read(context).library;
+  final start = resumePositionMs(await library.progress(item.id));
+  if (!context.mounted) return;
+  await playVideo(context, item, opened: files, startPositionMs: start);
+}
+
+/// Up Next of files opened together (UI-079): [files] in their order. One
+/// that cannot be played is left out.
+Future<UpNextItem?> Function()? _openedLoader(
+  AppServices services,
+  AppLocalizations l,
+  List<OpenedFile> files,
+  JellyfinReporter reporter, [
+  _EngineRef? playing,
+  TraktScrobbler? trakt,
+]) {
+  final at = files.indexWhere((f) => f.item?.unplayable == null);
+  if (at < 0) return null;
+  final next = files[at];
+  final item = next.item;
+  final handoff = services.handoff;
+  return () async {
+    final loadNext = _openedLoader(
+      services,
+      l,
+      files.sublist(at + 1),
+      reporter,
+      playing,
+      trakt,
+    );
+    if (item == null) {
+      return UpNextItem(
+        request: next.request,
+        onProgress: (_, _) {},
+        // The other devices do not hear about this file.
+        onStart: () {
+          reporter.close();
+          handoff.end();
+        },
+        loadNext: loadNext,
+      );
+    }
+    final start = resumePositionMs(await services.library.progress(item.id));
+    final request = await _request(services, l, item, start, eager: false);
+    return UpNextItem(
+      request: request.withOpenedSubtitles(next.subtitles),
+      onProgress: _saver(services, item, reporter, playing, trakt),
+      // After a file outside the library there is no session to go on with.
+      onStart: () {
+        if (handoff.playingItemId != null) return;
+        handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
+      },
+      loadNext: loadNext,
+    );
+  };
+}
+
 /// Starts [tracks] from [index] in the music player.
 void playTracks(BuildContext context, List<LibraryItem> tracks, int index) {
-  Services.read(context).music.play([
-    for (final t in tracks)
-      PlayRequest(
-        uri: t.playbackUri,
-        itemId: t.id,
-        title: t.title,
-        artist: t.artist,
-        album: t.album,
-        artworkUri: t.posterUrl,
-        durationMs: t.durationMs,
-      ),
-  ], index: index);
+  Services.read(context).music
+      .play([for (final t in tracks) trackRequest(t)], index: index);
 }
+
+/// [t] for the music player.
+PlayRequest trackRequest(LibraryItem t) => PlayRequest(
+  uri: t.playbackUri,
+  itemId: t.id,
+  title: t.title,
+  artist: t.artist,
+  album: t.album,
+  artworkUri: t.posterUrl,
+  durationMs: t.durationMs,
+);
 
 /// Plays a file outside the library (the file browser, "Open with
 /// Kinolune", UI-022): audio in the music player, video in the fullscreen
-/// player without progress.
+/// player without progress. [after]: what plays next (UI-079).
 Future<void> playLooseFile(
   BuildContext context,
   PlayRequest request, {
   required bool audio,
+  List<OpenedFile> after = const [],
 }) async {
   final services = Services.read(context);
+  final l = context.l10n;
   if (audio) {
     services.music.play([request]);
     return;
   }
   services.music.pause();
+  // A title of the library may be among what plays next.
+  final known = after.any((f) => f.item != null);
+  final reporter = JellyfinReporter(services.jellyfin);
+  final trakt = known ? TraktScrobbler(services.trakt) : null;
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
@@ -690,13 +806,21 @@ Future<void> playLooseFile(
         request: request,
         // A file outside the library has no progress to keep.
         onProgress: (_, _) {},
-        engineFactory: services.playerEngineFactory,
+        engineFactory: known
+            ? services.handoff.engineFactory(services.playerEngineFactory)
+            : services.playerEngineFactory,
+        loadNext: _openedLoader(services, l, after, reporter, null, trakt),
+        continuousPlayback: services.continuousPlayback.value,
         subtitleSettings: services.subtitleSettings,
         subtitleLanguages: services.subtitleLanguages,
         seekStep: Duration(seconds: services.skipSeconds.value),
       ),
     ),
   );
+  if (!known) return;
+  reporter.close();
+  trakt?.close();
+  services.handoff.end();
 }
 
 void openNowPlaying(BuildContext context) {
