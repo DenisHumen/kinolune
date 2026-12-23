@@ -93,10 +93,11 @@ class NoticeFeeds {
   int? _profileId;
   AvailabilityNotices? _availability;
 
-  /// Follows the events once [services] has loaded.
+  /// Follows the events once [services] has all of its services (UI-076):
+  /// that is before sync starts, so none of its events is missed.
   void start() {
     if (_started || _disposed) return;
-    if (!services.loaded) {
+    if (!services.loaded || !services.joined) {
       services.addListener(_waitLoaded);
       return;
     }
@@ -147,7 +148,7 @@ class NoticeFeeds {
   }
 
   void _waitLoaded() {
-    if (!services.loaded) return;
+    if (!services.loaded || !services.joined) return;
     services.removeListener(_waitLoaded);
     start();
   }

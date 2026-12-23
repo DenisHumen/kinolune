@@ -87,6 +87,8 @@ Future<int> setEpisodesWatched(
     messenger?.showSnackBar(SnackBar(content: Text(l.detailActionFailed)));
     return 0;
   }
+  // UI-076: a mark made on the first screen reaches the server too.
+  if (!services.joined) await services.waitJoined();
   final server = services.jellyfin;
   _toServer(server, [for (final s in before) (s.itemId, watched)]);
   if (!undo || before.isEmpty) return before.length;

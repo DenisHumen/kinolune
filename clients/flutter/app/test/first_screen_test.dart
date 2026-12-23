@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// UI-076: the first screen does not wait for anything but this device. Here
+// every service, the keychain and the network hang for good, and Home with
+// the library is there all the same; then the services join and nothing on
+// the screen moves. The other half of the rule, what main() may await at
+// all, is test/start_order_test.dart.
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/app.dart';
+import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
+import 'package:kinolune/fakes/fake_source_manager.dart';
+import 'package:kinolune/fakes/fake_twitch.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/onboarding_screen.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/availability.dart';
+import 'package:kinolune/sources/discovery.dart';
+import 'package:kinolune/start/app_start.dart';
+import 'package:kinolune/start/late_device_sync.dart';
+import 'package:kinolune/start/late_sources.dart';
+import 'package:kinolune/start/late_twitch_backend.dart';
+import 'package:kinolune/start/start_device.dart';
+import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/twitch/twitch_backend.dart';
+import 'package:pa_design/pa_design.dart' show PaPerformanceProfile;
+import 'package:material_ui/material_ui.dart';
+
+import 'support/test_app.dart';
+
+/// A keychain that is locked and never answers.
+class _HungStore implements SecureStore {
+  int asked = 0;
+
+  Future<Never> _hang() {
+    asked++;
+    return Completer<Never>().future;
+  }
+
+  @override
+  Future<String?> read(String key) => _hang();
+
+  @override
+  Future<void> write(String key, String? value) => _hang();
+}
+
+/// No connection ever ends.
+class _HungNetwork extends HttpOverrides {
+  int asked = 0;
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)
+        ..connectionFactory = (url, proxyHost, proxyPort) {
+          asked++;
+          return Completer<ConnectionTask<Socket>>().future;
+        };
+}
+
+const _desktop = Size(1280, 800);
+final _hero = find.byKey(const ValueKey('home-hero'));
+
+AppStart _start({
+  FormFactor formFactor = FormFactor.desktop,
+  Preferences? preferences,
+  SecureStore? store,
+  bool empty = false,
+}) => AppStart(
+  device: StartDevice(
+    formFactor: formFactor,
+    performance: PaPerformanceProfile.full,
+    dataDir: Directory.systemTemp.path,
+  ),
+  library: empty ? FakeLibrary() : FakeLibrary.demo(openFilms: true),
+  onRustCore: true,
+  preferences:
+      preferences ??
+      (MemoryPreferences()..values[Preferences.onboardingDone] = 'true'),
+  secureStore: store ?? _HungStore(),
+);
+
+Future<void> _show(WidgetTester t, AppServices s, FormFactor ff) async {
+  setSurface(t, _desktop);
+  await t.pumpWidget(KinoluneApp(services: s, formFactor: ff));
+}
+
+Future<void> _end(WidgetTester t) async {
+  await t.pumpWidget(const SizedBox());
+  await settle(t, 2);
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  for (final ff in FormFactor.values) {
+    testWidgets('Home is there while every service hangs (${ff.name})', (
+      t,
+    ) async {
+      final before = HttpOverrides.current;
+      HttpOverrides.global = _HungNetwork();
+      addTearDown(() => HttpOverrides.global = before);
+      final store = _HungStore();
+      final start = _start(formFactor: ff, store: store);
+      var ready = false;
+      unawaited(start.first(const []).then((_) => ready = true));
+      await t.pump();
+      await t.pump();
+      expect(ready, isTrue, reason: 'something before the screen waits');
+      expect(store.asked, 0, reason: 'the keychain may ask for a password');
+      await _show(t, start.services, ff);
+      await settle(t, 3);
+      expect(find.byType(AppShell), findsOneWidget);
+      expect(_hero, findsOneWidget);
+      expect(t.takeException(), isNull);
+      await _end(t);
+    });
+  }
+
+  testWidgets('a new user gets the first-run steps the same way', (t) async {
+    final start = _start(empty: true, preferences: MemoryPreferences());
+    await start.first(const []);
+    await _show(t, start.services, FormFactor.desktop);
+    await settle(t, 3);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    await _end(t);
+  });
+
+  testWidgets('--tv opens Home as a TV from the first frame', (t) async {
+    final start = _start();
+    await start.first(const ['--tv']);
+    expect(start.services.tvMode.on, isTrue);
+    await _end(t);
+  });
+
+  testWidgets('the services join and nothing on the screen moves', (t) async {
+    final start = _start(store: MemorySecureStore());
+    final s = start.services;
+    await start.first(const []);
+    await _show(t, s, FormFactor.desktop);
+    await settle(t, 6);
+    final events = <SyncEventKind>[];
+    final sub = s.sync.events.listen((e) => events.add(e.kind));
+    final hero = t.getRect(_hero);
+    final titles = [
+      for (final e in find.byType(Text).evaluate()) (e.widget as Text).data,
+    ];
+    final shell = t.state(find.byType(AppShell));
+
+    expect(s.joined, isFalse);
+    start.sources.attach(FakeSourceManager(s.library));
+    start.discovery.attach(const NoSourceDiscovery());
+    start.sync.attach(FakeDeviceSync.demo());
+    start.availability.attach(FakeAvailability());
+    start.servers.attach(const NoServerFamilyLink());
+    start.twitch.attach(const LocalTwitchBackend());
+    s.join((s) {});
+    await t.pump();
+    expect(t.getRect(_hero), hero);
+    await t.runAsync(s.initRest);
+    await settle(t, 6);
+
+    expect(s.joined, isTrue);
+    expect(s.managedSources, isNotEmpty);
+    expect(events, contains(SyncEventKind.devicesChanged));
+    expect(t.getRect(_hero), hero);
+    expect(t.state(find.byType(AppShell)), same(shell));
+    expect([
+      for (final e in find.byType(Text).evaluate()) (e.widget as Text).data,
+    ], containsAll(titles));
+    unawaited(sub.cancel());
+    await _end(t);
+  });
+
+  testWidgets('a locked app shows the lock first, never what is under it', (
+    t,
+  ) async {
+    final prefs = MemoryPreferences()
+      ..values[Preferences.onboardingDone] = 'true'
+      ..values[Preferences.profilesPickerOnStart] = 'false'
+      ..values[Preferences.profilesAppLock] = 'true';
+    final s = AppServices(
+      library: FakeLibrary.demo(openFilms: true),
+      secureStore: _HungStore(),
+      preferences: prefs,
+      profileStore: FakeProfiles.demo(),
+      sourceManager: LateSourceManager(),
+      sync: LateDeviceSync(),
+      availability: LateAvailability(),
+      twitchBackend: LateTwitchBackend(),
+    );
+    await s.initFirst();
+    setSurface(t, _desktop);
+    await t.pumpWidget(
+      KinoluneApp(services: s, formFactor: FormFactor.desktop),
+    );
+    // Every frame from the first on.
+    for (var i = 0; i < 6; i++) {
+      expect(find.byKey(const ValueKey('profiles-app-lock')), findsOneWidget);
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    await _end(t);
+  });
+
+  testWidgets('a kid profile is a kid profile from the first frame', (t) async {
+    final prefs = MemoryPreferences()
+      ..values[Preferences.onboardingDone] = 'true'
+      ..values[Preferences.showTwitch] = 'true'
+      ..values[Preferences.profilesPickerOnStart] = 'false';
+    final s = AppServices(
+      library: FakeLibrary.demo(openFilms: true),
+      secureStore: _HungStore(),
+      preferences: prefs,
+      profileStore: FakeProfiles.demo(kidActive: true),
+      twitchBackend: LateTwitchBackend(),
+    );
+    await s.initFirst();
+    expect(s.profileControl.restricted, isTrue);
+    expect(s.twitchVisible, isFalse);
+  });
+
+  test('the Twitch account is not forgotten while its section opens', () async {
+    final demo = FakeTwitchBackend.demo(now: DateTime(2026, 12, 23));
+    final late = LateTwitchBackend();
+    const cached =
+        '{"user_id":"1","login":"ann","display_name":"Ann","fetched_at":1}';
+    final prefs = MemoryPreferences()
+      ..values[Preferences.twitchAccountProfile] = cached
+      ..values[Preferences.twitchFavorites] = '[{"login":"quietkettle"}]';
+    final s = AppServices(
+      library: FakeLibrary.demo(),
+      secureStore: _HungStore(),
+      preferences: prefs,
+      twitchBackend: late,
+    );
+    await s.initFirst();
+    expect(prefs.values[Preferences.twitchAccountProfile], cached);
+    // A favourite added by then does not cost the saved ones.
+    unawaited(s.twitch.addFavorite(demo.channels.first));
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      prefs.values[Preferences.twitchFavorites],
+      allOf(contains('quietkettle'), contains(demo.channels.first.login)),
+    );
+    late.attach(const LocalTwitchBackend());
+    expect(s.twitch.backend, isA<LocalTwitchBackend>());
+  });
+
+  test('sync events that come right away reach the early listeners', () async {
+    final sync = LateDeviceSync();
+    final seen = <SyncEventKind>[];
+    sync.events.listen((e) => seen.add(e.kind));
+    var started = false;
+    unawaited(sync.start().then((_) => started = true));
+    await Future<void>.delayed(Duration.zero);
+    expect(started, isFalse, reason: 'start waits for the service');
+    final fake = FakeDeviceSync.demo();
+    sync.attach(fake);
+    fake.changeHere();
+    await Future<void>.delayed(Duration.zero);
+    expect(started, isTrue);
+    expect(seen, contains(SyncEventKind.cloudPending));
+    expect(sync.devices(), fake.devices());
+  });
+
+  test('a setting made early reaches the source manager', () async {
+    final late = LateSourceManager()..setSshRsaAllowed(false);
+    final real = FakeSourceManager(FakeLibrary.demo());
+    late.attach(real);
+    expect(real.sshRsaAllowed, isFalse);
+  });
+
+  test(
+    'a service that never opens costs an action seconds, not a hang',
+    () async {
+      final s = AppServices(
+        library: FakeLibrary.demo(),
+        secureStore: _HungStore(),
+      );
+      expect(s.joined, isTrue, reason: 'nothing to wait for in a plain app');
+      await s.initFirst();
+      expect(s.joined, isFalse);
+      await s.waitJoined(atMost: const Duration(milliseconds: 20));
+      expect(s.joined, isFalse);
+    },
+  );
+}

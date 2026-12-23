@@ -27,6 +27,7 @@ import '../sources/server_family.dart';
 import '../sources/source_address.dart' show playlistDisplay;
 import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
+import '../start/start_trace.dart';
 import '../theme/kinolune_theme.dart';
 import '../trakt/trakt_shelf.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
@@ -95,6 +96,9 @@ class _HeroPick {
 class _HomeScreenState extends State<HomeScreen> {
   final _featured = ValueNotifier<_HeroPick?>(null);
   final _continue = ValueNotifier<List<ContinueEntry>>(const []);
+
+  /// UI-076: the Continue row was read (or failed): the hero is known.
+  bool _continueRead = false;
   final _shelves = ValueNotifier<List<HomeShelf>>(const []);
   final _debounce = Debouncer(const Duration(milliseconds: 200));
 
@@ -139,7 +143,10 @@ class _HomeScreenState extends State<HomeScreen> {
       _continue.value = const [];
       _continueSub = _feed
           .continueRow(extra: widget.continueSources?.call() ?? const [])
-          .listen((v) => _continue.value = v);
+          .listen((v) {
+            _continue.value = v;
+            _continueKnown();
+          }, onError: (Object _) => _continueKnown());
       unawaited(_shelvesSub?.cancel());
       _shelves.value = const [];
       _shelvesSub = _feed.shelves().listen((v) => _shelves.value = v);
@@ -158,6 +165,11 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  void _continueKnown() {
+    if (_continueRead || !mounted) return;
+    setState(() => _continueRead = true);
+  }
+
   void _feature(_HeroPick pick, bool focused) {
     if (focused) _debounce(() => _featured.value = pick);
   }
@@ -174,16 +186,27 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (context, tracksSnap) => ListenableBuilder(
             // SRV-025: one library of the user's servers.
             listenable: family ?? const _NoChanges(),
-            builder: (context, _) => _build(
-              context,
-              family?.merge(ItemKind.movie, moviesSnap.data ?? const []) ??
-                  moviesSnap.data ??
-                  const [],
-              family?.merge(ItemKind.show, showsSnap.data ?? const []) ??
-                  showsSnap.data ??
-                  const [],
-              tracksSnap.data ?? const [],
-            ),
+            builder: (context, _) {
+              // UI-076: nothing for the first moment, not «the library is
+              // empty» or a hero that changes a frame later.
+              final read = [
+                moviesSnap,
+                showsSnap,
+                tracksSnap,
+              ].every((s) => s.hasData || s.hasError);
+              if (!read || !_continueRead) return const SizedBox.expand();
+              StartTrace.instance.mark('home');
+              return _build(
+                context,
+                family?.merge(ItemKind.movie, moviesSnap.data ?? const []) ??
+                    moviesSnap.data ??
+                    const [],
+                family?.merge(ItemKind.show, showsSnap.data ?? const []) ??
+                    showsSnap.data ??
+                    const [],
+                tracksSnap.data ?? const [],
+              );
+            },
           ),
         ),
       ),

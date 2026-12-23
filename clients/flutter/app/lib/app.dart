@@ -536,9 +536,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
                           _services.secretNoticePending;
                       // PKG-018: always in the tree of full builds, empty until the
                       // daily check finds a release.
-                      final updates = AppFlavor.selfUpdate
-                          ? _services.updates
-                          : null;
+                      // UI-076: its place is there before the updates are
+                      // open, so the page under it is not moved in the tree.
+                      const updatesPlace = AppFlavor.selfUpdate;
+                      final updates = updatesPlace ? _services.updates : null;
                       // BUG-016: nothing over the video while a player is open; the
                       // banners come back when it closes, unless dismissed. (The
                       // navigator moves by its global key, as when a banner is
@@ -548,7 +549,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                       if (player ||
                           (!_showLibmpvWarning &&
                               !secretNotice &&
-                              updates == null)) {
+                              !updatesPlace)) {
                         return _notices(child!);
                       }
                       return _notices(
@@ -576,7 +577,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                     unawaited(_services.dismissSecretNotice()),
                               ),
                             Expanded(
-                              child: updates == null
+                              child: !updatesPlace
                                   ? child!
                                   // DSN-034: on TV the banner takes a slot
                                   // under the pages, so they end above it:
@@ -590,10 +591,12 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                         // The slot is page, not a strip.
                                         ColoredBox(
                                           color: KColors.bgBase,
-                                          child: _updateBanner(
-                                            updates,
-                                            tv: true,
-                                          ),
+                                          child: updates == null
+                                              ? null
+                                              : _updateBanner(
+                                                  updates,
+                                                  tv: true,
+                                                ),
                                         ),
                                       ],
                                     )
@@ -616,13 +619,15 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                                 right: 0,
                                                 child: banner!,
                                               ),
-                                          child: _updateBanner(
-                                            updates,
-                                            tv: false,
-                                            safeTop:
-                                                !_showLibmpvWarning &&
-                                                !secretNotice,
-                                          ),
+                                          child: updates == null
+                                              ? const SizedBox.shrink()
+                                              : _updateBanner(
+                                                  updates,
+                                                  tv: false,
+                                                  safeTop:
+                                                      !_showLibmpvWarning &&
+                                                      !secretNotice,
+                                                ),
                                         ),
                                       ],
                                     ),

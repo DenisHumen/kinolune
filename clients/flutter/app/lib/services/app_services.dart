@@ -222,17 +222,43 @@ class AppServices extends ChangeNotifier {
       // TWI-050: grouped notifications in the UI language.
       l10n: () => lookupAppLocalizations(locale.value ?? this.systemLocale()),
     );
+    _followLinks();
+  }
+
+  /// Starts what lives on the server links, once each is there.
+  void _followLinks() {
     // NET-016: what the music player plays reaches Subsonic servers.
     if (subsonic case final link?) {
-      scrobbler = MusicScrobbler(player: this.music, link: link)..start();
+      scrobbler ??= MusicScrobbler(player: music, link: link)..start();
     }
     // SYNC-011: watched marks and ratings with Trakt, now and every 6 h.
-    if (trakt case final link?) traktSync = TraktAutoSync(link)..start();
+    if (trakt case final link?) traktSync ??= TraktAutoSync(link)..start();
   }
+
+  /// UI-076: [put] sets the services that opened after the first screen
+  /// (`lib/start/join_services.dart`), before [initRest].
+  void join(void Function(AppServices services) put) {
+    put(this);
+    _followLinks();
+    notifyListeners();
+  }
+
+  /// Not null from [initFirst] on.
+  Completer<void>? _joining;
+
+  /// UI-076: every service is in its place and set up. False only between
+  /// [loaded] and the end of [initRest], while the first screen shows the
+  /// library on this device.
+  bool get joined => _joining?.isCompleted ?? true;
+
+  /// Waits for [joined], [atMost] this long: for an action of the user that
+  /// needs a service (playing reports to a server, a downloaded copy).
+  Future<void> waitJoined({Duration atMost = const Duration(seconds: 5)}) =>
+      _joining?.future.timeout(atMost, onTimeout: () {}) ?? Future.value();
 
   /// Trakt (SYNC-011): sign-in, scrobbles, sync, watchlist; null without
   /// the Rust core.
-  final TraktLink? trakt;
+  TraktLink? trakt;
 
   /// Wi-Fi and network from Home (DIST-032): NetworkManager on Linux;
   /// null elsewhere (the system settings handle it).
@@ -254,11 +280,11 @@ class AppServices extends ChangeNotifier {
 
   /// Twitch VOD downloads (TWI-017): full builds while the signed remote
   /// config allows them and someone is signed in; else null.
-  final TwitchDownloads? twitchDownloads;
+  TwitchDownloads? twitchDownloads;
 
   /// TWI-019 (full builds): recordings, record rules, saved files, import
   /// and storage settings; null when the queue is not open.
-  final TwitchArchive? twitchArchive;
+  TwitchArchive? twitchArchive;
 
   /// [twitchArchive] for the UI: recordings, saved files and record rules
   /// are never shown to a restricted (kid) profile, nor to a profile that
@@ -271,15 +297,15 @@ class AppServices extends ChangeNotifier {
 
   /// Offline copies of network items (NET-019) on the Rust core; null
   /// without it.
-  final OfflineController? offline;
+  OfflineController? offline;
 
   /// In-app updates (PKG-018): full builds that install themselves; null
   /// in store builds, demo mode and Flatpak/Snap.
-  final UpdateController? updates;
+  UpdateController? updates;
 
   /// The anonymous count of installs (SUB-030); null in builds without our
   /// backend and in the demo.
-  final InstallCount? installCount;
+  InstallCount? installCount;
 
   /// Personal media (UI-025): libraries of the user's own videos with
   /// locks, outside the main library; null where the library cannot keep
@@ -300,7 +326,7 @@ class AppServices extends ChangeNotifier {
 
   /// Folders iOS found at another path on this start, old to new
   /// ([FolderAccess.restore]).
-  final Map<String, String> movedFolders;
+  Map<String, String> movedFolders;
 
   /// BUG-096: the app's folder in «Files» (iOS: `Documents`, with
   /// `UIFileSharingEnabled`) is the device folder, and «Личное» gets its
@@ -333,10 +359,7 @@ class AppServices extends ChangeNotifier {
     link:
         liveUploadLink ??
         switch (library) {
-          final RustLibrary lib => CoreLiveUploadLink(
-            lib,
-            sync is CoreDeviceSync ? sync as CoreDeviceSync : null,
-          ),
+          final RustLibrary lib => CoreLiveUploadLink(lib, sync),
           _ => MemoryLiveUploadLink(),
         },
     files: filesControl,
@@ -581,10 +604,10 @@ class AppServices extends ChangeNotifier {
 
   /// Where the core keeps passwords and tokens (CORE-007), for Settings →
   /// Privacy and the one-time fallback notice.
-  final SecretStorageInfo secretStorage;
+  SecretStorageInfo secretStorage;
 
   /// Last.fm and ListenBrainz in the core (MUS-015); null without it.
-  final ScrobbleBackend? scrobbleBackend;
+  ScrobbleBackend? scrobbleBackend;
 
   /// Scrobbling of the active profile's music (MUS-015), off until an
   /// account is connected.
@@ -630,31 +653,31 @@ class AppServices extends ChangeNotifier {
   /// Jellyfin servers (NET-014): sign-in, playback method, reports,
   /// favorites and Continue Watching at the server; null without the Rust
   /// core.
-  final JellyfinLink? jellyfin;
+  JellyfinLink? jellyfin;
 
   /// Plex Media Servers (NET-012): the sign-in with a code at
   /// plex.tv/link; null without the Rust core.
-  final PlexLink? plex;
+  PlexLink? plex;
 
   /// Nextcloud (NET-025): the sign-in in the browser; null without the
   /// Rust core.
-  final NextcloudLink? nextcloud;
+  NextcloudLink? nextcloud;
 
   /// Subsonic music servers (NET-016): the server check of the add form
   /// and scrobbles; null without the Rust core.
-  final SubsonicLink? subsonic;
+  SubsonicLink? subsonic;
 
   /// The own Kinolune server (SRV-006): checking it and signing in; null
   /// without the Rust core.
-  final KinoluneLink? kinolune;
+  KinoluneLink? kinolune;
 
   /// Reaching the own servers outside the home (SRV-013): the switch and
   /// relay of each; null without the Rust core.
-  final RemoteAccessLink? remoteAccess;
+  RemoteAccessLink? remoteAccess;
 
   /// Setting up the own server from the app (SRV-021): owner, folders,
   /// scans; null without the Rust core.
-  final ServerSetupLink? serverSetup;
+  ServerSetupLink? serverSetup;
 
   /// One library of all the user's own servers (SRV-025); null without
   /// the Rust core.
@@ -669,11 +692,11 @@ class AppServices extends ChangeNotifier {
   /// «Найден новый сервер» while the app is closed (SRV-023): the switch,
   /// the servers already shown, the desktop agent or the Android check;
   /// null without the Rust core.
-  final ServerNotices? serverNotices;
+  ServerNotices? serverNotices;
 
   /// Cloud storages (NET-017): MEGA and the browser sign-in of Google
   /// Drive, OneDrive and Dropbox; null without the Rust core.
-  final CloudLink? cloud;
+  CloudLink? cloud;
 
   /// LAN discovery for the add flow: `CoreSourceDiscovery` on the Rust
   /// core (NET-020), off on the v0 fallback.
@@ -1330,14 +1353,25 @@ class AppServices extends ChangeNotifier {
     }
   }
 
+  /// Everything at once: tests and the demo. The app itself shows its first
+  /// screen between the two.
   Future<void> init() async {
+    await initFirst();
+    await initRest();
+  }
+
+  /// UI-076: what the first screen shows, from this device only: settings,
+  /// the profile with its locks, the list of sources. Nothing here may wait
+  /// for the network, the keychain or a service that opens later.
+  Future<void> initFirst() async {
+    _joining ??= Completer();
     locale.value = parseLocaleTag(await preferences.read(Preferences.locale));
     metadataLanguage.value = _metadataLanguage(
       await preferences.read(Preferences.metadataLanguage),
     );
     await _syncMetadataLanguage();
+    await twitch.initLocal();
     showTwitch.value = await preferences.read(Preferences.showTwitch) == 'true';
-    await twitch.init();
     twitchChatPauseAnimations.value =
         await preferences.read(Preferences.twitchChatPauseAnimations) == 'true';
     hideSpoilers.value =
@@ -1408,6 +1442,68 @@ class AppServices extends ChangeNotifier {
     androidPlayer.value = AndroidPlayer.fromName(
       await preferences.read(Preferences.androidPlayer),
     );
+    final order = await preferences.read(Preferences.defaultEpisodeOrder);
+    defaultEpisodeOrder.value = EpisodeOrder.values.firstWhere(
+      (o) => o.name == order,
+      orElse: () => EpisodeOrder.tmdb,
+    );
+    await music.setAudioProfile(
+      music.audioProfile.copyWith(
+        gapless: await preferences.read(Preferences.musicGapless) != 'false',
+        replayGain: _replayGain(
+          await preferences.read(Preferences.musicReplayGain),
+        ),
+        exclusive:
+            musicExclusiveAvailable &&
+            await preferences.read(Preferences.musicExclusive) == 'true',
+      ),
+    );
+    subtitleSettings.value = SubtitleSettings.fromJson(
+      _json(await preferences.read(Preferences.subtitleSettings)),
+    );
+    profile.value = await _loadProfile(
+      LocalProfile.fromJson(
+        _json(await preferences.read(Preferences.localProfile)),
+      ),
+    );
+    appMode.value = AppMode.fromName(
+      await preferences.read(Preferences.appMode),
+    );
+    try {
+      await profileControl.init();
+      if (profileControl.active != null) {
+        _liveAllowed = !profileControl.twitchHidden;
+      }
+    } catch (e) {
+      debugPrint('Profiles not loaded: $e');
+    }
+    profileControl
+      ..onSwitched = _onProfileSwitched
+      ..addListener(notifyListeners)
+      ..addListener(_updateTwitchShown);
+    showTwitch.addListener(_updateTwitchShown);
+    _updateTwitchShown();
+    // PLAY-004: languages and sound of the profile.
+    await _loadPlaybackSettings();
+    _sources = await library.sources();
+    _onboardingPending =
+        await preferences.read(Preferences.onboardingDone) != 'true' &&
+        _sources.isEmpty;
+    _loaded = true;
+    notifyListeners();
+  }
+
+  /// UI-076: the rest, after the first screen and after [join].
+  Future<void> initRest() async {
+    // MUS-003: the queue of the profile, paused where it stopped.
+    unawaited(musicQueue.load());
+    unawaited(
+      scrobbling.load().catchError((Object e) {
+        debugPrint('Scrobbling not loaded: $e');
+      }),
+    );
+    unawaited(smartPlaylists.load());
+    await twitch.initAccount();
     // PLAY-AND-003: a Media3 playback cut off with the app keeps its place.
     unawaited(restoreMedia3Progress(library));
     await _initAnimeDb(
@@ -1430,22 +1526,6 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.animeFrameSearchNotice) == 'seen';
     _applyAnimeFrameSearch(frames != 'false');
     await _applyAiFallback(await _loadAiFallback());
-    final order = await preferences.read(Preferences.defaultEpisodeOrder);
-    defaultEpisodeOrder.value = EpisodeOrder.values.firstWhere(
-      (o) => o.name == order,
-      orElse: () => EpisodeOrder.tmdb,
-    );
-    await music.setAudioProfile(
-      music.audioProfile.copyWith(
-        gapless: await preferences.read(Preferences.musicGapless) != 'false',
-        replayGain: _replayGain(
-          await preferences.read(Preferences.musicReplayGain),
-        ),
-        exclusive:
-            musicExclusiveAvailable &&
-            await preferences.read(Preferences.musicExclusive) == 'true',
-      ),
-    );
     final limit = int.tryParse(
       await preferences.read(Preferences.imageCacheMaxBytes) ?? '',
     );
@@ -1457,61 +1537,46 @@ class AppServices extends ChangeNotifier {
         debugPrint('Image cache limit not applied: $e');
       }
     }
-    subtitleSettings.value = SubtitleSettings.fromJson(
-      _json(await preferences.read(Preferences.subtitleSettings)),
-    );
-    profile.value = await _loadProfile(
-      LocalProfile.fromJson(
-        _json(await preferences.read(Preferences.localProfile)),
-      ),
-    );
-    appMode.value = AppMode.fromName(
-      await preferences.read(Preferences.appMode),
-    );
-    try {
-      await profileControl.init();
-      if (profileControl.active != null) {
-        _liveAllowed = !profileControl.twitchHidden;
-      }
-    } catch (e) {
-      debugPrint('Profiles not loaded: $e');
-    }
     // SYNC-021: the profile's interface settings changed on another device.
     _uiSettingsSub ??= uiSettings.changes.listen(
       (_) => unawaited(applySyncedSettings()),
     );
-    profileControl
-      ..onSwitched = _onProfileSwitched
-      ..addListener(notifyListeners)
-      ..addListener(_updateTwitchShown);
-    showTwitch.addListener(_updateTwitchShown);
-    _updateTwitchShown();
-    // TWI-009: after the profile is known (no notifications for kids).
-    await liveNotifications.init();
-    // TWI-019: name templates, and channels with a record rule keep the
-    // watcher running.
-    await _applyNameTemplates();
-    await refreshRecordingChannels();
-    // PLAY-004: languages and sound of the profile.
-    await _loadPlaybackSettings();
-    // MUS-003: the queue of the profile, paused where it stopped.
-    unawaited(musicQueue.load());
-    unawaited(
-      scrobbling.load().catchError((Object e) {
-        debugPrint('Scrobbling not loaded: $e');
-      }),
-    );
-    unawaited(smartPlaylists.load());
-    _sources = await library.sources();
-    _onboardingPending =
-        await preferences.read(Preferences.onboardingDone) != 'true' &&
-        _sources.isEmpty;
     _secretNoticePending =
         secretStorage.isFallback &&
         await preferences.read(Preferences.secretFallbackNoticeShown) != 'true';
     await _loadManaged();
     await _followMovedFolders();
     await _initOffline();
+    try {
+      await _applySavedKeys();
+    } catch (e) {
+      // The keychain does not answer: the library works without them.
+      debugPrint('Saved keys not read: $e');
+    }
+    if (!joined) _joining!.complete();
+    notifyListeners();
+    unawaited(startWatching());
+    unawaited(startSync());
+    // UI-035: unfinished uploads go on; old trash is purged.
+    unawaited(filesControl?.start());
+    // BUG-096: after the first-run setup (a source made now would skip it
+    // on the next start).
+    if (filesAppFolder && !_onboardingPending) {
+      unawaited(linkFilesAppFolder());
+    }
+    // LIB-028: cards of uploads of this and the other devices.
+    unawaited(liveUploads.start());
+    // The system may ask the user about notifications here: last.
+    // TWI-009: after the profile is known (no notifications for kids).
+    await liveNotifications.init();
+    // TWI-019: name templates, and channels with a record rule keep the
+    // watcher running.
+    await _applyNameTemplates();
+    await refreshRecordingChannels();
+  }
+
+  /// Passwords and keys the user saved, before the first scan.
+  Future<void> _applySavedKeys() async {
     await migrateLegacySmbPasswords();
     final key = await secureStore.read(SecureStore.tmdbKey);
     if (key != null && key.isNotEmpty) await library.setTmdbApiKey(key);
@@ -1534,19 +1599,6 @@ class AppServices extends ChangeNotifier {
         }
       }
     }
-    _loaded = true;
-    notifyListeners();
-    unawaited(startWatching());
-    unawaited(startSync());
-    // UI-035: unfinished uploads go on; old trash is purged.
-    unawaited(filesControl?.start());
-    // BUG-096: after the first-run setup (a source made now would skip it
-    // on the next start).
-    if (filesAppFolder && !_onboardingPending) {
-      unawaited(linkFilesAppFolder());
-    }
-    // LIB-028: cards of uploads of this and the other devices.
-    unawaited(liveUploads.start());
   }
 
   /// Listens to the sync service and starts it if devices are paired.

@@ -203,7 +203,9 @@ class ProfileController extends ChangeNotifier {
     _appLock = await _prefs.read(Preferences.profilesAppLock) == 'true';
     _searchLock = await _prefs.read(Preferences.profilesSearchLock) == 'true';
     // The backoff lives in the core now; an older app kept it here.
-    await _prefs.write(Preferences.profilesPinAttempts, null);
+    if (await _prefs.read(Preferences.profilesPinAttempts) != null) {
+      await _prefs.write(Preferences.profilesPinAttempts, null);
+    }
     await _syncAttempts();
     await _reload();
     _locked = _appLock && _canLock;

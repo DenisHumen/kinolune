@@ -97,6 +97,7 @@ class MusicQueueStore {
       _listening = true;
       player.addListener(_onChange);
     }
+    final before = player.queue.revision;
     final raw = await preferences.read(key);
     if (raw == null || raw.isEmpty) {
       _markSaved();
@@ -113,6 +114,8 @@ class MusicQueueStore {
       }
       // A key switch while the library was read: that profile wins.
       if (_key != key) return;
+      // UI-076: the user started something meanwhile: that stays.
+      if (player.queue.revision != before) return;
       await player.restore(
         json,
         // No tracks yet (a library still loading): keep the queue as saved.

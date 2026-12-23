@@ -79,6 +79,12 @@ Future<void> playVideo(
 }) async {
   // SRV-025: a title only the user's servers have picks its server.
   if (isFamilyItem(original)) return openFamilyTitle(context, original);
+  // UI-076: pressed on the first screen: the server's reports, the place on
+  // another device and the downloaded copy are there a moment later.
+  if (Services.read(context) case final s when !s.joined) {
+    await s.waitJoined();
+    if (!context.mounted) return;
+  }
   // LIB-010: a movie with several versions asks which one to play.
   final item = await chooseVersion(context, original);
   if (item == null || !context.mounted) return;

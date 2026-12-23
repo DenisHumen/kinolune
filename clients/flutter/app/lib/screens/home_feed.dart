@@ -387,21 +387,31 @@ Stream<T> latestOnChange<T>(Stream<void> ticks, Future<T> Function() run) {
   return c.stream;
 }
 
-/// The latest list of each stream, concatenated; a stream that has not
+/// The latest list of each stream, concatenated, from the first list of the
+/// first stream on (UI-076: Home waits for the library, not only for Twitch);
+/// another stream that has not
 /// emitted yet counts as empty.
 Stream<List<T>> combineLatestLists<T>(List<Stream<List<T>>> streams) {
   if (streams.length == 1) return streams.single.map((l) => [...l]);
   late StreamController<List<T>> c;
   final latest = List<List<T>>.filled(streams.length, const []);
+  var firstRead = false;
   final subs = <StreamSubscription<List<T>>>[];
   c = StreamController<List<T>>(
     onListen: () {
       for (var i = 0; i < streams.length; i++) {
         subs.add(
-          streams[i].listen((v) {
-            latest[i] = v;
-            c.add([for (final l in latest) ...l]);
-          }, onError: c.addError),
+          streams[i].listen(
+            (v) {
+              latest[i] = v;
+              if (i == 0) firstRead = true;
+              if (firstRead) c.add([for (final l in latest) ...l]);
+            },
+            onError: (Object e, StackTrace s) {
+              if (i == 0) firstRead = true;
+              c.addError(e, s);
+            },
+          ),
         );
       }
     },

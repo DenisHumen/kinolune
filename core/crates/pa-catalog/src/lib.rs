@@ -199,7 +199,9 @@ pub use anime_order::AnimeLists;
 pub use audiobooks::{Audiobook, BookChapter, BookProgress};
 pub use book_metadata::{BookMetadataOptions, BookMetadataReport, BookProviders};
 pub use cloud_sync::{CloudSyncRun, CloudSyncStatus};
-pub use connect::{ClosedFiles, Connector, LocalConnector, SourceOpener, SourcesConnector};
+pub use connect::{
+    ClosedFiles, Connector, LocalConnector, PendingConnector, SourceOpener, SourcesConnector,
+};
 pub use content_kind::{FolderKind, OwnVideo};
 pub use db_settings::DbSettings;
 pub use delete::{DeleteReport, SourceDeletion};

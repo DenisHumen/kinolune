@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// UI-076: what the first frame needs to know about the device.
+
+import 'dart:async';
+
+import 'package:pa_design/pa_design.dart'
+    show PaLiquidGlass, PaPerformanceProfile;
+import 'package:pa_haptics/pa_haptics.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../integration/player.dart' show PlayerScreen;
+import '../platform/form_factor.dart';
+import '../platform/performance_profile.dart';
+import 'start_trace.dart';
+
+class StartDevice {
+  const StartDevice({
+    required this.formFactor,
+    required this.performance,
+    required this.dataDir,
+  });
+
+  final FormFactor formFactor;
+  final PaPerformanceProfile performance;
+
+  /// The app's folder: the library, the settings, the logs.
+  final String dataDir;
+}
+
+/// Asks the platform, all at once.
+Future<StartDevice> readStartDevice() async {
+  final (formFactor, performance, dir) = await StartTrace.instance.step(
+    'device',
+    () => (
+      detectFormFactor(),
+      // DSN-012: Fire TV and weak TV boxes get the liquid glass without blur.
+      detectPerformanceProfile(),
+      getApplicationSupportDirectory(),
+    ).wait,
+  );
+  // DSN-050: the liquid glass lens; without it (Skia, an old GPU) PaGlass
+  // keeps the frosted recipe. Loaded before the first frame so the glass
+  // does not change under the eye.
+  if (performance == PaPerformanceProfile.full) {
+    await StartTrace.instance.step('glass', PaLiquidGlass.preload);
+  }
+  // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
+  Haptics.instance.supported = formFactor == FormFactor.phone;
+  // UI-065: soft interface sounds, on by default on TV only (Android plays
+  // them; elsewhere the backend is silent); never over a video.
+  UiSounds.instance
+    ..onByDefault = formFactor == FormFactor.tv
+    ..quiet = (() => PlayerScreen.anyOpen.value)
+    ..supported = true;
+  return StartDevice(
+    formFactor: formFactor,
+    performance: performance,
+    dataDir: dir.path,
+  );
+}
