@@ -166,6 +166,11 @@ final class PlayerModelTests: XCTestCase {
     override func setUp() async throws {
         backend = FakePlayerBackend()
         library = FakePlaybackLibrary()
+        // The beta engine may be on in the simulator the tests run in.
+        let defaults = UserDefaults.standard
+        let before = defaults.object(forKey: PlayerBackends.ownEngineKey)
+        defaults.set(false, forKey: PlayerBackends.ownEngineKey)
+        addTeardownBlock { UserDefaults.standard.set(before, forKey: PlayerBackends.ownEngineKey) }
     }
 
     private func model(_ id: String = "m1") -> PlayerModel {
@@ -569,8 +574,6 @@ final class PlayerModelTests: XCTestCase {
     /// every engine hands a film to the next one of the order.
     func testTheEnginesFollowTheOrderOfTheCore() throws {
         let defaults = UserDefaults.standard
-        let before = defaults.object(forKey: PlayerBackends.ownEngineKey)
-        defer { defaults.set(before, forKey: PlayerBackends.ownEngineKey) }
         library.systemPlayer = ["m2"]
         let plain = try library.playTarget(itemID: "m1"), hdr = try library.playTarget(itemID: "m2")
 
