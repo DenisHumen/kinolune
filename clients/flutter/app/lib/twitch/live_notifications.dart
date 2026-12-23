@@ -554,6 +554,7 @@ class LiveNotificationController extends ChangeNotifier {
   bool _enabled = true;
   bool _ready = false;
   bool _permitted = false;
+  LivePower get power => _power;
   LivePower _power = LivePower.plugged;
   LiveEventSource? _source;
   StreamSubscription<LiveEvent>? _sub;

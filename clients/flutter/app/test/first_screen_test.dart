@@ -146,6 +146,10 @@ void main() {
       await t.pump();
       await t.pump();
       expect(ready, isTrue, reason: 'something before the screen waits');
+      expect(
+        start.services.liveNotifications.power,
+        ff == FormFactor.phone ? LivePower.battery : LivePower.plugged,
+      );
       expect(store.asked, 0, reason: 'the keychain may ask for a password');
       await _show(t, start.services, ff);
       await settle(t, 3);
@@ -172,49 +176,51 @@ void main() {
     await _end(t);
   });
 
-  testWidgets('the services join and nothing on the screen moves', (t) async {
-    final start = _start(store: MemorySecureStore());
-    final s = start.services;
-    await start.first(const []);
-    await _show(t, s, FormFactor.desktop);
-    await settle(t, 6);
-    final events = <SyncEventKind>[];
-    final sub = s.sync.events.listen((e) => events.add(e.kind));
-    final hero = t.getRect(_hero);
-    final titles = [
-      for (final e in find.byType(Text).evaluate()) (e.widget as Text).data,
-    ];
-    final shell = t.state(find.byType(AppShell));
+  for (final ff in FormFactor.values) {
+    testWidgets('the services join and nothing moves (${ff.name})', (t) async {
+      final start = _start(formFactor: ff, store: MemorySecureStore());
+      final s = start.services;
+      await start.first(const []);
+      await _show(t, s, ff);
+      await settle(t, 6);
+      final events = <SyncEventKind>[];
+      final sub = s.sync.events.listen((e) => events.add(e.kind));
+      final hero = t.getRect(_hero);
+      final titles = [
+        for (final e in find.byType(Text).evaluate()) (e.widget as Text).data,
+      ];
+      final shell = t.state(find.byType(AppShell));
 
-    expect(s.joined, isFalse);
-    start.sources.attach(FakeSourceManager(s.library));
-    start.discovery.attach(const NoSourceDiscovery());
-    start.sync.attach(FakeDeviceSync.demo());
-    start.availability.attach(FakeAvailability());
-    start.servers.attach(const NoServerFamilyLink());
-    start.twitch.attach(const LocalTwitchBackend());
-    s.join((s) {});
-    await t.pump();
-    expect(t.getRect(_hero), hero);
-    // Files and the test's own clock take turns.
-    unawaited(s.initRest());
-    for (var i = 0; i < 100 && !s.joined; i++) {
-      await t.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(s.joined, isFalse);
+      start.sources.attach(FakeSourceManager(s.library));
+      start.discovery.attach(const NoSourceDiscovery());
+      start.sync.attach(FakeDeviceSync.demo());
+      start.availability.attach(FakeAvailability());
+      start.servers.attach(const NoServerFamilyLink());
+      start.twitch.attach(const LocalTwitchBackend());
+      s.join((s) {});
       await t.pump();
-    }
-    await settle(t, 6);
+      expect(t.getRect(_hero), hero);
+      // Files and the test's own clock take turns.
+      unawaited(s.initRest());
+      for (var i = 0; i < 100 && !s.joined; i++) {
+        await t.runAsync(() => Future<void>.delayed(Duration.zero));
+        await t.pump();
+      }
+      await settle(t, 6);
 
-    expect(s.joined, isTrue);
-    expect(s.managedSources, isNotEmpty);
-    expect(events, contains(SyncEventKind.devicesChanged));
-    expect(t.getRect(_hero), hero);
-    expect(t.state(find.byType(AppShell)), same(shell));
-    expect([
-      for (final e in find.byType(Text).evaluate()) (e.widget as Text).data,
-    ], containsAll(titles));
-    unawaited(sub.cancel());
-    await _end(t);
-  });
+      expect(s.joined, isTrue);
+      expect(s.managedSources, isNotEmpty);
+      expect(events, contains(SyncEventKind.devicesChanged));
+      expect(t.getRect(_hero), hero);
+      expect(t.state(find.byType(AppShell)), same(shell));
+      expect([
+        for (final e in find.byType(Text).evaluate()) (e.widget as Text).data,
+      ], containsAll(titles));
+      unawaited(sub.cancel());
+      await _end(t);
+    });
+  }
 
   testWidgets('a locked app shows the lock first, never what is under it', (
     t,

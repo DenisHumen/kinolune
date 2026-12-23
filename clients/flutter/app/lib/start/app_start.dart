@@ -18,6 +18,7 @@ import '../integration/player.dart' show PlayerEngineFactory;
 import '../l10n/l10n.dart';
 import '../network/network_setup.dart';
 import '../os_update/os_update_controller.dart';
+import '../platform/form_factor.dart';
 import '../services/app_services.dart';
 import '../services/image_cache_control.dart';
 import '../services/preferences.dart';
@@ -28,6 +29,7 @@ import '../sources/server_family.dart';
 import '../sync/device_sync.dart';
 import '../sync/remote_input_platform.dart';
 import '../twitch/core_twitch_backend.dart';
+import '../twitch/live_notifications.dart' show LivePower;
 import '../twitch/live_notifications_platform.dart';
 import '../twitch/twitch_backend.dart' show LocalTwitchBackend;
 import 'late_device_sync.dart';
@@ -95,6 +97,12 @@ class AppStart {
       // UI-027: "Type from your phone" while a phone app is in the
       // background.
       remoteInputNotifier: platformRemoteInputNotifier(() => l10n),
+    );
+    // Phones poll at the battery interval; desktops and TVs are on mains.
+    services.liveNotifications.setPower(
+      device.formFactor == FormFactor.phone
+          ? LivePower.battery
+          : LivePower.plugged,
     );
   }
 
