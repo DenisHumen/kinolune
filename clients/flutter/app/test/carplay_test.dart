@@ -4,6 +4,7 @@
 // may see them and what a tap plays. CarPlay itself is mocked at the
 // channel; its side has tests of its own (RunnerTests/CarPlayModelTests).
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show Locale;
 
@@ -319,6 +320,27 @@ void main() {
       await pumpEventQueue();
       expect(resets(), contains(true));
       expect(await root(), contains('tabs'));
+    });
+
+    test('the lists go away while a profile switch is still going', () async {
+      await start(
+        profiles: FakeProfiles.demo(),
+        preferences: {Preferences.profilesPickerOnStart: 'false'},
+      );
+      expect(await root(), contains('tabs'));
+      final profiles = services.profileControl;
+      final rest = Completer<void>();
+      profiles.onSwitched = (_) => rest.future;
+      final done = profiles.switchTo(profiles.all.firstWhere((p) => p.id == 2));
+      await pumpEventQueue();
+      expect(resets(), isEmpty);
+      // The car asks before the controller has told of the switch.
+      expect(await root(), contains('tabs'));
+      expect(resets(), [true]);
+      rest.complete();
+      await done;
+      await pumpEventQueue();
+      expect(resets(), [true]);
     });
 
     test('other services: the car starts over', () async {

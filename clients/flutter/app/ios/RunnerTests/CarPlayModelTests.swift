@@ -54,14 +54,15 @@ struct CarPlayModelTests {
   }
 
   @Test func onlyTheTrackThatSoundsIsMarked() {
-    let on = CarPlayPlaying(["track": "t1", "playing": true, "shuffle": true, "repeat": "one"])
+    let on = CarPlayPlaying(
+      ["track": "t1", "playing": true, "shuffle": true, "repeat": "one"] as [String: Any])
     #expect(on.marks("t1"))
     #expect(!on.marks("t2"))
     #expect(!on.marks(nil))
     #expect(on.shuffle)
     #expect(on.repeatMode == "one")
-    #expect(!CarPlayPlaying(["track": "t1", "playing": false]).marks("t1"))
-    #expect(!CarPlayPlaying(["track": NSNull(), "playing": true]).marks(nil))
+    #expect(!CarPlayPlaying(["track": "t1", "playing": false] as [String: Any]).marks("t1"))
+    #expect(!CarPlayPlaying(["track": NSNull(), "playing": true] as [String: Any]).marks(nil))
   }
 
   @Test func theStackIsFiveDeep() {

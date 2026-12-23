@@ -44,6 +44,10 @@ final class CarScreen: NSObject {
   private var tabs: CPTabBarTemplate?
   /// The last question about the root: older answers do not count.
   private var asked = 0
+  /// Now Playing was in front when the root was replaced: it comes back over
+  /// the last of the new roots (a lock replaces it twice in a row).
+  private var backToNowPlaying = false
+  private var roots = 0
 
   private let covers = NSCache<NSString, UIImage>()
   /// Rows that wait for a cover, by its address.
@@ -89,6 +93,7 @@ final class CarScreen: NSObject {
     asked += 1
     interface = nil
     tabs = nil
+    backToNowPlaying = false
     waiting = [:]
     queue = []
     covers.removeAllObjects()
@@ -174,12 +179,19 @@ final class CarScreen: NSObject {
     tabs = nil
     waiting = [:]
     queue = []
-    let nowPlaying = interface.topTemplate is CPNowPlayingTemplate
+    if interface.topTemplate is CPNowPlayingTemplate { backToNowPlaying = true }
+    roots += 1
+    let root = roots
     interface.setRootTemplate(template, animated: false) { [weak self] done, error in
       if !done { NSLog("CarPlay: no root: %@", "\(String(describing: error))") }
-      guard done, nowPlaying else { return }
-      DispatchQueue.main.async { self?.showNowPlaying() }
+      DispatchQueue.main.async { self?.rootIsSet(root) }
     }
+  }
+
+  private func rootIsSet(_ root: Int) {
+    guard root == roots, backToNowPlaying else { return }
+    backToNowPlaying = false
+    showNowPlaying()
   }
 
   // MARK: - Lists

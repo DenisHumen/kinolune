@@ -244,9 +244,14 @@ class CarPlay {
 
   /// The library as it is now; null while the car may not see it.
   Future<CarPlayPages?> _pages() async {
-    while (_connected && _open) {
+    while (true) {
+      // A profile switch is told only when all of it is done, but the lists
+      // of the old one must not go out from its first moment.
+      _onState();
+      if (!_connected || !_open) return null;
       final library = _library ??= _Library(_services.library, _schedule);
       await library.ready;
+      _onState();
       // A lock or another profile came meanwhile: this one is closed.
       if (!identical(library, _library)) continue;
       return CarPlayPages(
@@ -258,7 +263,6 @@ class CarPlay {
         playlistItems: library.music.musicPlaylistItems,
       );
     }
-    return null;
   }
 
   /// Starts to play; true when the car may show Now Playing.
