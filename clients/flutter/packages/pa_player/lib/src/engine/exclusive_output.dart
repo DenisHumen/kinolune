@@ -8,6 +8,11 @@ class ExclusiveOutput {
   /// The user's switch ([AudioProfile.exclusive]).
   bool wanted = false;
 
+  /// Linux, a film: the audio track goes to the receiver untouched
+  /// (PLAY-DSK-004), past the sound server. A pause does not end it: the
+  /// receiver would have to find the format anew.
+  bool passthrough = false;
+
   /// Playback goes on: a paused player gives the device back, so that a
   /// film or another app has sound.
   bool playing = true;
@@ -18,7 +23,7 @@ class ExclusiveOutput {
   bool _refused = false;
 
   /// Whether the player should own the device now.
-  bool get active => wanted && playing && !_refused;
+  bool get active => (wanted && playing || passthrough) && !_refused;
 
   /// The user starts something: the device may be free by now.
   void retry() => _refused = false;
