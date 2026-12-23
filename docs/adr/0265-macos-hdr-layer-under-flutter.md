@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-# ADR-NNNN. HDR и Dolby Vision 5 на macOS: слой Metal под прозрачным Flutter, HDR и в окне
+# ADR-0265. HDR и Dolby Vision 5 на macOS: слой Metal под прозрачным Flutter, HDR и в окне
 
 - **Статус:** Принят
 - **Дата:** 2026-12-23
