@@ -5391,7 +5391,7 @@
   "personalFolderUp": "Up",
   "personalFolderWholeSource": "Use this folder to add the whole source, or open a folder inside.",
   "personalFolders": "Folders",
-  "personalIntro": "Your own videos: home videos, ambient loops, anything. They are never recognised, never sent to the internet and never show up in the shared library.",
+  "personalIntro": "Your own videos. Never sent to the internet.",
   "personalLockLabel": "Lock",
   "personalLockNone": "None",
   "personalLockNow": "Lock",
@@ -12202,11 +12202,15 @@
   "@webUploadNoNetwork": {
     "description": "When the device has no private network address."
   },
+  "webUploadPageChoose": "Choose files",
+  "@webUploadPageChoose": {
+    "description": "Button of the upload page in the computer's browser."
+  },
   "webUploadPageFailed": "not sent",
   "@webUploadPageFailed": {
     "description": "Status of a failed file on the page."
   },
-  "webUploadPageHint": "Choose files: they go to Kinolune on your phone.",
+  "webUploadPageHint": "or drop them here",
   "@webUploadPageHint": {
     "description": "Hint on the page in the computer's browser."
   },
@@ -12224,7 +12228,7 @@
       }
     }
   },
-  "webUploadPrivacy": "The page works only while this screen is open and can only receive files.",
+  "webUploadPrivacy": "Works while this screen is open",
   "@webUploadPrivacy": {
     "description": "Privacy note under the address."
   },
@@ -12232,7 +12236,7 @@
   "@webUploadReceived": {
     "description": "Header of the list of received files."
   },
-  "webUploadSteps": "Open this address in a browser on a computer on the same network (or scan the QR code) and choose files. They will land here.",
+  "webUploadSteps": "Open this address on a computer",
   "@webUploadSteps": {
     "description": "Instructions on the web upload screen."
   },

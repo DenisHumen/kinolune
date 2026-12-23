@@ -62,6 +62,7 @@ void main() {
       tempDir: tmp.path,
       onFile: (path, name) => got.add((path, name)),
       pageTitle: 'Kinolune — Личное',
+      pageChoose: 'choose',
       pageHint: 'hint',
       pageSent: 'sent',
       pageFailed: 'failed',
@@ -72,6 +73,8 @@ void main() {
     final (pageStatus, page) = await _send(s, s.path, method: 'GET');
     expect(pageStatus, 200);
     expect(page, contains('Kinolune — Личное'));
+    expect(page, contains('choose'));
+    expect(page, isNot(contains('{{')));
     expect(page, isNot(contains('http://'))); // nothing external
 
     final bytes = List<int>.generate(5000, (i) => i & 0xff);
@@ -98,6 +101,7 @@ void main() {
       onFile: (_, name) => got.add(name),
       maxBytes: 1000,
       pageTitle: 'Kinolune',
+      pageChoose: 'choose',
       pageHint: 'hint',
       pageSent: 'sent',
       pageFailed: 'failed',
@@ -119,6 +123,7 @@ void main() {
       tempDir: tmp.path,
       onFile: (_, _) {},
       pageTitle: 'Kinolune',
+      pageChoose: 'choose',
       pageHint: 'hint',
       pageSent: 'sent',
       pageFailed: 'failed',
