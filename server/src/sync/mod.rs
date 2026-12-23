@@ -34,6 +34,7 @@
 
 mod cluster;
 pub mod journal;
+mod materialize;
 mod playback;
 
 use std::collections::HashMap;
@@ -47,7 +48,7 @@ use pa_sync::nodelog::{Adoption, BasePacer, Entry, Inserted, Range, VersionVecto
 use pa_sync::op::{Op, OpBody};
 use pa_sync::proto::{
     self, Ack, Auth, Change, DigestFrame, ErrorFrame, Family, Hello, Message, OpFrame, ProtoRange,
-    Role, code,
+    Role, VvFrame, code,
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast, watch};
 
@@ -86,6 +87,9 @@ pub(crate) struct Event {
 /// `hub_meta` key of [`Hub::replayed_rollback`].
 const REPLAYED_ROLLBACK: &str = "library_rollback_replayed";
 
+/// How long the journal is not compacted while no member confirms the time.
+const UNCONFIRMED_TIME: Duration = Duration::from_secs(60 * 60);
+
 /// `from` of the ops this server makes itself (no connection has it).
 const OWN: u64 = 0;
 
@@ -121,6 +125,11 @@ struct Inner {
     exchange_every: Duration,
     /// Clock of the ops this server makes itself (Media API progress).
     clock: Mutex<HlcClock>,
+    /// When a peer last confirmed the time of this server, on a clock that
+    /// does not jump ([`Hub::time_is_known`]).
+    time_known: Mutex<Instant>,
+    /// Titles whose library row could not be written (SYNC-020).
+    behind: Mutex<materialize::Behind>,
 }
 
 /// The sync hub; cheap to clone.
@@ -152,7 +161,15 @@ impl Hub {
         let pairing = Pairing::open(data_dir, journal.hub_id(), addr, secrets)?;
         let (events, _) = broadcast::channel(FANOUT_CAPACITY);
         let max_connections = config.max_connections.max(1);
-        Ok(Self {
+        let mut clock = HlcClock::new(hub_id).map_err(|_| Error::Sync {
+            path: journal_path,
+            source: JournalError::Corrupt("hub id"),
+        })?;
+        // The next stamp orders after everything this server has seen.
+        for (_, stamp) in journal.nodes().winners() {
+            let _ = clock.observe(&stamp.0, cluster_ms());
+        }
+        let hub = Self {
             inner: Arc::new(Inner {
                 hub_id: journal.hub_id().to_owned(),
                 journal: Mutex::new(journal),
@@ -175,12 +192,14 @@ impl Hub {
                 name: std::sync::OnceLock::new(),
                 compact_every: Duration::from_secs(config.compact_secs),
                 exchange_every: Duration::from_secs(config.exchange_secs.max(1)),
-                clock: Mutex::new(HlcClock::new(hub_id.clone()).map_err(|_| Error::Sync {
-                    path: journal_path.clone(),
-                    source: JournalError::Corrupt("hub id"),
-                })?),
+                clock: Mutex::new(clock),
+                time_known: Mutex::new(Instant::now()),
+                behind: Mutex::default(),
             }),
-        })
+        };
+        // A crash may have come between the journal and the library.
+        hub.materialize_all(true);
+        Ok(hub)
     }
 
     // --- server family (SRV-022) ----------------------------------------------
@@ -354,10 +373,33 @@ impl Hub {
         removed
     }
 
+    /// Whether "silent for 30 days" can be told from a clock that jumped.
+    /// A server whose clock went months ahead would take every member for
+    /// silent and forget what they still lack (SYNC-020). So it waits until
+    /// one of them confirms the time, for an hour at most: they may all be
+    /// off.
+    fn time_is_known(&self) -> bool {
+        let alone = self.cluster().members.members().len() < 2;
+        let mut known = self
+            .inner
+            .time_known
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if alone || pa_sync::skew::ClusterTime::global().is_measured() {
+            *known = Instant::now();
+            return true;
+        }
+        known.elapsed() >= UNCONFIRMED_TIME
+    }
+
     /// Drops from the journal what every member of the family holds and a
     /// newer op replaced, and deletions that every server and device has
     /// seen. Blocking.
     pub fn compact(&self) -> Result<pa_sync::nodelog::Compacted, JournalError> {
+        if !self.time_is_known() {
+            tracing::debug!("sync: journal not compacted: no member confirmed the time yet");
+            return Ok(pa_sync::nodelog::Compacted::default());
+        }
         let (mine, devices_ms) = self.own_ack();
         let now = cluster_ms();
         let (stability, devices_ms) =
@@ -377,20 +419,35 @@ impl Hub {
     }
 
     /// Runs [`Hub::compact`] every [`SyncConfig::compact_secs`] until the
-    /// hub closes.
+    /// hub closes, and writes what the library missed.
     pub(crate) async fn compact_regularly(self) {
         let every = self.inner.compact_every;
-        if every.is_zero() {
-            return;
-        }
+        let turn = if every.is_zero() {
+            materialize::RETRY
+        } else {
+            every.min(materialize::RETRY)
+        };
+        let mut next = tokio::time::Instant::now() + every;
         let mut shutdown = self.inner.shutdown.subscribe();
         loop {
             tokio::select! {
-                () = tokio::time::sleep(every) => {}
+                () = tokio::time::sleep(turn) => {}
                 () = async { let _ = shutdown.wait_for(|stop| *stop).await; } => return,
             }
             let hub = self.clone();
-            match tokio::task::spawn_blocking(move || hub.compact()).await {
+            let compact = !every.is_zero() && tokio::time::Instant::now() >= next;
+            if compact {
+                next = tokio::time::Instant::now() + every;
+            }
+            let done = tokio::task::spawn_blocking(move || {
+                // Deletions leave the journal only once the library has them.
+                if hub.catch_up_library() && compact {
+                    hub.compact().map(drop)
+                } else {
+                    Ok(())
+                }
+            });
+            match done.await {
                 Ok(Ok(_)) => {}
                 Ok(Err(e)) => tracing::error!(error = %e, "sync: journal not compacted"),
                 Err(e) => tracing::error!(error = %e, "sync: compaction failed"),
@@ -400,12 +457,13 @@ impl Hub {
 
     /// Goes on from the base a peer sent.
     pub(crate) async fn adopt(&self, from: Adoption) -> Result<(), JournalError> {
-        let library = self.inner.library.clone();
+        let hub = self.clone();
         let done = self
             .blocking(move |j| {
                 let done = j.adopt(&from)?;
                 if let Some(done) = &done {
-                    clear_from_library(&library, &done.cleared);
+                    clear_from_library(&hub.inner.library, &done.cleared);
+                    hub.materialize_in(j, false);
                 }
                 Ok(done)
             })
@@ -445,7 +503,7 @@ impl Hub {
         run: Option<&str>,
         adoption: &mut Adoption,
     ) -> Result<Stored, JournalError> {
-        let library = self.inner.library.clone();
+        let hub = self.clone();
         let now = now_ms();
         let of_base = adoption.takes(&frame);
         let mut frame = frame;
@@ -465,10 +523,16 @@ impl Hub {
         }
         let stored = self
             .blocking(move |j| {
+                hub.observe(&frame);
                 if of_base {
-                    store_kept(j, &library, frame, now)
+                    // The library takes it with the base ([`Hub::adopt`]).
+                    j.atomically(|j| store_kept(j, frame, now))
                 } else {
-                    store_frame(j, &library, frame, now)
+                    let stored = j.atomically(|j| store_frame(j, frame, now))?;
+                    if let Stored::Kept { frame, .. } = &stored {
+                        hub.materialize_frame(j, frame);
+                    }
+                    Ok(stored)
                 }
             })
             .await
@@ -501,9 +565,21 @@ impl Hub {
         time.tick(&mut clock, time.physical_ms())
     }
 
-    /// Journals ops this server made itself (progress through the Media
-    /// API, already in the library) into its own log and sends them to
-    /// devices and family members.
+    /// The next stamp of this server orders after the op of `frame`: a
+    /// change made here later must win over what was seen here (SYNC-020).
+    fn observe(&self, frame: &OpFrame) {
+        if frame.payload.enc == proto::ENC_PLAIN
+            && let Ok(op) = frame.open()
+        {
+            let mut clock = self.inner.clock.lock().unwrap_or_else(|e| e.into_inner());
+            // Ops from the future do not drag the clock.
+            let _ = clock.observe(&op.hlc, cluster_ms());
+        }
+    }
+
+    /// Journals ops this server made itself into its own log, writes them
+    /// into the library and sends them to every device and member of the
+    /// family.
     pub async fn originate(&self, ops: Vec<Op>) {
         for op in ops {
             let frame = match OpFrame::plain(&op) {
@@ -514,15 +590,12 @@ impl Hub {
                 }
             };
             let now = now_ms();
+            let hub = self.clone();
             let stored = self
                 .blocking(move |j| {
-                    let mut frame = frame;
-                    frame.log = j.vouch(&frame)?.frame().log;
-                    let (seq, _) = j.append(&frame, now)?;
-                    Ok(OpFrame {
-                        seq: Some(seq),
-                        ..frame
-                    })
+                    let frame = j.store_own(frame, now)?;
+                    hub.materialize_frame(j, &frame);
+                    Ok(frame)
                 })
                 .await;
             match stored {
@@ -629,11 +702,13 @@ impl Hub {
         let mut applied = 0;
         for (frame, received_ms) in &frames {
             replay.received_ms = *received_ms;
-            if apply_to_conn(&tx, frame, Some(&mut replay)) {
+            if apply_to_conn(&tx, frame, &mut replay) {
                 applied += 1;
             }
         }
         tx.commit()?;
+        drop(conn);
+        self.materialize_all(true);
         tracing::info!(
             since_ms,
             journaled = frames.len(),
@@ -1257,6 +1332,13 @@ impl Connection {
                 if self.peer {
                     let (device, version) = (self.device().to_owned(), self.version);
                     self.hub.heard(&device, version, &v.vv);
+                    // The member sends what is missing here: an op that
+                    // could not be stored (a full disk) comes again, not
+                    // only after the next handshake (SYNC-020).
+                    self.send(&Message::Vv(VvFrame {
+                        vv: self.hub.vector(),
+                    }))
+                    .await?;
                     self.send_cluster().await?;
                 }
             }
@@ -1386,13 +1468,8 @@ impl Connection {
     }
 }
 
-/// Journals `frame` and, if it is new, writes it into the library.
-fn store_frame(
-    j: &mut SqliteJournal,
-    library: &Library,
-    frame: OpFrame,
-    now: i64,
-) -> Result<Stored, JournalError> {
+/// Journals `frame`.
+fn store_frame(j: &mut SqliteJournal, frame: OpFrame, now: i64) -> Result<Stored, JournalError> {
     let mut frame = OpFrame { seq: None, ..frame };
     let mut entry_new = false;
     let mut gap = None;
@@ -1421,9 +1498,6 @@ fn store_frame(
         entry_new = true;
     }
     let (seq, new) = j.append(&frame, now)?;
-    if new {
-        apply_to_library(library, &frame);
-    }
     Ok(Stored::Kept {
         frame,
         seq,
@@ -1434,20 +1508,12 @@ fn store_frame(
 
 /// [`store_frame`] of an op below the base a peer is sending: the logs take
 /// it with the whole base ([`Hub::adopt`]).
-fn store_kept(
-    j: &mut SqliteJournal,
-    library: &Library,
-    frame: OpFrame,
-    now: i64,
-) -> Result<Stored, JournalError> {
+fn store_kept(j: &mut SqliteJournal, frame: OpFrame, now: i64) -> Result<Stored, JournalError> {
     if j.is_compacted(&frame) && !j.contains(frame.op_id)? {
         return Ok(Stored::Known(frame.op_id));
     }
     let frame = OpFrame { seq: None, ..frame };
     let (seq, new) = j.append(&frame, now)?;
-    if new {
-        apply_to_library(library, &frame);
-    }
     Ok(Stored::Kept {
         frame,
         seq,
@@ -1483,15 +1549,6 @@ pub(crate) enum Stored {
     Refused(Range),
 }
 
-/// The server is authoritative for its own library: progress ops of known
-/// profiles go into its `progress` table (LWW by op time). Ops it cannot
-/// read (encrypted, newer schema) are only journaled. Runs on a blocking
-/// thread.
-fn apply_to_library(library: &Library, frame: &OpFrame) {
-    let conn = library.conn.lock().unwrap_or_else(|e| e.into_inner());
-    apply_to_conn(&conn, frame, None);
-}
-
 /// LIB-030: where a replay of the journal ([`Hub::replay_into_library`])
 /// is, for [`apply_to_conn`].
 struct Replay {
@@ -1504,14 +1561,14 @@ struct Replay {
     fresh: HashMap<(String, String), bool>,
 }
 
-/// [`apply_to_library`] on a locked connection. With `replay` (LIB-030, the
-/// journal applied again after a rollback) an op that may already be in the
+/// Writes the progress of an op of the journal into the library again
+/// (LIB-030, after a rollback). An op that may already be in the
 /// copy is skipped if the library holds a newer change for its title (see
 /// [`Hub::replay_into_library`]). Returns `true` if the op was applied.
 fn apply_to_conn(
     conn: &pa_library::rusqlite::Connection,
     frame: &OpFrame,
-    replay: Option<&mut Replay>,
+    replay: &mut Replay,
 ) -> bool {
     if frame.payload.enc != proto::ENC_PLAIN {
         return false;
@@ -1525,48 +1582,35 @@ fn apply_to_conn(
     let Ok(at_ms) = i64::try_from(op.hlc.wall_ms) else {
         return false;
     };
-    // SRV-022: progress of an account of the server family reaches this
-    // server before the person ever signed in here; keep it.
     let profile = match &change {
         pa_library::progress::ProgressChange::Position { profile, .. }
         | pa_library::progress::ProgressChange::Watched { profile, .. }
         | pa_library::progress::ProgressChange::Unwatched { profile, .. } => profile,
     };
-    if profile.starts_with(crate::media::PROFILE_PREFIX)
-        && let Err(e) = conn.execute(
-            "INSERT INTO profiles (sync_id, name, position, created_at_ms, updated_at_ms)
-             VALUES (?1, ?1, (SELECT coalesce(max(position), -1) + 1 FROM profiles), ?2, ?2)
-             ON CONFLICT (sync_id) DO NOTHING",
-            pa_library::rusqlite::params![profile, at_ms],
+    materialize::ensure_profile(conn, profile, at_ms);
+    let (key, profile) = match &change {
+        pa_library::progress::ProgressChange::Position { key, profile, .. }
+        | pa_library::progress::ProgressChange::Watched { key, profile }
+        | pa_library::progress::ProgressChange::Unwatched { key, profile } => (key, profile),
+    };
+    let key = key.to_string();
+    let held = |newer_than: i64| {
+        conn.query_row(
+            "SELECT 1 FROM progress p JOIN profiles f ON f.id = p.profile_id
+             WHERE f.sync_id = ?1 AND p.media_key = ?2 AND p.updated_at_ms > ?3",
+            pa_library::rusqlite::params![profile, key, newer_than],
+            |_| Ok(()),
         )
-    {
-        tracing::warn!(error = %e, "sync: profile of a family account not created");
-    }
-    if let Some(replay) = replay {
-        let (key, profile) = match &change {
-            pa_library::progress::ProgressChange::Position { key, profile, .. }
-            | pa_library::progress::ProgressChange::Watched { key, profile }
-            | pa_library::progress::ProgressChange::Unwatched { key, profile } => (key, profile),
-        };
-        let key = key.to_string();
-        let held = |newer_than: i64| {
-            conn.query_row(
-                "SELECT 1 FROM progress p JOIN profiles f ON f.id = p.profile_id
-                 WHERE f.sync_id = ?1 AND p.media_key = ?2 AND p.updated_at_ms > ?3",
-                pa_library::rusqlite::params![profile, key, newer_than],
-                |_| Ok(()),
-            )
-            .is_ok()
-        };
-        // The first op of a title in this replay sees what the copy holds.
-        let fresh = *replay
-            .fresh
-            .entry((profile.clone(), key.clone()))
-            .or_insert_with(|| !held(i64::MIN));
-        let after_copy = replay.copy_ms.is_some_and(|c| replay.received_ms >= c);
-        if !fresh && !after_copy && held(at_ms) {
-            return false;
-        }
+        .is_ok()
+    };
+    // The first op of a title in this replay sees what the copy holds.
+    let fresh = *replay
+        .fresh
+        .entry((profile.clone(), key.clone()))
+        .or_insert_with(|| !held(i64::MIN));
+    let after_copy = replay.copy_ms.is_some_and(|c| replay.received_ms >= c);
+    if !fresh && !after_copy && held(at_ms) {
+        return false;
     }
     match pa_library::progress::apply_remote(conn, &change, at_ms, &op.hlc.device) {
         Ok(applied) => applied,
