@@ -174,4 +174,70 @@ void main() {
       expect(await own.library.sources(), isEmpty);
     });
   }
+
+  Future<void> openDemo(WidgetTester t, FormFactor ff) async {
+    final own = AppServices(
+      library: FakeLibrary(scanStepDelay: Duration.zero),
+      secureStore: MemorySecureStore(),
+      preferences: MemoryPreferences(),
+      playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+    );
+    await own.init();
+    await t.pumpWidget(
+      KinoluneApp(
+        services: own,
+        formFactor: ff,
+        demoClips: const _Clips(
+          LibraryItem(
+            id: 'demo-a',
+            kind: ItemKind.movie,
+            title: 'Sample clip',
+            filePath: '/cache/a.mp4',
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+    final demo = find.byKey(const ValueKey('onboarding-demo'));
+    await t.ensureVisible(demo);
+    await settle(t, 2);
+    await t.tap(demo);
+    await settle(t);
+    expect(find.byKey(const ValueKey('demo-banner')), findsOneWidget);
+  }
+
+  testWidgets('a remote reaches the way out: Up from the top edge', (t) async {
+    setSurface(t, const Size(1920, 1080));
+    await openDemo(t, FormFactor.tv);
+    bool onLeave() =>
+        FocusManager.instance.primaryFocus?.debugLabel == 'demo leave';
+    // The first arrow gives an element of the page the focus.
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    expect(onLeave(), isFalse);
+    for (var i = 0; i < 12 && !onLeave(); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+    }
+    expect(onLeave(), isTrue);
+    // Down goes back to the page.
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    expect(onLeave(), isFalse);
+    for (var i = 0; i < 12 && !onLeave(); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+    }
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+  });
+
+  testWidgets('the page under the banner does not pad for the clock again', (
+    t,
+  ) async {
+    setSurface(t, const Size(390, 844));
+    t.view.padding = const FakeViewPadding(top: 59, bottom: 34);
+    t.view.viewPadding = const FakeViewPadding(top: 59, bottom: 34);
+    await openDemo(t, FormFactor.phone);
+    final page = MediaQuery.paddingOf(t.element(find.byType(AppShell)));
+    expect(page.top, 0);
+    expect(page.bottom, 34);
+  });
 }

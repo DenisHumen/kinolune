@@ -68,7 +68,7 @@ class DemoClip {
     kind: ItemKind.movie,
     title: title,
     year: year,
-    overview: '$overview\n\n$attribution',
+    overview: '$overview\n$attribution',
     filePath: path,
     posterUrl: '${kAssetArtScheme}assets/demo-films/$poster',
     backdropUrl: '${kAssetArtScheme}assets/demo-films/$backdrop',

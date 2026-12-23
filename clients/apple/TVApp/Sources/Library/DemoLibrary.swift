@@ -88,7 +88,7 @@ final class DemoLibrary: LibraryBrowsing, PlaybackLibrary, @unchecked Sendable {
     private func shown(_ clip: Clip) -> TVItem {
         var item = TVItem(
             id: clip.id, kind: .movie, title: clip.title, year: clip.year,
-            overview: "\(clip.overview)\n\n\(clip.attribution)",
+            overview: "\(clip.overview)\n\(clip.attribution)",
             durationMs: Int64(clip.seconds) * 1000,
             posterURL: clip.poster, backdropURL: clip.backdrop
         )

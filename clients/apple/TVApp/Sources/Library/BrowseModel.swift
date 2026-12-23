@@ -99,7 +99,7 @@ final class BrowseModel: ObservableObject {
             settings.apply(family: family)
         }
         let watchedLast = settings.watchedLast
-        let demo = demo
+        let demo = self.demo
         let result: Result<(LibraryBrowsing, HomeContent, [TVItem], [TVItem], Bool), Error> =
             await Task.detached(priority: .userInitiated) {
                 Result {

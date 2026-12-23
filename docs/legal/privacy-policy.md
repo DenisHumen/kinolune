@@ -41,7 +41,7 @@
 
 ### 4. Что приложение отправляет напрямую сторонним сервисам
 
-Запросы идут **с вашего устройства или с вашего сервера прямо в сервис**, минуя любые серверы проекта (их нет). Каждый сервис видит ваш **IP-адрес**, **User-Agent** (имя и версия приложения) и **содержимое запроса**. Как сервис обрабатывает эти данные, определяет его собственная политика конфиденциальности. Большинство интеграций можно выключить в настройках, а некоторые работают только после того, как вы их включите.
+Запросы идут **с вашего устройства или с вашего сервера прямо в сервис**, минуя серверы проекта. Каждый сервис видит ваш **IP-адрес**, **User-Agent** (имя и версия приложения) и **содержимое запроса**. Как сервис обрабатывает эти данные, определяет его собственная политика конфиденциальности. Большинство интеграций можно выключить в настройках, а некоторые работают только после того, как вы их включите.
 
 | Сервис | Когда | Что передаётся (кроме IP и User-Agent) |
 |---|---|---|
@@ -171,7 +171,7 @@ You can delete everything by uninstalling the app or clearing its data in system
 
 ### 4. What the app sends directly to third-party services
 
-Requests go **from your device or your own server straight to the service**, never through project servers (there are none). Each service sees your **IP address**, the **User-Agent** (app name and version) and the **request content**, and handles them under its own privacy policy. Most integrations can be turned off in settings; some work only after you turn them on.
+Requests go **from your device or your own server straight to the service**, never through project servers. Each service sees your **IP address**, the **User-Agent** (app name and version) and the **request content**, and handles them under its own privacy policy. Most integrations can be turned off in settings; some work only after you turn them on.
 
 | Service | When | What is sent (besides IP and User-Agent) |
 |---|---|---|

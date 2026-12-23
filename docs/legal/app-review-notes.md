@@ -17,13 +17,15 @@ No account and no media source are needed.
 4. "Leave the demo" at the top returns to the setup.
 The clip is the Sintel trailer, (c) Blender Foundation, durian.blender.org,
 Creative Commons Attribution 3.0, re-encoded at a lower resolution. The
-attribution is on the film's page and in the licences.
+attribution is in the film's description ("More") and in the licences.
 
 LOCAL NETWORK
 The permission is used to find the user's own media servers and shared folders.
 The demo does not need it.
 
 TWITCH ("Streams")
+The section is off by default. To see it: leave the demo, press "Skip", then
+Settings > Twitch streams > Show Twitch.
 Streams play in the official Twitch embedded player with its ads. The app does
 not download or record Twitch video and does not remove ads.
 
@@ -45,7 +47,7 @@ No account and no media source are needed.
 4. "Leave the demo" at the bottom of Home returns to the empty library.
 The clip is the Sintel trailer, (c) Blender Foundation, durian.blender.org,
 Creative Commons Attribution 3.0, re-encoded at a lower resolution. The
-attribution is on the film's page.
+attribution is in the film's description ("More").
 
 TWITCH
 tvOS has no web view, so the official Twitch embedded player cannot be used.

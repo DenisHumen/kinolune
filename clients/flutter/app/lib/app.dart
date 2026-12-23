@@ -284,6 +284,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
     _noticeFeeds.dispose();
     _gamepad?.stop();
     _lifecycle.dispose();
+    _leaveDemoFocus.dispose();
     super.dispose();
   }
 
@@ -291,7 +292,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
   AppServices? _demo;
   bool _openingDemo = false;
 
-  bool get _inDemo => !identical(_services, widget.services);
+  /// The way out of the demo, for the D-pad.
+  final _leaveDemoFocus = FocusNode(debugLabel: 'demo leave');
+
+  bool get _inDemo => _demo != null && identical(_services, _demo);
 
   /// PKG-013: with clips in the build the demo has only what plays;
   /// without them it is the one of pictures.
@@ -533,6 +537,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                 // TV-002: the D-pad moves by rows and remembers each row's place.
                 child: TvFocusEngine(
                   enabled: tv,
+                  above: _leaveDemoFocus,
                   child: ListenableBuilder(
                     listenable: Listenable.merge([
                       _services,
@@ -617,6 +622,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                 text: l.demoBanner,
                                 action: l.demoLeave,
                                 actionKey: const ValueKey('demo-leave'),
+                                actionFocus: _leaveDemoFocus,
                                 safeTop: !_showLibmpvWarning,
                                 onAction: _leaveDemo,
                               ),
@@ -634,57 +640,67 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                     unawaited(_services.dismissSecretNotice()),
                               ),
                             Expanded(
-                              child: updates == null
-                                  ? child!
-                                  // DSN-034: on TV the banner takes a slot
-                                  // under the pages, so they end above it:
-                                  // rows scroll into view and focus never
-                                  // goes under the glass. The sections
-                                  // capsule at the top stays reachable.
-                                  : tv
-                                  ? Column(
-                                      children: [
-                                        Expanded(child: child!),
-                                        // The slot is page, not a strip.
-                                        ColoredBox(
-                                          color: KColors.bgBase,
-                                          child: _updateBanner(
-                                            updates,
-                                            tv: true,
+                              // The banner has taken the status bar's
+                              // space: the page does not pad for it again.
+                              child: MediaQuery.removePadding(
+                                context: context,
+                                removeTop:
+                                    _showLibmpvWarning ||
+                                    _inDemo ||
+                                    secretNotice,
+                                child: updates == null
+                                    ? child!
+                                    // DSN-034: on TV the banner takes a slot
+                                    // under the pages, so they end above it:
+                                    // rows scroll into view and focus never
+                                    // goes under the glass. The sections
+                                    // capsule at the top stays reachable.
+                                    : tv
+                                    ? Column(
+                                        children: [
+                                          Expanded(child: child!),
+                                          // The slot is page, not a strip.
+                                          ColoredBox(
+                                            color: KColors.bgBase,
+                                            child: _updateBanner(
+                                              updates,
+                                              tv: true,
+                                            ),
                                           ),
-                                        ),
-                                      ],
-                                    )
-                                  // PKG-022: the strip announces a new
-                                  // release too (with its changelog), not a
-                                  // notice card. DSN-034: it floats over the
-                                  // page, so its glass blurs the page under
-                                  // it and the page does not jump when it
-                                  // shows or grows; centred on the content
-                                  // beside the sidebar or the rail.
-                                  : Stack(
-                                      children: [
-                                        Positioned.fill(child: child!),
-                                        ValueListenableBuilder<double>(
-                                          valueListenable: AppShell.chromeLeft,
-                                          builder: (_, left, banner) =>
-                                              Positioned(
-                                                top: 0,
-                                                left: left,
-                                                right: 0,
-                                                child: banner!,
-                                              ),
-                                          child: _updateBanner(
-                                            updates,
-                                            tv: false,
-                                            safeTop:
-                                                !_showLibmpvWarning &&
-                                                !_inDemo &&
-                                                !secretNotice,
+                                        ],
+                                      )
+                                    // PKG-022: the strip announces a new
+                                    // release too (with its changelog), not a
+                                    // notice card. DSN-034: it floats over the
+                                    // page, so its glass blurs the page under
+                                    // it and the page does not jump when it
+                                    // shows or grows; centred on the content
+                                    // beside the sidebar or the rail.
+                                    : Stack(
+                                        children: [
+                                          Positioned.fill(child: child!),
+                                          ValueListenableBuilder<double>(
+                                            valueListenable:
+                                                AppShell.chromeLeft,
+                                            builder: (_, left, banner) =>
+                                                Positioned(
+                                                  top: 0,
+                                                  left: left,
+                                                  right: 0,
+                                                  child: banner!,
+                                                ),
+                                            child: _updateBanner(
+                                              updates,
+                                              tv: false,
+                                              safeTop:
+                                                  !_showLibmpvWarning &&
+                                                  !_inDemo &&
+                                                  !secretNotice,
+                                            ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
+                                        ],
+                                      ),
+                              ),
                             ),
                           ],
                         ),
@@ -746,6 +762,7 @@ class _TopBanner extends StatelessWidget {
     required this.onAction,
     this.iconColor,
     this.actionKey,
+    this.actionFocus,
     this.safeTop = true,
   });
 
@@ -757,6 +774,7 @@ class _TopBanner extends StatelessWidget {
   /// Null: the colour of a warning.
   final Color? iconColor;
   final Key? actionKey;
+  final FocusNode? actionFocus;
 
   /// Pads for the status bar; only the topmost banner does.
   final bool safeTop;
@@ -776,6 +794,7 @@ class _TopBanner extends StatelessWidget {
             Expanded(child: Text(text)),
             TextButton(
               key: actionKey,
+              focusNode: actionFocus,
               onPressed: onAction,
               child: Text(action),
             ),
