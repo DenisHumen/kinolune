@@ -323,7 +323,7 @@ class PlayerScreenState extends State<PlayerScreen>
     implements SleepTimerHost {
   late final PlayerEngine engine;
 
-  /// PLAY-DSK-003: an HDR film in full screen, on Windows.
+  /// PLAY-DSK-003: an HDR film on Windows and macOS.
   final HdrWindow _hdr = HdrWindow();
 
   /// The sleep timer and «Вы ещё смотрите?» (PLAY-022).
