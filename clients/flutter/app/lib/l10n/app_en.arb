@@ -3557,7 +3557,7 @@
   "@libraryDeleteToTrash": {
     "description": "LIB-029: the default delete button."
   },
-  "libraryDeleteTrashNote": "“Move to trash” keeps the files in the source's trash for 30 days. “Delete permanently” skips the trash and cannot be undone.",
+  "libraryDeleteTrashNote": "Files in the trash are kept for 30 days.",
   "@libraryDeleteTrashNote": {
     "description": "LIB-029: what the two delete buttons do."
   },
