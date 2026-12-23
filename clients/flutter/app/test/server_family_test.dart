@@ -289,6 +289,51 @@ void main() {
     });
   }
 
+  for (final lang in ['ru', 'en', 'uk']) {
+    testWidgets('SYNC-019: a member that is gone is shown in $lang and can be '
+        'forgotten', (tester) async {
+      final l = lookupAppLocalizations(Locale(lang));
+      final env = await _env(locale: Locale(lang));
+      for (final (a, b) in [(env.nas, env.pc), (env.pc, env.nas)]) {
+        a
+          ..key = 'one family key for both'
+          ..peers = [b.peerAddress];
+      }
+      env.link.extraMembers.addAll([
+        FamilyMemberState(
+          serverId: 'srv-dacha',
+          name: 'Dacha',
+          silentSince: DateTime(2026, 11, 3),
+          lagOps: 40,
+        ),
+        const FamilyMemberState(
+          serverId: 'srv-old',
+          name: 'Old box',
+          connected: true,
+          lagOps: 12,
+        ),
+      ]);
+      setSurface(tester, _sizes[FormFactor.desktop]!);
+      await tester.pumpWidget(testApp(env.services, section: Section.settings));
+      await settle(tester);
+      await openAdvancedSettings(tester);
+      final tile = find.byKey(const ValueKey('settings-server-family'));
+      await tester.scrollUntilVisible(tile, 300, scrollable: settingsContent());
+      await _tap(tester, tile);
+
+      expect(find.textContaining('2026'), findsOneWidget);
+      expect(find.textContaining(l.familyLag(12)), findsOneWidget);
+      // One that is connected would come back at once.
+      expect(find.byKey(const ValueKey('family-forget-srv-old')), findsNothing);
+      await capture(tester, 'sync-019/members-$lang');
+      await _tap(tester, find.byKey(const ValueKey('family-forget-srv-dacha')));
+      await _tap(tester, find.byKey(const ValueKey('family-forget-confirm')));
+      expect(env.link.calls, contains('remove srv-dacha on NAS'));
+      expect(find.text('Dacha'), findsNothing);
+      expect(find.text('Old box'), findsOneWidget);
+    });
+  }
+
   testWidgets('a source that is not the owner asks the owner\'s password', (
     tester,
   ) async {

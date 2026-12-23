@@ -38,7 +38,7 @@
 | **Widget / UI** | Экраны Flutter с моками ядра; фокус и D-pad на TV | `clients/flutter/**/test/` | с | каждый PR |
 | **Golden** | Пиксельная регрессия ключевых экранов и компонентов ([§5](#5-golden-тесты-визуальная-регрессия)) | `test/goldens/` пакета | с | каждый PR |
 | **E2E** | Сценарий пользователя: онбординг → источник WebDAV из docker-compose → скан → Detail → воспроизведение (mock-движок) → «Продолжить» (QA-004) | `clients/flutter/app/integration_test/journey_test.dart`, `tools/qa/e2e/journey/run.sh` | мин | ночью и вручную, Linux и эмулятор Android ([`app-e2e.yml`](../../.github/workflows/app-e2e.yml)) |
-| **Матрица воспроизведения** | «файлы × платформы × движки»: открыть, 10 с, seek, смена дорожки (QA-003) | `tests/playback/` | мин | ночью и перед релизом |
+| **Матрица воспроизведения** | «файлы × платформы × движки»: открыть, 10 с, seek, смена дорожки (QA-003) — [README](../../tools/qa/playback/README.md) | `tools/qa/playback/`, `playback-matrix.yml` | мин | ночью и перед релизом |
 | **Производительность** | Бюджеты: сетка 10 000 элементов 60 fps, холодный старт < 2 с, скан 10 000 файлов < 60 с (QA-006, M1) — [performance.md](performance.md) | `benches/`, профили Flutter (`integration_test/perf_test.dart`, `tool/perf_bench.sh`) | мин | на PR (Linux, Xvfb, информационно); регрессия > 20 % помечает PR |
 | **Сеть** | netem: задержка, потери, полоса, обрыв; плеер не буферизует при запасе 2×, индикатор «сеть против битрейта» верен (QA-007, ADR-0133) | `pa_player/test/netem_libmpv_test.dart`, `tools/qa/netem/run.sh` | ~3 мин | PR (движок плеера), `main`, вручную — `netem.yml` |
 | **Сетевые бэкенды** | Контракт `pa_vfs::contract` против Samba (SMB 3.1.1/2.0.2, подпись, шифрование), WebDAV (nginx, Apache, rclone, Nextcloud), OpenSSH, vsftpd (FTP/FTPS), NFS-Ganesha и `nfsd` ядра (NFSv3/v4) в Docker; каждый на чистой сети и под netem (CI-012) — [tools/qa/net-integration/README.md](../../tools/qa/net-integration/README.md) | `core/crates/pa-vfs-*/tests/contract_servers.rs`, `tools/qa/net-integration/` | ~5 мин на бэкенд | PR (сетевые бэкенды), `main`, ночью, вручную — `net-integration.yml` |
@@ -129,14 +129,19 @@
   текста 100 % и 200 %.
 - **Как:** `flutter test` с `matchesGoldenFile`; шрифты проекта загружаются в тесте явно
   (без системных), анимации выключены, изображения постеров — локальные фикстуры.
-- **Где генерируются эталоны:** только в CI-образе Linux (одинаковый рендер шрифтов). Локально
-  обновлять командой `flutter test --update-goldens` в том же контейнере; эталоны с macOS или
-  Windows не коммитятся.
+- **Где генерируются эталоны:** только на Linux с Flutter из CI (одинаковый рендер шрифтов). С любого
+  компьютера с Docker: `tools/qa/goldens/run.sh test/home_golden_test.dart` рисует эталоны приложения
+  заново, с `--check` — сравнивает. Эталоны, нарисованные прямо на macOS или Windows, не коммитятся.
 - **Допуск:** 0 различающихся пикселей по умолчанию; для экранов с размытием (glass) — допуск
   через собственный `GoldenFileComparator` до 0,5 % пикселей, с комментарием в тесте.
 - **Нативные экраны** (SwiftUI на tvOS, Kotlin-компоненты) — снапшот-тесты своих платформ
   (swift-snapshot-testing, Paparazzi), по тем же правилам.
-- **Ревью:** при изменении golden-файлов CI прикладывает к PR дифф картинок (артефакт джоба).
+- **Ревью:** если снимок разошёлся с эталоном, джоб красный и прикладывает к PR дифф картинок
+  (артефакт `golden-failures-app-…`: было, стало, разница).
+- **Темы:** приложение только тёмное, светлая есть у компонентов дизайн-системы — `test/theme_tokens_test.dart`.
+- **Где что:** Home — `home_golden_test.dart`, фильм и сериал — `movie_detail_test.dart` и
+  `show_detail_test.dart`, музыка и Twitch — `music_golden_test.dart` и `twitch_golden_test.dart`,
+  фильмы, настройки, управление плеера и «Сейчас играет» — `key_screens_golden_test.dart`.
 
 ## 6. CI: что и когда запускается
 

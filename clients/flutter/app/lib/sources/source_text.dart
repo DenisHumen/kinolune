@@ -3,6 +3,8 @@
 // Readable ru/en texts for sources (UI-005): kinds, error codes, form
 // errors, speeds and relative times.
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
@@ -90,15 +92,25 @@ String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
       SourceErrorCode.shareListRefused => l.sourcesSmbSetupSharesHidden,
       SourceErrorCode.notADirectory => l.sourcesErrorNotADirectory,
       SourceErrorCode.invalidPath => l.sourcesErrorInvalidPath,
+      SourceErrorCode.alreadyAdded => l.sourcesErrorAlreadyAdded,
       SourceErrorCode.unsupported => l.sourcesErrorUnsupported,
       SourceErrorCode.notIndexable => l.sourcesErrorNotIndexable,
       SourceErrorCode.other => l.sourcesErrorOther,
     };
 
+/// BUG-212: a full path the way this system writes it.
+String folderExample() => switch (defaultTargetPlatform) {
+  TargetPlatform.macOS => '/Users/me/Movies',
+  TargetPlatform.windows => r'C:\Users\me\Videos',
+  _ => '/home/me/Videos',
+};
+
 String sourceFormErrorText(AppLocalizations l, SourceFormError e) =>
     switch (e) {
       SourceFormError.folderEmpty => l.addSourceErrorNoFolder,
-      SourceFormError.folderNotAbsolute => l.sourcesFormErrorFolderNotAbsolute,
+      SourceFormError.folderNotAbsolute => l.sourcesFormErrorFolderNotAbsolute(
+        folderExample(),
+      ),
       SourceFormError.hostEmpty => l.sourcesFormErrorHostEmpty,
       SourceFormError.shareEmpty => l.sourcesFormErrorShareEmpty,
       SourceFormError.urlEmpty => l.sourcesFormErrorUrlEmpty,

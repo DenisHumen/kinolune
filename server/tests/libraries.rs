@@ -531,6 +531,29 @@ async fn libraries_are_managed_through_the_api() {
     assert_eq!(r.status, 200, "{}", r.text());
     assert_eq!(r.json()["name"], "Кино");
 
+    // Own videos: never recognized, still listed for the clients; and back.
+    for content in ["personal", "video"] {
+        let r = server
+            .call(
+                "PATCH",
+                &format!("/api/v1/libraries/{shows_id}"),
+                Some(&admin),
+                Some(json!({"content": content})),
+            )
+            .await;
+        assert_eq!(r.status, 200, "{}", r.text());
+        assert_eq!(r.json()["content"], content);
+        let r = server
+            .get(&format!("/api/v1/libraries/{shows_id}/files"), &kira)
+            .await;
+        assert_eq!(r.status, 200, "{}", r.text());
+        assert!(
+            !r.json()["files"].as_array().unwrap().is_empty(),
+            "{}",
+            r.text()
+        );
+    }
+
     // Status for the administrator.
     let r = server.get("/api/v1/libraries/status", &admin).await;
     assert_eq!(r.status, 200, "{}", r.text());

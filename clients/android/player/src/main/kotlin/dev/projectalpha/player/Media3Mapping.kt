@@ -149,6 +149,18 @@ internal object Media3Mapping {
         return null
     }
 
+    /**
+     * An error for an item whose video has no decoder here (BUG-209): Media3 leaves such a track out and plays the
+     * sound over a black picture. A track above what the decoder promises is not one: Media3 tries it. Null for a
+     * file without video.
+     */
+    fun unsupportedVideo(tracks: Tracks): EngineException? {
+        if (!tracks.containsType(C.TRACK_TYPE_VIDEO) || tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, true)) return null
+        val codecs = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+            .mapNotNull { codecName(it.getTrackFormat(0)) }.distinct()
+        return EngineException.Unsupported("no video decoder for ${codecs.joinToString()}")
+    }
+
     /** Software decoders by name; everything else is treated as hardware. */
     fun isHardwareDecoder(name: String): Boolean =
         !(name.startsWith("OMX.google.") || name.startsWith("c2.android.") || name.contains(".sw.") ||

@@ -37,6 +37,7 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
 import '../widgets/liquid_tabs.dart';
+import '../widgets/named_field.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_browse.dart';
 import 'twitch/twitch_channel_screen.dart';
@@ -1272,20 +1273,24 @@ class _SearchTabState extends State<_SearchTab> {
       children: [
         Padding(
           padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-          child: TextField(
-            key: const ValueKey('twitch-search-field'),
+          child: NamedField(
+            name: l.twitchSearchHint,
             controller: _controller,
-            autofocus: !d.isPhone,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: l.twitchSearchHint,
-              prefixIcon: const Icon(Icons.search),
+            child: TextField(
+              key: const ValueKey('twitch-search-field'),
+              controller: _controller,
+              autofocus: !d.isPhone,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: l.twitchSearchHint,
+                prefixIcon: const Icon(Icons.search),
+              ),
+              onChanged: (q) => _debounce(() => _search(q)),
+              onSubmitted: (q) {
+                _search(q);
+                _remember();
+              },
             ),
-            onChanged: (q) => _debounce(() => _search(q)),
-            onSubmitted: (q) {
-              _search(q);
-              _remember();
-            },
           ),
         ),
         const SizedBox(height: 12),

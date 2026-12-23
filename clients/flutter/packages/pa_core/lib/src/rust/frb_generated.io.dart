@@ -1022,6 +1022,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerAnidbRun dco_decode_box_autoadd_core_server_anidb_run(dynamic raw);
 
   @protected
+  CoreServerTwitch dco_decode_box_autoadd_core_server_twitch(dynamic raw);
+
+  @protected
+  CoreServerTwitchLogin dco_decode_box_autoadd_core_server_twitch_login(
+    dynamic raw,
+  );
+
+  @protected
   CoreSetupReceived dco_decode_box_autoadd_core_setup_received(dynamic raw);
 
   @protected
@@ -1772,6 +1780,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerStatus dco_decode_core_server_status(dynamic raw);
 
   @protected
+  CoreServerTwitch dco_decode_core_server_twitch(dynamic raw);
+
+  @protected
+  CoreServerTwitchLogin dco_decode_core_server_twitch_login(dynamic raw);
+
+  @protected
+  CoreServerTwitchRule dco_decode_core_server_twitch_rule(dynamic raw);
+
+  @protected
   CoreServiceKind dco_decode_core_service_kind(dynamic raw);
 
   @protected
@@ -2411,6 +2428,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreServerLibrary> dco_decode_list_core_server_library(dynamic raw);
 
   @protected
+  List<CoreServerTwitchRule> dco_decode_list_core_server_twitch_rule(
+    dynamic raw,
+  );
+
+  @protected
   List<CoreServiceKind> dco_decode_list_core_service_kind(dynamic raw);
 
   @protected
@@ -2736,6 +2758,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerAnidbRun? dco_decode_opt_box_autoadd_core_server_anidb_run(
+    dynamic raw,
+  );
+
+  @protected
+  CoreServerTwitch? dco_decode_opt_box_autoadd_core_server_twitch(dynamic raw);
+
+  @protected
+  CoreServerTwitchLogin? dco_decode_opt_box_autoadd_core_server_twitch_login(
     dynamic raw,
   );
 
@@ -3848,6 +3878,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreServerTwitch sse_decode_box_autoadd_core_server_twitch(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerTwitchLogin sse_decode_box_autoadd_core_server_twitch_login(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreSetupReceived sse_decode_box_autoadd_core_setup_received(
     SseDeserializer deserializer,
   );
@@ -4780,6 +4820,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerStatus sse_decode_core_server_status(SseDeserializer deserializer);
 
   @protected
+  CoreServerTwitch sse_decode_core_server_twitch(SseDeserializer deserializer);
+
+  @protected
+  CoreServerTwitchLogin sse_decode_core_server_twitch_login(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerTwitchRule sse_decode_core_server_twitch_rule(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreServiceKind sse_decode_core_service_kind(SseDeserializer deserializer);
 
   @protected
@@ -5669,6 +5722,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreServerTwitchRule> sse_decode_list_core_server_twitch_rule(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreServiceKind> sse_decode_list_core_service_kind(
     SseDeserializer deserializer,
   );
@@ -6140,6 +6198,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerAnidbRun? sse_decode_opt_box_autoadd_core_server_anidb_run(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerTwitch? sse_decode_opt_box_autoadd_core_server_twitch(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerTwitchLogin? sse_decode_opt_box_autoadd_core_server_twitch_login(
     SseDeserializer deserializer,
   );
 
@@ -7476,6 +7544,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_server_twitch(
+    CoreServerTwitch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_server_twitch_login(
+    CoreServerTwitchLogin self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_setup_received(
     CoreSetupReceived self,
     SseSerializer serializer,
@@ -8775,6 +8855,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_server_twitch(
+    CoreServerTwitch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_twitch_login(
+    CoreServerTwitchLogin self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_twitch_rule(
+    CoreServerTwitchRule self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_service_kind(
     CoreServiceKind self,
     SseSerializer serializer,
@@ -9933,6 +10031,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_server_twitch_rule(
+    List<CoreServerTwitchRule> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_service_kind(
     List<CoreServiceKind> self,
     SseSerializer serializer,
@@ -10514,6 +10618,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_server_anidb_run(
     CoreServerAnidbRun? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_server_twitch(
+    CoreServerTwitch? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_server_twitch_login(
+    CoreServerTwitchLogin? self,
     SseSerializer serializer,
   );
 

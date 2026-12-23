@@ -7,9 +7,13 @@
 // device never notifies, and only network sources are handed to the core
 // for the hashed marks (the hashing is tested in pa-sync).
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/platform/app_links.dart';
 import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/sources/server_notice.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/sync/family_notice.dart';
 
@@ -162,10 +166,69 @@ void main() {
     expect(shown, hasLength(1));
   });
 
+  test('told while the app was closed: not told again by the app', () async {
+    final (:me, :other, lan: _) = _lan();
+    final dir = Directory.systemTemp.createTempSync('family_notice');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final seen = ServerNoticeSeen.inDir(dir.path);
+    final family = (await me.familiesNearby()).single.familyId;
+    final shown = <FamilyNotice>[];
+    FamilyNotices notices() => FamilyNotices(
+      sync: me,
+      preferences: MemoryPreferences(),
+      sourceAddresses: () async => ['smb://nas/movies'],
+      shown: seen,
+      show: (n) async {
+        shown.add(n);
+        return true;
+      },
+    );
+    // What the agent on Linux and the check on Android write.
+    await seen.mark(familySeenKey(family));
+    expect(await notices().check(), isFalse);
+    // The same source found later is still worth a word.
+    await other.setSourceMarks(['smb://NAS/Movies']);
+    expect(await notices().check(), isTrue);
+    expect(shown.single.sameSource, isTrue);
+  });
+
+  test('what the app told is known to the closed-app check', () async {
+    final (:me, other: _, lan: _) = _lan();
+    final dir = Directory.systemTemp.createTempSync('family_notice');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final seen = ServerNoticeSeen.inDir(dir.path);
+    final family = (await me.familiesNearby()).single.familyId;
+    final notices = FamilyNotices(
+      sync: me,
+      preferences: MemoryPreferences(),
+      sourceAddresses: () async => const [],
+      shown: seen,
+      show: (_) async => true,
+    );
+    expect(await notices.check(), isTrue);
+    expect(await seen.isSeen('fam-$family'), isTrue);
+  });
+
+  test('a joined device still hands over its marks', () async {
+    final (:me, :other, lan: _) = _lan();
+    await me.join((await other.invite()).code);
+    final (:notices, :shown) = _notices(
+      me,
+      MemoryPreferences(),
+      sources: ['smb://nas/movies'],
+    );
+    expect(await notices.check(), isFalse);
+    expect(me.sourceMarks, {'smb://nas/movies'});
+    expect(shown, isEmpty);
+  });
+
   test('the tap link opens the join offer only', () {
     expect(isFamilyNoticeLink(kFamilyNoticeLink), isTrue);
     expect(isFamilyNoticeLink('$kFamilyNoticeLink?a=open'), isTrue);
     expect(isFamilyNoticeLink('kinolune://setup?server=x'), isFalse);
     expect(isFamilyNoticeLink('twitch/channel/x'), isFalse);
+    // From outside: the agent on Linux starts the app with it.
+    expect(AppLink.parse(kFamilyNoticeLink), isA<FamilyJoinLink>());
+    expect(AppLink.parse('kinolune://family/other'), isNull);
   });
 }

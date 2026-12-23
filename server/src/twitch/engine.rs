@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, UNIX_EPOCH};
 
 use pa_jobs::JobQueue;
@@ -30,10 +30,13 @@ use super::{
     LIVE_TARGET, TwitchDeps, TwitchDeviceLogin, TwitchRule, TwitchRuleRequest, TwitchStatus,
 };
 use crate::auth::AuthError;
+use crate::libraries::Libraries;
 
 /// File in `<data_dir>/twitch/` with the signed-in Twitch user id (the
 /// name of the stored secret; the tokens are in the secrets file).
 const ACCOUNT_FILE: &str = "account";
+/// File in `<data_dir>/twitch/`: the library of the recordings was made.
+const LIBRARY_FILE: &str = "library-added";
 /// How often the monitor's channel list is compared with the rules.
 const RULES_EVERY: Duration = Duration::from_secs(60);
 /// `User-Agent` of the remote config fetch.
@@ -214,6 +217,7 @@ pub struct Engine {
     muxer: Arc<dyn Muxer>,
     state: Mutex<State>,
     started: AtomicU32,
+    libraries: OnceLock<Libraries>,
 }
 
 impl std::fmt::Debug for Engine {
@@ -293,6 +297,7 @@ impl Engine {
             muxer,
             state: Mutex::new(State::default()),
             started: AtomicU32::new(0),
+            libraries: OnceLock::new(),
         });
         // Recordings left from before a restart wait for a sign-in.
         this.install(Arc::new(Off("signed_out")));
@@ -369,7 +374,8 @@ impl Engine {
     }
 
     /// Starts the monitor when signed in.
-    pub(super) async fn start(self: &Arc<Self>) {
+    pub(super) async fn start(self: &Arc<Self>, libraries: Libraries) {
+        let _ = self.libraries.set(libraries);
         if self.auth.account().is_some() {
             self.run_real().await;
         }
@@ -413,7 +419,11 @@ impl Engine {
         let this = Arc::clone(self);
         let channels = tokio::task::spawn_blocking(move || {
             this.install(source);
-            this.channels()
+            let channels = this.channels();
+            if !channels.is_empty() {
+                this.show_recordings();
+            }
+            channels
         })
         .await
         .unwrap_or_default();
@@ -507,6 +517,22 @@ impl Engine {
             .collect()
     }
 
+    /// The recordings become a library once there is a channel to record
+    /// (blocking).
+    fn show_recordings(&self) {
+        let Some(libraries) = self.libraries.get() else {
+            return;
+        };
+        let added = self
+            .storage
+            .target(LIVE_TARGET)
+            .map_err(Into::into)
+            .and_then(|t| libraries.add_recordings(&t.path, &self.dir.join(LIBRARY_FILE)));
+        if let Err(e) = added {
+            tracing::warn!(error = %e, "Twitch: the recordings are not a library");
+        }
+    }
+
     /// A broadcast started or changed category: AutoRecord with the
     /// household's rules (blocking).
     fn on_change(&self, change: &TimelineChange) {
@@ -550,7 +576,11 @@ impl Engine {
             {
                 let _ = auto.apply_retention(&rules);
             }
-            this.channels()
+            let channels = this.channels();
+            if !channels.is_empty() {
+                this.show_recordings();
+            }
+            channels
         })
         .await
         else {
@@ -669,8 +699,9 @@ impl Engine {
                 .filter(|q| !q.is_empty())
                 .unwrap_or_else(|| "best".to_owned()),
             with_chat: request.with_chat.unwrap_or(true),
-            retention_days: request.retention_days.or(Some(14)),
-            keep_last_n: request.keep_last_n.or(Some(10)),
+            // 0 keeps all.
+            retention_days: request.retention_days.or(Some(14)).filter(|n| *n > 0),
+            keep_last_n: request.keep_last_n.or(Some(10)).filter(|n| *n > 0),
             categories: request.categories,
             replace_with_vod: false,
             enabled: request.enabled.unwrap_or(true),

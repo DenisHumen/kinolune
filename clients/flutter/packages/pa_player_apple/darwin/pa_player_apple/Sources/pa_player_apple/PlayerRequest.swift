@@ -9,6 +9,8 @@ import PACore
 struct PlayerRequest {
     var open: OpenRequest
     var nowPlaying: [NowPlayingItem]
+    /// Our own engine first (beta); libmpv plays what it cannot open.
+    var ownEngine: Bool
 
     /// `nil` when the JSON is not a request with at least one item.
     init?(json: String) {
@@ -37,6 +39,7 @@ struct PlayerRequest {
             play: (map["play"] as? Bool) ?? true
         )
         self.nowPlaying = nowPlaying
+        ownEngine = (map["own_engine"] as? Bool) ?? false
     }
 }
 

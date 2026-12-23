@@ -18,7 +18,7 @@ use crate::OpId;
 use crate::hlc::Hlc;
 use crate::input::{InputAction, InputFrame};
 use crate::music::MusicFrame;
-use crate::nodelog::{Inserted, NodeLog, Range};
+use crate::nodelog::{Adoption, BasePacer, Inserted, NodeLog, Range};
 use crate::proto::{
     Ack, Change, Cursor, DigestFrame, ErrorFrame, Hello, MAX_PULL_LIMIT, Message, OpFrame,
     PlaybackUpdate, ProtoRange, Pull, Role, VvFrame, code, encode, negotiate,
@@ -59,6 +59,10 @@ struct Link {
     accepted: bool,
     /// Protocol version agreed on the link; 2 and up run anti-entropy.
     version: u16,
+    /// The compacted part of the peer's logs, while it comes (SYNC-019).
+    adoption: Adoption,
+    /// When the peer got our base.
+    base_sent: BasePacer,
 }
 
 pub(crate) struct Shared {
@@ -146,7 +150,7 @@ impl Shared {
         events: mpsc::UnboundedSender<LanEvent>,
     ) -> std::io::Result<Self> {
         let device_id = family.identity().device_id().to_owned();
-        let log = uuid::Uuid::now_v7().to_string();
+        let log = crate::nodelog::new_run_log();
         let nodes = NodeLog::new(log.clone()).map_err(super::tls::io_err)?;
         let journal = crate::proto::Journal::new(log).map_err(super::tls::io_err)?;
         let backoff = Backoff {
@@ -244,7 +248,7 @@ impl State {
             cursor,
             head: Some(self.journal.head()),
             nonce: Some(nonce),
-            vv: Some(self.nodes.vector()),
+            vv: Some(self.nodes.vector().fit()),
             restored: (self.restored > 0).then_some(self.restored),
         }
     }
@@ -293,20 +297,22 @@ impl State {
             Side::Up { .. } => peer.head.as_ref().map(|h| h.log.clone()),
             Side::Down => None,
         };
-        let link = Link {
+        let mut link = Link {
             device_id: peer.device_id.clone(),
             side: side.clone(),
             tx,
             log,
             accepted: side == Side::Down,
             version: negotiate(ProtoRange::LOCAL, peer.proto).unwrap_or(1),
+            adoption: Adoption::default(),
+            base_sent: BasePacer::default(),
         };
         // SYNC-017: the log entries the peer lacks, by its vector.
         if link.version >= 2
             && let Some(vv) = &peer.vv
         {
-            for e in self.nodes.missing_for(vv) {
-                Self::send(&link.tx, &Message::Op(e.frame()));
+            for msg in self.nodes.catch_up(vv, &mut link.base_sent) {
+                Self::send(&link.tx, &msg);
             }
         }
         match &side {
@@ -478,9 +484,15 @@ impl State {
             frame.log = self.nodes.append_frame(&frame).frame().log;
             entry_new = true;
         }
+        Some(self.route_op(frame, source, entry_new))
+    }
+
+    /// Journals an op whose place in the logs is settled, hands it to the
+    /// app and to every other link if it is new.
+    fn route_op(&mut self, frame: OpFrame, source: Source, entry_new: bool) -> u64 {
         let (seq, new) = self.journal.append(&frame);
         if !new && !entry_new {
-            return Some(seq);
+            return seq;
         }
         if new
             && source != Source::App
@@ -501,7 +513,7 @@ impl State {
             };
             Self::send(&link.tx, &Message::Op(out));
         }
-        Some(seq)
+        seq
     }
 
     /// Asks every link of protocol 2 for a range of a log (a hole or a
@@ -521,7 +533,7 @@ impl State {
         Self::send(
             &link.tx,
             &Message::Vv(VvFrame {
-                vv: self.nodes.vector(),
+                vv: self.nodes.vector().fit(),
             }),
         );
         for gap in self.nodes.gaps() {
@@ -782,7 +794,16 @@ impl State {
                     }
                 }
                 let op_id = f.op_id;
-                let Some(seq) = self.on_op(f, Source::Link(id)) else {
+                let kept = self
+                    .links
+                    .get_mut(&id)
+                    .is_some_and(|l| l.adoption.takes(&f));
+                let stored = if kept {
+                    Some(self.route_op(OpFrame { seq: None, ..f }, Source::Link(id), false))
+                } else {
+                    self.on_op(f, Source::Link(id))
+                };
+                let Some(seq) = stored else {
                     return;
                 };
                 if side == Side::Down {
@@ -849,8 +870,19 @@ impl State {
             }
             Message::Family(f) => self.on_family(id, &f.body),
             Message::Vv(v) => {
-                for e in self.nodes.missing_for(&v.vv) {
-                    Self::send(&tx, &Message::Op(e.frame()));
+                if let Some(link) = self.links.get_mut(&id) {
+                    for msg in self.nodes.catch_up(&v.vv, &mut link.base_sent) {
+                        Self::send(&tx, &msg);
+                    }
+                }
+            }
+            Message::Base(b) => {
+                if let Some(link) = self.links.get_mut(&id)
+                    && link.adoption.frame(&b)
+                {
+                    // Cleared registers need no word to the app: tombstones
+                    // go only after every device has synced past them.
+                    self.nodes.adopt(&std::mem::take(&mut link.adoption));
                 }
             }
             Message::Want(r) => {
@@ -1110,5 +1142,70 @@ mod tests {
         let msgs = sent(&mut phone);
         assert!(msgs.iter().any(|m| matches!(m, Message::Vv(_))));
         assert!(msgs.iter().any(|m| matches!(m, Message::Digest(_))));
+    }
+
+    /// SYNC-019: a hub that compacted its journal sends where its logs go
+    /// on and the entries it kept. The app gets each once, the node holds
+    /// all of it without holes and hands it on the same way.
+    #[test]
+    fn a_node_goes_on_from_the_base_of_a_compacted_hub() {
+        use crate::nodelog::{BasePacer, NodeLog, VersionVector};
+        use crate::proto::Payload;
+
+        let watched = |n: u128, key: &str| {
+            op(
+                n,
+                OpBody::Watched {
+                    profile: "default".into(),
+                    key: key.parse().unwrap(),
+                },
+            )
+        };
+        let mut hub = NodeLog::new("hub").unwrap();
+        let ops = [
+            watched(1, "tmdb:movie:1"),
+            watched(2, "tmdb:movie:1"),
+            watched(3, "tmdb:movie:2"),
+        ];
+        for o in &ops {
+            hub.append_local(o.op_id, Payload::plain(o).unwrap());
+        }
+        let held = hub.vector();
+        assert_eq!(hub.compact(&held, &held, 1, u64::MAX).folded, 3);
+
+        let identity = DeviceIdentity::generate("pc").unwrap();
+        let family = Family::found(identity, "pc", DeviceKind::Desktop, 1).unwrap();
+        let (events, mut app) = mpsc::unbounded_channel();
+        let shared = Shared::new(LanConfig::new(DeviceClass::Desktop), family, events).unwrap();
+        let mut state = shared.lock();
+        let (hub_tx, mut to_hub) = mpsc::unbounded_channel();
+        let mut hello_hub = hello("hub");
+        hello_hub.vv = Some(held.clone());
+        let link = state.register(Side::Down, &hello_hub, hub_tx);
+        for msg in hub.catch_up(&VersionVector::default(), &mut BasePacer::default()) {
+            let raw = encode(&msg).unwrap();
+            state.on_message(link, &raw, decode(&raw).unwrap());
+        }
+        let applied = std::iter::from_fn(|| app.try_recv().ok())
+            .filter(|e| matches!(e, LanEvent::Op(_)))
+            .count();
+        assert_eq!(applied, 2);
+        let answers = sent(&mut to_hub);
+        assert!(!answers.iter().any(|m| matches!(m, Message::Want(_))));
+        assert_eq!(state.nodes.vector().get("hub"), 3);
+        assert!(state.nodes.gaps().is_empty());
+
+        let (tv_tx, mut tv) = mpsc::unbounded_channel();
+        let mut hello_tv = hello("tv");
+        hello_tv.vv = Some(VersionVector::default());
+        state.register(Side::Down, &hello_tv, tv_tx);
+        let kinds: Vec<bool> = sent(&mut tv)
+            .iter()
+            .filter_map(|m| match m {
+                Message::Base(b) => Some(b.done),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kinds, [false, true]);
     }
 }

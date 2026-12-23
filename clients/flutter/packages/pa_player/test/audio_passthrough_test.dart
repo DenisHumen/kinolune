@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
@@ -37,8 +38,16 @@ void main() {
     expect(AudioOutputMode.fromName('passthrough'), AudioOutputMode.auto);
   });
 
+  test('PLAY-DSK-004: Windows decodes until the user chooses', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    expect(AudioOutputMode.standard, AudioOutputMode.decode);
+    expect(AudioOutputMode.fromName(null), AudioOutputMode.decode);
+    expect(AudioOutputMode.fromName('auto'), AudioOutputMode.auto);
+  });
+
   test(
-    'auto asks Android for the codecs and gives them to video engines',
+    'auto asks the system for the codecs and gives them to video engines',
     () async {
       final p = passthrough(AudioOutputMode.auto);
       expect(await p.prepare(), 'ac3,eac3,dts,dts-hd,truehd');
@@ -82,7 +91,7 @@ void main() {
     expect(engine.audioPassthrough, isNull);
   });
 
-  test('a failing or missing Android side falls back to decoding', () async {
+  test('a failing or missing native side falls back to decoding', () async {
     messenger.setMockMethodCallHandler(channel, (call) async {
       throw PlatformException(code: 'audio');
     });

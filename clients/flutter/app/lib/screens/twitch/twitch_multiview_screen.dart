@@ -185,6 +185,20 @@ Future<void> openTwitchMultiview(
   );
 }
 
+/// The muted low-quality stream of a card in focus on a TV (TWI-021).
+NativeMultiviewStream twitchPreviewStream(
+  AppServices services,
+  TwitchNativeSource source,
+  String login, {
+  required String quality,
+}) => NativeMultiviewStream(
+  login,
+  source: source,
+  engines: (mode) => _defaultEngine(services, mode),
+  muted: true,
+  quality: quality,
+);
+
 PlayerEngine _defaultEngine(AppServices services, LiveLatencyMode? live) {
   final base = services.playerEngineFactory;
   if (base != null) return base(video: true);
@@ -244,6 +258,7 @@ class NativeMultiviewStream implements MultiviewStream {
   final TwitchNativeSource source;
   final TwitchEngineFactory engines;
   final _status = ValueNotifier(MultiviewStreamStatus.loading);
+  final _picture = ValueNotifier(false);
   bool _silent;
   String _preference;
   TwitchNativeStream? _stream;
@@ -260,6 +275,19 @@ class NativeMultiviewStream implements MultiviewStream {
   @override
   ValueListenable<MultiviewStreamStatus> get status => _status;
 
+  /// The engine shows frames: until then its picture is a black box.
+  ValueListenable<bool> get picture => _picture;
+
+  void _onEngine() {
+    final s = _engine?.state.value;
+    if (s == null) return;
+    if (s.error != null) {
+      _picture.value = false;
+    } else if (s.playing && s.position > Duration.zero) {
+      _picture.value = true;
+    }
+  }
+
   Future<void> _start() async {
     try {
       final stream = await source.resolve(TwitchPlayTarget.live(login));
@@ -272,6 +300,7 @@ class NativeMultiviewStream implements MultiviewStream {
       final engine = engines(LiveLatencyMode.lowLatency);
       _session = session;
       _engine = engine;
+      engine.state.addListener(_onEngine);
       await engine.setVolume(_silent ? 0 : 100);
       final controller = LivePlaybackController(
         engine: engine,
@@ -342,9 +371,13 @@ class NativeMultiviewStream implements MultiviewStream {
     final controller = _controller;
     final engine = _engine;
     if (controller != null) unawaited(controller.dispose());
-    if (engine != null) unawaited(engine.dispose());
+    if (engine != null) {
+      engine.state.removeListener(_onEngine);
+      unawaited(engine.dispose());
+    }
     _session?.close();
     _status.dispose();
+    _picture.dispose();
   }
 }
 

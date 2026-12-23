@@ -7,8 +7,10 @@
 use std::collections::BTreeSet;
 
 use pa_model::{MediaKey, MediaKind};
-use pa_sync::nodelog::{Entry, Inserted, NodeLog, Range, VersionVector};
-use pa_sync::proto::Payload;
+use pa_sync::nodelog::{
+    BasePacer, Entry, Inserted, MAX_VECTOR_LEN, NodeLog, Range, VersionVector, new_run_log,
+};
+use pa_sync::proto::{Message, Payload};
 use pa_sync::{Hlc, Op, OpBody, OpId, SyncState};
 use proptest::prelude::*;
 use uuid::Uuid;
@@ -467,4 +469,50 @@ fn state_registers_match_op_registers() {
         let regs: Vec<String> = s.registers().into_iter().map(|(r, _)| r).collect();
         assert_eq!(regs, [o.body.register()], "{:?}", o.body);
     }
+}
+
+/// SYNC-024: a server writes the ops of a running app into its own log and
+/// tells the app. The app does not send them to a server that holds that
+/// log, and still sends the ones nobody took.
+#[test]
+fn an_app_sends_only_what_no_server_took() {
+    let mut app = NodeLog::new(new_run_log()).unwrap();
+    let mut server = NodeLog::new("server").unwrap();
+    let ops: Vec<Op> = (1..=3).map(|n| op(n, "phone", 0)).collect();
+    for (i, op) in ops.iter().enumerate() {
+        let frame = app
+            .append_local(op.op_id, Payload::plain(op).unwrap())
+            .frame();
+        if i < 2 {
+            let moved = server.append_frame(&frame).frame();
+            assert!(matches!(
+                app.insert_frame(&moved),
+                Some(Inserted::New { .. })
+            ));
+        }
+    }
+    let sent = |theirs: &VersionVector| -> Vec<OpId> {
+        app.catch_up(theirs, &mut BasePacer::default())
+            .into_iter()
+            .filter_map(|m| match m {
+                Message::Op(f) if f.log.as_ref().unwrap().origin != "server" => Some(f.op_id),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(sent(&server.vector()), [ops[2].op_id]);
+    assert_eq!(sent(&VersionVector::default()).len(), 3);
+}
+
+#[test]
+fn a_vector_that_is_too_long_is_cut_to_the_longest_logs() {
+    let mut vv = VersionVector::default();
+    for n in 0..MAX_VECTOR_LEN {
+        vv.raise(&format!("old-{n}"), 1);
+    }
+    vv.raise("server", 900);
+    assert!(vv.validate().is_err());
+    let cut = vv.fit();
+    assert!(cut.validate().is_ok());
+    assert_eq!((cut.0.len(), cut.get("server")), (MAX_VECTOR_LEN, 900));
 }

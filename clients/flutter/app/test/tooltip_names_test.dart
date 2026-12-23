@@ -3,12 +3,13 @@
 // BUG-171: an element with a tooltip and no label gets the tooltip for its
 // name; one with a label keeps it.
 
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/tooltip_names.dart';
+import 'package:kinolune/sources/source_text.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Recorder implements ui.SemanticsUpdateBuilder {
@@ -112,5 +113,15 @@ void main() {
     expect(seen.labels, ['Назад', 'Оценка']);
     expect(seen.tooltips, ['Назад', 'Пять звёзд']);
     semantics.dispose();
+  });
+
+  test('the example of a path is one of this system', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    expect(folderExample(), startsWith('/Users/'));
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    expect(folderExample(), startsWith(r'C:\'));
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    expect(folderExample(), startsWith('/home/'));
   });
 }
