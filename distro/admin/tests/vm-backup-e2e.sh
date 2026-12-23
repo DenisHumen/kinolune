@@ -76,7 +76,7 @@ fi
 "${DISTRO_DIR}/scripts/make-disk.sh" "docker://${LOCAL_REPO}:backup-e2e" "10.0.2.2:${REGISTRY_PORT}/alpha-os:backup-e2e" "${WORK_DIR}/clean.raw" "${KEY}.pub"
 
 rm -rf "${WORK_DIR}/s3"
-mkdir -p "${WORK_DIR}/s3/versions" "${WORK_DIR}/s3/buckets/nas"
+mkdir -p "${WORK_DIR}/s3/versions" "${WORK_DIR}/s3/buckets"
 rm -f "${WORK_DIR}/copies.raw"
 truncate -s 6G "${WORK_DIR}/copies.raw"
 new_vm() {
@@ -87,7 +87,12 @@ new_vm() {
     wait_up
 }
 
+# A bucket that keeps versions, as we advise.
+aws() { curl -fsS --retry 10 --retry-all-errors --aws-sigv4 "aws:amz:us-east-1:s3" --user AKTEST:SKTEST1234567890 -X PUT "$@"; }
 s3 start
+aws "http://127.0.0.1:${S3_PORT}/nas"
+aws "http://127.0.0.1:${S3_PORT}/nas?versioning" \
+    -d '<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>'
 new_vm
 log "First machine"
 check first
