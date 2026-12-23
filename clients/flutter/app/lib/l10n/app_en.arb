@@ -5420,7 +5420,6 @@
     }
   },
   "personalEmptyLibrary": "Nothing here yet",
-  "personalEmptyLibraryHint": "Add a folder or a source of the “Personal media” type, or move a movie here from the library.",
   "personalEmptyTitle": "No personal libraries yet",
   "personalFolderChoose": "Use this folder",
   "personalFolderListFailed": "Could not open this folder. Check that the source is reachable.",
@@ -7693,7 +7692,7 @@
   "@settingsDimWatched": {
     "description": "Switch (UI-068): cards of fully watched movies, shows and episodes are a little greyer until focused."
   },
-  "settingsDimWatchedSubtitle": "Watched movies, shows and episodes look a little greyer, so it's easy to see what's left. In full colour when selected.",
+  "settingsDimWatchedSubtitle": "Watched titles look a little greyer",
   "@settingsDimWatchedSubtitle": {
     "description": "Explanation under the «Dim watched» switch."
   },
@@ -8010,7 +8009,7 @@
   "@settingsReduceTransparencyOn": {
     "description": "«Reduce transparency» choice: always on (opaque panels)."
   },
-  "settingsReduceTransparencySubtitle": "Panels become solid, without blur or background light — easier to read and lighter on slow devices.",
+  "settingsReduceTransparencySubtitle": "No glass: text is easier to read",
   "@settingsReduceTransparencySubtitle": {
     "description": "Explanation in the «Reduce transparency» choice dialog."
   },
@@ -8426,7 +8425,7 @@
   "@settingsWatchedLast": {
     "description": "Settings → Appearance switch: list fully watched movies and shows last (UI-069)."
   },
-  "settingsWatchedLastSubtitle": "In Movies, Shows and smart shelves, fully watched titles come after the rest, whatever the sort order. Continue Watching and search stay as they are.",
+  "settingsWatchedLastSubtitle": "In every section and shelf",
   "@settingsWatchedLastSubtitle": {
     "description": "Explanation under the «Watched at the end» switch."
   },
