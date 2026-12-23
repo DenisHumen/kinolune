@@ -61,21 +61,7 @@ extension EngineError {
 extension PlaybackStats {
     /// JSON of the stats overlay (same keys as `PlaybackStats` of the core).
     var json: String {
-        var map: [String: Any] = [
-            "dropped_frames": droppedFrames,
-            "buffered_ms": bufferedMs,
-        ]
-        map["video_codec"] = videoCodec
-        map["audio_codec"] = audioCodec
-        map["hw_decoding"] = hwDecoding
-        map["audio_passthrough"] = audioPassthrough
-        map["bitrate_bps"] = bitrateBps
-        map["engine"] = engine
-        map["container"] = container
-        map["video_width"] = videoWidth
-        map["video_height"] = videoHeight
-        map["video_fps"] = videoFps
-        guard let data = try? JSONSerialization.data(withJSONObject: map),
+        guard let data = try? JSONSerialization.data(withJSONObject: jsonObject),
               let text = String(data: data, encoding: .utf8) else { return "{}" }
         return text
     }

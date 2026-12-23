@@ -30,6 +30,10 @@ NowPlayingScreen(controller: music)
 `MusicPlayerController` принимают `engineFactory`, а `package:pa_player/testing.dart` даёт `FakePlayerEngine` —
 тесты приложения не требуют libmpv.
 
+## Свой движок Apple (PLAY-APL-014)
+
+`AppleEngine.wrap()` — фабрика для `PlayerScreen` на Mac и iPhone: фильм играет наш движок в слое системы под прозрачным Flutter ([ADR-NNNN](../../../../docs/adr/NNNN-app-on-apple-engine.md)), экран и управление те же. `AppleEngine.probe()` при запуске узнаёт, есть ли движок в сборке (`AppleEngine.available`). Чего он не умеет — файл, `edl://`, HLS, сдвиг и обработка звука, ASS в стиле пользователя, субтитры не SRT/VTT/ASS, — с того же места, с теми же дорожками и скоростью берёт обычный движок. Тесты — `test/apple_engine_test.dart`, с поддельной нативной стороной.
+
 ## Видеоплеер
 
 - OSD: название, scrubber с текущим временем, «осталось» и «закончится в ЧЧ:ММ», ±10 с, play/pause, дорожки аудио,

@@ -493,9 +493,7 @@ class PlayerScreenState extends State<PlayerScreen>
     pip.active.addListener(_syncDimming);
     windowFullscreen.addListener(_onWindowFullscreen);
     if (_fullscreen) _syncDimming();
-    pip.supported().then((v) {
-      if (mounted && v != pipSupported) setState(() => pipSupported = v);
-    });
+    _watchPip();
     _loadNext = widget.loadNext;
     _watchSkipSegments();
     upNext = UpNextController(
@@ -527,6 +525,31 @@ class PlayerScreenState extends State<PlayerScreen>
     _fetchNext();
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
+  }
+
+  /// Asks once whether there is a PiP window at all; where it belongs to the
+  /// engine ([SystemPip.overApp]), the button follows the engine.
+  Future<void> _watchPip() async {
+    final can = await pip.supported();
+    if (!mounted || !can) return;
+    if (!pip.overApp) {
+      setState(() => pipSupported = true);
+      return;
+    }
+    final player = engine;
+    if (player is! SystemPipEngine) return;
+    _systemPip = (player as SystemPipEngine).systemPip
+      ..addListener(_onSystemPip);
+    _onSystemPip();
+  }
+
+  ValueListenable<bool>? _systemPip;
+
+  void _onSystemPip() {
+    final can = _systemPip?.value ?? false;
+    if (mounted && !_closing && can != pipSupported) {
+      setState(() => pipSupported = can);
     }
   }
 
@@ -623,6 +646,7 @@ class PlayerScreenState extends State<PlayerScreen>
     // BUG-094: no engine and none of the late fields; callers may still
     // reach these through a GlobalKey (the Twitch screens do).
     if (_engineUnavailable) return;
+    if (pip.overApp && pip.active.value) return pip.leave();
     final s = engine.state.value;
     final w = s.videoWidth ?? 0;
     final h = s.videoHeight ?? 0;
@@ -1351,6 +1375,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (_ownSleepTimer) sleepTimer.dispose();
     _sessionClaim.release();
     pip.dismissals.removeListener(_onPipDismissed);
+    _systemPip?.removeListener(_onSystemPip);
     pip.active.removeListener(_syncDimming);
     windowFullscreen.removeListener(_onWindowFullscreen);
     unawaited(pip.configure(autoEnter: false));
@@ -2247,7 +2272,7 @@ class PlayerScreenState extends State<PlayerScreen>
                         ),
                         _BufferingIndicator(engine: engine),
                         // In a PiP window: the picture and subtitles only.
-                        if (!inPip) ...[
+                        if (!inPip || pip.overApp) ...[
                           ValueListenableBuilder<bool>(
                             valueListenable: statsVisible,
                             builder: (context, on, _) => on
