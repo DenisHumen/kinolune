@@ -73,6 +73,44 @@ def opening(command, want):
     leave(t)
 
 
+def address(command, end, addr, prefix, gateway, dns=""):
+    """Tries a new address of the active network over this very connection.
+
+    keep: confirms it here; wait: watches the old settings come back; leave:
+    goes away as soon as the trial runs (the connection may break)."""
+    t = log_in(command)
+    t.key("5", "enter")
+    t.focus("● ")
+    # The active network, not a port: only what can be opened is chosen.
+    t.key("enter")
+    t.focus("Change address")
+    t.key("enter")
+    t.wait("Server address", "IPv4")
+    if "< Manual >" not in t.screen():
+        t.key("up", "up", "up", "space")
+        t.wait("< Manual >")
+    for label, value in (("Address ", addr), ("Prefix ", prefix), ("Gateway ", gateway), ("DNS servers", dns or gateway)):
+        t.focus(label)
+        t.key("\x15")
+        t.type(value)
+    t.focus("Next")
+    t.key("enter")
+    t.wait("Try the new settings?", addr, "> Cancel")
+    t.key("down", "enter")
+    t.wait("New address", "s left")
+    if end == "leave":
+        t.settle(3)
+        return
+    t.wait("New address: " + addr, "Keep the new address")
+    if end == "wait":
+        t.wait("The previous settings are back", timeout=90)
+    else:
+        t.focus("Keep the new address")
+        t.key("enter")
+        t.wait("The new address is saved", addr)
+    leave(t)
+
+
 def journal(command):
     t = log_in(command, 200, 60)
     t.key("8", "enter")
@@ -157,7 +195,7 @@ if __name__ == "__main__":
     split = sys.argv.index("--")
     step, args = sys.argv[1], sys.argv[2:split]
     try:
-        {"pool": pool, "opening": opening, "journal": journal, "update": update, "rollback": rollback,
+        {"pool": pool, "opening": opening, "journal": journal, "address": address, "update": update, "rollback": rollback,
          "tty1": tty1}[step](sys.argv[split + 1:], *args)
     except Failed as e:
         sys.exit(f"FAILED {step}: {e}")

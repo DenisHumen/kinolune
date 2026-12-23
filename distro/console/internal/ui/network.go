@@ -205,8 +205,7 @@ func (m *Model) sshPage() *page {
 	return set(true, "tui.ssh_on_q", "tui.ssh_on_text", "tui.ssh_on")
 }
 
-// connectionPage is a saved network. Its address is changed nowhere yet: the
-// server has no request for it.
+// connectionPage is a saved network.
 func (m *Model) connectionPage(uuid string) *page {
 	p := &page{needs: []string{"connections", "network"}}
 	find := func() (client.Connection, bool) {
@@ -253,6 +252,11 @@ func (m *Model) connectionPage(uuid string) *page {
 					return nil
 				})
 			}))
+		}
+		if ch := m.addressChange(); ch.Pending() {
+			rows = append(rows, button("change", more(m.t("net.addr.waiting")), "tui.k.open", func() tea.Cmd { return m.push(m.changePage()) }))
+		} else if c.Edit {
+			rows = append(rows, button("address", more(m.t("net.addr.change")), "tui.k.open", func() tea.Cmd { return m.push(m.addressPage(c, d)) }))
 		}
 		return append(rows, button("down", more(m.t("net.down")), "tui.k.run", func() tea.Cmd {
 			return m.push(m.ask(func() string { return m.t("net.down_named", "name", c.ID) + "?" },

@@ -332,6 +332,9 @@ func (m *Model) langKey() string {
 
 // shellKey is where the ordinary log-in of the machine is.
 func (m *Model) shellKey() string {
+	if m.login != nil && m.login.locked && m.o.Kiosk {
+		return ""
+	}
 	if m.o.Kiosk {
 		return "tui.k.shell"
 	}
@@ -357,7 +360,7 @@ func (m *Model) downLines() []string {
 
 // helpLines are the keys, in the place of the content.
 func (m *Model) helpLines() []string {
-	keys := []string{"move", "enter", "back", "tab", "space", "sections", "help", "lang", "refresh", "journal", "quit"}
+	keys := []string{"move", "enter", "back", "tab", "space", "sections", "help", "lang", "shell", "refresh", "journal", "quit"}
 	if !m.o.Kiosk {
 		keys = append(keys, "mouse")
 	}

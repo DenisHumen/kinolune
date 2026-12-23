@@ -1,0 +1,71 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# The server's own screen (DIST-039): the management (kinolune-console@) and
+# the ordinary log-in (kinolune-login@) take turns on one terminal. Only the
+# units call this script, as root; the program on the screen has no rights and
+# only ends with a number.
+#
+#   kinolune-screen console-end TTY   ExecStopPost of kinolune-console@TTY
+#   kinolune-screen login-start TTY   ExecStartPre of kinolune-login@TTY
+#   kinolune-screen login-end TTY     ExecStopPost of kinolune-login@TTY
+set -uo pipefail
+
+tty="${2:?terminal}"
+[[ "${tty}" =~ ^tty[0-9]+$ ]] || { echo "not a terminal: ${tty}" >&2; exit 2; }
+console="kinolune-console@${tty}.service"
+login="kinolune-login@${tty}.service"
+reason_file="/run/kinolune-screen/${tty}.reason"
+texts=/usr/share/kinolune-os/screen
+
+# A stop somebody asked for (systemctl stop, a restart of the server, the
+# rescue mode) must not bring the other unit up.
+stopping() {
+    local job
+    job="$(systemctl show -p Job --value "$1" 2>/dev/null)"
+    [[ -n "${job}" && "${job}" != 0 ]]
+}
+
+mkdir -p /run/kinolune-screen
+case "${1:?step}" in
+console-end)
+    # The numbers are in distro/console/internal/ui/app.go.
+    case "${EXIT_CODE:-}:${EXIT_STATUS:-}" in
+    exited:3) reason=asked ;;
+    exited:4) reason=down ;;
+    *) exit 0 ;; # Restart=, and OnFailure= after some tries
+    esac
+    if stopping "${console}"; then exit 0; fi
+    echo "${reason}" > "${reason_file}"
+    systemctl start --no-block "${login}"
+    ;;
+login-start)
+    reason=asked
+    if systemctl is-failed --quiet "${console}"; then
+        reason=broken
+    elif [[ "$(cat "${reason_file}" 2>/dev/null)" == down ]]; then
+        reason=down
+    fi
+    : > "${reason_file}"
+    # The tries of the management count from zero after every log-in.
+    systemctl reset-failed "${console}" 2>/dev/null
+    lang="$(sed -n 's/^LANG=//p' /etc/locale.conf 2>/dev/null | tr -d "\"'" | cut -c1-2)"
+    [[ -f "${texts}/${reason}.${lang}" ]] || lang=en
+    echo "SCREEN_ISSUE=${texts}/${reason}.${lang}" > "/run/kinolune-screen/${tty}.env"
+    # The default font has no Cyrillic for sure.
+    setfont -C "/dev/${tty}" ter-v16n 2>/dev/null
+    ;;
+login-end)
+    if stopping "${login}"; then exit 0; fi
+    if systemctl is-enabled --quiet "${console}" 2>/dev/null; then
+        systemctl start --no-block "${console}"
+    else
+        # Turned off meanwhile: the log-in every other terminal has.
+        systemctl start --no-block "autovt@${tty}.service"
+    fi
+    ;;
+*)
+    echo "unknown step $1" >&2
+    exit 2
+    ;;
+esac
+exit 0

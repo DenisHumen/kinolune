@@ -1,0 +1,41 @@
+{
+  "address_change": {
+    "address": "192.168.1.30",
+    "connection": "Проводное подключение 1",
+    "device": "enp1s0",
+    "expires_in": 60,
+    "method": "manual",
+    "previous": "192.168.1.20",
+    "ready": true,
+    "state": "waiting",
+    "uuid": "5b1c3c1e-8f3e-4c39-9c8d-1f2a3b4c5d6e"
+  },
+  "connectivity": "full",
+  "devices": [
+    {
+      "connection": "Проводное подключение 1",
+      "dns4": [
+        "192.168.1.1"
+      ],
+      "gateway4": "192.168.1.1",
+      "hw_address": "52:54:00:12:34:56",
+      "interface": "enp1s0",
+      "ipv4": [
+        "192.168.1.30/24"
+      ],
+      "state": "activated",
+      "type": "ethernet"
+    },
+    {
+      "hw_address": "52:54:00:ab:cd:ef",
+      "interface": "wlp2s0",
+      "state": "disconnected",
+      "type": "wifi"
+    }
+  ],
+  "networking_enabled": true,
+  "state": "connected-global",
+  "version": "1.54.0",
+  "wireless_enabled": true,
+  "wireless_hardware_enabled": true
+}

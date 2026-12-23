@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MPL-2.0
+# The ordinary log-in on the server's own screen, in turn with the management
+# (kinolune-console@.service, DIST-039). It comes when a person asks for the
+# command line, and when the management does not work. After the log-out, or
+# five minutes without a log-in, the management is back.
+#
+# Not getty@: that one starts itself again after a log-out. The other terminals
+# have the log-in of the system as ever.
+[Unit]
+Description=Log-in on %I beside the Kinolune OS management
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/console
+ConditionPathExists=/dev/tty0
+After=systemd-user-sessions.service
+Conflicts=kinolune-console@%i.service getty@%i.service kmsconvt@%i.service
+After=kinolune-console@%i.service getty@%i.service kmsconvt@%i.service
+Conflicts=rescue.service emergency.service
+Before=rescue.service emergency.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# As root, like every log-in of the system.
+ExecStartPre=-/usr/libexec/alpha/kinolune-screen login-start %i
+# Written by the step above: the text for this case and this language.
+Environment=SCREEN_ISSUE=/usr/share/kinolune-os/screen/asked.en
+EnvironmentFile=-/run/kinolune-screen/%i.env
+ExecStart=-/usr/sbin/agetty --timeout 300 --noreset --issue-file /usr/lib/issue:${SCREEN_ISSUE} - linux
+ExecStopPost=-/usr/libexec/alpha/kinolune-screen login-end %i
+Restart=no
+UtmpIdentifier=%I
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/%I
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+UnsetEnvironment=LANG LANGUAGE LC_CTYPE LC_NUMERIC LC_TIME LC_COLLATE LC_MONETARY LC_MESSAGES LC_PAPER LC_NAME LC_ADDRESS LC_TELEPHONE LC_MEASUREMENT LC_IDENTIFICATION SCREEN_ISSUE

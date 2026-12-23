@@ -193,10 +193,38 @@ type Entry struct {
 
 // Network is the state of the network.
 type Network struct {
-	Connectivity string      `json:"connectivity"`
-	Wireless     bool        `json:"wireless_enabled"`
-	WirelessHW   bool        `json:"wireless_hardware_enabled"`
-	Devices      []NetDevice `json:"devices"`
+	Connectivity string         `json:"connectivity"`
+	Wireless     bool           `json:"wireless_enabled"`
+	WirelessHW   bool           `json:"wireless_hardware_enabled"`
+	Devices      []NetDevice    `json:"devices"`
+	Change       *AddressChange `json:"address_change"`
+}
+
+// AddressChange is a new address of the server on trial, or how the last
+// trial ended.
+type AddressChange struct {
+	UUID     string `json:"uuid"`
+	Device   string `json:"device"`
+	State    string `json:"state"`
+	Method   string `json:"method"`
+	Address  string `json:"address"`
+	Previous string `json:"previous"`
+	Ready    bool   `json:"ready"`
+	Expires  int    `json:"expires_in"`
+}
+
+// Pending tells that the trial is not over.
+func (c *AddressChange) Pending() bool {
+	return c != nil && (c.State == "applying" || c.State == "waiting")
+}
+
+// IPv4 are the saved IPv4 settings of a network.
+type IPv4 struct {
+	Method  string   `json:"method"`
+	Address string   `json:"address"`
+	Prefix  int      `json:"prefix"`
+	Gateway string   `json:"gateway"`
+	DNS     []string `json:"dns"`
 }
 
 // NetDevice is a network port.
@@ -220,6 +248,9 @@ type Connection struct {
 	ID     string `json:"id"`
 	Type   string `json:"type"`
 	Method string `json:"ipv4_method"`
+	V6     string `json:"ipv6_method"`
+	IPv4   IPv4   `json:"ipv4"`
+	Edit   bool   `json:"address_editable"`
 	Active bool   `json:"active"`
 	Device string `json:"device"`
 }

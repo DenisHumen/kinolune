@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/DenisHumen/kinolune/distro/admin/internal/system/fakebus"
 )
 
 // consoleFixtures are answers of this server that kinolune-console is tested
@@ -30,6 +32,35 @@ func TestConsoleFixtures(t *testing.T) {
 		}
 		return list[0].(map[string]any)["id"].(string)
 	}()
+	record := func(file string, r resp) {
+		t.Helper()
+		var v any
+		if err := json.Unmarshal([]byte(r.raw), &v); err != nil {
+			t.Errorf("%s: %v", file, err)
+			return
+		}
+		var got bytes.Buffer
+		enc := json.NewEncoder(&got)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(steady(v, now)); err != nil {
+			t.Fatal(err)
+		}
+		file = filepath.Join(consoleFixtures, file+".json")
+		if os.Getenv("ALPHA_ADMIN_FIXTURES") == "write" {
+			if err := os.WriteFile(file, got.Bytes(), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		want, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatalf("%v (write the files with ALPHA_ADMIN_FIXTURES=write)", err)
+		}
+		if !bytes.Equal(got.Bytes(), want) {
+			t.Errorf("the answer differs from %s (ALPHA_ADMIN_FIXTURES=write to accept, then run the tests of distro/console):\n%s", file, got.String())
+		}
+	}
 	for _, f := range []struct {
 		file, method, path string
 		body               any
@@ -61,33 +92,16 @@ func TestConsoleFixtures(t *testing.T) {
 			t.Errorf("%s: %d %s", f.file, r.code, r.raw)
 			continue
 		}
-		var v any
-		if err := json.Unmarshal([]byte(r.raw), &v); err != nil {
-			t.Errorf("%s: %v", f.file, err)
-			continue
-		}
-		var got bytes.Buffer
-		enc := json.NewEncoder(&got)
-		enc.SetEscapeHTML(false)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(steady(v, now)); err != nil {
-			t.Fatal(err)
-		}
-		file := filepath.Join(consoleFixtures, f.file+".json")
-		if os.Getenv("ALPHA_ADMIN_FIXTURES") == "write" {
-			if err := os.WriteFile(file, got.Bytes(), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			continue
-		}
-		want, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatalf("%v (write the files with ALPHA_ADMIN_FIXTURES=write)", err)
-		}
-		if !bytes.Equal(got.Bytes(), want) {
-			t.Errorf("the answer differs from %s (ALPHA_ADMIN_FIXTURES=write to accept, then run the tests of distro/console):\n%s", file, got.String())
-		}
+		record(f.file, r)
 	}
+	// A new address on trial, and a fixed one after it.
+	body := manualAddress("192.168.1.30")
+	body["confirm"] = c.do("PUT", "/api/v1/network/connections/"+fakebus.WiredUUID+"/address", body).body["confirm_token"]
+	want(t, c.do("PUT", "/api/v1/network/connections/"+fakebus.WiredUUID+"/address", body), 202, "")
+	c.waitAddress(t, func(x map[string]any) bool { return x["ready"] == true })
+	record("network-trial", c.do("GET", "/api/v1/network", nil))
+	want(t, c.do("POST", "/api/v1/network/address-change/confirm", nil), 200, "")
+	record("connections-fixed", c.do("GET", "/api/v1/network/connections", nil))
 }
 
 // steady replaces what differs from run to run: times near now become times
@@ -103,6 +117,8 @@ func steady(v any, now time.Time) any {
 			switch k {
 			case "csrf_token", "confirm_token":
 				x[k] = "token"
+			case "expires_in":
+				x[k] = 60
 			case "points":
 				if list, ok := y.([]any); ok && len(list) > 2 {
 					x[k] = steady(list[:2], now)

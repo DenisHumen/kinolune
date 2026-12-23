@@ -1,0 +1,37 @@
+{
+  "connections": [
+    {
+      "active": true,
+      "address_editable": true,
+      "autoconnect": true,
+      "device": "enp1s0",
+      "id": "Проводное подключение 1",
+      "ipv4": {
+        "address": "192.168.1.30",
+        "dns": [
+          "192.168.1.1"
+        ],
+        "gateway": "192.168.1.1",
+        "method": "manual",
+        "prefix": 24
+      },
+      "ipv4_method": "manual",
+      "ipv6_method": "auto",
+      "type": "802-3-ethernet",
+      "uuid": "5b1c3c1e-8f3e-4c39-9c8d-1f2a3b4c5d6e"
+    },
+    {
+      "active": false,
+      "address_editable": false,
+      "autoconnect": false,
+      "id": "HomeWiFi",
+      "ipv4": {
+        "method": "auto"
+      },
+      "ipv4_method": "auto",
+      "ipv6_method": "auto",
+      "type": "802-11-wireless",
+      "uuid": "a7d2e0f4-2b6c-4e8a-9f1d-0c3b5a7e9d21"
+    }
+  ]
+}
