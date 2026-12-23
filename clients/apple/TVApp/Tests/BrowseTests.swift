@@ -35,6 +35,26 @@ final class BrowseTests: XCTestCase {
         XCTAssertTrue(HomeContent().isEmpty)
     }
 
+    // BUG-261: a card that keeps the focus shows what the last load read.
+    func testTheFocusedItemIsTheOneOfTheRowsNow() {
+        let raw = TVItem(id: "m1", kind: .movie, title: "a.file.name")
+        var known = raw
+        known.title = "A"
+        known.overview = "About A."
+        known.backdropURL = URL(string: "https://example.com/a.jpg")
+        known.progress = 0.6
+        let other = TVItem(id: "m2", kind: .movie, title: "B")
+        let home = HomeContent(recentMovies: [other, known])
+        XCTAssertEqual(home.shown(focused: raw), known)
+        // Gone, or nothing had the focus yet: the hero.
+        XCTAssertEqual(home.shown(focused: TVItem(id: "m9", kind: .movie, title: "C")), home.hero)
+        XCTAssertEqual(home.shown(focused: nil), home.hero)
+        XCTAssertNil(HomeContent().shown(focused: raw))
+        // The grids look it up in their list.
+        XCTAssertEqual([other, known].current(raw), known)
+        XCTAssertNil([other].current(raw))
+    }
+
     func testOnlyWebImagesAreShown() {
         XCTAssertNotNil(TVItem.imageURL("https://example.com/p.jpg"))
         XCTAssertNotNil(TVItem.imageURL("http://192.168.1.2/p.jpg"))

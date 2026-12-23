@@ -64,11 +64,17 @@ struct ItemAmbientBackground: View {
     let item: TVItem?
     @State private var tint: Color?
 
+    private var artwork: URL? { item?.posterURL ?? item?.backdropURL }
+
     var body: some View {
         AmbientBackground(tint: tint)
-            .task(id: item?.id) {
-                guard let item else { return }
-                if let rgb = await ArtworkTint.shared.tint(for: item.posterURL ?? item.backdropURL) {
+            // The poster may arrive after the item (BUG-261).
+            .task(id: [item?.id, artwork?.absoluteString]) {
+                guard let item else {
+                    tint = nil
+                    return
+                }
+                if let rgb = await ArtworkTint.shared.tint(for: artwork) {
                     tint = rgb.color
                 } else {
                     tint = item.paletteTint
