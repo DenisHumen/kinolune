@@ -16,7 +16,6 @@ class SoundWindow {
     required this.duration,
     required this.full,
     required this.low,
-    required this.peak,
   });
 
   /// The level that stands for silence.
@@ -34,17 +33,14 @@ class SoundWindow {
   /// RMS below [PcmWindowMeter.lowBand].
   final double low;
 
-  /// The highest sample.
-  final double peak;
-
   @override
   String toString() =>
       'SoundWindow(${time.toStringAsFixed(3)} s, full ${full.toStringAsFixed(1)}, '
-      'low ${low.toStringAsFixed(1)}, peak ${peak.toStringAsFixed(1)})';
+      'low ${low.toStringAsFixed(1)})';
 }
 
-/// Turns PCM into [SoundWindow]s: mono sum, RMS and peak per window, and the
-/// RMS of the bass after a second-order low-pass.
+/// Turns PCM into [SoundWindow]s: mono sum, RMS per window, and the RMS of
+/// the bass after a second-order low-pass.
 class PcmWindowMeter {
   PcmWindowMeter({
     required this.sampleRate,
@@ -84,7 +80,7 @@ class PcmWindowMeter {
 
   int _frames = 0;
   int _filled = 0;
-  double _sum = 0, _lowSum = 0, _peak = 0;
+  double _sum = 0, _lowSum = 0;
 
   /// Weights of the mono sum, in WAVE channel order. The subwoofer (LFE)
   /// counts in full: it carries the explosions.
@@ -112,7 +108,6 @@ class PcmWindowMeter {
       _z2 = _b0 * x - _a2 * low;
       _sum += x * x;
       _lowSum += low * low;
-      _peak = math.max(_peak, x.abs());
       _filled++;
       if (_filled < _size) continue;
       out.add(
@@ -121,12 +116,11 @@ class PcmWindowMeter {
           duration: _size / sampleRate,
           full: decibels(math.sqrt(_sum / _size)),
           low: decibels(math.sqrt(_lowSum / _size)),
-          peak: decibels(_peak),
         ),
       );
       _frames += _size;
       _filled = 0;
-      _sum = _lowSum = _peak = 0;
+      _sum = _lowSum = 0;
     }
     return out;
   }

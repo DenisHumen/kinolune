@@ -68,15 +68,7 @@ class _Film implements FilmSoundSource {
     final out = <SoundWindow>[];
     while (_measured < place + 0.2) {
       _measured += 0.012;
-      out.add(
-        SoundWindow(
-          time: _measured,
-          duration: 0.012,
-          full: -8,
-          low: -8,
-          peak: -5,
-        ),
-      );
+      out.add(SoundWindow(time: _measured, duration: 0.012, full: -8, low: -8));
     }
     return out;
   }
@@ -210,12 +202,18 @@ void main() {
     }
     await run(tester, 50);
     expect(session!.block, FilmHapticsBlock.notInHand);
-    expect(film.stops, 1);
+    expect(fake.stops, 1);
+    expect(film.stops, 0, reason: 'the sound chain stays as it is');
+    final before = fake.batches.length;
+    await run(tester, 300);
+    expect(fake.batches, hasLength(before));
     fake.watcher!.onHold(
       const HoldSample(seconds: 1, tilt: 3, faceDown: false),
     );
-    await run(tester, 100);
+    await run(tester, 200);
     expect(session!.block, isNull);
+    expect(fake.starts, 2);
+    expect(fake.batches.length, greaterThan(before));
     await end(tester);
   });
 

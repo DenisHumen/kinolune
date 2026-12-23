@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
+import 'package:pa_haptics/pa_haptics.dart' show FilmSoundSource;
 
 import '../music/audio_format.dart' show BitPerfectEngine;
 import '../play_request.dart';
@@ -23,6 +24,7 @@ import 'embed_probe.dart';
 import '../system/linux_passthrough.dart';
 import 'exclusive_device.dart';
 import 'exclusive_output.dart';
+import 'level_tap.dart';
 import 'macos_gl.dart';
 import 'mpv_stats.dart';
 import 'native_heap.dart';
@@ -113,6 +115,7 @@ class MediaKitEngine
         AudioPassthroughEngine,
         BitPerfectEngine,
         VideoTrackEngine,
+        SoundLevelsEngine,
         NativeVideoEngine {
   ///
   /// [videoTexture]: `false` plays video without a Flutter texture (no
@@ -1015,6 +1018,7 @@ class MediaKitEngine
           start: i == index && start > Duration.zero ? start : null,
         ),
     ];
+    _levels?.jumped();
     await _player.open(mk.Playlist(medias, index: index), play: play);
     _probe?.start();
   }
@@ -1038,6 +1042,7 @@ class MediaKitEngine
   Future<void> seek(Duration position) {
     _lastSeek = DateTime.now();
     _speedWarm = false;
+    _levels?.jumped();
     return _player.seek(position);
   }
 
@@ -1053,24 +1058,60 @@ class MediaKitEngine
   bool _speedFilter = false;
 
   Future<void> _keepSpeedFilter() async {
-    final p = _player.platform;
-    if (_disposed || p is! mk.NativePlayer || mpvOptions.containsKey('af')) {
-      return;
-    }
+    if (_disposed || mpvOptions.containsKey('af')) return;
     _speedFilter = true;
-    final af = withSpeedFilter(_audioProps['af'] ?? '');
+    await _applyAf();
+  }
+
+  /// The filter of [AudioProcessing], and the one that measures the sound
+  /// (PLAY-023); with [_speedFilter] they make mpv's `af`.
+  String _processing = '';
+  String? _tap;
+
+  Future<bool> _applyAf() async {
+    final p = _player.platform;
+    // Diagnostics overrides (mpvOptions) win.
+    if (_disposed || p is! mk.NativePlayer || mpvOptions.containsKey('af')) {
+      return false;
+    }
+    final af = LevelFilter.chain(
+      tap: _tap,
+      processing: _processing,
+      speed: _speedFilter,
+    );
+    if (_audioProps['af'] == af) return true;
+    // Before the call: another one may come while it waits.
+    _audioProps['af'] = af;
     try {
       await p.setProperty('af', af);
-      _audioProps['af'] = af;
+      return true;
     } catch (err) {
+      _audioProps.remove('af');
       debugPrint('pa_player: mpv af=$af failed: $err');
+      return false;
     }
   }
 
-  /// The filter chain [af] with the speed filter at its end.
-  @visibleForTesting
-  static String withSpeedFilter(String af) =>
-      af.isEmpty ? 'scaletempo2' : '$af,scaletempo2';
+  @override
+  FilmSoundSource? get soundLevels =>
+      _levels ??= _isVideo && !mpvOptions.containsKey('af')
+      ? MpvLevelTap(
+          setTap: (filter) async {
+            await _ready;
+            // The filter goes with libmpv, and the pipe must outlive it.
+            if (_disposed) await _gone.future;
+            _tap = filter;
+            return _applyAf();
+          },
+          audioPts: () async {
+            final p = _player.platform;
+            if (_disposed || p is! mk.NativePlayer) return null;
+            return double.tryParse((await p.getProperty('audio-pts')).trim());
+          },
+        )
+      : null;
+  MpvLevelTap? _levels;
+  final Completer<void> _gone = Completer();
 
   @override
   Future<void> setVolume(double volume) async {
@@ -1101,6 +1142,7 @@ class MediaKitEngine
   @override
   Future<void> jump(int index) {
     _retryExclusive();
+    _levels?.jumped();
     return _player.jump(index);
   }
 
@@ -1310,17 +1352,19 @@ class MediaKitEngine
     final p = _player.platform;
     if (_disposed || p is! mk.NativePlayer) return;
     for (final e in processing.mpvProperties.entries) {
-      final value = e.key == 'af' && _speedFilter
-          ? withSpeedFilter(e.value)
-          : e.value;
-      if (mpvOptions.containsKey(e.key) || _audioProps[e.key] == value) {
+      if (e.key == 'af') {
+        _processing = e.value;
+        await _applyAf();
+        continue;
+      }
+      if (mpvOptions.containsKey(e.key) || _audioProps[e.key] == e.value) {
         continue;
       }
       try {
-        await p.setProperty(e.key, value);
-        _audioProps[e.key] = value;
+        await p.setProperty(e.key, e.value);
+        _audioProps[e.key] = e.value;
       } catch (err) {
-        debugPrint('pa_player: mpv ${e.key}=$value failed: $err');
+        debugPrint('pa_player: mpv ${e.key}=${e.value} failed: $err');
       }
     }
   }
@@ -1419,7 +1463,9 @@ class MediaKitEngine
   @override
   Future<void> setAudioTrack(MediaTrack track) async {
     final t = _tracks.audio.where((a) => a.id == track.id);
-    if (t.isNotEmpty) await _player.setAudioTrack(t.first);
+    if (t.isEmpty) return;
+    _levels?.jumped();
+    await _player.setAudioTrack(t.first);
   }
 
   @override
@@ -1663,6 +1709,8 @@ class MediaKitEngine
       await s.cancel();
     }
     await _player.dispose();
+    _gone.complete();
+    unawaited(_levels?.stop());
     // MUS-009: the device goes back to the others.
     unawaited(_exclusiveStep.then((_) => _device.give()));
     // BUG-001: hand the freed libmpv memory back to the system on Linux.

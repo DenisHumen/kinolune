@@ -177,7 +177,7 @@ void main() {
     test('a jump in time forgets the envelope', () {
       final a = EnvelopeAnalyzer();
       SoundWindow w(double t, double low) =>
-          SoundWindow(time: t, duration: 0.012, full: low, low: low, peak: low);
+          SoundWindow(time: t, duration: 0.012, full: low, low: low);
       for (var i = 0; i < 20; i++) {
         a.add(w(i * 0.012, -10));
       }

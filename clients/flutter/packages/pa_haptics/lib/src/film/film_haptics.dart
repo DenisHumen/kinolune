@@ -62,6 +62,10 @@ class FilmHaptics {
 
   final ValueNotifier<bool> enabled = ValueNotifier(false);
 
+  /// What [enabled] is until the user chooses; the app sets it (on for the
+  /// iPhone only).
+  bool onByDefault = false;
+
   /// 0..1.
   final ValueNotifier<double> strength = ValueNotifier(defaultStrength);
 
@@ -111,7 +115,8 @@ class FilmHaptics {
 
 /// One player: listens to its [source] and plays the vibration while the
 /// rules ([FilmHapticsGate]) allow it. While they do not, the engine does
-/// not measure anything.
+/// not measure anything; only a phone put down for a moment keeps the
+/// measuring, so that the sound chain is not rebuilt each time.
 class FilmHapticsSession {
   FilmHapticsSession({
     required this.source,
@@ -156,6 +161,7 @@ class FilmHapticsSession {
 
   bool _watching = false;
   bool _measuring = false;
+  bool _resting = false;
   bool _refused = false;
   bool _disposed = false;
   bool _asking = false;
@@ -259,13 +265,21 @@ class FilmHapticsSession {
             : null,
       );
     }
-    // A pause keeps the measuring: the next moment goes on with it.
+    // A pause keeps the measuring, and so does a table: the next moment
+    // goes on with it.
+    final held = block == FilmHapticsBlock.notInHand;
     final measure =
         !_disposed &&
         !_refused &&
         _around != null &&
-        block == null &&
-        (_playing || _measuring);
+        (held ? _measuring : block == null && (_playing || _measuring));
+    if (measure && _measuring && held != _resting) {
+      _resting = held;
+      _scheduler.reset();
+      _askOften();
+      await service.backend.flush();
+      await (held ? service.backend.stop() : service.backend.start());
+    }
     if (measure == _measuring) return;
     if (measure) {
       if (!await source.start()) {
@@ -273,6 +287,7 @@ class FilmHapticsSession {
         return;
       }
       _measuring = true;
+      _resting = false;
       await service.backend.start();
       await _syncClocks();
       _scheduler.reset();
@@ -316,7 +331,7 @@ class FilmHapticsSession {
     for (final window in source.read()) {
       _scheduler.add(_analyzer.add(window));
     }
-    if (!_playing) return;
+    if (!_playing || _resting) return;
     final now = _clock();
     if (now >= _nextClock) unawaited(_readClock());
     final batch = _scheduler.pump(now);
@@ -335,7 +350,7 @@ class FilmHapticsSession {
       _asking = false;
     }
     final after = _clock();
-    if (_disposed || !_measuring || !_playing) return;
+    if (_disposed || !_measuring || !_playing || _resting) return;
     if (generation != _generation) return;
     _nextClock =
         after + (after < _firmClockAt ? clockEveryAtFirst : clockEvery);
