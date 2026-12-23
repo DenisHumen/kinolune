@@ -22,7 +22,8 @@ for round in 1 2 3; do
     PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
     if tools/bootstrap/bootstrap.sh "$@" 2>&1 | tee "$log"; then exit 0; fi
     # The commands of the closing list; advice in words is for people.
-    sed -n '/^bootstrap: some checks failed/,$s/^  - \(\(sudo\|curl\|brew\) .*\)$/\1/p' "$log" >"$log.todo"
+    # -E: the sed of macOS has no `\|`.
+    sed -nE '/^bootstrap: some checks failed/,$s/^  - ((sudo|curl|brew) .*)$/\1/p' "$log" >"$log.todo"
     [ -s "$log.todo" ] || break
     while IFS= read -r command <&3; do
         echo "== \$ $command"
