@@ -827,7 +827,7 @@ fn ms(v: u64) -> i64 {
 /// item, or a Twitch VOD (`twitch:vod:<id>`, TWI-005) that is no catalog
 /// item.
 fn app_item_id(catalog: &Catalog, key: &MediaKey, aliases: &[String]) -> Option<String> {
-    if let MediaKey::TwitchVod { .. } = key {
+    if let MediaKey::TwitchVod { .. } | MediaKey::TwitchRecording { .. } = key {
         return Some(key.to_string());
     }
     catalog
