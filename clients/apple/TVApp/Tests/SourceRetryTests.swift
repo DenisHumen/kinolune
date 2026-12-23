@@ -71,24 +71,35 @@ final class SourceRetryTests: XCTestCase {
         let setup = try await afterAScan()
         let nas = SleepingNAS()
         let model = SourcesModel(library: nas)
-        var answered: [Int64] = []
-        model.onAnswers = { id in
-            answered.append(id)
-            setup.answers(source: id)
-        }
         await model.load()
-        await model.check(9)
-        XCTAssertEqual(answered, [])
+        await model.check(9, setup: setup)
         XCTAssertNil(setup.progress)
 
         nas.isOn = true
-        await model.check(9)
-        XCTAssertEqual(answered, [9])
-        try await until("the source is read") { setup.progress != nil }
+        await model.check(9, setup: setup)
+        XCTAssertNotNil(setup.progress)
+        try await until("the scan ends") { setup.report != nil }
         // It answered before: nothing new.
-        await model.check(9)
-        XCTAssertEqual(answered, [9])
+        await model.check(9, setup: setup)
+        XCTAssertNil(setup.progress)
+    }
+
+    /// Stopped by hand: a look at a source that was never read (BUG-261)
+    /// does not go on with the scan.
+    func testACheckAfterStopStartsNothing() async throws {
+        let setup = SetupModel()
+        let service = FixtureSetup(hasPhone: false)
+        await setup.open(service: service)
+        service.arrive(9)
+        setup.fill()
         try await finish(setup)
+        let nas = SleepingNAS()
+        nas.isOn = true
+        let model = SourcesModel(library: nas)
+        await model.load()
+        await model.check(9, setup: setup)
+        XCTAssertEqual(model.rows.first?.check, .ready)
+        XCTAssertNil(setup.progress)
     }
 
     /// The scan of every source had tried it before it answered.
@@ -101,7 +112,7 @@ final class SourceRetryTests: XCTestCase {
         defer { reports.cancel() }
         setup.fill()
         service.arrive(9)
-        setup.answers(source: 9)
+        await setup.answers(source: 9)
         try await until("the first scan ends") { ended == 1 }
         try await until("the source is read") { setup.progress != nil }
         try await finish(setup)
@@ -114,10 +125,9 @@ final class SourceRetryTests: XCTestCase {
         service.arrive(9)
         await setup.fillArrived()
         // Its scan goes on: no second one after it.
-        setup.answers(source: 9)
+        await setup.answers(source: 9)
         try await finish(setup)
-        setup.answers(source: 9)
-        try await Task.sleep(for: .milliseconds(500))
+        await setup.answers(source: 9)
         XCTAssertNil(setup.progress)
     }
 }

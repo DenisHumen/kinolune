@@ -21,8 +21,6 @@ final class SourcesModel: ObservableObject {
     @Published private(set) var rows: [Row] = []
     @Published private(set) var error: String?
     @Published var passwordFor: Row?
-    /// A source answers that did not before, or was not checked here yet.
-    var onAnswers: ((Int64) -> Void)?
 
     private let library: PlaybackLibrary?
 
@@ -51,12 +49,14 @@ final class SourcesModel: ObservableObject {
         rows[i].checking = true
         let check = await Task.detached { library.checkSource(id: id) }.value
         await load()
+        // It did not answer before, or was not checked here yet.
+        var newly = false
         if let j = rows.firstIndex(where: { $0.id == id }) {
-            if check == .ready, rows[j].check != .ready { onAnswers?(id) }
+            newly = rows[j].check != .ready
             rows[j].check = check
             rows[j].checking = false
         }
-        if check == .ready { await setup.fillArrived() }
+        if check == .ready { await setup.answers(source: id, newly: newly) }
     }
 
     func setPassword(_ password: String, for id: Int64, setup: SetupModel) async {
@@ -176,7 +176,6 @@ struct SourcesView: View {
         .padding(.vertical, Theme.safeVertical)
         .v2Background()
         .task {
-            model.onAnswers = { [weak setup = self.setup] in setup?.answers(source: $0) }
             await model.load()
             loaded = true
         }

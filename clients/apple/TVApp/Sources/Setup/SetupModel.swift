@@ -161,18 +161,19 @@ final class SetupModel: ObservableObject {
         await fillArrived()
     }
 
-    /// BUG-266: a source that did not answer before does now: a scan tried
-    /// while its server was off does not count.
-    func answers(source id: Int64) {
+    /// A source answers: it is read if it never was (BUG-261). `newly`: it
+    /// did not answer before, so a scan tried while its server was off does
+    /// not count (BUG-266).
+    func answers(source id: Int64, newly: Bool = true) async {
         guard !stoppedByHand else { return }
         // The scan that goes on may have tried it already: the core knows
         // when it ends.
         if filling, current == nil || current == id {
-            answered.insert(id)
+            if newly { answered.insert(id) }
             return
         }
-        asked.remove(id)
-        Task { await fillArrived() }
+        if newly { asked.remove(id) }
+        await fillArrived()
     }
 
     /// A source that another device added, or a scan the app did not finish.
@@ -184,8 +185,11 @@ final class SetupModel: ObservableObject {
     }
 
     /// A source got a password here: a try with the one before does not
-    /// count (BUG-261).
-    func passwordChanged(source id: Int64) { asked.remove(id) }
+    /// count (BUG-261), nor does a scan stopped before.
+    func passwordChanged(source id: Int64) {
+        asked.remove(id)
+        stoppedByHand = false
+    }
 
     // MARK: The phone
 
