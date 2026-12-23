@@ -317,6 +317,12 @@ impl Engine {
             .clone()
     }
 
+    /// Whether the decoding thread runs; without it the status stands still.
+    #[must_use]
+    pub fn is_running(&self) -> bool {
+        self.thread.as_ref().is_some_and(|t| !t.is_finished())
+    }
+
     /// Commands sent so far: the status of a lower
     /// [`serial`](EngineStatus::serial) is older than the last of them.
     #[must_use]

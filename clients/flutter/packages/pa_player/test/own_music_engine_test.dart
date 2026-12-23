@@ -13,6 +13,9 @@ import 'package:pa_player/testing.dart';
 class FakeCore implements MusicCore {
   final commands = <Map<String, Object?>>[];
   bool disposed = false;
+
+  /// The decoding thread is gone: what it would carry out is refused.
+  bool stopped = false;
   Map<String, Object?> now = {
     'pending': false,
     'index': null,
@@ -31,7 +34,10 @@ class FakeCore implements MusicCore {
       commands.lastWhere((c) => c['cmd'] == cmd);
 
   @override
-  void command(Map<String, Object?> command) => commands.add(command);
+  void command(Map<String, Object?> command) {
+    if (stopped && command['cmd'] != 'pause') throw StateError('refused');
+    commands.add(command);
+  }
 
   @override
   Map<String, Object?> status() => now;
@@ -212,7 +218,8 @@ void main() {
       );
       await engine.open(['/a.flac'], play: false);
       expect(core.last('repeat')['mode'], 'all');
-      expect(core.last('volume')['volume'], 0.2);
+      // Cubic, as in mpv.
+      expect(core.last('volume')['volume'], closeTo(0.008, 1e-9));
       expect(core.last('settings')['replay_gain'], 'album');
       expect(core.last('settings')['preamp_db'], 2);
       expect(output.equalizer, equalizer);
@@ -256,6 +263,32 @@ void main() {
         expect(engine.failure!.index, 1);
         expect(engine.failure!.position, Duration.zero);
         expect(engine.failure!.error.detail, 'damaged');
+        engine.dispose();
+      });
+    });
+
+    test('a core that stopped by itself is a failure', () {
+      fakeAsync((async) {
+        engine.open(['/a'], start: const Duration(seconds: 4));
+        async.flushMicrotasks();
+        core.set({'pending': true, 'stopped': true});
+        poll(async);
+        expect(engine.failure!.position, const Duration(seconds: 4));
+        engine.dispose();
+      });
+    });
+
+    test('a first track that does not open keeps its start', () {
+      fakeAsync((async) {
+        engine.open(['/a', '/b'], index: 1, start: const Duration(seconds: 90));
+        async.flushMicrotasks();
+        core.set({
+          'ended': true,
+          'failed': {'index': 1, 'message': 'no length'},
+        });
+        poll(async);
+        expect(engine.failure!.index, 1);
+        expect(engine.failure!.position, const Duration(seconds: 90));
         engine.dispose();
       });
     });
@@ -346,6 +379,30 @@ void main() {
         engine.dispose();
         async.flushMicrotasks();
       });
+    });
+
+    test('a stopped core: libmpv does what was asked', () async {
+      await engine.open(['/a', '/b'], index: 1);
+      cores.single.stopped = true;
+      await engine.seek(const Duration(seconds: 5));
+      await pumpEventQueue();
+      expect(engine.playsOwn, isFalse);
+      expect(cores.single.disposed, isTrue);
+      expect(mpvs.single.calls, contains('open:2:1:5000:true'));
+      await engine.dispose();
+    });
+
+    test('the setting changed after the end: the last track from its '
+        'start, not playing', () async {
+      own.value = false;
+      await engine.open(['/a', '/b'], index: 1);
+      mpvs.single.finish();
+      own.value = true;
+      await pumpEventQueue();
+      expect(engine.playsOwn, isTrue);
+      expect(cores.single.last('open')['position_ms'], 0);
+      expect(cores.single.last('pause')['paused'], isTrue);
+      await engine.dispose();
     });
 
     test('the exclusive output is libmpv\'s, at the same place', () {

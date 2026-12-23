@@ -144,11 +144,13 @@ class MusicEngineSwitch
     final old = _engine;
     _engine = null;
     if (old == null) return;
-    try {
-      await old.pause();
-      await old.dispose();
-    } catch (e) {
-      debugPrint('pa_player: a music engine did not close: $e');
+    // One that cannot pause has to go all the same.
+    for (final step in [old.pause, old.dispose]) {
+      try {
+        await step();
+      } catch (e) {
+        debugPrint('pa_player: a music engine did not close: $e');
+      }
     }
   }
 
@@ -180,7 +182,12 @@ class MusicEngineSwitch
   Future<bool> _moveIfDue() async {
     if (_engine == null || _uris.isEmpty || playsOwn == _wantsOwn) return false;
     final s = _state.value;
-    await _load(index: s.playlistIndex, start: s.position, play: s.playing);
+    await _load(
+      index: s.playlistIndex,
+      // After the end the last track starts over.
+      start: s.completed ? Duration.zero : s.position,
+      play: s.playing,
+    );
     return true;
   }
 

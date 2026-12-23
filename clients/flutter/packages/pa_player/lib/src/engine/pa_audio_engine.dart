@@ -108,16 +108,34 @@ class PaAudioEngine implements PlayerEngine, PlaylistEditingEngine {
     _core = core;
     _sendSettings();
     _send({'cmd': 'repeat', 'mode': _repeat.name});
-    _send({'cmd': 'volume', 'volume': _state.value.volume / 100});
+    _send({'cmd': 'volume', 'volume': _gain(_state.value.volume)});
     await _output.setEqualizer(_profile.equalizer);
     return core;
+  }
+
+  /// The gain of a volume of 0..100: cubic, as in mpv, so a change of the
+  /// engine does not change the loudness.
+  static double _gain(double volume) {
+    final v = (volume / 100).clamp(0.0, 1.0);
+    return v * v * v;
   }
 
   /// Before the first [open] the values wait for [_start].
   void _send(Map<String, Object?> command) {
     final core = _core;
     if (core == null) return;
-    core.command(command);
+    try {
+      core.command(command);
+    } on StateError catch (e) {
+      // The core has stopped: the other engine does what was asked.
+      final s = _state.value;
+      _fail(
+        PlaybackError(PlaybackErrorCode.interrupted, e.message),
+        s.playlistIndex,
+        s.position,
+      );
+      return;
+    }
     _unread = true;
     _follow();
   }
@@ -150,6 +168,14 @@ class PaAudioEngine implements PlayerEngine, PlaylistEditingEngine {
     if (core == null || _disposed) return;
     final s = core.status();
     final was = _state.value;
+    if (s['stopped'] == true) {
+      _fail(
+        const PlaybackError(PlaybackErrorCode.interrupted, 'the core stopped'),
+        was.playlistIndex,
+        was.position,
+      );
+      return;
+    }
     if (s['pending'] == true) {
       // It describes what was before the last command.
       if (was.playing && !was.buffering) _emit(was.copyWith(buffering: true));
@@ -166,8 +192,13 @@ class PaAudioEngine implements PlayerEngine, PlaylistEditingEngine {
         _fail(
           PlaybackError(PlaybackErrorCode.openFailed, message),
           failed,
-          // It broke off in the middle, or never began.
-          failed == s['index'] ? position : Duration.zero,
+          // It broke off in the middle, or never began: the first one keeps
+          // the place it was asked to start at.
+          failed == s['index']
+              ? position
+              : s['index'] == null
+              ? was.position
+              : Duration.zero,
         );
         return;
       }
@@ -327,7 +358,7 @@ class PaAudioEngine implements PlayerEngine, PlaylistEditingEngine {
   @override
   Future<void> setVolume(double volume) async {
     _emit(_state.value.copyWith(volume: volume));
-    _send({'cmd': 'volume', 'volume': volume / 100});
+    _send({'cmd': 'volume', 'volume': _gain(volume)});
   }
 
   /// Only 1: another rate is libmpv's (`MusicEngineSwitch`).

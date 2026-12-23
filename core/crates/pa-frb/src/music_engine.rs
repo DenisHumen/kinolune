@@ -216,12 +216,14 @@ impl MusicEngine {
     }
 
     /// What is heard now, as JSON. `pending`: a command has not been carried
-    /// out yet, so the rest describes what was before it.
+    /// out yet, so the rest describes what was before it. `stopped`: the
+    /// decoding thread is gone and nothing of it changes any more.
     fn status(&self) -> String {
         // In this order: a status is never taken for newer than it is.
         let sent = self.engine.commands_sent();
         let s = self.engine.status();
         json!({
+            "stopped": !self.engine.is_running(),
             "pending": s.serial < sent,
             "index": s.index,
             "position_ms": millis(s.position),
@@ -440,6 +442,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         };
         assert_eq!(s["failed"]["index"], 1);
+        assert_eq!(s["stopped"], false);
         assert_eq!(s["index"], Value::Null);
         // SAFETY: the engine is not used again.
         unsafe { kinolune_music_free(engine) };
