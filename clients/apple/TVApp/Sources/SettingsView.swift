@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-001: Settings skeleton, a classic tvOS list (01 §2.2) with the "About" facts.
-// TV-006: "Storage" section: library size, image cache, Clear Image Cache.
-// TV-007: the library count is the core's library (BrowseModel).
-// UI-065: "Sounds" section: the «Interface Sounds» switch.
-// TV-011: String(localized: "Profile") section (switch profile, picker at launch, App Lock),
-// "Kinolune+" rows read through Entitlements, «Состояние» (Status). Settings
-// of a supervised profile are a parent-PIN pad until the PIN is entered
-// (ADR-0059).
-// TV-008/TV-009: "Library" → Sources.
-// DSN-030 (v2): ambient background; on the left a glass plaque with who is
-// watching and what this Apple TV holds instead of a big grey icon; the
-// list keeps the system rows (focus, toggles) over the ambient light.
+// Settings, a classic tvOS list (01 §2.2): rows on the right; on the left a
+// glass plaque with who is watching and what this Apple TV holds, and under
+// it the words about the row in focus (BUG-241).
+// Settings of a supervised profile are a parent-PIN pad until the PIN is
+// entered (TV-011, ADR-0059).
 import SwiftUI
 
 struct SettingsView: View {
@@ -24,11 +17,15 @@ struct SettingsView: View {
     @AppStorage(MusicPlayer.lyricsOnlineKey) private var lyricsOnline = true
     @AppStorage(RemoteLink.allowedKey) private var remoteAllowed = true
     @AppStorage(PlayerBackends.ownEngineKey) private var ownEngine = false
+    @FocusState private var focus: SettingsHelp?
 
     var body: some View {
         HStack(alignment: .top, spacing: 80) {
-            summary
-                .frame(maxWidth: .infinity, alignment: .top)
+            VStack(alignment: .leading, spacing: 36) {
+                summary
+                explanation
+            }
+            .frame(maxWidth: .infinity, alignment: .top)
             if let pad = profiles.settingsPad {
                 PinPadView(
                     request: pad,
@@ -59,9 +56,10 @@ struct SettingsView: View {
         }
     }
 
+    /// Rows only: what a row does is told on the left while it has the focus.
     private var list: some View {
         List {
-            Section {
+            Section("Profile") {
                 row(String(localized: "Profile"), profiles.active?.displayName ?? "—", id: "settings-profile")
                 if profiles.profiles.count > 1 {
                     Button("Switch Profile") { profiles.showPicker() }
@@ -69,76 +67,41 @@ struct SettingsView: View {
                     Toggle("Ask Who's Watching at Launch", isOn: $profiles.pickerAtLaunch)
                         .accessibilityIdentifier("settings-picker-at-launch")
                 }
-                Toggle("App Lock", isOn: appLockBinding)
-                    .disabled(!profiles.hasParentPin)
-                    .accessibilityIdentifier("settings-app-lock")
-            } header: {
-                Text("Profile")
-            } footer: {
-                Text(profiles.hasParentPin
-                    ? String(localized: "App Lock asks a PIN when Kinolune opens and when you come back to it.")
-                    : String(localized: "App Lock and parental control need a parent PIN. Set one in Kinolune on a phone or a computer."))
-            }
-            Section("About") {
-                row(String(localized: "Core version"), BuildInfo.core, id: "settings-core-version")
-                row(String(localized: "Build flavour"), BuildInfo.flavor.rawValue, id: "settings-flavor")
-                row(String(localized: "App version"), Self.appVersion, id: "settings-app-version")
-                Button {
-                    router.open(.status, in: .settings)
-                } label: {
-                    LabeledContent("Status", value: String(localized: "Library, sources, versions"))
+                if profiles.hasParentPin {
+                    Toggle("App Lock", isOn: appLockBinding)
+                        .accessibilityIdentifier("settings-app-lock")
+                        .explained(.appLock, $focus)
+                } else {
+                    // Not a disabled switch: the focus would skip it and
+                    // nobody would learn what is missing.
+                    row(String(localized: "App Lock"), String(localized: "Off"), id: "settings-app-lock")
+                        .explained(.appLockNeedsPin, $focus)
                 }
-                .accessibilityIdentifier("settings-status")
             }
             // TV-008 (partly), TV-009: the sources of the library and the
             // passwords this Apple TV needs for them.
-            Section {
-                Button {
-                    router.open(.sources, in: .settings)
-                } label: {
-                    LabeledContent("Sources", value: String(localized: "Connections and passwords"))
-                }
-                .accessibilityIdentifier("settings-sources")
-            } header: {
-                Text("Library")
+            Section("Library") {
+                Button("Sources") { router.open(.sources, in: .settings) }
+                    .accessibilityIdentifier("settings-sources")
+                    .explained(.sources, $focus)
             }
-            AppearanceSection(browse: browse, settings: browse.settings)
-            // PLAY-APL-005: off until it was checked on real devices.
-            Section {
+            AppearanceSection(browse: browse, settings: browse.settings, sounds: soundsBinding, focus: $focus)
+            Section("Playback") {
+                // PLAY-APL-005: off until it was checked on real devices.
                 Toggle("Kinolune engine (beta)", isOn: $ownEngine)
                     .accessibilityIdentifier("settings-own-engine")
-            } header: {
-                Text("Playback")
-            } footer: {
-                Text("Plays films with the decoders of Apple TV: HDR, Match Content and Dolby Atmos. Files it cannot open play as before.")
-            }
-            // UI-050: the phones of this profile as a remote.
-            Section {
+                    .explained(.ownEngine, $focus)
+                // UI-050: the phones of this profile as a remote.
                 Toggle("Control from a phone", isOn: $remoteAllowed)
                     .accessibilityIdentifier("settings-remote-allowed")
-            } footer: {
-                Text("While a video plays here, the phones of this profile show a remote for it.")
-            }
-            // TV-013: what leaves the device for lyrics, and its switch.
-            Section {
+                    .explained(.remote, $focus)
+                // TV-013: what leaves the device for lyrics, and its switch.
                 Toggle("Look up lyrics online", isOn: $lyricsOnline)
                     .accessibilityIdentifier("settings-lyrics-online")
-            } header: {
-                Text("Music")
-            } footer: {
-                Text("Lyrics the files do not have are looked up on LRCLIB: the artist, title, album and length of the track are sent.")
-            }
-            // UI-065: soft interface sounds, on by default on TV.
-            Section {
-                Toggle("Interface Sounds", isOn: soundsBinding)
-                    .accessibilityIdentifier("settings-ui-sounds")
-            } header: {
-                Text("Sounds")
-            } footer: {
-                Text("Soft sounds when you move around and press the remote. Never during a video.")
+                    .explained(.lyrics, $focus)
             }
             // TV-011, ADR-0136: what needs our backend reads Entitlements.
-            Section {
+            Section("Kinolune+") {
                 // SYNC-023: builds with an account backend only.
                 if account.phase != .unavailable {
                     Button {
@@ -147,27 +110,29 @@ struct SettingsView: View {
                         LabeledContent("Account", value: accountText)
                     }
                     .accessibilityIdentifier("settings-account")
+                    .explained(.plus, $focus)
                 }
                 ForEach(PlusSettings.rows) { plus in
                     row(plus.title, PlusSettings.state(of: plus.feature, in: entitlements), id: "settings-plus-\(plus.id)")
+                        .explained(.plus, $focus)
                 }
-            } header: {
-                Text("Kinolune+")
-            } footer: {
-                Text("Everything on this TV works without a subscription. These need Kinolune servers.")
             }
-            Section("Storage") {
-                // TV-007: the core's library (kinolune-core.db) that Home and
-                // the grids show.
-                row(String(localized: "Library"), libraryText, id: "settings-library-items")
-                row(String(localized: "Database"), bytes(library.databaseBytes), id: "settings-database-size")
-                row(String(localized: "Image cache"), bytes(library.cacheBytes), id: "settings-cache-size")
-                row(String(localized: "Status"), statusText, id: "settings-storage-status")
-                Button("Clear Image Cache") {
+            Section("About") {
+                Button {
                     Task { await library.clearImageCache() }
+                } label: {
+                    LabeledContent("Clear Image Cache", value: cacheText)
                 }
                 .disabled(library.status == .restoring || library.status == .opening)
                 .accessibilityIdentifier("settings-clear-cache")
+                // The versions of the core and the build are there.
+                Button {
+                    router.open(.status, in: .settings)
+                } label: {
+                    LabeledContent("Status", value: Self.appVersion)
+                }
+                .accessibilityIdentifier("settings-status")
+                .explained(.status, $focus)
             }
         }
         .frame(maxWidth: .infinity)
@@ -207,6 +172,18 @@ struct SettingsView: View {
         .glass(.regular, cornerRadius: V2.panelRadius)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("settings-summary")
+    }
+
+    /// Like the system's Settings: the words about the row in focus. VoiceOver
+    /// has them as the hint of the row.
+    private var explanation: some View {
+        Text(focus?.text ?? "")
+            .font(.system(size: 29))
+            .foregroundStyle(V2.palette.textMuted)
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(.horizontal, 48)
+            .animation(.easeOut(duration: 0.2), value: focus)
+            .accessibilityHidden(true)
     }
 
     private func fact(_ icon: PaIcon, _ text: String) -> some View {
@@ -260,11 +237,11 @@ struct SettingsView: View {
         return "\(version) (\(build))"
     }
 
-    private var statusText: String {
+    private var cacheText: String {
         switch library.status {
         case .opening: String(localized: "Opening…")
         case .restoring: String(localized: "Restoring images…")
-        case .ready: String(localized: "Ready")
+        case .ready: bytes(library.cacheBytes)
         case .unavailable: String(localized: "Unavailable")
         }
     }
@@ -282,27 +259,59 @@ struct SettingsView: View {
     }
 }
 
-/// TV-020: how watched titles look and where they are listed.
+/// What a row of Settings does, shown while it has the focus.
+enum SettingsHelp: Hashable, CaseIterable {
+    case appLock, appLockNeedsPin, sources, dimWatched, watchedLast, sounds, ownEngine, remote, lyrics, plus, status
+
+    var text: String {
+        switch self {
+        case .appLock: String(localized: "App Lock asks a PIN when Kinolune opens and when you come back to it.")
+        case .appLockNeedsPin: String(localized: "Set a parent PIN in Kinolune on a phone or a computer first.")
+        case .sources: String(localized: "Connections and passwords")
+        case .dimWatched: String(localized: "Watched titles look a little greyer until selected.")
+        case .watchedLast: String(localized: "Watched titles come after the rest in Movies and TV Shows.")
+        case .sounds: String(localized: "Soft sounds when you move around and press the remote. Never during a video.")
+        case .ownEngine: String(localized: "Plays films with the decoders of Apple TV: HDR, Match Content and Dolby Atmos. Files it cannot open play as before.")
+        case .remote: String(localized: "While a video plays here, the phones of this profile show a remote for it.")
+        case .lyrics: String(localized: "Sends the artist, title, album and length of the track to LRCLIB.")
+        case .plus: String(localized: "Everything on this TV works without a subscription. These need Kinolune servers.")
+        case .status: String(localized: "Library, sources, versions")
+        }
+    }
+}
+
+private extension View {
+    /// The row's words: on the left with the focus, as a hint for VoiceOver.
+    func explained(_ help: SettingsHelp, _ focus: FocusState<SettingsHelp?>.Binding) -> some View {
+        focused(focus, equals: help).accessibilityHint(help.text)
+    }
+}
+
+/// TV-020: how watched titles look and where they are listed. UI-065: soft
+/// interface sounds, on by default on TV.
 private struct AppearanceSection: View {
     let browse: BrowseModel
     @ObservedObject var settings: ViewSettings
+    let sounds: Binding<Bool>
+    let focus: FocusState<SettingsHelp?>.Binding
 
     var body: some View {
-        Section {
+        Section("Appearance") {
             Toggle("Dim Watched", isOn: Binding(
                 get: { settings.dimWatched },
                 set: { on in Task { await browse.setDimWatched(on) } }
             ))
             .accessibilityIdentifier("settings-dim-watched")
+            .explained(.dimWatched, focus)
             Toggle("Watched at the End", isOn: Binding(
                 get: { settings.watchedLast },
                 set: { on in Task { await browse.setWatchedLast(on) } }
             ))
             .accessibilityIdentifier("settings-watched-last")
-        } header: {
-            Text("Appearance")
-        } footer: {
-            Text("Watched titles look a little greyer until selected. At the end, they come after the rest in Movies and TV Shows; Continue Watching stays as it is.")
+            .explained(.watchedLast, focus)
+            Toggle("Interface Sounds", isOn: sounds)
+                .accessibilityIdentifier("settings-ui-sounds")
+                .explained(.sounds, focus)
         }
     }
 }

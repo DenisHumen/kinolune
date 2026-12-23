@@ -63,7 +63,7 @@ class FakeRun:
 
 def args(id_="REPO-002", **kw):
     base = dict(id=id_, slug=None, type=None, scope=None, summary=None, worktree=None,
-                trailer=None, file=None, dry_run=False)
+                trailer=None, file=None, dry_run=False, new=None)
     base.update(kw)
     return type("Args", (), base)()
 
@@ -103,6 +103,54 @@ class RefusalTest(unittest.TestCase):
         self.assertEqual(claim.default_type("BUG-001"), "fix")
         self.assertIsNone(claim.default_scope("BUG-001"))
         self.assertEqual(claim.default_scope("PLAY-AND-001"), "play-and")
+
+
+def pr(number, title="", branch="x/y", **kw):
+    return {"number": number, "title": title, "headRefName": branch,
+            "url": f"https://github.com/o/r/pull/{number}", **kw}
+
+
+class DoubleClaimTest(unittest.TestCase):
+    """REPO-021: SYNC-020 was built twice, BUG-223 was two tasks."""
+
+    def doubles(self, number, prs):
+        return [(i, p["number"]) for i, p in claim.double_claims(number, prs)]
+
+    def test_the_later_pr_is_the_double(self):
+        prs = [pr(9, "test(sync): chaos [SYNC-020]"), pr(5, "feat(sync): failures [SYNC-020]")]
+        self.assertEqual(self.doubles(9, prs), [("SYNC-020", 5)])
+        self.assertEqual(self.doubles(5, prs), [])
+
+    def test_a_branch_holds_a_task_too(self):
+        prs = [pr(5, "docs: x", "fix/BUG-223-order"), pr(9, "fix(lib): y [BUG-223]")]
+        self.assertEqual(self.doubles(9, prs), [("BUG-223", 5)])
+        prs = [pr(5, "fix(lib): y [BUG-223]"), pr(9, "docs: x", "fix/BUG-223-order")]
+        self.assertEqual(self.doubles(9, prs), [("BUG-223", 5)])
+
+    def test_two_prs_on_purpose(self):
+        first = pr(5, "feat(ui): app [SUB-030]")
+        for line in ("Вместе с #5", "text\n\nTogether with https://github.com/o/r/pull/5\n"):
+            self.assertEqual(self.doubles(9, [first, pr(9, "feat(srv): s [SUB-030]", body=line)]), [])
+        other = pr(9, "feat(srv): s [SUB-030]", body="Вместе с #55\nСм. #5")
+        self.assertEqual(self.doubles(9, [first, other]), [("SUB-030", 5)])
+
+    def test_an_abandoned_draft_holds_nothing(self):
+        old = pr(5, "feat(ui): a [UI-001]", isDraft=True, updatedAt="2020-01-01T00:00:00Z")
+        self.assertEqual(self.doubles(9, [old, pr(9, "feat(ui): b [UI-001]")]), [])
+
+    def test_prs_without_a_task_and_unknown_numbers(self):
+        prs = [pr(5, "chore(deps): a", "dependabot/cargo/a"), pr(9, "chore(deps): b", "queue/1-2")]
+        self.assertEqual(self.doubles(9, prs), [])
+        self.assertEqual(self.doubles(10, prs), [])
+
+    def test_check_pr_exit_codes(self):
+        prs = [pr(5, "feat(ui): a [UI-001]"), pr(9, "feat(ui): b [UI-001]")]
+        out = io.StringIO()
+        self.assertEqual(claim.check_pr(9, FakeRun(prs), out, io.StringIO()), 1)
+        self.assertIn("UI-001 is held by the older PR #5", out.getvalue())
+        self.assertEqual(claim.check_pr(5, FakeRun(prs), io.StringIO(), io.StringIO()), 0)
+        broken = FakeRun(prs, fail=lambda c: c[:1] == ["gh"])
+        self.assertEqual(claim.check_pr(5, broken, io.StringIO(), io.StringIO()), 1)
 
 
 class ClaimTest(unittest.TestCase):
@@ -156,6 +204,35 @@ class ClaimTest(unittest.TestCase):
             self.assertEqual(code, claim.EXIT_REFUSED, id_)
             self.assertIn("claim refused", err)
             self.assertEqual(fake.mutating(), [], id_)
+
+    def test_new_task_takes_a_number_nobody_has(self):
+        # 001 is on main, 002 in the title of a PR, 004 only a branch.
+        fake = self.fake(prs=[pr(5, "fix(lib): a [BUG-002]")],
+                         heads="0123\trefs/heads/fix/BUG-004-x\n")
+        code, out, err = run_claim(fake, id_="bug", new="[P2] Lost position", scope="lib")
+        self.assertEqual(code, claim.EXIT_OK, err)
+        self.assertIn("claimed BUG-005", out)
+        self.assertIn("docs/tasks/BUG/BUG-005.md", out)
+        create = fake.mutating()[-1]
+        self.assertEqual(create[create.index("--title") + 1],
+                         "fix(lib): lost position [BUG-005]")
+
+    def test_new_wants_a_workstream(self):
+        fake = self.fake()
+        code, _, err = run_claim(fake, id_="BUG-007", new="x", scope="lib")
+        self.assertEqual(code, claim.EXIT_REFUSED)
+        self.assertIn("--new takes a workstream", err)
+        self.assertEqual(fake.mutating(), [])
+
+    def test_an_error_in_another_task_stops_nobody(self):
+        text = ROADMAP + section("CI", task("CI-001"), task("CI-001"))
+        path = Path(self.tmp) / "ROADMAP.md"
+        path.write_text(text, encoding="utf-8")
+        code, _, err = run_claim(self.fake(), file=str(path), dry_run=True)
+        self.assertEqual(code, claim.EXIT_OK, err)
+        code, _, err = run_claim(self.fake(), id_="CI-001", file=str(path), dry_run=True)
+        self.assertEqual(code, claim.EXIT_REFUSED)
+        self.assertIn("duplicate ID CI-001", err)
 
     def test_refuses_when_pr_open(self):
         for pr in ({"number": 7, "title": "feat(repo): x [REPO-002]", "headRefName": "a/b"},

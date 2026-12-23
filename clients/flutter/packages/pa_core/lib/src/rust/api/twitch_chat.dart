@@ -432,6 +432,10 @@ class CoreChatMessage {
   /// Text of the parent, as Twitch quotes it.
   final String? replyParentBody;
 
+  /// Id of the first message of the thread (TWI-052); the parent itself
+  /// when the thread starts there.
+  final String? replyThreadId;
+
   /// System text of a sub, raid or announcement notice.
   final String? noticeText;
 
@@ -459,6 +463,7 @@ class CoreChatMessage {
     this.replyParentId,
     this.replyParentLogin,
     this.replyParentBody,
+    this.replyThreadId,
     this.noticeText,
     required this.highlighted,
     required this.firstMessage,
@@ -481,6 +486,7 @@ class CoreChatMessage {
       replyParentId.hashCode ^
       replyParentLogin.hashCode ^
       replyParentBody.hashCode ^
+      replyThreadId.hashCode ^
       noticeText.hashCode ^
       highlighted.hashCode ^
       firstMessage.hashCode ^
@@ -505,6 +511,7 @@ class CoreChatMessage {
           replyParentId == other.replyParentId &&
           replyParentLogin == other.replyParentLogin &&
           replyParentBody == other.replyParentBody &&
+          replyThreadId == other.replyThreadId &&
           noticeText == other.noticeText &&
           highlighted == other.highlighted &&
           firstMessage == other.firstMessage &&

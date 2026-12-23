@@ -1816,16 +1816,16 @@
   },
   "devicesFolderNotYet": "not synced yet",
   "devicesFolderOff": "Off",
-  "devicesFolderOffStatus": "Sync through a folder is off.",
+  "devicesFolderOffStatus": "Off",
   "devicesFolderOnlyThisDevice": "only this device so far",
   "devicesFolderPickedAuto": "Picked automatically",
   "devicesFolderPickedByYou": "Picked by you",
-  "devicesFolderReadOnly": "The folder is read-only: this device gets the others' changes but cannot share its own.",
-  "devicesFolderSearching": "The folder will be picked automatically as soon as there is a network source (SMB, WebDAV, SFTP, FTP) this device can write to.",
+  "devicesFolderReadOnly": "Read-only: changes from here are not shared",
+  "devicesFolderSearching": "Needs a network source it can write to",
   "devicesFolderSyncNow": "Sync now",
   "devicesFolderTitle": "Sync through a folder",
   "devicesFolderUnnamed": "network folder",
-  "devicesFolderVia": "Syncing through “{name}” — {devices}, {when}",
+  "devicesFolderVia": "“{name}” · {devices} · {when}",
   "@devicesFolderVia": {
     "description": "Status of sync through a folder. name: the source; devices: devicesFolderDeviceCount; when: devicesFolderJustNow, devicesFolderMinutesAgo, devicesFolderAt or devicesFolderNotYet.",
     "placeholders": {
@@ -1884,7 +1884,7 @@
   },
   "devicesHideCode": "Hide code",
   "devicesJoinBody": "On the other device open Settings → Devices → Show code.",
-  "devicesJoinTitle": "Connect to another device",
+  "devicesJoinTitle": "Enter a code",
   "devicesJoined": "Connected to {name}",
   "@devicesJoined": {
     "placeholders": {
@@ -1896,7 +1896,7 @@
   "devicesLeave": "Leave",
   "devicesLeaveBody": "This device forgets its paired devices. Its own progress stays.",
   "devicesLeaveTitle": "Stop syncing this device?",
-  "devicesNone": "No other devices yet.",
+  "devicesNone": "No other devices yet",
   "devicesOffline": "Offline",
   "devicesOnline": "Online",
   "devicesPaired": "{name} is paired",
@@ -1934,14 +1934,7 @@
   "devicesTwitchSignOutHere": "Sign out here",
   "devicesTwitchSignOutThere": "Sign out there",
   "devicesTwitchTitle": "Twitch on your devices",
-  "devicesUnavailable": "Device sync needs the {appName} core, which did not start on this device.",
-  "@devicesUnavailable": {
-    "placeholders": {
-      "appName": {
-        "type": "String"
-      }
-    }
-  },
+  "devicesUnavailable": "Device sync is not available right now",
   "devicesUnpair": "Unpair",
   "devicesUnpairBody": "{name} will stop syncing with this device. You can pair it again later.",
   "@devicesUnpairBody": {
@@ -4886,10 +4879,6 @@
       }
     }
   },
-  "newDeviceSendPanelTitle": "New device",
-  "@newDeviceSendPanelTitle": {
-    "description": "Settings → Devices (UI-046): panel to set up a TV or another new device from this phone."
-  },
   "newDeviceSendTarget": "Transfer to «{device}»?",
   "@newDeviceSendTarget": {
     "description": "Transfer screen (UI-046): the new device's name from its QR code.",
@@ -7640,7 +7629,7 @@
       }
     }
   },
-  "settingsDevicesSubtitle": "Pair your phone, TV and computers to continue watching on any of them.",
+  "settingsDevicesSubtitle": "Continue watching on any screen",
   "settingsDevicesTitle": "Devices",
   "settingsDiagnosticsClear": "Delete logs and crash reports",
   "settingsDiagnosticsCleared": "Logs and crash reports deleted",
@@ -10536,6 +10525,26 @@
       }
     }
   },
+  "twitchChatNoticeMention": "@{name} mentions you",
+  "@twitchChatNoticeMention": {
+    "description": "Note over the video while the chat is hidden: somebody named the user.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Some_User"
+      }
+    }
+  },
+  "twitchChatNoticeReply": "@{name} replied to you",
+  "@twitchChatNoticeReply": {
+    "description": "Note over the video while the chat is hidden: a reply to the user.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Some_User"
+      }
+    }
+  },
   "twitchChatOpen": "Open chat",
   "@twitchChatOpen": {
     "description": "Button that opens a channel's chat."
@@ -10565,6 +10574,10 @@
         "example": "some_user"
       }
     }
+  },
+  "twitchChatReplyToYou": "Reply to you",
+  "@twitchChatReplyToYou": {
+    "description": "Above a reply to the user's own chat message."
   },
   "twitchChatReplyingTo": "Replying to @{name}",
   "@twitchChatReplyingTo": {
@@ -10639,6 +10652,20 @@
   "twitchChatThirdPartyEmotesHint": "Emotes streamers add through these services. Their lists and images are loaded straight from the services.",
   "@twitchChatThirdPartyEmotesHint": {
     "description": "Chat settings: explanation under the third-party emotes switch (TWI-023)."
+  },
+  "twitchChatThreadOpen": "Show replies",
+  "@twitchChatThreadOpen": {
+    "description": "Opens a chat message with all its replies."
+  },
+  "twitchChatThreadTitle": "{count, plural, =0{Thread without replies} one{Thread: {count} reply} other{Thread: {count} replies}}",
+  "@twitchChatThreadTitle": {
+    "description": "Title of a chat message with its replies.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
   },
   "twitchChatTimedOut": "{name} was timed out for {seconds, plural, one{{seconds} second} other{{seconds} seconds}}",
   "@twitchChatTimedOut": {
@@ -11447,6 +11474,16 @@
   "twitchPlayerShowChat": "Show chat",
   "@twitchPlayerShowChat": {
     "description": "Button: show the Twitch chat next to the video."
+  },
+  "twitchPlayerShowChatMentions": "{count, plural, one{Show chat: {count} mention} other{Show chat: {count} mentions}}",
+  "@twitchPlayerShowChatMentions": {
+    "description": "Tooltip of the chat button in the player while the chat is hidden and the user was mentioned.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
   },
   "twitchPlayerSource": "{quality} (source)",
   "@twitchPlayerSource": {

@@ -146,7 +146,8 @@ fn read_ahead_batches_small_reads() {
 #[test]
 fn missing_server_is_unavailable() {
     let fs = WebDavFs::new(WebDavConfig {
-        connect_timeout: Duration::from_secs(2),
+        // Windows tries a closed port again for two seconds before it says so.
+        connect_timeout: Duration::from_secs(20),
         ..WebDavConfig::new("http://127.0.0.1:9/dav/")
     })
     .unwrap();

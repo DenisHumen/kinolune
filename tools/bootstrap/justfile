@@ -5,6 +5,7 @@
 #   just bootstrap                          install user-level toolchains, then check
 #   just bootstrap check                    only check: no sudo, no downloads, no changes
 #   just bootstrap run --skip android       (Windows: -Skip android)
+#   just bootstrap test                     the installed toolchains build and test a piece of the core and the app
 
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]
 
@@ -18,3 +19,17 @@ run *args:
 # Only check the machine and print the commands that fix what is missing
 check *args:
     @{{ script }} {{ check_flag }} {{ args }}
+
+# The shell of a new machine has not activated mise yet: its tools through `mise exec`.
+export PATH := home_directory() / '.cargo/bin' + PATH_VAR_SEP + home_directory() / '.local/bin' + PATH_VAR_SEP + env('PATH')
+
+# Prove the toolchains: the core's library (Rust and C, SQLite) and an app package (Flutter); minutes, not the test suite
+[working-directory: '../..']
+test: && test-app
+    mise exec -- cargo nextest run -p pa-library
+
+[private]
+[working-directory: '../../clients/flutter/packages/pa_library']
+test-app:
+    mise exec -- flutter pub get
+    mise exec -- flutter test test/parser_test.dart test/library_test.dart

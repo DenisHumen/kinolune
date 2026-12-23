@@ -31331,8 +31331,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreChatMessage dco_decode_core_chat_message(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 18)
-      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
+    if (arr.length != 19)
+      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
     return CoreChatMessage(
       id: dco_decode_String(arr[0]),
       tsMs: dco_decode_i_64(arr[1]),
@@ -31348,10 +31348,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       replyParentId: dco_decode_opt_String(arr[11]),
       replyParentLogin: dco_decode_opt_String(arr[12]),
       replyParentBody: dco_decode_opt_String(arr[13]),
-      noticeText: dco_decode_opt_String(arr[14]),
-      highlighted: dco_decode_bool(arr[15]),
-      firstMessage: dco_decode_bool(arr[16]),
-      mention: dco_decode_bool(arr[17]),
+      replyThreadId: dco_decode_opt_String(arr[14]),
+      noticeText: dco_decode_opt_String(arr[15]),
+      highlighted: dco_decode_bool(arr[16]),
+      firstMessage: dco_decode_bool(arr[17]),
+      mention: dco_decode_bool(arr[18]),
     );
   }
 
@@ -39984,6 +39985,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_replyParentId = sse_decode_opt_String(deserializer);
     var var_replyParentLogin = sse_decode_opt_String(deserializer);
     var var_replyParentBody = sse_decode_opt_String(deserializer);
+    var var_replyThreadId = sse_decode_opt_String(deserializer);
     var var_noticeText = sse_decode_opt_String(deserializer);
     var var_highlighted = sse_decode_bool(deserializer);
     var var_firstMessage = sse_decode_bool(deserializer);
@@ -40003,6 +40005,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       replyParentId: var_replyParentId,
       replyParentLogin: var_replyParentLogin,
       replyParentBody: var_replyParentBody,
+      replyThreadId: var_replyThreadId,
       noticeText: var_noticeText,
       highlighted: var_highlighted,
       firstMessage: var_firstMessage,
@@ -51175,6 +51178,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.replyParentId, serializer);
     sse_encode_opt_String(self.replyParentLogin, serializer);
     sse_encode_opt_String(self.replyParentBody, serializer);
+    sse_encode_opt_String(self.replyThreadId, serializer);
     sse_encode_opt_String(self.noticeText, serializer);
     sse_encode_bool(self.highlighted, serializer);
     sse_encode_bool(self.firstMessage, serializer);
