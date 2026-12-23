@@ -6,6 +6,7 @@
 //   Flutter app: Android mipmaps + TV banner, macOS AppIcon, Windows app_icon.ico, in-app mark,
 //                empty-state illustrations
 //   tvOS TVApp:  layered App Icon & Top Shelf asset catalog
+//   watchOS app: AppIcon
 //   Linux:       hicolor PNG/SVG/symbolic icons and AppStream metainfo for AppImage, deb and rpm (packaging/app/linux)
 // The OS image (distro/) keeps the v1 icons until its own logo pass.
 //
@@ -56,6 +57,8 @@ export async function plan() {
   await tree('empty-states/light', `${APP}/assets/empty-states/light`);
   // tvOS app.
   await tree('apple/tvos/Assets.xcassets', 'clients/apple/TVApp/Resources/Assets.xcassets');
+  // Apple Watch app (EXT-002).
+  pairs.push(['apple/ios/AppIcon.appiconset/AppIcon-1024.png', 'clients/apple/WatchApp/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png']);
   // Linux AppImage, deb and rpm.
   await tree('linux/icons', 'packaging/app/linux/icons');
   pairs.push(['linux/icons/hicolor/scalable/apps/app.kinolune.svg', 'packaging/app/linux/app.kinolune.svg']);

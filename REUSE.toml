@@ -180,6 +180,7 @@ path = [
   "design/brand/v1/export/**",
   "design/brand/v1/preview.png",
   "clients/apple/TVApp/Resources/Assets.xcassets/**",
+  "clients/apple/WatchApp/Resources/Assets.xcassets/**",
   "packaging/app/linux/icons/**",
   "design/placeholders/export/**",
   # Copies in the OS image (DIST-003, distro/branding/sync-assets.sh) and the

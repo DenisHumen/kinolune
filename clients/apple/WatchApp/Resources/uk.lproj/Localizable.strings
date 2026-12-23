@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* EXT-002 */
+"iPhone is not nearby" = "iPhone не поруч";
+"Try again" = "Повторити";
+"Nothing is playing" = "Нічого не грає";
+"Back 10 seconds" = "Назад на 10 секунд";
+"Forward 10 seconds" = "Вперед на 10 секунд";
+"Play" = "Грати";
+"Pause" = "Пауза";
+"Next episode" = "Наступна серія";
+"Playing on %@" = "Грає на %@";
+"Volume" = "Гучність";
+"Play on" = "Де грати";
+"Did not work" = "Не вийшло";

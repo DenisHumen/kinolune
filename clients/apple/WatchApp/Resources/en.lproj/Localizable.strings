@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* EXT-002 */
+"iPhone is not nearby" = "iPhone is not nearby";
+"Try again" = "Try again";
+"Nothing is playing" = "Nothing is playing";
+"Back 10 seconds" = "Back 10 seconds";
+"Forward 10 seconds" = "Forward 10 seconds";
+"Play" = "Play";
+"Pause" = "Pause";
+"Next episode" = "Next episode";
+"Playing on %@" = "Playing on %@";
+"Volume" = "Volume";
+"Play on" = "Play on";
+"Did not work" = "Did not work";
