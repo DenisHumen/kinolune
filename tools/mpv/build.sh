@@ -76,7 +76,14 @@ install_licenses() {
         cp "$SRC_DIR/libdisplay_info/LICENSE" "$dst/libdisplay-info-LICENSE"
         cp /usr/share/doc/hwdata/copyright "$dst/hwdata-pnp.ids-copyright"
     fi
-    if [ "$T_OS" = windows ]; then cp "$SRC_DIR/zlib/LICENSE" "$dst/zlib-LICENSE"; fi
+    if [ "$T_OS" = windows ]; then
+        cp "$SRC_DIR/zlib/LICENSE" "$dst/zlib-LICENSE"
+        cp "$SRC_DIR/shaderc/LICENSE" "$dst/shaderc-LICENSE"
+        cp "$SRC_DIR/shaderc/third_party/glslang/LICENSE.txt" "$dst/glslang-LICENSE.txt"
+        cp "$SRC_DIR/shaderc/third_party/spirv-tools/LICENSE" "$dst/SPIRV-Tools-LICENSE"
+        cp "$SRC_DIR/shaderc/third_party/spirv-headers/LICENSE" "$dst/SPIRV-Headers-LICENSE"
+        cp "$SRC_DIR/spirv_cross/LICENSE" "$dst/SPIRV-Cross-LICENSE"
+    fi
     if [ "$T_OS" = darwin ]; then
         cp "$SRC_DIR/glslang/LICENSE.txt" "$dst/glslang-LICENSE.txt"
         cp "$SRC_DIR/moltenvk/LICENSE" "$dst/MoltenVK-LICENSE"
@@ -102,10 +109,17 @@ write_buildinfo() {
         if [ "$T_OS" = darwin ]; then
             echo "  static inside libmpv (Apple): glslang, MoltenVK (Vulkan on Metal)"
         fi
+        if [ "$T_OS" = windows ]; then
+            echo "  static inside libmpv (Windows): shaderc (glslang, SPIRV-Tools), SPIRV-Cross"
+        fi
         local pkgs="$PA_FFMPEG_PACKAGES $PA_MPV_PACKAGES"
         [ "$T_OS" = darwin ] && pkgs="$pkgs $PA_MPV_APPLE_BINARIES"
         for pkg in $pkgs; do
-            case "$pkg" in glslang|moltenvk) [ "$T_OS" = darwin ] || continue ;; esac
+            case "$pkg:$T_OS" in
+                glslang:darwin|glslang:windows|moltenvk:darwin) ;;
+                shaderc:windows|spirv_*:windows) ;;
+                glslang:*|moltenvk:*|shaderc:*|spirv_*) continue ;;
+            esac
             [ "$pkg" = zlib ] && [ "$T_OS" != windows ] && { echo "  zlib: system library (dynamic)"; continue; }
             printf '  %s %s (%s) sha256=%s\n' "$pkg" "$(pkg_var "$pkg" VERSION)" \
                 "$(pkg_var "$pkg" LICENSE)" "$(pkg_var "$pkg" SHA256)"
@@ -187,6 +201,7 @@ build_target() {
     build_deps
     build_ffmpeg            # installs into OUT_DIR (wipes it first)
     build_apple_vulkan     # Apple only: Vulkan headers, MoltenVK, glslang
+    build_windows_d3d11    # Windows only: shaderc, SPIRV-Cross (PLAY-DSK-003)
     build_libdovi          # Rust: static libdovi + dovi.pc (PLAY-014)
     build_libplacebo
     build_libdisplay_info

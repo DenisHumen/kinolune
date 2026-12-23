@@ -84,6 +84,7 @@ class _WebUploadScreenState extends State<WebUploadScreen> {
       tempDir: dir,
       onFile: _onFile,
       pageTitle: l.webUploadPageTitle(widget.library.name),
+      pageChoose: l.webUploadPageChoose,
       pageHint: l.webUploadPageHint,
       pageSent: l.webUploadPageSent,
       pageFailed: l.webUploadPageFailed,
@@ -150,7 +151,11 @@ class _WebUploadScreenState extends State<WebUploadScreen> {
           else if (url == null)
             const Center(child: CircularProgressIndicator())
           else ...[
-            Text(l.webUploadSteps, style: theme.textTheme.bodyLarge),
+            Text(
+              l.webUploadSteps,
+              style: theme.textTheme.bodyLarge,
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 20),
             Center(child: QrCodeView(data: url, size: 200)),
             const SizedBox(height: 16),
