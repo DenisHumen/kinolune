@@ -31,6 +31,7 @@ const kPlusFeatures = <String>[
   'beta_channel',
   'cosmetics',
   'achievements',
+  'remote_control',
 ];
 
 /// Where the current grant comes from.

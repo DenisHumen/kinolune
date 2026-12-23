@@ -114,6 +114,18 @@ class FakeAccountServer {
     }
   }
 
+  /// SUB-039: the `peer` each open stream asked with, the bodies posted to
+  /// `v1/sync/remote`, and an [event] sent to every open stream.
+  final peers = <String?>[];
+  final remotePosts = <Map<String, Object?>>[];
+
+  Future<void> send(String event, Object? data) async {
+    for (final s in eventStreams) {
+      s.write('event: $event\ndata: ${jsonEncode(data)}\n\n');
+      await s.flush();
+    }
+  }
+
   /// Closes the open event streams in good order (a deploy).
   Future<void> closeEvents() async {
     for (final s in [...eventStreams]) {
@@ -193,7 +205,9 @@ class FakeAccountServer {
         return;
       }
       proofs.add(proof);
-      by = signer(proof, req.method, req.uri.path, body, bearer);
+      final uri = req.uri;
+      final signed = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+      by = signer(proof, req.method, signed, body, bearer);
       if (by == null) {
         json(401, {'error': 'proof_bad_signature'});
         await res.close();
@@ -240,9 +254,20 @@ class FakeAccountServer {
           res.bufferOutput = false;
           res.write(':\n\ndata: $writes\n\n');
           await res.flush();
+          peers.add(req.uri.queryParameters['peer']);
           eventStreams.add(res);
           unawaited(res.done.whenComplete(() => eventStreams.remove(res)));
           return;
+        }
+      case ('POST', 'v1/sync/remote'):
+        if (serviceTokens[bearer] != 'sync') {
+          json(401, {'error': 'invalid_token'});
+        } else if (deviceError() case final error?) {
+          json(401, {'error': error});
+        } else {
+          final post = (jsonDecode(body) as Map).cast<String, Object?>();
+          remotePosts.add(post);
+          json(200, {'delivered': post['to']});
         }
       case ('POST', 'v1/auth/apple/browser' || 'v1/auth/google/browser'):
         json(200, {

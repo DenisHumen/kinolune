@@ -86,6 +86,7 @@ class MemoryEntitlements implements EntitlementsPort {
     'beta_channel',
     'cosmetics',
     'achievements',
+    'remote_control',
   ];
 
   /// What [allFeatures] reports.
@@ -244,6 +245,13 @@ class AccountController extends ChangeNotifier {
       _phase == AccountPhase.signedIn &&
       _account?.ban == null &&
       (allowedFeatures.contains('cloud_sync') || _subscription.cloudReadOnly);
+
+  /// Whether the remote may reach devices away from home (SUB-039). Off:
+  /// not one request of it leaves the device; at home nothing asks.
+  bool get remoteAwayAllowed =>
+      _phase == AccountPhase.signedIn &&
+      _account?.ban == null &&
+      allowedFeatures.contains('remote_control');
 
   /// Features `Entitlements` allows now.
   List<String> get allowedFeatures => _entitlements.allowed();
@@ -772,24 +780,25 @@ class AccountController extends ChangeNotifier {
 
   /// SYNC-022: "another device wrote to the cloud"
   /// ([AccountBackend.syncEvents]). Throws like [serviceToken].
-  Stream<int> syncEvents() => Stream.fromFuture(serviceToken('sync'))
-      .asyncExpand((service) {
-        final backend = _backend;
-        final prove = _prover;
-        if (backend == null || prove == null) {
-          throw const AccountException(
-            'not_configured',
-            'no registered device',
-          );
-        }
-        return backend.syncEvents(service.token, prove: prove);
-      })
-      .handleError((Object e) {
-        if (e is AccountException && e.code != 'network') {
-          _serviceTokens.remove('sync');
-        }
-        Error.throwWithStackTrace(e, StackTrace.current);
-      });
+  Stream<CloudEvent> syncEvents({String? peer}) =>
+      Stream.fromFuture(serviceToken('sync'))
+          .asyncExpand((service) {
+            final backend = _backend;
+            final prove = _prover;
+            if (backend == null || prove == null) {
+              throw const AccountException(
+                'not_configured',
+                'no registered device',
+              );
+            }
+            return backend.syncEvents(service.token, peer: peer, prove: prove);
+          })
+          .handleError((Object e) {
+            if (e is AccountException && e.code != 'network') {
+              _serviceTokens.remove('sync');
+            }
+            Error.throwWithStackTrace(e, StackTrace.current);
+          });
 
   /// One request to the paid service [audience]: its service token and a
   /// `Kinolune-Proof` of this device. A token the service refuses is

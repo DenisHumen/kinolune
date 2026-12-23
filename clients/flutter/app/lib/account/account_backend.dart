@@ -307,6 +307,29 @@ class AccountSession {
   final CloudAccount account;
 }
 
+/// What the backend says on the event stream ([AccountBackend.syncEvents]).
+sealed class CloudEvent {
+  const CloudEvent();
+}
+
+/// How many times the other devices wrote to the cloud (SYNC-022).
+final class CloudWrites extends CloudEvent {
+  const CloudWrites(this.count);
+  final int count;
+}
+
+/// The family ids of the other devices that listen now (SUB-039).
+final class CloudHere extends CloudEvent {
+  const CloudHere(this.devices);
+  final List<String> devices;
+}
+
+/// A sealed frame of the remote for this device, its JSON (SUB-039).
+final class CloudRemoteFrame extends CloudEvent {
+  const CloudRemoteFrame(this.json);
+  final String json;
+}
+
 /// Why an account call failed. [code]: `not_configured`, `network`,
 /// `unauthorized` (the session is gone), `denied` (the user cancelled in
 /// the browser, or the backend refused), `expired` (the sign-in page timed
@@ -458,7 +481,14 @@ abstract class AccountBackend {
   /// first one at once. Nothing says what changed. The stream ends when
   /// the backend closes it (the token ran out, a deploy); it fails with
   /// [AccountException] when it is refused or the connection is lost.
-  Stream<int> syncEvents(String serviceToken, {required RequestProver prove});
+  ///
+  /// With [peer], the id of this device in its family, also who else
+  /// listens and the frames of the remote for it (SUB-039).
+  Stream<CloudEvent> syncEvents(
+    String serviceToken, {
+    String? peer,
+    required RequestProver prove,
+  });
 
   /// SUB-013: this device gets pushes at [pushToken] of [platform]
   /// (`apns`, `fcm`, `unifiedpush`); [remove] stops it. Signed with the
@@ -881,14 +911,37 @@ class HttpAccountBackend implements AccountBackend {
     return PaidResponse(status, bytes);
   }
 
+  /// Null: an event of a newer backend, or a broken one.
+  static CloudEvent? _cloudEvent(String name, String data) {
+    switch (name) {
+      case '':
+        final n = int.tryParse(data);
+        return n == null ? null : CloudWrites(n);
+      case 'here':
+        try {
+          return CloudHere(List<String>.from(jsonDecode(data) as List));
+        } catch (_) {
+          return null;
+        }
+      case 'remote':
+        return CloudRemoteFrame(data);
+      default:
+        return null;
+    }
+  }
+
   /// The backend says something at least every 20 s.
   static const _silence = Duration(seconds: 50);
 
   @override
-  Stream<int> syncEvents(String serviceToken, {required RequestProver prove}) {
+  Stream<CloudEvent> syncEvents(
+    String serviceToken, {
+    String? peer,
+    required RequestProver prove,
+  }) {
     // Not `async*`: a cancel must close the connection at once, not when
     // the next number comes.
-    late final StreamController<int> out;
+    late final StreamController<CloudEvent> out;
     StreamSubscription<String>? lines;
     var cancelled = false;
     Future<void> fail(Object e) async {
@@ -903,7 +956,8 @@ class HttpAccountBackend implements AccountBackend {
 
     Future<void> open() async {
       try {
-        final url = _url('v1/sync/events');
+        final url = _url('v1/sync/events')
+            .replace(queryParameters: peer == null ? null : {'peer': peer});
         final proof = await prove(
           method: 'GET',
           path: signedPath(url),
@@ -923,15 +977,21 @@ class HttpAccountBackend implements AccountBackend {
               .timeout(_timeout);
           _fail(res.statusCode, bytes.takeBytes());
         }
+        var name = '';
         lines = res
             .timeout(_silence)
             .transform(utf8.decoder)
             .transform(const LineSplitter())
             .listen(
               (line) {
-                if (!line.startsWith('data: ')) return;
-                final n = int.tryParse(line.substring(6));
-                if (n != null) out.add(n);
+                if (line.isEmpty) {
+                  name = '';
+                } else if (line.startsWith('event: ')) {
+                  name = line.substring(7);
+                } else if (line.startsWith('data: ')) {
+                  final event = _cloudEvent(name, line.substring(6));
+                  if (event != null) out.add(event);
+                }
               },
               onError: (Object e) => unawaited(fail(e)),
               onDone: () => unawaited(out.close()),
@@ -943,7 +1003,7 @@ class HttpAccountBackend implements AccountBackend {
       }
     }
 
-    out = StreamController<int>(
+    out = StreamController<CloudEvent>(
       onListen: () => unawaited(open()),
       onCancel: () {
         cancelled = true;
