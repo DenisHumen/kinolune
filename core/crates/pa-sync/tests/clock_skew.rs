@@ -11,11 +11,12 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use pa_library::progress::{self, ContinueQuery, PositionReport, Thresholds};
 use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
 use pa_sync::proto::{self, Message, TimeFrame};
-use pa_sync::skew::{ClusterTime, FUTURE_MS};
-use pa_sync::{Op, OpBody, Replica};
+use pa_sync::skew::{ClusterTime, FUTURE_MS, Sample};
+use pa_sync::{Hlc, Op, OpBody, OpId, Replica};
 
 const T0: u64 = 1_763_000_000_000;
 const SEC: u64 = 1_000;
@@ -560,4 +561,151 @@ fn a_restart_remembers_the_stamps_it_applied() {
         pa_sync::outbox::newest_hlc(&tv_conn).unwrap(),
         Some(second.hlc)
     );
+}
+
+fn film() -> MediaKey {
+    "tmdb:movie:603".parse().unwrap()
+}
+
+/// A node whose clock is off by `skew_ms` and that knows it from its peer.
+fn skewed(skew_ms: i64) -> (Replica, ClusterTime) {
+    let clock = T0.saturating_add_signed(skew_ms);
+    let time = ClusterTime::with_clock(Arc::new(move || clock));
+    time.sample(
+        "phone",
+        Sample {
+            offset_ms: -skew_ms,
+            rtt_ms: 2,
+        },
+        clock,
+    );
+    (Replica::with_time("pc", time.clone()).unwrap(), time)
+}
+
+fn save(conn: &mut Connection, pc: &mut Replica, position_ms: u64, now_ms: u64) -> i64 {
+    let report = PositionReport {
+        profile_id: 1,
+        key: film(),
+        kind: MediaKind::Movie,
+        position_ms,
+        duration_ms: Some(120 * MIN),
+    };
+    let now = i64::try_from(now_ms).unwrap();
+    progress::report_position(conn, pc, &Thresholds::default(), &report, now)
+        .unwrap()
+        .updated_at_ms
+}
+
+fn position(conn: &Connection) -> u64 {
+    progress::get(conn, 1, &film())
+        .unwrap()
+        .unwrap()
+        .position_ms
+}
+
+/// The op of a phone with the right clock that stopped at `position_ms`.
+fn stopped_on_the_phone(position_ms: u64, wall_ms: u64) -> Op {
+    Op {
+        op_id: OpId::new_v7(),
+        hlc: Hlc {
+            wall_ms,
+            counter: 0,
+            device: "phone".into(),
+        },
+        aliases: Vec::new(),
+        body: OpBody::ProgressUpsert {
+            profile: "default".into(),
+            key: film(),
+            kind: MediaKind::Movie,
+            position_ms,
+            duration_ms: Some(120 * MIN),
+        },
+    }
+}
+
+/// BUG-236: the clock of the PC is five minutes fast. It stops the film at
+/// minute 40, three minutes later the phone stops it at minute 43: the PC
+/// has minute 43 in its library, not only in the merged state.
+#[test]
+fn a_later_position_lands_on_a_device_with_a_fast_clock() {
+    let ahead = 5 * MIN;
+    let (mut pc, _) = skewed(ahead.cast_signed());
+    let mut conn = pa_library::open_in_memory().unwrap();
+    let at = save(&mut conn, &mut pc, 40 * MIN, T0 + ahead);
+    assert_eq!(at, T0.cast_signed(), "the row has the time of the op");
+    let op = stopped_on_the_phone(43 * MIN, T0 + 3 * MIN);
+    let now = (T0 + ahead + 3 * MIN).cast_signed();
+    assert!(pc.receive_into(&conn, &op, now).unwrap());
+    assert_eq!(position(&conn), 43 * MIN);
+}
+
+/// The marks have the time of their ops, too.
+#[test]
+fn a_mark_on_a_device_with_a_fast_clock_has_the_cluster_time() {
+    let ahead = 5 * MIN;
+    let (mut pc, _) = skewed(ahead.cast_signed());
+    let mut conn = pa_library::open_in_memory().unwrap();
+    let now = (T0 + ahead).cast_signed();
+    let at = |conn: &Connection| {
+        progress::get(conn, 1, &film())
+            .unwrap()
+            .unwrap()
+            .updated_at_ms
+    };
+    progress::mark_watched(&mut conn, &mut pc, 1, &film(), now).unwrap();
+    assert_eq!(at(&conn), T0.cast_signed());
+    progress::mark_unwatched(&mut conn, &mut pc, 1, &film(), now).unwrap();
+    assert_eq!(at(&conn), T0.cast_signed());
+}
+
+/// The clock of the PC is five minutes slow and the app was restarted (the
+/// merged state is in memory only): an older op that comes again does not
+/// take the position back.
+#[test]
+fn an_older_position_does_not_come_back_on_a_device_with_a_slow_clock() {
+    // The median of two takes the earlier clock, so a third node agrees
+    // with the phone.
+    let behind = 5 * MIN;
+    let (mut pc, time) = skewed(-behind.cast_signed());
+    time.sample(
+        "tv",
+        Sample {
+            offset_ms: behind.cast_signed(),
+            rtt_ms: 2,
+        },
+        T0 - behind,
+    );
+    let mut conn = pa_library::open_in_memory().unwrap();
+    let at = save(&mut conn, &mut pc, 40 * MIN, T0 - behind);
+    assert_eq!(at, T0.cast_signed());
+    let mut pc = Replica::with_time("pc", time).unwrap();
+    let op = stopped_on_the_phone(30 * MIN, T0 - 3 * MIN);
+    pc.receive_into(&conn, &op, (T0 - behind).cast_signed())
+        .unwrap();
+    assert_eq!(position(&conn), 40 * MIN);
+}
+
+/// A change of the past (a mark of a tracker, the state of a media server)
+/// keeps its own time: it was not read from this device's clock.
+#[test]
+fn an_imported_moment_keeps_its_time() {
+    let (mut pc, _) = skewed((5 * MIN).cast_signed());
+    let mut conn = pa_library::open_in_memory().unwrap();
+    let long_ago = T0 - 30 * DAY;
+    let at = save(&mut conn, &mut pc, 40 * MIN, long_ago);
+    assert_eq!(at, long_ago.cast_signed());
+
+    // Hidden from «Continue» since then: an import does not bring it back.
+    let shown = |conn: &Connection| {
+        progress::continue_watching(conn, &Thresholds::default(), 1, &ContinueQuery::default())
+            .unwrap()
+            .len()
+    };
+    assert_eq!(shown(&conn), 1);
+    let now = (T0 + 5 * MIN).cast_signed();
+    progress::hide_from_continue(&conn, 1, &film(), now).unwrap();
+    save(&mut conn, &mut pc, 41 * MIN, long_ago + MIN);
+    assert_eq!(shown(&conn), 0);
+    save(&mut conn, &mut pc, 42 * MIN, T0 + 5 * MIN);
+    assert_eq!(shown(&conn), 1);
 }
