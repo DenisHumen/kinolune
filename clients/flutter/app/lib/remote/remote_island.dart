@@ -239,7 +239,8 @@ class RemoteIsland {
       null ||
       RemoteButton.seek ||
       RemoteButton.skip ||
-      RemoteButton.take => null,
+      RemoteButton.take ||
+      RemoteButton.open => null,
       final button => RemoteCommand(button),
     },
   };

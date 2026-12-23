@@ -5,7 +5,6 @@
 // reports, and a button shows its effect at once, not a round trip later.
 
 import 'dart:async';
-import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 
@@ -39,6 +38,50 @@ class RemotePlayer {
     final on = now.difference(at).inMilliseconds * state.rate;
     final pos = state.positionMs + on.round().clamp(0, 1 << 31);
     return state.durationMs > 0 ? pos.clamp(0, state.durationMs) : pos;
+  }
+}
+
+/// A question to a device: open this title (EXT-005).
+class _Question {
+  bool opening = false;
+
+  /// The last word of the device, once [answered].
+  RemoteNo? no;
+  bool answered = false;
+
+  /// It went out at least once.
+  bool sent = false;
+
+  /// The device was in the network at some moment since the question.
+  bool online = false;
+
+  /// How long it was waited for, and of that with the device [online].
+  /// Only while somebody waits: a phone may sleep between two calls.
+  Duration waited = Duration.zero;
+  Duration silent = Duration.zero;
+
+  /// The calls that wait now; the first of them counts and sends.
+  final calls = <Object>[];
+  final _waits = <Completer<bool>>{};
+  Timer? forget;
+
+  /// True once [step] passed, false when something was heard before.
+  Future<bool> pause(Duration step) async {
+    final wait = Completer<bool>();
+    final timer = Timer(step, () {
+      if (!wait.isCompleted) wait.complete(true);
+    });
+    _waits.add(wait);
+    final passed = await wait.future;
+    timer.cancel();
+    _waits.remove(wait);
+    return passed;
+  }
+
+  void wake() {
+    for (final wait in _waits) {
+      if (!wait.isCompleted) wait.complete(false);
+    }
   }
 }
 
@@ -105,7 +148,7 @@ class RemoteController extends ChangeNotifier {
       case RemoteFrameKind.ended:
         _drop(frame.deviceId);
       case RemoteFrameKind.command:
-        break;
+        _onAnswer(frame);
     }
   }
 
@@ -159,9 +202,11 @@ class RemoteController extends ChangeNotifier {
     _expect(deviceId, command);
     try {
       if (last == null || heard.difference(last) > remoteStateTtl ~/ 2) {
-        await sync.reconnect();
+        await _reconnect();
       }
-      final body = command.by(await sync.syncProfile(), id: _newId()).encode();
+      final body = command
+          .by(await sync.syncProfile(), id: newRemoteId())
+          .encode();
       for (var i = 0; i < tries; i++) {
         final answer = _answer(deviceId);
         await sync.sendRemote(RemoteFrameKind.command, body, to: deviceId);
@@ -208,7 +253,7 @@ class RemoteController extends ChangeNotifier {
       final body = RemoteCommand(
         RemoteButton.take,
         from: from,
-      ).by(mine, id: _newId()).encode();
+      ).by(mine, id: newRemoteId()).encode();
       for (var i = 0; i < tries && !answer.isCompleted; i++) {
         await sync.sendRemote(RemoteFrameKind.command, body, to: to);
         await Future.any([answer.future, Future<void>.delayed(wait)]);
@@ -233,24 +278,182 @@ class RemoteController extends ChangeNotifier {
         .first
         .then((_) {}, onError: (_) {});
     try {
-      await sync.reconnect();
+      await _reconnect();
     } catch (e) {
       debugPrint('Remote: not connected again: $e');
     }
     await state.timeout(wait, onTimeout: () {});
   }
 
-  /// The next frame of [deviceId].
+  // ---- waking the family and opening a title there (EXT-005)
+
+  DateTime? _connectedAt;
+
+  /// Sync has just (re)started: its connections are new.
+  void connected() => _connectedAt = _clock();
+
+  Future<void> _reconnect() async {
+    await sync.reconnect();
+    connected();
+  }
+
+  Future<void>? _waking;
+
+  /// Connects to the family again after a sleep and waits, [limit] in all,
+  /// until some device is there. Unlike [freshen] it does not need one that
+  /// plays. Does nothing while the connections are fresh. Only for who
+  /// knows that the app slept.
+  Future<void> wakeFamily({Duration limit = const Duration(seconds: 3)}) {
+    if (_waking case final waking?) return waking;
+    final now = _clock();
+    if ([
+      ?_connectedAt,
+      ..._heard.values,
+    ].any((t) => now.difference(t) <= remoteStateTtl ~/ 2)) {
+      return Future.value();
+    }
+    return _waking = _wake(limit).whenComplete(() => _waking = null);
+  }
+
+  Future<void> _wake(Duration limit) async {
+    final there = Completer<void>();
+    void done() {
+      if (!there.isCompleted) there.complete();
+    }
+
+    final sub = sync.events.listen((e) {
+      // Stopping the old connections changes the devices too.
+      if (e.remote != null ||
+          e.kind == SyncEventKind.devicesChanged &&
+              sync.devices().any((d) => !d.thisDevice && d.online)) {
+        done();
+      }
+    });
+    final timer = Timer(limit, done);
+    unawaited(
+      _reconnect().catchError((Object e) {
+        debugPrint('Remote: not connected again: $e');
+        done();
+      }),
+    );
+    await there.future;
+    timer.cancel();
+    await sub.cancel();
+  }
+
+  /// The question goes again this often until its last answer.
+  static const askAgain = Duration(milliseconds: 1500);
+
+  /// A device that was not in the network this long is off.
+  static const askOffline = Duration(seconds: 8);
+
+  /// One in the network that says nothing this long does not know `open`.
+  static const askSilent = Duration(seconds: 12);
+
+  /// How long a question is remembered after the last call.
+  static const askKept = Duration(seconds: 60);
+
+  final _questions = <(String, String), _Question>{};
+
+  /// Asks the device [to] to play [title] from its newest place, for up to
+  /// [limit]. Null: it plays. [RemoteNo.opening] and [RemoteNo.starting] are
+  /// not final: ask again with the same [id], the first question goes on and
+  /// the title is not opened twice.
+  Future<RemoteNo?> askToOpen(
+    String to,
+    ItemKeys title, {
+    required String id,
+    required Duration limit,
+  }) async {
+    if (_disposed) return RemoteNo.starting;
+    start();
+    final q = _questions.putIfAbsent((to, id), _Question.new);
+    q.forget?.cancel();
+    final call = Object();
+    q.calls.add(call);
+    final command = RemoteCommand(
+      RemoteButton.open,
+      key: title.key,
+      aliases: title.aliases,
+    );
+    const step = Duration(milliseconds: 500);
+    var left = limit, untilSend = Duration.zero;
+    try {
+      while (!_disposed) {
+        if (q.answered) return q.no;
+        q.online =
+            q.online || sync.devices().any((d) => d.id == to && d.online);
+        if (!q.opening) {
+          if (!q.online && q.waited >= askOffline) return RemoteNo.offline;
+          if (q.silent >= askSilent) return RemoteNo.silent;
+        }
+        if (left <= Duration.zero) break;
+        final first = identical(q.calls.first, call);
+        if (first && untilSend <= Duration.zero) {
+          untilSend = askAgain;
+          unawaited(_question(q, command, to, id));
+        }
+        final part = left < step ? left : step;
+        if (!await q.pause(part)) continue;
+        left -= part;
+        untilSend -= part;
+        if (first) {
+          q.waited += part;
+          if (q.online) q.silent += part;
+        }
+      }
+      return q.opening || q.sent ? RemoteNo.opening : RemoteNo.starting;
+    } finally {
+      q.calls.remove(call);
+      if (q.calls.isEmpty && !_disposed) {
+        q.forget = Timer(askKept, () => _questions.remove((to, id)));
+      }
+    }
+  }
+
+  Future<void> _question(
+    _Question q,
+    RemoteCommand command,
+    String to,
+    String id,
+  ) async {
+    try {
+      final body = command.by(await sync.syncProfile(), id: id).encode();
+      if (await sync.sendRemote(RemoteFrameKind.command, body, to: to)) {
+        q.sent = true;
+      }
+    } catch (e) {
+      debugPrint('Remote: not asked to open: $e');
+    }
+  }
+
+  void _onAnswer(RemoteControlFrame frame) {
+    final answer = RemoteAnswer.decode(frame.body);
+    final q = answer == null ? null : _questions[(frame.deviceId, answer.re)];
+    if (answer == null || q == null || q.answered) return;
+    if (answer.at == RemoteAnswerAt.opening) {
+      if (q.opening) return;
+      q.opening = true;
+    } else {
+      q
+        ..answered = true
+        ..no = answer.why;
+    }
+    q.wake();
+  }
+
+  /// The next word of [deviceId] about its player; an answer to an `open`
+  /// says nothing about a key.
   Future<bool> _answer(String deviceId) => sync.events
       .map((e) => e.remote)
-      .where((f) => f?.deviceId == deviceId)
+      .where(
+        (f) =>
+            f != null &&
+            f.deviceId == deviceId &&
+            f.kind != RemoteFrameKind.command,
+      )
       .first
       .then((_) => true, onError: (_) => false);
-
-  static final _random = Random();
-
-  String _newId() =>
-      '${_clock().microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
 
   /// When each device was heard last.
   final _heard = <String, DateTime>{};
@@ -295,6 +498,10 @@ class RemoteController extends ChangeNotifier {
     unawaited(_sub?.cancel());
     for (final t in _expiry.values) {
       t.cancel();
+    }
+    for (final q in _questions.values) {
+      q.forget?.cancel();
+      q.wake();
     }
     super.dispose();
   }
