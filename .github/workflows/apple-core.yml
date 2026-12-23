@@ -254,9 +254,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # TV-001: tvOS app (clients/apple/TVApp). Builds its own tvOS-simulator slice
-  # (debug) to run in parallel with the xcframework job; XcodeGen generates the
-  # Xcode project (ADR-0023); unit and UI tests; Home screenshot as an artifact.
+  # EXT-002: the Apple Watch app (clients/apple/WatchApp): tests of its package
+  # without a simulator, then an unsigned simulator build.
   watchapp:
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.watchapp != 'false'))) }}
     name: WatchApp tests and build
@@ -289,6 +288,9 @@ jobs:
             -destination 'generic/platform=watchOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/watch" CODE_SIGNING_ALLOWED=NO
 
+  # TV-001: tvOS app (clients/apple/TVApp). Builds its own tvOS-simulator slice
+  # (debug) to run in parallel with the xcframework job; XcodeGen generates the
+  # Xcode project (ADR-0023); unit and UI tests; Home screenshot as an artifact.
   tvapp:
     if: ${{ !cancelled() && needs.mpv-xcframeworks.result == 'success' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.tvapp != 'false'))) }}
     name: TVApp build, tests and screenshot
