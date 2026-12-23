@@ -22,6 +22,7 @@ const LIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   <anime anidbid="9001" tvdbid="500001" defaulttvdbseason="1" tmdbtv="90001" tmdbseason="1"><name>Kaiju</name></anime>
   <anime anidbid="9002" tvdbid="500001" defaulttvdbseason="2" tmdbtv="90001" tmdbseason="2"><name>Kaiju 2nd Season</name></anime>
   <anime anidbid="9003" tvdbid="500001" defaulttvdbseason="2" episodeoffset="3" tmdbtv="90001" tmdbseason="2" tmdboffset="3"><name>Kaiju 2nd Season Part 2</name></anime>
+  <anime anidbid="9004" tvdbid="500004" defaulttvdbseason="a"><name>Kaiju OVA</name></anime>
 </anime-list>
 "#;
 
@@ -47,6 +48,21 @@ struct Fake {
 }
 
 impl HttpTransport for Fake {
+    /// AniList: the OVA by its id, nothing else.
+    fn post_json(&self, r: &HttpRequest, body: &str) -> Result<HttpResponse, TransportError> {
+        self.calls.lock().unwrap().push(r.url());
+        Ok(if body.contains("10004") {
+            ok(
+                r#"{"data":{"Media":{"id":10004,"idMal":null,"format":"OVA","episodes":2,
+                "title":{"romaji":"Kaiju OVA","english":null,"native":null},
+                "startDate":{"year":2021},"synonyms":[],
+                "coverImage":{"large":"https://img.example/ova.jpg"}}}}"#,
+            )
+        } else {
+            ok(r#"{"data":{"Media":null,"Page":{"media":[]}}}"#)
+        })
+    }
+
     fn get(&self, r: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let url = r.url();
         self.calls.lock().unwrap().push(url.clone());
@@ -354,6 +370,108 @@ fn local_anime_database_finds_a_cour_tmdb_does_not_know() {
         )
         .ok();
     assert_eq!(tmdb.as_deref(), Some("90001"));
+}
+
+/// "Kaiju" and its OVA under the same head: the index scores both alike.
+fn ova_titles() -> pa_catalog::AnimeTitles {
+    use pa_catalog::pa_anime_mappings::AnimeIds;
+    use pa_catalog::pa_anime_mappings::offline_db::OfflineEntry;
+    pa_catalog::AnimeTitles::new(
+        [(9001, "Kaiju", "TV"), (9004, "Kaiju OVA", "OVA")]
+            .into_iter()
+            .map(|(anidb, title, kind)| OfflineEntry {
+                ids: AnimeIds {
+                    anidb: Some(anidb),
+                    anilist: Some(anidb + 1000),
+                    ..Default::default()
+                },
+                title: title.to_owned(),
+                kind: kind.to_owned(),
+                ..Default::default()
+            })
+            .collect(),
+    )
+}
+
+/// BUG-256: TMDB offers the series for its OVA; the device's database knows
+/// the OVA, and an earlier, uncertain decision is taken again.
+#[test]
+fn an_ova_is_its_own_entry_not_the_series_tmdb_offers() {
+    use pa_catalog::pa_metadata::anilist::{AniListClient, AniListConfig};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    media(&root, "Anime/Kaiju OVA/[Grp] Kaiju OVA - 02 (1080p).mkv", 9);
+    let cat = Catalog::open(dir.path().join("db/library.db")).unwrap();
+    cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    let fake = Arc::new(Fake {
+        calls: Mutex::new(Vec::new()),
+    });
+    let lists = AnimeLists::new(dir.path().join("cache/anime-mappings")).with_min_entries(1);
+    lists.refresh(&*fake, 1_800_000_000, true).unwrap();
+    let ids = |provider: &str| {
+        count(
+            &cat,
+            &format!("SELECT count(*) FROM external_ids WHERE provider = '{provider}'"),
+        )
+    };
+
+    // TMDB alone: the series, for the user to confirm. AniList cannot show
+    // the entry, so knowing it changes nothing.
+    let mut p = providers(&fake, Some(&lists));
+    p.anime_titles = Some(Arc::new(ova_titles()));
+    run(&cat, &p);
+    assert_eq!(decision(&cat, "OVA - 02 (1080p).mkv").0, "auto_review");
+    assert_eq!(ids("tmdb"), 1);
+
+    let outdated = || {
+        Connection::open(cat.path())
+            .unwrap()
+            .execute("UPDATE matches SET model_version = 'scorer_v7'", [])
+            .unwrap()
+    };
+
+    // Asked again, the doubt stays: the title and the year TMDB gave the
+    // work are not what its files say.
+    outdated();
+    run(&cat, &p);
+    assert_eq!(decision(&cat, "OVA - 02 (1080p).mkv").0, "auto_review");
+
+    // With AniList the OVA is decided alone, also after that decision.
+    outdated();
+    p.anilist = Some(Arc::new(AniListClient::new(
+        AniListConfig::default(),
+        fake.clone(),
+        Arc::new(MemoryCache::default()),
+        Arc::new(ManualClock::at_unix(1_800_000_000)),
+    )));
+    run(&cat, &p);
+    assert_eq!(decision(&cat, "OVA - 02 (1080p).mkv").0, "auto");
+    assert_eq!((ids("tmdb"), ids("anilist")), (0, 1));
+    let shows = cat.shows().unwrap();
+    assert_eq!(shows.len(), 1);
+    assert_eq!(shows[0].title, "Kaiju OVA");
+    let rows = rows(&cat);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].2.or(rows[0].3), Some(2), "{rows:?}");
+}
+
+#[test]
+fn local_anime_keeps_the_type_marker_of_the_name() {
+    use pa_catalog::metadata::{WorkEvidence, WorkQuery, local_anime};
+    let titles = ova_titles();
+    let query = |title: &str| WorkQuery {
+        kind: "anime".to_owned(),
+        year: None,
+        titles: vec![title.to_owned()],
+        evidence: WorkEvidence::default(),
+    };
+    let anidb = |title: &str| local_anime(&query(title), &titles, None).and_then(|l| l.anidb);
+    assert_eq!(anidb("Kaiju OVA"), Some(9004));
+    assert_eq!(anidb("Kaiju"), Some(9001));
+    // No entry of that kind: not the series.
+    assert_eq!(anidb("Kaiju Special"), None);
 }
 
 #[test]

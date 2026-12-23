@@ -33,7 +33,9 @@ struct PlayerView: View {
         ZStack {
             Color.black.ignoresSafeArea().accessibilityIdentifier("player")
             if let video = model.backend?.videoView {
-                VideoSurface(view: video).ignoresSafeArea()
+                // Another engine has another view: without its own identity
+                // the screen would keep the view of the closed engine.
+                VideoSurface(view: video).id(ObjectIdentifier(video)).ignoresSafeArea()
             }
             switch model.phase {
             case .preparing:
@@ -58,6 +60,7 @@ struct PlayerView: View {
         }
         .onDisappear { model.stop() }
         .onAppear { videoStarted() }
+        .quietInterfaceSounds()
         // The TV button, the screensaver or another app: pause and save
         // the place now; tvOS may end a suspended app without asking.
         .onChange(of: scenePhase) { _, phase in
