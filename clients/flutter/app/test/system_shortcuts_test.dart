@@ -5,6 +5,7 @@
 // leave it. The channels are mocked; the menus have tests in RunnerTests.
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
