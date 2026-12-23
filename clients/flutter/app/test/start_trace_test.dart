@@ -39,6 +39,17 @@ void main() {
     },
   );
 
+  test('what goes on right after a step is not its time', () async {
+    final t = trace();
+    await t.step('artwork', () async {
+      await Future<void>.value();
+      now += 2000;
+    });
+    now += 90000;
+    await Future<void>.value();
+    expect(t.steps.single.busyUs, 2000);
+  });
+
   test('a step that fails is marked and still fails', () async {
     final t = trace();
     await expectLater(

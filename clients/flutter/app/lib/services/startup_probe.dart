@@ -116,6 +116,16 @@ class _StartupProbe {
     }
     out('KINOLUNE_START first_frame_ms=$first');
     out('KINOLUNE_START home_ms=${ms(homeShown)}');
+    // Where the first frames went: building, or drawing on the GPU thread.
+    for (final (i, t) in _timings.take(8).indexed) {
+      final at = t.timestampInMicroseconds(FramePhase.buildStart);
+      out(
+        'KINOLUNE_START frame ${i + 1} at=${ms(at)} '
+        'build=${t.buildDuration.inMilliseconds} '
+        'wait=${(t.timestampInMicroseconds(FramePhase.rasterStart) - t.timestampInMicroseconds(FramePhase.buildFinish)) ~/ 1000} '
+        'raster=${t.rasterDuration.inMilliseconds}',
+      );
+    }
     for (final line in trace.report()) {
       out('KINOLUNE_START $line');
     }

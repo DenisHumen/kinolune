@@ -92,7 +92,7 @@ Future<TwitchStart> joinServices(
     await _twitch(start, library, twitch);
     await _device(start, library);
   }
-  await StartTrace.instance.step('services.rest', services.initRest);
+  await _open('services.rest', services.initRest);
   return twitch;
 }
 

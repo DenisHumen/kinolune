@@ -1495,6 +1495,34 @@ class AppServices extends ChangeNotifier {
 
   /// UI-076: the rest, after the first screen and after [join].
   Future<void> initRest() async {
+    try {
+      await _setUpServices();
+    } finally {
+      // Nobody waits for what failed.
+      if (!joined) _joining!.complete();
+      notifyListeners();
+    }
+    unawaited(startWatching());
+    unawaited(startSync());
+    // UI-035: unfinished uploads go on; old trash is purged.
+    unawaited(filesControl?.start());
+    // BUG-096: after the first-run setup (a source made now would skip it
+    // on the next start).
+    if (filesAppFolder && !_onboardingPending) {
+      unawaited(linkFilesAppFolder());
+    }
+    // LIB-028: cards of uploads of this and the other devices.
+    unawaited(liveUploads.start());
+    // The system may ask the user about notifications here: last.
+    // TWI-009: after the profile is known (no notifications for kids).
+    await liveNotifications.init();
+    // TWI-019: name templates, and channels with a record rule keep the
+    // watcher running.
+    await _applyNameTemplates();
+    await refreshRecordingChannels();
+  }
+
+  Future<void> _setUpServices() async {
     // MUS-003: the queue of the profile, paused where it stopped.
     unawaited(musicQueue.load());
     unawaited(
@@ -1553,26 +1581,6 @@ class AppServices extends ChangeNotifier {
       // The keychain does not answer: the library works without them.
       debugPrint('Saved keys not read: $e');
     }
-    if (!joined) _joining!.complete();
-    notifyListeners();
-    unawaited(startWatching());
-    unawaited(startSync());
-    // UI-035: unfinished uploads go on; old trash is purged.
-    unawaited(filesControl?.start());
-    // BUG-096: after the first-run setup (a source made now would skip it
-    // on the next start).
-    if (filesAppFolder && !_onboardingPending) {
-      unawaited(linkFilesAppFolder());
-    }
-    // LIB-028: cards of uploads of this and the other devices.
-    unawaited(liveUploads.start());
-    // The system may ask the user about notifications here: last.
-    // TWI-009: after the profile is known (no notifications for kids).
-    await liveNotifications.init();
-    // TWI-019: name templates, and channels with a record rule keep the
-    // watcher running.
-    await _applyNameTemplates();
-    await refreshRecordingChannels();
   }
 
   /// Passwords and keys the user saved, before the first scan.

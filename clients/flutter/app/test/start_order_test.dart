@@ -39,6 +39,7 @@ void main() {
       'openDemo', // Made-up data only.
       '_openApp',
       'start.first',
+      'FolderAccess.soon', // A quarter of a second at most, iOS only.
     ]);
     expect(
       body.substring(screen),

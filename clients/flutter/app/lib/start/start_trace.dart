@@ -77,7 +77,8 @@ class StartTrace {
         return f();
       } finally {
         depth--;
-        final took = _clock() - from;
+        // What waited for the step may go on within this call: not its time.
+        final took = (s.endUs ?? _clock()) - from;
         s.busyUs += took;
         if (took > s.longestUs) s.longestUs = took;
       }

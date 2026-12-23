@@ -66,6 +66,7 @@ Future<void> main(List<String> args) async {
   final folders = FolderAccess.instance.restore();
   final start = await _openApp(device);
   await start.first(args);
+  await FolderAccess.soon(folders);
   _show(start.services, device);
 
   await WidgetsBinding.instance.endOfFrame;
