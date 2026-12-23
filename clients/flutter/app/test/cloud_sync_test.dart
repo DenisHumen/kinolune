@@ -8,7 +8,9 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
@@ -30,6 +32,32 @@ Future<void> _until(String what, bool Function() ok) async {
 
 Future<void> _wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
 
+/// Tells when each round starts.
+class _TimedSync extends FakeDeviceSync {
+  _TimedSync(this.onRound) : super(id: 'kme', name: 'Me');
+
+  final void Function() onRound;
+
+  @override
+  bool get paired => true;
+
+  @override
+  Future<CloudSyncState> cloudSyncNow({
+    required Uri baseUrl,
+    required String accountId,
+    required String serviceToken,
+    int? heard,
+  }) {
+    onRound();
+    return super.cloudSyncNow(
+      baseUrl: baseUrl,
+      accountId: accountId,
+      serviceToken: serviceToken,
+      heard: heard,
+    );
+  }
+}
+
 void main() {
   group('rounds', () {
     late FakeDeviceSync sync;
@@ -49,7 +77,7 @@ void main() {
         allowed: () => allowed,
         refused: () => refusals++,
         settle: const Duration(milliseconds: 40),
-        settleMax: const Duration(milliseconds: 120),
+        gap: const Duration(milliseconds: 120),
         retry: const Duration(milliseconds: 40),
       );
     });
@@ -86,6 +114,7 @@ void main() {
     test('changes without a pause do not wait for ever, nor flood', () async {
       await c.setEnabled(true);
       sync.cloudRounds.clear();
+      await _wait(120);
       for (var i = 0; i < 100; i++) {
         sync.changeHere();
         await _wait(5);
@@ -120,6 +149,253 @@ void main() {
       sync.cloudError = FolderSyncError.denied;
       await c.runNow();
       expect(refusals, 1);
+    });
+  });
+
+  // BUG-246, on a simulated clock: the pace of the rounds of one device. What
+  // a round costs in requests, and the sum of three devices, is measured in
+  // core/crates/pa-catalog/tests/cloud_traffic.rs with the same pace.
+  group('pace', () {
+    late FakeDeviceSync sync;
+    late CloudSyncController c;
+    late StreamController<int> stream;
+
+    /// When the rounds started, in ms.
+    late List<int> rounds;
+
+    /// When the event stream was asked for, in ms.
+    late List<int> opened;
+
+    void paced(Future<void> Function(FakeAsync async) body) =>
+        fakeAsync((async) {
+          rounds = [];
+          opened = [];
+          sync = _TimedSync(() => rounds.add(async.elapsed.inMilliseconds));
+          c = CloudSyncController(
+            sync: sync,
+            accountId: () => 'acc-1',
+            syncToken: () async => 'svc-sync',
+            baseUrl: () => Uri.parse('https://api.example.org'),
+            remoteWrites: () {
+              opened.add(async.elapsed.inMilliseconds);
+              return (stream = StreamController<int>()).stream;
+            },
+            elapsed: () => async.elapsed,
+          );
+          unawaited(c.setEnabled(true));
+          async.flushMicrotasks();
+          stream.add(1);
+          async.elapse(const Duration(seconds: 10));
+          rounds.clear();
+          opened.clear();
+          sync.cloudHeard.clear();
+          unawaited(body(async));
+          async.flushMicrotasks();
+          c.dispose();
+        });
+
+    test('a film: every position goes within 1.5 s, 40 rounds a minute', () {
+      paced((async) async {
+        final from = async.elapsed.inMilliseconds;
+        final saved = <int>[];
+        for (var i = 0; i < 150; i++) {
+          saved.add(async.elapsed.inMilliseconds);
+          sync.changeHere();
+          async.elapse(const Duration(seconds: 1));
+        }
+        async.elapse(const Duration(seconds: 2));
+        for (final at in saved) {
+          expect(rounds.firstWhere((r) => r >= at) - at, lessThan(1501));
+        }
+        for (var m = from; m < from + 150000; m += 1000) {
+          expect(
+            rounds.where((r) => r >= m && r < m + 60000).length,
+            lessThanOrEqualTo(41),
+          );
+        }
+        expect(sync.cloudHeard.toSet(), {1}, reason: 'nothing to look for');
+      });
+    });
+
+    test('100 changes in a row: a few rounds', () {
+      paced((async) async {
+        for (var i = 0; i < 100; i++) {
+          sync.changeHere();
+          async.elapse(const Duration(milliseconds: 20));
+        }
+        async.elapse(const Duration(seconds: 10));
+        expect(rounds.length, lessThanOrEqualTo(3));
+      });
+    });
+
+    test('writes elsewhere in a row share rounds, the last one counts', () {
+      paced((async) async {
+        final from = async.elapsed.inMilliseconds;
+        for (var n = 2; n <= 21; n++) {
+          stream.add(n);
+          async.elapse(const Duration(milliseconds: 100));
+        }
+        async.elapse(const Duration(seconds: 5));
+        expect(rounds.first, from, reason: 'the first one at once');
+        expect(rounds.length, lessThanOrEqualTo(3));
+        expect(sync.cloudHeard.last, 21);
+      });
+    });
+
+    test('a busy server gets no round before its time, then fewer', () {
+      paced((async) async {
+        sync
+          ..cloudError = FolderSyncError.unavailable
+          ..cloudRetryAfter = const Duration(seconds: 40);
+        sync.changeHere();
+        async.elapse(const Duration(seconds: 1));
+        expect(rounds, hasLength(1));
+        final refused = rounds.single;
+        sync
+          ..cloudError = null
+          ..cloudRetryAfter = null;
+        // Nothing gets around it: a change, a signal, the network, the app.
+        for (var i = 0; i < 38; i++) {
+          sync.changeHere();
+          stream.add(i + 2);
+          c
+            ..onNetwork()
+            ..onHide()
+            ..onResume();
+          async.elapse(const Duration(seconds: 1));
+        }
+        expect(rounds, hasLength(1));
+        expect(opened, isEmpty, reason: 'the stream is a request too');
+        async.elapse(const Duration(seconds: 3));
+        expect(rounds[1] - refused, inInclusiveRange(40000, 40100));
+        expect(opened.single - refused, inInclusiveRange(40000, 40100));
+        rounds.clear();
+        for (var i = 0; i < 60; i++) {
+          sync.changeHere();
+          async.elapse(const Duration(seconds: 1));
+        }
+        expect(rounds.length, inInclusiveRange(18, 21));
+      });
+    });
+
+    test('a stream refused by a busy server holds the rounds as well', () {
+      paced((async) async {
+        stream.addError(
+          const AccountException('rate_limited', null, Duration(seconds: 30)),
+        );
+        unawaited(stream.close());
+        async.flushMicrotasks();
+        final refused = async.elapsed.inMilliseconds;
+        for (var i = 0; i < 29; i++) {
+          sync.changeHere();
+          c.onNetwork();
+          async.elapse(const Duration(seconds: 1));
+        }
+        expect([...rounds, ...opened], isEmpty);
+        async.elapse(const Duration(seconds: 2));
+        expect(rounds.first - refused, inInclusiveRange(30000, 30100));
+        expect(opened.single - refused, inInclusiveRange(30000, 30100));
+      });
+    });
+
+    test('a full cloud is not asked at the pace of a lost network', () {
+      for (final error in [
+        FolderSyncError.full,
+        FolderSyncError.denied,
+        FolderSyncError.other,
+      ]) {
+        paced((async) async {
+          sync.cloudError = error;
+          unawaited(c.runNow());
+          async.elapse(const Duration(hours: 1));
+          // The doubling pause and the round every 5 minutes.
+          expect(rounds.length, lessThanOrEqualTo(25), reason: '$error');
+          // Space was made and something changed: no waiting for the pause.
+          sync.cloudError = null;
+          rounds.clear();
+          sync.changeHere();
+          async.elapse(const Duration(seconds: 13));
+          expect(rounds, isNotEmpty, reason: '$error');
+        });
+      }
+    });
+
+    test('a change made while the app leaves goes at once', () {
+      paced((async) async {
+        // The server was busy a while ago: the pace is slow.
+        for (var i = 0; i < 3; i++) {
+          sync
+            ..cloudError = FolderSyncError.unavailable
+            ..cloudRetryAfter = const Duration(seconds: 1);
+          unawaited(c.runNow());
+          async.flushMicrotasks();
+          sync
+            ..cloudError = null
+            ..cloudRetryAfter = null;
+          async.elapse(const Duration(seconds: 2));
+        }
+        c.onHide();
+        rounds.clear();
+        final at = async.elapsed.inMilliseconds;
+        sync.changeHere();
+        async.elapse(const Duration(seconds: 1));
+        expect(rounds, [at + 300]);
+      });
+    });
+
+    test('a film that plays on in the background keeps the pace', () {
+      paced((async) async {
+        c.onHide();
+        for (var i = 0; i < 60; i++) {
+          sync.changeHere();
+          async.elapse(const Duration(seconds: 1));
+        }
+        expect(rounds.length, lessThanOrEqualTo(44));
+      });
+    });
+
+    test('with the server there a failure waits 15 s at most', () {
+      paced((async) async {
+        sync.cloudError = FolderSyncError.unavailable;
+        unawaited(c.runNow());
+        async.elapse(const Duration(minutes: 5));
+        final gaps = [
+          for (var i = 1; i < rounds.length; i++) rounds[i] - rounds[i - 1],
+        ];
+        expect(gaps.take(3), [5000, 10000, 15000]);
+        expect(gaps.reduce(max), 15000);
+      });
+    });
+
+    test('what waited goes as soon as the network is back', () {
+      paced((async) async {
+        // Without a network: the stream is lost and rounds fail.
+        sync.cloudError = FolderSyncError.unavailable;
+        unawaited(stream.close());
+        sync.changeHere();
+        async.elapse(const Duration(minutes: 13));
+        final gaps = [
+          for (var i = 1; i < rounds.length; i++) rounds[i] - rounds[i - 1],
+        ];
+        expect(gaps.reduce(max), 60000);
+        // The stream opens again and brings the old number.
+        sync.cloudError = null;
+        rounds.clear();
+        stream.add(1);
+        async.elapse(const Duration(seconds: 2));
+        expect(rounds, hasLength(1));
+
+        sync.cloudError = FolderSyncError.unavailable;
+        unawaited(c.runNow());
+        async.elapse(const Duration(minutes: 2));
+        sync.cloudError = null;
+        rounds.clear();
+        final now = async.elapsed.inMilliseconds;
+        c.onNetwork();
+        async.flushMicrotasks();
+        expect(rounds, [now]);
+        expect(sync.cloudHeard.last, isNull, reason: 'it looks at everything');
+      });
     });
   });
 
@@ -164,8 +440,10 @@ void main() {
         await _until('a round', () => sync.cloudRounds.length > rounds);
         expect(
           DateTime.now().difference(began),
-          lessThan(const Duration(seconds: 1)),
+          lessThan(const Duration(seconds: 2)),
         );
+        // BUG-246: the round knows what it was woken for.
+        expect(sync.cloudHeard.last, server.writes);
       }
       expect(events(), 1);
       expect(server.serviceTokens, hasLength(1));
@@ -176,6 +454,21 @@ void main() {
       await _until('the stream', () => server.eventStreams.length == 1);
       await server.closeEvents();
       await _until('again', () => events() == 2);
+    });
+
+    test('a stream refused with 429 is not asked before its time', () async {
+      server.eventsBusy = '2';
+      final watch = Stopwatch()..start();
+      await c.setEnabled(true);
+      await _until('the stream', () => events() == 1);
+      server.eventsBusy = null;
+      while (watch.elapsedMilliseconds < 1700) {
+        c.onNetwork();
+        await _wait(100);
+      }
+      expect(events(), 1);
+      await _until('again', () => events() == 2);
+      expect(watch.elapsedMilliseconds, greaterThanOrEqualTo(2000));
     });
 
     test('no stream in the background, back with the app', () async {
