@@ -13,6 +13,7 @@ import 'package:pa_player/pa_player.dart'
     show
         AudioProfile,
         Equalizer,
+        LinuxExclusiveDevice,
         ReplayGainMode,
         SleepTimerController,
         kSkipStepsSeconds;
@@ -2436,9 +2437,13 @@ class AppServices extends ChangeNotifier {
   static ReplayGainMode _replayGain(String? name) => ReplayGainMode.values
       .firstWhere((m) => m.name == name, orElse: () => ReplayGainMode.auto);
 
-  /// MUS-009: an audio device for the player alone, on Windows only so far.
+  /// MUS-009: an audio device for the player alone, on Windows and on Linux
+  /// with a sound server that can hand it over.
   static bool get musicExclusiveAvailable =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux &&
+              LinuxExclusiveDevice.available);
 
   /// Music: gapless playback and ReplayGain (MUS-002), the exclusive output
   /// (MUS-009), kept in Preferences.
