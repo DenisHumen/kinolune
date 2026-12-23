@@ -226,8 +226,9 @@ impl Catalog {
         let tx = conn.transaction()?;
         let applied = pa_sync::profiles::apply_remote(&tx, ctx.seal.as_ref(), op, now_ms())?;
         if applied == pa_sync::profiles::Applied::Changed {
-            // Labels of this profile that came before it.
+            // Labels and progress of this profile that came before it.
             crate::label_sync::retry_parked(&tx)?;
+            pa_library::progress_parts::write_waiting(&tx)?;
         }
         tx.commit()?;
         Ok(applied != pa_sync::profiles::Applied::Unchanged)
@@ -283,6 +284,7 @@ impl Catalog {
             let _ = replica.clock_mut().observe(&hlc, now);
         }
         outbox::compact(&conn)?;
+        pa_library::progress_parts::write_waiting(&conn)?;
         *sync = Some(replica);
         drop(sync);
         drop(conn);
@@ -314,6 +316,7 @@ impl Catalog {
         pa_sources::sync::reset(&conn).map_err(|e| Error::Sync(e.to_string()))?;
         pa_sync::profiles::reset(&conn)?;
         crate::label_sync::reset(&conn)?;
+        pa_library::progress_parts::forget_waiting(&conn)?;
         // Folder rules (META-017) go out again after the next pairing.
         conn.execute("DELETE FROM folder_rule_sync", [])?;
         conn.execute("DELETE FROM twitch_auth_last", [])?;

@@ -35,6 +35,8 @@ form.panel { margin: 0; }
 label { display: flex; flex-direction: column; gap: 6px; font: var(--pa-type-caption); color: var(--pa-text-secondary); }
 input, select { font: var(--pa-type-body); color: var(--pa-text-primary); background: var(--pa-bg-base); border: 1px solid var(--pa-border-strong); border-radius: var(--pa-shape-card); min-height: var(--pa-control-height-md); padding: 0 14px; width: 100%; }
 select { width: auto; max-width: 100%; font: var(--pa-type-callout); }
+label.check { flex-direction: row; align-items: center; gap: 12px; font: var(--pa-type-callout); color: var(--pa-text-primary); cursor: pointer; }
+label.check input { width: 22px; min-height: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--pa-accent-default); }
 input.code { font-family: ui-monospace, monospace; letter-spacing: 1px; text-transform: uppercase; }
 input[aria-invalid="true"] { border-color: var(--pa-status-danger); }
 .with-button { position: relative; display: block; }

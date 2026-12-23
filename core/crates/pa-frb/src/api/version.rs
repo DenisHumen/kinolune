@@ -31,15 +31,27 @@ pub fn build_capabilities() -> Vec<String> {
 
 /// Initialises the Rust side when Dart calls `RustLib.init()`.
 ///
-/// Sets up flutter_rust_bridge utilities (panic backtraces in debug builds).
+/// Sets up panic backtraces only. `setup_default_user_utils` would also send
+/// every `log` record, trace included, to the system log. On Apple that
+/// logger (`oslog`) formats a message while it holds its own lock, so a
+/// message that asks "is trace on?" (ureq, for each request) waits for itself
+/// and stops every thread that logs: a scan never ended (BUG-245). It also
+/// wrote full request URLs there. Our own log is `pa-log`.
 #[frb(init)]
 pub fn init_app() {
-    flutter_rust_bridge::setup_default_user_utils();
+    flutter_rust_bridge::setup_backtrace();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// BUG-245: no logger of the system log, on Apple it can wait for itself.
+    #[test]
+    fn init_installs_no_system_logger() {
+        init_app();
+        assert_eq!(log::max_level(), log::LevelFilter::Off);
+    }
 
     #[test]
     fn matches_uniffi_facade() {

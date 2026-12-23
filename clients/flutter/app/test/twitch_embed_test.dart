@@ -32,7 +32,8 @@ import 'package:kinolune/twitch/twitch_embed.dart';
 import 'package:kinolune/twitch/twitch_embed_watchdog.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart' show SleepTimerOption;
+import 'package:pa_player/pa_player.dart'
+    show SleepTimerOption, setWindowFullscreen, windowFullscreen;
 
 import 'support/test_app.dart';
 
@@ -535,6 +536,54 @@ void main() {
       expect(page.disposed, isTrue);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
+    });
+
+    testWidgets('desktop: the app\'s full screen (F11, TV mode) stays when '
+        'the embed leaves its own (BUG-233)', (t) async {
+      setSurface(t, _desktop);
+      addTearDown(() => unawaited(setWindowFullscreen(false)));
+      final services = await twitchServices();
+      services.twitch.embedPlayer = (context, target) => openTwitchEmbed(
+        context,
+        target,
+        surface: FakeEmbedSurface.factory,
+        engine: TwitchEmbedEngine.webView2,
+      );
+      await t.pumpWidget(testApp(services, section: Section.twitch));
+      await settle(t);
+      await _tap(t, find.byKey(const ValueKey('twitch-favorite-pixelheron')));
+      await _tap(t, find.byKey(const ValueKey('twitch-vod-9101')));
+      final page = FakeEmbedSurface.created.single;
+      page.post('play', position: 600, duration: 5400);
+      await settle(t, 2);
+      final bar = find.byKey(const ValueKey('twitch-embed-open'));
+
+      // The embed's own: the window follows the page's button and F.
+      page.onFullscreen!(true);
+      expect(windowFullscreen.value, isTrue);
+      page.onFullscreen!(false);
+      expect(windowFullscreen.value, isFalse);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      expect(windowFullscreen.value, isTrue);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      expect(windowFullscreen.value, isFalse);
+
+      // The app's.
+      unawaited(setWindowFullscreen(true));
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await settle(t, 2);
+      expect(bar, findsNothing);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t, 2);
+      expect(bar, findsOneWidget);
+      expect(windowFullscreen.value, isTrue);
+      page.onFullscreen!(true);
+      page.onFullscreen!(false);
+      expect(windowFullscreen.value, isTrue);
+      page.onFullscreen!(true);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+      expect(windowFullscreen.value, isTrue);
     });
 
     testWidgets('phones have no fullscreen button of their own', (t) async {

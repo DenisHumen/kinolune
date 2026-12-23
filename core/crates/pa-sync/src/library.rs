@@ -37,7 +37,8 @@
 //! assert_eq!(item.device_id, "phone");
 //! ```
 
-use pa_library::progress::{self, ProgressChange, ProgressSink, SinkError};
+use pa_library::progress::{ProgressChange, ProgressSink, SinkError};
+use pa_library::progress_parts::{self, Origin, PartStamp};
 use pa_library::rusqlite::Connection;
 use pa_library::twitch::{self, FollowChange, FollowSink};
 
@@ -84,6 +85,15 @@ pub fn progress_change(body: &OpBody) -> Option<ProgressChange> {
         OpBody::Watched { profile, key } => ProgressChange::Watched { profile, key },
         OpBody::Unwatch { profile, key } => ProgressChange::Unwatched { profile, key },
         _ => return None,
+    })
+}
+
+/// The stamp of a progress op for the library.
+fn part_stamp(op: &Op) -> Result<PartStamp, Error> {
+    Ok(PartStamp {
+        wall_ms: i64::try_from(op.hlc.wall_ms).map_err(|_| Error::Invalid("hlc"))?,
+        counter: op.hlc.counter,
+        device_id: op.hlc.device.clone(),
     })
 }
 
@@ -145,7 +155,8 @@ impl ProgressSink for Replica {
         change: ProgressChange,
         now_ms: i64,
     ) -> Result<(), SinkError> {
-        self.record(conn, op_body(change), now_ms)?;
+        let op = self.record(conn, op_body(change.clone()), now_ms)?;
+        progress_parts::apply(conn, &change, &part_stamp(&op)?, Origin::Local)?;
         Ok(())
     }
 }
@@ -168,18 +179,26 @@ impl ProgressSink for AliasedSink<'_> {
         change: ProgressChange,
         now_ms: i64,
     ) -> Result<(), SinkError> {
-        self.replica
-            .record_aliased(conn, op_body(change), self.aliases.clone(), now_ms)?;
+        let op = self.replica.record_aliased(
+            conn,
+            op_body(change.clone()),
+            self.aliases.clone(),
+            now_ms,
+        )?;
+        progress_parts::apply(conn, &change, &part_stamp(&op)?, Origin::Local)?;
         Ok(())
     }
 }
 
 impl Replica {
-    /// [`Replica::receive`], then, if the op changed the merged state, writes
-    /// it into the library of `conn`: progress ops into `progress`
-    /// ([`progress::apply_remote`]), `twitch_follow.set` into
-    /// `twitch_favorites` ([`twitch::apply_remote_follow`]). Returns whether
-    /// the state changed.
+    /// [`Replica::receive`], then writes the op into the library of `conn`:
+    /// progress ops into `progress` ([`progress_parts::apply`]),
+    /// `twitch_follow.set` into `twitch_favorites`
+    /// ([`twitch::apply_remote_follow`]). Returns whether anything changed.
+    ///
+    /// The merged state in memory starts empty and may be ahead of a library
+    /// that could not be written, so for progress the library decides: a
+    /// repeated op is compared there again (BUG-232).
     pub fn receive_into(&mut self, conn: &Connection, op: &Op, now_ms: i64) -> Result<bool, Error> {
         let changed = self.receive_saved(conn, op, now_ms)?;
         if let Some(key) = progress_key(&op.body) {
@@ -189,13 +208,17 @@ impl Replica {
                 pa_library::key_links::learn(conn, key, &aliases, now_ms)?;
             }
         }
-        if changed {
+        if let Some(change) = progress_change(&op.body) {
+            return Ok(progress_parts::apply(
+                conn,
+                &change,
+                &part_stamp(op)?,
+                Origin::Remote,
+            )?);
+        }
+        if changed && let Some(change) = follow_change(&op.body) {
             let at_ms = i64::try_from(op.hlc.wall_ms).map_err(|_| Error::Invalid("hlc"))?;
-            if let Some(change) = progress_change(&op.body) {
-                progress::apply_remote(conn, &change, at_ms, &op.hlc.device)?;
-            } else if let Some(change) = follow_change(&op.body) {
-                twitch::apply_remote_follow(conn, &change, at_ms)?;
-            }
+            twitch::apply_remote_follow(conn, &change, at_ms)?;
         }
         Ok(changed)
     }
