@@ -129,6 +129,12 @@ final class WatchNowTests: XCTestCase {
         XCTAssertEqual(redrawn, 2)
     }
 
+    func testAClockThatWasSetBackDoesNotHoldTheFaceOff() {
+        store.take(film(after: 86400), confirmed: false, now: t0 + 86400)
+        store.take(film("Salt Wind"), confirmed: false, now: t0)
+        XCTAssertEqual(kept?.now?.title, "Salt Wind")
+    }
+
     func testAnUnknownPlayerLeavesTheTitleOfItsProfileOnly() {
         store.take(film(), confirmed: false, now: t0)
         store.take(bare(open, after: 10), confirmed: false, now: t0 + 10)

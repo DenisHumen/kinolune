@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # EXT-002, EXT-005, EXT-003 (ADR-NNNN «watch remote», «watch library», «watch
-# notices»): the library, the remote and the widget on an Apple Watch. XcodeGen spec: the source of truth for
-# WatchApp.xcodeproj, which is generated and not committed (ADR-0023).
+# notices»): the library, the remote and the widget on an Apple Watch. XcodeGen
+# spec: the source of truth for WatchApp.xcodeproj, which is generated and not
+# committed (ADR-0023).
 #   cd clients/apple/WatchApp && xcodegen generate
 # The app belongs to the iPhone app `app.kinolune` and is put into it by
 # packaging/app/ios/embed-watch.sh; Runner.xcodeproj does not know it (a

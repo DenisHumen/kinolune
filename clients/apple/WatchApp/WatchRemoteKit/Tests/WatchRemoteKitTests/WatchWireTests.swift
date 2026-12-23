@@ -85,6 +85,7 @@ final class WatchWireTests: XCTestCase {
         XCTAssertTrue(locked.wakes(after: shown, left: 5))
         XCTAssertTrue(locked.wakes(after: nil, left: 1))
         XCTAssertTrue(other.wakes(after: shown, left: 1))
+        XCTAssertFalse(other.wakes(after: other, left: 50), "sent already")
         XCTAssertFalse(locked.wakes(after: shown, left: 0))
         XCTAssertFalse(locked.wakes(after: locked, left: 50), "hidden already")
         XCTAssertTrue(shown.wakes(after: locked, left: 50))

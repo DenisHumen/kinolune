@@ -133,6 +133,9 @@ public final class WatchNowStore {
     public nonisolated static let kind = "now"
     /// An unchanged film is confirmed at most this often.
     static let confirmEvery: TimeInterval = 5 * 60
+    /// A record further ahead than this was written before the clock was set
+    /// back: it does not hold newer states off.
+    static let ahead: TimeInterval = 5 * 60
 
     private let directory: URL
     /// The widget has to be drawn again.
@@ -157,11 +160,11 @@ public final class WatchNowStore {
     /// watch overtake each other. `confirmed`: an answer the iPhone gave just
     /// now, not something that lay in a queue.
     public func take(_ state: WatchState, confirmed: Bool, now: Date) {
-        if let record, state.at < record.at { return }
+        if let record, state.at < record.at, record.at <= now + Self.ahead { return }
         let seen = confirmed ? now : min(state.at, now)
         guard var new = WatchNowRecord(state, seen: seen, after: record) else { return }
         let other = new.looksOther(than: record)
-        if !other, let record { new.seen = max(new.seen, record.seen) }
+        if !other, let record { new.seen = min(now, max(new.seen, record.seen)) }
         put(new, redraw: other)
     }
 

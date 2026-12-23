@@ -129,11 +129,11 @@ final class WatchBridge: NSObject {
   private func wakeFace(_ state: WatchState) {
     let session = WCSession.default
     guard session.isComplicationEnabled else { return }
-    if state.wakes(after: face, left: session.remainingComplicationUserInfoTransfers) {
-      session.transferCurrentComplicationUserInfo(state.message)
-    }
-    // An unknown player changes nothing on the face, unless it hides.
-    if state.known || state.hidden { face = state }
+    let wakes = state.wakes(after: face, left: session.remainingComplicationUserInfoTransfers)
+    if wakes { session.transferCurrentComplicationUserInfo(state.message) }
+    // An unknown player changes nothing on the face, unless it hides or is of
+    // another profile: that is sent once.
+    if wakes || state.known || state.hidden { face = state }
   }
 
   /// Asks Dart for something the watch did not send; nil: no answer in time.

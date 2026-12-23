@@ -545,6 +545,7 @@ public final class WatchLibrary: ObservableObject {
             if case let .art(page)? = reply.page {
                 take(page, for: asks)
             } else if reply.no == .locked {
+                face?.hide(now: now())
                 lock()
             } else if reply.no == .gone || reply.version < 2 {
                 for ask in asks { give(ask.key, nil) }
