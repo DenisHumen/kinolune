@@ -13,8 +13,6 @@ name: Android (native modules)
 on:
   # CI-017: heavy — not on PRs; nightly and by hand.
   workflow_dispatch:
-  push: # TEMPORARY: the first run before the merge
-    branches: [feat/CI-006-android-tests]
   schedule:
     - cron: "30 1 * * *"
 
