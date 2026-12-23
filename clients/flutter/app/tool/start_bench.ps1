@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
   Cold start of a Windows build, several runs (UI-076; Linux and Android:
-  tool/perf_bench.sh).
+  tool/start_bench.sh).
 
 .DESCRIPTION
   Starts the build with KINOLUNE_STARTUP_PROBE=exit: it prints when the

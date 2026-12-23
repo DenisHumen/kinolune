@@ -36,6 +36,13 @@ class StartStep {
 
   /// The step ended with an error.
   bool failed = false;
+
+  /// The step held the main thread for [us] at one go.
+  void held(int us) {
+    if (us <= 0) return;
+    busyUs += us;
+    if (us > longestUs) longestUs = us;
+  }
 }
 
 class StartTrace {
@@ -47,6 +54,8 @@ class StartTrace {
   static StartTrace instance = StartTrace();
 
   final int Function() _clock;
+
+  int get now => _clock();
   int? _startUs;
 
   /// The process start on the trace's clock.
@@ -57,7 +66,7 @@ class StartTrace {
   /// Moments by name (`main`, `run_app`, `home`), the first time only.
   final Map<String, int> marks = {};
 
-  /// Set by the start right before `runApp`.
+  /// Set when the first screen is on its way (first_frame.dart).
   bool screenShown = false;
 
   bool _reported = false;
@@ -67,16 +76,14 @@ class StartTrace {
   /// Runs [body] as the step [name]. The zone counts the main thread time
   /// of everything the step starts, until the step ends.
   Future<T> step<T>(String name, Future<T> Function() body) async {
-    final s = _begin(name);
+    final s = begin(name);
     // Since when the step's code runs now; null while it waits.
     int? running;
     void count() {
       final from = running;
       if (from == null) return;
       running = null;
-      final took = _clock() - from;
-      s.busyUs += took;
-      if (took > s.longestUs) s.longestUs = took;
+      s.held(_clock() - from);
     }
 
     R timed<R>(R Function() f) {
@@ -113,7 +120,7 @@ class StartTrace {
 
   /// Runs [body], which holds the main thread, as the step [name].
   T sync<T>(String name, T Function() body) {
-    final s = _begin(name);
+    final s = begin(name);
     try {
       return body();
     } catch (_) {
@@ -125,7 +132,9 @@ class StartTrace {
     }
   }
 
-  StartStep _begin(String name) {
+  /// A step that counts for itself ([StartStep.held], [StartStep.endUs]);
+  /// others go through [step] or [sync].
+  StartStep begin(String name) {
     final s = StartStep._(name, _clock(), beforeScreen: !screenShown);
     steps.add(s);
     return s;

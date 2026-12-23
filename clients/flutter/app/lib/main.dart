@@ -113,9 +113,7 @@ Future<AppStart> _openApp(StartDevice device) async {
 Future<void> _show(AppServices services, StartDevice device) {
   // QA-006: cold-start timing, only with KINOLUNE_STARTUP_PROBE set.
   armStartupProbe();
-  StartTrace.instance
-    ..mark('run_app')
-    ..screenShown = true;
+  StartTrace.instance.mark('run_app');
   return drawFirstScreen(
     () => runApp(
       KinoluneApp(

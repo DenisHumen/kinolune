@@ -90,14 +90,21 @@ void main() {
       final b = t.binding..resetFirstFrameSent();
       final t0 = trace();
       var done = false;
-      unawaited(drawFirstScreen(() {}, trace: t0).then((_) => done = true));
+      unawaited(
+        drawFirstScreen(() => now += 9000, trace: t0).then((_) => done = true),
+      );
       await t.pump(const Duration(milliseconds: 20));
       expect(b.sendFramesToEngine, isFalse);
       expect(done, isFalse);
+      expect(t0.screenShown, isFalse);
       t0.mark('home');
       await t.pump(const Duration(milliseconds: 8));
       expect(done, isTrue);
       expect(b.sendFramesToEngine, isTrue);
+      expect(t0.screenShown, isTrue);
+      final home = t0.steps.single;
+      expect((home.name, home.beforeScreen), ('home', true));
+      expect(home.longestUs, 9000, reason: 'building it held the thread');
       await t.pump();
     });
 

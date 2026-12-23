@@ -86,10 +86,12 @@ class LateDeviceSync implements DeviceSync {
     required Uri baseUrl,
     required String accountId,
     required String serviceToken,
+    int? heard,
   }) async => (await _late.future).cloudSyncNow(
     baseUrl: baseUrl,
     accountId: accountId,
     serviceToken: serviceToken,
+    heard: heard,
   );
 
   @override
