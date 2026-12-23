@@ -89,6 +89,7 @@ void main() {
         path: '$box/Documents/Films',
       ),
     );
+    await services.refreshSources();
     await t.pumpWidget(testApp(services));
     await settle(t);
     final card = find.byKey(const ValueKey('home-source-phone'));

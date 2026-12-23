@@ -9,7 +9,6 @@
 
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/l10n.dart';
@@ -28,6 +27,7 @@ import 'twitch_archive_library_view.dart';
 import 'twitch_saved_menu.dart';
 import '../../widgets/k_overlays.dart';
 import '../../widgets/calm_error.dart';
+import '../../platform/folder_access.dart';
 
 String archiveSize(int bytes) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB']; // l10n-ignore
@@ -556,9 +556,7 @@ Future<TwitchExportResult?> exportForTwitchDownloader(
   var dir = path;
   if (dir == null) {
     try {
-      dir = await FilePicker.getDirectoryPath(
-        dialogTitle: l.twitchArchiveExportPick,
-      );
+      dir = await FolderAccess.instance.pick(title: l.twitchArchiveExportPick);
     } catch (e) {
       debugPrint('Folder picker: $e');
     }
@@ -593,9 +591,7 @@ Future<TwitchImportResult?> importTwitchFolder(
   var dir = path;
   if (dir == null) {
     try {
-      dir = await FilePicker.getDirectoryPath(
-        dialogTitle: l.twitchArchiveImportPick,
-      );
+      dir = await FolderAccess.instance.pick(title: l.twitchArchiveImportPick);
     } catch (e) {
       debugPrint('Folder picker: $e');
     }
@@ -1008,8 +1004,8 @@ class _TwitchArchiveSettingsScreenState
     if (s == null) return;
     String? dir;
     try {
-      dir = await FilePicker.getDirectoryPath(
-        dialogTitle: context.l10n.twitchArchiveFolderPick,
+      dir = await FolderAccess.instance.pick(
+        title: context.l10n.twitchArchiveFolderPick,
       );
     } catch (e) {
       debugPrint('Folder picker: $e');

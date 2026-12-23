@@ -102,6 +102,12 @@ fn now() -> i64 {
     pa_catalog::pa_sync::hlc::system_ms() as i64
 }
 
+/// Noon UTC, `days` days ago: no «at night» whatever time the test runs at.
+fn noon(days: i64) -> i64 {
+    let day = 24 * HOUR;
+    (now() / day - days) * day + 12 * HOUR
+}
+
 #[test]
 fn the_past_is_quiet_and_the_new_is_not() {
     let nas = tempfile::tempdir().unwrap();
@@ -123,7 +129,7 @@ fn the_past_is_quiet_and_the_new_is_not() {
     // A whole season: four episodes are not it yet.
     let eps = episodes(c);
     assert_eq!(eps.len(), 5);
-    let t = now() - 30 * 24 * HOUR;
+    let t = noon(30);
     for (n, e) in eps[..4].iter().enumerate() {
         play(c, *e, t + n as i64 * 48 * HOUR);
     }
@@ -146,7 +152,7 @@ fn a_play_counts_once_and_again_later() {
     let c = &d.catalog;
     let f = films(c);
     check(c);
-    let t = now() - 10 * 24 * HOUR;
+    let t = noon(10);
     play(c, f[0], t);
     // Reports go on through the credits.
     c.save_progress(f[0], FILM, FILM, t + 5 * MIN, true)
@@ -261,7 +267,7 @@ fn devices_of_a_family_agree() {
     check(&a.catalog);
     check(&b.catalog);
     let films = films(&a.catalog);
-    let t = now() - 10 * 24 * HOUR;
+    let t = noon(10);
     play(&a.catalog, films[0], t);
     play(&a.catalog, films[0], t + 5 * 24 * HOUR);
     assert!(check(&a.catalog).contains(&"again".to_owned()));

@@ -37,6 +37,7 @@ import 'twitch_archive_screens.dart' show archiveDuration;
 import 'twitch_saved_menu.dart';
 import 'twitch_saved_player.dart';
 import '../../widgets/k_overlays.dart';
+import '../../widgets/named_field.dart';
 
 /// The title of a playthrough: «Прохождение X», «Прохождение X (2)».
 String playthroughTitle(AppLocalizations l, TwitchPlaythrough p) {
@@ -172,16 +173,20 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
           child: Row(
             children: [
               Expanded(
-                child: TextField(
-                  key: const ValueKey('twitch-archive-search'),
+                child: NamedField(
+                  name: l.twitchArchiveSearchHint,
                   controller: _search,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    hintText: l.twitchArchiveSearchHint,
-                    isDense: true,
+                  child: TextField(
+                    key: const ValueKey('twitch-archive-search'),
+                    controller: _search,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      hintText: l.twitchArchiveSearchHint,
+                      isDense: true,
+                    ),
+                    onChanged: (q) =>
+                        setState(() => _filter = _filter.copyWith(query: q)),
                   ),
-                  onChanged: (q) =>
-                      setState(() => _filter = _filter.copyWith(query: q)),
                 ),
               ),
               const SizedBox(width: 8),

@@ -1060,6 +1060,20 @@ pub fn is_episode_watched(
     Ok(false)
 }
 
+/// Takes a watched mark back whatever the time of the row is, and leaves
+/// its position and time alone: the deletion of the mark went through the
+/// whole server family while this server was away, its time is not known
+/// any more (SYNC-019). Returns false if there was no mark.
+pub fn forget_watched(conn: &Connection, profile: &str, key: &MediaKey) -> Result<bool, Error> {
+    let n = conn.execute(
+        "UPDATE progress SET watched = 0
+         WHERE profile_id = (SELECT id FROM profiles WHERE sync_id = ?1)
+           AND media_key = ?2 AND watched = 1",
+        params![profile, check_key(key)?],
+    )?;
+    Ok(n > 0)
+}
+
 /// Writes a change received from another device (after the LWW merge of
 /// pa-sync). `at_ms` and `device_id` come from the op's HLC. Returns false
 /// if the profile is unknown here or the row already has newer data.

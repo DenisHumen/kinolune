@@ -14,6 +14,8 @@
 
 import 'dart:async';
 
+import '../twitch/twitch_archive.dart' show TwitchRecordRule;
+
 /// What a library on the server holds, as the user picks it. Movies, shows
 /// and anime are all `video` on the server (it recognizes each file,
 /// ADR-0099); the type names the library.
@@ -257,6 +259,71 @@ class ServerAnidb {
   final int unseenNotices;
 }
 
+/// The code of the server's Twitch sign-in (SRV-016).
+class ServerTwitchLogin {
+  const ServerTwitchLogin({
+    required this.userCode,
+    required this.verificationUri,
+    required this.expiresAt,
+  });
+
+  final String userCode;
+
+  /// The activation page, the code included.
+  final String verificationUri;
+  final DateTime expiresAt;
+}
+
+/// Twitch on the server (SRV-016): it records broadcasts by itself.
+class ServerTwitch {
+  const ServerTwitch({
+    this.available = true,
+    this.unavailableReason,
+    this.signedIn = false,
+    this.login,
+    this.pending,
+    this.loginError,
+    this.recordingAllowed = false,
+    this.recordingBlocked,
+  });
+
+  final bool available;
+
+  /// `not_in_this_build`, `no_client_id` or `disabled`.
+  final String? unavailableReason;
+  final bool signedIn;
+
+  /// Twitch login of the server's account.
+  final String? login;
+
+  /// A sign-in that waits for its code.
+  final ServerTwitchLogin? pending;
+
+  /// The last sign-in failed.
+  final String? loginError;
+  final bool recordingAllowed;
+
+  /// Why not, an error code.
+  final String? recordingBlocked;
+}
+
+/// A channel the server records.
+class ServerTwitchRule {
+  const ServerTwitchRule({required this.rule, this.login, this.displayName});
+
+  final TwitchRecordRule rule;
+
+  /// Null for a channel the server knows only by its id.
+  final String? login;
+  final String? displayName;
+
+  String get userId => rule.userId;
+  String get name => switch (displayName) {
+    final n? when n.isNotEmpty => n,
+    _ => login ?? rule.userId,
+  };
+}
+
 /// What the updates of the server's system are doing (DIST-035).
 enum ServerOsState {
   upToDate,
@@ -390,6 +457,29 @@ abstract class ServerSession {
 
   /// Removes the AniDB account of the server.
   Future<void> removeAnidb();
+
+  /// Twitch on the server (SRV-016); null for a server that does not know
+  /// it yet.
+  Future<ServerTwitch?> twitch();
+
+  /// Starts the server's Twitch sign-in; [twitch] tells when it is done.
+  Future<ServerTwitchLogin> startTwitchLogin();
+
+  /// Signs the server out of Twitch; its channels stay.
+  Future<void> twitchSignOut();
+
+  /// The channels the server records.
+  Future<List<ServerTwitchRule>> twitchRules();
+
+  /// Records the channel [login] on the server, or changes how; without
+  /// [rule] with the server's defaults.
+  Future<ServerTwitchRule> setTwitchRule(
+    String login, {
+    TwitchRecordRule? rule,
+  });
+
+  /// Stops recording the channel with the Twitch id [userId].
+  Future<void> removeTwitchRule(String userId);
 
   /// Live events while listened to.
   Stream<ServerEvent> events();

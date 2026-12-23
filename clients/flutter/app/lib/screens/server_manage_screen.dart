@@ -11,6 +11,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../flavor.dart';
 import '../l10n/l10n.dart';
 import '../platform/notice_agent.dart';
 import '../services/app_services.dart';
@@ -23,8 +24,10 @@ import 'server_anidb_section.dart';
 import 'server_os_section.dart';
 import 'server_compat_notice.dart';
 import 'server_family_screen.dart';
+import 'server_owner_session.dart';
 import 'server_remote_section.dart';
 import 'server_setup_screen.dart';
+import 'server_twitch_section.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
 
@@ -166,7 +169,9 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final services = Services.read(context);
-      final kept = services.serverSessions.of(_address(widget.source.address));
+      final kept = services.serverSessions.of(
+        serverSessionAddress(widget.source.address),
+      );
       if (kept != null) _start(kept);
     });
   }
@@ -177,14 +182,6 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     _user.dispose();
     _password.dispose();
     super.dispose();
-  }
-
-  /// `https://host:port` of a stored address.
-  static String _address(String a) {
-    final uri = Uri.tryParse(a);
-    if (uri == null || !uri.hasScheme) return a;
-    return '${uri.scheme}://${uri.host.contains(':') ? '[${uri.host}]' : uri.host}'
-        ':${uri.hasPort ? uri.port : 8487}';
   }
 
   void _start(ServerSession session) {
@@ -497,6 +494,9 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
             ),
         // UI-064: the server's AniDB account (SRV-024).
         ServerAnidbSection(session: session, revision: _revision),
+        // SRV-016: the server records Twitch broadcasts by itself.
+        if (AppFlavor.twitchArchive)
+          ServerTwitchSection(session: session, revision: _revision),
         // DIST-035: only on a server with Kinolune OS.
         ServerOsSection(session: session, revision: _revision),
       ]);

@@ -7,6 +7,10 @@
 //! When it finds nothing, or a match below [`AUTO`], the cascade asks the
 //! databases that know the title in the file's language:
 //!
+//! 0. the anime-offline-database on the device (no request): the one entry
+//!    whose Russian or Ukrainian title is that title gives the MAL id and
+//!    the names. It is sure of an anime work, or of a film of the same
+//!    year; otherwise Shikimori is asked too;
 //! 1. Shikimori by the Russian title without service words (Russian
 //!    titles; ADR-0142 allows Shikimori): the result whose Russian title
 //!    is that title gives the MAL id and the romaji name;
@@ -36,6 +40,7 @@
 //! request ends the cascade, and the work stays as it was (offline the
 //! TMDB search fails first and the cascade does not run at all).
 
+use pa_anime_mappings::offline_db::OfflineEntry;
 use pa_anime_mappings::{IdRef, MappingIndex};
 use pa_metadata::anilist::{AniListClient, Media};
 use pa_metadata::fetch::FetchError;
@@ -59,6 +64,9 @@ const CHAIN: f64 = 0.9;
 pub(super) trait Sources {
     /// TMDB search and ranking of `work` (its titles are the queries).
     fn tmdb(&mut self, work: &WorkQuery) -> Result<SearchDecision, Failure>;
+    /// Entries of the local anime database with this Russian or Ukrainian
+    /// title; no database: none.
+    fn local(&self, title: &str) -> Vec<AnimeHit>;
     /// Shikimori search; no client: no results.
     fn shikimori(&mut self, query: &str) -> Result<Vec<AnimeShort>, Failure>;
     /// AniList entry by MAL id; no client or no entry: `None`.
@@ -173,6 +181,25 @@ impl From<&Media> for AnimeHit {
     }
 }
 
+impl From<&OfflineEntry> for AnimeHit {
+    fn from(e: &OfflineEntry) -> Self {
+        // The main title first; the Russian and Ukrainian ones are the
+        // file's own and find nothing new. Short synonyms (`AoT`) name
+        // other works too.
+        let names = e.synonyms.iter().map(String::as_str);
+        let names = names.filter(|t| !is_cyrillic(t) && t.chars().count() > 4);
+        AnimeHit {
+            id: e.ids.anidb.map_or(0, u64::from),
+            mal: e.ids.mal.map(u64::from),
+            kitsu: e.ids.kitsu.map(u64::from),
+            movie: e.kind == "MOVIE",
+            tv: e.kind == "TV",
+            year: e.year.map(u32::from),
+            titles: titles(std::iter::once(e.title.as_str()).chain(names)),
+        }
+    }
+}
+
 impl From<&kitsu::Anime> for AnimeHit {
     fn from(a: &kitsu::Anime) -> Self {
         let id = a.kitsu_id().unwrap_or_default();
@@ -210,11 +237,24 @@ pub(super) struct Live<'a> {
     pub kitsu: Option<&'a KitsuClient>,
     pub jikan: Option<&'a JikanClient>,
     pub mappings: Option<&'a MappingIndex>,
+    pub titles: Option<&'a crate::AnimeTitles>,
+    /// The entry the local database already recognised the work as.
+    pub known: Option<AnimeHit>,
 }
 
 impl Sources for Live<'_> {
     fn tmdb(&mut self, work: &WorkQuery) -> Result<SearchDecision, Failure> {
         super::tmdb_search(self.tmdb, work)
+    }
+
+    fn local(&self, title: &str) -> Vec<AnimeHit> {
+        match &self.known {
+            Some(k) => vec![k.clone()],
+            None => self
+                .titles
+                .map(|t| t.by_cyrillic_title(title).map(AnimeHit::from).collect())
+                .unwrap_or_default(),
+        }
     }
 
     fn shikimori(&mut self, query: &str) -> Result<Vec<AnimeShort>, Failure> {
@@ -287,6 +327,9 @@ pub struct Verdict {
 pub trait CascadeSources {
     /// TMDB search and ranking of `work` (its titles are the queries).
     fn tmdb(&mut self, work: &WorkQuery) -> SearchDecision;
+    /// Entries of the local anime database with this Russian or Ukrainian
+    /// title.
+    fn local(&self, title: &str) -> Vec<AnimeHit>;
     /// Shikimori search.
     fn shikimori(&mut self, query: &str) -> Vec<AnimeShort>;
     /// AniList entry by MAL id.
@@ -304,6 +347,9 @@ struct Infallible<'a>(&'a mut dyn CascadeSources);
 impl Sources for Infallible<'_> {
     fn tmdb(&mut self, work: &WorkQuery) -> Result<SearchDecision, Failure> {
         Ok(self.0.tmdb(work))
+    }
+    fn local(&self, title: &str) -> Vec<AnimeHit> {
+        self.0.local(title)
     }
     fn shikimori(&mut self, query: &str) -> Result<Vec<AnimeShort>, Failure> {
         Ok(self.0.shikimori(query))
@@ -355,23 +401,44 @@ pub(super) fn run(
     }
     let kind = tmdb_kind(work);
     let film = work.kind == "movie";
+    // The title, and without its part tag.
+    let mut queries = vec![clean.title.clone()];
+    if let Some(head) = clean
+        .features
+        .marker
+        .as_deref()
+        .and_then(|m| clean.title.strip_suffix(m))
+    {
+        queries.push(head.trim().to_owned());
+    }
     // Databases that found the file's own title, and how sure they are.
     let mut found_by: Vec<&'static str> = Vec::new();
     let mut sure = false;
     let mut mal: Option<u64> = None;
     let mut names: Vec<String> = Vec::new();
 
-    // 1. Shikimori by the Russian title (and without its part tag).
-    if cyrillic {
-        let mut queries = vec![clean.title.clone()];
-        if let Some(head) = clean
-            .features
-            .marker
-            .as_deref()
-            .and_then(|m| clean.title.strip_suffix(m))
-        {
-            queries.push(head.trim().to_owned());
+    // 0. The database on the device.
+    let local = queries
+        .iter()
+        .find_map(|q| pick_local(work, src.local(q)).map(|h| (q, h)));
+    let mut other_names: Vec<String> = Vec::new();
+    if let Some((q, (hit, certain))) = local {
+        trace["local_titles"] = json!({"query": q, "anidb": hit.id, "mal": hit.mal,
+            "name": hit.titles.first(), "sure": certain});
+        // Not sure (a film without a year may be a live-action one): only
+        // together with Shikimori.
+        if certain {
+            sure = true;
+            mal = hit.mal;
+            found_by.push("anime_offline_database");
+            let mut titles = hit.titles.into_iter();
+            names.extend(titles.next());
+            other_names.extend(titles);
         }
+    }
+
+    // 1. Shikimori by the Russian title (and without its part tag).
+    if cyrillic && !sure {
         for q in queries {
             let results = src.shikimori(&q)?;
             let Some((r, exact)) = crate::shikimori_fallback::pick_exact(&q, &results) else {
@@ -395,7 +462,7 @@ pub(super) fn run(
     let mut media: Option<AnimeHit> = None;
     if let Some(m) = mal {
         media = src.anilist_by_mal(m)?;
-    } else if work.kind == "anime" {
+    } else if work.kind == "anime" && !sure {
         let variants: Vec<String> = search_variants(main)
             .into_iter()
             .filter(|(v, k)| *k == VariantKind::Transliterated && !is_cyrillic(v))
@@ -462,6 +529,7 @@ pub(super) fn run(
     if found_by.is_empty() {
         return Ok(None);
     }
+    names.extend(other_names);
     let mut seen = std::collections::HashSet::new();
     names.retain(|n| {
         let k = n.trim().to_lowercase();
@@ -546,6 +614,32 @@ pub(super) fn run(
     Ok(Some(verdict))
 }
 
+/// The entry of the local database `work` is, among those with its title,
+/// and whether that is certain. A film is a film entry of its year, a
+/// series is not a film; of a series and its specials of one name the
+/// series is meant. More than one left: nothing is decided.
+fn pick_local(work: &WorkQuery, mut hits: Vec<AnimeHit>) -> Option<(AnimeHit, bool)> {
+    let film = work.kind == "movie";
+    let near = |h: &AnimeHit| {
+        let (Some(a), Some(b)) = (work.year, h.year) else {
+            return None;
+        };
+        Some((a - i64::from(b)).abs() <= 1)
+    };
+    hits.retain(|h| h.movie == film && !(film && near(h) == Some(false)));
+    if hits.len() > 1 && hits.iter().any(|h| h.tv) {
+        hits.retain(|h| h.tv);
+    }
+    if hits.len() > 1 && hits.iter().any(|h| near(h) == Some(true)) {
+        hits.retain(|h| near(h) == Some(true));
+    }
+    let [hit] = hits.as_slice() else {
+        return None;
+    };
+    let certain = work.kind == "anime" || near(hit) == Some(true);
+    Some((hit.clone(), certain))
+}
+
 /// Names of the work in other databases tried on TMDB: Shikimori's romaji
 /// name, then English, romaji, Japanese and other names.
 const MAX_NAMES: usize = 4;
@@ -601,6 +695,7 @@ mod tests {
         jikan: HashMap<String, Vec<jikan::Anime>>,
         mapping: HashMap<u64, (MediaKind, u64)>,
         kitsu_mal: HashMap<u64, u64>,
+        entries: Vec<OfflineEntry>,
         offline: bool,
         requests: Vec<String>,
     }
@@ -622,6 +717,11 @@ mod tests {
                 &mut |_, _| Ok(None),
                 &mut |_, _| Ok(Vec::new()),
             )
+        }
+
+        fn local(&self, title: &str) -> Vec<AnimeHit> {
+            let db = crate::AnimeTitles::new(self.entries.clone());
+            db.by_cyrillic_title(title).map(AnimeHit::from).collect()
         }
 
         fn shikimori(&mut self, query: &str) -> Result<Vec<AnimeShort>, Failure> {
@@ -1059,5 +1159,108 @@ mod tests {
         let mut trace = json!({});
         assert_eq!(run(&w, None, &mut f, &mut trace).unwrap(), None);
         assert!(trace.get("anime_conflict").is_some(), "{trace}");
+    }
+
+    fn entry(anidb: u32, mal: u32, kind: &str, year: u16, names: &[&str]) -> OfflineEntry {
+        OfflineEntry {
+            ids: pa_anime_mappings::AnimeIds {
+                anidb: Some(anidb),
+                mal: Some(mal),
+                ..Default::default()
+            },
+            title: names[0].to_owned(),
+            kind: kind.to_owned(),
+            episodes: None,
+            year: Some(year),
+            synonyms: names[1..].iter().map(|s| (*s).to_owned()).collect(),
+        }
+    }
+
+    /// The entries of one Ukrainian name: a series, its specials and film.
+    fn battle() -> Fake {
+        let mut f = Fake {
+            entries: vec![
+                entry(
+                    1,
+                    901,
+                    "TV",
+                    2020,
+                    &["Test Kaisen", "TK", "Test Battle", "Випробувальна битва"],
+                ),
+                entry(
+                    2,
+                    902,
+                    "SPECIAL",
+                    2021,
+                    &["Test Kaisen SP", "Випробувальна битва"],
+                ),
+                entry(
+                    3,
+                    903,
+                    "MOVIE",
+                    2022,
+                    &["Test Kaisen 0", "Випробувальна битва"],
+                ),
+            ],
+            ..Default::default()
+        };
+        f.tmdb.insert(
+            "Test Kaisen".into(),
+            vec![tv(55, "Test Kaisen", "試験廻戦", "2020-10-03")],
+        );
+        f
+    }
+
+    #[test]
+    fn a_ukrainian_title_is_found_in_the_local_database() {
+        let mut f = battle();
+        let w = work("anime", "Випробувальна битва", None);
+        let mut trace = json!({});
+        let v = run(&w, None, &mut f, &mut trace).unwrap().expect("found");
+        assert_eq!((v.tmdb, v.query.as_str()), (55, "Test Kaisen"));
+        assert!(v.confidence >= AUTO, "{v:?}");
+        assert_eq!(v.agreed, ["anime_offline_database", "tmdb"]);
+        assert_eq!(trace["local_titles"]["anidb"], 1);
+        // No other database is searched by title.
+        assert!(
+            !f.requests.iter().any(|r| r.starts_with("shikimori")),
+            "{:?}",
+            f.requests
+        );
+    }
+
+    #[test]
+    fn a_film_in_the_local_database_needs_its_year() {
+        let hits = |year| {
+            let w = work("movie", "Випробувальна битва", year);
+            pick_local(&w, battle().local("Випробувальна битва")).map(|(h, sure)| (h.id, sure))
+        };
+        assert_eq!(hits(Some(2022)), Some((3, true)));
+        // Without a year it may be a live-action film; of another year it is.
+        assert_eq!(hits(None), Some((3, false)));
+        assert_eq!(hits(Some(1999)), None);
+        // So alone it finds nothing.
+        let w = work("movie", "Випробувальна битва", None);
+        assert_eq!(run(&w, None, &mut battle(), &mut json!({})).unwrap(), None);
+    }
+
+    #[test]
+    fn two_local_series_of_one_name_decide_nothing() {
+        let mut f = battle();
+        f.entries.push(entry(
+            4,
+            904,
+            "TV",
+            2023,
+            &["Test Kaisen 2nd Season", "Випробувальна битва"],
+        ));
+        let w = work("anime", "Випробувальна битва", None);
+        assert_eq!(run(&w, None, &mut f, &mut json!({})).unwrap(), None);
+        // The year tells them apart.
+        let w = work("anime", "Випробувальна битва", Some(2020));
+        let v = run(&w, None, &mut f, &mut json!({}))
+            .unwrap()
+            .expect("found");
+        assert_eq!(v.tmdb, 55);
     }
 }
