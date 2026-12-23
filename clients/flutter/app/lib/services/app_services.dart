@@ -20,6 +20,7 @@ import 'package:pa_player/pa_player.dart'
         kSkipStepsSeconds;
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import '../diagnostics/install_count.dart';
 import '../tv_mode/tv_mode.dart';
 import '../build_info.dart';
 import '../errors/friendly_errors.dart' show errorDetailOf;
@@ -135,6 +136,7 @@ class AppServices extends ChangeNotifier {
     LiveNotifier liveNotifier = const NoLiveNotifier(),
     this.remoteInputNotifier,
     this.updates,
+    this.installCount,
     PersonalMedia? personal,
     ReviewInbox? reviewInbox,
     SourceFiles? files,
@@ -274,6 +276,10 @@ class AppServices extends ChangeNotifier {
   /// In-app updates (PKG-018): full builds that install themselves; null
   /// in store builds, demo mode and Flatpak/Snap.
   final UpdateController? updates;
+
+  /// The anonymous count of installs (SUB-030); null in builds without our
+  /// backend and in the demo.
+  final InstallCount? installCount;
 
   /// Personal media (UI-025): libraries of the user's own videos with
   /// locks, outside the main library; null where the library cannot keep
@@ -2736,6 +2742,7 @@ class AppServices extends ChangeNotifier {
     animeFrameSearch.dispose();
     aiFallback.dispose();
     frameSearchNoticeSeen.dispose();
+    installCount?.dispose();
     animeDbStatus.dispose();
     animeDbChecking.dispose();
     defaultEpisodeOrder.dispose();

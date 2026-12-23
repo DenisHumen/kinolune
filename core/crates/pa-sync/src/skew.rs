@@ -262,6 +262,16 @@ impl ClusterTime {
         add_signed(physical_ms, self.offset_ms(physical_ms))
     }
 
+    /// Whether a peer confirmed the time lately. After a jump of this
+    /// node's clock it is false until the next measurement.
+    pub fn is_measured(&self) -> bool {
+        let physical_ms = self.physical_ms();
+        lock(&self.inner)
+            .peers
+            .values()
+            .any(|p| p.fresh(physical_ms) && !p.samples.is_empty())
+    }
+
     /// Cluster time minus this node's clock, ms: the median of the fresh
     /// peer offsets and this node's zero; 0 inside [`DEADBAND_MS`].
     pub fn offset_ms(&self, physical_ms: u64) -> i64 {
@@ -454,6 +464,19 @@ mod tests {
         assert_eq!(got.rtt_ms, 6);
         assert!(Sample::from_stamps(10, 0, 0, 5).is_none());
         assert!(Sample::from_stamps(0, 0, 0, MAX_RTT_MS + 1).is_none());
+    }
+
+    /// SYNC-020: after a jump of the clock no peer has confirmed the time.
+    #[test]
+    fn a_jump_of_the_clock_makes_the_time_unmeasured() {
+        let (c, now) = fixed(1_763_000_000_000);
+        assert!(!c.is_measured());
+        c.sample("srv-a", s(0), c.physical_ms());
+        assert!(c.is_measured());
+        now.fetch_add(200 * DAY.unsigned_abs(), Ordering::SeqCst);
+        assert!(!c.is_measured());
+        c.sample("srv-a", s(-200 * DAY), c.physical_ms());
+        assert!(c.is_measured());
     }
 
     #[test]

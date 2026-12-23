@@ -85,9 +85,17 @@ public struct AudioProfile: Equatable, Sendable {
             // mpv: "yes" *allows* clipping; "no" lowers the gain to avoid it.
             "replaygain-clip": preventClipping ? "no" : "yes",
             "replaygain-fallback": Self.db(min(max(fallbackDb, -200), 60)),
-            "audio-exclusive": exclusive ? "yes" : "no",
+            "audio-exclusive": exclusive || Self.ownsSession ? "yes" : "no",
         ]
     }
+
+    /// BUG-222: on iOS and tvOS «not exclusive» means an audio session
+    /// shared with other apps, and the system shows no player for it.
+    #if os(iOS) || os(tvOS)
+    private static let ownsSession = true
+    #else
+    private static let ownsSession = false
+    #endif
 
     /// Milliseconds as mpv takes a time: seconds with a point.
     static func seconds(_ ms: Int64) -> String {
