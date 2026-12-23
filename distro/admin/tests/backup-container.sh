@@ -20,8 +20,8 @@ set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib.sh"
 
 NAME="${NAME:-alpha-admin-backup-test}"
-"${ENGINE}" rm -f "${NAME}" >/dev/null 2>&1 || true
-[[ "${KEEP:-0}" == 1 ]] || trap '"${ENGINE}" rm -f "${NAME}" >/dev/null 2>&1 || true' EXIT
+"${ENGINE}" rm -fv "${NAME}" >/dev/null 2>&1 || true
+[[ "${KEEP:-0}" == 1 ]] || trap '"${ENGINE}" rm -fv "${NAME}" >/dev/null 2>&1 || true' EXIT
 
 log "Starting ${BASE_IMAGE%%@*} container ${NAME}"
 # btrfs images need a real filesystem under them, not overlayfs.
