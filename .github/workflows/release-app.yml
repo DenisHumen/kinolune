@@ -704,6 +704,26 @@ jobs:
           fi
           grep -q 'KINOLUNE_SMOKE_PLAY open ' "$shots/app.log" \
             || { echo "::error::the app did not open the player"; exit 1; }
+      - name: Picture in picture from a window and from full screen (BUG-237)
+        # Written without a Mac: it does not hold a release back until it has
+        # been seen to pass on the runner.
+        continue-on-error: true
+        run: |
+          shots="$RUNNER_TEMP/smoke"
+          KINOLUNE_SMOKE_PIP=1 KINOLUNE_SMOKE_PLAY="$RUNNER_TEMP/audio-devices/sample.avi" \
+            "$RUNNER_TEMP/run/Kinolune.app/Contents/MacOS/Kinolune" > "$shots/pip.log" 2>&1 &
+          pid=$!
+          sleep 5
+          osascript -e 'tell application id "app.kinolune" to activate' || true
+          for _ in $(seq 60); do
+            grep -qE 'KINOLUNE_SMOKE_PIP (ok|failed)' "$shots/pip.log" && break
+            sleep 1
+          done
+          screencapture -x "$shots/macos-pip.png" || true
+          kill "$pid" 2>/dev/null && wait "$pid" || true
+          grep KINOLUNE_SMOKE_PIP "$shots/pip.log" || true
+          grep -q 'KINOLUNE_SMOKE_PIP ok' "$shots/pip.log" \
+            || { echo "::error::picture in picture did not open or did not give the window back"; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

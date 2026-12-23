@@ -19,15 +19,25 @@ import 'package:flutter/services.dart';
 /// [leave] makes it large again. [dimOthers] darkens the other monitors.
 /// Where the window has no frame of the desktop's ([edges], Linux), its
 /// edges are the app's: [resize] lets the desktop size it from one.
+/// A Mac also tells when the window went in or out of full screen
+/// ([windowFullscreen]): there the system's own buttons do that too.
 ///
 /// Elsewhere (and in tests, unless [enabled]) nothing happens and
 /// [supported] is false.
 class SystemPip {
-  SystemPip({MethodChannel? channel, bool? enabled, bool? window, bool? edges})
-    : _channel = channel ?? const MethodChannel(channelName),
-      window = window ?? (_desktop && enabled != true),
-      edges = edges ?? (_desktop && enabled != true && Platform.isLinux),
-      enabled = enabled ?? (!kIsWeb && (Platform.isAndroid || _desktop)) {
+  SystemPip({
+    MethodChannel? channel,
+    bool? enabled,
+    bool? window,
+    bool? edges,
+    bool? leavesFullscreen,
+  }) : _channel = channel ?? const MethodChannel(channelName),
+       window = window ?? (_desktop && enabled != true),
+       edges = edges ?? (_desktop && enabled != true && Platform.isLinux),
+       leavesFullscreen =
+           leavesFullscreen ??
+           (_desktop && enabled != true && Platform.isMacOS),
+       enabled = enabled ?? (!kIsWeb && (Platform.isAndroid || _desktop)) {
     if (this.enabled) _channel.setMethodCallHandler(_onCall);
   }
 
@@ -53,6 +63,18 @@ class SystemPip {
   /// app size its window by itself. Windows and macOS keep their own edges.
   final bool edges;
 
+  /// [enter] takes the window out of full screen itself (macOS): the way out
+  /// is an animation that only the native side sees the end of (BUG-237).
+  final bool leavesFullscreen;
+
+  /// The window is full screen, whoever made it so; null while the system
+  /// has not said (Windows and Linux never do).
+  final ValueNotifier<bool?> windowFullscreen = ValueNotifier(null);
+
+  /// How long [enter] waits for a computer's window. The native side gives
+  /// up earlier by itself.
+  static const enterTimeout = Duration(seconds: 8);
+
   /// «Затемнять другие мониторы»: while a film fills one, the others are
   /// dark. A computer's setting.
   final ValueNotifier<bool> dimOthers = ValueNotifier(false);
@@ -64,6 +86,9 @@ class SystemPip {
   /// The user closed the PiP window (not expanded it back): the video
   /// should pause.
   final ValueNotifier<int> dismissals = ValueNotifier(0);
+
+  /// The last [enter] of a window that has no answer yet; null when none.
+  Object? _entering;
 
   bool? _supported;
   String? _configured;
@@ -93,18 +118,35 @@ class SystemPip {
     });
   }
 
-  /// Enters PiP now; false when the system refused.
+  /// Enters PiP now; false when the system refused or did not answer, or
+  /// [leave] came first.
   Future<bool> enter({int? width, int? height}) async {
     if (!enabled) return false;
-    final entered =
-        await _call<bool>('enter', {'width': width, 'height': height}) ?? false;
-    if (window && entered) active.value = true;
-    return entered;
+    final answer = _call<bool>('enter', {'width': width, 'height': height});
+    if (!window) return await answer ?? false;
+    final turn = _entering = Object();
+    var late = false;
+    final entered = await answer.timeout(
+      enterTimeout,
+      onTimeout: () {
+        late = true;
+        return false;
+      },
+    );
+    if (_entering != turn) return false;
+    _entering = null;
+    // Nobody waits for it any more: the window must not shrink later.
+    if (late) unawaited(_call<void>('leave'));
+    if (entered != true) return false;
+    active.value = true;
+    return true;
   }
 
-  /// A computer: the window is as it was.
+  /// A computer: the window is as it was. Also calls off an [enter] that
+  /// still waits.
   Future<void> leave() async {
-    if (!enabled || !window || !active.value) return;
+    if (!enabled || !window || (!active.value && _entering == null)) return;
+    _entering = null;
     await _call<void>('leave');
     active.value = false;
   }
@@ -142,8 +184,11 @@ class SystemPip {
   }
 
   Future<Object?> _onCall(MethodCall call) async {
-    if (call.method != 'changed') return null;
     final args = (call.arguments as Map?)?.cast<String, Object?>() ?? const {};
+    if (call.method == 'fullscreen') {
+      windowFullscreen.value = args['on'] == true;
+    }
+    if (call.method != 'changed') return null;
     onChanged(
       inPip: args['inPip'] == true,
       dismissed: args['dismissed'] == true,

@@ -376,6 +376,15 @@ class PlayerScreenState extends State<PlayerScreen>
   TrackMemory? _sessionMemory;
   String? _sessionSeries;
   bool _fullscreen = false;
+
+  /// The player itself made the window full screen: Esc and closing the film
+  /// take only that back, not the green button's or the TV mode's.
+  bool _ownFullscreen = false;
+
+  /// What [_fullscreen] and [_ownFullscreen] were before the mini window
+  /// ([SystemPip.leavesFullscreen]); null when the window was not full screen.
+  ({bool own})? _fullscreenBeforeMini;
+  bool _enteringPip = false;
   bool _closing = false;
   Offset? _doubleTapAt;
 
@@ -482,6 +491,9 @@ class PlayerScreenState extends State<PlayerScreen>
     );
     pip = widget.pip ?? SystemPip.instance;
     pip.dismissals.addListener(_onPipDismissed);
+    _fullscreen = pip.windowFullscreen.value ?? false;
+    pip.windowFullscreen.addListener(_onWindowFullscreen);
+    if (_fullscreen) unawaited(pip.fullscreen(true));
     pip.supported().then((v) {
       if (mounted && v != pipSupported) setState(() => pipSupported = v);
     });
@@ -607,24 +619,60 @@ class PlayerScreenState extends State<PlayerScreen>
     _progress?.report();
   }
 
-  /// Enters PiP now (the OSD button).
+  /// BUG-237: the window went in or out of full screen, maybe without the
+  /// player (the green button, the menu).
+  void _onWindowFullscreen() {
+    final on = pip.windowFullscreen.value;
+    if (!mounted || on == null) return;
+    if (!on) _ownFullscreen = false;
+    if (on != _fullscreen) setState(() => _fullscreen = on);
+    unawaited(pip.fullscreen(on));
+  }
+
+  /// Enters PiP now (the OSD button); says so when it did not work.
   Future<void> enterPip() async {
     // BUG-094: no engine and none of the late fields; callers may still
     // reach these through a GlobalKey (the Twitch screens do).
-    if (_engineUnavailable) return;
+    if (_engineUnavailable || _enteringPip) return;
     final s = engine.state.value;
     final w = s.videoWidth ?? 0;
     final h = s.videoHeight ?? 0;
     if (w > 0 && h > 0) _videoSize = (w, h);
     osd.hide();
-    if (_fullscreen) await toggleFullscreen();
-    await pip.enter(width: _videoSize?.$1, height: _videoSize?.$2);
+    _enteringPip = true;
+    if (pip.leavesFullscreen) {
+      _fullscreenBeforeMini = _fullscreen ? (own: _ownFullscreen) : null;
+    } else if (_fullscreen) {
+      await toggleFullscreen();
+    }
+    final entered = await pip.enter(
+      width: _videoSize?.$1,
+      height: _videoSize?.$2,
+    );
+    _enteringPip = false;
+    if (entered || !mounted) return;
+    _fullscreenBeforeMini = null;
+    osd.show();
+    showFeedback(
+      OsdFeedback(
+        icon: Icons.picture_in_picture_alt_rounded,
+        label: PlayerBarStrings.of(context).pictureInPictureFailed,
+      ),
+      time: const Duration(seconds: 3),
+    );
   }
 
   /// A computer's mini window becomes the large one again.
   Future<void> leaveMiniWindow() async {
+    final before = _fullscreenBeforeMini;
+    _fullscreenBeforeMini = null;
     await pip.leave();
-    if (mounted) _rootFocus.requestFocus();
+    if (!mounted) return;
+    _rootFocus.requestFocus();
+    if (before != null && !_fullscreen) {
+      await toggleFullscreen();
+      _ownFullscreen = before.own;
+    }
   }
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
@@ -1288,7 +1336,12 @@ class PlayerScreenState extends State<PlayerScreen>
     _sessionClaim.release();
     pip.dismissals.removeListener(_onPipDismissed);
     unawaited(pip.configure(autoEnter: false));
-    unawaited(pip.leave());
+    pip.windowFullscreen.removeListener(_onWindowFullscreen);
+    final left = pip.leave();
+    // The window was full screen before the film (the TV mode): so it stays.
+    if (_fullscreenBeforeMini?.own == false) {
+      unawaited(left.then((_) => mkv.defaultEnterNativeFullscreen()));
+    }
     unawaited(pip.fullscreen(false));
     osd.removeListener(_onOsd);
     widget.subtitleSettings?.removeListener(_onSubtitleSettings);
@@ -1323,7 +1376,10 @@ class PlayerScreenState extends State<PlayerScreen>
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
-    if (_fullscreen) mkv.defaultExitNativeFullscreen();
+    // A mini window on its way has already asked the window to leave.
+    if (_ownFullscreen && !(_enteringPip && pip.leavesFullscreen)) {
+      mkv.defaultExitNativeFullscreen();
+    }
     super.dispose();
   }
 
@@ -1573,13 +1629,13 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   /// Shows [f] in the pill for a moment.
-  void showFeedback(OsdFeedback f) {
+  void showFeedback(
+    OsdFeedback f, {
+    Duration time = const Duration(milliseconds: 900),
+  }) {
     _feedbackTimer?.cancel();
     feedback.value = f;
-    _feedbackTimer = Timer(
-      const Duration(milliseconds: 900),
-      () => feedback.value = null,
-    );
+    _feedbackTimer = Timer(time, () => feedback.value = null);
   }
 
   void setVolume(double v) {
@@ -1707,7 +1763,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   Future<void> toggleFullscreen() async {
     if (!_isDesktop) return;
-    setState(() => _fullscreen = !_fullscreen);
+    setState(() => _ownFullscreen = _fullscreen = !_fullscreen);
     _fullscreen
         ? await mkv.defaultEnterNativeFullscreen()
         : await mkv.defaultExitNativeFullscreen();
@@ -1738,7 +1794,7 @@ class PlayerScreenState extends State<PlayerScreen>
       leaveMiniWindow();
       return;
     }
-    if (_fullscreen) {
+    if (_ownFullscreen) {
       toggleFullscreen();
       return;
     }
@@ -2002,7 +2058,9 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     if (k == LogicalKeyboardKey.keyF) {
       if (pip.window && pip.active.value) {
-        leaveMiniWindow().then((_) => toggleFullscreen());
+        leaveMiniWindow().then((_) {
+          if (mounted && !_fullscreen) toggleFullscreen();
+        });
         return KeyEventResult.handled;
       }
       toggleFullscreen();
