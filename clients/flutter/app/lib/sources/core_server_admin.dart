@@ -8,6 +8,7 @@ import 'dart:async';
 
 import '../build_info.dart';
 import '../integration/server_admin.dart';
+import '../twitch/twitch_archive.dart' show TwitchRecordRule;
 import 'server_admin.dart';
 
 Future<T> _guard<T>(Future<T> Function() call) async {
@@ -254,6 +255,81 @@ class _CoreSession implements ServerSession {
 
   @override
   Future<void> removeAnidb() => _guard(() => _core.removeAnidb());
+
+  static ServerTwitchLogin _twitchLogin(CoreServerTwitchLogin l) =>
+      ServerTwitchLogin(
+        userCode: l.userCode,
+        verificationUri: l.verificationUri,
+        expiresAt: DateTime.fromMillisecondsSinceEpoch(l.expiresAtMs),
+      );
+
+  static ServerTwitchRule _twitchRule(CoreServerTwitchRule r) =>
+      ServerTwitchRule(
+        login: r.login,
+        displayName: r.displayName,
+        rule: TwitchRecordRule(
+          userId: r.userId,
+          enabled: r.enabled,
+          quality: r.quality,
+          withChat: r.withChat,
+          keepDays: r.keepDays,
+          keepLast: r.keepLast,
+          categories: r.categories?.toSet(),
+        ),
+      );
+
+  @override
+  Future<ServerTwitch?> twitch() => _guard(() async {
+    final t = await _core.twitchStatus();
+    if (t == null) return null;
+    return ServerTwitch(
+      available: t.available,
+      unavailableReason: t.unavailableReason,
+      signedIn: t.signedIn,
+      login: t.login,
+      pending: switch (t.pending) {
+        final p? => _twitchLogin(p),
+        null => null,
+      },
+      loginError: t.loginError,
+      recordingAllowed: t.recordingAllowed,
+      recordingBlocked: t.recordingBlocked,
+    );
+  });
+
+  @override
+  Future<ServerTwitchLogin> startTwitchLogin() =>
+      _guard(() async => _twitchLogin(await _core.twitchLogin()));
+
+  @override
+  Future<void> twitchSignOut() => _guard(() => _core.twitchSignOut());
+
+  @override
+  Future<List<ServerTwitchRule>> twitchRules() => _guard(
+    () async => [for (final r in await _core.twitchRules()) _twitchRule(r)],
+  );
+
+  @override
+  Future<ServerTwitchRule> setTwitchRule(
+    String login, {
+    TwitchRecordRule? rule,
+  }) => _guard(
+    () async => _twitchRule(
+      await _core.setTwitchRule(
+        login: login,
+        quality: rule?.quality,
+        withChat: rule?.withChat,
+        // 0 keeps all; null would be the server's default.
+        keepDays: rule == null ? null : rule.keepDays ?? 0,
+        keepLast: rule == null ? null : rule.keepLast ?? 0,
+        categories: rule?.categories?.toList(),
+      ),
+    ),
+  );
+
+  @override
+  Future<void> removeTwitchRule(String userId) =>
+      _guard(() => _core.deleteTwitchRule(userId: userId));
 
   @override
   Stream<ServerEvent> events() => _core.events().map(

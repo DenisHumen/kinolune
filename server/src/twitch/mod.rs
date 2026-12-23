@@ -122,9 +122,9 @@ pub struct TwitchRuleRequest {
     pub quality: Option<String>,
     /// Default `true`.
     pub with_chat: Option<bool>,
-    /// Default 14 (TWI-019).
+    /// Default 14 (TWI-019); 0 keeps recordings of any age.
     pub retention_days: Option<u32>,
-    /// Default 10 (TWI-019).
+    /// Default 10 (TWI-019); 0 keeps any number.
     pub keep_last_n: Option<u32>,
     /// Record only these categories (game ids); default all.
     pub categories: Option<Vec<String>>,
@@ -233,11 +233,13 @@ impl TwitchControl {
     }
 
     /// Starts the monitor when signed in (inside the server's runtime).
-    pub async fn start(&self) {
+    pub(crate) async fn start(&self, libraries: crate::libraries::Libraries) {
         #[cfg(feature = "twitch")]
         if let Some(e) = &self.inner.engine {
-            e.start().await;
+            e.start(libraries).await;
         }
+        #[cfg(not(feature = "twitch"))]
+        drop(libraries);
     }
 
     /// Stops the monitor.

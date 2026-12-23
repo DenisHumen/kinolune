@@ -22,6 +22,7 @@ a { color: var(--pa-text-link); }
 .steps li { flex: 1; height: 4px; border-radius: 2px; background: var(--pa-state-progress-track); }
 .steps li.on { background: var(--pa-accent-default); }
 .head { display: flex; flex-direction: column; gap: 8px; }
+.section { display: flex; flex-direction: column; gap: 20px; }
 .panel { background: var(--pa-bg-elevated); border-radius: var(--pa-shape-panel); padding: 20px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 form.panel { margin: 0; }
 .row { display: flex; align-items: center; gap: 12px; min-width: 0; }

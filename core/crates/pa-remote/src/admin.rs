@@ -385,6 +385,66 @@ pub struct AnidbStatus {
     pub unseen_notices: u64,
 }
 
+/// A pending Twitch sign-in of a server: the code to type (SRV-016).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct TwitchLogin {
+    pub user_code: String,
+    /// The activation page, the code included.
+    pub verification_uri: String,
+    /// When the code stops working (Unix ms).
+    pub expires_at_ms: i64,
+}
+
+/// Twitch on a server (`GET /api/v1/twitch`, SRV-016).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct TwitchStatus {
+    pub available: bool,
+    /// `not_in_this_build`, `no_client_id` or `disabled`.
+    pub unavailable_reason: Option<String>,
+    pub signed_in: bool,
+    pub login: Option<String>,
+    pub pending_login: Option<TwitchLogin>,
+    /// The last sign-in failed: `access_denied`, `expired`, …
+    pub login_error: Option<String>,
+    pub recording_allowed: bool,
+    pub recording_blocked: Option<String>,
+    pub watched_channels: u32,
+    /// Recordings started since the server started.
+    pub recordings_started: u32,
+}
+
+/// A channel a server records (`GET /api/v1/twitch/rules`, SRV-016).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct TwitchRule {
+    pub user_id: String,
+    pub login: Option<String>,
+    pub display_name: Option<String>,
+    pub quality: String,
+    pub with_chat: bool,
+    pub retention_days: Option<u32>,
+    pub keep_last_n: Option<u32>,
+    pub categories: Option<Vec<String>>,
+    pub enabled: bool,
+}
+
+/// How a server records a channel; what is `None` is the server's default.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct TwitchRuleSettings {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quality: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub with_chat: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retention_days: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_last_n: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub categories: Option<Vec<String>>,
+}
+
 /// Updates of the operating system of a server on Kinolune OS
 /// (`GET /api/v1/system/update`, DIST-035).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -537,7 +597,78 @@ impl Client {
 
     /// Removes the AniDB account of this server; matches made stay.
     pub fn remove_anidb(&self) -> Result<()> {
-        let url = self.url("/api/v1/anidb");
+        self.delete_path("/api/v1/anidb")
+    }
+
+    /// Twitch on this server (SRV-016); `None` for a server that does not
+    /// know it yet.
+    pub fn twitch_status(&self) -> Result<Option<TwitchStatus>> {
+        match self.get_json("/api/v1/twitch") {
+            Ok(s) => Ok(Some(s)),
+            Err(Error::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Starts the server's Twitch sign-in: the code to type. The server
+    /// waits for it by itself; [`twitch_status`](Self::twitch_status) tells
+    /// the result.
+    pub fn twitch_login(&self) -> Result<TwitchLogin> {
+        let url = self.url("/api/v1/twitch/login");
+        read_json(self.send(&|h| h.post(&url))?)
+    }
+
+    /// Signs the server out of Twitch; its rules stay.
+    pub fn twitch_sign_out(&self) -> Result<()> {
+        self.delete_path("/api/v1/twitch")
+    }
+
+    /// The channels this server records.
+    pub fn twitch_rules(&self) -> Result<Vec<TwitchRule>> {
+        self.get_json("/api/v1/twitch/rules")
+    }
+
+    /// Records the channel `login` on this server, or changes how.
+    ///
+    /// # Errors
+    ///
+    /// `Status(400)` for a login that cannot be one, [`Error::NotFound`]
+    /// without such a channel, `Status(409)` when the server is not signed
+    /// in to Twitch.
+    pub fn set_twitch_rule(
+        &self,
+        login: &str,
+        settings: &TwitchRuleSettings,
+    ) -> Result<TwitchRule> {
+        let login = login.trim().to_ascii_lowercase();
+        // The login goes into the path.
+        if login.is_empty()
+            || !login
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            return Err(Error::Status(400, "not a Twitch login".into()));
+        }
+        let url = self.url(&format!("/api/v1/twitch/rules/{login}"));
+        let body = serde_json::json!(settings).to_string();
+        read_json(self.send(&|h| {
+            h.put(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)
+    }
+
+    /// Stops recording the channel with the Twitch id `user_id`; a
+    /// recording that runs goes on to the end of the broadcast.
+    pub fn delete_twitch_rule(&self, user_id: &str) -> Result<()> {
+        if user_id.is_empty() || !user_id.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(Error::Status(400, "not a Twitch user id".into()));
+        }
+        self.delete_path(&format!("/api/v1/twitch/rules/{user_id}"))
+    }
+
+    fn delete_path(&self, path: &str) -> Result<()> {
+        let url = self.url(path);
         let response = self.send(&|h| h.delete(&url))?;
         if response.status().is_success() {
             Ok(())
@@ -649,5 +780,45 @@ mod tests {
         assert!(loopback("http://localhost:8487/"));
         assert!(!loopback("http://192.168.1.5:8487"));
         assert!(!loopback("http://localhost.example:8487"));
+    }
+
+    #[test]
+    fn twitch_bodies() {
+        let status: TwitchStatus = serde_json::from_value(serde_json::json!({
+            "available": true, "unavailable_reason": null, "signed_in": false,
+            "login": null, "user_id": null, "monitoring": false,
+            "pending_login": {"user_code": "ABCD", "verification_uri": "https://e.x/a",
+                "expires_at_ms": 9},
+            "login_error": null, "recording_allowed": false,
+            "recording_blocked": "signed_out", "watched_channels": 0, "recordings_started": 0
+        }))
+        .unwrap();
+        assert!(status.available && !status.signed_in);
+        assert_eq!(status.pending_login.unwrap().user_code, "ABCD");
+        let settings = TwitchRuleSettings {
+            quality: Some("720p".into()),
+            ..TwitchRuleSettings::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&settings).unwrap(),
+            serde_json::json!({"quality": "720p"})
+        );
+    }
+
+    #[test]
+    fn a_bad_twitch_channel_is_not_sent() {
+        let client =
+            Client::new(&crate::Config::new("http://192.0.2.1:9", crate::Trust::System).unwrap())
+                .unwrap();
+        for bad in ["", " ", "../auth", "a b", "имя"] {
+            assert!(matches!(
+                client.set_twitch_rule(bad, &TwitchRuleSettings::default()),
+                Err(Error::Status(400, _))
+            ));
+            assert!(matches!(
+                client.delete_twitch_rule(bad),
+                Err(Error::Status(400, _))
+            ));
+        }
     }
 }

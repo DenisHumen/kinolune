@@ -64,6 +64,7 @@ static FILES: &[(&str, &str, &[u8])] = files! {
     "js/home.js" => "text/javascript; charset=utf-8",
     "js/i18n.js" => "text/javascript; charset=utf-8",
     "js/link.js" => "text/javascript; charset=utf-8",
+    "js/twitch.js" => "text/javascript; charset=utf-8",
     "js/ui.js" => "text/javascript; charset=utf-8",
     "js/wizard.js" => "text/javascript; charset=utf-8",
     "i18n/en.json" => "application/json",

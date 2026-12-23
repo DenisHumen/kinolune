@@ -419,21 +419,32 @@ pub fn rebuild(conn: &Connection) -> Result<usize, Error> {
     sync(conn)
 }
 
+/// Runs `f` as one unit: a savepoint inside the caller's transaction,
+/// otherwise a transaction that takes the write lock at once. `f` reads
+/// before it writes, and a read that turns into a write while another
+/// connection writes fails with «database is locked» without waiting.
 fn savepoint<T>(
     conn: &Connection,
     f: impl FnOnce(&Connection) -> Result<T, Error>,
 ) -> Result<T, Error> {
-    conn.execute_batch("SAVEPOINT pa_search")?;
-    match f(conn) {
-        Ok(v) => {
-            conn.execute_batch("RELEASE pa_search")?;
-            Ok(v)
-        }
-        Err(e) => {
-            let _ = conn.execute_batch("ROLLBACK TO pa_search; RELEASE pa_search");
-            Err(e)
-        }
+    let (begin, commit, rollback) = if conn.is_autocommit() {
+        ("BEGIN IMMEDIATE", "COMMIT", "ROLLBACK")
+    } else {
+        (
+            "SAVEPOINT pa_search",
+            "RELEASE pa_search",
+            "ROLLBACK TO pa_search; RELEASE pa_search",
+        )
+    };
+    conn.execute_batch(begin)?;
+    let done = f(conn).and_then(|v| {
+        conn.execute_batch(commit)?;
+        Ok(v)
+    });
+    if done.is_err() {
+        let _ = conn.execute_batch(rollback);
     }
+    done
 }
 
 /// Replaces the documents of one entity.
@@ -1046,5 +1057,30 @@ mod tests {
             ["voyna", "1", "mir"]
         );
         assert!(DocKeys::new("!!!").is_none());
+    }
+
+    /// Seen on the server (SRV-016): a library was removed while the job
+    /// queue wrote, and the removal answered «database is locked».
+    #[test]
+    fn the_index_waits_for_another_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite3");
+        let conn = crate::open(&path).unwrap();
+        conn.execute_batch(
+            "INSERT INTO works (id, kind, title, created_at_ms, updated_at_ms)
+             VALUES (1, 'movie', 'Dune', 1, 1)",
+        )
+        .unwrap();
+        let other = crate::open(&path).unwrap();
+        other
+            .execute_batch("BEGIN IMMEDIATE; UPDATE works SET updated_at_ms = 2 WHERE id = 1")
+            .unwrap();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            other.execute_batch("COMMIT").unwrap();
+        });
+        assert!(sync(&conn).unwrap() > 0);
+        writer.join().unwrap();
+        assert_eq!(sync(&conn).unwrap(), 0);
     }
 }
