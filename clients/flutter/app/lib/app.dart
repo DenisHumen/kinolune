@@ -16,6 +16,7 @@ import 'package:pa_design/pa_design.dart'
         PaPerformanceProfile;
 
 import 'branding.dart';
+import 'fakes/demo_clips.dart';
 import 'fakes/fake_library.dart';
 import 'fakes/fake_personal_media.dart';
 import 'fakes/fake_review_inbox.dart';
@@ -76,7 +77,11 @@ class KinoluneApp extends StatefulWidget {
     this.performance = PaPerformanceProfile.full,
     this.shortcuts,
     this.desktopOs,
+    this.demoClips = const DemoClips(),
   });
+
+  /// PKG-013: the video of the demo library (tests give their own).
+  final DemoClips demoClips;
 
   /// DSN-012: the device performance profile; reduced turns the liquid
   /// glass opaque (no backdrop blur) and the ambient light still.
@@ -282,18 +287,57 @@ class _KinoluneAppState extends State<KinoluneApp> {
     super.dispose();
   }
 
+  /// The demo, kept for the next visit in this run.
+  AppServices? _demo;
+  bool _openingDemo = false;
+
+  bool get _inDemo => !identical(_services, widget.services);
+
+  /// PKG-013: with clips in the build the demo has only what plays;
+  /// without them it is the one of pictures.
   Future<void> _useDemo() async {
+    if (_openingDemo || _inDemo) return;
+    _openingDemo = true;
+    try {
+      final demo = _demo ??= await _makeDemo();
+      if (mounted) _switchTo(demo);
+    } finally {
+      _openingDemo = false;
+    }
+  }
+
+  Future<AppServices> _makeDemo() async {
+    final own = widget.services;
+    final clips = await widget.demoClips.library();
     final demo = AppServices(
-      library: FakeLibrary.demo(openFilms: true),
-      secureStore: _services.secureStore,
-      preferences: _services.preferences,
-      personal: FakePersonalMedia.demo(),
-      reviewInbox: FakeReviewInbox.demo(),
+      library: clips ?? FakeLibrary.demo(openFilms: true),
+      secureStore: own.secureStore,
+      preferences: own.preferences,
+      playerEngineFactory: own.playerEngineFactory,
+      personal: clips == null ? FakePersonalMedia.demo() : null,
+      reviewInbox: clips == null ? FakeReviewInbox.demo() : null,
     );
     await demo.init();
+    return demo;
+  }
+
+  /// Back to the user's own library, i.e. to the setup.
+  void _leaveDemo() {
+    final demo = _services;
+    if (!_inDemo) return;
+    _navigatorKey.currentState?.popUntil((r) => r.isFirst);
+    unawaited(demo.music.stop());
+    // A language picked in the demo stays.
+    if (demo.locale.value != widget.services.locale.value) {
+      unawaited(widget.services.setLocale(demo.locale.value));
+    }
+    _switchTo(widget.services);
+  }
+
+  void _switchTo(AppServices services) {
     _noticeFeeds.dispose();
-    _noticeFeeds = NoticeFeeds(demo)..start();
-    setState(() => _services = demo);
+    _noticeFeeds = NoticeFeeds(services)..start();
+    setState(() => _services = services);
   }
 
   /// DSN-036: makes the palette [name] (null or unknown = the default one)
@@ -548,6 +592,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                       if (player ||
                           (!_showLibmpvWarning &&
                               !secretNotice &&
+                              !_inDemo &&
                               updates == null)) {
                         return _notices(child!);
                       }
@@ -562,6 +607,19 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                 onAction: () =>
                                     setState(() => _showLibmpvWarning = false),
                               ),
+                            // PKG-013: what is on screen is not the
+                            // user's, and the way back.
+                            if (_inDemo)
+                              _TopBanner(
+                                key: const ValueKey('demo-banner'),
+                                icon: Icons.auto_awesome_outlined,
+                                iconColor: KColors.accent,
+                                text: l.demoBanner,
+                                action: l.demoLeave,
+                                actionKey: const ValueKey('demo-leave'),
+                                safeTop: !_showLibmpvWarning,
+                                onAction: _leaveDemo,
+                              ),
                             if (secretNotice)
                               _TopBanner(
                                 key: const ValueKey('secret-fallback-notice'),
@@ -571,7 +629,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                   _services.secretStorage,
                                 ),
                                 action: l.secretsNoticeOk,
-                                safeTop: !_showLibmpvWarning,
+                                safeTop: !_showLibmpvWarning && !_inDemo,
                                 onAction: () =>
                                     unawaited(_services.dismissSecretNotice()),
                               ),
@@ -621,6 +679,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                             tv: false,
                                             safeTop:
                                                 !_showLibmpvWarning &&
+                                                !_inDemo &&
                                                 !secretNotice,
                                           ),
                                         ),
@@ -685,6 +744,8 @@ class _TopBanner extends StatelessWidget {
     required this.text,
     required this.action,
     required this.onAction,
+    this.iconColor,
+    this.actionKey,
     this.safeTop = true,
   });
 
@@ -692,6 +753,10 @@ class _TopBanner extends StatelessWidget {
   final String text;
   final String action;
   final VoidCallback onAction;
+
+  /// Null: the colour of a warning.
+  final Color? iconColor;
+  final Key? actionKey;
 
   /// Pads for the status bar; only the topmost banner does.
   final bool safeTop;
@@ -706,10 +771,14 @@ class _TopBanner extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
         child: Row(
           children: [
-            Icon(icon, color: KColors.statusWarning),
+            Icon(icon, color: iconColor ?? KColors.statusWarning),
             const SizedBox(width: 12),
             Expanded(child: Text(text)),
-            TextButton(onPressed: onAction, child: Text(action)),
+            TextButton(
+              key: actionKey,
+              onPressed: onAction,
+              child: Text(action),
+            ),
           ],
         ),
       ),

@@ -1560,6 +1560,8 @@
   "@commonUndo": {
     "description": "Snack bar action that brings back what was just removed."
   },
+  "demoBanner": "Demo library",
+  "demoLeave": "Leave the demo",
   "detailActionFailed": "That didn't work. Try again.",
   "@detailActionFailed": {
     "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."

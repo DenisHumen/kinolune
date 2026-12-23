@@ -350,6 +350,8 @@
   "commonShuffle": "Перемешать",
   "commonTmdbNotice": "Этот продукт использует TMDB API, но не одобрен и не сертифицирован TMDB.",
   "commonUndo": "Отменить",
+  "demoBanner": "Демо-медиатека",
+  "demoLeave": "Выйти из демо",
   "detailActionFailed": "Не получилось. Попробуйте ещё раз.",
   "detailCastCrew": "Актёры и съёмочная группа",
   "detailCollection": "Входит в «{name}»",

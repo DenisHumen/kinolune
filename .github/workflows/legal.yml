@@ -26,6 +26,7 @@ on:
       - "**/Package.swift"
       - tools/*/versions.sh
       - tools/legal/**
+      - tools/demo/**
       - REUSE.toml
       - design/**
       - clients/flutter/app/assets/**
@@ -46,6 +47,7 @@ on:
       - "**/Package.swift"
       - tools/*/versions.sh
       - tools/legal/**
+      - tools/demo/**
       - REUSE.toml
       - design/**
       - clients/flutter/app/assets/**
@@ -83,3 +85,7 @@ jobs:
         run: python3 -B tools/legal/licence_audit.py check
       - name: Privacy manifests of the Apple apps (PKG-013)
         run: python3 -B tools/legal/privacy_manifests.py check
+      - name: List of the demo clips (PKG-013)
+        run: |
+          python3 -B -m unittest discover -s tools/demo -t tools/demo -v
+          python3 -B tools/demo/clips.py check
