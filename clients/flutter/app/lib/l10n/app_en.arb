@@ -7589,7 +7589,7 @@
   },
   "settingsAudioOutputHintWindows": "Auto sends Dolby (Atmos too) and DTS untouched to a receiver that takes them over HDMI or S/PDIF, and the receiver shows the format. Then other apps have no sound during the film, and the volume is set on the receiver. Always decode turns everything into PCM: right for speakers and headphones.",
   "@settingsAudioOutputHintWindows": {
-    "description": "Playback settings on Windows: explanation of the sound choice (PLAY-DSK-004)."
+    "description": "Playback settings on Windows and Linux: explanation of the sound choice (PLAY-DSK-004)."
   },
   "settingsAutoCheckFailed": "Last automatic check failed: {error}",
   "@settingsAutoCheckFailed": {

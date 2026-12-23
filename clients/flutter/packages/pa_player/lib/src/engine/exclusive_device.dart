@@ -51,7 +51,11 @@ class MpvExclusiveDevice implements ExclusiveDevice {
 /// The ALSA device behind the default output of PipeWire or PulseAudio.
 @immutable
 class AlsaOutput {
-  const AlsaOutput({required this.card, required this.pcm});
+  const AlsaOutput({
+    required this.card,
+    required this.pcm,
+    this.declared = const [],
+  });
 
   /// The number of the sound card.
   final int card;
@@ -61,7 +65,14 @@ class AlsaOutput {
   /// volume behind it.
   final String pcm;
 
-  static AlsaOutput? _from(Map<dynamic, dynamic> props) {
+  /// The formats the user told the desktop the S/PDIF device takes
+  /// (PipeWire's `iec958.codecs`: `PCM`, `AC3`, `DTS`).
+  final List<String> declared;
+
+  static AlsaOutput? _from(
+    Map<dynamic, dynamic> props, {
+    List<String> declared = const [],
+  }) {
     final card = int.tryParse('${props['alsa.card']}');
     if (card == null) return null; // Bluetooth, network
     final device = props['alsa.device'] ?? props['api.alsa.pcm.device'];
@@ -74,6 +85,7 @@ class AlsaOutput {
     return AlsaOutput(
       card: card,
       pcm: direct ? path : 'hw:$card,${int.tryParse('$device') ?? 0}',
+      declared: declared,
     );
   }
 
@@ -99,7 +111,17 @@ class AlsaOutput {
       if (props is Map &&
           props['node.name'] == name &&
           props['media.class'] == 'Audio/Sink') {
-        return _from(props);
+        final params = (info as Map)['params'];
+        return _from(
+          props,
+          declared: [
+            for (final p
+                in (params is Map ? params['Props'] as List? : null) ??
+                    const [])
+              if (p is Map)
+                for (final c in (p['iec958Codecs'] as List?) ?? const []) '$c',
+          ],
+        );
       }
     }
     return null;
@@ -133,9 +155,10 @@ class AlsaOutput {
 class LinuxExclusiveDevice implements ExclusiveDevice {
   LinuxExclusiveDevice({
     Future<AlsaOutput?> Function()? findOutput,
+    this.shortest = const Duration(milliseconds: 1500),
     bool Function(int card) busy = heldByAnother,
     DBusClient Function()? bus,
-  }) : _find = findOutput ?? _defaultOutput,
+  }) : _find = findOutput ?? defaultOutput,
        _busy = busy,
        _bus = bus ?? DBusClient.session;
 
@@ -144,11 +167,23 @@ class LinuxExclusiveDevice implements ExclusiveDevice {
   final DBusClient Function() _bus;
   DBusClient? _client;
   String? _reserved;
+  final _held = Stopwatch();
+
+  /// WirePlumber needs a moment to put the card away; asked for it back
+  /// before that, it loses the card until the next login.
+  final Duration shortest;
 
   /// Whether this desktop can tell the device and share it: not in a
   /// sandbox, and not without a sound server.
-  static final bool available =
+  static bool get available => debugAvailable ?? _available;
+
+  /// For tests; null asks the system.
+  @visibleForTesting
+  static bool? debugAvailable;
+
+  static final bool _available =
       Platform.isLinux &&
+      !Platform.environment.containsKey('FLUTTER_TEST') &&
       Platform.environment.containsKey('DBUS_SESSION_BUS_ADDRESS') &&
       (_installed('pw-dump') || _installed('pactl'));
 
@@ -156,7 +191,8 @@ class LinuxExclusiveDevice implements ExclusiveDevice {
       .split(':')
       .any((d) => d.isNotEmpty && File('$d/$program').existsSync());
 
-  static Future<AlsaOutput?> _defaultOutput() async {
+  /// The device behind the default output; null for Bluetooth and the like.
+  static Future<AlsaOutput?> defaultOutput() async {
     // PulseAudio may run where PipeWire's tools are installed, too.
     try {
       final out = await _run('pw-dump', const []);
@@ -291,6 +327,9 @@ class LinuxExclusiveDevice implements ExclusiveDevice {
     );
     if (got != DBusRequestNameReply.primaryOwner) return false;
     _reserved = name;
+    _held
+      ..reset()
+      ..start();
     return true;
   }
 
@@ -303,7 +342,11 @@ class LinuxExclusiveDevice implements ExclusiveDevice {
     _client = _reserved = null;
     if (client == null) return;
     try {
-      if (name != null) await client.releaseName(name);
+      if (name != null) {
+        final rest = shortest - _held.elapsed;
+        if (rest > Duration.zero) await Future<void>.delayed(rest);
+        await client.releaseName(name);
+      }
     } catch (e) {
       debugPrint('pa_player: the audio device is not released: $e');
     } finally {
