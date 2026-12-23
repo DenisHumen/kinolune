@@ -1,0 +1,41 @@
+{
+  "entries": [
+    {
+      "message": "Started media server.",
+      "pid": 1234,
+      "priority": 6,
+      "time": "2026-12-20T11:10:00Z"
+    },
+    {
+      "message": "Library scan started: 1 204 items",
+      "pid": 1234,
+      "priority": 6,
+      "time": "2026-12-20T11:11:00Z"
+    },
+    {
+      "message": "Slow disk read on /var/srv/media: 2.4 s",
+      "pid": 1234,
+      "priority": 4,
+      "time": "2026-12-20T11:19:00Z"
+    },
+    {
+      "message": "Library scan finished in 9 min",
+      "pid": 1234,
+      "priority": 6,
+      "time": "2026-12-20T11:20:00Z"
+    },
+    {
+      "message": "Transcoder exited with code 1, retrying",
+      "pid": 1234,
+      "priority": 3,
+      "time": "2026-12-20T11:48:00Z"
+    },
+    {
+      "message": "Playback started: client 192.0.2.10",
+      "pid": 1234,
+      "priority": 6,
+      "time": "2026-12-20T11:49:00Z"
+    }
+  ],
+  "unit": "alpha-media.service"
+}
