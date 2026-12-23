@@ -10,6 +10,11 @@
 //   minutes, whatever the two above do.
 //
 // Without Kinolune+ (or its read-only month) not one request goes out.
+//
+// SUB-039: the same open request carries the remote for devices away from
+// home: who else listens and the sealed frames go to the core, what the core
+// made ready is posted. That needs no cloud sync, only Kinolune+, a family
+// and the app in front.
 import Foundation
 import PACore
 import UIKit
@@ -45,6 +50,13 @@ final class CloudSync: ObservableObject {
     private var retrying: Task<Void, Never>?
     private var ticking: Task<Void, Never>?
     private var news: Task<Void, Never>?
+    /// This device's id in its family; nil: it has none.
+    private var familyID: String?
+    /// Whom the open news take the remote's frames for; nil: nobody.
+    private var peer: String?
+    private var posting: Task<Void, Never>?
+    /// The core is told in order.
+    private let telling = DispatchQueue(label: "app.kinolune.tv.away", qos: .userInitiated)
 
     init(account: AccountModel, pace: Pace = Pace()) {
         self.account = account
@@ -61,6 +73,11 @@ final class CloudSync: ObservableObject {
         guard self.service == nil, let service else { return }
         self.service = service
         await call { try service.cloudSync() }
+        service.listenAway { [weak self] body in
+            Task { @MainActor in self?.post(body) }
+        }
+        allowAway()
+        await readFamily()
         tick()
         listen()
         await runNow()
@@ -125,13 +142,16 @@ final class CloudSync: ObservableObject {
     /// The family got its key: what waited for it can go.
     func familyChanged() {
         if status.lastError == "unpaired" { changed() }
+        Task {
+            await readFamily()
+            listen()
+        }
     }
 
     func resume() {
         foreground = true
         // A new request: the old one may be long dead.
-        news?.cancel()
-        news = nil
+        closeNews()
         listen()
         go()
         Task { await account.refreshIfOlder(than: 15 * 60) }
@@ -183,8 +203,9 @@ final class CloudSync: ObservableObject {
     }
 
     private func accountChanged() {
+        allowAway()
         let can = can
-        guard can != could else { return }
+        guard can != could else { return listen() }
         could = can
         if can {
             blocked = nil
@@ -209,26 +230,28 @@ final class CloudSync: ObservableObject {
     /// there is none.
     private func listen() {
         could = can
-        guard foreground, can, !status.readOnly else {
-            news?.cancel()
-            news = nil
-            return
-        }
+        let peer = remotePeer
+        guard foreground, peer != nil || (can && !status.readOnly) else { return closeNews() }
+        // Paired or bought just now, or no longer: another request.
+        if news != nil, peer != self.peer { closeNews() }
         guard news == nil else { return }
+        self.peer = peer
         news = Task { [weak self] in
             var lost = 0
             while !Task.isCancelled {
                 do {
-                    guard let stream = try await self?.account.cloudNews() else { return }
-                    for try await number in stream {
+                    guard let stream = try await self?.account.cloudNews(peer: peer) else { return }
+                    for try await event in stream {
+                        guard !Task.isCancelled else { return }
                         lost = 0
-                        self?.heard(number)
+                        self?.heard(event)
                     }
                 } catch let e as AccountError {
                     lost += 1
                     if Self.refusals.contains(e.code) { self?.refused() }
                 } catch { lost += 1 }
                 guard let self, !Task.isCancelled else { return }
+                tellHere([])
                 // Closed in good order (the token ran out, a new version of
                 // the backend): soon, a little apart from everybody else.
                 let wait = lost == 0 ? .seconds(1) : backoff(lost)
@@ -237,9 +260,63 @@ final class CloudSync: ObservableObject {
         }
     }
 
-    private func heard(_ number: Int64) {
-        guard number != seen else { return }
-        seen = number
-        go()
+    private func heard(_ event: CloudEvent) {
+        switch event {
+        case let .writes(number):
+            guard can, number != seen else { return }
+            seen = number
+            go()
+        case let .here(devices): tellHere(devices)
+        case let .remote(json):
+            guard peer != nil, let service else { return }
+            telling.async { service.awayFrame(json) }
+        }
+    }
+
+    private func closeNews() {
+        news?.cancel()
+        news = nil
+        // Without the news nobody can be reached away from home.
+        tellHere([])
+        peer = nil
+    }
+
+    // MARK: The remote away from home
+
+    private var remotePeer: String? {
+        account.backend != nil && account.entitlements.allows(.remoteControl) ? familyID : nil
+    }
+
+    private func readFamily() async {
+        guard let service else { return }
+        familyID = await Task.detached { service.isPaired ? service.deviceID : nil }.value
+    }
+
+    /// The core asks the same question before a frame goes that way.
+    private func allowAway() {
+        guard let service else { return }
+        let allowed = account.entitlements.allows(.remoteControl)
+        let until = account.plus.until
+        telling.async { service.allowAway(allowed, until: until) }
+    }
+
+    private func tellHere(_ devices: [String]) {
+        guard peer != nil, let service else { return }
+        telling.async { service.awayHere(devices) }
+    }
+
+    /// Frames go one after another, as the keys were pressed. One that
+    /// waited too long is old: the other device would not take it.
+    private func post(_ body: String) {
+        let since = ContinuousClock.now
+        posting = Task { [weak self, before = posting] in
+            await before?.value
+            guard let self, since.duration(to: .now) < .seconds(8) else { return }
+            do {
+                try await account.postRemote(Data(body.utf8))
+            } catch let e as AccountError where Self.refusals.contains(e.code) {
+                refused()
+            } catch {}
+        }
     }
 }
