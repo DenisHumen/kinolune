@@ -74,11 +74,40 @@ func (m *Model) temp(d client.Drive) string {
 	return m.t("disk.temp_c", "n", int(math.Round(*d.Health.Temp)))
 }
 
-func (m *Model) driveWord(d client.Drive) string {
-	if driveLevel(d) == bad {
+func (m *Model) driveWord(d client.Drive) string { return m.healthWord(d.Health) }
+
+func (m *Model) healthWord(h client.Health) string {
+	if healthLevel(h) == bad {
 		return m.t("disk.health.failing")
 	}
-	return m.word(driveLevel(d))
+	return m.word(healthLevel(h))
+}
+
+// sick is «▲ Требует внимания» of a disk offered for a pool, "" when there is
+// nothing to warn about.
+func (m *Model) sick(c client.Candidate) string {
+	if lv := healthLevel(c.Health); lv == warn || lv == bad {
+		return lv.sign() + " " + m.healthWord(c.Health)
+	}
+	return ""
+}
+
+// sickRow stands under such a disk in a list to choose from.
+func (m *Model) sickRow(c client.Candidate) []row {
+	if s := m.sick(c); s != "" {
+		return []row{{text: "      " + m.cut(s, bodyW-6)}}
+	}
+	return nil
+}
+
+// sickPick warns about the picked disks.
+func (m *Model) sickPick(list ...client.Candidate) []row {
+	for _, c := range list {
+		if m.sick(c) != "" {
+			return m.para(warn.sign() + " " + m.t("tui.sick_pick"))
+		}
+	}
+	return nil
 }
 
 func (m *Model) storagePage() *page {

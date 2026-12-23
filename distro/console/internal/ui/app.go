@@ -181,7 +181,7 @@ func (m *Model) reach() tea.Cmd {
 		return then{always: true, fn: func() tea.Cmd {
 			m.probe = false
 			if err != nil {
-				m.down = true
+				m.lose()
 				return nil
 			}
 			m.info = info
@@ -235,9 +235,9 @@ func (m *Model) onTick() tea.Cmd {
 		return nil
 	}
 	if m.login != nil {
-		return nil
+		return m.endLocked()
 	}
-	if now.Sub(m.lastKey) >= idleLimit {
+	if m.Idle() {
 		if len(m.ops) > 0 {
 			m.toLogin("tui.locked", true)
 			return nil
@@ -245,6 +245,22 @@ func (m *Model) onTick() tea.Cmd {
 		return m.leave("login.expired")
 	}
 	return m.refresh(false)
+}
+
+// lose shows that alpha-admin does not answer; the help would hide it.
+func (m *Model) lose() { m.down, m.help = true, false }
+
+// endLocked closes a locked session once nothing works in it any more. What
+// the work ended with is told to the same person after the next log-in: the
+// screen may stand where anybody sees it.
+func (m *Model) endLocked() tea.Cmd {
+	if m.login == nil || !m.login.locked || len(m.ops) > 0 || m.busy || m.down {
+		return nil
+	}
+	said, bad := m.msg, m.msgBad
+	cmd := m.leave("login.expired")
+	m.login.said, m.login.saidBad = said, bad
+	return cmd
 }
 
 // do runs work outside Update and after inside it, unless the session ended.
@@ -278,8 +294,15 @@ func (m *Model) changeOr(method, path string, body, out any, ok func() tea.Cmd, 
 					return cmd
 				}
 			}
-			return m.fail(err)
+			cmd := m.fail(err)
+			if errors.Is(err, client.ErrTimeout) {
+				// The change may have been made: show how things are.
+				m.overtake()
+				cmd = tea.Batch(cmd, m.refresh(true))
+			}
+			return cmd
 		}
+		m.overtake()
 		var cmd tea.Cmd
 		if ok != nil {
 			cmd = ok()
@@ -302,7 +325,9 @@ func (m *Model) long(title func() string, work func(ctx context.Context) error, 
 					break
 				}
 			}
-			return after(err)
+			m.overtake()
+			cmd := after(err)
+			return tea.Batch(cmd, m.endLocked())
 		}}
 	}
 }
@@ -311,7 +336,7 @@ func (m *Model) long(title func() string, work func(ctx context.Context) error, 
 func (m *Model) fail(err error) tea.Cmd {
 	switch code := client.Code(err); {
 	case errors.Is(err, client.ErrDown):
-		m.down = true
+		m.lose()
 		m.tried = m.o.Now()
 		return nil
 	case code == "unauthorized", code == "csrf":
@@ -344,6 +369,14 @@ func (m *Model) errText(err error) string {
 	return s
 }
 
+// readErr is errText of a request that only reads: asking again is harmless.
+func (m *Model) readErr(err error) string {
+	if errors.Is(err, client.ErrTimeout) {
+		return m.t("tui.no_answer")
+	}
+	return m.errText(err)
+}
+
 func (m *Model) say(s string, bad bool) { m.msg, m.msgBad = s, bad }
 
 // leave closes the session on the server and returns to the log-in.
@@ -373,15 +406,23 @@ type page struct {
 	right func() string // at the end of the title line
 	rows  func() []row
 	needs []string // sources to keep fresh
+	also  []string // sources asked only when the person wants fresh data
 	form  *kit.Form
 	focus string // id of the chosen row
 	top   int    // the first line shown
-	wide  bool   // without the menu (journal)
+	// free is the row that was chosen when the person scrolled: the page does
+	// not return to it by itself. scrolled: just now, before the next draw.
+	// hidden: the chosen row was out of sight at the last draw.
+	free             string
+	scrolled, hidden bool
+	wide             bool // without the menu (journal)
 	// confirm: what happens cannot be undone by pressing a key again. Keys
 	// held since the last screen and mouse clicks do nothing here.
 	confirm bool
 	born    time.Time
 	key     func(k string) (tea.Cmd, bool)
+	// touched runs before the mouse moves the focus.
+	touched func()
 	// opened runs when the page comes up; back replaces Esc.
 	opened func() tea.Cmd
 	back   func() tea.Cmd
@@ -393,6 +434,7 @@ type page struct {
 type row struct {
 	id   string
 	text string
+	full string // the text not cut to the screen, for the plain mode
 	bold bool
 	dim  bool
 	verb string // what Enter does, a tui.k.* key
@@ -404,11 +446,11 @@ type row struct {
 }
 
 func (m *Model) page() *page {
-	if m.login != nil {
-		return m.login.page
-	}
 	if m.quit != nil {
 		return m.quit
+	}
+	if m.login != nil {
+		return m.login.page
 	}
 	st := m.stacks[m.sec]
 	if len(st) == 0 {
@@ -501,10 +543,24 @@ func (m *Model) goTo(sec int, p *page) tea.Cmd {
 	return m.refresh(false)
 }
 
+// rowsOf are the rows of p, with a note when they could not be refreshed. In a
+// log the note stands at the end, where the newest lines are.
+func (m *Model) rowsOf(p *page) []row {
+	rows := p.rows()
+	note := m.aged(p)
+	switch {
+	case note == nil:
+		return rows
+	case p.wide:
+		return append(append(rows, row{}), note...)
+	}
+	return append(append(note, row{}), rows...)
+}
+
 // chosen returns the rows of p and the index of the focused one, -1 when
 // nothing can be chosen.
 func (m *Model) chosen(p *page) ([]row, int) {
-	rows := p.rows()
+	rows := m.rowsOf(p)
 	first := -1
 	for i, r := range rows {
 		if r.id == "" {
@@ -533,24 +589,26 @@ func (m *Model) chosen(p *page) ([]row, int) {
 	return rows, first
 }
 
-// step moves the focus by n choosable rows; without a next one the page
-// scrolls.
+// step moves the focus by n choosable rows; without a next one, or while the
+// focus is still out of sight that way, the page scrolls.
 func (m *Model) step(p *page, n int) {
 	rows, at := m.chosen(p)
 	dir := 1
 	if n < 0 {
 		dir, n = -1, -n
 	}
-	moved := false
-	for i := at + dir; at >= 0 && i >= 0 && i < len(rows) && n > 0; i += dir {
-		if rows[i].id != "" {
-			p.focus = rows[i].id
-			moved = true
-			n--
+	was := p.focus
+	if !p.hidden || (at < p.top) != (dir < 0) {
+		for i, left := at+dir, n; at >= 0 && i >= 0 && i < len(rows) && left > 0; i += dir {
+			if rows[i].id != "" {
+				p.focus = rows[i].id
+				left--
+			}
 		}
 	}
-	if !moved {
-		p.top += dir * max(n, 1)
+	if p.focus == was {
+		p.top = max(0, min(p.top+dir*n, len(rows)-m.bodyH()))
+		p.free, p.scrolled = p.focus, true
 	}
 }
 
@@ -568,14 +626,17 @@ func (m *Model) onKey(k tea.KeyMsg) tea.Cmd {
 		m.nextLang()
 		return nil
 	}
+	if m.small() {
+		return nil // nobody sees what a key would do
+	}
+	if m.help {
+		m.help = false
+		return nil
+	}
 	if m.down && m.quit == nil {
 		if s == "enter" || s == "f5" {
 			return m.reach()
 		}
-		return nil
-	}
-	if m.help {
-		m.help = false
 		return nil
 	}
 	p := m.page()
@@ -585,7 +646,7 @@ func (m *Model) onKey(k tea.KeyMsg) tea.Cmd {
 	}
 	if s == "f5" && m.login == nil {
 		m.msg = ""
-		return m.refresh(true)
+		return m.reload()
 	}
 	if m.inMenu && m.login == nil && m.quit == nil {
 		return m.menuKey(s)
@@ -603,6 +664,17 @@ func (m *Model) onKey(k tea.KeyMsg) tea.Cmd {
 		}
 		if cmd, ok := p.key(q); ok {
 			return cmd
+		}
+	}
+	if p.hidden {
+		switch s {
+		case "up", "down", "tab", "shift+tab", "pgup", "pgdown", "home", "end", "esc", "left", "?", ",":
+		default:
+			// The key is for a row the person does not see: show it first.
+			p.free, p.hidden = "", false
+			if !typing || s == "enter" {
+				return nil
+			}
 		}
 	}
 	switch s {
@@ -623,7 +695,6 @@ func (m *Model) onKey(k tea.KeyMsg) tea.Cmd {
 			break
 		}
 		if s == "home" {
-			p.top = 0
 			m.step(p, -len(rows))
 		} else {
 			m.step(p, len(rows))
@@ -736,16 +807,17 @@ func (m *Model) nextLang() {
 	m.msg = ""
 }
 
-// askQuit is the question behind Ctrl+C.
+// askQuit is the question behind Ctrl+C. The server's own screen does not
+// leave the log-in, locked or not.
 func (m *Model) askQuit() tea.Cmd {
-	if m.quit != nil {
+	switch {
+	case m.o.Kiosk && m.login != nil:
 		return nil
-	}
-	if m.login != nil && !m.login.locked {
-		if m.o.Kiosk {
-			return nil
-		}
+	case m.login != nil && !m.login.locked,
+		m.small() && !m.o.Kiosk && !m.Working(): // no room for the question
 		return m.exit()
+	case m.quit != nil:
+		return nil
 	}
 	m.help = false
 	m.quit = m.confirmPage(func() string { return m.t("tui.quit_q") }, func() []string {
@@ -773,15 +845,21 @@ type hit struct {
 }
 
 func (m *Model) onMouse(e tea.MouseMsg) tea.Cmd {
-	if e.Action != tea.MouseActionPress || m.help || m.down {
+	if e.Action != tea.MouseActionPress || m.help || m.down || m.small() {
 		return nil
 	}
 	p := m.page()
+	touch := func() {
+		if p.touched != nil {
+			p.touched()
+		}
+	}
 	switch e.Button {
 	case tea.MouseButtonWheelUp, tea.MouseButtonWheelDown:
 		n := 1
 		if e.Button == tea.MouseButtonWheelUp {
 			n = -1
+			touch()
 		}
 		if !m.inMenu || m.login != nil || m.quit != nil {
 			m.step(p, n)
@@ -798,8 +876,10 @@ func (m *Model) onMouse(e tea.MouseMsg) tea.Cmd {
 				m.sec, m.inMenu, m.msg = h.section, true, ""
 				return m.refresh(false)
 			}
+			touch()
 			again := !m.inMenu && p.focus == h.id
 			p.focus, m.inMenu = h.id, false
+			p.free, p.hidden = h.id, false // the lines stay under the pointer
 			if !again || p.confirm {
 				return nil
 			}
@@ -854,7 +934,7 @@ func (m *Model) indented(s string) []row {
 	return out
 }
 
-// a replaces signs and frames where the terminal has no UTF-8.
+// a leaves only ASCII where the terminal has no UTF-8.
 func (m *Model) a(s string) string {
 	if m.o.ASCII {
 		return kit.ASCII(s)

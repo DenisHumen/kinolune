@@ -222,12 +222,17 @@ func (m *Model) connectionPage(uuid string) *page {
 		rows = append(rows, row{})
 		path := "/network/connections/" + url.PathEscape(uuid)
 		if !c.Active {
-			return append(rows, button("up", m.t("net.up_btn"), "tui.k.run", func() tea.Cmd { return m.change("POST", path+"/up", nil, nil, m.saved) }))
+			return append(rows, button("up", m.t("net.up_btn"), "tui.k.run", func() tea.Cmd {
+				return m.change("POST", path+"/up", nil, nil, func() tea.Cmd {
+					m.say(m.t("tui.net_up", "name", c.ID), false)
+					return nil
+				})
+			}))
 		}
 		return append(rows, button("down", more(m.t("net.down")), "tui.k.run", func() tea.Cmd {
 			return m.push(m.ask(func() string { return m.t("net.down_named", "name", c.ID) + "?" },
 				func() []string { return []string{m.t("tui.net_down_warn")} },
-				func() string { return m.t("net.down") }, "POST", path+"/down", nil, func() string { return m.t("common.saved") }))
+				func() string { return m.t("net.down") }, "POST", path+"/down", nil, func() string { return m.t("tui.net_down", "name", c.ID) }))
 		}))
 	}
 	return p

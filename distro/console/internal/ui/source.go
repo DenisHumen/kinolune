@@ -4,6 +4,8 @@ package ui
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -20,7 +22,12 @@ type source struct {
 	val     any // the last good answer
 	err     error
 	at      time.Time // of the last answer, good or not
+	good    time.Time // of the last good one
 	loading bool
+	// seq counts the requests: only the answer to the last one counts.
+	seq int
+	// loud is the page where the person asked for fresh data.
+	loud *page
 }
 
 func answer[T any]() any { return new(T) }
@@ -71,10 +78,35 @@ func data[T any](m *Model, key string) *T {
 func (m *Model) lost(keys ...string) string {
 	for _, k := range keys {
 		if s := m.source(k); s.val == nil && s.err != nil {
-			return m.errText(s.err)
+			return m.readErr(s.err)
 		}
 	}
 	return ""
+}
+
+// aged tells since when the data of a page are old, nil while all of it is
+// refreshed.
+func (m *Model) aged(p *page) []row {
+	var old *source
+	for _, k := range slices.Concat(p.needs, p.also) {
+		if s := m.src[k]; s != nil && s.failing() && (old == nil || s.good.Before(old.good)) {
+			old = s
+		}
+	}
+	if old == nil {
+		return nil
+	}
+	at := old.good.Local().Format("15:04")
+	if m.o.Now().Sub(old.good) >= 12*time.Hour {
+		at = m.when(old.good)
+	}
+	return m.para(warn.sign() + " " + m.t("tui.stale", "time", at) + " " + m.readErr(old.err))
+}
+
+// failing: there is an answer to show, but the last request brought none. No
+// server at all has a screen of its own.
+func (s *source) failing() bool {
+	return s.val != nil && s.err != nil && !errors.Is(s.err, client.ErrDown)
 }
 
 // waiting is the row of a page whose sources have not answered yet, nil when
@@ -89,6 +121,26 @@ func (m *Model) waiting(keys ...string) []row {
 		}
 	}
 	return nil
+}
+
+// reload is F5: the person is told when the data could not be refreshed.
+func (m *Model) reload() tea.Cmd {
+	p := m.page()
+	for _, k := range slices.Concat(p.needs, p.also) {
+		m.source(k).loud = p
+	}
+	return m.refresh(true)
+}
+
+// overtake drops the answers still on their way: they may be from before a
+// change that has just been made.
+func (m *Model) overtake() {
+	for _, s := range m.src {
+		if s.loading {
+			s.seq++
+			s.loading, s.at = false, time.Time{}
+		}
+	}
 }
 
 // refresh asks for what the current page needs and is not fresh; now: also
@@ -112,23 +164,38 @@ func (m *Model) refresh(now bool) tea.Cmd {
 			return
 		}
 		s.loading = true
+		s.seq++
+		seq := s.seq
 		val := s.make()
 		cmds = append(cmds, m.do(func(ctx context.Context) error { return m.c.Get(ctx, s.path, val) }, func(err error) tea.Cmd {
+			if seq != s.seq {
+				return nil
+			}
 			s.loading = false
 			s.at = m.o.Now()
 			s.err = err
+			loud := s.loud
+			s.loud = nil
 			if err == nil {
-				s.val = val
+				s.val, s.good = val, s.at
 				return nil
 			}
 			if code := client.Code(err); code == "unauthorized" || code == "csrf" || err == client.ErrDown {
 				return m.fail(err)
 			}
+			if s.val != nil && loud != nil && loud == m.page() {
+				m.say(m.readErr(err), true)
+			}
 			return nil // the pages of this source tell it
 		}))
 	}
 	done := map[string]bool{}
-	for _, k := range m.page().needs {
+	p := m.page()
+	needs := p.needs
+	if now {
+		needs = slices.Concat(needs, p.also)
+	}
+	for _, k := range needs {
 		if !done[k] {
 			ask(k, now)
 			done[k] = true

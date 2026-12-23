@@ -89,9 +89,9 @@ func (m *Model) journalPage(unit string) *page {
 	}
 	p.rows = func() []row {
 		k := key()
-		p.needs = nil
+		p.needs, p.also = nil, []string{k}
 		if follow || m.source(k).val == nil {
-			p.needs = []string{k}
+			p.needs, p.also = p.also, nil
 		}
 		if w := m.waiting(k); w != nil {
 			return w
@@ -117,10 +117,12 @@ func (m *Model) journalPage(unit string) *page {
 			}
 			at := e.Time.Local().Format("15:04:05")
 			line := at + " " + kit.Pad(m.a(sign), kit.Width(m.a("■"))) + " " + strings.ReplaceAll(e.Message, "\n", " ")
-			rows = append(rows, button(id, m.cut(line, minW-2), "tui.k.open", func() tea.Cmd {
+			r := button(id, m.cut(line, minW-2), "tui.k.open", func() tea.Cmd {
 				follow = false
 				return m.push(m.entryPage(unit, e))
-			}))
+			})
+			r.full = line
+			rows = append(rows, r)
 		}
 		if len(rows) == 0 {
 			return []row{{text: m.t("sys.journal_empty")}}
@@ -130,6 +132,7 @@ func (m *Model) journalPage(unit string) *page {
 		}
 		return rows
 	}
+	p.touched = func() { follow = false }
 	p.key = func(k string) (tea.Cmd, bool) {
 		switch k {
 		case "e":

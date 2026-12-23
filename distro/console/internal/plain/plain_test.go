@@ -110,3 +110,88 @@ func TestDown(t *testing.T) {
 		t.Error(out)
 	}
 }
+
+// clocked is a talk with a clock: wait is how long each answer takes.
+func clocked(t *testing.T, api *fake.Server, ascii bool, timers bool, answers []string, wait map[int]time.Duration) string {
+	t.Helper()
+	var out strings.Builder
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	i := 0
+	next := func() (string, error) {
+		if i == len(answers) {
+			return "", io.EOF
+		}
+		now = now.Add(wait[i])
+		i++
+		return answers[i-1], nil
+	}
+	m := ui.New(ui.Options{Client: api.Client(), Lang: "en", ASCII: ascii, Still: true, Now: func() time.Time { return now }})
+	var expired chan struct{}
+	at := IO{Out: &out, Line: next, Secret: next, After: func(time.Duration) <-chan time.Time { return nil }}
+	if timers {
+		// The timer fires while the answer is still being typed.
+		at.After = func(d time.Duration) <-chan time.Time {
+			if d <= 0 || d > 10*time.Minute {
+				t.Error("waits for", d)
+			}
+			c := make(chan time.Time, 1)
+			if wait[i] >= d {
+				expired = make(chan struct{})
+				c <- now
+			}
+			return c
+		}
+		at.Line = func() (string, error) {
+			if expired != nil {
+				for api.Sessions() > 0 { // closed without waiting for the line
+					time.Sleep(time.Millisecond)
+				}
+				expired = nil
+			}
+			return next()
+		}
+	}
+	if err := Run(m, at); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+// Ten minutes without an answer end the session; the late answer does nothing.
+func TestIdle(t *testing.T) {
+	for _, timers := range []bool{false, true} {
+		api := fake.New(t).Home()
+		out := clocked(t, api, false, timers, []string{fake.User, fake.Password, "9", "1", fake.User, fake.Password, "0"},
+			map[int]time.Duration{2: 9 * time.Minute, 3: 10 * time.Minute})
+		if sent := api.Sent(); len(sent) != 0 {
+			t.Error("sent", sent)
+		}
+		if !strings.Contains(out, "The session has ended") || strings.Count(out, "Kinolune OS") < 1 {
+			t.Error(out)
+		}
+		if timers != strings.Contains(out, "Press Enter.") {
+			t.Error(out)
+		}
+	}
+}
+
+// Without UTF-8 nothing but ASCII is printed.
+func TestASCIIBytes(t *testing.T) {
+	const evil = "nas\u045b2J\u045d0;x Архив"
+	api := fake.New(t).Home()
+	api.Edit("info", func(d map[string]any) { d["hostname"] = evil })
+	api.Edit("journal", func(d map[string]any) {
+		for _, e := range d["entries"].([]any) {
+			e.(map[string]any)["message"] = evil
+		}
+	})
+	out := clocked(t, api, true, false, []string{fake.User, fake.Password, "8", "1", "0", "0", "5", "0", "0"}, nil)
+	if !strings.Contains(out, "nas?2J?0;x") {
+		t.Error(out)
+	}
+	for _, b := range []byte(out) {
+		if b >= 0x7f {
+			t.Fatalf("byte %#x in %q", b, out)
+		}
+	}
+}

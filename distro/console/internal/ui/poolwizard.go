@@ -180,8 +180,12 @@ func (m *Model) wizard() *page {
 			}
 			rows = append(rows, row{id: c.ID, text: box + m.cols(9, shortDev(c.Device), 9, m.bytes(c.Size), 17, c.Model, m.cut(tail, 13)),
 				toggle: func() tea.Cmd { w.toggle(c.ID); return nil }})
+			rows = append(rows, m.sickRow(c)...)
 		}
 		rows = append(rows, row{})
+		if x := m.sickPick(m.picked(w)...); x != nil {
+			rows = append(append(rows, x...), row{})
+		}
 		rows = append(rows, m.indented(m.t("tui.pick_hint"))...)
 		return append(rows, row{}, button("next", m.t("tui.next"), "tui.k.next", func() tea.Cmd {
 			if len(m.picked(w)) == 0 {
@@ -299,8 +303,12 @@ func (m *Model) wizardErase(w *newPool) *page {
 		rows := append(m.para(m.t("pool.erase_warning")), row{})
 		list := m.picked(w)
 		for _, c := range list {
+			what := m.contents(c)
+			if s := m.sick(c); s != "" {
+				what = s + ", " + what
+			}
 			rows = append(rows, row{text: "  " + m.cols(9, shortDev(c.Device), 9, m.bytes(c.Size), 17, c.Model, m.serialEnd(c.ID))},
-				row{text: m.cut("      "+m.contents(c), bodyW), dim: true})
+				row{text: m.cut("      "+what, bodyW), dim: true})
 		}
 		fields := m.formRows(f)
 		rows = append(rows, row{}, fields[0], row{})
@@ -309,6 +317,10 @@ func (m *Model) wizardErase(w *newPool) *page {
 		title := f.Value("name")
 		if title == "" {
 			title = "…"
+		}
+		if len(rows)+2 > m.bodyH() {
+			// The warning at the top is out of sight here.
+			rows = append(append(rows, row{}), m.para(m.t("pool.erase_warning"))...)
 		}
 		return append(rows, row{}, button("go", m.t("pool.create_named", "name", title), "tui.k.run", func() tea.Cmd { return m.create(w, p) }))
 	}
@@ -417,6 +429,7 @@ func (m *Model) replacePage(name string) *page {
 					pick = c.ID
 					return nil
 				}})
+			rows = append(rows, m.sickRow(c)...)
 		}
 		rows = append(rows, row{})
 		if disk == nil {
@@ -424,7 +437,8 @@ func (m *Model) replacePage(name string) *page {
 		}
 		dev := shortDev(disk.Device)
 		rows = append(rows, m.para(m.t("pool.replace_erase"))...)
-		rows = append(rows, row{text: "  " + m.cut(dev+": "+m.contents(*disk), bodyW-2), dim: true}, row{})
+		rows = append(rows, row{text: "  " + m.cut(dev+": "+m.contents(*disk), bodyW-2), dim: true})
+		rows = append(append(rows, m.sickPick(*disk)...), row{})
 		rows = append(rows, m.para(m.t("tui.type_disk", "name", dev))...)
 		rows = append(rows, m.formRows(f)...)
 		return append(rows, row{}, button("go", m.t("pool.replace_named"), "tui.k.run", func() tea.Cmd {

@@ -50,7 +50,29 @@ func TestTextFits(t *testing.T) {
 	}
 }
 
+func TestWrapLongWord(t *testing.T) {
+	path := strings.Repeat("папка/", 20)
+	got := Wrap("open "+path+" failed", 12)
+	for _, l := range got {
+		if lipgloss.Width(l) > 12 || l == "" {
+			t.Errorf("%q", l)
+		}
+	}
+	if s := strings.Join(got, ""); !strings.Contains(s, path) || !strings.HasSuffix(s, "failed") {
+		t.Errorf("%q", got)
+	}
+	if got := Wrap("a\n\nb", 3); !slices.Equal(got, []string{"a", "", "b"}) {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestASCII(t *testing.T) {
+	if got := ASCII("nas\u045b2J, Архив 世 a\u00a0b \x7f"); got != "nas?2J, ????? ? a b ?" {
+		t.Errorf("%q", got)
+	}
+	if got := Signs("● Архив"); got != "[ok] Архив" {
+		t.Errorf("%q", got)
+	}
 	got := ASCII("● ok │ ▲   media … ──")
 	for _, r := range got {
 		if r > 127 {

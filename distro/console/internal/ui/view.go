@@ -14,6 +14,9 @@ import (
 // size counts as 80x24.
 func (m *Model) size() (int, int) { return m.w, m.h }
 
+// small tells that the screen has no room for the pages.
+func (m *Model) small() bool { return m.w < minW || m.h < minH }
+
 // bodyH is the height of the list of a page.
 func (m *Model) bodyH() int {
 	// header, blank, title, blank … message, rule, keys
@@ -24,7 +27,7 @@ func (m *Model) bodyH() int {
 func (m *Model) View() string {
 	w, h := m.size()
 	m.hits = m.hits[:0]
-	if w < minW || h < minH {
+	if m.small() {
 		out := kit.Wrap(m.a(m.t("tui.small", "w", w, "h", h)), max(w, 10))
 		return strings.Join(out[:min(len(out), max(h, 1))], "\n")
 	}
@@ -35,7 +38,7 @@ func (m *Model) View() string {
 		lines = m.frame(m.helpLines(), m.keyLine("tui.k.anykey"))
 	case m.down && m.quit == nil:
 		lines = m.downLines()
-	case m.login != nil && m.quit == nil:
+	case m.login != nil:
 		lines = m.loginLines()
 	default:
 		lines = m.pageLines(left)
@@ -47,6 +50,9 @@ func (m *Model) View() string {
 		}
 	}
 	out := strings.Join(lines, "\n")
+	if m.o.ASCII {
+		out = kit.ASCII(out) // also what was typed into a field
+	}
 	if m.o.Console {
 		out = kit.Console(out)
 	}
@@ -133,11 +139,13 @@ func paint(s string) string {
 	return s
 }
 
-// list draws the visible part of the rows of p in h lines and keeps the
-// focus in it. up and down tell what is hidden.
+// list draws the visible part of the rows of p in h lines. The focus is in
+// it unless the person scrolled away from it. up and down tell what is hidden.
 func (m *Model) list(p *page, w, h int, active bool) (lines []string, up, down bool, ids []string) {
 	rows, at := m.chosen(p)
-	if at >= 0 {
+	out := func() bool { return at >= 0 && (at < p.top || at >= p.top+h) }
+	if at >= 0 && (p.free != p.focus || out() && !p.scrolled && !p.hidden) {
+		p.free = ""
 		first, last := true, true
 		for i, r := range rows {
 			if r.id != "" && i < at {
@@ -159,6 +167,7 @@ func (m *Model) list(p *page, w, h int, active bool) (lines []string, up, down b
 		}
 	}
 	p.top = max(0, min(p.top, len(rows)-h))
+	p.scrolled, p.hidden = false, out()
 	for i := p.top; i < len(rows) && i < p.top+h; i++ {
 		lines = append(lines, m.draw(rows[i], active && i == at, w))
 		ids = append(ids, rows[i].id)
@@ -286,11 +295,19 @@ func (m *Model) keysOf(p *page) string {
 	return m.keyLine("tui.k.move", r.verb, p.hint, "tui.k.back", "tui.k.help")
 }
 
-// loginLines is the log-in: one column in the middle.
+// loginLines is the log-in: one column in the middle. The question about
+// leaving a locked screen stands in its place, without the menu: nobody has
+// logged in.
 func (m *Model) loginLines() []string {
-	p := m.login.page
+	p := m.page()
 	rows, at := m.chosen(p)
 	body := make([]string, 4, m.h)
+	keys := m.keyLine("tui.k.field", "tui.k.login", m.langKey(), m.shellKey())
+	if m.quit != nil {
+		rows = append([]row{{text: p.title(), bold: true}, {}}, rows...)
+		at += 2
+		keys = m.keyLine("tui.k.move", "tui.k.run", "tui.k.back")
+	}
 	for i, r := range rows {
 		pad := loginX
 		if r.id == "" {
@@ -300,7 +317,7 @@ func (m *Model) loginLines() []string {
 		}
 		body = append(body, strings.Repeat(" ", pad)+m.draw(r, i == at, minW-pad))
 	}
-	return m.frame(body, m.keyLine("tui.k.field", "tui.k.login", m.langKey(), m.shellKey()))
+	return m.frame(body, keys)
 }
 
 func (m *Model) langKey() string {

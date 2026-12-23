@@ -254,6 +254,8 @@ func TestUpdateApply(t *testing.T) {
 	a.press1("apply")
 	a.api.ForgetTokens() // the page stood open too long
 	a.press1("ok")
+	a.has("Установить обновление 45.20261218.1?", "Подтверждение устарело")
+	a.press1("ok")
 	a.has("Устанавливаю обновление и перезагружаюсь…")
 	a.sent(`POST /system/update/apply {"when":"now"}`, `POST /system/update/apply {"when":"now"}`,
 		`POST /system/update/apply {"confirm":"t3","when":"now"}`, `POST /system/update/apply {"when":"now"}`,

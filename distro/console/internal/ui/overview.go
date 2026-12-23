@@ -39,8 +39,10 @@ func poolLevel(p client.Pool) level {
 	return ok
 }
 
-func driveLevel(d client.Drive) level {
-	switch d.Health.Status {
+func driveLevel(d client.Drive) level { return healthLevel(d.Health) }
+
+func healthLevel(h client.Health) level {
+	switch h.Status {
 	case "ok":
 		return ok
 	case "warning":
@@ -280,12 +282,12 @@ func (m *Model) attention() []row {
 		}
 		return rows
 	}
-	// «В порядке» only when everything has answered.
+	// «В порядке» only when everything has answered, the last time too.
 	for _, k := range menuSources {
-		if s := m.source(k); s.val == nil {
-			if s.err != nil {
-				return []row{m.state(unknown, m.word(unknown))}
-			}
+		switch s := m.source(k); {
+		case s.err != nil:
+			return []row{m.state(unknown, m.word(unknown))}
+		case s.val == nil:
 			return []row{{text: m.t("common.loading"), dim: true}}
 		}
 	}

@@ -35,12 +35,22 @@ func Truncate(s string, w int) string {
 	return lipgloss.NewStyle().MaxWidth(w).Render(s)
 }
 
-// Wrap breaks s into lines of at most w columns at spaces.
+// Wrap breaks s into lines of at most w columns at spaces; a word wider than
+// a line (a path, an address) is split, never lost.
 func Wrap(s string, w int) []string {
 	var out []string
 	for _, para := range strings.Split(s, "\n") {
 		line := ""
 		for _, word := range strings.Fields(para) {
+			for w > 0 && lipgloss.Width(word) > w {
+				if line != "" {
+					out = append(out, line)
+					line = ""
+				}
+				n := prefix(word, w)
+				out = append(out, word[:n])
+				word = word[n:]
+			}
 			switch {
 			case line == "":
 				line = word
@@ -54,6 +64,18 @@ func Wrap(s string, w int) []string {
 		out = append(out, line)
 	}
 	return out
+}
+
+// prefix is how many bytes of s fit into w columns, at least one character.
+func prefix(s string, w int) int {
+	used := 0
+	for i, r := range s {
+		used += lipgloss.Width(string(r))
+		if used > w && i > 0 {
+			return i
+		}
+	}
+	return len(s)
 }
 
 // Hang wraps a numbered step with its continuation lines under the text.
@@ -122,5 +144,21 @@ var consoleGlyphs = strings.NewReplacer("●", "•", "○", "-")
 // screen, does not have.
 func Console(s string) string { return consoleGlyphs.Replace(s) }
 
-// ASCII replaces frames and signs with plain characters.
-func ASCII(s string) string { return asciiGlyphs.Replace(s) }
+// Signs replaces frames and signs with plain characters; letters stay.
+func Signs(s string) string { return asciiGlyphs.Replace(s) }
+
+// ASCII is s for a terminal without UTF-8: signs become plain characters and
+// every other character a question mark. The bytes of a letter must not get
+// through: such a terminal takes some of them (0x9B, 0x9D) for control
+// sequences, and names and log lines come from outside.
+func ASCII(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r < 0x7f:
+			return r
+		case unicode.IsSpace(r):
+			return ' '
+		}
+		return '?'
+	}, Signs(s))
+}

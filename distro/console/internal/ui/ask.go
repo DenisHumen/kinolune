@@ -49,33 +49,36 @@ func (m *Model) inhibitors(list []client.Inhibitor) []row {
 
 // guarded is a request that ends with a reboot. The server answers the first
 // one with a one-time token and the work it would break; the person sees that
-// work before agreeing.
+// work before agreeing. A token lives a minute: when it is over, the page asks
+// again with the work of that moment.
 func (m *Model) guarded(path string, body map[string]any, title func() string, texts func() []string, ok func() string, after func() tea.Cmd) tea.Cmd {
-	return m.token(path, body, func(first *client.Error) tea.Cmd {
-		token := first.Confirm
-		var p *page
-		send := func(again func(error) (tea.Cmd, bool)) tea.Cmd {
-			with := map[string]any{"confirm": token}
-			maps.Copy(with, body)
-			return m.changeOr("POST", path, with, nil, func() tea.Cmd { m.close(p); return after() }, again)
+	from := m.page()
+	return m.token(path, body, func(now *client.Error) tea.Cmd {
+		if m.inMenu || m.page() != from {
+			return nil // the person went elsewhere: no question there
 		}
+		var p *page
 		p = m.confirmPage(title, texts, ok, func() tea.Cmd {
-			return send(func(err error) (tea.Cmd, bool) {
+			with := map[string]any{"confirm": now.Confirm}
+			maps.Copy(with, body)
+			return m.changeOr("POST", path, with, nil, func() tea.Cmd { m.close(p); return after() }, func(err error) (tea.Cmd, bool) {
 				if client.Code(err) != "confirmation_invalid" {
 					return nil, false
 				}
-				// The page stood open longer than the token lives. The person
-				// has just agreed: a new token, once.
 				return m.token(path, body, func(next *client.Error) tea.Cmd {
-					token = next.Confirm
-					return send(nil)
+					now = next
+					p.focus, p.free, p.born = "cancel", "", m.o.Now()
+					if m.page() == p {
+						m.say(m.errText(err), true)
+					}
+					return nil
 				}), true
 			})
 		})
 		ask := p.rows
 		p.rows = func() []row {
 			rows := ask()
-			busy := m.inhibitors(first.Inhibitors)
+			busy := m.inhibitors(now.Inhibitors)
 			if len(busy) == 0 {
 				return rows
 			}

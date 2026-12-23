@@ -47,11 +47,12 @@ func (s *Server) Home() *Server {
 		}
 	})
 	s.Edit("storage", func(d map[string]any) {
-		free := func(id, dev, model string, size float64, data bool) obj {
-			return obj{"id": id, "device": "/dev/" + dev, "model": model, "size": size, "has_data": data}
+		free := func(id, dev, model string, size float64, data bool, health obj) obj {
+			return obj{"id": id, "device": "/dev/" + dev, "model": model, "size": size, "has_data": data, "health": health}
 		}
-		d["disks"] = []any{free("WDC-WD-C5678", "sdc", "WD40EFRX", 4*tb, true), free("WDC-WD-D9012", "sdd", "WD40EFRX", 4*tb, false),
-			free("Seagate-ZA-E3456", "sde", "ST8000VN004", 8*tb, false)}
+		d["disks"] = []any{free("WDC-WD-C5678", "sdc", "WD40EFRX", 4*tb, true, obj{"status": "warning", "bad_sectors": 8, "problems": []any{"bad-sectors"}}),
+			free("WDC-WD-D9012", "sdd", "WD40EFRX", 4*tb, false, obj{"status": "ok"}),
+			free("Seagate-ZA-E3456", "sde", "ST8000VN004", 8*tb, false, obj{"status": "unknown"})}
 		p := d["pools"].([]any)[0].(map[string]any)
 		p["uuid"], p["mounted"], p["size"], p["free"] = "pool-media", true, 4*tb, 1.2*tb
 	})

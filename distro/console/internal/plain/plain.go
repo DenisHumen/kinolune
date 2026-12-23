@@ -12,11 +12,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/DenisHumen/kinolune/distro/console/internal/ui"
-	"github.com/DenisHumen/kinolune/distro/console/kit"
 )
 
 // IO is where the person is.
@@ -26,6 +26,8 @@ type IO struct {
 	Line, Secret func() (string, error)
 	// User is the name for the first try, if it is known.
 	User string
+	// After is time.After, for the tests.
+	After func(time.Duration) <-chan time.Time
 }
 
 type program struct {
@@ -35,6 +37,9 @@ type program struct {
 
 // Run talks to the person until they leave or the input ends.
 func Run(m *ui.Model, at IO) error {
+	if at.After == nil {
+		at.After = time.After
+	}
 	p := &program{m, at}
 	p.run(m.Init())
 	p.print(m.Header())
@@ -66,7 +71,49 @@ func (p *program) run(cmd tea.Cmd) {
 var gaps = regexp.MustCompile(` {2,}`)
 
 func (p *program) print(s string) {
-	fmt.Fprintln(p.Out, gaps.ReplaceAllString(kit.ASCII(strings.TrimSpace(s)), "  "))
+	fmt.Fprintln(p.Out, gaps.ReplaceAllString(p.Shown(strings.TrimSpace(s)), "  "))
+}
+
+// errIdle: the session ended because nobody answered.
+var errIdle = errors.New("idle")
+
+// read waits for a line. In a session it waits as long as the full screen
+// does; an answer that comes later is not one to the question any more.
+func (p *program) read(from func() (string, error)) (string, error) {
+	if !p.LoggedIn() {
+		return from()
+	}
+	type answer struct {
+		s   string
+		err error
+	}
+	late := p.After(p.IdleIn())
+	got := make(chan answer, 1)
+	go func() {
+		s, err := from()
+		got <- answer{s, err}
+	}()
+	select {
+	case a := <-got:
+		if a.err != nil {
+			return "", a.err
+		}
+		if p.Idle() { // the machine slept, and the timer with it
+			p.run(p.Expire())
+			return "", errIdle
+		}
+		p.Touch()
+		return a.s, nil
+	case <-late:
+		p.run(p.Expire())
+		p.print("")
+		p.say()
+		p.print(p.Text("tui.p.enter"))
+		if a := <-got; a.err != nil {
+			return "", a.err
+		}
+		return "", errIdle
+	}
 }
 
 func (p *program) loop() error {
@@ -82,7 +129,7 @@ func (p *program) loop() error {
 		default:
 			err = p.page()
 		}
-		if err != nil {
+		if err != nil && !errors.Is(err, errIdle) {
 			return err
 		}
 	}
@@ -98,8 +145,8 @@ func (p *program) say() {
 // ask reads a number from 0 to n.
 func (p *program) ask(n int) (int, error) {
 	for {
-		fmt.Fprint(p.Out, p.Text("tui.p.number")+": ")
-		s, err := p.Line()
+		fmt.Fprint(p.Out, p.Shown(p.Text("tui.p.number"))+": ")
+		s, err := p.read(p.Line)
 		if err != nil {
 			return 0, err
 		}
@@ -153,12 +200,12 @@ func (p *program) login() error {
 
 func (p *program) fill(l ui.Line) error {
 	label, _, _ := strings.Cut(l.Text, ":")
-	fmt.Fprint(p.Out, kit.ASCII(label)+": ")
-	read := p.Line
+	fmt.Fprint(p.Out, p.Shown(label)+": ")
+	from := p.Line
 	if l.Secret {
-		read = p.Secret
+		from = p.Secret
 	}
-	s, err := read()
+	s, err := p.read(from)
 	if err != nil {
 		return err
 	}

@@ -191,8 +191,7 @@ func TestASCII(t *testing.T) {
 		s.go_(a)
 		v := ansi.ReplaceAllString(a.View(), "")
 		for _, r := range v {
-			// Names given by people stay as they are.
-			if r > 126 && !strings.ContainsRune("Проводное подключение", r) {
+			if r > 126 {
 				t.Errorf("%s: %q in\n%s", s.name, r, v)
 				break
 			}

@@ -52,6 +52,16 @@ func TestPluralFormsComplete(t *testing.T) {
 	}
 }
 
+// One apostrophe in Ukrainian: the typographic one.
+func TestApostrophe(t *testing.T) {
+	uk, _ := Load("uk")
+	uk.Keys(func(k, v string) {
+		if strings.Contains(v, "'") {
+			t.Errorf("uk.json %s: a straight apostrophe in %q", k, v)
+		}
+	})
+}
+
 func TestTextAndPlural(t *testing.T) {
 	ru, _ := Load("ru")
 	for n, want := range map[int]string{1: "1 диск", 3: "3 диска", 5: "5 дисков", 11: "11 дисков", 12: "12 дисков", 21: "21 диск", 114: "114 дисков"} {

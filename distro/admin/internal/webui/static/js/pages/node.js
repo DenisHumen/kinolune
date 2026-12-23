@@ -250,12 +250,17 @@ async function confirmedPost(ctx, path, body, dialog, label) {
       return e.body;
     }
   };
+  const work = (x) => JSON.stringify((x.inhibitors || []).map((i) => [i.who, i.why, i.mode]).sort());
   let first = await ask();
-  if (!first) return true;
-  const until = Date.now() + (first.expires_in || 60) * 1000;
-  if (!(await dialog(first)) || !ctx.alive()) return false;
-  // The dialog may stay open longer than the token lives; the person has just agreed.
-  if (Date.now() > until - 2000) first = await ask();
+  let agreed = null; // the work the person has agreed to interrupt
+  while (first && work(first) !== agreed) {
+    const until = Date.now() + (first.expires_in || 60) * 1000;
+    if (!(await dialog(first)) || !ctx.alive()) return false;
+    agreed = work(first);
+    // The dialog may stay open longer than the token lives. A new token comes
+    // with the work of that moment: when it is other work, ask again.
+    if (Date.now() > until - 2000) first = await ask();
+  }
   if (!first) return true;
   await post(path, { ...body, confirm: first.confirm_token }, { label });
   return true;

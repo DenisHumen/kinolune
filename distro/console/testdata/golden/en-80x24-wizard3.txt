@@ -5,7 +5,7 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Shared folders        │ Everything on the chosen disks now will be erased.
   Services        ■     │
   Network               │   sdc      4.0 TB   WD40EFRX         S/N …5678
-  Updates         ▲     │       btrfs “archive”
+  Updates         ▲     │       ▲ Needs attention, btrfs “archive”
   Users                 │   sdd      4.0 TB   WD40EFRX         S/N …9012
   Log                   │       the disk is empty
   Power                 │

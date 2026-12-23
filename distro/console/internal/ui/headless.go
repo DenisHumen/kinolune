@@ -4,6 +4,7 @@ package ui
 
 import (
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -44,8 +45,8 @@ func (m *Model) InMenu() bool { return m.login == nil && m.inMenu }
 // Message is what the last action said, once.
 func (m *Model) Message() string {
 	s := m.msg
-	if m.login != nil && m.login.err != "" {
-		s, m.login.err = m.login.err, ""
+	if m.login != nil && m.login.err != nil {
+		s, m.login.err = m.login.err(), nil
 	}
 	m.msg = ""
 	return s
@@ -75,8 +76,11 @@ func (m *Model) Section(i int) tea.Cmd {
 func (m *Model) Page() (string, []Line) {
 	p := m.page()
 	var out []Line
-	for _, r := range p.rows() {
+	for _, r := range m.rowsOf(p) {
 		l := Line{ID: r.id, Text: r.text}
+		if r.full != "" {
+			l.Text = r.full
+		}
 		if f := r.field; f != nil {
 			row := f.Row(false, r.text, 0)
 			if f.Kind == kit.Text {
@@ -98,6 +102,27 @@ func (m *Model) Page() (string, []Line) {
 	}
 	return p.title(), out
 }
+
+// Shown is s with the characters this terminal has: signs are always words
+// here, letters only go away without UTF-8.
+func (m *Model) Shown(s string) string {
+	if m.o.ASCII {
+		return kit.ASCII(s)
+	}
+	return kit.Signs(s)
+}
+
+// Idle tells that nobody has touched the keys of an open session for too long.
+func (m *Model) Idle() bool { return m.login == nil && m.IdleIn() <= 0 }
+
+// IdleIn is the time until then.
+func (m *Model) IdleIn() time.Duration { return idleLimit - m.o.Now().Sub(m.lastKey) }
+
+// Touch tells that the person is here.
+func (m *Model) Touch() { m.lastKey = m.o.Now() }
+
+// Expire ends an idle session.
+func (m *Model) Expire() tea.Cmd { return m.leave("login.expired") }
 
 // Refresh asks for everything the page shows again.
 func (m *Model) Refresh() tea.Cmd { return m.refresh(true) }

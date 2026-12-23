@@ -18,7 +18,11 @@ type loginState struct {
 	// returns to the same screen.
 	locked bool
 	user   string
-	err    string
+	// err is a function: F2 changes its language too.
+	err func() string
+	// said is what the work of the last session ended with, for user only.
+	said    string
+	saidBad bool
 }
 
 // loginW is the width of the log-in block, loginX its place.
@@ -31,12 +35,12 @@ const (
 // forms is forgotten; the section stays.
 func (m *Model) toLogin(why string, locked bool) {
 	name := m.o.User
-	if u := m.c.User(); u != "" {
-		name = u
+	if u := m.c.User(); u != "" && (locked || !m.o.Kiosk) {
+		name = u // the server's own screen shows no names to strangers
 	}
 	st := &loginState{locked: locked, user: m.c.User()}
 	if why != "" {
-		st.err = m.t(why)
+		st.err = func() string { return m.t(why) }
 	}
 	m.quit, m.help, m.msg = nil, false, ""
 	if !locked {
@@ -89,8 +93,8 @@ func (m *Model) toLogin(why string, locked bool) {
 		rows = append(rows, row{})
 		if m.busy {
 			rows = append(rows, row{text: m.t("tui.login.checking")})
-		} else if st.err != "" {
-			for _, l := range kit.Wrap(st.err, loginW-2) {
+		} else if st.err != nil {
+			for _, l := range kit.Wrap(m.a(st.err()), loginW-2) {
 				rows = append(rows, row{text: l, bold: true})
 			}
 		}
@@ -110,12 +114,12 @@ func (m *Model) forgetForms() {
 func (m *Model) tryLogin(st *loginState, f *kit.Form) tea.Cmd {
 	user, pw := f.Value("user"), f.Get("password").In.Value()
 	if user == "" || pw == "" {
-		st.err = m.t("tui.login.empty")
+		st.err = func() string { return m.t("tui.login.empty") }
 		return nil
 	}
 	f.Get("password").In.SetValue("")
 	m.busy = true
-	st.err = ""
+	st.err = nil
 	return m.do(func(ctx context.Context) error { return m.c.Login(ctx, user, pw) }, func(err error) tea.Cmd {
 		m.busy = false
 		if m.login != st {
@@ -125,7 +129,7 @@ func (m *Model) tryLogin(st *loginState, f *kit.Form) tea.Cmd {
 			if err == client.ErrDown {
 				return m.fail(err)
 			}
-			st.err = m.errText(err)
+			st.err = func() string { return m.readErr(err) }
 			return nil
 		}
 		if st.locked && m.c.User() != st.user {
@@ -139,7 +143,10 @@ func (m *Model) tryLogin(st *loginState, f *kit.Form) tea.Cmd {
 		for _, s := range m.src {
 			s.loading = false
 		}
-		m.login = nil
+		m.login, m.quit = nil, nil
+		if st.said != "" && m.c.User() == st.user {
+			m.say(st.said, st.saidBad)
+		}
 		m.lastKey = m.o.Now()
 		return m.refresh(false)
 	})
