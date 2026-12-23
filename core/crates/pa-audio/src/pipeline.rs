@@ -291,10 +291,7 @@ impl Pipeline {
         if let Some(cur) = self.current.as_mut()
             && cur.index == index
         {
-            let position = cur
-                .decoder
-                .duration()
-                .map_or(position, |d| position.min(d));
+            let position = cur.decoder.duration().map_or(position, |d| position.min(d));
             if cur.decoder.seek(position).is_ok() {
                 cur.frames = 0;
                 cur.from = Some(position);

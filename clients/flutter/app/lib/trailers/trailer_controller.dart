@@ -24,7 +24,6 @@ import 'dart:async';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart' show MediaKitEngine;
 
 import '../achievements/foreign_player.dart';
 import '../integration/library.dart';

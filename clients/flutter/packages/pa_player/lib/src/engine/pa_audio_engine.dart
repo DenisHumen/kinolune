@@ -25,10 +25,8 @@ abstract interface class MusicCore {
   void dispose();
 }
 
-typedef MusicCoreFactory = MusicCore Function({
-  required int sampleRate,
-  required int channels,
-});
+typedef MusicCoreFactory =
+    MusicCore Function({required int sampleRate, required int channels});
 
 /// Why the engine cannot go on, and where another one should.
 typedef MusicFailure = ({PlaybackError error, int index, Duration position});
