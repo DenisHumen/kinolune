@@ -350,7 +350,8 @@ pub fn is_cyrillic(s: &str) -> bool {
 }
 
 /// Ukrainian letters (`і ї є ґ`): the title is Ukrainian, not Russian.
-fn is_ukrainian(s: &str) -> bool {
+#[must_use]
+pub fn is_ukrainian(s: &str) -> bool {
     s.chars()
         .any(|c| matches!(c, 'і' | 'ї' | 'є' | 'ґ' | 'І' | 'Ї' | 'Є' | 'Ґ'))
 }

@@ -68,6 +68,9 @@ class ExclusiveOutput {
     return _holds(v('audio-out-params/format'), v('audio-params/format'));
   }
 
+  /// How many bits of a sample the output format [out] keeps.
+  static int exactBits(String out) => out.startsWith('float') ? 24 : 32;
+
   /// Whether the format [out] keeps every sample of [decoded]. Planar
   /// (`s16p`) and interleaved (`s16`) samples are the same numbers.
   static bool _holds(String out, String decoded) {
@@ -77,6 +80,9 @@ class ExclusiveOutput {
     final o = plain(out), d = plain(decoded);
     if (o.isEmpty) return false;
     if (o == d) return true;
+    // CoreAudio takes floats, which keep 24 bits of a whole number
+    // ([exactBits]).
+    if (o == 'float') return bits.containsKey(d);
     final wide = bits[o], narrow = bits[d];
     return wide != null && narrow != null && wide >= narrow;
   }
