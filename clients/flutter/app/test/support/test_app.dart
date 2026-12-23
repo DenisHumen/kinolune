@@ -180,6 +180,8 @@ Future<AppServices> demoServices({
   // BUG-096: the device folder and the app's folder in «Files» (iOS).
   Future<String> Function()? deviceFolder,
   bool filesAppFolder = false,
+  // BUG-216: folders iOS found at another path on this start.
+  Map<String, String> movedFolders = const {},
   // DSN-031: the system «reduce transparency» flag, when a test fakes it.
   SystemTransparency? systemTransparency,
 }) async {
@@ -236,6 +238,7 @@ Future<AppServices> demoServices({
     files: files,
     deviceFolder: deviceFolder,
     filesAppFolder: filesAppFolder,
+    movedFolders: movedFolders,
     network: network,
     osUpdates: osUpdates,
     liveNotifier: liveNotifier ?? const NoLiveNotifier(),
