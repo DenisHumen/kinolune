@@ -107,6 +107,7 @@ void main() {
       final s = services.managedSources.map((s) {
         final i = s.status;
         return '${s.type.name} online=${i.online} '
+            'user=${s.username} password=${s.hasPassword} '
             'scan=${i.lastScanStartedAt}…${i.lastScanFinishedAt} '
             'error=${i.lastError}';
       });
@@ -119,9 +120,27 @@ void main() {
     await tap(key('onboarding-address'));
     await tap(find.text(l().sourcesTypeWebdav));
     await see(key('source-url'));
-    await t.enterText(key('source-url'), _url);
-    await t.enterText(key('source-user'), _user);
-    await t.enterText(key('source-password'), _password);
+    const form = {
+      'source-url': _url,
+      'source-user': _user,
+      'source-password': _password,
+    };
+    for (final MapEntry(key: field, value: text) in form.entries) {
+      await t.enterText(key(field), text);
+      await t.pump();
+    }
+    // Every field still holds its text when the form is sent.
+    for (final MapEntry(key: field, value: text) in form.entries) {
+      final editable = find.descendant(
+        of: key(field),
+        matching: find.byType(EditableText),
+      );
+      expect(
+        t.widget<EditableText>(editable).controller.text,
+        text,
+        reason: field,
+      );
+    }
     await tap(key('source-submit'));
     await until('added source', () => services.sources.isNotEmpty);
 
