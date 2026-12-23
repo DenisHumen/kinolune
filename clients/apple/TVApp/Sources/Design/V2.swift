@@ -74,7 +74,10 @@ struct ItemAmbientBackground: View {
                     tint = nil
                     return
                 }
-                if let rgb = await ArtworkTint.shared.tint(for: artwork) {
+                let rgb = await ArtworkTint.shared.tint(for: artwork)
+                // A slow poster must not colour the item after it.
+                guard !Task.isCancelled else { return }
+                if let rgb {
                     tint = rgb.color
                 } else {
                     tint = item.paletteTint
