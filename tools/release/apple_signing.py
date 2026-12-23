@@ -439,7 +439,14 @@ def _plist_out(doc: dict) -> str:
 
 
 def _json(file: str) -> dict:
-    return json.loads(pathlib.Path(file).read_text(encoding="utf-8"))
+    """The answer of a tool; none at all when it could not sign in or connect."""
+    try:
+        doc = json.loads(pathlib.Path(file).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        doc = None
+    if not isinstance(doc, dict):
+        raise SigningError("no JSON answer from the tool: its own message is above")
+    return doc
 
 
 def _one_of(value: str, known: dict) -> str:

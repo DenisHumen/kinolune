@@ -217,6 +217,14 @@ class Answers(unittest.TestCase):
             with self.assertRaises(signing.SigningError):
                 signing.notary_id(doc)
 
+    def test_no_answer_is_an_error_without_a_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for text in ("", "Error: HTTP status code: 401", "[]"):
+                file = write(pathlib.Path(tmp) / "answer.json", text)
+                for command in ("notary", "upload"):
+                    with self.assertRaisesRegex(signing.SigningError, "no JSON answer"):
+                        signing.run([command, str(file)])
+
     def test_upload_errors(self) -> None:
         signing.check_upload({"success-message": "No errors"})
         with self.assertRaisesRegex(signing.SigningError, "too old"):
