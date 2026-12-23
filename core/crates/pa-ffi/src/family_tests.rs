@@ -160,6 +160,10 @@ fn a_phone_sets_up_the_tv() {
     // Profiles come over the sync.
     // Each device hears of the other from Bonjour; the TV is the hub and the
     // phone connects to it.
+    // The phone restarts its node after the TV is done: no address until then.
+    wait("both nodes are up", || {
+        family.service.sync_addr().is_some() && phone.sync_addr().is_some()
+    });
     let (a, b) = (family.service.sync_addr(), phone.sync_addr());
     phone.peer_up(family.service.device_id(), DeviceClass::Tv, a.unwrap());
     family
