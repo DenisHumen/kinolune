@@ -14,6 +14,7 @@ import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_smb_server.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/add_source_dialog.dart';
@@ -55,12 +56,29 @@ const _smb = DiscoveredSource(
 
 /// Empty services over [prefs]; LAN discovery from [discovery] (the demo
 /// WebDAV share and SMB server by default).
+/// A server that lets nobody in, as the core tells it: an error while
+/// connecting, then a last update without one.
+class _RefusedLibrary extends FakeLibrary {
+  @override
+  Stream<ScanProgress> scan({String? sourceId}) async* {
+    yield ScanProgress(
+      phase: ScanPhase.connecting,
+      sourceId: sourceId,
+      error:
+          'NAS: authentication failed: /: the server requires a user name '
+          'and password',
+    );
+    yield ScanProgress(phase: ScanPhase.done, sourceId: sourceId);
+  }
+}
+
 Future<AppServices> _services({
   Preferences? prefs,
   SourceDiscovery discovery = demoDiscovery,
   List<FakeSmbServer>? smb,
+  FakeLibrary? library,
 }) async {
-  final lib = FakeLibrary(scanStepDelay: Duration.zero);
+  final lib = library ?? FakeLibrary(scanStepDelay: Duration.zero);
   final manager = FakeSourceManager(lib);
   if (smb != null) manager.smbServers = smb;
   final s = AppServices(
@@ -287,6 +305,31 @@ void main() {
     expect(services.scanProgress?.isDone, isTrue);
     expect(
       find.byKey(ValueKey('onboarding-added-${added.id}')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a server that refuses the login is not «up to date» '
+      '(BUG-230)', (tester) async {
+    final services = await _services(library: _RefusedLibrary());
+    await _start(tester, services);
+    await _next(tester);
+    await tester.tap(
+      find.byKey(const ValueKey('onboarding-add-webdav-192.168.1.20')),
+    );
+    await settle(tester, 4);
+    await tester.tap(find.byKey(const ValueKey('source-submit')));
+    await settle(tester, 20);
+    final added = services.managedSources.single;
+    expect(services.scanProgress?.error, contains('authentication failed'));
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('onboarding-scan-status')))
+          .data,
+      en.sourcesErrorAuth,
+    );
+    expect(
+      find.byKey(ValueKey('onboarding-failed-${added.id}')),
       findsOneWidget,
     );
   });
