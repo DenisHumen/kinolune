@@ -73,6 +73,10 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     await settle(t, 4);
     expect(_key('personal-library-page-${made.id}'), findsOneWidget);
+    // BUG-226: nothing to search, sort or filter in an empty library.
+    expect(_key('personal-search'), findsNothing);
+    expect(_key('personal-sort'), findsNothing);
+    expect(_key('personal-filters'), findsNothing);
   });
 
   testWidgets('a locked library opens only with its PIN', (t) async {
@@ -98,6 +102,7 @@ void main() {
     // UI-033: also in the library's «Продолжить» row.
     expect(find.text('Выпускной'), findsWidgets);
 
+    expect(_key('personal-search'), findsOneWidget);
     // Five stars only, then the tag.
     await t.tap(_key('personal-stars-5'));
     await settle(t, 4);

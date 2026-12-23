@@ -291,7 +291,27 @@ class BookPlayerController extends ChangeNotifier {
 
   void play() {
     if (_book == null) return;
+    // The source was lost (BUG-233): the engine would start the book over.
+    if (_s.completed && !_s.nearEnd) {
+      unawaited(_reopen(position.inMilliseconds, play: true));
+      return;
+    }
     _engine?.play();
+  }
+
+  /// Opens the parts again at [ms] on the book's time line.
+  Future<void> _reopen(int ms, {required bool play}) async {
+    final (part, offset) = _locate(ms);
+    _pendingMs = ms;
+    notifyListeners();
+    await _e.open(
+      [for (final p in _book!.parts) p.uri],
+      index: part,
+      start: Duration(milliseconds: offset),
+      play: play,
+    );
+    _pendingMs = null;
+    await _e.setRate(_speed);
   }
 
   void pause() {
@@ -303,8 +323,7 @@ class BookPlayerController extends ChangeNotifier {
 
   /// Moves to [target] on the book's time line.
   Future<void> seek(Duration target) async {
-    final b = _book;
-    if (b == null) return;
+    if (_book == null) return;
     var ms = target.inMilliseconds;
     final total = duration.inMilliseconds;
     if (ms < 0) ms = 0;
@@ -314,16 +333,7 @@ class BookPlayerController extends ChangeNotifier {
       await _e.seek(Duration(milliseconds: offset));
     } else {
       // Another file: reopen the playlist there, keeping play / pause.
-      _pendingMs = ms;
-      notifyListeners();
-      await _e.open(
-        [for (final p in b.parts) p.uri],
-        index: part,
-        start: Duration(milliseconds: offset),
-        play: _s.playing,
-      );
-      _pendingMs = null;
-      await _e.setRate(_speed);
+      await _reopen(ms, play: _s.playing);
     }
     if (_sleep?.endOfChapter ?? false) {
       _sleepAtMs = chapterBounds(chapterIndex).$2;
@@ -451,7 +461,9 @@ class BookPlayerController extends ChangeNotifier {
     _savedAt = now;
     final total = duration.inMilliseconds;
     final finished =
-        (_s.completed && _s.playlistIndex >= b.parts.length - 1) ||
+        (_s.completed &&
+            _s.nearEnd &&
+            _s.playlistIndex >= b.parts.length - 1) ||
         (total > 0 && ms >= total * _finishedShare);
     try {
       await save(key, ms, total, finished: finished);
