@@ -17,6 +17,13 @@ private final class FakeActivity: NSUserActivity {
   var shown = 0
   var resigned = 0
   var over = false
+  private var asks = false
+
+  /// Of its own: the real one may tell the system.
+  override var needsSave: Bool {
+    get { asks }
+    set { asks = newValue }
+  }
 
   override func becomeCurrent() { shown += 1 }
   override func resignCurrent() { resigned += 1 }
