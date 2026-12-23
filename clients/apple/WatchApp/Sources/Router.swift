@@ -61,7 +61,18 @@ final class Router: ObservableObject {
         if let i = path.firstIndex(of: .remote) { path.removeSubrange(i...) }
     }
 
+    /// A tap on the widget (EXT-003): `kinolune://remote`.
+    func open(_ url: URL) {
+        if url.scheme == "kinolune", url.host() == "remote" { openRemote() }
+    }
+
     // MARK: Pages
+
+    /// The title of a notification that was tapped (EXT-003).
+    func open(_ card: WatchCard) {
+        guard path.last != .title(card) else { return }
+        path = [.title(card)]
+    }
 
     func back() {
         if !path.isEmpty { path.removeLast() }

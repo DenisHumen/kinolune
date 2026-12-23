@@ -42,6 +42,17 @@ final class WatchLink: NSObject, PhoneLink {
         }
     }
 
+    /// The system woke the app for what the iPhone sent (EXT-003): until it is
+    /// handed on, or the time is over.
+    func drained(within limit: TimeInterval = 5) async {
+        let end = Date().addingTimeInterval(limit)
+        while Date() < end, WCSession.default.activationState != .activated || WCSession.default.hasContentPending {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        // The last one is on its way to the main actor.
+        try? await Task.sleep(for: .milliseconds(200))
+    }
+
     private nonisolated static func answer(to error: Error) -> PhoneAnswer {
         let code = (error as NSError).code
         switch WCError.Code(rawValue: code) {
@@ -93,6 +104,11 @@ extension WatchLink: WCSessionDelegate {
 
     nonisolated func session(_: WCSession, didReceiveApplicationContext context: [String: Any]) {
         receive(context)
+    }
+
+    /// For the watch face (EXT-003): it wakes this app.
+    nonisolated func session(_: WCSession, didReceiveUserInfo info: [String: Any]) {
+        receive(info)
     }
 
     private nonisolated func receive(_ message: [String: Any]) {

@@ -79,6 +79,8 @@ public final class WatchLibrary: ObservableObject {
     private let link: PhoneLink
     private let remote: WatchRemote
     private let cache: WatchCache
+    /// What the watch face shows (EXT-003); nil without the App Group.
+    private let face: WatchNowStore?
     private let now: () -> Date
     /// Tests turn the clock instead.
     var sleep: @MainActor (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
@@ -133,10 +135,14 @@ public final class WatchLibrary: ObservableObject {
     /// One picture at a time after an error.
     private var single = false
 
-    public init(link: PhoneLink, remote: WatchRemote, cache: WatchCache, now: @escaping () -> Date = Date.init) {
+    public init(
+        link: PhoneLink, remote: WatchRemote, cache: WatchCache, face: WatchNowStore? = nil,
+        now: @escaping () -> Date = Date.init
+    ) {
         self.link = link
         self.remote = remote
         self.cache = cache
+        self.face = face
         self.now = now
         scope = cache.home?.scope
         remote.onReply = { [weak self] in self?.heard($0) }
@@ -148,7 +154,10 @@ public final class WatchLibrary: ObservableObject {
     public func activated(_ context: WatchState?) {
         // Before the first picture of the copy: it may be forbidden by now,
         // however old the state is.
-        if let context, let rules = context.privacy { apply(rules, at: context.at) }
+        if let context {
+            face?.take(context, confirmed: false, now: now())
+            if let rules = context.privacy { apply(rules, at: context.at) }
+        }
         if !restored {
             restored = true
             cache.prune(at: now())
@@ -162,6 +171,7 @@ public final class WatchLibrary: ObservableObject {
 
     /// A state the iPhone sent by itself.
     public func received(_ state: WatchState) {
+        face?.take(state, confirmed: false, now: now())
         if let rules = state.privacy, apply(rules, at: state.at) { Task { await refreshHome() } }
         remote.received(state)
     }
@@ -181,7 +191,9 @@ public final class WatchLibrary: ObservableObject {
 
     private func heard(_ reply: WatchReply) {
         heardAt = now()
-        guard let state = reply.state, let rules = state.privacy else { return }
+        guard let state = reply.state else { return }
+        face?.take(state, confirmed: reply.ok, now: now())
+        guard let rules = state.privacy else { return }
         if apply(rules, at: state.at) { Task { await refreshHome() } }
     }
 
@@ -275,6 +287,7 @@ public final class WatchLibrary: ObservableObject {
                 if let page = reply.page { return .page(page) }
                 switch reply.no {
                 case .locked:
+                    face?.hide(now: now())
                     lock()
                     return .trouble(.locked)
                 case .gone:
@@ -397,6 +410,7 @@ public final class WatchLibrary: ObservableObject {
                     return finish(mine, .refused(.noFile, device))
                 case .locked:
                     // Not a word about the film: it may be opening.
+                    face?.hide(now: now())
                     lock()
                     finish(mine, .trouble(.locked))
                     await remote.refresh()
