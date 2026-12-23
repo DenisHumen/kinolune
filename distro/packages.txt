@@ -24,6 +24,10 @@ smartmontools
 mdadm
 btrfs-progs
 
+# Backups (DIST-027): encrypted copies on a disk or in S3; mkfs of other
+# systems is not needed, a disk is formatted with btrfs.
+restic
+
 # Health checks for automatic rollback (wired up in DIST-011)
 greenboot
 greenboot-default-health-checks

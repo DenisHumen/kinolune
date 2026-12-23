@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+[Unit]
+Description=Kinolune OS: start the backups that are due (DIST-027)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alpha/alpha-admin-priv backups
+# It waits for the jobs it starts.
+TimeoutStartSec=infinity

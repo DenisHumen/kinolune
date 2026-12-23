@@ -30,6 +30,11 @@ type StorageCandidate struct {
 // no member of a pool (a btrfs pool is mounted through one of its disks:
 // the others show its filesystem, unmounted).
 func candidates(rep system.DiskReport, pools []storage.Pool) []StorageCandidate {
+	return freeDrives(rep, pools, false)
+}
+
+// freeDrives with removable ones too, for backups.
+func freeDrives(rep system.DiskReport, pools []storage.Pool, removable bool) []StorageCandidate {
 	inPool := map[string]bool{}
 	for _, p := range pools {
 		if p.UUID != "" {
@@ -38,7 +43,7 @@ func candidates(rep system.DiskReport, pools []storage.Pool) []StorageCandidate 
 	}
 	var out []StorageCandidate
 	for _, d := range rep.Drives {
-		if d.System || d.Removable || len(d.Devices) == 0 || d.Size < storage.MinDiskSize {
+		if d.System || d.Removable && !removable || len(d.Devices) == 0 || d.Size < storage.MinDiskSize {
 			continue
 		}
 		busy := slices.ContainsFunc(d.Blocks, func(b system.Block) bool {

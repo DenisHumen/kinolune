@@ -423,7 +423,7 @@ func List(p Paths) []Pool {
 		if _, layout, ok := strings.Cut(desc, "("); ok {
 			pool.Layout = strings.TrimSuffix(layout, ")")
 		}
-		pool.Size, pool.Free, pool.Mounted = usage(where)
+		pool.Size, pool.Free, pool.Mounted = Usage(where)
 		out = append(out, pool)
 	}
 	return out

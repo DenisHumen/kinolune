@@ -27,6 +27,10 @@ enable raid-check.timer
 enable mdmonitor.service
 enable alpha-notify.service
 enable alpha-pool-health.timer
+# DIST-027: versions of files and backups.
+enable alpha-admin-backup.socket
+enable alpha-snapshots.timer
+enable alpha-backups.timer
 # SSH is off by default (DIST-018); alpha-ssh-firstboot turns it on when keys were installed.
 disable sshd.service
 disable cockpit.socket

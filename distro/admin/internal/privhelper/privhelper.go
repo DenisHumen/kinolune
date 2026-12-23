@@ -36,7 +36,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/samba"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 )
 
@@ -72,6 +74,7 @@ const (
 	CodeNotFound   = "not_found"   // no such user
 	CodeConflict   = "conflict"    // exists, last administrator, yourself
 	CodeFailed     = "failed"      // a system command failed
+	CodePlace      = "place"       // the place for copies refused; the message starts with why
 )
 
 // Password limits.
@@ -98,6 +101,10 @@ type Request struct {
 	Pool  string   `json:"pool,omitempty"`
 	Goal  string   `json:"goal,omitempty"`
 	Disks []string `json:"disks,omitempty"`
+	// Versions of files and backups (DIST-027).
+	SnapshotRef
+	Replace bool           `json:"replace,omitempty"`
+	Backup  *BackupRequest `json:"backup,omitempty"`
 }
 
 // User is a person's account on the NAS.
@@ -133,6 +140,16 @@ type Response struct {
 	Plan     *storage.Plan   `json:"plan,omitempty"`
 	// Health of each pool by name (OpPoolStatus, OpPoolReplace).
 	Health map[string]storage.Health `json:"health,omitempty"`
+	// DIST-027. Done: the snapshot or the path that was made.
+	Snapshots   []snapshots.Subvolume `json:"snapshots,omitempty"`
+	Files       *snapshots.Listing    `json:"files,omitempty"`
+	Done        string                `json:"done,omitempty"`
+	Backups     *BackupState          `json:"backups,omitempty"`
+	Backup      *backup.View          `json:"backup,omitempty"`
+	RecoveryKey string                `json:"recovery_key,omitempty"`
+	Folders     []string              `json:"folders,omitempty"`
+	Inspection  *backup.Inspection    `json:"inspection,omitempty"`
+	Restore     *backup.Restore       `json:"restore,omitempty"`
 }
 
 // Runner runs a system command without a shell; stdin carries secrets and
@@ -220,6 +237,9 @@ type Helper struct {
 	// Refuse: operations it never does. The users helper runs sandboxed
 	// without disks; pools have their own helper unit (DIST-015).
 	Only, Refuse []string
+	// Snapshots, Backups: nil for the real system (DIST-027).
+	Snapshots *snapshots.Manager
+	Backups   *backup.Manager
 }
 
 // New returns a helper for the real system.
@@ -291,6 +311,17 @@ func (h *Helper) handleLine(ctx context.Context, r io.Reader) Response {
 func (h *Helper) Handle(ctx context.Context, req Request) (Response, error) {
 	if slices.Contains(h.Refuse, req.Op) || (h.Only != nil && !slices.Contains(h.Only, req.Op)) {
 		return Response{}, fail(CodeBadRequest, "operation %q is not done by this helper", req.Op)
+	}
+	if needPassword(req) {
+		if err := h.verifyAdmin(req); err != nil {
+			return Response{}, err
+		}
+	}
+	switch {
+	case slices.Contains(SnapshotOps, req.Op):
+		return h.snapshotOp(ctx, req)
+	case slices.Contains(BackupOps, req.Op):
+		return h.backupOp(ctx, req)
 	}
 	switch req.Op {
 	case OpUsers:
@@ -682,6 +713,11 @@ func (h *Helper) createPool(ctx context.Context, req Request) (storage.Plan, err
 	if err != nil {
 		h.log().Error("pool not created", "pool", req.Pool, "err", err)
 		return storage.Plan{}, fail(CodeFailed, "%v", err)
+	}
+	// Versions from the first day; trouble here is no reason to fail the pool:
+	// the hourly run tries again.
+	if err := h.SnapshotManager(ctx).Ensure(ctx, req.Pool); err != nil {
+		h.log().Error("folders of snapshots", "pool", req.Pool, "err", err)
 	}
 	h.log().Info("pool created", "pool", req.Pool, "layout", plan.Layout.Describe(), "capacity", plan.Capacity)
 	return plan, nil
@@ -1075,6 +1111,7 @@ var (
 	ErrBadRequest  = errors.New("bad request")
 	ErrNotFound    = errors.New("not found")
 	ErrConflict    = errors.New("conflict")
+	ErrPlace       = errors.New("place")
 	ErrUnavailable = errors.New("privileged helper unavailable")
 )
 
@@ -1105,7 +1142,7 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	if _, err := conn.Write(append(b, '\n')); err != nil {
 		return Response{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	line, err := bufio.NewReaderSize(io.LimitReader(conn, 1<<20), 1<<20).ReadBytes('\n')
+	line, err := bufio.NewReaderSize(io.LimitReader(conn, 8<<20), 64<<10).ReadBytes('\n')
 	if err != nil && len(line) == 0 {
 		return Response{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
@@ -1124,6 +1161,8 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 			base = ErrNotFound
 		case CodeConflict:
 			base = ErrConflict
+		case CodePlace:
+			base = ErrPlace
 		case CodeFailed:
 			return resp, fmt.Errorf("system command failed: %s", resp.Message)
 		}

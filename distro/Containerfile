@@ -152,7 +152,11 @@ RUN set -eux; \
         alpha-admin-priv.socket alpha-admin-storage.socket alpha-samba-config.service alpha-ssh-firstboot.service alpha-var-restore.service \
         smb.service wsdd.service avahi-daemon.service firewalld.service smartd.service \
         chronyd.service sshd.service cockpit.socket greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
-        alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service alpha-pool-health.timer; \
+        alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service alpha-pool-health.timer \
+        alpha-admin-backup.socket alpha-snapshots.timer alpha-backups.timer; \
+    # restic stops at a feature flag it does not know (internal/backup checks it
+    # at run time too): a new version without it only makes copies bigger.
+    restic features | grep -q device-id-for-hardlinks || echo "WARNING: restic has no device-id-for-hardlinks"; \
     # Firewall: default zone "home", only what we need (05 §5.2, DIST-018):
     # admin UI (http, https), SMB on 445 only (NetBIOS is off), media server,
     # mDNS and WS-Discovery, DHCPv6 replies. SSH is closed: alpha-ssh-firstboot

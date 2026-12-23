@@ -125,6 +125,16 @@ func Render(s Settings) string {
 	w("    force create mode = 0664")
 	w("    directory mask = 2775")
 	w("    force directory mode = 2775")
+	// "Previous Versions" of a pool's files (DIST-027): the read-only
+	// snapshots mounted at <pool>/.snapshots. A share's list replaces the
+	// global one, so catia, fruit and streams_xattr are repeated.
+	w("    vfs objects = shadow_copy2 catia fruit streams_xattr")
+	w("    shadow:snapdir = .snapshots")
+	w("    shadow:snapdirseverywhere = yes")
+	w("    shadow:crossmountpoints = yes")
+	w("    shadow:format = %%Y%%m%%dT%%H%%M%%SZ")
+	w("    shadow:sort = desc")
+	w("    veto files = /.snapshots/")
 	w("")
 	w("[Users]")
 	w("    comment = %s", usersComment)

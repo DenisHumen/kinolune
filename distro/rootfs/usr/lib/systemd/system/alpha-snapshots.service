@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+[Unit]
+Description=Kinolune OS: versions of the files in the pools (DIST-027)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alpha/alpha-admin-priv snapshots
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=6h

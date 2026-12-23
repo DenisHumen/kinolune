@@ -8,6 +8,11 @@
 //	alpha-admin-priv render-samba  render the Samba configuration, import the
 //	                               installer's Samba password, create the
 //	                               users' folders (alpha-samba-config.service)
+//	alpha-admin-priv snapshots     make due snapshots, clean old ones
+//	                               (alpha-snapshots.timer, DIST-027)
+//	alpha-admin-priv backups       start due backups (alpha-backups.timer)
+//	alpha-admin-priv backup ID     one backup job (alpha-backup@ID.service)
+//	alpha-admin-priv restore ID    one restore (alpha-restore@ID.service)
 //
 // It must be built with `-tags pam` (cgo + PAM headers): the administrator's
 // password is checked with PAM; a build without the tag refuses every
@@ -21,8 +26,11 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"os/signal"
 	"os/user"
+	"slices"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/authhelper"
@@ -32,18 +40,31 @@ import (
 func main() {
 	allowUser := flag.String("allow-user", "alpha-admin", "the only non-root user that may ask (the web daemon)")
 	timeout := flag.Duration("timeout", 100*time.Second, "time limit for one request")
-	ops := flag.String("ops", "accounts", "what this helper does: accounts (users, Samba, SSH) or storage (pools, DIST-015: its own unit with access to disks)")
+	ops := flag.String("ops", "accounts", "what this helper does: accounts (users, Samba, SSH), storage (pools and versions of files, DIST-015: its own unit with access to disks) or backup (copies, DIST-027: its own unit with the network)")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	h := privhelper.New(authhelper.NewSystem(), log)
 	switch *ops {
 	case "accounts":
-		h.Refuse = privhelper.StorageOps
+		h.Refuse = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps, privhelper.BackupOps)
 	case "storage":
-		h.Only = privhelper.StorageOps
+		h.Only = slices.Concat(privhelper.StorageOps, privhelper.SnapshotOps)
+	case "backup":
+		h.Only = privhelper.BackupOps
 	default:
 		fmt.Fprintf(os.Stderr, "unknown -ops %q\n", *ops)
 		os.Exit(2)
+	}
+	if job, ok := jobs[flag.Arg(0)]; ok {
+		// Hours, not seconds; a stop lets restic remove its lock.
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+		defer stop()
+		if err := job(ctx, h, flag.Arg(1)); err != nil {
+			log.Error(flag.Arg(0), "id", flag.Arg(1), "err", err)
+			stop()
+			os.Exit(1)
+		}
+		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
@@ -74,6 +95,21 @@ func main() {
 		log.Error("priv helper", "err", err)
 		os.Exit(1)
 	}
+}
+
+// jobs of the timers (DIST-027).
+var jobs = map[string]func(ctx context.Context, h *privhelper.Helper, id string) error{
+	"snapshots": func(ctx context.Context, h *privhelper.Helper, _ string) error {
+		m := h.SnapshotManager(ctx)
+		return m.Locked(func() error { return m.Tick(ctx) })
+	},
+	"backups": func(ctx context.Context, h *privhelper.Helper, _ string) error { return h.BackupManager(ctx).Tick(ctx) },
+	"backup": func(ctx context.Context, h *privhelper.Helper, id string) error {
+		return h.BackupManager(ctx).Job(ctx, id)
+	},
+	"restore": func(ctx context.Context, h *privhelper.Helper, id string) error {
+		return h.BackupManager(ctx).RestoreJob(ctx, id)
+	},
 }
 
 // serve answers one request on conn if the peer is root or allowUser.
