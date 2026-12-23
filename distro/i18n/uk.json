@@ -987,5 +987,6 @@
   "tui.sh.broken": "Екран керування не запускається, тому тут звичайний вхід.\nПричина: journalctl -u kinolune-console@tty1\nКерування в браузері може працювати.",
   "tui.sh.down": "Служба керування не відповідає, тому тут звичайний вхід.\nПричина: journalctl -u alpha-admin\nПерезапустити: sudo systemctl restart alpha-admin",
   "tui.h.shell": "F3 | командний рядок",
-  "tui.ipv6": "IPv6"
+  "tui.ipv6": "IPv6",
+  "net.addr.how_there": "Відкрийте {url}, увійдіть і підтвердьте адресу там або на екрані сервера."
 }

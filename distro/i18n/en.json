@@ -987,5 +987,6 @@
   "tui.sh.broken": "The management screen does not start, so this is the ordinary log-in.\nThe reason: journalctl -u kinolune-console@tty1\nThe management in a browser may work.",
   "tui.sh.down": "The management service does not answer, so this is the ordinary log-in.\nThe reason: journalctl -u alpha-admin\nTo restart it: sudo systemctl restart alpha-admin",
   "tui.h.shell": "F3 | command line",
-  "tui.ipv6": "IPv6"
+  "tui.ipv6": "IPv6",
+  "net.addr.how_there": "Open {url}, log in and confirm the address there or on the server’s own screen."
 }
