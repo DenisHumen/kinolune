@@ -25,7 +25,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_windows/webview_windows.dart';
 
-import '../../integration/player.dart' show setWindowFullscreen;
 import 'twitch_embed_screen.dart';
 import '../../theme/kinolune_theme.dart';
 
@@ -116,8 +115,7 @@ class WindowsTwitchSurface implements TwitchEmbedSurface {
         )
         ..add(
           _controller.containsFullScreenElementChanged.listen((on) {
-            // WebView2 fills itself; the window follows.
-            unawaited(setWindowFullscreen(on));
+            // WebView2 fills itself; the screen makes the window follow.
             onFullscreen?.call(on);
           }),
         )

@@ -388,7 +388,8 @@ class WindowDisplayMatcher extends DisplayMatcher with WidgetsBindingObserver {
         current,
         video.fps,
       );
-      if (rate == null) return;
+      // BUG-233: not the mode of the video before.
+      if (rate == null) return await _undo();
       if (rate != current) {
         if (!await _monitor.set(rate)) return;
         _switched = true;
