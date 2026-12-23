@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// BUG-233: a lost connection is not the end of the film, the mini window
+// says why the video stopped, and the player knows whose full screen it is.
+import 'dart:io' show Platform;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_player/pa_player.dart';
+import 'package:pa_player/testing.dart';
+
+const _pip = MethodChannel('test/pip');
+const _video = MethodChannel('com.alexmercerind/media_kit_video');
+
+class _Harness {
+  final engine = FakePlayerEngine(loadedDuration: const Duration(hours: 2));
+  final progress = <(int, int)>[];
+  int finished = 0;
+  SleepTimerController? sleep;
+  bool next = false;
+
+  UpNextItem _item(int n) => UpNextItem(
+    request: PlayRequest(uri: '/m/e$n.mkv', title: 'Episode $n'),
+    onProgress: (_, _) {},
+    loadNext: () async => _item(n + 1),
+  );
+
+  Future<void> open(WidgetTester t, {int startMs = 0}) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PlayerScreen(
+                  request: PlayRequest(
+                    uri: '/m/e1.mkv',
+                    title: 'Episode 1',
+                    startPositionMs: startMs,
+                  ),
+                  onProgress: (p, d) => progress.add((p, d)),
+                  onFinished: () => finished++,
+                  loadNext: next ? () async => _item(2) : null,
+                  sleepTimer: sleep,
+                  engineFactory: ({bool video = true}) => engine,
+                  pip: SystemPip(channel: _pip, enabled: true, window: true),
+                ),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+  }
+
+  /// The source is gone: libmpv says the file is over where it stands.
+  Future<void> cut(WidgetTester t, Duration at) async {
+    engine.emit((s) => s.copyWith(position: at));
+    engine.emit((s) => s.copyWith(playing: false));
+    engine.emit((s) => s.copyWith(completed: true));
+    await t.pump();
+  }
+
+  String get lastOpen => engine.calls.lastWhere((c) => c.startsWith('open:'));
+}
+
+Finder _key(String k) => find.byKey(ValueKey(k));
+
+Future<void> _close(WidgetTester t) async {
+  await t.pumpWidget(const SizedBox());
+  await t.pump(const Duration(seconds: 1));
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  late List<String> window;
+
+  setUp(() {
+    window = [];
+    messenger.setMockMethodCallHandler(_pip, (call) async => true);
+    messenger.setMockMethodCallHandler(_video, (call) async {
+      window.add(call.method);
+      return null;
+    });
+  });
+  tearDown(() async {
+    await setWindowFullscreen(false);
+    messenger.setMockMethodCallHandler(_pip, null);
+    messenger.setMockMethodCallHandler(_video, null);
+  });
+
+  group('the source is lost in the middle', () {
+    const at = Duration(minutes: 40);
+
+    testWidgets('the position is kept, no Up Next, an error with Retry', (
+      t,
+    ) async {
+      final h = _Harness()..next = true;
+      await h.open(t);
+      await h.cut(t, at);
+      expect(h.progress.last, (at.inMilliseconds, 7200000));
+      expect(h.finished, 0);
+      expect(_key('up-next'), findsNothing);
+      expect(find.text('The video broke off'), findsOneWidget);
+      for (var i = 0; i < 12; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect(h.engine.uris, ['/m/e1.mkv']);
+
+      await t.tap(_key('player-error-retry'));
+      await t.pump();
+      expect(h.lastOpen, 'open:1:0:2400000:true');
+      expect(_key('player-error'), findsNothing);
+      await _close(t);
+      expect(h.progress.map((p) => p.$1), everyElement(lessThan(7200000)));
+      expect(h.progress.last.$1, at.inMilliseconds);
+    });
+
+    testWidgets('a retry that fails too keeps the place for the next one', (
+      t,
+    ) async {
+      final h = _Harness();
+      await h.open(t, startMs: 60000);
+      await h.cut(t, at);
+      await t.tap(_key('player-error-retry'));
+      h.engine.emit(
+        (s) => s.copyWith(
+          position: Duration.zero,
+          duration: Duration.zero,
+          playing: false,
+          error: const PlaybackError(PlaybackErrorCode.openFailed),
+        ),
+      );
+      await t.pump();
+      await t.tap(_key('player-error-retry'));
+      await t.pump();
+      expect(h.lastOpen, 'open:1:0:2400000:true');
+      await _close(t);
+    });
+
+    testWidgets('Play opens it again at that place, not at the start', (
+      t,
+    ) async {
+      final h = _Harness();
+      await h.open(t);
+      await h.cut(t, at);
+      SystemMediaSession.instance.send(MediaSessionCommand.play);
+      await t.pump();
+      expect(h.lastOpen, 'open:1:0:2400000:true');
+      expect(h.engine.calls, isNot(contains('seek:0')));
+      await _close(t);
+    });
+
+    testWidgets('a file a little shorter than it says has ended', (t) async {
+      final h = _Harness();
+      await h.open(t);
+      await h.cut(t, const Duration(hours: 1, minutes: 58));
+      expect(h.finished, 1);
+      expect(h.progress.last, (7200000, 7200000));
+      expect(_key('player-error'), findsNothing);
+      await _close(t);
+    });
+  });
+
+  group('the mini window', () {
+    testWidgets('asks «Still watching?»', (t) async {
+      final h = _Harness()
+        ..next = true
+        ..sleep = SleepTimerController(stillWatchingAfter: 1);
+      await h.open(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await t.pump();
+      expect(_key('mini-window'), findsOneWidget);
+      h.engine.finish();
+      for (var i = 0; i < 11; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect(h.engine.uris, ['/m/e2.mkv']);
+      expect(h.sleep!.asking, isTrue);
+      expect(
+        find.text('Are you still watching?').hitTestable(),
+        findsOneWidget,
+      );
+      await t.tap(_key('still-watching-yes'));
+      await t.pump();
+      expect(h.sleep!.asking, isFalse);
+      expect(_key('still-watching-yes'), findsNothing);
+      expect(h.engine.state.value.playing, isTrue);
+      await _close(t);
+      h.sleep!.dispose();
+    });
+
+    testWidgets('shows an error with Retry, however small it is', (t) async {
+      final h = _Harness();
+      await h.open(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await t.pump();
+      t.view.physicalSize = const Size(240, 135);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      h.engine.emit(
+        (s) => s.copyWith(
+          playing: false,
+          error: const PlaybackError(PlaybackErrorCode.openFailed),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text("Couldn't open the file"), findsOneWidget);
+      expect(_key('mini-window-close').hitTestable(), findsOneWidget);
+      final opens = h.engine.calls.length;
+      await t.tap(_key('player-error-retry'));
+      // The window waits for a double click first.
+      await t.pump(const Duration(milliseconds: 400));
+      expect(h.engine.calls.length, greaterThan(opens));
+      expect(_key('player-error-retry'), findsNothing);
+      await _close(t);
+    });
+  });
+
+  group('full screen', () {
+    const enter = 'Utils.EnterNativeFullscreen';
+    const leave = 'Utils.ExitNativeFullscreen';
+    final skip = !(Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
+    testWidgets('the app\'s own (F11, TV mode): F leaves it at once', (
+      t,
+    ) async {
+      await setWindowFullscreen(true);
+      final h = _Harness();
+      await h.open(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await t.pump();
+      expect(window, [enter, leave]);
+      await _close(t);
+    }, skip: skip);
+
+    testWidgets('the app\'s own: Esc leaves the film, not the full screen', (
+      t,
+    ) async {
+      await setWindowFullscreen(true);
+      final h = _Harness();
+      await h.open(t);
+      // There and back: it is still the app's.
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await t.pump();
+      window.clear();
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.byType(PlayerScreen), findsNothing);
+      expect(window, isEmpty);
+    }, skip: skip);
+
+    testWidgets('the player\'s own ends with Esc or with the player', (
+      t,
+    ) async {
+      final h = _Harness();
+      await h.open(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pump();
+      expect(window, [enter, leave]);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await t.pump();
+      await _close(t);
+      expect(window, [enter, leave, enter, leave]);
+    }, skip: skip);
+  });
+}

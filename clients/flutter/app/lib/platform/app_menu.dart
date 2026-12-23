@@ -177,15 +177,9 @@ class ShellMenuActions implements AppMenuActions {
   @override
   void closeWindow() => unawaited(_invokeWindow('close'));
 
-  /// Whether F11 made the window fullscreen. The video player's own F key
-  /// goes around it, so after that F11 may need a second press.
-  static bool _fullscreen = false;
-
   @override
-  void toggleFullscreen() {
-    _fullscreen = !_fullscreen;
-    unawaited(setWindowFullscreen(_fullscreen));
-  }
+  void toggleFullscreen() =>
+      unawaited(setWindowFullscreen(!windowFullscreen.value));
 
   @override
   void toggleTvMode() => _shell?.toggleTvMode();
