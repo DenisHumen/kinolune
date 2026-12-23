@@ -330,7 +330,7 @@ class PlayerScreenState extends State<PlayerScreen>
     implements SleepTimerHost {
   late final PlayerEngine engine;
 
-  /// PLAY-DSK-003: an HDR film in full screen, on Windows.
+  /// PLAY-DSK-003: an HDR film on Windows and macOS.
   final HdrWindow _hdr = HdrWindow();
 
   /// The sleep timer and «Вы ещё смотрите?» (PLAY-022).
@@ -384,11 +384,15 @@ class PlayerScreenState extends State<PlayerScreen>
   String? _sessionSeries;
 
   /// The app's window fills the screen, whoever made it (F here, F11, TV
-  /// mode).
+  /// mode, the green button of a Mac).
   bool get _fullscreen => _isDesktop && windowFullscreen.value;
 
   /// The app's full screen (F11, TV mode) waits for the mini window to end.
   bool _miniFromFullscreen = false;
+
+  /// So does the player's own; only where [SystemPip.leavesFullscreen].
+  bool _miniFromOwnFullscreen = false;
+  bool _enteringPip = false;
   bool _closing = false;
   Offset? _doubleTapAt;
 
@@ -624,28 +628,51 @@ class PlayerScreenState extends State<PlayerScreen>
     _progress?.report();
   }
 
-  /// Enters PiP now (the OSD button).
+  /// Enters PiP now (the OSD button); says so when it did not work.
   Future<void> enterPip() async {
     // BUG-094: no engine and none of the late fields; callers may still
     // reach these through a GlobalKey (the Twitch screens do).
-    if (_engineUnavailable) return;
+    if (_engineUnavailable || _enteringPip) return;
     final s = engine.state.value;
     final w = s.videoWidth ?? 0;
     final h = s.videoHeight ?? 0;
     if (w > 0 && h > 0) _videoSize = (w, h);
     osd.hide();
+    _enteringPip = true;
     // The mini window is made of an ordinary one: on Linux the desktop
-    // takes it off the full screen and nothing puts it back (BUG-233).
+    // takes it off the full screen and nothing puts it back (BUG-233). A
+    // Mac's leaves full screen itself (BUG-237).
     final small = pip.window && pip.active.value;
     if (_fullscreen && !small) {
-      _miniFromFullscreen = !ownsWindowFullscreen(this);
-      await toggleFullscreen();
+      final own = ownsWindowFullscreen(this);
+      _miniFromFullscreen = !own;
+      if (pip.leavesFullscreen) {
+        _miniFromOwnFullscreen = own;
+        if (!own) keepWindowFullscreen();
+      } else {
+        await toggleFullscreen();
+        // Closed meanwhile: nobody would make the window large again.
+        if (!mounted) return;
+      }
     }
     final entered = await pip.enter(
       width: _videoSize?.$1,
       height: _videoSize?.$2,
     );
-    if (!entered) await _restoreFullscreen();
+    _enteringPip = false;
+    // Closed meanwhile: [dispose] puts the window back.
+    if (entered || !mounted) return;
+    _miniFromOwnFullscreen = false;
+    await _restoreFullscreen();
+    if (!mounted) return;
+    osd.show();
+    showFeedback(
+      OsdFeedback(
+        icon: Icons.picture_in_picture_alt_rounded,
+        label: PlayerBarStrings.of(context).pictureInPictureFailed,
+      ),
+      time: const Duration(seconds: 3),
+    );
   }
 
   Future<void> _restoreFullscreen() async {
@@ -656,9 +683,13 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// A computer's mini window becomes the large one again.
   Future<void> leaveMiniWindow() async {
+    final own = _miniFromOwnFullscreen;
+    _miniFromOwnFullscreen = false;
     await pip.leave();
     await _restoreFullscreen();
-    if (mounted) _rootFocus.requestFocus();
+    if (!mounted) return;
+    _rootFocus.requestFocus();
+    if (own && !_fullscreen) await toggleFullscreen();
   }
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
@@ -1391,6 +1422,7 @@ class PlayerScreenState extends State<PlayerScreen>
     unawaited(_filmHaptics?.dispose());
     windowFullscreen.removeListener(_onWindowFullscreen);
     unawaited(pip.configure(autoEnter: false));
+    // On a Mac it ends after the window's animation, if there is one.
     final large = pip.leave();
     unawaited(pip.fullscreen(false));
     osd.removeListener(_onOsd);
@@ -1687,13 +1719,13 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   /// Shows [f] in the pill for a moment.
-  void showFeedback(OsdFeedback f) {
+  void showFeedback(
+    OsdFeedback f, {
+    Duration time = const Duration(milliseconds: 900),
+  }) {
     _feedbackTimer?.cancel();
     feedback.value = f;
-    _feedbackTimer = Timer(
-      const Duration(milliseconds: 900),
-      () => feedback.value = null,
-    );
+    _feedbackTimer = Timer(time, () => feedback.value = null);
   }
 
   void setVolume(double v) {
@@ -2126,7 +2158,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (k == LogicalKeyboardKey.keyF) {
       if (pip.window && pip.active.value) {
         leaveMiniWindow().then((_) {
-          if (!_fullscreen) toggleFullscreen();
+          if (mounted && !_fullscreen) toggleFullscreen();
         });
         return KeyEventResult.handled;
       }

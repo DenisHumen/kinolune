@@ -2044,7 +2044,7 @@
   "settingsMetadataLanguageUi": "Как у интерфейса",
   "settingsMetadataTitle": "Метаданные",
   "settingsMonitorFrameRate": "Частота монитора как у видео",
-  "settingsMonitorFrameRateSubtitle": "На весь экран монитор переходит на частоту фильма, и движение идёт ровнее. При переключении экран гаснет на секунду-две.",
+  "settingsMonitorFrameRateSubtitle": "На весь экран движение ровнее. При переключении экран гаснет на секунду",
   "settingsMusicExclusive": "Монопольный вывод (bit-perfect)",
   "settingsMusicExclusiveSubtitle": "Другие программы замолчат. Убавьте усилитель заранее",
   "settingsMusicGapless": "Без пауз между треками",

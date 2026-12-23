@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert' show jsonDecode;
 import 'dart:io' show File, Platform;
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
@@ -15,6 +16,7 @@ import '../play_request.dart';
 import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
 import '../system/hdr_window.dart';
+import '../video/texture_size.dart';
 import '../tracks/track_policy.dart';
 import '../video/osd_model.dart';
 import 'adaptive_buffer.dart';
@@ -136,6 +138,7 @@ class MediaKitEngine
           enableHardwareAcceleration: gpuVideoOutputAvailable(),
         ),
       );
+      if (!kIsWeb && Platform.isWindows) unawaited(_sizeTexture());
     }
     _live.add(this);
     EngineShutdown.ensureListening();
@@ -1580,6 +1583,20 @@ class MediaKitEngine
     }
   }
 
+  /// PLAY-DSK-010: the texture has the pixels of the screen, not the film's.
+  final TextureSizer _sizer = TextureSizer();
+
+  Future<void> _sizeTexture() async {
+    try {
+      final c = await _controller!.platform.future;
+      if (_disposed) return;
+      c.textureSize = _sizer.of;
+      _sizer.onChanged = c.updateTextureSize;
+    } catch (_) {
+      // No video output: the controller has logged it.
+    }
+  }
+
   @override
   Widget buildVideo(BuildContext context, {BoxFit fit = BoxFit.contain}) {
     final c = _controller;
@@ -1603,11 +1620,15 @@ class MediaKitEngine
       child: texture,
       builder: (context, window, child) {
         if (window != null) unawaited(_fitWindow(fit));
+        _sizer.fit = fit;
         return Stack(
           fit: StackFit.expand,
           children: [
             child!,
-            if (window != null) VideoHole(onPlaced: window.place),
+            if (window != null)
+              VideoHole(onPlaced: window.place)
+            else if (!kIsWeb && Platform.isWindows)
+              VideoHole.placeOnly(onPlaced: (r) => _sizer.box = r.size),
           ],
         );
       },
@@ -1634,7 +1655,13 @@ class MediaKitEngine
     try {
       final vid = await p.getProperty('vid');
       await p.setProperty('wid', '${target.handle}');
-      await p.setProperty('gpu-api', 'd3d11');
+      if (Platform.isMacOS) {
+        // The Metal layer, through MoltenVK.
+        await p.setProperty('gpu-api', 'vulkan');
+        await p.setProperty('gpu-context', 'moltenvk');
+      } else {
+        await p.setProperty('gpu-api', 'd3d11');
+      }
       // The film's own colours and brightness go to the monitor.
       await p.setProperty('target-colorspace-hint', 'yes');
       await p.setProperty('vo', 'gpu-next');
@@ -1702,6 +1729,7 @@ class MediaKitEngine
     _live.remove(this);
     PlaybackActivity.forget(this);
     _probe?.cancel();
+    _sizer.dispose();
     _statsTimer?.cancel();
     _bufferTimer?.cancel();
     _release?.cancel();
@@ -1722,7 +1750,8 @@ class MediaKitEngine
 /// Channel `app.kinolune/engine`, method `shutdown` (ADR-0068): the Android
 /// host destroys a Flutter engine that outlived its activity only after the
 /// libmpv players in it are gone; a player left running would call back
-/// into the dead isolate and crash the process.
+/// into the dead isolate and crash the process. A computer asks before it
+/// quits (BUG-253), with the same end if a film is still on.
 class EngineShutdown {
   EngineShutdown._();
 
@@ -1730,8 +1759,13 @@ class EngineShutdown {
   static bool _listening = false;
 
   static void ensureListening() {
-    if (_listening || kIsWeb || !Platform.isAndroid) return;
+    if (_listening || kIsWeb || Platform.isIOS) return;
+    if (Platform.environment.containsKey('FLUTTER_TEST')) return;
     _listening = true;
+    if (!Platform.isAndroid) {
+      onExit(MediaKitEngine.disposeAll);
+      return;
+    }
     const MethodChannel(channelName).setMethodCallHandler((call) async {
       if (call.method != 'shutdown') return null;
       debugPrint(
@@ -1741,6 +1775,23 @@ class EngineShutdown {
       return null;
     });
   }
+
+  /// Runs [dispose] before the app quits. One that hangs, on a dead network
+  /// folder say, does not keep the app open longer than [limit].
+  @visibleForTesting
+  static AppLifecycleListener onExit(
+    Future<void> Function() dispose, {
+    Duration limit = const Duration(seconds: 3),
+  }) => AppLifecycleListener(
+    onExitRequested: () async {
+      try {
+        await dispose().timeout(limit);
+      } catch (e) {
+        debugPrint('engine: players at the exit: $e');
+      }
+      return AppExitResponse.exit;
+    },
+  );
 }
 
 /// Flags of one track in mpv's `track-list`.
