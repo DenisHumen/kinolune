@@ -1164,11 +1164,14 @@ class AppServices extends ChangeNotifier {
   /// Overrides the media_kit engine (tests use pa_player's FakePlayerEngine).
   final PlayerEngineFactory? playerEngineFactory;
 
+  /// Our own Apple engine is in the build and turned on.
+  bool get filmsOnAppleEngine =>
+      appleEngine.value && AppleEngine.available.value;
+
   /// The engine of films and episodes: with [appleEngine] our own, which
   /// hands over to the usual one by itself. Music, trailers and Twitch stay
   /// with [playerEngineFactory].
-  PlayerEngineFactory? get filmEngineFactory =>
-      appleEngine.value && AppleEngine.available.value
+  PlayerEngineFactory? get filmEngineFactory => filmsOnAppleEngine
       ? AppleEngine.wrap(playerEngineFactory)
       : playerEngineFactory;
 

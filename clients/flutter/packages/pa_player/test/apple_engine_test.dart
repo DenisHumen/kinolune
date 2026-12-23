@@ -223,6 +223,33 @@ void main() {
     expect(native.last('close'), {'release_audio': true});
   });
 
+  test('what the library knows goes along, for this film only', () async {
+    final e = make()..setFileFacts({'video_codec': 'hevc', 'bit_depth': 10});
+    await e.open(['/f/film.mkv'], autoLoadSubtitles: false);
+    expect(native.last('open')['facts'], {
+      'video_codec': 'hevc',
+      'bit_depth': 10,
+    });
+    e.setFileFacts(const {});
+    await e.open(['/f/other.mkv'], autoLoadSubtitles: false);
+    expect(native.last('open').containsKey('facts'), isFalse);
+    await e.dispose();
+  });
+
+  test('a film the rules give to libmpv goes there at once', () async {
+    native.refuse['open'] = 'unsupported';
+    final e = make();
+    await e.open(
+      ['http://127.0.0.1:9/x/live'],
+      start: const Duration(minutes: 1),
+      autoLoadSubtitles: false,
+    );
+    await _settle();
+    expect(usual.single.calls.last, 'open:1:0:60000:true');
+    expect(native.last('close'), {'release_audio': false});
+    await e.dispose();
+  });
+
   test('a seek is shown at once and old positions do not undo it', () async {
     final e = make();
     await e.open(['/f/film.mkv'], autoLoadSubtitles: false);

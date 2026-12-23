@@ -41,6 +41,7 @@ public final class EmbeddedPlayer {
     private let picture: SampleBufferVideoView
     private let hub = EngineEventHub()
     private var send: (([String: Any]) -> Void)?
+    private let log: ((String) -> Void)?
     private let film = FilmNumber()
 
     public init(muted: Bool = false, pictureInPicture: Bool = false, log: ((String) -> Void)? = nil, send: @escaping ([String: Any]) -> Void) {
@@ -49,6 +50,7 @@ public final class EmbeddedPlayer {
         let engine = SampleBufferEngine(configuration: SampleBufferEngineConfiguration(muted: muted, resolver: .disabled, log: log))
         self.engine = engine
         self.send = send
+        self.log = log
         picture = SampleBufferVideoView(engine: engine)
         view = EmbeddedHostView(frame: .zero)
         #if !canImport(UIKit)
@@ -125,9 +127,11 @@ public final class EmbeddedPlayer {
         }
         switch method {
         case "open":
+            let uri = try text("uri")
+            try choose(AppleEngines.facts(args["facts"], uri: uri))
             film.asked = (args["film"] as? NSNumber)?.intValue ?? 0
             try engine.openMedia(request: OpenRequest(
-                items: [MediaSource(uri: text("uri"), title: nil)], index: 0,
+                items: [MediaSource(uri: uri, title: nil)], index: 0,
                 startPositionMs: UInt64(max(0, number("start_ms"))), play: args["play"] as? Bool ?? true
             ))
         case "play": try engine.play()
@@ -149,6 +153,17 @@ public final class EmbeddedPlayer {
         default: return nil
         }
         return .some(nil)
+    }
+
+    /// The rules of the core (PLAY-APL-011) say whether this film is for our
+    /// engine. The app asks here only with its switch on, and has libmpv for
+    /// what is refused.
+    private func choose(_ facts: AppleMediaFacts) throws {
+        let choice = AppleEngines.choose(facts, hosted: [.videoToolbox, .mpv], ownEngine: true)
+        log?("choice: \(choice.reason), \(choice.details)")
+        guard choice.engines.first == .videoToolbox else {
+            throw EngineError.Unsupported(details: "\(choice.reason)")
+        }
     }
 
     /// Puts the film at `rect`, in points from the top left corner of `view`.

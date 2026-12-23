@@ -784,6 +784,9 @@ class PlayerScreenState extends State<PlayerScreen>
     if (e0 is StreamLanguageEngine) {
       (e0 as StreamLanguageEngine).setStreamLanguages(request.streamLanguages);
     }
+    if (e0 is FileFactsEngine) {
+      (e0 as FileFactsEngine).setFileFacts(request.fileFacts);
+    }
     final opened = engine.open(
       [request.uri],
       start: at ?? Duration(milliseconds: request.startPositionMs),

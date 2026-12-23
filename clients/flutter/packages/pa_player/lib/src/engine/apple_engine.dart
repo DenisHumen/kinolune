@@ -48,6 +48,7 @@ class AppleEngine
         AudioPassthroughEngine,
         VideoTrackEngine,
         StreamLanguageEngine,
+        FileFactsEngine,
         NativeVideoEngine,
         SystemPipEngine {
   AppleEngine({
@@ -140,6 +141,7 @@ class AppleEngine
   SubtitleRenderOptions _rendering = const SubtitleRenderOptions();
   String? _passthrough;
   Map<int, String> _languages = const {};
+  Map<String, Object?> _facts = const {};
   Map<String, String> _extraStats = const {};
   bool _statsActive = false;
   Timer? _statsTimer;
@@ -249,6 +251,8 @@ class AppleEngine
         'uri': _uri,
         'start_ms': start.inMilliseconds,
         'play': play,
+        // The core's rules choose the engine by them.
+        if (_facts.isNotEmpty) 'facts': _facts,
       });
     } on PlatformException catch (e) {
       await _giveUp(film, '$e');
@@ -977,6 +981,9 @@ class AppleEngine
       (engine as StreamLanguageEngine).setStreamLanguages(bySourceId);
     }
   }
+
+  @override
+  void setFileFacts(Map<String, Object?> facts) => _facts = facts;
 
   // ---- statistics ----------------------------------------------------------
 

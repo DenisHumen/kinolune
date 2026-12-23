@@ -120,6 +120,25 @@ final class EmbeddedPlayerTests: XCTestCase {
         XCTAssertEqual(Set(messages.compactMap { $0["film"] as? Int }).subtracting([0]), [1, 2])
     }
 
+    /// The core's rules decide: what is for libmpv never starts here.
+    func testAFilmForTheOtherEngineIsRefused() throws {
+        let film = player()
+        defer { film.close() }
+        let uri = try fixture("contract-1.mkv")
+        for (uri, facts) in [
+            (uri, ["source": "live"]), (uri, ["split": true]), ("edl://a.mkv;b.mkv", [:]),
+        ] as [(String, [String: Any])] {
+            XCTAssertThrowsError(try film.handle("open", ["uri": uri, "start_ms": 0, "facts": facts])) { error in
+                guard case EngineError.Unsupported = error else { return XCTFail("\(error)") }
+            }
+        }
+        try send(film, "open", ["uri": uri, "start_ms": 0, "play": false, "facts": [
+            "file_name": "/f/contract-1.mkv", "container": "matroska,webm", "video_codec": "h264",
+            "hdr": [String](), "audio_formats": ["aac"], "bit_depth": 8,
+        ] as [String: Any]])
+        XCTAssertTrue(wait { states.last?["loaded"] as? Bool == true })
+    }
+
     /// The app then plays it with its other engine.
     func testABrokenSourceIsAnErrorInTheState() throws {
         let film = player()
