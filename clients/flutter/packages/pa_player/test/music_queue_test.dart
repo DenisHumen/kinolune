@@ -3,6 +3,7 @@
 // MUS-003: the queue model (Play Next, Add to Queue, reorder, remove,
 // shuffle with queued tracks, history, JSON), its engine edits, restore
 // after a restart, the video interruption and the Now Playing queue panel.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -24,6 +25,44 @@ List<PlayRequest> _tracks(int n, {String prefix = 'Track', String? album}) => [
 ];
 
 List<String> _titles(List<PlayRequest> l) => [for (final r in l) r.title];
+
+/// Reports its state while it opens a playlist, still with the index of the
+/// old one, as [MediaKitEngine] does (BUG-235).
+class _LaggingEngine extends FakePlayerEngine {
+  void _tick() => emit((s) => s.copyWith(position: s.position));
+
+  @override
+  Future<void> open(
+    List<String> uris, {
+    int index = 0,
+    Duration start = Duration.zero,
+    bool play = true,
+    bool autoLoadSubtitles = true,
+  }) async {
+    final old = state.value.playlistIndex;
+    _tick();
+    await Future<void>.delayed(Duration.zero);
+    await super.open(uris, index: index, start: start, play: play);
+    if (!lateIndex) return;
+    // The index comes after [open] has finished.
+    emit((s) => s.copyWith(playlistIndex: old));
+    scheduleMicrotask(() => emit((s) => s.copyWith(playlistIndex: index)));
+  }
+
+  bool lateIndex = false;
+
+  @override
+  Future<void> setRepeat(QueueRepeat mode) async {
+    await super.setRepeat(mode);
+    _tick();
+  }
+
+  @override
+  Future<void> setAudioProfile(AudioProfile profile) async {
+    await super.setAudioProfile(profile);
+    _tick();
+  }
+}
 
 void main() {
   group('MusicQueue (MUS-003)', () {
@@ -258,6 +297,52 @@ void main() {
         expect(c2.playing, isTrue);
       },
     );
+
+    for (final lateIndex in [false, true]) {
+      group('an engine still at the old index (BUG-235, '
+          'late: $lateIndex)', () {
+        late _LaggingEngine e;
+        late MusicPlayerController m;
+        setUp(() {
+          e = _LaggingEngine()..lateIndex = lateIndex;
+          m = MusicPlayerController(engineFactory: ({bool video = true}) => e);
+        });
+        tearDown(() => m.dispose());
+
+        test('only the track that plays gets into the history', () async {
+          await m.play(_tracks(6), index: 5);
+          await pumpEventQueue();
+          expect(m.current!.title, 'Track 5');
+          expect(_titles(m.recent), ['Track 5']);
+          // The engine leads again once it is there.
+          e.emit((s) => s.copyWith(playlistIndex: 2));
+          expect(m.current!.title, 'Track 2');
+          expect(_titles(m.recent), ['Track 2', 'Track 5']);
+        });
+
+        test('another album starts at the track asked for', () async {
+          await m.play(_tracks(4), index: 2);
+          await pumpEventQueue();
+          e.calls.clear();
+          await m.play(_tracks(6, prefix: 'B'), index: 5);
+          await pumpEventQueue();
+          expect(e.calls.where((c) => c.startsWith('open')), [
+            'open:6:5:0:true',
+          ]);
+          expect(m.current!.title, 'B 5');
+          expect(_titles(m.recent), ['B 5', 'Track 2']);
+        });
+
+        test('shuffle goes on with the playing track', () async {
+          await m.play(_tracks(6), index: 4);
+          await pumpEventQueue();
+          await m.setShuffle(true);
+          await pumpEventQueue();
+          expect(m.current!.title, 'Track 4');
+          expect(_titles(m.recent), ['Track 4']);
+        });
+      });
+    }
 
     test('next on a restored queue opens it at that track', () async {
       await c.play(_tracks(3));

@@ -59,6 +59,9 @@ class UpNextController extends ChangeNotifier {
   Duration _remaining = Duration.zero;
   Timer? _timer;
 
+  /// [pauseCountdown] stopped it: [resumeCountdown] goes on with it.
+  bool _paused = false;
+
   UpNextItem? get item => _item;
   UpNextPhase get phase => _phase;
   bool get visible => _phase != UpNextPhase.hidden;
@@ -70,14 +73,19 @@ class UpNextController extends ChangeNotifier {
   void show(UpNextItem item) {
     _timer?.cancel();
     _item = item;
+    _paused = false;
     if (continuous) {
-      _phase = UpNextPhase.countdown;
       _remaining = countdown;
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+      _count();
     } else {
       _phase = UpNextPhase.offered;
     }
     notifyListeners();
+  }
+
+  void _count() {
+    _phase = UpNextPhase.countdown;
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
   void _tick() {
@@ -108,6 +116,7 @@ class UpNextController extends ChangeNotifier {
   void hide() {
     _timer?.cancel();
     _timer = null;
+    _paused = false;
     if (_phase == UpNextPhase.hidden) return;
     _phase = UpNextPhase.hidden;
     notifyListeners();
@@ -115,6 +124,27 @@ class UpNextController extends ChangeNotifier {
 
   /// The app went to the background: no autoplay while nobody watches.
   void stopCountdown() {
+    _paused = false;
+    _stop();
+  }
+
+  /// The video was paused with the card up (BUG-233): the card stays, the
+  /// countdown waits for [resumeCountdown].
+  void pauseCountdown() {
+    if (_phase != UpNextPhase.countdown) return;
+    _paused = true;
+    _stop();
+  }
+
+  /// The video plays again.
+  void resumeCountdown() {
+    if (!_paused) return;
+    _paused = false;
+    _count();
+    notifyListeners();
+  }
+
+  void _stop() {
     if (_phase != UpNextPhase.countdown) return;
     _timer?.cancel();
     _timer = null;
