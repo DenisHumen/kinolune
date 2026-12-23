@@ -196,6 +196,14 @@ class ProfileController extends ChangeNotifier {
   /// App Lock has a PIN to ask for.
   bool get _canLock => hasParentPin || (_active?.hasPin ?? false);
 
+  /// Titles of the active profile may be stored outside the app: App Lock is
+  /// off or has no PIN to ask, and the profile has no own PIN ([asksOwnPin]).
+  /// One rule for the watch (EXT-005) and the Home Screen widget (UI-040).
+  bool get mayLeaveApp {
+    final active = _active;
+    return !(_appLock && _canLock) && !(active != null && asksOwnPin(active));
+  }
+
   Future<void> init() async {
     if (store == null) return;
     _pickerOnStart =
