@@ -166,6 +166,7 @@ Future<void> playVideo(
       builder: (_) => HandoffScope(
         controller: handoff,
         child: PlayerScreen(
+          filmHaptics: true,
           request: request,
           engineFactory: engineRef.wrap(
             display.wrap(
@@ -687,6 +688,7 @@ Future<void> playLooseFile(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => PlayerScreen(
+        filmHaptics: true,
         request: request,
         // A file outside the library has no progress to keep.
         onProgress: (_, _) {},

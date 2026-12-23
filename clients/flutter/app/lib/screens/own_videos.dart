@@ -77,6 +77,7 @@ Future<void> playOwnVideo(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => PlayerScreen(
+        filmHaptics: true,
         request: PlayRequest(
           uri: uris.first,
           title: video.title,

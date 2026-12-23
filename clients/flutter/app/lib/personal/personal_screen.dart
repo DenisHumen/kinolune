@@ -651,6 +651,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => PlayerScreen(
+          filmHaptics: true,
           request: PlayRequest(
             uri: uris.first,
             title: v.title,
