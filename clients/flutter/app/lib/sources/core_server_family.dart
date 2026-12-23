@@ -171,10 +171,27 @@ class _CoreAdmin implements FamilyAdmin {
             serverId: m.serverId,
             address: m.address,
             connected: m.connected,
+            lastSeen: _time(m.lastSeenMs),
+            name: m.name,
+            silentSince: _time(m.silentSinceMs),
+            lagOps: m.lagOps,
+            clockDiverged: m.clockDiverged,
+            needsUpdate: switch (m.needsUpdate) {
+              'this' => FamilyNeedsUpdate.asked,
+              'member' => FamilyNeedsUpdate.member,
+              _ => null,
+            },
           ),
       ],
     );
   });
+
+  static DateTime? _time(int? ms) =>
+      ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+
+  @override
+  Future<void> removeMember(String serverId) =>
+      _guard(() => _admin.familyRemoveMember(serverId: serverId));
 
   @override
   Future<void> join(String key, List<String> peers) =>
