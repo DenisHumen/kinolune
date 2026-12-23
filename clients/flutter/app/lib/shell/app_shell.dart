@@ -453,8 +453,12 @@ class AppShellState extends State<AppShell> {
     });
   }
 
+  /// The shell on screen: [AppShell.chromeLeft] is its.
+  static AppShellState? _chromeOwner;
+
   /// Updates [AppShell.chromeLeft] after this frame, when it changed.
   void _setChromeLeft(double left) {
+    _chromeOwner = this;
     if (AppShell.chromeLeft.value == left) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) AppShell.chromeLeft.value = left;
@@ -472,7 +476,13 @@ class AppShellState extends State<AppShell> {
     AppLinkQueue.instance.detach(_takeLink);
     inlineTitle.dispose();
     twitchMini.dispose();
-    AppShell.chromeLeft.value = 0;
+    // The tree is locked now, and the banners in app.dart listen; another
+    // shell may be on screen by then.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_chromeOwner != this) return;
+      _chromeOwner = null;
+      AppShell.chromeLeft.value = 0;
+    });
     AppMenuModel.instance.detach(this);
     HardwareKeyboard.instance.removeHandler(_searchKey);
     searchFocusRequests.dispose();

@@ -90,7 +90,7 @@ void checkBuildFlavor() {
   final problem = checkCoreFlavor(core.buildFlavor());
   if (problem == null) return;
   debugPrint('Build flavor mismatch: $problem');
-  assert(false, 'Build flavor mismatch: $problem');
+  assert(false, 'Build flavor mismatch: $problem'); // l10n-ignore
 }
 
 /// About (UI-016): the core's own version, flavor and capabilities.
