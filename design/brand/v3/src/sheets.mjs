@@ -117,7 +117,7 @@ const inPage = async ({ photo, sq, BASE, CANDIDATES, SIZES, FLAT_SIZES }) => {
     say('tinted', 1300, 1710);
     x.fillStyle = '#0b0b0c';
     x.fillRect(1300, 1730, 200, 200);
-    x.drawImage(await v3('layers/glass-tinted-1024.png'), 1300, 1730, 200, 200);
+    x.drawImage(await v3('parts/grey-1024-1024.png'), 1300, 1730, 200, 200);
 
     say('Композиции, из которых выбирали', 40, 2010);
     let i = 0;
@@ -196,7 +196,7 @@ const inPage = async ({ photo, sq, BASE, CANDIDATES, SIZES, FLAT_SIZES }) => {
   { // ---------------------------------------------------------------- shapes
     const { c, x, say } = sheet(1840, 1120, '#4a4d57');
     const back = await v3('layers/background.svg');
-    const g = await v3('layers/glass-1024.png');
+    const g = await v3('parts/icon-1024-1024.png');
     const S = 380, half = canvas(512); // halved first: one big step down looks rough
     half.getContext('2d').imageSmoothingQuality = 'high';
     half.getContext('2d').drawImage(g, 0, 0, 512, 512);

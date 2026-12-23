@@ -26,6 +26,7 @@
     "brand:v2:check": "node scripts/brand-build-v2.mjs --check",
     "brand:v2:export": "node scripts/brand-build-v2.mjs --export",
     "brand:v3": "node scripts/brand-build-v3.mjs",
+    "brand:v3:export": "node scripts/brand-build-v3.mjs --export",
     "brand:v3:check": "node scripts/brand-build-v3.mjs --check",
     "brand:v3:render": "node scripts/brand-render-v3.mjs",
     "brand:apply": "node scripts/brand-apply.mjs",

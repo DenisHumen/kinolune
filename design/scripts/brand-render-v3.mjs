@@ -11,16 +11,19 @@
 // rendered.json keeps the fingerprint of the sources, and brand:v3:check compares that.
 
 import { createServer } from 'node:http';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { V3, sourceHash, writeSvg } from './brand-build-v3.mjs';
-import { BASE, CANDIDATES, SIZES, ON_LIGHT, FLAT_SIZES } from '../brand/v3/src/poses.mjs';
+import { Resvg } from '@resvg/resvg-js';
+import { BASE, CANDIDATES, SIZES, ON_LIGHT, PARTS, FLAT_SIZES } from '../brand/v3/src/poses.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
 const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(process.env.PLAYWRIGHT).href : 'playwright-core');
 const BRAND = path.join(V3, '..');
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
+
+const flat = (svg, size) => new Resvg(svg, { fitTo: { mode: 'width', value: size } }).render().asPng().toString('base64');
 
 await writeSvg();
 const server = createServer(async (q, r) => {
@@ -84,11 +87,6 @@ try {
     x.drawImage(g, 0, 0);
     return kit.encode(c, t);
   }, [{ ...BASE, ...o }, size, passes, under, type]);
-  const flat = (url, size) => tab.evaluate(async ([u, s]) => {
-    const c = kit.canvas(s);
-    c.getContext('2d').drawImage(await kit.img(u), 0, 0, s, s);
-    return kit.encode(c, 'image/png');
-  }, [url, size]);
 
   const wide = { fit: 1.22 }; // the master fills its canvas; a tile leaves more air
   await save('master/glass-2048.png', await shot(wide, 2048, { passes: 64 }));
@@ -98,10 +96,10 @@ try {
     if (size >= 48 && size <= 256) await save(`glass/glass-on-light-${size}.png`, await shot({ ...o, ...ON_LIGHT, fit: (o.fit ?? BASE.fit) * 0.86 }, +size));
     await save(`icon/icon-${size}.png`, await shot(o, +size, { under: '/brand/v3/layers/tile.svg' }));
   }
-  for (const size of FLAT_SIZES) await save(`icon/icon-${size}.png`, await flat(`/brand/v3/icon-${size}.svg`, size));
-  await save('layers/glass-1024.png', await shot({ rim: 0.12, rimW: 0.014 }, 1024));
-  await save('layers/glass-tinted-1024.png', await shot({ rim: 0.3, rimW: 0.02, grey: true }, 1024));
+  for (const size of FLAT_SIZES) await save(`icon/icon-${size}.png`, flat(await readFile(path.join(V3, `icon-${size}.svg`), 'utf8'), size));
   for (const k of ['C', 'D']) await save(`runners-up/${k}-768.webp`, await shot(CANDIDATES[k][1], 768, { under: '#050506', type: 'image/webp' }));
+  await rm(path.join(V3, 'parts'), { recursive: true, force: true });
+  for (const [name, { size, o }] of Object.entries(PARTS)) await save(`parts/${name}.png`, await shot(o, size));
   await writeFile(path.join(V3, 'rendered.json'), `${JSON.stringify({ sources: await sourceHash() }, null, 2)}\n`);
 
   const dir = arg('--sheets');

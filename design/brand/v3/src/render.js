@@ -76,8 +76,10 @@ export async function createRenderer() {
     gl.uniform2fv(u.uDepth, o.depth);
     gl.uniform2fv(u.uBeam, o.beam);
     gl.uniform4fv(u.uLight, o.light);
-    for (const [k, v] of Object.entries({ uTip: o.tip, uMelt: o.melt, uSpread: o.spread, uWide: o.wide, uRim: o.rim, uRimW: o.rimW, uBody: o.body, uOpacity: o.opacity })) gl.uniform1f(u[k], v);
+    gl.uniform2fv(u.uFill, o.fill);
+    for (const [k, v] of Object.entries({ uTip: o.tip, uMelt: o.melt, uSpread: o.spread, uWide: o.wide, uRim: o.rim, uRimW: o.rimW, uBody: o.body, uOpacity: o.opacity, uTint: o.tint })) gl.uniform1f(u[k], v);
     gl.uniform1i(u.uGrey, o.grey ? 1 : 0);
+    gl.uniform1i(u.uPart, o.part);
     gl.bindFramebuffer(gl.FRAMEBUFFER, acc.f);
     gl.viewport(0, 0, size, size);
     gl.enable(gl.BLEND);

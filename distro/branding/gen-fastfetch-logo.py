@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Render the Kinolune mark as a terminal logo for fastfetch (DIST-003).
+"""Render the Kinolune mark as a terminal logo for fastfetch (DIST-003, logo v3 DSN-058).
 
-The geometry is the one of design/brand/src/mark.svg (grid 1024):
-  moon = circle (512, 512) r=320 minus circle (657.99, 424.01) r=264 (the arc centre
-         of the path "A264 264 0 1 1");
-  play = triangle (598,322) (598,538) (782,430) with a round 52-unit stroke.
+The geometry is the one of design/brand/v3/mark-small.svg (FLAT_SMALL in src/mark.mjs,
+grid 1024, one moon radius = 457.14 units):
+  moon = circle (521.14, 512) r=457.14 minus circle (736, 374.86) r=361.14;
+  play = triangle (660.17,347.43) (660.17,594.28) (873.94,470.86) with a round
+         118.86-unit stroke.
 Every text cell is two "pixels" stacked vertically (half blocks), each pixel is
 supersampled. $1 is the moon colour, $2 the play colour (set in config.jsonc).
 
@@ -15,14 +16,14 @@ import math
 import sys
 
 COLS = int(sys.argv[1]) if len(sys.argv) > 1 else 32
-X0, X1, Y0, Y1 = 176.0, 848.0, 176.0, 848.0  # crop of the 1024 grid around the mark
+X0, X1, Y0, Y1 = 48.0, 976.0, 48.0, 976.0  # crop of the 1024 grid around the mark
 ROWS = round(COLS * (Y1 - Y0) / (X1 - X0) / 2)  # terminal cells are ~1:2
 SS = 4  # samples per pixel side
 
-MOON_C, MOON_R = (512.0, 512.0), 320.0
-CUT_C, CUT_R = (657.9856, 424.0078), 264.0
-TRI = [(598.0, 322.0), (598.0, 538.0), (782.0, 430.0)]
-STROKE = 26.0  # half of stroke-width 52
+MOON_C, MOON_R = (521.14, 512.0), 457.14
+CUT_C, CUT_R = (736.0, 374.86), 361.14
+TRI = [(660.17, 347.43), (660.17, 594.28), (873.94, 470.86)]
+STROKE = 59.43  # half of the stroke width
 
 FULL, UPPER, LOWER = "█", "▀", "▄"
 

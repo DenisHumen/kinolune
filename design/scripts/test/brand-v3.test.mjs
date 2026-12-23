@@ -7,8 +7,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { Resvg } from '@resvg/resvg-js';
 import { V3, stale } from '../brand-build-v3.mjs';
-import { files } from '../../brand/v3/src/mark.mjs';
-import { CANDIDATES, FLAT_SIZES, SIZES } from '../../brand/v3/src/poses.mjs';
+import { files, smallTile, TILE_16, TILE_20, TILE_22, TILE_24 } from '../../brand/v3/src/mark.mjs';
+import { BASE, CANDIDATES, FLAT_SIZES, SIZES, style } from '../../brand/v3/src/poses.mjs';
 
 const svg = files();
 const render = (s, size) => new Resvg(s.replaceAll('currentColor', '#000'), { fitTo: { mode: 'width', value: size } }).render();
@@ -37,13 +37,26 @@ test('the mark stays inside its canvas', () => {
   }
 });
 
-test('at 16 and 24 px the straight side of the button stands on a pixel', () => {
-  for (const [size, x] of [[16, 9], [24, 14]]) {
-    const img = render(svg[`icon-${size}.svg`], size);
-    const y = Math.floor(size * 0.46);
-    const lum = (X) => img.pixels[(y * size + X) * 4];
-    assert.ok(lum(x) > 245 && lum(x - 1) < 60, `${size} px: ${lum(x - 1)} | ${lum(x)}`);
+test('16-24 px: the button stands on the pixel grid, is even above and below, apart from the horn', () => {
+  for (const [m, size, side, axis] of [[TILE_16, 16, 9, 6.5], [TILE_20, 20, 11, 8.5], [TILE_22, 22, 12, 9.5], [TILE_24, 24, 13, 10.5]]) {
+    const img = render(smallTile(m), size);
+    const lum = (x, y) => img.pixels[(y * size + x) * 4];
+    const mid = Math.floor(axis);
+    assert.ok(lum(side, mid) > 245 && lum(side - 1, mid) < 70, `${size} px: ${lum(side - 1, mid)} | ${lum(side, mid)}`);
+    let rows = 0;
+    while (lum(side + 1, mid + rows + 1) > 100) {
+      rows++;
+      for (let x = side; x < size - 2; x++) assert.ok(Math.abs(lum(x, mid - rows) - lum(x, mid + rows)) < 26, `${size} px: row ${rows}, column ${x}`);
+    }
+    assert.ok(lum(side + 1, mid + rows + 1) < 80, `${size} px: no dark row under the button`);
   }
+});
+
+test('a drawing for every width: numbers between the drawn sizes are blended', () => {
+  assert.deepEqual(style(64), { ...BASE, ...SIZES[64] });
+  const m = style(90);
+  assert.ok(m.rimW < SIZES[64].rimW && m.rimW > SIZES[128].rimW);
+  assert.deepEqual(style(2000), style(512));
 });
 
 test('every size has its own picture', async () => {
