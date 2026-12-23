@@ -190,6 +190,44 @@ void main() {
       expect(c.whatsNew, isNull);
     });
 
+    testWidgets('BUG-246: the player may start in the middle of a build', (
+      t,
+    ) async {
+      final playing = ValueNotifier(false);
+      final c = controller(_Installer(), playback: playing);
+      await t.runAsync(c.start);
+      final open = ValueNotifier(false);
+      await t.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Column(
+            children: [
+              ListenableBuilder(
+                listenable: c,
+                builder: (_, _) => Text('playing: ${c.playing}'),
+              ),
+              ValueListenableBuilder(
+                valueListenable: open,
+                builder: (_, on, _) {
+                  // As the player does from its initState.
+                  playing.value = on;
+                  return const SizedBox();
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+      open.value = true;
+      await t.pump();
+      expect(t.takeException(), isNull);
+      await t.pump();
+      expect(find.text('playing: true'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      c.dispose();
+      await t.pump();
+    });
+
     testWidgets('Android: «Установить» once downloaded, not over the player', (
       t,
     ) async {

@@ -477,7 +477,11 @@ class UpdateController extends ChangeNotifier {
         unawaited(_quietDownload());
       }
     }
-    notifyListeners();
+    // The player reports itself from its initState, in the middle of a
+    // build, and the banner of the shell listens to us (BUG-246).
+    scheduleMicrotask(() {
+      if (!_disposed) notifyListeners();
+    });
   }
 
   /// A key press, a click or a touch anywhere in the app.
@@ -965,8 +969,11 @@ class UpdateController extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     for (final t in _timers) {
       t.cancel();
     }
