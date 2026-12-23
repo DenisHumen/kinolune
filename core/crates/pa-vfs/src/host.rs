@@ -86,6 +86,59 @@ pub fn join_relative_for(root: &str, rel: &str, windows: bool) -> String {
     out
 }
 
+/// `rel`, a `/`-separated path of a source, with every name turned into
+/// one that any disk takes (BUG-234): a Linux NAS or a cloud may hold
+/// `Who Framed Roger Rabbit?`, which Windows, exFAT and FAT refuse. A
+/// name that is fine stays as it is. In others the forbidden characters
+/// become `_` and a hash of the real name is added, so two names never
+/// meet in one file. The result is the same on every platform and must not
+/// change between versions: offline copies are found by it.
+#[must_use]
+pub fn portable_relative(rel: &str) -> String {
+    rel.split('/')
+        .map(portable_name)
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// One name of [`portable_relative`].
+fn portable_name(name: &str) -> String {
+    let forbidden =
+        |c: char| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*' | '\\');
+    // `CON`, `nul.txt`, `Com1.mkv`: devices of Windows, whatever follows
+    // the first dot.
+    let device = name.split('.').next().unwrap_or(name).trim_end();
+    let device = device.to_ascii_uppercase();
+    let reserved = matches!(device.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ["COM", "LPT"].iter().any(|d| {
+            device
+                .strip_prefix(d)
+                .is_some_and(|n| matches!(n.as_bytes(), [b'1'..=b'9']))
+        });
+    if !reserved && !name.ends_with(['.', ' ']) && !name.contains(forbidden) {
+        return name.to_owned();
+    }
+    // FNV-1a, 32 bits.
+    let hash = name.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    let clean = name.replace(forbidden, "_");
+    let clean = clean.trim_end_matches(['.', ' ']);
+    // The extension stays last.
+    let (stem, ext) = match clean.rfind('.') {
+        Some(i) if i > 0 && clean.len() - i <= 10 => clean.split_at(i),
+        _ => (clean, ""),
+    };
+    // Room for the hash and `.part` within the 255 bytes of a name.
+    let mut end = stem.len().min(220);
+    while !stem.is_char_boundary(end) {
+        end -= 1;
+    }
+    // Out of the devices for good, whatever a system makes of `CON~…`.
+    let lead = if reserved { "_" } else { "" };
+    format!("{lead}{}~{hash:08x}{ext}", &stem[..end])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,6 +201,38 @@ mod tests {
                 PathBuf::from("/srv/media/Movies/Dune.mkv")
             }
         );
+    }
+
+    #[test]
+    fn portable_names() {
+        // A name every disk takes is not touched.
+        for p in [
+            "/Movies/Dune (2021)/Дюна 100%.mkv",
+            "Films #1/.hidden/a..b.srt",
+            "/Console/COM10.mkv",
+            "",
+        ] {
+            assert_eq!(portable_relative(p), p);
+        }
+        // Fixed for good: copies on users' disks have these names.
+        assert_eq!(
+            portable_relative("/Movies/Who Framed Roger Rabbit?/a: b.mkv"),
+            "/Movies/Who Framed Roger Rabbit_~fb5a3678/a_ b~43d3a148.mkv"
+        );
+        let long = "ж?".repeat(80);
+        let names = [
+            "a?.srt", "a*.srt", "a_.srt", "a.", "a ", "a", "CON", "con.txt", "Lpt1.mkv", "a\\b",
+            "???", &long,
+        ];
+        let mut seen = std::collections::HashSet::new();
+        for n in names {
+            let safe = portable_name(n);
+            assert!(!safe.contains(['<', '>', ':', '"', '|', '?', '*', '\\']));
+            assert!(!safe.ends_with(['.', ' ']), "{safe}");
+            assert!(safe.len() <= 250, "{safe}");
+            assert_eq!(portable_name(&safe), safe, "stable");
+            assert!(seen.insert(safe.to_lowercase()), "{n} meets another");
+        }
     }
 
     #[cfg(windows)]
