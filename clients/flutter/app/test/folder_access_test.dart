@@ -103,6 +103,34 @@ void main() {
       expect(s.managedSources, hasLength(2));
     });
 
+    // BUG-234: the other order, the outer folder second.
+    test('a folder that holds one of the library is not added', () async {
+      final s = await start();
+      await s.createSource(_folder('/srv/media/Films'));
+      for (final outer in ['/srv/media', '/srv/media/']) {
+        await expectLater(
+          s.createSource(_folder(outer)),
+          throwsA(
+            isA<SourceException>()
+                .having((e) => e.code, 'code', SourceErrorCode.holdsAdded)
+                .having((e) => e.detail, 'detail', endsWith('Films')),
+          ),
+          reason: outer,
+        );
+      }
+      // Next to it, and only for browsing: nothing is there twice.
+      await s.createSource(_folder('/srv/media/Fil'));
+      await s.createSource(
+        const SourceDraft(
+          type: SourceType.local,
+          name: 'All',
+          address: '/srv/media',
+          scanIntoLibrary: false,
+        ),
+      );
+      expect(s.managedSources, hasLength(3));
+    });
+
     test('a removed source leaves no access to its folder', () async {
       runner((_) async => null);
       FolderAccess.instance = FolderAccess(channel: channel, onIos: true);

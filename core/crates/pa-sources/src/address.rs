@@ -239,7 +239,9 @@ pub struct SmbAddress {
 }
 
 impl SmbAddress {
-    /// Parses an `smb://` address. Refuses user info, queries and fragments.
+    /// Parses an `smb://` address. Refuses user info and `?`, which SMB
+    /// names cannot contain. `#` is an ordinary character of a share or
+    /// folder name: an SMB address has no fragment (BUG-234).
     pub fn parse(address: &str) -> Result<Self> {
         let rest = address
             .get(..6)
@@ -247,14 +249,13 @@ impl SmbAddress {
             .map(|_| &address[6..])
             .ok_or_else(|| Error::Invalid("SMB address needs smb://host/share".into()))?;
         let server = authority(rest)?;
-        if rest.contains(['?', '#']) {
+        let path = &rest[server.len()..];
+        if path.contains('?') || path.starts_with('#') {
             return Err(Error::Invalid(
-                "SMB address must not have a query or fragment".into(),
+                "SMB address must not have a query, nor `#` in the server".into(),
             ));
         }
-        let mut parts = rest[server.len()..]
-            .split(['/', '\\'])
-            .filter(|p| !p.is_empty());
+        let mut parts = path.split(['/', '\\']).filter(|p| !p.is_empty());
         let share = parts.next().unwrap_or_default();
         if server.is_empty() || share.is_empty() {
             return Err(Error::Invalid("SMB address needs smb://host/share".into()));
@@ -498,6 +499,16 @@ mod tests {
         invalid(SourceKind::Smb, "smb://nas");
         invalid(SourceKind::Smb, "//nas/share");
         invalid(SourceKind::Smb, "smb://nas/share?x=1");
+        // BUG-234: `#` is an ordinary character of an SMB name.
+        for uri in ["smb://nas/media/Films #1", "smb://nas/C# courses/#new"] {
+            assert_eq!(ok(SourceKind::Smb, uri), uri);
+        }
+        let a = SmbAddress::parse("smb://nas/media/Films #1").unwrap();
+        assert_eq!(
+            (a.server.as_str(), a.share.as_str(), a.folder.as_str()),
+            ("nas", "media", "Films #1")
+        );
+        invalid(SourceKind::Smb, "smb://nas#1/media");
     }
 
     #[test]

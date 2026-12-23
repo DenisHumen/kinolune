@@ -12,7 +12,7 @@ use pa_catalog::Catalog;
 use pa_jobs::{JobContext, JobHandler, RunOutcome};
 use pa_library::rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use pa_storage::{NewItem, StorageManager};
-use pa_vfs::{ByteSource, ErrorKind, Prepared, Variant, Vfs, VfsError, VfsPath};
+use pa_vfs::{ByteSource, ErrorKind, Prepared, Variant, Vfs, VfsError, VfsPath, host};
 use serde_json::json;
 
 use crate::plan::{CopyFile, CopyPlan};
@@ -72,6 +72,11 @@ enum Stop {
 
 impl From<io::Error> for Stop {
     fn from(e: io::Error) -> Self {
+        // The disk will never take this name: twenty more tries, up to an
+        // hour apart, do not help (BUG-234).
+        if e.kind() == io::ErrorKind::InvalidFilename {
+            return Stop::Fatal(format!("local name: {e}"));
+        }
         // Local disk errors (full, removed card): the storage monitor and
         // the gate decide when to go on.
         Stop::Retry(format!("local i/o: {e}"))
@@ -176,12 +181,18 @@ fn part_path(dst: &Path) -> PathBuf {
     dst.with_file_name(name)
 }
 
-/// Where `path` of the source goes under `root`.
+/// Where `path` of the source goes under `root`: under names any disk
+/// takes (BUG-234). A copy begun before that under the real names (never on
+/// Windows, which refused them) goes on where it is.
 pub(crate) fn local_of(root: &Path, path: &str) -> PathBuf {
-    path.trim_start_matches('/')
-        .split('/')
-        .filter(|s| !s.is_empty())
-        .fold(root.to_path_buf(), |p, s| p.join(s))
+    let dst = host::join_relative(root, &host::portable_relative(path));
+    if !cfg!(windows) {
+        let real = host::join_relative(root, path);
+        if real != dst && (real.exists() || part_path(&real).exists()) {
+            return real;
+        }
+    }
+    dst
 }
 
 impl JobHandler for CopyHandler {
@@ -575,6 +586,21 @@ mod tests {
             local_of(root, "/Movies/a b/c.mkv"),
             PathBuf::from("/t/x/Movies/a b/c.mkv")
         );
+        // BUG-234: no name that Windows or exFAT refuses.
+        let odd = local_of(root, "/Movies/Who Framed Roger Rabbit?/a: b.mkv");
+        let names: Vec<_> = odd
+            .strip_prefix(root)
+            .unwrap()
+            .components()
+            .map(|c| c.as_os_str().to_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(names.len(), 3);
+        for name in names {
+            assert!(
+                !name.contains(['<', '>', ':', '"', '|', '?', '*']),
+                "{name}"
+            );
+        }
         assert_eq!(
             part_path(Path::new("/t/c.mkv")),
             PathBuf::from("/t/c.mkv.part")

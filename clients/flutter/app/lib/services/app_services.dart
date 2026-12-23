@@ -1689,8 +1689,16 @@ class AppServices extends ChangeNotifier {
   /// Adds a source through [sourceManager]. Its password stays in the
   /// core's secret store only (LIB-018): the core reads the share itself.
   Future<ManagedSource> createSource(SourceDraft draft) async {
-    if (draft.scanIntoLibrary && _sourceHolding(draft).$1 != null) {
-      throw SourceException(SourceErrorCode.alreadyAdded, draft.address);
+    if (draft.scanIntoLibrary) {
+      if (_sourceHolding(draft).$1 != null) {
+        throw SourceException(SourceErrorCode.alreadyAdded, draft.address);
+      }
+      if (_sourceInside(draft) case final inner?) {
+        throw SourceException(
+          SourceErrorCode.holdsAdded,
+          displayLocalPath(inner.address),
+        );
+      }
     }
     return _addSource(draft);
   }
@@ -1708,19 +1716,32 @@ class AppServices extends ChangeNotifier {
   /// `same`: it is that very folder.
   (ManagedSource?, {bool same}) _sourceHolding(SourceDraft draft) {
     if (draft.type != SourceType.local) return (null, same: false);
-    // iOS calls one folder both `/var/…` and `/private/var/…`.
-    String plain(String address) =>
-        displayLocalPath(address)
-            .replaceFirst(RegExp('^/private/var/'), '/var/');
-    final folder = plain(draft.address);
-    for (final m in _managed) {
-      if (m.type != SourceType.local || !m.scanIntoLibrary) continue;
-      final root = plain(m.address);
+    final folder = _plainFolder(draft.address);
+    for (final m in _libraryFolders) {
+      final root = _plainFolder(m.address);
       if (p.equals(root, folder)) return (m, same: true);
       if (p.isWithin(root, folder)) return (m, same: false);
     }
     return (null, same: false);
   }
+
+  /// The library source whose folder lies in the local folder of [draft]:
+  /// with both, every file of the inner one would be there twice
+  /// (BUG-234).
+  ManagedSource? _sourceInside(SourceDraft draft) {
+    if (draft.type != SourceType.local) return null;
+    final folder = _plainFolder(draft.address);
+    return _libraryFolders
+        .where((m) => p.isWithin(folder, _plainFolder(m.address)))
+        .firstOrNull;
+  }
+
+  Iterable<ManagedSource> get _libraryFolders =>
+      _managed.where((m) => m.type == SourceType.local && m.scanIntoLibrary);
+
+  /// iOS calls one folder both `/var/…` and `/private/var/…`.
+  static String _plainFolder(String address) =>
+      displayLocalPath(address).replaceFirst(RegExp('^/private/var/'), '/var/');
 
   /// BUG-216: sources whose folder iOS keeps at another path now.
   Future<void> _followMovedFolders() async {
@@ -1819,7 +1840,8 @@ class AppServices extends ChangeNotifier {
     await _loadManaged();
   }
 
-  /// Removes a source: its settings and password, then its library items.
+  /// Removes a source: its settings and password, then its library items
+  /// and the copies downloaded from it.
   Future<void> deleteSource(String id) async {
     final gone = managedSource(id);
     await sourceManager.delete(id);
@@ -1827,6 +1849,12 @@ class AppServices extends ChangeNotifier {
       await FolderAccess.instance.forget(displayLocalPath(gone.address));
     }
     await removeSource(id);
+    try {
+      await offline?.sourceRemoved();
+    } catch (e) {
+      // The next start deletes them.
+      debugPrint('Downloads of source $id not deleted: $e');
+    }
   }
 
   /// Checks a source; the new status is in [managedSources].
