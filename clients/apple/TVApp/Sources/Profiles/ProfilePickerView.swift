@@ -54,6 +54,10 @@ struct ProfilePickerView: View {
             }
             .focusSection()
             .defaultFocus($focused, profiles.active?.id)
+            // The library of the profile is being read (BUG-261).
+            .overlay(alignment: .bottom) {
+                if profiles.busy { ProgressView().offset(y: 90) }
+            }
             .task {
                 try? await Task.sleep(for: .milliseconds(150))
                 if focused == nil { focused = profiles.active?.id ?? profiles.profiles.first?.id }

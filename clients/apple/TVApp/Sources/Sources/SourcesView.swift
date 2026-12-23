@@ -44,7 +44,9 @@ final class SourcesModel: ObservableObject {
         }
     }
 
-    func check(_ id: Int64) async {
+    /// A source that answers and was never read is read at once: one from
+    /// another device waited for its password or for its server (BUG-261).
+    func check(_ id: Int64, setup: SetupModel) async {
         guard let library, let i = rows.firstIndex(where: { $0.id == id }) else { return }
         rows[i].checking = true
         let check = await Task.detached { library.checkSource(id: id) }.value
@@ -54,13 +56,15 @@ final class SourcesModel: ObservableObject {
             rows[j].check = check
             rows[j].checking = false
         }
+        if check == .ready { await setup.fillArrived() }
     }
 
-    func setPassword(_ password: String, for id: Int64) async {
+    func setPassword(_ password: String, for id: Int64, setup: SetupModel) async {
         guard let library else { return }
         let result = await Task.detached { Result { try library.setSourcePassword(sourceID: id, password: password) } }.value
         passwordFor = nil
-        await check(id)
+        if case .success = result { setup.passwordChanged(source: id) }
+        await check(id, setup: setup)
         // After the check: its reload clears the error of the list.
         if case let .failure(e) = result { error = PlayerModel.describe(e) }
     }
@@ -121,7 +125,7 @@ struct SourcesView: View {
                                 if row.source.passwordMissing || row.check.isPasswordNeeded {
                                     model.passwordFor = row
                                 } else {
-                                    Task { await model.check(row.id) }
+                                    Task { await model.check(row.id, setup: setup) }
                                 }
                             } label: {
                                 // System styles: they turn dark on the white of
@@ -146,7 +150,7 @@ struct SourcesView: View {
                             }
                             .accessibilityIdentifier("source-\(row.id)")
                             .contextMenu {
-                                Button("Check Connection") { Task { await model.check(row.id) } }
+                                Button("Check Connection") { Task { await model.check(row.id, setup: setup) } }
                                 Button("Enter Password") { model.passwordFor = row }
                             }
                         }
@@ -163,7 +167,7 @@ struct SourcesView: View {
                 SourcePasswordSheet(
                     sourceName: row.source.name,
                     username: row.source.username,
-                    onSubmit: { pw in Task { await model.setPassword(pw, for: row.id) } },
+                    onSubmit: { pw in Task { await model.setPassword(pw, for: row.id, setup: setup) } },
                     onCancel: { model.passwordFor = nil }
                 )
             }
