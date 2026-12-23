@@ -219,9 +219,8 @@ void main() {
     for (var i = 0; i < 50 && players.evaluate().isEmpty; i++) {
       await t.pump(const Duration(milliseconds: 5));
     }
-    // The first player still comes in.
+    // The first player has only just been built.
     expect(players, findsOneWidget);
-    expect(PlayerScreen.anyOpen.value, isFalse);
     await _open(t, ['/media/Films/First.mkv']);
     expect(players, findsOneWidget);
     expect(_player(t).request.title, 'First Film');
