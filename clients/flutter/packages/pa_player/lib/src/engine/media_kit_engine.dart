@@ -767,6 +767,7 @@ class MediaKitEngine
     final p = _player.platform;
     if (_disposed || p is! mk.NativePlayer) return;
     final generation = ++_chapterGeneration;
+    final parts = partsOf(_opened ?? '') ?? const <String>[];
     try {
       final count = int.tryParse(await p.getProperty('chapter-list/count'));
       final out = <PlaybackChapter>[];
@@ -779,7 +780,7 @@ class MediaKitEngine
         out.add(
           PlaybackChapter(
             start: Duration(milliseconds: (time * 1000).round()),
-            title: title.trim().isEmpty ? null : title.trim(),
+            title: chapterTitle(title, parts),
           ),
         );
       }

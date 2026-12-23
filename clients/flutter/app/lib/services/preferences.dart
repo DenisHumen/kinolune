@@ -378,35 +378,52 @@ abstract class Preferences {
 }
 
 /// JSON file in the application support directory.
+///
+/// BUG-235: the file is written whole or not at all (a temporary file takes
+/// its place), one write at a time; a file that cannot be read is kept as
+/// `<path>.bad`.
 class FilePreferences implements Preferences {
   FilePreferences(this.path);
 
   final String path;
-  Map<String, String>? _cache;
+  Future<Map<String, String>>? _loaded;
 
-  Future<Map<String, String>> _load() async {
-    final cached = _cache;
-    if (cached != null) return cached;
+  /// The file is there but could not be read: the first write moves it away
+  /// instead of replacing it.
+  bool _damaged = false;
+
+  /// The write in progress, and the one waiting for it.
+  Future<void>? _running;
+  Future<void>? _queued;
+
+  Future<Map<String, String>> _load() => _loaded ??= _readFile();
+
+  Future<Map<String, String>> _readFile() async {
     try {
       final f = File(path);
       if (await f.exists()) {
-        final data = jsonDecode(await f.readAsString());
+        _damaged = true;
+        final data = jsonDecode(await _retry(f.readAsString));
         if (data is Map) {
-          return _cache = {
+          _damaged = false;
+          return {
             for (final e in data.entries)
               if (e.value is String) '${e.key}': e.value as String,
           };
         }
+        debugPrint('Preferences: $path is not a JSON object');
       }
     } catch (e) {
       debugPrint('Preferences: cannot read $path: $e');
     }
-    return _cache = {};
+    return {};
   }
 
   @override
   Future<String?> read(String key) async => (await _load())[key];
 
+  /// Completes when a file with this change is in place. Changes that come
+  /// while a write runs go into one next write.
   @override
   Future<void> write(String key, String? value) async {
     final m = await _load();
@@ -415,12 +432,44 @@ class FilePreferences implements Preferences {
     } else {
       m[key] = value;
     }
+    await (_queued ??= _writeAfter(_running, m));
+  }
+
+  Future<void> _writeAfter(
+    Future<void>? running,
+    Map<String, String> values,
+  ) async {
+    await running;
+    _queued = null;
+    await (_running = _writeFile(jsonEncode(values)));
+  }
+
+  Future<void> _writeFile(String json) async {
     try {
       final f = File(path);
       await f.parent.create(recursive: true);
-      await f.writeAsString(jsonEncode(m));
+      final tmp = File('$path.tmp');
+      await tmp.writeAsString(json, flush: true);
+      if (_damaged) {
+        await _retry(() => f.rename('$path.bad'));
+        _damaged = false;
+      }
+      await _retry(() => tmp.rename(path));
     } catch (e) {
       debugPrint('Preferences: cannot write $path: $e');
+    }
+  }
+
+  /// Windows refuses while another program (an antivirus, the notice agent)
+  /// has the file open: tries again for a moment.
+  static Future<T> _retry<T>(Future<T> Function() action) async {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        return await action();
+      } on FileSystemException {
+        if (attempt == 5) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 40 * attempt));
+      }
     }
   }
 }
