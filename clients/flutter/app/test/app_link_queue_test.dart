@@ -252,6 +252,49 @@ void main() {
       });
     }
 
+    testWidgets('links reach the shell of the next profile (BUG-271)', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 800));
+      final prefs = MemoryPreferences()
+        ..values[Preferences.onboardingDone] = 'true'
+        ..values[Preferences.profilesPickerOnStart] = 'false';
+      final services = await demoServices(
+        preferences: prefs,
+        profiles: FakeProfiles.demo(),
+      );
+      await t.pumpWidget(testApp(services));
+      await settle(t);
+      final first = _shell(t);
+      final profiles = services.profileControl;
+      final sam = profiles.all.firstWhere((p) => p.name == 'Sam');
+      await profiles.switchTo(sam);
+      await settle(t);
+      expect(first.mounted, isFalse);
+
+      Object? reply;
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'app.kinolune/links',
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('open', ['kinolune://search?q=orbit']),
+        ),
+        (data) {
+          if (data == null) return;
+          reply = const StandardMethodCodec().decodeEnvelope(data);
+        },
+      );
+      expect(reply, isTrue);
+      await settle(t);
+      expect(_shell(t).section, Section.search);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is SearchScreen && w.initialQuery == 'orbit',
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('links during the first-run setup open after it', (t) async {
       setSurface(t, const Size(1280, 900));
       final services = await demoServices(
