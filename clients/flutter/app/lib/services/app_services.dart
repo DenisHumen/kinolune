@@ -89,7 +89,8 @@ import 'local_profile.dart';
 import 'preferences.dart';
 import 'secret_storage.dart';
 import 'secure_store.dart';
-import '../account/account_controller.dart' show sharedAccountController;
+import '../account/account_controller.dart'
+    show currentAccountController, sharedAccountController;
 import '../config.dart';
 import '../notices/push_relay.dart';
 
