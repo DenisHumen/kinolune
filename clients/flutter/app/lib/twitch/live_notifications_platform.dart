@@ -129,7 +129,9 @@ class PluginLiveNotifier implements RichLiveNotifier {
     try {
       final ok = await _plugin.initialize(
         settings: InitializationSettings(
-          android: const AndroidInitializationSettings('@drawable/ic_stat_kinolune'),
+          android: const AndroidInitializationSettings(
+            '@drawable/ic_stat_kinolune',
+          ),
           linux: LinuxInitializationSettings(
             defaultActionName: l10n().twitchLiveNotificationOpen,
           ),

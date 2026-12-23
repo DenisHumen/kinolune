@@ -119,8 +119,10 @@ void main() {
     await tester.pump(StartMark.run);
     await tester.pump(const Duration(milliseconds: 20));
     expect(find.byType(ShaderMask), findsNothing);
+    // It does not start again, however long the start takes.
+    await tester.pump(const Duration(seconds: 20));
+    expect(find.byType(ShaderMask), findsNothing);
     expect(tester.hasRunningAnimations, isFalse);
-    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('the mark: glass when large, silver when small, dark on light', (

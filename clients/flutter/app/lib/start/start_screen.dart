@@ -10,11 +10,12 @@
 //  * a quick start never sees it and pays nothing: not even its pictures
 //    are loaded.
 //
-// A line of light runs once along the edge of the glass, then rests; under
-// Reduce Motion the mark stands still. The native first picture of Android
-// and iOS shows the same mark in the same place (launch_background.xml,
-// LaunchScreen.storyboard), so nothing jumps. On Windows and Linux the
-// window opens with the first frame, which is this screen or the app.
+// A line of light runs once along the edge of the glass, then the mark rests,
+// however long the start takes; under Reduce Motion it stands still. The
+// native first picture of Android and iOS shows the same mark in the same
+// place (launch_background.xml, LaunchScreen.storyboard), so nothing jumps.
+// On Windows and Linux the window opens with the first frame, which is this
+// screen or the app.
 //
 // Pictures: assets/brand/start.png and line.png, made by
 // design/scripts/brand-build-v3.mjs.
@@ -111,9 +112,6 @@ class StartMark extends StatefulWidget {
   /// One run of the light.
   static const run = Duration(milliseconds: 1500);
 
-  /// The rest before the next one, for a start that takes really long.
-  static const rest = Duration(milliseconds: 3500);
-
   @override
   State<StartMark> createState() => _StartMarkState();
 }
@@ -121,7 +119,6 @@ class StartMark extends StatefulWidget {
 class _StartMarkState extends State<StartMark>
     with SingleTickerProviderStateMixin {
   late final _light = AnimationController(vsync: this, duration: StartMark.run);
-  Timer? _again;
 
   @override
   void initState() {
@@ -129,16 +126,11 @@ class _StartMarkState extends State<StartMark>
     // The settings of the app are not read yet; the system's flag is known.
     final a = PlatformDispatcher.instance.accessibilityFeatures;
     if (widget.still || a.disableAnimations || a.reduceMotion) return;
-    _light.addStatusListener((status) {
-      if (status != AnimationStatus.completed) return;
-      _again = Timer(StartMark.rest, () => _light.forward(from: 0));
-    });
     _light.forward();
   }
 
   @override
   void dispose() {
-    _again?.cancel();
     _light.dispose();
     super.dispose();
   }

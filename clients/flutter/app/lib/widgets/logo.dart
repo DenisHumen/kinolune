@@ -2,7 +2,7 @@
 //
 // Kinolune mark and wordmark (logo v3 glass moon, DSN-058, design/brand/v3).
 // assets/brand/ holds copies of design/brand/export/{logo,app}
-// (`npm run brand:apply` in design/), wordmark.svg of design/brand/src/wordmark.svg.
+// (`npm run brand:apply` in design/), wordmark.svg of design/brand/src.
 // Black glass needs room: below [_glassFrom] the mark is the silver drawing,
 // as the app icon does at the same sizes. On light themes it is dark glass.
 
@@ -52,7 +52,8 @@ class KinoluneLogo extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           mark,
-          SizedBox(width: size * .28),
+          // The silver drawing fills its box more than the glass with its glow.
+          SizedBox(width: size * (size >= _glassFrom ? .28 : .34)),
           // Wordmark viewBox is 764x150; cap height ≈ 0.97 of the box.
           SvgPicture.asset(
             _wordmarkAsset,
