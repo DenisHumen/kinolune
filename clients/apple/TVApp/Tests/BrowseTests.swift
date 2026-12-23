@@ -204,6 +204,22 @@ final class BrowseTests: XCTestCase {
         XCTAssertFalse(model.movies.isEmpty)
     }
 
+    // BUG-261: the profile is switched in the library the lists come from.
+    @MainActor
+    func testOverlappingLoadsKeepOneLibrary() async {
+        let model = BrowseModel { ShrinkingLibrary() }
+        let loads = (0 ..< 2).map { _ in
+            Task { () -> ObjectIdentifier in
+                await model.load()
+                return ObjectIdentifier(model.library as AnyObject)
+            }
+        }
+        let first = await loads[0].value
+        let second = await loads[1].value
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(model.phase, .ready)
+    }
+
     @MainActor
     func testLoadReadsTheListsAgain() async {
         let library = ShrinkingLibrary()

@@ -77,13 +77,15 @@ final class BrowseModel: ObservableObject {
             // One open library, also when two loads overlap at launch.
             if library == nil { library = lib }
             if clears == self.clears { settings.apply(family: family) }
-            await onOpened?(lib.profileService)
+            await onOpened?(profileService)
         }
+        // Not the one this load opened: the profiles are those of the first.
+        let kept = library
         let watchedLast = settings.watchedLast
         let result: Result<(LibraryBrowsing, HomeContent, [TVItem], [TVItem]), Error> =
             await Task.detached(priority: .userInitiated) {
                 Result {
-                    let lib = try opened.get().0
+                    let lib = try kept ?? opened.get().0
                     return try (
                         lib, lib.home(rowLimit: rows),
                         lib.movies(watchedLast: watchedLast), lib.shows(watchedLast: watchedLast)
