@@ -452,3 +452,62 @@ fn an_untitled_clip_nobody_knows_goes_to_own_videos() {
             .any(|v| v.rel_path.contains("Birthday"))
     );
 }
+
+/// BUG-258: TMDB offers the series for its OVA, a doubt. Whichever of the
+/// two folders comes first, the OVA is not mixed into the series: the
+/// series is decided alone, the OVA waits with the series as a candidate.
+#[test]
+fn a_doubt_never_joins_a_decided_series() {
+    let series = "Anime/Fairy Tail/[Doki] Fairy Tail - 01 (720p) [11111111].mkv";
+    let ova = "Anime/Fairy Tail OVA/[Doki] Fairy Tail OVA - 01 (720p) [33B1F140].mkv";
+    for order in [[series, ova], [ova, series]] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("media");
+        std::fs::create_dir_all(&root).unwrap();
+        let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+        cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+            .unwrap();
+        let p = providers(&Arc::new(Fake::default()));
+        for (seed, file) in (1..).zip(order) {
+            media(&root, file, seed);
+            cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+            run(&cat, &p);
+        }
+
+        let conn = db(&dir);
+        let work_of = |path: &str| -> (i64, String) {
+            conn.query_row(
+                "SELECT m.work_id, m.state FROM matches m JOIN files f ON f.id = m.file_id
+                 WHERE f.path LIKE '%' || ?1 AND m.state <> 'rejected'",
+                [path],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+        };
+        let (show, state) = work_of(series);
+        let (own, _) = work_of(ova);
+        assert_ne!(show, own, "{order:?}");
+        assert_eq!(state, "auto", "{order:?}");
+        let owner: i64 = conn
+            .query_row(
+                "SELECT work_id FROM external_ids WHERE provider = 'tmdb'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(owner, show, "{order:?}");
+
+        // Only the OVA waits, under its own name, with the series offered.
+        let inbox = cat.review_items(10).unwrap();
+        assert_eq!(inbox.len(), 1, "{order:?} {inbox:?}");
+        assert_eq!(inbox[0].work_id, own);
+        assert_eq!(inbox[0].title, "Fairy Tail OVA");
+        assert_eq!(inbox[0].state, ReviewState::Manual);
+        assert!(!inbox[0].candidates.is_empty(), "{order:?}");
+
+        // Another run changes nothing.
+        run(&cat, &p);
+        assert_eq!(work_of(ova).0, own);
+        assert_eq!(work_of(series), (show, "auto".to_owned()));
+    }
+}

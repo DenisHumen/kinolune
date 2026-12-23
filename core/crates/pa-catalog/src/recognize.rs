@@ -201,25 +201,42 @@ pub(crate) struct WorkIndex {
 }
 
 impl WorkIndex {
+    /// A series whose files name an OVA is not found by a name without
+    /// that word (BUG-258): neither by its own (`Fairy Tail` of `Fairy Tail
+    /// OVA`) nor by the titles of a match the user has yet to confirm.
     pub(crate) fn load(conn: &Connection) -> Result<Self, Error> {
         let mut keys = HashMap::new();
-        let mut stmt = conn.prepare(
-            "SELECT w.id, w.kind, w.year, w.title FROM works w
-             UNION ALL
-             SELECT w.id, w.kind, w.year, t.text FROM titles t JOIN works w ON w.id = t.work_id
-             ORDER BY 1",
-        )?;
+        let mut stmt = conn.prepare(concat!(
+            "SELECT w.id, w.kind, w.year, t.text,
+                    (SELECT l.text FROM titles l WHERE l.work_id = w.id AND l.source = 'local'
+                      ORDER BY l.id LIMIT 1),
+                    t.local OR ",
+            crate::metadata::lost_marker_doubt!(),
+            " FROM (SELECT id AS work_id, title AS text, 0 AS local FROM works
+                    UNION ALL
+                    SELECT work_id, text, source = 'local' FROM titles) t
+             JOIN works w ON w.id = t.work_id
+             ORDER BY 1"
+        ))?;
         let rows = stmt.query_map([], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, Option<i64>>(2)?,
                 r.get::<_, String>(3)?,
+                r.get::<_, Option<String>>(4)?,
+                r.get::<_, bool>(5)?,
             ))
         })?;
         for row in rows {
-            let (id, kind, year, title) = row?;
+            let (id, kind, year, title, name, weak) = row?;
             let series = kind != "movie";
+            if series
+                && weak
+                && name.is_some_and(|n| crate::metadata::marker_lost(&n, &title).is_some())
+            {
+                continue;
+            }
             keys.entry(work_key(series, &title, year)).or_insert(id);
             if !series {
                 // A file without a year joins a movie with one.
