@@ -90,6 +90,8 @@ final class ProfileModel: ObservableObject {
     private let defaults: UserDefaults
     private var settingsToken: String?
     private var launching = true
+    /// The start that ``follow(_:)`` began.
+    private var starting: Task<Void, Never>?
     /// The picker App Lock covered when the app went to the background: it
     /// comes back once the App Lock PIN is right.
     private var resumeAfterAppLock: Gate?
@@ -141,8 +143,13 @@ final class ProfileModel: ObservableObject {
     /// (BUG-261).
     func follow(_ browse: BrowseModel) {
         browse.onOpened = { [weak self] service in
-            guard let self, self.service == nil else { return }
-            await self.start(service: service)
+            guard let self, let service, !self.started else { return }
+            // Loads that overlap all wait: none shows its lists before the
+            // gate is up.
+            if self.starting == nil {
+                self.starting = Task { await self.start(service: service) }
+            }
+            await self.starting?.value
         }
     }
 

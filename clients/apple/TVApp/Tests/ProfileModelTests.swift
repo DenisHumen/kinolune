@@ -141,6 +141,26 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertEqual(model.gate, gate)
     }
 
+    // BUG-261: two loads at once (the launch and the return to the app):
+    // neither goes on to the lists before App Lock is up.
+    func testOverlappingLoadsBothWaitForTheLock() async {
+        let browse = BrowseModel { FixtureLibrary() }
+        let model = ProfileModel(defaults: defaults(appLock: true))
+        model.follow(browse)
+        let service = FixtureProfiles.household()
+        let loads = (0 ..< 2).map { _ in
+            Task { () -> Bool in
+                await browse.onOpened?(service)
+                return model.gate != nil
+            }
+        }
+        for load in loads {
+            let locked = await load.value
+            XCTAssertTrue(locked)
+        }
+        XCTAssertEqual(pinRequest(model)?.purpose, .appLock)
+    }
+
     func testLeavingAKidProfileAsksTheParentPinFirst() async {
         let model = await model(.household(kidActive: true))
         await model.choose(profile(FixtureProfiles.guestID, in: model))
