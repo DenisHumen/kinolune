@@ -196,7 +196,7 @@ class PaGlass extends StatelessWidget {
         borderRadius.bottomLeft == radius &&
         borderRadius.bottomRight == radius;
     if (!opaque && uniform && PaLiquidGlass.available) {
-      final optics = opticsOf(level);
+      final optics = opticsOf(level).over(t.tint);
       return CustomPaint(
         painter: _OutsideShadowPainter(t.shadow, borderRadius),
         child: PaLiquidBackdrop(

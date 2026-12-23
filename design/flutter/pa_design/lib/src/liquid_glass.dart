@@ -89,6 +89,28 @@ class PaLiquidOptics {
   /// read over a white picture while dark colours stay as they are.
   final double shade;
 
+  /// The same lens for a light veil ([tint]): there the words are dark, so
+  /// bright content is not held back.
+  PaLiquidOptics over(Color tint) => tint.computeLuminance() < .4
+      ? this
+      : PaLiquidOptics(
+          frost: frost,
+          bevel: bevel,
+          refract: refract,
+          magnify: magnify,
+          dispersion: dispersion,
+          bendCurve: bendCurve,
+          edgeBand: edgeBand,
+          rim: rim,
+          rimWidth: rimWidth,
+          fresnel: fresnel,
+          inner: inner,
+          caustic: caustic,
+          topReflection: 0,
+          topBase: 0,
+          spectral: spectral * .6,
+        );
+
   /// Chips, controls and the player's OSD: nearly clear, the lens shows.
   static const thin = PaLiquidOptics(
       frost: 0.3, rim: 0.12, fresnel: 0.25, spectral: 0.9, shade: 0.9);

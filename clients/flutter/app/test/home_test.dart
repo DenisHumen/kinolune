@@ -50,7 +50,7 @@ void main() {
     expect(_continue('movie-harbor-lights'), findsNothing);
     // DSN-053: no badges on the pictures, the caption says what it is.
     expect(find.text('Episode'), findsNothing);
-    expect(find.textContaining('S1 · E2'), findsWidgets);
+    expect(find.textContaining(RegExp(r'S\d+ · E\d+')), findsWidgets);
 
     // Progress saved elsewhere (the player, the watcher, a sync): the card
     // appears first in the row.

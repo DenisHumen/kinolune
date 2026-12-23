@@ -21,7 +21,7 @@ import 'support/test_app.dart';
 typedef _Step = Future<void> Function(WidgetTester t, AppLocalizations l);
 
 Future<void> _tap(WidgetTester t, Finder f) async {
-  await t.ensureVisible(f.first);
+  await showClearOfBar(t, f.first);
   await settle(t, 4);
   await t.tap(f.first);
   await settle(t, 10);

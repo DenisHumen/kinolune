@@ -30,7 +30,7 @@ void main() {
       await scrollHomeTo(tester, find.byKey(const ValueKey('home-row-shows')));
       expect(find.text('TV Shows'), findsWidgets);
       expect(find.byType(KinoluneLogo), findsWidgets);
-      expect(find.byTooltip('Settings'), findsOneWidget); // the bar
+      expect(find.byKey(const ValueKey('nav-settings')), findsOneWidget);
     });
 
     testWidgets('movies grid sorts, filters and opens a detail page', (

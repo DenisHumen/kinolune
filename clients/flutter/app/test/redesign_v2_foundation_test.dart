@@ -90,8 +90,8 @@ void main() {
           reason: label,
         );
       }
-      for (final label in ['Search', 'Settings']) {
-        expect(find.byTooltip(label), findsOneWidget, reason: label);
+      for (final tool in ['search', 'settings']) {
+        expect(find.byKey(ValueKey('nav-$tool')), findsOneWidget);
       }
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);

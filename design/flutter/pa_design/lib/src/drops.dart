@@ -173,13 +173,14 @@ class PaGlassDrops extends StatelessWidget {
     final p = presence.clamp(0.0, 1.0);
     final Widget glass;
     if (!opaque && PaLiquidGlass.available) {
-      final optics = PaLiquidOptics.control;
+      final light = t.tint.computeLuminance() >= .4;
+      final optics = PaLiquidOptics.control.over(t.tint);
       glass = PaLiquidBackdrop(
         radius: 0,
         optics: optics,
         blurSigma: PaGlass.sigmaOf(t.blur) * optics.frost * p,
         saturation: 1 + (t.saturation - 1) * p,
-        tint: t.tint.withValues(alpha: veil * p),
+        tint: t.tint.withValues(alpha: (light ? plainVeil : veil) * p),
         drops: drops,
         blend: blend,
         glint: glint,
