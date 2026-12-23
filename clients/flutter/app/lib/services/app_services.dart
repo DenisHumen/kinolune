@@ -192,7 +192,7 @@ class AppServices extends ChangeNotifier {
     this.music =
         music ??
         MusicPlayerController(
-          engineFactory: ownMusicEngine.factory(playerEngineFactory),
+          engineFactory: ownMusicEngine.engineFactory(playerEngineFactory),
         );
     // DSN-031: the choice or the system flag reaches the glass at once.
     reduceTransparencyMode.addListener(_applyReduceTransparency);

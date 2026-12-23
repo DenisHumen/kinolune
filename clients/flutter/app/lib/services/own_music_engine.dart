@@ -39,7 +39,7 @@ class OwnMusicEngine {
 
   /// The engines of the music player; [present] is the one of every other
   /// player (null — media_kit).
-  PlayerEngineFactory factory(PlayerEngineFactory? present) {
+  PlayerEngineFactory engineFactory(PlayerEngineFactory? present) {
     final base = present ?? MediaKitEngine.create;
     return ({bool video = true}) => !available || video
         ? base(video: video)

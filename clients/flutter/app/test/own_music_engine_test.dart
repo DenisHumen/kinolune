@@ -67,7 +67,7 @@ void main() {
     final own = OwnMusicEngine(MemoryPreferences());
     addTearDown(own.dispose);
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    final factory = own.factory(({bool video = true}) => present);
+    final factory = own.engineFactory(({bool video = true}) => present);
 
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     expect(OwnMusicEngine.available, isFalse);
