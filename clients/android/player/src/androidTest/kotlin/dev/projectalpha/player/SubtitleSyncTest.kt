@@ -132,6 +132,32 @@ class SubtitleSyncTest {
         return Math.round(green / square).toInt()
     }
 
+    /** BUG-255: when a picture takes longer than a frame, frames are skipped and the lag does not grow. */
+    @Test
+    fun aSlowDeviceSkipsPicturesInsteadOfFallingBehind() {
+        assumeTrue("libass (libmpv.so) must be in the test APK", LibAss.available)
+        EngineUnderTest().use { under ->
+            val engine = under.engine
+            engine.openMedia(OpenRequest(listOf(MediaSource(Fixtures.uri("karaoke.mkv"), null)), 0u, 0uL, false))
+            under.advance(0)
+            engine.setSubtitleTrack(engine.state().subtitleTracks.single { it.codec == "ass" }.id)
+            under.advance(300)
+            // 25 fps is a picture every 40 ms.
+            val overlay = under.activity.video.subtitles.ass
+            overlay.beforeRender = { Thread.sleep(100) }
+            engine.play()
+            val lags = ArrayList<Long>()
+            val deadline = SystemClock.elapsedRealtime() + 20_000
+            while (SystemClock.elapsedRealtime() < deadline && engine.state().positionMs < 8_000uL) {
+                Thread.sleep(500)
+                lags.add(engine.state().positionMs.toLong() - onMain { overlay.shownMediaTimeMs })
+            }
+            Log.i(TAG, "slow pictures: behind the video by $lags ms")
+            assertTrue("too few samples: $lags", lags.size >= 8)
+            assertTrue("the subtitles fall behind the video, ms: $lags", lags.takeLast(4).all { it < 1_000 })
+        }
+    }
+
     private companion object {
         const val TAG = "PLAYAND006"
     }

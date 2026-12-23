@@ -20,7 +20,7 @@ RUN apt-get update \
         build-essential clang cmake ninja-build pkg-config \
         curl ca-certificates git git-lfs unzip xz-utils zip file \
         python3 \
-        libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev \
+        libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libsecret-1-dev \
         podman fuse-overlayfs uidmap \
     && rm -rf /var/lib/apt/lists/*
 

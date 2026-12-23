@@ -32,6 +32,11 @@ dependencies:
   pa_design:
     path: ../../../../design/flutter/pa_design
 
+# Our copy, as in the app (PLAY-DSK-010: the texture size of the engine).
+dependency_overrides:
+  media_kit_video:
+    path: ../media_kit_video
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
