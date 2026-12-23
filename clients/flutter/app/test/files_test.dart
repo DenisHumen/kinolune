@@ -425,7 +425,10 @@ void main() {
         const UploadRequest('/cache/VID_3.mp4', ownedCopy: true),
       ];
       await _tapKey(t, 'personal-upload', 4);
+      // BUG-224: the white button would shine through the sheet's glass.
+      expect(_key('personal-upload'), findsNothing);
       await _tapKey(t, 'personal-upload-gallery', 20);
+      expect(_key('personal-upload'), findsOneWidget);
       // The first writable source holds Kinolune/<library>, now a folder
       // of the library.
       const dir = 'Kinolune/Домашнее видео';
