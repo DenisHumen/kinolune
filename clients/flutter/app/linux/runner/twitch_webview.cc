@@ -51,7 +51,10 @@ constexpr char kChannel[] = "app.kinolune/twitch_webview";
 constexpr char kHandler[] = "KinoluneEmbed";
 
 // WebKitGTK enums (stable ABI of webkit2gtk-4.0/4.1).
+constexpr int kPolicyNavigationAction = 0;
 constexpr int kPolicyNewWindowAction = 1;
+// From a click on a link to its page being committed.
+constexpr gint64 kClickToLoadUs = 10 * G_USEC_PER_SEC;
 constexpr int kInjectTopFrame = 1;
 constexpr int kInjectAtStart = 0;
 constexpr int kLoadCommitted = 2;
@@ -83,12 +86,15 @@ struct WebKit {
   void (*policy_decision_ignore)(gpointer);
   gpointer (*navigation_policy_decision_get_navigation_action)(gpointer);
   gpointer (*navigation_action_get_request)(gpointer);
+  gboolean (*navigation_action_is_user_gesture)(gpointer);
   const gchar* (*uri_request_get_uri)(gpointer);
   JSCValue* (*javascript_result_get_js_value)(WebKitJavascriptResult*);
   gchar* (*jsc_value_to_string)(JSCValue*);
 };
 
 struct State {
+  // When the user last clicked a link that navigates (monotonic time).
+  gint64 clicked_us = 0;
   FlMethodChannel* channel = nullptr;
   GtkOverlay* overlay = nullptr;
   FlView* view = nullptr;
@@ -162,6 +168,8 @@ bool load_webkit() {
               &w.navigation_policy_decision_get_navigation_action) &&
       resolve(lib, "webkit_navigation_action_get_request",
               &w.navigation_action_get_request) &&
+      resolve(lib, "webkit_navigation_action_is_user_gesture",
+              &w.navigation_action_is_user_gesture) &&
       resolve(lib, "webkit_uri_request_get_uri", &w.uri_request_get_uri) &&
       resolve(lib, "webkit_javascript_result_get_js_value",
               &w.javascript_result_get_js_value) &&
@@ -293,20 +301,29 @@ void script_message_cb(WebKitUserContentManager* manager,
 }
 
 // Links that open a new window (the Twitch logo, a channel name) go to the
-// browser; the page itself never leaves its base URL.
+// browser, but only on the user's own click (UI-036); the page itself never
+// leaves its base URL.
 gboolean decide_policy_cb(GtkWidget* view, gpointer decision, int type,
                           gpointer data) {
-  if (type != kPolicyNewWindowAction) {
+  if (type != kPolicyNewWindowAction && type != kPolicyNavigationAction) {
     return FALSE;
   }
   gpointer action =
       webkit.navigation_policy_decision_get_navigation_action(decision);
+  const bool clicked =
+      action != nullptr && webkit.navigation_action_is_user_gesture(action);
+  if (type == kPolicyNavigationAction) {
+    if (clicked) {
+      state.clicked_us = g_get_monotonic_time();
+    }
+    return FALSE;
+  }
   gpointer request =
       action != nullptr ? webkit.navigation_action_get_request(action)
                         : nullptr;
   const gchar* uri =
       request != nullptr ? webkit.uri_request_get_uri(request) : nullptr;
-  if (uri != nullptr && g_str_has_prefix(uri, "https://")) {
+  if (clicked && uri != nullptr && g_str_has_prefix(uri, "https://")) {
     invoke_string("external", uri);
   }
   webkit.policy_decision_ignore(decision);
@@ -323,8 +340,12 @@ void load_changed_cb(GtkWidget* view, int event, gpointer data) {
     return;
   }
   // The main frame navigated away (a link with target=_top): back to the
-  // player, the link to the browser.
-  if (g_str_has_prefix(uri, "https://")) {
+  // player, the link to the browser if the user clicked it.
+  const bool clicked =
+      state.clicked_us != 0 &&
+      g_get_monotonic_time() - state.clicked_us < kClickToLoadUs;
+  state.clicked_us = 0;
+  if (clicked && g_str_has_prefix(uri, "https://")) {
     invoke_string("external", uri);
   }
   webkit.load_html(view, state.html, state.base_url);
