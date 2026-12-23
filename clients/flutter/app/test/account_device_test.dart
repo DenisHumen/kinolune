@@ -94,6 +94,21 @@ void main() {
     expect(server.pushTargets, {'unifiedpush https://push.example.org/a'});
   });
 
+  test('signing out takes the push address back first (BUG-267)', () async {
+    final c = await signedIn();
+    const address = 'https://push.example.org/a';
+    await c.pushTarget('unifiedpush', address);
+    c.beforeSignOut = () => c.pushTarget('unifiedpush', address, remove: true);
+    await c.signOut();
+    expect(server.pushTargets, isEmpty);
+    expect(c.phase, AccountPhase.signedOut);
+    // A refusal does not keep the user signed in.
+    expect(await c.signIn(AccountProvider.google, open), isTrue);
+    c.beforeSignOut = () async => throw const AccountException('server');
+    await c.signOut();
+    expect(c.phase, AccountPhase.signedOut);
+  });
+
   test('two callers at once ask for one service token', () async {
     server.entitlement = {'plan': 'plus'};
     final c = await signedIn();
