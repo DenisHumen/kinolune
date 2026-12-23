@@ -257,7 +257,7 @@
 | [NNNN](NNNN-cluster-compaction-and-catch-up.md) | Кластер сжимает журналы, отставший сервер догоняет по кадру `base`; «забыть» сервер — не отзыв доступа | Предложен | SYNC-019 |
 | [NNNN](NNNN-library-from-the-journal.md) | Прогресс в медиатеке сервера пишется по победившим операциям журнала; сначала журнал, потом медиатека | Предложен | SYNC-020 |
 | [NNNN](NNNN-server-takes-app-ops-into-its-log.md) | Сервер пишет операции приложений в свой журнал: запуски приложения не растят вектор версий | Предложен | SYNC-024 |
-| [NNNN](NNNN-watch-remote-through-the-phone.md) | Пульт на Apple Watch — через iPhone (WatchConnectivity) в сессию `remote`; команды `next` и `take`; часы встраиваются отдельным шагом; visionOS — с iPad-приложения | Предложен | EXT-001, EXT-002 |
+| [NNNN](NNNN-watch-remote-through-the-phone.md) | Пульт на Apple Watch — через iPhone (WatchConnectivity) в сессию `remote`; команды `next` и `take`; часы встраиваются отдельным шагом; visionOS — с iPad-приложения | Принят | EXT-001, EXT-002 |
 
 ## Запланированные ADR
 
