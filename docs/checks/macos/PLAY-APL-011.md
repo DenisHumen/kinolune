@@ -8,8 +8,8 @@
 
 ## Шаги
 - [ ] 1. Тесты `AlphaPlayerKit` на Mac проходят, среди них `PlaybackStatsTests` и случай `stats` у трёх движков.
-- [ ] 2. Пример `pa_player_apple`, `ownEngine: false` и `true`: MKV играют libmpv и свой движок.
-- [ ] 3. Статистика на одном экране: размер и частота экрана верные; с двумя экранами этих полей нет.
+- [ ] 2. Пример `pa_player_apple`, без `ownEngine` и с `ownEngine: true` в `example/lib/main.dart` (не коммитить): MKV играет, в журнале `pa_player_apple: engine` причина `notProbed`, потом `ownEngine`.
+- [ ] 3. Приложение Kinolune после PLAY-APL-014, статистика на одном экране: размер и частота экрана верные; с двумя экранами этих полей нет.
 
 ## Ожидается
 Всё из шагов работает. Если нет — новая задача `BUG`.
