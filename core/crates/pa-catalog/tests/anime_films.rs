@@ -172,6 +172,7 @@ fn providers(fake: &Arc<Fake>) -> MetadataProviders {
         anime_titles: None,
         extra: Default::default(),
         ai: None,
+        translator: None,
     }
 }
 

@@ -383,6 +383,14 @@ class _AttributionSection extends StatelessWidget {
           url: kAnimeOfflineDatabaseUrl,
         ),
         const SizedBox(height: 12),
+        // META-041: the models that translate titles for the search.
+        _Attribution(
+          mark: 'MPL-2.0', // l10n-ignore: licence name
+          heading: 'Firefox Translations', // l10n-ignore: brand name
+          notice: l.aboutTitleModelsNotice,
+          url: 'https://github.com/mozilla/translations', // l10n-ignore: URL
+        ),
+        const SizedBox(height: 12),
         _Attribution(
           mark: 'Twitch', // l10n-ignore: brand name
           heading: l.aboutTwitchHeading,

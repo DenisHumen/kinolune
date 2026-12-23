@@ -150,6 +150,7 @@ const diagnosticsConfigKeys = [
   Preferences.defaultEpisodeOrder,
   Preferences.metadataLanguage,
   Preferences.animeDataUpdates,
+  Preferences.titleTranslation,
   Preferences.animeFrameSearch,
   Preferences.aiMode,
   Preferences.aiShareNames,
