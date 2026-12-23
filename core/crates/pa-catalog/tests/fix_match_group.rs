@@ -125,6 +125,7 @@ fn providers(transport: Arc<dyn HttpTransport>) -> MetadataProviders {
         anime_titles: None,
         extra: Default::default(),
         ai: None,
+        translator: None,
     }
 }
 

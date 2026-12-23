@@ -144,6 +144,7 @@ impl Library {
             anime_titles: None,
             extra: Default::default(),
             ai: None,
+            translator: None,
         };
         let cat = Catalog::open(dir.path().join("db/library.db")).unwrap();
         let root = dir.path().join("media");
