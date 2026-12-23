@@ -35,6 +35,11 @@ class PlayerBarStrings {
   String get mute => _t('Mute (M)', 'Без звука (M)', 'Без звуку (M)');
   String get unmute =>
       _t('Turn the sound on (M)', 'Включить звук (M)', 'Увімкнути звук (M)');
+  String get pictureInPictureFailed => _t(
+    'Picture in picture did not open',
+    'Картинка в картинке не открылась',
+    'Картинка в картинці не відкрилася',
+  );
   String endsAt(String time) =>
       _t('Ends at $time', 'Закончится в $time', 'Закінчиться о $time');
 }

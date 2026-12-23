@@ -235,6 +235,12 @@ void VideoOutput::SetSize(std::optional<int64_t> width,
     } else {
       height_ = std::nullopt;
     }
+    // Kinolune (PLAY-DSK-010): a paused video gets its new size too, not only
+    // with its next frame.
+    if (texture_id_ && surface_manager_ != nullptr &&
+        surface_manager_->width() > 1) {
+      NotifyRender();
+    }
   });
 }
 

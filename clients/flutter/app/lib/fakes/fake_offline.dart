@@ -252,8 +252,15 @@ class FakeOfflineBackend implements OfflineBackend {
     totalBytes: _settings.totalBytes,
   );
 
+  /// Items whose source is gone: the next [cleanup] deletes their copies
+  /// without a word, as the core does (BUG-234).
+  Set<String> leftBySource = {};
+
   @override
-  Future<int> cleanup() async => 0;
+  Future<int> cleanup() async {
+    _items.removeWhere((d) => leftBySource.contains(d.itemId));
+    return 0;
+  }
 
   @override
   Future<void> setNetwork(OfflineNetwork network) async =>

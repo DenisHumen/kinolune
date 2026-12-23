@@ -11,9 +11,9 @@
     "cases": 2035,
     "input_files": 5631,
     "splits": {
-      "dev": 372,
+      "dev": 355,
       "test": 422,
-      "train": 1241
+      "train": 1258
     }
   },
   "overall": {

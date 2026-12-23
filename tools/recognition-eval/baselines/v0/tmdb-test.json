@@ -47,21 +47,21 @@
       "tmdb": {
         "labelled": 94,
         "auto": 94,
-        "correct": 82,
-        "precision": 0.87234,
-        "recall": 0.87234
+        "correct": 87,
+        "precision": 0.925532,
+        "recall": 0.925532
       }
     },
     "parse": {
       "episodes": {
         "labelled": 94,
-        "correct": 89,
-        "accuracy": 0.946809
+        "correct": 94,
+        "accuracy": 1.0
       },
       "number": {
         "labelled": 94,
-        "correct": 89,
-        "accuracy": 0.946809
+        "correct": 94,
+        "accuracy": 1.0
       },
       "part": {
         "labelled": 63,
@@ -671,21 +671,21 @@
         "tmdb": {
           "labelled": 22,
           "auto": 22,
-          "correct": 13,
-          "precision": 0.590909,
-          "recall": 0.590909
+          "correct": 18,
+          "precision": 0.818182,
+          "recall": 0.818182
         }
       },
       "parse": {
         "episodes": {
           "labelled": 22,
-          "correct": 17,
-          "accuracy": 0.772727
+          "correct": 22,
+          "accuracy": 1.0
         },
         "number": {
           "labelled": 22,
-          "correct": 17,
-          "accuracy": 0.772727
+          "correct": 22,
+          "accuracy": 1.0
         },
         "release_group": {
           "labelled": 3,
@@ -796,21 +796,21 @@
         "tmdb": {
           "labelled": 94,
           "auto": 94,
-          "correct": 82,
-          "precision": 0.87234,
-          "recall": 0.87234
+          "correct": 87,
+          "precision": 0.925532,
+          "recall": 0.925532
         }
       },
       "parse": {
         "episodes": {
           "labelled": 94,
-          "correct": 89,
-          "accuracy": 0.946809
+          "correct": 94,
+          "accuracy": 1.0
         },
         "number": {
           "labelled": 94,
-          "correct": 89,
-          "accuracy": 0.946809
+          "correct": 94,
+          "accuracy": 1.0
         },
         "release_group": {
           "labelled": 31,
@@ -835,8 +835,8 @@
     "show"
   ],
   "performance": {
-    "provider_calls": 589,
-    "calls_per_1000_files": 550.46729,
+    "provider_calls": 647,
+    "calls_per_1000_files": 604.672897,
     "tape_misses": 0
   },
   "items": [
@@ -6586,11 +6586,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -6628,11 +6628,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -6670,11 +6670,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -6887,11 +6887,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
@@ -6908,11 +6908,11 @@
       "work": "correct",
       "confidence": 1.0,
       "episodes": {
-        "tmdb": false
+        "tmdb": true
       },
       "parse": {
-        "episodes": false,
-        "number": false,
+        "episodes": true,
+        "number": true,
         "season": true,
         "title": true
       }
