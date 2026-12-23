@@ -338,11 +338,13 @@ void main() {
       expect(t.getRect(video), Offset.zero & size);
       h.state(t).osd.show();
       await t.pump();
-      // DSN-047: the bar floats in the middle near the bottom.
+      // DSN-053: the drops stand along the window, the timeline under them.
       final bar = t.getRect(find.byKey(const ValueKey('osd-bar')));
-      expect(bar.width, 900);
+      expect(bar.width, size.width - 64 > 1360 ? 1360 : size.width - 64);
       expect(bar.center.dx, closeTo(size.width / 2, .5));
-      expect(bar.bottom, size.height - 28);
+      final line = t.getRect(find.byKey(const ValueKey('osd-scrubber')));
+      expect(line.bottom, size.height - 14);
+      expect(bar.bottom, lessThan(line.top));
       final play = t.getRect(find.byKey(const ValueKey('osd-play')));
       expect(play.center.dx, closeTo(size.width / 2, 1));
       // Resizing the window resizes the video with it.

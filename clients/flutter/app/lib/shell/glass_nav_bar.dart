@@ -130,7 +130,11 @@ class _GlassNavBarState extends State<GlassNavBar>
       (d.isTv
               ? Theme.of(context).textTheme.titleMedium
               : Theme.of(context).textTheme.titleSmall)
-          ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -.1);
+          ?.copyWith(
+            fontSize: d.isTv ? null : 13.5,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -.1,
+          );
 
   List<double> _widths(BuildContext context, TextStyle? style, double pad) => [
     for (final t in widget.tabs)
@@ -375,19 +379,10 @@ class _Item extends StatelessWidget {
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.visible,
-                  style: style?.copyWith(
-                    color: selected || active
-                        ? color
-                        : KColors.textPrimary.withValues(alpha: .78),
-                  ),
+                  // Which one is chosen says the lens, not a fainter word.
+                  style: style?.copyWith(color: color),
                 )
-              : Icon(
-                  item.icon,
-                  size: d.isTv ? 19 : 20,
-                  color: selected || active
-                      ? color
-                      : KColors.textPrimary.withValues(alpha: .86),
-                ),
+              : Icon(item.icon, size: d.isTv ? 19 : 20, color: color),
         ),
       ),
     );

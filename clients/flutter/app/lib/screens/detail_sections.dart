@@ -579,7 +579,10 @@ class _DetailHeroState extends State<DetailHero> {
                         d.isCompact(context) ||
                             d.isTv ||
                             !widget.poster ||
-                            (widget.item.backdropUrl ?? '').isNotEmpty
+                            // A show keeps it: it is the poster of the
+                            // chosen season (UI-066).
+                            (widget.item.kind == ItemKind.movie &&
+                                (widget.item.backdropUrl ?? '').isNotEmpty)
                         ? widget.child
                         : Row(
                             crossAxisAlignment: CrossAxisAlignment.end,
@@ -747,7 +750,7 @@ class DetailBackdrop extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  bg.withValues(alpha: .4),
+                  bg.withValues(alpha: .5),
                   bg.withValues(alpha: 0),
                   bg.withValues(alpha: .55),
                 ],

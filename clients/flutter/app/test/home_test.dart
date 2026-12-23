@@ -48,9 +48,9 @@ void main() {
     expect(find.text('Continue Watching'), findsOneWidget);
     expect(_continue('movie-the-quiet-orbit'), findsOneWidget);
     expect(_continue('movie-harbor-lights'), findsNothing);
-    // Type badges.
-    expect(find.text('Movie'), findsWidgets);
-    expect(find.text('Episode'), findsWidgets);
+    // DSN-053: no badges on the pictures, the caption says what it is.
+    expect(find.text('Episode'), findsNothing);
+    expect(find.textContaining('S1 · E2'), findsWidgets);
 
     // Progress saved elsewhere (the player, the watcher, a sync): the card
     // appears first in the row.
@@ -113,7 +113,7 @@ void main() {
     final library = s.library as FakeLibrary;
     // Tall enough for the Continue row under the hero and «Сейчас в
     // эфире» (TWI-046).
-    setSurface(t, const Size(1280, 1100));
+    setSurface(t, const Size(1280, 1500));
     await t.pumpWidget(testApp(s));
     await settle(t);
     final pos = t.state<ScrollableState>(_homeScroll).position;

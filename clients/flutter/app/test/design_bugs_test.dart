@@ -39,7 +39,7 @@ void main() {
       // UI-073: told by the accent of the icon, not by a pill.
       expect(
         _iconColour(t, CupertinoIcons.play_rectangle_fill),
-        KColors.accentSoft,
+        KColors.textPrimary,
       );
     });
 
@@ -65,7 +65,7 @@ void main() {
       await settle(t);
       expect(shell.section, Section.home);
       expect(find.byIcon(CupertinoIcons.house_fill), findsOneWidget);
-      expect(_iconColour(t, CupertinoIcons.house_fill), KColors.accentSoft);
+      expect(_iconColour(t, CupertinoIcons.house_fill), KColors.textPrimary);
     });
   });
 

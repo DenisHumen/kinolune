@@ -184,7 +184,7 @@ Future<void> _scrollTop(WidgetTester t) async {
 
 /// DSN-038: the episode order is an entry of the «•••» menu.
 Future<void> _openMore(WidgetTester t) async {
-  await t.ensureVisible(find.byKey(detailMoreKey));
+  await showClearOfBar(t, find.byKey(detailMoreKey));
   await settle(t, 2);
   await t.tap(find.byKey(detailMoreKey));
   await settle(t, 6);
@@ -232,7 +232,7 @@ List<String> _cards(WidgetTester t) => [
 ];
 
 Future<void> _tapSeason(WidgetTester t, int s) async {
-  await t.ensureVisible(find.byKey(ValueKey('show-season-$s')));
+  await showClearOfBar(t, find.byKey(ValueKey('show-season-$s')));
   await settle(t, 2);
   await t.tap(find.byKey(ValueKey('show-season-$s')));
   await settle(t, 6);

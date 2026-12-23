@@ -273,14 +273,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
               final selected = groups.contains(_selected)
                   ? _selected!
                   : groups.first;
-              return _twoPanes(
-                context,
-                search: search,
-                groups: groups,
-                selected: selected,
-                content:
-                    found ??
-                    _GroupBody(group: selected, entries: entries, header: true),
+              // DSN-053: no picture runs under the floating bar here, so the
+              // lists begin below it.
+              return Padding(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.paddingOf(context).top,
+                ),
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: Builder(
+                    builder: (context) => _twoPanes(
+                      context,
+                      search: search,
+                      groups: groups,
+                      selected: selected,
+                      content:
+                          found ??
+                          _GroupBody(
+                            group: selected,
+                            entries: entries,
+                            header: true,
+                          ),
+                    ),
+                  ),
+                ),
               );
             }
             Widget column(Widget child) => Padding(

@@ -642,7 +642,26 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
       ]) {
         unawaited(Scrollable.ensureVisible(ctx, alignmentPolicy: policy));
       }
+      _clearOfBar(node!);
     });
+  }
+
+  /// DSN-053: the navigation floats over the top of the page. What was
+  /// scrolled in just at the edge would stand under it (WCAG 2.4.11), so
+  /// the page goes a little further.
+  void _clearOfBar(FocusNode node) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = node.context;
+      if (!mounted || ctx == null || !ctx.mounted) return;
+      if (!identical(FocusManager.instance.primaryFocus, node)) return;
+      final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);
+      if (page == null || !page.position.hasContentDimensions) return;
+      final under = MediaQuery.paddingOf(page.context).top + 8 - node.rect.top;
+      final p = page.position;
+      if (under <= 0 || p.pixels <= p.minScrollExtent) return;
+      p.jumpTo(math.max(p.minScrollExtent, p.pixels - under));
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// When [move] took focus into lists it did not start in, scrolls the
@@ -984,6 +1003,7 @@ extension on _KButtonState {
                   color: KColors.sunken,
                 ),
                 child: PaSpectralRing(
+                  greet: true,
                   progress: widget.progress,
                   active: active,
                   inset: d.isTv ? 4 : 5,

@@ -73,21 +73,25 @@ void main() {
       await settle(t, 2);
     });
 
-    testWidgets('desktop: floating glass sidebar', (t) async {
+    testWidgets('desktop: drops of glass over the page', (t) async {
       setSurface(t, const Size(1280, 800));
       await t.pumpWidget(testApp(await demoServices()));
       await settle(t);
-      final sidebar = find.byKey(const ValueKey('nav-sidebar'));
+      final bar = find.byKey(const ValueKey('nav-desktop-bar'));
+      // One surface of glass, so one blur, for all the drops.
       expect(
-        find.descendant(of: sidebar, matching: find.byType(PaGlass)),
-        findsWidgets,
+        find.descendant(of: bar, matching: find.byType(PaGlassDrops)),
+        findsOneWidget,
       );
-      for (final label in ['Home', 'Movies', 'TV Shows', 'Search']) {
+      for (final label in ['Home', 'Movies', 'TV Shows', 'Music']) {
         expect(
-          find.descendant(of: sidebar, matching: find.text(label)),
-          findsWidgets,
+          find.descendant(of: bar, matching: find.text(label)),
+          findsOneWidget,
           reason: label,
         );
+      }
+      for (final label in ['Search', 'Settings']) {
+        expect(find.byTooltip(label), findsOneWidget, reason: label);
       }
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);

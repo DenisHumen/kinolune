@@ -56,8 +56,13 @@ class PaSpectralRing extends StatefulWidget {
     this.width = 1.6,
     this.inset = 3,
     this.strength = 1,
+    this.greet = false,
     this.child,
   });
+
+  /// Turn once when it appears: for a button that stays on its page, not
+  /// for controls that come and go.
+  final bool greet;
 
   /// 0..1 of the film; null: only light.
   final double? progress;
@@ -129,7 +134,7 @@ class _PaSpectralRingState extends State<PaSpectralRing>
     }
     final first = _still != still || _last == Duration.zero;
     _still = still;
-    if (first) _run(_settle);
+    if (first && widget.greet) _run(_settle);
     if (PaSpectralShader._program == null) {
       PaSpectralShader.preload().then((_) {
         if (mounted) setState(() {});

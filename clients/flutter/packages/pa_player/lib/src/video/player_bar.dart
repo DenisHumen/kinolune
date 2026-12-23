@@ -156,12 +156,12 @@ class _PlayerBarRowState extends State<PlayerBarRow>
   );
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_started) _go();
+  void initState() {
+    super.initState();
+    // A film opens with its controls in place: they grow only when they
+    // come back.
+    if (widget.visible) _t.value = 1;
   }
-
-  bool _started = false;
 
   @override
   void didUpdateWidget(PlayerBarRow old) {
@@ -172,12 +172,9 @@ class _PlayerBarRowState extends State<PlayerBarRow>
   void _go() {
     final to = widget.visible ? 1.0 : 0.0;
     if (PaMotion.of(context).reduceMotion) {
-      _started = true;
       _t.value = to;
       return;
     }
-    if (!_started && !widget.visible) return;
-    _started = true;
     _t.animateWith(
       SpringSimulation(
         widget.visible ? _show : _hide,
@@ -252,6 +249,8 @@ class _PlayerBarRowState extends State<PlayerBarRow>
         final start = Transform.translate(
           key: _groups[0],
           offset: ride(0),
+          // A button is pressed where it will stand.
+          transformHitTests: false,
           child: Opacity(
             opacity: sideSigns,
             child: group([
@@ -278,6 +277,7 @@ class _PlayerBarRowState extends State<PlayerBarRow>
         final end = Transform.translate(
           key: _groups[2],
           offset: ride(2),
+          transformHitTests: false,
           child: Opacity(
             opacity: sideSigns,
             child: group(spaced(widget.trailing), padding: phone ? 0 : null),

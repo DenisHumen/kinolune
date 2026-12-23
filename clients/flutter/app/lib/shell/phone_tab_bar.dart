@@ -272,9 +272,8 @@ class _Tab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected
-        ? KColors.textPrimary
-        : KColors.textPrimary.withValues(alpha: .82);
+    // Which one is chosen says the lens, not a fainter word.
+    final color = KColors.textPrimary;
     final icon = Icon(
       selected ? tab.selectedIcon : tab.icon,
       size: showLabel ? 23 : 24,

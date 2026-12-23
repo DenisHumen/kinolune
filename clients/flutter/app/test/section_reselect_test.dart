@@ -46,7 +46,7 @@ ScrollPosition _gridPosition(WidgetTester t) {
 
 /// The Movies item of the desktop sidebar.
 Finder _sidebarMovies() => find.descendant(
-  of: find.byKey(const ValueKey('nav-sidebar')),
+  of: find.byKey(const ValueKey('nav-desktop-bar')),
   matching: find.text('Movies'),
 );
 
@@ -204,7 +204,7 @@ void main() {
 
     // The focus node of the sidebar item.
     final label = find.descendant(
-      of: find.byKey(const ValueKey('nav-sidebar')),
+      of: find.byKey(const ValueKey('nav-desktop-bar')),
       matching: find.text('Movies'),
     );
     Focus.of(t.element(label.first)).requestFocus();

@@ -40,7 +40,7 @@ Finder _tooltip(String message) =>
 
 void main() {
   final targets = <(String, FormFactor, Size, double)>[
-    ('desktop', FormFactor.desktop, const Size(1280, 800), 34),
+    // DSN-053: a computer has the floating bar (liquid_shell_test.dart).
     ('tablet', FormFactor.phone, const Size(1180, 820), 44),
   ];
 
@@ -80,10 +80,10 @@ void main() {
   }
 
   testWidgets('the toggle shrinks the sidebar to icons and back', (t) async {
-    setSurface(t, const Size(1280, 800));
+    setSurface(t, const Size(1180, 820));
     final prefs = MemoryPreferences();
     final services = await demoServices(preferences: prefs);
-    await t.pumpWidget(testApp(services));
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
     await settle(t);
     expect(_inSidebar('Movies'), findsOneWidget);
 
@@ -117,11 +117,11 @@ void main() {
   });
 
   testWidgets('the shrunk sidebar is remembered', (t) async {
-    setSurface(t, const Size(1280, 800));
+    setSurface(t, const Size(1180, 820));
     final prefs = MemoryPreferences();
     await prefs.write(Preferences.sidebarCollapsed, 'true');
     final services = await demoServices(preferences: prefs);
-    await t.pumpWidget(testApp(services));
+    await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
     await settle(t);
     expect(t.getSize(_panel()).width, lessThan(70));
     expect(_inSidebar('Movies'), findsNothing);
@@ -131,10 +131,15 @@ void main() {
 
   testWidgets('icon rows say their name once to screen readers', (t) async {
     final semantics = t.ensureSemantics();
-    setSurface(t, const Size(1280, 800));
+    setSurface(t, const Size(1180, 820));
     final prefs = MemoryPreferences();
     await prefs.write(Preferences.sidebarCollapsed, 'true');
-    await t.pumpWidget(testApp(await demoServices(preferences: prefs)));
+    await t.pumpWidget(
+      testApp(
+        await demoServices(preferences: prefs),
+        formFactor: FormFactor.phone,
+      ),
+    );
     await settle(t);
     final doubled = <String>[];
     var named = 0;

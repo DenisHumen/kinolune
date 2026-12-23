@@ -19,7 +19,7 @@ void main() {
   setUpAll(loadAppFonts);
 
   group('desktop', () {
-    testWidgets('home shows the rows and the sidebar', (tester) async {
+    testWidgets('home shows the rows and the navigation', (tester) async {
       setSurface(tester, const Size(1280, 800));
       await tester.pumpWidget(testApp(await demoServices()));
       await settle(tester);
@@ -30,7 +30,7 @@ void main() {
       await scrollHomeTo(tester, find.byKey(const ValueKey('home-row-shows')));
       expect(find.text('TV Shows'), findsWidgets);
       expect(find.byType(KinoluneLogo), findsWidgets);
-      expect(find.text('Settings'), findsOneWidget); // sidebar item
+      expect(find.byTooltip('Settings'), findsOneWidget); // the bar
     });
 
     testWidgets('movies grid sorts, filters and opens a detail page', (

@@ -184,8 +184,9 @@ class _FocusListRowState extends State<FocusListRow> {
           Scrollable.ensureVisible(
             context,
             alignment: 0.5,
-            duration: PaMotion.of(context)
-                .duration(const Duration(milliseconds: 150)),
+            duration: PaMotion.of(
+              context,
+            ).duration(const Duration(milliseconds: 150)),
           );
         }
       },

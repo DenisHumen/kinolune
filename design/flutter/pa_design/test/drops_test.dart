@@ -58,7 +58,7 @@ void main() {
 
   testWidgets('the ring turns for a while and rests', (t) async {
     await t.pumpWidget(const Center(
-      child: SizedBox.square(dimension: 44, child: PaSpectralRing()),
+      child: SizedBox.square(dimension: 44, child: PaSpectralRing(greet: true)),
     ));
     await t.pump(const Duration(milliseconds: 100));
     expect(t.binding.hasScheduledFrame, isTrue);
@@ -70,7 +70,10 @@ void main() {
     await t.pumpWidget(const MediaQuery(
       data: MediaQueryData(disableAnimations: true),
       child: Center(
-        child: SizedBox.square(dimension: 44, child: PaSpectralRing()),
+        child: SizedBox.square(
+          dimension: 44,
+          child: PaSpectralRing(greet: true),
+        ),
       ),
     ));
     await t.pump();

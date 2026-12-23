@@ -1690,6 +1690,7 @@ class _DesktopLayout extends StatelessWidget {
             top: top + _top,
             child: FocusTraversalGroup(
               child: GlassNavBar(
+                key: const ValueKey('nav-desktop-bar'),
                 back: shell.barsBack,
                 tabs: [for (final s in tabs) item(s)],
                 tools: [
@@ -1754,7 +1755,9 @@ class _BarShade extends StatelessWidget {
       child: ValueListenableBuilder<bool>(
         valueListenable: back,
         builder: (context, on, child) => AnimatedOpacity(
-          opacity: on ? 1 : .45,
+          // At its top a page starts below the bar and a picture brings a
+          // shade of its own: nothing to darken yet.
+          opacity: on ? 1 : 0,
           duration: PaMotion.of(context).normal,
           child: child,
         ),

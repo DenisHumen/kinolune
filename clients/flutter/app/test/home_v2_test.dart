@@ -200,6 +200,9 @@ void main() {
     );
     final movies = _key('home-row-movies');
     await scrollHomeTo(t, movies);
+    // Clear of the bar that floats over the top of the page.
+    await t.drag(_key('home-list'), const Offset(0, 160));
+    await settle(t, 6);
     await t.tap(
       find.descendant(of: movies, matching: find.byType(TextButton)).first,
     );

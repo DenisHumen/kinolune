@@ -229,6 +229,8 @@ class _TitleBannerState extends State<TitleBanner> {
           art,
           ?over,
           _BannerScrim(bleed: bleed),
+          // DSN-053: the logo and the floating bar stand on the picture.
+          if (!d.isPhone) const _TopShade(),
         ],
       ),
     );
@@ -473,6 +475,32 @@ class _SoundButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The top of a picture under the navigation, eased out without a line.
+class _TopShade extends StatelessWidget {
+  const _TopShade();
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: SizedBox(
+      height: 150,
+      width: double.infinity,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              for (final a in const [.58, .5, .32, .13, .03, 0.0])
+                KColors.bgBase.withValues(alpha: a),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// The text side of the banner darkens into the page colour; on a phone the

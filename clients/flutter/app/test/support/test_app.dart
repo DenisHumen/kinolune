@@ -463,6 +463,19 @@ Future<void> pressKey(
   await settle(tester, 4);
 }
 
+/// [WidgetTester.ensureVisible], and clear of the bar that floats over the
+/// top of a page (DSN-053): what is scrolled to the very edge is under it.
+Future<void> showClearOfBar(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await settle(tester, 2);
+  final page = Scrollable.maybeOf(tester.element(finder), axis: Axis.vertical);
+  final under = 76 - tester.getTopLeft(finder).dy;
+  if (page == null || under <= 0) return;
+  final p = page.position;
+  p.jumpTo((p.pixels - under).clamp(p.minScrollExtent, p.maxScrollExtent));
+  await settle(tester, 2);
+}
+
 /// Writes the current frame to `$KINOLUNE_SCREENSHOTS_DIR/<name>.png`.
 Future<void> capture(WidgetTester tester, String name) async {
   final dir = Platform.environment['KINOLUNE_SCREENSHOTS_DIR'];

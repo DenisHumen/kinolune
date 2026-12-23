@@ -65,7 +65,7 @@ void main() {
         'small desktop window',
         FormFactor.desktop,
         const Size(820, 700),
-        'rail',
+        'desktop',
       ),
       ('tablet landscape', FormFactor.phone, const Size(1180, 820), 'sidebar'),
       (
@@ -74,8 +74,8 @@ void main() {
         const Size(560, 800),
         'tabs',
       ),
-      ('desktop', FormFactor.desktop, _desktop, 'sidebar'),
-      ('large desktop', FormFactor.desktop, _large, 'sidebar'),
+      ('desktop', FormFactor.desktop, _desktop, 'desktop'),
+      ('large desktop', FormFactor.desktop, _large, 'desktop'),
       ('tv', FormFactor.tv, _tv, 'top-menu'),
     ];
     for (final (name, ff, size, layout) in cases) {
@@ -98,9 +98,9 @@ void main() {
       await settle(t);
       expect(find.byIcon(Icons.play_arrow_rounded), findsWidgets);
       for (final (size, layout) in [
-        (const Size(800, 800), 'rail'),
+        (const Size(800, 800), 'desktop'),
         (const Size(500, 800), 'tabs'),
-        (_desktop, 'sidebar'),
+        (_desktop, 'desktop'),
       ]) {
         setSurface(t, size);
         await settle(t, 4);

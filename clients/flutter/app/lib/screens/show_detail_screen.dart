@@ -625,6 +625,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
             key: showPlayKey,
             autofocus: !d.isPhone,
             primary: true,
+            lens: true,
             expand: d.isCompact(context),
             icon: Icons.play_arrow_rounded,
             label: t.resume
