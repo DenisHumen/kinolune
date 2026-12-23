@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use pa_catalog::{Catalog, ProfileSettings};
 use pa_discovery::{DeviceClass, Fingerprint, Interfaces, MdnsConfig, PinnedVerifier};
 use pa_library::progress::{self, PositionReport, Thresholds};
 use pa_library::rusqlite::Connection;
@@ -23,6 +24,7 @@ use pa_server::{Config, Server};
 use pa_sync::lan::server::{ServerAddress, ServerTrust};
 use pa_sync::lan::service::{ServiceConfig, ServiceEvent, SyncLibrary, SyncService};
 use pa_sync::proto::PlayState;
+use pa_sync::seal::SealKey;
 use pa_sync::{Op, OpId, Replica, outbox};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::runtime::Runtime;
@@ -696,5 +698,95 @@ fn a_server_found_by_itself_must_vouch_for_its_certificate() {
         .connect_server(&home.id, at(home.addr), "123456")
         .unwrap_err();
     assert_eq!(err.code, "not_found");
+    home.stop();
+}
+
+/// The library of the app, for what the bare one above has no notion of.
+struct App(Arc<Catalog>);
+
+impl SyncLibrary for App {
+    fn enable(&self, device_id: &str) -> Result<(), String> {
+        self.0.enable_sync(device_id).map_err(|e| e.to_string())
+    }
+    fn disable(&self) -> Result<(), String> {
+        self.0.disable_sync().map_err(|e| e.to_string())
+    }
+    fn pending(&self) -> Result<Vec<Op>, String> {
+        self.0.pending_ops(512).map_err(|e| e.to_string())
+    }
+    fn ack(&self, op_id: OpId) -> Result<(), String> {
+        self.0.ack_op(op_id).map(drop).map_err(|e| e.to_string())
+    }
+    fn apply(&self, op: &Op) -> Result<bool, String> {
+        self.0.apply_remote(op).map_err(|e| e.to_string())
+    }
+    fn set_seal_key(&self, key: Option<SealKey>) {
+        self.0.set_seal_key(key).unwrap();
+    }
+    fn restate(&self) -> Result<usize, String> {
+        self.0.restate().map_err(|e| e.to_string())
+    }
+    fn restored_at(&self) -> u64 {
+        u64::try_from(self.0.restored_at()).unwrap_or(0)
+    }
+}
+
+/// What `CoreSync::connect_server` of the app does.
+fn connect_app(home: &Home, catalog: &Catalog, service: &SyncService) {
+    let joins = !service.is_paired();
+    if joins {
+        catalog.adopt_family_profiles().unwrap();
+    }
+    let code = home.pairing.invite(false).unwrap().code;
+    service
+        .connect_server(&home.id, home.address(), &code)
+        .unwrap();
+    if joins && service.devices().len() <= 2 {
+        catalog.send_first_profile().unwrap();
+    }
+}
+
+#[test]
+fn the_first_device_gives_the_server_its_profile_and_the_next_one_takes_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = Home::start(&tmp.path().join("home"), any_port(), None);
+    let app = |name: &str, class| {
+        let dir = tmp.path().join(name);
+        let catalog = Arc::new(Catalog::open(dir.join("library.db")).unwrap());
+        let config = ServiceConfig {
+            bind_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
+            mdns: None,
+            flush_interval: Duration::from_millis(200),
+            ..ServiceConfig::new(dir.join("sync"), name, class)
+        };
+        let library = Arc::new(App(Arc::clone(&catalog)));
+        let service = SyncService::open(config, Arc::new(MemoryStore::new()), library).unwrap();
+        (catalog, service)
+    };
+    let first = |catalog: &Catalog| {
+        let all = catalog.profiles().unwrap();
+        all.iter()
+            .find(|p| p.sync_id == "default")
+            .unwrap()
+            .name
+            .clone()
+    };
+
+    let (phone, phone_sync) = app("phone", DeviceClass::Mobile);
+    let mom = ProfileSettings {
+        name: "Mom".into(),
+        ..ProfileSettings::default()
+    };
+    let id = phone.profiles().unwrap()[0].id;
+    phone.update_profile(id, &mom, None).unwrap();
+    connect_app(&home, &phone, &phone_sync);
+
+    let (tv, tv_sync) = app("tv", DeviceClass::Tv);
+    assert_ne!(first(&tv), "Mom");
+    connect_app(&home, &tv, &tv_sync);
+    wait("the TV takes the profile", SETTLE, || first(&tv) == "Mom");
+    // And its own blank one never goes out over it.
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!((first(&phone), first(&tv)), ("Mom".into(), "Mom".into()));
     home.stop();
 }
