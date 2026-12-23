@@ -2049,7 +2049,7 @@
   "settingsMetadataLanguageUi": "Як в інтерфейсі",
   "settingsMetadataTitle": "Метадані",
   "settingsMonitorFrameRate": "Частота монітора як у відео",
-  "settingsMonitorFrameRateSubtitle": "На весь екран монітор переходить на частоту фільму, і рух іде рівніше. Під час перемикання екран гасне на секунду-дві.",
+  "settingsMonitorFrameRateSubtitle": "На весь екран рух рівніший. Під час перемикання екран гасне на секунду",
   "settingsMusicExclusive": "Монопольний вивід (bit-perfect)",
   "settingsMusicExclusiveSubtitle": "Інші програми замовкнуть. Зменште гучність підсилювача заздалегідь",
   "settingsMusicGapless": "Без пауз між треками",

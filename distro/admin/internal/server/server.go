@@ -124,14 +124,15 @@ type Server struct {
 	AdminNow func(user string) bool
 	Info     Info
 	Log      *slog.Logger
-	// ConfirmTTL is how long a reboot/power-off confirmation is valid.
+	// ConfirmTTL is how long the confirmation of a reboot, a power-off, an
+	// update or a rollback is valid.
 	ConfirmTTL time.Duration
 	Now        func() time.Time
 
 	once    sync.Once
 	mux     *http.ServeMux
 	mu      sync.Mutex
-	confirm map[string]pendingPower
+	confirm map[string]pendingAction
 }
 
 func (s *Server) now() time.Time {
@@ -236,7 +237,7 @@ func (s *Server) routes() {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint")
 	})
 	s.mux = m
-	s.confirm = map[string]pendingPower{}
+	s.confirm = map[string]pendingAction{}
 }
 
 // admin requires an administrator's session and checks CSRF on changing
@@ -316,8 +317,26 @@ func sameOrigin(r *http.Request) bool {
 	return u.Scheme == "https" && strings.EqualFold(u.Host, r.Host)
 }
 
-// peerIP is the client address (the socket's; no proxy headers are trusted).
+type peerKey struct{}
+
+// ConsoleConn is http.Server.ConnContext for the local console socket
+// (DIST-039): it notes which local user is on the other end. The uid names
+// the client in the audit log and in the log-in limiter, where a TCP client
+// has its address. It never authorizes anything, not even uid 0.
+func ConsoleConn(ctx context.Context, c net.Conn) context.Context {
+	label := "local:uid=unknown"
+	if uid, err := authhelper.PeerUID(c); err == nil {
+		label = "local:uid=" + strconv.Itoa(uid)
+	}
+	return context.WithValue(ctx, peerKey{}, label)
+}
+
+// peerIP is the client address (the socket's; no proxy headers are trusted),
+// or the local user on the console socket.
 func peerIP(r *http.Request) string {
+	if label, ok := r.Context().Value(peerKey{}).(string); ok {
+		return label
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr

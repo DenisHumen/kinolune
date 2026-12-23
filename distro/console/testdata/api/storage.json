@@ -1,0 +1,53 @@
+{
+  "disks": [
+    {
+      "device": "/dev/sda",
+      "has_data": true,
+      "health": {
+        "bad_sectors": 8,
+        "power_on_hours": 36000,
+        "problems": [
+          "bad-sectors"
+        ],
+        "smart_enabled": true,
+        "smart_supported": true,
+        "status": "warning",
+        "temperature_c": 35
+      },
+      "id": "WDC-WD40EFRX-W1",
+      "model": "WD40EFRX",
+      "size": 4000787030016
+    }
+  ],
+  "goals": [
+    "max_space",
+    "mirror",
+    "balanced",
+    "safe"
+  ],
+  "pools": [
+    {
+      "free": 0,
+      "health": {
+        "members": [
+          {
+            "device": "/dev/sdb1",
+            "devid": 1,
+            "state": "ok"
+          },
+          {
+            "devid": 2,
+            "state": "missing"
+          }
+        ],
+        "rebuild": -1,
+        "state": "degraded"
+      },
+      "layout": "btrfs raid1/raid1",
+      "mounted": false,
+      "name": "media",
+      "size": 0,
+      "uuid": "demo-media"
+    }
+  ]
+}
