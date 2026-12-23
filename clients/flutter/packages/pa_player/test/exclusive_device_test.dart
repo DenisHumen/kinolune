@@ -30,6 +30,9 @@ class _SoundServer extends DBusObject {
 }
 
 void main() {
+  // D-Bus over a Unix socket and the paths of /proc.
+  final noLinux = Platform.isWindows ? 'not on Windows' : null;
+
   String pipeWire(Map<String, Object?> props, {String sink = 'usb'}) =>
       jsonEncode([
         {
@@ -131,7 +134,7 @@ void main() {
     write(status, 'closed\n');
     write('asound/card1/pcm0c/sub0/status', 'owner_pid   : 12\n');
     expect(held(), isFalse);
-  });
+  }, skip: noLinux);
 
   group('the reservation', () {
     late DBusServer server;
@@ -219,5 +222,5 @@ void main() {
       expect(lost, 1);
       expect(await other.getNameOwner(_name), isNull);
     });
-  });
+  }, skip: noLinux);
 }
