@@ -44,7 +44,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use axum::extract::ws::{Message as WsMessage, Utf8Bytes, WebSocket};
 use pa_sync::cluster::{ClusterFrame, MemberRow};
 use pa_sync::hlc::HlcClock;
-use pa_sync::nodelog::{Adoption, BasePacer, Entry, Inserted, Range, VersionVector};
+use pa_sync::nodelog::{Adoption, BasePacer, Entry, Inserted, Range, VersionVector, is_run_log};
 use pa_sync::op::{Op, OpBody};
 use pa_sync::proto::{
     self, Ack, Auth, Change, DigestFrame, ErrorFrame, Family, Hello, Message, OpFrame, ProtoRange,
@@ -491,17 +491,36 @@ impl Hub {
     /// Journals an op that came over connection `from`, writes it into the
     /// library and fans it out if it is new.
     ///
+    /// An op out of the log of one run of an app (`run`, or by its id) goes
+    /// into the log of this server (SYNC-024).
+    ///
     /// `adoption` is the base this connection is receiving: an op below it
     /// has no place in the log yet, only in the journal.
     pub(crate) async fn ingest(
         &self,
         frame: OpFrame,
         from: u64,
+        run: Option<&str>,
         adoption: &mut Adoption,
     ) -> Result<Stored, JournalError> {
         let hub = self.clone();
         let now = now_ms();
         let of_base = adoption.takes(&frame);
+        let mut frame = frame;
+        if !of_base
+            && run.is_some()
+            && let Some((entry, hash)) = Entry::from_frame(&frame)
+            && (is_run_log(&entry.origin) || run == Some(entry.origin.as_str()))
+        {
+            if entry.hash() != hash {
+                return Ok(Stored::Refused(Range {
+                    origin: entry.origin,
+                    from: entry.seq,
+                    to: entry.seq,
+                }));
+            }
+            frame.log = None;
+        }
         let stored = self
             .blocking(move |j| {
                 hub.observe(&frame);
@@ -774,6 +793,7 @@ impl Hub {
             last_seen: Instant::now(),
             version: 1,
             peer: false,
+            run_log: None,
             adoption: Adoption::default(),
             base_sent: BasePacer::default(),
             ping_ms: None,
@@ -839,6 +859,9 @@ struct Connection {
     version: u16,
     /// Another server of the family (SRV-022).
     peer: bool,
+    /// Of a device: the id of its log, if it said one. `None`: a server,
+    /// its logs are taken as they are.
+    run_log: Option<String>,
     /// The compacted part of its logs, while it comes (SYNC-019).
     adoption: Adoption,
     /// When it got ours.
@@ -982,6 +1005,14 @@ impl Connection {
         };
         self.device = Some(remote.device_id.clone());
         self.version = version;
+        // An app keeps its journal and its log under one id, new at every
+        // start; builds before SYNC-024 do not mark it.
+        self.run_log = Some(
+            remote
+                .head
+                .as_ref()
+                .map_or(String::new(), |h| h.log.clone()),
+        );
         let in_family = self
             .hub
             .family()
@@ -1012,6 +1043,7 @@ impl Connection {
                     ) =>
                 {
                     self.peer = true;
+                    self.run_log = None;
                     _presence = Some(member.present(&remote.device_id, None));
                 }
                 Ok(Ok(None)) => return Ok(()),
@@ -1386,11 +1418,29 @@ impl Connection {
     /// Journals an op, acks it and fans it out if it is new. A log entry
     /// that does not match its hash is not acked and is asked for again.
     async fn store(&mut self, frame: OpFrame) -> Result<(), ConnError> {
-        let stored = self.hub.ingest(frame, self.id, &mut self.adoption).await;
+        let place = frame.log.clone();
+        let stored = self
+            .hub
+            .ingest(frame, self.id, self.run_log.as_deref(), &mut self.adoption)
+            .await;
         let (frame, seq, gap) = match stored {
             Ok(Stored::Kept {
-                frame, seq, gap, ..
-            }) => (frame, seq, gap),
+                frame,
+                seq,
+                gap,
+                fan_out,
+            }) => {
+                if fan_out && self.version >= 2 && place.is_some() && frame.log != place {
+                    // Where the op is now: the device does not send it to
+                    // any server of the family again.
+                    let frame = OpFrame {
+                        seq: Some(seq),
+                        ..frame.clone()
+                    };
+                    self.send(&Message::Op(frame)).await?;
+                }
+                (frame, seq, gap)
+            }
             Ok(Stored::Known(op_id)) => {
                 return self.send(&Message::Ack(Ack { op_id, seq: None })).await;
             }
@@ -1439,7 +1489,11 @@ fn store_frame(j: &mut SqliteJournal, frame: OpFrame, now: i64) -> Result<Stored
         Some(Inserted::Conflict { .. } | Inserted::Dropped) => frame.log = None,
     }
     if frame.log.is_none() && !j.contains(frame.op_id)? {
-        // A device of protocol 1: the hub vouches for its op.
+        if j.is_forgotten(frame.op_id)? {
+            return Ok(Stored::Known(frame.op_id));
+        }
+        // A device of protocol 1 or a run of an app: the hub vouches for
+        // its op.
         frame.log = j.vouch(&frame)?.frame().log;
         entry_new = true;
     }

@@ -150,7 +150,7 @@ impl Shared {
         events: mpsc::UnboundedSender<LanEvent>,
     ) -> std::io::Result<Self> {
         let device_id = family.identity().device_id().to_owned();
-        let log = uuid::Uuid::now_v7().to_string();
+        let log = crate::nodelog::new_run_log();
         let nodes = NodeLog::new(log.clone()).map_err(super::tls::io_err)?;
         let journal = crate::proto::Journal::new(log).map_err(super::tls::io_err)?;
         let backoff = Backoff {
@@ -248,7 +248,7 @@ impl State {
             cursor,
             head: Some(self.journal.head()),
             nonce: Some(nonce),
-            vv: Some(self.nodes.vector()),
+            vv: Some(self.nodes.vector().fit()),
             restored: (self.restored > 0).then_some(self.restored),
         }
     }
@@ -533,7 +533,7 @@ impl State {
         Self::send(
             &link.tx,
             &Message::Vv(VvFrame {
-                vv: self.nodes.vector(),
+                vv: self.nodes.vector().fit(),
             }),
         );
         for gap in self.nodes.gaps() {

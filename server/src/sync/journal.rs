@@ -28,13 +28,17 @@ use pa_library::rusqlite::{self, Connection, OptionalExtension, params};
 use pa_sync::OpId;
 use pa_sync::cluster::Stability;
 use pa_sync::nodelog::{
-    Adopted, Adoption, BasePacer, Compacted, Digest, Entry, Head, Inserted, NodeLog, Range, Round,
-    Stored, VersionVector,
+    Adopted, Adoption, BasePacer, Compacted, Digest, Entry, Head, Inserted, MAX_VECTOR_LEN,
+    NodeLog, Range, Round, Stored, VersionVector,
 };
 use pa_sync::proto::{Cursor, MAX_PULL_LIMIT, Message, OpFrame, Payload, Pull, PullEnd};
 
 /// Schema version in `PRAGMA user_version`.
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
+
+/// How long the ids of ops that left the journal are remembered
+/// ([`SqliteJournal::is_forgotten`]): longer than an app stays open.
+const REMEMBER_MS: i64 = 90 * 24 * 60 * 60 * 1000;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS hub_meta (
@@ -83,6 +87,10 @@ CREATE TABLE IF NOT EXISTS device_seen (
     device  TEXT PRIMARY KEY,
     seen_ms INTEGER NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS op_gone (
+    op_id   TEXT PRIMARY KEY,
+    gone_ms INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
 ";
 
 /// Error of the journal database.
@@ -203,7 +211,17 @@ impl SqliteJournal {
 
     /// The hub's version vector.
     pub fn vector(&self) -> VersionVector {
-        self.nodes.vector()
+        self.nodes.vector().fit()
+    }
+
+    /// Whether `op_id` was here and compaction dropped it: an app that has
+    /// been running since then may send it once more, and it must not
+    /// bring back what was deleted.
+    pub fn is_forgotten(&self, op_id: OpId) -> Result<bool, JournalError> {
+        Ok(self
+            .conn
+            .prepare_cached("SELECT 1 FROM op_gone WHERE op_id = ?1")?
+            .exists(params![op_id.to_string()])?)
     }
 
     /// Whether the journal holds `op_id`.
@@ -318,6 +336,7 @@ impl SqliteJournal {
     /// Writes the compacted part as the logs hold it now and drops `gone`
     /// from the journal. Within [`SqliteJournal::atomically`].
     fn store_compacted(&self, gone: &BTreeSet<OpId>) -> Result<(), JournalError> {
+        let now_ms = super::now_ms();
         let int = |n: u64| i64::try_from(n).map_err(|_| JournalError::Corrupt("seq"));
         let now = self.nodes.stored();
         let tx = &self.conn;
@@ -378,7 +397,13 @@ impl SqliteJournal {
         for op_id in gone {
             tx.prepare_cached("DELETE FROM journal WHERE op_id = ?1")?
                 .execute(params![op_id.to_string()])?;
+            tx.prepare_cached("INSERT OR IGNORE INTO op_gone (op_id, gone_ms) VALUES (?1, ?2)")?
+                .execute(params![op_id.to_string(), now_ms])?;
         }
+        tx.execute(
+            "DELETE FROM op_gone WHERE gone_ms < ?1",
+            params![now_ms - REMEMBER_MS],
+        )?;
         // The head must not go back when the last op leaves the journal.
         tx.execute(
             "INSERT INTO hub_meta (key, value) VALUES ('head', ?1)
@@ -707,6 +732,14 @@ fn load_nodes(conn: &Connection, hub_id: &str) -> Result<NodeLog, JournalError> 
     )
     .map_err(|_| JournalError::Corrupt("id"))?;
     let refused = refused + damaged + damaged_kept;
+    let logs = nodes.vector().0.len();
+    if logs > MAX_VECTOR_LEN {
+        tracing::warn!(
+            logs,
+            limit = MAX_VECTOR_LEN,
+            "sync: more node logs than a vector holds; the shortest are left out"
+        );
+    }
     if refused > 0 {
         tracing::warn!(
             refused,
