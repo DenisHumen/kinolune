@@ -146,9 +146,9 @@ private struct PlayerScreen: View {
     /// Only for a picture of the volume without a hand on the crown.
     private static var showsVolume: Bool {
         #if DEBUG
-        Fixture.current == .volume
+        return Fixture.current == .volume
         #else
-        false
+        return false
         #endif
     }
 }
