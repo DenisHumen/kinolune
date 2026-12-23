@@ -63,6 +63,10 @@ Apple-цели (PLAY-APL-013, [ADR-0183](../../docs/adr/0183-apple-lgpl21-libmpv
 `vulkan.pc` указывает прямо на неё). Всё это вшито в `libmpv.2.dylib`; FFmpeg — отдельные dylib, как
 везде. xcframework из этих артефактов собирает [`clients/apple/MPVLGPL`](../../clients/apple/MPVLGPL/README.md).
 
+Патч `patches/libplacebo/0002-…` (BUG-225): на видеокарте виртуальной машины macOS («Apple Paravirtual device»,
+раннеры GitHub) libplacebo не кладёт текстуры в память, доступную процессору, — драйвер там падает на первом же
+программно декодированном кадре.
+
 libplacebo собирается статически и вшивается в libmpv: только OpenGL, без Vulkan, D3D11 и
 shaderc/glslang; Dolby Vision (reshaping RPU) — встроенной реализацией libplacebo (`-Ddovi`).
 
