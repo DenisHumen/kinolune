@@ -1133,6 +1133,7 @@ impl CoreSync {
 
     /// Opens an invitation (5 minutes, 5 attempts) for another device.
     pub fn invite(&self) -> SyncResult<CoreSyncInvite> {
+        self.found_family()?;
         let invite = self.service.invite()?;
         Ok(CoreSyncInvite {
             code: invite.code,
@@ -1149,18 +1150,24 @@ impl CoreSync {
     /// Joins the family of the device that shows `input`: a scanned QR
     /// code or the typed 6-digit code. Returns that device.
     pub fn join(&self, input: String) -> SyncResult<CoreSyncDevice> {
-        // The fresh default profile takes the family's, not the other way.
-        let adopted = self
-            .catalog
+        // The default profile takes the family's, not the other way.
+        self.catalog
             .adopt_family_profiles()
             .map_err(catalog_error)?;
-        let joined = self.service.join(&input);
-        if joined.is_err() && adopted && !self.service.is_paired() {
+        Ok(self.service.join(&input)?.into())
+    }
+
+    /// This device lets another one in. If it has no family yet it starts
+    /// one, so its first profile goes out, also after a join that did not
+    /// happen. (Not undone when the join fails: another way to join may be
+    /// waiting at the same time.)
+    fn found_family(&self) -> SyncResult<()> {
+        if !self.service.is_paired() {
             self.catalog
                 .forget_adopted_profiles()
                 .map_err(catalog_error)?;
         }
-        Ok(joined?.into())
+        Ok(())
     }
 
     /// A new device (SYNC-015): families whose devices it sees on the LAN,
@@ -1237,6 +1244,7 @@ impl CoreSync {
     /// A trusted device (SYNC-015): «Разрешить» — the device of
     /// `request_id` joins; [`CoreSyncEventKind::Paired`] tells when.
     pub fn join_allow(&self, request_id: String) -> SyncResult<()> {
+        self.found_family()?;
         Ok(self.service.join_allow(&request_id)?)
     }
 
@@ -1334,6 +1342,7 @@ impl CoreSync {
         let sources = self.setup_sources()?.export_setup().map_err(io)?;
         let bundle = pa_sources::setup::SetupBundle::new(sources, settings);
         let json = pa_catalog::pa_sync::setup::Zeroizing::new(bundle.to_json().map_err(io)?);
+        self.found_family()?;
         let invite = self.service.invite_setup(&request, json)?;
         Ok(CoreSyncInvite {
             code: invite.code,
@@ -1903,8 +1912,10 @@ mod tests {
         // A code that does not work leaves the profile as it was: this
         // device may still start a family of its own.
         assert_eq!(pc.join("12".into()).unwrap_err().code, "invalid_code");
-        assert!(pc.catalog.adopt_family_profiles().unwrap());
-        pc.catalog.forget_adopted_profiles().unwrap();
+        assert!(!pc.catalog.adopt_family_profiles().unwrap(), "marked");
+        pc.invite().unwrap();
+        assert!(pc.catalog.adopt_family_profiles().unwrap(), "unmarked");
+        pc.cancel_invite();
 
         pc.join(invite.qr).unwrap();
         let start = Instant::now();
@@ -1921,6 +1932,41 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
         }
         assert_eq!(first_profile(&phone), ("Mom".into(), true));
+    }
+
+    /// BUG-236: the other way round. The device that joins was used for
+    /// months, the one that shows the code is new: the kid's limits stay.
+    #[test]
+    fn joining_a_blank_device_keeps_the_profile_set_up_here() {
+        let dir = tempfile::tempdir().unwrap();
+        let nas = dir.path().join("nas");
+        std::fs::create_dir_all(&nas).unwrap();
+        let (_lt, tv, _) = device(dir.path(), &nas, "tv");
+        let (_lp, pc, _) = device(dir.path(), &nas, "pc");
+        let kid = ProfileSettings {
+            is_kid: true,
+            max_age: Some(6),
+            ..named("Kid")
+        };
+        let first = pc.catalog.profiles().unwrap()[0].id;
+        pc.catalog.update_profile(first, &kid, None).unwrap();
+        pc.join(tv.invite().unwrap().qr).unwrap();
+
+        let settings = |sync: &CoreSync| {
+            let all = sync.catalog.profiles().unwrap();
+            ProfileSettings::of(all.iter().find(|p| p.sync_id == "default").unwrap())
+        };
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(4) || settings(&tv) != kid {
+            link(&tv, &pc);
+            assert_eq!(settings(&pc), kid);
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "{:?}",
+                settings(&tv)
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 
     /// BUG-236: after a switch the events of the new profile arrive, those

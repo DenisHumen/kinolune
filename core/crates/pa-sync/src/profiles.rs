@@ -36,7 +36,8 @@ use crate::seal::{self, SealKey};
 use crate::{Error, Hlc, Stamp};
 
 /// Settings of a profile in a `profile.upsert` op. Never holds the PIN.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The default value is the first profile of a fresh install.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncedProfile {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,6 +78,9 @@ pub enum Applied {
     Changed,
     /// A profile was deleted with its state.
     Deleted,
+    /// The family's first profile is blank and the one of this device, which
+    /// just joined, is set up: it stays. Call [`send_kept`] next.
+    Kept,
 }
 
 /// The E2E context of the PIN hash of profile `sync_id`.
@@ -115,6 +119,13 @@ struct Row {
     pin_hash: Option<String>,
     stamp: Option<Stamp>,
     seen: Option<String>,
+}
+
+impl Row {
+    /// Marked by [`adopt_family`]; the family's has not come yet.
+    fn waits_for_family(&self) -> bool {
+        self.seen.is_some() && self.stamp.is_none()
+    }
 }
 
 const ROW_COLUMNS: &str = "id, sync_id, name, avatar, is_kid, max_age, rating_country, \
@@ -204,23 +215,7 @@ pub fn reconcile(
         if row.seen.as_deref() == Some(seen.as_str()) {
             continue;
         }
-        let pin = match (&row.pin_hash, seal) {
-            (Some(hash), Some(key)) => Some(
-                seal::seal(key, &pin_context(&row.sync_id), hash.as_bytes())
-                    .map_err(|_| Error::Invalid("profile pin seal"))?,
-            ),
-            _ => None,
-        };
-        let body = OpBody::ProfileUpsert {
-            profile: row.sync_id.clone(),
-            config: serde_json::to_string(&row.config)?,
-            pin,
-        };
-        let stamp = record(conn, body)?;
-        conn.execute(
-            "UPDATE profiles SET sync_seen = ?2, sync_stamp = ?3 WHERE id = ?1",
-            params![row.id, seen, stamp_json(&stamp)],
-        )?;
+        send(conn, &row, &seen, seal, record)?;
         recorded += 1;
     }
     let pending: Vec<String> = {
@@ -242,12 +237,40 @@ pub fn reconcile(
     Ok(recorded)
 }
 
-/// A new device set up from a phone (UI-046) takes the family's profiles:
-/// its untouched first profile (`default`, never synced, no PIN — what a
-/// fresh install has) is marked as sent, so it does not go out with a newer
-/// clock and overwrite the phone's first profile; the phone's upsert then
-/// applies here. Call it before the device joins. Returns whether a
-/// profile was marked.
+/// Records the upsert of `row` and remembers it as sent.
+fn send(
+    conn: &Connection,
+    row: &Row,
+    seen: &str,
+    seal: Option<&SealKey>,
+    record: &mut dyn FnMut(&Connection, OpBody) -> Result<Stamp, Error>,
+) -> Result<(), Error> {
+    let pin = match (&row.pin_hash, seal) {
+        (Some(hash), Some(key)) => Some(
+            seal::seal(key, &pin_context(&row.sync_id), hash.as_bytes())
+                .map_err(|_| Error::Invalid("profile pin seal"))?,
+        ),
+        _ => None,
+    };
+    let body = OpBody::ProfileUpsert {
+        profile: row.sync_id.clone(),
+        config: serde_json::to_string(&row.config)?,
+        pin,
+    };
+    let stamp = record(conn, body)?;
+    conn.execute(
+        "UPDATE profiles SET sync_seen = ?2, sync_stamp = ?3 WHERE id = ?1",
+        params![row.id, seen, stamp_json(&stamp)],
+    )?;
+    Ok(())
+}
+
+/// A device that joins a family takes its first profile: the own one
+/// (`default`, never synced, no PIN) is marked as sent, so it does not go
+/// out with a newer clock and overwrite the family's. The family's upsert
+/// then decides ([`apply_remote`]): one that is set up applies here, a blank
+/// one leaves a profile set up here as it is ([`Applied::Kept`]). Call it
+/// before the device joins. Returns whether a profile was marked.
 pub fn adopt_family(conn: &Connection) -> Result<bool, Error> {
     let Some(row) = row_by_sync_id(conn, "default")? else {
         return Ok(false);
@@ -262,9 +285,31 @@ pub fn adopt_family(conn: &Connection) -> Result<bool, Error> {
     Ok(true)
 }
 
-/// Takes the mark of [`adopt_family`] back when the join failed: this
-/// device may start a family of its own, and its first profile must go out
-/// there. Returns whether there was a mark.
+/// Whether the first profile is marked by [`adopt_family`] and the family's
+/// has not come yet: until then the own one must not be sent.
+pub fn waits_for_family(conn: &Connection) -> Result<bool, Error> {
+    Ok(row_by_sync_id(conn, "default")?.is_some_and(|r| r.waits_for_family()))
+}
+
+/// After [`Applied::Kept`]: sends the first profile of this device to the
+/// family. `record` must stamp the op right after the blank one it replaces
+/// ([`crate::Replica::record_after`]), not with the time of now: the family
+/// may have set its profile up later, and that op may still be on its way.
+pub fn send_kept(
+    conn: &Connection,
+    seal: Option<&SealKey>,
+    record: &mut dyn FnMut(&Connection, OpBody) -> Result<Stamp, Error>,
+) -> Result<(), Error> {
+    let Some(row) = row_by_sync_id(conn, "default")? else {
+        return Ok(());
+    };
+    let seen = seen_of(&row.config, row.pin_hash.as_deref(), seal);
+    send(conn, &row, &seen, seal, record)
+}
+
+/// Takes the mark of [`adopt_family`] back: this device did not join and
+/// starts a family of its own, where its first profile must go out.
+/// Returns whether there was a mark.
 pub fn forget_adopted(conn: &Connection) -> Result<bool, Error> {
     let n = conn.execute(
         "UPDATE profiles SET sync_seen = NULL
@@ -329,6 +374,14 @@ fn upsert(
         .is_some_and(|r| !newer(stamp, r.stamp.as_ref()))
     {
         return Ok(Applied::Unchanged);
+    }
+    let blank = SyncedProfile::default();
+    if config == blank
+        && existing
+            .as_ref()
+            .is_some_and(|r| r.waits_for_family() && r.config != blank)
+    {
+        return Ok(Applied::Kept);
     }
     // The PIN: the sender's hash if it opens here; none if the sender has
     // none; otherwise the local one stays.

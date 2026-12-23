@@ -268,6 +268,40 @@ impl Replica {
         aliases.truncate(matching::MAX_ALIASES);
         let physical = u64::try_from(now_ms).unwrap_or(0);
         let hlc = self.time.tick(&mut self.clock, physical);
+        outbox::save_clock(conn, &hlc)?;
+        self.queue(conn, body, aliases, hlc, now_ms)
+    }
+
+    /// [`Replica::record`] with the first stamp after `after` instead of the
+    /// time of now: the op replaces that one and nothing written later.
+    pub fn record_after(
+        &mut self,
+        conn: &Connection,
+        body: OpBody,
+        after: &Hlc,
+        now_ms: i64,
+    ) -> Result<Op, Error> {
+        body.validate()?;
+        let (wall_ms, counter) = match after.counter.checked_add(1) {
+            Some(counter) => (after.wall_ms, counter),
+            None => (after.wall_ms.saturating_add(1), 0),
+        };
+        let hlc = Hlc {
+            wall_ms,
+            counter,
+            device: self.device_id().to_owned(),
+        };
+        self.queue(conn, body, Vec::new(), hlc, now_ms)
+    }
+
+    fn queue(
+        &mut self,
+        conn: &Connection,
+        body: OpBody,
+        aliases: Vec<String>,
+        hlc: Hlc,
+        now_ms: i64,
+    ) -> Result<Op, Error> {
         let op = Op {
             op_id: OpId::new_v7(),
             hlc,
@@ -275,7 +309,6 @@ impl Replica {
             body,
         };
         outbox::enqueue(conn, &op, now_ms)?;
-        outbox::save_clock(conn, &op.hlc)?;
         self.state.apply(&op);
         if let Some(OnRecord(call)) = &self.on_record {
             call();
