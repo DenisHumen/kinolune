@@ -224,10 +224,6 @@ class ContinueWidget {
         (p.active?.hasPin ?? false);
   }
 
-  /// Nor may what a kid watches.
-  bool get _closed =>
-      _hidden || (services.profileControl.active?.isKid ?? false);
-
   void _onAccount() {
     final now = signedIn?.call() ?? false;
     final out = _signedIn && !now;
@@ -242,8 +238,8 @@ class ContinueWidget {
   void _onChange() {
     if (!_on || !services.loaded) return;
     final profile = services.profileControl.active?.id;
-    if (_closed || (_following && profile != _profile)) _withdraw();
-    if (_closed || _following) return;
+    if (_hidden || (_following && profile != _profile)) _withdraw();
+    if (_hidden || _following) return;
     _following = true;
     _profile = profile;
     _row = HomeFeed(services.library, hidden: services.continueHidden)
@@ -301,7 +297,7 @@ class ContinueWidget {
     _timer?.cancel();
     final cards = _cards;
     if (!_on || cards == null) return;
-    if (_closed || services.profileControl.active?.id != _profile) {
+    if (_hidden || services.profileControl.active?.id != _profile) {
       _onChange();
       return;
     }

@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
-import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/app_links.dart';
 import 'package:kinolune/platform/continue_widget.dart';
@@ -214,26 +213,6 @@ void main() {
       expect(of('kind'), ['search']);
       widget.dispose();
       expect(calls, ['supported']);
-    });
-
-    testWidgets('a kid profile shows no titles', (t) async {
-      final services = await demoServices(
-        profiles: FakeProfiles(
-          profiles: const [
-            LibraryProfile(id: 1, syncId: 'default', name: 'Alex'),
-            LibraryProfile(id: 2, syncId: 'p-mia', name: 'Mia', isKid: true),
-          ],
-        ),
-      );
-      final control = services.profileControl;
-      final (widget, _) = await started(t, services);
-      expect(titles(), isNotEmpty);
-
-      await t.runAsync(() => control.switchTo(control.all.last));
-      expect(control.active!.isKid, isTrue);
-      await settle(t);
-      expect(of('kind'), ['search']);
-      widget.dispose();
     });
   });
 }

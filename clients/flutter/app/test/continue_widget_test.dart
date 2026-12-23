@@ -346,26 +346,6 @@ void main() {
     widget.dispose();
   });
 
-  testWidgets('a kid profile has no widget (UI-078)', (t) async {
-    final services = await demoServices(
-      profiles: FakeProfiles(
-        profiles: const [
-          LibraryProfile(id: 1, syncId: 'default', name: 'Alex'),
-          LibraryProfile(id: 2, syncId: 'p-mia', name: 'Mia', isKid: true),
-        ],
-      ),
-    );
-    final control = services.profileControl;
-    final (widget, container) = await started(t, services);
-    expect(container.items, isNotNull);
-
-    await t.runAsync(() => control.switchTo(control.all.last));
-    await settle(t);
-    expect(container.items, isNull);
-    expect(container.posters, isEmpty);
-    widget.dispose();
-  });
-
   testWidgets('a profile switch and a sign-out take the old row away', (
     t,
   ) async {

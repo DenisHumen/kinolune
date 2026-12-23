@@ -7,7 +7,7 @@
 // each opens a `kinolune://` link; `togglePlay` comes back from the Dock.
 //
 // The titles are those of [ContinueWidget] and come from it: with App Lock,
-// a PIN or a kid profile there are none. Search and Downloads always stay.
+// or a profile with a PIN there are none. Search and Downloads always stay.
 
 import 'dart:async';
 import 'dart:io';
