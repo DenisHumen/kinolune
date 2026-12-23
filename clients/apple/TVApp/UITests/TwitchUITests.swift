@@ -71,7 +71,7 @@ final class TwitchUITests: XCTestCase {
         for _ in 0 ..< 3 where !app.buttons["twitch-sign-in"].hasFocus {
             press(app.buttons["twitch-search"].hasFocus ? .right : .left)
         }
-        XCTAssertTrue(app.buttons["twitch-sign-in"].hasFocus, focused())
+        XCTAssertTrue(app.buttons["twitch-sign-in"].takesFocus(), focused())
         press(.select)
         let code = app.staticTexts["twitch-login-code"]
         XCTAssertTrue(code.waitForExistence(timeout: 10))
@@ -88,13 +88,13 @@ final class TwitchUITests: XCTestCase {
         launch(["-fixture-twitch-signed-in"])
         openFirstLive()
         shot("twitch-channel")
-        XCTAssertTrue(app.buttons["twitch-watch"].hasFocus, focused())
+        XCTAssertTrue(app.buttons["twitch-watch"].takesFocus(), focused())
         press(.select)
         let play = app.buttons["twitch-control-play"]
         XCTAssertTrue(play.waitForExistence(timeout: 15), app.debugDescription)
         shot("twitch-player", settle: 3)
         press(.right, 3)
-        XCTAssertTrue(app.buttons["twitch-control-phone"].hasFocus, focused())
+        XCTAssertTrue(app.buttons["twitch-control-phone"].takesFocus(), focused())
         press(.select)
         XCTAssertTrue(app.buttons["twitch-phone-done"].waitForExistence(timeout: 5))
         shot("twitch-phone")
@@ -128,7 +128,7 @@ final class TwitchUITests: XCTestCase {
         press(.select)
         XCTAssertTrue(app.staticTexts["twitch-player-error"].waitForExistence(timeout: 10))
         shot("twitch-store")
-        XCTAssertTrue(app.buttons["twitch-player-back"].hasFocus, focused())
+        XCTAssertTrue(app.buttons["twitch-player-back"].takesFocus(), focused())
         press(.select)
         XCTAssertTrue(app.staticTexts["twitch-channel-title"].waitForExistence(timeout: 10))
     }

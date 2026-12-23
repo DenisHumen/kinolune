@@ -23,7 +23,7 @@ final class SetupLiveUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.5)
         }
         if !element.hasFocus { shot("live-stuck") }
-        XCTAssertTrue(element.hasFocus, element.identifier)
+        XCTAssertTrue(element.takesFocus(), element.identifier)
     }
 
     private func directory() -> URL? {
@@ -49,7 +49,7 @@ final class SetupLiveUITests: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 30))
         press(.down)
         if !button.hasFocus { press(.left) }
-        XCTAssertTrue(button.hasFocus)
+        XCTAssertTrue(button.takesFocus())
         press(.select)
         XCTAssertTrue(app.staticTexts["screen-setup"].waitForExistence(timeout: 10))
     }
@@ -76,11 +76,14 @@ final class SetupLiveUITests: XCTestCase {
         press(.select)
         XCTAssertTrue(app.staticTexts["add-error"].waitForExistence(timeout: 40))
         shot("live-01-wrong-password")
-        go(.up, to: app.secureTextFields["add-password"])
-        press(.select)
-        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + password)
+        // The form afresh: on tvOS 27.2 XCUITest no longer sees the focus of
+        // the button once an error was shown above it.
         press(.menu)
-        Thread.sleep(forTimeInterval: 1)
+        go(.down, to: app.buttons["setup-add-source"])
+        press(.select)
+        type(address, into: app.textFields["add-address"])
+        type(user, into: app.textFields["add-username"])
+        type(password, into: app.secureTextFields["add-password"])
         go(.down, to: submit)
         press(.select)
         XCTAssertTrue(app.staticTexts["fill-report"].waitForExistence(timeout: 90))

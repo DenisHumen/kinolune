@@ -229,3 +229,71 @@ async fn servers_compact_and_a_fourth_joins() {
         n.stop().await;
     }
 }
+
+/// Position, "watched" and time of a film in the library of a server.
+fn shown(n: &Node, film: u32) -> Option<(i64, bool, i64)> {
+    let conn = Connection::open(n.data.join("library.sqlite3")).unwrap();
+    conn.query_row(
+        "SELECT position_ms, watched, updated_at_ms FROM progress WHERE media_key = ?1",
+        [format!("tmdb:movie:{film}")],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )
+    .ok()
+}
+
+/// SYNC-020: servers that were apart show the same, though each got the
+/// changes in another order, and a library that lost a row (a full disk, a
+/// kill between the two files) gets it back from the journal.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn libraries_show_the_same_in_any_order() {
+    const T: u64 = 1_760_000_000_000;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut a = Node::new(tmp.path(), "a", &[]);
+    let mut b = Node::new(tmp.path(), "b", &[&a]);
+    let key: MediaKey = "tmdb:movie:1".parse().unwrap();
+    let op = |n: &Node, at: u64, body: OpBody| Op {
+        aliases: Vec::new(),
+        op_id: OpId::new_v7(),
+        hlc: Hlc {
+            wall_ms: T + at,
+            counter: 0,
+            device: n.id(),
+        },
+        body,
+    };
+    // A alone: watched, then played again. B alone: unmarked in between.
+    a.start().await;
+    let watched = OpBody::Watched {
+        profile: "default".into(),
+        key: key.clone(),
+    };
+    let ops = vec![op(&a, 10, watched)];
+    a.hub().originate(ops).await;
+    a.play(1, 30..=30).await;
+    a.stop().await;
+    b.start().await;
+    let unmarked = OpBody::Unwatch {
+        profile: "default".into(),
+        key,
+    };
+    let ops = vec![op(&b, 20, unmarked)];
+    b.hub().originate(ops).await;
+    a.start().await;
+    a.acked(1).await;
+    b.acked(1).await;
+    let want = Some((30, false, i64::try_from(T).unwrap() + 30));
+    wait("both show the same", || {
+        shown(&a, 1) == want && shown(&b, 1) == want
+    })
+    .await;
+
+    b.stop().await;
+    Connection::open(b.data.join("library.sqlite3"))
+        .unwrap()
+        .execute("DELETE FROM progress", [])
+        .unwrap();
+    b.start().await;
+    assert_eq!(shown(&b, 1), want);
+    a.stop().await;
+    b.stop().await;
+}

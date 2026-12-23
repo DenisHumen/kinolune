@@ -16,8 +16,8 @@ final class AccountUITests: XCTestCase {
 
     /// Presses `button` until `target` has the focus.
     private func go(_ button: XCUIRemote.Button, to target: XCUIElement, most: Int = 30) {
-        for _ in 0 ..< most where !target.hasFocus { press(button) }
-        XCTAssertTrue(target.hasFocus, target.debugDescription)
+        for _ in 0 ..< most where !target.takesFocus(timeout: 1.5) { press(button) }
+        XCTAssertTrue(target.takesFocus(timeout: 1.5), app.debugDescription)
     }
 
     private func shot(_ name: String) {
@@ -49,9 +49,12 @@ final class AccountUITests: XCTestCase {
     func testSigningInTheCloudAndDeleting() {
         openSettings(["-fixture-account"])
         press(.down)
-        // In a tvOS list the cell has the focus, not the button in it.
+        // In a tvOS list the cell has the focus, not the button in it. While the
+        // list scrolls, a reused cell holds the button of another row for a
+        // moment, so the row is found by its label.
         XCTAssertTrue(app.buttons["settings-account"].waitForExistence(timeout: 5))
-        go(.down, to: app.cells.containing(.button, identifier: "settings-account").element)
+        let row = NSPredicate(format: "label BEGINSWITH 'Account,' AND hasFocus == true")
+        go(.down, to: app.cells.matching(row).firstMatch)
         shot("account-0-settings")
         press(.select)
         XCTAssertTrue(app.staticTexts["screen-account"].waitForExistence(timeout: 10))
@@ -68,7 +71,7 @@ final class AccountUITests: XCTestCase {
         // The cloud: off until it is turned on.
         XCTAssertFalse(app.staticTexts["account-cloud-status"].exists)
         let cloud = app.descendants(matching: .any).matching(identifier: "account-cloud").firstMatch
-        if !cloud.hasFocus { go(.up, to: cloud, most: 3) }
+        if !cloud.takesFocus(timeout: 1.5) { go(.up, to: cloud, most: 3) }
         press(.select)
         let status = app.staticTexts["account-cloud-status"]
         XCTAssertTrue(status.waitForExistence(timeout: 5))

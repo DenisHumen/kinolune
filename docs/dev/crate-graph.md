@@ -59,6 +59,7 @@ flowchart LR
     pa_sync["pa-sync"]
     pa_trailers["pa-trailers"]
     pa_trakt["pa-trakt"]
+    pa_translate["pa-translate"]
     pa_trickplay["pa-trickplay"]
     pa_twitch["pa-twitch"]
     pa_twitch_archive["pa-twitch-archive"]
@@ -104,6 +105,7 @@ flowchart LR
   pa_catalog --> pa_sources
   pa_catalog -. dev .-> pa_sync
   pa_catalog --> pa_sync
+  pa_catalog --> pa_translate
   pa_catalog --> pa_vfs
   pa_catalog --> pa_vfs_http
   pa_cloud --> pa_vfs
@@ -123,6 +125,7 @@ flowchart LR
   pa_ffi --> pa_metadata
   pa_ffi --> pa_model
   pa_ffi --> pa_playback
+  pa_ffi -. dev .-> pa_plus_token
   pa_ffi --> pa_proxy
   pa_ffi --> pa_remote_config
   pa_ffi --> pa_runtime
@@ -255,6 +258,7 @@ flowchart LR
   pa_sources --> pa_nextcloud
   pa_sources -. dev .-> pa_pairing
   pa_sources --> pa_plex
+  pa_sources --> pa_plus_token
   pa_sources --> pa_remote
   pa_sources --> pa_runtime
   pa_sources --> pa_secrets
@@ -376,12 +380,13 @@ flowchart LR
 | `pa-server-notice` | `core/crates/pa-server-notice` | 5 | "New Kinolune server found": mDNS watcher, desktop notice agent, setup links and the push relay seam (SRV-023) |
 | `pa-skip` | `core/crates/pa-skip` | 3 | Intro and credits detection for series: own audio fingerprints matched across a season, credits from black frames and text on black, chapter names, imported Plex/Jellyfin/EDL markers; segments stored in pa-library (PLAY-011, PLAY-015) |
 | `pa-smb2` | `core/crates/pa-smb2` | 2 | Safe Rust wrapper over libsmb2 (LGPL-2.1+) loaded at run time as a shared library (NET-002) |
-| `pa-sources` | `core/crates/pa-sources` | 5 | Source manager: local, SMB, WebDAV, SFTP, FTP, Jellyfin, Emby, Plex, Subsonic, DLNA and playlist sources in the library database, passwords in the OS secret store, status, connection check and speed test (NET-011), sync of the source list with E2E-sealed passwords (SYNC-010) |
+| `pa-sources` | `core/crates/pa-sources` | 6 | Source manager: local, SMB, WebDAV, SFTP, FTP, Jellyfin, Emby, Plex, Subsonic, DLNA and playlist sources in the library database, passwords in the OS secret store, status, connection check and speed test (NET-011), sync of the source list with E2E-sealed passwords (SYNC-010) |
 | `pa-storage` | `core/crates/pa-storage` | 3 | Storage targets of the core: quotas, free-space reserve and monitoring, retention rules with a 7-day trash, atomic tmp to final moves (CORE-012) |
 | `pa-subsonic` | `core/crates/pa-subsonic` | 6 | Subsonic and OpenSubsonic client (NET-016): token, password and API key auth, artists, albums, tracks, cover art, raw streaming with byte ranges, scrobbles, and the server's music as a read-only pa-vfs tree |
 | `pa-sync` | `core/crates/pa-sync` | 17 | Serverless state sync: hybrid logical clock, sync operations, LWW merge, the SQLite outbox (SYNC-001), the LAN P2P transport (SYNC-006), journals in a shared folder (SYNC-007) behind one SyncBackend interface (SUB-004) |
 | `pa-trailers` | `core/crates/pa-trailers` | 2 | Trailer choice for the movie and show pages: the user's own trailer file, then the media server's, then a TMDB video (YouTube or Vimeo, played by the official embed) by language, type and channel (UI-036) |
 | `pa-trakt` | `core/crates/pa-trakt` | 4 | Trakt API v2 client (SYNC-011): device code sign-in with token refresh in the secret store, scrobble start/pause/stop, watched history, watchlist and ratings, and the two-way sync of watched marks and ratings with the library |
+| `pa-translate` | `core/crates/pa-translate` | 4 | Offline translation of Russian and Ukrainian titles to English for search: the Firefox Translations models run in plain Rust (META-041) |
 | `pa-trickplay` | `core/crates/pa-trickplay` | 3 | Trickplay seek previews: keyframe thumbnails through runtime-loaded LGPL FFmpeg over pa-vfs, BIF and Jellyfin trickplay readers, disk LRU cache (PLAY-009) |
 | `pa-twitch` | `core/crates/pa-twitch` | 8 | Twitch Helix API client (TWI-001), Device Code Flow sign-in (TWI-002) and playback decision with native GQL/usher HLS in full builds (TWI-004) plus low-latency live with ads as is (TWI-006); VOD chapters and categories (TWI-008); VOD chat replay in full builds (TWI-016) |
 | `pa-twitch-archive` | `core/crates/pa-twitch-archive` | 6 | Twitch VOD downloader (TWI-017) and live recorder (TWI-018) of full builds: parallel HLS segments with a resumable bitmap, stream-copy remux into MKV/MP4 over the runtime-loaded LGPL FFmpeg, ffmetadata tags and chapters, attachments and sidecars; a pa-jobs job behind the pa-storage gate |

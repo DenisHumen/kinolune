@@ -550,6 +550,9 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
   List<MediaCategory> _categories = const [];
   List<MediaTag> _tags = const [];
   PersonalFilter _filter = const PersonalFilter();
+
+  /// The sheet «Загрузить» is open: its button waits.
+  bool _choosing = false;
   PersonalSort _sort = PersonalSort.added;
   final _search = TextEditingController();
 
@@ -998,7 +1001,8 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
             null => null,
           },
         ),
-        floatingActionButton: Services.of(context).filesControl == null
+        floatingActionButton:
+            _choosing || Services.of(context).filesControl == null
             ? null
             : FloatingActionButton.extended(
                 key: const ValueKey('personal-upload'),
@@ -1014,6 +1018,8 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
   /// UI-039: on a phone or a tablet also from a computer's browser.
   Future<void> _upload() async {
     final l = context.l10n;
+    // The white button would shine through the glass of the sheet.
+    setState(() => _choosing = true);
     final from = FormFactorScope.of(context) == FormFactor.desktop
         ? 'files'
         : await showKSheet<String>(
@@ -1045,7 +1051,9 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
               ),
             ),
           );
-    if (from == null || !mounted) return;
+    if (!mounted) return;
+    setState(() => _choosing = false);
+    if (from == null) return;
     if (from == 'web') {
       await openWebUpload(context, _library);
       return;

@@ -13,6 +13,7 @@ add_executable(${BINARY_NAME} WIN32
   "main.cpp"
   "mini_window.cpp"
   "utils.cpp"
+  "video_window.cpp"
   "win32_window.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
   "Runner.rc"
@@ -37,6 +38,8 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
+# PLAY-DSK-003: whether the monitor shows HDR.
+target_link_libraries(${BINARY_NAME} PRIVATE "dxgi.lib")
 # DSN-031: RegGetValueW (the system "Transparency effects" switch).
 target_link_libraries(${BINARY_NAME} PRIVATE "advapi32.lib")
 # PLAY-DSK-004: CoCreateInstance (what the audio device takes).
