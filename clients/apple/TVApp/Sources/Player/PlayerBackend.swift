@@ -42,12 +42,16 @@ protocol PlayerBackend: AnyObject {
     var isSystemPlayer: Bool { get }
     /// Dolby Atmos or DTS:X of the track that plays; nil: none, or unknown.
     var soundObjects: SoundObjects? { get }
+    /// What becomes of a Dolby Vision profile 7 film; nil: another film, or
+    /// unknown.
+    var dolbyVision: DolbyVisionPicture? { get }
 }
 
 extension PlayerBackend {
     var fallback: (() throws -> PlayerBackend)? { nil }
     var isSystemPlayer: Bool { false }
     var soundObjects: SoundObjects? { nil }
+    var dolbyVision: DolbyVisionPicture? { nil }
 }
 
 /// Picks the engine for an item: the simulated clip of the fixture, the
@@ -189,6 +193,7 @@ final class SampleBufferBackend: PlayerBackend {
     var videoView: UIView? { surface }
     var fallback: (() throws -> PlayerBackend)? { { try MPVBackend() } }
     var soundObjects: SoundObjects? { engine.soundObjects }
+    var dolbyVision: DolbyVisionPicture? { engine.dolbyVision }
 
     init() {
         let logger = Logger(subsystem: "app.kinolune.tv", category: "engine")

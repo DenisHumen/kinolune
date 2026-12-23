@@ -185,6 +185,48 @@ static bool is_font(const AVCodecParameters *par, const AVDictionary *metadata, 
     return dot && (!av_strcasecmp(dot, ".ttf") || !av_strcasecmp(dot, ".otf") || !av_strcasecmp(dot, ".ttc"));
 }
 
+static const AVDOVIDecoderConfigurationRecord *dovi_record(const AVStream *st) {
+    return side_data(st->codecpar, AV_PKT_DATA_DOVI_CONF);
+}
+
+/// The enhancement layer of a profile 7 film in a track of its own, and its
+/// base layer. The demuxer knows (stream groups), or the Dolby Vision record
+/// says "no base layer in here", or these are the PIDs of a Blu-ray disc,
+/// which has no record at all.
+static bool dovi_layers(const PAFFInput *in, int *base, int *enhancement) {
+    const AVFormatContext *f = in->format;
+    for (unsigned i = 0; i < f->nb_stream_groups; i++) {
+        const AVStreamGroup *group = f->stream_groups[i];
+        if (group->type != AV_STREAM_GROUP_PARAMS_DOLBY_VISION || group->nb_streams != 2) continue;
+        unsigned el = group->params.layered_video->el_index;
+        if (el > 1) continue;
+        *enhancement = group->streams[el]->index;
+        *base = group->streams[1 - el]->index;
+        return true;
+    }
+    bool ts = f->iformat && f->iformat->name && strstr(f->iformat->name, "mpegts");
+    int picture = -1, layer = -1, disc_picture = -1, disc_layer = -1;
+    for (unsigned i = 0; i < f->nb_streams; i++) {
+        const AVStream *st = f->streams[i];
+        if (st->codecpar->codec_id != AV_CODEC_ID_HEVC) continue;
+        const AVDOVIDecoderConfigurationRecord *d = dovi_record(st);
+        if (d && d->dv_profile == 7 && d->el_present_flag && !d->bl_present_flag) {
+            if (layer < 0) layer = (int)i;
+        } else if (picture < 0) {
+            picture = (int)i;
+        }
+        if (ts && st->id == 0x1011) disc_picture = (int)i;
+        if (ts && st->id == 0x1015) disc_layer = (int)i;
+    }
+    if (picture < 0 || layer < 0) {
+        picture = disc_picture;
+        layer = disc_layer;
+    }
+    *base = picture;
+    *enhancement = layer;
+    return picture >= 0 && layer >= 0;
+}
+
 bool paff_stream(const PAFFInput *in, int index, PAFFStream *out) {
     if (index < 0 || index >= (int)in->format->nb_streams) return false;
     AVStream *st = in->format->streams[index];
@@ -236,6 +278,22 @@ bool paff_stream(const PAFFInput *in, int index, PAFFStream *out) {
             out->has_dovi = true;
             out->dovi_profile = d->dv_profile;
             dovi_box(d, out->dovi);
+        }
+        int base, layer;
+        if (dovi_layers(in, &base, &layer)) {
+            out->is_enhancement = index == layer;
+            if (index == base) {
+                out->has_enhancement_stream = true;
+                out->enhancement_stream = layer;
+                if (!d) d = dovi_record(in->format->streams[layer]);
+                AVDOVIDecoderConfigurationRecord both = {.dv_version_major = 1};
+                if (d) both = *d;
+                both.dv_profile = 7;
+                both.rpu_present_flag = both.el_present_flag = both.bl_present_flag = 1;
+                out->has_dovi = true;
+                out->dovi_profile = 7;
+                dovi_box(&both, out->dovi);
+            }
         }
         break;
     }

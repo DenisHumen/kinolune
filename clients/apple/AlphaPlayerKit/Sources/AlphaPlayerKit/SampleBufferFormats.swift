@@ -38,18 +38,20 @@ enum SampleBufferFormats {
         }
     }
 
-    /// The Dolby Vision profile the engine plays a stream as: 5, 8 and 10
-    /// as they are; profile 7 has an enhancement layer Apple does not decode,
-    /// so its base layer plays as HDR10. `nil`: not Dolby Vision.
-    static func playedDolbyVision(_ stream: PAFFStream) -> UInt8? {
-        guard stream.has_dovi, stream.dovi_profile != 7 else { return nil }
-        return UInt8(clamping: stream.dovi_profile)
+    /// The Dolby Vision profile of a stream; `nil`: it is not Dolby Vision.
+    static func dolbyVisionProfile(_ stream: PAFFStream) -> UInt8? {
+        stream.has_dovi ? UInt8(clamping: stream.dovi_profile) : nil
     }
 
-    /// Dynamic range as it is shown.
+    /// Profile 7 has an enhancement layer Apple does not decode: it plays as
+    /// profile 8.1 (`DolbyVisionConverter`), all others as they are.
+    static func needsConversion(_ stream: PAFFStream) -> Bool {
+        dolbyVisionProfile(stream) == 7 && String(cString: stream.codec) == "hevc"
+    }
+
+    /// Dynamic range of the film.
     static func dynamicRange(_ stream: PAFFStream) -> DynamicRange {
-        let record = playedDolbyVision(stream) == nil ? nil
-            : DolbyVisionConfiguration(record: withUnsafeBytes(of: stream.dovi) { Array($0) })
+        let record = stream.has_dovi ? DolbyVisionConfiguration(record: withUnsafeBytes(of: stream.dovi) { Array($0) }) : nil
         let transfer: VideoTransfer
         switch stream.color_transfer {
         case 16: transfer = .pq
@@ -61,7 +63,8 @@ enum SampleBufferFormats {
 
     /// The format description of a stream the chip decodes; `nil` when its
     /// headers are not usable (the caller decodes with FFmpeg then).
-    static func video(_ stream: PAFFStream) -> CMVideoFormatDescription? {
+    /// `baseLayer`: a profile 7 film without its Dolby Vision, as HDR10.
+    static func video(_ stream: PAFFStream, baseLayer: Bool = false) -> CMVideoFormatDescription? {
         guard let bytes = stream.extradata, stream.extradata_size > 0 else { return nil }
         let extradata = Data(bytes: bytes, count: Int(stream.extradata_size))
         var atoms: [String: Any]
@@ -81,14 +84,20 @@ enum SampleBufferFormats {
         default:
             return nil
         }
-        if let profile = playedDolbyVision(stream) {
+        let converted = needsConversion(stream)
+        if converted {
+            if !baseLayer { atoms["dvvC"] = DolbyVisionConfiguration.profile81(stream) }
+        } else if let profile = dolbyVisionProfile(stream) {
             let record = withUnsafeBytes(of: stream.dovi) { Data($0) }
             atoms[profile > 7 ? "dvvC" : "dvcC"] = record
             // Profile 5 has no picture an ordinary HEVC decoder could show.
             if profile == 5 { codec = kCMVideoCodecType_DolbyVisionHEVC }
         }
-        var extensions = colorExtensions(primaries: stream.color_primaries, transfer: stream.color_transfer,
-                                         matrix: stream.color_matrix, fullRange: stream.full_range)
+        // The base layer of profile 7 is always HDR10, also when the file
+        // does not say so.
+        func color(_ code: Int32, _ hdr10: Int32) -> Int32 { converted && (code <= 0 || code == 2) ? hdr10 : code }
+        var extensions = colorExtensions(primaries: color(stream.color_primaries, 9), transfer: color(stream.color_transfer, 16),
+                                         matrix: color(stream.color_matrix, 9), fullRange: stream.full_range)
         extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = atoms
         if stream.has_mastering {
             extensions[kCMFormatDescriptionExtension_MasteringDisplayColorVolume] = withUnsafeBytes(of: stream.mastering) { Data($0) }

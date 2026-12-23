@@ -2,3 +2,5 @@
   - Что: отбросить EL, переписать RPU через libdovi (MIT), воспроизвести как P8.1; stats честно показывает, что FEL потерян.
   - deps: PLAY-APL-006 · size: M · parallel: yes · веха: M5 · ref: 02 §2.3
   - done when: P7 MEL и FEL сэмплы воспроизводятся в DV-режиме на Apple TV.
+  - Сделано в коде 2026-12-23 (ADR-NNNN «Dolby Vision профиля 7 на Apple»): свой движок на лету выбрасывает слой улучшения и переписывает RPU через libdovi из нашего libmpv; слои в одной дорожке и в двух; без годных RPU — HDR10. Статистика и панель «Видео» на Apple TV говорят, что FEL потерян. Правила выбора движка менять не пришлось: ядро уже отдаёт P7 движку VideoToolbox, а Apple TV — своему движку, когда он включён. Рецепт сэмплов `hdr-dv-p7`, тесты `DolbyVisionConverterTests` и `DolbyVisionMediaTests`.
+  - Осталось: собрать и прогнать эти тесты на симуляторе tvOS (23.12 написаны, но не собирались); проверка на Apple TV 4K с телевизором Dolby Vision — `docs/checks/tvos/PLAY-APL-007.md`.
