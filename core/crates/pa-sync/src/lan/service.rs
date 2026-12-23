@@ -276,7 +276,8 @@ pub const MAX_SOURCE_MARKS: usize = 16;
 
 /// The mark of a network source (BUG-072, ADR NNNN): 8 hex digits of
 /// SHA-256 over its normalized address (`scheme://host[:port]/path`,
-/// without credentials, query or fragment, scheme and host lowercased).
+/// without credentials, query or fragment, scheme and host lowercased; in
+/// `smb` a `#` is part of a name, BUG-234).
 /// Two devices that added the same share show the same mark; the address
 /// itself never leaves the device. `None` for local folders (their paths
 /// differ between devices and say more about the user) and junk.
@@ -292,7 +293,12 @@ pub fn source_mark(address: &str) -> Option<String> {
     {
         return None;
     }
-    let rest = rest.split(['?', '#']).next().unwrap_or_default();
+    let end: &[char] = if scheme.eq_ignore_ascii_case("smb") {
+        &['?']
+    } else {
+        &['?', '#']
+    };
+    let rest = rest.split(end).next().unwrap_or_default();
     let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
     let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
     if host.is_empty() {
@@ -3640,6 +3646,17 @@ mod source_mark_tests {
         );
         assert_ne!(source_mark("smb://nas.local/Music"), Some(a.clone()));
         assert_ne!(source_mark("smb://nas.local/movies"), Some(a));
+        // BUG-234: `#` belongs to an SMB name; elsewhere it is a fragment.
+        let one = source_mark("smb://nas/media/Films #1").unwrap();
+        assert_ne!(source_mark("SMB://nas/media/Films #2"), Some(one));
+        assert_ne!(
+            source_mark("smb://nas/C# courses"),
+            source_mark("smb://nas/C")
+        );
+        assert_eq!(
+            source_mark("https://nas/dav#x"),
+            source_mark("https://nas/dav")
+        );
     }
 
     #[test]
