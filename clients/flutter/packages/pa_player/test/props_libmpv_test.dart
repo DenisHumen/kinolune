@@ -231,7 +231,9 @@ void main() {
               if (await _prop(e, 'track-list/$i/external') == 'yes')
                 (
                   await _prop(e, 'track-list/$i/id'),
-                  await _prop(e, 'track-list/$i/external-filename'),
+                  // A file given by the app is a URL there.
+                  Uri.parse(await _prop(e, 'track-list/$i/external-filename'))
+                      .toFilePath(),
                 ),
           ];
           // Only the copy is left in the list.
