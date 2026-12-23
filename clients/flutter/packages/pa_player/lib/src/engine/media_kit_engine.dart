@@ -327,6 +327,9 @@ class MediaKitEngine
       // unless the library passes them (open(autoLoadSubtitles: false)).
       await p.setProperty('sub-auto', 'fuzzy');
       if (!video) await p.setProperty('vid', 'no');
+      // BUG-222: without it libmpv shares the audio session with other
+      // apps, and iOS gives such an app no lock screen controls.
+      if (_iosSession) await p.setProperty('audio-exclusive', 'yes');
       for (final e in mpvOptions.entries) {
         await p.setProperty(e.key, e.value);
       }
@@ -1047,7 +1050,30 @@ class MediaKitEngine
       af.isEmpty ? 'scaletempo2' : '$af,scaletempo2';
 
   @override
-  Future<void> setVolume(double volume) => _player.setVolume(volume);
+  Future<void> setVolume(double volume) async {
+    await _player.setVolume(volume);
+    await _holdSilentAudio(silent: volume <= 0);
+  }
+
+  /// The app's audio session decides who controls the lock screen.
+  static final bool _iosSession = !kIsWeb && Platform.isIOS;
+  bool _silentStart = false;
+
+  /// BUG-222: a player made silent before it opens anything (the banner's
+  /// trailer) leaves its sound closed until it is wanted: opening it would
+  /// stop the music of other apps.
+  Future<void> _holdSilentAudio({required bool silent}) async {
+    final p = _player.platform;
+    if (!_iosSession || _disposed || p is! mk.NativePlayer) return;
+    final hold = silent && (_opened == null || _silentStart);
+    if (hold == _silentStart) return;
+    _silentStart = hold;
+    try {
+      await p.setProperty('aid', hold ? 'no' : 'auto');
+    } catch (e) {
+      debugPrint('pa_player: aid failed: $e');
+    }
+  }
 
   @override
   Future<void> jump(int index) {
@@ -1146,7 +1172,7 @@ class MediaKitEngine
 
   Future<void> _applyExclusiveNow() async {
     final p = _player.platform;
-    if (_disposed || p is! mk.NativePlayer) return;
+    if (_disposed || _iosSession || p is! mk.NativePlayer) return;
     if (_exclusive.active == _exclusiveSet) return;
     if (_device.shared.keys.any(mpvOptions.containsKey)) return;
     try {
