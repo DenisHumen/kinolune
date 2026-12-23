@@ -24,7 +24,9 @@ struct QuickActionsTests {
     var shown: [UIApplicationShortcutItem] = []
     var opened: [String] = []
     let actions = QuickActions(show: { shown = $0 }, open: { opened.append($0) })
-    actions.handle(FlutterMethodCall(methodName: "set", arguments: args)) { #expect($0 == nil) }
+    actions.handle(FlutterMethodCall(methodName: "set", arguments: args)) { answer in
+      #expect(answer == nil)
+    }
 
     #expect(shown.map(\.localizedTitle) == ["Harbor Lights", "Search", "Downloads"])
     #expect(shown[0].localizedSubtitle == "S2 · E5" && shown[1].localizedSubtitle == nil)

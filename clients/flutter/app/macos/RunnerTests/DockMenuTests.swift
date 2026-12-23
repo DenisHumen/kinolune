@@ -30,7 +30,9 @@ struct DockMenuTests {
     var state = MPNowPlayingPlaybackState.stopped
     let dock = DockMenu(playback: { state }, open: { _ in })
     #expect(dock.menu() == nil)
-    dock.handle(FlutterMethodCall(methodName: "set", arguments: args)) { #expect($0 == nil) }
+    dock.handle(FlutterMethodCall(methodName: "set", arguments: args)) { answer in
+      #expect(answer == nil)
+    }
 
     let items = ["Harbor Lights — S2 · E5", "The Quiet Orbit", "-", "Search"]
     #expect(words(dock) == items)

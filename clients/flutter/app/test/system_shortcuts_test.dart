@@ -162,7 +162,13 @@ void main() {
     final services = await demoServices();
     final none = SystemShortcuts(services, supported: false);
     expect(await none.start(), isFalse);
-    // No native side answers.
+    // No native side: an old runner.
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      _channel,
+      (_) async => throw MissingPluginException(),
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(_channel, null));
     final silent = SystemShortcuts(services, dock: true, supported: true);
     expect(await silent.start(), isFalse);
     silent.show([_card('m1')]);
