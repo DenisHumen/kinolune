@@ -129,7 +129,7 @@ Paddle — продавец для покупателя (merchant of record): о
 | `PADDLE_CLIENT_TOKEN` | клиентский токен Paddle | `test_…` | `live_…` |
 | `PADDLE_PRICE_ANNUAL`, `PADDLE_PRICE_MONTHLY` | id цен (`pri_…`) | цены sandbox-аккаунта | живые цены |
 | `PLUS_PRICE_ANNUAL`, `PLUS_PRICE_MONTHLY` | подписи цен на странице | `$19.99`, `$1.99` | `$19.99`, `$1.99` |
-| `KINOLUNE_ACCOUNT_URL` | адрес бэкенда в релизных сборках; включает и счётчик установок (SUB-030) — до публикации обновить политику и анкеты сторов ([store-privacy.md](../legal/store-privacy.md)) | адрес тестового бэкенда | `https://api.kinolune.com` |
+| `KINOLUNE_ACCOUNT_URL` | адрес бэкенда в релизных сборках; включает и счётчик установок (SUB-030) — в приложении и в медиасервере: `server.yml` передаёт её бинарникам и образу — до публикации обновить политику и анкеты сторов ([store-privacy.md](../legal/store-privacy.md)) | адрес тестового бэкенда | `https://api.kinolune.com` |
 | `KINOLUNE_PLUS_MODE` | режим приложения | `sandbox` (обязательно, если задан `KINOLUNE_ACCOUNT_URL`: релизная сборка без явного режима Kinolune+ не покажет) | `live` |
 | `KINOLUNE_PLUS_TOKEN_KEYS` | публичные ключи токенов прав (Ed25519, base64url, через запятую) | ключ тестового бэкенда | ключ живого бэкенда |
 

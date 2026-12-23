@@ -158,6 +158,56 @@ class CoreAudio {
     );
   }
 
+  /// The rates at which the default output takes an AC-3 stream as it is
+  /// (IEC 61937): a receiver or a TV on HDMI, a receiver on S/PDIF.
+  static Set<double> ac3Rates() => _eachFormats(ac3RatesIn);
+
+  /// What the default output takes: `lpcm`, `cac3`.
+  @visibleForTesting
+  static Set<String> outputFormats() => _eachFormats(
+    (formats) => {
+      for (var at = 0; at < formats.lengthInBytes; at += formatSize)
+        fourChars(formats.getUint32(at + 8, Endian.host)),
+    },
+  );
+
+  /// All that [use] finds in the formats of the default output's streams.
+  static Set<T> _eachFormats<T>(Set<T> Function(ByteData formats) use) {
+    final device = _number(_system, 'dOut');
+    if (device == null || device == 0) return {};
+    final streams =
+        _read(device, 'stm#', 4 * 64, scope: 'outp', (data, size) {
+          final ids = data.cast<Uint32>();
+          return [for (var i = 0; i < size ~/ 4; i++) ids[i]];
+        }) ??
+        const <int>[];
+    return {
+      for (final stream in streams)
+        // kAudioStreamPropertyAvailablePhysicalFormats
+        ...?_read(
+          stream,
+          'pfta',
+          formatSize * 512,
+          (data, size) =>
+              use(ByteData.sublistView(data.cast<Uint8>().asTypedList(size))),
+        ),
+    };
+  }
+
+  /// The size of an `AudioStreamRangedDescription`.
+  @visibleForTesting
+  static const formatSize = 56;
+
+  /// The rates of the AC-3 formats among [formats], one
+  /// `AudioStreamRangedDescription` after another.
+  @visibleForTesting
+  static Set<double> ac3RatesIn(ByteData formats) => {
+    for (var at = 0; at + formatSize <= formats.lengthInBytes; at += formatSize)
+      // kAudioFormat60958AC3, the only one libmpv asks for.
+      if (formats.getUint32(at + 8, Endian.host) == code('cac3'))
+        formats.getFloat64(at, Endian.host),
+  };
+
   /// Whether the device is still there.
   static bool connected(String uid) => _devices().any(
     (d) => _string(d, 'uid ') == uid && _number(d, 'livn') != 0,
@@ -193,14 +243,15 @@ class CoreAudio {
     int object,
     String property,
     int room,
-    T? Function(Pointer<Void> data, int size) use,
-  ) {
+    T? Function(Pointer<Void> data, int size) use, {
+    String scope = 'glob',
+  }) {
     // AudioObjectPropertyAddress, the size, then the data.
     final memory = _malloc(16 + room);
     try {
       final head = memory.cast<Uint32>();
       head[0] = code(property);
-      head[1] = code('glob');
+      head[1] = code(scope);
       head[2] = 0;
       head[3] = room;
       final size = head + 3, data = (head + 4).cast<Void>();

@@ -2,7 +2,7 @@
 //
 // DSN-050: liquid glass with refraction. The test renderer cannot run a
 // shader as an image filter, so PaGlass keeps its frosted recipe here; the
-// lens itself is checked on devices (docs/checks/macos/DSN-050.md).
+// lens itself is checked on devices (docs/checks/done/macos-DSN-050.md).
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
