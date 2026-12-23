@@ -900,7 +900,8 @@ impl Server {
         // SRV-016: the Twitch monitor starts when the server is signed in.
         {
             let twitch = self.twitch.clone();
-            tokio::spawn(async move { twitch.start().await });
+            let libraries = self.libraries.clone();
+            tokio::spawn(async move { twitch.start(libraries).await });
         }
         let hub = self.hub.clone();
         let events = self.events.clone();

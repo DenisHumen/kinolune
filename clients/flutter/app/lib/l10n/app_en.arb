@@ -7286,6 +7286,109 @@
   "@serverSetupTitle": {
     "description": "Title of the server setup screen."
   },
+  "serverTwitchAdd": "Record",
+  "@serverTwitchAdd": {
+    "description": "Button next to the channel field."
+  },
+  "serverTwitchAddEmpty": "Enter a channel name, the one in twitch.tv/name.",
+  "@serverTwitchAddEmpty": {
+    "description": "Nothing usable was typed."
+  },
+  "serverTwitchAddLabel": "Channel name or link",
+  "@serverTwitchAddLabel": {
+    "description": "Field: a Twitch login or a twitch.tv link."
+  },
+  "serverTwitchBlocked": "Recording Twitch broadcasts is turned off now. The server starts by itself when it is back on.",
+  "@serverTwitchBlocked": {
+    "description": "Signed in, but the signed remote config does not allow recording."
+  },
+  "serverTwitchBody": "The server records the broadcasts of the channels you pick by itself, with your computer and phone off.",
+  "@serverTwitchBody": {
+    "description": "What the section does."
+  },
+  "serverTwitchChannels": "Channels",
+  "@serverTwitchChannels": {
+    "description": "The channels the server records."
+  },
+  "serverTwitchDisabled": "Twitch recording is turned off in the server settings.",
+  "@serverTwitchDisabled": {
+    "description": "The server has [twitch] enabled = false."
+  },
+  "serverTwitchNoChannels": "None yet. Add a channel and the server records every broadcast of it.",
+  "@serverTwitchNoChannels": {
+    "description": "Empty list of channels."
+  },
+  "serverTwitchNoClientId": "The server has no Twitch application id, so it cannot sign in.",
+  "@serverTwitchNoClientId": {
+    "description": "The server has no Twitch client id."
+  },
+  "serverTwitchNotFound": "There is no channel “{name}” on Twitch.",
+  "@serverTwitchNotFound": {
+    "description": "Twitch does not know the login.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverTwitchNotSignedIn": "Sign the server in to Twitch first.",
+  "@serverTwitchNotSignedIn": {
+    "description": "The server lost its sign-in."
+  },
+  "serverTwitchOpenPage": "Open the page",
+  "@serverTwitchOpenPage": {
+    "description": "Opens the Twitch activation page in the browser."
+  },
+  "serverTwitchRemove": "Stop recording",
+  "@serverTwitchRemove": {
+    "description": "Removes the channel from the server."
+  },
+  "serverTwitchRemoved": "The server no longer records {name}",
+  "@serverTwitchRemoved": {
+    "description": "Snack bar after removing, with undo.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverTwitchRetentionSubtitle": "The server deletes old recordings by itself",
+  "@serverTwitchRetentionSubtitle": {
+    "description": "Under «Storage» of a channel recorded by the server."
+  },
+  "serverTwitchSignIn": "Sign the server in to Twitch",
+  "@serverTwitchSignIn": {
+    "description": "Button and dialog title: the server signs in to Twitch with a code."
+  },
+  "serverTwitchSignInAgain": "Get a new code",
+  "@serverTwitchSignInAgain": {
+    "description": "After a failed or expired sign-in."
+  },
+  "serverTwitchSignOut": "Sign out of Twitch",
+  "@serverTwitchSignOut": {
+    "description": "Signs the server out of Twitch."
+  },
+  "serverTwitchSignOutConfirm": "Sign the server out of Twitch? It stops recording; the list of channels stays.",
+  "@serverTwitchSignOutConfirm": {
+    "description": "Confirmation of the sign-out."
+  },
+  "serverTwitchSignedIn": "The server is signed in as {name}",
+  "@serverTwitchSignedIn": {
+    "description": "The Twitch account of the server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverTwitchTitle": "Twitch recordings",
+  "@serverTwitchTitle": {
+    "description": "Section of the own server: it records Twitch broadcasts by itself (SRV-016)."
+  },
+  "serverTwitchUnsupported": "This server cannot record Twitch. Update it.",
+  "@serverTwitchUnsupported": {
+    "description": "Shown after «record on the server» when the server is too old or built without Twitch."
+  },
   "settingsAboutApp": "About {appName}",
   "@settingsAboutApp": {
     "placeholders": {
@@ -7730,7 +7833,7 @@
   "settingsMetadataTitle": "Metadata",
   "settingsMonitorFrameRate": "Match the monitor to the video",
   "@settingsMonitorFrameRate": {
-    "description": "Playback settings on Windows: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
+    "description": "Playback settings on Windows and Linux: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
   },
   "settingsMonitorFrameRateSubtitle": "In full screen the monitor switches to the film’s frame rate, so motion is smoother. The screen goes dark for a second or two.",
   "@settingsMonitorFrameRateSubtitle": {
@@ -11301,6 +11404,14 @@
       }
     }
   },
+  "twitchRecordHere": "On this device",
+  "@twitchRecordHere": {
+    "description": "Records the current broadcast here."
+  },
+  "twitchRecordHereHint": "This broadcast, while Kinolune runs",
+  "@twitchRecordHereHint": {
+    "description": "Under «On this device»."
+  },
   "twitchRecordLive": "Record",
   "@twitchRecordLive": {
     "description": "Button of the live players that starts recording the broadcast (TWI-035, full builds)."
@@ -11356,6 +11467,31 @@
   "@twitchRecordLiveTooltip": {
     "description": "Tooltip of the Record button (TWI-035)."
   },
+  "twitchRecordOnServer": "On the server “{name}”",
+  "@twitchRecordOnServer": {
+    "description": "Records the channel on the own server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchRecordOnServerDone": "The server “{server}” records {channel}. Change it in Settings → Server.",
+  "@twitchRecordOnServerDone": {
+    "description": "Snack bar after choosing the server.",
+    "placeholders": {
+      "server": {
+        "type": "String"
+      },
+      "channel": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchRecordOnServerHint": "This and every next broadcast of the channel, even with this device off",
+  "@twitchRecordOnServerHint": {
+    "description": "Under «On the server»."
+  },
   "twitchRecordReadyBody": "It is in Recordings and downloads.",
   "@twitchRecordReadyBody": {
     "description": "Body of the notification of a finished recording (TWI-035)."
@@ -11370,8 +11506,12 @@
     }
   },
   "twitchRecordWarningAccept": "I understand",
-  "twitchRecordWarningBody": "Recordings are for your personal use only: Twitch's Terms of Service do not allow sharing or republishing them. Kinolune records on this device, keeps ads as Twitch shows them and does not bypass sub-only or other restrictions.",
+  "twitchRecordWarningBody": "Recordings are for your personal use only: Twitch's Terms of Service do not allow sharing or republishing them. Kinolune records for you, keeps ads as Twitch shows them and does not bypass sub-only or other restrictions.",
   "twitchRecordWarningTitle": "Record broadcasts?",
+  "twitchRecordWhereTitle": "Record where?",
+  "@twitchRecordWhereTitle": {
+    "description": "Choice after «Record» when the user has an own server."
+  },
   "twitchRecordingActive": "Recording",
   "twitchRecordingGaps": "{count, plural, one{{count} gap} other{{count} gaps}}",
   "@twitchRecordingGaps": {
@@ -11485,6 +11625,45 @@
   "twitchRemoteLinkOpen": "Open",
   "@twitchRemoteLinkOpen": {
     "description": "Button of the link card."
+  },
+  "twitchRemotePlayNotice": "Continue from “{device}”",
+  "@twitchRemotePlayNotice": {
+    "description": "Phone card: the TV sent the stream it plays.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchRemotePlayNoticeSome": "Continue from another device",
+  "@twitchRemotePlayNoticeSome": {
+    "description": "Same card when the device name is unknown."
+  },
+  "twitchRemotePlayOpen": "Watch here",
+  "@twitchRemotePlayOpen": {
+    "description": "Button of that card: plays the stream on the phone."
+  },
+  "twitchRemoteReplyBody": "The stream plays on “{device}”",
+  "@twitchRemoteReplyBody": {
+    "description": "Body of the reply card on the phone.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchRemoteReplyBodySome": "The stream plays on another device",
+  "@twitchRemoteReplyBodySome": {
+    "description": "Same body when the device name is unknown."
+  },
+  "twitchRemoteReplyNotice": "Reply in the chat of {channel}",
+  "@twitchRemoteReplyNotice": {
+    "description": "Phone card: the TV user wants to write in the chat of a channel.",
+    "placeholders": {
+      "channel": {
+        "type": "String"
+      }
+    }
   },
   "twitchRemoteSignInBody": "The code is already filled in: confirm on the Twitch page",
   "@twitchRemoteSignInBody": {
@@ -11709,6 +11888,18 @@
   "twitchTabSchedule": "Schedule",
   "twitchTabSearch": "Search",
   "twitchTabVods": "Videos",
+  "twitchTvPanelLabel": "Stream information",
+  "@twitchTvPanelLabel": {
+    "description": "Screen reader name of the TV player's panel opened with the down key."
+  },
+  "twitchTvPanelReply": "Reply from your phone",
+  "@twitchTvPanelReply": {
+    "description": "TV panel button: a card on the phone opens the chat of this stream."
+  },
+  "twitchTvPanelShowOnPhone": "Show on your phone",
+  "@twitchTvPanelShowOnPhone": {
+    "description": "TV panel button: a card on the phone plays this stream there."
+  },
   "twitchUnfollow": "Unfollow",
   "twitchUnfollowMessage": "The channel leaves your Kinolune favorites. Twitch lets apps only read follows, so the channel page opens on Twitch: press «Unfollow» there.",
   "twitchUnfollowOpened": "Press «Unfollow» on Twitch and come back — the button will update.",
