@@ -93,7 +93,10 @@ final class DockMenu: NSObject {
   @objc private func openLink(_ sender: NSMenuItem) {
     guard let link = sender.representedObject as? String else { return }
     NSApp.activate(ignoringOtherApps: true)
-    window?.makeKeyAndOrderFront(nil)
+    if let window {
+      if window.isMiniaturized { window.deminiaturize(nil) }
+      window.makeKeyAndOrderFront(nil)
+    }
     open(link)
   }
 

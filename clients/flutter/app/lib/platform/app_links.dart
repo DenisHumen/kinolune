@@ -365,6 +365,11 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
     return nav;
   }
 
+  // UI-078: these open in the shell, and the player or a dialog covers it.
+  if (link is SearchLink || link is DownloadsLink) {
+    Navigator.of(shell.context, rootNavigator: true).popUntil((r) => r.isFirst);
+  }
+
   switch (link) {
     case OAuthLink(link: final redirect):
       CloudRedirects.deliver(redirect);
