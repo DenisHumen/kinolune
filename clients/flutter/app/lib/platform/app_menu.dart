@@ -313,8 +313,8 @@ List<PlatformMenuItem> buildAppMenus({
         ),
       ],
     ),
-    // BUG-273: with accessibility on (VoiceOver, some window managers) the
-    // text field did not get ⌘A; the standard Edit menu catches it.
+    // BUG-273: on a real Mac the text fields do not get ⌘A, ⌘C and the
+    // rest by themselves; the standard Edit menu brings them there.
     PlatformMenu(
       label: l.menuEdit,
       menus: [
