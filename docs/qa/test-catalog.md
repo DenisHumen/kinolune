@@ -2741,11 +2741,11 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | DESK-23 | Геймпад: LB/RB — разделы, крестовина и стик — по карточкам, зажатие повторяет, A — открыть, B — назад, Y — меню, X — пауза, LT/RT — перемотка; окно не впереди → ничего | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
 | DESK-24 | Плеер: «Картинка в картинке» (`osd-pip`) или P → мини-окно (`mini-window`) без заголовка поверх других программ; тянется за картинку; кнопки «Закрыть» (`mini-window-close`), пауза (`mini-window-play`), «Вернуть большое окно» (`mini-window-expand`); Esc и двойной щелчок → прежние размер и место | — | — | — | — | — | 🤖 | 🤖 | ✅ 2026-12-17 |
 | DESK-25 | Настройки → «Затемнять другие мониторы» (`settings-dim-displays`): фильм на весь экран → остальные мониторы тёмные, ими можно пользоваться; выход → обычные | — | — | — | — | — | ⬜ | ⬜ | ⬜ |
-| DESK-28 | Windows, Настройки → «Частота монитора как у видео» (`settings-monitor-frame-rate`, по умолчанию выключено): фильм 24 к/с на весь экран → монитор переходит на 24 Гц или кратную частоту (120, 144); окно вместо полного экрана или выход из плеера → прежняя частота; в окне монитор не трогается | — | — | — | — | — | — | — | ✅ 2026-12-22 |
+| DESK-28 | Windows и Linux (GNOME, KDE, sway, wlr-randr, X11), Настройки → «Частота монитора как у видео» (`settings-monitor-frame-rate`, по умолчанию выключено): фильм 24 к/с на весь экран → монитор переходит на 24 Гц или кратную частоту (120, 144); окно вместо полного экрана или выход из плеера → прежняя частота; в окне монитор не трогается | — | — | — | — | — | — | ✅ 2026-12-22 | 🤖 |
 | DESK-26 | Плеер: J — назад, K — пауза, L — вперёд | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
 | DESK-27 | Linux, мини-окно (DESK-24): у окна нет рамки рабочего стола — за края и углы (`mini-window-edge-*`, курсор-стрелка) окно меняет размер, картинка следует за краем; за середину картинки — по-прежнему едет | — | — | — | — | — | — | — | ✅ 2026-12-18 |
 
-Автотесты: DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`; DESK-18…DESK-21 — `test/app_menu_test.dart`; DESK-22, DESK-23 — `test/tv_mode_test.dart`; DESK-24, DESK-26 — `pa_player/test/media_session_test.dart`.
+Автотесты: DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`; DESK-18…DESK-21 — `test/app_menu_test.dart`; DESK-22, DESK-23 — `test/tv_mode_test.dart`; DESK-24, DESK-26 — `pa_player/test/media_session_test.dart`. DESK-28 — `packages/pa_player/test/display_match_test.dart`, на Linux ещё `linux_display_test.dart`.
 
 ### Меню-бар macOS
 
