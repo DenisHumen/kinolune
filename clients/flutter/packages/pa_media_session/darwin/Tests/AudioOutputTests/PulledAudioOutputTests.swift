@@ -26,7 +26,8 @@ private let pull: PullFunction = { output, out, frames in
     return tone.level == 0 ? 0 : frames
 }
 
-private let release: ReleaseFunction = { theTone($0).released += 1 }
+// Not `release`: inside a test case that is the method of NSObject.
+private let giveBack: ReleaseFunction = { theTone($0).released += 1 }
 
 final class PulledAudioOutputTests: XCTestCase {
     private let source = Tone()
@@ -37,7 +38,7 @@ final class PulledAudioOutputTests: XCTestCase {
             source: PulledSource(
                 output: Unmanaged.passUnretained(source).toOpaque(),
                 pull: pull,
-                release: release
+                release: giveBack
             ),
             sampleRate: 48_000,
             channels: 2
