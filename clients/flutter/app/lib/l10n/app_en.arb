@@ -3005,6 +3005,10 @@
   "@frameSearchNoticeWhere": {
     "description": "Home card: where the switch is in Settings (META-042)."
   },
+  "handoffNotHere": "This title is not in the library here",
+  "@handoffNotHere": {
+    "description": "Notice (UI-082): another Apple device handed over a film or show that this library does not have."
+  },
   "healthAddSource": "Add",
   "@healthAddSource": {
     "description": "Health screen: button that opens the sources."

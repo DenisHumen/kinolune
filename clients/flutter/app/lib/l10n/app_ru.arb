@@ -698,6 +698,7 @@
   "frameSearchNoticeTitle": "Распознавание аниме по кадрам",
   "frameSearchNoticeTurnOff": "Выключить",
   "frameSearchNoticeWhere": "Выключить можно в любой момент: Настройки → Медиатека и источники → Метаданные → «Распознавать аниме по кадрам».",
+  "handoffNotHere": "В этой медиатеке такого названия нет",
   "healthAddSource": "Добавить",
   "healthAreaSources": "Источники",
   "healthAreaStorage": "Место",

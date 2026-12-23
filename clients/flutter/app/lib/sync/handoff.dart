@@ -150,10 +150,15 @@ class HandoffController extends ChangeNotifier {
   /// the local progress), unless another device holds a newer position by
   /// HLC after a short pull. With [fromStart] (the user chose "from the
   /// beginning") the requested position stays.
+  ///
+  /// [requestedAtMs]: the position was handed over by a device that need not
+  /// be of the family (UI-082) and was true at that time. Then the newest
+  /// wins, also one saved here.
   Future<int> startPosition(
     LibraryItem item,
     int requestedMs, {
     bool fromStart = false,
+    int? requestedAtMs,
   }) async {
     ResumeHint? hint;
     try {
@@ -162,7 +167,11 @@ class HandoffController extends ChangeNotifier {
       debugPrint('Handoff: no resume hint for ${item.id}: $e');
     }
     _baseline = hint;
-    if (fromStart || hint == null || !hint.remote) return requestedMs;
+    if (fromStart || hint == null) return requestedMs;
+    final newer = requestedAtMs == null
+        ? hint.remote
+        : hint.stampMs > requestedAtMs;
+    if (!newer) return requestedMs;
     return resumePositionMs(
       Progress(
         itemId: item.id,

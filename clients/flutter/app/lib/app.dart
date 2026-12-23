@@ -38,6 +38,7 @@ import 'platform/continue_widget.dart';
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
 import 'platform/system_index.dart';
+import 'platform/title_handoff.dart';
 import 'profiles/just_watch_screen.dart';
 import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
@@ -137,6 +138,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
   /// UI-077: the library for Siri, Shortcuts and Spotlight; never the demo.
   late final SystemIndex _systemIndex = SystemIndex(widget.services);
 
+  /// UI-082: the title on screen for the user's other Apple devices; never
+  /// the demo.
+  late final TitleHandoff _titleHandoff = TitleHandoff(widget.services);
+
   /// App Lock and Settings/Search locks follow the app to the background
   /// and back (UI-015).
   DateTime? _hiddenAt;
@@ -173,7 +178,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
     _lifecycle;
     _noticeFeeds.start();
     _continueWidget.start().ignore();
-    if (!AppConfig.demo) _systemIndex.start().ignore();
+    if (!AppConfig.demo) {
+      _systemIndex.start().ignore();
+      _titleHandoff.start();
+    }
     // PKG-021: release smoke test, only with KINOLUNE_SMOKE_PLAY set.
     armSmokePlay(_navigatorKey, () => _services);
     // QA-015: a tap on "X is live" opens the channel.
@@ -304,6 +312,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
     _noticeFeeds.dispose();
     _continueWidget.dispose();
     _systemIndex.dispose();
+    _titleHandoff.dispose();
     _gamepad?.stop();
     _lifecycle.dispose();
     super.dispose();
