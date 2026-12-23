@@ -117,6 +117,7 @@ private final class FakeMusicLibrary: MusicBrowsing, @unchecked Sendable {
     private let lock = NSLock()
     private var played: [String] = []
     private var password: String?
+    private var answers: [String: PlayCheck] = [:]
     let asksPassword: Bool
     var plays: [String] { lock.withLock { played } }
 
@@ -133,8 +134,12 @@ private final class FakeMusicLibrary: MusicBrowsing, @unchecked Sendable {
         trackIDs.filter { $0 != "gone" }.map { MusicStream(trackId: $0, uri: "file:///" + $0) }
     }
 
-    func checkTrack(id _: String) -> PlayCheck {
-        lock.withLock { password == "right" || !asksPassword }
+    /// What the source of one track says, whatever the others do.
+    func answer(_ id: String, _ check: PlayCheck) { lock.withLock { answers[id] = check } }
+
+    func checkTrack(id: String) -> PlayCheck {
+        if let answer = lock.withLock({ answers[id] }) { return answer }
+        return lock.withLock { password == "right" || !asksPassword }
             ? .ready : .passwordNeeded(sourceId: 3, sourceName: "Sample NAS", username: nil)
     }
 
@@ -298,6 +303,37 @@ final class MusicPlayerTests: XCTestCase {
         await player.submitPassword("right")
         XCTAssertNil(player.passwordRequest)
         try await wait("plays") { engine.opens == 1 }
+    }
+
+    // BUG-261: what played stops when a track of a source that does not open
+    // is chosen: nothing of it passes for that track.
+    func testATrackThatDoesNotOpenStopsTheOneBefore() async throws {
+        let needsPassword = PlayCheck.passwordNeeded(sourceId: 3, sourceName: "Sample NAS", username: nil)
+        for answer in [needsPassword, .unreachable(details: "timed out")] {
+            make()
+            library.answer("b", answer)
+            try await start("a", "c")
+            engine.report { $0.positionMs = 40000; $0.buffering = true }
+            try await wait("a plays") { library.plays == ["a"] && player.buffering }
+
+            player.play(tracks("b"))
+            XCTAssertFalse(player.buffering)
+            try await wait("told") { player.passwordRequest != nil || player.errorText != nil }
+            // The engine reports on.
+            engine.report { $0.positionMs += 200 }
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertFalse(player.playing)
+            XCTAssertEqual(player.current?.id, "b")
+            XCTAssertEqual(player.clock.positionMs, 0)
+            XCTAssertEqual(library.plays, ["a"])
+
+            // Play asks the source again, it does not go on with «a».
+            player.passwordRequest = nil
+            library.answer("b", .ready)
+            player.resume()
+            try await wait("b opens") { engine.opens == 2 }
+            XCTAssertEqual(engine.uris, ["file:///b"])
+        }
     }
 
     func testLyricsFollowTheTrack() async throws {
