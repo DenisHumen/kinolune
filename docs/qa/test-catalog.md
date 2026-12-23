@@ -1309,6 +1309,26 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 
 Автотесты: TWI-750, TWI-758, TWI-759 — `test/chat_replies_test.dart`, `test/twitch_player_test.dart`, снимки телефона, компьютера и ТВ на ru, en и uk — `test/chat_replies_golden_test.dart`; TWI-750…TWI-757 — `test/chat_ux_test.dart` (phone; строки из сообщений в форме IRC/EventSub ядра через `coreChatLine`); тело запроса Helix с `reply_parent_message_id` — `core/crates/pa-twitch-chat/tests/send.rs`, поля ответа в `CoreChatMessage` — `pa-frb` `api::twitch_chat::tests::replies_carry_the_parent`.
 
+### История чата (TWI-053)
+
+| ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| TWI-820 | «Стримы» → «Переписка» (`twitch-history`) → люди, последние сверху (`twitch-history-person-*`); нажать → вся переписка с человеком: канал и день над сообщениями, новые внизу | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| TWI-821 | Поиск (`twitch-history-search`, внутри переписки `twitch-talk-search`) по началу ника и по словам → люди, затем сообщения по каналу и дню; «Недавний чат» отдельно, без повторов; очистить — `twitch-history-search-clear` или Esc; длинный список догружается при прокрутке | 🤖 | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| TWI-822 | Чат: карточка зрителя → «Вся переписка» (`twitch-viewer-history`), меню сообщения → `twitch-chat-action-history`, ветка ответов → `twitch-chat-thread-history` → переписка с этим человеком; у своего сообщения — с тем, кому ответили | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| TWI-823 | Нажать сообщение (`twitch-history-line-*`) → «Смотреть с этого момента» (`twitch-history-open-moment`) → своя запись эфира или VOD за 10 с до сообщения, а не с сохранённого места; записи нет → так и сказано; из чата плеера прежний эфир сначала закрывается | 🤖 | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| TWI-824 | В меню сообщения «Вся переписка с …» (`twitch-history-open-talk`) и «Удалить сообщение» (`twitch-history-delete-message`) → исчезает сразу, «Отменить» возвращает | 🤖 | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| TWI-825 | Удалить переписку (`twitch-talk-delete`) или всю историю (`twitch-history-delete-all`) → вопрос: что, сколько и откуда удаляется, что вернуть нельзя; фокус на «Отмена» (`twitch-history-forget-cancel`); «Удалить» (`twitch-history-forget-confirm`) → «Удалено на этом устройстве» и, если копия ещё в облаке или папке, когда удалится там | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| TWI-826 | Настройки → «История чата» (`settings-twitch-history`, из настроек чата `chat-history`, из переписки `twitch-history-settings`): сохранять переписку (`twitch-history-keep`), синхронизировать (`twitch-history-sync`), место для недавнего чата (`twitch-history-recent`), размеры | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| TWI-827 | Выключить «Сохранять переписку» → старое остаётся, предложено удалить: «Оставить» (`twitch-history-keep-off-leave`) или «Удалить» (`twitch-history-keep-off-delete`, со вторым вопросом) | 🤖 | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| TWI-828 | Состояния: загрузка; ошибка с «Повторить» (`twitch-history-retry`), ничего не удалено; пусто; не вошли → «Войти» (`twitch-history-sign-in`); выключено → «История чата» (`twitch-history-open-settings`); ничего не нашлось | 🤖 | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| TWI-829 | Первый вход в чат после входа в Twitch → один раз «Переписка сохраняется на этом устройстве»: «Выключить» (`twitch-history-note-off`), закрыть (`twitch-history-note-close`) | 🤖 | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| TWI-830 | Есть другие устройства семьи → один раз вопрос о синхронизации переписки: `twitch-history-sync-yes`, `twitch-history-sync-no`; без них вопроса нет | 🤖 | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| TWI-831 | «Устройства» → «Выйти на всех устройствах» → предупреждение, что переписка аккаунта удалится и откуда (без синхронизации — только с этого устройства); «Отменить» её оставляет; выход на одном устройстве ничего не удаляет | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| TWI-832 | Живой чат от 20 сообщений в секунду с включённой историей → чат и видео не замедляются; после перезапуска переписка на месте | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
+
+Автотесты: TWI-820…TWI-830 — `test/twitch_history_test.dart` (phone, desktop, tv; клавиши и пульт; история и Twitch — фейки); TWI-823 — ещё `test/twitch_source_pick_test.dart`; TWI-831 — `test/twitch_auth_sync_test.dart`. Запись, поиск, сроки, удаление и шифрование — тесты ядра (`core/crates/pa-library`, `core/crates/pa-sync`). Живой чат — [windows](../checks/windows/TWI-053.md), [macos](../checks/macos/TWI-053.md).
+
 ### Мини-плеер эфира (TWI-051)
 
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |

@@ -36,6 +36,20 @@ Future<core.CoreChatOptions?> _options(BuildContext context) async {
   );
 }
 
+/// Keeps the user's conversations of [replay] in the history (TWI-053):
+/// before its first page, and never in the way of it.
+Future<void> _record(AppServices services, core.CoreChatReplay replay) async {
+  final backend = services.twitch.backend;
+  if (backend is! CoreTwitchBackend || backend.account == null) return;
+  final history = await services.visibleHistory?.recorder();
+  if (history == null) return;
+  try {
+    await replay.record(history: history, twitch: backend.coreTwitch);
+  } catch (e) {
+    debugPrint('Twitch chat replay is not recorded: $e');
+  }
+}
+
 /// The chat of a saved stream from its chat file (TWI-028): the one the
 /// library registered, else a TwitchDownloader or our own chat file
 /// beside the video. Offline: nothing is asked from Twitch. Null without
@@ -47,6 +61,7 @@ Future<ReplayChatFeed?> openSavedChatReplay(
   if (!AppFlavor.twitchNative) return null;
   final path = file.chatPath ?? core.findChatReplayFile(mediaPath: file.path);
   if (path == null) return null;
+  final services = Services.read(context);
   final options = await _options(context);
   if (options == null) return null;
   try {
@@ -54,6 +69,7 @@ Future<ReplayChatFeed?> openSavedChatReplay(
       path: path,
       options: options,
     );
+    await _record(services, replay);
     return ReplayChatFeed(CoreReplaySource(replay, channel: file.channel));
   } on core.CoreChatError catch (e) {
     debugPrint('Saved Twitch chat $path: ${e.code}');
@@ -81,5 +97,7 @@ TwitchReplayFactory coreTwitchReplay(core.CoreRemoteConfig config) =>
         options: options,
         twitch: backend is CoreTwitchBackend ? backend.coreTwitch : null,
       );
-      return source == null ? null : ReplayChatFeed(source);
+      if (source == null) return null;
+      await _record(services, source.replay);
+      return ReplayChatFeed(source);
     };

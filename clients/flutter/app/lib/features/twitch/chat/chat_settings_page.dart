@@ -23,6 +23,7 @@ class TwitchChatSettingsPage extends StatefulWidget {
     required this.onChanged,
     this.checkRule,
     this.skippedRules = 0,
+    this.onHistory,
   });
 
   final ChatSettings settings;
@@ -31,6 +32,9 @@ class TwitchChatSettingsPage extends StatefulWidget {
 
   /// Rules the running chat skipped as invalid.
   final int skippedRules;
+
+  /// Opens the settings of the chat history (TWI-053); null: none.
+  final VoidCallback? onHistory;
 
   @override
   State<TwitchChatSettingsPage> createState() => _TwitchChatSettingsPageState();
@@ -131,6 +135,18 @@ class _TwitchChatSettingsPageState extends State<TwitchChatSettingsPage> {
               onChanged: (v) => _set(_s.copyWith(pauseOnHover: v)),
             ),
           ),
+          if (widget.onHistory case final open?)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: SettingsTile(
+                key: const ValueKey('chat-history'),
+                icon: Icons.history_rounded,
+                title: l.twitchHistorySettings,
+                subtitle: l.twitchHistorySettingsHint,
+                subtitleLines: 2,
+                onTap: open,
+              ),
+            ),
           _Section(l.twitchChatAdvanced),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),

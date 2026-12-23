@@ -51,11 +51,17 @@ Future<void> playTwitch(BuildContext context, TwitchPlayTarget asked) async {
       availability: services.availability,
       key: twitchVodKey(id),
       startAt: target.startAt,
+      exact: target.exact,
       now: services.clock(),
     );
     if (!context.mounted) return;
     if (plan != null && plan.source.isFile) {
-      return playTwitchFile(context, plan, title: target.title ?? '');
+      return playTwitchFile(
+        context,
+        plan,
+        title: target.title ?? '',
+        exact: target.exact,
+      );
     }
     if (plan != null && plan.resumed) {
       target = TwitchPlayTarget.vod(
@@ -102,11 +108,12 @@ String twitchVodKey(String videoId) => 'twitch:vod:$videoId'; // l10n-ignore
 /// saved stream of this device's archive in its own player (chat,
 /// chapters), any other file — a VOD downloaded on the server, a share in
 /// the home network — in the player, with its position saved under
-/// [TwitchPlaySource.playKey].
+/// [TwitchPlaySource.playKey]. [exact]: not from where the file was left.
 Future<void> playTwitchFile(
   BuildContext context,
   TwitchPlayPlan plan, {
   required String title,
+  bool exact = false,
 }) async {
   final services = Services.read(context);
   final source = plan.source;
@@ -125,6 +132,7 @@ Future<void> playTwitchFile(
     return playArchiveFile(
       context,
       saved,
+      startAt: exact ? Duration(milliseconds: plan.startMs) : null,
       progress: Progress(
         itemId: source.playKey,
         positionMs: plan.startMs,

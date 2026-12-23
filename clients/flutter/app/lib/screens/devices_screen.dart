@@ -8,6 +8,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_core/pa_core.dart' show CoreForgetScope;
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../branding.dart';
@@ -28,6 +29,7 @@ import 'new_device_screen.dart';
 import 'qr_scan_screen.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
+import '../widgets/undo_snack.dart';
 
 class DevicesScreen extends StatefulWidget {
   const DevicesScreen({super.key, this.scanQr, this.twitchAuth});
@@ -822,11 +824,41 @@ class _TwitchSignInPanel extends StatelessWidget {
 
   Future<void> _signOutEverywhere(BuildContext context) async {
     final l = context.l10n;
+    // TWI-053: signing out everywhere takes the account's conversations
+    // with it; a sign-in that ran out deletes nothing.
+    final services = Services.read(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final account = services.twitch.account?.userId;
+    final history = account == null ? null : services.visibleHistory;
+    var kept = false;
+    var synced = false;
+    try {
+      if (history != null) {
+        kept = (await history.people('', limit: 1)).isNotEmpty;
+        synced = kept && (await history.status()).sync_ == true;
+      }
+    } catch (e) {
+      debugPrint('Chat history: $e');
+    }
+    if (!context.mounted) return;
     final ok = await showKDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(l.devicesTwitchSignOutAllTitle),
-        content: Text(l.devicesTwitchSignOutAllBody),
+        content: SingleChildScrollView(
+          child: Text(
+            [
+              l.devicesTwitchSignOutAllBody,
+              if (kept) ...[
+                l.twitchHistorySignOutWarning,
+                // Without the sync the other devices keep theirs.
+                synced
+                    ? l.twitchHistoryDeleteWhereSynced
+                    : l.twitchHistoryDeleteWhereHere,
+              ],
+            ].join('\n\n'),
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
@@ -840,7 +872,23 @@ class _TwitchSignInPanel extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) await auth?.signOutEverywhere();
+    if (ok != true) return;
+    await auth?.signOutEverywhere();
+    if (!kept) return;
+    final undone = await showUndoSnack(
+      messenger,
+      message: l.twitchHistorySignOutDeleted,
+      undoLabel: l.commonUndo,
+    );
+    if (undone) return;
+    try {
+      await history!.forget(CoreForgetScope.account, id: account!);
+    } catch (e) {
+      debugPrint('Chat history not deleted: $e');
+      messenger?.showSnackBar(
+        SnackBar(content: Text(l.twitchHistoryDeleteFailed)),
+      );
+    }
   }
 
   @override

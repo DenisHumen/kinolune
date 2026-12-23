@@ -211,6 +211,23 @@ twitch-clip-url  # selectable link text on the clip card (TWI-040); the card is 
 twitch-downloads-later  # placeholder info text, no action
 twitch-downloads-page  # downloads page scaffold
 twitch-embed-surface-*  # embed WebView subtree container
+twitch-history-big  # «Переписка занимает много места» text of the history settings (TWI-826)
+twitch-history-empty  # empty state of the history (TWI-828); its button is twitch-history-sign-in
+twitch-history-error  # error state (TWI-828); its button is twitch-history-retry
+twitch-history-forget-dialog  # question before deleting (TWI-825); its buttons are cited there
+twitch-history-keep-off-dialog  # dialog after switching the history off (TWI-827); its buttons are cited there
+twitch-history-line-sheet  # container of the actions of a message (TWI-823, TWI-824)
+twitch-history-list  # list container of the history (TWI-820)
+twitch-history-loading  # loading spinner (TWI-828)
+twitch-history-note  # one-time note in the chat (TWI-829); its buttons are cited there
+twitch-history-nothing  # «Ничего не нашлось» state (TWI-828)
+twitch-history-off  # «Переписка не сохраняется» state (TWI-828); its button is twitch-history-open-settings
+twitch-history-only-here  # text: older messages are only on the devices (TWI-826)
+twitch-history-page  # history page scaffold
+twitch-history-record-error  # text: the last messages were not saved (TWI-826)
+twitch-history-settings-page  # history settings page scaffold
+twitch-history-size  # sizes of the history, read only (TWI-826)
+twitch-history-sync-question  # question about sync (TWI-830); its buttons are cited there
 twitch-panel-grid  # columns of the channel's panels (DSN-047)
 twitch-player  # native player page scaffold
 twitch-player-loading  # loading spinner
@@ -222,6 +239,9 @@ twitch-replay-loading  # spinner of the VOD chat replay until the first lines (T
 twitch-rule-page-*  # record rule page scaffold
 twitch-sent-bubble-*  # per-bubble slot of the sent-bubble stack (TWI-039); the tappable bubble is cited as TWI-165
 twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is cited as TWI-197
+twitch-talk-empty  # empty state of a conversation (TWI-828)
+twitch-talk-list  # list container of a conversation (TWI-820)
+twitch-talk-page  # conversation page scaffold
 twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab

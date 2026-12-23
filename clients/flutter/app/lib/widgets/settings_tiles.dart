@@ -237,11 +237,15 @@ class SettingsSwitchTile extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.subtitle,
+    this.subtitleLines = 2,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
+
+  /// More where the text must be read to its end.
+  final int subtitleLines;
   final bool value;
   final ValueChanged<bool> onChanged;
 
@@ -258,7 +262,7 @@ class SettingsSwitchTile extends StatelessWidget {
     icon: icon,
     title: title,
     subtitle: subtitle,
-    subtitleLines: 2,
+    subtitleLines: subtitleLines,
     onTap: () => _toggle(!value),
     trailing: ExcludeFocus(
       child: ExcludeSemantics(

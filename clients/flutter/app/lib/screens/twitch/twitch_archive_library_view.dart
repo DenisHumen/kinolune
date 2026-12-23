@@ -1080,20 +1080,24 @@ Future<void> playArchivePart(
   );
 }
 
-/// Plays a saved stream without a game from where it was left.
+/// Plays a saved stream without a game from where it was left, or at
+/// [startAt].
 Future<void> playArchiveFile(
   BuildContext context,
   TwitchSavedFile file, {
   Progress? progress,
+  Duration? startAt,
 }) async {
   final services = Services.read(context);
-  final p = await _resume(services, file.progressKey, progress);
+  final p = startAt != null
+      ? null
+      : await _resume(services, file.progressKey, progress);
   if (!context.mounted) return;
   return _openPlayer(
     context,
     services,
     file,
-    _request(file, file.title, p),
+    _request(file, file.title, p, gameStart: startAt ?? Duration.zero),
     onProgress: _saver(services, file),
   );
 }

@@ -48,6 +48,7 @@ import 'package:kinolune/twitch/live_notifications.dart'
 import 'package:kinolune/twitch/twitch_archive.dart';
 import 'package:kinolune/twitch/twitch_backend.dart';
 import 'package:kinolune/twitch/twitch_downloads.dart';
+import 'package:kinolune/twitch/twitch_history.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show PlayerEngineFactory;
@@ -146,6 +147,8 @@ Future<AppServices> demoServices({
   LibraryProfiles? profiles,
   TwitchDownloads? twitchDownloads,
   TwitchArchive? twitchArchive,
+  // TWI-053: the history of the chat, when a test gives one.
+  TwitchHistory? twitchHistory,
   JellyfinLink? jellyfin,
   PlexLink? plex,
   // NET-025: a Nextcloud client, when a test gives one.
@@ -229,6 +232,7 @@ Future<AppServices> demoServices({
     twitchDownloads: twitchDownloads,
     // TWI-019: recordings, rules, saved files, when a test gives them.
     twitchArchive: twitchArchive,
+    twitchHistory: twitchHistory,
     // UI-015: in-memory profiles (FakeProfiles) when given.
     profileStore: profiles,
     // PKG-018: in-app updates, when a test gives them.

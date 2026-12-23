@@ -17,6 +17,9 @@ import '../../../services/app_services.dart';
 import '../../../services/preferences.dart';
 import '../../../twitch/core_twitch_backend.dart';
 import '../../../widgets/k_overlays.dart';
+import '../history/history_note.dart';
+import '../history/history_settings_page.dart';
+import '../history/history_talk.dart';
 import 'chat_model.dart';
 import 'chat_panel.dart';
 import 'chat_settings.dart';
@@ -31,12 +34,14 @@ Future<ChatFeed> openTwitchChatFeed(
   bool demo = false,
 }) async {
   if (demo) return CoreChatFeed.demo(20, options);
+  // TWI-053: the chat is kept in the history of the active profile.
+  final history = await services.visibleHistory?.recorder();
   final backend = services.twitch.backend;
   if (backend is CoreTwitchBackend) {
-    final signed = await backend.signedInChat(login, options);
+    final signed = await backend.signedInChat(login, options, history: history);
     if (signed != null) return signed;
   }
-  return CoreChatFeed.anonymous(login, options);
+  return CoreChatFeed.anonymous(login, options, history: history);
 }
 
 /// [TwitchChatPanel] with the app's settings: paused animations, the
@@ -169,6 +174,9 @@ class _TwitchAppChatPanelState extends State<TwitchAppChatPanel> {
     final services = Services.of(context);
     final tv = FormFactorScope.of(context) == FormFactor.tv;
     final canSignIn = services.twitch.backend.canSignIn;
+    final history = services.visibleHistory != null;
+    // Only what a signed-in chat records needs the note (TWI-053).
+    final noted = history && widget.feed.ownLogin != null;
     return ValueListenableBuilder<bool>(
       valueListenable: services.twitchChatPauseAnimations,
       builder: (context, paused, _) => TwitchChatPanel(
@@ -194,6 +202,13 @@ class _TwitchAppChatPanelState extends State<TwitchAppChatPanel> {
         actions: widget.actions,
         missedMentions: widget.missedMentions,
         onAddressed: widget.onAddressed,
+        notice: noted ? const HistoryNote() : null,
+        onHistory: history
+            ? (who) => openTwitchTalk(context, who, leavePlayer: true)
+            : null,
+        onHistorySettings: history
+            ? () => openTwitchHistorySettings(context)
+            : null,
       ),
     );
   }

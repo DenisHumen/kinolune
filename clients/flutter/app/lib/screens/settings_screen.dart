@@ -36,6 +36,7 @@ import '../diagnostics/diagnostics.dart';
 import '../diagnostics/diagnostics_section.dart';
 import '../diagnostics/health_screen.dart' show openHealthScreen;
 import '../features/music/music_extras_settings.dart';
+import '../features/twitch/history/history_settings_page.dart';
 import '../files/storage_settings.dart';
 import '../flavor.dart';
 import '../platform/app_menu.dart' show DesktopOs, currentDesktopOs;
@@ -1067,6 +1068,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsTwitchLiveNotifications,
         l.twitchArchiveSettings,
         l.twitchChatPauseAnimations,
+        l.twitchHistorySettings,
+        l.twitchHistoryTitle,
       ],
     ),
     // UI-035: where uploads to «Личное» go.
@@ -2330,6 +2333,15 @@ class _TwitchSection extends StatelessWidget {
             onChanged: services.setTwitchChatPauseAnimations,
           ),
         ),
+        // TWI-053: what is kept of the chats, its size, deleting it.
+        if (services.visibleHistory != null)
+          SettingsTile(
+            key: const ValueKey('settings-twitch-history'),
+            icon: Icons.forum_outlined,
+            title: l.twitchHistorySettings,
+            subtitle: l.twitchHistorySettingsHint,
+            onTap: () => openTwitchHistorySettings(context),
+          ),
       ],
     );
   }

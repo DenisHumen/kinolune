@@ -11026,6 +11026,358 @@
   "twitchFollowing": "Following",
   "twitchFollowingOnTwitch": "Following on Twitch ✓",
   "twitchFollowingSignIn": "Sign in with Twitch to see the channels you follow.",
+  "twitchHistoryBig": "Conversations take a lot of space. You can delete the ones you don't need.",
+  "@twitchHistoryBig": {
+    "description": "Shown when the history is over 500 MB."
+  },
+  "twitchHistoryDelete": "Delete",
+  "@twitchHistoryDelete": {
+    "description": "Button that deletes from the chat history."
+  },
+  "twitchHistoryDeleteAll": "Delete all history",
+  "@twitchHistoryDeleteAll": {
+    "description": "Deletes the whole chat history of the profile."
+  },
+  "twitchHistoryDeleteAllAsk": "Delete all chat history?",
+  "@twitchHistoryDeleteAllAsk": {
+    "description": "Question before deleting the whole history."
+  },
+  "twitchHistoryDeleteAllWhat": "All conversations of this profile go ({count}), and the recent chat with them.",
+  "@twitchHistoryDeleteAllWhat": {
+    "description": "What is deleted with the whole history; {count} is twitchHistoryLines.",
+    "placeholders": {
+      "count": {
+        "type": "String",
+        "example": "12 messages"
+      }
+    }
+  },
+  "twitchHistoryDeleteFailed": "Couldn't delete. Try again.",
+  "@twitchHistoryDeleteFailed": {
+    "description": "Deleting from the history failed."
+  },
+  "twitchHistoryDeleteFinal": "This can't be undone. The messages on Twitch itself stay.",
+  "@twitchHistoryDeleteFinal": {
+    "description": "Last line of the question before deleting."
+  },
+  "twitchHistoryDeleteMessage": "Delete message",
+  "@twitchHistoryDeleteMessage": {
+    "description": "Deletes one message from the chat history."
+  },
+  "twitchHistoryDeleteTalk": "Delete conversation",
+  "@twitchHistoryDeleteTalk": {
+    "description": "Button of a conversation."
+  },
+  "twitchHistoryDeleteTalkAsk": "Delete the conversation with {name}?",
+  "@twitchHistoryDeleteTalkAsk": {
+    "description": "Question before deleting a conversation.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "quiet_comet"
+      }
+    }
+  },
+  "twitchHistoryDeleteTalkWhat": "The whole conversation in all channels goes: {count}.",
+  "@twitchHistoryDeleteTalkWhat": {
+    "description": "What is deleted with a conversation; {count} is twitchHistoryLines.",
+    "placeholders": {
+      "count": {
+        "type": "String",
+        "example": "12 messages"
+      }
+    }
+  },
+  "twitchHistoryDeleteWhereHere": "It goes from this device and from the library backups on it. Sync is off, so what is on your other devices stays there.",
+  "@twitchHistoryDeleteWhereHere": {
+    "description": "Where the history is deleted from when it is not synced."
+  },
+  "twitchHistoryDeleteWhereSynced": "It goes from this device and from the library backups on it at once, from the cloud, your sync folder and your other devices when they connect.",
+  "@twitchHistoryDeleteWhereSynced": {
+    "description": "Where the history is deleted from when it is synced."
+  },
+  "twitchHistoryDeletedCloudLater": "Deleted on this device; it leaves the cloud with the next connection",
+  "@twitchHistoryDeletedCloudLater": {
+    "description": "After a deletion while the cloud still holds it."
+  },
+  "twitchHistoryDeletedFolderLater": "Deleted on this device; it leaves the sync folder with the next connection",
+  "@twitchHistoryDeletedFolderLater": {
+    "description": "After a deletion while the sync folder still holds it."
+  },
+  "twitchHistoryDeletedHere": "Deleted on this device",
+  "@twitchHistoryDeletedHere": {
+    "description": "After a deletion, when nothing else holds it."
+  },
+  "twitchHistoryEmpty": "No conversations yet",
+  "@twitchHistoryEmpty": {
+    "description": "The history is empty."
+  },
+  "twitchHistoryEmptyHint": "Your messages, replies to you and mentions of you in Twitch chats will appear here.",
+  "@twitchHistoryEmptyHint": {
+    "description": "What the history will hold."
+  },
+  "twitchHistoryEmptySignIn": "Sign in to Twitch, and your messages, replies to you and mentions of you will appear here.",
+  "@twitchHistoryEmptySignIn": {
+    "description": "The history is empty and nobody is signed in."
+  },
+  "twitchHistoryError": "Couldn't open your conversations",
+  "@twitchHistoryError": {
+    "description": "The history could not be read."
+  },
+  "twitchHistoryErrorHint": "Nothing was deleted. Try again.",
+  "@twitchHistoryErrorHint": {
+    "description": "Under the error of the history."
+  },
+  "twitchHistoryKeep": "Keep conversations",
+  "@twitchHistoryKeep": {
+    "description": "Switch: record the user's conversations in Twitch chats."
+  },
+  "twitchHistoryKeepHint": "Your messages, replies to you and mentions of you, until you delete them",
+  "@twitchHistoryKeepHint": {
+    "description": "Under «Keep conversations»."
+  },
+  "twitchHistoryKeepOffBody": "What is already kept is still here: {count}. Delete it too?",
+  "@twitchHistoryKeepOffBody": {
+    "description": "Offers to delete what is kept; {count} is twitchHistoryLines.",
+    "placeholders": {
+      "count": {
+        "type": "String",
+        "example": "12 messages"
+      }
+    }
+  },
+  "twitchHistoryKeepOffLeave": "Leave it",
+  "@twitchHistoryKeepOffLeave": {
+    "description": "Does not delete what is kept."
+  },
+  "twitchHistoryKeepOffTitle": "New messages are not kept",
+  "@twitchHistoryKeepOffTitle": {
+    "description": "After keeping conversations was switched off."
+  },
+  "twitchHistoryLines": "{count, plural, =0{No messages} one{{count} message} other{{count} messages}}",
+  "@twitchHistoryLines": {
+    "description": "How many messages a conversation has.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "12"
+      }
+    }
+  },
+  "twitchHistoryLoading": "Loading conversations",
+  "@twitchHistoryLoading": {
+    "description": "For screen readers while the history is read."
+  },
+  "twitchHistoryMessageDeleted": "Message deleted from the history",
+  "@twitchHistoryMessageDeleted": {
+    "description": "After deleting one message, with «Undo»."
+  },
+  "twitchHistoryMomentFile": "Saved recording, {time}",
+  "@twitchHistoryMomentFile": {
+    "description": "The moment is in a file on this device; {time} like «1:02:07».",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "1:02:07"
+      }
+    }
+  },
+  "twitchHistoryMomentGone": "There is no recording of this stream any more",
+  "@twitchHistoryMomentGone": {
+    "description": "The recording of the stream does not exist."
+  },
+  "twitchHistoryMomentOpen": "Play from this moment",
+  "@twitchHistoryMomentOpen": {
+    "description": "Plays the recording from the moment of a message."
+  },
+  "twitchHistoryMomentSearching": "Looking for the recording…",
+  "@twitchHistoryMomentSearching": {
+    "description": "Looking for the recording of the stream a message was written in."
+  },
+  "twitchHistoryMomentUnknown": "Couldn't check for a recording: no answer from Twitch",
+  "@twitchHistoryMomentUnknown": {
+    "description": "Twitch could not be asked for the recording."
+  },
+  "twitchHistoryMomentVod": "Recording on Twitch, {time}",
+  "@twitchHistoryMomentVod": {
+    "description": "The moment is in a video on Twitch; {time} like «1:02:07».",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "1:02:07"
+      }
+    }
+  },
+  "twitchHistoryNotSaved": "Couldn't save the setting",
+  "@twitchHistoryNotSaved": {
+    "description": "A setting of the history was not saved."
+  },
+  "twitchHistoryNote": "Your conversations are kept on this device",
+  "@twitchHistoryNote": {
+    "description": "Said once when a signed-in chat opens."
+  },
+  "twitchHistoryNoteOff": "Turn off",
+  "@twitchHistoryNoteOff": {
+    "description": "Stops keeping conversations."
+  },
+  "twitchHistoryNothing": "Nothing found",
+  "@twitchHistoryNothing": {
+    "description": "A search in the history without results."
+  },
+  "twitchHistoryNothingHint": "Try the start of a name or fewer words.",
+  "@twitchHistoryNothingHint": {
+    "description": "Under «Nothing found»."
+  },
+  "twitchHistoryOff": "Conversations are not kept",
+  "@twitchHistoryOff": {
+    "description": "Keeping conversations is switched off."
+  },
+  "twitchHistoryOffHint": "Turn it on in the settings to keep new messages.",
+  "@twitchHistoryOffHint": {
+    "description": "Under «Conversations are not kept»."
+  },
+  "twitchHistoryOnlyHere": "Messages before {date} did not fit and are only on your devices, not in the cloud.",
+  "@twitchHistoryOnlyHere": {
+    "description": "The oldest conversations did not fit into the synced file.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "March 1, 2026"
+      }
+    }
+  },
+  "twitchHistoryPeople": "People",
+  "@twitchHistoryPeople": {
+    "description": "Heading above people found by a search."
+  },
+  "twitchHistoryRecent": "Recent chat",
+  "@twitchHistoryRecent": {
+    "description": "Everything that was on the screen in Twitch chats during the last day."
+  },
+  "twitchHistoryRecentAbout": "Everything you saw in chats is kept for a day, on this device only.",
+  "@twitchHistoryRecentAbout": {
+    "description": "Explains the recent chat in the settings."
+  },
+  "twitchHistoryRecentHint": "Everything you saw in chats, kept for a day",
+  "@twitchHistoryRecentHint": {
+    "description": "Under the heading of search results from the recent chat."
+  },
+  "twitchHistoryRecentLimit": "Space for recent chat",
+  "@twitchHistoryRecentLimit": {
+    "description": "Setting: how much the recent chat may take."
+  },
+  "twitchHistoryRecentLimitHint": "When the space runs out, the oldest messages go first. Off deletes the recent chat at once.",
+  "@twitchHistoryRecentLimitHint": {
+    "description": "Under the choices of the limit of the recent chat."
+  },
+  "twitchHistoryRecentOff": "Off",
+  "@twitchHistoryRecentOff": {
+    "description": "The recent chat is not kept."
+  },
+  "twitchHistoryRecentUpTo": "Up to {size}",
+  "@twitchHistoryRecentUpTo": {
+    "description": "Limit of the recent chat; {size} like «256 MB».",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "256 MB"
+      }
+    }
+  },
+  "twitchHistoryRecordError": "The last messages could not be saved. Check the free space on this device.",
+  "@twitchHistoryRecordError": {
+    "description": "Recording the chat failed."
+  },
+  "twitchHistorySearch": "Person or words",
+  "@twitchHistorySearch": {
+    "description": "Hint of the search over people and messages."
+  },
+  "twitchHistorySearchTalk": "Search this conversation",
+  "@twitchHistorySearchTalk": {
+    "description": "Hint of the search inside one conversation."
+  },
+  "twitchHistorySettings": "Chat history",
+  "@twitchHistorySettings": {
+    "description": "Settings page of the Twitch chat history."
+  },
+  "twitchHistorySettingsHint": "What is kept, how much space it takes, deleting it",
+  "@twitchHistorySettingsHint": {
+    "description": "Under the entry of the chat history settings."
+  },
+  "twitchHistorySignOutDeleted": "Signed out. The account's conversations are deleted",
+  "@twitchHistorySignOutDeleted": {
+    "description": "After signing out of Twitch everywhere, with «Undo» for the conversations."
+  },
+  "twitchHistorySignOutWarning": "This account's chat conversations will be deleted too.",
+  "@twitchHistorySignOutWarning": {
+    "description": "In the question before signing out of Twitch on all devices."
+  },
+  "twitchHistorySpace": "Space on this device",
+  "@twitchHistorySpace": {
+    "description": "Section with the sizes of the history."
+  },
+  "twitchHistorySync": "Sync conversations",
+  "@twitchHistorySync": {
+    "description": "Switch: sync conversations with the user's other devices."
+  },
+  "twitchHistorySyncAsk": "Show conversations on your other devices?",
+  "@twitchHistorySyncAsk": {
+    "description": "Asked once in the history."
+  },
+  "twitchHistorySyncHint": "Over your home network, your sync folder and, with Kinolune+, the cloud. Always encrypted: only your devices can read it.",
+  "@twitchHistorySyncHint": {
+    "description": "How conversations are synced."
+  },
+  "twitchHistorySyncLast": "Last synced {time}",
+  "@twitchHistorySyncLast": {
+    "description": "Time of the last sync of conversations.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "Dec 20, 2026 14:05"
+      }
+    }
+  },
+  "twitchHistorySyncNo": "Only here",
+  "@twitchHistorySyncNo": {
+    "description": "Conversations stay on this device."
+  },
+  "twitchHistorySyncProblem": "The last sync didn't finish; it will be tried again",
+  "@twitchHistorySyncProblem": {
+    "description": "A sync round of the conversations failed."
+  },
+  "twitchHistorySyncYes": "Sync",
+  "@twitchHistorySyncYes": {
+    "description": "Agrees to sync conversations."
+  },
+  "twitchHistoryTalkEmpty": "No conversation with {name} yet",
+  "@twitchHistoryTalkEmpty": {
+    "description": "No messages with this person.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "quiet_comet"
+      }
+    }
+  },
+  "twitchHistoryTitle": "Conversations",
+  "@twitchHistoryTitle": {
+    "description": "Title of the history of the user's conversations in Twitch chats (TWI-053)."
+  },
+  "twitchHistoryWhole": "Whole conversation",
+  "@twitchHistoryWhole": {
+    "description": "Button on a viewer's card: everything the user and this viewer said to each other."
+  },
+  "twitchHistoryWith": "Whole conversation with {name}",
+  "@twitchHistoryWith": {
+    "description": "Opens everything the user and this person said to each other.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "quiet_comet"
+      }
+    }
+  },
   "twitchHoursAgo": "{hours, plural, =1{1 hour ago} other{{hours} hours ago}}",
   "@twitchHoursAgo": {
     "placeholders": {
