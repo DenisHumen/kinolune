@@ -258,6 +258,7 @@
 | [NNNN](NNNN-library-from-the-journal.md) | Прогресс в медиатеке сервера пишется по победившим операциям журнала; сначала журнал, потом медиатека | Предложен | SYNC-020 |
 | [NNNN](NNNN-server-takes-app-ops-into-its-log.md) | Сервер пишет операции приложений в свой журнал: запуски приложения не растят вектор версий | Предложен | SYNC-024 |
 | [NNNN](NNNN-macos-hdr-layer-under-flutter.md) | HDR и Dolby Vision 5 на macOS: слой Metal под прозрачным Flutter, HDR и в окне; HDR слоя включается с главного потока | Принят | PLAY-DSK-003 |
+| [NNNN](NNNN-full-size-art-for-the-whole-screen.md) | Картинка на весь экран: отдельная просьба к кэшу, оригинал TMDB вместо `w1280`, на диске — копия шириной с экран; уточняет ADR-0036 | Предложен | BUG-260 |
 
 ## Запланированные ADR
 

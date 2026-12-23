@@ -6,10 +6,14 @@
 //! HTTPS stack (`ureq` + rustls, as `pa-metadata`) into the platform cache
 //! directory (`PlatformDirs::cache`, `pa-runtime`) and handed to the UI as
 //! local file paths. The UI decodes them at display size off its UI thread
-//! (Flutter `ResizeImage`), so this crate does no image decoding itself.
+//! (Flutter `ResizeImage`), so this crate decodes nothing but the originals
+//! of [`ImageCache::get_screen`].
 //!
 //! - **Size variants** — provider size URLs ([`size`]): a grid of TMDB
 //!   posters downloads `w185`/`w342`, not the stored `w500`.
+//! - **Whole screen** — [`ImageCache::get_screen`]: a backdrop over the
+//!   whole width of a big screen comes from the provider's original,
+//!   decoded once; a copy as wide as the screen stays on disk (BUG-260).
 //! - **LRU with a size limit** — [`CacheOptions::max_bytes`]; when it is
 //!   exceeded, least recently used files go first, down to 90 % of the
 //!   limit. The order survives restarts: the last access is the file's
@@ -46,6 +50,7 @@
 //! ```
 
 pub mod fetch;
+mod shrink;
 pub mod size;
 
 use std::collections::HashMap;
@@ -154,6 +159,8 @@ pub struct ImageCache {
     state: Mutex<State>,
     /// One download per key at a time.
     downloads: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    /// Held while an original is decoded.
+    decoding: Mutex<()>,
 }
 
 impl std::fmt::Debug for ImageCache {
@@ -184,6 +191,11 @@ fn key_of(url: &str) -> String {
         s.push_str(&format!("{b:02x}"));
     }
     s
+}
+
+/// Cache key of our copy of `original`, `width` pixels wide.
+fn copy_key(original: &str, width: u32) -> String {
+    key_of(&format!("{original}#w{width}"))
 }
 
 /// Parses `<key>-<fetched_s>.<ext>`.
@@ -330,6 +342,7 @@ impl ImageCache {
                 options,
             }),
             downloads: Mutex::new(HashMap::new()),
+            decoding: Mutex::new(()),
         };
         cache.evict(&mut lock(&cache.state), None);
         Ok(cache)
@@ -356,28 +369,76 @@ impl ImageCache {
         }
         let variant = size::variant_url(url, width);
         let key = key_of(&variant);
-        if let Some(p) = self.hit(&key) {
-            return Ok(p);
-        }
-        let slot = Arc::clone(lock(&self.downloads).entry(key.clone()).or_default());
-        let result = {
-            let _download = lock(&slot);
-            match self.hit(&key) {
-                Some(p) => Ok(p),
-                None => self.download(&variant, &key),
-            }
-        };
-        {
-            let mut downloads = lock(&self.downloads);
-            if Arc::strong_count(&slot) <= 2 {
-                downloads.remove(&key);
-            }
-        }
+        let result = self.once(&key, || self.hit(&key), || self.download(&variant, &key));
         match result {
             Ok(p) => Ok(p),
-            Err(e @ (Error::Offline(_) | Error::Status(500..))) => self.any_variant(url).ok_or(e),
+            Err(e @ (Error::Offline(_) | Error::Status(500..))) => self
+                .any_variant(url)
+                .or_else(|| self.screen_hit(&size::screen_size(url, size::BACKDROP_MAX + 1)?))
+                .ok_or(e),
             Err(e) => Err(e),
         }
+    }
+
+    /// Local path of the image at `url` shown over the whole width of a
+    /// screen `width` physical pixels wide (BUG-260).
+    ///
+    /// Where the ready sizes of the provider are too small
+    /// ([`size::screen_size`]), the original is downloaded and decoded once
+    /// and a copy for the screen is kept instead of it; an original no wider
+    /// than the copy (or one we cannot decode) is kept as it is. When the
+    /// original cannot be had, and for every other URL, this is
+    /// [`get`](Self::get).
+    pub fn get_screen(&self, url: &str, width: u32) -> Result<PathBuf> {
+        let Some(screen) = size::screen_size(url, width) else {
+            return self.get(url, Some(width));
+        };
+        // One slot for all widths: the hero and a smaller picture of the same
+        // page share a download.
+        let result = self.once(
+            &key_of(&screen.original),
+            || self.screen_hit(&screen),
+            || self.download_screen(&screen),
+        );
+        match result {
+            Err(_) if screen.original != url => self.get(url, Some(width)),
+            result => result,
+        }
+    }
+
+    /// Cached path for [`get_screen`](Self::get_screen) without touching the
+    /// network. Unlike [`cached`](Self::cached) it never settles for a
+    /// smaller size: a card's `w780` must not stay stretched over the screen.
+    pub fn cached_screen(&self, url: &str, width: u32) -> Option<PathBuf> {
+        if let Some(p) = local_path(url) {
+            return Some(p);
+        }
+        match size::screen_size(url, width) {
+            Some(screen) => self.screen_hit(&screen),
+            None => self.hit(&key_of(&size::variant_url(url, Some(width)))),
+        }
+    }
+
+    /// `hit`, else `make`, by one thread per `key` at a time.
+    fn once(
+        &self,
+        key: &str,
+        hit: impl Fn() -> Option<PathBuf>,
+        make: impl FnOnce() -> Result<PathBuf>,
+    ) -> Result<PathBuf> {
+        if let Some(p) = hit() {
+            return Ok(p);
+        }
+        let slot = Arc::clone(lock(&self.downloads).entry(key.to_owned()).or_default());
+        let result = {
+            let _download = lock(&slot);
+            hit().map_or_else(make, Ok)
+        };
+        let mut downloads = lock(&self.downloads);
+        if Arc::strong_count(&slot) <= 2 {
+            downloads.remove(key);
+        }
+        result
     }
 
     /// Cached path for `url` at `width` without touching the network: the
@@ -457,13 +518,39 @@ impl ImageCache {
             .find_map(|v| self.hit(&key_of(v)))
     }
 
+    /// The smallest copy wide enough for the screen, else the original.
+    fn screen_hit(&self, screen: &size::ScreenSize) -> Option<PathBuf> {
+        screen
+            .copies
+            .iter()
+            .find_map(|&w| self.hit(&copy_key(&screen.original, w)))
+            .or_else(|| self.hit(&key_of(&screen.original)))
+    }
+
+    fn download_screen(&self, screen: &size::ScreenSize) -> Result<PathBuf> {
+        let (ext, body) = self.fetch(&screen.original)?;
+        if let Some(&width) = screen.copies.first() {
+            // One original in memory at a time (about 25 MB decoded).
+            let _decode = lock(&self.decoding);
+            if let Some(copy) = shrink::jpeg(&body, width) {
+                return self.store(&copy_key(&screen.original, width), "jpg", &copy);
+            }
+        }
+        self.store(&key_of(&screen.original), ext, &body)
+    }
+
     fn download(&self, url: &str, key: &str) -> Result<PathBuf> {
+        let (ext, body) = self.fetch(url)?;
+        self.store(key, ext, &body)
+    }
+
+    fn fetch(&self, url: &str) -> Result<(&'static str, Vec<u8>)> {
         let fetched = self.fetcher.fetch(url).map_err(|e| Error::Offline(e.0))?;
         if !(200..300).contains(&fetched.status) {
             return Err(Error::Status(fetched.status));
         }
         let ext = sniff_image(&fetched.body).ok_or(Error::NotImage)?;
-        self.store(key, ext, &fetched.body)
+        Ok((ext, fetched.body))
     }
 
     fn store(&self, key: &str, ext: &str, body: &[u8]) -> Result<PathBuf> {

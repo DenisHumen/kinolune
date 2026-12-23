@@ -14,6 +14,9 @@ abstract class CoreImageCache implements RustOpaqueInterface {
   /// touching the network.
   String? cached({required String url, int? width});
 
+  /// Local path of `url` if it is on disk large enough for such a screen.
+  String? cachedScreen({required String url, required int width});
+
   /// Deletes every cached image.
   Future<void> clear();
 
@@ -30,6 +33,12 @@ abstract class CoreImageCache implements RustOpaqueInterface {
   /// Local path of the image at `url` (https, `file://` or a local path)
   /// for `width` physical pixels on screen; downloads it if needed.
   Future<String> resolve({required String url, int? width});
+
+  /// [`resolve`](Self::resolve) for a picture over the whole width of a
+  /// screen `width` physical pixels wide: the only request that takes the
+  /// provider's full size, and only where its ready sizes are too small
+  /// (BUG-260).
+  Future<String> resolveScreen({required String url, required int width});
 
   /// Changes the size limit (evicts at once).
   Future<void> setMaxBytes({required BigInt maxBytes});

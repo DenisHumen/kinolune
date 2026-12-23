@@ -104,6 +104,23 @@ impl CoreImageCache {
             .map(|p| p.to_string_lossy().into_owned())
     }
 
+    /// [`resolve`](Self::resolve) for a picture over the whole width of a
+    /// screen `width` physical pixels wide: the only request that takes the
+    /// provider's full size, and only where its ready sizes are too small
+    /// (BUG-260).
+    pub fn resolve_screen(&self, url: String, width: u32) -> Result<String, ImageCacheError> {
+        let path = self.inner.get_screen(&url, width)?;
+        Ok(path.to_string_lossy().into_owned())
+    }
+
+    /// Local path of `url` if it is on disk large enough for such a screen.
+    #[frb(sync)]
+    pub fn cached_screen(&self, url: String, width: u32) -> Option<String> {
+        self.inner
+            .cached_screen(&url, width)
+            .map(|p| p.to_string_lossy().into_owned())
+    }
+
     /// Current size and limit.
     #[frb(sync)]
     pub fn usage(&self) -> CoreImageCacheUsage {
@@ -136,6 +153,14 @@ mod tests {
             Some("/m/poster.jpg".into())
         );
         assert_eq!(cache.cached("https://example.org/x.jpg".into(), None), None);
+        assert_eq!(
+            cache.cached_screen("/m/fanart.jpg".into(), 3840),
+            Some("/m/fanart.jpg".into())
+        );
+        assert_eq!(
+            cache.cached_screen("https://example.org/x.jpg".into(), 3840),
+            None
+        );
         assert_eq!(cache.usage().files, 0);
         assert_eq!(cache.usage().max_bytes, 1 << 20);
         let err = cache

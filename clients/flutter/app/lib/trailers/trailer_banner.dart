@@ -185,6 +185,7 @@ class TrailerFrame extends StatelessWidget {
                       url: item.backdropUrl ?? item.posterUrl,
                       seed: item.id,
                       style: ArtStyle.backdrop,
+                      wholeScreen: true,
                     ),
                     ColoredBox(color: KColors.sunken.withValues(alpha: .35)),
                     const Center(
