@@ -653,7 +653,7 @@ python3 tools/roadmap/roadmap.py progress --platforms
 | PLAY-191 | Образ DVD (.iso) → играет самый длинный титул (VOB подряд), субтитры VobSub видны и включаются | ⬜ | ⬜ | — | — | — | ⬜ | ⬜ | ⬜ |
 | PLAY-192 | Защищённый диск или образ (AACS, BD+, CSS) → «Смотреть» → диалог «Этот файл не воспроизводится» с объяснением про защиту от копирования; плеер не открывается | ⬜ | ⬜ | — | — | — | 🤖 | 🤖 | 🤖 |
 
-Автотесты: PLAY-187, PLAY-189, PLAY-190, PLAY-192 — `app/test/disc_playback_test.dart`; PLAY-189 — `pa_player/test/track_panels_test.dart`; чтение папок и образов (UDF, ISO 9660), дорожки, главы, ракурсы, доп. плейлисты, VobSub DVD и защита — тесты ядра `pa-catalog/tests/disc_playback.rs`, `pa-vfs` (`iso`), `pa-scanner` (`disc`, `mpls`) на сгенерированных образах. Настоящее приложение на Linux (Wayland) с дисками по SMB: PLAY-187, PLAY-188, PLAY-189 — `app/integration_test/disc_live_test.dart`, диски делает `tools/qa/media/discs.sh`; вручную, не в CI.
+Автотесты: PLAY-187, PLAY-189, PLAY-190, PLAY-192 — `app/test/disc_playback_test.dart`; PLAY-189 — `pa_player/test/track_panels_test.dart`; чтение папок и образов (UDF, ISO 9660), дорожки, главы, ракурсы, доп. плейлисты, VobSub DVD и защита — тесты ядра `pa-catalog/tests/disc_playback.rs`, `pa-vfs` (`iso`), `pa-scanner` (`disc`, `mpls`) на сгенерированных образах. Настоящее приложение на Linux (Wayland) и на эмуляторе Android с дисками по SMB: PLAY-187, PLAY-188, PLAY-189 — `app/integration_test/disc_live_test.dart`, диски делает `tools/qa/media/discs.sh`; вручную, не в CI.
 
 ### Сетевые файлы в плеере Media3 (Android)
 
