@@ -64,6 +64,7 @@ import '../platform/android_tv.dart';
 import '../platform/app_links.dart';
 import '../platform/app_menu.dart';
 import '../platform/form_factor.dart';
+import '../platform/open_recent.dart';
 import '../profiles/profile_avatar.dart';
 import '../profiles/profile_locks.dart';
 import '../theme/kinolune_theme.dart';
@@ -383,6 +384,7 @@ class AppShellState extends State<AppShell> {
       _startTv(services);
       _startShare(services);
       _startLinks();
+      OpenRecent.instance.follow(services.profileControl);
     }
   }
 
