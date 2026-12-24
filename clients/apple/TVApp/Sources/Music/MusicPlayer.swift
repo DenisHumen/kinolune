@@ -123,6 +123,11 @@ final class MusicPlayer: ObservableObject {
         ended = false
         playing = play
         clock.positionMs = startMs
+        // What played stops here: its reports would pass for this track's
+        // when the source does not answer or asks a password (BUG-261).
+        mirror = []
+        try? engine?.stop()
+        set(\.buffering, false)
         let entries = queue.entries
         currentChanged()
         Task {
@@ -150,6 +155,7 @@ final class MusicPlayer: ObservableObject {
         case let .passwordNeeded(sourceId, sourceName, username):
             playing = false
             passwordRequest = PasswordRequest(sourceID: sourceId, sourceName: sourceName, username: username)
+            system?.update()
             return
         case .unreachable:
             return fail(String(localized: "The source does not answer. Check that it is on and on this network."))

@@ -192,9 +192,9 @@ fn selection(target: &CoreOfflineTarget) -> Result<Selection, CoreOfflineError> 
 }
 
 impl CoreOffline {
-    /// Opens offline copies on `library`'s database with copies in
-    /// `folder` (created if needed; kept when copies exist in another
-    /// one). Downloads left unfinished resume.
+    /// Opens offline copies on `library`'s database. `folder` is where
+    /// they go (created if needed) until the user chooses another one: a
+    /// saved folder stays (BUG-262). Downloads left unfinished resume.
     pub fn open(library: &CoreLibrary, folder: String) -> Result<CoreOffline, CoreOfflineError> {
         let catalog = library.catalog();
         let jobs =
@@ -204,9 +204,8 @@ impl CoreOffline {
             jobs.queue.clone(),
             jobs.storage.clone(),
         )?;
-        match offline.set_folder(&PathBuf::from(&folder)) {
-            Ok(()) | Err(pa_offline::Error::Busy(_)) => {}
-            Err(e) => return Err(e.into()),
+        if offline.folder().is_none() {
+            offline.set_folder(&PathBuf::from(&folder))?;
         }
         offline.register();
         let _ = jobs.storage.clean_tmp(&jobs.queue);
@@ -385,6 +384,23 @@ mod tests {
         assert_eq!(parse_id("7", "playlist:").unwrap(), 7);
         assert!(parse_id("x", "album:").is_err());
         assert_eq!(item_ref("m3").unwrap(), ItemRef::Movie(3));
+    }
+
+    /// BUG-262: the app opens with its default folder at every start.
+    #[test]
+    fn a_chosen_folder_without_copies_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        let lib = CoreLibrary::open(path("l.db")).unwrap();
+        let folder = |o: &CoreOffline| o.settings().unwrap().folder;
+
+        let first = CoreOffline::open(&lib, path("default")).unwrap();
+        assert_eq!(folder(&first), Some(path("default")));
+        first.set_folder(path("large")).unwrap();
+        drop(first);
+
+        let next = CoreOffline::open(&lib, path("default")).unwrap();
+        assert_eq!(folder(&next), Some(path("large")));
     }
 
     #[test]
