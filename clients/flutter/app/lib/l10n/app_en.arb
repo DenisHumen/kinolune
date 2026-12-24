@@ -8010,6 +8010,19 @@
   "settingsGroupProfile": "Profile",
   "settingsGroupProfileSubtitle": "Who is watching, parental controls, privacy",
   "settingsGroupTwitchSubtitle": "Streams, chat, notifications, archive",
+  "settingsHapticsFilm": "Vibrate with the sound",
+  "@settingsHapticsFilm": {
+    "description": "PLAY-023: a switch; the phone vibrates with the loud bass of a film."
+  },
+  "settingsHapticsFilmLoudOnly": "Loud scenes only",
+  "@settingsHapticsFilmLoudOnly": {
+    "description": "PLAY-023: a switch under «Vibrate with the sound»."
+  },
+  "settingsHapticsFilmStrength": "Vibration strength",
+  "@settingsHapticsFilmStrength": {
+    "description": "PLAY-023: the label of a slider in percent."
+  },
+  "settingsHapticsFilmSubtitle": "Booms and bass in films, felt in your hand.",
   "settingsHapticsIntensity": "Strength",
   "@settingsHapticsIntensity": {
     "description": "UI-062: how strong the haptic feedback is."
