@@ -718,7 +718,11 @@ class AppServices extends ChangeNotifier {
   );
 
   /// EXT-002: the same remote on an Apple Watch.
-  late final WatchRemote watchRemote = WatchRemote(remote);
+  late final WatchRemote watchRemote = WatchRemote(
+    remote,
+    mayShowTitle: () => profileControl.mayLeaveApp,
+    privacy: profileControl,
+  );
 
   /// UI-051: the remote outside the window of a Mac.
   final ValueNotifier<bool> remotePanel = ValueNotifier(true);

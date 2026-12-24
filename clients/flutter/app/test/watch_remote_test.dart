@@ -119,6 +119,7 @@ void main() {
     (RemoteController, WatchRemote) start(
       FakeDeviceSync phone, {
       bool asleep = false,
+      ValueNotifier<bool>? open,
     }) {
       final c = RemoteController(phone)..start();
       final watch = WatchRemote(
@@ -126,6 +127,8 @@ void main() {
         channel: channel,
         asleep: () => asleep,
         supported: true,
+        mayShowTitle: open == null ? null : () => open.value,
+        privacy: open,
       )..start();
       return (c, watch);
     }
@@ -161,6 +164,29 @@ void main() {
       expect(shown(), {'idle': true});
       watch.dispose();
       c.dispose();
+    });
+
+    test('App Lock hides the title, the keys work', () async {
+      final (tv, _, phone) = await _family();
+      final open = ValueNotifier(true);
+      final (c, watch) = start(phone, open: open);
+      await _tell(tv, _state);
+      await pumpEventQueue();
+      expect(shown(), containsPair('title', 'Harbor Lights'));
+      open.value = false;
+      await pumpEventQueue();
+      expect(shown()['title'], shown()['name']);
+      expect(shown()['name'], isNotEmpty);
+      expect(shown()['subtitle'], isNull);
+      expect('${calls.last.arguments}', isNot(contains('Harbor Lights')));
+      tv.events.listen((e) async {
+        if (e.remote?.kind != RemoteFrameKind.command) return;
+        await _tell(tv, _state);
+      });
+      expect(await ask('key', {'device': 'ktv', 'key': 'pause'}), isTrue);
+      watch.dispose();
+      c.dispose();
+      open.dispose();
     });
 
     test('a key and the steps of the crown', () async {
