@@ -289,10 +289,11 @@ class _KFocusableState extends State<KFocusable>
         ? 1 + ((widget.focusScale ?? d.focusScaleCard) - 1) * .5
         : 1.0;
     // TV-003: idle on a TV — the focused element grows 2 % more, the rest
-    // fades (below).
+    // fades (below). A row that does not grow under focus fills its panel
+    // and would leave it (DSN-054).
     final idle = d.isTv && TvIdle.idle.value;
     final scale = motion.scale(
-      idle && focused ? rawScale * tvIdleFocusBoost : rawScale,
+      idle && focused && rawScale > 1 ? rawScale * tvIdleFocusBoost : rawScale,
     );
     final radius = BorderRadius.circular(widget.radius ?? d.cardRadius);
     // DSN-030: a lifted card casts the token shadow (`card.focus.shadow`).
