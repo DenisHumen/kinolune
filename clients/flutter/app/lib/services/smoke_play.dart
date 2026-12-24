@@ -23,7 +23,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart' show PlayerScreenState;
 
 import '../integration/player.dart';
 import 'app_services.dart';

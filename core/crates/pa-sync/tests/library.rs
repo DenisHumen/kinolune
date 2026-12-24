@@ -2,8 +2,11 @@
 //! LIB-011 integration: local progress changes queue sync ops, received ops
 //! land in the library of the other device.
 
+use std::sync::Arc;
+
 use pa_library::progress::{self, PositionReport, Thresholds};
 use pa_model::{MediaKey, MediaKind};
+use pa_sync::skew::ClusterTime;
 use pa_sync::{OpBody, Replica, outbox};
 
 const T0: i64 = 1_763_000_000_000;
@@ -260,7 +263,9 @@ fn permutations(n: usize) -> Vec<Vec<usize>> {
 #[test]
 fn the_device_that_made_the_change_agrees_with_the_others() {
     let mut phone_db = pa_library::open_in_memory().unwrap();
-    let mut phone = Replica::new("phone").unwrap();
+    // The clock of the phone is at T0, not a year later: nothing here is an import.
+    let time = ClusterTime::with_clock(Arc::new(|| T0.cast_unsigned()));
+    let mut phone = Replica::with_time("phone", time).unwrap();
     let th = Thresholds::default();
     progress::report_position(&mut phone_db, &mut phone, &th, &report(2_900_000), T0).unwrap();
     progress::hide_from_continue(&phone_db, 1, &key(), T0 + 5).unwrap();

@@ -8,6 +8,7 @@
 | [DECISION.md](DECISION.md) | решение для владельца (рус.): направление, значения по поверхностям, чего не берём у Apple, открытые вопросы В1–В28 |
 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | план реализации WP-0…WP-9 (англ.): файлы, токены, приёмка |
 | [proposal.md](proposal.md) | итоговое предложение v5 со всеми числами и таблицей споров K1–K91 |
+| [../tv-mode.md](../tv-mode.md) | режим ТВ: действующие числа и экраны (2026-12-24); они главнее `proposal.md`, `papers/` и макетов `tv-*` |
 | [papers/](papers/) | позиции экспертов по аспектам |
 | [mockups/index.html](mockups/index.html) | 34 макета (PNG в `mockups/png/`) |
 | [calc/](calc/) | расчёт контраста стекла |
