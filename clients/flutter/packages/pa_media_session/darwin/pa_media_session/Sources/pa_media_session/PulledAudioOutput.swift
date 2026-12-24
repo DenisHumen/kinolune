@@ -109,7 +109,12 @@ final class PulledAudioOutput {
         #if os(iOS)
         let rate = AVAudioSession.sharedInstance().sampleRate
         #else
-        let rate = AVAudioEngine().outputNode.outputFormat(forBus: 0).sampleRate
+        // The node does not keep its engine: without this the engine may be
+        // gone before the node is asked, and that is a crash.
+        let engine = AVAudioEngine()
+        let rate = withExtendedLifetime(engine) {
+            engine.outputNode.outputFormat(forBus: 0).sampleRate
+        }
         #endif
         return (8_000...192_000).contains(rate) ? rate : 48_000
     }
