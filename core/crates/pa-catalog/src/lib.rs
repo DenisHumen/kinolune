@@ -175,6 +175,7 @@ mod sections;
 mod server_playlists;
 mod server_state;
 mod shikimori_fallback;
+mod shot;
 mod sources;
 pub mod subtitle_search;
 mod subtitles;

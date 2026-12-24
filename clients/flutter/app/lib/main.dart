@@ -45,6 +45,7 @@ import 'platform/app_links.dart';
 import 'platform/notice_agent.dart';
 import 'platform/form_factor.dart';
 import 'platform/libmpv_check.dart';
+import 'platform/linux_file_dialogs.dart';
 import 'platform/performance_profile.dart';
 import 'platform/reduce_motion.dart';
 import 'plus/plus_availability.dart';
@@ -60,6 +61,7 @@ import 'services/preferences.dart';
 import 'services/secret_storage.dart';
 import 'services/secure_store.dart';
 import 'services/startup_probe.dart';
+import 'start/start_screen.dart';
 import 'sources/availability.dart';
 import 'sources/core_discovery.dart';
 import 'sources/server_notice.dart' show ServerNoticeSeen;
@@ -119,6 +121,9 @@ PlayerEngineFactory? debugPlayerEngineFactory;
 
 Future<void> main(List<String> args) async {
   KinoluneBinding.ensureInitialized();
+  // BUG-294: a file window on a Linux without a desktop portal.
+  LinuxFileDialogs.install();
+  StartScreen.arm(); // DSN-058: the mark, only if the start takes long.
   // BUG-211: VoiceOver and «Reduce motion» of a Mac.
   unawaited(MacAccessibility.startOnMac());
   // BUG-210: names and errors of text fields for VoiceOver.
@@ -498,7 +503,7 @@ Future<void> main(List<String> args) async {
   services = AppServices(
     library: library,
     playerEngineFactory: debugPlayerEngineFactory,
-    secureStore: PlatformSecureStore(),
+    secureStore: platformSecureStore(),
     v0SourceIds: v0SourceIds,
     movedFolders: movedFolders,
     preferences: preferences,
@@ -586,6 +591,9 @@ Future<void> main(List<String> args) async {
   services.liveNotifications.setPower(
     formFactor == FormFactor.phone ? LivePower.battery : LivePower.plugged,
   );
+  // BUG-259: started in the background on a locked iPhone, the app has no
+  // secrets until it comes to the front. Before `init`, which reads them.
+  AppLifecycleListener(onResume: () => unawaited(services.readMissedSecrets()));
   await services.init();
   unawaited(
     collectAndroidExitReasons(Diagnostics.instance, services.preferences),
@@ -749,11 +757,13 @@ Future<void> main(List<String> args) async {
   // QA-006: cold-start timing, only with KINOLUNE_STARTUP_PROBE set.
   armStartupProbe();
   runApp(
-    KinoluneApp(
-      services: services,
-      formFactor: formFactor,
-      performance: performance,
-      libmpvMissing: libmpvMissing(),
+    StartScreen.over(
+      KinoluneApp(
+        services: services,
+        formFactor: formFactor,
+        performance: performance,
+        libmpvMissing: libmpvMissing(),
+      ),
     ),
   );
 }
@@ -799,6 +809,7 @@ Future<OpenedLibrary> _openLibrary(String dir, FormFactor formFactor) async {
       final retry = Completer<void>();
       final rollback =
           AppConfig.rustCore && await canRestorePreMigrationCopy(dir);
+      StartScreen.dismiss();
       runApp(
         LibraryOpenErrorApp(
           // A new screen each time: «Повторить» is pressable again.

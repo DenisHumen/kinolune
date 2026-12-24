@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-042: "About this system" shows our name (from os-release) and mark.
+[General]
+LogoPath=/usr/share/icons/hicolor/256x256/apps/kinolune-logo-icon.png
+Website=https://github.com/DenisHumen/kinolune

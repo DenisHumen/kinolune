@@ -16,6 +16,7 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message as Ws;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
+use super::server::{self, ServerAddress, ServerTrust};
 use super::state::{Shared, Side};
 use super::tls::{self, TlsSide, channel_nonce, io_err};
 use crate::proto::{self, Auth, ErrorFrame, Message, ProtoRange, code, negotiate};
@@ -49,6 +50,82 @@ async fn dial_inner(shared: &Arc<Shared>, hub_id: String, addr: SocketAddr) -> i
     run(shared, ws, Side::Up { hub_id }, nonces).await
 }
 
+/// Dials the user's server `hub_id` (SYNC-023) at the first of `addresses`
+/// that answers and serves the link until it breaks. Whether there was one.
+pub(crate) async fn dial_server(
+    shared: Arc<Shared>,
+    hub_id: String,
+    addresses: Vec<ServerAddress>,
+) -> bool {
+    for address in &addresses {
+        let opened = within(
+            shared.config.handshake_timeout,
+            server::connect(address, server::SYNC_PATH, ws_config()),
+        )
+        .await;
+        let result = match opened {
+            Ok((ws, seen)) => {
+                let nonces = Nonces::of_server(seen, address.trust == ServerTrust::Vouched);
+                let side = Side::Server {
+                    hub_id: hub_id.clone(),
+                };
+                match nonces {
+                    Ok(nonces) => run(&shared, ws, side, nonces).await,
+                    Err(e) => Err(e),
+                }
+            }
+            Err(e) => Err(e),
+        };
+        if let Err(e) = result {
+            tracing::debug!(hub = %hub_id, host = %address.host, error = %e, "sync: server link closed");
+        }
+        if shared.lock().take_served(&hub_id) {
+            return true;
+        }
+    }
+    false
+}
+
+/// The nonces of a handshake.
+struct Nonces {
+    own: String,
+    peer: PeerNonce,
+}
+
+/// What the peer's nonce has to be.
+enum PeerNonce {
+    /// The one of this very TLS connection ([`channel_nonce`]).
+    Exactly(String),
+    /// The server's own. `vouches_for`: nobody checked the certificate with
+    /// this fingerprint, the nonce must name it (`None` inside: no TLS).
+    Server { vouches_for: Option<Option<String>> },
+}
+
+impl PeerNonce {
+    fn accepts(&self, nonce: &str) -> bool {
+        match self {
+            Self::Exactly(n) => n == nonce,
+            Self::Server { vouches_for: None } => nonce.len() == pa_pairing::auth::NONCE_LEN,
+            Self::Server {
+                vouches_for: Some(seen),
+            } => seen
+                .as_deref()
+                .is_some_and(|fp| pa_pairing::auth::is_bound(nonce, fp)),
+        }
+    }
+}
+
+impl Nonces {
+    fn of_server(seen: Option<String>, vouched: bool) -> io::Result<Self> {
+        Ok(Self {
+            own: pa_pairing::auth::nonce().map_err(io_err)?,
+            peer: PeerNonce::Server {
+                vouches_for: vouched.then_some(seen),
+            },
+        })
+    }
+}
+
 /// Serves a link a device opened to us.
 pub(crate) async fn accept(shared: Arc<Shared>, tcp: TcpStream) -> io::Result<()> {
     tcp.set_nodelay(true)?;
@@ -80,12 +157,12 @@ async fn within<T>(limit: Duration, f: impl Future<Output = io::Result<T>>) -> i
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "handshake timed out"))?
 }
 
-/// `(own, peer)` channel-bound nonces.
-fn nonces<D>(conn: &rustls::ConnectionCommon<D>, side: TlsSide) -> io::Result<(String, String)> {
-    Ok((
-        channel_nonce(conn, side).map_err(io_err)?,
-        channel_nonce(conn, side.peer()).map_err(io_err)?,
-    ))
+/// The nonces of a link between two devices, bound to its TLS connection.
+fn nonces<D>(conn: &rustls::ConnectionCommon<D>, side: TlsSide) -> io::Result<Nonces> {
+    Ok(Nonces {
+        own: channel_nonce(conn, side).map_err(io_err)?,
+        peer: PeerNonce::Exactly(channel_nonce(conn, side.peer()).map_err(io_err)?),
+    })
 }
 
 /// Removes the link from the node however the task ends (also on abort).
@@ -108,14 +185,21 @@ async fn run<S>(
     shared: &Arc<Shared>,
     ws: WebSocketStream<S>,
     side: Side,
-    (own_nonce, peer_nonce): (String, String),
+    nonces: Nonces,
 ) -> io::Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let (mut sink, mut stream) = ws.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<Option<String>>();
-    let ping = shared.config.ping_interval;
+    let own_nonce = nonces.own;
+    // The way to a server may be a mobile network: not as nervous.
+    let patience = if matches!(side, Side::Server { .. }) {
+        3
+    } else {
+        1
+    };
+    let ping = shared.config.ping_interval * patience;
     let writer = tokio::spawn(async move {
         let mut tick = tokio::time::interval(ping);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -171,11 +255,15 @@ where
         fail(code::PROTO_UNSUPPORTED);
         return Err(reject("no common protocol version"));
     }
-    let wrong_hub = matches!(&side, Side::Up { hub_id } if *hub_id != hello.device_id);
-    if wrong_hub || hello.nonce.as_deref() != Some(peer_nonce.as_str()) {
+    let wrong_hub = side.hub_id().is_some_and(|id| id != hello.device_id);
+    let Some(peer_nonce) = hello
+        .nonce
+        .clone()
+        .filter(|n| !wrong_hub && nonces.peer.accepts(n))
+    else {
         fail(code::UNAUTHORIZED);
         return Err(reject("unexpected peer or unbound nonce"));
-    }
+    };
     let sig = {
         let state = shared.lock();
         let identity = state.family.identity();
@@ -197,7 +285,7 @@ where
     drop(first);
     let id = shared.lock().register(side, &hello, tx.clone());
     let _registered = Registered { shared, id };
-    let dead_after = shared.config.dead_after;
+    let dead_after = shared.config.dead_after * patience;
     // SYNC-017: anti-entropy now and then (the first tick fires at once,
     // but the handshake already exchanged vectors).
     let mut anti_entropy = tokio::time::interval(shared.config.anti_entropy);

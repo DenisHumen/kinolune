@@ -25,3 +25,5 @@
 "Open Kinolune" = "Open Kinolune";
 "Not available in this build" = "Not available in this build";
 "S%lld · E%lld" = "S%lld · E%lld";
+/* UI-078 */
+"Resumes the last title." = "Resumes the last title.";

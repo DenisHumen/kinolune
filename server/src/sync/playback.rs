@@ -38,14 +38,14 @@ impl PlaybackCache {
     }
 
     /// Keeps `frame` (the encoded `update`) unless a newer update by HLC is
-    /// already kept for the same `(profile, key)`.
-    pub(super) fn put(&mut self, update: &PlaybackUpdate, frame: Utf8Bytes, now: Instant) {
+    /// already kept for the same `(profile, key)`. Whether it did.
+    pub(super) fn put(&mut self, update: &PlaybackUpdate, frame: Utf8Bytes, now: Instant) -> bool {
         let key = (update.profile.clone(), update.key.clone());
         if let Some(old) = self.entries.get(&key)
             && old.hlc >= update.hlc
             && now.duration_since(old.seen) < self.ttl
         {
-            return;
+            return false;
         }
         if !self.entries.contains_key(&key) && self.entries.len() >= self.max {
             self.prune(now);
@@ -71,6 +71,7 @@ impl PlaybackCache {
                 live: Duration::from_millis(update.ttl_ms.unwrap_or(DEFAULT_TTL_MS)),
             },
         );
+        true
     }
 
     /// Frames still within the TTL, oldest first; drops the expired ones.

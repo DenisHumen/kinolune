@@ -14,6 +14,7 @@ import '../l10n/l10n.dart';
 import '../screens/playback.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/cards.dart' show KProgressBar;
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'device_sync.dart';
@@ -230,8 +231,25 @@ class HandoffToast extends StatelessWidget {
 /// Home banner: a title another paired device plays right now, with
 /// "Continue on this device". Hidden when nothing plays elsewhere, the
 /// title is not in this library or it already plays here.
-class HandoffBanner extends StatelessWidget {
+class HandoffBanner extends StatefulWidget {
   const HandoffBanner({super.key});
+
+  @override
+  State<HandoffBanner> createState() => _HandoffBannerState();
+}
+
+class _HandoffBannerState extends State<HandoffBanner> {
+  String? _itemId;
+  Future<LibraryItem?>? _item;
+
+  /// Read once per title: a beat comes every second (SYNC-023).
+  Future<LibraryItem?> _read(AppServices services, String id) {
+    if (id != _itemId || _item == null) {
+      _itemId = id;
+      _item = services.library.item(id);
+    }
+    return _item!;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -246,7 +264,7 @@ class HandoffBanner extends StatelessWidget {
         if (entry == null) return const SizedBox.shrink();
         return FutureBuilder<LibraryItem?>(
           key: ValueKey('handoff-${entry.itemId}'),
-          future: services.library.item(entry.itemId!),
+          future: _read(services, entry.itemId!),
           builder: (context, snap) {
             final item = snap.data;
             if (item == null) return const SizedBox.shrink();
@@ -299,6 +317,17 @@ class _BannerCard extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleMedium,
         ),
+        // SYNC-023: moves with the other device.
+        if (entry.durationMs > 0) ...[
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: KProgressBar(
+              key: const ValueKey('handoff-progress'),
+              value: (entry.positionMs / entry.durationMs).clamp(0.0, 1.0),
+            ),
+          ),
+        ],
       ],
     );
     return Padding(

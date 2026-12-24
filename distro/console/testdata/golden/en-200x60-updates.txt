@@ -9,7 +9,7 @@
                                                               Users                 │ Previous version  45.20261120.1
                                                               Log                   │ Last check        Today, 10:00
                                                               Power                 │
-                                                                                    │ What’s new in 45.20261218.1
+                                                              Command line          │ What’s new in 45.20261218.1
                                                                                     │   Faster library scans. HDMI audio fixed.
                                                                                     │
                                                                                     │ > Download update

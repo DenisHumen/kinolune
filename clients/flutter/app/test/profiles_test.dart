@@ -142,6 +142,9 @@ void main() {
   });
 
   group('ProfileController', () {
+    Matcher refused(ProfileChangeError error) =>
+        isA<ProfileChangeException>().having((e) => e.error, 'error', error);
+
     Future<ProfileController> ctl(FakeProfiles store) async {
       final c = ProfileController(store: store, preferences: _prefs());
       await c.init();
@@ -180,12 +183,40 @@ void main() {
       // The last parent PIN is not removed while a kid profile needs it.
       expect(
         () => c.setPin(c.active!.id, null),
-        throwsA(isA<ProfileChangeException>()),
+        throwsA(refused(ProfileChangeError.lastParentPin)),
       );
       expect(
         () => c.delete(c.active!.id),
         throwsA(isA<ProfileChangeException>()),
       );
+    });
+
+    // BUG-323: the refusal said to set the PIN that was being removed.
+    test('the last parent PIN stays for a lock, and says which', () async {
+      final store = FakeProfiles();
+      final c = await ctl(store);
+      final alex = c.active!.id;
+      await c.setPin(alex, '2468');
+      for (final lock in [c.setAppLock, c.setSearchLock]) {
+        await lock(true);
+        await expectLater(
+          c.setPin(alex, null),
+          throwsA(refused(ProfileChangeError.lockNeedsPin)),
+        );
+        // Another parent keeps the lock working.
+        final kim = await c.create(const ProfileSettings(name: 'Kim'));
+        await c.setPin(kim.id, '1357');
+        await c.setPin(alex, null);
+        await expectLater(
+          c.delete(kim.id),
+          throwsA(refused(ProfileChangeError.lockNeedsPin)),
+        );
+        await c.setPin(alex, '2468');
+        await c.delete(kim.id);
+        await lock(false);
+      }
+      await c.setPin(alex, null);
+      expect(c.hasParentPin, isFalse);
     });
 
     test('wrong PINs are rate limited across prompts', () async {
@@ -577,6 +608,71 @@ void main() {
     expect(leo.hideUnrated, isTrue);
     expect(leo.restrictFolders, isTrue);
     expect(s.profileControl.hidesTwitch(leo), isTrue);
+  });
+
+  testWidgets('leaving a changed profile asks first (BUG-336)', (t) async {
+    final store = FakeProfiles.demo();
+    final s = await _services(profiles: store);
+    await _open(t, s);
+    await _select(t, Section.settings);
+    await openSettingsGroup(t, 'profile');
+    await t.tap(find.byKey(const ValueKey('settings-profiles-manage')));
+    await settle(t, 6);
+    await _tapPin(t, '1234');
+    final kid = (await store.profiles()).firstWhere((p) => p.isKid);
+    final editor = find.byKey(const ValueKey('profile-editor'));
+    final dialog = find.byKey(const ValueKey('unsaved-dialog'));
+    Future<void> edit() async {
+      await t.tap(find.byKey(ValueKey('profiles-item-${kid.id}')));
+      await settle(t, 6);
+      expect(editor, findsOneWidget);
+    }
+
+    Future<bool> isKid() async =>
+        (await store.profiles()).firstWhere((p) => p.id == kid.id).isKid;
+    Future<void> toggle() async {
+      final kidSwitch = find.byKey(const ValueKey('profile-kid'));
+      await t.ensureVisible(kidSwitch);
+      await settle(t, 2);
+      await t.tap(kidSwitch);
+      await settle(t, 4);
+    }
+
+    // Nothing changed: no question.
+    await edit();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
+    expect(dialog, findsNothing);
+    expect(editor, findsNothing);
+
+    // «Back» and Esc ask, a closed question stays on the page.
+    await edit();
+    await toggle();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
+    expect(dialog, findsOneWidget);
+    await t.tapAt(const Offset(4, 4));
+    await settle(t, 6);
+    expect(dialog, findsNothing);
+    expect(editor, findsOneWidget);
+    // The menu item of the open section is a way out too.
+    await _select(t, Section.settings);
+    expect(dialog, findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('unsaved-discard')));
+    await settle(t, 6);
+    expect(editor, findsNothing);
+    expect(await isKid(), isTrue);
+
+    // «Save» in the question saves and leaves; so does the page's own.
+    await edit();
+    await toggle();
+    await t.tap(find.byType(BackButton).hitTestable());
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('unsaved-save')));
+    await settle(t, 6);
+    expect(dialog, findsNothing);
+    expect(editor, findsNothing);
+    expect(await isKid(), isFalse);
   });
 
   testWidgets('Downloads show a kid only what the kid may see, without the '

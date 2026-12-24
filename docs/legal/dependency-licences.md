@@ -3,13 +3,13 @@
 
 # Лицензии зависимостей (сгенерированная таблица)
 
-Политика, чек-лист ассетов и решения — в [`licence-audit.md`](licence-audit.md) (LEGAL-009). Эта таблица — снимок на момент генерации; в каждом релизе свежая версия и тексты лицензий Rust-крейтов кладутся в `kinolune-<версия>-licenses.tar.gz`. Cargo.lock: `ca5f09ab1fc5`.
+Политика, чек-лист ассетов и решения — в [`licence-audit.md`](licence-audit.md) (LEGAL-009). Эта таблица — снимок на момент генерации; в каждом релизе свежая версия и тексты лицензий Rust-крейтов кладутся в `kinolune-<версия>-licenses.tar.gz`. Cargo.lock: `6c9c113b4e31`.
 
 ## Сводка
 
 | Группа | Сколько | Лицензии |
 |---|---|---|
-| Rust: В приложениях (pa-frb, pa-ffi) | 643 | MIT OR Apache-2.0 — 344, MIT — 118, Apache-2.0 OR MIT — 87, Unicode-3.0 — 18, MPL-2.0 — 9, Apache-2.0 — 7, Zlib OR Apache-2.0 OR MIT — 7, Unlicense OR MIT — 6, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT — 5, BSD-3-Clause — 5, ISC — 5, Apache-2.0 OR ISC OR MIT — 3, Unlicense — 3, Zlib — 3, (MIT OR Apache-2.0) AND Unicode-3.0 — 2, BSD-2-Clause OR Apache-2.0 OR MIT — 2, BSD-3-Clause OR MIT OR Apache-2.0 — 2, CDLA-Permissive-2.0 — 2, MIT OR Apache-2.0 OR LGPL-2.1-or-later — 2, (MIT OR Apache-2.0) AND IJG — 1, 0BSD OR MIT OR Apache-2.0 — 1, Apache-2.0 (license-file) — 1, Apache-2.0 AND ISC — 1, Apache-2.0 OR BSL-1.0 — 1, BSD-2-Clause — 1, CC0-1.0 — 1, CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception — 1, CC0-1.0 OR MIT-0 OR Apache-2.0 — 1, MIT OR Apache-2.0 OR BSD-1-Clause — 1, MIT OR Apache-2.0 OR Zlib — 1, MIT OR BSD-3-Clause — 1, MIT OR Zlib OR Apache-2.0 — 1 |
+| Rust: В приложениях (pa-frb, pa-ffi) | 645 | MIT OR Apache-2.0 — 344, MIT — 118, Apache-2.0 OR MIT — 87, Unicode-3.0 — 18, MPL-2.0 — 9, Apache-2.0 — 7, Zlib OR Apache-2.0 OR MIT — 7, Unlicense OR MIT — 6, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT — 5, BSD-3-Clause — 5, ISC — 5, Apache-2.0 OR ISC OR MIT — 3, MIT OR Apache-2.0 OR Zlib — 3, Unlicense — 3, Zlib — 3, (MIT OR Apache-2.0) AND Unicode-3.0 — 2, BSD-2-Clause OR Apache-2.0 OR MIT — 2, BSD-3-Clause OR MIT OR Apache-2.0 — 2, CDLA-Permissive-2.0 — 2, MIT OR Apache-2.0 OR LGPL-2.1-or-later — 2, (MIT OR Apache-2.0) AND IJG — 1, 0BSD OR MIT OR Apache-2.0 — 1, Apache-2.0 (license-file) — 1, Apache-2.0 AND ISC — 1, Apache-2.0 OR BSL-1.0 — 1, BSD-2-Clause — 1, CC0-1.0 — 1, CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception — 1, CC0-1.0 OR MIT-0 OR Apache-2.0 — 1, MIT OR Apache-2.0 OR BSD-1-Clause — 1, MIT OR BSD-3-Clause — 1, MIT OR Zlib OR Apache-2.0 — 1 |
 | Rust: Только в сервере (pa-server) | 12 | MIT OR Apache-2.0 — 7, MIT — 4, MIT AND BSD-3-Clause — 1 |
 | Rust: Только сборка, тесты и инструменты | 62 | MIT OR Apache-2.0 — 31, MIT — 15, Apache-2.0 OR MIT — 8, Apache-2.0 — 3, Zlib OR Apache-2.0 OR MIT — 3, BSD-2-Clause OR MIT OR Apache-2.0 — 1, MIT-0 — 1 |
 | Dart/Flutter: пакеты pub.dev | 198 | BSD-3-Clause — 134, MIT — 49, Apache-2.0 — 6, Apache-2.0 AND BSD-3-Clause — 3, MPL-2.0 — 2, Apache-2.0 AND MIT AND BSD-3-Clause — 1, BSD-2-Clause — 1, MIT AND BSD-3-Clause — 1, MIT AND Zlib AND BSD-3-Clause — 1 |
@@ -98,12 +98,12 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | file | 7.0.1 | BSD-3-Clause | transitive | app, pa_library |
 | file_picker | 13.3.3 | MIT | direct main | app |
 | file_picker_darwin | 2.5.1 | MIT | transitive | app |
-| file_picker_linux | 2.0.4 | MIT | transitive | app |
-| file_picker_platform_interface | 4.2.0 | MIT | transitive | app |
+| file_picker_linux | 2.0.4 | MIT | direct main | app |
+| file_picker_platform_interface | 4.2.0 | MIT | direct main | app |
 | file_picker_web | 4.2.1 | MIT | transitive | app |
-| file_selector_linux | 0.9.4+1 | BSD-3-Clause | transitive | app |
+| file_selector_linux | 0.9.4+1 | BSD-3-Clause | direct main | app |
 | file_selector_macos | 0.9.5+2 | BSD-3-Clause | transitive | app |
-| file_selector_platform_interface | 2.7.0 | BSD-3-Clause | transitive | app |
+| file_selector_platform_interface | 2.7.0 | BSD-3-Clause | direct main | app |
 | file_selector_windows | 0.9.3+6 | BSD-3-Clause | transitive | app |
 | fixnum | 1.1.1 | BSD-3-Clause | transitive | app |
 | flutter_lints | 6.0.0 | BSD-3-Clause | direct dev | app, pa_store_billing_revenuecat |
@@ -903,6 +903,8 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | zerovec-derive | 0.11.7 | Unicode-3.0 |
 | zlib-rs | 0.6.8 | Zlib |
 | zmij | 1.0.23 | MIT |
+| zune-core | 0.5.3 | MIT OR Apache-2.0 OR Zlib |
+| zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib |
 | zvariant | 5.15.1 | MIT |
 | zvariant_derive | 5.15.1 | MIT |
 | zvariant_utils | 4.2.0 | MIT |

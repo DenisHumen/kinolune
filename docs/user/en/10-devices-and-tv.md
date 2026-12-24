@@ -29,8 +29,18 @@ The last step of the setup assistant ("Pair a device") does the same.
 
 "Paired devices" shows which ones are online. "Unpair" removes another device; "Leave" turns sync off on this device (your progress on it stays).
 
+### Syncing through your own server
+
+If you have a Kinolune server, your devices can sync through it. The server is always on, so the phone and the TV do not have to run at the same time.
+
+- A new server set up from the app connects by itself.
+- For a server set up earlier: Settings → Server → your server, sign in as the owner and press **Turn on sync**.
+
+Do this on one device. The other paired devices find the server themselves once they are on the same network as it. If the server already syncs other devices, the app says so: pair this device with one of them.
+
 ### Continue on another device
 
+- While a film or an episode plays on one device, the progress bar on its card and page moves every second on the others.
 - If another device is playing something right now, Home shows "Playing on …" → **Continue on this device**.
 - If another device got further while you are watching, Kinolune offers to jump to that time.
 - If the same video starts on another device, it pauses here. To turn this off: Settings → Playback → "Pause when another device takes over".

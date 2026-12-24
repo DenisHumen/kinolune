@@ -208,9 +208,21 @@ class HomeFeed {
   /// subscribes again whenever Home builds it anew (QA-006: when the hero
   /// appears the row moves in the list; a single-subscription source then
   /// failed with "Stream has already been listened to").
-  Stream<List<ContinueEntry>> continueRow({List<ContinueSource>? extra}) {
+  ///
+  /// The core also hands over the next episode of a finished one. That one
+  /// is in the Up Next row (BUG-318); [withNext] leaves it here for a place
+  /// that has no such row.
+  Stream<List<ContinueEntry>> continueRow({
+    List<ContinueSource>? extra,
+    bool withNext = false,
+  }) {
     final all = combineLatestLists([
-      library.continueWatching().asyncMap(_continueEntries),
+      library.continueWatching().asyncMap(
+        (rows) => _continueEntries([
+          for (final r in rows)
+            if (withNext || _started(r.$2)) r,
+        ]),
+      ),
       ...(extra ?? continueSources),
     ]).map((all) => all..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)));
     final hidden = this.hidden;
@@ -302,20 +314,28 @@ class HomeFeed {
     Progress? lastP;
     for (final e in episodes) {
       final p = await library.progress(e.id);
-      if (p != null &&
-          (lastP == null || p.updatedAt.isAfter(lastP.updatedAt))) {
+      // Opened and closed at once: not a place to go on from.
+      if (p == null || !(_finished(p) || _started(p))) continue;
+      if (lastP == null || p.updatedAt.isAfter(lastP.updatedAt)) {
         last = e;
         lastP = p;
       }
     }
     // A started episode is in the Continue row.
     if (last == null || lastP == null || !_finished(lastP)) return null;
-    // PLAY-005: the same rule the player uses for its Up Next card.
-    final next = await library.nextEpisode(last.id);
-    if (next == null) return _franchiseNext(last, lastP);
-    final np = await library.progress(next.id);
-    if (np != null && (np.watched || np.positionMs > 0)) return null;
-    return UpNextEntry(episode: next, show: show, after: lastP.updatedAt);
+    // PLAY-005: the same rule the player uses for its Up Next card; episodes
+    // watched before are passed over.
+    var next = await library.nextEpisode(last.id);
+    for (var i = 0; next != null && i < episodes.length; i++) {
+      final p = await library.progress(next.id);
+      if (p == null || !_finished(p)) {
+        if (p != null && _started(p)) return null;
+        return UpNextEntry(episode: next, show: show, after: lastP.updatedAt);
+      }
+      next = await library.nextEpisode(next.id);
+    }
+    // The show is over: what its franchise goes on with (META-044).
+    return next == null ? _franchiseNext(last, lastP) : null;
   }
 
   Future<UpNextEntry?> _franchiseNext(LibraryItem last, Progress p) async {
@@ -342,6 +362,11 @@ class HomeFeed {
           .map((items) => items.take(rowLimit).toList()),
     _ => Stream.value(const <LibraryItem>[]),
   };
+
+  /// Far enough for the Continue row.
+  static bool _started(Progress p) => p.durationMs > 0
+      ? p.positionMs / p.durationMs >= continueWatchingMin
+      : p.positionMs > 0;
 
   static bool _finished(Progress p) =>
       p.watched ||

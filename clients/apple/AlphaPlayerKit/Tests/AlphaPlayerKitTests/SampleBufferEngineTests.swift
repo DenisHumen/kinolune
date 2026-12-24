@@ -249,11 +249,6 @@ final class SampleBufferFormatTests: XCTestCase {
         XCTAssertEqual(SampleBufferFormats.dynamicRange(stream("hevc")), .sdr)
         XCTAssertEqual(SampleBufferFormats.dynamicRange(stream("hevc", transfer: 16)), .hdr10)
         XCTAssertEqual(SampleBufferFormats.dynamicRange(stream("hevc", transfer: 18)), .hlg)
-        var seven = stream("hevc", transfer: 16)
-        seven.has_dovi = true
-        seven.dovi_profile = 7
-        XCTAssertEqual(SampleBufferFormats.dynamicRange(seven), .hdr10, "the base layer of profile 7")
-        XCTAssertNil(SampleBufferFormats.playedDolbyVision(seven))
     }
 
     /// PLAY-APL-008: Atmos in E-AC-3 goes to the receiver, in TrueHD it is

@@ -38,8 +38,9 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
  * transformed <g>, not a nested <svg>: flutter_svg (the app draws these, DSN-021) does not
  * position nested <svg> elements.
  */
+let current = mark; // v3 passes its own drawing (DSN-058)
 const brand = (scheme, cx, cy, s, extra = '') => {
-  const svg = mark(scheme === 'dark' ? 'dark' : 'light');
+  const svg = current(scheme === 'dark' ? 'dark' : 'light');
   const body = svg
     .replace(/^[\s\S]*?<svg[^>]*>/, '')
     .replace(/<\/svg>\s*$/, '')
@@ -95,8 +96,9 @@ ${brand(s, 256, 190, 62)}
 <circle cx="352" cy="166" r="14" fill="${p.accent}"/><path d="M364 166 V102 l28 -8 v18 l-28 8" fill="none" stroke="${p.accent}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`,
 };
 
-/** One illustration: `scene` from SCENES, `scheme` 'dark' or 'light'. */
-export function emptyState(scene, scheme = 'dark') {
+/** One illustration: `scene` from SCENES, `scheme` 'dark' or 'light', `drawMark(scheme)` the SVG of the mark. */
+export function emptyState(scene, scheme = 'dark', drawMark = mark) {
+  current = drawMark;
   const p = SCHEMES[scheme];
   return doc(SRC, W, H, `${defs(p)}\n${base()}\n${scenes[scene](p, scheme)}`, { title: `Kinolune empty state: ${scene} (${scheme} UI)` });
 }

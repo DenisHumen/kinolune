@@ -4,10 +4,17 @@
 // `supported` answers whether there is a widget to write for, `publish`
 // writes the snapshot and answers with the posters it lacks, `clear` takes it
 // away. The rules of what may be shown are in Dart.
-import Flutter
-import UIKit
+// UI-078: a member of the Mac app, too (its widget is on the desktop).
 import WidgetKit
 import os
+
+#if os(macOS)
+import AppKit
+import FlutterMacOS
+#else
+import Flutter
+import UIKit
+#endif
 
 final class ContinueWidgetBridge: NSObject {
   static let shared = ContinueWidgetBridge()
@@ -26,15 +33,20 @@ final class ContinueWidgetBridge: NSObject {
     store: ContinueStore? = ContinueWidgetBridge.sharedStore(),
     reload: @escaping () -> Void = {
       WidgetCenter.shared.reloadTimelines(ofKind: ContinueWidgetBridge.kind)
+      #if os(iOS)
+      if #available(iOS 18.0, *) {
+        ControlCenter.shared.reloadControls(ofKind: ContinueTitleIntent.controlKind)
+      }
+      #endif
     }
   ) {
     self.store = store
     self.reload = reload
   }
 
-  /// The widget needs iOS 17 and the App Group.
+  /// The widget needs iOS 17 and the App Group, on a Mac macOS 14.
   static func sharedStore() -> ContinueStore? {
-    guard #available(iOS 17.0, *) else { return nil }
+    guard #available(iOS 17.0, macOS 14.0, *) else { return nil }
     return ContinueStore.shared()
   }
 
@@ -56,8 +68,10 @@ final class ContinueWidgetBridge: NSObject {
         result(nil)
         return
       }
+      #if os(iOS)
       // The app may be on its way to sleep.
       let task = UIApplication.shared.beginBackgroundTask(withName: "continue-widget")
+      #endif
       queue.async { [reload] in
         let answer: Any?
         do {
@@ -82,7 +96,9 @@ final class ContinueWidgetBridge: NSObject {
         }
         DispatchQueue.main.async {
           result(answer)
+          #if os(iOS)
           UIApplication.shared.endBackgroundTask(task)
+          #endif
         }
       }
     default:
@@ -107,9 +123,18 @@ final class ContinueWidgetBridge: NSObject {
     var posters: [String: Data] = [:]
     for (name, data) in args["posters"] as? [String: FlutterStandardTypedData] ?? [:]
     where isName(name) {
-      posters[name] = UIImage(data: data.data)?.jpegData(compressionQuality: 0.8)
+      posters[name] = jpeg(data.data)
     }
     return (snapshot, posters)
+  }
+
+  private static func jpeg(_ png: Data) -> Data? {
+    #if os(macOS)
+    return NSBitmapImageRep(data: png)?
+      .representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+    #else
+    return UIImage(data: png)?.jpegData(compressionQuality: 0.8)
+    #endif
   }
 
   /// A plain file name, never a path.
