@@ -63,6 +63,10 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneSystemIndex") {
       SystemIndexBridge.shared.attach(registrar.messenger())
     }
+    // UI-082: the title on screen for the other devices (Handoff).
+    if let registrar = registry.registrar(forPlugin: "KinoluneTitleHandoff") {
+      TitleHandoffBridge.shared.attach(registrar.messenger())
+    }
     // UI-078: the quick actions of the icon and the button of Control Center.
     if let registrar = registry.registrar(forPlugin: "KinoluneQuickActions") {
       QuickActions.shared.attach(registrar.messenger())

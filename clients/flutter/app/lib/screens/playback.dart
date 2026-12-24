@@ -72,6 +72,8 @@ import '../widgets/k_overlays.dart';
 /// devices where the title is; a newer position of another device wins
 /// over [startPositionMs] unless [fromStart]. The progress saves are also
 /// the heartbeats of the session ([HandoffController.report]).
+/// [positionAtMs] is when [startPositionMs] was true, if another device
+/// handed it over (UI-082): anything saved later wins.
 ///
 /// Without [askVersion] a movie with several versions plays its default one:
 /// another device asked for it (EXT-002). Media3 is not used then: it tells
@@ -94,6 +96,7 @@ Future<void> playVideo(
   bool Function()? wanted,
   int startPositionMs = 0,
   bool fromStart = false,
+  int? positionAtMs,
   ServerTranscode? transcode,
   bool askVersion = true,
   void Function(Unplayable reason)? onUnplayable,
@@ -131,6 +134,7 @@ Future<void> playVideo(
     item,
     startPositionMs,
     fromStart: fromStart,
+    requestedAtMs: positionAtMs,
   );
   if (!context.mounted || dropped()) return;
   var request = await _request(
@@ -231,7 +235,7 @@ Future<void> playVideo(
           engineFactory: engineRef.wrap(
             display.wrap(
               passthrough.wrap(
-                handoff.engineFactory(services.playerEngineFactory),
+                handoff.engineFactory(services.filmEngineFactory),
               ),
             ),
           ),
@@ -385,6 +389,7 @@ Future<PlayRequest> _request(
             for (final s in title.streams)
               if (s.language.isNotEmpty) s.id: s.language,
           },
+    fileFacts: await appleEngineFacts(services, item, uri),
   );
 }
 
@@ -899,8 +904,8 @@ Future<void> playLooseFile(
     context,
     request,
     engineFactory: known
-        ? services.handoff.engineFactory(services.playerEngineFactory)
-        : null,
+        ? services.handoff.engineFactory(services.filmEngineFactory)
+        : services.filmEngineFactory,
     loadNext: _openedLoader(services, l, after, reporter, null, trakt),
   );
   if (!known) return;

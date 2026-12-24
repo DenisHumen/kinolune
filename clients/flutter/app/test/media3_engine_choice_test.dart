@@ -9,7 +9,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/integration/player.dart' show AppleEngine;
 import 'package:kinolune/screens/playback_media3.dart';
+
+import 'support/test_app.dart';
 
 const _avi = TechInfo(
   container: 'avi',
@@ -62,6 +65,44 @@ void main() {
     expect(media3PlaysDisc(null), isTrue);
     expect(media3PlaysDisc(disc()), isFalse);
     expect(media3PlaysDisc(disc(uhd: true)), isTrue);
+  });
+
+  group('appleEngineFacts', () {
+    const channel = MethodChannel(AppleEngine.channelName);
+    final messenger =
+        TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+
+    test('only with the Apple engine on; of its own file only', () async {
+      final item = _item('/media/film.mkv');
+      final s = await demoServices(
+        library: FakeLibrary.items(
+          [item],
+          details: const {
+            'm1': ItemDetails(tech: TechInfo(videoCodec: 'hevc', bitDepth: 10)),
+          },
+        ),
+      );
+      expect(await appleEngineFacts(s, item, item.playbackUri), isEmpty);
+
+      messenger.setMockMethodCallHandler(channel, (call) async => true);
+      await AppleEngine.probe(supported: true);
+      addTearDown(() async {
+        messenger.setMockMethodCallHandler(channel, null);
+        await AppleEngine.probe(supported: true);
+      });
+      s.appleEngine.value = true;
+      expect(
+        await appleEngineFacts(s, item, item.playbackUri),
+        allOf(
+          containsPair('video_codec', 'hevc'),
+          containsPair('bit_depth', 10),
+          isNot(contains('video_profile')),
+        ),
+      );
+      expect(await appleEngineFacts(s, item, '/media/other.mkv'), {
+        'file_name': '/media/other.mkv',
+      });
+    });
   });
 
   group('media3Chosen', () {

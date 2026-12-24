@@ -527,6 +527,8 @@ python3 tools/roadmap/roadmap.py progress --platforms
 | PLAY-672 | PLAY-DSK-003: фильм HDR10 или HLG на весь экран, в Windows включено «Использовать HDR» → монитор показывает настоящий HDR, управление и субтитры поверх; выход из полного экрана или выключение HDR → обычная картинка с того же места | — | — | — | — | — | — | ✅ 2026-12-22 | — |
 | PLAY-673 | PLAY-DSK-003: фильм в Dolby Vision профиля 5 в окне, в мини-окне и на весь экран, на мониторе с HDR и без → естественные цвета (без фиолетового и зелёного) | — | — | — | — | — | ✅ 2026-12-23 | ✅ 2026-12-22 | ⬜ |
 | PLAY-674 | PLAY-DSK-010: фильм 4K в окне и на весь экран, менять размер окна, в том числе на паузе → картинка чёткая, без чёрных вспышек, полос по краям и искажения пропорций; в статистике декодер d3d11va | — | — | — | — | — | — | ⬜ | — |
+| PLAY-675 | PLAY-APL-014: включён «Новый движок плеера», файл, который он не играет → фильм сам идёт прежним движком с того же места, с той же дорожкой и громкостью | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
+| PLAY-676 | PLAY-APL-014: включён «Новый движок плеера», iPhone → «Картинка в картинке» (`osd-pip`) или выход из приложения открывает системное окно; возврат продолжает фильм, крестик ставит на паузу; управление в приложении остаётся | — | — | ⬜ | ⬜ | — | — | — | — |
 | PLAY-677 | PLAY-DSK-003: фильм HDR10 или HLG на Mac, в окне, в мини-окне и на весь экран → яркие места ярче белого цвета интерфейса, управление и субтитры поверх; после закрытия яркость экрана возвращается | — | — | — | — | — | ✅ 2026-12-23 | — | — |
 
 Автотесты: PLAY-730 — `pa_player/test/player_end_test.dart`, `pa_player/test/player_end_libmpv_test.dart`; PLAY-107, PLAY-108 — `pa_player/test/playback_error_test.dart`, `pa_player/test/playback_error_libmpv_test.dart`; PLAY-01, PLAY-02, PLAY-03, PLAY-04, PLAY-10, PLAY-19, PLAY-20, PLAY-21, PLAY-22, PLAY-33, PLAY-37 — `pa_player/test/player_screen_test.dart`; PLAY-01, PLAY-02 — `pa_player/test/playback_session_test.dart`; PLAY-03, PLAY-05, PLAY-07, PLAY-08, PLAY-14, PLAY-16, PLAY-17, PLAY-18, PLAY-21, PLAY-23, PLAY-27, PLAY-28, PLAY-30, PLAY-33, PLAY-34, PLAY-35, PLAY-38 — `pa_player/test/osd_test.dart`; PLAY-39, PLAY-41 — `pa_player/test/media_session_test.dart`; PLAY-44 — `app/test/discs_parts_test.dart`, `app/test/file_browser_test.dart`; PLAY-45 — `app/test/music_queue_test.dart`; PLAY-91, PLAY-92, PLAY-93 — `pa_player/test/playback_stats_test.dart`, `app/test/playback_stats_test.dart`. PLAY-100 — `pa_player/test/playback_stats_test.dart`. PLAY-101 — `pa_player/test/netem_libmpv_test.dart` на настоящем libmpv под Linux (netem в одноразовом контейнере, `tools/qa/netem/run.sh`, workflow `netem.yml`).
@@ -2569,8 +2571,9 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | PROF-41 | Карточка фильма или сериала: полоса (`item-achievements`), только если у тайтла есть достижения | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | PROF-42 | Переключатели «Показывать окно при открытии» (`achievements-window`) и «Звук при открытии» (`achievements-sound`) | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | PROF-43 | Настройки → «О приложении» → расширенные → «Экспериментальные функции» → «Достижения» (`settings-experimental-achievements`): сначала выкл., ничего не видно; вкл. → строка в профиле, окна о старом нет; выкл. → всё исчезло | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| PROF-51 | Там же → «Новый движок плеера» (`settings-experimental-apple-engine`): есть только в сборке для Mac и iPhone с движком, сначала выкл.; вкл. → фильмы и серии играют через него, музыка и Twitch — как раньше; выкл. → следующий фильм снова играет прежний движок | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
 
-Автотесты: PROF-37 – PROF-43 — `app/test/achievements_test.dart` (звук не проверяется).
+Автотесты: PROF-37 – PROF-43 — `app/test/achievements_test.dart` (звук не проверяется); переключатель PROF-51 — `app/test/apple_engine_setting_test.dart`, сам движок — `pa_player/test/apple_engine_test.dart`.
 
 ## 19. Синхронизация и сопряжение
 
@@ -2861,6 +2864,19 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | SIRI-04 | Блокировка приложения, блокировка поиска, PIN профиля или детский профиль → названий нет в Spotlight и «Командах»; «Продолжить просмотр» — только после PIN; выключить → вернулись | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
 
 Автотесты: отбор, порции и блокировки — `app/test/system_index_test.dart`; ссылки — `app/test/app_links_test.dart`; каталог и поиск названий — `app/darwin/RunnerTests/SystemIndexTests.swift` (в CI не запускаются).
+
+### Handoff между устройствами Apple (UI-082)
+
+Нужны два устройства одного iCloud и сборки с подписью одной команды.
+
+| ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| HOFF-01 | Страница фильма или сериала открыта → на другом устройстве значок Kinolune; нажать → та же страница | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
+| HOFF-02 | Фильм или серия идёт → на другом устройстве продолжается с той же минуты; если там смотрели позже — с более новой | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
+| HOFF-03 | Такого названия здесь нет → «В этой медиатеке такого названия нет», ничего не открылось (`handoff-not-here`) | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
+| HOFF-04 | Закрыть страницу или фильм, включить блокировку приложения, PIN профиля или детский профиль → значка на другом устройстве нет | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
+
+Автотесты: ключи, что и когда предлагается, позиция и приём — `app/test/title_handoff_test.dart`; активность системы — `app/darwin/RunnerTests/TitleHandoffTests.swift` (в CI не запускаются).
 
 ### «Продолжить» вокруг приложения: Mac, значок, Пункт управления (UI-078)
 

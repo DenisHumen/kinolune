@@ -39,6 +39,8 @@ export 'package:pa_player/pa_player.dart'
         PaPlayerStrings,
         PlayerEngine,
         PlayerEngineFactory,
+        // PLAY-APL-014 films on our own Apple engine
+        AppleEngine,
         UpNextItem,
         ensurePaPlayerInitialized,
         // SUB-023 the sound of an achievement

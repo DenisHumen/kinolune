@@ -52,3 +52,6 @@ app.*.map.json
 
 # Local golden-test failure dumps (flutter test writes them next to the test)
 test/failures/
+
+# Our Apple engine in a local build (packaging/app/apple-engine.sh).
+/pubspec_overrides.yaml

@@ -1838,19 +1838,30 @@ class MediaKitEngine
 /// host destroys a Flutter engine that outlived its activity only after the
 /// libmpv players in it are gone; a player left running would call back
 /// into the dead isolate and crash the process. A computer asks before it
-/// quits (BUG-253), with the same end if a film is still on.
+/// quits (BUG-253), with the same end if a film is still on. An engine that
+/// can hand its film to libmpv ends with them ([disposeToo]).
 class EngineShutdown {
   EngineShutdown._();
 
   static const channelName = 'app.kinolune/engine';
   static bool _listening = false;
 
+  /// Disposes the engines that are not [MediaKitEngine]s (PLAY-APL-014). By
+  /// the time it returns, before its future is done, none of them may make a
+  /// [MediaKitEngine] any more.
+  static Future<void> Function()? disposeToo;
+
+  /// Every film ends. Together: one that hangs does not keep the others.
+  @visibleForTesting
+  static Future<void> disposeAll() =>
+      Future.wait([?disposeToo?.call(), MediaKitEngine.disposeAll()]);
+
   static void ensureListening() {
     if (_listening || kIsWeb || Platform.isIOS) return;
     if (Platform.environment.containsKey('FLUTTER_TEST')) return;
     _listening = true;
     if (!Platform.isAndroid) {
-      onExit(MediaKitEngine.disposeAll);
+      onExit(disposeAll);
       return;
     }
     const MethodChannel(channelName).setMethodCallHandler((call) async {

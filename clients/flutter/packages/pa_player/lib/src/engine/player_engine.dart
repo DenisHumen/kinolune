@@ -386,6 +386,14 @@ abstract interface class StreamLanguageEngine {
   void setStreamLanguages(Map<int, String> bySourceId);
 }
 
+/// An engine that chooses how to play a file by what the library knows about
+/// it (PLAY-APL-014). Optional like [StatsEngine].
+abstract interface class FileFactsEngine {
+  /// [PlayRequest.fileFacts] of the file opened next; empty: nothing is
+  /// known.
+  void setFileFacts(Map<String, Object?> facts);
+}
+
 /// An engine whose playlist can be edited while it plays (MUS-003): the
 /// music queue inserts, removes and reorders tracks without reopening the
 /// playing one (no gap, no restart). Optional like [StatsEngine]: for
