@@ -149,6 +149,9 @@ Future<void> main(List<String> args) async {
   if (performance == PaPerformanceProfile.full) await PaLiquidGlass.preload();
   // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
   Haptics.instance.supported = formFactor == FormFactor.phone;
+  // PLAY-023: a film's bass in the hand; on by itself on the iPhone only.
+  FilmHaptics.instance.onByDefault = Platform.isIOS;
+  unawaited(FilmHaptics.instance.detect());
   // UI-065: soft interface sounds, on by default on TV only (Android plays
   // them; elsewhere the backend is silent); never over a video.
   UiSounds.instance

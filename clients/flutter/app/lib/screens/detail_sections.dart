@@ -1151,6 +1151,7 @@ Future<void> playExtra(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => PlayerScreen(
+        filmHaptics: true,
         request: PlayRequest(
           uri: extra.playbackUri,
           title: '${item.title}  ${extra.title}',
