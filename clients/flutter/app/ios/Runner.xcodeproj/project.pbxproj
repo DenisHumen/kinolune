@@ -35,6 +35,8 @@
 		A4CF50513C2211745FE87BE5 /* RemoteActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0A1F2EF30769E8AA5C8357 /* RemoteActivityWidget.swift */; };
 		D99D51BFC05682601DABA210 /* RemoteActivityShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0EDD0588E5878C9B615AF6 /* RemoteActivityShared.swift */; };
 		EA8826A844046644245FFF54 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9007FF9FC3768FDDBFA44788 /* Localizable.strings */; };
+		9A1B2C3D4E5F600000001302 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000001301 /* PrivacyInfo.xcprivacy */; };
+		9A1B2C3D4E5F600000001304 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000001303 /* PrivacyInfo.xcprivacy */; };
 		9A1B2C3D4E5F6000000A4001 /* ContinueShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */; };
 		9A1B2C3D4E5F6000000A4002 /* ContinueShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */; };
 		9A1B2C3D4E5F6000000A4004 /* ContinueWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4005 /* ContinueWidget.swift */; };
@@ -141,6 +143,8 @@
 		D35B1277835CFE4202428203 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		D6299ED0043988F73AF57159 /* uk */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = RemoteActivity.xcconfig; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000001301 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000001303 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueShared.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000A4005 /* ContinueWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWidget.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000A4007 /* ContinueWidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWidgetBridge.swift; sourceTree = "<group>"; };
@@ -279,6 +283,7 @@
 			children = (
 				97C146FA1CF9000F007C117D /* Main.storyboard */,
 				97C146FD1CF9000F007C117D /* Assets.xcassets */,
+				9A1B2C3D4E5F600000001301 /* PrivacyInfo.xcprivacy */,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
 				97C147021CF9000F007C117D /* Info.plist */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
@@ -312,6 +317,7 @@
 				9A1B2C3D4E5F60000078B005 /* ContinueControl.swift */,
 				8572969994CA717A481F68E2 /* Info.plist */,
 				F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */,
+				9A1B2C3D4E5F600000001303 /* PrivacyInfo.xcprivacy */,
 				9007FF9FC3768FDDBFA44788 /* Localizable.strings */,
 			);
 			name = RemoteActivity;
@@ -459,6 +465,7 @@
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+				9A1B2C3D4E5F600000001302 /* PrivacyInfo.xcprivacy in Resources */,
 				9A1B2C3D4E5F60000007700E /* Localizable.strings in Resources */,
 				9A1B2C3D4E5F600000077013 /* AppShortcuts.strings in Resources */,
 			);
@@ -469,6 +476,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EA8826A844046644245FFF54 /* Localizable.strings in Resources */,
+				9A1B2C3D4E5F600000001304 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

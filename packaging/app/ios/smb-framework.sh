@@ -28,6 +28,14 @@ done
 
 mkdir -p "$out"
 rm -rf "$out/smb2.xcframework"
-xcodebuild -create-xcframework -framework "$dev/smb2.framework" -framework "$sim/smb2.framework" \
+# PKG-013: with our privacy manifest; the outputs of tools/libsmb2 stay as built.
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+for slice in dev sim; do
+    mkdir "$stage/$slice"
+    cp -R "${!slice}/smb2.framework" "$stage/$slice/"
+    cp "$ROOT/packaging/app/apple/smb2.xcprivacy" "$stage/$slice/smb2.framework/PrivacyInfo.xcprivacy"
+done
+xcodebuild -create-xcframework -framework "$stage/dev/smb2.framework" -framework "$stage/sim/smb2.framework" \
     -output "$out/smb2.xcframework" >&2
 echo "smb-framework.sh: wrote $out/smb2.xcframework" >&2

@@ -136,6 +136,8 @@ flutter:
   assets:
     - assets/anime-db/
     - assets/brand/
+    # PKG-013: clips.json and, in store builds, the clips (tools/demo/clips.py).
+    - assets/demo-clips/
     - assets/demo-films/
     # DSN-021: copies of design/brand/export/empty-states (npm run brand:apply).
     - assets/empty-states/dark/
