@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# CI-006: the native Android modules (clients/android). `Core and JUnit` builds
+# the core for the emulator, the test media and runs the JVM tests (player,
+# audio, display); then the instrumented tests of the Media3 player and of the
+# Keystore secrets run on two emulators, a phone and a TV. Android TV images for
+# API 34 exist only as x86 and arm64, and the core has no x86 build, so the TV
+# is API 36. pa-core-android itself (all ABIs, the AAR) is in android-core.yml.
+#
+# Read-only token, no secrets, every third-party action pinned to a full SHA.
+name: Android (native modules)
+
+on:
+  # CI-017: heavy — not on PRs; nightly and by hand.
+  workflow_dispatch:
+  schedule:
+    - cron: "30 1 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  # Per branch: a manual re-run replaces the running one.
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  # Keep in sync with android-core.yml.
+  NDK_VERSION: "29.0.14206865"
+  CARGO_NDK_VERSION: "4.1.2"
+
+jobs:
+  # Prebuilt by recipe hash (ADR-0119): a build only after the recipe changed.
+  native:
+    name: libmpv
+    uses: ./.github/workflows/libmpv.yml
+    with:
+      release: true
+
+  core:
+    name: Core and JUnit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: "9.9.1"
+      - name: Gradle network retries (CI-013)
+        run: "$GITHUB_WORKSPACE/tools/ci/gradle-network.sh"
+      - name: Unit tests of the results check
+        run: python3 -m unittest discover -s tools/ci -p 'test_android_results.py' -v
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install cargo-ndk and the NDK
+        run: |
+          cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-36"
+      - name: Core for the emulators
+        env:
+          # CoreDataSourceTest reads from the core's test server.
+          PA_TESTING: "1"
+        run: tools/bindings/build-aar.sh --debug x86_64
+      - name: JUnit (player, audio, display)
+        run: gradle -p clients/android/player testDebugUnitTest -PpaGenDir="$PWD/target/android" --console=plain
+      # Also fills the Gradle cache the emulator jobs read: Maven Central
+      # refuses bursts from GitHub's runners (429).
+      - name: Test APKs build
+        run: |
+          for module in player secrets; do
+            gradle -p "clients/android/$module" assembleDebugAndroidTest -PpaGenDir="$PWD/target/android" --console=plain
+          done
+      - name: Test media
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-dejavu-core
+          clients/android/player/tools/make-fixtures.sh "$RUNNER_TEMP/android/fixtures"
+          mv target/android "$RUNNER_TEMP/android/gen"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-test-inputs
+          path: ${{ runner.temp }}/android
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: android-junit
+          path: clients/android/player/build/reports/tests
+          retention-days: 7
+          if-no-files-found: ignore
+
+  device:
+    name: ${{ matrix.name }}
+    needs: [native, core]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Phone, API 34
+            id: phone
+            api: 34
+            target: default
+            profile: pixel_6
+          - name: Android TV, API 36
+            id: tv
+            api: 36
+            target: android-tv
+            profile: tv_1080p
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-test-inputs
+          path: ${{ runner.temp }}/android
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libmpv-android-x86_64
+          path: ${{ runner.temp }}/libmpv
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: media3-ffmpeg-android-x86_64
+          path: ${{ runner.temp }}/media3-ffmpeg
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: "9.9.1"
+          cache-read-only: true
+      - name: Gradle network retries (CI-013)
+        run: "$GITHUB_WORKSPACE/tools/ci/gradle-network.sh"
+      - name: Our libmpv (libass) for the test APK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" >/dev/null
+          tools/mpv/bundle.sh android "$RUNNER_TEMP/jni" "$RUNNER_TEMP/libmpv"
+      # Before the emulator boots, with a pause between tries longer than
+      # Gradle's own.
+      - name: Gradle dependencies
+        run: |
+          for module in player secrets; do
+            for try in 1 2 3; do
+              gradle -p "clients/android/$module" assembleDebugAndroidTest --console=plain \
+                -PpaGenDir="$RUNNER_TEMP/android/gen" && break
+              [ "$try" -lt 3 ] || exit 1
+              sleep 120
+            done
+          done
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Instrumented tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          disk-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: tools/ci/android-instrumented.sh "$RUNNER_TEMP/android" "$RUNNER_TEMP/jni" "$RUNNER_TEMP/media3-ffmpeg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: android-results-${{ matrix.id }}
+          path: |
+            clients/android/*/build/outputs/androidTest-results
+            clients/android/*/build/reports/androidTests
+          retention-days: 7
+          if-no-files-found: warn
