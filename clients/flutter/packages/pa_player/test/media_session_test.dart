@@ -126,6 +126,42 @@ void main() {
       expect(s.session.last.method, 'clear');
     });
 
+    test('UI-081: changes tell of the state, not of the playhead', () async {
+      final s = _System();
+      var told = 0;
+      s.media.changes.addListener(() => told++);
+      final c = s.media.claim((_, _) {})..update(_info('Song'));
+      await Future<void>.delayed(Duration.zero);
+      expect(told, 1);
+      c.update(_info('Song', position: const Duration(seconds: 1)));
+      await Future<void>.delayed(Duration.zero);
+      expect(told, 1);
+      c.update(_info('Song', playing: false));
+      await Future<void>.delayed(Duration.zero);
+      expect(told, 2);
+      c.release();
+      await Future<void>.delayed(Duration.zero);
+      expect(told, 3);
+    });
+
+    test('UI-081: a jump stays inside the song', () {
+      final s = _System();
+      expect(s.media.canSeek, isFalse);
+      s.media.seekBy(forward: true); // nothing plays
+      final to = <Duration?>[];
+      final c = s.media.claim((_, position) => to.add(position));
+      c.update(_info('Song', position: const Duration(seconds: 4)));
+      s.media.seekBy(forward: true);
+      s.media.seekBy(forward: false);
+      c.update(_info('Song', position: const Duration(seconds: 175)));
+      s.media.seekBy(forward: true);
+      expect(to, const [
+        Duration(seconds: 14),
+        Duration.zero,
+        Duration(minutes: 3),
+      ]);
+    });
+
     test('position ticks are sent only when the system would drift', () {
       final s = _System();
       final c = s.media.claim((_, _) {});
@@ -347,6 +383,56 @@ void main() {
         containsPair('autoEnter', false),
       );
     });
+
+    testWidgets('UI-081: the menu bar jumps, opens the tracks and sets the '
+        'volume', (t) async {
+      final (s, engine) = await open(t);
+      expect(s.media.canSeek, isTrue);
+      s.media.seekBy(forward: true);
+      expect(engine.calls.last, 'seek:10000');
+
+      final controls = s.media.active!.controls!;
+      final state = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      controls.openSubtitles!();
+      await t.pump();
+      expect(state.osd.panel, OsdPanel.subtitles);
+      controls.openAudio!();
+      await t.pump();
+      expect(state.osd.panel, OsdPanel.audio);
+      controls.openAudio!();
+      await t.pump();
+      expect(state.osd.panel, OsdPanel.none);
+
+      final volume = engine.state.value.volume;
+      controls.changeVolume!(-5);
+      await t.pump();
+      expect(engine.state.value.volume, volume - 5);
+      controls.toggleMute!();
+      await t.pump();
+      expect(engine.state.value.volume, 0);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('UI-081: ⌘ and a key is the menu bar\'s', (t) async {
+      final (_, engine) = await open(t);
+      final before = engine.calls.length;
+      await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      for (final key in [
+        LogicalKeyboardKey.keyK,
+        LogicalKeyboardKey.keyL,
+        LogicalKeyboardKey.keyM,
+      ]) {
+        await t.sendKeyEvent(key);
+      }
+      await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await t.pump();
+      expect(engine.calls, hasLength(before));
+      await t.sendKeyEvent(LogicalKeyboardKey.keyL);
+      expect(engine.calls.last, 'seek:10000');
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('PiP shows only the picture; closing it pauses', (t) async {
       final (s, engine) = await open(t);
