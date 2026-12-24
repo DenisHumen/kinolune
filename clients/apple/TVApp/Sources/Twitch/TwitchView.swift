@@ -24,6 +24,8 @@ struct TwitchView: View {
         .v2Background()
         .task { await twitch.follow() }
         .fullScreenCover(isPresented: $signsIn) { TwitchLoginView().environmentObject(twitch) }
+        // A Top Shelf card opens elsewhere: not under the sign-in (BUG-261).
+        .onChange(of: router.selection) { _, tab in if tab != .twitch { signsIn = false } }
     }
 
     private var header: some View {

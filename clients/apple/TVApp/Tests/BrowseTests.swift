@@ -35,6 +35,26 @@ final class BrowseTests: XCTestCase {
         XCTAssertTrue(HomeContent().isEmpty)
     }
 
+    // BUG-261: a card that keeps the focus shows what the last load read.
+    func testTheFocusedItemIsTheOneOfTheRowsNow() {
+        let raw = TVItem(id: "m1", kind: .movie, title: "a.file.name")
+        var known = raw
+        known.title = "A"
+        known.overview = "About A."
+        known.backdropURL = URL(string: "https://example.com/a.jpg")
+        known.progress = 0.6
+        let other = TVItem(id: "m2", kind: .movie, title: "B")
+        let home = HomeContent(recentMovies: [other, known])
+        XCTAssertEqual(home.shown(focused: raw), known)
+        // Gone, or nothing had the focus yet: the hero.
+        XCTAssertEqual(home.shown(focused: TVItem(id: "m9", kind: .movie, title: "C")), home.hero)
+        XCTAssertEqual(home.shown(focused: nil), home.hero)
+        XCTAssertNil(HomeContent().shown(focused: raw))
+        // The grids look it up in their list.
+        XCTAssertEqual([other, known].current(raw), known)
+        XCTAssertNil([other].current(raw))
+    }
+
     func testOnlyWebImagesAreShown() {
         XCTAssertNotNil(TVItem.imageURL("https://example.com/p.jpg"))
         XCTAssertNotNil(TVItem.imageURL("http://192.168.1.2/p.jpg"))
@@ -148,6 +168,58 @@ final class BrowseTests: XCTestCase {
         XCTAssertFalse(model.home.recentMovies.contains { $0.id == "m3" })
     }
 
+    // BUG-261: another profile whose lists cannot be read sees nothing of
+    // the one before.
+    @MainActor
+    func testAnotherProfileLeavesNothingBehind() async {
+        let library = ShrinkingLibrary()
+        let model = BrowseModel { library }
+        await model.load()
+        XCTAssertFalse(model.movies.isEmpty)
+        library.breakHome()
+        model.clear()
+        await model.load()
+        guard case .failed = model.phase else { return XCTFail("\(model.phase)") }
+        XCTAssertTrue(model.home.isEmpty)
+        XCTAssertTrue(model.movies.isEmpty)
+        XCTAssertTrue(model.shows.isEmpty)
+    }
+
+    // BUG-261: a load that began for the profile before (a scan ended) is
+    // dropped when it ends after the switch.
+    @MainActor
+    func testAReadOfTheProfileBeforeIsDropped() async throws {
+        let library = ShrinkingLibrary()
+        let model = BrowseModel { library }
+        library.holdHome(true)
+        let old = Task { await model.load() }
+        for _ in 0 ..< 500 where !library.homeAsked { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(library.homeAsked)
+        model.clear()
+        library.holdHome(false)
+        await old.value
+        XCTAssertTrue(model.home.isEmpty)
+        XCTAssertTrue(model.movies.isEmpty)
+        await model.load()
+        XCTAssertFalse(model.movies.isEmpty)
+    }
+
+    // BUG-261: the profile is switched in the library the lists come from.
+    @MainActor
+    func testOverlappingLoadsKeepOneLibrary() async {
+        let model = BrowseModel { ShrinkingLibrary() }
+        let loads = (0 ..< 2).map { _ in
+            Task { () -> ObjectIdentifier in
+                await model.load()
+                return ObjectIdentifier(model.library as AnyObject)
+            }
+        }
+        let first = await loads[0].value
+        let second = await loads[1].value
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(model.phase, .ready)
+    }
+
     @MainActor
     func testLoadReadsTheListsAgain() async {
         let library = ShrinkingLibrary()
@@ -165,6 +237,15 @@ private final class ShrinkingLibrary: LibraryBrowsing, @unchecked Sendable {
     private let base = FixtureLibrary()
     private let lock = NSLock()
     private var gone: Set<String> = []
+    private var broken = false
+    private var held = false
+    private var asked = false
+
+    /// Home cannot be read any more.
+    func breakHome() { lock.withLock { broken = true } }
+    /// Home answers only once it is let go.
+    func holdHome(_ on: Bool) { lock.withLock { held = on } }
+    var homeAsked: Bool { lock.withLock { asked } }
 
     func remove(_ id: String) { lock.withLock { _ = gone.insert(id) } }
 
@@ -173,6 +254,10 @@ private final class ShrinkingLibrary: LibraryBrowsing, @unchecked Sendable {
     }
 
     func home(rowLimit: Int) throws -> HomeContent {
+        struct Broken: Error {}
+        lock.withLock { asked = true }
+        while lock.withLock({ held }) { Thread.sleep(forTimeInterval: 0.01) }
+        if lock.withLock({ broken }) { throw Broken() }
         var home = try base.home(rowLimit: rowLimit)
         home.continueWatching = keep(home.continueWatching)
         home.recentMovies = keep(home.recentMovies)

@@ -598,6 +598,7 @@ class CloudSyncState {
     this.devices = 0,
     this.readOnly = false,
     this.pending = 0,
+    this.retryAfter,
   });
 
   static const off = CloudSyncState();
@@ -618,6 +619,9 @@ class CloudSyncState {
 
   /// Own changes not in the cloud yet.
   final int pending;
+
+  /// The server is busy and wants no round before this (BUG-246).
+  final Duration? retryAfter;
 }
 
 /// Pairing and sync of this app.
@@ -673,11 +677,14 @@ abstract class DeviceSync {
 
   /// One round of cloud sync against [baseUrl] with a Kinolune+ service
   /// token for `sync` of [accountId] (the core signs each request with
-  /// this device's key).
+  /// this device's key). [heard]: the last number of the open event stream,
+  /// so that only what changed is asked for (BUG-246); null looks at
+  /// everything.
   Future<CloudSyncState> cloudSyncNow({
     required Uri baseUrl,
     required String accountId,
     required String serviceToken,
+    int? heard,
   });
 
   /// One round of folder sync now (rounds also run on their own: every
@@ -886,6 +893,7 @@ class NoDeviceSync implements DeviceSync {
     required Uri baseUrl,
     required String accountId,
     required String serviceToken,
+    int? heard,
   }) async => CloudSyncState.off;
   @override
   Future<int> outboxPending() async => 0;
@@ -1221,6 +1229,10 @@ class CoreDeviceSync implements DeviceSync {
     devices: s.devices,
     readOnly: s.readOnly,
     pending: s.pending.toInt(),
+    retryAfter: switch (s.retryAfterMs) {
+      final ms? => Duration(milliseconds: ms.toInt()),
+      null => null,
+    },
   );
 
   @override
@@ -1242,12 +1254,14 @@ class CoreDeviceSync implements DeviceSync {
     required Uri baseUrl,
     required String accountId,
     required String serviceToken,
+    int? heard,
   }) => _call(
     () async => _cloud(
       await _core.cloudSyncNow(
         baseUrl: baseUrl.toString().replaceAll(RegExp(r'/+$'), ''),
         accountId: accountId,
         serviceToken: serviceToken,
+        heard: heard,
       ),
     ),
   );

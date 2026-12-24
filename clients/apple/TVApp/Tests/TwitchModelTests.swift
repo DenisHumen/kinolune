@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // TV-012: the Twitch section without the network: the sign-in with a code,
 // chat moderation, readable colours of the chat.
+import AVFoundation
 import PACore
 import SwiftUI
 import XCTest
@@ -57,6 +58,27 @@ final class TwitchModelTests: XCTestCase {
         XCTAssertEqual(chat.lines.last?.id, "n199")
         chat.apply([.cleared])
         XCTAssertTrue(chat.lines.isEmpty)
+    }
+
+    /// The TV button before Twitch answered: nothing plays under the Home
+    /// Screen.
+    func testABroadcastOpenedInTheBackgroundIsPaused() async throws {
+        let twitch = FixtureTwitch(arguments: [])
+        let channel = try XCTUnwrap(twitch.channel(name: "sample_streamer"))
+        let model = TwitchPlayerModel(target: .live(channel), twitch: twitch)
+        XCTAssertEqual(model.phase, .opening)
+        model.enterBackground()
+        await model.start()
+        XCTAssertEqual(model.phase, .playing)
+        XCTAssertTrue(model.paused)
+        // Other apps stop once it plays (BUG-264).
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        model.togglePause()
+        XCTAssertFalse(model.paused)
+        XCTAssertEqual(session.category, .playback)
+        XCTAssertFalse(session.categoryOptions.contains(.mixWithOthers))
+        model.stop()
     }
 
     func testDarkNamesAreLightened() throws {
