@@ -84,6 +84,15 @@ final class RemotePanel: NSObject {
   private var hover: Timer?
   private var quit: Timer?
 
+  /// The user closed the window. One that is hidden with the app (⌘H) or in
+  /// the Dock is not on the screen either, but still open (BUG-263).
+  private var closed = false
+  private var alone: Bool { !active && closed && window?.isVisible != true }
+
+  /// How long the app stays after the end, and how it goes (tests).
+  var patience: TimeInterval = 120
+  var terminate: () -> Void = { NSApp.terminate(nil) }
+
   /// Something plays elsewhere: the app stays when its window is closed.
   var active: Bool { model.shown != nil }
 
@@ -124,6 +133,13 @@ final class RemotePanel: NSObject {
       link.path = "/" + device
       if let url = link.url?.absoluteString { LaunchLinks.shared.open([url]) }
     }
+    for (name, closed) in [
+      (NSWindow.willCloseNotification, true), (NSWindow.didBecomeKeyNotification, false),
+    ] {
+      NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) {
+        [weak self] _ in self?.closed = closed
+      }
+    }
     // A display was plugged in, the lid closed: the notch came or went.
     NotificationCenter.default.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -150,17 +166,16 @@ final class RemotePanel: NSObject {
     place()
   }
 
-  private func end() {
+  func end() {
     model.shown = nil
     model.art = nil
     remove()
     // The app was kept only for the panel. A TV that just lost the network
     // comes back within the time.
-    guard quit == nil, window?.isVisible != true, window?.isMiniaturized != true else { return }
-    quit = Timer.scheduledTimer(withTimeInterval: 120, repeats: false) { [weak self] _ in
-      guard let self, !self.active, self.window?.isVisible != true, self.window?.isMiniaturized != true
-      else { return }
-      NSApp.terminate(nil)
+    guard quit == nil, alone else { return }
+    quit = Timer.scheduledTimer(withTimeInterval: patience, repeats: false) { [weak self] _ in
+      guard let self, self.alone else { return }
+      self.terminate()
     }
   }
 

@@ -13,6 +13,7 @@
 #include <libavformat/avformat.h>
 #include <libavutil/avstring.h>
 #include <libavutil/channel_layout.h>
+#include <libavutil/display.h>
 #include <libavutil/dovi_meta.h>
 #include <libavutil/imgutils.h>
 #include <libavutil/mastering_display_metadata.h>
@@ -211,6 +212,10 @@ bool paff_stream(const PAFFInput *in, int index, PAFFStream *out) {
         AVRational sar = st->sample_aspect_ratio.num > 0 ? st->sample_aspect_ratio : par->sample_aspect_ratio;
         out->sar_num = sar.num > 0 && sar.den > 0 ? sar.num : 1;
         out->sar_den = sar.num > 0 && sar.den > 0 ? sar.den : 1;
+        const int32_t *matrix = side_data(par, AV_PKT_DATA_DISPLAYMATRIX);
+        double degrees = matrix ? av_display_rotation_get(matrix) : 0;
+        out->rotation = isnan(degrees) ? 0 : (int)lrint(degrees);
+        out->interlaced = par->field_order != AV_FIELD_UNKNOWN && par->field_order != AV_FIELD_PROGRESSIVE;
         AVRational rate = av_guess_frame_rate(in->format, st, NULL);
         out->fps = rate.num > 0 && rate.den > 0 ? av_q2d(rate) : 0;
         const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(par->format);
