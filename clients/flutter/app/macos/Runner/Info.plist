@@ -466,6 +466,10 @@
 			</array>
 		</dict>
 	</array>
+	<!-- PKG-013: own standard cryptography; the owner answers App Store Connect
+	     (docs/legal/export-compliance.md). -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSMainNibFile</key>

@@ -92,6 +92,7 @@ pub mod tmdb;
 pub mod tracemoe;
 pub mod tvdb;
 pub mod tvmaze;
+pub mod wikimedia;
 pub mod zip_archive;
 
 /// `User-Agent` of live clients: the app name (also the name of the

@@ -132,6 +132,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     private var shownSubtitleText: String?
     private var videoChanged: (() -> Void)?
     private var stalls: UInt32 = 0
+    private let dropped = DroppedFrames()
     private var lastPositionAt = Date.distantPast
     private var timer: DispatchSourceTimer?
 
@@ -227,6 +228,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         showSubtitle(nil)
         emit(.loading(index: index))
         let generation = loadGeneration
+        dropped.begin(item: generation, of: displayLayer)
         let uri = items[Int(index)].uri
         guard !uri.isEmpty else {
             loadFailed("not a URL")
@@ -857,6 +859,17 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     }
 
     public func stats() throws -> PlaybackStats {
+        try sync {
+            let uri = items.indices.contains(Int(folded.playlistIndex)) ? items[Int(folded.playlistIndex)].uri : ""
+            return try measured().completed(
+                with: videoInfo,
+                dropped: videoInfo == nil ? 0 : dropped.count(of: displayLayer, item: loadGeneration),
+                network: !uri.isEmpty && AVPlayerEngine.url(uri)?.isFileURL != true
+            )
+        }
+    }
+
+    private func measured() throws -> PlaybackStats {
         try sync {
             try checkLoaded()
             guard let demuxer else { throw EngineError.InvalidState(details: "no item is open") }

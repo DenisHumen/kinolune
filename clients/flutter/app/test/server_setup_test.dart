@@ -62,6 +62,12 @@ class FakeSession implements ServerSession {
   @override
   String get address => _address;
 
+  @override
+  Future<String> serverId() async => 'srv-1';
+
+  @override
+  Future<String> syncInvite() async => 'one-time';
+
   final calls = <String>[];
   final libs = <ServerLibrary>[];
   final _events = StreamController<ServerEvent>.broadcast();
@@ -446,6 +452,12 @@ void main() {
           ),
           hasLength(1),
         );
+
+        // SYNC-023: and its family of devices syncs through the server.
+        final sync = env.services.sync as FakeDeviceSync;
+        expect(sync.servers, [
+          (id: 'srv-1', address: _address, code: 'one-time'),
+        ]);
 
         // 3. Two folders on the server. LIB-031: the type is not asked —
         // a folder may hold anything and the app sorts it; telling the

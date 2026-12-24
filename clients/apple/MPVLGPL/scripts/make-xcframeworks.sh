@@ -97,10 +97,22 @@ check_no_dynamic_lookup() {
     done
 }
 
+# PKG-013: the privacy manifest of a framework, by the required-reason symbols
+# it imports (checked with nm 2026-12-23); avcodec, swresample and swscale
+# import none. tools/legal/privacy_manifests.py check-binary looks again.
+privacy_manifest() { # <name>
+    local dir
+    dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../privacy" && pwd)"
+    case "$1" in
+        "$LIBMPV_NAME") echo "$dir/Libmpv.xcprivacy" ;;
+        Avformat|Avutil|Avfilter) echo "$dir/FFmpeg.xcprivacy" ;;
+    esac
+}
+
 # make_slice <stage-dir> <platform-key> <artifact>...   (several = lipo)
 make_slice() {
     local stage="$1" key="$2"; shift 2
-    local first="$1" queue="libmpv.2.dylib" seen=" " lib name fw bin dep depname src res
+    local first="$1" queue="libmpv.2.dylib" seen=" " lib name fw bin dep depname src res privacy
     [ -f "$first/lib/libmpv.2.dylib" ] || die "no lib/libmpv.2.dylib in $first"
     mkdir -p "$stage"
     while [ -n "$queue" ]; do
@@ -141,6 +153,8 @@ make_slice() {
         otool -L "$bin" | grep -q '@rpath/lib' && die "$name still links a bare @rpath dylib"
         check_no_dynamic_lookup "$bin"
         info_plist "$name" "$key" > "$res/Info.plist"
+        privacy="$(privacy_manifest "$name")"
+        [ -z "$privacy" ] || cp "$privacy" "$res/PrivacyInfo.xcprivacy"
         if [ "$name" = "$LIBMPV_NAME" ]; then
             local hdr="$fw/Headers" mod="$fw/Modules"
             if [ "$key" = macos ]; then

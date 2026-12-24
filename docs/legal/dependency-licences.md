@@ -3,7 +3,7 @@
 
 # Лицензии зависимостей (сгенерированная таблица)
 
-Политика, чек-лист ассетов и решения — в [`licence-audit.md`](licence-audit.md) (LEGAL-009). Эта таблица — снимок на момент генерации; в каждом релизе свежая версия и тексты лицензий Rust-крейтов кладутся в `kinolune-<версия>-licenses.tar.gz`. Cargo.lock: `8991468e2a5b`.
+Политика, чек-лист ассетов и решения — в [`licence-audit.md`](licence-audit.md) (LEGAL-009). Эта таблица — снимок на момент генерации; в каждом релизе свежая версия и тексты лицензий Rust-крейтов кладутся в `kinolune-<версия>-licenses.tar.gz`. Cargo.lock: `6c9c113b4e31`.
 
 ## Сводка
 
@@ -98,12 +98,12 @@ Flutter SDK (`flutter`, `flutter_localizations`, `sky_engine` и др.) — BSD-
 | file | 7.0.1 | BSD-3-Clause | transitive | app, pa_library |
 | file_picker | 13.3.3 | MIT | direct main | app |
 | file_picker_darwin | 2.5.1 | MIT | transitive | app |
-| file_picker_linux | 2.0.4 | MIT | transitive | app |
-| file_picker_platform_interface | 4.2.0 | MIT | transitive | app |
+| file_picker_linux | 2.0.4 | MIT | direct main | app |
+| file_picker_platform_interface | 4.2.0 | MIT | direct main | app |
 | file_picker_web | 4.2.1 | MIT | transitive | app |
-| file_selector_linux | 0.9.4+1 | BSD-3-Clause | transitive | app |
+| file_selector_linux | 0.9.4+1 | BSD-3-Clause | direct main | app |
 | file_selector_macos | 0.9.5+2 | BSD-3-Clause | transitive | app |
-| file_selector_platform_interface | 2.7.0 | BSD-3-Clause | transitive | app |
+| file_selector_platform_interface | 2.7.0 | BSD-3-Clause | direct main | app |
 | file_selector_windows | 0.9.3+6 | BSD-3-Clause | transitive | app |
 | fixnum | 1.1.1 | BSD-3-Clause | transitive | app |
 | flutter_lints | 6.0.0 | BSD-3-Clause | direct dev | app, pa_store_billing_revenuecat |

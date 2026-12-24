@@ -17,7 +17,7 @@ struct RouteView: View {
         case .status:
             StatusView()
         case .sources:
-            SourcesView(library: browse.playback)
+            SourcesView(library: browse.ownPlayback)
         case .account:
             AccountView()
         case .setup:

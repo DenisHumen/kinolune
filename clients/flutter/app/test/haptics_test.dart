@@ -19,6 +19,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/alphabet_scrubber.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/k_slider.dart';
 import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:kinolune/widgets/undo_snack.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,6 +41,20 @@ FakeHapticsBackend _fakeHaptics({bool supported = true}) {
     )..supported = supported,
   );
   addTearDown(() => Haptics.debugReplace(previous));
+  return fake;
+}
+
+/// The vibration with the film (PLAY-023) on a fake motor. Call after
+/// [_fakeHaptics].
+Future<FakeFilmHapticsBackend> _fakeFilm({
+  bool supported = true,
+  bool onByDefault = false,
+}) async {
+  final fake = FakeFilmHapticsBackend(isSupported: supported);
+  final film = FilmHaptics(backend: fake)..onByDefault = onByDefault;
+  await film.detect();
+  final previous = FilmHaptics.debugReplace(film);
+  addTearDown(() => FilmHaptics.debugReplace(previous));
   return fake;
 }
 
@@ -373,6 +388,91 @@ void main() {
         await settle(t, 2);
       });
     }
+
+    testWidgets('phone: «Вибрация в такт звуку» where the motor can', (
+      t,
+    ) async {
+      _fakeHaptics();
+      final film = await _fakeFilm(onByDefault: true);
+      final prefs = MemoryPreferences();
+      final s = await demoServices(preferences: prefs);
+      expect(s.filmHaptics.enabled.value, isTrue, reason: 'an iPhone');
+      setSurface(t, const Size(412, 915));
+      await t.pumpWidget(
+        testApp(s, section: Section.settings, formFactor: FormFactor.phone),
+      );
+      await settle(t, 8);
+      await openSettingsGroup(t, 'interface');
+      const loud = ValueKey('settings-haptics-film-loud');
+      const strength = ValueKey('settings-haptics-film-strength');
+      const toggle = ValueKey('settings-haptics-film');
+      await t.scrollUntilVisible(
+        find.byKey(loud),
+        200,
+        scrollable: _page(),
+        maxScrolls: 40,
+      );
+      await settle(t, 2);
+      expect(find.text('80 %'), findsOneWidget);
+
+      // Letting the slider go plays the new strength and keeps it.
+      final slider = t.widget<KSlider>(find.byKey(strength));
+      slider.onChanged!(0.5);
+      await t.pump();
+      expect(find.text('50 %'), findsOneWidget);
+      expect(film.batches, isEmpty, reason: 'not while it moves');
+      slider.onChangeEnd!(0.5);
+      await settle(t, 2);
+      expect(film.batches.single.hits.single.intensity, 0.5);
+      expect(prefs.values[Preferences.filmHapticsStrength], '50');
+
+      await t.tap(find.byKey(loud));
+      await settle(t, 2);
+      expect(prefs.values[Preferences.filmHapticsLoudOnly], 'true');
+
+      await t.ensureVisible(find.byKey(toggle));
+      await settle(t, 2);
+      await t.tap(find.byKey(toggle));
+      await settle(t, 2);
+      expect(prefs.values[Preferences.filmHaptics], 'false');
+      expect(find.byKey(strength), findsNothing);
+      expect(find.byKey(loud), findsNothing);
+
+      // Kept over a restart.
+      final again = await demoServices(preferences: prefs);
+      expect(again.filmHaptics.enabled.value, isFalse);
+      expect(again.filmHaptics.strength.value, 0.5);
+      expect(again.filmHaptics.loudOnly.value, isTrue);
+
+      // The general switch hides it.
+      await s.setHapticsEnabled(false);
+      await settle(t, 2);
+      expect(find.byKey(toggle), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+
+    testWidgets('a phone whose motor cannot: no such setting', (t) async {
+      _fakeHaptics();
+      await _fakeFilm(supported: false);
+      final s = await demoServices();
+      expect(s.filmHaptics.enabled.value, isFalse, reason: 'not an iPhone');
+      setSurface(t, const Size(412, 915));
+      await t.pumpWidget(
+        testApp(s, section: Section.settings, formFactor: FormFactor.phone),
+      );
+      await settle(t, 8);
+      await openSettingsGroup(t, 'interface');
+      await t.scrollUntilVisible(
+        find.byKey(const ValueKey('settings-haptics-intensity')),
+        200,
+        scrollable: _page(),
+        maxScrolls: 40,
+      );
+      expect(find.byKey(const ValueKey('settings-haptics-film')), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
 
     for (final ff in [FormFactor.desktop, FormFactor.tv]) {
       testWidgets('${ff.name}: no setting and no haptics', (t) async {

@@ -34,6 +34,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use pa_catalog as c;
 use pa_library::skip::SkipKind;
+use pa_playback::{AppleMediaFacts, SourceKind};
 use pa_vfs::{ErrorKind, VfsPath};
 
 use crate::{CoreLibraryBrowser, LibraryBrowseError, LibraryItemKind};
@@ -101,10 +102,9 @@ pub struct PlayTarget {
     /// the parts of a split movie or a DVD title set, LIB-020). Proxy URLs
     /// carry a token: do not log them.
     pub uris: Vec<String>,
-    /// The system player (AVPlayer) shows this file better than libmpv: HDR
-    /// and Dolby Vision in MP4 or MOV (`pa_playback::system_player_is_better`,
-    /// PLAY-APL-002). The player falls back to libmpv if it does not open.
-    pub system_player: bool,
+    /// What the library knows about the file, for the choice of the engine
+    /// ([`crate::select_apple_engines`], PLAY-APL-011).
+    pub media: AppleMediaFacts,
     /// Where to start: the saved position, or 0 for a new or finished item.
     pub start_position_ms: u64,
     /// From the library; 0 if unknown (the player knows after loading).
@@ -367,14 +367,13 @@ impl CoreLibraryBrowser {
         self.proxy_url(&c::SourceOpener::resource(source_id, &path))
     }
 
-    /// [`PlayTarget::system_player`] of the file `rel_path` of `item`.
-    fn system_player_for<'a>(
-        &self,
-        item: c::ItemRef,
-        rel_path: &str,
-        subtitle_files: impl IntoIterator<Item = &'a str>,
-    ) -> bool {
-        // What the probe said about it; another version's facts are not its.
+    /// What the probe said about the file `rel_path` of `item`. The facts of
+    /// another version of the item are not its: then only the name is known.
+    fn media_facts(&self, item: c::ItemRef, rel_path: &str) -> AppleMediaFacts {
+        let named = AppleMediaFacts {
+            file_name: Some(rel_path.to_owned()),
+            ..AppleMediaFacts::default()
+        };
         let Some(tech) = self
             .catalog
             .details(item)
@@ -382,16 +381,19 @@ impl CoreLibraryBrowser {
             .and_then(|d| d.tech)
             .filter(|t| t.file.as_ref().is_some_and(|f| f.rel_path == rel_path))
         else {
-            return false;
+            return named;
         };
-        let facts = pa_playback::ProbeFacts {
+        let small = |v: Option<i64>| v.and_then(|v| u8::try_from(v).ok());
+        AppleMediaFacts {
             container: tech.container,
             video_codec: tech.video_codec,
+            video_profile: tech.video_profile,
+            bit_depth: small(tech.bit_depth),
             hdr: tech.hdr,
+            dv_profile: small(tech.dv_profile),
             audio_formats: tech.audio_formats,
-            file_name: Some(rel_path.to_owned()),
-        };
-        pa_playback::system_player_is_better(&facts, pa_playback::Platform::TvOs, subtitle_files)
+            ..named
+        }
     }
 
     /// What a failed open, listing or connect means for the player. A
@@ -520,8 +522,22 @@ impl CoreLibraryBrowser {
         let sidecars = self
             .catalog
             .sidecar_subtitles(item.source_id, &item.rel_path)?;
-        let system_player = uris.len() == 1
-            && self.system_player_for(id, &item.rel_path, sidecars.iter().map(|s| &*s.rel_path));
+        let media = AppleMediaFacts {
+            source: Some(if item.local_path.is_some() {
+                SourceKind::Local
+            } else {
+                SourceKind::Network
+            }),
+            split: uris.len() > 1,
+            subtitles: sidecars
+                .iter()
+                .map(|s| match s.rel_path.rsplit_once('.') {
+                    Some((_, ext)) => ext.to_ascii_lowercase(),
+                    None => String::new(),
+                })
+                .collect(),
+            ..self.media_facts(id, &item.rel_path)
+        };
         let subtitles = sidecars
             .into_iter()
             .filter_map(|s| {
@@ -562,7 +578,7 @@ impl CoreLibraryBrowser {
             season: item.season,
             episode: item.episode,
             uris,
-            system_player,
+            media,
             start_position_ms: resume_ms(progress.as_ref()),
             duration_ms: item
                 .duration_ms

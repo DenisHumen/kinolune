@@ -27,6 +27,9 @@ use crate::{Error, Result};
 /// Name of the family key in the secret store.
 pub const FAMILY_KEY_SECRET: &str = "pairing.family_key";
 
+/// Name of a family this device is changing to ([`Family::switch_to`]).
+const FAMILY_NEXT_SECRET: &str = "pairing.family_next";
+
 /// The symmetric key of the family at an epoch. `Debug` hides the key; the
 /// memory is zeroed on drop.
 #[derive(Clone)]
@@ -226,6 +229,19 @@ struct StoredKey {
     key: String,
 }
 
+/// The keys of a family for [`Family::switch_to`]; its roster is in a file
+/// next to the current one (a secret has room for the keys only).
+#[derive(Serialize, Deserialize)]
+struct StoredNext {
+    v: u8,
+    device_id: String,
+    sign: String,
+    dh: String,
+    family: String,
+    epoch: u32,
+    key: String,
+}
+
 /// This device's membership: its identity, the roster and the family key.
 #[derive(Debug)]
 pub struct Family {
@@ -418,6 +434,86 @@ impl Family {
         self.roster.save(roster_path)
     }
 
+    /// Saves this family over `current`, another one with other keys, so
+    /// that a crash or a full disk in between never leaves a mix of both
+    /// that does not load: the whole family is written aside first. Call
+    /// [`finish_switch`](Self::finish_switch) before the next
+    /// [`load`](Self::load).
+    pub fn switch_to(
+        &self,
+        current: &Self,
+        store: &dyn SecretStore,
+        roster_path: &Path,
+    ) -> Result<()> {
+        self.write_aside(store, roster_path)?;
+        if let Err(e) = self.save(store, roster_path) {
+            // Back to the old family; if that fails, too, the copy stays
+            // and the next start finishes the switch.
+            if current.save(store, roster_path).is_ok() {
+                Self::drop_aside(store, roster_path)?;
+            }
+            return Err(e);
+        }
+        Self::drop_aside(store, roster_path)
+    }
+
+    /// The keys last: they say that the copy is whole.
+    fn write_aside(&self, store: &dyn SecretStore, roster_path: &Path) -> Result<()> {
+        self.roster.save(&next_path(roster_path))?;
+        let (sign, dh) = self.identity.seeds_hex();
+        let json = Zeroizing::new(serde_json::to_string(&StoredNext {
+            v: 1,
+            device_id: self.identity.device_id().to_owned(),
+            sign: sign.to_string(),
+            dh: dh.to_string(),
+            family: self.family_id().to_owned(),
+            epoch: self.key.epoch,
+            key: codec::to_hex(self.key.expose()),
+        })?);
+        store.set(&family_next_secret(), &SecretString::new(json.as_str()))?;
+        Ok(())
+    }
+
+    fn drop_aside(store: &dyn SecretStore, roster_path: &Path) -> Result<()> {
+        store.delete(&family_next_secret())?;
+        // Without the keys the file means nothing.
+        let _ = std::fs::remove_file(next_path(roster_path));
+        Ok(())
+    }
+
+    /// Finishes a [`switch_to`](Self::switch_to) that was cut short.
+    /// Returns whether there was one.
+    pub fn finish_switch(store: &dyn SecretStore, roster_path: &Path) -> Result<bool> {
+        let Some(secret) = store.get(&family_next_secret())? else {
+            return Ok(false);
+        };
+        let StoredNext {
+            v,
+            device_id,
+            sign,
+            dh,
+            family,
+            epoch,
+            key,
+        } = serde_json::from_str(secret.expose())?;
+        let (sign, dh, key) = (
+            Zeroizing::new(sign),
+            Zeroizing::new(dh),
+            Zeroizing::new(key),
+        );
+        if v != 1 {
+            return Err(Error::Invalid("family version"));
+        }
+        let roster = Roster::load(&next_path(roster_path))?
+            .filter(|r| r.family_id() == family)
+            .ok_or(Error::OtherFamily)?;
+        let identity = DeviceIdentity::from_seeds_hex(device_id, &sign, &dh)?;
+        let key = FamilyKey::from_bytes(epoch, codec::from_hex_array::<32>(&key)?);
+        Self::new(identity, roster, key)?.save(store, roster_path)?;
+        Self::drop_aside(store, roster_path)?;
+        Ok(true)
+    }
+
     /// Forgets the family (after this device was revoked or left): deletes
     /// the key and the roster file; the device identity stays.
     pub fn forget(store: &dyn SecretStore, roster_path: &Path) -> Result<()> {
@@ -440,6 +536,14 @@ fn family_key_secret() -> SecretKey {
     SecretKey::new(FAMILY_KEY_SECRET).expect("valid secret key")
 }
 
+fn next_path(roster_path: &Path) -> std::path::PathBuf {
+    roster_path.with_extension("next.json")
+}
+
+fn family_next_secret() -> SecretKey {
+    SecretKey::new(FAMILY_NEXT_SECRET).expect("valid secret key")
+}
+
 #[cfg(test)]
 mod tests {
     use pa_secrets::MemoryStore;
@@ -448,6 +552,51 @@ mod tests {
 
     fn id(name: &str) -> DeviceIdentity {
         DeviceIdentity::generate(name).unwrap()
+    }
+
+    #[test]
+    fn a_switch_cut_short_is_finished_and_a_failed_one_undone() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, roster) = (MemoryStore::new(), dir.path().join("devices.json"));
+        let old = Family::found(id("server"), "Server", DeviceKind::Server, 1).unwrap();
+        old.save(&store, &roster).unwrap();
+        assert!(!Family::finish_switch(&store, &roster).unwrap());
+
+        let new = Family::found(id("server"), "Server", DeviceKind::Server, 2).unwrap();
+        // Nothing can be written: the old family stays whole.
+        let nowhere = dir.path().join("missing").join("devices.json");
+        assert!(new.switch_to(&old, &store, &nowhere).is_err());
+        assert!(!Family::finish_switch(&store, &roster).unwrap());
+        assert_eq!(
+            Family::load(&store, &roster).unwrap().unwrap().family_id(),
+            old.family_id()
+        );
+
+        // Cut short after the new keys were saved, before the roster.
+        new.write_aside(&store, &roster).unwrap();
+        new.identity.save(&store).unwrap();
+        assert!(Family::load(&store, &roster).is_err(), "a mix of both");
+        assert!(Family::finish_switch(&store, &roster).unwrap());
+        let loaded = Family::load(&store, &roster).unwrap().unwrap();
+        assert_eq!(loaded.family_id(), new.family_id());
+        assert_eq!(loaded.key().expose(), new.key().expose());
+        assert_eq!(loaded.identity().public(), new.identity().public());
+
+        old.switch_to(&new, &store, &roster).unwrap();
+        assert!(!Family::finish_switch(&store, &roster).unwrap());
+        let loaded = Family::load(&store, &roster).unwrap().unwrap();
+        assert_eq!(loaded.family_id(), old.family_id());
+    }
+
+    #[test]
+    fn nobody_joins_under_the_id_of_the_sponsor() {
+        let mut fam = Family::found(id("server"), "Server", DeviceKind::Server, 1).unwrap();
+        let twin = id("server");
+        assert!(
+            fam.admit("server", "Server", DeviceKind::Server, twin.public(), 2)
+                .is_err()
+        );
+        assert!(fam.roster().is_active(&fam.identity().public().sign));
     }
 
     #[test]

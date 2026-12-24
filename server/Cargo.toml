@@ -105,6 +105,8 @@ uuid.workspace = true
 # The AniDB UDP server emulator (SRV-024 tests).
 pa-metadata = { path = "../core/crates/pa-metadata", features = ["anidb-emulator"] }
 futures-util = { workspace = true, features = ["sink"] }
+# The app side of live sync (SYNC-023).
+pa-sync = { path = "../core/crates/pa-sync", features = ["lan"] }
 # The app's client of this server (SRV-006): end-to-end tests.
 pa-remote = { path = "../core/crates/pa-remote" }
 # The app's iroh tunnel (SRV-013: remote access end to end).
