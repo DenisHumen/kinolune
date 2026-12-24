@@ -123,6 +123,9 @@ const _contrastArtefacts = {
   // DSN-053: the 12 px line over the sources, the same thin strokes at 1x
   // (KColors.textCaption, ≥ 8:1).
   'Folders and network shares Kinolune scans for movies, shows and music.',
+  // DSN-053: the same style beside «Scan now». Measured on the picture: the
+  // letters are 10:1, but one shade of their edges is six pixels commoner.
+  'Not scanned in this session',
   // UI-072: the 11 px role under a cast portrait (labelSmall, the style and
   // colours of its neighbours, which pass), now whole on a phone's screen.
   'Radio Host',
