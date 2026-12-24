@@ -396,8 +396,12 @@ void main() {
       );
 
       await _push(t, const ConnectionStatusScreen());
-      expect(find.text(_en.availabilityFolderOutbox(0)), findsOneWidget);
-      expect(find.text(_en.availabilityOutbox(3)), findsOneWidget);
+      Finder answer(String row, String text) => find.descendant(
+        of: find.byKey(ValueKey(row)),
+        matching: find.text(text),
+      );
+      expect(answer('connection-status-folder-outbox', '0'), findsOneWidget);
+      expect(answer('connection-status-outbox', '3'), findsOneWidget);
     },
   );
 

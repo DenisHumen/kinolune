@@ -33,8 +33,10 @@ import 'package:kinolune/screens/settings_keys_screen.dart';
 import 'package:kinolune/screens/subtitle_settings_screen.dart';
 import 'package:kinolune/screens/track_settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
+import 'package:kinolune/widgets/tv_idle.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show
@@ -126,6 +128,70 @@ class _FilmEngine extends FakePlayerEngine {
       );
 }
 
+/// A server that sleeps, a hub that answers and a TV of the family.
+FakeAvailability _monitor() {
+  TargetAvailability target(
+    String id,
+    String name,
+    String kind,
+    Availability status, {
+    String? reason,
+    bool channel = false,
+  }) => TargetAvailability(
+    id: id,
+    name: name,
+    kind: kind,
+    status: status,
+    origin: 'auto',
+    reason: reason,
+    syncChannel: channel,
+    rttMs: status == Availability.available ? 4 : null,
+    since: demoNow.subtract(const Duration(minutes: 20)),
+    lastOk: demoNow.subtract(const Duration(minutes: 20)),
+  );
+  AvailabilityTransition change(
+    String name,
+    Availability from,
+    Availability to,
+    int minutes,
+  ) => AvailabilityTransition(
+    targetId: name,
+    name: name,
+    from: from,
+    to: to,
+    at: demoNow.subtract(Duration(minutes: minutes)),
+  );
+  return FakeAvailability()
+    ..transitions = [
+      change('Attic NAS', Availability.unknown, Availability.available, 95),
+      change('Hub', Availability.slow, Availability.available, 48),
+      change('Attic NAS', Availability.available, Availability.unavailable, 20),
+    ]
+    ..targets = [
+      target(
+        'endpoint:server',
+        'Attic NAS',
+        'kinolune',
+        Availability.unavailable,
+        reason: 'connection timed out',
+      ),
+      target(
+        'endpoint:hub',
+        'Hub',
+        'sync-hub',
+        Availability.available,
+        channel: true,
+      ),
+      target(
+        'peer:tv',
+        'Living room TV',
+        'sync-peer',
+        Availability.available,
+        channel: true,
+      ),
+    ];
+}
+
 /// The offline folder with 3 GB left.
 class _Space extends FakeOfflineBackend {
   @override
@@ -140,6 +206,7 @@ Future<AppServices> _services({
   bool empty = false,
   String locale = 'ru',
   OfflineController? offline,
+  AvailabilityService? availability,
 }) async {
   final s = await demoServices(
     library: empty
@@ -159,6 +226,7 @@ Future<AppServices> _services({
     trakt: FakeTrakt(),
     advancedSettings: advanced,
     offline: offline,
+    availability: availability,
   );
   // Skipped the first-run setup without a source.
   if (empty) await s.completeOnboarding();
@@ -170,6 +238,9 @@ Future<void> _frame(WidgetTester t, String name) async {
   final dir = Platform.environment['KINOLUNE_SCREENSHOTS_DIR'] ?? '';
   expect(t.takeException(), isNull, reason: name);
   if (dir.isEmpty) return;
+  // The clock of a test runs fast: the screen is not left alone (TV-003).
+  TvIdle.reset();
+  await settle(t, 4);
   await precacheScreen(t);
   for (var i = 0; i < 4; i++) {
     await t.runAsync(
@@ -261,9 +332,11 @@ void main() {
       bool empty = false,
       String locale = 'ru',
       OfflineController? offline,
+      AvailabilityService? availability,
     }) async {
       setSurface(t, size, dpr: dpr);
       final s = await _services(
+        availability: availability,
         advanced: advanced,
         empty: empty,
         locale: locale,
@@ -423,8 +496,15 @@ void main() {
       await _push(t, LogScreen(diagnostics: Diagnostics.instance));
       await _frame(t, 'log-$name');
       await _push(t, const ConnectionStatusScreen());
-      await _frame(t, 'connections-$name');
+      await _frame(t, 'connections-empty-$name');
       await _done(t, s);
+
+      final busy = await open(t, availability: _monitor());
+      await _push(t, const ConnectionStatusScreen());
+      await _frame(t, 'connections-$name');
+      await _scroll(t, size.height);
+      await _frame(t, 'connections-2-$name');
+      await _done(t, busy);
     });
   }
 

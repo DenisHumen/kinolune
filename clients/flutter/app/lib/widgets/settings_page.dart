@@ -208,7 +208,7 @@ class _SettingsPageState extends State<SettingsPage> {
             shaderCallback: (rect) => LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: const [Color(0x00000000), Color(0xFF000000)],
+              colors: const [Colors.transparent, KColors.onArt],
               stops: [0, math.min(1, 18 / math.max(1, rect.height))],
             ).createShader(rect),
             child: scroll,

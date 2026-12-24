@@ -15,7 +15,6 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/availability.dart';
 import '../sources/source_text.dart';
-import '../theme/kinolune_theme.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_page.dart';
@@ -94,15 +93,20 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
               key: const ValueKey('connection-status-sync'),
               icon: Icons.sync,
               title: l.availabilitySectionSync,
+              rowIcons: true,
               children: [
-                _Line(
+                SettingsTile(
                   key: const ValueKey('connection-status-outbox'),
-                  text: l.availabilityOutbox(channels.outbox),
+                  icon: Icons.outbox_outlined,
+                  title: l.availabilityOutbox,
+                  value: '${channels.outbox}',
                 ),
                 if (channels.folder.enabled)
-                  _Line(
+                  SettingsTile(
                     key: const ValueKey('connection-status-folder-outbox'),
-                    text: l.availabilityFolderOutbox(channels.folder.pending),
+                    icon: Icons.drive_folder_upload_outlined,
+                    title: l.availabilityFolderOutbox,
+                    value: '${channels.folder.pending}',
                   ),
                 for (final c in channels.channels) _ChannelTile(channel: c),
               ],
@@ -111,9 +115,10 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
               key: const ValueKey('connection-status-history'),
               icon: Icons.history,
               title: l.availabilitySectionHistory,
+              rowIcons: true,
               children: [
                 if (history.isEmpty)
-                  _Line(text: l.availabilityHistoryEmpty)
+                  SettingsNote(l.availabilityHistoryEmpty)
                 else
                   for (final h in history) _HistoryTile(transition: h),
               ],
@@ -125,44 +130,11 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
   }
 }
 
-/// A plain line; takes the focus on a TV so the remote scrolls through.
-class _Line extends StatelessWidget {
-  const _Line({super.key, required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final tv = KDensity.of(context).isTv;
-    final child = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      child: Text(text, style: Theme.of(context).textTheme.bodySmall),
-    );
-    if (!tv) return child;
-    // The row under the remote is white, as every row in Settings.
-    return KFocusable(
-      light: false,
-      frame: false,
-      focusScale: 1,
-      builder: (context, focused) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: focused ? KColors.focusFill : null,
-          borderRadius: BorderRadius.circular(
-            KDensity.of(context).controlRadius,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          child: Text(
-            text,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: focused ? KColors.focusLabel : null),
-          ),
-        ),
-      ),
-    );
-  }
-}
+/// The dot of a status in the place of a row's sign.
+Widget _dot(Availability status) => SizedBox.square(
+  dimension: 24,
+  child: Center(child: AvailabilityDot(status)),
+);
 
 /// What a target is: the kind of a source, a device of the family, the
 /// own server or a hub.
@@ -235,6 +207,8 @@ class _TargetTile extends StatelessWidget {
   }
 }
 
+/// A sync channel: its name and when it worked last, what waits for it
+/// while it cannot be used.
 class _ChannelTile extends StatelessWidget {
   const _ChannelTile({required this.channel});
 
@@ -243,31 +217,24 @@ class _ChannelTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final now = Services.of(context).clock();
     final c = channel;
-    return Padding(
+    return SettingsTile(
       key: ValueKey('connection-status-channel-${c.target.id}'),
-      padding: const EdgeInsets.only(left: 12),
-      child: Row(
-        children: [
-          AvailabilityDot(c.target.status),
-          Expanded(
-            child: _Line(
-              text: [
-                l.availabilitySyncLast(
-                  c.target.name,
-                  availabilityWhen(context, c.lastSync, now),
-                ),
-                if (c.paused) l.availabilityChannelWaiting(c.pending),
-              ].join(' · '),
-            ),
-          ),
-        ],
+      icon: Icons.sync,
+      leading: _dot(c.target.status),
+      title: c.target.name,
+      value: availabilityWhen(
+        context,
+        c.lastSync,
+        Services.of(context).clock(),
       ),
+      subtitle: c.paused ? l.availabilityChannelWaiting(c.pending) : null,
     );
   }
 }
 
+/// One change of a status: whose, when, from what to what. A row, so the
+/// remote of a TV scrolls through them.
 class _HistoryTile extends StatelessWidget {
   const _HistoryTile({required this.transition});
 
@@ -276,29 +243,20 @@ class _HistoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final now = Services.of(context).clock();
     final h = transition;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 13, top: 12),
-          child: AvailabilityDot(h.to, size: 8),
+    return SettingsTile(
+      icon: Icons.history,
+      leading: _dot(h.to),
+      title: h.name,
+      value: availabilityTime(context, h.at, Services.of(context).clock()),
+      subtitle: [
+        l.availabilityHistoryLine(
+          availabilityWord(l, h.from),
+          availabilityWord(l, h.to),
         ),
-        Expanded(
-          child: _Line(
-            text: [
-              availabilityTime(context, h.at, now),
-              l.availabilityHistoryLine(
-                h.name,
-                availabilityWord(l, h.from),
-                availabilityWord(l, h.to),
-              ),
-              if (h.passive) l.availabilityPassive,
-            ].join(' · '),
-          ),
-        ),
-      ],
+        if (h.passive) l.availabilityPassive,
+      ].join(' · '),
+      subtitleLines: 2,
     );
   }
 }

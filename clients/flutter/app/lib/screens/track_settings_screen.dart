@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/player.dart';
@@ -262,6 +264,8 @@ class _LanguagesDialog extends StatefulWidget {
 }
 
 class _LanguagesDialogState extends State<_LanguagesDialog> {
+  static const _fade = 28.0;
+
   late final List<String> _picked = [
     for (final c in widget.initial) ?normalizeLanguage(c),
   ];
@@ -292,35 +296,46 @@ class _LanguagesDialogState extends State<_LanguagesDialog> {
               MediaQuery.sizeOf(context).height *
               (KDensity.of(context).isTv ? .42 : .46),
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // The chosen ones first, in their order.
-              for (final (code, name) in [
-                for (final c in _picked) (c, languageName(c)),
-                for (final e in kTrackLanguages)
-                  if (!_picked.contains(e.$1)) e,
-              ])
-                SettingsTile(
-                  key: ValueKey('tracks-language-$code'),
-                  icon: Icons.language,
-                  leading: SizedBox(
-                    width: 24,
-                    child: _picked.contains(code)
-                        ? _Place(_picked.indexOf(code) + 1)
-                        : null,
+        // The list goes on under the edge, it is not cut there.
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (rect) => LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: const [Colors.transparent, KColors.onArt],
+            stops: [0, math.min(1, _fade / math.max(1, rect.height))],
+          ).createShader(rect),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: _fade),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The chosen ones first, in their order.
+                for (final (code, name) in [
+                  for (final c in _picked) (c, languageName(c)),
+                  for (final e in kTrackLanguages)
+                    if (!_picked.contains(e.$1)) e,
+                ])
+                  SettingsTile(
+                    key: ValueKey('tracks-language-$code'),
+                    icon: Icons.language,
+                    leading: SizedBox(
+                      width: 24,
+                      child: _picked.contains(code)
+                          ? _Place(_picked.indexOf(code) + 1)
+                          : null,
+                    ),
+                    title: name,
+                    toggled: _picked.contains(code),
+                    trailing: const SizedBox.shrink(),
+                    onTap: () => setState(() {
+                      _picked.contains(code)
+                          ? _picked.remove(code)
+                          : _picked.add(code);
+                    }),
                   ),
-                  title: name,
-                  toggled: _picked.contains(code),
-                  trailing: const SizedBox.shrink(),
-                  onTap: () => setState(() {
-                    _picked.contains(code)
-                        ? _picked.remove(code)
-                        : _picked.add(code);
-                  }),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

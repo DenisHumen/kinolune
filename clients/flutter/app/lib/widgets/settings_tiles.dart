@@ -21,6 +21,7 @@ import 'k_panel.dart';
 import 'k_slider.dart';
 import 'k_switch.dart';
 import 'long_press_menu.dart';
+import 'whole_words.dart';
 
 /// Space round the light plaque of a focused row on a TV. The plaque is the
 /// focus of a row in a panel, as in the navigation and in menus: no line
@@ -373,11 +374,12 @@ class SettingsTile extends StatelessWidget {
           final plaque =
               focused && d.isTv && (onTap != null || trailing == null);
           final ink = plaque ? KColors.focusLabel : null;
+          final style = theme.textTheme.titleMedium?.copyWith(color: ink);
           final name = ExcludeSemantics(
-            child: Text(
-              title,
-              style: theme.textTheme.titleMedium?.copyWith(color: ink),
-            ),
+            // Large text on a phone: a word is never cut in two.
+            child: MediaQuery.textScalerOf(context).scale(10) > 13
+                ? WholeWords(title, style: style)
+                : Text(title, style: style),
           );
           return AnimatedContainer(
             duration: PaMotion.of(context).duration(KMotion.focus),

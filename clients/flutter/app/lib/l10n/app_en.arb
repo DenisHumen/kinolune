@@ -950,26 +950,18 @@
       }
     }
   },
-  "availabilityFolderOutbox": "Waiting for the sync folder: {count}",
+  "availabilityFolderOutbox": "Waiting for the sync folder",
   "@availabilityFolderOutbox": {
-    "description": "UI-053: folder sync outbox size.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
+    "description": "UI-053: folder sync outbox size. The number stands at the end of the row."
   },
   "availabilityHistoryEmpty": "No changes yet",
   "@availabilityHistoryEmpty": {
     "description": "UI-053: empty history."
   },
-  "availabilityHistoryLine": "{name}: {from} → {to}",
+  "availabilityHistoryLine": "{from} → {to}",
   "@availabilityHistoryLine": {
     "description": "UI-053: a status change in the history.",
     "placeholders": {
-      "name": {
-        "type": "String"
-      },
       "from": {
         "type": "String"
       },
@@ -1093,14 +1085,9 @@
   "@availabilityOriginSynced": {
     "description": "UI-053: the source arrived by sync."
   },
-  "availabilityOutbox": "Waiting on this device for the other devices: {count}",
+  "availabilityOutbox": "Waiting for the other devices",
   "@availabilityOutbox": {
-    "description": "UI-053: LAN outbox size.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
+    "description": "UI-053: LAN outbox size. The number stands at the end of the row."
   },
   "availabilityPassive": "seen in use",
   "@availabilityPassive": {

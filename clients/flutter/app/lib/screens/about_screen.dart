@@ -105,10 +105,14 @@ class _Masthead extends StatelessWidget {
     final l = context.l10n;
     final theme = Theme.of(context).textTheme;
     final d = KDensity.of(context);
+    // The remote cannot scroll this half: with large text the moon makes
+    // room for the words.
+    final more = MediaQuery.textScalerOf(context).scale(10) / 10 - 1;
+    final moon = d.isTv ? (128 - 190 * more).clamp(56.0, 128.0) : 168.0;
     return Column(
       children: [
         SizedBox(height: d.isTv ? 4 : 12),
-        PaCrescent(size: d.isTv ? 128 : 168),
+        PaCrescent(size: moon),
         SizedBox(height: d.isTv ? 10 : 18),
         Text(kAppName, style: theme.displayMedium),
         const SizedBox(height: 4),

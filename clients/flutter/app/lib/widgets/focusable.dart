@@ -1080,11 +1080,14 @@ class _KButtonState extends State<KButton> {
                   const SizedBox(width: 8),
                 ],
                 // A long label on a phone (ru/uk) ends with «…» instead of
-                // overflowing the pill (UI-056).
+                // overflowing the pill (UI-056); large text goes on to a
+                // second line first, as in a [lens] button.
                 Flexible(
                   child: Text(
                     widget.label,
-                    maxLines: 1,
+                    maxLines: MediaQuery.textScalerOf(context).scale(10) > 10.5
+                        ? 2
+                        : 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelLarge?.copyWith(color: fg),
                   ),

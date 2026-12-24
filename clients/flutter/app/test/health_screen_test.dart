@@ -455,6 +455,17 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('TV: little space alone, the remote waits at «Исправить» too', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final (s, _, _) = await _services(free: 3 * _gb);
+    s.locale.value = const Locale('ru');
+    await _open(t, s, formFactor: FormFactor.tv);
+    expect(_focusedIn('health-storage-fix'), isTrue);
+    await _close(t);
+  });
+
   testWidgets('Settings (basic) opens the screen', (t) async {
     setSurface(t, const Size(1280, 800));
     final (s, _, _) = await _services();

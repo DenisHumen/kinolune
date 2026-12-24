@@ -282,7 +282,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             (280 + d.pageInsets.left) -
             d.gap * 2 -
             d.pageInsets.right;
-        final twoPanes = !d.isTv && !d.isPhone && rightPane >= 440;
+        // A tablet on its side has the room too; upright its touch rows
+        // would lose their answers to a line of their own (DSN-054).
+        final twoPanes =
+            !d.isTv &&
+            !d.isCompact(context) &&
+            rightPane >= (d.isPhone ? 560 : 440);
         return ListenableBuilder(
           listenable: _query,
           builder: (context, _) {
@@ -406,8 +411,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// The groups on the left; on the right one page with all of them, one
   /// after another, opened at the chosen one (DSN-054). It can be read
-  /// through without a click and never ends in an empty half; the lens in
-  /// the list goes along.
+  /// through without a click, the lens in the list goes along.
   Widget _twoPanes(
     BuildContext context, {
     required Widget search,

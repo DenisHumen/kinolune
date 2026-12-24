@@ -269,7 +269,7 @@ void main() {
         alignment: name == 'phone' ? 0.15 : 0.3,
       );
       await settle(t, 4);
-      expect(find.text(ru.settingsAnimeDbCheckNow), findsOneWidget);
+      expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
       await capture(t, '0${name == 'desktop' ? 1 : 2}-settings-$name');
 
       if (name == 'desktop') {

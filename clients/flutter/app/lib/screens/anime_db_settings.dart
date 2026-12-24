@@ -74,7 +74,6 @@ class AnimeDbSettings extends StatelessWidget {
               key: const ValueKey('settings-anime-db-check'),
               icon: Icons.dataset_outlined,
               title: l.settingsAnimeDbTitle,
-              value: l.settingsAnimeDbCheckNow,
               subtitle: animeDbStatusText(
                 l,
                 services.animeDbStatus.value,
@@ -88,6 +87,7 @@ class AnimeDbSettings extends StatelessWidget {
                       Icons.refresh_rounded,
                       size: 20,
                       color: KColors.textTertiary,
+                      semanticLabel: l.settingsAnimeDbCheckNow,
                     ),
             );
           },
