@@ -135,11 +135,19 @@ Future<void> showLibraryItemMenu(
   // core runs downloads.
   final offline = services.offline;
   final downloaded = offline?.stateOf(item.id)?.state == OfflineState.done;
+  // BUG-334: a show has no file of its own, its network episodes have.
+  final missing = offline == null || item.kind != ItemKind.show
+      ? const <String>[]
+      : await _episodesToDownload(services.library, offline, item);
+  if (!context.mounted) return;
+  final downloadable = item.kind == ItemKind.show
+      ? missing.isNotEmpty
+      : offlineCapable(item);
   final marks = watchMarksOf(services.library);
   final soon = {
     if (marks == null) LibraryItemAction.markUnwatched,
     if (lists == null) ..._needLists,
-    if (offline == null || !offlineCapable(item)) LibraryItemAction.download,
+    if (offline == null || !downloadable) LibraryItemAction.download,
   };
   // UI-025: movies and shows move to personal media where the library
   // keeps it; elsewhere the entry is not shown.
@@ -320,7 +328,9 @@ Future<void> showLibraryItemMenu(
     case LibraryItemAction.editMetadata:
       await showFixMatchDialog(context, item);
     case LibraryItemAction.download:
-      await downloadItem(context, item);
+      item.kind == ItemKind.show
+          ? await runOfflineDownload(context, (o) => o.downloadItems(missing))
+          : await downloadItem(context, item);
     case LibraryItemAction.deleteDownload:
       await confirmDeleteDownload(context, item.id, item.title);
     case LibraryItemAction.deleteMedia:
@@ -667,6 +677,25 @@ Future<void> _openShow(
 
 /// What the preview of a menu shows besides the art.
 typedef _Peek = ({double? progress, LibraryItem? resume});
+
+/// The network episodes of [show] that are not on this device yet.
+Future<List<String>> _episodesToDownload(
+  Library library,
+  OfflineController offline,
+  LibraryItem show,
+) async {
+  try {
+    return [
+      for (final e in await library.episodes(show.id).first)
+        if (offlineCapable(e) &&
+            offline.stateOf(e.id)?.state != OfflineState.done)
+          e.id,
+    ];
+  } catch (e) {
+    debugPrint('Episodes of ${show.id} not read: $e');
+    return const [];
+  }
+}
 
 Future<_Peek> _peek(Library library, LibraryItem item, ItemBadge? badge) async {
   try {
