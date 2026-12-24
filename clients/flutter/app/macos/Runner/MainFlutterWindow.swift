@@ -8,6 +8,15 @@ class MainFlutterWindow: NSWindow {
     // One window: no «Show Tab Bar» in the View menu (BUG-251).
     NSWindow.allowsAutomaticWindowTabbing = false
 
+    #if DEBUG
+    // BUG-284: RunnerTests load into this app. Dart must not start for them:
+    // it opens the library and the keychain of whoever runs the tests.
+    if TestRun.active {
+      super.awakeFromNib()
+      return
+    }
+    #endif
+
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     // PLAY-DSK-003: a view around Flutter's own, so that the video can lie
@@ -60,6 +69,17 @@ class MainFlutterWindow: NSWindow {
     super.awakeFromNib()
   }
 }
+
+#if DEBUG
+/// BUG-284: Xcode sets these for an app it loads tests into.
+enum TestRun {
+  static let active = marks(ProcessInfo.processInfo.environment)
+
+  static func marks(_ environment: [String: String]) -> Bool {
+    environment["XCInjectBundleInto"] != nil || environment["XCTestConfigurationFilePath"] != nil
+  }
+}
+#endif
 
 /// PLAY-DSK-005 on the channel `app.kinolune/pip` (pa_player, pip.dart):
 /// `enter` makes the window small, without a title bar and above all others,
