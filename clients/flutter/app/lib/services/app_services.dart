@@ -85,6 +85,7 @@ import '../platform/folder_access.dart';
 import '../platform/local_path.dart' show displayLocalPath;
 import '../platform/notice_agent.dart';
 import '../platform/system_transparency.dart';
+import '../widgets/artwork_image.dart' show mayDownloadFullSize;
 import 'settings_group.dart';
 import 'anime_db_asset.dart';
 import 'image_cache_control.dart';
@@ -1631,6 +1632,11 @@ class AppServices extends ChangeNotifier {
       ..addListener(_updateTwitchShown);
     showTwitch.addListener(_updateTwitchShown);
     _updateTwitchShown();
+    // BUG-260: the full size of a backdrop is megabytes: not over mobile data,
+    // and not while the services open (UI-076): the network is not known yet,
+    // and a download holds a thread of the core they need.
+    mayDownloadFullSize = () =>
+        joined && offline?.network != OfflineNetwork.metered;
     // PLAY-004: languages and sound of the profile.
     await _loadPlaybackSettings();
     _sources = await library.sources();

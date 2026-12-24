@@ -34,6 +34,12 @@ class _FakeCache implements ArtworkCache {
     requests.add((url, width));
     return path;
   }
+
+  @override
+  String? cachedScreen(String url, {required int width}) => null;
+
+  @override
+  Future<String?> resolveScreen(String url, {required int width}) async => null;
 }
 
 const _url = 'https://image.tmdb.org/t/p/w500/poster.jpg';

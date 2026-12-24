@@ -20,13 +20,15 @@ LibraryLists? libraryListsOf(BuildContext context) =>
       _ => null,
     };
 
-/// Adds [item] to the favorites or removes it, with a confirmation.
+/// Adds [item] to the favorites or removes it, with a confirmation unless
+/// the screen shows it itself ([confirm] false).
 Future<void> setFavorite(
   BuildContext context,
   LibraryLists lists,
   LibraryItem item,
-  bool favorite,
-) async {
+  bool favorite, {
+  bool confirm = true,
+}) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final l = context.l10n;
   final services = Services.read(context);
@@ -39,6 +41,7 @@ Future<void> setFavorite(
       debugPrint('Jellyfin favorite of ${item.id} not sent: $e');
     }
   });
+  if (!confirm) return;
   messenger
     ?..removeCurrentSnackBar()
     ..showSnackBar(
