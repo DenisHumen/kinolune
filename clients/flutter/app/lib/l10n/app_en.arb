@@ -10970,6 +10970,10 @@
   "twitchDownloadedLater": "Downloads and recordings arrive in a later version.",
   "twitchDownloads": "Downloads",
   "twitchDownloadsEmpty": "Nothing downloaded yet. Open a past broadcast and choose Download.",
+  "twitchEmbedCodecTitle": "Twitch cannot play in the built-in player",
+  "@twitchEmbedCodecTitle": {
+    "description": "Title in place of the embedded Twitch player (live or VOD) when the Linux system has no H.264 decoder"
+  },
   "twitchEmbedFailed": "The Twitch player did not load. Check the connection or open the video on Twitch.",
   "@twitchEmbedFailed": {
     "description": "The embedded Twitch player failed to load."
