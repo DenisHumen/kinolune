@@ -2789,7 +2789,10 @@ class _PlaybackErrorLayer extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          l.playbackErrorHint(error.code),
+                          error.code == PlaybackErrorCode.openFailed &&
+                                  serverHidesName(state.request.uri)
+                              ? l.errorHiddenNameHint
+                              : l.playbackErrorHint(error.code),
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: PaTokens.textSecondary,
@@ -2891,7 +2894,8 @@ class _BufferingIndicator extends StatelessWidget {
     return IgnorePointer(
       child: ValueListenableBuilder<EngineState>(
         valueListenable: engine.state,
-        builder: (context, s, _) => s.buffering
+        // Nothing loads any more behind the error screen (BUG-316).
+        builder: (context, s, _) => s.buffering && s.error == null
             ? Center(
                 child: SizedBox(
                   width: 56,
