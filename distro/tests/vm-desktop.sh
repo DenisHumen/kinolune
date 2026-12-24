@@ -182,6 +182,8 @@ if step switch; then
     [[ -z "$(vm "pgrep -x -u ${TV_USER} plasmashell" || true)" ]] || die "plasmashell still runs"
     shot 04-tv-mode-again
     [[ "$(boot_id)" == "${before}" ]] || die "the machine restarted"
+    crashed="$(vm "coredumpctl --no-pager --no-legend list" 2>/dev/null || true)"
+    [[ -z "${crashed}" ]] || die "programs crashed: ${crashed}"
     log "OK switched both ways by command and by Super+Shift+T"
 fi
 
@@ -272,6 +274,9 @@ if step login; then
     wait_for 60 "a picture" lit
     wait_for 240 "health checks on the login screen" healthy
     sleep 8
+    # A key shows the password field.
+    scr key shift
+    sleep 3
     shot 11-login-screen
     vm "rm /etc/kinolune/session.conf"
     reboot_vm
@@ -281,22 +286,31 @@ fi
 
 # --- 7. update and rollback from the session ---------------------------------------------------
 api() { # api METHOD PATH [BODY]: HTTP code, then the answer
-    us "curl -s -w '\\\\n%{http_code}' --unix-socket /run/alpha-updated/session.sock -X $1 \
+    us "curl -s -w '\\n%{http_code}' --unix-socket /run/alpha-updated/session.sock -X $1 \
         -H 'Content-Type:application/json' ${3:+--data '$3'} http://alpha-updated$2"
 }
 state_is() { api GET /v1/status | head -1 | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["update"]["state"] != sys.argv[1])' "$1"; }
-accepted() { [[ "$(api "$@" | tail -1)" == 202 ]] || die "$1 $2 was refused"; }
+code() { api "$@" | tail -1; }
+# 409: the agent is busy, it also checks and downloads by itself. Ask again.
+allowed() {
+    local c
+    c="$(code "$@")"
+    [[ "${c}" != 403 ]] || die "$1 $2: the session may not update"
+    [[ "${c}" == 202 ]]
+}
+downloaded() {
+    state_is downloaded && return 0
+    if state_is available; then allowed POST /v1/update/download; else allowed POST /v1/update/check; fi
+    return 1
+}
 if step update; then
     [[ "$(version)" == "${V1}" ]] || die "booted $(version), expected ${V1}"
     wait_for 180 "TV mode" in_tv
     vm "runuser -u ${TV_USER} -- sh -c 'echo mine > ~/kept.txt'"
     push v2
-    accepted POST /v1/update/check
-    wait_for 120 "the update is found" state_is available
-    accepted POST /v1/update/download
-    wait_for 600 "the update is downloaded" state_is downloaded
+    wait_for 900 "the update is found and downloaded" downloaded
     old="$(boot_id)"
-    accepted POST /v1/update/apply '{\"when\":\"now\"}'
+    wait_for 120 "the update is installed" allowed POST /v1/update/apply '{"when":"now"}'
     wait_restart "${old}"
     [[ "$(version)" == "${V2}" ]] || die "after the update booted $(version), expected ${V2}"
     wait_for 180 "TV mode of ${V2}" in_tv
@@ -305,7 +319,7 @@ if step update; then
     shot 08-updated
     log "OK updated to ${V2} from the session without a password"
     old="$(boot_id)"
-    accepted POST /v1/rollback '{\"reboot\":true}'
+    wait_for 120 "the rollback" allowed POST /v1/rollback '{"reboot":true}'
     wait_restart "${old}"
     [[ "$(version)" == "${V1}" ]] || die "after the rollback booted $(version), expected ${V1}"
     wait_for 180 "TV mode of ${V1}" in_tv
@@ -342,6 +356,9 @@ if step rollback; then
     vm "grep -qx '${V3}' /var/lib/alpha/failed-updates/*/version" || die "no diagnostics about ${V3}"
     vm "test -s \$(ls -d /var/lib/alpha/failed-updates/* | tail -1)/plasmalogin.log" || die "no log of the login manager in the diagnostics"
     shot 10-automatic-rollback
+    reboot_vm
+    on_version "${good}" || die "after another restart booted $(version): the bad update came back"
+    wait_for 240 "health checks after another restart" healthy
     log "OK ${V3} failed its health checks, ${good} is back by itself after $(($(date +%s) - start)) s"
 fi
 log "PASS: Kinolune OS Desktop"

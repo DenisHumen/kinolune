@@ -75,8 +75,9 @@ def settle(qmp: Qmp, seconds: float, keys: str | None, folder: str) -> None:
         frames.append((now, sample(qmp, folder)))
         time.sleep(max(0.0, 0.25 - (time.monotonic() - start - now)))
     last = frames[-1][1]
-    changed = [t for t, f in frames if distance(f, last) > 0.05]
     dark = [t for t, f in frames if lit(f[2]) < 0.001]
+    # Black counts as "not there yet" by itself: two dark pictures differ little.
+    changed = [t for t, f in frames if distance(f, last) > 0.01 or (t in dark and lit(last[2]) >= 0.001)]
     after = [t for t, f in frames if not changed or t > changed[-1]]
     print(
         json.dumps(

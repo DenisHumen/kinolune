@@ -11,9 +11,11 @@ APP="${KL_APP_RUNNER:-/usr/libexec/kinolune/kinolune-tv-app}"
 
 # After TV mode: the app's notice agent outlives its window and would keep the
 # session open; the services of the user must not see a display that is gone.
+# graphical-session.target is stopped by name: the portals keep it up, and with
+# it still up the desktop would start its programs before its compositor.
 stop_leftovers() {
     pkill -TERM -u "${UID}" -x kinolune 2>/dev/null
-    systemctl --user stop kinolune-tv.target 2>/dev/null
+    systemctl --user stop graphical-session.target kinolune-tv.target 2>/dev/null
     systemctl --user unset-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP \
         KINOLUNE_OS_SESSION 2>/dev/null
 }
