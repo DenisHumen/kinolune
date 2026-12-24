@@ -1278,6 +1278,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _markWatchedFromCredits();
     _progress?.close();
     _progress = null;
+    next.onStart?.call();
     final old = request.trickplay;
     if (!identical(old, next.request.trickplay)) old?.dispose();
     setState(() {

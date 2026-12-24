@@ -101,6 +101,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
+    // BUG-295: the route covers the shell, which knows these keys itself.
+    if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.gameButtonB) {
+      Navigator.of(context).maybePop();
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.space ||
         k == LogicalKeyboardKey.mediaPlayPause) {
       controller.togglePlay();
