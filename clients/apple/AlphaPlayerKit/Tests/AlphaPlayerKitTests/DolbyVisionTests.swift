@@ -351,6 +351,12 @@ final class DolbyVisionMediaTests: XCTestCase {
         return engine
     }
 
+    /// The statistics say what goes out: SDR on a display without HDR, as
+    /// most simulators have.
+    private func shown(_ range: DynamicRange) -> DynamicRange {
+        AVPlayer.eligibleForHDRPlayback ? range : .sdr
+    }
+
     private func check(_ name: String, lost: Bool) throws {
         let engine = try play(name)
         defer { try? engine.closeEngine() }
@@ -359,7 +365,7 @@ final class DolbyVisionMediaTests: XCTestCase {
         XCTAssertEqual(stats.dynamicRange, .dolbyVision7)
         XCTAssertEqual(stats.dvProfile, 7)
         XCTAssertEqual(stats.dvFelLost, lost)
-        XCTAssertEqual(stats.outputRange, .dolbyVision8)
+        XCTAssertEqual(stats.outputRange, shown(.dolbyVision8))
         let format = try XCTUnwrap(engine.displayCriteriaSource?.1)
         let atoms = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms)
         let record = try XCTUnwrap((atoms as? [String: Any])?["dvvC"] as? Data)
@@ -381,7 +387,7 @@ final class DolbyVisionMediaTests: XCTestCase {
         XCTAssertEqual(engine.dolbyVision, .baseLayer)
         let stats = try engine.stats()
         XCTAssertEqual(stats.dynamicRange, .dolbyVision7)
-        XCTAssertEqual(stats.outputRange, .hdr10)
+        XCTAssertEqual(stats.outputRange, shown(.hdr10))
         XCTAssertNil(stats.dvFelLost)
         let format = try XCTUnwrap(engine.displayCriteriaSource?.1)
         let atoms = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms)
