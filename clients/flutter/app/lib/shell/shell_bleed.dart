@@ -164,7 +164,14 @@ class _ShellBleedArtState extends State<ShellBleedArt> {
   @override
   void dispose() {
     _detach();
+    _size.dispose();
+    _child.dispose();
     super.dispose();
+  }
+
+  /// Told after a frame: the hero may be gone by then.
+  void _sized(Size s) {
+    if (mounted) _size.value = s;
   }
 
   @override
@@ -173,7 +180,7 @@ class _ShellBleedArtState extends State<ShellBleedArt> {
     if (_host == null) return widget.child;
     return CompositedTransformTarget(
       link: _link,
-      child: _SizeTap(onSize: (s) => _size.value = s, child: widget.child),
+      child: _SizeTap(onSize: _sized, child: widget.child),
     );
   }
 }
