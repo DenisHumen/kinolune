@@ -3310,6 +3310,10 @@
     "description": "Home row and screen title: clips from phones and cameras, never recognized (LIB-025)"
   },
   "homeOwnVideosToPersonal": "Hide the folder in Personal",
+  "homePlaylists": "Playlists",
+  "@homePlaylists": {
+    "description": "Home row: the user's video playlists."
+  },
   "homeRecentlyAdded": "Recently Added",
   "@homeRecentlyAdded": {
     "description": "Home row: recently added movies and shows together, newest first."
@@ -3741,9 +3745,29 @@
     }
   },
   "libraryPlaylistCreate": "Create",
+  "libraryPlaylistDrag": "Drag to reorder",
+  "@libraryPlaylistDrag": {
+    "description": "Tooltip of the handle of a video in a playlist."
+  },
   "libraryPlaylistEmpty": "No playlists yet",
+  "libraryPlaylistMoveDown": "Move down",
+  "@libraryPlaylistMoveDown": {
+    "description": "Menu of a video on the page of a playlist: one place down."
+  },
+  "libraryPlaylistMoveUp": "Move up",
+  "@libraryPlaylistMoveUp": {
+    "description": "Menu of a video on the page of a playlist: one place up."
+  },
   "libraryPlaylistName": "Playlist name",
   "libraryPlaylistNew": "New playlist",
+  "libraryPlaylistNoVideos": "Nothing here yet",
+  "@libraryPlaylistNoVideos": {
+    "description": "A video playlist of a media server with nothing in it."
+  },
+  "libraryPlaylistNoVideosHint": "Nothing here yet. Add videos from the menu of a movie or an episode",
+  "@libraryPlaylistNoVideosHint": {
+    "description": "The user's own empty video playlist."
+  },
   "libraryRateClear": "Clear rating",
   "@libraryRateClear": {
     "description": "Rating dialog: removes the rating."
