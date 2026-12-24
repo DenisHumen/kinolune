@@ -803,9 +803,14 @@ class AppShellState extends State<AppShell> {
       },
       child: Shortcuts(
         shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.escape): _BackIntent(),
+          // One step a press, however long it is held (BUG-257).
+          SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
+              _BackIntent(),
           // TV-002: gamepad B is Back, as on Android TV.
-          SingleActivator(LogicalKeyboardKey.gameButtonB): _BackIntent(),
+          SingleActivator(
+            LogicalKeyboardKey.gameButtonB,
+            includeRepeats: false,
+          ): _BackIntent(),
         },
         child: Actions(
           actions: {

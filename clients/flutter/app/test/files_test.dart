@@ -272,6 +272,34 @@ void main() {
       expect(env.files.exists(env.nas, 'Заметки.txt'), isTrue);
     });
 
+    for (final tv in [false, true]) {
+      testWidgets('BUG-257: Back stops a move, not only its window, tv: $tv', (
+        t,
+      ) async {
+        final env = await _open(
+          t,
+          formFactor: tv ? FormFactor.tv : FormFactor.desktop,
+        );
+        await _openFiles(t, env);
+        final hold = env.files.holdTransfers = Completer<void>();
+        await _menu(t, 'clip.mp4', 'move');
+        await _tapKey(t, 'files-pick-Фильмы', 6);
+        await _tapKey(t, 'files-pick-here', 10);
+        expect(_key('files-transfer'), findsOneWidget);
+        await t.binding.handlePopRoute();
+        await settle(t, 4);
+        if (tv) await t.sendKeyEvent(LogicalKeyboardKey.gameButtonB);
+        await settle(t, 4);
+        expect(_key('files-transfer'), findsOneWidget, reason: 'it still goes');
+        hold.complete();
+        await settle(t, 10);
+        expect(_key('files-transfer'), findsNothing);
+        expect(_key('files-page'), findsOneWidget);
+        expect(env.files.transfers, isEmpty);
+        expect(env.files.exists(env.nas, 'clip.mp4'), isTrue);
+      });
+    }
+
     testWidgets('drag and drop onto a folder moves on desktop', (t) async {
       final env = await _open(t);
       await _openFiles(t, env);
