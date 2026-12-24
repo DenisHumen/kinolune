@@ -255,8 +255,8 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, raw []byte) (*An
 	if own == nil {
 		call = nil
 	}
-	reboot := strings.HasPrefix(path, "/power/") || path == "/system/update/rollback" || path == "/system/update/apply" && req.Body["when"] == "now"
-	if reboot && r.Method == "POST" {
+	twice := r.Method == "PUT" && strings.HasSuffix(path, "/address") || r.Method == "POST" && (strings.HasPrefix(path, "/power/") || path == "/system/update/rollback" || path == "/system/update/apply" && req.Body["when"] == "now")
+	if twice {
 		token, _ := req.Body["confirm"].(string)
 		if token != "" && s.conf[token] == path {
 			delete(s.conf, token)
@@ -268,8 +268,11 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, raw []byte) (*An
 		s.seq++
 		token = fmt.Sprint("t", s.seq)
 		s.conf[token] = path
+		if r.Method != "PUT" {
+			call = nil // the own answer is for the second step
+		}
 		return &Answer{Status: 409, Body: map[string]any{"error": "confirmation_required", "message": "", "confirm_token": token,
-			"expires_in": 60, "inhibitors": s.data["power"]["inhibitors"]}}, nil
+			"expires_in": 60, "inhibitors": s.data["power"]["inhibitors"]}}, call
 	}
 	if path == "/storage/plan" {
 		return &Answer{Status: 200, Body: clone(s.data["plan"])}, call
