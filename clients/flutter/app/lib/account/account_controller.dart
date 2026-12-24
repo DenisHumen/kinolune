@@ -504,11 +504,20 @@ class AccountController extends ChangeNotifier {
     return until;
   }
 
+  /// Runs first in [signOut], while the session still signs requests: the
+  /// backend keeps this device's push address otherwise (BUG-267).
+  Future<void> Function()? beforeSignOut;
+
   /// Signs out on this device. The backend session ends too when the
   /// backend is reachable; local data stays.
   Future<void> signOut() async {
     final token = _token;
     if (token != null) {
+      try {
+        await beforeSignOut?.call().timeout(const Duration(seconds: 5));
+      } catch (e) {
+        debugPrint('Before sign-out: $e');
+      }
       try {
         await _backend?.signOut(token);
       } on AccountException catch (_) {

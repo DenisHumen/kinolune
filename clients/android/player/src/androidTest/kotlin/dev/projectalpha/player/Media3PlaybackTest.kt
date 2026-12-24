@@ -33,11 +33,11 @@ class Media3PlaybackTest(private val file: String, private val codec: String) {
             assertEquals("aac", engine.stats().audioCodec)
 
             // Plays: the position moves and frames reach the surface.
-            under.advance(2_000)
+            under.advance(5_000)
             s = engine.state()
-            assertTrue("position after 2 s: ${s.positionMs}", s.positionMs >= 1_200uL)
+            assertTrue("position after 5 s: ${s.positionMs}", s.positionMs >= 4_000uL)
             val (rendered, decoder) = onMain { engine.videoOutput() }
-            assertTrue("rendered frames: $rendered", rendered >= 20)
+            assertTrue("rendered frames: $rendered", rendered >= 50)
             assertNotNull("video decoder", decoder)
 
             // Seek forward and keep playing.
