@@ -2866,7 +2866,8 @@ class _BufferingIndicator extends StatelessWidget {
     return IgnorePointer(
       child: ValueListenableBuilder<EngineState>(
         valueListenable: engine.state,
-        builder: (context, s, _) => s.buffering
+        // Nothing loads any more behind the error screen (BUG-316).
+        builder: (context, s, _) => s.buffering && s.error == null
             ? Center(
                 child: SizedBox(
                   width: 56,

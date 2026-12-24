@@ -303,10 +303,12 @@ void main() {
       );
       engine.emit(
         (s) => s.copyWith(
+          buffering: true,
           error: const PlaybackError(PlaybackErrorCode.openFailed),
         ),
       );
       await t.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.textContaining('hides the real name'), findsOneWidget);
       expect(find.textContaining('is reachable'), findsNothing);
     });
