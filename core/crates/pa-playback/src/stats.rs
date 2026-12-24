@@ -98,6 +98,9 @@ pub struct PlaybackStats {
     pub max_fall: Option<u32>,
     /// Dolby Vision profile (5, 7, 8).
     pub dv_profile: Option<u8>,
+    /// Profile 7 shown without its enhancement layer: `true` when that was a
+    /// FEL, whose details are lost; `false` when nothing was (MEL).
+    pub dv_fel_lost: Option<bool>,
     /// Hardware decoder in use ("vaapi", "mediacodec", "videotoolbox").
     pub hw_decoder: Option<String>,
     /// Frames the decoder dropped (could not keep up), since open.
@@ -238,6 +241,9 @@ impl PlaybackStats {
         if self.dv_profile.is_some() && self.dynamic_range.is_some_and(|r| !r.is_dolby_vision()) {
             return Err("dv_profile only for Dolby Vision".into());
         }
+        if self.dv_fel_lost.is_some() && self.dv_profile != Some(7) {
+            return Err("dv_fel_lost only for Dolby Vision profile 7".into());
+        }
         if self.network_bps.is_some() && self.source == Some(SourceKind::Local) {
             return Err("no network speed for a local file".into());
         }
@@ -315,6 +321,13 @@ mod tests {
             ..Default::default()
         };
         assert!(bad.check().is_err());
+        let fel_lost = |dv_profile| PlaybackStats {
+            dv_profile: Some(dv_profile),
+            dv_fel_lost: Some(true),
+            ..Default::default()
+        };
+        assert!(fel_lost(7).check().is_ok());
+        assert!(fel_lost(8).check().is_err());
         let bad = PlaybackStats {
             video_width: Some(1920),
             ..Default::default()
