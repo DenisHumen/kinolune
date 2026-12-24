@@ -5,6 +5,8 @@
 // keeps the shape of Settings itself: its name stands large on the left,
 // the rows stand on the right, straight in the room.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show PaEdgeLight, PaMotion, PaSpectralEdge;
@@ -136,7 +138,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   if (about != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: Text(about, style: theme.bodyMedium),
+                      child: Text(
+                        about,
+                        style: theme.bodyMedium?.copyWith(
+                          color: KColors.textSecondary,
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -193,7 +200,19 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
         ),
-        Expanded(child: scroll),
+        Expanded(
+          // The rows go out under what stays, not along a hard line.
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) => LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: const [Color(0x00000000), Color(0xFF000000)],
+              stops: [0, math.min(1, 18 / math.max(1, rect.height))],
+            ).createShader(rect),
+            child: scroll,
+          ),
+        ),
       ],
     );
   }
@@ -302,7 +321,8 @@ class SettingsTvPanes extends StatelessWidget {
               children: [
                 if (over case final o?)
                   Padding(padding: const EdgeInsets.only(bottom: 16), child: o),
-                left,
+                // What does not fit (large text) scrolls with the focus.
+                Expanded(child: SingleChildScrollView(child: left)),
               ],
             ),
           ),

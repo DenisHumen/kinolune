@@ -7,7 +7,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
@@ -15,6 +14,7 @@ import '../sources/source_manager.dart' show ManagedSource;
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_window.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 import 'files_controller.dart';
 import '../widgets/k_overlays.dart';
@@ -174,7 +174,7 @@ class _StorageDialogState extends State<_StorageDialog> {
           if (sources == null)
             const Padding(
               padding: EdgeInsets.all(16),
-              child: Center(child: PaMoonRing(busy: true, scale: .6)),
+              child: Center(child: KWaiting(size: 26)),
             )
           else
             for (final s in sources)

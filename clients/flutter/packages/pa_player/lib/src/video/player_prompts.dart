@@ -184,6 +184,7 @@ class _PromptButtonState extends State<PromptButton> {
                             ?.copyWith(
                               color: ink,
                               fontWeight: FontWeight.w600,
+                              letterSpacing: 0,
                               height: 1.2,
                             ),
                       ),
@@ -339,6 +340,7 @@ class _SkipPromptState extends State<SkipPrompt> {
                                     ?.copyWith(
                                       color: ink,
                                       fontWeight: FontWeight.w600,
+                                      letterSpacing: 0,
                                       height: 1.2,
                                       fontFeatures: const [
                                         FontFeature.tabularFigures(),
@@ -403,7 +405,10 @@ class NextPrompt extends StatelessWidget {
           children: [
             Text(
               heading,
-              style: theme.bodyMedium?.copyWith(color: PaTokens.text),
+              style: theme.bodyMedium?.copyWith(
+                color: PaTokens.text,
+                letterSpacing: 0,
+              ),
             ),
             if (countdown case final c?)
               Text(
@@ -411,6 +416,7 @@ class NextPrompt extends StatelessWidget {
                 key: const ValueKey('up-next-countdown'),
                 style: theme.bodyMedium?.copyWith(
                   color: PaTokens.textSecondary,
+                  letterSpacing: 0,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -534,6 +540,7 @@ class PlayerMessage extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: theme.bodyLarge?.copyWith(
                     color: PaTokens.textSecondary,
+                    letterSpacing: 0,
                   ),
                 ),
                 const SizedBox(height: 26),

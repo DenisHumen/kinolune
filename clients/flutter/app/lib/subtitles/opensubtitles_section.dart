@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing;
 import 'package:pa_library/pa_library.dart'
     show
         LibraryOnlineSubtitles,
@@ -14,6 +13,7 @@ import '../services/app_services.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_field.dart';
 import '../widgets/settings_page.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 import 'online_subtitles.dart';
 import '../theme/kinolune_theme.dart';
@@ -198,7 +198,7 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
                   onPressed: _checking ? null : _saveAndCheck,
                 ),
                 if (_checking)
-                  const PaMoonRing(busy: true, scale: .5)
+                  const KWaiting()
                 else if (_status case final status?)
                   Text(
                     status,
@@ -227,6 +227,8 @@ class OnlineSubtitlesScreen extends StatelessWidget {
     return SettingsPage(
       icon: Icons.travel_explore_outlined,
       title: title,
+      // A field in focus opens the keyboard of a TV by itself.
+      focusFirst: false,
       children: [
         SettingsPageTitle(title: title, child: const OpenSubtitlesSection()),
       ],

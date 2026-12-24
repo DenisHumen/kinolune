@@ -7,7 +7,6 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -15,6 +14,7 @@ import '../licenses.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/key_scroll.dart';
 import '../widgets/settings_page.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 
 /// The packages of the app by name, each with its licence entries.
@@ -88,7 +88,7 @@ class _LicencesScreenState extends State<LicencesScreen> {
             if (all == null) {
               return const Padding(
                 padding: EdgeInsets.all(32),
-                child: Center(child: PaMoonRing(busy: true)),
+                child: Center(child: KWaiting(size: 44)),
               );
             }
             return SettingsSection(

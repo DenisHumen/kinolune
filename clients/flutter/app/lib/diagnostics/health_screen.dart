@@ -609,9 +609,9 @@ class _Result extends StatelessWidget {
       key: ValueKey('health-summary-${level.name}'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(height: d.isPhone ? 4 : 12),
+        SizedBox(height: d.isPhone || d.isTv ? 4 : 12),
         SizedBox.square(
-          dimension: 88,
+          dimension: d.isTv ? 72 : 88,
           child: PaMoonRing(
             busy: checking,
             child: DecoratedBox(
@@ -619,7 +619,7 @@ class _Result extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: KColors.lens,
               ),
-              child: Icon(icon, size: 38, color: color),
+              child: Icon(icon, size: d.isTv ? 32 : 38, color: color),
             ),
           ),
         ),
@@ -628,7 +628,7 @@ class _Result extends StatelessWidget {
           liveRegion: true,
           child: Text(
             title,
-            style: d.isTv ? theme.headlineLarge : theme.displaySmall,
+            style: d.isTv ? theme.headlineLarge : theme.displayMedium,
           ),
         ),
         if (item != null) ...[

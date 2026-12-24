@@ -285,34 +285,44 @@ class _LanguagesDialogState extends State<_LanguagesDialog> {
           onPressed: () => Navigator.of(context).pop(List.of(_picked)),
         ),
       ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // The chosen ones first, in their order.
-          for (final (code, name) in [
-            for (final c in _picked) (c, languageName(c)),
-            for (final e in kTrackLanguages)
-              if (!_picked.contains(e.$1)) e,
-          ])
-            SettingsTile(
-              key: ValueKey('tracks-language-$code'),
-              icon: Icons.language,
-              leading: SizedBox(
-                width: 24,
-                child: _picked.contains(code)
-                    ? _Place(_picked.indexOf(code) + 1)
-                    : null,
-              ),
-              title: name,
-              toggled: _picked.contains(code),
-              trailing: const SizedBox.shrink(),
-              onTap: () => setState(() {
-                _picked.contains(code)
-                    ? _picked.remove(code)
-                    : _picked.add(code);
-              }),
-            ),
-        ],
+      // The list scrolls, «Done» stays in sight.
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight:
+              MediaQuery.sizeOf(context).height *
+              (KDensity.of(context).isTv ? .42 : .46),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // The chosen ones first, in their order.
+              for (final (code, name) in [
+                for (final c in _picked) (c, languageName(c)),
+                for (final e in kTrackLanguages)
+                  if (!_picked.contains(e.$1)) e,
+              ])
+                SettingsTile(
+                  key: ValueKey('tracks-language-$code'),
+                  icon: Icons.language,
+                  leading: SizedBox(
+                    width: 24,
+                    child: _picked.contains(code)
+                        ? _Place(_picked.indexOf(code) + 1)
+                        : null,
+                  ),
+                  title: name,
+                  toggled: _picked.contains(code),
+                  trailing: const SizedBox.shrink(),
+                  onTap: () => setState(() {
+                    _picked.contains(code)
+                        ? _picked.remove(code)
+                        : _picked.add(code);
+                  }),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

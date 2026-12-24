@@ -121,7 +121,24 @@ class _SettingsRowsState extends State<SettingsRows> {
       icons: widget.icons,
       child: KeyedSubtree(key: _rows, child: widget.child),
     );
-    if (d.isTv) return rows;
+    if (d.isTv) {
+      // White is where the remote is, small buttons in a row included.
+      return IconButtonTheme(
+        data: IconButtonThemeData(
+          style: ButtonStyle(
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (s) => s.contains(WidgetState.focused) ? KColors.focusFill : null,
+            ),
+            foregroundColor: WidgetStateProperty.resolveWith(
+              (s) =>
+                  s.contains(WidgetState.focused) ? KColors.focusLabel : null,
+            ),
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          ),
+        ),
+        child: rows,
+      );
+    }
     return KPanel(
       padding: const EdgeInsets.all(6),
       borderRadius: BorderRadius.circular(d.panelRadius * .75),
@@ -351,7 +368,10 @@ class SettingsTile extends StatelessWidget {
         builder: (context, focused) {
           // DSN-029: the remote's focus is the light plaque on TV; a pointer
           // or keyboard focus elsewhere is a soft highlight on the glass.
-          final plaque = focused && d.isTv;
+          // With buttons of its own the one under the remote is white, not
+          // the row round it.
+          final plaque =
+              focused && d.isTv && (onTap != null || trailing == null);
           final ink = plaque ? KColors.focusLabel : null;
           final name = ExcludeSemantics(
             child: Text(

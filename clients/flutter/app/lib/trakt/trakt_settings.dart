@@ -7,7 +7,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
@@ -15,6 +14,7 @@ import '../widgets/focusable.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/k_window.dart';
 import '../widgets/settings_field.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 import '../theme/kinolune_theme.dart';
 import 'trakt_link.dart';
@@ -111,7 +111,7 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
                   icon: Icons.sync,
                   title: l.traktSyncNow,
                   trailing: _syncing
-                      ? const PaMoonRing(busy: true, scale: .5)
+                      ? const KWaiting()
                       : const SizedBox.shrink(),
                   onTap: _syncing ? null : () => _sync(trakt),
                 ),
@@ -317,7 +317,6 @@ class _SignInDialogState extends State<_SignInDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final login = _login;
     final error = _error;
     return KWindow(
@@ -341,38 +340,58 @@ class _SignInDialogState extends State<_SignInDialog> {
       child: error != null
           ? null
           : login == null
-          ? const Center(child: PaMoonRing(busy: true, scale: 1.2))
-          : Column(
-              children: [
-                // The code is the one large thing of the window.
-                FittedBox(
-                  child: SelectableText(
-                    login.userCode,
-                    key: const ValueKey('trakt-user-code'),
-                    style: theme.textTheme.displayMedium?.copyWith(
-                      letterSpacing: 5,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                QrCodeView(data: login.qrUrl, size: 168),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const PaMoonRing(busy: true, scale: .5),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        l.traktSignInWaiting,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+          ? const Center(child: KWaiting(size: 52))
+          : _code(context, login),
+    );
+  }
+
+  /// The code is the one large thing of the window; on a low screen the QR
+  /// code stands beside it.
+  Widget _code(BuildContext context, TraktDeviceLogin login) {
+    final l = context.l10n;
+    final theme = Theme.of(context).textTheme;
+    final low = MediaQuery.sizeOf(context).height < 640;
+    final code = FittedBox(
+      child: SelectableText(
+        login.userCode,
+        key: const ValueKey('trakt-user-code'),
+        style: theme.displayMedium?.copyWith(
+          letterSpacing: 5,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+    final qr = QrCodeView(data: login.qrUrl, size: low ? 140 : 168);
+    final waiting = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const KWaiting(),
+        const SizedBox(width: 10),
+        Flexible(child: Text(l.traktSignInWaiting, style: theme.bodySmall)),
+      ],
+    );
+    if (low) {
+      return Row(
+        children: [
+          qr,
+          const SizedBox(width: 24),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [code, const SizedBox(height: 16), waiting],
             ),
+          ),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        code,
+        const SizedBox(height: 18),
+        qr,
+        const SizedBox(height: 16),
+        waiting,
+      ],
     );
   }
 }

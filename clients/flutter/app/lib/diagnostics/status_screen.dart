@@ -15,7 +15,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../errors/friendly_errors.dart';
 import '../l10n/l10n.dart';
@@ -29,6 +28,7 @@ import '../widgets/glass_pill.dart';
 import '../widgets/k_window.dart';
 import '../widgets/key_scroll.dart';
 import '../widgets/settings_page.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 import 'diagnostics.dart';
 import 'diagnostics_section.dart' show showDiagnosticsSaved;
@@ -629,7 +629,7 @@ class _LogScreenState extends State<LogScreen> {
               const SizedBox(height: 14),
               Expanded(
                 child: shown == null
-                    ? const Center(child: PaMoonRing(busy: true))
+                    ? const Center(child: KWaiting(size: 44))
                     : shown.isEmpty
                     ? Text(
                         l.statusLogEmpty,

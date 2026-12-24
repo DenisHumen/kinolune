@@ -27,6 +27,8 @@ class SettingsKeysScreen extends StatelessWidget {
       icon: Icons.key_outlined,
       title: l.settingsKeysTitle,
       about: l.settingsKeysAbout,
+      // A field in focus opens the keyboard of a TV by itself.
+      focusFirst: false,
       children: [
         const _ProviderKeys(),
         // META-011: the optional AniDB account, desktops only.

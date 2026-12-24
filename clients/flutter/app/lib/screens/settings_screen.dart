@@ -18,7 +18,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart'
     show
         ReplayGainMode,
@@ -63,6 +63,7 @@ import '../widgets/k_window.dart';
 import '../widgets/kinolune_plus.dart';
 import '../widgets/secret_storage_text.dart';
 import '../widgets/settings_page.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/sliding_lens.dart';
 import '../widgets/scan_status.dart';
@@ -579,16 +580,34 @@ class _GroupsFlowState extends State<_GroupsFlow>
     super.dispose();
   }
 
+  bool _looking = false;
+
+  /// The boxes stand at their new places after the frame.
   bool _scrolled(ScrollNotification n) {
-    if (n is! ScrollUpdateNotification || n.depth != 0) return false;
-    final p = n.metrics;
-    // The last groups may be too short to come to the top.
-    if (p.pixels > 1 && p.pixels >= p.maxScrollExtent - 1) {
-      widget.onShown(widget.groups.last);
+    if (n is! ScrollUpdateNotification || n.depth != 0 || _looking) {
       return false;
     }
+    _looking = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _looking = false;
+      if (mounted) _look();
+    });
+    return false;
+  }
+
+  /// Which group is read now: the last one whose name came into the upper
+  /// third of the page.
+  void _look() {
+    if (!_scroll.hasClients) return;
+    final p = _scroll.position;
+    // Just opened: that one, however short it is.
+    if (p.pixels == 0) return widget.onShown(widget.opened);
+    // The last groups may be too short to come to the top.
+    if (p.pixels > 1 && p.pixels >= p.maxScrollExtent - 1) {
+      return widget.onShown(widget.groups.last);
+    }
     final page = context.findRenderObject();
-    if (page is! RenderBox) return false;
+    if (page is! RenderBox) return;
     SettingsGroup? top;
     for (final g in widget.groups) {
       final box = _places[g]!.currentContext?.findRenderObject();
@@ -597,7 +616,6 @@ class _GroupsFlowState extends State<_GroupsFlow>
       if (top == null || y < page.size.height * .3) top = g;
     }
     if (top != null) widget.onShown(top);
-    return false;
   }
 
   @override
@@ -879,7 +897,8 @@ class _GroupTile extends StatelessWidget {
                   ),
                 ),
                 if (answer != null)
-                  Flexible(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 190),
                     child: Padding(
                       padding: const EdgeInsets.only(left: 16),
                       child: Text(
@@ -1760,12 +1779,10 @@ class _ScanTile extends StatelessWidget {
               ? null
               : () => services.scan(),
           trailing: scanning
-              ? PaMoonRing(
-                  busy: (p?.total ?? 0) == 0,
+              ? KWaiting(
                   progress: (p?.total ?? 0) == 0
                       ? null
                       : p!.processed / p.total!,
-                  scale: .55,
                 )
               : const SizedBox.shrink(),
         ),

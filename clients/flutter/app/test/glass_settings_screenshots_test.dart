@@ -22,6 +22,7 @@ import 'package:kinolune/diagnostics/status_screen.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
+import 'package:kinolune/integration/library.dart' show LibraryProfile;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -144,11 +145,22 @@ Future<AppServices> _services({
         ? null
         : FakeLibrary.demo(scanStepDelay: Duration.zero, openFilms: true),
     empty: empty,
-    profiles: FakeProfiles.demo(),
+    profiles: FakeProfiles(
+      profiles: const [
+        LibraryProfile(
+          id: 1,
+          syncId: 'default',
+          name: 'Alex',
+          avatar: 'color:0',
+        ),
+      ],
+    ),
     trakt: FakeTrakt(),
     advancedSettings: advanced,
     offline: offline,
   );
+  // Skipped the first-run setup without a source.
+  if (empty) await s.completeOnboarding();
   s.locale.value = Locale(locale);
   return s;
 }

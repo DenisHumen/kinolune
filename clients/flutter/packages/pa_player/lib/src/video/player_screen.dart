@@ -2509,11 +2509,16 @@ class _SkipButtonLayer extends StatelessWidget {
         state.engine.state,
         state.osd,
         state.upNext,
+        state.sleepTimer,
       ]),
       builder: (context, _) {
         final seg = state.skipSegmentOf(state.engine.state.value);
-        // The Up Next card replaces "Skip Credits".
-        if (seg == null || state.upNext.visible) {
+        // The Up Next card replaces "Skip Credits"; one question at a time,
+        // and none beside an error.
+        if (seg == null ||
+            state.upNext.visible ||
+            state.sleepTimer.asking ||
+            state.playbackError != null) {
           return const SizedBox.shrink();
         }
         return _AboveBar(
@@ -2649,7 +2654,7 @@ class _UpNextCard extends StatelessWidget {
         key: const ValueKey('up-next'),
         width: math.min(
           size.width - 32,
-          wide && picture != null ? 520.0 : 360.0,
+          wide && picture != null ? 560.0 : 360.0,
         ),
         child: NextPrompt(
           heading: l.upNext,

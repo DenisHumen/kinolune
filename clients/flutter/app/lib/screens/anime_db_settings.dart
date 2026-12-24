@@ -7,12 +7,12 @@
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 
 /// The status line of [status]: origin, release and date, titles, the last
@@ -62,8 +62,6 @@ class AnimeDbSettings extends StatelessWidget {
             onChanged: services.setAnimeDataUpdates,
           ),
         ),
-        // What leaves the device and what does not.
-        SettingsNote(l.settingsAnimeDbHint),
         // The row is its own «Check now» (DSN-054).
         ListenableBuilder(
           listenable: Listenable.merge([
@@ -85,7 +83,7 @@ class AnimeDbSettings extends StatelessWidget {
               subtitleLines: 4,
               onTap: checking ? null : () => _check(context),
               trailing: checking
-                  ? const PaMoonRing(busy: true, scale: .5)
+                  ? const KWaiting()
                   : Icon(
                       Icons.refresh_rounded,
                       size: 20,

@@ -396,7 +396,7 @@ class _ReadyStyles extends StatelessWidget {
                     selected: i == 0
                         ? s.useSystemStyle
                         : !s.useSystemStyle && look == s,
-                    width: d.isTv ? 104 : 108,
+                    width: d.isTv ? 92 : 108,
                     onTap: () => onPicked(look),
                   ),
                 ),
@@ -500,15 +500,18 @@ class _Look extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 7),
-                Text(
-                  name,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: selected || focused
-                        ? KColors.textPrimary
-                        : KColors.textSecondary,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+                  child: Text(
+                    name,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: selected || focused
+                          ? KColors.textPrimary
+                          : KColors.textSecondary,
+                    ),
                   ),
                 ),
               ],
