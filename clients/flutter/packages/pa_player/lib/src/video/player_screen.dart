@@ -166,6 +166,7 @@ class PlayerScreen extends StatefulWidget {
     this.timelineHeader,
     this.sleepTimer,
     this.sleepEndOfItem = true,
+    this.filmHaptics = false,
   });
 
   final PlayRequest request;
@@ -307,6 +308,10 @@ class PlayerScreen extends StatefulWidget {
   /// «В конце этой серии или фильма» is offered (off for Twitch).
   final bool sleepEndOfItem;
 
+  /// The phone may vibrate with the sound (PLAY-023): a film or an episode.
+  /// Whether it does is up to the settings in [FilmHaptics].
+  final bool filmHaptics;
+
   /// Whether a video player is on screen (BUG-016): the app holds its
   /// banners and notice cards until it closes, so nothing covers the
   /// picture.
@@ -399,6 +404,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// So does the player's own; only where [SystemPip.leavesFullscreen].
   bool _miniFromOwnFullscreen = false;
   bool _enteringPip = false;
+
+  /// Back called off a mini window that was still on its way (BUG-307).
+  bool _callingOffPip = false;
   bool _closing = false;
   Offset? _doubleTapAt;
   PointerDeviceKind? _doubleTapKind;
@@ -459,6 +467,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Most refreshes per item (with the default period, ten minutes).
   static const _maxSegmentRefreshes = 40;
 
+  /// Questions in the first [PlayerScreen.skipSegmentsRefresh].
+  static const _earlySegmentPolls = 5;
+
   /// The segment an automatic skip counts down in and the position the
   /// count started at; segments already skipped automatically are not
   /// skipped again (the user went back into them).
@@ -469,6 +480,11 @@ class PlayerScreenState extends State<PlayerScreen>
 
   bool get _isDesktop =>
       !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS);
+
+  /// Systems with a menu bar, where ⌘ combinations are its shortcuts.
+  static bool get _menuBarPlatform =>
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.iOS;
 
   // ---- PLAY-AND-008: media session and picture-in-picture -----------------
 
@@ -503,6 +519,15 @@ class PlayerScreenState extends State<PlayerScreen>
     _sessionClaim = (widget.mediaSession ?? SystemMediaSession.instance).claim(
       _onSessionCommand,
       debugLabel: 'video',
+      controls: MediaSessionControls(
+        seekBy: ({required forward}) =>
+            seekBy(forward ? widget.seekStep : -widget.seekStep),
+        canSeek: _menuCanSeek,
+        openAudio: () => _menuPanel(OsdPanel.audio),
+        openSubtitles: () => _menuPanel(OsdPanel.subtitles),
+        changeVolume: (by) => setVolume(engine.state.value.volume + by),
+        toggleMute: toggleMute,
+      ),
     );
     pip = widget.pip ?? SystemPip.instance;
     pip.dismissals.addListener(_onPipDismissed);
@@ -525,6 +550,7 @@ class PlayerScreenState extends State<PlayerScreen>
     sleepTimer = (sleep ?? SleepTimerController())..attach(this);
     _startProgress();
     engine.state.addListener(_onEngine);
+    _startFilmHaptics();
     osd.addListener(_onOsd);
     widget.subtitleSettings?.addListener(_onSubtitleSettings);
     _applySubtitleRendering();
@@ -547,6 +573,22 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   bool get _live => widget.liveBar != null;
+
+  bool _menuCanSeek() {
+    if (widget.canSeek?.call() == false) return false;
+    return _live
+        ? widget.onLiveSeek != null
+        : engine.state.value.duration > Duration.zero;
+  }
+
+  /// Audio and Subtitles of the menu bar (UI-081): the panel opens, the
+  /// same item closes it.
+  Future<void> _menuPanel(OsdPanel panel) async {
+    if (playbackError != null) return;
+    if (osd.panel == panel) return closePanel();
+    if (pip.window && pip.active.value) await leaveMiniWindow();
+    if (mounted && !_closing) osd.openPanel(panel);
+  }
 
   /// Publishes the playback to the system: the media session's state and
   /// whether leaving the app enters PiP (only while a picture plays).
@@ -640,7 +682,7 @@ class PlayerScreenState extends State<PlayerScreen>
   Future<void> enterPip() async {
     // BUG-094: no engine and none of the late fields; callers may still
     // reach these through a GlobalKey (the Twitch screens do).
-    if (_engineUnavailable || _enteringPip) return;
+    if (_engineUnavailable || _enteringPip || _callingOffPip) return;
     final s = engine.state.value;
     final w = s.videoWidth ?? 0;
     final h = s.videoHeight ?? 0;
@@ -659,8 +701,12 @@ class PlayerScreenState extends State<PlayerScreen>
         if (!own) keepWindowFullscreen();
       } else {
         await toggleFullscreen();
-        // Closed meanwhile: nobody would make the window large again.
-        if (!mounted) return;
+        // Closed or called off meanwhile: nobody would make the window
+        // large again.
+        if (!mounted || _callingOffPip) {
+          _enteringPip = false;
+          return;
+        }
       }
     }
     final entered = await pip.enter(
@@ -668,8 +714,9 @@ class PlayerScreenState extends State<PlayerScreen>
       height: _videoSize?.$2,
     );
     _enteringPip = false;
-    // Closed meanwhile: [dispose] puts the window back.
-    if (entered || !mounted) return;
+    // Closed meanwhile: [dispose] puts the window back; called off:
+    // [_callOffPip] does.
+    if (entered || !mounted || _callingOffPip) return;
     _miniFromOwnFullscreen = false;
     await _restoreFullscreen();
     if (!mounted) return;
@@ -681,6 +728,13 @@ class PlayerScreenState extends State<PlayerScreen>
       ),
       time: const Duration(seconds: 3),
     );
+  }
+
+  /// Back before the mini window is there: the window becomes what it was.
+  Future<void> _callOffPip() async {
+    _callingOffPip = true;
+    await leaveMiniWindow();
+    _callingOffPip = false;
   }
 
   Future<void> _restoreFullscreen() async {
@@ -1095,9 +1149,33 @@ class PlayerScreenState extends State<PlayerScreen>
             : null);
   }
 
+  /// PLAY-023: null when this player or its engine does not take part.
+  FilmHapticsSession? _filmHaptics;
+  bool _foreground = true;
+
+  void _startFilmHaptics() {
+    final e = engine;
+    if (!widget.filmHaptics || e is! SoundLevelsEngine) return;
+    final sound = (e as SoundLevelsEngine).soundLevels;
+    if (sound == null) return;
+    _filmHaptics = FilmHapticsSession(source: sound);
+    pip.active.addListener(_syncFilmHaptics);
+  }
+
+  void _syncFilmHaptics() {
+    final s = engine.state.value;
+    _filmHaptics?.update(
+      playing: s.playing && !s.buffering && !s.completed,
+      rate: s.rate,
+      foreground: _foreground,
+      pictureInPicture: pip.active.value,
+    );
+  }
+
   void _onEngine() {
     final s = engine.state.value;
     osd.playing = s.playing;
+    _syncFilmHaptics();
     _syncSystem(s);
     if (!_subtitlesLoaded && s.duration > Duration.zero) {
       _subtitlesLoaded = true;
@@ -1245,6 +1323,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (seg.kind == SkipKind.credits &&
         toEnd &&
         next != null &&
+        !next.franchise &&
         !sleepTimer.holdsUpNext) {
       playNext(next, auto: true);
       return;
@@ -1300,6 +1379,11 @@ class PlayerScreenState extends State<PlayerScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Inactive: a call banner or Control Center, the film is still there.
+    _foreground =
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+    _syncFilmHaptics();
     if (state == AppLifecycleState.resumed) {
       // The caption settings may have changed while the app was away.
       _captionsLoaded = _loadCaptionStyle();
@@ -1399,6 +1483,8 @@ class PlayerScreenState extends State<PlayerScreen>
     _sessionClaim.release();
     pip.dismissals.removeListener(_onPipDismissed);
     pip.active.removeListener(_syncDimming);
+    pip.active.removeListener(_syncFilmHaptics);
+    unawaited(_filmHaptics?.dispose());
     windowFullscreen.removeListener(_onWindowFullscreen);
     unawaited(pip.configure(autoEnter: false));
     // On a Mac it ends after the window's animation, if there is one.
@@ -1514,6 +1600,12 @@ class PlayerScreenState extends State<PlayerScreen>
       osd.show();
       return;
     }
+    // BUG-317: nothing is left after the end. libmpv would forget there that
+    // the item has ended, and the Up Next card would go with it.
+    if (_endHandled && target >= engine.state.value.position) {
+      osd.show();
+      return;
+    }
     engine.seek(target);
     _progress?.onSeek(target);
     osd.show();
@@ -1561,22 +1653,32 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Polls [PlayRequest.refreshSkipSegments] of the current request every
   /// [PlayerScreen.skipSegmentsRefresh] (BUG-084): the season of an
   /// episode is analysed while it plays, and the first episodes of a
-  /// season would never get their opening otherwise. Stops once the
-  /// segments it got stay the same twice, after
+  /// season would never get their opening otherwise. The first round is
+  /// asked in [_earlySegmentPolls] steps (BUG-339): what the chapters of a
+  /// new episode say is stored within seconds, and an opening often starts
+  /// at once. Stops once the
+  /// segments it got stay the same for three rounds, after
   /// [_maxSegmentRefreshes], or when another item plays.
   void _watchSkipSegments() {
     _segmentsTimer?.cancel();
     _segmentsTimer = null;
     final refresh = request.refreshSkipSegments;
     if (refresh == null || widget.skipMode == SkipMode.off) return;
+    var ticks = 0;
     var polls = 0;
     var same = 0;
     var busy = false;
     late final Timer timer;
-    timer = Timer.periodic(widget.skipSegmentsRefresh, (_) async {
-      if (busy) return;
+    timer = Timer.periodic(widget.skipSegmentsRefresh ~/ _earlySegmentPolls, (
+      _,
+    ) async {
+      ticks++;
+      // Only these count for stopping: the chapters are there long before
+      // the rest of the season is heard.
+      final round = ticks % _earlySegmentPolls == 0;
+      if (busy || (ticks > _earlySegmentPolls && !round)) return;
       busy = true;
-      polls++;
+      if (round) polls++;
       List<SkipSegment> found;
       try {
         found = await refresh();
@@ -1588,7 +1690,7 @@ class PlayerScreenState extends State<PlayerScreen>
       }
       if (!mounted || _closing || _segmentsTimer != timer) return;
       if (listEquals(found, request.skipSegments)) {
-        if (found.isNotEmpty && ++same >= 2) timer.cancel();
+        if (round && found.isNotEmpty && ++same >= 3) timer.cancel();
       } else if (found.isNotEmpty) {
         same = 0;
         setState(() => request = request.withSkipSegments(found));
@@ -1826,7 +1928,9 @@ class PlayerScreenState extends State<PlayerScreen>
     final next = _next;
     if (next == null) return null;
     return (
-      tooltip: PaPlayerStrings.of(context).nextEpisode,
+      tooltip: next.franchise
+          ? PaPlayerStrings.of(context).upNextFranchise
+          : PaPlayerStrings.of(context).nextEpisode,
       run: () => playNext(next),
     );
   }
@@ -1869,6 +1973,13 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     if (pip.window && pip.active.value) {
       leaveMiniWindow();
+      return;
+    }
+    // BUG-307: the window still moves. The first press calls the mini window
+    // off, one more before it stands still closes the film.
+    if (_callingOffPip) return exit();
+    if (pip.window && _enteringPip) {
+      _callOffPip();
       return;
     }
     if (ownsWindowFullscreen(this)) {
@@ -1936,6 +2047,10 @@ class PlayerScreenState extends State<PlayerScreen>
       return KeyEventResult.handled;
     }
     sleepTimer.userInput();
+    // UI-081: ⌘ and a key belong to the menu bar (Mac, iPad): ⌘P is not P.
+    if (_menuBarPlatform && HardwareKeyboard.instance.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
     if (sleepTimer.warning &&
         !wasVisible &&
         (k == LogicalKeyboardKey.select ||
@@ -2631,12 +2746,12 @@ class _UpNextCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  l.upNext,
+                  item.franchise ? l.upNextFranchise : l.upNext,
                   style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  item.request.title,
+                  item.franchiseTitle ?? item.request.title,
                   key: const ValueKey('up-next-title'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -2646,6 +2761,20 @@ class _UpNextCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (item.franchise &&
+                    item.franchiseTitle != item.request.title) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    item.request.title,
+                    key: const ValueKey('up-next-episode'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: PaTokens.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
                 if (controller.phase == UpNextPhase.countdown) ...[
                   const SizedBox(height: 4),
                   Text(
@@ -2666,7 +2795,11 @@ class _UpNextCard extends StatelessWidget {
                       key: const ValueKey('up-next-play'),
                       onPressed: controller.playNow,
                       icon: const Icon(Icons.play_arrow_rounded),
-                      label: Text(credits == null ? l.playNow : l.nextEpisode),
+                      label: Text(
+                        credits == null || item.franchise
+                            ? l.playNow
+                            : l.nextEpisode,
+                      ),
                     ),
                     if (afterCredits)
                       TextButton(
@@ -2769,7 +2902,10 @@ class _PlaybackErrorLayer extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          l.playbackErrorHint(error.code),
+                          error.code == PlaybackErrorCode.openFailed &&
+                                  serverHidesName(state.request.uri)
+                              ? l.errorHiddenNameHint
+                              : l.playbackErrorHint(error.code),
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: PaTokens.textSecondary,
@@ -2871,7 +3007,8 @@ class _BufferingIndicator extends StatelessWidget {
     return IgnorePointer(
       child: ValueListenableBuilder<EngineState>(
         valueListenable: engine.state,
-        builder: (context, s, _) => s.buffering
+        // Nothing loads any more behind the error screen (BUG-316).
+        builder: (context, s, _) => s.buffering && s.error == null
             ? Center(
                 child: SizedBox(
                   width: 56,
@@ -3410,18 +3547,29 @@ class _BottomBar extends StatelessWidget {
                         padding: EdgeInsets.symmetric(
                           horizontal: phone ? 8 : 4,
                         ),
-                        child: Scrubber(
-                          key: const ValueKey('osd-scrubber'),
-                          inline: true,
-                          scale: layout.scale,
-                          focusNode: state._scrubberFocus,
-                          position: s.position,
-                          duration: s.duration,
-                          buffer: s.buffer,
-                          onSeek: state.seekTo,
-                          trickplay: state.request.trickplay,
-                          chapters: chapters,
-                          chapterName: (i) => chapterTitle(chapters, i, l),
+                        child: ValueListenableBuilder<double?>(
+                          valueListenable: state.barHeight,
+                          builder: (context, height, _) => Scrubber(
+                            key: const ValueKey('osd-scrubber'),
+                            inline: true,
+                            scale: layout.scale,
+                            // Above the whole bar, not over its buttons.
+                            previewBottom: height == null
+                                ? null
+                                : height -
+                                      layout
+                                          .margin(MediaQuery.sizeOf(context))
+                                          .bottom +
+                                      8,
+                            focusNode: state._scrubberFocus,
+                            position: s.position,
+                            duration: s.duration,
+                            buffer: s.buffer,
+                            onSeek: state.seekTo,
+                            trickplay: state.request.trickplay,
+                            chapters: chapters,
+                            chapterName: (i) => chapterTitle(chapters, i, l),
+                          ),
                         ),
                       ),
                   ],

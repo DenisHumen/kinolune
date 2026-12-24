@@ -1,0 +1,11 @@
+// The version of the app (an extension has to have the same).
+#include "../Flutter/ephemeral/Flutter-Generated.xcconfig"
+
+// The project's settings bring the pods of the app: the widget links none.
+OTHER_LDFLAGS =
+OTHER_CFLAGS =
+OTHER_SWIFT_FLAGS =
+FRAMEWORK_SEARCH_PATHS =
+HEADER_SEARCH_PATHS =
+LIBRARY_SEARCH_PATHS =
+SWIFT_INCLUDE_PATHS =

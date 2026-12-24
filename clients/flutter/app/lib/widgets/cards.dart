@@ -18,6 +18,7 @@ import '../shell/film_route.dart';
 import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
+import 'poster_art.dart';
 import 'card_preview.dart';
 import 'empty_art.dart';
 import 'focusable.dart';
@@ -111,13 +112,7 @@ class PosterCard extends StatelessWidget {
     final review = reviewMark ? ReviewTileMark(itemId: item.id) : null;
     // DSN-053: the page of the title grows out of its picture.
     BuildContext? picture;
-    Widget poster() => Artwork(
-      url: item.posterUrl,
-      seed: item.id,
-      style: ArtStyle.poster,
-      title: item.title,
-      subtitle: item.year?.toString(),
-    );
+    Widget poster() => PosterArt(item: item, subtitle: item.year?.toString());
     final onTap = this.onTap == null
         ? null
         : () {
@@ -673,11 +668,16 @@ class MediaRow extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  title,
-                  style: theme.textTheme.titleLarge,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                // Its own node, not a part of the card beside it (BUG-341).
+                child: Semantics(
+                  container: true,
+                  header: true,
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleLarge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
               if (onSeeAll != null && !d.isTv)

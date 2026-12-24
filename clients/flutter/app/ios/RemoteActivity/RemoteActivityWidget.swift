@@ -13,6 +13,7 @@ struct RemoteActivityBundle: WidgetBundle {
   var body: some Widget {
     RemoteActivityWidget()
     ContinueWidget()
+    if #available(iOS 18.0, *) { ContinueControl() }
   }
 }
 

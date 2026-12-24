@@ -71,7 +71,7 @@ class OnboardingScreen extends StatefulWidget {
   /// "Open home" on the last step or "Skip" on any.
   final VoidCallback onFinish;
 
-  /// Loads the built-in demo library (fictional titles) to look around;
+  /// Loads the built-in demo library (open films) to look around;
   /// null hides the button (setup opened again later).
   final VoidCallback? onTryDemo;
 
@@ -317,6 +317,7 @@ class _WelcomeStep extends StatelessWidget {
     final demoButton = demo == null
         ? null
         : KButton(
+            key: const ValueKey('onboarding-demo'),
             icon: Icons.auto_awesome_outlined,
             label: l.onboardingTryDemo,
             onPressed: demo,

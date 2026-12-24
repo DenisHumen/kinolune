@@ -5,6 +5,8 @@
 // data of the version the item plays. RustLibrary reads them from the
 // core; the v0 library has none (the app then shows the v0 detail page).
 
+import 'dart:typed_data' show Uint8List;
+
 import 'models.dart';
 
 /// An average user rating, 0–10.
@@ -205,6 +207,9 @@ class ItemDetails {
   /// «Распознано по кадрам (trace.moe)».
   final bool recognizedByFrames;
 
+  /// Which provider each field of the card came from (META-043).
+  final List<FieldSource> fieldSources;
+
   const ItemDetails({
     this.genres = const [],
     this.runtimeMs,
@@ -218,6 +223,7 @@ class ItemDetails {
     this.extras = const [],
     this.tech,
     this.recognizedByFrames = false,
+    this.fieldSources = const [],
   });
 
   static const empty = ItemDetails();
@@ -232,6 +238,41 @@ class ItemDetails {
     }
     return null;
   }
+}
+
+/// The source of one field of a card (META-043).
+class FieldSource {
+  const FieldSource({
+    required this.field,
+    required this.provider,
+    this.url,
+    this.credit,
+    this.agreed = 1,
+  });
+
+  /// `title`, `year`, `runtime`, `overview`, `genres`, `people`, `poster`,
+  /// `backdrop`.
+  final String field;
+
+  /// `tmdb`, `wikidata`, `wikipedia`, `commons`, `tvmaze`, `anilist`…
+  final String provider;
+
+  /// Page of the source.
+  final String? url;
+
+  /// Author and licence the source asks to name.
+  final String? credit;
+
+  /// Sources that gave the same value, this one included.
+  final int agreed;
+}
+
+/// A library that takes a frame of the file for a title without a poster
+/// (META-043).
+abstract interface class LibraryTitleFrames {
+  /// The frame (JPEG) of movie or show [itemId]; null when its file has
+  /// none worth showing, or before the providers were asked for a poster.
+  Future<Uint8List?> titleFrame(String itemId);
 }
 
 /// A library that knows the details of its items (UI-009).

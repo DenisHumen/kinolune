@@ -23,6 +23,8 @@ import 'api/episodes.dart';
 import 'api/events.dart';
 import 'api/files.dart';
 import 'api/folder_rules.dart';
+import 'api/franchise.dart';
+import 'api/hash_dataset.dart';
 import 'api/images.dart';
 import 'api/jellyfin.dart';
 import 'api/knowledge.dart';
@@ -907,6 +909,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFileRef dco_decode_box_autoadd_core_file_ref(dynamic raw);
 
   @protected
+  CoreFranchiseNext dco_decode_box_autoadd_core_franchise_next(dynamic raw);
+
+  @protected
   CoreInputField dco_decode_box_autoadd_core_input_field(dynamic raw);
 
   @protected
@@ -1343,6 +1348,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFamilySource dco_decode_core_family_source(dynamic raw);
 
   @protected
+  CoreFieldSource dco_decode_core_field_source(dynamic raw);
+
+  @protected
   CoreFileEntry dco_decode_core_file_entry(dynamic raw);
 
   @protected
@@ -1371,6 +1379,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFolderSync dco_decode_core_folder_sync(dynamic raw);
+
+  @protected
+  CoreFranchiseNext dco_decode_core_franchise_next(dynamic raw);
+
+  @protected
+  CoreHashExport dco_decode_core_hash_export(dynamic raw);
+
+  @protected
+  CoreHashImport dco_decode_core_hash_import(dynamic raw);
 
   @protected
   CoreHdrFacet dco_decode_core_hdr_facet(dynamic raw);
@@ -2276,6 +2293,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreFamilySource> dco_decode_list_core_family_source(dynamic raw);
 
   @protected
+  List<CoreFieldSource> dco_decode_list_core_field_source(dynamic raw);
+
+  @protected
   List<CoreFileEntry> dco_decode_list_core_file_entry(dynamic raw);
 
   @protected
@@ -2688,6 +2708,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFileRef? dco_decode_opt_box_autoadd_core_file_ref(dynamic raw);
+
+  @protected
+  CoreFranchiseNext? dco_decode_opt_box_autoadd_core_franchise_next(
+    dynamic raw,
+  );
 
   @protected
   CoreInputField? dco_decode_opt_box_autoadd_core_input_field(dynamic raw);
@@ -3729,6 +3754,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreFranchiseNext sse_decode_box_autoadd_core_franchise_next(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreInputField sse_decode_box_autoadd_core_input_field(
     SseDeserializer deserializer,
   );
@@ -4301,6 +4331,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFamilySource sse_decode_core_family_source(SseDeserializer deserializer);
 
   @protected
+  CoreFieldSource sse_decode_core_field_source(SseDeserializer deserializer);
+
+  @protected
   CoreFileEntry sse_decode_core_file_entry(SseDeserializer deserializer);
 
   @protected
@@ -4329,6 +4362,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFolderSync sse_decode_core_folder_sync(SseDeserializer deserializer);
+
+  @protected
+  CoreFranchiseNext sse_decode_core_franchise_next(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreHashExport sse_decode_core_hash_export(SseDeserializer deserializer);
+
+  @protected
+  CoreHashImport sse_decode_core_hash_import(SseDeserializer deserializer);
 
   @protected
   CoreHdrFacet sse_decode_core_hdr_facet(SseDeserializer deserializer);
@@ -5490,6 +5534,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreFieldSource> sse_decode_list_core_field_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreFileEntry> sse_decode_list_core_file_entry(
     SseDeserializer deserializer,
   );
@@ -6122,6 +6171,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFileRef? sse_decode_opt_box_autoadd_core_file_ref(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreFranchiseNext? sse_decode_opt_box_autoadd_core_franchise_next(
     SseDeserializer deserializer,
   );
 
@@ -7382,6 +7436,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_franchise_next(
+    CoreFranchiseNext self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_input_field(
     CoreInputField self,
     SseSerializer serializer,
@@ -8144,6 +8204,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_field_source(
+    CoreFieldSource self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_file_entry(CoreFileEntry self, SseSerializer serializer);
 
   @protected
@@ -8191,6 +8257,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_folder_sync(
     CoreFolderSync self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_franchise_next(
+    CoreFranchiseNext self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_hash_export(
+    CoreHashExport self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_hash_import(
+    CoreHashImport self,
     SseSerializer serializer,
   );
 
@@ -9773,6 +9857,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_field_source(
+    List<CoreFieldSource> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_file_entry(
     List<CoreFileEntry> self,
     SseSerializer serializer,
@@ -10549,6 +10639,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_file_ref(
     CoreFileRef? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_franchise_next(
+    CoreFranchiseNext? self,
     SseSerializer serializer,
   );
 

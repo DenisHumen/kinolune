@@ -28,6 +28,7 @@ import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
 import '../trailers/trailer_platform.dart' show TrailerSurface;
 import '../widgets/artwork.dart';
+import '../widgets/poster_art.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/cards.dart';
 import '../widgets/art_room.dart';
@@ -727,11 +728,9 @@ class DetailPoster extends StatelessWidget {
           child: ExcludeSemantics(
             child: ArtCrossFade(
               artKey: url ?? item.posterUrl,
-              child: Artwork(
-                url: url ?? item.posterUrl,
-                seed: item.id,
-                style: ArtStyle.poster,
-                title: item.title,
+              child: PosterArt(
+                item: item,
+                url: url,
                 subtitle: item.year?.toString(),
               ),
             ),
@@ -1174,6 +1173,7 @@ Future<void> playExtra(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => PlayerScreen(
+        filmHaptics: true,
         request: PlayRequest(
           uri: extra.playbackUri,
           title: '${item.title}  ${extra.title}',

@@ -100,6 +100,17 @@ pub const FANART_TV: Attribution = Attribution {
     logo_guidelines_url: None,
 };
 
+/// Wikidata, Wikipedia and Wikimedia Commons (META-043): facts are CC0,
+/// texts CC BY-SA 4.0 and pictures under the licence of each file; a text
+/// or a picture is also credited where it is shown.
+pub const WIKIMEDIA: Attribution = Attribution {
+    provider: crate::wikimedia::PROVIDER,
+    name: "Wikipedia, Wikidata, Wikimedia Commons",
+    notice: "Facts from Wikidata (CC0), descriptions from Wikipedia (CC BY-SA 4.0), pictures from Wikimedia Commons under the licence of each file.",
+    url: "https://www.wikimedia.org/",
+    logo_guidelines_url: None,
+};
+
 /// Attributions of all providers implemented in this crate.
 pub const ALL: &[Attribution] = &[
     TMDB,
@@ -110,4 +121,5 @@ pub const ALL: &[Attribution] = &[
     TVMAZE,
     THETVDB,
     FANART_TV,
+    WIKIMEDIA,
 ];

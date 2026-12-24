@@ -30,6 +30,7 @@ import '../widgets/format.dart';
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
 import '../widgets/glass_pill.dart' show GlassPillSurface;
 import '../widgets/named_field.dart';
+import '../widgets/type_to_search.dart';
 import 'music/music_pages.dart' show openAlbum, openArtist;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
@@ -76,6 +77,12 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _shown = false;
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_typeToSearch);
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // The shell keeps Search alive while hidden, so `autofocus` fired once,
@@ -115,6 +122,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_typeToSearch);
     _focusRequests?.removeListener(_onFocusRequest);
     _search?.dispose();
     _history?.dispose();
@@ -129,6 +137,27 @@ class _SearchScreenState extends State<SearchScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _field.requestFocus();
     });
+  }
+
+  /// BUG-343: typing with the focus on a result or a recent query goes on in
+  /// the field, as on the tabs of the library.
+  bool _typeToSearch(KeyEvent e) {
+    if (!mounted || _field.hasFocus) return false;
+    final ch = typedForSearch(context, e);
+    if (ch == null) return false;
+    _setText(_text.text + ch);
+    // On a computer a field selects its text when it gets the focus: the
+    // next letter would replace this one (BUG-332).
+    void caretToEnd() {
+      _field.removeListener(caretToEnd);
+      if (_field.hasFocus) _setText(_text.text);
+    }
+
+    _field
+      ..addListener(caretToEnd)
+      ..requestFocus();
+    _search!.update(_text.text);
+    return true;
   }
 
   void _setText(String q) {
@@ -165,6 +194,12 @@ class _SearchScreenState extends State<SearchScreen> {
   /// way back from the page that opens. A computer keeps both.
   void _putKeyboardAway() {
     if (KDensity.of(context).isPhone) _field.unfocus();
+  }
+
+  /// The list with the focus is gone. On a phone the field would bring the
+  /// keyboard.
+  void _toField() {
+    if (!KDensity.of(context).isPhone) _field.requestFocus();
   }
 
   /// Voice search on the TV: the system listening screen, then the text
@@ -397,7 +432,11 @@ class _SearchScreenState extends State<SearchScreen> {
         entries: history,
         onPick: _fromHistory,
         onRemove: _history!.remove,
-        onClear: _history!.clear,
+        onClear: () {
+          _history!.clear();
+          _toField();
+        },
+        onEmpty: _toField,
       );
     }
     if (search.error != null) {
@@ -632,11 +671,15 @@ class SearchGroupView extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleLarge,
+                child: Semantics(
+                  container: true,
+                  header: true,
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                 ),
               ),
               if (onSeeAll != null && !d.isTv)
@@ -829,12 +872,13 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
 }
 
 /// Recent searches under the empty field.
-class _HistoryList extends StatelessWidget {
+class _HistoryList extends StatefulWidget {
   const _HistoryList({
     required this.entries,
     required this.onPick,
     required this.onRemove,
     required this.onClear,
+    required this.onEmpty,
   });
 
   final List<String> entries;
@@ -842,8 +886,45 @@ class _HistoryList extends StatelessWidget {
   final ValueChanged<String> onRemove;
   final VoidCallback onClear;
 
+  /// The last entry was removed.
+  final VoidCallback onEmpty;
+
+  @override
+  State<_HistoryList> createState() => _HistoryListState();
+}
+
+class _HistoryListState extends State<_HistoryList> {
+  final _removeNodes = <String, FocusNode>{};
+
+  FocusNode _nodeOf(String q) =>
+      _removeNodes[q] ??= FocusNode(debugLabel: 'search-history-remove');
+
+  @override
+  void dispose() {
+    for (final n in _removeNodes.values) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  /// BUG-343: the focus goes to the «×» that takes the place of this one.
+  /// Left alone it went up to «Очистить историю», and the next Enter
+  /// removed everything.
+  void _remove(String q) {
+    final entries = widget.entries;
+    final i = entries.indexOf(q);
+    final next = i + 1 < entries.length ? i + 1 : i - 1;
+    if (next < 0) {
+      widget.onEmpty();
+    } else {
+      _nodeOf(entries[next]).requestFocus();
+    }
+    widget.onRemove(q);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final entries = widget.entries;
     final d = KDensity.of(context);
     final l = context.l10n;
     final theme = Theme.of(context);
@@ -866,7 +947,7 @@ class _HistoryList extends StatelessWidget {
                     ),
                   ),
                   TextButton(
-                    onPressed: onClear,
+                    onPressed: widget.onClear,
                     child: Text(l.searchHistoryClear),
                   ),
                 ],
@@ -880,8 +961,9 @@ class _HistoryList extends StatelessWidget {
                 _HistoryChip(
                   key: ValueKey('search-history-$q'),
                   query: q,
-                  onPick: () => onPick(q),
-                  onRemove: () => onRemove(q),
+                  onPick: () => widget.onPick(q),
+                  onRemove: () => _remove(q),
+                  removeNode: _nodeOf(q),
                 ),
               ],
             ],
@@ -900,11 +982,13 @@ class _HistoryChip extends StatelessWidget {
     required this.query,
     required this.onPick,
     required this.onRemove,
+    required this.removeNode,
   });
 
   final String query;
   final VoidCallback onPick;
   final VoidCallback onRemove;
+  final FocusNode removeNode;
 
   @override
   Widget build(BuildContext context) {
@@ -967,6 +1051,7 @@ class _HistoryChip extends StatelessWidget {
             message: l.searchHistoryRemove(query),
             child: KFocusable(
               onActivate: onRemove,
+              focusNode: removeNode,
               radius: 999,
               light: false,
               focusScale: d.focusScaleButton,

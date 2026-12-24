@@ -7,6 +7,7 @@ library;
 
 export 'src/ai_fallback.dart';
 export 'src/airing.dart';
+export 'src/franchise.dart';
 export 'src/anime_db.dart';
 export 'src/audiobooks.dart';
 export 'src/content_kinds.dart';
@@ -21,6 +22,7 @@ export 'src/artwork_cache.dart'
 export 'src/library.dart'
     show Library, continueWatchingMin, continueWatchingMax, showIdFor;
 export 'src/episode_order.dart';
+export 'src/hash_dataset.dart';
 export 'src/item_details.dart';
 export 'src/library_labels.dart';
 export 'src/library_lists.dart';

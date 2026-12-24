@@ -87,6 +87,16 @@ impl Catalog {
         Ok(pa_sync::profiles::forget_adopted(&conn)?)
     }
 
+    /// This device joined after [`Self::adopt_family_profiles`] and is the
+    /// first one there: a server has no profiles of its own (SYNC-023). Its
+    /// first profile becomes the family's. Without this it would wait for
+    /// one that never comes, and so would the next device.
+    pub fn send_first_profile(&self) -> Result<(), Error> {
+        self.forget_adopted_profiles()?;
+        self.sync_profiles()?;
+        Ok(())
+    }
+
     /// The family's key for sealing source passwords (SYNC-010), `None`
     /// when the device has no family. A new key (another epoch) seals the
     /// synced passwords again.

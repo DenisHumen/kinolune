@@ -150,6 +150,7 @@ class AppServices extends ChangeNotifier {
     this.osUpdates,
     this.liveUploadLink,
     Haptics? haptics,
+    FilmHaptics? filmHaptics,
     UiSounds? uiSounds,
     Notifier? notifier,
     SystemTransparency? systemTransparency,
@@ -157,6 +158,7 @@ class AppServices extends ChangeNotifier {
     TvMode? tvMode,
   }) : _tvModeOverride = tvMode,
        haptics = haptics ?? Haptics.instance,
+       filmHaptics = filmHaptics ?? FilmHaptics.instance,
        // SYNC-021: interface settings on the profile's other devices.
        uiSettings =
            uiSettings ??
@@ -1063,6 +1065,9 @@ class AppServices extends ChangeNotifier {
   /// отдачи» are [Haptics.enabled] and [Haptics.intensity].
   final Haptics haptics;
 
+  /// The phone vibrates with the sound of a film (PLAY-023).
+  final FilmHaptics filmHaptics;
+
   /// Interface sounds (UI-065): «Звуки интерфейса» is [UiSounds.enabled].
   final UiSounds uiSounds;
 
@@ -1461,6 +1466,18 @@ class AppServices extends ChangeNotifier {
     haptics.intensity.value = HapticIntensity.fromName(
       await preferences.read(Preferences.hapticsIntensity),
     );
+    final film = await preferences.read(Preferences.filmHaptics);
+    filmHaptics.enabled.value = film == null
+        ? filmHaptics.onByDefault
+        : film == 'true';
+    final percent = int.tryParse(
+      await preferences.read(Preferences.filmHapticsStrength) ?? '',
+    );
+    filmHaptics.strength.value = percent == null
+        ? FilmHaptics.defaultStrength
+        : percent.clamp(10, 100) / 100;
+    filmHaptics.loudOnly.value =
+        await preferences.read(Preferences.filmHapticsLoudOnly) == 'true';
     final sounds = await preferences.read(Preferences.uiSounds);
     uiSounds.enabled.value = sounds == null
         ? uiSounds.onByDefault
@@ -2524,6 +2541,38 @@ class AppServices extends ChangeNotifier {
     await preferences.write(
       Preferences.hapticsIntensity,
       value == HapticIntensity.medium ? null : value.name,
+    );
+  }
+
+  /// «Вибрация в такт звуку» (PLAY-023); a choice equal to the default of
+  /// the device is not stored.
+  Future<void> setFilmHaptics(bool value) async {
+    filmHaptics.enabled.value = value;
+    await preferences.write(
+      Preferences.filmHaptics,
+      value == filmHaptics.onByDefault ? null : '$value',
+    );
+  }
+
+  /// Its strength, 0.1–1, once the slider is let go; it is felt at once.
+  Future<void> setFilmHapticsStrength(double value) async {
+    final percent = (value * 100).round();
+    filmHaptics.strength.value = percent / 100;
+    unawaited(filmHaptics.preview());
+    await preferences.write(
+      Preferences.filmHapticsStrength,
+      percent == (FilmHaptics.defaultStrength * 100).round()
+          ? null
+          : '$percent',
+    );
+  }
+
+  /// «Только громкие сцены».
+  Future<void> setFilmHapticsLoudOnly(bool value) async {
+    filmHaptics.loudOnly.value = value;
+    await preferences.write(
+      Preferences.filmHapticsLoudOnly,
+      value ? 'true' : null,
     );
   }
 

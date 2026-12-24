@@ -42,7 +42,6 @@ import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../profiles/pin_pad.dart';
-import '../profiles/profile_controller.dart' show PinCheck;
 import '../profiles/profile_flows.dart';
 import '../shell/above_tab_bar.dart';
 import '../screens/outside_library.dart';
@@ -254,16 +253,15 @@ Future<void> openPersonalLibrary(
   );
 }
 
-PinCheck _check(PinResult r) =>
-    r.ok ? PinCheck.ok : (r.locked ? PinCheck.locked : PinCheck.wrong);
-
 /// Asks for the PIN or password of [library]; true once it is unlocked.
 Future<bool> unlockPersonalLibrary(
   BuildContext context,
   PersonalLibrary library,
 ) async {
-  final personal = Services.read(context).personal;
+  final services = Services.read(context);
+  final personal = services.personal;
   if (personal == null) return false;
+  final profiles = services.profileControl;
   final l = context.l10n;
   switch (library.lock) {
     case PersonalLock.none:
@@ -272,7 +270,10 @@ Future<bool> unlockPersonalLibrary(
       return showPinDialog(
         context,
         title: l.personalUnlockTitle(library.name),
-        check: (pin) async => _check(await personal.unlock(library.id, pin)),
+        // BUG-331: too many wrong PINs: the pad says how long to wait.
+        limiter: profiles.limiter,
+        check: (pin) =>
+            profiles.checkCounted(() => personal.unlock(library.id, pin)),
       );
     case PersonalLock.password:
       final ok = await showKDialog<bool>(
@@ -309,7 +310,9 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   Future<void> _submit() async {
     final l = context.l10n;
     setState(() => _busy = true);
+    final limiter = Services.read(context).profileControl.limiter;
     final r = await widget.personal.unlock(widget.library.id, _field.text);
+    limiter.restore(r.attempts);
     if (!mounted) return;
     if (r.ok) {
       Navigator.pop(context, true);
@@ -1658,15 +1661,22 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
       _error = null;
     });
     try {
-      final listing = await browser.list(source, dir);
-      if (!mounted || _source != source || _dir != dir) return;
-      final folders = [
-        for (final e in listing.entries)
-          if (e.isFolder && !isHiddenName(e.name)) e,
-      ]..sort((a, b) => naturalKey(a.name).compareTo(naturalKey(b.name)));
-      setState(() => _entries = folders);
+      await for (final listing in browser.listings(source, dir)) {
+        if (!mounted || _source != source || _dir != dir) return;
+        final folders = [
+          for (final e in listing.entries)
+            if (e.isFolder && !isHiddenName(e.name)) e,
+        ]..sort((a, b) => naturalKey(a.name).compareTo(naturalKey(b.name)));
+        setState(() {
+          _entries = folders;
+          // Out of reach is not «no folders inside».
+          _error = folders.isEmpty ? listing.liveError : null;
+        });
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && _source == source && _dir == dir) {
+        setState(() => _error = e);
+      }
     }
   }
 

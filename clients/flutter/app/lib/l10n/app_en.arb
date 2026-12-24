@@ -150,6 +150,14 @@
       }
     }
   },
+  "aboutWikimediaHeading": "Rare films and series",
+  "@aboutWikimediaHeading": {
+    "description": "Heading of the Wikimedia attribution on the About screen"
+  },
+  "aboutWikimediaNotice": "What TMDB does not know is looked up in Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and Wikimedia Commons (free licences, the author is named on the card). Only the title or an id is sent there.",
+  "@aboutWikimediaNotice": {
+    "description": "Attribution of Wikidata, Wikipedia and Wikimedia Commons"
+  },
   "accountBannedForever": "Cloud features are off; everything local works. If this is a mistake, write to us.",
   "accountBannedReason": "Reason: {reason}",
   "@accountBannedReason": {
@@ -1560,6 +1568,20 @@
   "@commonUndo": {
     "description": "Snack bar action that brings back what was just removed."
   },
+  "commonUnsavedBody": "Your changes are not saved yet.",
+  "@commonUnsavedBody": {
+    "description": "Dialog when a page is left with unsaved changes"
+  },
+  "commonUnsavedDiscard": "Don't save",
+  "@commonUnsavedDiscard": {
+    "description": "Button: leave the page, drop the changes"
+  },
+  "commonUnsavedTitle": "Save changes?",
+  "@commonUnsavedTitle": {
+    "description": "Title of the dialog when a page is left with unsaved changes"
+  },
+  "demoBanner": "Demo library",
+  "demoLeave": "Leave the demo",
   "detailActionFailed": "That didn't work. Try again.",
   "@detailActionFailed": {
     "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."
@@ -2576,6 +2598,10 @@
       }
     }
   },
+  "fieldSourcesTitle": "Where the data comes from",
+  "@fieldSourcesTitle": {
+    "description": "Section on the page that fixes a recognition: which source gave which field"
+  },
   "filesChooseFolder": "Choose a place",
   "@filesChooseFolder": {
     "description": "Folder picker title at the list of sources."
@@ -3234,6 +3260,10 @@
   "@homeBadgeEpisode": {
     "description": "Type badge on a Continue Watching or Up Next card."
   },
+  "homeBadgeFranchise": "Next in the franchise",
+  "@homeBadgeFranchise": {
+    "description": "Badge on an Up Next card: another title of the franchise of the show that was finished."
+  },
   "homeBadgeMovie": "Movie",
   "@homeBadgeMovie": {
     "description": "Type badge on a Continue Watching card."
@@ -3298,6 +3328,10 @@
     "description": "Home row and screen title: clips from phones and cameras, never recognized (LIB-025)"
   },
   "homeOwnVideosToPersonal": "Hide the folder in Personal",
+  "homePlaylists": "Playlists",
+  "@homePlaylists": {
+    "description": "Home row: the user's video playlists."
+  },
   "homeRecentlyAdded": "Recently Added",
   "@homeRecentlyAdded": {
     "description": "Home row: recently added movies and shows together, newest first."
@@ -3403,6 +3437,10 @@
   "libUploadOpenDownloads": "Downloads",
   "@libUploadOpenDownloads": {
     "description": "LIB-027: snack bar action that opens the Downloads screen."
+  },
+  "libUploadParentPin": "Files are added to the library by a grown-up",
+  "@libUploadParentPin": {
+    "description": "Subtitle of the parent PIN dialog when files are dropped or shared in a kid profile"
   },
   "libUploadPickFiles": "Files…",
   "@libUploadPickFiles": {
@@ -3634,6 +3672,10 @@
   "@libraryMenuNoTrailer": {
     "description": "Long-press menu: snack bar when «Trailer» finds none."
   },
+  "libraryMenuOnDevice": "on this device",
+  "@libraryMenuOnDevice": {
+    "description": "Mark of the context menu entry «Download» on a title whose file is on this device already."
+  },
   "libraryMenuPlaylist": "Add to playlist",
   "libraryMenuRate": "Rate",
   "@libraryMenuRate": {
@@ -3721,9 +3763,29 @@
     }
   },
   "libraryPlaylistCreate": "Create",
+  "libraryPlaylistDrag": "Drag to reorder",
+  "@libraryPlaylistDrag": {
+    "description": "Tooltip of the handle of a video in a playlist."
+  },
   "libraryPlaylistEmpty": "No playlists yet",
+  "libraryPlaylistMoveDown": "Move down",
+  "@libraryPlaylistMoveDown": {
+    "description": "Menu of a video on the page of a playlist: one place down."
+  },
+  "libraryPlaylistMoveUp": "Move up",
+  "@libraryPlaylistMoveUp": {
+    "description": "Menu of a video on the page of a playlist: one place up."
+  },
   "libraryPlaylistName": "Playlist name",
   "libraryPlaylistNew": "New playlist",
+  "libraryPlaylistNoVideos": "Nothing here yet",
+  "@libraryPlaylistNoVideos": {
+    "description": "A video playlist of a media server with nothing in it."
+  },
+  "libraryPlaylistNoVideosHint": "Nothing here yet. Add videos from the menu of a movie or an episode",
+  "@libraryPlaylistNoVideosHint": {
+    "description": "The user's own empty video playlist."
+  },
   "libraryRateClear": "Clear rating",
   "@libraryRateClear": {
     "description": "Rating dialog: removes the rating."
@@ -4021,6 +4083,10 @@
       }
     }
   },
+  "menuAudio": "Audio",
+  "@menuAudio": {
+    "description": "Menu bar of macOS and iPadOS, Playback: the audio tracks of the film (⌥⌘A)."
+  },
   "menuBack": "Back",
   "@menuBack": {
     "description": "macOS menu bar, View: goes back like Esc (⌘[)."
@@ -4053,6 +4119,10 @@
         "example": "Kinolune"
       }
     }
+  },
+  "menuMute": "Mute",
+  "@menuMute": {
+    "description": "Menu bar of macOS and iPadOS, Playback: sound off and on (⌥⌘↓)."
   },
   "menuNext": "Next",
   "@menuNext": {
@@ -4093,6 +4163,14 @@
   "@menuSettings": {
     "description": "macOS menu bar, app menu: opens Settings (⌘,)."
   },
+  "menuSkipBack": "Skip Back",
+  "@menuSkipBack": {
+    "description": "Menu bar of macOS and iPadOS, Playback: a few seconds back (⌘J)."
+  },
+  "menuSkipForward": "Skip Forward",
+  "@menuSkipForward": {
+    "description": "Menu bar of macOS and iPadOS, Playback: a few seconds forward (⌘L)."
+  },
   "menuSources": "Sources…",
   "@menuSources": {
     "description": "macOS menu bar, File: opens the Sources screen (⇧⌘O)."
@@ -4101,10 +4179,22 @@
   "@menuStop": {
     "description": "macOS menu bar, Playback: stops playback (⌘.)."
   },
+  "menuSubtitles": "Subtitles",
+  "@menuSubtitles": {
+    "description": "Menu bar of macOS and iPadOS, Playback: the subtitles of the film (⌥⌘S)."
+  },
   "menuUndo": "Undo",
   "menuView": "View",
   "@menuView": {
     "description": "macOS menu bar: the View menu (sections, back, full screen)."
+  },
+  "menuVolumeDown": "Volume Down",
+  "@menuVolumeDown": {
+    "description": "Menu bar of macOS and iPadOS, Playback: quieter (⌘↓)."
+  },
+  "menuVolumeUp": "Volume Up",
+  "@menuVolumeUp": {
+    "description": "Menu bar of macOS and iPadOS, Playback: louder (⌘↑)."
   },
   "menuWindow": "Window",
   "@menuWindow": {
@@ -5183,6 +5273,11 @@
   "offlineErrorLocal": "This file is on this device already",
   "offlineErrorNoSpace": "Not enough space on this device",
   "offlineErrorUnplayable": "This file cannot be played, so it is not downloaded",
+  "offlineFailedAuth": "The source does not accept the user name or password",
+  "offlineFailedDenied": "No access to the file on the source",
+  "offlineFailedMissing": "The file is no longer on the source",
+  "offlineFailedServer": "The server could not make the copy",
+  "offlineFailedUnavailable": "The source is unavailable",
   "offlineOptimizedLabel": "Optimized · {mbps} Mbit/s",
   "@offlineOptimizedLabel": {
     "description": "Label of a download that is an optimized copy.",
@@ -5816,8 +5911,14 @@
   "@profilesKid": {
     "description": "Badge of a kid profile."
   },
+  "profilesKidEmptyHint": "What a grown-up allows shows up here",
+  "@profilesKidEmptyHint": {
+    "description": "Empty library in a kid profile"
+  },
   "profilesKidProfile": "Kid profile",
   "profilesKidProfileSubtitle": "Safe defaults: up to 12+, unrated video hidden, only chosen folders",
+  "profilesLastParentPin": "This is the last parent PIN. Set one on another profile without limits first.",
+  "profilesLockNeedsPin": "Turn off App Lock and Search Lock first: they open with this PIN.",
   "profilesManage": "Manage profiles",
   "profilesManageSubtitle": "Add profiles, kid profiles, PINs and limits",
   "profilesName": "Name",
@@ -7475,6 +7576,15 @@
   "@serverSetupTitle": {
     "description": "Title of the server setup screen."
   },
+  "serverSyncBody": "Your devices keep watched marks and your place in a film the same through this server.",
+  "serverSyncConnect": "Turn on sync",
+  "serverSyncErrorInUse": "This server already syncs other devices. Remove them on one of those devices, or pair this device with one of them.",
+  "serverSyncErrorInsecure": "This server works without encryption. Turn TLS on in its settings, then turn sync on.",
+  "serverSyncErrorOther": "Sync was not turned on. Try again.",
+  "serverSyncErrorUnreachable": "The server does not answer. Check that it is on and up to date.",
+  "serverSyncOffline": "No connection to the server now. Changes wait on this device.",
+  "serverSyncOn": "Your devices sync through this server",
+  "serverSyncTitle": "Sync between devices",
   "serverTwitchAdd": "Record",
   "@serverTwitchAdd": {
     "description": "Button next to the channel field."
@@ -7930,6 +8040,19 @@
   "settingsGroupProfile": "Profile",
   "settingsGroupProfileSubtitle": "Who is watching, parental controls, privacy",
   "settingsGroupTwitchSubtitle": "Streams, chat, notifications, archive",
+  "settingsHapticsFilm": "Vibrate with the sound",
+  "@settingsHapticsFilm": {
+    "description": "PLAY-023: a switch; the phone vibrates with the loud bass of a film."
+  },
+  "settingsHapticsFilmLoudOnly": "Loud scenes only",
+  "@settingsHapticsFilmLoudOnly": {
+    "description": "PLAY-023: a switch under «Vibrate with the sound»."
+  },
+  "settingsHapticsFilmStrength": "Vibration strength",
+  "@settingsHapticsFilmStrength": {
+    "description": "PLAY-023: the label of a slider in percent."
+  },
+  "settingsHapticsFilmSubtitle": "Booms and bass in films, felt in your hand.",
   "settingsHapticsIntensity": "Strength",
   "@settingsHapticsIntensity": {
     "description": "UI-062: how strong the haptic feedback is."
@@ -7944,6 +8067,55 @@
   "@settingsHapticsTitle": {
     "description": "UI-062: Settings section about vibration feedback on phones."
   },
+  "settingsHashDatasetBad": "This file is not a release hash dataset; nothing changed",
+  "settingsHashDatasetFailed": "Could not do it; try again",
+  "settingsHashDatasetForget": "Forget the dataset",
+  "settingsHashDatasetForgotten": "Dataset forgotten; what it recognised stays",
+  "settingsHashDatasetLoad": "Load from a file",
+  "settingsHashDatasetLoaded": "{count, plural, =0{Dataset loaded; none of your files are in it} one{Dataset loaded, {count} file recognised} other{Dataset loaded, {count} files recognised}}",
+  "@settingsHashDatasetLoaded": {
+    "description": "Files of the library the loaded dataset decided.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashDatasetNone": "Not loaded. With the dataset, known files are recognised by their hash, without the network and whatever they are named.",
+  "settingsHashDatasetPairs": "{count, plural, one{{count} file in the dataset} other{{count} files in the dataset}}",
+  "@settingsHashDatasetPairs": {
+    "description": "Pairs in the loaded dataset.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashDatasetTitle": "Release hash dataset",
+  "settingsHashVotesInside": "{count, plural, one{The file holds a vote for {count} file whose recognition you confirmed. It has no names, folders or titles.} other{The file holds votes for {count} files whose recognition you confirmed. It has no names, folders or titles.}}",
+  "@settingsHashVotesInside": {
+    "description": "Consent text before the votes are saved.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashVotesMake": "Create a file with my votes",
+  "settingsHashVotesNone": "Nothing to vote for yet: confirm or fix a recognition first",
+  "settingsHashVotesNotSent": "The app sends nothing. It saves the file, and you decide whether to share it.",
+  "settingsHashVotesOpen": "{count, plural, one{{count} file is written in the open, as its hash and ID: enough other people have already voted for it.} other{{count} files are written in the open, as their hash and ID: enough other people have already voted for them.}}",
+  "@settingsHashVotesOpen": {
+    "description": "Consent text: pairs that are not hidden.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashVotesRisk": "Someone who has the same file can check whether you voted for it. If you publish the votes under your name, they will know you have that file.",
+  "settingsHashVotesSave": "Save the file",
+  "settingsHashVotesSaved": "File saved",
   "settingsHideSpoilers": "Hide spoilers",
   "settingsHideSpoilersSubtitle": "Blurs the descriptions and stills of episodes you have not started.",
   "settingsHomeLiveEveryMinute": "Every minute",
@@ -8836,6 +9008,78 @@
   },
   "sourceContentMusic": "Music",
   "sourceContentPersonal": "Personal media",
+  "sourceCredit": "Source of the {field}: {source}, {credit}",
+  "@sourceCredit": {
+    "description": "Credit under the description: the field, its source, the author and licence",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "source": {
+        "type": "String"
+      },
+      "credit": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceFieldAgreed": "{field} ({count, plural, one{{count} source agrees} other{{count} sources agree}})",
+  "@sourceFieldAgreed": {
+    "description": "A field several sources gave the same value of",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sourceFieldBackdrop": "picture",
+  "@sourceFieldBackdrop": {
+    "description": "A field of the card, in a list after the name of its source (its wide picture)"
+  },
+  "sourceFieldGenres": "genres",
+  "@sourceFieldGenres": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldOverview": "description",
+  "@sourceFieldOverview": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldPeople": "cast and crew",
+  "@sourceFieldPeople": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldPoster": "poster",
+  "@sourceFieldPoster": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldRuntime": "running time",
+  "@sourceFieldRuntime": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldTitle": "title",
+  "@sourceFieldTitle": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldYear": "year",
+  "@sourceFieldYear": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceOpen": "Open the page on {source}",
+  "@sourceOpen": {
+    "description": "Tooltip of the button that opens the page of a data source",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceWikipedia": "Wikipedia",
+  "@sourceWikipedia": {
+    "description": "Name of Wikipedia as a data source"
+  },
   "sourcesAddClouds": "Cloud storage",
   "@sourcesAddClouds": {
     "description": "Add source list: header above MEGA, Google Drive, OneDrive and Dropbox (NET-017)."
@@ -9242,6 +9486,10 @@
   "sourcesManageSubtitle": "Status, rescans, connection and speed checks",
   "sourcesNeverScanned": "Not scanned yet",
   "sourcesNotIndexable": "Files from this kind of source cannot be added to the library yet.",
+  "sourcesParentPin": "Sources are changed by a grown-up",
+  "@sourcesParentPin": {
+    "description": "Subtitle of the parent PIN dialog before a source is changed in a kid profile"
+  },
   "sourcesPlaylistAddress": "Playlist link or file path",
   "@sourcesPlaylistAddress": {
     "description": "Label of the address field of an M3U playlist source."
