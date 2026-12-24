@@ -37,7 +37,7 @@ class PlayingRoom extends StatelessWidget {
 
   static double get ceiling => _ceiling ??= PaRoomField.ceilingFor(
     KColors.bgBase,
-    [(KColors.onArt.withValues(alpha: .76), const Color(0x00000000))],
+    [(KColors.onArt.withValues(alpha: .76), Colors.transparent)],
     most: .075,
   );
   static double? _ceiling;

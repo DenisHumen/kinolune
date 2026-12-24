@@ -534,7 +534,7 @@ class _ChapterListState extends State<_ChapterList> {
         shaderCallback: (r) => const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+          colors: [KColors.onArt, KColors.onArt, Colors.transparent],
           stops: [0, .92, 1],
         ).createShader(r),
         blendMode: BlendMode.dstIn,

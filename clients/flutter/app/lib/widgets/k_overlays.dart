@@ -259,7 +259,7 @@ class _KChoiceTileState extends State<KChoiceTile> {
         iconColor: lit ? label : null,
         selectedColor: label,
         tileColor: lit ? KColors.focusFill : null,
-        focusColor: lit ? const Color(0x00000000) : null,
+        focusColor: lit ? Colors.transparent : null,
         selectedTileColor: lit ? KColors.focusFill : KColors.overlay(.08),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(d.controlRadius),
