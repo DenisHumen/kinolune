@@ -2425,6 +2425,7 @@ abstract class RustLibApi extends BaseApi {
     required String accountId,
     required String serviceToken,
     PlatformInt64? heard,
+    CoreCloudChanged? changed,
   });
 
   String crateApiSyncCoreSyncDeviceId({required CoreSync that});
@@ -20158,6 +20159,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String accountId,
     required String serviceToken,
     PlatformInt64? heard,
+    CoreCloudChanged? changed,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -20171,6 +20173,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(accountId, serializer);
           sse_encode_String(serviceToken, serializer);
           sse_encode_opt_box_autoadd_i_64(heard, serializer);
+          sse_encode_opt_box_autoadd_core_cloud_changed(changed, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -20183,7 +20186,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_core_sync_error,
         ),
         constMeta: kCrateApiSyncCoreSyncCloudSyncNowConstMeta,
-        argValues: [that, baseUrl, accountId, serviceToken, heard],
+        argValues: [that, baseUrl, accountId, serviceToken, heard, changed],
         apiImpl: this,
       ),
     );
@@ -20192,7 +20195,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSyncCoreSyncCloudSyncNowConstMeta =>
       const TaskConstMeta(
         debugName: "CoreSync_cloud_sync_now",
-        argNames: ["that", "baseUrl", "accountId", "serviceToken", "heard"],
+        argNames: [
+          "that",
+          "baseUrl",
+          "accountId",
+          "serviceToken",
+          "heard",
+          "changed",
+        ],
       );
 
   @override
@@ -30610,6 +30620,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CoreCloudChanged dco_decode_box_autoadd_core_cloud_changed(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_core_cloud_changed(raw);
+  }
+
+  @protected
   CoreDiscPlayback dco_decode_box_autoadd_core_disc_playback(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_core_disc_playback(raw);
@@ -31635,6 +31651,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return CoreCloudAuth(
       handle: dco_decode_u_64(arr[0]),
       url: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  CoreCloudChanged dco_decode_core_cloud_changed(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return CoreCloudChanged(
+      since: dco_decode_i_64(arr[0]),
+      files: dco_decode_list_core_cloud_file(arr[1]),
+    );
+  }
+
+  @protected
+  CoreCloudFile dco_decode_core_cloud_file(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return CoreCloudFile(
+      path: dco_decode_String(arr[0]),
+      size: dco_decode_i_64(arr[1]),
+      updatedMs: dco_decode_i_64(arr[2]),
     );
   }
 
@@ -36076,6 +36117,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CoreCloudFile> dco_decode_list_core_cloud_file(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_core_cloud_file).toList();
+  }
+
+  @protected
   List<CoreCloudProvider> dco_decode_list_core_cloud_provider(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_core_cloud_provider).toList();
@@ -36980,6 +37027,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreChatStatus? dco_decode_opt_box_autoadd_core_chat_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_core_chat_status(raw);
+  }
+
+  @protected
+  CoreCloudChanged? dco_decode_opt_box_autoadd_core_cloud_changed(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_core_cloud_changed(raw);
   }
 
   @protected
@@ -39109,6 +39162,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CoreCloudChanged sse_decode_box_autoadd_core_cloud_changed(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_core_cloud_changed(deserializer));
+  }
+
+  @protected
   CoreDiscPlayback sse_decode_box_autoadd_core_disc_playback(
     SseDeserializer deserializer,
   ) {
@@ -40327,6 +40388,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_handle = sse_decode_u_64(deserializer);
     var var_url = sse_decode_String(deserializer);
     return CoreCloudAuth(handle: var_handle, url: var_url);
+  }
+
+  @protected
+  CoreCloudChanged sse_decode_core_cloud_changed(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_since = sse_decode_i_64(deserializer);
+    var var_files = sse_decode_list_core_cloud_file(deserializer);
+    return CoreCloudChanged(since: var_since, files: var_files);
+  }
+
+  @protected
+  CoreCloudFile sse_decode_core_cloud_file(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_size = sse_decode_i_64(deserializer);
+    var var_updatedMs = sse_decode_i_64(deserializer);
+    return CoreCloudFile(
+      path: var_path,
+      size: var_size,
+      updatedMs: var_updatedMs,
+    );
   }
 
   @protected
@@ -45687,6 +45769,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CoreCloudFile> sse_decode_list_core_cloud_file(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CoreCloudFile>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_core_cloud_file(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<CoreCloudProvider> sse_decode_list_core_cloud_provider(
     SseDeserializer deserializer,
   ) {
@@ -47589,6 +47685,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_core_chat_status(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  CoreCloudChanged? sse_decode_opt_box_autoadd_core_cloud_changed(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_core_cloud_changed(deserializer));
     } else {
       return null;
     }
@@ -50345,6 +50454,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_core_cloud_changed(
+    CoreCloudChanged self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_core_cloud_changed(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_core_disc_playback(
     CoreDiscPlayback self,
     SseSerializer serializer,
@@ -51507,6 +51625,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self.handle, serializer);
     sse_encode_String(self.url, serializer);
+  }
+
+  @protected
+  void sse_encode_core_cloud_changed(
+    CoreCloudChanged self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.since, serializer);
+    sse_encode_list_core_cloud_file(self.files, serializer);
+  }
+
+  @protected
+  void sse_encode_core_cloud_file(
+    CoreCloudFile self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_i_64(self.size, serializer);
+    sse_encode_i_64(self.updatedMs, serializer);
   }
 
   @protected
@@ -55510,6 +55649,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_core_cloud_file(
+    List<CoreCloudFile> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_core_cloud_file(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_core_cloud_provider(
     List<CoreCloudProvider> self,
     SseSerializer serializer,
@@ -57187,6 +57338,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_core_chat_status(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_cloud_changed(
+    CoreCloudChanged? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_core_cloud_changed(self, serializer);
     }
   }
 
@@ -62061,17 +62225,21 @@ class CoreSyncImpl extends RustOpaque implements CoreSync {
   /// few minutes (SUB-012). `heard`: the last number of the open event
   /// stream, so that the round asks only for what changed (BUG-246);
   /// `None` without a stream and for the rounds that look at everything.
+  /// `changed`: the files written up to that number, if the stream named
+  /// them.
   Future<CoreCloudSync> cloudSyncNow({
     required String baseUrl,
     required String accountId,
     required String serviceToken,
     PlatformInt64? heard,
+    CoreCloudChanged? changed,
   }) => RustLib.instance.api.crateApiSyncCoreSyncCloudSyncNow(
     that: this,
     baseUrl: baseUrl,
     accountId: accountId,
     serviceToken: serviceToken,
     heard: heard,
+    changed: changed,
   );
 
   /// This device's id.

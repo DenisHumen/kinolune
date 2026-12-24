@@ -851,6 +851,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.tvModeSubtitle,
           l.tvModeOpen,
           l.tvModeOnStart,
+          l.tvModeSize,
           'Big Picture',
         ],
       ),
