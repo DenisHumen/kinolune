@@ -39,6 +39,7 @@ void main() {
       expect(player.onAudioProcessing, isNotNull);
       expect(player.onSubtitleSettings, isNotNull);
       expect(player.sleepTimer, same(s.sleepTimer));
+      expect(player.filmHaptics, isTrue);
       expect(s.music.playing, isFalse);
 
       Navigator.of(t.element(find.byType(PlayerScreen))).pop();

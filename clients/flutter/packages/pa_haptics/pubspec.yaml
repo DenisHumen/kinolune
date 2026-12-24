@@ -23,7 +23,5 @@ flutter:
       android:
         package: app.kinolune.haptics
         pluginClass: PaHapticsPlugin
-      # The app has no iOS runner yet (PLAY-APL-004 adds the Apple side):
-      # this part registers itself once there is one.
       ios:
         pluginClass: PaHapticsPlugin

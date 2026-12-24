@@ -12,7 +12,7 @@ Pod::Spec.new do |s|
   s.source_files     = 'pa_haptics/Sources/pa_haptics/**/*.swift'
   s.dependency 'Flutter'
   s.platform         = :ios, '13.0'
-  s.frameworks       = 'CoreHaptics', 'UIKit'
+  s.frameworks       = 'AVFoundation', 'CoreHaptics', 'CoreMotion', 'QuartzCore', 'UIKit'
   s.swift_version    = '5.0'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
 end
