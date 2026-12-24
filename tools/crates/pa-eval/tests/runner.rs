@@ -234,16 +234,35 @@ fn compare_flags_silent_error_regression() {
         0.9,
     );
 
-    let same = compare(&good, &good, 0.2);
+    let same = compare(&good, &good, 0.2, false);
     assert!(same.regressions.is_empty());
 
-    let worse = compare(&good, &bad, 0.2);
+    let worse = compare(&good, &bad, 0.2, false);
     assert!(worse.regressions.contains(&"всё".to_owned()));
     assert!(worse.regressions.contains(&"A1".to_owned()));
     assert!(worse.markdown.contains("Новые тихие ошибки"));
 
-    let better = compare(&bad, &good, 0.2);
+    let better = compare(&bad, &good, 0.2, false);
     assert!(better.regressions.is_empty());
+
+    // For a comment: only what changed.
+    let same = compare(&good, &good, 0.2, true).markdown;
+    assert!(!same.contains("| A1 |") && !same.contains("## "), "{same}");
+    assert!(same.contains("Категорий без изменений"), "{same}");
+    let worse = compare(&good, &bad, 0.2, true).markdown;
+    assert!(worse.contains("| A1 |") && worse.contains("## Новые тихие ошибки"));
+
+    // The right work, another episode.
+    let mut shifted = good.clone();
+    let item = shifted
+        .items
+        .iter_mut()
+        .find(|i| i.auto_correct() && i.episodes.values().any(|ok| *ok))
+        .unwrap();
+    item.episodes.values_mut().for_each(|ok| *ok = false);
+    let worse = compare(&good, &shifted, 0.2, true);
+    assert!(worse.regressions.is_empty());
+    assert!(worse.markdown.contains("серия теперь неверна (1)"));
 }
 
 #[test]

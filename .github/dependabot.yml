@@ -84,6 +84,22 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: gomod
+    directory: /distro/console
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: build
+      include: scope
+    labels: ["ws:dist", "dependencies"]
+    groups:
+      gomod:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
     directory: /distro/installer
     schedule:
       interval: weekly

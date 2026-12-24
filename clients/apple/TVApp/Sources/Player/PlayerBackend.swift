@@ -11,6 +11,7 @@
 // which order they try a film (PLAY-APL-011); one that cannot open it hands it
 // to the next.
 import AlphaPlayerKit
+import AVFoundation
 import Foundation
 import os
 import PACore
@@ -100,7 +101,18 @@ enum PlayerBackends {
     static let ownEngineKey = "player_own_engine"
 }
 
-/// Between an engine of the system and the hub of the player.
+/// The sound of a video that a player of the system plays: other apps stop.
+/// The interface sounds leave the app's session mixing with them; libmpv sets
+/// its own.
+enum VideoAudioSession {
+    static func activate() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .moviePlayback, options: [])
+        try? session.setActive(true)
+    }
+}
+
+/// Between an engine and the hub of the player.
 /// Subtitle files are known before the film is open, and these engines take
 /// them only after that: they wait here for `Loaded`.
 private final class LoadGate: EngineListener, @unchecked Sendable {
@@ -173,9 +185,13 @@ final class SystemPlayerBackend: PlayerBackend {
 
     func open(_ request: OpenRequest) throws {
         gate.reset()
+        if request.play { VideoAudioSession.activate() }
         try engine.openMedia(request: request)
     }
-    func play() throws { try engine.play() }
+    func play() throws {
+        VideoAudioSession.activate()
+        try engine.play()
+    }
     func pause() throws { try engine.pause() }
     func seek(to positionMs: UInt64) throws { try engine.seek(positionMs: positionMs) }
     func setRate(_ rate: Double) throws { try engine.setRate(rate: rate) }
@@ -226,9 +242,13 @@ final class SampleBufferBackend: PlayerBackend {
 
     func open(_ request: OpenRequest) throws {
         gate.reset()
+        if request.play { VideoAudioSession.activate() }
         try engine.openMedia(request: request)
     }
-    func play() throws { try engine.play() }
+    func play() throws {
+        VideoAudioSession.activate()
+        try engine.play()
+    }
     func pause() throws { try engine.pause() }
     func seek(to positionMs: UInt64) throws { try engine.seek(positionMs: positionMs) }
     func setRate(_ rate: Double) throws { try engine.setRate(rate: rate) }
@@ -299,6 +319,7 @@ final class MPVBackend: PlayerBackend {
     let engines: [EngineKind] = [.mpv]
     private let view = MPVVideoView(frame: .zero)
     private let engine: MPVEngine
+    private let gate: LoadGate
     #if targetEnvironment(simulator)
     private let sampleView = SampleBufferView()
     private var renderer: MPVSampleBufferRenderer?
@@ -330,7 +351,8 @@ final class MPVBackend: PlayerBackend {
                 logger.notice("\(level, privacy: .public) [\(prefix, privacy: .public)] \(text, privacy: .private)")
             }
         ))
-        engine.setListener(listener: hub)
+        gate = LoadGate(hub: hub)
+        engine.setListener(listener: gate)
         // Subtitles look like the system captions (Settings → Accessibility).
         try? engine.setSubtitleStyle(SystemCaptions.current().style())
         #if targetEnvironment(simulator)
@@ -341,6 +363,7 @@ final class MPVBackend: PlayerBackend {
     }
 
     func open(_ request: OpenRequest) throws {
+        gate.reset()
         try engine.openMedia(request: request)
         #if targetEnvironment(simulator)
         try? renderer?.start()
@@ -355,7 +378,9 @@ final class MPVBackend: PlayerBackend {
     func setSubtitleTrack(_ id: String?) throws { try engine.setSubtitleTrack(id: id) }
 
     func addSidecarSubtitle(uri: String, title: String, language: String?) throws {
-        try engine.addSidecarSubtitle(uri: uri, title: title, language: language)
+        gate.whenLoaded { [engine] in
+            try? engine.addSidecarSubtitle(uri: uri, title: title, language: language)
+        }
     }
 
     func setSubtitleDelay(milliseconds: Int64) throws {
@@ -378,8 +403,6 @@ final class MPVBackend: PlayerBackend {
 }
 
 #if targetEnvironment(simulator)
-import AVFoundation
-
 /// A view showing an AVSampleBufferDisplayLayer at its full size.
 final class SampleBufferView: UIView {
     let displayLayer = AVSampleBufferDisplayLayer()

@@ -13,7 +13,7 @@ import XCTest
 /// Records what the model asks the engine; tests send events.
 final class FakePlayerBackend: PlayerBackend {
     let hub = EngineEventHub()
-    var videoView: UIView? { nil }
+    var videoView: UIView?
     var opened: [OpenRequest] = []
     var seeks: [UInt64] = []
     var audio: String?
@@ -21,6 +21,8 @@ final class FakePlayerBackend: PlayerBackend {
     var delay: Int64 = 0
     var rate = 1.0
     var sidecars: [String] = []
+    /// The file opens without a word: the test reports for it.
+    var silent = false
     var closed = false
     var playing = false
     var videoSuspended = false
@@ -33,6 +35,7 @@ final class FakePlayerBackend: PlayerBackend {
 
     func open(_ request: OpenRequest) throws {
         opened.append(request)
+        if silent { return }
         if let refuses {
             emit(.error(error: .Unsupported(details: refuses)))
             return
@@ -243,6 +246,34 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertTrue(backend.closed)
     }
 
+    /// Leaving while a slow NAS opens the film: the engine reports 0 until
+    /// then, and the stored place stays.
+    func testLeavingBeforeTheFilmOpensKeepsThePlace() async {
+        library.resumeMs = 600_000
+        backend.silent = true
+        let m = await started()
+        backend.emit(.loading(index: 0))
+        await settle()
+        m.enterBackground()
+        m.stop()
+        await settle()
+        XCTAssertEqual(library.saves, [])
+    }
+
+    /// The same between the opening and the first report of a position.
+    func testLeavingBeforeTheFirstPositionKeepsThePlace() async {
+        library.resumeMs = 600_000
+        backend.silent = true
+        let m = await started()
+        backend.emit(.loading(index: 0))
+        backend.emit(.loaded(durationMs: 3_000_000, videoWidth: 1920, videoHeight: 1080))
+        await settle()
+        XCTAssertEqual(m.positionMs, 600_000, "the bar does not jump to 0:00")
+        m.stop()
+        await settle()
+        XCTAssertEqual(library.saves, [.init(itemID: "m1", positionMs: 600_000, watched: false)])
+    }
+
     func testTheEndIsSavedAsWatched() async {
         let m = await started()
         var closed = false
@@ -365,6 +396,40 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertFalse(m.upNextVisible, "it does not come back")
     }
 
+    /// The last line was missed: moving back takes the card away, and it
+    /// comes again at the credits with the whole countdown.
+    func testMovingBackHidesNextUpUntilTheCredits() async {
+        let m = await started("e1")
+        backend.emit(.position(positionMs: 2_975_000, bufferedMs: 2_975_000))
+        await settle()
+        XCTAssertTrue(m.upNextVisible)
+        m.jump(to: 600_000)
+        await settle()
+        XCTAssertFalse(m.upNextVisible)
+        XCTAssertEqual(m.itemID, "e1")
+        XCTAssertFalse(library.saves.contains { $0.watched })
+        backend.emit(.position(positionMs: 2_971_000, bufferedMs: 2_971_000))
+        await settle()
+        XCTAssertTrue(m.upNextVisible)
+        XCTAssertEqual(m.upNextSeconds, PlayerModel.upNextCountdown)
+    }
+
+    func testSelectJumpsWhileScrubbingUnderNextUp() async {
+        let m = await started("e1")
+        backend.emit(.position(positionMs: 2_975_000, bufferedMs: 2_975_000))
+        await settle()
+        m.playPause()
+        await settle()
+        XCTAssertTrue(m.upNextVisible)
+        m.move(.left)
+        m.select()
+        await settle()
+        XCTAssertEqual(backend.seeks.last, 2_965_000)
+        XCTAssertEqual(m.itemID, "e1")
+        XCTAssertFalse(m.upNextVisible)
+        XCTAssertEqual(backend.opened.count, 1)
+    }
+
     func testAMissingPasswordIsAskedAndStored() async {
         library.askPassword = true
         let m = model()
@@ -464,6 +529,40 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertFalse(m.playing, "back paused, with the OSD")
     }
 
+    /// The TV button while the NAS wakes up: the film opens paused, without
+    /// a picture, and nothing plays under the Home Screen.
+    func testAFilmPreparedInTheBackgroundOpensPaused() async {
+        let m = model()
+        library.duringCheck = { _ in Thread.sleep(forTimeInterval: 0.05) }
+        let start = Task { await m.start() }
+        await Task.yield()
+        m.enterBackground()
+        await start.value
+        await settle()
+        XCTAssertEqual(backend.opened.map(\.play), [false])
+        XCTAssertTrue(backend.videoSuspended)
+        // A phone does not start it there either.
+        m.setPlaying(true)
+        XCTAssertFalse(backend.playing)
+        m.enterForeground()
+        XCTAssertFalse(backend.videoSuspended)
+        XCTAssertTrue(m.osdVisible)
+        m.playPause()
+        XCTAssertTrue(backend.playing)
+    }
+
+    func testTheNextEpisodePreparedInTheBackgroundOpensPaused() async {
+        let m = await started("e1")
+        library.duringCheck = { _ in Thread.sleep(forTimeInterval: 0.05) }
+        m.playNext()
+        m.enterBackground()
+        XCTAssertTrue(backend.videoSuspended, "the old picture stops too")
+        for _ in 0 ..< 50 where backend.opened.count < 2 { await settle() }
+        XCTAssertEqual(m.itemID, "e2")
+        XCTAssertEqual(backend.opened.last?.play, false)
+        XCTAssertFalse(backend.playing)
+    }
+
     /// Menu while the source answers: the player is gone, nothing opens.
     func testStopWhilePreparingOpensNothing() async {
         let m = model()
@@ -488,10 +587,15 @@ final class PlayerModelTests: XCTestCase {
         backend.emit(.position(positionMs: 1_200_000, bufferedMs: 1_200_000))
         await settle()
         // The NAS dropped: libmpv reports the end at 40 %.
+        clock += 20
         backend.emit(.position(positionMs: 3_000_000, bufferedMs: 3_000_000))
         backend.emit(.ended)
         await settle()
         XCTAssertFalse(library.saves.contains { $0.watched })
+        XCTAssertFalse(
+            library.saves.contains { $0.positionMs > 1_200_000 },
+            "a place at the end is «watched» for the library"
+        )
         XCTAssertEqual(library.saves.last, .init(itemID: "m1", positionMs: 1_200_000, watched: false))
         XCTAssertFalse(closed)
         guard case let .failed(message) = m.phase else { return XCTFail("\(m.phase)") }

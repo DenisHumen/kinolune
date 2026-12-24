@@ -304,7 +304,16 @@ pub fn rate(h: &dyn Harness) {
         h.engine().set_rate(good).expect("required rate");
     }
     h.engine().set_rate(1.5).expect("rate 1.5");
+    // The speed itself is measured: a slow device takes a while to start.
+    let start = h.engine().state().position_ms;
+    for _ in 0..30 {
+        h.advance(100);
+        if h.engine().state().position_ms > start {
+            break;
+        }
+    }
     let before = h.engine().state().position_ms;
+    assert!(before > start, "playback starts at 1.5×");
     h.advance(2_000);
     let s = assert_state_is_fold(h, &rec);
     assert_eq!(s.rate, 1.5);

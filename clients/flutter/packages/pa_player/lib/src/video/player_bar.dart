@@ -32,8 +32,11 @@ enum PlayerBarLayout {
     required bool desktop,
   }) {
     if (tv) return PlayerBarLayout.tv;
-    if (size.width < 600) return PlayerBarLayout.phone;
-    return desktop && size.width >= 760
+    // BUG-274: a computer has up to five buttons on the right (subtitles,
+    // settings, mini window, full screen, chapters); below these widths they
+    // do not fit beside the middle.
+    if (size.width < (desktop ? 608 : 600)) return PlayerBarLayout.phone;
+    return desktop && size.width >= 800
         ? PlayerBarLayout.desktop
         : PlayerBarLayout.touch;
   }
