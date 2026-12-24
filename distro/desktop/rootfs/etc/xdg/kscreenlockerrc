@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
-# DIST-042: see kdeglobals, there is no password to unlock with.
+# DIST-042: a machine at the TV does not lock by itself. A person with a password
+# may lock it or change this; without one locking is off (kinolune-session-user).
 [Daemon]
 Autolock=false
 LockOnResume=false

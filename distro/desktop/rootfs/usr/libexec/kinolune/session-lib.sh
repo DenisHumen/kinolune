@@ -6,15 +6,18 @@
 # ${KL_STATE}/now    "<boot id> tv|desktop": the choice for this boot only
 # ${KL_STATE}/level  "<boot id> 0|1|2": TV mode on KWin, on cage, given up
 # ${KL_STATE}/fails  "<boot id> <uptime>" per crash of the TV mode
+# ${KL_STATE}/desktop-level, desktop-fails   the same for the desktop: as the
+#                    user set it up, with a clean profile, given up
 # ${KL_RUN}/end      why the running session is about to end:
 #                    switch (asked for), quit (the app was closed), crash
 
 KL_STATE="${KL_STATE:-${XDG_STATE_HOME:-${HOME}/.local/state}/kinolune-session}"
 KL_RUN="${KL_RUN:-${XDG_RUNTIME_DIR:-/run/user/${UID}}/kinolune-session}"
 KL_BOOT_ID="$(cat "${KL_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}")"
-# This many crashes of the TV mode within the window move it one level on.
+# This many crashes within the window move TV mode or the desktop one level on.
 KL_FAIL_LIMIT=3
 KL_FAIL_WINDOW=60
+KL_DESKTOP_WINDOW=120
 mkdir -p "${KL_STATE}" "${KL_RUN}"
 
 kl_log() { logger -t kinolune-session -- "$*" 2>/dev/null || true; }
@@ -42,36 +45,42 @@ kl_wanted() {
     w="$(kl_boot_get now)"
     case "${w}" in tv | desktop) echo "${w}" ;; *) kl_default ;; esac
 }
+# kl_level [desktop-]: how far the fallbacks went in this boot.
 kl_level() {
     local l
-    l="$(kl_boot_get level)"
+    l="$(kl_boot_get "${1:-}level")"
     case "${l}" in 1 | 2) echo "${l}" ;; *) echo 0 ;; esac
 }
 
 kl_end() { cat "${KL_RUN}/end" 2>/dev/null || true; }
 kl_set_end() { printf '%s\n' "$1" > "${KL_RUN}/end"; }
 
-# kl_fail WHAT: one more crash. True when it was one too many: the level went up.
+# kl_fail WHAT [desktop-]: one more crash. True when it was one too many: the
+# level went up, and at level 2 the other session takes over.
 kl_fail() {
-    local now id at recent=()
+    local now id at recent=() kind="${2:-}" window="${KL_FAIL_WINDOW}" name="TV mode" other=desktop
+    [[ "${kind}" == desktop- ]] && window="${KL_DESKTOP_WINDOW}" name="the desktop" other=tv
     now="$(kl_uptime)"
-    if [[ -r "${KL_STATE}/fails" ]]; then
+    if [[ -r "${KL_STATE}/${kind}fails" ]]; then
         while read -r id at; do
-            [[ "${id}" == "${KL_BOOT_ID}" ]] && ((now - at < KL_FAIL_WINDOW)) && recent+=("${id} ${at}")
-        done < "${KL_STATE}/fails"
+            [[ "${id}" == "${KL_BOOT_ID}" ]] && ((now - at < window)) && recent+=("${id} ${at}")
+        done < "${KL_STATE}/${kind}fails"
     fi
     recent+=("${KL_BOOT_ID} ${now}")
-    kl_log "$1 (${#recent[@]} in ${KL_FAIL_WINDOW} s, level $(kl_level))"
+    kl_log "$1 (${#recent[@]} in ${window} s, level $(kl_level "${kind}"))"
     if ((${#recent[@]} < KL_FAIL_LIMIT)); then
-        printf '%s\n' "${recent[@]}" > "${KL_STATE}/fails"
+        printf '%s\n' "${recent[@]}" > "${KL_STATE}/${kind}fails"
         return 1
     fi
-    rm -f "${KL_STATE}/fails"
+    rm -f "${KL_STATE}/${kind}fails"
     local level
-    level="$(kl_level)"
+    level="$(kl_level "${kind}")"
     ((level < 2)) && level=$((level + 1))
-    kl_boot_set level "${level}"
-    ((level == 2)) && kl_boot_set now desktop
-    kl_log "TV mode keeps failing: level ${level}"
+    kl_boot_set "${kind}level" "${level}"
+    ((level == 2)) && kl_boot_set now "${other}"
+    kl_log "${name} keeps failing: level ${level}"
     return 0
 }
+
+# Both get a new chance: asked for by hand, or nothing else is left.
+kl_forgive() { rm -f "${KL_STATE}"/{,desktop-}{level,fails}; }

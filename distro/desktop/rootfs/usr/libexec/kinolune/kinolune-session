@@ -31,24 +31,76 @@ run_tv() {
     fi
 }
 
+# Says why the desktop looks new, once it can show messages.
+clean_notice() {
+    local title text
+    case "${LANG:-}" in
+        ru*)
+            title="Рабочий стол открыт с настройками по умолчанию"
+            text="С вашими настройками он не запускался. Они на месте, в папке ~/.config: после перезагрузки система попробует их снова."
+            ;;
+        uk*)
+            title="Робочий стіл відкрито з типовими налаштуваннями"
+            text="З вашими налаштуваннями він не запускався. Вони на місці, у теці ~/.config: після перезавантаження система спробує їх знову."
+            ;;
+        *)
+            title="The desktop is open with default settings"
+            text="It did not start with yours. They are still in ~/.config, and the system will try them again after a restart."
+            ;;
+    esac
+    for _ in $(seq 60); do
+        sleep 1
+        busctl --user status org.freedesktop.Notifications > /dev/null 2>&1 || continue
+        sleep 3
+        notify-send -u critical -a "Kinolune OS" -i dialog-information "${title}" "${text}"
+        return
+    done
+}
+
 run_desktop() {
     export XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=KDE
     export KINOLUNE_OS_SESSION=desktop
     unset XCURSOR_THEME
-    "${KL_PLASMA:-/usr/libexec/plasma-dbus-run-session-if-needed}" /usr/bin/startplasma-wayland
+    local plasma=("${KL_PLASMA:-/usr/libexec/plasma-dbus-run-session-if-needed}" /usr/bin/startplasma-wayland)
+    if [[ "$(kl_level desktop-)" == 0 ]]; then
+        "${plasma[@]}"
+        return
+    fi
+    # Damaged settings of the user must not lock them out: a new empty profile.
+    rm -rf "${KL_STATE}/clean"
+    mkdir -p "${KL_STATE}"/clean/{config,cache}
+    clean_notice &
+    XDG_CONFIG_HOME="${KL_STATE}/clean/config" XDG_CACHE_HOME="${KL_STATE}/clean/cache" "${plasma[@]}"
+    kill "$!" 2>/dev/null
+    # Plasma hands its variables to the services of the user, where they would stay.
+    systemctl --user unset-environment XDG_CONFIG_HOME XDG_CACHE_HOME 2>/dev/null
 }
+
+# No password, so a locked screen could not be opened: kinolune-session-user
+# left a setting for such a user that turns locking off.
+nolock="${KL_NOLOCK:-/run/kinolune/nolock}/${UID}"
+[[ -d "${nolock}" ]] && export XDG_CONFIG_DIRS="${nolock}:${XDG_CONFIG_DIRS:-/etc/xdg}"
 
 rm -f "${KL_RUN}/end"
 want="$(kl_wanted)"
-[[ "${want}" == tv && "$(kl_level)" == 2 ]] && want=desktop
+if [[ "$(kl_level)" == 2 && "$(kl_level desktop-)" == 2 ]]; then
+    kl_log "neither TV mode nor the desktop opens, starting over"
+    kl_forgive
+    sleep "${KL_BACKOFF:-5}"
+elif [[ "${want}" == tv && "$(kl_level)" == 2 ]]; then
+    want=desktop
+elif [[ "${want}" == desktop && "$(kl_level desktop-)" == 2 ]]; then
+    want=tv
+fi
 started="$(kl_uptime)"
-kl_log "opening ${want}, level $(kl_level)"
+kl_log "opening ${want}, level $(kl_level), desktop level $(kl_level desktop-)"
 
 if [[ "${want}" == desktop ]]; then
     run_desktop
     # A desktop that cannot start must not spin the login on a black screen.
-    if [[ -z "$(kl_end)" ]] && (($(kl_uptime) - started < 10)); then
-        kl_log "the desktop ended after $(($(kl_uptime) - started)) s"
+    lasted=$(($(kl_uptime) - started))
+    if [[ -z "$(kl_end)" ]] && ((lasted < 20)); then
+        kl_fail "the desktop ended after ${lasted} s" desktop-
         sleep "${KL_BACKOFF:-5}"
     fi
     exit 0

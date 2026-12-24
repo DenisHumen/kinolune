@@ -2,23 +2,28 @@
 # SPDX-License-Identifier: MPL-2.0
 # DIST-042: the Desktop edition in QEMU with a (virtual) screen.
 #
-#   distro/tests/vm-desktop.sh         # ~40 min, needs what vm-greenboot.sh needs
+#   distro/tests/vm-desktop.sh         # ~90 min, needs what vm-greenboot.sh needs
 #
 #  1. power on -> Kinolune in TV mode on the whole screen, no password, no wizard;
 #  2. TV mode -> desktop -> TV mode without a restart, by command and by keys; nothing of
 #     the old session stays; the time until the picture settles (SWITCH_LIMIT);
 #  3. the app is killed: it is back; the compositor of TV mode does not start: the
-#     fallback one does; the app never starts: the desktop opens; no black screen at the end;
+#     fallback one does; the app never starts: the desktop opens; the desktop does not start:
+#     a clean profile, then TV mode; no black screen at the end;
 #  4. a password stored in TV mode is there on the desktop and after a restart;
 #  5. a virtual TV remote over HDMI-CEC: arrows, OK and Back arrive as keys;
-#  6. the setting "what opens after a restart"; the login screen when automatic login is off;
-#  7. update v1 -> v2 and rollback from the session, without a password (alpha-updated);
+#  6. the setting "what opens after a restart"; automatic login off: ignored without a password,
+#     with one the login screen lets the user in; locking only for a user with a password;
+#  7. update v1 -> v2 and rollback from the session, without a password (alpha-updated); by itself
+#     the machine only downloads; told to install at night it waits for the desktop and for sound;
 #  8. no screen connected: the health checks pass;
-#  9. an update with a broken session returns to v2 by itself.
+#  9. an update whose session ends, whose automatic login is refused or whose app never starts
+#     returns to the previous version by itself.
 # Env: ENGINE, QEMU_EXEC (see run-vm.sh), KEEP=1 leaves the VM and registry running,
 #      SHOTS=dir keeps pictures of every step, SWITCH_LIMIT=seconds (10; CI has no GPU and
 #      few cores), SKIP_BUILD=1 takes the images of the last run, ONLY="tv switch ..." runs
-#      only these steps: tv switch crash secret cec boot login update noscreen rollback.
+#      only these steps: tv switch crash secret cec boot login update night noscreen rollback;
+#      BROKEN="session login app" are the broken updates of the last step.
 set -euo pipefail
 source "$(dirname "$0")/../scripts/lib.sh"
 
@@ -32,6 +37,8 @@ VM_REPO="10.0.2.2:${REGISTRY_PORT}/alpha-os-desktop"
 V1="0.0.4-test.1"
 V2="0.0.4-test.2"
 V3="0.0.4-test.3-broken"
+read -r -a BROKEN <<< "${BROKEN:-session login app}"
+PASSWORD=kinotest
 TV_USER=viewer
 SWITCH_LIMIT="${SWITCH_LIMIT:-10}"
 SHOTS="${SHOTS:-}"
@@ -42,6 +49,18 @@ export VM_MEM_MB="${VM_MEM_MB_DESKTOP:-4096}"
 SSH=(ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
      -o ConnectTimeout=5 -o BatchMode=yes -i "${KEY}" -p "${VM_SSH_PORT}" root@127.0.0.1)
 vm() { "${SSH[@]}" "$@"; }
+# answer CMD: what it printed, whatever its exit code; a lost connection is not an empty answer.
+answer() {
+    local rc=0
+    vm "$1" || rc=$?
+    [[ "${rc}" != 255 ]] || die "no answer over SSH: $1"
+}
+# absent WHY CMD: CMD has to fail in the machine, not on the way there.
+absent() {
+    local rc=0
+    vm "$2" >/dev/null || rc=$?
+    case "${rc}" in 0) die "$1" ;; 255) die "no answer over SSH: $2" ;; esac
+}
 # In the session of the user, as a program of the app or the desktop would run.
 us() { vm "systemd-run --quiet --user --machine=${TV_USER}@.host --pipe --wait --collect $*"; }
 scr() { python3 "${DISTRO_DIR}/tests/vm_screen.py" "${WORK_DIR}/qmp.sock" "$@"; }
@@ -60,16 +79,19 @@ cleanup() {
     "${ENGINE}" rm -f "${REGISTRY_NAME}" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+exec 3>&2 # messages of a function that wait_for runs quietly
 
 wait_for() { # wait_for SECONDS WHAT CMD...
     local limit="$1" what="$2" start
     shift 2
     start="$(date +%s)"
-    until "$@" >/dev/null 2>&1; do
-        (($(date +%s) - start < limit)) || die "not within ${limit} s: ${what}"
+    until "$@" >/dev/null 2> "${WORK_DIR}/wait.err"; do
+        (($(date +%s) - start < limit)) || die "not within ${limit} s: ${what} $(tail -3 "${WORK_DIR}/wait.err")"
         sleep 1
     done
 }
+health_check() { vm "/usr/lib/greenboot/check/required.d/$1"; }
+journal_has() { vm "journalctl -b -o cat --no-pager $1 | grep -qF '$2'"; }
 boot_id() { vm cat /proc/sys/kernel/random/boot_id 2>/dev/null || true; }
 restarted() { local now; now="$(boot_id)"; [[ -n "${now}" && "${now}" != "$1" ]]; }
 wait_restart() { # wait_restart OLD_BOOT_ID
@@ -92,6 +114,13 @@ in_desktop() { [[ "$(running)" == desktop ]]; }
 lit() { [[ "$(scr light | awk '{print ($2 > 0.002)}')" == 1 ]]; }
 new_app() { local p; p="$(app_pid)"; [[ -n "${p}" && "${p}" != "$1" ]]; }
 select_session() { us "/usr/bin/kinolune-session-select $1"; }
+# Asks the desktop to lock itself: "b true" when it did.
+lock() {
+    local saver="org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver"
+    us "busctl --user call ${saver} Lock" >/dev/null || true
+    sleep 4
+    us "busctl --user call ${saver} GetActive"
+}
 
 # judge LIMIT WHAT: the watched screen (settle.json) is not black and settled in time.
 judge() {
@@ -123,11 +152,20 @@ if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
     export ALPHA_SIGNATURE_POLICY=off
     "${DISTRO_DIR}/scripts/build-image.sh" --desktop "${LOCAL_REPO}:v1" "${V1}"
     "${DISTRO_DIR}/scripts/build-image.sh" --desktop "${LOCAL_REPO}:v2" "${V2}"
-    # v3: v2 whose session ends at once, the kind of update greenboot must undo.
-    printf '%s\n' "FROM ${LOCAL_REPO}:v2" \
-        "RUN printf '#!/usr/bin/bash\\nexit 1\\n' > /usr/libexec/kinolune/kinolune-session && sed -i 's/^ALPHA_OS_VERSION=.*/ALPHA_OS_VERSION=${V3}/' /usr/share/alpha/version" \
-        > "${WORK_DIR}/Containerfile.broken"
-    "${ENGINE}" build -q -t "${LOCAL_REPO}:v3" -f "${WORK_DIR}/Containerfile.broken" "${WORK_DIR}" >/dev/null
+    # v3: v2 with one thing broken, the kinds of update greenboot must undo.
+    for kind in "${BROKEN[@]}"; do
+        case "${kind}" in
+            session) break_it="printf '#!/usr/bin/bash\\nexit 1\\n' > /usr/libexec/kinolune/kinolune-session" ;;
+            login) break_it="printf 'auth required pam_deny.so\\naccount required pam_deny.so\\n' > \$(ls /etc/pam.d/plasmalogin-autologin /usr/lib/pam.d/plasmalogin-autologin 2>/dev/null | head -1)" ;;
+            app) break_it="printf '#!/usr/bin/bash\\nexit 1\\n' > /opt/kinolune/kinolune" ;;
+            *) die "unknown broken update ${kind}" ;;
+        esac
+        printf '%s\n' "FROM ${LOCAL_REPO}:v2" \
+            "RUN ${break_it} && sed -i 's/^ALPHA_OS_VERSION=.*/ALPHA_OS_VERSION=${V3}-${kind}/' /usr/share/alpha/version" \
+            > "${WORK_DIR}/Containerfile.broken"
+        "${ENGINE}" build -q -t "${LOCAL_REPO}:v3-${kind}" -f "${WORK_DIR}/Containerfile.broken" "${WORK_DIR}" >/dev/null
+    done
+    ENGINE="${ENGINE}" "${DISTRO_DIR}/desktop/tests/image-test.sh" "${LOCAL_REPO}:v1"
     push v1
     "${DISTRO_DIR}/scripts/make-disk.sh" "docker://${LOCAL_REPO}:e2e" "${VM_REPO}:e2e" \
         "${WORK_DIR}/disk.raw" "${KEY}.pub"
@@ -147,7 +185,10 @@ if step tv; then
     [[ "$(vm "loginctl show-session \$(loginctl show-seat seat0 -p ActiveSession --value) -p Name --value")" == "${TV_USER}" ]] \
         || die "the session on the screen is not ${TV_USER}'s"
     [[ "$(vm "systemctl is-enabled plasma-setup.service" || true)" == masked ]] || die "plasma-setup is not masked"
-    vm "pgrep -f plasma-login-greeter" >/dev/null && die "the login screen is running"
+    absent "the login screen is running" "pgrep -f plasma-login-greete[r]"
+    [[ "$(vm hostname)" == kinolune-tv ]] || die "the machine is called $(vm hostname)"
+    remotes="$(vm "flatpak remotes --system --columns=name,url")"
+    [[ -z "${remotes}" ]] || die "an app source nobody chose: ${remotes}"
     vm systemctl is-system-running --wait >/dev/null || true
     wait_for 240 "health checks" healthy
     failed="$(vm systemctl --failed --no-legend --plain)"
@@ -166,12 +207,13 @@ if step switch; then
     wait_for 60 "the desktop" in_desktop
     wait_for 30 "a picture" lit
     sleep 10
-    [[ -z "$(vm "pgrep -x -u ${TV_USER} 'cage' || pgrep -u ${TV_USER} -f kinolune-tv-app" || true)" ]] || die "TV mode still runs"
+    absent "TV mode still runs" "pgrep -x -u ${TV_USER} cage || pgrep -u ${TV_USER} -f kinolune-tv-ap[p]"
     shot 02-desktop
     scr key meta_l
     sleep 4
     shot 03-desktop-menu
     scr key esc
+    [[ "$(lock)" == "b false" ]] || die "a user without a password can lock the screen"
     select_session tv
     wait_for 60 "TV mode" in_tv
     sleep 10
@@ -179,10 +221,10 @@ if step switch; then
     in_desktop || die "the keys did not open the desktop"
     by_keys "desktop -> TV mode"
     in_tv || die "the keys did not open TV mode"
-    [[ -z "$(vm "pgrep -x -u ${TV_USER} plasmashell" || true)" ]] || die "plasmashell still runs"
+    absent "plasmashell still runs" "pgrep -x -u ${TV_USER} plasmashell"
     shot 04-tv-mode-again
     [[ "$(boot_id)" == "${before}" ]] || die "the machine restarted"
-    crashed="$(vm "coredumpctl --no-pager --no-legend list" 2>/dev/null || true)"
+    crashed="$(answer "command -v coredumpctl >/dev/null || echo no coredumpctl; coredumpctl --no-pager --no-legend list 2>/dev/null")"
     [[ -z "${crashed}" ]] || die "programs crashed: ${crashed}"
     log "OK switched both ways by command and by Super+Shift+T"
 fi
@@ -218,11 +260,46 @@ if step crash; then
     wait_for 60 "a picture" lit
     sleep 8
     shot 07-app-never-starts
-    vm "umount /opt/kinolune/kinolune; rm -f /run/broken"
+    absent "the health check is content with a given up TV mode" /usr/lib/greenboot/check/required.d/46_kinolune_sessions_work.sh
+    vm "umount /opt/kinolune/kinolune"
     select_session tv
     wait_for 60 "TV mode when asked for again" in_tv
+    health_check 46_kinolune_sessions_work.sh || die "the health check does not see TV mode back"
     vm "journalctl -b -t kinolune-session --no-pager -o cat" > "${WORK_DIR}/session.log"
     log "OK an app that never starts -> the desktop, and back by hand"
+
+    # Damaged settings of the user: Plasma starts only without them.
+    vm "cp -a /usr/bin/startplasma-wayland /run/startplasma.real
+        printf '#!/usr/bin/bash\n[[ -n \"\${XDG_CONFIG_HOME:-}\" ]] || exit 1\nexec /run/startplasma.real\n' > /run/picky
+        chmod 755 /run/picky && chcon --reference=/usr/bin/cage /run/picky
+        mount --bind /run/picky /usr/bin/startplasma-wayland"
+    select_session desktop
+    wait_for 120 "the desktop with a clean profile" in_desktop
+    wait_for 60 "a picture" lit
+    vm "tr '\0' '\n' < /proc/\$(pgrep -xo -u ${TV_USER} plasmashell)/environ | grep -qx 'XDG_CONFIG_HOME=.*/clean/config'" \
+        || die "the desktop does not have a clean profile"
+    sleep 12
+    shot 12-clean-profile
+    health_check 46_kinolune_sessions_work.sh || die "the health check fails on the clean profile"
+    log "OK damaged settings of the desktop -> a clean profile"
+
+    vm "umount /usr/bin/startplasma-wayland && mount --bind /run/broken /usr/bin/startplasma-wayland"
+    select_session tv
+    wait_for 60 "TV mode" in_tv
+    left="$(us systemctl --user show-environment)"
+    grep -q '^XDG_C[A-Z]*_HOME=.*/clean/' <<< "${left}" && die "the clean profile stays in the services of the user"
+    select_session desktop
+    wait_for 120 "the desktop is given up" journal_has "-t kinolune-session" "the desktop keeps failing: level 2"
+    wait_for 60 "TV mode instead of a desktop that never starts" in_tv
+    wait_for 30 "a picture" lit
+    absent "the health check is content with a given up desktop" /usr/lib/greenboot/check/required.d/46_kinolune_sessions_work.sh
+    vm "umount /usr/bin/startplasma-wayland; rm -f /run/broken /run/picky /run/startplasma.real"
+    select_session desktop
+    wait_for 60 "the desktop when asked for again" in_desktop
+    select_session tv
+    wait_for 60 "TV mode" in_tv
+    vm "journalctl -b -t kinolune-session --no-pager -o cat" > "${WORK_DIR}/session.log"
+    log "OK a desktop that never starts -> TV mode"
 fi
 
 # --- 4. passwords ----------------------------------------------------------------------------
@@ -251,7 +328,8 @@ if step cec; then
         vm "systemctl stop 'kinolune-cec@*'; rmmod vivid" || true
         log "OK keys of a TV remote over HDMI-CEC"
     else
-        log "SKIP no vivid module in this kernel"
+        [[ -z "${CI:-}" ]] || die "no vivid module in this kernel: the TV remote was not checked"
+        log "SKIP no vivid module in this kernel: the TV remote was NOT checked"
     fi
 fi
 
@@ -270,7 +348,13 @@ fi
 if step login; then
     vm "mkdir -p /etc/kinolune && echo KINOLUNE_AUTOLOGIN=no > /etc/kinolune/session.conf"
     reboot_vm
-    wait_for 120 "the login screen" vm "pgrep -f plasma-login-greeter"
+    wait_for 180 "TV mode: nobody has a password for the login screen" in_tv
+    journal_has "-u kinolune-session-user" "is ignored: no user has a password" || die "no word about the ignored setting"
+    log "OK automatic login stays while nobody has a password"
+
+    vm "echo ${TV_USER}:${PASSWORD} | chpasswd"
+    reboot_vm
+    wait_for 120 "the login screen" vm "pgrep -f plasma-login-greete[r]"
     wait_for 60 "a picture" lit
     wait_for 240 "health checks on the login screen" healthy
     sleep 8
@@ -278,10 +362,18 @@ if step login; then
     scr key shift
     sleep 3
     shot 11-login-screen
-    vm "rm /etc/kinolune/session.conf"
+    # shellcheck disable=SC2046 # one key per letter
+    scr key $(sed 's/./& /g' <<< "${PASSWORD}") ret
+    wait_for 60 "TV mode after the password" in_tv
+    select_session desktop
+    wait_for 60 "the desktop" in_desktop
+    sleep 8
+    [[ "$(lock)" == "b true" ]] || die "a user with a password cannot lock the screen"
+    shot 13-locked
+    vm "loginctl unlock-sessions; passwd -l ${TV_USER} >/dev/null; rm /etc/kinolune/session.conf"
     reboot_vm
     wait_for 180 "TV mode" in_tv
-    log "OK automatic login off -> the login screen, health checks pass"
+    log "OK automatic login off -> the login screen lets in with the password, health checks pass"
 fi
 
 # --- 7. update and rollback from the session ---------------------------------------------------
@@ -290,13 +382,18 @@ api() { # api METHOD PATH [BODY]: HTTP code, then the answer
         -H 'Content-Type:application/json' ${3:+--data '$3'} http://alpha-updated$2"
 }
 state_is() { api GET /v1/status | head -1 | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["update"]["state"] != sys.argv[1])' "$1"; }
+settings() { # settings JSON: as the administrator, the session may not
+    vm "curl -sf --unix-socket /run/alpha-updated/api.sock -X PUT -H 'Content-Type:application/json' \
+        --data '$1' http://alpha-updated/v1/settings" >/dev/null
+}
 code() { api "$@" | tail -1; }
 # 409: the agent is busy, it also checks and downloads by itself. Ask again.
 allowed() {
     local c
     c="$(code "$@")"
-    [[ "${c}" != 403 ]] || die "$1 $2: the session may not update"
-    [[ "${c}" == 202 ]]
+    # Only a finished restart of the session is worth waiting for, not a refusal.
+    [[ "${c}" != 403 ]] || die "$1 $2: the session may not update" 2>&3
+    [[ "${c}" == 202 ]] || { echo "$1 $2: ${c}" >&2; return 1; }
 }
 downloaded() {
     state_is downloaded && return 0
@@ -306,6 +403,8 @@ downloaded() {
 if step update; then
     [[ "$(version)" == "${V1}" ]] || die "booted $(version), expected ${V1}"
     wait_for 180 "TV mode" in_tv
+    auto="$(api GET /v1/status | head -1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["settings"]["auto"])')"
+    [[ "${auto}" == download ]] || die "a new machine updates itself: auto=${auto}"
     vm "runuser -u ${TV_USER} -- sh -c 'echo mine > ~/kept.txt'"
     push v2
     wait_for 900 "the update is found and downloaded" downloaded
@@ -328,12 +427,41 @@ if step update; then
     log "OK rolled back to ${V1}, the files are there"
 fi
 
+# --- at night: the machine does not restart under a person ---------------------------------------
+if step night; then
+    [[ "$(version)" == "${V1}" ]] || die "booted $(version), expected ${V1}"
+    push v2
+    old="$(boot_id)"
+    select_session desktop
+    wait_for 60 "the desktop" in_desktop
+    # The night is now, and the machine may install by itself.
+    settings "{\"auto\":\"install\",\"window\":\"$(vm "date -d '-5 min' +%H:%M")-$(vm "date -d '+4 hours' +%H:%M")\"}"
+    wait_for 900 "the update is downloaded" downloaded
+    wait_for 300 "the update waits for the desktop" journal_has "-u alpha-updated" "the desktop is open"
+    # Silence, but the card works: what a quiet scene looks like.
+    vm "systemd-run --quiet --user --machine=${TV_USER}@.host --unit=test-sound \
+        sh -c 'head -c 400000000 /dev/zero | pacat --raw --rate=48000 --channels=2 --format=s16le'"
+    select_session tv
+    wait_for 60 "TV mode" in_tv
+    vm "systemctl restart alpha-updated" # it repeats its reason only every 15 minutes
+    wait_for 400 "the update waits for the sound" journal_has "-u alpha-updated" "sound is playing"
+    sleep 70
+    [[ "$(boot_id)" == "${old}" ]] || die "the machine restarted while it was in use"
+    us systemctl --user stop test-sound
+    wait_restart "${old}"
+    [[ "$(version)" == "${V2}" ]] || die "after the night booted $(version), expected ${V2}"
+    wait_for 180 "TV mode of ${V2}" in_tv
+    settings '{"auto":"download"}'
+    log "OK told to install by itself, the machine waited for the desktop and for sound, then updated"
+fi
+
 # --- 8. no screen --------------------------------------------------------------------------------
 if step noscreen; then
     vm "rpm-ostree kargs --append=video=Virtual-1:d" >/dev/null
     reboot_vm
-    vm "grep -qsx connected /sys/class/drm/*/status" && die "the screen is still connected"
+    absent "the screen is still connected" "grep -qsx connected /sys/class/drm/*/status"
     wait_for 240 "health checks without a screen" healthy
+    journal_has "" "no screen is connected: the session was not checked" || die "the health check did not notice that there is no screen"
     vm systemctl is-active --quiet plasmalogin.service || die "the login manager gave up without a screen"
     vm "rpm-ostree kargs --delete=video=Virtual-1:d" >/dev/null
     reboot_vm
@@ -341,24 +469,30 @@ if step noscreen; then
     log "OK no screen connected: health checks pass"
 fi
 
-# --- 9. a broken session rolls back by itself ------------------------------------------------------
+# --- 9. a broken update rolls back by itself --------------------------------------------------------
 if step rollback; then
-    good="$(version)"
-    push v3
-    vm bootc upgrade --quiet >/dev/null
-    vm systemctl reboot || true
-    log "Waiting for the failed boots of ${V3} and the way back to ${good}"
-    start="$(date +%s)"
-    wait_for 300 "${V3} booted" on_version "${V3}"
-    back() { on_version "${good}" && healthy; }
-    wait_for 1800 "back on ${good}" back
-    wait_for 180 "TV mode of ${good}" in_tv
-    vm "grep -qx '${V3}' /var/lib/alpha/failed-updates/*/version" || die "no diagnostics about ${V3}"
-    vm "test -s \$(ls -d /var/lib/alpha/failed-updates/* | tail -1)/plasmalogin.log" || die "no log of the login manager in the diagnostics"
-    shot 10-automatic-rollback
+    # Only this step decides what is installed and when.
+    settings '{"auto":"off"}'
+    for kind in "${BROKEN[@]}"; do
+        good="$(version)"
+        bad="${V3}-${kind}"
+        push "v3-${kind}"
+        vm bootc upgrade --quiet >/dev/null
+        vm systemctl reboot || true
+        log "Waiting for the failed boots of ${bad} and the way back to ${good}"
+        start="$(date +%s)"
+        wait_for 300 "${bad} booted" on_version "${bad}"
+        back() { on_version "${good}" && healthy; }
+        wait_for 1800 "back on ${good}" back
+        wait_for 180 "TV mode of ${good}" in_tv
+        vm "grep -qx '${bad}' /var/lib/alpha/failed-updates/*/version" || die "no diagnostics about ${bad}"
+        vm "test -s \$(ls -d /var/lib/alpha/failed-updates/* | tail -1)/plasmalogin.log" || die "no log of the login manager in the diagnostics"
+        shot "10-automatic-rollback-${kind}"
+        log "OK ${bad} failed its health checks, ${good} is back by itself after $(($(date +%s) - start)) s"
+    done
     reboot_vm
     on_version "${good}" || die "after another restart booted $(version): the bad update came back"
     wait_for 240 "health checks after another restart" healthy
-    log "OK ${V3} failed its health checks, ${good} is back by itself after $(($(date +%s) - start)) s"
+    log "OK ${good} stays after another restart"
 fi
-log "PASS: Kinolune OS Desktop"
+log "PASS: Kinolune OS Desktop${ONLY:+ (only: ${ONLY})}"

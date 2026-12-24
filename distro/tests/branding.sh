@@ -41,7 +41,9 @@ case "${PRETTY_NAME:-}" in "Kinolune OS "?*) ok "PRETTY_NAME=${PRETTY_NAME}" ;; 
 [ "$(sed -n 's/^ALPHA_OS_VERSION=//p' /usr/share/alpha/version)" = "${VERSION:-}" ] || bad "VERSION differs from /usr/share/alpha/version"
 case "${VARIANT_ID:-}" in nas|desktop) ok "edition ${VARIANT_ID}" ;; *) bad "VARIANT_ID='${VARIANT_ID:-}'" ;; esac
 [ "${LOGO:-}" = kinolune-logo-icon ] || bad "LOGO='${LOGO:-}'"
-[ "${DEFAULT_HOSTNAME:-}" = kinolune ] || bad "DEFAULT_HOSTNAME='${DEFAULT_HOSTNAME:-}'"
+# Two editions in one home must not fight for kinolune.local.
+case "${VARIANT_ID:-}" in desktop) host=kinolune-tv ;; *) host=kinolune ;; esac
+[ "${DEFAULT_HOSTNAME:-}" = "${host}" ] || bad "DEFAULT_HOSTNAME='${DEFAULT_HOSTNAME:-}'"
 [ -n "${ANSI_COLOR:-}" ] || bad "ANSI_COLOR is empty"
 for v in HOME_URL SUPPORT_URL BUG_REPORT_URL DOCUMENTATION_URL; do
     case "${!v:-}" in https://github.com/DenisHumen/kinolune*) ;; *) bad "${v}='${!v:-}'" ;; esac
@@ -111,6 +113,7 @@ if [ "${VARIANT_ID:-}" = desktop ]; then
     grep -q '^LookAndFeelPackage=org.kinolune.onyx.desktop$' /etc/xdg/kdeglobals || bad "the default look is not ours"
     [ -s /usr/share/wallpapers/Kinolune/contents/images/1920x1080.svg ] || bad "no wallpaper of ours"
     [ "$(ls /usr/share/wayland-sessions)" = kinolune.desktop ] || bad "sessions: $(ls /usr/share/wayland-sessions)"
+    [ "$(systemctl is-enabled flatpak-add-fedora-repos.service 2>/dev/null)" = masked ] || bad "Discover gets the Fedora Flatpaks source"
     [ -x /opt/kinolune/kinolune ] || bad "the app is not in the image"
     ok "Plasma has our look, one session, the app $(rpm -q --qf '%{version}' kinolune)"
 fi

@@ -36,8 +36,8 @@ esac
 now="$(running)"
 [[ "${now}" == "${want}" ]] && exit 0
 kl_boot_set now "${want}"
-# Asked for by hand: a TV mode that was given up gets a new chance.
-rm -f "${KL_STATE}/level" "${KL_STATE}/fails"
+# Asked for by hand: what was given up gets a new chance.
+kl_forgive
 
 case "${now}" in
     desktop)

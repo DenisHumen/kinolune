@@ -15,7 +15,3 @@ Theme=breeze-dark
 [KDE]
 LookAndFeelPackage=org.kinolune.onyx.desktop
 widgetStyle=Breeze
-
-# The user logs in without a password, so a locked screen could not be opened.
-[KDE Action Restrictions][$i]
-action/lock_screen=false

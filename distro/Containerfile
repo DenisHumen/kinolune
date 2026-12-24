@@ -204,6 +204,8 @@ RUN set -eux; \
     # away before ostree-finalize-staged needs it ("Remounting /boot read-write:
     # Invalid argument"), and the update is lost without a word.
     systemctl mask boot.automount; \
+    # Flatpak of Fedora adds its own "Fedora Flatpaks" source at the first start.
+    systemctl mask flatpak-add-fedora-repos.service; \
     # The wizard of Plasma shows the Fedora name and takes over the first start.
     systemctl mask plasma-setup.service; \
     # One entry in the session list: kinolune-session opens Plasma itself.
