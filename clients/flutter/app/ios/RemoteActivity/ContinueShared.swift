@@ -3,8 +3,9 @@
 // Watching». A member of both targets.
 //
 // The app writes a small JSON file and ready-made posters into the App Group
-// container; the widget only reads them. No file means an empty widget: App
-// Lock, a profile with a PIN, nothing started.
+// container, on a Mac into its own folder (UI-078); the widget only reads
+// them. No file means an empty widget: App Lock, a profile with a PIN,
+// nothing started.
 import Foundation
 
 struct ContinueSnapshot: Codable, Equatable {
@@ -56,10 +57,35 @@ struct ContinueStore: Equatable {
 
   /// The shared store; nil in a build without the App Group entitlement.
   static func shared(fileManager: FileManager = .default) -> ContinueStore? {
-    fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroup).map {
+    #if os(macOS)
+    // UI-078: a build without a team has no App Group, and the app has no
+    // sandbox. The widget may read this one folder (its entitlements).
+    let support =
+      Bundle.main.bundleURL.pathExtension == "appex"
+      ? realHome()?.appendingPathComponent("Library/Application Support", isDirectory: true)
+      : fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    return support.map {
+      ContinueStore(directory: $0.appendingPathComponent(macFolder, isDirectory: true))
+    }
+    #else
+    return fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroup).map {
       ContinueStore(directory: $0.appendingPathComponent("ContinueWidget", isDirectory: true))
     }
+    #endif
   }
+
+  #if os(macOS)
+  /// In Application Support; the same path is in the entitlements of the
+  /// widget (packaging/app/macos/entitlements).
+  static let macFolder = "app.kinolune/ContinueWidget"
+
+  /// The home folder of the person: in a sandbox `NSHomeDirectory` is the
+  /// container of the widget.
+  private static func realHome() -> URL? {
+    guard let entry = getpwuid(getuid()), let path = entry.pointee.pw_dir else { return nil }
+    return URL(fileURLWithPath: String(cString: path), isDirectory: true)
+  }
+  #endif
 
   func poster(_ name: String) -> URL {
     posters.appendingPathComponent(name).appendingPathExtension("jpg")

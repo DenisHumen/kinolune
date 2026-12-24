@@ -1437,7 +1437,7 @@ class _EpisodeCard extends StatelessWidget {
               Positioned(
                 top: 6,
                 left: 6,
-                child: OfflineBadge(itemId: e.id, size: 16),
+                child: OfflineBadge(itemId: e.id, size: 16, onArt: true),
               ),
             if (more != null && !horizontal && !d.isCompact(context))
               Positioned(top: 2, right: 2, child: more),
