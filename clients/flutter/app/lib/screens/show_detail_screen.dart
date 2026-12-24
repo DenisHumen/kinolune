@@ -920,6 +920,14 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                     child: CreditsRow(credits: cast),
                   ),
                 ),
+              // BUG-335: openings, bonus videos, files without a number.
+              if (details.extras.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: DetailSection(
+                    title: l.detailExtras,
+                    child: ExtrasRow(item: show, extras: details.extras),
+                  ),
+                ),
               if (techItem != null && (_targetTech != null || _probes))
                 SliverToBoxAdapter(
                   child: DetailSection(
