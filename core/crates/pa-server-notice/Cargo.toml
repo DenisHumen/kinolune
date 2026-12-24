@@ -28,6 +28,8 @@ ureq.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 # freedesktop Notifications on the session bus.
 zbus = { workspace = true, optional = true }
+# Descriptor flags of the agent's process (BUG-285).
+libc.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

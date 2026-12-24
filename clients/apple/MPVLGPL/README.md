@@ -4,7 +4,7 @@
 
 Локальный SwiftPM-пакет с нашей **LGPL-2.1-or-later** сборкой libmpv (`-Dgpl=false`) и FFmpeg (без `--enable-version3`) для iOS, iOS Simulator, tvOS, tvOS Simulator и macOS (PLAY-APL-013, [ADR-0183](../../../docs/adr/0183-apple-lgpl21-libmpv-xcframeworks.md)). Им пользуется [AlphaPlayerKit](../AlphaPlayerKit/README.md) вместо MPVKit (у MPVKit FFmpeg под LGPL-3.0, это не годится для App Store).
 
-- `Libmpv.xcframework` — модуль `Libmpv` (`import Libmpv`: `client.h`, `render.h`, `render_gl.h`, `stream_cb.h`); внутри статически libplacebo, libass, glslang и MoltenVK (Vulkan поверх Metal: `vo=gpu-next`, `gpu-api=vulkan`, `gpu-context=moltenvk`, `--wid` — указатель на `CAMetalLayer`). Лицензии и `BUILDINFO-<target>.txt` — в `Libmpv.framework/licenses` (macOS: `Resources/licenses`).
+- `Libmpv.xcframework` — модуль `Libmpv` (`import Libmpv`: `client.h`, `render.h`, `render_gl.h`, `stream_cb.h`); внутри статически libplacebo, libass, libdovi, glslang и MoltenVK (Vulkan поверх Metal: `vo=gpu-next`, `gpu-api=vulkan`, `gpu-context=moltenvk`, `--wid` — указатель на `CAMetalLayer`). Лицензии и `BUILDINFO-<target>.txt` — в `Libmpv.framework/licenses` (macOS: `Resources/licenses`).
 - `Avcodec`, `Avfilter`, `Avformat`, `Avutil`, `Swresample`, `Swscale` `.xcframework` — FFmpeg.
 
 Все framework динамические (LGPL: библиотеку можно заменить), install name `@rpath/<Name>.framework/<Name>`.
@@ -21,6 +21,10 @@ clients/apple/MPVLGPL/scripts/make-xcframeworks.sh clients/apple/MPVLGPL/Framewo
 ```
 
 Готовый набор для всех срезов — артефакт `MPVLGPL-xcframeworks` job `mpv-xcframeworks` в `.github/workflows/apple-core.yml` (распаковать `ditto -x -k MPVLGPL-Frameworks.zip clients/apple/MPVLGPL`).
+
+## Манифесты приватности
+
+`privacy/Libmpv.xcprivacy` и `privacy/FFmpeg.xcprivacy` скрипт `make-xcframeworks.sh` кладёт в framework до подписи (PKG-013). После обновления mpv или FFmpeg сверьте список: `python3 tools/legal/privacy_manifests.py check-binary <приложение.app>`.
 
 ## Проверка лицензии
 

@@ -22,6 +22,7 @@ import '../theme/kinolune_theme.dart';
 import '../twitch/twitch_auth_sync.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/cards.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/focusable.dart';
 import '../widgets/qr_code.dart';
 import 'new_device_screen.dart';
@@ -145,6 +146,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
       SyncErrorCode.notFound => l.devicesErrorNotFound,
       SyncErrorCode.alreadyPaired => l.devicesErrorAlreadyPaired,
       SyncErrorCode.refused => l.devicesErrorRefused,
+      SyncErrorCode.serverInUse => l.serverSyncErrorInUse,
+      SyncErrorCode.insecure => l.serverSyncErrorInsecure,
       SyncErrorCode.unavailable => l.devicesUnavailable,
       SyncErrorCode.other => l.devicesErrorOther,
     };
@@ -570,7 +573,7 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
         ),
         children: [
           for (final (value, label, hint) in options)
-            SimpleDialogOption(
+            DialogOption(
               key: ValueKey('devices-folder-option-$value'),
               onPressed: () => Navigator.of(context).pop(value),
               child: Semantics(

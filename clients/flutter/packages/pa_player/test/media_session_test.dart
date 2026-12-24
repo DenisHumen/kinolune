@@ -104,6 +104,9 @@ List<PlayRequest> _tracks(int n) => [
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // The same calls on every computer the tests run on.
+  setUp(() => debugRunnerFullscreen = false);
+  tearDown(() => debugRunnerFullscreen = null);
 
   group('SystemMediaSession', () {
     test('the newest claim is shown; releasing it brings the older back', () {
@@ -121,6 +124,42 @@ void main() {
       expect(s.lastUpdate['title'], 'Song 2');
       music.release();
       expect(s.session.last.method, 'clear');
+    });
+
+    test('UI-081: changes tell of the state, not of the playhead', () async {
+      final s = _System();
+      var told = 0;
+      s.media.changes.addListener(() => told++);
+      final c = s.media.claim((_, _) {})..update(_info('Song'));
+      await Future<void>.delayed(Duration.zero);
+      expect(told, 1);
+      c.update(_info('Song', position: const Duration(seconds: 1)));
+      await Future<void>.delayed(Duration.zero);
+      expect(told, 1);
+      c.update(_info('Song', playing: false));
+      await Future<void>.delayed(Duration.zero);
+      expect(told, 2);
+      c.release();
+      await Future<void>.delayed(Duration.zero);
+      expect(told, 3);
+    });
+
+    test('UI-081: a jump stays inside the song', () {
+      final s = _System();
+      expect(s.media.canSeek, isFalse);
+      s.media.seekBy(forward: true); // nothing plays
+      final to = <Duration?>[];
+      final c = s.media.claim((_, position) => to.add(position));
+      c.update(_info('Song', position: const Duration(seconds: 4)));
+      s.media.seekBy(forward: true);
+      s.media.seekBy(forward: false);
+      c.update(_info('Song', position: const Duration(seconds: 175)));
+      s.media.seekBy(forward: true);
+      expect(to, const [
+        Duration(seconds: 14),
+        Duration.zero,
+        Duration(minutes: 3),
+      ]);
     });
 
     test('position ticks are sent only when the system would drift', () {
@@ -252,10 +291,16 @@ void main() {
       await other.play(_tracks(2));
       await music.restore(other.snapshot());
       expect(s.updates, isEmpty);
-      music.resume();
+      // The button of a gamepad, Play in the menu bar of a Mac (BUG-287).
+      s.media.togglePlay();
       await Future<void>.delayed(Duration.zero);
       expect(s.updates, isNotEmpty);
+      expect(s.lastUpdate['playing'], true);
+      s.media.togglePlay();
+      await Future<void>.delayed(Duration.zero);
+      expect(music.playing, isFalse);
       music.dispose();
+      s.media.togglePlay(); // nobody to play: nothing happens
       other.dispose();
     });
   });
@@ -269,6 +314,7 @@ void main() {
       bool edges = false,
       bool mac = false,
       bool alreadyFullscreen = false,
+      bool pushed = false,
     }) async {
       final s = _System(
         window: window || mac,
@@ -280,23 +326,25 @@ void main() {
       final engine = FakePlayerEngine(
         loadedDuration: const Duration(minutes: 30),
       );
-      await t.pumpWidget(
-        MaterialApp(
-          home: PlayerScreen(
-            request: const PlayRequest(
-              uri: '/media/movie.mkv',
-              title: 'Big Buck Bunny',
-              artworkUri: '/media/poster.jpg',
-            ),
-            onProgress: (_, _) {},
-            engineFactory: ({bool video = true}) => engine,
-            mediaSession: s.media,
-            pip: s.pip,
-            liveBar: liveBar,
-            pauseInBackground: pauseInBackground,
-          ),
+      final player = PlayerScreen(
+        request: const PlayRequest(
+          uri: '/media/movie.mkv',
+          title: 'Big Buck Bunny',
+          artworkUri: '/media/poster.jpg',
         ),
+        onProgress: (_, _) {},
+        engineFactory: ({bool video = true}) => engine,
+        mediaSession: s.media,
+        pip: s.pip,
+        liveBar: liveBar,
+        pauseInBackground: pauseInBackground,
       );
+      await t.pumpWidget(MaterialApp(home: pushed ? const SizedBox() : player));
+      if (pushed) {
+        final nav = t.state<NavigatorState>(find.byType(Navigator));
+        unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => player)));
+        await t.pumpAndSettle();
+      }
       await t.pump();
       engine.emit((v) => v.copyWith(videoWidth: 1920, videoHeight: 800));
       await t.pump();
@@ -335,6 +383,56 @@ void main() {
         containsPair('autoEnter', false),
       );
     });
+
+    testWidgets('UI-081: the menu bar jumps, opens the tracks and sets the '
+        'volume', (t) async {
+      final (s, engine) = await open(t);
+      expect(s.media.canSeek, isTrue);
+      s.media.seekBy(forward: true);
+      expect(engine.calls.last, 'seek:10000');
+
+      final controls = s.media.active!.controls!;
+      final state = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      controls.openSubtitles!();
+      await t.pump();
+      expect(state.osd.panel, OsdPanel.subtitles);
+      controls.openAudio!();
+      await t.pump();
+      expect(state.osd.panel, OsdPanel.audio);
+      controls.openAudio!();
+      await t.pump();
+      expect(state.osd.panel, OsdPanel.none);
+
+      final volume = engine.state.value.volume;
+      controls.changeVolume!(-5);
+      await t.pump();
+      expect(engine.state.value.volume, volume - 5);
+      controls.toggleMute!();
+      await t.pump();
+      expect(engine.state.value.volume, 0);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('UI-081: ⌘ and a key is the menu bar\'s', (t) async {
+      final (_, engine) = await open(t);
+      final before = engine.calls.length;
+      await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      for (final key in [
+        LogicalKeyboardKey.keyK,
+        LogicalKeyboardKey.keyL,
+        LogicalKeyboardKey.keyM,
+      ]) {
+        await t.sendKeyEvent(key);
+      }
+      await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await t.pump();
+      expect(engine.calls, hasLength(before));
+      await t.sendKeyEvent(LogicalKeyboardKey.keyL);
+      expect(engine.calls.last, 'seek:10000');
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('PiP shows only the picture; closing it pauses', (t) async {
       final (s, engine) = await open(t);
@@ -581,6 +679,31 @@ void main() {
       await t.pump();
       expect(s.pip.active.value, isFalse);
       await t.pump(SystemPip.enterTimeout);
+    });
+
+    testWidgets('BUG-307: Esc calls off a mini window on its way', (t) async {
+      for (final twice in [false, true]) {
+        final (s, _) = await open(t, window: true, pushed: true);
+        final answer = Completer<bool>();
+        s.onEnter = () => answer.future;
+        await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+        await t.pump();
+        // The runner answers `enter` first, `leave` after the animation.
+        final still = Completer<void>();
+        s.onLeave = () => still.future;
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        answer.complete(false);
+        await t.pump();
+        expect(s.pipCalls.last.method, 'leave');
+        expect(find.text('Picture in picture did not open'), findsNothing);
+        if (twice) await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pump();
+        still.complete();
+        await t.pumpAndSettle();
+        expect(find.byType(PlayerScreen), twice ? findsNothing : findsOne);
+        expect(s.pip.active.value, isFalse);
+        await t.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('PLAY-DSK-005: its edges size a frameless mini window', (

@@ -85,6 +85,7 @@ import '../../twitch/twitch_skip_chatting.dart';
 import '../../twitch/twitch_watch_host.dart'
     show twitchPlayLinkKind, twitchReplyLinkKind;
 import '../../twitch/twitch_watch_remote.dart';
+import '../../widgets/dialog_option.dart';
 import '../../widgets/error_boundary.dart';
 import '../../widgets/k_slider.dart';
 import 'channel/channel_links.dart'
@@ -512,7 +513,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     if (login == null || login.isEmpty) return;
     try {
       final channel = _services.twitch.channelOf(login);
-      final panels = await loadChannelPanels(channel.userId);
+      final panels = await loadChannelPanels(
+        channel.userId ?? await channelIdFromChat(() => mounted ? _chat : null),
+      );
       if (!mounted) return;
       final data = ChannelLinksData.of(channel.description, panels);
       if (TwitchChatWithLinks.hasLinks(data)) setState(() => _links = data);
@@ -671,6 +674,12 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       return;
     }
     setState(() => _chat = feed);
+    // Now the chat can tell whose channel it is.
+    if (feed != null &&
+        _links == null &&
+        _services.twitch.channelOf(login).userId == null) {
+      unawaited(_loadLinks());
+    }
   }
 
   /// After a sign-in from the chat: open it again, now signed in. The old
@@ -1386,13 +1395,13 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         builder: (context) => SimpleDialog(
           title: Text(l.twitchDownload),
           children: [
-            SimpleDialogOption(
+            DialogOption(
               key: const ValueKey('twitch-download-whole'),
               onPressed: () => Navigator.pop(context, (null,)),
               child: Text(l.twitchDownloadWhole),
             ),
             for (final (i, c) in chapters.indexed)
-              SimpleDialogOption(
+              DialogOption(
                 key: ValueKey('twitch-download-chapter-$i'),
                 onPressed: () => Navigator.pop(context, (c,)),
                 child: Text(c.gameName ?? c.gameId),
@@ -1435,7 +1444,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         title: Text(l.twitchPlayerQuality),
         children: [
           for (final q in stream.qualities)
-            SimpleDialogOption(
+            DialogOption(
               key: ValueKey('twitch-quality-${q.id}'),
               onPressed: () => Navigator.pop(context, q),
               child: Row(
@@ -1521,7 +1530,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         title: Text(l.twitchPlayerLatencyMode),
         children: [
           for (final m in LiveLatencyMode.values)
-            SimpleDialogOption(
+            DialogOption(
               key: ValueKey('twitch-mode-${m.name}'),
               onPressed: () => Navigator.pop(context, m),
               child: Row(

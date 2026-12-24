@@ -31,13 +31,16 @@ class ReviewItemIds extends ValueNotifier<Set<String>> {
   static ReviewItemIds of(ReviewInbox inbox) =>
       _byInbox[inbox] ??= ReviewItemIds._(inbox);
 
-  /// The ids of the app's inbox, or null without one.
+  /// The ids of the app's inbox, or null without one and in a restricted
+  /// profile: checking a match is for the parent (BUG-297).
   static ReviewItemIds? maybeOf(BuildContext context) {
-    final inbox = context
+    final services = context
         .getInheritedWidgetOfExactType<Services>()
-        ?.notifier
-        ?.reviewInbox;
-    return inbox == null ? null : of(inbox);
+        ?.notifier;
+    final inbox = services?.reviewInbox;
+    return inbox == null || services!.profileControl.restricted
+        ? null
+        : of(inbox);
   }
 
   int _generation = 0;

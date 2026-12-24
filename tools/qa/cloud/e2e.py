@@ -474,7 +474,7 @@ def live(r: Run) -> None:
     """SYNC-022: both open, a change is there within 3 s, cheaply."""
     phone, tv = r.device("Phone"), r.device("TV")
     time.sleep(3)
-    times = []
+    times, began = [], time.time()
     for n in range(5):
         want = 4000000 + n
         phone("watch", film=0, ms=want)
@@ -482,6 +482,11 @@ def live(r: Run) -> None:
         tv("watch", film=1, ms=want)
         times.append(until("Phone has the new position", lambda: phone("progress", film=1) == want, 10))
     check(f"every change within 3 s (worst {max(times):.1f} s)", max(times) <= 3)
+    # SYNC-025: the event names the changed files, the folder is not listed.
+    for d in (phone, tv):
+        lists = d.proxy.count("/v1/sync/files?", began)
+        check(f"{d.name}: the events name the files", b"changed: {" in d.proxy.wire)
+        check(f"{d.name}: {lists} listings, {d.proxy.count(since=began)} requests for 10 changes", lists <= 2)
     time.sleep(3)
     since = time.time()
     for n in range(100):
@@ -489,8 +494,8 @@ def live(r: Run) -> None:
     until("100 changes in a row arrived", lambda: tv("progress", film=0) == 5000099, 10)
     time.sleep(2)
     for d in (phone, tv):
-        rounds = d.proxy.count("/v1/sync/files?", since)
-        check(f"{d.name}: 100 changes, {rounds} rounds, {d.proxy.count(since=since)} requests", rounds <= 8)
+        asked = d.proxy.count(since=since)
+        check(f"{d.name}: 100 changes, {asked} requests", asked <= 16)
     since = time.time()
     time.sleep(30)
     idle = [d.proxy.count(since=since) for d in (phone, tv)]

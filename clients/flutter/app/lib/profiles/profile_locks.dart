@@ -57,7 +57,7 @@ class _LockedPage extends StatelessWidget {
       color: KColors.bgBase,
       child: SafeArea(
         child: Center(
-          child: SingleChildScrollView(
+          child: PinPadScroll(
             padding: EdgeInsets.symmetric(
               horizontal: d.pageInsets.left,
               vertical: 16,
@@ -99,7 +99,7 @@ class AppLockScreen extends StatelessWidget {
       color: KColors.bgBase,
       child: SafeArea(
         child: Center(
-          child: SingleChildScrollView(
+          child: PinPadScroll(
             padding: EdgeInsets.symmetric(
               horizontal: d.pageInsets.left,
               vertical: 16,

@@ -8,6 +8,15 @@ class MainFlutterWindow: NSWindow {
     // One window: no «Show Tab Bar» in the View menu (BUG-251).
     NSWindow.allowsAutomaticWindowTabbing = false
 
+    #if DEBUG
+    // BUG-284: RunnerTests load into this app. Dart must not start for them:
+    // it opens the library and the keychain of whoever runs the tests.
+    if TestRun.active {
+      super.awakeFromNib()
+      return
+    }
+    #endif
+
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     // PLAY-DSK-003: a view around Flutter's own, so that the video can lie
@@ -27,16 +36,25 @@ class MainFlutterWindow: NSWindow {
     // UI-022: kinolune:// links for Dart and the menu bar's "Close Window".
     let messenger = flutterViewController.engine.binaryMessenger
     LaunchLinks.shared.attach(messenger, window: self)
+    // UI-077: the library for Siri, Shortcuts and Spotlight.
+    SystemIndexBridge.shared.attach(messenger)
+    // BUG-263: Restart, Shut Down and Log Out wait for Dart.
+    SessionEnd.shared.attach(messenger)
     // PLAY-012: AirPlay for the cast button.
     AirPlayBridge.shared.attach(messenger, view: flutterViewController.view)
     // UI-051: the remote in the notch or the menu bar.
     RemotePanel.shared.attach(messenger, window: self)
+    // UI-079: «File → Open…» and «Open Recent».
+    OpenFiles.shared.attach(messenger, window: self)
     // PLAY-APL-009: the monitor's refresh rate follows a full-screen film.
     DisplayRate.shared.attach(messenger, window: self)
     // PLAY-DSK-005: the mini window and the other monitors.
     MiniWindow.shared.attach(messenger, window: self)
     // PLAY-DSK-003: HDR video below the interface.
     VideoLayer.shared.attach(messenger, window: self, flutter: flutterViewController)
+    // UI-078: «Continue Watching» on the desktop and in the menu of the Dock icon.
+    ContinueWidgetBridge.shared.attach(messenger)
+    DockMenu.shared.attach(messenger, window: self)
     // DSN-031: the system «Reduce transparency» flag for the glass.
     SystemTransparency.shared.attach(messenger)
     // BUG-211: VoiceOver and «Reduce motion», which Flutter does not report.
@@ -57,6 +75,17 @@ class MainFlutterWindow: NSWindow {
   }
 }
 
+#if DEBUG
+/// BUG-284: Xcode sets these for an app it loads tests into.
+enum TestRun {
+  static let active = marks(ProcessInfo.processInfo.environment)
+
+  static func marks(_ environment: [String: String]) -> Bool {
+    environment["XCInjectBundleInto"] != nil || environment["XCTestConfigurationFilePath"] != nil
+  }
+}
+#endif
+
 /// PLAY-DSK-005 on the channel `app.kinolune/pip` (pa_player, pip.dart):
 /// `enter` makes the window small, without a title bar and above all others,
 /// on every desktop; `leave` puts it back as it was; `drag` moves it with the
@@ -65,6 +94,13 @@ class MainFlutterWindow: NSWindow {
 /// BUG-237: `enter` takes the window out of full screen itself, whoever made
 /// it full screen (the player, the green button, the menu), and always
 /// answers. `fullscreen` tells Dart when the window went in or out.
+///
+/// BUG-263: `setFullscreen` is the player's F and the app's TV mode. It can
+/// come while the window still moves; what was asked for last is what the
+/// window ends in. `closed` tells Dart that the user closed the window: the
+/// app may live on without it (UI-051), a film must not. `opened`: the window
+/// is back. Flutter's own state does not tell: the remote's capsule counts
+/// as a visible window.
 final class MiniWindow: NSObject {
   static let shared = MiniWindow()
 
@@ -79,7 +115,15 @@ final class MiniWindow: NSObject {
   private weak var window: NSWindow?
   private var channel: FlutterMethodChannel?
   private var saved: Saved?
-  private var shades: [NSWindow] = []
+  private(set) var shades: [NSWindow] = []
+  private var dimmed = false
+  private var closed = false
+
+  /// Where the screens without the window are (tests).
+  var otherScreens: (NSWindow) -> [NSRect] = { window in
+    guard let own = window.screen else { return [] }
+    return NSScreen.screens.filter { $0 != own }.map { $0.frame }
+  }
 
   /// Going in and out of full screen is an animation: a window can neither
   /// change nor turn back under it.
@@ -92,6 +136,10 @@ final class MiniWindow: NSObject {
   private var waiting: [FlutterResult] = []
   private var askedToLeave = false
   private var deadline: DispatchWorkItem?
+
+  /// The full screen Dart asked for last, until the window is there.
+  private var goal: Bool?
+  private var goalLimit: DispatchWorkItem?
 
   /// What waits for the end of an animation.
   private var afterMove: [() -> Void] = []
@@ -114,6 +162,9 @@ final class MiniWindow: NSObject {
         self.answer(false)
         self.leave()
         self.whenStill { result(nil) }
+      case "setFullscreen":
+        self.setFullscreen(args["on"] as? Bool ?? false)
+        result(nil)
       case "drag":
         if let event = NSApp.currentEvent { self.window?.performDrag(with: event) }
         result(nil)
@@ -129,23 +180,99 @@ final class MiniWindow: NSObject {
     watch(window, NSWindow.didEnterFullScreenNotification, .full)
     watch(window, NSWindow.willExitFullScreenNotification, .leaving)
     watch(window, NSWindow.didExitFullScreenNotification, .window)
+    watch(window, NSWindow.willCloseNotification) {
+      $0.dim(false)
+      $0.closed = true
+      $0.channel?.invokeMethod("closed", arguments: nil)
+    }
+    watch(window, NSWindow.didBecomeKeyNotification) {
+      guard $0.closed else { return }
+      $0.closed = false
+      $0.channel?.invokeMethod("opened", arguments: nil)
+    }
+    // A monitor came or went; the window may follow a moment later.
+    watch(nil, NSApplication.didChangeScreenParametersNotification) { $0.layShades() }
+    watch(window, NSWindow.didChangeScreenNotification) { $0.layShades() }
   }
 
   private func watch(_ window: NSWindow, _ name: Notification.Name, _ next: Stage) {
+    watch(window, name) { $0.moved(to: next) }
+  }
+
+  private func watch(
+    _ window: NSWindow?, _ name: Notification.Name, _ work: @escaping (MiniWindow) -> Void
+  ) {
     observers.append(
       NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) {
-        [weak self] _ in self?.moved(to: next)
+        [weak self] _ in
+        if let self { work(self) }
       })
   }
 
   private func moved(to next: Stage) {
     stage = next
+    // Full screen again (F while `enter` waits): it can be left once more.
+    if next == .full { askedToLeave = false }
     if next == .full || next == .window {
-      channel?.invokeMethod("fullscreen", arguments: ["on": next == .full])
-      let work = afterMove
-      afterMove = []
-      work.forEach { $0() }
+      let on = next == .full
+      if goal == nil || goal == on {
+        // `asked`: Dart's own doing, not the green button's.
+        channel?.invokeMethod("fullscreen", arguments: ["on": on, "asked": goal != nil])
+        dropGoal()
+      } else {
+        // On the way to what was asked for: Dart need not know.
+        pursue()
+      }
+      runAfterMove()
     }
+    proceed()
+  }
+
+  private func runAfterMove() {
+    let work = afterMove
+    afterMove = []
+    work.forEach { $0() }
+  }
+
+  func setFullscreen(_ on: Bool) {
+    dropGoal()
+    goal = on
+    // The mini window cannot be full screen; ``leave()`` comes back here.
+    guard saved == nil else { return }
+    let limit = DispatchWorkItem { [weak self] in self?.missGoal() }
+    goalLimit = limit
+    DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: limit)
+    pursue()
+  }
+
+  /// The next step to ``goal``, on a later turn like those of `enter`.
+  private func pursue() {
+    DispatchQueue.main.async { [weak self] in
+      // The end of an animation comes back here.
+      guard let self, let on = self.goal, let window = self.window,
+        self.stage == .window || self.stage == .full
+      else { return }
+      guard window.styleMask.contains(.fullScreen) != on else { return self.dropGoal() }
+      // Its notification may come later than the next press.
+      self.stage = on ? .entering : .leaving
+      window.toggleFullScreen(nil)
+    }
+  }
+
+  private func dropGoal() {
+    goalLimit?.cancel()
+    goalLimit = nil
+    goal = nil
+  }
+
+  /// macOS did not turn the window in time: Dart hears what it is.
+  private func missGoal() {
+    guard goal != nil else { return }
+    dropGoal()
+    let on = window?.styleMask.contains(.fullScreen) == true
+    stage = on ? .full : .window
+    channel?.invokeMethod("fullscreen", arguments: ["on": on, "asked": false])
+    runAfterMove()
     proceed()
   }
 
@@ -162,6 +289,8 @@ final class MiniWindow: NSObject {
   private func request(aspect: Double, _ result: @escaping FlutterResult) {
     guard window != nil else { return result(false) }
     guard saved == nil else { return result(true) }
+    // It decides what the window becomes from here on.
+    dropGoal()
     wanted = aspect
     waiting.append(result)
     if deadline == nil {
@@ -208,6 +337,7 @@ final class MiniWindow: NSObject {
     // A transition that failed has no notification: look at the window.
     stage = window?.styleMask.contains(.fullScreen) == true ? .full : .window
     answer(false)
+    runAfterMove()
   }
 
   /// Ends a waiting `enter`, if there is one.
@@ -258,6 +388,7 @@ final class MiniWindow: NSObject {
     setButtons(window, hidden: false)
     window.setFrame(saved.frame, display: true, animate: true)
     window.makeKeyAndOrderFront(nil)
+    if let goal { setFullscreen(goal) }
   }
 
   private func setButtons(_ window: NSWindow, hidden: Bool) {
@@ -266,13 +397,23 @@ final class MiniWindow: NSObject {
     }
   }
 
-  private func dim(_ on: Bool) {
+  func dim(_ on: Bool) {
+    dimmed = on
+    layShades()
+  }
+
+  private func liftShades() {
     shades.forEach { $0.orderOut(nil) }
     shades = []
-    guard on, let window else { return }
-    for screen in NSScreen.screens where screen != window.screen {
+  }
+
+  /// Once more with every change of the screens (BUG-263).
+  private func layShades() {
+    liftShades()
+    guard dimmed, let window else { return }
+    for frame in otherScreens(window) {
       let shade = NSWindow(
-        contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
       shade.isReleasedWhenClosed = false
       shade.backgroundColor = .black
       shade.alphaValue = 0.85
@@ -280,7 +421,7 @@ final class MiniWindow: NSObject {
       // What is under it can still be used.
       shade.ignoresMouseEvents = true
       shade.collectionBehavior = [.canJoinAllSpaces, .stationary]
-      shade.setFrame(screen.frame, display: true)
+      shade.setFrame(frame, display: true)
       shade.orderFrontRegardless()
       shades.append(shade)
     }
@@ -425,15 +566,21 @@ enum FieldNames {
 /// (lib/platform/app_links.dart): `open` with the links while Dart listens,
 /// `take` for those that came before. LaunchServices keeps one copy of the
 /// app running, so a link brings the open window to the front.
+///
+/// UI-079: files come the same way, as `file://` URIs: a double click, «Open
+/// With» and a drop on the Dock icon (`CFBundleDocumentTypes`).
 final class LaunchLinks: NSObject {
   static let shared = LaunchLinks()
 
   private var channel: FlutterMethodChannel?
   private weak var window: NSWindow?
   private var pending: [String] = []
+  /// Dart has asked for `take`: it listens, and `open` reaches it.
+  private var dartListens = false
 
   func attach(_ messenger: FlutterBinaryMessenger, window: NSWindow) {
     self.window = window
+    dartListens = false
     let channel = FlutterMethodChannel(
       name: "app.kinolune/links", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -441,6 +588,7 @@ final class LaunchLinks: NSObject {
         result(FlutterMethodNotImplemented)
         return
       }
+      self.dartListens = true
       result(self.pending)
       self.pending.removeAll()
     }
@@ -461,13 +609,26 @@ final class LaunchLinks: NSObject {
       let link = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?
         .stringValue
     else { return }
+    show(link)
+  }
+
+  /// Opens a link in the window, also in a closed one.
+  func show(_ link: String) {
     window?.makeKeyAndOrderFront(nil)
     open([link])
   }
 
+  /// Files and links of one `application(_:open:)`: files chosen together
+  /// arrive together and play one after another.
+  func open(urls: [URL]) {
+    if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+    window?.makeKeyAndOrderFront(nil)
+    open(urls.map { (($0 as NSURL).filePathURL ?? $0).absoluteString })
+  }
+
   func open(_ args: [String]) {
     guard !args.isEmpty else { return }
-    guard let channel = channel else {
+    guard let channel = channel, dartListens else {
       pending.append(contentsOf: args)
       return
     }

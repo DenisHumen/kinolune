@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MPL-2.0
+[Unit]
+Description=Kinolune OS: the user this machine logs in (DIST-042)
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/desktop
+After=local-fs.target systemd-sysusers.service systemd-tmpfiles-setup.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/kinolune/kinolune-session-user
+
+[Install]
+WantedBy=graphical.target

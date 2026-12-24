@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 pub const API_MAJOR: u32 = 1;
 
 /// Minor version: grows with additive changes within [`API_MAJOR`].
-pub const API_MINOR: u32 = 17;
+pub const API_MINOR: u32 = 18;
 
 /// `info.version` of the spec: `"<major>.<minor>"`.
 pub fn api_version() -> String {
@@ -285,7 +285,11 @@ mod tests {
     fn spec_is_openapi_3_1_with_every_route() {
         let spec: serde_json::Value = serde_json::from_str(&openapi_json()).unwrap();
         assert!(spec["openapi"].as_str().unwrap().starts_with("3.1"));
-        for path in [crate::sync::PATH, crate::pairing::PAIR_PATH] {
+        for path in [
+            crate::sync::PATH,
+            crate::pairing::PAIR_PATH,
+            crate::pairing::PAIR_JOIN_PATH,
+        ] {
             assert!(spec["paths"][path].is_object(), "{path} is not described");
         }
     }

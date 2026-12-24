@@ -9,11 +9,13 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
+import 'package:pa_haptics/pa_haptics.dart' show FilmSoundSource;
 
 import '../music/audio_format.dart' show BitPerfectEngine;
 import '../play_request.dart';
 import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
+import '../subtitles/subtitle_text.dart';
 import '../system/hdr_window.dart';
 import '../video/texture_size.dart';
 import '../tracks/track_policy.dart';
@@ -25,6 +27,7 @@ import 'embed_probe.dart';
 import '../system/linux_passthrough.dart';
 import 'exclusive_device.dart';
 import 'exclusive_output.dart';
+import 'level_tap.dart';
 import 'macos_gl.dart';
 import 'mpv_stats.dart';
 import 'native_heap.dart';
@@ -115,6 +118,7 @@ class MediaKitEngine
         AudioPassthroughEngine,
         BitPerfectEngine,
         VideoTrackEngine,
+        SoundLevelsEngine,
         NativeVideoEngine {
   ///
   /// [videoTexture]: `false` plays video without a Flutter texture (no
@@ -246,6 +250,7 @@ class MediaKitEngine
   BufferPlan? _appliedPlan;
   bool _wasBuffering = false;
   DateTime _lastSeek = DateTime.fromMillisecondsSinceEpoch(0);
+  Duration _lastSeekTo = Duration.zero;
 
   /// False until the first buffer sample after open or a seek (QA-007).
   bool _speedWarm = false;
@@ -253,6 +258,10 @@ class MediaKitEngine
   /// Subtitles added with [addSubtitle], by track title: their flags are
   /// not in mpv's track list.
   final Map<String, ExternalSubtitle> _external = {};
+
+  /// Copies in UTF-8 of the open film's subtitle files (BUG-265); every
+  /// film has its own.
+  SubtitleCopies _copies = SubtitleCopies();
 
   /// The URI last opened with [open]: an `edl://` timeline of parts gets
   /// the subtitles of its later parts shifted onto it ([addSubtitle]).
@@ -528,7 +537,10 @@ class MediaKitEngine
         }),
       )
       ..add(
-        s.completed.listen((v) => _set(_state.value.copyWith(completed: v))),
+        s.completed.listen((v) {
+          _set(_state.value.copyWith(completed: v));
+          if (v && _seekedRecently) unawaited(_playingAfterEnd());
+        }),
       )
       ..add(s.rate.listen((v) => _set(_state.value.copyWith(rate: v))))
       ..add(s.volume.listen((v) => _set(_state.value.copyWith(volume: v))))
@@ -648,7 +660,7 @@ class MediaKitEngine
       title: t.title,
       language: _languageOf(t.language, f),
       codec: t.codec,
-      external: t.uri || t.data,
+      external: t.uri || t.data || (f?.external ?? false),
       forced: (f?.forced ?? false) || flags.forced,
       hearingImpaired: (f?.hearingImpaired ?? false) || flags.hearingImpaired,
       isDefault: f?.isDefault ?? t.isDefault ?? false,
@@ -676,6 +688,7 @@ class MediaKitEngine
     _publishTracks(t);
     _refreshInfo();
     _readTrackFlags();
+    _recode = _recode.then((_) => _recodeFound());
   }
 
   void _publishTracks(mk.Tracks t) {
@@ -974,6 +987,9 @@ class MediaKitEngine
     bool autoLoadSubtitles = true,
   }) async {
     _external.clear();
+    final oldCopies = _copies;
+    _copies = SubtitleCopies();
+    _findsSubtitles = autoLoadSubtitles && _isVideo;
     _opened = index < uris.length ? uris[index] : null;
     _reportActivity();
     // Until the new file reports its own, nothing of the old one counts:
@@ -1018,7 +1034,9 @@ class MediaKitEngine
           start: i == index && start > Duration.zero ? start : null,
         ),
     ];
+    _levels?.jumped();
     await _player.open(mk.Playlist(medias, index: index), play: play);
+    unawaited(oldCopies.clear());
     _probe?.start();
   }
 
@@ -1038,10 +1056,36 @@ class MediaKitEngine
   Future<void> pause() => _player.pause();
 
   @override
-  Future<void> seek(Duration position) {
+  Future<void> seek(Duration position) async {
     _lastSeek = DateTime.now();
+    _lastSeekTo = position;
     _speedWarm = false;
-    return _player.seek(position);
+    _levels?.jumped();
+    final atEnd = _state.value.completed;
+    await _player.seek(position);
+    if (atEnd) await _playingAfterEnd();
+  }
+
+  bool get _seekedRecently =>
+      DateTime.now().difference(_lastSeek) < const Duration(seconds: 1);
+
+  /// BUG-296: libmpv says the file ended a moment before it pauses itself on
+  /// the last frame. A seek in between and it plays on, while media_kit has
+  /// already said «paused»: the sound goes, the button offers to play. Asks
+  /// libmpv which it is.
+  Future<void> _playingAfterEnd() async {
+    final p = _player.platform;
+    if (p is! mk.NativePlayer) return;
+    try {
+      if (_disposed || await p.getProperty('eof-reached') != 'no') return;
+      if (_disposed || await p.getProperty('pause') != 'no') return;
+      if (_disposed || _state.value.playing) return;
+      // media_kit starts a file it takes for finished from the beginning.
+      if (_player.state.completed) await _player.seek(_lastSeekTo);
+      if (!_disposed) await _player.play();
+    } catch (_) {
+      // The player is closing.
+    }
   }
 
   @override
@@ -1056,24 +1100,60 @@ class MediaKitEngine
   bool _speedFilter = false;
 
   Future<void> _keepSpeedFilter() async {
-    final p = _player.platform;
-    if (_disposed || p is! mk.NativePlayer || mpvOptions.containsKey('af')) {
-      return;
-    }
+    if (_disposed || mpvOptions.containsKey('af')) return;
     _speedFilter = true;
-    final af = withSpeedFilter(_audioProps['af'] ?? '');
+    await _applyAf();
+  }
+
+  /// The filter of [AudioProcessing], and the one that measures the sound
+  /// (PLAY-023); with [_speedFilter] they make mpv's `af`.
+  String _processing = '';
+  String? _tap;
+
+  Future<bool> _applyAf() async {
+    final p = _player.platform;
+    // Diagnostics overrides (mpvOptions) win.
+    if (_disposed || p is! mk.NativePlayer || mpvOptions.containsKey('af')) {
+      return false;
+    }
+    final af = LevelFilter.chain(
+      tap: _tap,
+      processing: _processing,
+      speed: _speedFilter,
+    );
+    if (_audioProps['af'] == af) return true;
+    // Before the call: another one may come while it waits.
+    _audioProps['af'] = af;
     try {
       await p.setProperty('af', af);
-      _audioProps['af'] = af;
+      return true;
     } catch (err) {
+      _audioProps.remove('af');
       debugPrint('pa_player: mpv af=$af failed: $err');
+      return false;
     }
   }
 
-  /// The filter chain [af] with the speed filter at its end.
-  @visibleForTesting
-  static String withSpeedFilter(String af) =>
-      af.isEmpty ? 'scaletempo2' : '$af,scaletempo2';
+  @override
+  FilmSoundSource? get soundLevels =>
+      _levels ??= _isVideo && !mpvOptions.containsKey('af')
+      ? MpvLevelTap(
+          setTap: (filter) async {
+            await _ready;
+            // The filter goes with libmpv, and the pipe must outlive it.
+            if (_disposed) await _gone.future;
+            _tap = filter;
+            return _applyAf();
+          },
+          audioPts: () async {
+            final p = _player.platform;
+            if (_disposed || p is! mk.NativePlayer) return null;
+            return double.tryParse((await p.getProperty('audio-pts')).trim());
+          },
+        )
+      : null;
+  MpvLevelTap? _levels;
+  final Completer<void> _gone = Completer();
 
   @override
   Future<void> setVolume(double volume) async {
@@ -1104,6 +1184,7 @@ class MediaKitEngine
   @override
   Future<void> jump(int index) {
     _retryExclusive();
+    _levels?.jumped();
     return _player.jump(index);
   }
 
@@ -1313,17 +1394,19 @@ class MediaKitEngine
     final p = _player.platform;
     if (_disposed || p is! mk.NativePlayer) return;
     for (final e in processing.mpvProperties.entries) {
-      final value = e.key == 'af' && _speedFilter
-          ? withSpeedFilter(e.value)
-          : e.value;
-      if (mpvOptions.containsKey(e.key) || _audioProps[e.key] == value) {
+      if (e.key == 'af') {
+        _processing = e.value;
+        await _applyAf();
+        continue;
+      }
+      if (mpvOptions.containsKey(e.key) || _audioProps[e.key] == e.value) {
         continue;
       }
       try {
-        await p.setProperty(e.key, value);
-        _audioProps[e.key] = value;
+        await p.setProperty(e.key, e.value);
+        _audioProps[e.key] = e.value;
       } catch (err) {
-        debugPrint('pa_player: mpv ${e.key}=$value failed: $err');
+        debugPrint('pa_player: mpv ${e.key}=${e.value} failed: $err');
       }
     }
   }
@@ -1422,7 +1505,9 @@ class MediaKitEngine
   @override
   Future<void> setAudioTrack(MediaTrack track) async {
     final t = _tracks.audio.where((a) => a.id == track.id);
-    if (t.isNotEmpty) await _player.setAudioTrack(t.first);
+    if (t.isEmpty) return;
+    _levels?.jumped();
+    await _player.setAudioTrack(t.first);
   }
 
   @override
@@ -1435,14 +1520,57 @@ class MediaKitEngine
     if (t.isNotEmpty) await _player.setSubtitleTrack(t.first);
   }
 
+  /// mpv looks for subtitle files next to the film; the library names them.
+  bool _findsSubtitles = false;
+  Future<void> _recode = Future.value();
+
+  /// BUG-265: of the files that mpv found by itself, those not in UTF-8 make
+  /// way for their copies.
+  Future<void> _recodeFound() async {
+    final p = _player.platform;
+    final copies = _copies;
+    if (!_findsSubtitles || _disposed || p is! mk.NativePlayer) return;
+    try {
+      final tracks = jsonDecode(await p.getProperty('track-list'));
+      if (tracks is! List) return;
+      for (final track in tracks) {
+        if (track is! Map || track['type'] != 'sub') continue;
+        final file = track['external-filename'];
+        if (file is! String) continue;
+        final copy = await copies.readable(file);
+        if (copy == file) continue;
+        if (_disposed || !identical(copies, _copies)) return;
+        final id = '${track['id']}';
+        final shown = (await p.getProperty('sid')).trim() == id;
+        final title = track['title'];
+        final language = track['lang'];
+        await p.command([
+          'sub-add',
+          copy,
+          shown ? 'select' : 'auto',
+          title is String ? title : file.split(RegExp(r'[/\\]')).last,
+          if (language is String) language,
+        ]);
+        await p.command(['sub-remove', id]);
+      }
+    } catch (e) {
+      debugPrint('pa_player: subtitles next to the film: $e');
+    }
+  }
+
   @override
-  Future<void> addExternalSubtitle(String uri, {String? title}) =>
-      _player.setSubtitleTrack(
-        mk.SubtitleTrack.uri(
-          _normalise(uri),
-          title: title ?? uri.split(RegExp(r'[/\\]')).last,
-        ),
-      );
+  Future<void> addExternalSubtitle(String uri, {String? title}) async {
+    final copies = _copies;
+    final file = await copies.readable(uri, title: title);
+    // Another film was opened meanwhile.
+    if (_disposed || !identical(copies, _copies)) return;
+    await _player.setSubtitleTrack(
+      mk.SubtitleTrack.uri(
+        _normalise(file),
+        title: title ?? uri.split(RegExp(r'[/\\]')).last,
+      ),
+    );
+  }
 
   @override
   Future<void> addSubtitle(
@@ -1453,25 +1581,29 @@ class MediaKitEngine
     final p = _player.platform;
     if (_disposed || p is! mk.NativePlayer) return;
     _external[subtitle.title] = subtitle;
-    String path(String uri) =>
-        uri.startsWith('file://') ? Uri.parse(uri).toFilePath() : uri;
-    var uri = path(subtitle.uri);
-    if (subtitle.parts case final parts? when parts.length > 1) {
+    final copies = _copies;
+    Future<String> path(String uri) => copies.readable(
+      uri.startsWith('file://') ? Uri.parse(uri).toFilePath() : uri,
+      title: subtitle.title,
+    );
+    final String uri;
+    final parts = subtitle.parts;
+    if (parts != null && parts.length > 1) {
       // LIB-021: the subtitles of a later part (`Movie.cd2.srt`) start
       // where that part starts on the EDL timeline.
-      final joined = await _partSubtitles([
-        for (final p in parts) p == null ? null : path(p),
-      ]);
+      final files = [
+        for (final part in parts) part == null ? null : await path(part),
+      ];
+      final joined = await _partSubtitles(files) ?? files.first;
       if (joined == null) {
-        if (parts.first == null) {
-          debugPrint('pa_player: ${subtitle.title}: no part timeline');
-          return;
-        }
-        uri = path(parts.first!);
-      } else {
-        uri = joined;
+        debugPrint('pa_player: ${subtitle.title}: no part timeline');
+        return;
       }
+      uri = joined;
+    } else {
+      uri = await path(subtitle.uri);
     }
+    if (_disposed || !identical(copies, _copies)) return;
     try {
       await p.command([
         'sub-add',
@@ -1691,6 +1823,9 @@ class MediaKitEngine
       await s.cancel();
     }
     await _player.dispose();
+    _gone.complete();
+    unawaited(_levels?.stop());
+    unawaited(_copies.clear());
     // MUS-009: the device goes back to the others.
     unawaited(_exclusiveStep.then((_) => _device.give()));
     // BUG-001: hand the freed libmpv memory back to the system on Linux.
@@ -1755,6 +1890,7 @@ class _TrackFlags {
     this.hearingImpaired = false,
     this.visualImpaired = false,
     this.commentary = false,
+    this.external = false,
     this.channels,
     this.sourceId,
   });
@@ -1766,6 +1902,9 @@ class _TrackFlags {
 
   /// mpv 0.38+: the container's commentary flag.
   final bool commentary;
+
+  /// A file beside the video that mpv found itself.
+  final bool external;
   final int? channels;
 
   /// The container's id of the stream (`src-id`: the PID in MPEG-TS).
@@ -1784,6 +1923,7 @@ class _TrackFlags {
             hearingImpaired: t['hearing-impaired'] == true,
             visualImpaired: t['visual-impaired'] == true,
             commentary: t['commentary'] == true,
+            external: t['external'] == true,
             channels: switch (t['demux-channel-count']) {
               final int n when n > 0 => n,
               _ => null,
@@ -1804,6 +1944,7 @@ class _TrackFlags {
       other.hearingImpaired == hearingImpaired &&
       other.visualImpaired == visualImpaired &&
       other.commentary == commentary &&
+      other.external == external &&
       other.channels == channels &&
       other.sourceId == sourceId;
 
@@ -1814,6 +1955,7 @@ class _TrackFlags {
     hearingImpaired,
     visualImpaired,
     commentary,
+    external,
     channels,
     sourceId,
   );

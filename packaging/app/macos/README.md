@@ -7,7 +7,7 @@
 
 ## Как поставить (для владельца и пользователей)
 
-Приложение подписано ad-hoc, без Apple Developer ID, и не нотаризовано (это PKG-008 и PKG-012),
+Пока в CI нет ключей Apple, приложение подписано ad-hoc, без Apple Developer ID, и не нотаризовано (это PKG-008 и PKG-012),
 поэтому Gatekeeper не пускает его при первом запуске («Не удаётся открыть Kinolune» или «Apple не может
 проверить…»).
 
@@ -77,12 +77,27 @@ packaging/app/macos/package.sh clients/flutter/app/build/macos/Build/Products/Re
 - `package.sh`: в `Mpv.framework` есть `-Dgpl=false` и нет `-Dgpl=true`, ни один Mach-O в бандле не
   ссылается на GPL/nonfree-библиотеки, ядро `pa_frb` на месте, подпись проходит
   `codesign --verify --deep --strict`, entitlements сохранены.
+- Виджет `ContinueWidget.appex` (UI-078) на месте, подписан раньше приложения и сохранил песочницу. Его
+  права — `entitlements/app.kinolune.ContinueWidget.plist`, тот же файл берёт Xcode; App Group не нужен.
 - `tools/flavor/check-artifacts.sh full` на zip.
 - Смоук: распакованное приложение запускается, через 30 с процесс жив, `screencapture` снимает экран.
 
+## Подпись Developer ID (когда есть ключи)
+
+`package.sh` не меняется и всегда делает образы с ad-hoc подписью. `sign-release.sh` берёт эти образы в
+отдельной задаче, рядом с которой не работает чужой код: подписывает всё вложенное изнутри наружу, потом
+приложение, нотаризует и скрепляет билетом приложение и новый DMG, спрашивает Gatekeeper. Из образа
+уходит «Установка — Install.txt», из лицензий — текст про сборку без нотаризации. Новое расширение
+(`.appex`, `.xpc`) требует своего файла в `entitlements/`, иначе релиз остановится.
+
 ## Не сделано
 
-- Нотаризация, Developer ID, hardened runtime, DMG, Sparkle/Homebrew — PKG-008 (нужен PKG-012).
+- Developer ID, hardened runtime и нотаризация готовы, но ждут ключей владельца (PKG-012): задачи
+  `apple-preflight` и `macos-sign` в `release-app.yml`, скрипт `sign-release.sh`, права —
+  `entitlements/app.kinolune.plist`. На настоящих ключах ещё не запускались. Что сделать владельцу —
+  [docs/dev/apple-release.md](../../../docs/dev/apple-release.md).
+- Homebrew: шаблон cask — [`packaging/homebrew`](../../homebrew/kinolune.rb.in), заполняется на каждом
+  подписанном релизе и лежит в артефакте `release-<версия>`; нигде не опубликован.
 - App Sandbox: выключен, пока у приложения нет security-scoped bookmarks для папок медиатеки
   (ADR-0089). Сборке для Mac App Store он понадобится.
 - Аппаратное декодирование с GL-интеропом VideoToolbox: libmpv собран без Cocoa (`gl-cocoa`), видео

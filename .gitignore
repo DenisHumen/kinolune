@@ -22,6 +22,9 @@ __pycache__/
 # Local progress page (python3 tools/roadmap/roadmap.py page --out .progress)
 .progress/
 
+# Clips of the demo library (PKG-013): made by tools/demo/clips.py before a store build
+clients/flutter/app/assets/demo-clips/*.mp4
+
 # Upstream parser test cases (META-023): fetched, never committed (LGPL/MPL data)
 tools/recognition-eval/external/.cache/
 # Recorded real TMDB responses (META-028): local only, TMDB terms forbid publishing

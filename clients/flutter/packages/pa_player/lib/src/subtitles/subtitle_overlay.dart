@@ -13,10 +13,15 @@ class SubtitleOverlay extends StatelessWidget {
     super.key,
     required this.lines,
     required this.appearance,
+    this.clearBottom = 0,
   });
 
   final List<String> lines;
   final SubtitleAppearance appearance;
+
+  /// Height at the bottom that something else covers (the player's bar): the
+  /// text stands above it, even when the viewer's own position is lower.
+  final double clearBottom;
 
   /// Font family and features for [font]. Android resolves these names to
   /// its system fonts (the captioning typefaces), Linux through fontconfig
@@ -111,21 +116,27 @@ class SubtitleOverlay extends StatelessWidget {
           final content = Stack(
             alignment: Alignment.center,
             children: [
+              // BUG-338: the same text drawn under the text itself; a screen
+              // reader said every line twice.
               if (hasLineBox)
-                layer(
-                  TextStyle(
-                    color: const Color(0x00000000),
-                    backgroundColor: a.backgroundColor,
+                ExcludeSemantics(
+                  child: layer(
+                    TextStyle(
+                      color: const Color(0x00000000),
+                      backgroundColor: a.backgroundColor,
+                    ),
                   ),
                 ),
               if (a.edge == SubtitleEdge.outline)
-                layer(
-                  TextStyle(
-                    foreground: Paint()
-                      ..style = PaintingStyle.stroke
-                      ..strokeWidth = edgeWidth
-                      ..strokeJoin = StrokeJoin.round
-                      ..color = a.edgeColor,
+                ExcludeSemantics(
+                  child: layer(
+                    TextStyle(
+                      foreground: Paint()
+                        ..style = PaintingStyle.stroke
+                        ..strokeWidth = edgeWidth
+                        ..strokeJoin = StrokeJoin.round
+                        ..color = a.edgeColor,
+                    ),
                   ),
                 ),
               layer(
@@ -139,7 +150,7 @@ class SubtitleOverlay extends StatelessWidget {
               box.maxWidth * 0.05,
               0,
               box.maxWidth * 0.05,
-              below + frame * a.bottomMargin,
+              math.max(below + frame * a.bottomMargin, clearBottom),
             ),
             child: Align(
               alignment: Alignment.bottomCenter,

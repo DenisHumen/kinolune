@@ -33,7 +33,6 @@ import 'music/music_play.dart';
 import 'music/music_widgets.dart';
 import 'music/playlist_io.dart';
 import 'music/smart_playlist_pages.dart';
-import '../widgets/k_overlays.dart';
 
 export 'music/music_widgets.dart' show TrackTile;
 
@@ -442,18 +441,21 @@ class _MusicScreenState extends State<MusicScreen> {
         index.genres,
         Icons.local_offer_outlined,
         l.musicGenreLabel,
+        empty: l.musicGenresEmpty,
       ),
       MusicSection.composers => _groupList(
         context,
         index.composers,
         Icons.edit_note,
         l.musicComposerLabel,
+        empty: l.musicComposersEmpty,
       ),
       MusicSection.folders => _groupList(
         context,
         index.folders,
         Icons.folder_outlined,
         l.musicFolderLabel,
+        hidden: commonParentFolder(index.folders.map((g) => g.name)),
       ),
     };
     return [
@@ -467,27 +469,33 @@ class _MusicScreenState extends State<MusicScreen> {
     BuildContext context,
     List<MusicGroup> groups,
     IconData icon,
-    String overline,
-  ) {
+    String overline, {
+    String? empty,
+    String hidden = '',
+  }) {
     final l = context.l10n;
     if (groups.isEmpty) {
       return SliverToBoxAdapter(
-        child: EmptyState(icon: icon, title: l.musicNoMatches),
+        child: EmptyState(
+          icon: icon,
+          title: _chips.isEmpty ? empty ?? l.musicNoMatches : l.musicNoMatches,
+        ),
       );
     }
     return SliverList.builder(
       itemCount: groups.length,
       itemBuilder: (context, i) {
         final g = groups[i];
+        final name = g.name.substring(hidden.length);
         return _ListRow(
           key: ValueKey('music-group-${g.key}'),
           icon: icon,
-          title: g.name,
+          title: name,
           subtitle: l.musicTrackCount(g.tracks.length),
           onTap: () => openTrackList(
             context,
             overline: overline,
-            title: g.name,
+            title: name,
             tracks: g.tracks,
             artUrl: g.artUrl,
             artSeed: g.artSeed,
@@ -596,34 +604,11 @@ class _MusicScreenState extends State<MusicScreen> {
   }
 
   Future<void> _newPlaylist(BuildContext context, LibraryMusic music) async {
-    final l = context.l10n;
-    final name = TextEditingController();
-    final chosen = await showKDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l.libraryPlaylistNew),
-        content: TextField(
-          controller: name,
-          autofocus: true,
-          decoration: InputDecoration(labelText: l.libraryPlaylistName),
-          onSubmitted: (v) => Navigator.pop(context, v.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, name.text.trim()),
-            child: Text(l.libraryPlaylistCreate),
-          ),
-        ],
-      ),
+    final name = await askPlaylistName(
+      context,
+      title: context.l10n.libraryPlaylistNew,
     );
-    name.dispose();
-    if (chosen != null && chosen.isNotEmpty) {
-      await music.createMusicPlaylist(chosen);
-    }
+    if (name != null) await music.createMusicPlaylist(name);
   }
 }
 

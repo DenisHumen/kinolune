@@ -63,12 +63,20 @@ Future<void> openFileBrowser(BuildContext context, ManagedSource source) =>
     );
 
 class FileBrowserScreen extends StatefulWidget {
-  const FileBrowserScreen({super.key, required this.source, this.dir = ''});
+  const FileBrowserScreen({
+    super.key,
+    required this.source,
+    this.dir = '',
+    @visibleForTesting this.browser,
+  });
 
   final ManagedSource source;
 
   /// Folder to start in, relative to the source root.
   final String dir;
+
+  /// Lists the folders instead of the source's own browser.
+  final SourceBrowser? browser;
 
   @override
   State<FileBrowserScreen> createState() => _FileBrowserScreenState();
@@ -105,7 +113,9 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
     _services = Services.of(context);
     if (_started) return;
     _started = true;
-    _browser = SourceBrowser.of(_services.library, _services.sourceManager);
+    _browser =
+        widget.browser ??
+        SourceBrowser.of(_services.library, _services.sourceManager);
     unawaited(_loadPrefs());
     _personalSub = _services.personal?.changes.listen((_) => _readPlaces());
     unawaited(_readPlaces());
@@ -204,18 +214,19 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
       _error = null;
     });
     try {
-      final listing = await _browser.list(widget.source, _dir);
-      await _resolveItems(listing.entries);
-      final kinds = await _readKinds();
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _listing = listing;
-        _kinds = kinds;
-      });
-      // The row that had focus may be gone with the old folder: keep keys
-      // (Backspace) working. On TV the new first row autofocuses.
-      if (!_focus.hasFocus && !KDensity.of(context).isTv) {
-        _focus.requestFocus();
+      await for (final listing in _browser.listings(widget.source, _dir)) {
+        await _resolveItems(listing.entries);
+        final kinds = await _readKinds();
+        if (!mounted || generation != _generation) return;
+        setState(() {
+          _listing = listing;
+          _kinds = kinds;
+        });
+        // The row that had focus may be gone with the old folder: keep keys
+        // (Backspace) working. On TV the new first row autofocuses.
+        if (!_focus.hasFocus && !KDensity.of(context).isTv) {
+          _focus.requestFocus();
+        }
       }
     } catch (e) {
       if (!mounted || generation != _generation) return;

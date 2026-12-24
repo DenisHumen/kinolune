@@ -21,24 +21,27 @@ void _snack(ScaffoldMessengerState? m, String text) => m
   ?..removeCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(text)));
 
-/// Asks for a playlist name; null when cancelled or empty.
+/// Asks for a playlist name; null when cancelled or empty. [action] is the
+/// button, «Создать» without it.
 Future<String?> askPlaylistName(
   BuildContext context, {
   required String title,
   String initial = '',
+  String? action,
 }) async {
   final chosen = await showKDialog<String>(
     context: context,
-    builder: (_) => _NameDialog(title: title, initial: initial),
+    builder: (_) => _NameDialog(title: title, initial: initial, action: action),
   );
   return chosen == null || chosen.isEmpty ? null : chosen;
 }
 
 /// Owns its text controller, so it lives as long as the closing animation.
 class _NameDialog extends StatefulWidget {
-  const _NameDialog({required this.title, required this.initial});
+  const _NameDialog({required this.title, required this.initial, this.action});
   final String title;
   final String initial;
+  final String? action;
 
   @override
   State<_NameDialog> createState() => _NameDialogState();
@@ -73,7 +76,7 @@ class _NameDialogState extends State<_NameDialog> {
         FilledButton(
           key: const ValueKey('playlist-name-ok'),
           onPressed: () => Navigator.pop(context, _name.text.trim()),
-          child: Text(l.libraryPlaylistCreate),
+          child: Text(widget.action ?? l.libraryPlaylistCreate),
         ),
       ],
     );

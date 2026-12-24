@@ -12,8 +12,9 @@
 //   offers "Open on Twitch" and says what to install.
 // * Linux: the system's WebKitGTK, opened at run time by `linux/runner`
 //   (twitch_webview.cc) and laid over the Flutter view at the rectangle
-//   this widget reports. It is a native widget above Flutter, so it hides
-//   while another route (a dialog) is on top.
+//   this widget reports, cut to the part that is not scrolled away
+//   (BUG-299). It is a native widget above Flutter, so it hides while
+//   another route (a dialog) is on top.
 
 import 'dart:async';
 import 'dart:convert';
@@ -27,6 +28,7 @@ import 'package:webview_windows/webview_windows.dart';
 
 import 'twitch_embed_screen.dart';
 import '../../theme/kinolune_theme.dart';
+import '../../widgets/popup_route_watch.dart';
 
 /// The page's error message: the screen shows "did not load" and retry.
 final _errorMessage = jsonEncode({'event': 'error'}); // l10n-ignore
@@ -207,7 +209,11 @@ class LinuxTwitchSurface implements TwitchEmbedSurface {
   final _channel = linuxTwitchWebViewChannel;
   var _disposed = false;
   Rect? _rect;
+  Rect _clip = Rect.zero;
   var _visible = false;
+
+  /// Its video has started once: see [EmbedWaiting].
+  var _started = false;
 
   Future<void> _create(String html, Uri baseUrl) async {
     try {
@@ -222,7 +228,7 @@ class LinuxTwitchSurface implements TwitchEmbedSurface {
       }
       // The rectangle may have come before the view.
       final rect = _rect;
-      if (rect != null) await _sendRect(rect, _visible);
+      if (rect != null) await _sendRect(rect, _clip, _visible);
     } on Object catch (e) {
       debugPrint('Twitch embed (WebKitGTK) failed: $e');
       if (!_disposed) onMessage(_errorMessage);
@@ -247,20 +253,30 @@ class LinuxTwitchSurface implements TwitchEmbedSurface {
     return null;
   }
 
-  Future<void> _sendRect(Rect rect, bool visible) =>
+  Future<void> _sendRect(Rect rect, Rect clip, bool visible) =>
       _channel.invokeMethod<void>('rect', {
         'x': rect.left,
         'y': rect.top,
         'width': rect.width,
         'height': rect.height,
+        'clipX': clip.left,
+        'clipY': clip.top,
+        'clipWidth': clip.width,
+        'clipHeight': clip.height,
         'visible': visible,
       });
 
-  void _place(Rect rect, bool visible) {
-    if (_disposed || (rect == _rect && visible == _visible)) return;
+  /// Puts the view at [rect]; only its part inside [clip] is on screen.
+  void _place(Rect rect, Rect clip, bool visible) {
+    final part = rect.overlaps(clip) ? rect.intersect(clip) : Rect.zero;
+    final shown = visible && !part.isEmpty;
+    if (_disposed || (rect == _rect && part == _clip && shown == _visible)) {
+      return;
+    }
     _rect = rect;
-    _visible = visible;
-    unawaited(_sendRect(rect, visible).catchError((Object _) {}));
+    _clip = part;
+    _visible = shown;
+    unawaited(_sendRect(rect, part, shown).catchError((Object _) {}));
   }
 
   @override
@@ -287,8 +303,28 @@ class LinuxTwitchSurface implements TwitchEmbedSurface {
 /// open.
 final twitchEmbedCovered = ValueNotifier<int>(0);
 
+/// The web view below is not to be seen yet: a trailer whose video has not
+/// started (BUG-270). Other systems draw the view into Flutter and make it
+/// transparent; WebKitGTK's own view above Flutter shrinks to a dot, as a
+/// hidden one would not start the video. Only until the first start: a
+/// video that ran at full size does not go on in a dot.
+class EmbedWaiting extends InheritedWidget {
+  const EmbedWaiting({super.key, required this.waiting, required super.child});
+
+  final bool waiting;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<EmbedWaiting>()?.waiting ??
+      false;
+
+  @override
+  bool updateShouldNotify(EmbedWaiting oldWidget) =>
+      waiting != oldWidget.waiting;
+}
+
 /// A black box whose place on screen the native view takes; the view
-/// shows only while this route is the top one and no dialog is open.
+/// shows only while this route is the top one and no dialog or menu is
+/// open.
 class _NativeViewport extends StatefulWidget {
   const _NativeViewport({required this.surface});
 
@@ -300,51 +336,89 @@ class _NativeViewport extends StatefulWidget {
 
 class _NativeViewportState extends State<_NativeViewport> {
   var _routeShown = true;
+  var _waiting = false;
   Rect _rect = Rect.zero;
+  Rect _clip = Rect.zero;
 
-  bool get _shown => _routeShown && twitchEmbedCovered.value == 0;
+  ModalRoute<Object?>? _route;
+
+  /// In a trailer's frame, which has a picture under the player.
+  var _overPicture = false;
+
+  bool get _covered =>
+      twitchEmbedCovered.value > 0 ||
+      PopupRouteWatch.covers(_route) ||
+      // A stream or a full-screen trailer goes on under a card.
+      (_overPicture && FloatingCard.shown.value > 0);
+
+  bool get _shown => _routeShown && !_covered;
 
   @override
   void initState() {
     super.initState();
-    twitchEmbedCovered.addListener(_covered);
+    twitchEmbedCovered.addListener(_coverChanged);
+    PopupRouteWatch.open.addListener(_coverChanged);
+    FloatingCard.shown.addListener(_coverChanged);
   }
 
-  void _covered() => widget.surface._place(_rect, _shown);
+  void _coverChanged() {
+    _place();
+    setState(() {});
+  }
+
+  void _place() {
+    final surface = widget.surface;
+    if (!_waiting) surface._started = true;
+    surface._place(
+      surface._started ? _rect : _rect.topLeft & const Size.square(1),
+      _clip,
+      _shown,
+    );
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _route = ModalRoute.of(context);
     _routeShown =
-        (ModalRoute.of(context)?.isCurrent ?? true) &&
-        TickerMode.valuesOf(context).enabled;
-    widget.surface._place(_rect, _shown);
+        (_route?.isCurrent ?? true) && TickerMode.valuesOf(context).enabled;
+    _waiting = EmbedWaiting.of(context);
+    _overPicture =
+        context.getInheritedWidgetOfExactType<EmbedWaiting>() != null;
+    _place();
   }
 
   @override
   void dispose() {
-    twitchEmbedCovered.removeListener(_covered);
-    widget.surface._place(Rect.zero, false);
+    twitchEmbedCovered.removeListener(_coverChanged);
+    PopupRouteWatch.open.removeListener(_coverChanged);
+    FloatingCard.shown.removeListener(_coverChanged);
+    widget.surface._place(Rect.zero, Rect.zero, false);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => _RectReporter(
-    onRect: (rect) {
+    onRect: (rect, clip) {
       _rect = rect;
-      widget.surface._place(rect, _shown);
+      _clip = clip;
+      _place();
     },
-    child: ColoredBox(color: KColors.sunken, child: SizedBox.expand()),
+    child: ColoredBox(
+      color: _covered && _overPicture ? Colors.transparent : KColors.sunken,
+      child: const SizedBox.expand(),
+    ),
   );
 }
 
-/// Reports its rectangle in the window after every frame. A route's
+/// Reports its rectangle in the window, and what of the window is left for
+/// it by the lists and clips around, after every frame. A route's
 /// slide or fade moves it by a transform without painting it again, so it
 /// checks after each frame the app draws (no extra frames).
 class _RectReporter extends SingleChildRenderObjectWidget {
   const _RectReporter({required this.onRect, super.child});
 
-  final void Function(Rect rect) onRect;
+  final void Function(Rect rect, Rect clip) onRect;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -358,7 +432,7 @@ class _RectReporter extends SingleChildRenderObjectWidget {
 class _RenderRectReporter extends RenderProxyBox {
   _RenderRectReporter(this.onRect);
 
-  void Function(Rect rect) onRect;
+  void Function(Rect rect, Rect clip) onRect;
   var _watching = false;
 
   @override
@@ -367,6 +441,27 @@ class _RenderRectReporter extends RenderProxyBox {
     if (_watching) return;
     _watching = true;
     SchedulerBinding.instance.addPostFrameCallback(_afterFrame);
+  }
+
+  /// BUG-299: a page scrolled the box partly or wholly out of its list; the
+  /// native view would hang there, even outside the window.
+  Rect _clipInWindow() {
+    var clip = Rect.largest;
+    RenderObject child = this;
+    for (var p = parent; p != null; p = p.parent) {
+      final own = p is RenderView
+          ? Offset.zero & p.size
+          : p.describeApproximatePaintClip(child);
+      if (own != null) {
+        final inWindow = p is RenderView
+            ? own
+            : MatrixUtils.transformRect(p.getTransformTo(null), own);
+        if (!clip.overlaps(inWindow)) return Rect.zero;
+        clip = clip.intersect(inWindow);
+      }
+      child = p;
+    }
+    return clip;
   }
 
   void _afterFrame(Duration _) {
@@ -378,6 +473,7 @@ class _RenderRectReporter extends RenderProxyBox {
     if (hasSize) {
       onRect(
         MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size),
+        _clipInWindow(),
       );
     }
     SchedulerBinding.instance.addPostFrameCallback(_afterFrame);

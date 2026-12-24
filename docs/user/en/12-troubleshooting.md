@@ -14,7 +14,7 @@ Logs are written while "Keep logs and crash reports" is on. "Delete logs and cra
 
 ## Common questions
 
-**A movie got the wrong title.** Open its page → "Fix match" and pick the right one. More in [Recognition](03-recognition.md).
+**A movie got the wrong title.** Open its page → "Fix match" and pick the right one. Renaming the file works too, for example "Title (2021).mkv": the next scan recognises it by its new name. More in [Recognition](03-recognition.md).
 
 **Episodes are in the wrong places.** "Fix match" → "Type and numbering" → "Change numbering", or choose another episode order on the show page.
 

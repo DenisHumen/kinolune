@@ -50,7 +50,8 @@ fn movie_details_have_extras_logo_and_tech() {
          WHERE path LIKE '%Arrival.2016.2160p.mkv'",
         params![
             r#"{"index":0,"codec":"hevc","profile":"Main 10","width":3840,"height":1600,
-                "frame_rate":[24000,1001],"bit_depth":10,"hdr":["dolby_vision","hdr10"]}"#
+                "frame_rate":[24000,1001],"bit_depth":10,"hdr":["dolby_vision","hdr10"],
+                "dolby_vision":{"profile":7,"level":6,"compatibility_id":6}}"#
         ],
     )
     .unwrap();
@@ -65,6 +66,7 @@ fn movie_details_have_extras_logo_and_tech() {
     assert_eq!(tech.bit_depth, Some(10));
     assert!((tech.frame_rate.unwrap() - 23.976).abs() < 0.001);
     assert_eq!(tech.hdr, ["dolby_vision", "hdr10"]);
+    assert_eq!(tech.dv_profile, Some(7));
     assert_eq!(tech.audio_formats, ["truehd", "atmos", "ac3"]);
     assert_eq!(tech.audio_langs, ["eng", "rus"]);
     assert_eq!(tech.sub_langs, ["rus"]);
@@ -150,4 +152,52 @@ fn original_language_of_movies_shows_and_episodes() {
         "an episode has the language of its show"
     );
     assert!(cat.original_language(ItemRef::Movie(9999)).is_err());
+}
+
+/// BUG-335: what is no episode of the show is on its page, samples are not.
+#[test]
+fn show_details_have_the_files_that_are_no_episode() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    for (i, rel) in [
+        "Shows/Kamiro Sel/Kamiro.Sel.S01E01.1080p.mkv",
+        "Shows/Kamiro Sel/Kamiro.Sel.S01E02.1080p.mkv",
+        "Shows/Kamiro Sel/Pilot.mkv",
+        "Shows/Kamiro Sel/sample.mkv",
+        "Shows/Kamiro Sel/Trailers/Season Trailer.mkv",
+        "Shows/Other Show/Other.Show.S01E01.1080p.mkv",
+        "Shows/Other Show/Other.Show.S01E02.1080p.mkv",
+    ]
+    .iter()
+    .enumerate()
+    {
+        media(&root, rel, u8::try_from(i).unwrap() + 1);
+    }
+    let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+    cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+
+    let extras = |title: &str| -> Vec<(String, String)> {
+        let show = cat
+            .shows()
+            .unwrap()
+            .into_iter()
+            .find(|s| s.title == title)
+            .unwrap();
+        cat.details(show.id)
+            .unwrap()
+            .extras
+            .into_iter()
+            .map(|e| (e.extra_type, e.title))
+            .collect()
+    };
+    assert_eq!(
+        extras("Kamiro Sel"),
+        [
+            ("trailer".to_owned(), "Season Trailer".to_owned()),
+            ("other".to_owned(), "Pilot".to_owned()),
+        ]
+    );
+    assert!(extras("Other Show").is_empty());
 }

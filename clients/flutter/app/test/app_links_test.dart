@@ -6,19 +6,26 @@
 // and a file.
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart'
+    show Navigator, PageRouteBuilder, SizedBox, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/app_links.dart';
+import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/twitch/twitch_channel_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:pa_player/pa_player.dart' show PlayerScreen, PlayerScreenState;
 
 import 'support/test_app.dart';
 
 const _channel = MethodChannel('app.kinolune/links');
 
 AppShellState _shell(WidgetTester t) =>
-    t.state<AppShellState>(find.byType(AppShell));
+    // The player covers the shell.
+    t.state<AppShellState>(find.byType(AppShell, skipOffstage: false));
 
 /// The runner hands over [args] as a second start does.
 Future<Object?> _open(WidgetTester t, List<String> args) async {
@@ -85,12 +92,26 @@ void main() {
       expect((AppLink.parse('kinolune://item/m1/')! as ItemLink).id, 'm1');
     });
 
+    test('continue names no title (UI-077)', () {
+      expect(AppLink.parse('kinolune://continue'), isA<ContinueLink>());
+    });
+
+    test('a link of Siri keeps every sign (UI-077)', () {
+      // SystemLink in darwin/SystemIndex/TitleCatalog.swift.
+      final item = AppLink.parse('kinolune://item/show%3Aa%20b%2Fc');
+      expect((item! as ItemLink).id, 'show:a b/c');
+      final search = AppLink.parse('kinolune://search?q=a%2Bb%20%26%20c');
+      expect((search! as SearchLink).query, 'a+b & c');
+    });
+
     test('other schemes and hosts are not links', () {
       for (final bad in [
+        'kinolune://continue/m1',
         'projectalpha://item/1',
         'https://example.org/item/1',
         'kinolune://unknown/1',
-        'kinolune://search',
+        'kinolune://search?q=',
+        'kinolune://downloads/1',
         'kinolune://search/x?q=a',
       ]) {
         expect(AppLink.parse(bad), isNull, reason: bad);
@@ -149,6 +170,21 @@ void main() {
         '/a/b.mp4',
       ]);
       expect(links.map((l) => l.runtimeType), [SearchLink, FileLink]);
+    });
+
+    test('files given together are one link (UI-079)', () {
+      final links = AppLink.fromArguments([
+        '/a/b.mp4',
+        'kinolune://search?q=orbit',
+        '/a/c.mp4',
+        'file:///a/c.srt',
+      ]);
+      expect(links.map((l) => l.runtimeType), [FileLink, SearchLink]);
+      expect((links.first as FileLink).paths, [
+        '/a/b.mp4',
+        '/a/c.mp4',
+        '/a/c.srt',
+      ]);
     });
   });
 
@@ -226,6 +262,48 @@ void main() {
       expect(find.text('Harbor Lights'), findsWidgets);
     });
 
+    testWidgets('continue plays what was started last', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final services = await demoServices();
+      await services.library.saveProgress(
+        Progress(
+          itemId: 'movie-harbor-lights',
+          positionMs: 1800000,
+          durationMs: 6000000,
+          updatedAt: DateTime(2100),
+        ),
+      );
+      await t.pumpWidget(testApp(services, section: Section.movies));
+      await settle(t);
+      openAppLink(_shell(t), const ContinueLink()).ignore();
+      await settle(t);
+      expect(_shell(t).section, Section.home);
+      final player = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      expect(player.request.title, 'Harbor Lights');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+
+    testWidgets('continue with nothing started opens Home', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final library = FakeLibrary.items(const [
+        LibraryItem(
+          id: 'm1',
+          kind: ItemKind.movie,
+          title: 'One',
+          filePath: '/media/m1.mkv',
+        ),
+      ]);
+      await t.pumpWidget(
+        testApp(await demoServices(library: library), section: Section.movies),
+      );
+      await settle(t);
+      openAppLink(_shell(t), const ContinueLink()).ignore();
+      await settle(t);
+      expect(_shell(t).section, Section.home);
+      expect(find.byType(PlayerScreen), findsNothing);
+    });
+
     testWidgets('unknown item: nothing happens', (t) async {
       setSurface(t, const Size(1280, 800));
       await t.pumpWidget(
@@ -249,6 +327,47 @@ void main() {
       final screen = t.widget<SearchScreen>(find.byType(SearchScreen).last);
       expect(screen.initialQuery, 'orbit');
       expect(find.text('The Quiet Orbit'), findsWidgets);
+    });
+
+    testWidgets('links of the app icon open Search and Downloads (UI-078)', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 800));
+      await t.pumpWidget(testApp(await demoServices()));
+      await settle(t);
+      openAppLink(_shell(t), AppLink.parse('kinolune://search')!).ignore();
+      await settle(t);
+      expect(_shell(t).section, Section.search);
+      expect(find.byType(SearchScreen), findsOneWidget);
+
+      openAppLink(_shell(t), AppLink.parse('kinolune://downloads')!).ignore();
+      await settle(t);
+      expect(_shell(t).section, Section.home);
+      expect(find.byType(DownloadsScreen), findsOneWidget);
+    });
+
+    testWidgets('Search and Downloads do not open under the player (UI-078)', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 800));
+      await t.pumpWidget(testApp(await demoServices()));
+      await settle(t);
+      const player = ValueKey('player');
+      for (final link in ['kinolune://search', 'kinolune://downloads']) {
+        Navigator.of(_shell(t).context, rootNavigator: true)
+            .push(
+              PageRouteBuilder<void>(
+                pageBuilder: (_, _, _) => const SizedBox.expand(key: player),
+              ),
+            )
+            .ignore();
+        await settle(t);
+        expect(find.byKey(player), findsOneWidget);
+        openAppLink(_shell(t), AppLink.parse(link)!).ignore();
+        await settle(t);
+        expect(find.byKey(player), findsNothing, reason: link);
+      }
+      expect(find.byType(DownloadsScreen), findsOneWidget);
     });
 
     testWidgets('channel link opens the channel while Streams is on', (

@@ -242,6 +242,21 @@ final class TVAppUITests: XCTestCase {
         waitForExpectations(timeout: 5)
         XCTAssertFalse(app.buttons["detail-play"].hasFocus)
         attachScreenshot("detail-show-back-from-episode")
+
+        // BUG-261: the focus is taken once: passing over the tab of that
+        // season later leaves it on the tabs.
+        remote.press(.up)
+        XCTAssertTrue(app.buttons["season-tab-2"].takesFocus())
+        remote.press(.left)
+        XCTAssertTrue(app.buttons["season-tab-1"].takesFocus())
+        XCTAssertTrue(app.buttons["card-e111"].waitForExistence(timeout: 5))
+        remote.press(.right)
+        XCTAssertTrue(app.buttons["season-tab-2"].takesFocus())
+        XCTAssertTrue(app.buttons["card-e122"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(app.buttons["season-tab-2"].hasFocus)
+        remote.press(.right)
+        XCTAssertTrue(app.buttons["season-tab-0"].takesFocus())
     }
 
     // TV-019: a movie page has three lines of the overview; «More» above Play
@@ -470,15 +485,9 @@ final class TVAppUITests: XCTestCase {
         settle()
         let top = title.frame.minY
         for downs in [1, 2] {
-            for _ in 0 ..< downs {
-                remote.press(.down)
-                Thread.sleep(forTimeInterval: 0.6)
-            }
-            for _ in 1 ..< downs {
-                remote.press(.up)
-                Thread.sleep(forTimeInterval: 0.6)
-            }
-            Thread.sleep(forTimeInterval: 1)
+            for _ in 0 ..< downs { moveToAnotherCard(.down, in: app) }
+            for _ in 1 ..< downs { moveToAnotherCard(.up, in: app) }
+            Thread.sleep(forTimeInterval: 1.5)
             XCTAssertFalse(app.tabBars.buttons["Movies"].hasFocus)
             XCTAssertEqual(title.frame.minY, top, accuracy: 2, "after \(downs) rows")
             remote.press(.up)
@@ -536,6 +545,30 @@ final class TVAppUITests: XCTestCase {
         XCTAssertLessThan(app.staticTexts["home-empty"].frame.minY, 500)
     }
 
+    // PKG-013: an empty library offers the demo, and one press
+    // leads back.
+    func testDemoOfAnEmptyLibrary() {
+        let app = launch(["-fixture-library-empty", "-fixture-demo-clip"])
+        let remote = XCUIRemote.shared
+        let demo = app.buttons["home-empty-demo"]
+        XCTAssertTrue(demo.waitForExistence(timeout: 20))
+        remote.press(.down)
+        // The tab bar leads to the button below it, the demo or its neighbour.
+        if app.buttons["home-empty-sources"].takesFocus(timeout: 2) { remote.press(.right) }
+        XCTAssertTrue(demo.takesFocus())
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["card-demo-fixture"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["demo-line"].exists)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "demo"
+        shot.lifetime = .keepAlways
+        add(shot)
+        for _ in 0 ..< 4 where !app.buttons["demo-leave"].hasFocus { remote.press(.down) }
+        XCTAssertTrue(app.buttons["demo-leave"].takesFocus())
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["home-empty"].waitForExistence(timeout: 10))
+    }
+
     /// TV Shows → the poster of `Sample Show n` → its Detail.
     private func openShow(_ n: Int, in app: XCUIApplication) {
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
@@ -557,6 +590,24 @@ final class TVAppUITests: XCTestCase {
     private func waitForFocus(_ element: XCUIElement, timeout: TimeInterval = 5) {
         expectation(for: NSPredicate(format: "hasFocus == true"), evaluatedWith: element)
         waitForExpectations(timeout: timeout)
+    }
+
+    /// Presses until another card has the focus: on a slow machine a press
+    /// during the move of the focus is lost (BUG-298).
+    private func moveToAnotherCard(_ direction: XCUIRemote.Button, in app: XCUIApplication) {
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'card-' AND hasFocus == true"))
+        // A snapshot throws where `identifier` of a card just left would fail the test.
+        func focused() -> String? { try? card.firstMatch.snapshot().identifier }
+        let before = focused()
+        for _ in 0 ..< 3 {
+            XCUIRemote.shared.press(direction)
+            let end = Date(timeIntervalSinceNow: 3)
+            repeat {
+                if let now = focused(), now != before { return }
+                Thread.sleep(forTimeInterval: 0.1)
+            } while Date() < end
+        }
+        XCTFail("the focus stays on \(before ?? "no card")")
     }
 
     /// Focus and dim animations are over.

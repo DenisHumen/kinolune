@@ -47,12 +47,29 @@ targets:
       - path: Sources
       # TV-010: the snapshot and links shared with the Top Shelf extension.
       - path: Shared
-      # App icon and Top Shelf (logo v2, DSN-027): layered brand assets copied from
+      # App icon and Top Shelf (logo v3, DSN-058): layered brand assets copied from
       # design/brand/export/apple/tvos by `npm run brand:apply` in design/. Do not edit.
       # BUG-132: and the strings in Russian and Ukrainian (English only has
       # plurals). The folder, not each *.lproj: XcodeGen makes localized files
       # only from a folder above them, a *.lproj listed itself is not bundled.
       - path: Resources
+      # PKG-013: the privacy manifest. Listed as a resource by itself: older
+      # XcodeGen versions do not know the file type.
+      - path: Privacy/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      # PKG-013: the demo library (DemoLibrary.swift): its manifest and, when
+      # `tools/demo/clips.py fetch` was run before the build, the clip. A
+      # folder reference, so a clip that is not there breaks nothing; the
+      # posters are those of the Flutter app's demo library.
+      - path: ../../flutter/app/assets/demo-clips
+        type: folder
+        buildPhase: resources
+      - path: ../../flutter/app/assets/demo-films/sintel-poster.jpg
+        group: Demo
+        buildPhase: resources
+      - path: ../../flutter/app/assets/demo-films/sintel-backdrop.jpg
+        group: Demo
+        buildPhase: resources
       # TV-009: palette of the v2 redesign (palette-v2.md), read at run time
       # by RedesignPalette: changing the palette is changing this one file.
       # DSN-036: «Оникс» is the default (owner 2026-12-18).
@@ -142,6 +159,8 @@ targets:
           rm -rf "$dst/smb2.framework"
           ditto --norsrc --noextattr --noacl "$src" "$dst/smb2.framework"
           rm -rf "$dst/smb2.framework/Headers"
+          # PKG-013: its privacy manifest (before signing).
+          cp "$SRCROOT/../../../packaging/app/apple/smb2.xcprivacy" "$dst/smb2.framework/PrivacyInfo.xcprivacy"
           codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$dst/smb2.framework"
     # NET-020 (ADR-0019): Bonjour through NWBrowser needs the Local Network
     # usage text and every DNS-SD type the core browses, i.e. the list of
@@ -152,6 +171,9 @@ targets:
       path: Info.plist
       properties:
         KinoluneAccountURL: $(KINOLUNE_ACCOUNT_URL)
+        # PKG-013: the app brings its own standard cryptography; the answer
+        # for App Store Connect is the owner's (docs/legal/export-compliance.md).
+        ITSAppUsesNonExemptEncryption: true
         NSLocalNetworkUsageDescription: Kinolune looks for media servers and shared folders on your local network.
         NSBonjourServices:
           - _projectalpha._tcp
@@ -215,6 +237,8 @@ targets:
     sources:
       - path: TopShelf
       - path: Shared
+      - path: Privacy/TopShelf/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: TopShelf/Info.plist
       properties:
@@ -232,6 +256,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kinolune.tv.topshelf
+        # Only inside the app: a second product at the top of an archive makes
+        # it one that Xcode cannot export for the App Store (PKG-012).
+        SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         TARGETED_DEVICE_FAMILY: "3"
 

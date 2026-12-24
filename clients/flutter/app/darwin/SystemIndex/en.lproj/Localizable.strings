@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* UI-077 */
+"Film" = "Film";
+"Show" = "Show";
+"Film or Show" = "Film or Show";
+"Continue Watching" = "Continue Watching";
+"Play a Title" = "Play a Title";
+"Open a Title" = "Open a Title";
+"Search the Library" = "Search the Library";
+"Title" = "Title";
+"Text" = "Text";
+"What do you want to watch?" = "What do you want to watch?";
+"What do you want to open?" = "What do you want to open?";
+"What do you want to find?" = "What do you want to find?";
+"Play ${target}" = "Play ${target}";
+"Open ${target}" = "Open ${target}";
+"Find ${query}" = "Find ${query}";

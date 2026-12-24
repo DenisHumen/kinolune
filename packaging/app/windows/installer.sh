@@ -53,6 +53,7 @@ icon="$repo_root/clients/flutter/app/windows/runner/resources/app_icon.ico"
 args=(/Qp "/DAppVersion=$version" "/DAppVersionNumbers=$numbers"
     "/DSourceDir=$(cygpath -w "$src")" "/DOutputDir=$(cygpath -w "$out")")
 [ -f "$icon" ] && args+=("/DSetupIcon=$(cygpath -w "$icon")")
+[ -d "$here/images" ] && args+=("/DImages=$(cygpath -w "$here/images")")
 # Git Bash would turn "/DAppVersion=…" into a path: no conversion for ISCC.
 MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$iscc" "${args[@]}" "$(cygpath -w "$here/kinolune.iss")"
 

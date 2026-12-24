@@ -28,6 +28,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'sync_events.dart';
+
+export 'sync_events.dart';
+
 /// Identity providers of a cloud account.
 enum AccountProvider {
   apple,
@@ -315,10 +319,14 @@ class AccountSession {
 /// `device_revoked`, `device_unknown`, `device_key_taken`, `device_limit`,
 /// `rate_limited`, `plus_required`, `read_only`, `service_not_ready`.
 class AccountException implements Exception {
-  const AccountException(this.code, [this.message]);
+  const AccountException(this.code, [this.message, this.retryAfter]);
 
   final String code;
   final String? message;
+
+  /// How long the backend asked to be left alone (`rate_limited`), when it
+  /// said so.
+  final Duration? retryAfter;
 
   @override
   String toString() =>
@@ -455,10 +463,14 @@ abstract class AccountBackend {
 
   /// SYNC-022: numbers that grow when another device of the account wrote
   /// to the cloud (`GET v1/sync/events`, with a `sync` [serviceToken]), the
-  /// first one at once. Nothing says what changed. The stream ends when
+  /// first one at once, with the files changed since the one before if the
+  /// backend names them (SYNC-025). The stream ends when
   /// the backend closes it (the token ran out, a deploy); it fails with
   /// [AccountException] when it is refused or the connection is lost.
-  Stream<int> syncEvents(String serviceToken, {required RequestProver prove});
+  Stream<SyncSignal> syncEvents(
+    String serviceToken, {
+    required RequestProver prove,
+  });
 
   /// SUB-013: this device gets pushes at [pushToken] of [platform]
   /// (`apns`, `fcm`, `unifiedpush`); [remove] stops it. Signed with the
@@ -885,10 +897,13 @@ class HttpAccountBackend implements AccountBackend {
   static const _silence = Duration(seconds: 50);
 
   @override
-  Stream<int> syncEvents(String serviceToken, {required RequestProver prove}) {
+  Stream<SyncSignal> syncEvents(
+    String serviceToken, {
+    required RequestProver prove,
+  }) {
     // Not `async*`: a cancel must close the connection at once, not when
     // the next number comes.
-    late final StreamController<int> out;
+    late final StreamController<SyncSignal> out;
     StreamSubscription<String>? lines;
     var cancelled = false;
     Future<void> fail(Object e) async {
@@ -921,17 +936,27 @@ class HttpAccountBackend implements AccountBackend {
           final bytes = await res
               .fold<BytesBuilder>(BytesBuilder(), (b, chunk) => b..add(chunk))
               .timeout(_timeout);
+          if (res.statusCode == HttpStatus.tooManyRequests) {
+            final s = int.tryParse(
+              res.headers.value(HttpHeaders.retryAfterHeader) ?? '',
+            );
+            throw AccountException(
+              'rate_limited',
+              null,
+              s == null ? null : Duration(seconds: s),
+            );
+          }
           _fail(res.statusCode, bytes.takeBytes());
         }
+        final events = SyncEventLines();
         lines = res
             .timeout(_silence)
             .transform(utf8.decoder)
             .transform(const LineSplitter())
             .listen(
               (line) {
-                if (!line.startsWith('data: ')) return;
-                final n = int.tryParse(line.substring(6));
-                if (n != null) out.add(n);
+                final event = events.take(line);
+                if (event != null) out.add(event);
               },
               onError: (Object e) => unawaited(fail(e)),
               onDone: () => unawaited(out.close()),
@@ -943,7 +968,7 @@ class HttpAccountBackend implements AccountBackend {
       }
     }
 
-    out = StreamController<int>(
+    out = StreamController<SyncSignal>(
       onListen: () => unawaited(open()),
       onCancel: () {
         cancelled = true;

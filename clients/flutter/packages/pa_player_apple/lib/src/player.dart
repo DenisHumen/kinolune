@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 /// One playlist item (`MediaSource` of the contract) with what the system
 /// media controls (lock screen, Control Center, the Mac menu bar) show.
 class PlayerItem {
-  const PlayerItem(this.uri, {this.title, this.subtitle, this.artworkPath});
+  const PlayerItem(this.uri, {this.title, this.subtitle, this.artworkPath, this.facts});
 
   /// `file://` URI or path, or `http(s)://` (including the loopback pa-proxy).
   final String uri;
@@ -18,7 +18,19 @@ class PlayerItem {
   /// Local image file (poster) for Now Playing.
   final String? artworkPath;
 
-  Map<String, Object?> toJson() => {'uri': uri, 'title': ?title, 'subtitle': ?subtitle, 'artwork': ?artworkPath};
+  /// What the library knows about the file, for the choice of the engine
+  /// (PLAY-APL-011): the names of `pa_playback::AppleMediaFacts` —
+  /// `container`, `video_codec`, `hdr`, `audio_formats`, `source`… All
+  /// optional, no null values.
+  final Map<String, Object?>? facts;
+
+  Map<String, Object?> toJson() => {
+    'uri': uri,
+    'title': ?title,
+    'subtitle': ?subtitle,
+    'artwork': ?artworkPath,
+    'facts': ?facts,
+  };
 }
 
 /// Starts the native player from the app.
@@ -37,7 +49,8 @@ class PaPlayerApple {
   /// `null`. [nativeOsd] shows the video without a Flutter OSD.
   /// [ownEngine] (beta, PLAY-APL-005) plays with our own engine: HDR and
   /// Dolby Vision as the system shows them; libmpv takes over by itself for a
-  /// file it cannot open.
+  /// file it cannot open. A split film (`edl://`) and a live stream stay with
+  /// libmpv (PLAY-APL-011).
   static Future<Map<String, Object?>?> open(
     List<PlayerItem> items, {
     int index = 0,

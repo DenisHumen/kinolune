@@ -24,6 +24,10 @@
 
 Выпуск без release PR (тег прямо с main) сбивает манифест: следующий release PR снова предложит ту же версию. Тогда поправить версию в `.github/release-please-manifest.json` отдельным PR.
 
+## 0.1. Сборка для магазинов: ролик демо (PKG-013)
+
+До сборки для App Store: `python3 tools/demo/clips.py fetch`, затем `python3 tools/demo/clips.py check --require`. Ролик в git не хранится. Дальше — [приватность](../legal/store-privacy.md), [шифрование](../legal/export-compliance.md), [заметки для проверяющего](../legal/app-review-notes.md).
+
 ## 1. precheck на сервере сборки (10–20 минут)
 
 ```sh
@@ -70,6 +74,8 @@ tools/release/precheck.sh 0.1.0-alpha.19 --notes notes.md --github-wait  # до�
 ```sh
 git tag -a app-v0.1.0-alpha.19 -F notes.md && git push origin app-v0.1.0-alpha.19
 ```
+
+Если в окружении `release` лежат ключи Apple (PKG-008), после тега GitHub попросит подтверждение несколько раз: сразу — проверка ключей (`Apple signing keys`), после сборки macOS — подпись и нотаризация, в конце — подпись `SHA256SUMS`. Без ключей Apple задача подписи macOS пропускается и файлы релиза прежние, но если у окружения `release` есть ревьюер, подтвердить надо и первую задачу: `Apple signing keys` смотрит, есть ли ключи, и без неё релиз не соберётся. Ключи и ошибки — [apple-release.md](apple-release.md). iOS и tvOS в этот выпуск не входят: их отправляет в TestFlight отдельный ручной workflow `testflight.yml`.
 
 ## Права на запуск в CI
 

@@ -204,6 +204,7 @@ void main() {
         'devices',
         'twitch',
         'addSource',
+        'sourceCredit',
         'sources',
         'settings',
         'subtitles',
@@ -251,6 +252,7 @@ void main() {
         // SRV-013: reaching the own server outside the home.
         'serverOs',
         'serverRemote',
+        'serverSync',
         // PLAY-012: Google Cast and AirPlay.
         'cast',
         // LIB-027: uploading files into the library.
@@ -286,8 +288,17 @@ void main() {
         'account',
         // META-042: the one-time notice about trace.moe frame search.
         'frameSearch',
+        // META-043: which database each field of a title came from.
+        'fieldSources',
+        'sourceField',
+        'sourceOpen',
+        'sourceWikipedia',
+        // UI-079: files opened from the Finder.
+        'openFiles',
         // UI-039: uploading from a computer's browser into «Личное».
         'webUpload',
+        // PKG-013: the banner of the demo library.
+        'demo',
         // MUS-014: the music library in the car.
         'carplay',
       ];

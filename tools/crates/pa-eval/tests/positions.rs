@@ -185,6 +185,8 @@ fn the_verdict_file_holds_verdicts_and_notes_only() {
         v["shows"]["tv:100"]["seasons"],
         json!({ "1": "verified", "2": "disputed", "3": "disputed", "4": "unchecked" })
     );
+    // Only the episodes that differ are named; a season TMDB lacks has none.
+    assert_eq!(v["shows"]["tv:100"]["episodes"], json!({ "2": [2, 3] }));
     assert_eq!(
         v["anime"]["1"],
         json!({ "tmdb": "verified", "tvdb_absolute": "verified" })

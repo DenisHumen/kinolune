@@ -30,6 +30,14 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<!-- UI-077: how the name sounds to a Russian Siri. -->
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Кинолун</string>
+		</dict>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -357,6 +365,10 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- PKG-013: own standard cryptography; the owner answers App Store Connect
+	     (docs/legal/export-compliance.md). -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

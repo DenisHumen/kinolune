@@ -47,27 +47,30 @@ class _Harness {
   /// The positions episode 3 reported (BUG-112).
   final reported = <int>[];
 
-  Widget screen(PlayRequest request, {Duration? refresh}) => MaterialApp(
-    locale: const Locale('ru'),
-    supportedLocales: PaPlayerStrings.supportedLocales,
-    localizationsDelegates: const [
-      PaPlayerStrings.delegate,
-      ...GlobalMaterialLocalizations.delegates,
-    ],
-    home: PlayerScreen(
-      request: request,
-      onProgress: (position, _) => reported.add(position),
-      engineFactory: ({bool video = true}) => engine,
-      loadNext: loadNext,
-      skipSegmentsRefresh: refresh ?? const Duration(seconds: 15),
-    ),
-  );
+  Widget screen(PlayRequest request, {Duration? refresh, bool tv = false}) =>
+      MaterialApp(
+        locale: const Locale('ru'),
+        supportedLocales: PaPlayerStrings.supportedLocales,
+        localizationsDelegates: const [
+          PaPlayerStrings.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        home: PlayerScreen(
+          request: request,
+          onProgress: (position, _) => reported.add(position),
+          engineFactory: ({bool video = true}) => engine,
+          loadNext: loadNext,
+          tvLayout: tv,
+          skipSegmentsRefresh: refresh ?? const Duration(seconds: 15),
+        ),
+      );
 
   Future<void> open(
     WidgetTester t,
     _Device device, {
     List<SkipSegment> segments = const [_opening, _ending],
     int startMs = 0,
+    bool tvLayout = false,
   }) async {
     t.view.physicalSize = device.size;
     t.view.devicePixelRatio = device.ratio;
@@ -80,6 +83,7 @@ class _Harness {
           startPositionMs: startMs,
           skipSegments: segments,
         ),
+        tv: tvLayout,
       ),
     );
     await t.pump(const Duration(milliseconds: 300));
@@ -134,6 +138,26 @@ void main() {
       await t.pump();
       expect(h.seeks.last, 'seek:151000');
       expect(find.text('Пропустить опенинг'), findsNothing);
+      await _close(t);
+    });
+
+    testWidgets('BUG-288: ${device.name}: nothing stands on the bar', (
+      t,
+    ) async {
+      final h = _Harness()..loadNext = () async => _next();
+      await h.open(t, device, startMs: 70000, tvLayout: device == _Device.tv);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp); // brings the bar
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      final bar = find.byKey(const ValueKey('osd-bar'));
+      final skip = find.byKey(const ValueKey('osd-skip-segment'));
+      expect(t.getRect(skip).bottom, lessThan(t.getRect(bar).top));
+      await h.engine.seek(const Duration(minutes: 21, seconds: 55));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      final card = t.getRect(find.byKey(const ValueKey('up-next')));
+      expect(card.bottom, lessThan(t.getRect(bar).top));
+      expect(card.top, greaterThan(0));
       await _close(t);
     });
 
@@ -251,7 +275,7 @@ void main() {
     Future<List<SkipSegment>> refresh() async {
       calls++;
       // The season's first files are read after a while.
-      return calls < 3 ? const [] : const [_opening, _ending];
+      return calls < 7 ? const [] : const [_opening, _ending];
     }
 
     t.view.physicalSize = _Device.computer.size;
@@ -271,18 +295,57 @@ void main() {
     await h.engine.seek(const Duration(seconds: 65));
     await t.pump();
     expect(find.byKey(const ValueKey('osd-skip-segment')), findsNothing);
+    // Five times in the first round (BUG-339), then once a round.
     await t.pump(const Duration(seconds: 5));
+    expect(calls, 5);
     await t.pump(const Duration(seconds: 5));
     expect(find.byKey(const ValueKey('osd-skip-segment')), findsNothing);
     await t.pump(const Duration(seconds: 5));
     await t.pump();
-    expect(calls, 3);
+    expect(calls, 7);
     expect(find.text('Пропустить опенинг'), findsOneWidget);
-    // The same twice more: the player stops asking.
+    // The same three times more: the player stops asking.
+    await t.pump(const Duration(seconds: 5));
     await t.pump(const Duration(seconds: 5));
     await t.pump(const Duration(seconds: 5));
     await t.pump(const Duration(seconds: 30));
-    expect(calls, 5);
+    expect(calls, 10);
+    await _close(t);
+  });
+
+  testWidgets('the opening of a new episode is there in seconds, the ending '
+      'the season gives later too (BUG-339)', (t) async {
+    final h = _Harness();
+    var calls = 0;
+    t.view.physicalSize = _Device.computer.size;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      h.screen(
+        PlayRequest(
+          uri: '/a/e1.mkv',
+          title: 'Серия 1',
+          startPositionMs: 65000,
+          refreshSkipSegments: () async {
+            calls++;
+            return calls < 7 ? const [_opening] : const [_opening, _ending];
+          },
+        ),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 300));
+    await h.engine.seek(const Duration(seconds: 65));
+    await t.pump(const Duration(seconds: 3));
+    await t.pump();
+    expect(calls, 1);
+    expect(find.text('Пропустить опенинг'), findsOneWidget);
+    // The same opening again and again does not end the questions early.
+    for (final s in [3, 3, 3, 3, 15, 15]) {
+      await t.pump(Duration(seconds: s));
+    }
+    expect(calls, 7);
+    await h.engine.seek(const Duration(minutes: 22, seconds: 30));
+    await t.pump();
+    expect(find.text('Пропустить эндинг'), findsOneWidget);
     await _close(t);
   });
 

@@ -64,6 +64,22 @@ class HandoffController extends ChangeNotifier {
   List<RemotePlayback> get elsewhere => _elsewhere;
   List<RemotePlayback> _elsewhere = const [];
 
+  /// Where [itemId] is on the device that plays it now (SYNC-023); null
+  /// when no other device plays it or its length is not known.
+  Progress? liveProgress(String itemId) {
+    if (itemId == _itemId) return null;
+    for (final e in _elsewhere) {
+      if (e.itemId != itemId || e.durationMs <= 0) continue;
+      return Progress(
+        itemId: itemId,
+        positionMs: e.positionMs,
+        durationMs: e.durationMs,
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(e.stampMs),
+      );
+    }
+    return null;
+  }
+
   StreamSubscription<SyncEvent>? _sub;
   Timer? _recheck;
   bool _disposed = false;

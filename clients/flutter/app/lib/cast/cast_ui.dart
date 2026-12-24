@@ -16,6 +16,7 @@ import '../integration/player.dart'
         transportButton;
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/dialog_option.dart';
 import 'cast_controller.dart';
 import 'cast_plan.dart';
 import 'cast_platform.dart';
@@ -93,7 +94,7 @@ Future<CastDevice?> pickCastDevice(
           ),
           children: [
             for (final d in controller.devices)
-              SimpleDialogOption(
+              DialogOption(
                 key: ValueKey('cast-device-${d.id}'),
                 onPressed: () => Navigator.pop(context, d),
                 child: Row(
@@ -112,7 +113,7 @@ Future<CastDevice?> pickCastDevice(
                 ),
               ),
             if (session != null)
-              SimpleDialogOption(
+              DialogOption(
                 key: stopKey,
                 onPressed: () {
                   Navigator.pop(context);

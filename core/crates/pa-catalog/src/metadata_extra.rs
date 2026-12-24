@@ -39,6 +39,7 @@ use pa_metadata::opensubtitles::{HashMatch, OpenSubtitlesClient};
 use pa_metadata::tmdb::{Details, MediaKind, Season, TmdbClient};
 use pa_metadata::tvdb::TvdbClient;
 use pa_metadata::tvmaze::{self, Lookup, TvMazeClient};
+use pa_metadata::wikimedia::WikimediaClient;
 use pa_recognition::title::TitleKey;
 use serde_json::json;
 
@@ -73,6 +74,9 @@ pub struct ExtraProviders {
     /// title cascade. Not used by default (docs/legal/providers.md: an
     /// unofficial API over MAL) — [`ExtraProviders::live`] leaves it out.
     pub jikan: Option<Arc<JikanClient>>,
+    /// Wikidata, Wikipedia and Wikimedia Commons (keyless, META-043): films
+    /// and series TMDB has nothing or little about.
+    pub wikimedia: Option<Arc<WikimediaClient>>,
 }
 
 impl std::fmt::Debug for ExtraProviders {
@@ -84,6 +88,7 @@ impl std::fmt::Debug for ExtraProviders {
             .field("opensubtitles", &self.opensubtitles.is_some())
             .field("kitsu", &self.kitsu.is_some())
             .field("jikan", &self.jikan.is_some())
+            .field("wikimedia", &self.wikimedia.is_some())
             .finish()
     }
 }
@@ -107,6 +112,10 @@ impl ExtraProviders {
                 cache.clone(),
             ))),
             jikan: None,
+            wikimedia: Some(Arc::new(WikimediaClient::live(
+                Default::default(),
+                cache.clone(),
+            ))),
             tvmaze: Some(Arc::new(TvMazeClient::live(Default::default(), cache))),
             tvdb: tvdb.has_key().then(|| Arc::new(tvdb)),
             fanart: fanart.key_source().is_some().then(|| Arc::new(fanart)),
@@ -143,6 +152,9 @@ pub(crate) struct Extras {
     /// `(provider, ext_kind, id)`.
     pub ext_ids: Vec<(&'static str, &'static str, String)>,
     pub art: Option<Art>,
+    /// An open source that did not answer while nothing was found
+    /// (META-043): the work is asked again soon, as after a failure.
+    pub unreachable: Option<String>,
 }
 
 /// TMDB seasons (not specials) that cover `dates`: the one with the latest

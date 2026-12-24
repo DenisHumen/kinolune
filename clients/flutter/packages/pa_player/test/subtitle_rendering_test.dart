@@ -268,4 +268,23 @@ void main() {
       await close(t);
     });
   });
+
+  testWidgets('a screen reader hears a line once, outline and box or not '
+      '(BUG-338)', (t) async {
+    final handle = t.ensureSemantics();
+    await t.pumpWidget(
+      const MaterialApp(
+        home: SubtitleOverlay(
+          lines: ['Hello'],
+          appearance: SubtitleAppearance(
+            backgroundColor: Color(0x80000000),
+            edge: SubtitleEdge.outline,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Hello'), findsNWidgets(3));
+    expect(find.bySemanticsLabel('Hello'), findsOneWidget);
+    handle.dispose();
+  });
 }

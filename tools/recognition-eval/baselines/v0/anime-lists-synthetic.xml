@@ -92,7 +92,7 @@
   <anime anidbid="15275" tvdbid="9000017" defaulttvdbseason="a" episodeoffset="" tmdbtv="95479" tmdbseason="1" tmdboffset="">
     <name>Jujutsu Kaisen</name>
   </anime>
-  <anime anidbid="17196" tvdbid="9000017" defaulttvdbseason="a" episodeoffset="24" tmdbtv="95479" tmdbseason="2" tmdboffset="">
+  <anime anidbid="17196" tvdbid="9000017" defaulttvdbseason="a" episodeoffset="24" tmdbtv="95479" tmdbseason="1" tmdboffset="24">
     <name>Jujutsu Kaisen 2nd Season</name>
   </anime>
   <anime anidbid="9541" tvdbid="9000018" defaulttvdbseason="a" episodeoffset="" tmdbtv="1429" tmdbseason="1" tmdboffset="">
@@ -146,13 +146,13 @@
   <anime anidbid="16803" tvdbid="9000021" defaulttvdbseason="a" episodeoffset="26" tmdbtv="85937" tmdbseason="2" tmdboffset="">
     <name>Kimetsu no Yaiba: Mugen Ressha-hen</name>
   </anime>
-  <anime anidbid="16054" tvdbid="9000021" defaulttvdbseason="a" episodeoffset="33" tmdbtv="85937" tmdbseason="2" tmdboffset="7">
+  <anime anidbid="16054" tvdbid="9000021" defaulttvdbseason="a" episodeoffset="33" tmdbtv="85937" tmdbseason="3" tmdboffset="">
     <name>Kimetsu no Yaiba: Yuukaku-hen</name>
   </anime>
-  <anime anidbid="17198" tvdbid="9000021" defaulttvdbseason="a" episodeoffset="44" tmdbtv="85937" tmdbseason="3" tmdboffset="">
+  <anime anidbid="17198" tvdbid="9000021" defaulttvdbseason="a" episodeoffset="44" tmdbtv="85937" tmdbseason="4" tmdboffset="">
     <name>Kimetsu no Yaiba: Katanakaji no Sato-hen</name>
   </anime>
-  <anime anidbid="18067" tvdbid="9000021" defaulttvdbseason="a" episodeoffset="55" tmdbtv="85937" tmdbseason="4" tmdboffset="">
+  <anime anidbid="18067" tvdbid="9000021" defaulttvdbseason="a" episodeoffset="55" tmdbtv="85937" tmdbseason="5" tmdboffset="">
     <name>Kimetsu no Yaiba: Hashira Geiko-hen</name>
   </anime>
   <anime anidbid="11803" tvdbid="9000022" defaulttvdbseason="a" episodeoffset="" tmdbtv="67075" tmdbseason="1" tmdboffset="">
@@ -188,10 +188,10 @@
   <anime anidbid="11370" tvdbid="9000026" defaulttvdbseason="a" episodeoffset="" tmdbtv="65942" tmdbseason="1" tmdboffset="">
     <name>Re:Zero kara Hajimeru Isekai Seikatsu</name>
   </anime>
-  <anime anidbid="14792" tvdbid="9000026" defaulttvdbseason="a" episodeoffset="25" tmdbtv="65942" tmdbseason="2" tmdboffset="">
+  <anime anidbid="14792" tvdbid="9000026" defaulttvdbseason="a" episodeoffset="25" tmdbtv="65942" tmdbseason="1" tmdboffset="25">
     <name>Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season</name>
   </anime>
-  <anime anidbid="15593" tvdbid="9000026" defaulttvdbseason="a" episodeoffset="38" tmdbtv="65942" tmdbseason="2" tmdboffset="13">
+  <anime anidbid="15593" tvdbid="9000026" defaulttvdbseason="a" episodeoffset="38" tmdbtv="65942" tmdbseason="1" tmdboffset="38">
     <name>Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season Part 2</name>
   </anime>
   <anime anidbid="14111" tvdbid="9000027" defaulttvdbseason="a" episodeoffset="" tmdbtv="83121" tmdbseason="1" tmdboffset="">

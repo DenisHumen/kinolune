@@ -19,3 +19,11 @@
 "Remote key" = "Кнопка пульта";
 "Device" = "Пристрій";
 "Key" = "Кнопка";
+/* UI-040 */
+"Continue Watching" = "Продовжити перегляд";
+"Started films and episodes." = "Розпочаті фільми й серії.";
+"Open Kinolune" = "Відкрийте Kinolune";
+"Not available in this build" = "Недоступно в цій збірці";
+"S%lld · E%lld" = "С%lld · Е%lld";
+/* UI-078 */
+"Resumes the last title." = "Продовжує останній перегляд.";
