@@ -22,6 +22,7 @@ import '../widgets/format.dart';
 import 'family_sources_sheet.dart' show openFamilyTitle;
 import 'library_lists_ui.dart';
 import 'music/playlist_io.dart' show saveQueueAsPlaylist;
+import 'outside_library.dart';
 import 'playback_media3.dart';
 import 'playback_skip.dart';
 import 'playback_trickplay.dart';
@@ -671,7 +672,7 @@ void playTracks(BuildContext context, List<LibraryItem> tracks, int index) {
 
 /// Plays a file outside the library (the file browser, "Open with
 /// Kinolune", UI-022): audio in the music player, video in the fullscreen
-/// player without progress.
+/// player without progress ([playOutsideLibrary]).
 Future<void> playLooseFile(
   BuildContext context,
   PlayRequest request, {
@@ -682,21 +683,7 @@ Future<void> playLooseFile(
     services.music.play([request]);
     return;
   }
-  services.music.pause();
-  await Navigator.of(context, rootNavigator: true).push(
-    MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (_) => PlayerScreen(
-        request: request,
-        // A file outside the library has no progress to keep.
-        onProgress: (_, _) {},
-        engineFactory: services.playerEngineFactory,
-        subtitleSettings: services.subtitleSettings,
-        subtitleLanguages: services.subtitleLanguages,
-        seekStep: Duration(seconds: services.skipSeconds.value),
-      ),
-    ),
-  );
+  await playOutsideLibrary(context, request);
 }
 
 void openNowPlaying(BuildContext context) {
