@@ -31,6 +31,14 @@ run_tv() {
     fi
 }
 
+# After the desktop: left within a few seconds of opening, it still has services
+# waiting to start, and they would come up in TV mode (plasmashell over the app).
+stop_desktop() {
+    systemctl --user stop 'plasma-*.target' 'plasma-*.service' graphical-session.target 2>/dev/null
+    # Plasma hands its variables to the services of the user, where they would stay.
+    systemctl --user unset-environment XDG_CONFIG_HOME XDG_CACHE_HOME 2>/dev/null
+}
+
 # Says why the desktop looks new, once it can show messages.
 clean_notice() {
     local title text
@@ -72,8 +80,14 @@ run_desktop() {
     clean_notice &
     XDG_CONFIG_HOME="${KL_STATE}/clean/config" XDG_CACHE_HOME="${KL_STATE}/clean/cache" "${plasma[@]}"
     kill "$!" 2>/dev/null
-    # Plasma hands its variables to the services of the user, where they would stay.
-    systemctl --user unset-environment XDG_CONFIG_HOME XDG_CACHE_HOME 2>/dev/null
+}
+
+# next: the other session. The login manager opens it by logging in again; with
+# automatic login off it would ask for the password at every switch, so there
+# this login goes on. Logging out by hand still ends it.
+next() {
+    grep -qsx 'User=' "${KL_LOGIN_CONF:-/etc/plasmalogin.conf.d/50-kinolune-user.conf}" && exec "$0"
+    exit 0
 }
 
 # No password, so a locked screen could not be opened: kinolune-session-user
@@ -97,12 +111,15 @@ kl_log "opening ${want}, level $(kl_level), desktop level $(kl_level desktop-)"
 
 if [[ "${want}" == desktop ]]; then
     run_desktop
+    stop_desktop
     # A desktop that cannot start must not spin the login on a black screen.
     lasted=$(($(kl_uptime) - started))
     if [[ -z "$(kl_end)" ]] && ((lasted < 20)); then
         kl_fail "the desktop ended after ${lasted} s" desktop-
         sleep "${KL_BACKOFF:-5}"
+        next
     fi
+    [[ -n "$(kl_end)" ]] && next
     exit 0
 fi
 
@@ -114,4 +131,4 @@ case "$(kl_end)" in
     quit) kl_boot_set now desktop ;;
     *) kl_fail "the compositor of TV mode ended with ${rc}" ;;
 esac
-exit 0
+next

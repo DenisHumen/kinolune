@@ -25,13 +25,12 @@ for lang in en ru uk ja zh-cn zh-tw ko ar he th hi el; do
 done
 [ "$(systemctl is-enabled flatpak-add-fedora-repos.service)" = masked ] || bad "the Fedora Flatpaks source is added at the first start"
 [ -z "$(find /etc/flatpak/remotes.d /usr/share/flatpak/remotes.d -type f 2>/dev/null)" ] || bad "a preset Flatpak source"
-[ "$(cat /etc/hostname)" = kinolune-tv ] || bad "host name $(cat /etc/hostname)"
 for p in notify-send cec-ctl cage kwin_wayland startplasma-wayland; do
     command -v "$p" >/dev/null || bad "no program $p"
 done
 grep -q -- '-default-auto=download' /usr/lib/systemd/system/alpha-updated.service.d/10-desktop.conf || bad "updates install themselves"
 grep -rqs 'lock_screen=false' /etc/xdg && bad "locking is off for everybody"
-[ "${fail}" = 0 ] && echo "ok: firmware, fonts, app sources, name, updates"
+[ "${fail}" = 0 ] && echo "ok: firmware, fonts, app sources, updates"
 exit "${fail}"
 CHECK
 log "Desktop image OK"

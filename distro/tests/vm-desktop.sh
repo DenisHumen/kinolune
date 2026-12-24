@@ -226,7 +226,17 @@ if step switch; then
     [[ "$(boot_id)" == "${before}" ]] || die "the machine restarted"
     crashed="$(answer "command -v coredumpctl >/dev/null || echo no coredumpctl; coredumpctl --no-pager --no-legend list 2>/dev/null")"
     [[ -z "${crashed}" ]] || die "programs crashed: ${crashed}"
-    log "OK switched both ways by command and by Super+Shift+T"
+    # Changed one's mind at once: nothing of the half open desktop comes up in TV mode.
+    # (Its kded6 may abort without a screen, hence after the check for crashes.)
+    for _ in 1 2 3; do
+        select_session desktop
+        wait_for 60 "the desktop" in_desktop
+        select_session tv
+        wait_for 60 "TV mode right after the desktop opened" in_tv
+        sleep 6
+        absent "plasmashell came up in TV mode" "pgrep -x -u ${TV_USER} plasmashell"
+    done
+    log "OK switched both ways by command and by Super+Shift+T, also at once"
 fi
 
 # --- 3. crashes ------------------------------------------------------------------------------
@@ -365,15 +375,30 @@ if step login; then
     # shellcheck disable=SC2046 # one key per letter
     scr key $(sed 's/./& /g' <<< "${PASSWORD}") ret
     wait_for 60 "TV mode after the password" in_tv
+    # Switching does not ask for the password again.
     select_session desktop
     wait_for 60 "the desktop" in_desktop
+    select_session tv
+    wait_for 60 "TV mode" in_tv
+    wait_for 30 "a picture" lit
+    sleep 5
+    select_session desktop
+    wait_for 60 "the desktop again" in_desktop
+    wait_for 30 "a picture" lit
     sleep 8
     [[ "$(lock)" == "b true" ]] || die "a user with a password cannot lock the screen"
     shot 13-locked
-    vm "loginctl unlock-sessions; passwd -l ${TV_USER} >/dev/null; rm /etc/kinolune/session.conf"
+    scr key shift
+    sleep 3
+    # shellcheck disable=SC2046
+    scr key $(sed 's/./& /g' <<< "${PASSWORD}") ret
+    sleep 5
+    [[ "$(us "busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver GetActive")" == "b false" ]] \
+        || die "the password does not unlock the screen"
+    vm "passwd -l ${TV_USER} >/dev/null; rm /etc/kinolune/session.conf"
     reboot_vm
     wait_for 180 "TV mode" in_tv
-    log "OK automatic login off -> the login screen lets in with the password, health checks pass"
+    log "OK automatic login off -> the login screen lets in with the password once, locking works, health checks pass"
 fi
 
 # --- 7. update and rollback from the session ---------------------------------------------------

@@ -15,7 +15,7 @@ export HOME="${T}/home" KL_STATE="${T}/state" KL_RUN="${T}/run"
 export KL_LIB="${ROOT}/usr/libexec/kinolune/session-lib.sh"
 export KL_APP_RUNNER="${ROOT}/usr/libexec/kinolune/kinolune-tv-app"
 export KL_BOOT_ID_FILE="${T}/boot_id" KL_UPTIME_FILE="${T}/uptime"
-export KL_APP="${T}/bin/app" KL_PLASMA="${T}/bin/plasma" KL_BACKOFF=0 KL_NOLOCK="${T}/nolock"
+export KL_APP="${T}/bin/app" KL_PLASMA="${T}/bin/plasma" KL_BACKOFF=0 KL_NOLOCK="${T}/nolock" KL_LOGIN_CONF="${T}/login.conf"
 unset XDG_CONFIG_HOME XDG_CACHE_HOME
 export PATH="${T}/bin:${PATH}" LOG="${T}/log"
 
@@ -156,6 +156,15 @@ for _ in 1 2 3 4 5 6 7 8; do session; done
 expect "with a broken app too the desktop is tried to the end" "plasma-clean"
 session
 expect "and then everything starts over" "kwin app app app"
+
+# --- automatic login off: one login for all sessions ---
+fresh
+echo 'User=' > "${T}/login.conf"
+session
+expect "closing the app opens the desktop in the same login" "kwin app plasma"
+session
+expect "logging out of the desktop ends the login" "plasma"
+rm "${T}/login.conf"
 
 # --- the user of the machine ---
 stub getent '[ "$1" = passwd ] && f=passwd || f=shadow; if [ -n "${2:-}" ]; then grep "^$2:" "${T}/${f}"; else cat "${T}/${f}"; fi'

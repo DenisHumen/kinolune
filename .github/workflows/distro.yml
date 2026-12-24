@@ -228,7 +228,7 @@ jobs:
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_dispatch' && inputs.promote == 'none')
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 240
     permissions:
       contents: read
     steps:
@@ -267,6 +267,7 @@ jobs:
           ENGINE: docker
           SHOTS: distro/.work/shots
           # No GPU here: everything is drawn by the processor.
+          # The 10 s of the task are measured by hand (docs/checks/linux/DIST-042.md).
           SWITCH_LIMIT: "25"
         run: distro/tests/vm-desktop.sh
 

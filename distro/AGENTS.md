@@ -14,7 +14,7 @@ distro/scripts/build-image.sh localhost/alpha-os:dev   # сборка образ
 distro/tests/branding.sh localhost/alpha-os:dev        # брендинг Kinolune OS в образе, fastfetch (DIST-003)
 distro/scripts/build-image.sh --desktop                # издание Desktop (DIST-042), см. distro/desktop/README.md
 distro/desktop/tests/session-test.sh                   # правила сеанса Desktop, секунды, без VM
-distro/tests/vm-desktop.sh                             # ~40 мин: Desktop с экраном: режим ТВ, переключение, падения, обновление, откат
+distro/tests/vm-desktop.sh                             # ~90 мин: Desktop с экраном: режим ТВ, переключение, падения, вход, обновление, три сломанных обновления
 distro/tests/vm-switch-rollback.sh                     # ~10 мин: switch → rollback → upgrade → digest-пин
 distro/tests/vm-greenboot.sh                           # ~30 мин: проверки greenboot и автооткат плохого обновления (DIST-011)
 distro/tests/vm-os-update.sh                           # ~15 мин: обновление и откат ОС через API медиасервера (DIST-035, DIST-019)

@@ -67,6 +67,6 @@ desktop-test:
     desktop/tests/session-test.sh
     python3 desktop/theme/generate.py --check
 
-# Desktop edition in QEMU with a virtual screen: TV mode, switching, crashes, update, rollback (~40 min)
+# Desktop edition in QEMU with a virtual screen: TV mode, switching, crashes, update, rollback (~90 min)
 desktop-vm-test:
     tests/vm-desktop.sh
