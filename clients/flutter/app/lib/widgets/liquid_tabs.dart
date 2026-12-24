@@ -169,7 +169,8 @@ class LiquidTabsState extends State<LiquidTabs>
       row.position.ensureVisible(
         tab,
         alignment: .5,
-        duration: still ? Duration.zero : const Duration(milliseconds: 420),
+        // Short: while the row glides, a tap on it only stops it.
+        duration: still ? Duration.zero : const Duration(milliseconds: 280),
         curve: Curves.easeOutCubic,
       );
     });
