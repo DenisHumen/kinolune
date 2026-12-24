@@ -269,9 +269,9 @@ void main() {
       // BUG-179: not the app's own folders.
       expect(find.textContaining('.kinolune'), findsNothing);
       await _tapKey(t, 'smb-folder-Movies');
-      expect(find.text('192.168.1.10 › Media › Movies'), findsOneWidget);
+      expect(find.text('Home NAS › Media › Movies'), findsOneWidget);
       await _tapKey(t, 'smb-up');
-      expect(find.text('192.168.1.10 › Media'), findsOneWidget);
+      expect(find.text('Home NAS › Media'), findsOneWidget);
       await _tapKey(t, 'smb-folder-Movies');
       await _tapKey(t, 'smb-use-folder');
       expect(
@@ -691,7 +691,7 @@ void main() {
       expect(_focused(find.byKey(const ValueKey('smb-share-Media'))), isTrue);
       await t.sendKeyEvent(LogicalKeyboardKey.select);
       await settle(t, 6);
-      expect(find.text('192.168.1.10 › Media'), findsOneWidget);
+      expect(find.text('Home NAS › Media'), findsOneWidget);
       // Down to "Use this folder", then OK.
       final use = find.byKey(const ValueKey('smb-use-folder'));
       for (var i = 0; i < 12 && !_focused(use); i++) {
