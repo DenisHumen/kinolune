@@ -61,7 +61,8 @@ void main() {
     ]);
     expect(
       _function('lib/main.dart', 'Future<void> _show('),
-      isNot(contains('await')),
+      // Not `unawaited`.
+      isNot(contains(RegExp(r'\bawait\b'))),
     );
   });
 
