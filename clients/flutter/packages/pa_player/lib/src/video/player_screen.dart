@@ -340,6 +340,9 @@ class PlayerScreenState extends State<PlayerScreen>
   ProgressReporter? _progress;
   late final UpNextController upNext;
 
+  /// The height of the bar with the space under it, once laid out.
+  final barHeight = ValueNotifier<double?>(null);
+
   /// What is playing now: [PlayerScreen.request] or an Up Next item.
   late PlayRequest request;
   late ProgressCallback _onProgress;
@@ -2298,7 +2301,7 @@ class PlayerScreenState extends State<PlayerScreen>
                           ),
                           _SkipButtonLayer(state: this),
                           ListenableBuilder(
-                            listenable: upNext,
+                            listenable: Listenable.merge([upNext, barHeight]),
                             builder: (context, _) => upNext.visible
                                 ? _UpNextCard(state: this)
                                 : const SizedBox.shrink(),
@@ -2491,6 +2494,7 @@ class _SkipButtonLayer extends StatelessWidget {
         state.engine.state,
         state.osd,
         state.upNext,
+        state.barHeight,
       ]),
       builder: (context, _) {
         final seg = state.skipSegmentOf(state.engine.state.value);
@@ -2507,6 +2511,7 @@ class _SkipButtonLayer extends StatelessWidget {
               onSkip: state.skipSegment,
               compact: _isCompactOsd(MediaQuery.sizeOf(context).width),
               osdVisible: state.osd.visible,
+              barHeight: state.barHeight.value,
               focusNode: state._skipFocus,
             ),
           ],
@@ -2544,7 +2549,12 @@ class _UpNextCard extends StatelessWidget {
     final seconds = (controller.remaining.inMilliseconds / 1000).ceil();
     return Positioned(
       right: compact ? 16 : 48,
-      bottom: compact ? 168 : 132,
+      // Above the bar also while the bar is hidden: the mouse on its way to
+      // the card brings the bar, and the card must not jump from under it.
+      bottom: switch (state.barHeight.value) {
+        final h? => h + 12,
+        null => compact ? 168 : 132,
+      },
       child: SafeArea(
         child: SizedBox(
           key: const ValueKey('up-next'),
@@ -2954,34 +2964,37 @@ class _Osd extends StatelessWidget {
                     child: SafeArea(
                       top: false,
                       // DSN-047: one dark bar that floats over the picture.
-                      child: Padding(
-                        padding: layout.margin(size),
-                        child: Center(
-                          heightFactor: 1,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: layout.maxWidth,
-                            ),
-                            // The surface is a background, not a wrapper:
-                            // the timeline's preview rises above the bar.
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Positioned.fill(
-                                  child: PlayerBarSurface(
-                                    key: const ValueKey('osd-bar'),
-                                    radius: layout.radius,
+                      child: PlayerBarHeight(
+                        height: state.barHeight,
+                        child: Padding(
+                          padding: layout.margin(size),
+                          child: Center(
+                            heightFactor: 1,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: layout.maxWidth,
+                              ),
+                              // The surface is a background, not a wrapper:
+                              // the timeline's preview rises above the bar.
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Positioned.fill(
+                                    child: PlayerBarSurface(
+                                      key: const ValueKey('osd-bar'),
+                                      radius: layout.radius,
+                                    ),
                                   ),
-                                ),
-                                Padding(
-                                  padding: layout.padding,
-                                  child: _BottomBar(
-                                    state: state,
-                                    engine: engine,
-                                    layout: layout,
+                                  Padding(
+                                    padding: layout.padding,
+                                    child: _BottomBar(
+                                      state: state,
+                                      engine: engine,
+                                      layout: layout,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
