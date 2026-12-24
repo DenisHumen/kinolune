@@ -45,7 +45,8 @@ class PlayRequest {
   /// External subtitle (SRT/ASS/VTT) to load on open.
   final String? subtitleUri;
 
-  /// Music: track artist (shown under the title).
+  /// Music: track artist (shown under the title). An episode: its series,
+  /// for the system's player widget.
   final String? artist;
 
   /// Music: album name.
@@ -132,21 +133,35 @@ class PlayRequest {
   PlayRequest withSkipSegments(List<SkipSegment> segments) =>
       _copy(skipSegments: segments);
 
+  /// The same request with subtitle files the user opened together with it
+  /// (UI-079): the first is shown, the others are in the list.
+  PlayRequest withOpenedSubtitles(List<ExternalSubtitle> opened) =>
+      opened.isEmpty
+      ? this
+      : _copy(
+          subtitleUri: opened.first.uri,
+          subtitles: opened.length == 1
+              ? null
+              : [...?subtitles, ...opened.skip(1)],
+        );
+
   PlayRequest _copy({
     String? uri,
+    String? subtitleUri,
+    List<ExternalSubtitle>? subtitles,
     int? startPositionMs,
     List<SkipSegment>? skipSegments,
   }) => PlayRequest(
     uri: uri ?? this.uri,
     title: title,
     startPositionMs: startPositionMs ?? this.startPositionMs,
-    subtitleUri: subtitleUri,
+    subtitleUri: subtitleUri ?? this.subtitleUri,
     artist: artist,
     album: album,
     albumId: albumId,
     artworkUri: artworkUri,
     durationMs: durationMs,
-    subtitles: subtitles,
+    subtitles: subtitles ?? this.subtitles,
     seriesKey: seriesKey,
     subtitleMemory: subtitleMemory,
     originalLanguage: originalLanguage,

@@ -7,6 +7,10 @@
 //
 //   KINOLUNE_STARTUP first_frame_ms=412 library_visible_ms=655
 //
+// The first frame is the first one built after the app was handed to runApp:
+// frames of the start screen (DSN-058), shown when the start is slow, do not
+// count, so the number is the same thing on a quick and on a slow start.
+//
 // With `exit` it quits right after (tool/perf_bench.sh starts it in a
 // loop). Linux and Android take the process start from /proc and the frame
 // ends from the engine's frame timings (same monotonic clock); elsewhere
@@ -49,6 +53,9 @@ class _StartupProbe {
   final int startUs;
   final bool exitAfter;
 
+  /// Frames built before this belong to the start screen.
+  final int _armedUs = Timeline.now;
+
   int? _firstRasterUs;
   int? _posterUs;
   bool _done = false;
@@ -71,8 +78,13 @@ class _StartupProbe {
 
   void _onTimings(List<FrameTiming> timings) {
     if (_done) return;
-    _timings.addAll(timings);
-    _firstRasterUs ??= timings.first.timestampInMicroseconds(
+    _timings.addAll(
+      timings.where(
+        (t) => t.timestampInMicroseconds(FramePhase.buildStart) >= _armedUs,
+      ),
+    );
+    if (_timings.isEmpty) return;
+    _firstRasterUs ??= _timings.first.timestampInMicroseconds(
       FramePhase.rasterFinish,
     );
     final poster = _posterUs;

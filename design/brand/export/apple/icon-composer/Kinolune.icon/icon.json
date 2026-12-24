@@ -3,16 +3,16 @@
     {
       "value": {
         "linear-gradient": [
-          "srgb:0.36078,0.13725,0.20000,1.00000",
-          "srgb:0.03137,0.03137,0.03922,1.00000"
+          "srgb:0.16471,0.16471,0.18824,1.00000",
+          "srgb:0.02353,0.02353,0.03137,1.00000"
         ],
         "orientation": {
           "start": {
-            "x": 0.15,
+            "x": 0.2,
             "y": 0
           },
           "stop": {
-            "x": 0.85,
+            "x": 0.7,
             "y": 1
           }
         }
@@ -22,16 +22,16 @@
       "appearance": "dark",
       "value": {
         "linear-gradient": [
-          "srgb:0.16863,0.12549,0.14118,1.00000",
-          "srgb:0.04706,0.03922,0.04314,1.00000"
+          "srgb:0.07843,0.07843,0.09020,1.00000",
+          "srgb:0.01961,0.01961,0.02353,1.00000"
         ],
         "orientation": {
           "start": {
-            "x": 0.15,
+            "x": 0.2,
             "y": 0
           },
           "stop": {
-            "x": 0.85,
+            "x": 0.7,
             "y": 1
           }
         }
@@ -40,16 +40,16 @@
   ],
   "groups": [
     {
-      "name": "glyph",
+      "name": "play",
       "layers": [
         {
-          "name": "glyph",
-          "image-name": "glyph.svg",
-          "glass": true
+          "name": "play",
+          "image-name": "play.png",
+          "glass": false
         }
       ],
       "shadow": {
-        "kind": "layer-color",
+        "kind": "neutral",
         "opacity": 0.5
       },
       "translucency": {
@@ -58,12 +58,12 @@
       }
     },
     {
-      "name": "glass",
+      "name": "moon",
       "layers": [
         {
-          "name": "glass",
-          "image-name": "glass.svg",
-          "glass": true
+          "name": "moon",
+          "image-name": "moon.png",
+          "glass": false
         }
       ],
       "shadow": {
@@ -71,8 +71,8 @@
         "opacity": 0.5
       },
       "translucency": {
-        "enabled": true,
-        "value": 0.4
+        "enabled": false,
+        "value": 0
       }
     }
   ],
