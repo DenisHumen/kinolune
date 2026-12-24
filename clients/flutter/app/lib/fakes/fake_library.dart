@@ -844,6 +844,11 @@ class FakeLibrary
     _items.value = [..._items.value, ...items];
   }
 
+  /// The metadata of [item] came (tests: a moment after the scan).
+  void replaceItem(LibraryItem item) {
+    _items.value = [for (final i in _items.value) i.id == item.id ? item : i];
+  }
+
   /// What the providers answer for [ShowAiring.showId] from now on.
   void setAiring(ShowAiring a) {
     _airing[a.showId] = a;
