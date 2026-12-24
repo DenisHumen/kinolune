@@ -559,7 +559,8 @@ final class TVAppUITests: XCTestCase {
         let demo = app.buttons["home-empty-demo"]
         XCTAssertTrue(demo.waitForExistence(timeout: 20))
         remote.press(.down)
-        remote.press(.right)
+        // The tab bar leads to the button below it, the demo or its neighbour.
+        if app.buttons["home-empty-sources"].takesFocus(timeout: 2) { remote.press(.right) }
         XCTAssertTrue(demo.takesFocus())
         remote.press(.select)
         XCTAssertTrue(app.buttons["card-demo-fixture"].waitForExistence(timeout: 10))
