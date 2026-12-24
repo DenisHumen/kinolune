@@ -61,8 +61,30 @@ class PaDrop {
     return d;
   }
 
-  /// The outline of [drops] with the necks between them.
+  /// Half the height of this drop at [x]; below 0 where it is not.
+  double _half(double x) {
+    final r = math.min(radius, rect.shortestSide / 2);
+    final q = (x - rect.center.dx).abs() - rect.width / 2 + r;
+    if (q > r) return -1;
+    return rect.height / 2 - r + (q <= 0 ? r : math.sqrt(r * r - q * q));
+  }
+
+  /// The last outlines: the shadow, the clip and the fill of one surface ask
+  /// for the same one, and so does the next frame of a bar at rest.
+  static final _outlines = <(List<PaDrop>, double, Path)>[];
+
+  /// The outline of [drops] with the necks between them. Not to be changed.
   static Path outline(List<PaDrop> drops, double blend) {
+    for (final (d, b, path) in _outlines) {
+      if (b == blend && listEquals(d, drops)) return path;
+    }
+    final path = _outline(drops, blend);
+    _outlines.add((List.of(drops), blend, path));
+    if (_outlines.length > 6) _outlines.removeAt(0);
+    return path;
+  }
+
+  static Path _outline(List<PaDrop> drops, double blend) {
     final path = Path();
     final shown = [
       for (final d in drops)
@@ -79,20 +101,18 @@ class PaDrop {
       }
       return path;
     }
-    // Column by column: the half height of the glass at each pixel. The
-    // drops share a centre line, so the lower half mirrors the upper one.
+    // Column by column: the half height of the glass. The drops share a
+    // centre line, so the lower half mirrors the upper one. A drop on its
+    // own is known exactly; only a neck is searched for, upwards from the
+    // taller of its drops (joining them only ever adds glass).
     final cy = shown.first.rect.center.dy;
-    var tallest = 0.0;
-    for (final d in shown) {
-      tallest = math.max(tallest, d.rect.height / 2);
-    }
     final from = shown.first.rect.left - 1;
     var to = from;
     for (final d in shown) {
       to = math.max(to, d.rect.right + 1);
     }
     var run = <Offset>[];
-    void close_() {
+    void end() {
       if (run.length > 1) {
         path.moveTo(run.first.dx, cy - run.first.dy);
         for (final p in run.skip(1)) {
@@ -106,19 +126,43 @@ class PaDrop {
       run = <Offset>[];
     }
 
-    for (var x = from; x <= to; x += .5) {
-      if (distance(drops, blend, Offset(x, cy)) > 0) {
-        close_();
+    var x = from;
+    while (x <= to) {
+      var lo = -1.0;
+      for (final d in shown) {
+        lo = math.max(lo, d._half(x));
+      }
+      // Where the glass is one straight edge the next columns say the same.
+      var step = .5;
+      if (lo >= 0 && distance(drops, blend, Offset(x, cy - lo)).abs() < .02) {
+        for (final d in shown) {
+          final r = math.min(d.radius, d.rect.shortestSide / 2);
+          if (x < d.rect.left + r || x + 8 > d.rect.right - r) continue;
+          if (shown.every((o) =>
+              identical(o, d) ||
+              o.rect.left > x + 8 + blend * 2 ||
+              o.rect.right < x - blend * 2)) step = 8;
+        }
+      } else if (distance(drops, blend, Offset(x, cy)) <= 0) {
+        lo = math.max(lo, 0);
+        var hi = lo + blend * .25 + 1;
+        // A gap between two drops: the neck may be far lower than they are.
+        if (distance(drops, blend, Offset(x, cy - hi)) < 0) {
+          hi = cy - shown.map((d) => d.rect.top).reduce(math.min) + blend;
+        }
+        for (var i = 0; i < 9; i++) {
+          final mid = (lo + hi) / 2;
+          distance(drops, blend, Offset(x, cy - mid)) > 0 ? hi = mid : lo = mid;
+        }
+      } else {
+        end();
+        x += .5;
         continue;
       }
-      var lo = 0.0, hi = tallest + blend * .25 + 1;
-      for (var i = 0; i < 11; i++) {
-        final mid = (lo + hi) / 2;
-        distance(drops, blend, Offset(x, cy - mid)) > 0 ? hi = mid : lo = mid;
-      }
       run.add(Offset(x, lo));
+      x += step;
     }
-    close_();
+    end();
     return path;
   }
 

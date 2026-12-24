@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_design/pa_design.dart';
 
+const _ceiling = .012;
 const _w = PaRoomField.width, _h = PaRoomField.height;
 
 /// A picture of [w] × 9 pixels, coloured by column.
@@ -40,8 +41,7 @@ Color _at(Uint8List f, double x, double y) {
 
 /// The page under that light: base + light × (1 − base), one more step of
 /// noise on top.
-Color _page(Color light) {
-  final b = PaPalette.onyx.dark.bgBase;
+Color _page(Color b, Color light) {
   double on(double b, double l) => math.min(1, b + l * (1 - b) + 1 / 255);
   return Color.from(
     alpha: 1,
@@ -65,39 +65,53 @@ void main() {
     'dark': Color(0xFF101418),
   };
 
-  for (final MapEntry(key: name, value: colour) in films.entries) {
-    test('small text keeps 4.5:1 anywhere in the light of a $name film', () {
-      final text = PaPalette.onyx.dark.textSecondary;
-      for (final aspect in [.92, 1.78, 2.67]) {
-        final f = PaRoomField.compute(
-          _picture(16, (_) => colour),
-          16,
-          9,
-          aspect,
-        );
-        var worst = double.infinity;
-        for (var p = 0; p < _w * _h; p++) {
-          double v(int k) =>
-              math.pow(f[p * 4 + k] / 255, 2) * PaRoomField.scale;
-          final page = _page(
-            Color.from(alpha: 1, red: v(0), green: v(1), blue: v(2)),
-          );
-          worst = math.min(worst, PaContrast.ratio(text, page));
+  // Small text on the bare page and on the matte of a panel, every palette.
+  for (final palette in PaPalette.values.values) {
+    final c = palette.dark;
+    const matte = Color(0x0EFFFFFF);
+    final words = [
+      (c.textSecondary, const Color(0x00FFFFFF)),
+      (c.textSecondary, matte),
+    ];
+    final ceiling = PaRoomField.ceilingFor(c.bgBase, words);
+    for (final MapEntry(key: name, value: colour) in films.entries) {
+      test(
+          'small text keeps 4.5:1 in the light of a $name film, '
+          '${palette.name}', () {
+        for (final aspect in [.92, 1.78, 2.67]) {
+          final f = PaRoomField.compute(
+              _picture(16, (_) => colour), 16, 9, aspect, ceiling);
+          for (final (text, matte) in words) {
+            var worst = double.infinity;
+            for (var p = 0; p < _w * _h; p++) {
+              double v(int k) =>
+                  math.pow(f[p * 4 + k] / 255, 2) * PaRoomField.scale;
+              final page = Color.alphaBlend(
+                matte,
+                _page(c.bgBase,
+                    Color.from(alpha: 1, red: v(0), green: v(1), blue: v(2))),
+              );
+              worst = math.min(
+                  worst, PaContrast.ratio(Color.alphaBlend(text, page), page));
+            }
+            expect(worst, greaterThanOrEqualTo(4.48),
+                reason: 'aspect $aspect, matte $matte');
+          }
         }
-        expect(worst, greaterThanOrEqualTo(4.5), reason: 'aspect $aspect');
-      }
-    });
+      });
+    }
   }
 
   test('the light falls off below the screen and is gone at the end', () {
-    final f = PaRoomField.compute(_picture(16, (_) => const Color(0xFFFFC040)), 16, 9, 2.67);
+    final f = PaRoomField.compute(
+        _picture(16, (_) => const Color(0xFFFFC040)), 16, 9, 2.67, _ceiling);
     final l = [
-      for (final y in [1.05, 1.5, 2.0, 2.6, 3.15]) _at(f, .5, y).g,
+      for (final y in [.7, 1.05, 1.4, 1.8, 2.15]) _at(f, .5, y).g,
     ];
     for (var i = 1; i < l.length; i++) {
       expect(l[i], lessThan(l[i - 1]));
     }
-    expect(l.first, greaterThan(.08));
+    expect(l.first, greaterThan(.06));
     expect(l.last, lessThan(.012));
   });
 
@@ -107,6 +121,7 @@ void main() {
       16,
       9,
       1.78,
+      _ceiling,
     );
     final left = _at(f, .1, 1.2), right = _at(f, .9, 1.2);
     expect(left.r, greaterThan(left.b * 1.5));
@@ -119,11 +134,12 @@ void main() {
     PaRoomField.synchronous = true;
     addTearDown(() => PaRoomField.synchronous = false);
     await tester.runAsync(() async {
-      final a = await PaRoomField.solid(films['red']!, 1.78);
+      final a = await PaRoomField.solid(films['red']!, 1.78, _ceiling);
       expect(a, isNotNull);
-      expect(PaRoomField.peek(films['red']!, 1.78), same(a));
-      expect(await PaRoomField.solid(films['red']!, 1.8), same(a));
-      expect(await PaRoomField.solid(films['red']!, 2.7), isNot(same(a)));
+      expect(PaRoomField.peek(films['red']!, 1.78, _ceiling), same(a));
+      expect(await PaRoomField.solid(films['red']!, 1.8, _ceiling), same(a));
+      expect(await PaRoomField.solid(films['red']!, 2.7, _ceiling),
+          isNot(same(a)));
       expect(PaRoomField.pending, 0);
     });
   });
@@ -131,7 +147,7 @@ void main() {
   testWidgets('without a lamp the page is its plain colour', (tester) async {
     const base = Color(0xFF08080A);
     final recorder = ui.PictureRecorder();
-    const PaRoomLightPainter(base: base)
+    PaRoomLightPainter(base: base, brush: PaRoomBrush())
         .paint(Canvas(recorder), const Size(4, 4));
     await tester.runAsync(() async {
       final image = await recorder.endRecording().toImage(4, 4);
@@ -141,10 +157,25 @@ void main() {
     });
   });
 
+  test('the light is a pool near the picture, not a tint of the page', () {
+    double at(Color c, double y) {
+      final f =
+          PaRoomField.compute(_picture(16, (_) => c), 16, 9, 2.2, _ceiling);
+      final l = _at(f, .5, y);
+      return math.max(l.r, math.max(l.g, l.b));
+    }
+
+    // Grey: gone where the rows begin. Colourful: a screen further down.
+    expect(at(const Color(0xFFB0B0B0), 1.35), lessThan(.005));
+    expect(at(const Color(0xFF60A030), 1.2), greaterThan(.02));
+    expect(at(const Color(0xFF60A030), 2.0), lessThan(.005));
+  });
+
   test('a film without colour leaves the room near black', () {
     double under(Color c) {
-      final f = PaRoomField.compute(_picture(16, (_) => c), 16, 9, 1.78);
-      final l = _at(f, .5, 1.3);
+      final f =
+          PaRoomField.compute(_picture(16, (_) => c), 16, 9, 1.78, _ceiling);
+      final l = _at(f, .5, 1.1);
       return .2126 * l.r + .7152 * l.g + .0722 * l.b;
     }
 

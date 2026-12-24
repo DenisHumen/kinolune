@@ -8,8 +8,9 @@
 // [PaRoomField] works the light out once per picture, on a small grid, in
 // linear light; drawing it is one textured quad ([PaRoomLightPainter]), so
 // it costs the same on a phone and on a TV and nothing while it stands.
-// The field ends at [PaRoomField.maxLuminance]: secondary text keeps 4.5:1
-// anywhere on it, whatever the film.
+// The light ends at a ceiling worked out from the colours of the palette
+// ([PaRoomField.ceilingFor]): small text keeps 4.5:1 anywhere on it, whatever
+// the film.
 
 import 'dart:async';
 import 'dart:collection';
@@ -18,6 +19,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+
+typedef _FieldKey = (Object, int, double);
 
 /// The lamps of one picture and the light they throw.
 @immutable
@@ -44,11 +47,59 @@ class PaRoomField {
   /// The part of the room the field covers, in units of the screen: the
   /// screen itself is `Rect.fromLTWH(0, 0, 1, 1)` (its own width and
   /// height).
-  static const Rect area = Rect.fromLTRB(-.7, -1, 1.7, 3.2);
+  static const Rect area = Rect.fromLTRB(-.7, -1, 1.7, 2.2);
 
-  /// The brightest the page may get (relative luminance, WCAG): with the
-  /// secondary grey of the palettes on it text keeps 4.5:1.
-  static const double maxLuminance = .0165;
+  /// How far below the top of the screen (in its heights) the light is gone:
+  /// of a film without colour and of a colourful one. It is a pool near the
+  /// picture, not a tint of the whole page: the rows below it lie in the dark.
+  static const double greyReach = 1.3, colourReach = 1.95;
+
+  /// The brightest light (its luminance, 0..1) that leaves each of [words] at
+  /// 4.5:1 on a page of [base], also under the matte of the panel it lies on
+  /// (a colour over the page; transparent on the bare page). Whatever the
+  /// hue: light is added to the page channel by channel, and a hue the eye
+  /// sees well costs more contrast. Words that miss 4.5:1 without any light
+  /// set no limit.
+  static double ceilingFor(Color base, List<(Color text, Color matte)> words) {
+    const hues = [
+      (1.0, 1.0, 1.0), (1.0, .0, .0), (.0, 1.0, .0), (.0, .0, 1.0), //
+      (1.0, .5, .0), (1.0, 1.0, .0), (.0, 1.0, 1.0), (1.0, .0, 1.0), //
+      (.5, .5, 1.0), (1.0, .7, .4), //
+    ];
+    double contrast(
+        double l, (double, double, double) hue, Color text, Color matte) {
+      final (r, g, b) = hue;
+      final k = l / (.2126 * r + .7152 * g + .0722 * b);
+      // One step of noise on top, as the shader draws it.
+      double on(double base, double c) => math.min(1,
+          base + math.pow(math.min(c * k, 1), 1 / 2.2) * (1 - base) + 1 / 255);
+      final page = Color.alphaBlend(
+          matte,
+          Color.from(
+              alpha: 1,
+              red: on(base.r, r),
+              green: on(base.g, g),
+              blue: on(base.b, b)));
+      final a = Color.alphaBlend(text, page).computeLuminance();
+      final c = page.computeLuminance();
+      return (math.max(a, c) + .05) / (math.min(a, c) + .05);
+    }
+
+    var ceiling = .03;
+    for (final (text, matte) in words) {
+      if (contrast(0, hues.first, text, matte) < 4.5) continue;
+      for (final hue in hues) {
+        var lo = 0.0, hi = ceiling;
+        if (contrast(hi, hue, text, matte) >= 4.5) continue;
+        for (var i = 0; i < 24; i++) {
+          final mid = (lo + hi) / 2;
+          contrast(mid, hue, text, matte) >= 4.5 ? lo = mid : hi = mid;
+        }
+        ceiling = lo;
+      }
+    }
+    return ceiling;
+  }
 
   /// How strong the light of a picture without any colour is.
   static const double greyStrength = .34;
@@ -62,8 +113,9 @@ class PaRoomField {
       );
 
   /// The light of [rgba] (straight, 8 bits) of [w] × [h] pixels on a screen
-  /// of [aspect]. Pure: runs in an isolate.
-  static Uint8List compute(Uint8List rgba, int w, int h, double aspect) {
+  /// of [aspect], never brighter than [ceiling]. Pure: runs in an isolate.
+  static Uint8List compute(
+      Uint8List rgba, int w, int h, double aspect, double ceiling) {
     double lin(num v) => math.pow(v / 255, 2.2).toDouble();
     // The lamps: the mean of each cell in linear light, a little more
     // saturated (light on a wall greys out).
@@ -106,7 +158,9 @@ class PaRoomField {
     // quieter, the room stays near black.
     final colour = chroma / math.max(bright, 1e-6);
     final k0 = ((colour - .1) / .4).clamp(0.0, 1.0);
-    final strength = greyStrength + (1 - greyStrength) * k0 * k0 * (3 - 2 * k0);
+    final vivid = k0 * k0 * (3 - 2 * k0);
+    final strength = greyStrength + (1 - greyStrength) * vivid;
+    final reach = greyReach + (colourReach - greyReach) * vivid;
     // The eye gets used to a dark film: its light is lifted part of the way.
     final exposure = strength * .16 / math.pow(math.max(mean, .004), .62);
 
@@ -147,7 +201,8 @@ class PaRoomField {
           return c * c * (3 - 2 * c);
         }
 
-        final fade = ease((area.bottom - v) / 1.3) * ease((v - area.top) / .8);
+        final fade =
+            ease((reach - v) / (reach - .4)) * ease((v - area.top) / .8);
         const norm = 1 / 26000;
         final e = exposure * norm * fade;
         r = 1 - math.exp(-r * e);
@@ -156,7 +211,7 @@ class PaRoomField {
         // A soft ceiling on the luminance.
         final l = .2126 * r + .7152 * g + .0722 * b;
         if (l > 1e-6) {
-          final m = maxLuminance * (1 - math.exp(-l / maxLuminance)) / l;
+          final m = ceiling * (1 - math.exp(-l / ceiling)) / l;
           r *= m;
           g *= m;
           b *= m;
@@ -176,11 +231,11 @@ class PaRoomField {
     return out;
   }
 
-  static Uint8List _isolate((Uint8List, int, int, double) a) =>
-      compute(a.$1, a.$2, a.$3, a.$4);
+  static Uint8List _isolate((Uint8List, int, int, double, double) a) =>
+      compute(a.$1, a.$2, a.$3, a.$4, a.$5);
 
-  static final _done = LinkedHashMap<(Object, int), PaRoomField>();
-  static final _pending = <(Object, int), Future<PaRoomField?>>{};
+  static final _done = LinkedHashMap<_FieldKey, PaRoomField>();
+  static final _pending = <_FieldKey, Future<PaRoomField?>>{};
 
   /// At most this many fields are remembered (17 KB each).
   static const int cacheSize = 48;
@@ -188,12 +243,13 @@ class PaRoomField {
   /// Works the light out on the calling isolate: tests that render frames.
   static bool synchronous = false;
 
-  static (Object, int) _key(Object key, double aspect) =>
-      (key, (aspect * 8).round());
+  static _FieldKey _key(Object key, double aspect, double ceiling) =>
+      (key, (aspect * 8).round(), ceiling);
 
-  /// The field of [key] on a screen of [aspect] when it is known already.
-  static PaRoomField? peek(Object key, double aspect) =>
-      _done[_key(key, aspect)];
+  /// The field of [key] on a screen of [aspect] under [ceiling] when it is
+  /// known already.
+  static PaRoomField? peek(Object key, double aspect, double ceiling) =>
+      _done[_key(key, aspect, ceiling)];
 
   /// The light of [image] on a screen of [aspect], once per [key]; null
   /// when the picture cannot be read.
@@ -201,13 +257,17 @@ class PaRoomField {
     Object key,
     ImageProvider image,
     double aspect,
+    double ceiling,
   ) =>
-      _once(key, aspect, () => _pixels(image));
+      _once(key, aspect, ceiling, () => _pixels(image));
 
   /// The light of a screen showing one [colour] (drawn art without a file).
-  static Future<PaRoomField?> solid(Color colour, double aspect) => _once(
+  static Future<PaRoomField?> solid(
+          Color colour, double aspect, double ceiling) =>
+      _once(
         colour,
         aspect,
+        ceiling,
         () => Future.value((
           Uint8List.fromList([
             for (final v in [colour.r, colour.g, colour.b, 1.0])
@@ -221,13 +281,23 @@ class PaRoomField {
   static Future<PaRoomField?> _once(
     Object key,
     double aspect,
+    double ceiling,
     Future<(Uint8List, int, int)?> Function() pixels,
   ) {
-    final k = _key(key, aspect);
+    final k = _key(key, aspect, ceiling);
     final known = _done[k];
     if (known != null) return Future.value(known);
-    return _pending[k] ??= _load(pixels(), k.$2 / 8).then((f) {
-      _pending.remove(k);
+    return _pending[k] ??= _work(k, pixels);
+  }
+
+  /// Null when anything goes wrong on the way: a page without a light is a
+  /// page all the same, and the picture may be asked for again later.
+  static Future<PaRoomField?> _work(
+    _FieldKey k,
+    Future<(Uint8List, int, int)?> Function() pixels,
+  ) async {
+    try {
+      final f = await _load(pixels(), k.$2 / 8, k.$3);
       if (f == null) return null;
       _done[k] = f;
       while (_done.length > cacheSize) {
@@ -235,7 +305,13 @@ class PaRoomField {
         _done.remove(_done.keys.first);
       }
       return f;
-    });
+    } on Object catch (e) {
+      debugPrint('room light: not worked out ($e)');
+      return null;
+    } finally {
+      // The entry itself is this future: nothing to wait for.
+      _pending.remove(k)?.ignore();
+    }
   }
 
   /// Pictures being worked out now (tests wait for them).
@@ -253,11 +329,12 @@ class PaRoomField {
   static Future<PaRoomField?> _load(
     Future<(Uint8List, int, int)?> source,
     double aspect,
+    double ceiling,
   ) async {
     final pixels = await source;
     if (pixels == null) return null;
     final (bytes, w, h) = pixels;
-    final args = (bytes, w, h, aspect);
+    final args = (bytes, w, h, aspect, ceiling);
     final field =
         synchronous ? _isolate(args) : await foundationCompute(_isolate, args);
     final done = Completer<ui.Image>();
@@ -337,7 +414,7 @@ class PaRoomField {
 @immutable
 class PaArtGlare {
   /// Brightness of the lower half of a picture, 0..1 (sRGB).
-  const PaArtGlare({required this.start, required this.all});
+  const PaArtGlare({required this.start, required this.all, this.detail = 0});
 
   /// Nothing is known of the picture: as if it were white.
   static const unknown = PaArtGlare(start: 1, all: 1);
@@ -347,6 +424,10 @@ class PaArtGlare {
 
   /// Across the whole picture.
   final double all;
+
+  /// How busy its first half across is: the mean step of brightness between
+  /// neighbouring points of a small copy. Fog has none, a crowd about .1.
+  final double detail;
 
   /// Of [rgba] (straight, 8 bits) of [w] × [h] pixels: the brightest of its
   /// cells, each a mean, so one spark does not count.
@@ -362,8 +443,9 @@ class PaArtGlare {
         for (var y = y0; y < y1 && y < h; y++) {
           for (var x = x0; x < x1 && x < w; x++) {
             final p = (y * w + x) * 4;
-            sum += (.2126 * rgba[p] + .7152 * rgba[p + 1] + .0722 * rgba[p + 2]) /
-                255;
+            sum +=
+                (.2126 * rgba[p] + .7152 * rgba[p + 1] + .0722 * rgba[p + 2]) /
+                    255;
             n++;
           }
         }
@@ -372,7 +454,21 @@ class PaArtGlare {
         if (i < columns * .55) start = math.max(start, v);
       }
     }
-    return PaArtGlare(start: start, all: all);
+    double lum(int x, int y) {
+      final p = (y * w + x) * 4;
+      return (.2126 * rgba[p] + .7152 * rgba[p + 1] + .0722 * rgba[p + 2]) /
+          255;
+    }
+
+    var steps = 0.0, n = 0;
+    for (var y = h ~/ 3; y < h - 1; y++) {
+      for (var x = 0; x < w * .55 && x < w - 1; x++) {
+        final v = lum(x, y);
+        steps += (lum(x + 1, y) - v).abs() + (lum(x, y + 1) - v).abs();
+        n += 2;
+      }
+    }
+    return PaArtGlare(start: start, all: all, detail: n == 0 ? 0 : steps / n);
   }
 
   static final _done = LinkedHashMap<Object, PaArtGlare>();
@@ -454,6 +550,21 @@ abstract final class PaRoomShader {
   static bool get available => _program != null;
 }
 
+/// The shader of one painted box, kept from frame to frame: while the page
+/// scrolls its light is drawn in every one of them.
+class PaRoomBrush {
+  ui.FragmentShader? _shader;
+
+  ui.FragmentShader? _take() =>
+      _shader ??= PaRoomShader._program?.fragmentShader();
+
+  /// Frees it.
+  void dispose() {
+    _shader?.dispose();
+    _shader = null;
+  }
+}
+
 /// Paints the page colour [base] with the light of at most two lamps (the
 /// one going out and the one coming up).
 class PaRoomLightPainter extends CustomPainter {
@@ -464,7 +575,11 @@ class PaRoomLightPainter extends CustomPainter {
     this.to,
     this.offset = Offset.zero,
     this.grain = 1,
+    required this.brush,
   });
+
+  /// The shader, owned by whoever draws.
+  final PaRoomBrush brush;
 
   /// Page colour.
   final Color base;
@@ -494,11 +609,10 @@ class PaRoomLightPainter extends CustomPainter {
       canvas.drawRect(box, Paint()..color = base);
       return;
     }
-    final program = PaRoomShader._program;
-    if (program != null) {
+    final shader = brush._take();
+    if (shader != null) {
       final a = lamps.first;
       final b = lamps.length > 1 ? lamps[1] : null;
-      final shader = program.fragmentShader();
       var i = 0;
       void f(double v) => shader.setFloat(i++, v);
       void rect(Rect r) {

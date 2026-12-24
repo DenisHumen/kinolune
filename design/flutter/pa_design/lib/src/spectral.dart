@@ -285,7 +285,9 @@ class PaMoonRing extends StatefulWidget {
   /// Watched share 0..1; null: a plain ring.
   final double? progress;
 
-  /// Something is on its way.
+  /// Something is on its way. With Reduce Motion the whole ring breathes
+  /// slowly instead of turning: an arc that stands still would read as a
+  /// progress that has stopped.
   final bool busy;
 
   /// Pointer over it, focus on it, a finger on it.
@@ -320,6 +322,9 @@ class _PaMoonRingState extends State<PaMoonRing>
   static const _speed = .11, _busySpeed = .62;
 
   final _turn = ValueNotifier<double>(0);
+
+  /// How much of the ring is there while it waits without turning.
+  final _breath = ValueNotifier<double>(1);
   late final Ticker _ticker = createTicker(_tick);
   Duration _last = Duration.zero;
   double _left = 0;
@@ -329,7 +334,11 @@ class _PaMoonRingState extends State<PaMoonRing>
     final dt = ((now - _last).inMicroseconds / 1e6).clamp(0.0, .1);
     _last = now;
     if (widget.busy) {
-      _turn.value = (_turn.value + dt * _busySpeed) % 1;
+      if (_still) {
+        _breath.value = .675 - .325 * math.cos(now.inMicroseconds / 1e6 * 2.4);
+      } else {
+        _turn.value = (_turn.value + dt * _busySpeed) % 1;
+      }
       return;
     }
     _left -= dt;
@@ -340,7 +349,7 @@ class _PaMoonRingState extends State<PaMoonRing>
   }
 
   void _run(double seconds) {
-    if (_still) return;
+    if (_still && !widget.busy) return;
     _left = math.max(_left, seconds);
     if (_ticker.isActive) return;
     _last = Duration.zero;
@@ -354,6 +363,7 @@ class _PaMoonRingState extends State<PaMoonRing>
     if (_still) {
       _ticker.stop();
       _turn.value = 0;
+      if (widget.busy) _run(_greeting);
     } else if (widget.busy || (widget.greet && !_met)) {
       _run(_greeting);
     }
@@ -365,43 +375,59 @@ class _PaMoonRingState extends State<PaMoonRing>
     super.didUpdateWidget(old);
     if (widget.active && !old.active) _run(_answer);
     if (widget.busy && !old.busy) _run(_greeting);
-    if (old.busy && !widget.busy) _turn.value = 0;
+    if (old.busy && !widget.busy) {
+      _turn.value = 0;
+      _breath.value = 1;
+      if (_still) _ticker.stop();
+    }
   }
 
   @override
   void dispose() {
     _ticker.dispose();
     _turn.dispose();
+    _breath.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final p = widget.busy ? .62 : widget.progress?.clamp(0.0, 1.0);
+    final p =
+        widget.busy ? (_still ? null : .62) : widget.progress?.clamp(0.0, 1.0);
     final gain = widget.gain * (widget.active ? 1.2 : 1);
+    Widget edge = _Edge(
+      radius: 9999,
+      turn: _turn,
+      turnsArc: widget.busy && !_still,
+      look: _Look(
+        width: .95 * widget.scale,
+        spread: 1.0 * widget.scale,
+        gain: 1.1 * gain,
+        base: .2 * gain,
+        reach: 1.7,
+        arc: p,
+        inset: widget.inset,
+      ),
+    );
+    if (widget.busy) {
+      edge = Semantics(
+        role: SemanticsRole.loadingSpinner,
+        child: _still
+            ? ListenableBuilder(
+                listenable: _breath,
+                builder: (context, child) =>
+                    Opacity(opacity: _breath.value, child: child),
+                child: edge,
+              )
+            : edge,
+      );
+    }
     return Stack(
       fit: StackFit.passthrough,
       alignment: Alignment.center,
       children: [
         if (widget.child != null) widget.child!,
-        Positioned.fill(
-          child: IgnorePointer(
-            child: _Edge(
-              radius: 9999,
-              turn: _turn,
-              turnsArc: widget.busy,
-              look: _Look(
-                width: .95 * widget.scale,
-                spread: 1.0 * widget.scale,
-                gain: 1.1 * gain,
-                base: .2 * gain,
-                reach: 1.7,
-                arc: p,
-                inset: widget.inset,
-              ),
-            ),
-          ),
-        ),
+        Positioned.fill(child: IgnorePointer(child: edge)),
       ],
     );
   }

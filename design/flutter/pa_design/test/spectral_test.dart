@@ -3,6 +3,8 @@
 // DSN-053: where the light on the glass stands, and the quieter edge.
 import 'dart:ui' show PointerDeviceKind;
 
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,14 +83,26 @@ void main() {
     await mouse.removePointer();
   });
 
-  testWidgets('loading under Reduce Motion does not turn', (t) async {
+  testWidgets('loading under Reduce Motion is a whole ring that breathes, not '
+      'a progress that stands still', (t) async {
+    final semantics = t.ensureSemantics();
     await t.pumpWidget(const MediaQuery(
       data: MediaQueryData(disableAnimations: true),
       child: Center(
         child: SizedBox.square(dimension: 40, child: PaMoonRing(busy: true)),
       ),
     ));
-    expect(t.hasRunningAnimations, isFalse);
+    final ring = find.byWidgetPredicate((w) => '${w.runtimeType}' == '_Edge');
+    expect(ring, isNot(paints..arc()));
+    double there() => t
+        .widget<Opacity>(find.ancestor(of: ring, matching: find.byType(Opacity)))
+        .opacity;
+    await t.pump(const Duration(milliseconds: 100));
+    final low = there();
+    await t.pump(const Duration(milliseconds: 1000));
+    expect(there(), greaterThan(low + .3));
+    expect(t.getSemantics(ring).role, SemanticsRole.loadingSpinner);
+    semantics.dispose();
     await t.pumpWidget(const MediaQuery(
       data: MediaQueryData(),
       child: Center(

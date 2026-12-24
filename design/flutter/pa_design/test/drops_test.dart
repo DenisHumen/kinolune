@@ -37,6 +37,35 @@ void main() {
     }
   });
 
+  test('the outline is exact all along the glass, necks and ends', () {
+    for (final (drops, blend) in [
+      ([at(0, 90), at(96, 60)], 30.0),
+      ([at(4, 600), at(616, 120), at(560, 70)], 22.0),
+      (
+        [
+          PaDrop.capsule(const Rect.fromLTWH(0, 4, 300, 42)),
+          PaDrop.capsule(const Rect.fromLTWH(306, 0, 50, 50)),
+        ],
+        18.0
+      ),
+    ]) {
+      final path = PaDrop.outline(drops, blend);
+      for (var x = -2.0; x < 760; x += 1.7) {
+        for (var y = 25.5; y < 52; y += 2.1) {
+          final d = PaDrop.distance(drops, blend, Offset(x, y));
+          if (d.abs() < .35) continue;
+          expect(path.contains(Offset(x, y)), d < 0, reason: '$x, $y: $d');
+        }
+      }
+    }
+  });
+
+  test('one surface works its outline out once', () {
+    final a = PaDrop.outline([at(0, 90), at(96, 60)], 31);
+    expect(PaDrop.outline([at(0, 90), at(96, 60)], 31), same(a));
+    expect(PaDrop.outline([at(0, 91), at(96, 60)], 31), isNot(same(a)));
+  });
+
   testWidgets('reduced transparency draws the same shape without a blur',
       (t) async {
     Widget glass({required bool reduce}) => Directionality(

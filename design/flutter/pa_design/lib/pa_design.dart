@@ -18,6 +18,7 @@ export 'src/accent.dart';
 export 'src/ambient.dart';
 export 'src/card.dart';
 export 'src/card_row.dart';
+export 'src/crescent.dart';
 export 'src/drops.dart';
 export 'src/glass.dart';
 export 'src/icon_view.dart';

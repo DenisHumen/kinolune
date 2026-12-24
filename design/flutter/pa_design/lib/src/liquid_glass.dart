@@ -10,7 +10,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'drops.dart';
@@ -200,7 +199,14 @@ abstract final class PaLiquidGlass {
 
   /// Whether glass can be drawn with refraction now.
   static bool get available =>
-      enabled && _program != null && ui.ImageFilter.isShaderFilterSupported;
+      enabled &&
+      (debugFilter != null ||
+          _program != null && ui.ImageFilter.isShaderFilterSupported);
+
+  /// For tests on a renderer without shader filters: drawn in place of the
+  /// lens, so where the lens lies can be checked anywhere.
+  @visibleForTesting
+  static ui.ImageFilter? debugFilter;
 
   /// For tests: forget the loaded shader.
   @visibleForTesting
@@ -208,6 +214,7 @@ abstract final class PaLiquidGlass {
     _program = null;
     _loading = null;
     enabled = true;
+    debugFilter = null;
   }
 }
 
@@ -280,10 +287,10 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
 /// Render object of [PaLiquidBackdrop].
 ///
 /// The shader reads the backdrop in physical pixels of the whole view, so
-/// it needs this box's rect there. It is worked out on every paint; when
-/// an ancestor moves the box without repainting it (a transition, a
-/// scroll by a transform layer), a check after the frame repaints the
-/// box, so the lens follows one frame late at most.
+/// it needs this box's rect there. An ancestor may move the box without
+/// repainting it (a page growing out of its poster, a scrolling list), so
+/// the rect is read while the scene is put together ([_LensLayer]): the lens
+/// is where the box is in every frame, never a frame late.
 class RenderPaLiquidBackdrop extends RenderProxyBox {
   /// The render object.
   RenderPaLiquidBackdrop({
@@ -355,9 +362,14 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
 
   final _clip = LayerHandle<ClipRRectLayer>();
   final _clipDrops = LayerHandle<ClipPathLayer>();
-  final _filter = LayerHandle<BackdropFilterLayer>();
-  Rect? _paintedRect;
-  bool _watching = false;
+  final _filter = LayerHandle<_LensLayer>();
+  ui.FragmentShader? _shader;
+  ui.ImageFilter? _lens;
+  Rect? _lensRect;
+
+  /// Where the lens was last drawn, physical px of the view.
+  @visibleForTesting
+  Rect? get debugLensRect => _lensRect;
 
   /// Height (logical px) up to which the glass is shaded as one lens.
   static const double lensHeight = 72;
@@ -375,16 +387,14 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final program = PaLiquidGlass._program;
-    if (program == null || size.isEmpty) {
+    if (!PaLiquidGlass.available || size.isEmpty) {
       super.paint(context, offset);
       return;
     }
-    final global = _globalRect();
-    _paintedRect = global;
-    final scale = size.height > 0 ? global.height / (size.height * _dpr) : 1.0;
+    _lens = null; // Something of the lens itself may have changed.
     final local = Offset.zero & size;
-    final r = math.min(_radius, size.shortestSide / 2);
+    void body(PaintingContext context, Offset offset) => context.pushLayer(
+        _filter.layer ??= _LensLayer(this), super.paint, offset);
     if (_drops.isNotEmpty) {
       _clip.layer = null;
       _clipDrops.layer = context.pushClipPath(
@@ -392,12 +402,7 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
         offset,
         local,
         PaDrop.outline(_drops, _blend),
-        (context, offset) {
-          final filter = _filter.layer ??= BackdropFilterLayer();
-          filter.filter =
-              _imageFilter(program, global, r * _dpr * scale, scale);
-          context.pushLayer(filter, super.paint, offset);
-        },
+        body,
         oldLayer: _clipDrops.layer,
       );
       return;
@@ -407,20 +412,30 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
       needsCompositing,
       offset,
       local,
-      RRect.fromRectAndRadius(local, Radius.circular(r)),
-      (context, offset) {
-        final filter = _filter.layer ??= BackdropFilterLayer();
-        filter.filter = _imageFilter(program, global, r * _dpr * scale, scale);
-        context.pushLayer(filter, super.paint, offset);
-      },
+      RRect.fromRectAndRadius(
+          local, Radius.circular(math.min(_radius, size.shortestSide / 2))),
+      body,
       oldLayer: _clip.layer,
     );
+  }
+
+  /// The lens where the box is now; made anew only when it has moved.
+  ui.ImageFilter _lensNow() {
+    final global = _globalRect();
+    final known = _lens;
+    if (known != null && global == _lensRect) return known;
+    _lensRect = global;
+    final scale = size.height > 0 ? global.height / (size.height * _dpr) : 1.0;
+    final r = math.min(_radius, size.shortestSide / 2);
+    return _lens = PaLiquidGlass.debugFilter ??
+        _imageFilter(PaLiquidGlass._program!, global, r * _dpr * scale, scale);
   }
 
   ui.ImageFilter _imageFilter(
       ui.FragmentProgram program, Rect g, double radiusPx, double scale) {
     final o = _optics;
-    final shader = program.fragmentShader();
+    // The filter takes a copy of the values: one shader serves every frame.
+    final shader = _shader ??= program.fragmentShader();
     // The engine shades a lens 120 units tall. A control is one lens; a
     // panel taller than [lensHeight] keeps the bevel of a lens that tall,
     // so its rim is as narrow as a button's and the middle stays flat.
@@ -486,25 +501,10 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     );
   }
 
-  /// Repaint when the box has moved on screen without being repainted:
-  /// checked after every frame the app draws anyway (none is asked for).
-  void _scheduleCheck() {
-    if (_watching) return;
-    _watching = true;
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      _watching = false;
-      if (!attached) return;
-      if (hasSize && _paintedRect != null && _globalRect() != _paintedRect)
-        markNeedsPaint();
-      _scheduleCheck();
-    });
-  }
-
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _light?.addListener(_lightMoved);
-    _scheduleCheck();
   }
 
   @override
@@ -518,6 +518,22 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     _clip.layer = null;
     _clipDrops.layer = null;
     _filter.layer = null;
+    _shader?.dispose();
     super.dispose();
   }
+}
+
+/// The backdrop filter of a [RenderPaLiquidBackdrop], placed while the scene
+/// is put together: by then everything above the box is where this frame
+/// shows it. It is never kept from the frame before, or it would not be asked.
+class _LensLayer extends BackdropFilterLayer {
+  _LensLayer(this.box);
+
+  final RenderPaLiquidBackdrop box;
+
+  @override
+  bool get alwaysNeedsAddToScene => true;
+
+  @override
+  ui.ImageFilter? get filter => box._lensNow();
 }
