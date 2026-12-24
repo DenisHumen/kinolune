@@ -378,6 +378,14 @@ class _AttributionSection extends StatelessWidget {
           url: kOpenSubtitlesUrl,
         ),
         const SizedBox(height: 12),
+        // META-043: rare films and series.
+        _Attribution(
+          mark: 'Wikimedia', // l10n-ignore: brand name
+          heading: l.aboutWikimediaHeading,
+          notice: l.aboutWikimediaNotice,
+          url: kWikimediaUrl,
+        ),
+        const SizedBox(height: 12),
         // META-030: the bundled anime database (ODbL attribution).
         _Attribution(
           mark: 'ODbL', // l10n-ignore: licence name

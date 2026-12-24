@@ -602,6 +602,9 @@ ThemeData buildKinoluneTheme(
       ),
       labelStyle: textTheme.bodyMedium?.copyWith(color: c.textSecondary),
       hintStyle: textTheme.bodyMedium?.copyWith(color: tertiary),
+      // BUG-315: Material cuts both to one line, and what to do is at the end.
+      errorMaxLines: 3,
+      helperMaxLines: 3,
     ),
     // BUG-147: the same pair as a selected chip. Material's default is the
     // `secondaryContainer` of its own dark scheme, a bright teal.

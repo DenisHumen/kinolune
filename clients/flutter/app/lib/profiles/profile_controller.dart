@@ -286,8 +286,12 @@ class ProfileController extends ChangeNotifier {
     }
   }
 
-  Future<PinCheck> _check(Future<PinResult> Function() verify) async {
-    if (store == null) return PinCheck.wrong;
+  Future<PinCheck> _check(Future<PinResult> Function() verify) async =>
+      store == null ? PinCheck.wrong : checkCounted(verify);
+
+  /// A PIN check the core counts together with those of the profiles: a
+  /// personal library's (BUG-331). [limiter] then knows the wait.
+  Future<PinCheck> checkCounted(Future<PinResult> Function() verify) async {
     if (limiter.locked) return PinCheck.locked;
     final PinResult r;
     try {

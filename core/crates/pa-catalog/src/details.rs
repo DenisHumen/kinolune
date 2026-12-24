@@ -35,7 +35,8 @@ pub struct ItemDetails {
     pub external_ids: Vec<ExternalId>,
     /// Cast first (billing order), then crew.
     pub credits: Vec<Credit>,
-    /// Extras of the folder of the version the item plays (movies).
+    /// Extras of the folder of the version the item plays (movies), or the
+    /// files of a show that are no episode of it (BUG-335).
     pub extras: Vec<Extra>,
     /// Probe data of the version the item plays (movies).
     pub tech: Option<TechInfo>,
@@ -43,6 +44,25 @@ pub struct ItemDetails {
     /// META-042): the frames agreed on its AniList entry, or the user chose
     /// it among the entries they named. The card says so.
     pub recognized_by_frames: bool,
+    /// Which provider each field of the card came from (META-043), in the
+    /// order of the card.
+    pub field_sources: Vec<FieldSource>,
+}
+
+/// The source of one field of a card (META-043).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldSource {
+    /// `title`, `year`, `runtime`, `overview`, `genres`, `people`,
+    /// `poster`, `backdrop`.
+    pub field: String,
+    /// `tmdb`, `wikidata`, `wikipedia`, `commons`, `tvmaze`, `anilist`…
+    pub provider: String,
+    /// Page of the source.
+    pub url: Option<String>,
+    /// Author and licence the source asks to name.
+    pub credit: Option<String>,
+    /// Sources that gave the same value, this one included.
+    pub agreed: u32,
 }
 
 /// A file of a source.
@@ -283,7 +303,12 @@ fn group_assets(conn: &Connection, file_id: i64) -> Result<(Vec<Extra>, Option<F
             duration_ms: duration,
         });
     }
-    // Trailers first, then by name.
+    sort_extras(&mut extras);
+    Ok((extras, logo))
+}
+
+/// Trailers first, then by name.
+fn sort_extras(extras: &mut [Extra]) {
     let order = |t: &str| match t {
         "trailer" => 0,
         "teaser" => 1,
@@ -294,7 +319,59 @@ fn group_assets(conn: &Connection, file_id: i64) -> Result<(Vec<Extra>, Option<F
             .cmp(&order(&b.extra_type))
             .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
     });
-    Ok((extras, logo))
+}
+
+/// What belongs to a show and is no episode of it (BUG-335): openings, bonus
+/// videos, a file without a number (`Show/Pilot.mkv`), trailers in the
+/// folders of the show. Only files the active profile may open.
+fn show_extras(conn: &Connection, work: i64) -> Result<Vec<Extra>, Error> {
+    let mut stmt = conn.prepare_cached(concat!(
+        "SELECT f.source_id, s.uri, f.path, gm.extra_type, f.size_bytes, f.duration_ms
+         FROM matches m
+         JOIN files f ON f.id = m.file_id AND f.missing_since_ms IS NULL
+         JOIN sources s ON s.id = f.source_id
+         LEFT JOIN file_group_members gm ON gm.file_id = f.id
+         WHERE m.work_id = ?1 AND m.state <> 'rejected'
+           AND ifnull(gm.role, '') NOT IN ('sample', 'part')
+           AND NOT EXISTS (SELECT 1 FROM match_episodes me WHERE me.match_id = m.id)
+           AND ",
+        pa_library::file_visible!("f"),
+        "
+         UNION ALL
+         SELECT g.source_id, s.uri, ga.path, ga.extra_type, ga.size_bytes, ga.duration_ms
+         FROM file_groups g
+         JOIN sources s ON s.id = g.source_id
+         JOIN group_assets ga ON ga.group_id = g.id AND ga.role = 'extra'
+         WHERE g.kind <> 'loose' AND ga.file_id IS NULL
+           AND g.id IN (SELECT gm.group_id FROM matches m
+                        JOIN file_group_members gm ON gm.file_id = m.file_id
+                        WHERE m.work_id = ?1 AND m.state <> 'rejected')"
+    ))?;
+    let rows = stmt.query_map([work], |r| {
+        let (source_id, uri, path): (i64, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
+        let file = file_ref(&uri, &path, source_id);
+        Ok(Extra {
+            title: stem(&file.rel_path),
+            file,
+            extra_type: r
+                .get::<_, Option<String>>(3)?
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| "other".to_owned()),
+            size_bytes: r.get(4)?,
+            duration_ms: r.get(5)?,
+        })
+    })?;
+    let mut extras: Vec<Extra> = Vec::new();
+    for e in rows {
+        let e = e?;
+        if !extras.iter().any(|x| x.file == e.file)
+            && crate::profiles::may_open(conn, e.file.source_id, &e.file.rel_path)?
+        {
+            extras.push(e);
+        }
+    }
+    sort_extras(&mut extras);
+    Ok(extras)
 }
 
 fn work_details(conn: &Connection, work: i64, out: &mut ItemDetails) -> Result<(), Error> {
@@ -348,6 +425,21 @@ fn work_details(conn: &Connection, work: i64, out: &mut ItemDetails) -> Result<(
         })?
         .collect::<Result<_, _>>()?;
     let mut stmt = conn.prepare_cached(
+        "SELECT field, provider, url, credit, agreed FROM work_field_sources WHERE work_id = ?1
+         ORDER BY instr('title year runtime overview genres people poster backdrop', field)",
+    )?;
+    out.field_sources = stmt
+        .query_map([work], |r| {
+            Ok(FieldSource {
+                field: r.get(0)?,
+                provider: r.get(1)?,
+                url: r.get(2)?,
+                credit: r.get(3)?,
+                agreed: r.get(4)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    let mut stmt = conn.prepare_cached(
         "SELECT role, name, character, job, provider, person_ref, profile_url
          FROM work_credits WHERE work_id = ?1
          ORDER BY role = 'crew', provider, position",
@@ -393,6 +485,9 @@ impl Catalog {
                     out.local_logo = logo;
                 }
             }
+        }
+        if let ItemRef::Show(w) = item {
+            out.extras = show_extras(&conn, w)?;
         }
         if pa_library::profiles::artwork_hidden(&conn)? {
             out.logo_url = None;

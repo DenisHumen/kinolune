@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 /// A person of the cast (`character`) or crew (`job`).
 class CoreCredit {
@@ -118,6 +118,52 @@ class CoreExtra {
           durationMs == other.durationMs;
 }
 
+/// The source of one field of a card (META-043).
+class CoreFieldSource {
+  /// `title`, `year`, `runtime`, `overview`, `genres`, `people`,
+  /// `poster`, `backdrop`.
+  final String field;
+
+  /// `tmdb`, `wikidata`, `wikipedia`, `commons`, `tvmaze`, `anilist`…
+  final String provider;
+
+  /// Page of the source.
+  final String? url;
+
+  /// Author and licence the source asks to name.
+  final String? credit;
+
+  /// Sources that gave the same value, this one included.
+  final int agreed;
+
+  const CoreFieldSource({
+    required this.field,
+    required this.provider,
+    this.url,
+    this.credit,
+    required this.agreed,
+  });
+
+  @override
+  int get hashCode =>
+      field.hashCode ^
+      provider.hashCode ^
+      url.hashCode ^
+      credit.hashCode ^
+      agreed.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreFieldSource &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          provider == other.provider &&
+          url == other.url &&
+          credit == other.credit &&
+          agreed == other.agreed;
+}
+
 /// A file of a source; network files play through the stream proxy.
 class CoreFileRef {
   final PlatformInt64 sourceId;
@@ -179,6 +225,9 @@ class CoreItemDetails {
   /// says «Распознано по кадрам (trace.moe)».
   final bool recognizedByFrames;
 
+  /// Which provider each field of the card came from (META-043).
+  final List<CoreFieldSource> fieldSources;
+
   const CoreItemDetails({
     required this.genres,
     this.runtimeMs,
@@ -192,6 +241,7 @@ class CoreItemDetails {
     required this.extras,
     this.tech,
     required this.recognizedByFrames,
+    required this.fieldSources,
   });
 
   @override
@@ -207,7 +257,8 @@ class CoreItemDetails {
       credits.hashCode ^
       extras.hashCode ^
       tech.hashCode ^
-      recognizedByFrames.hashCode;
+      recognizedByFrames.hashCode ^
+      fieldSources.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -225,7 +276,8 @@ class CoreItemDetails {
           credits == other.credits &&
           extras == other.extras &&
           tech == other.tech &&
-          recognizedByFrames == other.recognizedByFrames;
+          recognizedByFrames == other.recognizedByFrames &&
+          fieldSources == other.fieldSources;
 }
 
 /// An average user rating, 0–10.

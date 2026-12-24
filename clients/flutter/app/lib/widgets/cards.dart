@@ -18,6 +18,7 @@ import '../screens/quick_look.dart';
 import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
+import 'poster_art.dart';
 import 'card_preview.dart';
 import 'empty_art.dart';
 import 'focusable.dart';
@@ -154,13 +155,7 @@ class PosterCard extends StatelessWidget {
                 final art = WatchedDim(
                   watched: watched,
                   highlighted: active,
-                  child: Artwork(
-                    url: item.posterUrl,
-                    seed: item.id,
-                    style: ArtStyle.poster,
-                    title: item.title,
-                    subtitle: item.year?.toString(),
-                  ),
+                  child: PosterArt(item: item, subtitle: item.year?.toString()),
                 );
                 // UI-057: «Новая серия в чт» / «Сериал завершён».
                 final airing = item.kind == ItemKind.show
@@ -654,11 +649,16 @@ class MediaRow extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  title,
-                  style: theme.textTheme.titleLarge,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                // Its own node, not a part of the card beside it (BUG-341).
+                child: Semantics(
+                  container: true,
+                  header: true,
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleLarge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
               if (onSeeAll != null && !d.isTv)

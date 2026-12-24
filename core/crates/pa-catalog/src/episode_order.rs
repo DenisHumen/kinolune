@@ -22,11 +22,10 @@
 
 use std::collections::HashMap;
 
-use pa_library::progress;
 use pa_library::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::items::{self, Item, ItemRef};
-use crate::progress::{ItemProgress, key_of, profile};
+use crate::progress::{ItemProgress, profile};
 use crate::runtime::{ShowRuntime, show_runtime};
 use crate::{Catalog, Error};
 
@@ -152,12 +151,15 @@ fn stored_order(conn: &Connection, work: i64) -> Result<Option<EpisodeOrder>, Er
     Ok(scheme.as_deref().and_then(EpisodeOrder::from_scheme))
 }
 
-fn episode_progress(conn: &Connection, item: ItemRef) -> Result<Option<ItemProgress>, Error> {
-    let Some((key, _)) = key_of(conn, item)? else {
-        return Ok(None);
-    };
+/// The progress of an episode over all its keys, like [`Catalog::progress`]:
+/// a file watched before it was recognised, or on a device that keys it
+/// differently, is watched here too (BUG-322).
+pub(crate) fn episode_progress(
+    conn: &Connection,
+    item: ItemRef,
+) -> Result<Option<ItemProgress>, Error> {
     Ok(
-        progress::get(conn, profile(conn)?, &key)?.map(|p| ItemProgress {
+        crate::matching::merged(conn, profile(conn)?, item)?.map(|p| ItemProgress {
             item,
             position_ms: i64::try_from(p.position_ms).unwrap_or(i64::MAX),
             duration_ms: p
@@ -230,7 +232,13 @@ pub(crate) fn show_episodes(
             .cmp(&(b.item.season.unwrap_or(1), b.item.episode))
             .then_with(|| a.item.rel_path.cmp(&b.item.rel_path))
     });
-    let runtime = show_runtime(conn, work, order)?;
+    let progress: HashMap<ItemRef, &ItemProgress> = episodes
+        .iter()
+        .filter_map(|e| Some((e.item.id, e.progress.as_ref()?)))
+        .collect();
+    let runtime = show_runtime(conn, work, order, &|id| {
+        Ok(progress.get(&ItemRef::Episode(id)).copied().cloned())
+    })?;
     Ok(ShowEpisodes {
         order,
         available,

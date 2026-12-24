@@ -10,7 +10,9 @@
 //!   nothing stored;
 //! - the main library («Мои видео») has its own folder and never returns
 //!   a personal file's frame;
-//! - deleting the library deletes its frames.
+//! - deleting the library deletes its frames;
+//! - a film without a poster shows a frame of its file once the providers
+//!   were asked (META-043).
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -257,4 +259,41 @@ fn a_frame_is_made_for_an_unlocked_library_and_refused_for_a_locked_one() {
     cat.delete_personal_library(family).unwrap();
     assert!(!frames_dir.exists(), "the frames went with the library");
     assert!(dir.path().join("frames").join("main").exists());
+}
+
+#[test]
+fn a_title_gets_a_frame_only_after_the_providers_were_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    media(&root, "Movies/The Salt Road (1974).mkv", 1);
+    media(&root, "Shows/Harbour Lights/Harbour Lights S01E01.mkv", 2);
+    media(&root, "Shows/Harbour Lights/Harbour Lights S01E02.mkv", 3);
+    let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+    cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    let movie = cat.movies().unwrap()[0].id;
+    let show = cat.shows().unwrap()[0].id;
+
+    let frames = Frames::default();
+    assert_eq!(cat.title_frame(movie, &frames).unwrap(), None);
+    assert_eq!(frames.opened.load(Ordering::Relaxed), 0, "nothing was read");
+
+    let conn = pa_library::open(cat.path()).unwrap();
+    conn.execute(
+        "INSERT INTO work_metadata (work_id, language, outcome, fetched_at_ms)
+         SELECT id, 'en-US', 'not_found', 1 FROM works",
+        [],
+    )
+    .unwrap();
+    for title in [movie, show] {
+        let jpeg = cat.title_frame(title, &frames).unwrap().expect("a frame");
+        assert_eq!(&jpeg[..2], &[0xFF, 0xD8], "a JPEG");
+        assert_eq!(cat.title_frame(title, &frames).unwrap(), Some(jpeg));
+    }
+    // One file each: the show's first episode; then from the cache.
+    assert_eq!(frames.opened.load(Ordering::Relaxed), 2);
+    // An episode has its own still or its show's art.
+    let episode = cat.episodes(show).unwrap()[0].id;
+    assert_eq!(cat.title_frame(episode, &frames).unwrap(), None);
 }

@@ -402,91 +402,100 @@ class DownloadsSpaceCard extends StatelessWidget {
       key: const ValueKey('downloads-space'),
       padding: const EdgeInsets.all(18),
       borderRadius: BorderRadius.circular(d.panelRadius * .75),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            header: true,
-            child: Row(
-              children: [
-                Icon(
-                  Icons.storage_rounded,
-                  size: 22,
-                  color: KColors.accentSoft,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    l.downloadsSpaceTitle,
-                    style: theme.textTheme.titleLarge,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          if (volume) ...[
-            _SpaceBar(used: used, other: other, free: free),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 16,
-              runSpacing: 6,
-              children: [
-                _Legend(KColors.accent, l.downloadsSpaceDownloads(size(used))),
-                _Legend(
-                  KColors.textTertiary,
-                  l.downloadsSpaceOther(size(other)),
-                ),
-                _Legend(KColors.stroke, l.downloadsSpaceFree(size(free))),
-              ],
-            ),
-            if (lowSpace(free, total)) ...[
-              const SizedBox(height: 10),
-              Row(
-                key: const ValueKey('downloads-space-low'),
-                crossAxisAlignment: CrossAxisAlignment.start,
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Row(
                 children: [
-                  const Icon(
-                    Icons.warning_amber_rounded,
-                    size: 18,
-                    color: KColors.live,
+                  Icon(
+                    Icons.storage_rounded,
+                    size: 22,
+                    color: KColors.accentSoft,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      l.downloadsSpaceLow,
-                      style: theme.textTheme.bodySmall,
+                      l.downloadsSpaceTitle,
+                      style: theme.textTheme.titleLarge,
                     ),
                   ),
                 ],
               ),
-            ],
-          ] else
+            ),
+            const SizedBox(height: 14),
+            if (volume) ...[
+              _SpaceBar(used: used, other: other, free: free),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 16,
+                runSpacing: 6,
+                children: [
+                  _Legend(
+                    KColors.accent,
+                    l.downloadsSpaceDownloads(size(used)),
+                  ),
+                  _Legend(
+                    KColors.textTertiary,
+                    l.downloadsSpaceOther(size(other)),
+                  ),
+                  _Legend(KColors.stroke, l.downloadsSpaceFree(size(free))),
+                ],
+              ),
+              if (lowSpace(free, total)) ...[
+                const SizedBox(height: 10),
+                Row(
+                  key: const ValueKey('downloads-space-low'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      size: 18,
+                      color: KColors.live,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l.downloadsSpaceLow,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ] else
+              Text(
+                l.offlineUsageNoVolume(size(used)),
+                style: theme.textTheme.bodySmall,
+              ),
+            const SizedBox(height: 14),
             Text(
-              l.offlineUsageNoVolume(size(used)),
-              style: theme.textTheme.bodySmall,
-            ),
-          const SizedBox(height: 14),
-          Text(
-            days == null ? l.downloadsCleanupOff : l.downloadsCleanupRule(days),
-            key: const ValueKey('downloads-cleanup-rule'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: KColors.textSecondary,
-            ),
-          ),
-          if (watched.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: KButton(
-                key: const ValueKey('downloads-delete-watched-now'),
-                icon: Icons.auto_delete_outlined,
-                label: l.downloadsDeleteWatched(watched.length),
-                onPressed: () => _deleteWatched(context, watched),
+              days == null
+                  ? l.downloadsCleanupOff
+                  : l.downloadsCleanupRule(days),
+              key: const ValueKey('downloads-cleanup-rule'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: KColors.textSecondary,
               ),
             ),
+            if (watched.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: KButton(
+                  key: const ValueKey('downloads-delete-watched-now'),
+                  icon: Icons.auto_delete_outlined,
+                  label: l.downloadsDeleteWatched(watched.length),
+                  onPressed: () => _deleteWatched(context, watched),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

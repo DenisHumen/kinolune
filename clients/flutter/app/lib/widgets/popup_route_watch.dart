@@ -17,7 +17,11 @@ class PopupRouteWatch extends NavigatorObserver {
 
   static final Set<Route<dynamic>> _routes = {};
 
+  /// A navigator that goes away with a popup open does not report it.
+  static void _forgetGone() => _routes.removeWhere((r) => r.navigator == null);
+
   static void _sync() {
+    _forgetGone();
     if (open.value == _routes.length) return;
     // Pushes and pops are reported during the navigator's build.
     SchedulerBinding.instance
@@ -33,6 +37,13 @@ class PopupRouteWatch extends NavigatorObserver {
   static void _drop(Route<dynamic>? r) {
     if (r != null) _routes.remove(r);
     _sync();
+  }
+
+  /// Whether a popup other than [own] is on top; [own] is the route of the
+  /// widget that asks, which may be a popup itself.
+  static bool covers(Route<dynamic>? own) {
+    _forgetGone();
+    return _routes.isNotEmpty && _routes.last != own;
   }
 
   /// Forgets every route (tests).
@@ -59,4 +70,44 @@ class PopupRouteWatch extends NavigatorObserver {
     _drop(oldRoute);
     _add(newRoute);
   }
+}
+
+/// A card that floats over the page without a route of its own: a notice,
+/// the update card. A trailer in the page's banner steps aside while one is
+/// there, because a desktop's native web view lies over Flutter and would
+/// hide the card (BUG-299).
+class FloatingCard extends StatefulWidget {
+  const FloatingCard({super.key, required this.child});
+
+  /// The cards shown now.
+  static final ValueNotifier<int> shown = ValueNotifier<int>(0);
+
+  final Widget child;
+
+  @override
+  State<FloatingCard> createState() => _FloatingCardState();
+}
+
+class _FloatingCardState extends State<FloatingCard> {
+  static void _add(int n) {
+    // Cards come and go during a build.
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) => FloatingCard.shown.value += n)
+      ..ensureVisualUpdate();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _add(1);
+  }
+
+  @override
+  void dispose() {
+    _add(-1);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
