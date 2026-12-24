@@ -515,13 +515,26 @@ Future<bool> showPinDialog(
         onCancel: () => Navigator.pop(c, false),
         onSubmit: (pin) async {
           final r = await check(pin);
-          if (r == PinCheck.ok && c.mounted) Navigator.pop(c, true);
+          if (r == PinCheck.ok && c.mounted) _closePad(c);
           return r;
         },
       ),
     ),
   );
   return ok ?? false;
+}
+
+/// Closes the pad of [c] and nothing else. BUG-267: the check may switch the
+/// profile, and a link or a tap that waited for it opens its page above the
+/// pad before the check returns.
+void _closePad(BuildContext c) {
+  final pad = ModalRoute.of(c);
+  if (pad == null || !pad.isActive) return;
+  if (pad.isCurrent) {
+    Navigator.pop(c, true);
+  } else {
+    Navigator.of(c).removeRoute(pad, true);
+  }
 }
 
 /// Asks for a new PIN twice; null if cancelled.

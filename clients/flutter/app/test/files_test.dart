@@ -482,6 +482,38 @@ void main() {
       await _shot(t, 'phone-personal-files');
     });
 
+    // BUG-267.
+    testWidgets('the files of a library close when it locks, not while a '
+        'file is being picked', (t) async {
+      final env = await _open(t, section: Section.personal);
+      await env.personal.unlock(1, '2468');
+      await _tapKey(t, 'personal-library-1', 8);
+      await _tapKey(t, 'personal-files', 8);
+      expect(_key('files-page'), findsOneWidget);
+
+      // Android's picker is another app: the library locks meanwhile.
+      pickUploads = ({required bool media, String? title}) async {
+        await env.personal.lockAll();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        return [const UploadRequest('/cache/VID_1.mp4', ownedCopy: true)];
+      };
+      await _tapKey(t, 'files-upload', 20);
+      expect(env.files.exists(env.nas, 'Kinolune/Семья/VID_1.mp4'), isTrue);
+      expect(_key('files-page'), findsNothing);
+
+      // A dialog that names a file goes too.
+      await env.personal.unlock(1, '2468');
+      await settle(t, 4);
+      await _tapKey(t, 'personal-library-1', 8);
+      await _tapKey(t, 'personal-files', 8);
+      await _menu(t, 'Kinolune/Семья/VID_1.mp4', 'rename');
+      expect(_key('files-name'), findsOneWidget);
+      await env.personal.lockAll();
+      await settle(t, 8);
+      expect(_key('files-name'), findsNothing);
+      expect(_key('files-page'), findsNothing);
+    });
+
     testWidgets('the first upload makes «Личное» when there is none', (
       t,
     ) async {
