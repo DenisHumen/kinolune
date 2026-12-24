@@ -21,4 +21,4 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20
 
 
 ────────────────────────────────────────────────────────────────────────────────
-Tab field · Enter log in · F2 language · Alt+F2 command line
+Tab field · Enter log in · F2 language · F3 command line

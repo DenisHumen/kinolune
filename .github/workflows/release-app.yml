@@ -62,7 +62,7 @@ concurrency:
 
 env:
   # Keep in sync with flutter.yml.
-  FLUTTER_VERSION: "3.50.0"
+  FLUTTER_VERSION: "3.50.4"
   APP_DIR: clients/flutter/app
   # GitHub Releases ship the full flavor (ADR-0007, CORE-013): Dart through
   # --dart-define, the Rust core through the pa_core build hook. Store

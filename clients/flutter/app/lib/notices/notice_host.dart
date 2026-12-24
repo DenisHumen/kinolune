@@ -466,7 +466,8 @@ class _NoticeCardState extends State<_NoticeCard> {
     final k = e.logicalKey;
     if (k == LogicalKeyboardKey.escape ||
         k == LogicalKeyboardKey.goBack ||
-        k == LogicalKeyboardKey.browserBack) {
+        k == LogicalKeyboardKey.browserBack ||
+        k == LogicalKeyboardKey.gameButtonB) {
       if (e is KeyDownEvent) widget.onDismiss();
       return KeyEventResult.handled;
     }

@@ -114,6 +114,7 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
     private var stalls: UInt32 = 0
     private var droppedFrames: UInt64 = 0
     private var lastPositionAt = Date.distantPast
+    private var clockWatch = 0
     private var timeObserver: Any?
     private var itemObservations: [NSKeyValueObservation] = []
     private var itemNotifications: [NSObjectProtocol] = []
@@ -297,7 +298,7 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
             startSeek(seekMs)
         }
         if pending.play {
-            player.rate = Float(rate)
+            runClock()
             emit(.playingChanged(playing: true))
         }
     }
@@ -329,7 +330,7 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
         switch (state.repeat, isLast) {
         case (.one, _):
             startSeek(0)
-            player.rate = Float(rate)
+            runClock()
         case (.off, true):
             player.pause()
             emit(.position(positionMs: state.durationMs, bufferedMs: state.durationMs))
@@ -359,6 +360,36 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
         }
         let buffered = state.durationMs > 0 ? min(max(target, state.bufferedMs), state.durationMs) : max(target, state.bufferedMs)
         emit(.position(positionMs: target, bufferedMs: buffered))
+    }
+
+    /// Plays at `rate`. After quick changes of the speed AVPlayer now and then
+    /// says «playing» with its clock at a stop, and only a pause gets it going
+    /// again (BUG-300): that is looked for a little later.
+    private func runClock() {
+        player.rate = Float(rate)
+        clockWatch += 1
+        watchClock(clockWatch, after: 2)
+    }
+
+    /// The wait doubles: an AirPlay speaker may take seconds to start, and a
+    /// pause in the middle of that begins it anew.
+    private func watchClock(_ watch: Int, after seconds: Double) {
+        queue.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, !self.closed, watch == self.clockWatch, self.load == nil, self.current.playing,
+                  let timebase = self.player.currentItem?.timebase, CMTimebaseGetRate(timebase) == 0 else { return }
+            switch self.player.timeControlStatus {
+            case .waitingToPlayAtSpecifiedRate:
+                self.watchClock(watch, after: seconds)
+            case .playing where seconds < 10:
+                if !self.seeking, !self.player.isExternalPlaybackActive {
+                    self.player.rate = 0
+                    self.player.rate = Float(self.rate)
+                }
+                self.watchClock(watch, after: seconds * 2)
+            default:
+                break
+            }
+        }
     }
 
     /// Current playback time in ms, clamped to the duration.
@@ -749,7 +780,7 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
             if state.completed {
                 startSeek(0)
             }
-            player.rate = Float(rate)
+            runClock()
             if !state.playing {
                 emit(.playingChanged(playing: true))
             }
@@ -799,7 +830,7 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
             }
             self.rate = rate
             if load == nil, current.playing {
-                player.rate = Float(rate)
+                runClock()
             }
             emit(.rateChanged(rate: rate))
         }

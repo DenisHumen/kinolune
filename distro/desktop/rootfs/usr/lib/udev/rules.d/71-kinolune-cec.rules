@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-042: every HDMI-CEC adapter joins the bus, see kinolune-cec@.service.
+SUBSYSTEM=="cec", KERNEL=="cec[0-9]*", ACTION!="remove", TAG+="systemd", ENV{SYSTEMD_WANTS}+="kinolune-cec@%k.service"

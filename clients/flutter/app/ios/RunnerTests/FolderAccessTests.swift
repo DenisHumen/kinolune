@@ -43,6 +43,28 @@ struct FolderBookmarksTests {
     #expect(FolderBookmarks(defaults: defaults).open().isEmpty)
   }
 
+  /// BUG-266: the first answer may come too late for the start of the app.
+  @Test func aMovedFolderIsToldAgainWhileItIsOpen() throws {
+    FolderBookmarks(defaults: defaults).keep(films)
+    try FileManager.default.moveItem(at: films, to: root.appendingPathComponent("Movies"))
+    let bookmarks = FolderBookmarks(defaults: defaults)
+    let first = bookmarks.open()
+    #expect(first.count == 1)
+    #expect(bookmarks.open() == first)
+    bookmarks.follow(first)
+    #expect(bookmarks.open().isEmpty)
+  }
+
+  /// BUG-266: open, taken away and found at another path (a drive that was
+  /// connected again), all in one run of the app.
+  @Test func anOpenFolderThatWentAwayIsFoundAgain() throws {
+    let bookmarks = FolderBookmarks(defaults: defaults)
+    bookmarks.keep(films)
+    #expect(bookmarks.open().isEmpty)
+    try FileManager.default.moveItem(at: films, to: root.appendingPathComponent("Movies"))
+    #expect(bookmarks.open()[films.path]?.hasSuffix("/Movies") == true)
+  }
+
   @Test func aLostFolderStaysAndAForgottenOneGoes() throws {
     let bookmarks = FolderBookmarks(defaults: defaults)
     bookmarks.keep(films)

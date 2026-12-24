@@ -39,6 +39,13 @@ class MainActivity : FlutterActivity() {
 
     override fun shouldDestroyEngineWithHost(): Boolean = false
 
+    // DSN-058: the mark of the first picture has done its work; behind a rotation or the keyboard only the dark
+    // background may show.
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        window.setBackgroundDrawableResource(R.color.ic_launcher_background)
+    }
+
     // The channel `app.kinolune/device` lives on the engine (KinoluneEngine): it outlives this activity and also
     // starts without one for the background downloads (ADR-0072).
 
