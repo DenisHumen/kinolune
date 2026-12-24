@@ -200,6 +200,10 @@ RUN set -eux; \
         "${ALPHA_OS_VERSION}" "${ALPHA_IMAGE_REPO}" "${policy}" "$(rpm -q --qf '%{version}' kinolune)" \
         > /usr/share/alpha/version; \
     systemctl mask bootc-fetch-apply-updates.timer bootc-fetch-apply-updates.service; \
+    # systemd puts an automount over the /boot of ostree. At shutdown it may go
+    # away before ostree-finalize-staged needs it ("Remounting /boot read-write:
+    # Invalid argument"), and the update is lost without a word.
+    systemctl mask boot.automount; \
     # The wizard of Plasma shows the Fedora name and takes over the first start.
     systemctl mask plasma-setup.service; \
     # One entry in the session list: kinolune-session opens Plasma itself.
