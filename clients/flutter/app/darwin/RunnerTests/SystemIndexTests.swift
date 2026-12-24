@@ -146,6 +146,25 @@ struct SystemIndexTests {
     #expect(await call(bridge, "update", ["items": [renamed]]) as? [String] == [])
   }
 
+  /// The name is known at once, the poster only later.
+  @Test func siriHearsOfALatePoster() async throws {
+    defer { try? store.clear() }
+    let bridge = self.bridge
+    _ = await call(bridge, "update", ["items": [film("a", "First")], "suggested": ["a"]])
+    #expect(told.value == 1)
+
+    var item = film("a", "First", art: "p1")
+    item["poster"] = FlutterStandardTypedData(bytes: try picture())
+    _ = await call(bridge, "update", ["items": [item]])
+    #expect(told.value == 2)
+    _ = await call(bridge, "update", ["items": [film("a", "First", art: "p1")]])
+    #expect(told.value == 2)
+
+    // Nobody asked for this one.
+    _ = await call(bridge, "update", ["items": [film("b", "Second")]])
+    #expect(told.value == 2)
+  }
+
   @Test func clearLeavesNothingEvenWithoutSpotlight() async throws {
     let bridge = self.bridge
     _ = await call(bridge, "update", ["items": [film("a", "First")], "suggested": ["a"]])
