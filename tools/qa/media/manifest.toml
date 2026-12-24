@@ -337,6 +337,42 @@ expect = { duration = 2.0 }
 streams = [{ type = "video", codec = "hevc", codec_tag = "hvc1", side_data = ["DOVI configuration record"], dv_profile = 8, dv_compat = 1 }]
 
 [[file]]
+id = "hdr-dv-p7-mel-mkv"
+path = "synthetic/hdr/dv-p7-mel-hevc-1080p.mkv"
+recipe = "hdr-dv-p7"
+what = "Dolby Vision 7 MEL в одной дорожке: база HDR10, пустой слой улучшения (NAL 63), RPU"
+used_by = ["PLAY-APL-007"]
+expect = { duration = 2.0 }
+streams = [{ type = "video", codec = "hevc", color_transfer = "smpte2084", side_data = ["DOVI configuration record"], dv_profile = 7 }]
+
+[[file]]
+id = "hdr-dv-p7-fel-mkv"
+path = "synthetic/hdr/dv-p7-fel-hevc-1080p.mkv"
+recipe = "hdr-dv-p7"
+what = "Dolby Vision 7 FEL в одной дорожке: слой улучшения с остатком картинки"
+used_by = ["PLAY-APL-007"]
+expect = { duration = 2.0 }
+streams = [{ type = "video", codec = "hevc", color_transfer = "smpte2084", side_data = ["DOVI configuration record"], dv_profile = 7 }]
+
+[[file]]
+id = "hdr-dv-p7-no-rpu-mkv"
+path = "synthetic/hdr/dv-p7-no-rpu-hevc-1080p.mkv"
+recipe = "hdr-dv-p7"
+what = "Запись о Dolby Vision 7, а RPU нет: играет как HDR10"
+used_by = ["PLAY-APL-007"]
+expect = { duration = 2.0 }
+streams = [{ type = "video", codec = "hevc", color_transfer = "smpte2084", side_data = ["DOVI configuration record"], dv_profile = 7 }]
+
+[[file]]
+id = "hdr-dv-p7-dual-m2ts"
+path = "synthetic/hdr/dv-p7-fel-dual-hevc-1080p.m2ts"
+recipe = "hdr-dv-p7"
+what = "Dolby Vision 7 FEL в двух дорожках, PID как на диске Blu-ray (0x1011, 0x1015)"
+used_by = ["PLAY-APL-007"]
+expect = { duration = 2.0 }
+streams = [{ type = "video", codec = "hevc" }, { type = "video", codec = "hevc" }]
+
+[[file]]
 id = "hdr-dv-p84-mp4"
 path = "synthetic/hdr/dv-p8.4-hlg-hevc-1080p.mp4"
 recipe = "hdr-dv-p84"
