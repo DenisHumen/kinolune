@@ -41,6 +41,7 @@ on:
       - "clients/apple/TVApp/project.yml"
       - "config/**"
       - "tools/remote-config/**"
+      - "tools/hash-dataset/tests/votes.txt"
       - "tools/qa/media/**"
       - "docs/dev/db.md"
       - "tools/ci/prebuilt.sh"
@@ -76,7 +77,7 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: Plan Rust tests
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
-    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr-light"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -114,7 +115,7 @@ jobs:
     name: rustfmt
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
-    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr-light"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -339,7 +340,7 @@ jobs:
     if: ${{ (always()) && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     needs: [plan, fmt, clippy, test, test-os]
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
-    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr-light"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: Check that every job passed or was skipped

@@ -18,6 +18,7 @@ import '../sources/server_family.dart' show isFamilyItem;
 import '../subtitles/online_subtitles.dart';
 import '../sync/handoff_ui.dart';
 import '../trakt/trakt_link.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/format.dart';
 import 'family_sources_sheet.dart' show openFamilyTitle;
 import 'library_lists_ui.dart';
@@ -75,6 +76,9 @@ import '../widgets/k_overlays.dart';
 /// Without [askVersion] a movie with several versions plays its default one:
 /// another device asked for it (EXT-002).
 ///
+/// [then]: what plays after it (a playlist, UI-083) instead of the next
+/// episode of the show.
+///
 /// [opened] (UI-079): the files the user opened together, this item first;
 /// they play one after another instead of the next episode. [wanted]: false
 /// once a newer file was opened while this one was being prepared.
@@ -87,6 +91,7 @@ Future<void> playVideo(
   bool fromStart = false,
   ServerTranscode? transcode,
   bool askVersion = true,
+  List<LibraryItem>? then,
 }) async {
   // SRV-025: a title only the user's servers have picks its server.
   if (isFamilyItem(original)) return openFamilyTitle(context, original);
@@ -172,11 +177,29 @@ Future<void> playVideo(
   // (read before the player opens, so the first audio starts right).
   final passthrough = AudioPassthrough(mode: services.audioOutputMode.value);
   await passthrough.prepare();
+  // PLAY-012: the OSD's cast button reads the engine's position.
+  final engineRef = _EngineRef()..item = item;
+  final loadNext = opened.length > 1
+      ? _openedLoader(
+          services,
+          l,
+          opened.sublist(1),
+          reporter,
+          engineRef,
+          trakt,
+        )
+      : await _nextLoader(
+          services,
+          l,
+          item,
+          reporter,
+          playing: engineRef,
+          trakt: trakt,
+          then: then,
+        );
   if (!context.mounted) return;
   if (wanted != null && !wanted()) return;
   handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
-  // PLAY-012: the OSD's cast button reads the engine's position.
-  final engineRef = _EngineRef()..item = item;
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
@@ -207,16 +230,7 @@ Future<void> playVideo(
                     ),
                   ),
                 ],
-          loadNext: opened.length > 1
-              ? _openedLoader(
-                  services,
-                  l,
-                  opened.sublist(1),
-                  reporter,
-                  engineRef,
-                  trakt,
-                )
-              : _nextLoader(services, l, item, reporter, engineRef, trakt),
+          loadNext: loadNext,
           // QA-015: off only stops the countdown; «Далее» stays.
           continuousPlayback: services.continuousPlayback.value,
           subtitleSettings: services.subtitleSettings,
@@ -504,7 +518,7 @@ Future<void> playWithServerTranscode(
           child: Text(l.detailTranscodeHint),
         ),
         for (final (i, bitrate) in serverTranscodeSteps.indexed)
-          SimpleDialogOption(
+          DialogOption(
             key: ValueKey('server-transcode-$i'),
             onPressed: () =>
                 Navigator.pop(context, ServerTranscode(maxBitrate: bitrate)),
@@ -667,27 +681,56 @@ class ProgressWriter {
   }
 }
 
-/// Up Next for an episode: the next one of its show, from its saved
-/// position if it is in progress. With continuous playback off (Settings →
+/// Up Next: the next episode of the show, from its saved position if it is
+/// in progress; after the last one, and after a movie, the next title of the
+/// franchise (META-044). With continuous playback off (Settings →
 /// Playback, UI-016) the card still comes, without the countdown (QA-015).
-Future<UpNextItem?> Function()? _nextLoader(
+/// With [then] it is the first of those instead.
+Future<Future<UpNextItem?> Function()?> _nextLoader(
   AppServices services,
   AppLocalizations l,
   LibraryItem item,
-  JellyfinReporter reporter, [
+  JellyfinReporter reporter, {
   _EngineRef? playing,
   TraktScrobbler? trakt,
-]) {
-  if (item.kind != ItemKind.episode) return null;
+  List<LibraryItem>? then,
+}) async {
   final library = services.library;
+  final franchises = library is LibraryFranchises
+      ? library as LibraryFranchises
+      : null;
+  // A playlist goes on in its own order (UI-083), past what cannot play.
+  final rest = then?.skipWhile((i) => i.unplayable != null).toList();
+  final episode = item.kind == ItemKind.episode;
+  if (rest != null) {
+    if (rest.isEmpty) return null;
+  } else if (!episode &&
+      // Only a movie something follows gets a loader: after any other one the
+      // player plays it again.
+      (item.kind != ItemKind.movie ||
+          await franchises?.franchiseNext(item.id) == null)) {
+    return null;
+  }
   return () async {
-    final next = await library.nextEpisode(item.id);
+    final own =
+        rest?.first ?? (episode ? await library.nextEpisode(item.id) : null);
+    final other = own == null ? await franchises?.franchiseNext(item.id) : null;
+    final next = own ?? other?.play;
     if (next == null) return null;
     final start = resumePositionMs(await library.progress(next.id));
     return UpNextItem(
       request: await _request(services, l, next, start, eager: false),
       onProgress: _saver(services, next, reporter, playing, trakt),
-      loadNext: _nextLoader(services, l, next, reporter, playing, trakt),
+      loadNext: await _nextLoader(
+        services,
+        l,
+        next,
+        reporter,
+        playing: playing,
+        trakt: trakt,
+        then: rest?.sublist(1),
+      ),
+      franchiseTitle: other?.title.title,
     );
   };
 }

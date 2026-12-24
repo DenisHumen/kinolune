@@ -172,6 +172,12 @@ enum SyncErrorCode {
   notFound,
   alreadyPaired,
   refused,
+
+  /// The own server syncs other devices already (SYNC-023).
+  serverInUse,
+
+  /// The own server has no TLS (SYNC-023).
+  insecure,
   unavailable,
   other,
 }
@@ -189,6 +195,8 @@ class SyncException implements Exception {
     'not_found' => SyncErrorCode.notFound,
     'already_paired' => SyncErrorCode.alreadyPaired,
     'refused' || 'unknown_device' => SyncErrorCode.refused,
+    'server_in_use' => SyncErrorCode.serverInUse,
+    'insecure' => SyncErrorCode.insecure,
     'secrets' => SyncErrorCode.unavailable,
     _ => SyncErrorCode.other,
   };
@@ -710,6 +718,18 @@ abstract class DeviceSync {
   /// the typed 6-digit code. Returns that device.
   Future<SyncDevice> join(String input);
 
+  /// Connects the user's own server [serverId] at [address] (SYNC-023) with
+  /// the one-time [code] of its owner: the family then syncs through
+  /// it. For a server of the family only the address is
+  /// kept, the code is not used. Fails with [SyncErrorCode.serverInUse]
+  /// when both the server and this device have other devices.
+  Future<SyncDevice> connectServer({
+    required String serverId,
+    required String address,
+    String? fingerprint,
+    required String code,
+  });
+
   /// Removes [deviceId] from the family; this device's id leaves it.
   Future<void> unpair(String deviceId);
 
@@ -910,6 +930,13 @@ class NoDeviceSync implements DeviceSync {
   Future<void> cancelInvite() async {}
   @override
   Future<SyncDevice> join(String input) async => throw _off;
+  @override
+  Future<SyncDevice> connectServer({
+    required String serverId,
+    required String address,
+    String? fingerprint,
+    required String code,
+  }) async => throw _off;
   @override
   Future<void> unpair(String deviceId) async => throw _off;
   @override
@@ -1314,6 +1341,23 @@ class CoreDeviceSync implements DeviceSync {
   @override
   Future<SyncDevice> join(String input) =>
       _call(() async => _device(await _core.join(input: input)));
+
+  @override
+  Future<SyncDevice> connectServer({
+    required String serverId,
+    required String address,
+    String? fingerprint,
+    required String code,
+  }) => _call(
+    () async => _device(
+      await _core.connectServer(
+        serverId: serverId,
+        address: address,
+        fingerprint: fingerprint,
+        code: code,
+      ),
+    ),
+  );
 
   @override
   Future<void> unpair(String deviceId) =>
