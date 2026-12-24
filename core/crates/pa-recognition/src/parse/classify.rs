@@ -1111,6 +1111,10 @@ fn is_episode_word_after(lower: &str) -> bool {
         "серия"
             | "серии"
             | "эпизод"
+            | "серія"
+            | "серії"
+            | "серій"
+            | "епізод"
             | "seriya"
             | "serii"
             | "seriia"
@@ -1250,10 +1254,10 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
                         version: None,
                     })
                 }
-                "episode" | "ep" | "e" | "серия" | "серии" | "эпизод" | "session" | "folge"
-                | "seriya" | "serii" | "seriia" | "serija" | "episodio" | "capitulo"
-                | "capítulo" | "cap" | "aflevering" | "episodul" | "épisode" | "odcinek"
-                | "afsnit" | "jakso" | "avsnitt" => next_num
+                "episode" | "ep" | "e" | "серия" | "серии" | "эпизод" | "серія" | "серії"
+                | "епізод" | "session" | "folge" | "seriya" | "serii" | "seriia" | "serija"
+                | "episodio" | "capitulo" | "capítulo" | "cap" | "aflevering" | "episodul"
+                | "épisode" | "odcinek" | "afsnit" | "jakso" | "avsnitt" => next_num
                     .as_ref()
                     .filter(|n| n.year_like.is_none())
                     .map(|n| Tag::SeasonEp {
@@ -1264,7 +1268,7 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
                 // `Kill Bill - Volume 2` is a title; only the short forms are release info.
                 "vol" | "том" => small(&next_num, 99).map(|_| Tag::Other),
                 // `серии 1-8 из 10`, `[11 из 11]`: the total after a number is dropped.
-                "из" | "of" | "de" | "di" | "van" | "din" | "von" | "от"
+                "из" | "of" | "de" | "di" | "van" | "din" | "von" | "от" | "з" | "із"
                     if out
                         .iter()
                         .rev()
@@ -1274,7 +1278,7 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
                 {
                     Some(Tag::Consumed)
                 }
-                "part" | "pt" | "cd" | "disc" | "disk" | "часть" => {
+                "part" | "pt" | "cd" | "disc" | "disk" | "часть" | "частина" => {
                     small(&next_num, 20).filter(|&p| p >= 1).map(Tag::Part)
                 }
                 "ova" | "oad" | "ona" | "sp" | "special" | "ncop" | "nced" => small(&next_num, 999)
@@ -1306,8 +1310,9 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
                             .filter(|_| !t.text.contains(['.']) || core(&t.text) != t.text)
                             .map(Tag::Season)
                     }
-                    "серия" | "серии" | "эпизод" | "seriya" | "serii" | "seriia" | "serija"
-                    | "rész" | "bolum" | "bölüm" | "folge" | "episode" | "episodio" => prev_num
+                    "серия" | "серии" | "эпизод" | "серія" | "серії" | "серій" | "епізод"
+                    | "seriya" | "serii" | "seriia" | "serija" | "rész" | "bolum" | "bölüm"
+                    | "folge" | "episode" | "episodio" => prev_num
                         .as_ref()
                         .filter(|n| n.year_like.is_none())
                         .map(|n| n.values.clone())

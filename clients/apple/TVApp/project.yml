@@ -47,7 +47,7 @@ targets:
       - path: Sources
       # TV-010: the snapshot and links shared with the Top Shelf extension.
       - path: Shared
-      # App icon and Top Shelf (logo v2, DSN-027): layered brand assets copied from
+      # App icon and Top Shelf (logo v3, DSN-058): layered brand assets copied from
       # design/brand/export/apple/tvos by `npm run brand:apply` in design/. Do not edit.
       # BUG-132: and the strings in Russian and Ukrainian (English only has
       # plurals). The folder, not each *.lproj: XcodeGen makes localized files
