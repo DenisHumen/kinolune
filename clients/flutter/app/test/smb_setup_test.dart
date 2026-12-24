@@ -288,10 +288,12 @@ void main() {
       await t.tap(find.text('Home NAS'));
       await settle(t, 6);
       expect(find.text(en.sourcesSmbSetupStep(2, 3)), findsOneWidget);
-      expect(
-        find.text(en.sourcesSmbSetupLoginHeading('192.168.1.10')),
-        findsOne,
-      );
+      // BUG-301: by the name it was found, not by its address.
+      expect(find.text(en.sourcesSmbSetupLoginHeading('Home NAS')), findsOne);
+      await _tapKey(t, 'smb-guest');
+      await _tapKey(t, 'smb-connect');
+      await _tapKey(t, 'smb-share-public');
+      expect(find.text('Home NAS › public'), findsOneWidget);
     });
 
     testWidgets('guest sees the open folders only', (t) async {
