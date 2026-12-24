@@ -47,27 +47,30 @@ class _Harness {
   /// The positions episode 3 reported (BUG-112).
   final reported = <int>[];
 
-  Widget screen(PlayRequest request, {Duration? refresh}) => MaterialApp(
-    locale: const Locale('ru'),
-    supportedLocales: PaPlayerStrings.supportedLocales,
-    localizationsDelegates: const [
-      PaPlayerStrings.delegate,
-      ...GlobalMaterialLocalizations.delegates,
-    ],
-    home: PlayerScreen(
-      request: request,
-      onProgress: (position, _) => reported.add(position),
-      engineFactory: ({bool video = true}) => engine,
-      loadNext: loadNext,
-      skipSegmentsRefresh: refresh ?? const Duration(seconds: 15),
-    ),
-  );
+  Widget screen(PlayRequest request, {Duration? refresh, bool tv = false}) =>
+      MaterialApp(
+        locale: const Locale('ru'),
+        supportedLocales: PaPlayerStrings.supportedLocales,
+        localizationsDelegates: const [
+          PaPlayerStrings.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        home: PlayerScreen(
+          request: request,
+          onProgress: (position, _) => reported.add(position),
+          engineFactory: ({bool video = true}) => engine,
+          loadNext: loadNext,
+          tvLayout: tv,
+          skipSegmentsRefresh: refresh ?? const Duration(seconds: 15),
+        ),
+      );
 
   Future<void> open(
     WidgetTester t,
     _Device device, {
     List<SkipSegment> segments = const [_opening, _ending],
     int startMs = 0,
+    bool tvLayout = false,
   }) async {
     t.view.physicalSize = device.size;
     t.view.devicePixelRatio = device.ratio;
@@ -80,6 +83,7 @@ class _Harness {
           startPositionMs: startMs,
           skipSegments: segments,
         ),
+        tv: tvLayout,
       ),
     );
     await t.pump(const Duration(milliseconds: 300));
@@ -134,6 +138,26 @@ void main() {
       await t.pump();
       expect(h.seeks.last, 'seek:151000');
       expect(find.text('Пропустить опенинг'), findsNothing);
+      await _close(t);
+    });
+
+    testWidgets('BUG-288: ${device.name}: nothing stands on the bar', (
+      t,
+    ) async {
+      final h = _Harness()..loadNext = () async => _next();
+      await h.open(t, device, startMs: 70000, tvLayout: device == _Device.tv);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp); // brings the bar
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      final bar = find.byKey(const ValueKey('osd-bar'));
+      final skip = find.byKey(const ValueKey('osd-skip-segment'));
+      expect(t.getRect(skip).bottom, lessThan(t.getRect(bar).top));
+      await h.engine.seek(const Duration(minutes: 21, seconds: 55));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      final card = t.getRect(find.byKey(const ValueKey('up-next')));
+      expect(card.bottom, lessThan(t.getRect(bar).top));
+      expect(card.top, greaterThan(0));
       await _close(t);
     });
 

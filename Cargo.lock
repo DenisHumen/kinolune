@@ -4823,6 +4823,7 @@ dependencies = [
 name = "pa-trailers"
 version = "0.1.0"
 dependencies = [
+ "pa-metadata",
  "serde",
  "serde_json",
 ]

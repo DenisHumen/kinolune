@@ -1354,7 +1354,10 @@ fn a_family_answers_a_lone_device_with_the_same_source() {
     wait("both are joined", Duration::from_secs(15), || {
         tv.service.is_paired() && pc.service.is_paired()
     });
-    assert_eq!((alone(&tv), alone(&pc)), (None, None));
+    // A moment after the pairing: the services see it on their own threads.
+    wait("alone.json is gone", Duration::from_secs(15), || {
+        (alone(&tv), alone(&pc)) == (None, None)
+    });
 
     // Everything the network hears of the marks.
     let ear = Discovery::new(
