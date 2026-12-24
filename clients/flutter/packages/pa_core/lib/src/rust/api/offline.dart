@@ -39,9 +39,9 @@ abstract class CoreOffline implements RustOpaqueInterface {
   /// The copy or download of one item, if any.
   Future<CoreOfflineDownload?> itemState({required String itemId});
 
-  /// Opens offline copies on `library`'s database with copies in
-  /// `folder` (created if needed; kept when copies exist in another
-  /// one). Downloads left unfinished resume.
+  /// Opens offline copies on `library`'s database. `folder` is where
+  /// they go (created if needed) until the user chooses another one: a
+  /// saved folder stays (BUG-262). Downloads left unfinished resume.
   static Future<CoreOffline> open({
     required CoreLibrary library_,
     required String folder,

@@ -33,6 +33,7 @@ import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
 import '../trailers/trailer_platform.dart' show TrailerSurface;
 import '../widgets/artwork.dart';
+import '../widgets/poster_art.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
@@ -425,7 +426,6 @@ class _DetailHeroState extends State<DetailHero> {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final l = context.l10n;
     final screen = MediaQuery.sizeOf(context);
     // Whole pixels: the fade at the end left a thin line of the picture on
     // a part of one.
@@ -593,21 +593,6 @@ class _DetailHeroState extends State<DetailHero> {
             ),
           ),
         ),
-        if (!d.isTv && Navigator.of(context).canPop())
-          Positioned(
-            left: d.pageInsets.left - 8,
-            top: 0,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: GlassBackButton(
-                  tooltip: l.commonBack,
-                  onPressed: () => Navigator.of(context).maybePop(),
-                ),
-              ),
-            ),
-          ),
       ],
     );
     return hero;
@@ -782,17 +767,48 @@ class DetailPoster extends StatelessWidget {
           child: ExcludeSemantics(
             child: ArtCrossFade(
               artKey: url ?? item.posterUrl,
-              child: Artwork(
-                url: url ?? item.posterUrl,
-                seed: item.id,
-                style: ArtStyle.poster,
-                title: item.title,
+              child: PosterArt(
+                item: item,
+                url: url,
                 subtitle: item.year?.toString(),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The page of a movie or a show: «Назад» stays in its corner while [child]
+/// scrolls under it (BUG-244).
+class DetailPageBody extends StatelessWidget {
+  const DetailPageBody({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    if (d.isTv || !Navigator.of(context).canPop()) return child;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        Positioned(
+          left: d.pageInsets.left - 8,
+          top: 0,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: GlassBackButton(
+                tooltip: context.l10n.commonBack,
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1134,6 +1150,7 @@ Future<void> playExtra(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => PlayerScreen(
+        filmHaptics: true,
         request: PlayRequest(
           uri: extra.playbackUri,
           title: '${item.title}  ${extra.title}',

@@ -79,6 +79,9 @@ class FakeSourceFiles implements SourceFiles {
   /// Uploads wait for this before finishing, if set (tests of progress).
   Completer<void>? holdUploads;
 
+  /// Moves and copies wait for this before finishing, if set.
+  Completer<void>? holdTransfers;
+
   /// The next upload fails with this error.
   FilesError? failNextUpload;
 
@@ -438,6 +441,10 @@ class FakeSourceFiles implements SourceFiles {
     }
     final node = _src(fromSource)[relPath];
     if (node == null) throw FilesException(FilesError.notFound, relPath);
+    if (holdTransfers case final hold?) await hold.future;
+    if (_cancelled.remove(taskId)) {
+      throw const FilesException(FilesError.cancelled, 'cancelled');
+    }
     final target = _target(toSource, toDir, _name(relPath), conflict);
     if (target == null) return FileOutcome(relPath: relPath, skipped: true);
     final nodes = move

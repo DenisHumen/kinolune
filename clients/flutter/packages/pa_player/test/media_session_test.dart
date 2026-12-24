@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,9 +9,13 @@ import 'package:pa_player/testing.dart';
 
 /// A [SystemMediaSession] / [SystemPip] pair on mocked channels.
 class _System {
-  _System({bool window = false, bool edges = false})
-    : _window = window,
-      _edges = edges {
+  _System({
+    bool window = false,
+    bool edges = false,
+    bool leavesFullscreen = false,
+  }) : _window = window,
+       _edges = edges,
+       _leavesFullscreen = leavesFullscreen {
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     m.setMockMethodCallHandler(const MethodChannel('test/session'), (c) async {
       session.add(c);
@@ -19,7 +25,8 @@ class _System {
       pipCalls.add(c);
       return switch (c.method) {
         'isSupported' => true,
-        'enter' => true,
+        'enter' => await onEnter(),
+        'leave' => await onLeave(),
         _ => null,
       };
     });
@@ -27,6 +34,25 @@ class _System {
 
   final bool _window;
   final bool _edges;
+  final bool _leavesFullscreen;
+
+  /// What the native side answers to `enter`.
+  FutureOr<bool?> Function() onEnter = () => true;
+
+  /// When the native side answers to `leave`.
+  FutureOr<void> Function() onLeave = () {};
+
+  /// The native side of a Mac: the window went in or out of full screen.
+  Future<void> windowFullscreen(bool on) => TestDefaultBinaryMessengerBinding
+      .instance
+      .defaultBinaryMessenger
+      .handlePlatformMessage(
+        'test/pip',
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('fullscreen', {'on': on}),
+        ),
+        (_) {},
+      );
   final session = <MethodCall>[];
   final pipCalls = <MethodCall>[];
   Duration now = Duration.zero;
@@ -41,6 +67,7 @@ class _System {
     enabled: true,
     window: _window,
     edges: _edges,
+    leavesFullscreen: _leavesFullscreen,
   );
 
   List<Map<Object?, Object?>> get updates => [
@@ -77,6 +104,9 @@ List<PlayRequest> _tracks(int n) => [
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // The same calls on every computer the tests run on.
+  setUp(() => debugRunnerFullscreen = false);
+  tearDown(() => debugRunnerFullscreen = null);
 
   group('SystemMediaSession', () {
     test('the newest claim is shown; releasing it brings the older back', () {
@@ -94,6 +124,42 @@ void main() {
       expect(s.lastUpdate['title'], 'Song 2');
       music.release();
       expect(s.session.last.method, 'clear');
+    });
+
+    test('UI-081: changes tell of the state, not of the playhead', () async {
+      final s = _System();
+      var told = 0;
+      s.media.changes.addListener(() => told++);
+      final c = s.media.claim((_, _) {})..update(_info('Song'));
+      await Future<void>.delayed(Duration.zero);
+      expect(told, 1);
+      c.update(_info('Song', position: const Duration(seconds: 1)));
+      await Future<void>.delayed(Duration.zero);
+      expect(told, 1);
+      c.update(_info('Song', playing: false));
+      await Future<void>.delayed(Duration.zero);
+      expect(told, 2);
+      c.release();
+      await Future<void>.delayed(Duration.zero);
+      expect(told, 3);
+    });
+
+    test('UI-081: a jump stays inside the song', () {
+      final s = _System();
+      expect(s.media.canSeek, isFalse);
+      s.media.seekBy(forward: true); // nothing plays
+      final to = <Duration?>[];
+      final c = s.media.claim((_, position) => to.add(position));
+      c.update(_info('Song', position: const Duration(seconds: 4)));
+      s.media.seekBy(forward: true);
+      s.media.seekBy(forward: false);
+      c.update(_info('Song', position: const Duration(seconds: 175)));
+      s.media.seekBy(forward: true);
+      expect(to, const [
+        Duration(seconds: 14),
+        Duration.zero,
+        Duration(minutes: 3),
+      ]);
     });
 
     test('position ticks are sent only when the system would drift', () {
@@ -225,10 +291,16 @@ void main() {
       await other.play(_tracks(2));
       await music.restore(other.snapshot());
       expect(s.updates, isEmpty);
-      music.resume();
+      // The button of a gamepad, Play in the menu bar of a Mac (BUG-287).
+      s.media.togglePlay();
       await Future<void>.delayed(Duration.zero);
       expect(s.updates, isNotEmpty);
+      expect(s.lastUpdate['playing'], true);
+      s.media.togglePlay();
+      await Future<void>.delayed(Duration.zero);
+      expect(music.playing, isFalse);
       music.dispose();
+      s.media.togglePlay(); // nobody to play: nothing happens
       other.dispose();
     });
   });
@@ -240,28 +312,39 @@ void main() {
       bool pauseInBackground = false,
       bool window = false,
       bool edges = false,
+      bool mac = false,
+      bool alreadyFullscreen = false,
+      bool pushed = false,
     }) async {
-      final s = _System(window: window, edges: edges);
+      final s = _System(
+        window: window || mac,
+        edges: edges,
+        leavesFullscreen: mac,
+      );
+      noteWindowFullscreen(alreadyFullscreen);
+      addTearDown(() => noteWindowFullscreen(false));
       final engine = FakePlayerEngine(
         loadedDuration: const Duration(minutes: 30),
       );
-      await t.pumpWidget(
-        MaterialApp(
-          home: PlayerScreen(
-            request: const PlayRequest(
-              uri: '/media/movie.mkv',
-              title: 'Big Buck Bunny',
-              artworkUri: '/media/poster.jpg',
-            ),
-            onProgress: (_, _) {},
-            engineFactory: ({bool video = true}) => engine,
-            mediaSession: s.media,
-            pip: s.pip,
-            liveBar: liveBar,
-            pauseInBackground: pauseInBackground,
-          ),
+      final player = PlayerScreen(
+        request: const PlayRequest(
+          uri: '/media/movie.mkv',
+          title: 'Big Buck Bunny',
+          artworkUri: '/media/poster.jpg',
         ),
+        onProgress: (_, _) {},
+        engineFactory: ({bool video = true}) => engine,
+        mediaSession: s.media,
+        pip: s.pip,
+        liveBar: liveBar,
+        pauseInBackground: pauseInBackground,
       );
+      await t.pumpWidget(MaterialApp(home: pushed ? const SizedBox() : player));
+      if (pushed) {
+        final nav = t.state<NavigatorState>(find.byType(Navigator));
+        unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => player)));
+        await t.pumpAndSettle();
+      }
       await t.pump();
       engine.emit((v) => v.copyWith(videoWidth: 1920, videoHeight: 800));
       await t.pump();
@@ -300,6 +383,56 @@ void main() {
         containsPair('autoEnter', false),
       );
     });
+
+    testWidgets('UI-081: the menu bar jumps, opens the tracks and sets the '
+        'volume', (t) async {
+      final (s, engine) = await open(t);
+      expect(s.media.canSeek, isTrue);
+      s.media.seekBy(forward: true);
+      expect(engine.calls.last, 'seek:10000');
+
+      final controls = s.media.active!.controls!;
+      final state = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      controls.openSubtitles!();
+      await t.pump();
+      expect(state.osd.panel, OsdPanel.subtitles);
+      controls.openAudio!();
+      await t.pump();
+      expect(state.osd.panel, OsdPanel.audio);
+      controls.openAudio!();
+      await t.pump();
+      expect(state.osd.panel, OsdPanel.none);
+
+      final volume = engine.state.value.volume;
+      controls.changeVolume!(-5);
+      await t.pump();
+      expect(engine.state.value.volume, volume - 5);
+      controls.toggleMute!();
+      await t.pump();
+      expect(engine.state.value.volume, 0);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('UI-081: ⌘ and a key is the menu bar\'s', (t) async {
+      final (_, engine) = await open(t);
+      final before = engine.calls.length;
+      await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      for (final key in [
+        LogicalKeyboardKey.keyK,
+        LogicalKeyboardKey.keyL,
+        LogicalKeyboardKey.keyM,
+      ]) {
+        await t.sendKeyEvent(key);
+      }
+      await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await t.pump();
+      expect(engine.calls, hasLength(before));
+      await t.sendKeyEvent(LogicalKeyboardKey.keyL);
+      expect(engine.calls.last, 'seek:10000');
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('PiP shows only the picture; closing it pauses', (t) async {
       final (s, engine) = await open(t);
@@ -363,6 +496,214 @@ void main() {
       await t.pump();
       await t.pumpWidget(const SizedBox());
       expect(calls().last, 'leave');
+    });
+
+    group('BUG-237: a Mac', () {
+      Finder key(String k) => find.byKey(ValueKey(k));
+
+      /// The player's own requests for full screen (media_kit).
+      List<String> fullscreenCalls(WidgetTester t) {
+        const channel = MethodChannel('com.alexmercerind/media_kit_video');
+        final calls = <String>[];
+        final m = t.binding.defaultBinaryMessenger;
+        m.setMockMethodCallHandler(channel, (c) async {
+          if (c.method.endsWith('NativeFullscreen')) calls.add(c.method);
+          return null;
+        });
+        addTearDown(() => m.setMockMethodCallHandler(channel, null));
+        return calls;
+      }
+
+      const enterFull = 'Utils.EnterNativeFullscreen';
+      const exitFull = 'Utils.ExitNativeFullscreen';
+
+      testWidgets('the mini window from the green button\'s full screen', (
+        t,
+      ) async {
+        final asked = fullscreenCalls(t);
+        final (s, _) = await open(t, mac: true);
+        await s.windowFullscreen(true);
+        await t.pump();
+        // The native side leaves full screen, tells so, and then answers.
+        s.onEnter = () async {
+          await s.windowFullscreen(false);
+          return true;
+        };
+        await t.tap(key('osd-pip'));
+        await t.pump();
+        expect(key('mini-window'), findsOneWidget);
+        expect(asked, isEmpty, reason: 'two toggles would undo each other');
+        // The same window again: full screen.
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pump();
+        expect(s.pipCalls.last.method, 'leave');
+        expect(asked, [enterFull]);
+        await s.windowFullscreen(true);
+        // Closing the film leaves the green button's full screen alone.
+        await t.pumpWidget(const SizedBox());
+        expect(asked, [enterFull]);
+      });
+
+      testWidgets('F knows what the window is', (t) async {
+        final asked = fullscreenCalls(t);
+        final (s, _) = await open(t, mac: true, alreadyFullscreen: true);
+        await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+        await t.pump();
+        expect(asked, [exitFull]);
+        await s.windowFullscreen(false);
+        // The player's full screen, taken back by the green button.
+        await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+        await s.windowFullscreen(true);
+        await s.windowFullscreen(false);
+        await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+        await t.pump();
+        expect(asked, [exitFull, enterFull, enterFull]);
+        await t.pumpWidget(const SizedBox());
+        expect(asked.last, exitFull, reason: 'its own is taken back');
+      });
+
+      testWidgets('a film closed in the mini window of a full screen app', (
+        t,
+      ) async {
+        final asked = fullscreenCalls(t);
+        final (s, _) = await open(t, mac: true, alreadyFullscreen: true);
+        s.onEnter = () async {
+          await s.windowFullscreen(false);
+          return true;
+        };
+        await t.tap(key('osd-pip'));
+        await t.pump();
+        await t.pumpWidget(const SizedBox());
+        await t.pump();
+        expect(s.pipCalls.map((c) => c.method), contains('leave'));
+        expect(asked, [enterFull]);
+      });
+
+      testWidgets('a film closed while the window still moves', (t) async {
+        final asked = fullscreenCalls(t);
+        // The player's own full screen, then the TV mode's.
+        for (final own in [true, false]) {
+          final (s, _) = await open(t, mac: true, alreadyFullscreen: !own);
+          if (own) await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+          await t.pump();
+          asked.clear();
+          final answer = Completer<bool>();
+          final still = Completer<void>();
+          s.onEnter = () => answer.future;
+          s.onLeave = () => still.future;
+          await t.tap(key('osd-pip'));
+          await t.pump();
+          await t.pumpWidget(const SizedBox());
+          answer.complete(false);
+          await t.pump();
+          expect(s.pipCalls.last.method, 'leave');
+          expect(asked, isEmpty, reason: 'macOS ignores it in an animation');
+          // The way into full screen ends in it, the way out does not.
+          await s.windowFullscreen(own);
+          still.complete();
+          await t.pump();
+          expect(asked, [own ? exitFull : enterFull]);
+        }
+      });
+    });
+
+    testWidgets('BUG-237: closed on the way out of full screen', (t) async {
+      // Windows and Linux: the player asks for the way out itself.
+      const channel = MethodChannel('com.alexmercerind/media_kit_video');
+      final out = Completer<void>();
+      final m = t.binding.defaultBinaryMessenger;
+      m.setMockMethodCallHandler(
+        channel,
+        (c) async =>
+            c.method == 'Utils.ExitNativeFullscreen' ? await out.future : null,
+      );
+      addTearDown(() => m.setMockMethodCallHandler(channel, null));
+      final (s, _) = await open(t, window: true);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await t.pump();
+      await t.pumpWidget(const SizedBox());
+      out.complete();
+      await t.pump();
+      expect(s.pipCalls.map((c) => c.method), isNot(contains('enter')));
+      expect(s.pip.active.value, isFalse);
+    });
+
+    testWidgets('BUG-237: the button says that it did not work', (t) async {
+      final (s, _) = await open(t, window: true);
+      Finder key(String k) => find.byKey(ValueKey(k));
+      s.onEnter = () => false;
+      await t.tap(key('osd-pip'));
+      await t.pump();
+      expect(find.text('Picture in picture did not open'), findsOneWidget);
+      expect(key('mini-window'), findsNothing);
+      await t.pump(const Duration(seconds: 4));
+      expect(key('osd-feedback'), findsNothing);
+
+      // No answer at all: it is not waited for for ever, one press asks once,
+      // and a late window is called off.
+      final never = Completer<bool>();
+      s.onEnter = () => never.future;
+      s.pipCalls.clear();
+      await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await t.pump(SystemPip.enterTimeout);
+      await t.pump();
+      expect(find.text('Picture in picture did not open'), findsOneWidget);
+      expect([for (final c in s.pipCalls) c.method], ['enter', 'leave']);
+      never.complete(true);
+      await t.pump();
+      expect(s.pip.active.value, isFalse);
+
+      // And it works again.
+      s.onEnter = () => true;
+      await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await t.pump();
+      expect(key('mini-window'), findsOneWidget);
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('BUG-237: a player closed meanwhile calls the window off', (
+      t,
+    ) async {
+      final (s, _) = await open(t, window: true);
+      final answer = Completer<bool>();
+      s.onEnter = () => answer.future;
+      await t.tap(find.byKey(const ValueKey('osd-pip')));
+      await t.pump();
+      await t.pumpWidget(const SizedBox());
+      expect(s.pipCalls.last.method, 'leave');
+      answer.complete(true);
+      await t.pump();
+      expect(s.pip.active.value, isFalse);
+      await t.pump(SystemPip.enterTimeout);
+    });
+
+    testWidgets('BUG-307: Esc calls off a mini window on its way', (t) async {
+      for (final twice in [false, true]) {
+        final (s, _) = await open(t, window: true, pushed: true);
+        final answer = Completer<bool>();
+        s.onEnter = () => answer.future;
+        await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+        await t.pump();
+        // The runner answers `enter` first, `leave` after the animation.
+        final still = Completer<void>();
+        s.onLeave = () => still.future;
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        answer.complete(false);
+        await t.pump();
+        expect(s.pipCalls.last.method, 'leave');
+        expect(find.text('Picture in picture did not open'), findsNothing);
+        if (twice) await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pump();
+        still.complete();
+        await t.pumpAndSettle();
+        expect(find.byType(PlayerScreen), twice ? findsNothing : findsOne);
+        expect(s.pip.active.value, isFalse);
+        await t.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('PLAY-DSK-005: its edges size a frameless mini window', (

@@ -9,9 +9,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/library/library_queries.dart';
+import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -78,6 +80,7 @@ Future<AppServices> _services(
   bool filters = true,
   LibraryQueries Function(LibraryQueries q)? wrap,
   Preferences? preferences,
+  OfflineController? offline,
 }) async {
   final lib = FakeLibrary.items(items, progress: progress, versions: versions);
   final LibraryQueries q = MemoryLibraryQueries(
@@ -93,6 +96,7 @@ Future<AppServices> _services(
     playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
     queries: wrap?.call(q) ?? q,
     clock: () => _now,
+    offline: offline,
   );
   await s.init();
   return s;
@@ -102,13 +106,14 @@ Future<void> _pump(
   WidgetTester t,
   AppServices s, {
   FormFactor ff = FormFactor.desktop,
+  Section section = Section.movies,
 }) async {
   setSurface(
     t,
     ff == FormFactor.phone ? const Size(390, 844) : const Size(1280, 800),
     dpr: ff == FormFactor.phone ? 2 : 1,
   );
-  await t.pumpWidget(testApp(s, formFactor: ff, section: Section.movies));
+  await t.pumpWidget(testApp(s, formFactor: ff, section: section));
   await settle(t, 8);
 }
 
@@ -185,6 +190,24 @@ void main() {
       await settle(t, 6);
       expect(_order(t, _titles).length, greaterThan(1));
     });
+
+    testWidgets(
+      'desktop: the letter that starts the search stays when the next one '
+      'is typed (BUG-332)',
+      (t) async {
+        await _pump(t, await _services(_items));
+        await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+        await settle(t, 6);
+        final field = t.widget<TextField>(
+          find.byKey(const ValueKey('library-tab-search')),
+        );
+        expect(
+          field.controller!.selection,
+          const TextSelection.collapsed(offset: 1),
+        );
+      },
+      variant: TargetPlatformVariant.desktop(),
+    );
 
     testWidgets('TV: the field takes the remote, letters do not start a '
         'search', (t) async {
@@ -492,6 +515,52 @@ void main() {
       );
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(t, 4);
+    });
+
+    testWidgets('a file on this device is not to be downloaded «soon» '
+        '(BUG-334)', (t) async {
+      final s = await _services(
+        _items,
+        offline: OfflineController(FakeOfflineBackend(titles: const {})),
+      );
+      await _pump(t, s);
+      await t.tap(_poster('m-charlie'), buttons: kSecondaryMouseButton);
+      await settle(t, 4);
+      expect(find.text('on this device'), findsOneWidget);
+      expect(find.text('soon'), findsNothing);
+    });
+
+    testWidgets('a show downloads its network episodes (BUG-334)', (t) async {
+      LibraryItem episode(int n, {bool network = true}) => LibraryItem(
+        id: 'e-$n',
+        kind: ItemKind.episode,
+        title: 'Episode $n',
+        showId: 's-harbor',
+        season: 1,
+        episode: n,
+        filePath: '/tv/Harbor/S01E0$n.mkv',
+        streamUri: network ? 'smb://nas/tv/Harbor/S01E0$n.mkv' : null,
+        addedAt: _now,
+      );
+      final backend = FakeOfflineBackend(titles: const {});
+      final s = await _services([
+        LibraryItem(
+          id: 's-harbor',
+          kind: ItemKind.show,
+          title: 'Harbor',
+          filePath: '',
+          addedAt: _now,
+        ),
+        episode(1),
+        episode(2),
+        episode(3, network: false),
+      ], offline: OfflineController(backend));
+      await _pump(t, s, section: Section.shows);
+      await t.tap(_poster('s-harbor'), buttons: kSecondaryMouseButton);
+      await settle(t, 4);
+      expect(find.text('on this device'), findsNothing);
+      await _tapKey(t, 'item-menu-download');
+      expect(backend.items.map((d) => d.itemId).toSet(), {'e-1', 'e-2'});
     });
 
     testWidgets('long press on a phone, Play opens the player', (t) async {

@@ -17,6 +17,7 @@
 //! [`update::HttpClient`] implemented by the caller, so tests run offline.
 
 pub mod anime_lists;
+pub mod franchise;
 pub mod fribb;
 pub mod ids;
 pub mod index;

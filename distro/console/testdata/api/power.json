@@ -1,0 +1,12 @@
+{
+  "inhibitors": [
+    {
+      "mode": "delay",
+      "pid": 4321,
+      "uid": 990,
+      "what": "shutdown:sleep",
+      "who": "alpha-media",
+      "why": "Playing: Film on TV"
+    }
+  ]
+}

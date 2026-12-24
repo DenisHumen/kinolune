@@ -114,6 +114,7 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
     private var stalls: UInt32 = 0
     private var droppedFrames: UInt64 = 0
     private var lastPositionAt = Date.distantPast
+    private var clockWatch = 0
     private var timeObserver: Any?
     private var itemObservations: [NSKeyValueObservation] = []
     private var itemNotifications: [NSObjectProtocol] = []
@@ -297,7 +298,7 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
             startSeek(seekMs)
         }
         if pending.play {
-            player.rate = Float(rate)
+            runClock()
             emit(.playingChanged(playing: true))
         }
     }
@@ -329,7 +330,7 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
         switch (state.repeat, isLast) {
         case (.one, _):
             startSeek(0)
-            player.rate = Float(rate)
+            runClock()
         case (.off, true):
             player.pause()
             emit(.position(positionMs: state.durationMs, bufferedMs: state.durationMs))
@@ -359,6 +360,36 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
         }
         let buffered = state.durationMs > 0 ? min(max(target, state.bufferedMs), state.durationMs) : max(target, state.bufferedMs)
         emit(.position(positionMs: target, bufferedMs: buffered))
+    }
+
+    /// Plays at `rate`. After quick changes of the speed AVPlayer now and then
+    /// says «playing» with its clock at a stop, and only a pause gets it going
+    /// again (BUG-300): that is looked for a little later.
+    private func runClock() {
+        player.rate = Float(rate)
+        clockWatch += 1
+        watchClock(clockWatch, after: 2)
+    }
+
+    /// The wait doubles: an AirPlay speaker may take seconds to start, and a
+    /// pause in the middle of that begins it anew.
+    private func watchClock(_ watch: Int, after seconds: Double) {
+        queue.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, !self.closed, watch == self.clockWatch, self.load == nil, self.current.playing,
+                  let timebase = self.player.currentItem?.timebase, CMTimebaseGetRate(timebase) == 0 else { return }
+            switch self.player.timeControlStatus {
+            case .waitingToPlayAtSpecifiedRate:
+                self.watchClock(watch, after: seconds)
+            case .playing where seconds < 10:
+                if !self.seeking, !self.player.isExternalPlaybackActive {
+                    self.player.rate = 0
+                    self.player.rate = Float(self.rate)
+                }
+                self.watchClock(watch, after: seconds * 2)
+            default:
+                break
+            }
+        }
     }
 
     /// Current playback time in ms, clamped to the duration.
@@ -749,7 +780,7 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
             if state.completed {
                 startSeek(0)
             }
-            player.rate = Float(rate)
+            runClock()
             if !state.playing {
                 emit(.playingChanged(playing: true))
             }
@@ -799,7 +830,7 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
             }
             self.rate = rate
             if load == nil, current.playing {
-                player.rate = Float(rate)
+                runClock()
             }
             emit(.rateChanged(rate: rate))
         }
@@ -906,8 +937,16 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
             let fps = video.map { Double($0.nominalFrameRate) }.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             let range = videoFormat.map(Self.dynamicRange)
             let uri = items.indices.contains(Int(current.playlistIndex)) ? items[Int(current.playlistIndex)].uri : ""
+            let videoCodec = codecOf(videoFormat)
+            let facts = videoFormat.map { VideoFormatFacts.read($0, codec: videoCodec) }
+            let hdr = range.map { $0.0 != .sdr } ?? false
+            let local = Self.url(uri)?.isFileURL == true
+            // Reading speed of HTTP and HLS; nothing for bytes from the core.
+            let speed: UInt64? = local ? nil : events.last.map(\.observedBitrate).flatMap { $0.isFinite && $0 > 0 ? UInt64($0) : nil }
+            let source: SourceKind = local ? .local : (item.duration.isIndefinite ? .live : .network)
+            let ahead = item.preferredForwardBufferDuration
             return PlaybackStats(
-                videoCodec: codecOf(videoFormat),
+                videoCodec: videoCodec,
                 audioCodec: audioCodec,
                 hwDecoding: true,
                 audioPassthrough: nil,
@@ -916,17 +955,24 @@ public final class AVPlayerEngine: PlayerEngine, @unchecked Sendable {
                 bufferedMs: current.bufferedMs,
                 engine: "AVPlayer",
                 container: AVMediaNames.container(uri: uri),
+                videoProfile: facts?.profile,
                 videoWidth: size?.width,
                 videoHeight: size?.height,
                 videoFps: fps,
+                videoBitDepth: facts?.bitDepth,
                 dynamicRange: range?.0,
+                maxCll: hdr ? facts?.maxCLL : nil,
+                maxFall: hdr ? facts?.maxFALL : nil,
                 dvProfile: range?.1,
                 hwDecoder: "videotoolbox",
                 audioChannels: basic.map(\.mChannelsPerFrame).flatMap { $0 > 0 ? $0 : nil },
+                audioOutputChannels: sound == nil ? nil : VideoFormatFacts.outputChannels,
                 audioSampleRate: basic.map(\.mSampleRate).flatMap { $0 > 0 ? UInt32($0) : nil },
-                source: Self.url(uri)?.isFileURL == true ? .local : nil,
+                source: source,
+                networkBps: speed,
+                bufferTargetMs: ahead > 0 ? UInt64(ahead * 1000) : nil,
                 stalls: stalls
-            )
+            ).withDisplay(systemToneMaps: true)
         }
     }
 

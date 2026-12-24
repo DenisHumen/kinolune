@@ -43,6 +43,18 @@ void main() {
     }
   });
 
+  test('every locale of the TV mode sizes has a test file', () {
+    for (final locale in tvModeSizeLocales) {
+      final file = File('test/tv_mode_size_${_fileTag(locale)}_test.dart');
+      expect(file.existsSync(), isTrue, reason: file.path);
+      expect(
+        file.readAsStringSync(),
+        contains("tvModeSizeTests(const Locale('${localeTag(locale)}'))"),
+        reason: file.path,
+      );
+    }
+  });
+
   test('every layout locale has a test file', () {
     for (final locale in l10nLayoutLocales) {
       final file = File('test/l10n_layout_${_fileTag(locale)}_test.dart');

@@ -151,6 +151,13 @@ class _Cache implements ArtworkCache {
     asked.add((url, width));
     return url.contains('broken') ? null : '/cache/${asked.length}.jpg';
   }
+
+  @override
+  String? cachedScreen(String url, {required int width}) => null;
+
+  @override
+  Future<String?> resolveScreen(String url, {required int width}) =>
+      resolve(url, width: width);
 }
 
 void main() {

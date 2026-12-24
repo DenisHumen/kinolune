@@ -39,6 +39,12 @@ bool media3Plays(String uri) {
   return const {'file', 'content', 'http', 'https'}.contains(scheme);
 }
 
+/// Whether [disc] may go to Media3. The clips of a Blu-ray or DVD do not
+/// carry the languages of their streams, chapters or angles, and Media3 is
+/// given only a file: the standard player shows them all (PLAY-017). A UHD
+/// disc keeps Media3, which shows its HDR.
+bool media3PlaysDisc(DiscPlayback? disc) => disc?.main?.uhd ?? true;
+
 /// The probe's names of the file [uri] for the core's Auto
 /// (`pa_playback::ProbeFacts`): [tech] of the item when [uri] is its own
 /// file, else only the name (a server stream, another version).

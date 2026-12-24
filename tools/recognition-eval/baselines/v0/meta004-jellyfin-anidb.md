@@ -1,0 +1,1016 @@
+# Отчёт распознавания: `jellyfin-anidb`
+
+Корпус: dev.jsonl, test.jsonl, train.jsonl · кейсов 2035 · файлов 5631 · порог авто 0.5
+
+## Итог
+
+| Группа | Элементов | Оценено | Precision@auto | Coverage | Recall | Тихие ошибки | ECE | Проверка | Вручную |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| всё | 5138 | 4784 | 78.86 % | 90.49 % | 71.36 % | 19.13 % (915) | 0.2114 | 0.00 % | 9.51 % |
+
+## По категориям
+
+| Категория | Элементов | Оценено | Precision@auto | Coverage | Recall | Тихие ошибки | ECE | Проверка | Вручную |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| A1 | 574 | 574 | 40.58 % | 89.72 % | 36.41 % | 53.31 % (306) | 0.5942 | 0.00 % | 10.28 % |
+| A2 | 979 | 979 | 51.23 % | 87.13 % | 44.64 % | 42.49 % (416) | 0.4877 | 0.00 % | 12.87 % |
+| A3 | 419 | 419 | 4.91 % | 77.80 % | 3.82 % | 73.99 % (310) | 0.9509 | 0.00 % | 22.20 % |
+| A4 | 541 | 532 | 88.64 % | 92.67 % | 82.14 % | 10.53 % (56) | 0.1136 | 0.00 % | 7.33 % |
+| A5 | 335 | 320 | 93.69 % | 99.06 % | 92.81 % | 6.25 % (20) | 0.0631 | 0.00 % | 0.94 % |
+| A6 | 3140 | 2871 | 74.72 % | 92.02 % | 68.76 % | 23.27 % (668) | 0.2528 | 0.00 % | 7.98 % |
+| A7 | 942 | 787 | 88.14 % | 88.95 % | 78.40 % | 10.55 % (83) | 0.1186 | 0.00 % | 11.05 % |
+| A8 | 221 | 221 | 49.76 % | 95.48 % | 47.51 % | 47.96 % (106) | 0.5024 | 0.00 % | 4.52 % |
+| A9 | 262 | 262 | 88.46 % | 99.24 % | 87.79 % | 11.45 % (30) | 0.1154 | 0.00 % | 0.76 % |
+| A10 | 751 | 679 | 90.14 % | 85.13 % | 76.73 % | 8.39 % (57) | 0.0986 | 0.00 % | 14.87 % |
+| A11 | 302 | 302 | 90.00 % | 69.54 % | 62.58 % | 6.95 % (21) | 0.1000 | 0.00 % | 30.46 % |
+| A12 | 115 | 115 | 94.64 % | 97.39 % | 92.17 % | 5.22 % (6) | 0.0536 | 0.00 % | 2.61 % |
+| A13 | 269 | 232 | 97.21 % | 92.67 % | 90.09 % | 2.59 % (6) | 0.0279 | 0.00 % | 7.33 % |
+| A14 | 1169 | 1013 | 80.57 % | 85.88 % | 69.20 % | 16.68 % (169) | 0.1943 | 0.00 % | 14.12 % |
+| A15 | 720 | 532 | 67.89 % | 87.22 % | 59.21 % | 28.01 % (149) | 0.3211 | 0.00 % | 12.78 % |
+| A16 | 744 | 743 | 54.20 % | 88.16 % | 47.78 % | 40.38 % (300) | 0.4580 | 0.00 % | 11.84 % |
+| A17 | 669 | 577 | 79.77 % | 91.68 % | 73.14 % | 18.54 % (107) | 0.2023 | 0.00 % | 8.32 % |
+
+## По типам
+
+| Тип | Элементов | Оценено | Precision@auto | Coverage | Recall | Тихие ошибки | ECE | Проверка | Вручную |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| anime | 2854 | 2854 | 73.05 % | 93.34 % | 68.19 % | 25.16 % (718) | 0.2695 | 0.00 % | 6.66 % |
+| movie | 1143 | 1143 | 88.18 % | 88.10 % | 77.69 % | 10.41 % (119) | 0.1182 | 0.00 % | 11.90 % |
+| show | 787 | 787 | 88.15 % | 83.61 % | 73.70 % | 9.91 % (78) | 0.1185 | 0.00 % | 16.39 % |
+
+## Эпизоды по схемам нумерации
+
+| Схема | Размечено | Авто | Верно | Точность | Полнота |
+|---|---:|---:|---:|---:|---:|
+| anidb | 2341 | 2188 | 1006 | 45.98 % | 42.97 % |
+| tmdb | 2032 | 1852 | 1151 | 62.15 % | 56.64 % |
+| tvdb_absolute | 1882 | 1772 | 711 | 40.12 % | 37.78 % |
+
+## Парсинг имён по полям
+
+| Поле | Размечено | Верно | Точность |
+|---|---:|---:|---:|
+| absolute | 574 | 0 | 0.00 % |
+| crc32 | 1298 | 0 | 0.00 % |
+| episodes | 2252 | 0 | 0.00 % |
+| number | 2826 | 0 | 0.00 % |
+| part | 232 | 0 | 0.00 % |
+| release_group | 2558 | 0 | 0.00 % |
+| season | 893 | 0 | 0.00 % |
+| title | 4482 | 0 | 0.00 % |
+| version | 23 | 0 | 0.00 % |
+| year | 1092 | 0 | 0.00 % |
+
+## Парсинг имён по категориям
+
+| Категория | строго | номер без схемы | absolute | crc32 | episodes | number | part | release_group | season | title | version | year |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| A1 | 0.00 % | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % | — | 0.00 % | — | 0.00 % | — | — |
+| A2 | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | — |
+| A3 | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | — |
+| A4 | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % | — | 0.00 % | 0.00 % | — |
+| A5 | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % |
+| A6 | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % |
+| A7 | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % |
+| A8 | 0.00 % | 0.00 % | — | — | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % |
+| A9 | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | — |
+| A10 | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % | — | 0.00 % | — | 0.00 % |
+| A11 | 0.00 % | 0.00 % | — | — | — | — | — | 0.00 % | — | 0.00 % | — | — |
+| A12 | 0.00 % | 0.00 % | — | — | — | — | — | — | — | 0.00 % | — | 0.00 % |
+| A13 | 0.00 % | 0.00 % | — | — | — | — | 0.00 % | 0.00 % | — | 0.00 % | — | 0.00 % |
+| A14 | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % |
+| A15 | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % |
+| A16 | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | 0.00 % | — |
+| A17 | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % | 0.00 % | 0.00 % | — | 0.00 % |
+
+## Калибровка (reliability)
+
+ECE: 0.2114
+
+| Уверенность | Элементов | Средняя уверенность | Доля верных |
+|---|---:|---:|---:|
+| 0.9–1.0 | 4329 | 1.0000 | 0.7886 |
+
+## Производительность
+
+- запросов к провайдерам: 0
+- на 1 000 файлов: 0.0000
+- промахов кассеты (replay): 0
+
+## Тихие ошибки (915)
+
+- `v0-a1-attack-on-titan-036` `Anime/Attack on Titan/[VCB-Studio] Attack on Titan - 44 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-attack-on-titan-036` `Anime/Attack on Titan/[VCB-Studio] Attack on Titan - 45 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-attack-on-titan-036` `Anime/Attack on Titan/[VCB-Studio] Attack on Titan - 46 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-attack-on-titan-036` `Anime/Attack on Titan/[VCB-Studio] Attack on Titan - 47 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-attack-on-titan-116` `Anime/Attack on Titan/[Coalgirls] Attack on Titan - 38 [WEB 1080p HEVC 10bit AAC][571FF9FE].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-004` `Anime/Black Clover/[Beatrice-Raws] Black Clover - 122 (1080p) [C623AA29].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-004` `Anime/Black Clover/[Beatrice-Raws] Black Clover - 123 (1080p) [C27BAED1].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-040` `Anime/Black Clover/Black Clover - 16 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-061` `Anime/Black Clover/[Vodes] Black Clover - 06 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-075` `Anime/Black Clover/[MTBB] Black Clover - 40 [WEB 1080p HEVC 10bit AAC][A89AF7CF].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-075` `Anime/Black Clover/[MTBB] Black Clover - 41 [WEB 1080p HEVC 10bit AAC][2C166F2F].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-075` `Anime/Black Clover/[MTBB] Black Clover - 42 [WEB 1080p HEVC 10bit AAC][028F495D].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-075` `Anime/Black Clover/[MTBB] Black Clover - 43 [WEB 1080p HEVC 10bit AAC][A1940590].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-082` `Anime/Black Clover/[GJM] Black Clover - 10 (1080p) [1F8F998A].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-089` `Anime/Black Clover/[Beatrice-Raws] Black Clover - 28 [WEB 1080p HEVC 10bit AAC][0D7D3098].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-089` `Anime/Black Clover/[Beatrice-Raws] Black Clover - 29 [WEB 1080p HEVC 10bit AAC][94ABF8A1].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-089` `Anime/Black Clover/[Beatrice-Raws] Black Clover - 30 [WEB 1080p HEVC 10bit AAC][14D92C70].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-090` `Anime/Black Clover/Black Clover - 168 [720p].mkv` — уверенность 1.0000
+- `v0-a1-black-clover-090` `Anime/Black Clover/Black Clover - 169 [720p].mkv` — уверенность 1.0000
+- `v0-a1-boku-no-hero-academia-066` `Anime/Boku no Hero Academia/[Commie] Boku no Hero Academia - 35 (1080p) [4D667BAB].mkv` — уверенность 1.0000
+- `v0-a1-boku-no-hero-academia-066` `Anime/Boku no Hero Academia/[Commie] Boku no Hero Academia - 36 (1080p) [CE1927C0].mkv` — уверенность 1.0000
+- `v0-a1-boku-no-hero-academia-104` `Anime/Boku no Hero Academia/[FFF] Boku no Hero Academia - 100 [1080p][Multiple Subtitle][C78296C0].mkv` — уверенность 1.0000
+- `v0-a1-boku-no-hero-academia-104` `Anime/Boku no Hero Academia/[FFF] Boku no Hero Academia - 101 [1080p][Multiple Subtitle][45B44400].mkv` — уверенность 1.0000
+- `v0-a1-boku-no-hero-academia-104` `Anime/Boku no Hero Academia/[FFF] Boku no Hero Academia - 99 [1080p][Multiple Subtitle][6A980A5F].mkv` — уверенность 1.0000
+- `v0-a1-code-geass-hangyaku-no-lelouch-001` `Anime/Code Geass - Hangyaku no Lelouch/[Cleo] Code Geass - Hangyaku no Lelouch - 26 [720p][Multiple Subtitle][14F98D59].mkv` — уверенность 1.0000
+- `v0-a1-dr-stone-027` `Anime/Dr. Stone/Dr. Stone - 28 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-dr-stone-027` `Anime/Dr. Stone/Dr. Stone - 29 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-dr-stone-027` `Anime/Dr. Stone/Dr. Stone - 30 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-dr-stone-027` `Anime/Dr. Stone/Dr. Stone - 31 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-dr-stone-070` `Anime/Dr. Stone/[SubsPlease] Dr. Stone - 26 [WEB 1080p HEVC 10bit AAC][564B015C].mkv` — уверенность 1.0000
+- `v0-a1-dr-stone-070` `Anime/Dr. Stone/[SubsPlease] Dr. Stone - 27 [WEB 1080p HEVC 10bit AAC][7669A7B0].mkv` — уверенность 1.0000
+- `v0-a1-dr-stone-070` `Anime/Dr. Stone/[SubsPlease] Dr. Stone - 28 [WEB 1080p HEVC 10bit AAC][6948C2EE].mkv` — уверенность 1.0000
+- `v0-a1-dr-stone-070` `Anime/Dr. Stone/[SubsPlease] Dr. Stone - 29 [WEB 1080p HEVC 10bit AAC][B5D1E391].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-008` `Anime/Fairy Tail/[Commie] Fairy Tail - 192 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-009` `Anime/Fairy Tail/[Anime Time] Fairy Tail - 233 (720p) [F50B74CC].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-009` `Anime/Fairy Tail/[Anime Time] Fairy Tail - 234 (720p) [11F76C12].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-009` `Anime/Fairy Tail/[Anime Time] Fairy Tail - 235 (720p) [2453CA45].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-009` `Anime/Fairy Tail/[Anime Time] Fairy Tail - 236 (720p) [6F8BA6F9].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-035` `Anime/Fairy Tail/[Beatrice-Raws] Fairy Tail - 309 [720p].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-035` `Anime/Fairy Tail/[Beatrice-Raws] Fairy Tail - 310 [720p].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-076` `Anime/Fairy Tail/[sam] Fairy Tail - 200 (1080p) [ECABB6F2].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-096` `Anime/Fairy Tail/[Underwater] Fairy Tail - 260 (1080p) [F947088D].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-096` `Anime/Fairy Tail/[Underwater] Fairy Tail - 261 (1080p) [D9D9CCA3].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-096` `Anime/Fairy Tail/[Underwater] Fairy Tail - 262 (1080p) [330CB88E].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-118` `Anime/Fairy Tail/[Arid] Fairy Tail - 202 [WEB 1080p HEVC 10bit AAC][AD3B4598].mkv` — уверенность 1.0000
+- `v0-a1-fairy-tail-118` `Anime/Fairy Tail/[Arid] Fairy Tail - 203 [WEB 1080p HEVC 10bit AAC][C3024760].mkv` — уверенность 1.0000
+- `v0-a1-gintama-023` `Anime/Gintama/[neoDESU] Gintama - 359 [WEB 1080p HEVC 10bit AAC][83406E32].mkv` — уверенность 1.0000
+- `v0-a1-gintama-023` `Anime/Gintama/[neoDESU] Gintama - 360 [WEB 1080p HEVC 10bit AAC][E05EE21D].mkv` — уверенность 1.0000
+- `v0-a1-gintama-023` `Anime/Gintama/[neoDESU] Gintama - 361 [WEB 1080p HEVC 10bit AAC][4A74747F].mkv` — уверенность 1.0000
+- `v0-a1-gintama-025` `Anime/Gintama/Gintama - 342 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-gintama-117` `Anime/Gintama/Gintama - 320 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-gintama-117` `Anime/Gintama/Gintama - 321 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-gintama-117` `Anime/Gintama/Gintama - 322 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-haikyu-026` `Anime/Haikyu!!/[Underwater] Haikyu!! - 79 [720p].mkv` — уверенность 1.0000
+- `v0-a1-haikyu-026` `Anime/Haikyu!!/[Underwater] Haikyu!! - 80 [720p].mkv` — уверенность 1.0000
+- `v0-a1-haikyu-026` `Anime/Haikyu!!/[Underwater] Haikyu!! - 81 [720p].mkv` — уверенность 1.0000
+- `v0-a1-haikyu-105` `Anime/Haikyu!!/[Commie] Haikyu!! - 73 [1080p][Multiple Subtitle][70531474].mkv` — уверенность 1.0000
+- `v0-a1-haikyu-105` `Anime/Haikyu!!/[Commie] Haikyu!! - 74 [1080p][Multiple Subtitle][0AE4CF6B].mkv` — уверенность 1.0000
+- `v0-a1-haikyu-105` `Anime/Haikyu!!/[Commie] Haikyu!! - 75 [1080p][Multiple Subtitle][FFC1BD0C].mkv` — уверенность 1.0000
+- `v0-a1-haikyuu-006` `Anime/Haikyuu!!/[Okay-Subs] Haikyuu!! - 63 [720p][Multiple Subtitle][4319B439].mkv` — уверенность 1.0000
+- `v0-a1-haikyuu-006` `Anime/Haikyuu!!/[Okay-Subs] Haikyuu!! - 64 [720p][Multiple Subtitle][305E34A5].mkv` — уверенность 1.0000
+- `v0-a1-haikyuu-006` `Anime/Haikyuu!!/[Okay-Subs] Haikyuu!! - 65 [720p][Multiple Subtitle][1B105EA2].mkv` — уверенность 1.0000
+- `v0-a1-haikyuu-006` `Anime/Haikyuu!!/[Okay-Subs] Haikyuu!! - 66 [720p][Multiple Subtitle][9CA37711].mkv` — уверенность 1.0000
+- `v0-a1-haikyuu-102` `Anime/Haikyuu!!/[ASW] Haikyuu!! - 58 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-haikyuu-102` `Anime/Haikyuu!!/[ASW] Haikyuu!! - 59 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-haikyuu-102` `Anime/Haikyuu!!/[ASW] Haikyuu!! - 60 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-haikyuu-102` `Anime/Haikyuu!!/[ASW] Haikyuu!! - 61 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-haikyuu-112` `Anime/Haikyuu!!/Haikyuu!! - 62 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-jujutsu-kaisen-024` `Anime/Jujutsu Kaisen/[neoDESU] Jujutsu Kaisen - 42 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-jujutsu-kaisen-024` `Anime/Jujutsu Kaisen/[neoDESU] Jujutsu Kaisen - 43 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-jujutsu-kaisen-024` `Anime/Jujutsu Kaisen/[neoDESU] Jujutsu Kaisen - 44 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-jujutsu-kaisen-024` `Anime/Jujutsu Kaisen/[neoDESU] Jujutsu Kaisen - 45 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-jujutsu-kaisen-039` `Anime/Jujutsu Kaisen/[Erai-raws] Jujutsu Kaisen - 40 (720p) [C2BFC34A].mkv` — уверенность 1.0000
+- `v0-a1-jujutsu-kaisen-081` `Anime/Jujutsu Kaisen/[Kaleido-subs] Jujutsu Kaisen - 39 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-jujutsu-kaisen-081` `Anime/Jujutsu Kaisen/[Kaleido-subs] Jujutsu Kaisen - 40 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-kaguya-sama-wa-kokurasetai-028` `Anime/Kaguya-sama wa Kokurasetai/Kaguya-sama wa Kokurasetai - 17 [720p].mkv` — уверенность 1.0000
+- `v0-a1-kaguya-sama-wa-kokurasetai-028` `Anime/Kaguya-sama wa Kokurasetai/Kaguya-sama wa Kokurasetai - 18 [720p].mkv` — уверенность 1.0000
+- `v0-a1-kaguya-sama-wa-kokurasetai-028` `Anime/Kaguya-sama wa Kokurasetai/Kaguya-sama wa Kokurasetai - 19 [720p].mkv` — уверенность 1.0000
+- `v0-a1-kaguya-sama-wa-kokurasetai-028` `Anime/Kaguya-sama wa Kokurasetai/Kaguya-sama wa Kokurasetai - 20 [720p].mkv` — уверенность 1.0000
+- `v0-a1-kaguya-sama-wa-kokurasetai-074` `Anime/Kaguya-sama wa Kokurasetai/[DameDesuYo] Kaguya-sama wa Kokurasetai - 18 (1080p) [BF3D3207].mkv` — уверенность 1.0000
+- `v0-a1-kaguya-sama-wa-kokurasetai-074` `Anime/Kaguya-sama wa Kokurasetai/[DameDesuYo] Kaguya-sama wa Kokurasetai - 19 (1080p) [C3E78D57].mkv` — уверенность 1.0000
+- `v0-a1-kaguya-sama-wa-kokurasetai-074` `Anime/Kaguya-sama wa Kokurasetai/[DameDesuYo] Kaguya-sama wa Kokurasetai - 20 (1080p) [D409F6AE].mkv` — уверенность 1.0000
+- `v0-a1-kaguya-sama-wa-kokurasetai-079` `Anime/Kaguya-sama wa Kokurasetai/[VCB-Studio] Kaguya-sama wa Kokurasetai - 18 (1080p) [60DDD519].mkv` — уверенность 1.0000
+- `v0-a1-kaguya-sama-wa-kokurasetai-079` `Anime/Kaguya-sama wa Kokurasetai/[VCB-Studio] Kaguya-sama wa Kokurasetai - 19 (1080p) [7E00F535].mkv` — уверенность 1.0000
+- `v0-a1-kaguya-sama-wa-kokurasetai-109` `Anime/Kaguya-sama wa Kokurasetai/[Anime Time] Kaguya-sama wa Kokurasetai - 35 (1080p) [DE6304DB].mkv` — уверенность 1.0000
+- `v0-a1-kaguya-sama-wa-kokurasetai-109` `Anime/Kaguya-sama wa Kokurasetai/[Anime Time] Kaguya-sama wa Kokurasetai - 36 (1080p) [84B8B204].mkv` — уверенность 1.0000
+- `v0-a1-kaguya-sama-wa-kokurasetai-109` `Anime/Kaguya-sama wa Kokurasetai/[Anime Time] Kaguya-sama wa Kokurasetai - 37 (1080p) [70DCDE39].mkv` — уверенность 1.0000
+- `v0-a1-mob-psycho-100-016` `Anime/Mob Psycho 100/[EMBER] Mob Psycho 100 - 20 [720p][Multiple Subtitle][CE65734B].mkv` — уверенность 1.0000
+- `v0-a1-mob-psycho-100-022` `Anime/Mob Psycho 100/Mob Psycho 100 - 24 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-mob-psycho-100-022` `Anime/Mob Psycho 100/Mob Psycho 100 - 25 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-mob-psycho-100-050` `Anime/Mob Psycho 100/[Kametsu] Mob Psycho 100 - 34 (1080p) [74BDE0C8].mkv` — уверенность 1.0000
+- `v0-a1-mob-psycho-100-050` `Anime/Mob Psycho 100/[Kametsu] Mob Psycho 100 - 35 (1080p) [78F48431].mkv` — уверенность 1.0000
+- `v0-a1-mob-psycho-100-050` `Anime/Mob Psycho 100/[Kametsu] Mob Psycho 100 - 36 (1080p) [536E78A8].mkv` — уверенность 1.0000
+- `v0-a1-mob-psycho-100-050` `Anime/Mob Psycho 100/[Kametsu] Mob Psycho 100 - 37 (1080p) [22478AE7].mkv` — уверенность 1.0000
+- `v0-a1-psycho-pass-052` `Anime/Psycho-Pass/[Anime Time] Psycho-Pass - 27 (720p) [D2026DDC].mkv` — уверенность 1.0000
+- `v0-a1-shingeki-no-kyojin-042` `Anime/Shingeki no Kyojin/[Reinforce] Shingeki no Kyojin - 44 (1080p) [0A48E190].mkv` — уверенность 1.0000
+- `v0-a1-shingeki-no-kyojin-042` `Anime/Shingeki no Kyojin/[Reinforce] Shingeki no Kyojin - 45 (1080p) [59D24475].mkv` — уверенность 1.0000
+- `v0-a1-vinland-saga-059` `Anime/Vinland Saga/Vinland Saga - 43 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-vinland-saga-059` `Anime/Vinland Saga/Vinland Saga - 44 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-vinland-saga-059` `Anime/Vinland Saga/Vinland Saga - 45 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-vinland-saga-059` `Anime/Vinland Saga/Vinland Saga - 46 [1080p].mkv` — уверенность 1.0000
+- `v0-a1-vinland-saga-060` `Anime/Vinland Saga/[Judas] Vinland Saga - 27 [1080p][Multiple Subtitle][37340C13].mkv` — уверенность 1.0000
+- `v0-a10-halloween-063` `Movies/Halloween (2018)/Deleted Scenes/Deleted Scene 3.mkv` — уверенность 1.0000
+- `v0-a10-halloween-063` `Movies/Halloween (2018)/Featurettes/Making Of.mkv` — уверенность 1.0000
+- `v0-a10-halloween-063` `Movies/Halloween (2018)/Halloween (2018)-trailer.mkv` — уверенность 1.0000
+- `v0-a10-halloween-063` `Movies/Halloween (2018)/Halloween (2018).mkv` — уверенность 1.0000
+- `v0-a10-hellboy-062` `Movies/Hellboy.2019.1080p.WEBRip.x265-RARBG/Behind The Scenes/On Set.mkv` — уверенность 1.0000
+- `v0-a10-hellboy-062` `Movies/Hellboy.2019.1080p.WEBRip.x265-RARBG/Deleted Scenes/Deleted Scene 2.mkv` — уверенность 1.0000
+- `v0-a10-hellboy-062` `Movies/Hellboy.2019.1080p.WEBRip.x265-RARBG/Hellboy.2019.1080p.WEBRip.x265-RARBG-trailer.mkv` — уверенность 1.0000
+- `v0-a10-hellboy-062` `Movies/Hellboy.2019.1080p.WEBRip.x265-RARBG/Hellboy.2019.1080p.WEBRip.x265-RARBG.mkv` — уверенность 1.0000
+- `v0-a10-hotaru-no-haka-108` `Anime/Movies/Extras/Trailer 3.mkv` — уверенность 1.0000
+- `v0-a10-hotaru-no-haka-108` `Anime/Movies/Grave of the Fireflies (1988).mkv` — уверенность 1.0000
+- `v0-a10-mahou-shoujo-madoka-magica-047` `Anime/[EMBER] Mahou Shoujo Madoka Magica [BD 1080p]/Bonus/[EMBER] Mahou Shoujo Madoka Magica - Menu03 [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a10-mahou-shoujo-madoka-magica-047` `Anime/[EMBER] Mahou Shoujo Madoka Magica [BD 1080p]/Extras/[EMBER] Mahou Shoujo Madoka Magica - PV03 [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a10-mahou-shoujo-madoka-magica-047` `Anime/[EMBER] Mahou Shoujo Madoka Magica [BD 1080p]/Extras/[EMBER] Mahou Shoujo Madoka Magica - Preview02 [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a10-mahou-shoujo-madoka-magica-047` `Anime/[EMBER] Mahou Shoujo Madoka Magica [BD 1080p]/SPs/[EMBER] Mahou Shoujo Madoka Magica - CM01 [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a10-mahou-shoujo-madoka-magica-047` `Anime/[EMBER] Mahou Shoujo Madoka Magica [BD 1080p]/[EMBER] Mahou Shoujo Madoka Magica - 02 [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a10-mahou-shoujo-madoka-magica-047` `Anime/[EMBER] Mahou Shoujo Madoka Magica [BD 1080p]/[EMBER] Mahou Shoujo Madoka Magica - 03 [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a10-mahou-shoujo-madoka-magica-047` `Anime/[EMBER] Mahou Shoujo Madoka Magica [BD 1080p]/[EMBER] Mahou Shoujo Madoka Magica - 04 [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a10-metropolis-077` `Anime Movies/Metropolis [1080p]/Extras/Trailer 3.mkv` — уверенность 1.0000
+- `v0-a10-metropolis-077` `Anime Movies/Metropolis [1080p]/Metropolis [1080p].mkv` — уверенность 1.0000
+- `v0-a10-psycho-pass-021` `Anime/[Kaleido-subs] Psycho-Pass [BD 1080p]/Extras/[Kaleido-subs] Psycho-Pass - Menu02 [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a10-psycho-pass-021` `Anime/[Kaleido-subs] Psycho-Pass [BD 1080p]/Extras/[Kaleido-subs] Psycho-Pass - Preview03 [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a10-psycho-pass-021` `Anime/[Kaleido-subs] Psycho-Pass [BD 1080p]/[Kaleido-subs] Psycho-Pass - 16 [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a10-psycho-pass-021` `Anime/[Kaleido-subs] Psycho-Pass [BD 1080p]/[Kaleido-subs] Psycho-Pass - 17 [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a10-suspiria-114` `Movies/Suspiria.2018.2160p.WEB-DL.x265-SPARKS/Suspiria.2018.2160p.WEB-DL.x265-SPARKS-interview.mkv` — уверенность 1.0000
+- `v0-a10-suspiria-114` `Movies/Suspiria.2018.2160p.WEB-DL.x265-SPARKS/Suspiria.2018.2160p.WEB-DL.x265-SPARKS.mkv` — уверенность 1.0000
+- `v0-a10-suspiria-114` `Movies/Suspiria.2018.2160p.WEB-DL.x265-SPARKS/Trailers/Official Trailer.mkv` — уверенность 1.0000
+- `v0-a10-the-thing-094` `Movies/The.Thing.2011.1080p.BluRay.x264-NOGRP/The.Thing.2011.1080p.BluRay.x264-NOGRP-interview.mkv` — уверенность 1.0000
+- `v0-a10-the-thing-094` `Movies/The.Thing.2011.1080p.BluRay.x264-NOGRP/The.Thing.2011.1080p.BluRay.x264-NOGRP.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-003` `TV/WWE Raw/WWE.Raw.2023.01.16.720p.WEB.h264-GECKOS.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-003` `TV/WWE Raw/WWE.Raw.2023.01.23.720p.WEB.h264-CMRG.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-003` `TV/WWE Raw/WWE.Raw.2023.01.30.720p.WEB.h264-KILLERS.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-011` `TV/WWE Raw/Season 2014/WWE Raw - 2014-11-10.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-033` `TV/WWE Raw/Season 1999/WWE Raw - 1999-03-29.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-033` `TV/WWE Raw/Season 1999/WWE Raw - 1999-04-05.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-033` `TV/WWE Raw/Season 1999/WWE Raw - 1999-04-12.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-067` `TV/WWE Raw/Season 1996/WWE Raw - 1996-04-08.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-067` `TV/WWE Raw/Season 1996/WWE Raw - 1996-04-15.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-067` `TV/WWE Raw/Season 1996/WWE Raw - 1996-04-22.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-075` `TV/WWE Raw/WWE.Raw.2023.10.23.720p.WEB.h264-SiGMA.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-075` `TV/WWE Raw/WWE.Raw.2023.10.30.720p.WEB.h264-AVS.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-086` `Shows/WWE Raw/WWE.Raw.2008-03-10.1080p.WEB-DL.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-086` `Shows/WWE Raw/WWE.Raw.2008-03-17.1080p.WEB-DL.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-086` `Shows/WWE Raw/WWE.Raw.2008-03-24.1080p.WEB-DL.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-091` `TV/WWE Raw/WWE.Raw.2016.11.21.720p.WEB.h264-FGT.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-094` `TV/WWE Raw/Season 2016/WWE Raw - 2016-02-01.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-094` `TV/WWE Raw/Season 2016/WWE Raw - 2016-02-08.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-094` `TV/WWE Raw/Season 2016/WWE Raw - 2016-02-15.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-120` `Shows/WWE Raw/WWE.Raw.2017-03-13.1080p.WEB-DL.mkv` — уверенность 1.0000
+- `v0-a11-wwe-raw-120` `Shows/WWE Raw/WWE.Raw.2017-03-20.1080p.WEB-DL.mkv` — уверенность 1.0000
+- `v0-a12-a-star-is-born-083` `BD/A STAR IS BORN` — уверенность 1.0000
+- `v0-a12-aladdin-022` `BD/ALADDIN` — уверенность 1.0000
+- `v0-a12-carrie-113` `Movies/Carrie.2013.COMPLETE.BLURAY` — уверенность 1.0000
+- `v0-a12-ghostbusters-076` `Images/GHOSTBUSTERS.iso` — уверенность 1.0000
+- `v0-a12-serf-097` `DVD/Serf (2019)` — уверенность 1.0000
+- `v0-a12-the-return-040` `Images/The Return (2003) [DVD9].iso` — уверенность 1.0000
+- `v0-a13-psycho-074` `Movies/Psycho (1998)/Psycho (1998) - part1.mkv` — уверенность 1.0000
+- `v0-a13-psycho-074` `Movies/Psycho (1998)/Psycho (1998) - part2.mkv` — уверенность 1.0000
+- `v0-a13-the-return-096` `Movies/The.Return.2003.DVDRip.XviD-ViSiON/the.return.2003.dvdrip.xvid-vision.cd1.avi` — уверенность 1.0000
+- `v0-a13-the-return-096` `Movies/The.Return.2003.DVDRip.XviD-ViSiON/the.return.2003.dvdrip.xvid-vision.cd2.avi` — уверенность 1.0000
+- `v0-a13-the-return-100` `Movies/The Return (2003)/The Return (2003) - part1.mkv` — уверенность 1.0000
+- `v0-a13-the-return-100` `Movies/The Return (2003)/The Return (2003) - part2.mkv` — уверенность 1.0000
+- `v0-a14-1883-068` `Series/1883.S01/1883.S01E07.1080p.NF.WEBRip.x265-W4NK3R.mkv` — уверенность 1.0000
+- `v0-a14-1883-068` `Series/1883.S01/1883.S01E08.1080p.NF.WEBRip.x264-ION10.mkv` — уверенность 1.0000
+- `v0-a14-1883-068` `Series/1883.S01/1883.S01E09.2160p.NF.WEBRip.x264-FLUX.mkv` — уверенность 1.0000
+- `v0-a14-1923-085` `Series/1923.S01/1923 - S01E04.mkv` — уверенность 1.0000
+- `v0-a14-1923-085` `Series/1923.S01/1923 - S01E05.mkv` — уверенность 1.0000
+- `v0-a14-1923-085` `Series/1923.S01/1923 - S01E06.mkv` — уверенность 1.0000
+- `v0-a14-1923-085` `Series/1923.S01/1923 - S01E07.mkv` — уверенность 1.0000
+- `v0-a14-1923-085` `Series/1923.S01/1923 - S01E08.mkv` — уверенность 1.0000
+- `v0-a14-9-130` `Films/9.2009.720p.BluRay.HEVC-playWEB/9.2009.720p.BluRay.HEVC-playWEB.mkv` — уверенность 1.0000
+- `v0-a14-blade-runner-2049-103` `Films/Blade Runner 2049 (2017)/Blade Runner 2049 2017 1080p WEBRip.mkv` — уверенность 1.0000
+- `v0-a14-blade-runner-2049-118` `Films/Blade Runner 2049 (2017)/Blade Runner 2049 [2017] [1080p] [BDRip].mkv` — уверенность 1.0000
+- `v0-a14-byousoku-5-centimeter-011` `Anime/Movies/Byousoku 5 Centimeter [1080p].mkv` — уверенность 1.0000
+- `v0-a14-byousoku-5-centimeter-011` `Anime/Movies/Extras/Trailer 3.mkv` — уверенность 1.0000
+- `v0-a14-evangelion-3-0-1-0-thrice-upon-a-time-002` `Anime Movies/[Kaleido-subs] Evangelion 3.0+1.0 Thrice Upon a Time (2021) [BD 1080p] [D46E7087].mkv` — уверенность 1.0000
+- `v0-a14-the-100-076` `Series/The.100.S04/The 100 4x07.avi` — уверенность 1.0000
+- `v0-a14-the-100-076` `Series/The.100.S04/The 100 4x08.avi` — уверенность 1.0000
+- `v0-a14-the-100-076` `Series/The.100.S04/The 100 4x09.avi` — уверенность 1.0000
+- `v0-a14-the-100-076` `Series/The.100.S04/The 100 4x10.avi` — уверенность 1.0000
+- `v0-a14-the-100-076` `Series/The.100.S04/The 100 4x11.avi` — уверенность 1.0000
+- `v0-a14-the-100-076` `Series/The.100.S04/The 100 4x12.avi` — уверенность 1.0000
+- `v0-a15-bleach-101` `Anime/Bleach/[Moozzi2] Bleach - Memories of Nobody (2006) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a15-boku-no-hero-academia-011` `Anime/Boku no Hero Academia/Specials/[GJM] Boku no Hero Academia - Futari no Hero (2018) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-dragon-ball-super-019` `Anime/Dragon Ball Super/[ASW] Dragon Ball Super - Broly (2018) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-dragon-ball-super-022` `Anime/Dragon Ball Super/Movies/[Kaleido-subs] Dragon Ball Super - Broly (2018) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-dragon-ball-super-041` `Anime/Dragon Ball Super/[Okay-Subs] Dragon Ball Super - Super Hero (2022) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-dragon-ball-super-061` `Anime/Dragon Ball Super/Movie/[Doki] Dragon Ball Super - Super Hero (2022) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a15-dragon-ball-super-083` `Anime/Dragon Ball Super/Movies/[ASW] Dragon Ball Super - Broly (2018) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-dump-001` `Downloads/Leviathan [2014] [1080p] [WEB-DL].mkv` — уверенность 1.0000
+- `v0-a15-dump-002` `NAS/incoming/3.Body.Problem.S01E08.1080p.AMZN.WEB-DL.H.264-HONE.mkv` — уверенность 1.0000
+- `v0-a15-dump-002` `NAS/incoming/Jack.Frost.1964.480p.DVDRip.DivX-PUKKA.avi` — уверенность 1.0000
+- `v0-a15-dump-002` `NAS/incoming/Oceans.Eleven.1960.720p.WEB-DL.x264-FGT/Oceans.Eleven.1960.720p.WEB-DL.x264-FGT.mkv` — уверенность 1.0000
+- `v0-a15-dump-002` `NAS/incoming/Operation Y and Shurik's Other Adventures 1965 480p TVRip/Operation Y and Shurik's Other Adventures 1965 480p TVRip.mkv` — уверенность 1.0000
+- `v0-a15-dump-006` `Загрузки/Drive 2011 1080p WEBRip/Drive 2011 1080p WEBRip.mkv` — уверенность 1.0000
+- `v0-a15-dump-007` `NAS/incoming/Leviathan 2014 1080p WEBRip.mkv` — уверенность 1.0000
+- `v0-a15-dump-012` `Video/Brother 2 [2000] [576p] [DVD5]/Brother 2 [2000] [576p] [DVD5].mkv` — уверенность 1.0000
+- `v0-a15-dump-024` `NAS/incoming/An.Ordinary.Woman.S02E03.1080p.BluRay.H.264-TEPES.mkv` — уверенность 1.0000
+- `v0-a15-dump-024` `NAS/incoming/Fantastic 4 - Rise of the Silver Surfer [2007] [1080p] [HDTV].mkv` — уверенность 1.0000
+- `v0-a15-dump-024` `NAS/incoming/The Magnificent Seven [1960] [720p] [BDRip].mkv` — уверенность 1.0000
+- `v0-a15-dump-024` `NAS/incoming/Toy.Story.4.2019.1080p.WEBRip.AVC-DiMENSION/Toy.Story.4.2019.1080p.WEBRip.AVC-DiMENSION.mkv` — уверенность 1.0000
+- `v0-a15-dump-025` `Video/Carrie [2013] [1080p] [BDRip]/Carrie [2013] [1080p] [BDRip].mkv` — уверенность 1.0000
+- `v0-a15-dump-030` `Torrents/complete/Battlestar.Galactica.S04E06.1080p.NF.WEBRip.H.264-KILLERS.mkv` — уверенность 1.0000
+- `v0-a15-dump-030` `Torrents/complete/Jujutsu.Kaisen.0.2021.2160p.BluRay.x264-RARBG.mkv` — уверенность 1.0000
+- `v0-a15-dump-030` `Torrents/complete/The Evil Dead [1981] [480p] [SATRip]/The Evil Dead [1981] [480p] [SATRip].mkv` — уверенность 1.0000
+- `v0-a15-dump-030` `Torrents/complete/The.Diamond.Arm.1968.480p.DVD5.DivX-aXXo.avi` — уверенность 1.0000
+- `v0-a15-dump-030` `Torrents/complete/West Side Story 1961 720p BluRay.mkv` — уверенность 1.0000
+- `v0-a15-dump-033` `NAS/incoming/3.Body.Problem.S01E04.2160p.HDTV.H.264-SPARKS.mkv` — уверенность 1.0000
+- `v0-a15-dump-033` `NAS/incoming/Dawn of the Dead [1978] [720p] [BDRip].mkv` — уверенность 1.0000
+- `v0-a15-dump-033` `NAS/incoming/RoboCop 1987 720p WEB-DL.mkv` — уверенность 1.0000
+- `v0-a15-dump-033` `NAS/incoming/[Vodes] Kaze no Tani no Nausicaa (1984) [BD 1080p] [1492C72F].mkv` — уверенность 1.0000
+- `v0-a15-dump-037` `NAS/incoming/2046 [2004] [720p] [WEBRip].mkv` — уверенность 1.0000
+- `v0-a15-dump-037` `NAS/incoming/House.of.Cards.S03E08.1080p.WEB.x264-SVA.mkv` — уверенность 1.0000
+- `v0-a15-dump-037` `NAS/incoming/Operation.Y.and.Shuriks.Other.Adventures.1965.720p.BluRay.HEVC-GalaxyRG.mkv` — уверенность 1.0000
+- `v0-a15-dump-037` `NAS/incoming/Toy Story 4 2019 2160p BluRay.REMUX.mkv` — уверенность 1.0000
+- `v0-a15-dump-040` `Desktop/new/Suspiria 2018 720p BluRay.mkv` — уверенность 1.0000
+- `v0-a15-dump-043` `Torrents/complete/Hellboy [2019] [2160p] [BluRay.REMUX]/Hellboy [2019] [2160p] [BluRay.REMUX].mkv` — уверенность 1.0000
+- `v0-a15-dump-045` `NAS/incoming/Barbie 2023 1080p BDRip/Barbie 2023 1080p BDRip.mkv` — уверенность 1.0000
+- `v0-a15-dump-045` `NAS/incoming/Legend No. 17 [2013] [720p] [WEBRip]/Legend No. 17 [2013] [720p] [WEBRip].mkv` — уверенность 1.0000
+- `v0-a15-dump-045` `NAS/incoming/Loveless 2017 1080p WEB-DL/Loveless 2017 1080p WEB-DL.mkv` — уверенность 1.0000
+- `v0-a15-dump-045` `NAS/incoming/Severance.S01E05.1080p.AMZN.WEB-DL.H.264-TEPES.mkv` — уверенность 1.0000
+- `v0-a15-dump-049` `Torrents/complete/Oldboy 2013 1080p HDTV.mkv` — уверенность 1.0000
+- `v0-a15-dump-051` `NAS/incoming/300.2006.2160p.UHD.BluRay.HEVC-KILLERS/300.2006.2160p.UHD.BluRay.HEVC-KILLERS.mkv` — уверенность 1.0000
+- `v0-a15-dump-051` `NAS/incoming/Fantastic Four [2015] [1080p] [HDTV].mkv` — уверенность 1.0000
+- `v0-a15-dump-051` `NAS/incoming/Ninja Scroll (1993).mkv` — уверенность 1.0000
+- `v0-a15-dump-051` `NAS/incoming/True.Detective.S02E02.1080p.BluRay.AVC-ROVERS.mkv` — уверенность 1.0000
+- `v0-a15-dump-052` `Video/Joker 2019 1080p WEB-DL/Joker 2019 1080p WEB-DL.mkv` — уверенность 1.0000
+- `v0-a15-dump-057` `NAS/incoming/Halloween.2018.1080p.HDTV.AVC-GECKOS.mkv` — уверенность 1.0000
+- `v0-a15-dump-062` `Загрузки/Drive [2011] [720p] [WEBRip]/Drive [2011] [720p] [WEBRip].mkv` — уверенность 1.0000
+- `v0-a15-dump-064` `Torrents/complete/2046 [2004] [480p] [SATRip].mkv` — уверенность 1.0000
+- `v0-a15-dump-064` `Torrents/complete/Interns.S08E01.720p.AMZN.WEB-DL.AVC-AMIABLE.mkv` — уверенность 1.0000
+- `v0-a15-dump-064` `Torrents/complete/There Will Be Blood [2007] [1080p] [WEB-DL].mkv` — уверенность 1.0000
+- `v0-a15-dump-066` `Загрузки/Carrie [2013] [1080p] [BluRay]/Carrie [2013] [1080p] [BluRay].mkv` — уверенность 1.0000
+- `v0-a15-dump-077` `Desktop/new/Kin-dza-dza! 1986 576p TVRip.mkv` — уверенность 1.0000
+- `v0-a15-dump-077` `Desktop/new/Little Women 2019 1080p BluRay/Little Women 2019 1080p BluRay.mkv` — уверенность 1.0000
+- `v0-a15-dump-077` `Desktop/new/The.Office.S01E03.2160p.NF.WEBRip.HEVC-GalaxyRG.mkv` — уверенность 1.0000
+- `v0-a15-dump-091` `NAS/incoming/Cinderella [1950] [480p] [TVRip].mkv` — уверенность 1.0000
+- `v0-a15-dump-091` `NAS/incoming/Game.of.Thrones.S05E10.1080p.NF.WEBRip.x264-ION10.mkv` — уверенность 1.0000
+- `v0-a15-dump-091` `NAS/incoming/Gintama - The Final [2160p].mkv` — уверенность 1.0000
+- `v0-a15-dump-091` `NAS/incoming/Planet of the Apes 1968 480p DVD5/Planet of the Apes 1968 480p DVD5.mkv` — уверенность 1.0000
+- `v0-a15-dump-091` `NAS/incoming/Psycho 1998 720p BDRip.mkv` — уверенность 1.0000
+- `v0-a15-dump-093` `Desktop/new/13 Going on 30 2004 480p DVD5.mkv` — уверенность 1.0000
+- `v0-a15-dump-093` `Desktop/new/Office Romance 1977 480p DVDRip.mkv` — уверенность 1.0000
+- `v0-a15-dump-093` `Desktop/new/Operation.Y.and.Shuriks.Other.Adventures.1965.720p.WEBRip.x264-FLUX/Operation.Y.and.Shuriks.Other.Adventures.1965.720p.WEBRip.x264-FLUX.mkv` — уверенность 1.0000
+- `v0-a15-dump-093` `Desktop/new/Sherlock.S03E02.2160p.BluRay.x265-TEPES.mkv` — уверенность 1.0000
+- `v0-a15-dump-097` `NAS/incoming/Breaking.Bad.S02E09.720p.BluRay.AVC-LOL.mkv` — уверенность 1.0000
+- `v0-a15-dump-097` `NAS/incoming/Dunkirk 2017 1080p WEBRip/Dunkirk 2017 1080p WEBRip.mkv` — уверенность 1.0000
+- `v0-a15-dump-097` `NAS/incoming/Interstellar [2014] [1080p] [WEBRip].mkv` — уверенность 1.0000
+- `v0-a15-dump-097` `NAS/incoming/[ANE] Bleach - Memories of Nobody (2006) [BD 720p] [FE41496F].mkv` — уверенность 1.0000
+- `v0-a15-dump-099` `Desktop/new/Oldboy [2013] [1080p] [BluRay]/Oldboy [2013] [1080p] [BluRay].mkv` — уверенность 1.0000
+- `v0-a15-dump-103` `Torrents/complete/101 Dalmatians 1996 720p WEBRip/101 Dalmatians 1996 720p WEBRip.mkv` — уверенность 1.0000
+- `v0-a15-dump-103` `Torrents/complete/1612 [2007] [720p] [WEBRip]/1612 [2007] [720p] [WEBRip].mkv` — уверенность 1.0000
+- `v0-a15-dump-103` `Torrents/complete/2001.A.Space.Odyssey.1968.576p.SATRip.DivX-FXG.avi` — уверенность 1.0000
+- `v0-a15-dump-103` `Torrents/complete/Shameless.S08E07.720p.NF.WEBRip.x265-DRONES.mkv` — уверенность 1.0000
+- `v0-a15-dump-106` `Video/Evil.Dead.2013.2160p.UHD.BluRay.HEVC-AVS.mkv` — уверенность 1.0000
+- `v0-a15-dump-108` `NAS/incoming/1408 2007 1080p HDTV.mkv` — уверенность 1.0000
+- `v0-a15-dump-108` `NAS/incoming/House.S04E15.1080p.HDTV.x264-SiGMA.mkv` — уверенность 1.0000
+- `v0-a15-dump-108` `NAS/incoming/La La Land 2016 1080p BluRay/La La Land 2016 1080p BluRay.mkv` — уверенность 1.0000
+- `v0-a15-dump-108` `NAS/incoming/Solaris.1972.480p.TVRip.DivX-MAXSPEED/Solaris.1972.480p.TVRip.DivX-MAXSPEED.avi` — уверенность 1.0000
+- `v0-a15-naruto-013` `Anime/Naruto/Movie/[EMBER] Naruto the Movie - Ninja Clash in the Land of Snow (2004) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a15-naruto-110` `Anime/Naruto/Movies/[LoliHouse] Naruto the Movie - Ninja Clash in the Land of Snow (2004) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-shinseiki-evangelion-009` `Anime/Shinseiki Evangelion/Movie/[ANE] Evangelion 3.0 You Can (Not) Redo (2012) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-shinseiki-evangelion-035` `Anime/Shinseiki Evangelion/[neoDESU] Evangelion 1.0 You Are (Not) Alone (2007) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a15-shinseiki-evangelion-036` `Anime/Shinseiki Evangelion/Movies/[VCB-Studio] Evangelion 3.0 You Can (Not) Redo (2012) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-shinseiki-evangelion-039` `Anime/Shinseiki Evangelion/[EMBER] Evangelion 1.0 You Are (Not) Alone (2007) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-shinseiki-evangelion-047` `Anime/Shinseiki Evangelion/[Cleo] Evangelion 3.0+1.0 Thrice Upon a Time (2021) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-shinseiki-evangelion-070` `Anime/Shinseiki Evangelion/Movie/[FFF] Evangelion 3.0 You Can (Not) Redo (2012) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-shinseiki-evangelion-087` `Anime/Shinseiki Evangelion/Movies/[Coalgirls] Evangelion 1.0 You Are (Not) Alone (2007) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a15-shinseiki-evangelion-113` `Anime/Shinseiki Evangelion/Movie/[Arid] Evangelion 3.0+1.0 Thrice Upon a Time (2021) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-spy-x-family-050` `Anime/Spy x Family/Movie/[neoDESU] Spy x Family Code White (2023) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-spy-x-family-100` `Anime/Spy x Family/Specials/[Moozzi2] Spy x Family Code White (2023) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a15-spy-x-family-107` `Anime/Spy x Family/Movie/[Moozzi2] Spy x Family Code White (2023) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-sword-art-online-023` `Anime/Sword Art Online/Movies/[HorribleSubs] Sword Art Online - Ordinal Scale (2017) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a15-violet-evergarden-032` `Anime/Violet Evergarden/Movie/[neoDESU] Violet Evergarden Movie (2020) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-violet-evergarden-085` `Anime/Violet Evergarden/Specials/[Cleo] Violet Evergarden Movie (2020) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a17-bleach-085` `Anime/Bleach/Movies/[Judas] Bleach - Memories of Nobody (2006) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-bleach-089` `Anime/Bleach/Specials/[Arid] Bleach - Memories of Nobody (2006) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-boku-no-hero-academia-014` `Anime/Boku no Hero Academia/Movie/[UTW] Boku no Hero Academia - Futari no Hero (2018) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-boku-no-hero-academia-032` `Anime/Boku no Hero Academia/Movies/[DameDesuYo] Boku no Hero Academia - Futari no Hero (2018) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-dragon-ball-super-011` `Anime/Dragon Ball Super/[Moozzi2] Dragon Ball Super - Super Hero (2022) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a17-dragon-ball-super-114` `Anime/Dragon Ball Super/Movie/[Erai-raws] Dragon Ball Super - Super Hero (2022) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-dragon-ball-super-broly-049` `Аниме/Фильмы/[Kaleido-subs] Dragon Ball Super - Broly (2018) [BD 1080p] [519A88EF].mkv` — уверенность 1.0000
+- `v0-a17-dragon-ball-z-046` `Anime/Dragon Ball Z/Specials/[SubsPlease] Dragon Ball Z - Battle of Gods (2013) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-dragon-ball-z-078` `Anime/Dragon Ball Z/Movies/[GJM] Dragon Ball Z - Battle of Gods (2013) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a17-dragon-ball-z-105` `Anime/Dragon Ball Z/Specials/[Reinforce] Dragon Ball Z - Battle of Gods (2013) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-gintama-081` `Anime/Gintama/Specials/[Arid] Gintama - The Final (2021) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-jujutsu-kaisen-082` `Anime/Jujutsu Kaisen/Movies/[Anime Time] Jujutsu Kaisen 0 (2021) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-kimetsu-no-yaiba-073` `Anime/Kimetsu no Yaiba/Specials/[Vodes] Kimetsu no Yaiba - Mugen Ressha-hen (2020) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-kimetsu-no-yaiba-076` `Anime/Kimetsu no Yaiba/Movies/[SubsPlease] Kimetsu no Yaiba - Mugen Ressha-hen (2020) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-kimetsu-no-yaiba-112` `Anime/Kimetsu no Yaiba/[LoliHouse] Kimetsu no Yaiba - Mugen Ressha-hen (2020) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a17-mirai-no-mirai-006` `Аниме/Фильмы/[Commie] Mirai no Mirai (2018) [BD 1080p] [8F83F537].mkv` — уверенность 1.0000
+- `v0-a17-mirai-no-mirai-065` `Anime Movies/Mirai no Mirai [2160p]/Extras/Trailer 3.mkv` — уверенность 1.0000
+- `v0-a17-mirai-no-mirai-065` `Anime Movies/Mirai no Mirai [2160p]/Mirai no Mirai [2160p].mkv` — уверенность 1.0000
+- `v0-a17-naruto-045` `Anime/Naruto/Movie/[Kametsu] Naruto the Movie - Ninja Clash in the Land of Snow (2004) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-one-piece-116` `Anime/One Piece/Movie/[Vodes] One Piece Film Red (2022) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-ryuu-to-sobakasu-no-hime-075` `Anime Movies/Belle (2021)/Belle (2021).mkv` — уверенность 1.0000
+- `v0-a17-ryuu-to-sobakasu-no-hime-075` `Anime Movies/Belle (2021)/Extras/Trailer 1.mkv` — уверенность 1.0000
+- `v0-a17-shinseiki-evangelion-020` `Anime/Shinseiki Evangelion/Specials/[neoDESU] Evangelion 3.0+1.0 Thrice Upon a Time (2021) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a17-shinseiki-evangelion-036` `Anime/Shinseiki Evangelion/Movies/[ASW] Evangelion 1.0 You Are (Not) Alone (2007) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-shinseiki-evangelion-044` `Anime/Shinseiki Evangelion/Movies/[ANE] Evangelion 1.0 You Are (Not) Alone (2007) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a17-shinseiki-evangelion-047` `Anime/Shinseiki Evangelion/Movies/[Doki] Evangelion 1.0 You Are (Not) Alone (2007) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-shinseiki-evangelion-051` `Anime/Shinseiki Evangelion/Specials/[Beatrice-Raws] Evangelion 3.0 You Can (Not) Redo (2012) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-shinseiki-evangelion-057` `Anime/Shinseiki Evangelion/Movies/[MTBB] Evangelion 1.0 You Are (Not) Alone (2007) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-shinseiki-evangelion-070` `Anime/Shinseiki Evangelion/[DameDesuYo] Evangelion 1.0 You Are (Not) Alone (2007) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-shinseiki-evangelion-072` `Anime/Shinseiki Evangelion/Movies/[LoliHouse] Evangelion 3.0+1.0 Thrice Upon a Time (2021) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-shinseiki-evangelion-074` `Anime/Shinseiki Evangelion/Movie/[DameDesuYo] Evangelion 3.0+1.0 Thrice Upon a Time (2021) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-shinseiki-evangelion-084` `Anime/Shinseiki Evangelion/[MTBB] Evangelion 2.0 You Can (Not) Advance (2009) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-spy-x-family-071` `Anime/Spy x Family/Specials/[Arid] Spy x Family Code White (2023) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-spy-x-family-092` `Anime/Spy x Family/Movies/[VCB-Studio] Spy x Family Code White (2023) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-spy-x-family-120` `Anime/Spy x Family/Specials/[MTBB] Spy x Family Code White (2023) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-steins-gate-024` `Anime/Steins;Gate/Movies/[Reinforce] Steins;Gate - Fuka Ryouiki no Deja vu (2013) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-steins-gate-029` `Anime/Steins;Gate/Movies/[Underwater] Steins;Gate - Fuka Ryouiki no Deja vu (2013) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-steins-gate-048` `Anime/Steins;Gate/Specials/[Judas] Steins;Gate - Fuka Ryouiki no Deja vu (2013) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-steins-gate-104` `Anime/Steins;Gate/Movie/[MTBB] Steins;Gate - Fuka Ryouiki no Deja vu (2013) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-sword-art-online-061` `Anime/Sword Art Online/Movie/[Anime Time] Sword Art Online - Ordinal Scale (2017) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a17-sword-art-online-108` `Anime/Sword Art Online/Specials/[MTBB] Sword Art Online - Ordinal Scale (2017) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-tonari-no-totoro-110` `Anime/Movies/Extras/Trailer 3.mkv` — уверенность 1.0000
+- `v0-a17-tonari-no-totoro-110` `Anime/Movies/My Neighbor Totoro (1988).mkv` — уверенность 1.0000
+- `v0-a17-violet-evergarden-066` `Anime/Violet Evergarden/Specials/[Underwater] Violet Evergarden Movie (2020) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-violet-evergarden-097` `Anime/Violet Evergarden/[sam] Violet Evergarden Movie (2020) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a2-3-gatsu-no-lion-2nd-season-019` `Anime/3-gatsu no Lion/Season 2/[Kametsu] 3-gatsu no Lion - 18 [WEB 1080p HEVC 10bit AAC][E3719D1D].mkv` — уверенность 1.0000
+- `v0-a2-3-gatsu-no-lion-2nd-season-019` `Anime/3-gatsu no Lion/Season 2/[Kametsu] 3-gatsu no Lion - 19 [WEB 1080p HEVC 10bit AAC][CD0942F9].mkv` — уверенность 1.0000
+- `v0-a2-bleach-sennen-kessen-hen-003` `Anime/Bleach - Sennen Kessen-hen/[Kametsu] Bleach - Sennen Kessen-hen - 11 [WEB 1080p HEVC 10bit AAC][49B935D3].mkv` — уверенность 1.0000
+- `v0-a2-bleach-sennen-kessen-hen-003` `Anime/Bleach - Sennen Kessen-hen/[Kametsu] Bleach - Sennen Kessen-hen - 12 [WEB 1080p HEVC 10bit AAC][8E66A3CC].mkv` — уверенность 1.0000
+- `v0-a2-bleach-sennen-kessen-hen-003` `Anime/Bleach - Sennen Kessen-hen/[Kametsu] Bleach - Sennen Kessen-hen - 13 [WEB 1080p HEVC 10bit AAC][21928713].mkv` — уверенность 1.0000
+- `v0-a2-bleach-sennen-kessen-hen-016` `Anime/Bleach - Thousand-Year Blood War/[Okay-Subs] Bleach - Thousand-Year Blood War - 06 [720p].mkv` — уверенность 1.0000
+- `v0-a2-bleach-sennen-kessen-hen-016` `Anime/Bleach - Thousand-Year Blood War/[Okay-Subs] Bleach - Thousand-Year Blood War - 07 [720p].mkv` — уверенность 1.0000
+- `v0-a2-bleach-sennen-kessen-hen-022` `Anime/Bleach - Thousand-Year Blood War/Bleach - Thousand-Year Blood War - 01 [720p].mkv` — уверенность 1.0000
+- `v0-a2-bleach-sennen-kessen-hen-042` `Anime/Bleach - Sennen Kessen-hen/[Doki] Bleach - Sennen Kessen-hen - 02 (1080p) [C2267B83].mkv` — уверенность 1.0000
+- `v0-a2-bleach-sennen-kessen-hen-054` `Anime/Bleach - Sennen Kessen-hen/[Underwater] Bleach - Sennen Kessen-hen - 11 (1080p) [E00FBDA7].mkv` — уверенность 1.0000
+- `v0-a2-bleach-sennen-kessen-hen-054` `Anime/Bleach - Sennen Kessen-hen/[Underwater] Bleach - Sennen Kessen-hen - 12 (1080p) [820DFF30].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-087` `Anime/Boku no Hero Academia/Season 3/[Coalgirls] Boku no Hero Academia - 20 [1080p][Multiple Subtitle][B7F4D91B].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-087` `Anime/Boku no Hero Academia/Season 3/[Coalgirls] Boku no Hero Academia - 21 [1080p][Multiple Subtitle][60B5701D].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-087` `Anime/Boku no Hero Academia/Season 3/[Coalgirls] Boku no Hero Academia - 22 [1080p][Multiple Subtitle][FFED67D5].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-087` `Anime/Boku no Hero Academia/Season 3/[Coalgirls] Boku no Hero Academia - 23 [1080p][Multiple Subtitle][E91F9F4F].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-087` `Anime/Boku no Hero Academia/Season 3/[Coalgirls] Boku no Hero Academia - 24 [1080p][Multiple Subtitle][FA202022].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-093` `Anime/My Hero Academia Season 3/[HorribleSubs] My Hero Academia Season 3 - 12 (720p) [5D1A8DAD].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-093` `Anime/My Hero Academia Season 3/[HorribleSubs] My Hero Academia Season 3 - 13 (720p) [0C64C6D4].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-093` `Anime/My Hero Academia Season 3/[HorribleSubs] My Hero Academia Season 3 - 14 (720p) [A0015157].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-093` `Anime/My Hero Academia Season 3/[HorribleSubs] My Hero Academia Season 3 - 15 (720p) [AE2D8BC0].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-5th-season-012` `Anime/Boku no Hero Academia/Season 5/[neoDESU] Boku no Hero Academia - 13 [1080p][Multiple Subtitle][45838B26].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-5th-season-012` `Anime/Boku no Hero Academia/Season 5/[neoDESU] Boku no Hero Academia - 14 [1080p][Multiple Subtitle][81B0080E].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-5th-season-012` `Anime/Boku no Hero Academia/Season 5/[neoDESU] Boku no Hero Academia - 15 [1080p][Multiple Subtitle][A4A64004].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-5th-season-012` `Anime/Boku no Hero Academia/Season 5/[neoDESU] Boku no Hero Academia - 16 [1080p][Multiple Subtitle][52BC93AA].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-5th-season-012` `Anime/Boku no Hero Academia/Season 5/[neoDESU] Boku no Hero Academia - 17 [1080p][Multiple Subtitle][78481D1A].mkv` — уверенность 1.0000
+- `v0-a2-code-geass-hangyaku-no-lelouch-r2-023` `Anime/Code Geass - Hangyaku no Lelouch/Season 2/[Kaleido-subs] Code Geass - Hangyaku no Lelouch - 19 [WEB 720p HEVC 10bit AAC][1F44A954].mkv` — уверенность 1.0000
+- `v0-a2-code-geass-hangyaku-no-lelouch-r2-023` `Anime/Code Geass - Hangyaku no Lelouch/Season 2/[Kaleido-subs] Code Geass - Hangyaku no Lelouch - 20 [WEB 720p HEVC 10bit AAC][E63FC3E1].mkv` — уверенность 1.0000
+- `v0-a2-code-geass-hangyaku-no-lelouch-r2-023` `Anime/Code Geass - Hangyaku no Lelouch/Season 2/[Kaleido-subs] Code Geass - Hangyaku no Lelouch - 21 [WEB 720p HEVC 10bit AAC][9A64584C].mkv` — уверенность 1.0000
+- `v0-a2-code-geass-hangyaku-no-lelouch-r2-023` `Anime/Code Geass - Hangyaku no Lelouch/Season 2/[Kaleido-subs] Code Geass - Hangyaku no Lelouch - 22 [WEB 720p HEVC 10bit AAC][FA58816B].mkv` — уверенность 1.0000
+- `v0-a2-fruits-basket-2nd-season-109` `Anime/Fruits Basket/Season 2/Fruits Basket - 02 [720p].mkv` — уверенность 1.0000
+- `v0-a2-fruits-basket-2nd-season-109` `Anime/Fruits Basket/Season 2/Fruits Basket - 03 [720p].mkv` — уверенность 1.0000
+- `v0-a2-fruits-basket-2nd-season-109` `Anime/Fruits Basket/Season 2/Fruits Basket - 04 [720p].mkv` — уверенность 1.0000
+- `v0-a2-fruits-basket-2nd-season-109` `Anime/Fruits Basket/Season 2/Fruits Basket - 05 [720p].mkv` — уверенность 1.0000
+- `v0-a2-fruits-basket-2nd-season-109` `Anime/Fruits Basket/Season 2/Fruits Basket - 06 [720p].mkv` — уверенность 1.0000
+- `v0-a2-fruits-basket-the-final-040` `Anime/Fruits Basket/Season 3/Fruits Basket - 06 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-fruits-basket-the-final-040` `Anime/Fruits Basket/Season 3/Fruits Basket - 07 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-fruits-basket-the-final-040` `Anime/Fruits Basket/Season 3/Fruits Basket - 08 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-gintama-002` `Anime/Gintama./[Erai-raws] Gintama. - 01 [720p][Multiple Subtitle][B7E3EE0F].mkv` — уверенность 1.0000
+- `v0-a2-gintama-002` `Anime/Gintama./[Erai-raws] Gintama. - 02 [720p][Multiple Subtitle][DDA5494A].mkv` — уверенность 1.0000
+- `v0-a2-gintama-002` `Anime/Gintama./[Erai-raws] Gintama. - 03 [720p][Multiple Subtitle][FE8C6F4D].mkv` — уверенность 1.0000
+- `v0-a2-gintama-010` `Anime/Gintama'/[DameDesuYo] Gintama' - 33 [1080p][Multiple Subtitle][CDEAE399].mkv` — уверенность 1.0000
+- `v0-a2-gintama-028` `Anime/Gintama'/Gintama' - 31 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-gintama-028` `Anime/Gintama'/Gintama' - 32 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-gintama-036` `Anime/Gintama'/[UTW] Gintama' - 19 [1080p][Multiple Subtitle][84A56449].mkv` — уверенность 1.0000
+- `v0-a2-gintama-036` `Anime/Gintama'/[UTW] Gintama' - 20 [1080p][Multiple Subtitle][3C64AB4B].mkv` — уверенность 1.0000
+- `v0-a2-gintama-036` `Anime/Gintama'/[UTW] Gintama' - 21 [1080p][Multiple Subtitle][0BA9E5B4].mkv` — уверенность 1.0000
+- `v0-a2-gintama-036` `Anime/Gintama'/[UTW] Gintama' - 22 [1080p][Multiple Subtitle][51B59311].mkv` — уверенность 1.0000
+- `v0-a2-gintama-036` `Anime/Gintama'/[UTW] Gintama' - 23 [1080p][Multiple Subtitle][096D311D].mkv` — уверенность 1.0000
+- `v0-a2-gintama-081` `Anime/Gintama./[Underwater] Gintama. - 08 [1080p][Multiple Subtitle][8C5562E9].mkv` — уверенность 1.0000
+- `v0-a2-gintama-081` `Anime/Gintama./[Underwater] Gintama. - 09 [1080p][Multiple Subtitle][1A027D0E].mkv` — уверенность 1.0000
+- `v0-a2-gintama-081` `Anime/Gintama./[Underwater] Gintama. - 10 [1080p][Multiple Subtitle][DB65924D].mkv` — уверенность 1.0000
+- `v0-a2-gintama-081` `Anime/Gintama./[Underwater] Gintama. - 11 [1080p][Multiple Subtitle][07822D11].mkv` — уверенность 1.0000
+- `v0-a2-gintama-081` `Anime/Gintama./[Underwater] Gintama. - 12 [1080p][Multiple Subtitle][5BEA30AC].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-karasuno-koukou-vs-shiratorizawa-055` `Anime/Haikyuu!!/Season 3/[Doki] Haikyuu!! - 01 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-karasuno-koukou-vs-shiratorizawa-055` `Anime/Haikyuu!!/Season 3/[Doki] Haikyuu!! - 02 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-karasuno-koukou-vs-shiratorizawa-055` `Anime/Haikyuu!!/Season 3/[Doki] Haikyuu!! - 03 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-karasuno-koukou-vs-shiratorizawa-055` `Anime/Haikyuu!!/Season 3/[Doki] Haikyuu!! - 04 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-karasuno-koukou-vs-shiratorizawa-055` `Anime/Haikyuu!!/Season 3/[Doki] Haikyuu!! - 05 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-second-season-007` `Anime/Haikyu!! Season 2/Haikyu!! Season 2 - 22 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-second-season-007` `Anime/Haikyu!! Season 2/Haikyu!! Season 2 - 23 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-second-season-007` `Anime/Haikyu!! Season 2/Haikyu!! Season 2 - 24 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-second-season-007` `Anime/Haikyu!! Season 2/Haikyu!! Season 2 - 25 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-second-season-029` `Anime/Haikyuu!!/Season 2/[Reinforce] Haikyuu!! - 03 [1080p][Multiple Subtitle][E43B6019].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-second-season-029` `Anime/Haikyuu!!/Season 2/[Reinforce] Haikyuu!! - 04 [1080p][Multiple Subtitle][673D3104].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-to-the-top-part-2-051` `Anime/Haikyuu!!/Season 4/[Kaleido-subs] Haikyuu!! - 19 (720p) [6A7BEEC0].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-to-the-top-part-2-051` `Anime/Haikyuu!!/Season 4/[Kaleido-subs] Haikyuu!! - 20 (720p) [BE460344].mkv` — уверенность 1.0000
+- `v0-a2-haikyuu-to-the-top-part-2-051` `Anime/Haikyuu!!/Season 4/[Kaleido-subs] Haikyuu!! - 21 (720p) [A2C7EC15].mkv` — уверенность 1.0000
+- `v0-a2-jujutsu-kaisen-2nd-season-008` `Anime/Jujutsu Kaisen Season 2/[Coalgirls] Jujutsu Kaisen Season 2 - 09 [1080p][Multiple Subtitle][37DDCFE3].mkv` — уверенность 1.0000
+- `v0-a2-jujutsu-kaisen-2nd-season-008` `Anime/Jujutsu Kaisen Season 2/[Coalgirls] Jujutsu Kaisen Season 2 - 10 [1080p][Multiple Subtitle][998F5170].mkv` — уверенность 1.0000
+- `v0-a2-jujutsu-kaisen-2nd-season-008` `Anime/Jujutsu Kaisen Season 2/[Coalgirls] Jujutsu Kaisen Season 2 - 11 [1080p][Multiple Subtitle][149E8DAF].mkv` — уверенность 1.0000
+- `v0-a2-kaguya-sama-wa-kokurasetai-s2-110` `Anime/Kaguya-sama - Love is War Season 2/[Moozzi2] Kaguya-sama - Love is War Season 2 - 07 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-kaguya-sama-wa-kokurasetai-s2-110` `Anime/Kaguya-sama - Love is War Season 2/[Moozzi2] Kaguya-sama - Love is War Season 2 - 08 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-kaguya-sama-wa-kokurasetai-s2-110` `Anime/Kaguya-sama - Love is War Season 2/[Moozzi2] Kaguya-sama - Love is War Season 2 - 09 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-kaguya-sama-wa-kokurasetai-s2-110` `Anime/Kaguya-sama - Love is War Season 2/[Moozzi2] Kaguya-sama - Love is War Season 2 - 10 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-kaguya-sama-wa-kokurasetai-ultra-romanti-082` `Anime/Kaguya-sama wa Kokurasetai/Season 3/[Moozzi2] Kaguya-sama wa Kokurasetai - 07 [720p][Multiple Subtitle][2EC54BBB].mkv` — уверенность 1.0000
+- `v0-a2-kaguya-sama-wa-kokurasetai-ultra-romanti-082` `Anime/Kaguya-sama wa Kokurasetai/Season 3/[Moozzi2] Kaguya-sama wa Kokurasetai - 08 [720p][Multiple Subtitle][E614086D].mkv` — уверенность 1.0000
+- `v0-a2-kaguya-sama-wa-kokurasetai-ultra-romanti-082` `Anime/Kaguya-sama wa Kokurasetai/Season 3/[Moozzi2] Kaguya-sama wa Kokurasetai - 09 [720p][Multiple Subtitle][94D761DB].mkv` — уверенность 1.0000
+- `v0-a2-kaguya-sama-wa-kokurasetai-ultra-romanti-082` `Anime/Kaguya-sama wa Kokurasetai/Season 3/[Moozzi2] Kaguya-sama wa Kokurasetai - 10 [720p][Multiple Subtitle][5A139CF9].mkv` — уверенность 1.0000
+- `v0-a2-mob-psycho-100-iii-039` `Anime/Mob Psycho 100 III/[ANE] Mob Psycho 100 III - 01 [720p][Multiple Subtitle][47132B49].mkv` — уверенность 1.0000
+- `v0-a2-mob-psycho-100-iii-111` `Anime/Mob Psycho 100 III/[Moozzi2] Mob Psycho 100 III - 05 (720p) [E78AC4C1].mkv` — уверенность 1.0000
+- `v0-a2-one-punch-man-2nd-season-091` `Anime/One Punch Man/Season 2/[UTW] One Punch Man - 08 [1080p][Multiple Subtitle][6D90C159].mkv` — уверенность 1.0000
+- `v0-a2-one-punch-man-2nd-season-091` `Anime/One Punch Man/Season 2/[UTW] One Punch Man - 09 [1080p][Multiple Subtitle][67867D08].mkv` — уверенность 1.0000
+- `v0-a2-one-punch-man-2nd-season-091` `Anime/One Punch Man/Season 2/[UTW] One Punch Man - 10 [1080p][Multiple Subtitle][017705FB].mkv` — уверенность 1.0000
+- `v0-a2-one-punch-man-2nd-season-091` `Anime/One Punch Man/Season 2/[UTW] One Punch Man - 11 [1080p][Multiple Subtitle][9EC303C0].mkv` — уверенность 1.0000
+- `v0-a2-one-punch-man-2nd-season-091` `Anime/One Punch Man/Season 2/[UTW] One Punch Man - 12 [1080p][Multiple Subtitle][8780B673].mkv` — уверенность 1.0000
+- `v0-a2-one-punch-man-2nd-season-112` `Anime/One Punch Man/Season 2/[Beatrice-Raws] One Punch Man - 01 [WEB 720p HEVC 10bit AAC][FB7F1BE3].mkv` — уверенность 1.0000
+- `v0-a2-one-punch-man-2nd-season-112` `Anime/One Punch Man/Season 2/[Beatrice-Raws] One Punch Man - 02 [WEB 720p HEVC 10bit AAC][3A207FAA].mkv` — уверенность 1.0000
+- `v0-a2-one-punch-man-2nd-season-112` `Anime/One Punch Man/Season 2/[Beatrice-Raws] One Punch Man - 03 [WEB 720p HEVC 10bit AAC][C9DDE775].mkv` — уверенность 1.0000
+- `v0-a2-one-punch-man-2nd-season-112` `Anime/One Punch Man/Season 2/[Beatrice-Raws] One Punch Man - 04 [WEB 720p HEVC 10bit AAC][5AE98289].mkv` — уверенность 1.0000
+- `v0-a2-one-punch-man-2nd-season-112` `Anime/One Punch Man/Season 2/[Beatrice-Raws] One Punch Man - 05 [WEB 720p HEVC 10bit AAC][D4F4669D].mkv` — уверенность 1.0000
+- `v0-a2-psycho-pass-2-006` `Anime/Psycho-Pass/Season 2/[UTW] Psycho-Pass - 10 (720p) [5F21CDB4].mkv` — уверенность 1.0000
+- `v0-a2-psycho-pass-2-006` `Anime/Psycho-Pass/Season 2/[UTW] Psycho-Pass - 11 (720p) [5A78D3D1].mkv` — уверенность 1.0000
+- `v0-a2-psycho-pass-2-115` `Anime/Psycho-Pass/Season 2/Psycho-Pass - 03 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-psycho-pass-2-115` `Anime/Psycho-Pass/Season 2/Psycho-Pass - 04 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-psycho-pass-2-115` `Anime/Psycho-Pass/Season 2/Psycho-Pass - 05 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-shingeki-no-kyojin-season-2-094` `Anime/Shingeki no Kyojin/Season 2/[sam] Shingeki no Kyojin - 02 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-shingeki-no-kyojin-season-2-094` `Anime/Shingeki no Kyojin/Season 2/[sam] Shingeki no Kyojin - 03 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-shingeki-no-kyojin-season-3-041` `Anime/Shingeki no Kyojin/Season 3/Shingeki no Kyojin - 04 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-shingeki-no-kyojin-season-3-089` `Anime/Shingeki no Kyojin Season 3/Shingeki no Kyojin Season 3 - 04 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-shingeki-no-kyojin-season-3-096` `Anime/Shingeki no Kyojin Season 3/[Coalgirls] Shingeki no Kyojin Season 3 - 08 [1080p].mkv` — уверенность 1.0000
+- `v0-a2-spy-x-family-part-2-025` `Anime/Spy x Family/Season 1/[MTBB] Spy x Family - 19 [WEB 1080p HEVC 10bit AAC][B84FE637].mkv` — уверенность 1.0000
+- `v0-a2-spy-x-family-part-2-025` `Anime/Spy x Family/Season 1/[MTBB] Spy x Family - 20 [WEB 1080p HEVC 10bit AAC][A548D328].mkv` — уверенность 1.0000
+- `v0-a2-spy-x-family-part-2-025` `Anime/Spy x Family/Season 1/[MTBB] Spy x Family - 21 [WEB 1080p HEVC 10bit AAC][55359907].mkv` — уверенность 1.0000
+- `v0-a2-spy-x-family-part-2-025` `Anime/Spy x Family/Season 1/[MTBB] Spy x Family - 22 [WEB 1080p HEVC 10bit AAC][A11DBDB2].mkv` — уверенность 1.0000
+- `v0-a2-spy-x-family-season-2-011` `Anime/Spy x Family Season 2/[ANE] Spy x Family Season 2 - 09 (1080p) [A77656F7].mkv` — уверенность 1.0000
+- `v0-a2-spy-x-family-season-2-011` `Anime/Spy x Family Season 2/[ANE] Spy x Family Season 2 - 10 (1080p) [D4C57F2E].mkv` — уверенность 1.0000
+- `v0-a2-spy-x-family-season-2-011` `Anime/Spy x Family Season 2/[ANE] Spy x Family Season 2 - 11 (1080p) [45979C40].mkv` — уверенность 1.0000
+- `v0-a2-spy-x-family-season-2-077` `Anime/Spy x Family Season 2/[Kametsu] Spy x Family Season 2 - 05 (1080p) [4F760735].mkv` — уверенность 1.0000
+- `v0-a2-spy-x-family-season-2-077` `Anime/Spy x Family Season 2/[Kametsu] Spy x Family Season 2 - 06 (1080p) [39F41952].mkv` — уверенность 1.0000
+- `v0-a2-spy-x-family-season-2-077` `Anime/Spy x Family Season 2/[Kametsu] Spy x Family Season 2 - 07 (1080p) [849D4A35].mkv` — уверенность 1.0000
+- `v0-a2-spy-x-family-season-2-077` `Anime/Spy x Family Season 2/[Kametsu] Spy x Family Season 2 - 08 (1080p) [EB722441].mkv` — уверенность 1.0000
+- `v0-a2-spy-x-family-season-2-077` `Anime/Spy x Family Season 2/[Kametsu] Spy x Family Season 2 - 09 (1080p) [26954A9A].mkv` — уверенность 1.0000
+- `v0-a2-vinland-saga-season-2-069` `Anime/Vinland Saga Season 2/[Moozzi2] Vinland Saga Season 2 - 14 [WEB 1080p HEVC 10bit AAC][20B7B84C].mkv` — уверенность 1.0000
+- `v0-a3-bleach-024` `Anime/Bleach/[Beatrice-Raws] Bleach - 388 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-bleach-024` `Anime/Bleach/[Beatrice-Raws] Bleach - 389 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-bleach-034` `Anime/Bleach/[LoliHouse] Bleach - 370 (1080p) [2E40A7F0].mkv` — уверенность 1.0000
+- `v0-a3-bleach-037` `Anime/Bleach/Bleach - 370 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-bleach-039` `Anime/Bleach/[SubsPlease] Bleach - 382 [720p].mkv` — уверенность 1.0000
+- `v0-a3-bleach-039` `Anime/Bleach/[SubsPlease] Bleach - 383 [720p].mkv` — уверенность 1.0000
+- `v0-a3-bleach-054` `Anime/Bleach/Bleach - 376 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-bleach-061` `Anime/Bleach/Bleach - 385 [720p].mkv` — уверенность 1.0000
+- `v0-a3-bleach-061` `Anime/Bleach/Bleach - 386 [720p].mkv` — уверенность 1.0000
+- `v0-a3-bleach-061` `Anime/Bleach/Bleach - 387 [720p].mkv` — уверенность 1.0000
+- `v0-a3-bleach-061` `Anime/Bleach/Bleach - 388 [720p].mkv` — уверенность 1.0000
+- `v0-a3-bleach-107` `Anime/Bleach/[Judas] Bleach - 389 (720p) [46970E79].mkv` — уверенность 1.0000
+- `v0-a3-bleach-107` `Anime/Bleach/[Judas] Bleach - 390 (720p) [391C92BE].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-009` `Anime/Boku no Hero Academia/Boku no Hero Academia - 26 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-009` `Anime/Boku no Hero Academia/Boku no Hero Academia - 27 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-009` `Anime/Boku no Hero Academia/Boku no Hero Academia - 28 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-013` `Anime/Boku no Hero Academia/[Commie] Boku no Hero Academia - 84 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-013` `Anime/Boku no Hero Academia/[Commie] Boku no Hero Academia - 85 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-041` `Anime/Boku no Hero Academia/[Cleo] Boku no Hero Academia - 100 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-041` `Anime/Boku no Hero Academia/[Cleo] Boku no Hero Academia - 99 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-048` `Anime/Boku no Hero Academia/[ANE] Boku no Hero Academia - 41 (720p) [6FC53CC2].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-048` `Anime/Boku no Hero Academia/[ANE] Boku no Hero Academia - 42 (720p) [583DC322].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-048` `Anime/Boku no Hero Academia/[ANE] Boku no Hero Academia - 43 (720p) [1F1A74DE].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-058` `Anime/Boku no Hero Academia/[ASW] Boku no Hero Academia - 90 [1080p][Multiple Subtitle][33021027].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-058` `Anime/Boku no Hero Academia/[ASW] Boku no Hero Academia - 91 [1080p][Multiple Subtitle][F6BA0CD6].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-071` `Anime/Boku no Hero Academia/[Coalgirls] Boku no Hero Academia - 19 [WEB 1080p HEVC 10bit AAC][1BC6C682].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-079` `Anime/Boku no Hero Academia/Boku no Hero Academia - 34 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-082` `Anime/Boku no Hero Academia/Boku no Hero Academia - 118 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-082` `Anime/Boku no Hero Academia/Boku no Hero Academia - 119 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-089` `Anime/Boku no Hero Academia/[Judas] Boku no Hero Academia - 133 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-089` `Anime/Boku no Hero Academia/[Judas] Boku no Hero Academia - 134 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-097` `Anime/Boku no Hero Academia/[sam] Boku no Hero Academia - 71 [WEB 1080p HEVC 10bit AAC][63FF019F].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-097` `Anime/Boku no Hero Academia/[sam] Boku no Hero Academia - 72 [WEB 1080p HEVC 10bit AAC][1EB98023].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-097` `Anime/Boku no Hero Academia/[sam] Boku no Hero Academia - 73 [WEB 1080p HEVC 10bit AAC][B72A94D5].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-097` `Anime/Boku no Hero Academia/[sam] Boku no Hero Academia - 74 [WEB 1080p HEVC 10bit AAC][0EE5C8A1].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-102` `Anime/Boku no Hero Academia/[Coalgirls] Boku no Hero Academia - 123 (1080p) [D82662E6].mkv` — уверенность 1.0000
+- `v0-a3-code-geass-hangyaku-no-lelouch-027` `Anime/Code Geass - Hangyaku no Lelouch/Code Geass - Hangyaku no Lelouch - 35 [720p].mkv` — уверенность 1.0000
+- `v0-a3-code-geass-hangyaku-no-lelouch-027` `Anime/Code Geass - Hangyaku no Lelouch/Code Geass - Hangyaku no Lelouch - 36 [720p].mkv` — уверенность 1.0000
+- `v0-a3-code-geass-hangyaku-no-lelouch-027` `Anime/Code Geass - Hangyaku no Lelouch/Code Geass - Hangyaku no Lelouch - 37 [720p].mkv` — уверенность 1.0000
+- `v0-a3-code-geass-hangyaku-no-lelouch-074` `Anime/Code Geass - Hangyaku no Lelouch/[MTBB] Code Geass - Hangyaku no Lelouch - 41 [720p][Multiple Subtitle][0778F342].mkv` — уверенность 1.0000
+- `v0-a3-code-geass-hangyaku-no-lelouch-074` `Anime/Code Geass - Hangyaku no Lelouch/[MTBB] Code Geass - Hangyaku no Lelouch - 42 [720p][Multiple Subtitle][C4F4D09F].mkv` — уверенность 1.0000
+- `v0-a3-code-geass-hangyaku-no-lelouch-074` `Anime/Code Geass - Hangyaku no Lelouch/[MTBB] Code Geass - Hangyaku no Lelouch - 43 [720p][Multiple Subtitle][2F0F0E9F].mkv` — уверенность 1.0000
+- `v0-a3-code-geass-hangyaku-no-lelouch-074` `Anime/Code Geass - Hangyaku no Lelouch/[MTBB] Code Geass - Hangyaku no Lelouch - 44 [720p][Multiple Subtitle][5067C80B].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-015` `Anime/Dr. Stone/[Commie] Dr. Stone - 32 [WEB 1080p HEVC 10bit AAC][3E02B134].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-032` `Anime/Dr. Stone/[Vodes] Dr. Stone - 30 [720p].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-032` `Anime/Dr. Stone/[Vodes] Dr. Stone - 31 [720p].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-035` `Anime/Dr. Stone/Dr. Stone - 33 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-035` `Anime/Dr. Stone/Dr. Stone - 34 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-035` `Anime/Dr. Stone/Dr. Stone - 35 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-057` `Anime/Dr. Stone/Dr. Stone - 28 [720p].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-057` `Anime/Dr. Stone/Dr. Stone - 29 [720p].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-057` `Anime/Dr. Stone/Dr. Stone - 30 [720p].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-057` `Anime/Dr. Stone/Dr. Stone - 31 [720p].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-110` `Anime/Dr. Stone/[Okay-Subs] Dr. Stone - 30 [720p][Multiple Subtitle][F9D85C2B].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-110` `Anime/Dr. Stone/[Okay-Subs] Dr. Stone - 31 [720p][Multiple Subtitle][83FA2528].mkv` — уверенность 1.0000
+- `v0-a3-dr-stone-110` `Anime/Dr. Stone/[Okay-Subs] Dr. Stone - 32 [720p][Multiple Subtitle][5A09429D].mkv` — уверенность 1.0000
+- `v0-a3-fairy-tail-021` `Anime/Fairy Tail/[LoliHouse] Fairy Tail - 260 [WEB 1080p HEVC 10bit AAC][A15348E9].mkv` — уверенность 1.0000
+- `v0-a3-fairy-tail-104` `Anime/Fairy Tail/[Reinforce] Fairy Tail - 205 (1080p) [59358420].mkv` — уверенность 1.0000
+- `v0-a3-fairy-tail-104` `Anime/Fairy Tail/[Reinforce] Fairy Tail - 206 (1080p) [088618C7].mkv` — уверенность 1.0000
+- `v0-a3-gintama-004` `Anime/Gintama/[Kaleido-subs] Gintama - 300 [WEB 720p HEVC 10bit AAC][65015AA6].mkv` — уверенность 1.0000
+- `v0-a3-gintama-004` `Anime/Gintama/[Kaleido-subs] Gintama - 301 [WEB 720p HEVC 10bit AAC][8A4E546A].mkv` — уверенность 1.0000
+- `v0-a3-gintama-004` `Anime/Gintama/[Kaleido-subs] Gintama - 302 [WEB 720p HEVC 10bit AAC][502D2A5F].mkv` — уверенность 1.0000
+- `v0-a3-gintama-004` `Anime/Gintama/[Kaleido-subs] Gintama - 303 [WEB 720p HEVC 10bit AAC][8C7C4236].mkv` — уверенность 1.0000
+- `v0-a3-gintama-011` `Anime/Gintama/[FFF] Gintama - 356 [WEB 1080p HEVC 10bit AAC][BD8DB1D6].mkv` — уверенность 1.0000
+- `v0-a3-gintama-011` `Anime/Gintama/[FFF] Gintama - 357 [WEB 1080p HEVC 10bit AAC][130B24D8].mkv` — уверенность 1.0000
+- `v0-a3-gintama-011` `Anime/Gintama/[FFF] Gintama - 358 [WEB 1080p HEVC 10bit AAC][722DE02B].mkv` — уверенность 1.0000
+- `v0-a3-gintama-011` `Anime/Gintama/[FFF] Gintama - 359 [WEB 1080p HEVC 10bit AAC][846CE402].mkv` — уверенность 1.0000
+- `v0-a3-gintama-016` `Anime/Gintama/[neoDESU] Gintama - 299 (1080p) [0AC01C65].mkv` — уверенность 1.0000
+- `v0-a3-gintama-016` `Anime/Gintama/[neoDESU] Gintama - 300 (1080p) [806E2255].mkv` — уверенность 1.0000
+- `v0-a3-gintama-016` `Anime/Gintama/[neoDESU] Gintama - 301 (1080p) [89E3256E].mkv` — уверенность 1.0000
+- `v0-a3-gintama-018` `Anime/Gintama/[Anime Time] Gintama - 264 (1080p) [F3C74CBA].mkv` — уверенность 1.0000
+- `v0-a3-gintama-025` `Anime/Gintama/[UTW] Gintama - 215 (1080p) [E92B3998].mkv` — уверенность 1.0000
+- `v0-a3-gintama-025` `Anime/Gintama/[UTW] Gintama - 216 (1080p) [B6D05F64].mkv` — уверенность 1.0000
+- `v0-a3-gintama-025` `Anime/Gintama/[UTW] Gintama - 217 (1080p) [B388B865].mkv` — уверенность 1.0000
+- `v0-a3-gintama-025` `Anime/Gintama/[UTW] Gintama - 218 (1080p) [E22698B4].mkv` — уверенность 1.0000
+- `v0-a3-gintama-030` `Anime/Gintama/[Cleo] Gintama - 297 (1080p) [F7BB125A].mkv` — уверенность 1.0000
+- `v0-a3-gintama-030` `Anime/Gintama/[Cleo] Gintama - 298 (1080p) [3476587B].mkv` — уверенность 1.0000
+- `v0-a3-gintama-031` `Anime/Gintama/[Kametsu] Gintama - 325 [WEB 1080p HEVC 10bit AAC][68013CC0].mkv` — уверенность 1.0000
+- `v0-a3-gintama-042` `Anime/Gintama/[Underwater] Gintama - 267 [WEB 1080p HEVC 10bit AAC][01BFC0E5].mkv` — уверенность 1.0000
+- `v0-a3-gintama-042` `Anime/Gintama/[Underwater] Gintama - 268 [WEB 1080p HEVC 10bit AAC][30097D26].mkv` — уверенность 1.0000
+- `v0-a3-gintama-042` `Anime/Gintama/[Underwater] Gintama - 269 [WEB 1080p HEVC 10bit AAC][BFD885CF].mkv` — уверенность 1.0000
+- `v0-a3-gintama-042` `Anime/Gintama/[Underwater] Gintama - 270 [WEB 1080p HEVC 10bit AAC][25D19BC1].mkv` — уверенность 1.0000
+- `v0-a3-gintama-046` `Anime/Gintama/[EMBER] Gintama - 235 [WEB 1080p HEVC 10bit AAC][ABF9F4AF].mkv` — уверенность 1.0000
+- `v0-a3-gintama-046` `Anime/Gintama/[EMBER] Gintama - 236 [WEB 1080p HEVC 10bit AAC][233A7EF2].mkv` — уверенность 1.0000
+- `v0-a3-gintama-046` `Anime/Gintama/[EMBER] Gintama - 237 [WEB 1080p HEVC 10bit AAC][5B7C9338].mkv` — уверенность 1.0000
+- `v0-a3-gintama-047` `Anime/Gintama/[Cleo] Gintama - 358 [WEB 1080p HEVC 10bit AAC][4FE3CF1C].mkv` — уверенность 1.0000
+- `v0-a3-gintama-047` `Anime/Gintama/[Cleo] Gintama - 359 [WEB 1080p HEVC 10bit AAC][F113BC8B].mkv` — уверенность 1.0000
+- `v0-a3-gintama-049` `Anime/Gintama/Gintama - 257 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-gintama-049` `Anime/Gintama/Gintama - 258 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-gintama-049` `Anime/Gintama/Gintama - 259 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-gintama-056` `Anime/Gintama/[Cleo] Gintama - 321 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-gintama-056` `Anime/Gintama/[Cleo] Gintama - 322 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-gintama-056` `Anime/Gintama/[Cleo] Gintama - 323 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-gintama-056` `Anime/Gintama/[Cleo] Gintama - 324 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-gintama-084` `Anime/Gintama/[Reinforce] Gintama - 231 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-gintama-084` `Anime/Gintama/[Reinforce] Gintama - 232 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-gintama-084` `Anime/Gintama/[Reinforce] Gintama - 233 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-gintama-085` `Anime/Gintama/[Vodes] Gintama - 356 [1080p][Multiple Subtitle][4F3E12A7].mkv` — уверенность 1.0000
+- `v0-a3-gintama-085` `Anime/Gintama/[Vodes] Gintama - 357 [1080p][Multiple Subtitle][9D214D65].mkv` — уверенность 1.0000
+- `v0-a3-gintama-085` `Anime/Gintama/[Vodes] Gintama - 358 [1080p][Multiple Subtitle][0AA5654F].mkv` — уверенность 1.0000
+- `v0-a3-gintama-085` `Anime/Gintama/[Vodes] Gintama - 359 [1080p][Multiple Subtitle][FC863426].mkv` — уверенность 1.0000
+- `v0-a3-gintama-094` `Anime/Gintama/[Cleo] Gintama - 364 [WEB 720p HEVC 10bit AAC][9868ECFA].mkv` — уверенность 1.0000
+- `v0-a3-gintama-094` `Anime/Gintama/[Cleo] Gintama - 365 [WEB 720p HEVC 10bit AAC][BC93B837].mkv` — уверенность 1.0000
+- `v0-a3-gintama-094` `Anime/Gintama/[Cleo] Gintama - 366 [WEB 720p HEVC 10bit AAC][B7D69E18].mkv` — уверенность 1.0000
+- `v0-a3-gintama-094` `Anime/Gintama/[Cleo] Gintama - 367 [WEB 720p HEVC 10bit AAC][8A91EB9A].mkv` — уверенность 1.0000
+- `v0-a3-gintama-100` `Anime/Gintama/[Okay-Subs] Gintama - 207 (720p) [B9DABD95].mkv` — уверенность 1.0000
+- `v0-a3-gintama-100` `Anime/Gintama/[Okay-Subs] Gintama - 208 (720p) [D7D85300].mkv` — уверенность 1.0000
+- `v0-a3-gintama-109` `Anime/Gintama/[Arid] Gintama - 218 (1080p) [176219E7].mkv` — уверенность 1.0000
+- `v0-a3-gintama-109` `Anime/Gintama/[Arid] Gintama - 219 (1080p) [8FEC648C].mkv` — уверенность 1.0000
+- `v0-a3-gintama-109` `Anime/Gintama/[Arid] Gintama - 220 (1080p) [2CDBB9B2].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-001` `Anime/Haikyuu!!/[Anime Time] Haikyuu!! - 53 [720p][Multiple Subtitle][8BAFC0EA].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-001` `Anime/Haikyuu!!/[Anime Time] Haikyuu!! - 54 [720p][Multiple Subtitle][05BBE42A].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-001` `Anime/Haikyuu!!/[Anime Time] Haikyuu!! - 55 [720p][Multiple Subtitle][ADF57A38].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-001` `Anime/Haikyuu!!/[Anime Time] Haikyuu!! - 56 [720p][Multiple Subtitle][3223712E].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-006` `Anime/Haikyuu!!/[Reinforce] Haikyuu!! - 77 [1080p][Multiple Subtitle][9BFC806C].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-014` `Anime/Haikyuu!!/[FFF] Haikyuu!! - 69 [720p].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-017` `Anime/Haikyuu!!/[Vodes] Haikyuu!! - 63 [720p].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-017` `Anime/Haikyuu!!/[Vodes] Haikyuu!! - 64 [720p].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-017` `Anime/Haikyuu!!/[Vodes] Haikyuu!! - 65 [720p].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-017` `Anime/Haikyuu!!/[Vodes] Haikyuu!! - 66 [720p].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-033` `Anime/Haikyuu!!/[VCB-Studio] Haikyuu!! - 65 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-033` `Anime/Haikyuu!!/[VCB-Studio] Haikyuu!! - 66 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-033` `Anime/Haikyuu!!/[VCB-Studio] Haikyuu!! - 67 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-033` `Anime/Haikyuu!!/[VCB-Studio] Haikyuu!! - 68 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-036` `Anime/Haikyuu!!/[Moozzi2] Haikyuu!! - 64 [WEB 1080p HEVC 10bit AAC][10E2A5FB].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-036` `Anime/Haikyuu!!/[Moozzi2] Haikyuu!! - 65 [WEB 1080p HEVC 10bit AAC][B3BA5057].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-075` `Anime/Haikyuu!!/[UTW] Haikyuu!! - 32 (720p) [EA71F91D].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-075` `Anime/Haikyuu!!/[UTW] Haikyuu!! - 33 (720p) [3DD9A133].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-075` `Anime/Haikyuu!!/[UTW] Haikyuu!! - 34 (720p) [66392383].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-075` `Anime/Haikyuu!!/[UTW] Haikyuu!! - 35 (720p) [F18C6B93].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-081` `Anime/Haikyuu!!/[Doki] Haikyuu!! - 53 [1080p][Multiple Subtitle][64555B19].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-081` `Anime/Haikyuu!!/[Doki] Haikyuu!! - 54 [1080p][Multiple Subtitle][32A9C818].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-081` `Anime/Haikyuu!!/[Doki] Haikyuu!! - 55 [1080p][Multiple Subtitle][3A35105F].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-081` `Anime/Haikyuu!!/[Doki] Haikyuu!! - 56 [1080p][Multiple Subtitle][C6C8DBD4].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-090` `Anime/Haikyuu!!/[GJM] Haikyuu!! - 77 (1080p) [72F327FF].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-090` `Anime/Haikyuu!!/[GJM] Haikyuu!! - 78 (1080p) [795FCCB6].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-090` `Anime/Haikyuu!!/[GJM] Haikyuu!! - 79 (1080p) [8EBC15B4].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-090` `Anime/Haikyuu!!/[GJM] Haikyuu!! - 80 (1080p) [FE862A08].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-105` `Anime/Haikyuu!!/[Commie] Haikyuu!! - 36 [WEB 1080p HEVC 10bit AAC][4B85DFCE].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-105` `Anime/Haikyuu!!/[Commie] Haikyuu!! - 37 [WEB 1080p HEVC 10bit AAC][82C81ED4].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-105` `Anime/Haikyuu!!/[Commie] Haikyuu!! - 38 [WEB 1080p HEVC 10bit AAC][562C85A7].mkv` — уверенность 1.0000
+- `v0-a3-haikyuu-105` `Anime/Haikyuu!!/[Commie] Haikyuu!! - 39 [WEB 1080p HEVC 10bit AAC][1A542AB0].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-008` `Anime/Kaguya-sama wa Kokurasetai/[Coalgirls] Kaguya-sama wa Kokurasetai - 21 [WEB 1080p HEVC 10bit AAC][8D8AC864].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-008` `Anime/Kaguya-sama wa Kokurasetai/[Coalgirls] Kaguya-sama wa Kokurasetai - 22 [WEB 1080p HEVC 10bit AAC][D2E0635E].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-020` `Anime/Kaguya-sama wa Kokurasetai/[Kametsu] Kaguya-sama wa Kokurasetai - 23 [WEB 1080p HEVC 10bit AAC][58CB30E9].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-062` `Anime/Kaguya-sama wa Kokurasetai/[VCB-Studio] Kaguya-sama wa Kokurasetai - 22 [1080p][Multiple Subtitle][0FAF5EE8].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-064` `Anime/Kaguya-sama wa Kokurasetai/[Kaleido-subs] Kaguya-sama wa Kokurasetai - 24 [WEB 1080p HEVC 10bit AAC][CB345455].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-068` `Anime/Kaguya-sama wa Kokurasetai/[Judas] Kaguya-sama wa Kokurasetai - 16 [WEB 1080p HEVC 10bit AAC][9DA57C39].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-068` `Anime/Kaguya-sama wa Kokurasetai/[Judas] Kaguya-sama wa Kokurasetai - 17 [WEB 1080p HEVC 10bit AAC][073D09FB].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-068` `Anime/Kaguya-sama wa Kokurasetai/[Judas] Kaguya-sama wa Kokurasetai - 18 [WEB 1080p HEVC 10bit AAC][8FF86DE6].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-068` `Anime/Kaguya-sama wa Kokurasetai/[Judas] Kaguya-sama wa Kokurasetai - 19 [WEB 1080p HEVC 10bit AAC][02AAC4FB].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-076` `Anime/Kaguya-sama wa Kokurasetai/[Reinforce] Kaguya-sama wa Kokurasetai - 31 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-086` `Anime/Kaguya-sama wa Kokurasetai/[Kaleido-subs] Kaguya-sama wa Kokurasetai - 29 (720p) [F8618979].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-086` `Anime/Kaguya-sama wa Kokurasetai/[Kaleido-subs] Kaguya-sama wa Kokurasetai - 30 (720p) [7FE843CD].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-086` `Anime/Kaguya-sama wa Kokurasetai/[Kaleido-subs] Kaguya-sama wa Kokurasetai - 31 (720p) [B1D7A919].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-086` `Anime/Kaguya-sama wa Kokurasetai/[Kaleido-subs] Kaguya-sama wa Kokurasetai - 32 (720p) [01EA5BC0].mkv` — уверенность 1.0000
+- `v0-a3-kaguya-sama-wa-kokurasetai-106` `Anime/Kaguya-sama wa Kokurasetai/[Erai-raws] Kaguya-sama wa Kokurasetai - 26 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-psycho-pass-005` `Anime/Psycho-Pass/Psycho-Pass - 31 [720p].mkv` — уверенность 1.0000
+- `v0-a3-psycho-pass-019` `Anime/Psycho-Pass/[Anime Time] Psycho-Pass - 29 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-psycho-pass-019` `Anime/Psycho-Pass/[Anime Time] Psycho-Pass - 30 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-psycho-pass-029` `Anime/Psycho-Pass/Psycho-Pass - 25 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-psycho-pass-029` `Anime/Psycho-Pass/Psycho-Pass - 26 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-psycho-pass-067` `Anime/Psycho-Pass/[Beatrice-Raws] Psycho-Pass - 29 [WEB 1080p HEVC 10bit AAC][CA6464D7].mkv` — уверенность 1.0000
+- `v0-a3-psycho-pass-067` `Anime/Psycho-Pass/[Beatrice-Raws] Psycho-Pass - 30 [WEB 1080p HEVC 10bit AAC][8E8E3876].mkv` — уверенность 1.0000
+- `v0-a3-psycho-pass-067` `Anime/Psycho-Pass/[Beatrice-Raws] Psycho-Pass - 31 [WEB 1080p HEVC 10bit AAC][47C1F15C].mkv` — уверенность 1.0000
+- `v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-050` `Anime/Re Zero kara Hajimeru Isekai Seikatsu/Re Zero kara Hajimeru Isekai Seikatsu - 43 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-050` `Anime/Re Zero kara Hajimeru Isekai Seikatsu/Re Zero kara Hajimeru Isekai Seikatsu - 44 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-050` `Anime/Re Zero kara Hajimeru Isekai Seikatsu/Re Zero kara Hajimeru Isekai Seikatsu - 45 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-077` `Anime/Re Zero kara Hajimeru Isekai Seikatsu/[Anime Time] Re Zero kara Hajimeru Isekai Seikatsu - 39 [1080p][Multiple Subtitle][897C153B].mkv` — уверенность 1.0000
+- `v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-077` `Anime/Re Zero kara Hajimeru Isekai Seikatsu/[Anime Time] Re Zero kara Hajimeru Isekai Seikatsu - 40 [1080p][Multiple Subtitle][F3672B17].mkv` — уверенность 1.0000
+- `v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-077` `Anime/Re Zero kara Hajimeru Isekai Seikatsu/[Anime Time] Re Zero kara Hajimeru Isekai Seikatsu - 41 [1080p][Multiple Subtitle][C5EE785E].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-012` `Anime/Shingeki no Kyojin/[Erai-raws] Shingeki no Kyojin - 42 (720p) [69B6956F].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-012` `Anime/Shingeki no Kyojin/[Erai-raws] Shingeki no Kyojin - 43 (720p) [6F64ABA2].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-012` `Anime/Shingeki no Kyojin/[Erai-raws] Shingeki no Kyojin - 44 (720p) [E12204CA].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-012` `Anime/Shingeki no Kyojin/[Erai-raws] Shingeki no Kyojin - 45 (720p) [83D8FF65].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-022` `Anime/Shingeki no Kyojin/Shingeki no Kyojin - 52 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-022` `Anime/Shingeki no Kyojin/Shingeki no Kyojin - 53 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-022` `Anime/Shingeki no Kyojin/Shingeki no Kyojin - 54 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-023` `Anime/Shingeki no Kyojin/[Vodes] Shingeki no Kyojin - 29 (1080p) [8649C676].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-023` `Anime/Shingeki no Kyojin/[Vodes] Shingeki no Kyojin - 30 (1080p) [46D61D01].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-038` `Anime/Shingeki no Kyojin/[EMBER] Shingeki no Kyojin - 41 [720p][Multiple Subtitle][537ABA11].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-038` `Anime/Shingeki no Kyojin/[EMBER] Shingeki no Kyojin - 42 [720p][Multiple Subtitle][B260F457].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-038` `Anime/Shingeki no Kyojin/[EMBER] Shingeki no Kyojin - 43 [720p][Multiple Subtitle][0A3E235A].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-038` `Anime/Shingeki no Kyojin/[EMBER] Shingeki no Kyojin - 44 [720p][Multiple Subtitle][1E8EB457].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-043` `Anime/Shingeki no Kyojin/[Underwater] Shingeki no Kyojin - 54 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-043` `Anime/Shingeki no Kyojin/[Underwater] Shingeki no Kyojin - 55 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-043` `Anime/Shingeki no Kyojin/[Underwater] Shingeki no Kyojin - 56 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-063` `Anime/Shingeki no Kyojin/Shingeki no Kyojin - 31 [720p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-063` `Anime/Shingeki no Kyojin/Shingeki no Kyojin - 32 [720p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-063` `Anime/Shingeki no Kyojin/Shingeki no Kyojin - 33 [720p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-063` `Anime/Shingeki no Kyojin/Shingeki no Kyojin - 34 [720p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-065` `Anime/Shingeki no Kyojin/Shingeki no Kyojin - 32 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-065` `Anime/Shingeki no Kyojin/Shingeki no Kyojin - 33 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-065` `Anime/Shingeki no Kyojin/Shingeki no Kyojin - 34 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-073` `Anime/Shingeki no Kyojin/[HorribleSubs] Shingeki no Kyojin - 27 (1080p) [973C1B09].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-073` `Anime/Shingeki no Kyojin/[HorribleSubs] Shingeki no Kyojin - 28 (1080p) [86A167F0].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-073` `Anime/Shingeki no Kyojin/[HorribleSubs] Shingeki no Kyojin - 29 (1080p) [630AA696].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-087` `Anime/Shingeki no Kyojin/[Moozzi2] Shingeki no Kyojin - 31 (720p) [8E00116D].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-087` `Anime/Shingeki no Kyojin/[Moozzi2] Shingeki no Kyojin - 32 (720p) [91F57415].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-087` `Anime/Shingeki no Kyojin/[Moozzi2] Shingeki no Kyojin - 33 (720p) [40B1AFEE].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-103` `Anime/Shingeki no Kyojin/[EMBER] Shingeki no Kyojin - 28 (720p) [36C86E2A].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-103` `Anime/Shingeki no Kyojin/[EMBER] Shingeki no Kyojin - 29 (720p) [BA31FEC4].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-103` `Anime/Shingeki no Kyojin/[EMBER] Shingeki no Kyojin - 30 (720p) [F93004CB].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-103` `Anime/Shingeki no Kyojin/[EMBER] Shingeki no Kyojin - 31 (720p) [E52832E9].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-season-3-002` `Anime/Shingeki no Kyojin Season 3/Shingeki no Kyojin Season 3 - 18 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-season-3-002` `Anime/Shingeki no Kyojin Season 3/Shingeki no Kyojin Season 3 - 19 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-season-3-002` `Anime/Shingeki no Kyojin Season 3/Shingeki no Kyojin Season 3 - 20 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-season-3-003` `Anime/Shingeki no Kyojin Season 3/Shingeki no Kyojin Season 3 - 14 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-season-3-051` `Anime/Shingeki no Kyojin Season 3/[HorribleSubs] Shingeki no Kyojin Season 3 - 15 [WEB 720p HEVC 10bit AAC][24D08665].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-season-3-051` `Anime/Shingeki no Kyojin Season 3/[HorribleSubs] Shingeki no Kyojin Season 3 - 16 [WEB 720p HEVC 10bit AAC][3EA6E6A1].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-season-3-069` `Anime/Shingeki no Kyojin Season 3/[VCB-Studio] Shingeki no Kyojin Season 3 - 20 [720p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-season-3-096` `Anime/Shingeki no Kyojin Season 3/[Okay-Subs] Shingeki no Kyojin Season 3 - 20 [1080p][Multiple Subtitle][175C1ACA].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-season-3-096` `Anime/Shingeki no Kyojin Season 3/[Okay-Subs] Shingeki no Kyojin Season 3 - 21 [1080p][Multiple Subtitle][A04E0420].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-season-3-108` `Anime/Shingeki no Kyojin Season 3/[DameDesuYo] Shingeki no Kyojin Season 3 - 21 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-shingeki-no-kyojin-season-3-108` `Anime/Shingeki no Kyojin Season 3/[DameDesuYo] Shingeki no Kyojin Season 3 - 22 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-akudama-drive-083` `Anime/[Okay-Subs] Akudama Drive (BD 1080p)/Extras/[Okay-Subs] Akudama Drive - NCED (BD 1080p) [0946966E].mkv` — уверенность 1.0000
+- `v0-a4-akudama-drive-083` `Anime/[Okay-Subs] Akudama Drive (BD 1080p)/Extras/[Okay-Subs] Akudama Drive - NCOP (BD 1080p) [A16DB390].mkv` — уверенность 1.0000
+- `v0-a4-akudama-drive-083` `Anime/[Okay-Subs] Akudama Drive (BD 1080p)/[Okay-Subs] Akudama Drive - 10 (BD 1080p) [AA9033A9].mkv` — уверенность 1.0000
+- `v0-a4-akudama-drive-083` `Anime/[Okay-Subs] Akudama Drive (BD 1080p)/[Okay-Subs] Akudama Drive - 11 (BD 1080p) [F0D39992].mkv` — уверенность 1.0000
+- `v0-a4-akudama-drive-083` `Anime/[Okay-Subs] Akudama Drive (BD 1080p)/[Okay-Subs] Akudama Drive - NCED2 (BD 1080p) [3C887C68].mkv` — уверенность 1.0000
+- `v0-a4-bleach-037` `Anime/[Kaleido-subs] Bleach - Sennen Kessen-hen - Ketsubetsu-tan (BD 1080p)/Extras/[Kaleido-subs] Bleach - Sennen Kessen-hen - Ketsubetsu-tan - NCED (BD 1080p) [2128205B].mkv` — уверенность 1.0000
+- `v0-a4-bleach-037` `Anime/[Kaleido-subs] Bleach - Sennen Kessen-hen - Ketsubetsu-tan (BD 1080p)/Extras/[Kaleido-subs] Bleach - Sennen Kessen-hen - Ketsubetsu-tan - NCOP (BD 1080p) [C59111BA].mkv` — уверенность 1.0000
+- `v0-a4-bleach-037` `Anime/[Kaleido-subs] Bleach - Sennen Kessen-hen - Ketsubetsu-tan (BD 1080p)/Extras/[Kaleido-subs] Bleach - Sennen Kessen-hen - Ketsubetsu-tan - NCOP2 (BD 1080p) [619989F8].mkv` — уверенность 1.0000
+- `v0-a4-bleach-037` `Anime/[Kaleido-subs] Bleach - Sennen Kessen-hen - Ketsubetsu-tan (BD 1080p)/[Kaleido-subs] Bleach - Sennen Kessen-hen - Ketsubetsu-tan - 03 (BD 1080p) [44C1C1F7].mkv` — уверенность 1.0000
+- `v0-a4-fruits-basket-102` `Anime/[Moozzi2] Fruits Basket (BD 1080p)/Extras/[Moozzi2] Fruits Basket - NCOP (BD 1080p) [C313F43C].mkv` — уверенность 1.0000
+- `v0-a4-fruits-basket-102` `Anime/[Moozzi2] Fruits Basket (BD 1080p)/[Moozzi2] Fruits Basket - 03 (BD 1080p) [628D4A23].mkv` — уверенность 1.0000
+- `v0-a4-fruits-basket-102` `Anime/[Moozzi2] Fruits Basket (BD 1080p)/[Moozzi2] Fruits Basket - NCED (BD 1080p) [39F2A085].mkv` — уверенность 1.0000
+- `v0-a4-hagane-no-renkinjutsushi-059` `Anime/[Underwater] Hagane no Renkinjutsushi (BD 1080p)/[Underwater] Hagane no Renkinjutsushi - 50 (BD 1080p) [247BE295].mkv` — уверенность 1.0000
+- `v0-a4-hagane-no-renkinjutsushi-059` `Anime/[Underwater] Hagane no Renkinjutsushi (BD 1080p)/[Underwater] Hagane no Renkinjutsushi - NCED (BD 1080p) [FF622DC8].mkv` — уверенность 1.0000
+- `v0-a4-hagane-no-renkinjutsushi-059` `Anime/[Underwater] Hagane no Renkinjutsushi (BD 1080p)/[Underwater] Hagane no Renkinjutsushi - NCED2 (BD 1080p) [A8163F7C].mkv` — уверенность 1.0000
+- `v0-a4-hagane-no-renkinjutsushi-059` `Anime/[Underwater] Hagane no Renkinjutsushi (BD 1080p)/[Underwater] Hagane no Renkinjutsushi - NCOP (BD 1080p) [F0A271F5].mkv` — уверенность 1.0000
+- `v0-a4-kidou-senshi-gundam-0080-pocket-no-naka-027` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 03 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-kidou-senshi-gundam-0080-pocket-no-naka-031` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[SubsPlease] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 05 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-kidou-senshi-gundam-0080-pocket-no-naka-055` `Anime/Mobile Suit Gundam 0080 - War in the Pocket/Mobile Suit Gundam 0080 - War in the Pocket - 03 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-kidou-senshi-gundam-0080-pocket-no-naka-055` `Anime/Mobile Suit Gundam 0080 - War in the Pocket/Mobile Suit Gundam 0080 - War in the Pocket - 04 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-kidou-senshi-gundam-0080-pocket-no-naka-055` `Anime/Mobile Suit Gundam 0080 - War in the Pocket/Mobile Suit Gundam 0080 - War in the Pocket - 05 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-re-zero-kara-hajimeru-isekai-seikatsu-ov-002` `Anime/Re Zero kara Hajimeru Isekai Seikatsu OVA/[GJM] Re Zero kara Hajimeru Isekai Seikatsu OVA - 01 [WEB 1080p HEVC 10bit AAC][C06C9A72].mkv` — уверенность 1.0000
+- `v0-a4-re-zero-kara-hajimeru-isekai-seikatsu-ov-002` `Anime/Re Zero kara Hajimeru Isekai Seikatsu OVA/[GJM] Re Zero kara Hajimeru Isekai Seikatsu OVA - 02 [WEB 1080p HEVC 10bit AAC][2BD1A624].mkv` — уверенность 1.0000
+- `v0-a4-re-zero-kara-hajimeru-isekai-seikatsu-ov-061` `Anime/Re Zero kara Hajimeru Isekai Seikatsu OVA/[VCB-Studio] Re Zero kara Hajimeru Isekai Seikatsu OVA - 02 [1080p][Multiple Subtitle][7B921DC4].mkv` — уверенность 1.0000
+- `v0-a4-re-zero-kara-hajimeru-isekai-seikatsu-ov-094` `Anime/Re Zero kara Hajimeru Isekai Seikatsu OVA/[Arid] Re Zero kara Hajimeru Isekai Seikatsu OVA - 01 [1080p][Multiple Subtitle][DDCC4B54].mkv` — уверенность 1.0000
+- `v0-a4-re-zero-kara-hajimeru-isekai-seikatsu-ov-094` `Anime/Re Zero kara Hajimeru Isekai Seikatsu OVA/[Arid] Re Zero kara Hajimeru Isekai Seikatsu OVA - 02 [1080p][Multiple Subtitle][1B664E9C].mkv` — уверенность 1.0000
+- `v0-a4-re-zero-kara-hajimeru-isekai-seikatsu-ov-103` `Anime/Re Zero kara Hajimeru Isekai Seikatsu OVA/[ANE] Re Zero kara Hajimeru Isekai Seikatsu OVA - 01 (720p) [94C6DEDC].mkv` — уверенность 1.0000
+- `v0-a4-shingeki-no-kyojin-ova-001` `Anime/Shingeki no Kyojin OVA/[Arid] Shingeki no Kyojin OVA - 03 [1080p][Multiple Subtitle][7B24A35F].mkv` — уверенность 1.0000
+- `v0-a4-shingeki-no-kyojin-ova-066` `Anime/Shingeki no Kyojin OVA/[VCB-Studio] Shingeki no Kyojin OVA - 01 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-shingeki-no-kyojin-ova-066` `Anime/Shingeki no Kyojin OVA/[VCB-Studio] Shingeki no Kyojin OVA - 02 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-shingeki-no-kyojin-ova-066` `Anime/Shingeki no Kyojin OVA/[VCB-Studio] Shingeki no Kyojin OVA - 03 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-shingeki-no-kyojin-ova-070` `Anime/Shingeki no Kyojin OVA/Shingeki no Kyojin OVA - 01 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-shingeki-no-kyojin-ova-070` `Anime/Shingeki no Kyojin OVA/Shingeki no Kyojin OVA - 02 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-shingeki-no-kyojin-ova-070` `Anime/Shingeki no Kyojin OVA/Shingeki no Kyojin OVA - 03 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-shingeki-no-kyojin-ova-088` `Anime/Shingeki no Kyojin OVA/[Anime Time] Shingeki no Kyojin OVA - 01 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-shingeki-no-kyojin-ova-088` `Anime/Shingeki no Kyojin OVA/[Anime Time] Shingeki no Kyojin OVA - 02 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-shingeki-no-kyojin-ova-088` `Anime/Shingeki no Kyojin OVA/[Anime Time] Shingeki no Kyojin OVA - 03 [1080p].mkv` — уверенность 1.0000
+- `v0-a4-steins-gate-0-087` `Anime/[Okay-Subs] Steins;Gate 0 (BD 1080p)/[Okay-Subs] Steins;Gate 0 - 19 (BD 1080p) [AC082BA2].mkv` — уверенность 1.0000
+- `v0-a4-steins-gate-0-087` `Anime/[Okay-Subs] Steins;Gate 0 (BD 1080p)/[Okay-Subs] Steins;Gate 0 - 20 (BD 1080p) [8D81945B].mkv` — уверенность 1.0000
+- `v0-a4-steins-gate-0-087` `Anime/[Okay-Subs] Steins;Gate 0 (BD 1080p)/[Okay-Subs] Steins;Gate 0 - 21 (BD 1080p) [CD46E5F5].mkv` — уверенность 1.0000
+- `v0-a4-steins-gate-0-087` `Anime/[Okay-Subs] Steins;Gate 0 (BD 1080p)/[Okay-Subs] Steins;Gate 0 - NCOP (BD 1080p) [1E313C23].mkv` — уверенность 1.0000
+- `v0-a5-cowboy-bebop-013` `Anime/Ковбой Бибоп/[ANE] Cowboy Bebop - 19 [1080p].mkv` — уверенность 1.0000
+- `v0-a5-cowboy-bebop-013` `Anime/Ковбой Бибоп/[ANE] Cowboy Bebop - 20 [1080p].mkv` — уверенность 1.0000
+- `v0-a5-cowboy-bebop-013` `Anime/Ковбой Бибоп/[ANE] Cowboy Bebop - 21 [1080p].mkv` — уверенность 1.0000
+- `v0-a5-crash-068` `Фильмы/Столкновение (2004)/Crash.2004.576p.mkv` — уверенность 1.0000
+- `v0-a5-hellboy-002` `Movies/Hellboy (2019)/Хеллбой 2019 2160p.mkv` — уверенность 1.0000
+- `v0-a5-hunter-x-hunter-083` `Anime/Hunter x Hunter/[VCB-Studio] Охотник х Охотник - 24 (720p) [1E9DDAF7].mkv` — уверенность 1.0000
+- `v0-a5-hunter-x-hunter-083` `Anime/Hunter x Hunter/[VCB-Studio] Охотник х Охотник - 25 (720p) [507813BD].mkv` — уверенность 1.0000
+- `v0-a5-hunter-x-hunter-083` `Anime/Hunter x Hunter/[VCB-Studio] Охотник х Охотник - 26 (720p) [5560222A].mkv` — уверенность 1.0000
+- `v0-a5-hunter-x-hunter-083` `Anime/Hunter x Hunter/[VCB-Studio] Охотник х Охотник - 27 (720p) [1C39718E].mkv` — уверенность 1.0000
+- `v0-a5-innocence-109` `Anime Movies/Innocence (2004)/Призрак в доспехах 2 - Невинность (2004).mkv` — уверенность 1.0000
+- `v0-a5-mirai-no-mirai-029` `Anime Movies/Mirai no Mirai (2018)/Мирай из будущего (2018).mkv` — уверенность 1.0000
+- `v0-a5-oldboy-116` `Movies/Олдбой | Oldboy (2013) 2160p.mkv` — уверенность 1.0000
+- `v0-a5-serf-118` `Movies/Serf (2019)/Холоп 2019 1080p.mkv` — уверенность 1.0000
+- `v0-a6-9-047` `Фильмы/9.2009.2160p.UHD.BluRay.H.264-DiMENSION/9.2009.2160p.UHD.BluRay.H.264-DiMENSION.mkv` — уверенность 1.0000
+- `v0-a6-bleach-sennen-kessen-hen-005` `Anime/Bleach - Sennen Kessen-hen/[Underwater] Bleach - Sennen Kessen-hen - 08v2 (720p) [EC5EF3F1].mkv` — уверенность 1.0000
+- `v0-a6-bleach-sennen-kessen-hen-005` `Anime/Bleach - Sennen Kessen-hen/[Underwater] Bleach - Sennen Kessen-hen - 09 (720p) [114F5319].mkv` — уверенность 1.0000
+- `v0-a6-bleach-sennen-kessen-hen-005` `Anime/Bleach - Sennen Kessen-hen/[Underwater] Bleach - Sennen Kessen-hen - 10 (720p) [A748F225].mkv` — уверенность 1.0000
+- `v0-a6-bleach-sennen-kessen-hen-005` `Anime/Bleach - Sennen Kessen-hen/[Underwater] Bleach - Sennen Kessen-hen - 11 (720p) [C6321885].mkv` — уверенность 1.0000
+- `v0-a6-bleach-sennen-kessen-hen-005` `Anime/Bleach - Sennen Kessen-hen/[Underwater] Bleach - Sennen Kessen-hen - 12 (720p) [E2586C3E].mkv` — уверенность 1.0000
+- `v0-a6-bleach-sennen-kessen-hen-005` `Anime/Bleach - Sennen Kessen-hen/[Underwater] Bleach - Sennen Kessen-hen - 13 (720p) [0535800F].mkv` — уверенность 1.0000
+- `v0-a6-hagane-no-renkinjutsushi-113` `Anime/Hagane no Renkinjutsushi/[Kaleido-subs] Hagane no Renkinjutsushi - 45v2 [WEB 1080p HEVC 10bit AAC][C49F3EF6].mkv` — уверенность 1.0000
+- `v0-a6-hagane-no-renkinjutsushi-113` `Anime/Hagane no Renkinjutsushi/[Kaleido-subs] Hagane no Renkinjutsushi - 46 [WEB 1080p HEVC 10bit AAC][A53E1681].mkv` — уверенность 1.0000
+- `v0-a6-hagane-no-renkinjutsushi-113` `Anime/Hagane no Renkinjutsushi/[Kaleido-subs] Hagane no Renkinjutsushi - 47 [WEB 1080p HEVC 10bit AAC][EE88E043].mkv` — уверенность 1.0000
+- `v0-a6-hagane-no-renkinjutsushi-113` `Anime/Hagane no Renkinjutsushi/[Kaleido-subs] Hagane no Renkinjutsushi - 48 [WEB 1080p HEVC 10bit AAC][11AF9769].mkv` — уверенность 1.0000
+- `v0-a6-hunter-x-hunter-080` `Anime/Hunter x Hunter/[Kametsu] Hunter x Hunter - 32 [1080p][Multiple Subtitle][2793B71E].mkv` — уверенность 1.0000
+- `v0-a6-hunter-x-hunter-080` `Anime/Hunter x Hunter/[Kametsu] Hunter x Hunter - 33 [1080p][Multiple Subtitle][9122AF27].mkv` — уверенность 1.0000
+- `v0-a6-hunter-x-hunter-080` `Anime/Hunter x Hunter/[Kametsu] Hunter x Hunter - 34 [1080p][Multiple Subtitle][0D0E6233].mkv` — уверенность 1.0000
+- `v0-a6-hunter-x-hunter-080` `Anime/Hunter x Hunter/[Kametsu] Hunter x Hunter - 35 [1080p][Multiple Subtitle][C72A815F].mkv` — уверенность 1.0000
+- `v0-a6-hunter-x-hunter-080` `Anime/Hunter x Hunter/[Kametsu] Hunter x Hunter - 36 [1080p][Multiple Subtitle][8004403F].mkv` — уверенность 1.0000
+- `v0-a6-hunter-x-hunter-080` `Anime/Hunter x Hunter/[Kametsu] Hunter x Hunter - 37 [1080p][Multiple Subtitle][9B5AA409].mkv` — уверенность 1.0000
+- `v0-a6-kidou-senshi-gundam-0080-pocket-no-naka-033` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[UTW] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 01v2 [1080p][Multiple Subtitle][14F5157B].mkv` — уверенность 1.0000
+- `v0-a6-kidou-senshi-gundam-0080-pocket-no-naka-033` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[UTW] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 02 [1080p][Multiple Subtitle][86943053].mkv` — уверенность 1.0000
+- `v0-a6-kidou-senshi-gundam-0080-pocket-no-naka-033` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[UTW] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 03 [1080p][Multiple Subtitle][7CFA0B28].mkv` — уверенность 1.0000
+- `v0-a6-kidou-senshi-gundam-0080-pocket-no-naka-033` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[UTW] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 04 [1080p][Multiple Subtitle][2C276DE7].mkv` — уверенность 1.0000
+- `v0-a6-kidou-senshi-gundam-0080-pocket-no-naka-033` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[UTW] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 05 [1080p][Multiple Subtitle][C260C5F2].mkv` — уверенность 1.0000
+- `v0-a6-kidou-senshi-gundam-0080-pocket-no-naka-033` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[UTW] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 06 [1080p][Multiple Subtitle][BDDB3986].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-052` `Anime/Kino no Tabi/[Commie] Kino no Tabi - 07v2 [720p][Multiple Subtitle][A0D027EA].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-052` `Anime/Kino no Tabi/[Commie] Kino no Tabi - 08 [720p][Multiple Subtitle][D085AB63].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-052` `Anime/Kino no Tabi/[Commie] Kino no Tabi - 09 [720p][Multiple Subtitle][1AACEBCF].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-052` `Anime/Kino no Tabi/[Commie] Kino no Tabi - 10 [720p][Multiple Subtitle][4DDEB5EA].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-052` `Anime/Kino no Tabi/[Commie] Kino no Tabi - 11 [720p][Multiple Subtitle][0EF6ACC3].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-114` `Anime/Kino no Tabi/[UTW] Kino no Tabi - 02 (1080p) [4006EC97].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-114` `Anime/Kino no Tabi/[UTW] Kino no Tabi - 03 (1080p) [EE42E9A2].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-114` `Anime/Kino no Tabi/[UTW] Kino no Tabi - 04 (1080p) [572D9B9D].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-114` `Anime/Kino no Tabi/[UTW] Kino no Tabi - 05 (1080p) [5560FF5C].mkv` — уверенность 1.0000
+- `v0-a6-mob-psycho-100-iii-029` `Anime/Mob Psycho 100 III/[ANE] Mob Psycho 100 III - 04 (1080p) [002CF185].mkv` — уверенность 1.0000
+- `v0-a6-mob-psycho-100-iii-029` `Anime/Mob Psycho 100 III/[ANE] Mob Psycho 100 III - 05 (1080p) [F4BBE01F].mkv` — уверенность 1.0000
+- `v0-a6-mob-psycho-100-iii-029` `Anime/Mob Psycho 100 III/[ANE] Mob Psycho 100 III - 06 (1080p) [12023AE4].mkv` — уверенность 1.0000
+- `v0-a6-mob-psycho-100-iii-029` `Anime/Mob Psycho 100 III/[ANE] Mob Psycho 100 III - 07 (1080p) [F39D1B4E].mkv` — уверенность 1.0000
+- `v0-a6-mob-psycho-100-iii-029` `Anime/Mob Psycho 100 III/[ANE] Mob Psycho 100 III - 08 (1080p) [C41F2653].mkv` — уверенность 1.0000
+- `v0-a6-mob-psycho-100-iii-029` `Anime/Mob Psycho 100 III/[ANE] Mob Psycho 100 III - 09 (1080p) [6DAB7555].mkv` — уверенность 1.0000
+- `v0-a6-mob-psycho-100-iii-085` `Anime/Mob Psycho 100 III/[SubsPlease] Mob Psycho 100 III - 10v2 [720p][Multiple Subtitle][76B716D7].mkv` — уверенность 1.0000
+- `v0-a6-mob-psycho-100-iii-085` `Anime/Mob Psycho 100 III/[SubsPlease] Mob Psycho 100 III - 11 [720p][Multiple Subtitle][E6A58918].mkv` — уверенность 1.0000
+- `v0-a6-re-zero-kara-hajimeru-isekai-seikatsu-ov-017` `Anime/Re Zero kara Hajimeru Isekai Seikatsu OVA/[Judas] Re Zero kara Hajimeru Isekai Seikatsu OVA - 01 [1080p][Multiple Subtitle][FA3D9A2F].mkv` — уверенность 1.0000
+- `v0-a6-re-zero-kara-hajimeru-isekai-seikatsu-ov-017` `Anime/Re Zero kara Hajimeru Isekai Seikatsu OVA/[Judas] Re Zero kara Hajimeru Isekai Seikatsu OVA - 02 [1080p][Multiple Subtitle][E4C71850].mkv` — уверенность 1.0000
+- `v0-a6-re-zero-kara-hajimeru-isekai-seikatsu-ov-116` `Anime/Re Zero kara Hajimeru Isekai Seikatsu OVA/[Doki] Re Zero kara Hajimeru Isekai Seikatsu OVA - 01v2 (1080p) [73C1E869].mkv` — уверенность 1.0000
+- `v0-a6-re-zero-kara-hajimeru-isekai-seikatsu-ov-116` `Anime/Re Zero kara Hajimeru Isekai Seikatsu OVA/[Doki] Re Zero kara Hajimeru Isekai Seikatsu OVA - 02 (1080p) [E24FEB1B].mkv` — уверенность 1.0000
+- `v0-a6-serf-041` `Downloads/Serf.2019.1080p.BluRay.AVC-EVO/Serf.2019.1080p.BluRay.AVC-EVO.mkv` — уверенность 1.0000
+- `v0-a6-serf-064` `Movies/Serf.2019.720p.WEB-DL.HEVC-DEFLATE/Serf.2019.720p.WEB-DL.HEVC-DEFLATE.mkv` — уверенность 1.0000
+- `v0-a6-shingeki-no-kyojin-ova-038` `Anime/Shingeki no Kyojin OVA/[Vodes] Shingeki no Kyojin OVA - 01v2 (720p) [3AAB4C91].mkv` — уверенность 1.0000
+- `v0-a6-shingeki-no-kyojin-ova-038` `Anime/Shingeki no Kyojin OVA/[Vodes] Shingeki no Kyojin OVA - 02 (720p) [8B8B81D8].mkv` — уверенность 1.0000
+- `v0-a6-shingeki-no-kyojin-ova-038` `Anime/Shingeki no Kyojin OVA/[Vodes] Shingeki no Kyojin OVA - 03 (720p) [726C1934].mkv` — уверенность 1.0000
+- `v0-a6-vinland-saga-season-2-107` `Anime/Vinland Saga Season 2/[FFF] Vinland Saga Season 2 - 07 [1080p][Multiple Subtitle][F56E5179].mkv` — уверенность 1.0000
+- `v0-a6-vinland-saga-season-2-107` `Anime/Vinland Saga Season 2/[FFF] Vinland Saga Season 2 - 08 [1080p][Multiple Subtitle][E3312703].mkv` — уверенность 1.0000
+- `v0-a6-vinland-saga-season-2-107` `Anime/Vinland Saga Season 2/[FFF] Vinland Saga Season 2 - 09 [1080p][Multiple Subtitle][FE98BD0D].mkv` — уверенность 1.0000
+- `v0-a6-vinland-saga-season-2-107` `Anime/Vinland Saga Season 2/[FFF] Vinland Saga Season 2 - 10 [1080p][Multiple Subtitle][91D1A758].mkv` — уверенность 1.0000
+- `v0-a6-vinland-saga-season-2-107` `Anime/Vinland Saga Season 2/[FFF] Vinland Saga Season 2 - 11 [1080p][Multiple Subtitle][F437F7E2].mkv` — уверенность 1.0000
+- `v0-a6-vinland-saga-season-2-107` `Anime/Vinland Saga Season 2/[FFF] Vinland Saga Season 2 - 12 [1080p][Multiple Subtitle][F13B7248].mkv` — уверенность 1.0000
+- `v0-a7-dororo-007` `Аниме/Дороро ∕ Dororo [TV] [26 из 26] [RUS(ext), JAP+Sub]/[StudioBand] Dororo [15] [1080p].mkv` — уверенность 1.0000
+- `v0-a7-dororo-007` `Аниме/Дороро ∕ Dororo [TV] [26 из 26] [RUS(ext), JAP+Sub]/[StudioBand] Dororo [16] [1080p].mkv` — уверенность 1.0000
+- `v0-a7-dororo-007` `Аниме/Дороро ∕ Dororo [TV] [26 из 26] [RUS(ext), JAP+Sub]/[StudioBand] Dororo [17] [1080p].mkv` — уверенность 1.0000
+- `v0-a7-fruits-basket-057` `Аниме/Корзинка фруктов/Корзинка фруктов - 7 серия [AniDUB].mkv` — уверенность 1.0000
+- `v0-a7-fruits-basket-069` `Аниме/Корзинка фруктов/Корзинка фруктов - 6 серия [JAM CLUB].mkv` — уверенность 1.0000
+- `v0-a7-fruits-basket-069` `Аниме/Корзинка фруктов/Корзинка фруктов - 7 серия [JAM CLUB].mkv` — уверенность 1.0000
+- `v0-a7-hagane-no-renkinjutsushi-050` `Аниме/Стальной алхимик ∕ Hagane no Renkinjutsushi [TV] [51 из 51] [RUS(ext), JAP+Sub]/[AniDUB] Hagane no Renkinjutsushi [34] [1080p].mkv` — уверенность 1.0000
+- `v0-a7-hagane-no-renkinjutsushi-050` `Аниме/Стальной алхимик ∕ Hagane no Renkinjutsushi [TV] [51 из 51] [RUS(ext), JAP+Sub]/[AniDUB] Hagane no Renkinjutsushi [35] [1080p].mkv` — уверенность 1.0000
+- `v0-a7-hagane-no-renkinjutsushi-050` `Аниме/Стальной алхимик ∕ Hagane no Renkinjutsushi [TV] [51 из 51] [RUS(ext), JAP+Sub]/[AniDUB] Hagane no Renkinjutsushi [36] [1080p].mkv` — уверенность 1.0000
+- `v0-a7-hagane-no-renkinjutsushi-050` `Аниме/Стальной алхимик ∕ Hagane no Renkinjutsushi [TV] [51 из 51] [RUS(ext), JAP+Sub]/[AniDUB] Hagane no Renkinjutsushi [37] [1080p].mkv` — уверенность 1.0000
+- `v0-a7-shameless-097` `Сериалы/Бесстыдники/Сезон 11/01 серия.mkv` — уверенность 1.0000
+- `v0-a7-shameless-097` `Сериалы/Бесстыдники/Сезон 11/Besstydniki.S11E03.WEB-DL.1080p.mkv` — уверенность 1.0000
+- `v0-a7-shameless-097` `Сериалы/Бесстыдники/Сезон 11/Shameless.S11E02.1080p.rus.LostFilm.mkv` — уверенность 1.0000
+- `v0-a7-shameless-097` `Сериалы/Бесстыдники/Сезон 11/Shameless.S11E04.1080p.rus.LostFilm.mkv` — уверенность 1.0000
+- `v0-a7-shameless-097` `Сериалы/Бесстыдники/Сезон 11/Shameless.S11E05.1080p.rus.LostFilm.mkv` — уверенность 1.0000
+- `v0-a7-spy-x-family-part-2-133` `Аниме/Семья шпиона/Семья шпиона - 12 серия [JAM CLUB].mkv` — уверенность 1.0000
+- `v0-a7-the-method-106` `TV/The Method/Season 01/04 серия.mkv` — уверенность 1.0000
+- `v0-a7-the-method-106` `TV/The Method/Season 01/05 серия.mkv` — уверенность 1.0000
+- `v0-a7-the-method-106` `TV/The Method/Season 01/Метод - 1 сезон 2 серия.mkv` — уверенность 1.0000
+- `v0-a7-the-method-106` `TV/The Method/Season 01/Метод - 1 сезон 3 серия.mkv` — уверенность 1.0000
+- `v0-a7-us-087` `Кино/Мы (2019) BluRay 1080p.mkv` — уверенность 1.0000
+- `v0-a8-a-star-is-born-061` `Кино/A Star Is Born.mkv` — уверенность 1.0000
+- `v0-a8-air-crew-074` `Кино/Экипаж 480p.mkv` — уверенность 1.0000
+- `v0-a8-battlestar-galactica-024` `TV/Battlestar Galactica/Battlestar.Galactica.S01E16.720p.HDTV.x264.mkv` — уверенность 1.0000
+- `v0-a8-battlestar-galactica-073` `TV/Battlestar Galactica/Battlestar Galactica - S01E16.mkv` — уверенность 1.0000
+- `v0-a8-battlestar-galactica-077` `TV/Battlestar Galactica/Battlestar Galactica 1x16.avi` — уверенность 1.0000
+- `v0-a8-battlestar-galactica-119` `TV/Battlestar Galactica/Battlestar.Galactica.S01E21.720p.HDTV.x264.mkv` — уверенность 1.0000
+- `v0-a8-beauty-and-the-beast-064` `Кино/Красавица и Чудовище 720p.mkv` — уверенность 1.0000
+- `v0-a8-beauty-and-the-beast-095` `Кино/Красавица и Чудовище 1080p.mkv` — уверенность 1.0000
+- `v0-a8-carrie-028` `Video/Carrie.mkv` — уверенность 1.0000
+- `v0-a8-cinderella-047` `Кино/Zolushka.1080p.mkv` — уверенность 1.0000
+- `v0-a8-cinderella-116` `Movies/Cinderella/Cinderella.mkv` — уверенность 1.0000
+- `v0-a8-crash-059` `Movies/Crash/Crash.mkv` — уверенность 1.0000
+- `v0-a8-dororo-053` `Anime/Dororo/Dororo - 14 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-dororo-053` `Anime/Dororo/Dororo - 15 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-dororo-053` `Anime/Dororo/Dororo - 16 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-dororo-053` `Anime/Dororo/Dororo - 17 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-dune-007` `Кино/Дюна 480p.mkv` — уверенность 1.0000
+- `v0-a8-dune-036` `Кино/Dyuna.720p.mkv` — уверенность 1.0000
+- `v0-a8-fantastic-four-049` `Movies/Fantastic Four.mkv` — уверенность 1.0000
+- `v0-a8-flight-crew-008` `Video/Flight.Crew.1080p.WEB-DL.x264-LOL.mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-005` `Anime/Fruits Basket/[MTBB] Fruits Basket - 03 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-005` `Anime/Fruits Basket/[MTBB] Fruits Basket - 04 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-005` `Anime/Fruits Basket/[MTBB] Fruits Basket - 05 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-005` `Anime/Fruits Basket/[MTBB] Fruits Basket - 06 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-023` `Anime/Fruits Basket/[HorribleSubs] Fruits Basket - 19 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-023` `Anime/Fruits Basket/[HorribleSubs] Fruits Basket - 20 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-023` `Anime/Fruits Basket/[HorribleSubs] Fruits Basket - 21 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-023` `Anime/Fruits Basket/[HorribleSubs] Fruits Basket - 22 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-034` `Anime/Fruits Basket/[Underwater] Fruits Basket - 26 [480p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-060` `Anime/Fruits Basket/[EMBER] Fruits Basket - 21 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-060` `Anime/Fruits Basket/[EMBER] Fruits Basket - 22 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-082` `Anime/Fruits Basket/[Moozzi2] Fruits Basket - 10 [480p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-082` `Anime/Fruits Basket/[Moozzi2] Fruits Basket - 11 [480p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-082` `Anime/Fruits Basket/[Moozzi2] Fruits Basket - 12 [480p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-097` `Anime/Fruits Basket/[sam] Fruits Basket - 23 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-097` `Anime/Fruits Basket/[sam] Fruits Basket - 24 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-097` `Anime/Fruits Basket/[sam] Fruits Basket - 25 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-101` `Anime/Fruits Basket/[Arid] Fruits Basket - 09 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-101` `Anime/Fruits Basket/[Arid] Fruits Basket - 10 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-101` `Anime/Fruits Basket/[Arid] Fruits Basket - 11 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-101` `Anime/Fruits Basket/[Arid] Fruits Basket - 12 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-127` `Anime/Fruits Basket/[Anime Time] Fruits Basket - 01 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-127` `Anime/Fruits Basket/[Anime Time] Fruits Basket - 02 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-127` `Anime/Fruits Basket/[Anime Time] Fruits Basket - 03 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-fruits-basket-127` `Anime/Fruits Basket/[Anime Time] Fruits Basket - 04 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-godzilla-022` `Movies/Godzilla/Godzilla.mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-014` `Anime/Hagane no Renkinjutsushi/[Commie] Hagane no Renkinjutsushi - 22 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-014` `Anime/Hagane no Renkinjutsushi/[Commie] Hagane no Renkinjutsushi - 23 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-014` `Anime/Hagane no Renkinjutsushi/[Commie] Hagane no Renkinjutsushi - 24 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-014` `Anime/Hagane no Renkinjutsushi/[Commie] Hagane no Renkinjutsushi - 25 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-014` `Anime/Hagane no Renkinjutsushi/[Commie] Hagane no Renkinjutsushi - 26 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-062` `Anime/Hagane no Renkinjutsushi/Hagane no Renkinjutsushi - 26 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-062` `Anime/Hagane no Renkinjutsushi/Hagane no Renkinjutsushi - 27 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-062` `Anime/Hagane no Renkinjutsushi/Hagane no Renkinjutsushi - 28 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-062` `Anime/Hagane no Renkinjutsushi/Hagane no Renkinjutsushi - 29 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-087` `Anime/Hagane no Renkinjutsushi/Hagane no Renkinjutsushi - 14 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-087` `Anime/Hagane no Renkinjutsushi/Hagane no Renkinjutsushi - 15 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-087` `Anime/Hagane no Renkinjutsushi/Hagane no Renkinjutsushi - 16 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-120` `Anime/Hagane no Renkinjutsushi/Hagane no Renkinjutsushi - 44 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-120` `Anime/Hagane no Renkinjutsushi/Hagane no Renkinjutsushi - 45 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-120` `Anime/Hagane no Renkinjutsushi/Hagane no Renkinjutsushi - 46 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hagane-no-renkinjutsushi-120` `Anime/Hagane no Renkinjutsushi/Hagane no Renkinjutsushi - 47 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hellboy-108` `Movies/Hellboy/Hellboy (2019).mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-009` `Anime/Hunter x Hunter/Hunter x Hunter - 37 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-009` `Anime/Hunter x Hunter/Hunter x Hunter - 38 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-009` `Anime/Hunter x Hunter/Hunter x Hunter - 39 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-009` `Anime/Hunter x Hunter/Hunter x Hunter - 40 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-013` `Anime/Hunter x Hunter/[DameDesuYo] Hunter x Hunter - 37 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-013` `Anime/Hunter x Hunter/[DameDesuYo] Hunter x Hunter - 38 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-013` `Anime/Hunter x Hunter/[DameDesuYo] Hunter x Hunter - 39 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-065` `Anime/Hunter x Hunter/Hunter x Hunter - 142 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-065` `Anime/Hunter x Hunter/Hunter x Hunter - 143 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-105` `Anime/Hunter x Hunter/[Cleo] Hunter x Hunter - 63 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-105` `Anime/Hunter x Hunter/[Cleo] Hunter x Hunter - 64 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-105` `Anime/Hunter x Hunter/[Cleo] Hunter x Hunter - 94 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-114` `Anime/Hunter x Hunter/[Vodes] Hunter x Hunter - 16 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-114` `Anime/Hunter x Hunter/[Vodes] Hunter x Hunter - 17 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-114` `Anime/Hunter x Hunter/[Vodes] Hunter x Hunter - 18 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-114` `Anime/Hunter x Hunter/[Vodes] Hunter x Hunter - 19 [480p].mkv` — уверенность 1.0000
+- `v0-a8-hunter-x-hunter-114` `Anime/Hunter x Hunter/[Vodes] Hunter x Hunter - 20 [480p].mkv` — уверенность 1.0000
+- `v0-a8-king-kong-081` `Кино/King-Kong.720p.mkv` — уверенность 1.0000
+- `v0-a8-kino-no-tabi-075` `Anime/Kino no Tabi/[FFF] Kino no Tabi - 10 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-kino-no-tabi-075` `Anime/Kino no Tabi/[FFF] Kino no Tabi - 11 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-little-women-038` `Movies/Little Women/Little Women.mkv` — уверенность 1.0000
+- `v0-a8-planet-of-the-apes-096` `Movies/Planet of the Apes/Planet of the Apes.mkv` — уверенность 1.0000
+- `v0-a8-planet-of-the-apes-112` `Кино/Planeta.obezyan.720p.mkv` — уверенность 1.0000
+- `v0-a8-psycho-111` `Кино/Psikho.576p.mkv` — уверенность 1.0000
+- `v0-a8-shameless-018` `TV/Shameless/Shameless.S05E15.720p.HDTV.x264.mkv` — уверенность 1.0000
+- `v0-a8-shameless-044` `TV/Shameless/Shameless - S08E17.mkv` — уверенность 1.0000
+- `v0-a8-shameless-046` `TV/Shameless/Shameless - S06E16.mkv` — уверенность 1.0000
+- `v0-a8-shameless-107` `TV/Shameless/Shameless.S05E13.720p.HDTV.x264.mkv` — уверенность 1.0000
+- `v0-a8-shameless-113` `TV/Shameless/Shameless - S05E15.mkv` — уверенность 1.0000
+- `v0-a8-shameless-121` `TV/Shameless/Shameless - S08E18.mkv` — уверенность 1.0000
+- `v0-a8-solaris-001` `Movies/Solaris.mkv` — уверенность 1.0000
+- `v0-a8-solaris-006` `Movies/Solaris.2160p.BluRay.REMUX.HEVC-DiMENSION.mkv` — уверенность 1.0000
+- `v0-a8-suspiria-003` `Movies/Suspiria/Suspiria.mkv` — уверенность 1.0000
+- `v0-a8-the-evil-dead-084` `Кино/Зловещие мертвецы 576p.mkv` — уверенность 1.0000
+- `v0-a8-the-fly-015` `Movies/The Fly/The Fly.mkv` — уверенность 1.0000
+- `v0-a8-the-fly-055` `Кино/Муха 576p.mkv` — уверенность 1.0000
+- `v0-a8-the-fly-126` `Кино/The.Fly.480p.DVD5.DivX-W4NK3R.mkv` — уверенность 1.0000
+- `v0-a8-the-italian-job-050` `Кино/The.Italian.Job.480p.TVRip.DivX-BLOW.mkv` — уверенность 1.0000
+- `v0-a8-the-italian-job-066` `Movies/The Italian Job/The Italian Job.mkv` — уверенность 1.0000
+- `v0-a8-the-lion-king-070` `Movies/The Lion King/The Lion King.mkv` — уверенность 1.0000
+- `v0-a8-the-lion-king-086` `Movies/The Lion King/The Lion King (2019).mkv` — уверенность 1.0000
+- `v0-a8-the-mummy-130` `Кино/Мумия 480p.mkv` — уверенность 1.0000
+- `v0-a8-the-thing-093` `Movies/The Thing (2011)/The.Thing.720p.HDTV.H.264-GECKOS.mkv` — уверенность 1.0000
+- `v0-a9-1923-004` `Series/1923.S01/1923 1x02-1x03.avi` — уверенность 1.0000
+- `v0-a9-1923-004` `Series/1923.S01/1923 1x04.avi` — уверенность 1.0000
+- `v0-a9-1923-005` `Series/1923.S01/1923 1x01-1x02.avi` — уверенность 1.0000
+- `v0-a9-1923-005` `Series/1923.S01/1923 1x03.avi` — уверенность 1.0000
+- `v0-a9-1923-005` `Series/1923.S01/1923 1x04-1x05.avi` — уверенность 1.0000
+- `v0-a9-battlestar-galactica-037` `Series/Battlestar.Galactica.S01/Battlestar Galactica - S01E09-E10.mkv` — уверенность 1.0000
+- `v0-a9-battlestar-galactica-037` `Series/Battlestar.Galactica.S01/Battlestar Galactica - S01E11.mkv` — уверенность 1.0000
+- `v0-a9-battlestar-galactica-117` `Series/Battlestar.Galactica.S01/Battlestar Galactica - S01E09-E10.mkv` — уверенность 1.0000
+- `v0-a9-battlestar-galactica-117` `Series/Battlestar.Galactica.S01/Battlestar Galactica - S01E11-E12.mkv` — уверенность 1.0000
+- `v0-a9-dororo-064` `Anime/Dororo/[Judas] Dororo - 23-24 [WEB 1080p HEVC 10bit AAC][1AB116D3].mkv` — уверенность 1.0000
+- `v0-a9-fruits-basket-084` `Anime/Fruits Basket/[sam] Fruits Basket - 03-04 (1080p) [A5E4769D].mkv` — уверенность 1.0000
+- `v0-a9-fruits-basket-084` `Anime/Fruits Basket/[sam] Fruits Basket - 05-06 (1080p) [948C4DD8].mkv` — уверенность 1.0000
+- `v0-a9-fruits-basket-084` `Anime/Fruits Basket/[sam] Fruits Basket - 07-08 (1080p) [B2C6CAB7].mkv` — уверенность 1.0000
+- `v0-a9-hunter-x-hunter-120` `Anime/Hunter x Hunter/[Anime Time] Hunter x Hunter - 55-56 [720p].mkv` — уверенность 1.0000
+- `v0-a9-kidou-senshi-gundam-0080-pocket-no-naka-014` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[SubsPlease] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 02-03 [1080p].mkv` — уверенность 1.0000
+- `v0-a9-kidou-senshi-gundam-0080-pocket-no-naka-014` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[SubsPlease] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 04-05 [1080p].mkv` — уверенность 1.0000
+- `v0-a9-kino-no-tabi-006` `Anime/Kino no Tabi/[FFF] Kino no Tabi - 03-04 [720p].mkv` — уверенность 1.0000
+- `v0-a9-mob-psycho-100-ii-043` `Anime/Mob Psycho 100 II/[Reinforce] Mob Psycho 100 II - 08-09 [720p].mkv` — уверенность 1.0000
+- `v0-a9-mob-psycho-100-iii-025` `Anime/Mob Psycho 100 III/Mob Psycho 100 III - 06-07 [720p].mkv` — уверенность 1.0000
+- `v0-a9-mob-psycho-100-iii-025` `Anime/Mob Psycho 100 III/Mob Psycho 100 III - 08-09 [720p].mkv` — уверенность 1.0000
+- `v0-a9-mob-psycho-100-iii-025` `Anime/Mob Psycho 100 III/Mob Psycho 100 III - 10-11 [720p].mkv` — уверенность 1.0000
+- `v0-a9-shingeki-no-kyojin-season-3-part-2-092` `Anime/Shingeki no Kyojin Season 3 Part 2/[MTBB] Shingeki no Kyojin Season 3 Part 2 - 06-07 [1080p][Multiple Subtitle][E231F5BB].mkv` — уверенность 1.0000
+- `v0-a9-shingeki-no-kyojin-season-3-part-2-092` `Anime/Shingeki no Kyojin Season 3 Part 2/[MTBB] Shingeki no Kyojin Season 3 Part 2 - 08-09 [1080p][Multiple Subtitle][995D87F0].mkv` — уверенность 1.0000
+- `v0-a9-spy-x-family-season-2-030` `Anime/Spy x Family Season 2/[ASW] Spy x Family Season 2 - 06-07 [WEB 1080p HEVC 10bit AAC][CCBA70B0].mkv` — уверенность 1.0000
+- `v0-a9-spy-x-family-season-2-030` `Anime/Spy x Family Season 2/[ASW] Spy x Family Season 2 - 08-09 [WEB 1080p HEVC 10bit AAC][51D92128].mkv` — уверенность 1.0000
+- `v0-a9-spy-x-family-season-2-030` `Anime/Spy x Family Season 2/[ASW] Spy x Family Season 2 - 10-11 [WEB 1080p HEVC 10bit AAC][19B3D9A2].mkv` — уверенность 1.0000
+- `v0-a9-spy-x-family-season-2-055` `Anime/Spy x Family Season 2/[DameDesuYo] Spy x Family Season 2 - 05-06 [720p][Multiple Subtitle][FE51BB08].mkv` — уверенность 1.0000
+- `v0-a9-spy-x-family-season-2-055` `Anime/Spy x Family Season 2/[DameDesuYo] Spy x Family Season 2 - 07-08 [720p][Multiple Subtitle][FA85027C].mkv` — уверенность 1.0000
+- `v0-a9-spy-x-family-season-2-055` `Anime/Spy x Family Season 2/[DameDesuYo] Spy x Family Season 2 - 09-10 [720p][Multiple Subtitle][86F7E784].mkv` — уверенность 1.0000
+- `v0-a9-univer-106` `TV Shows/Univer/Season 3/Univer - S03E08-E09.mkv` — уверенность 1.0000

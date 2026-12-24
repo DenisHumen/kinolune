@@ -1,0 +1,33 @@
+{
+  "notices": [
+    {
+      "code": "space_low",
+      "count": 1,
+      "first": "2026-12-20T12:00:00Z",
+      "id": "id-space_low",
+      "key": "space:media",
+      "last": "2026-12-20T12:00:00Z",
+      "level": "warning",
+      "params": {
+        "free": "512 GB",
+        "path": "/srv/media",
+        "percent": "87"
+      },
+      "read": false
+    },
+    {
+      "code": "disk_smart",
+      "count": 1,
+      "first": "2026-12-20T12:00:00Z",
+      "id": "id-disk_smart",
+      "key": "smart:sdb",
+      "last": "2026-12-20T12:00:00Z",
+      "level": "warning",
+      "params": {
+        "disk": "sdb",
+        "message": "Reallocated sectors: 24 (was 0)"
+      },
+      "read": false
+    }
+  ]
+}

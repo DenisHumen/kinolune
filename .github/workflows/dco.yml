@@ -10,9 +10,10 @@
 # token, no secrets; the PR title is passed through an env var, never
 # interpolated into the script.
 #
-# Cheap (seconds), so both jobs run on draft PRs too (CI-015): every push
+# Cheap (seconds), so they run on draft PRs too (CI-015): every push
 # (`synchronize`) and every title edit (`edited`) of a draft gets a verdict;
-# the per-PR concurrency group cancels the superseded run.
+# the per-PR concurrency group cancels the superseded run. One job runs them all
+# (CI-018), and a failed check does not stop the next one.
 name: DCO
 
 on:
@@ -31,43 +32,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  signoff:
-    name: DCO sign-off
+  dco:
+    name: DCO sign-off, PR title, task
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - name: Check Signed-off-by on every commit
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-        run: |
-          missing=0
-          for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
-            # Dependabot cannot sign off. Its commits are exempt only in PRs
-            # opened by Dependabot itself (the PR author cannot be forged).
-            if [ "$PR_AUTHOR" = "dependabot[bot]" ] &&
-               [ "$(git log -1 --format=%an "$c")" = "dependabot[bot]" ]; then
-              continue
-            fi
-            if ! git log -1 --format=%B "$c" | grep -qE '^Signed-off-by: .+ <.+>'; then
-              echo "::error::Commit $c has no Signed-off-by line (use git commit -s)"
-              missing=1
-            fi
-          done
-          exit $missing
-
-  pr-title:
-    name: PR title
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Check Conventional Commits title with task ID
         env:
@@ -106,18 +75,36 @@ jobs:
             fail "'$type' PRs must end with the ROADMAP task ID, e.g. [CORE-012]"
           fi
           echo "PR title OK"
-
-  claims:
-    name: Task is not taken
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !cancelled() }}
+        id: checkout
         with:
+          # The merge commit: its history holds every commit of the PR.
+          fetch-depth: 0
           persist-credentials: false
-          sparse-checkout: tools/roadmap
+      - name: Check Signed-off-by on every commit
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          missing=0
+          for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            # Dependabot cannot sign off. Its commits are exempt only in PRs
+            # opened by Dependabot itself (the PR author cannot be forged).
+            if [ "$PR_AUTHOR" = "dependabot[bot]" ] &&
+               [ "$(git log -1 --format=%an "$c")" = "dependabot[bot]" ]; then
+              continue
+            fi
+            if ! git log -1 --format=%B "$c" | grep -qE '^Signed-off-by: .+ <.+>'; then
+              echo "::error::Commit $c has no Signed-off-by line (use git commit -s)"
+              missing=1
+            fi
+          done
+          exit $missing
       - name: No older open PR holds the task
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

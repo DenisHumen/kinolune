@@ -293,6 +293,9 @@ class MusicScrobbleController extends ChangeNotifier {
   final DateTime Function() _clock;
 
   ScrobbleAccounts _accounts = const ScrobbleAccounts();
+
+  /// [_accounts] are those of the keychain, not blanks it refused to fill.
+  bool _read = false;
   ScrobbleStatus _status = const ScrobbleStatus();
   String _profile = 'default';
   bool _listening = false;
@@ -322,7 +325,8 @@ class MusicScrobbleController extends ChangeNotifier {
   }
 
   /// Loads the accounts of the active profile and starts following the
-  /// player.
+  /// player. Throws [SecureStoreException] when the keychain refuses: the
+  /// profile has no accounts until the next [load].
   Future<void> load() async {
     final b = backend;
     if (b == null) return;
@@ -331,13 +335,12 @@ class MusicScrobbleController extends ChangeNotifier {
     } catch (_) {
       _profile = 'default';
     }
-    final raw = await secureStore.read(scrobbleAccountsKey(_profile));
     try {
-      _accounts = ScrobbleAccounts.fromJson(
-        raw == null ? null : jsonDecode(raw),
-      );
-    } catch (_) {
-      _accounts = const ScrobbleAccounts();
+      await _readAccounts();
+    } on SecureStoreException {
+      // Not the accounts of the profile before.
+      await _apply();
+      rethrow;
     }
     await _apply();
     if (!_listening) {
@@ -345,6 +348,20 @@ class MusicScrobbleController extends ChangeNotifier {
       player.addListener(_onPlayer);
     }
     _flushTimer ??= Timer.periodic(flushEvery, (_) => unawaited(flush()));
+  }
+
+  Future<void> _readAccounts() async {
+    _read = false;
+    _accounts = const ScrobbleAccounts();
+    final raw = await secureStore.read(scrobbleAccountsKey(_profile));
+    try {
+      _accounts = ScrobbleAccounts.fromJson(
+        raw == null ? null : jsonDecode(raw),
+      );
+    } catch (_) {
+      // Damaged: as if there were none.
+    }
+    _read = true;
   }
 
   /// Another profile became active.
@@ -375,12 +392,17 @@ class MusicScrobbleController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _save(ScrobbleAccounts a) async {
-    _accounts = a;
+  /// Saves the accounts with [change]. Throws [SecureStoreException], and
+  /// changes nothing, when the keychain refuses.
+  Future<void> _save(ScrobbleAccounts Function(ScrobbleAccounts) change) async {
+    // One entry holds both services: the other one must not be lost.
+    if (!_read) await _readAccounts();
+    final a = change(_accounts);
     await secureStore.write(
       scrobbleAccountsKey(_profile),
       a.toJson().isEmpty ? null : jsonEncode(a.toJson()),
     );
+    _accounts = a;
     await _apply();
   }
 
@@ -458,7 +480,7 @@ class MusicScrobbleController extends ChangeNotifier {
   Future<void> setLastfmKey(String? apiKey, String? secret) {
     String? v(String? s) => s == null || s.trim().isEmpty ? null : s.trim();
     return _save(
-      _accounts.copyWith(
+      (a) => a.copyWith(
         lastfmApiKey: () => v(apiKey),
         lastfmSecret: () => v(secret),
       ),
@@ -485,7 +507,7 @@ class MusicScrobbleController extends ChangeNotifier {
       secret: _accounts.lastfmSecret,
     );
     await _save(
-      _accounts.copyWith(
+      (a) => a.copyWith(
         lastfmName: () => s.name,
         lastfmSession: () => s.sessionKey,
       ),
@@ -493,7 +515,7 @@ class MusicScrobbleController extends ChangeNotifier {
   }
 
   Future<void> disconnectLastfm() => _save(
-    _accounts.copyWith(lastfmName: () => null, lastfmSession: () => null),
+    (a) => a.copyWith(lastfmName: () => null, lastfmSession: () => null),
   );
 
   // -- ListenBrainz ------------------------------------------------------------
@@ -505,18 +527,14 @@ class MusicScrobbleController extends ChangeNotifier {
     final t = token.trim();
     final user = await b.listenbrainzUser(t);
     await _save(
-      _accounts.copyWith(
-        listenbrainzUser: () => user,
-        listenbrainzToken: () => t,
-      ),
+      (a) =>
+          a.copyWith(listenbrainzUser: () => user, listenbrainzToken: () => t),
     );
   }
 
   Future<void> disconnectListenbrainz() => _save(
-    _accounts.copyWith(
-      listenbrainzUser: () => null,
-      listenbrainzToken: () => null,
-    ),
+    (a) =>
+        a.copyWith(listenbrainzUser: () => null, listenbrainzToken: () => null),
   );
 
   @override

@@ -16,8 +16,7 @@
 // Otherwise it pauses, and resumes when allowed again. Without a playable
 // trailer the backdrop slowly moves instead («живой» фон), under the same
 // conditions. Full screen plays with sound: own and server files in the
-// app's player, online videos in the official embedded player (or in the
-// site's app where there is no WebView). No request reaches YouTube before
+// app's player, online videos in the official embedded player. No request reaches YouTube before
 // a page is opened; with internet trailers off none at all.
 
 import 'dart:async';
@@ -76,6 +75,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
   TrailerSettings _settings = const TrailerSettings();
   bool _powerSaving = false;
   bool _metered = false;
+  AppServices? _services;
   PlayerEngineFactory? _engines;
   String _language = 'en';
 
@@ -124,10 +124,11 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
   /// Reads the settings and asks the core for the trailer; starts the
   /// autoplay delay. Call once from the page.
   Future<void> load(BuildContext context) async {
-    final services = Services.read(context);
+    final services = _services = Services.read(context);
     _engines = services.playerEngineFactory;
     _language = Localizations.localeOf(context).toLanguageTag();
     WidgetsBinding.instance.addObserver(this);
+    SystemPip.instance.windowClosed.addListener(_update);
     _settings = await TrailerSettings.read(services.preferences);
     final found = await findTrailer(
       services,
@@ -174,6 +175,8 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
       _visible &&
       !_covered &&
       _foreground &&
+      // BUG-263: a banner with sound must not play on without a window.
+      !SystemPip.instance.windowClosed.value &&
       !_focusAway;
 
   /// What the top of the page shows now.
@@ -293,14 +296,48 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _onFailed() {
-    if (_surface?.failed.value ?? false) {
-      _playing = false;
-      notifyListeners();
-    }
+    final s = _surface;
+    if (s == null || !s.failed.value) return;
+    _playing = false;
+    notifyListeners();
+    if (s.refused) unawaited(_next());
   }
 
-  /// Plays the trailer full screen with sound; back returns to the page
-  /// where it was. Online videos without a WebView open in the site's app.
+  /// UI-036: the site does not play this video here: the next one of the
+  /// title, or none (then no button and the moving backdrop).
+  Future<void> _next() async {
+    final t = _trailer;
+    if (t == null) return;
+    final next = await nextTrailer(
+      _services!,
+      item,
+      t,
+      platform: _platform,
+      language: _language,
+    );
+    if (!_disposed && identical(_trailer, t)) _replace(next);
+  }
+
+  void _replace(Trailer? next) {
+    final old = _surface;
+    _trailer = next;
+    _surface = null;
+    _noSurface = false;
+    _playing = false;
+    // The new one first: with one web view for the window it takes it over.
+    _update();
+    if (old != null) unawaited(_drop(old));
+  }
+
+  Future<void> _drop(TrailerSurface s) {
+    s.failed.removeListener(_onFailed);
+    s.ended.removeListener(_onEnded);
+    s.showing.removeListener(notifyListeners);
+    return s.dispose();
+  }
+
+  /// Plays the trailer full screen with sound; back or its end returns to
+  /// the page where it was.
   Future<void> openFullScreen(BuildContext context) async {
     final t = _trailer;
     if (t == null) return;
@@ -310,6 +347,9 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
       t,
       platform: _platform,
       language: _language,
+      onReplaced: (next) {
+        if (!_disposed) _replace(next);
+      },
     );
   }
 
@@ -318,13 +358,9 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
     _disposed = true;
     _delay?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    SystemPip.instance.windowClosed.removeListener(_update);
     final s = _surface;
-    if (s != null) {
-      s.failed.removeListener(_onFailed);
-      s.ended.removeListener(_onEnded);
-      s.showing.removeListener(notifyListeners);
-      unawaited(s.dispose());
-    }
+    if (s != null) unawaited(_drop(s));
     super.dispose();
   }
 }
@@ -333,12 +369,19 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
 /// one, else what the core picks ([LibraryTrailers]); null when there is
 /// none or the library cannot look. [internet] off keeps TMDB, YouTube and
 /// Vimeo out.
+///
+/// BUG-297: a restricted profile gets no internet trailers: their players
+/// offer other videos and a way to the site, past every limit of the
+/// profile. One that hides artwork gets none: a trailer is all stills.
 Future<Trailer?> findTrailer(
   AppServices services,
   LibraryItem item, {
   required String language,
   required bool internet,
 }) async {
+  final profile = services.profileControl;
+  if (profile.active?.hideArtwork ?? false) return null;
+  final online = internet && !profile.restricted;
   String? server;
   if (services.jellyfin case final JellyfinTrailers j) {
     try {
@@ -352,7 +395,7 @@ Future<Trailer?> findTrailer(
       return await lib.trailer(
         item.id,
         uiLanguage: language,
-        internet: internet,
+        internet: online,
         serverUrl: server,
       );
     } catch (e) {
@@ -362,15 +405,47 @@ Future<Trailer?> findTrailer(
   return null;
 }
 
-/// Plays [trailer] of [item] full screen with sound; back returns to where
-/// it was. Own and server files play in the app's player, online videos in
-/// the official embedded player, or in the site's app without a WebView.
+/// UI-036: [refused] does not play embedded: tells the library and answers
+/// with the next trailer that plays here; null when there is none.
+Future<Trailer?> nextTrailer(
+  AppServices services,
+  LibraryItem item,
+  Trailer refused, {
+  required TrailerPlatform platform,
+  required String language,
+}) async {
+  if (services.library case final LibraryTrailers lib) {
+    try {
+      await lib.refuseTrailer(refused);
+    } catch (e) {
+      debugPrint('Trailer of ${item.id} not refused: $e');
+      return null;
+    }
+  }
+  final next = await findTrailer(
+    services,
+    item,
+    language: language,
+    internet: (await TrailerSettings.read(services.preferences)).internet,
+  );
+  return next != null &&
+          next.videoKey != refused.videoKey &&
+          trailerPlayableHere(next, platform)
+      ? next
+      : null;
+}
+
+/// Plays [trailer] of [item] full screen with sound; back or its end
+/// returns to where it was. Own and server files play in the app's player,
+/// online videos in the official embedded player. [onReplaced]: the video
+/// was refused by its site, this one (or none) is the title's now.
 Future<void> openTrailerFullScreen(
   BuildContext context,
   LibraryItem item,
   Trailer trailer, {
   TrailerPlatform? platform,
   required String language,
+  ValueChanged<Trailer?>? onReplaced,
 }) async {
   final t = trailer;
   final p = platform ?? TrailerPlatform.instance;
@@ -378,10 +453,16 @@ Future<void> openTrailerFullScreen(
   final uri = t.playbackUri;
   if (uri != null) {
     services.music.pause();
+    final player = GlobalKey<PlayerScreenState>();
     await Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => PlayerScreen(
+          key: player,
+          // The end goes back to the page, like «Назад» (UI-036).
+          onFinished: () => scheduleMicrotask(() {
+            if (player.currentState case final p? when p.mounted) p.exit();
+          }),
           request: PlayRequest(
             uri: uri,
             title: t.name.isEmpty
@@ -411,6 +492,17 @@ Future<void> openTrailerFullScreen(
         trailer: t,
         platform: p,
         language: language,
+        next: (refused) async {
+          final next = await nextTrailer(
+            services,
+            item,
+            refused,
+            platform: p,
+            language: language,
+          );
+          onReplaced?.call(next);
+          return next;
+        },
       ),
     ),
   );
@@ -418,7 +510,7 @@ Future<void> openTrailerFullScreen(
 
 /// An online trailer full screen with sound, in the official embedded
 /// player; nothing is drawn over the player. Back (the remote's, Esc, the
-/// bar's arrow) returns to the page.
+/// bar's arrow) and the end of the video return to the page.
 class TrailerFullScreen extends StatefulWidget {
   const TrailerFullScreen({
     super.key,
@@ -426,10 +518,14 @@ class TrailerFullScreen extends StatefulWidget {
     required this.trailer,
     required this.platform,
     this.language = 'en',
+    this.next,
   });
 
   final LibraryItem item;
   final Trailer trailer;
+
+  /// Another trailer of the title when the site does not play this one.
+  final Future<Trailer?> Function(Trailer refused)? next;
   final TrailerPlatform platform;
   final String language;
 
@@ -438,14 +534,21 @@ class TrailerFullScreen extends StatefulWidget {
 }
 
 class _TrailerFullScreenState extends State<TrailerFullScreen> {
+  late Trailer _trailer = widget.trailer;
   TrailerSurface? _surface;
 
   @override
   void initState() {
     super.initState();
+    SystemPip.instance.dismissals.addListener(_pause);
+    _open();
+  }
+
+  void _open() {
+    TrailerSurface? s;
     try {
-      _surface = widget.platform.surface(
-        widget.trailer,
+      s = widget.platform.surface(
+        _trailer,
         muted: false,
         loop: false,
         engines: MediaKitEngine.create,
@@ -456,12 +559,49 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
       // page says so and its «Back» works.
       debugPrint('Trailer surface not created: $e');
     }
-    unawaited(_surface?.play());
+    _surface = s;
+    s?.ended.addListener(_onEnded);
+    s?.failed.addListener(_onFailed);
+    // BUG-263: the next trailer does not start behind a closed window.
+    if (!SystemPip.instance.windowClosed.value) unawaited(s?.play());
   }
+
+  Future<void> _close(TrailerSurface? s) async {
+    s?.ended.removeListener(_onEnded);
+    s?.failed.removeListener(_onFailed);
+    await s?.dispose();
+  }
+
+  /// Back to the page before the site's end screen with other videos.
+  void _onEnded() {
+    if (!(_surface?.ended.value ?? false) || !mounted) return;
+    if (ModalRoute.of(context)?.isCurrent ?? false) {
+      unawaited(Navigator.maybePop(context));
+    }
+  }
+
+  Future<void> _onFailed() async {
+    final s = _surface;
+    final next = widget.next;
+    if (s == null || !s.failed.value || !s.refused || next == null) return;
+    final t = await next(_trailer);
+    if (!mounted || t == null || !identical(_surface, s)) return;
+    setState(() {
+      _trailer = t;
+      // The new one first: with one web view for the window it takes it
+      // over.
+      _open();
+    });
+    unawaited(_close(s));
+  }
+
+  /// BUG-263: a Mac's window was closed, the app stays.
+  void _pause() => unawaited(_surface?.pause());
 
   @override
   void dispose() {
-    unawaited(_surface?.dispose());
+    SystemPip.instance.dismissals.removeListener(_pause);
+    unawaited(_close(_surface));
     super.dispose();
   }
 
@@ -503,7 +643,7 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
                 builder: (context, failed, _) => failed
                     ? Center(child: Text(l.detailTrailerUnavailable))
                     : ForeignPlayerScope(
-                        active: widget.trailer.source.online,
+                        active: _trailer.source.online,
                         child: s.build(context),
                       ),
               ),

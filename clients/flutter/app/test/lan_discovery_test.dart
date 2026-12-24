@@ -11,6 +11,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/smb_setup.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/core_discovery.dart';
 import 'package:kinolune/sources/discovery.dart';
@@ -156,7 +157,12 @@ void main() {
     await tester.tap(find.text('OFFICE-PC'));
     await settle(tester, 4);
     // Step 2 of the SMB flow (UI-028): the server is known, sign in.
-    expect(find.textContaining('192.168.1.31'), findsWidgets);
+    // It is named as in the list (BUG-301) and reached by its address.
+    expect(find.textContaining('OFFICE-PC'), findsWidgets);
+    expect(
+      tester.widget<SmbSetupFlow>(find.byType(SmbSetupFlow)).discovered!.host,
+      '192.168.1.31',
+    );
   });
 
   for (final (name, ff, size) in <(String, FormFactor, Size)>[

@@ -55,7 +55,7 @@ impl SyncLibrary for Lib {
         self.0.disable_sync().map_err(|e| e.to_string())
     }
     fn pending(&self) -> Result<Vec<Op>, String> {
-        self.0.pending_ops(512).map_err(|e| e.to_string())
+        self.0.pending_ops(u32::MAX).map_err(|e| e.to_string())
     }
     fn ack(&self, op_id: OpId) -> Result<(), String> {
         self.0.ack_op(op_id).map(drop).map_err(|e| e.to_string())

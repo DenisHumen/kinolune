@@ -13,6 +13,8 @@ import 'package:flutter/foundation.dart'
     show debugPrint, immutable, visibleForTesting;
 import 'package:pa_core/pa_core.dart';
 
+import '../account/sync_events.dart';
+
 export 'package:pa_core/pa_core.dart' show CoreDeviceClass;
 
 /// What kind of device a family member is.
@@ -170,6 +172,12 @@ enum SyncErrorCode {
   notFound,
   alreadyPaired,
   refused,
+
+  /// The own server syncs other devices already (SYNC-023).
+  serverInUse,
+
+  /// The own server has no TLS (SYNC-023).
+  insecure,
   unavailable,
   other,
 }
@@ -187,6 +195,8 @@ class SyncException implements Exception {
     'not_found' => SyncErrorCode.notFound,
     'already_paired' => SyncErrorCode.alreadyPaired,
     'refused' || 'unknown_device' => SyncErrorCode.refused,
+    'server_in_use' => SyncErrorCode.serverInUse,
+    'insecure' => SyncErrorCode.insecure,
     'secrets' => SyncErrorCode.unavailable,
     _ => SyncErrorCode.other,
   };
@@ -598,6 +608,7 @@ class CloudSyncState {
     this.devices = 0,
     this.readOnly = false,
     this.pending = 0,
+    this.retryAfter,
   });
 
   static const off = CloudSyncState();
@@ -618,6 +629,9 @@ class CloudSyncState {
 
   /// Own changes not in the cloud yet.
   final int pending;
+
+  /// The server is busy and wants no round before this (BUG-246).
+  final Duration? retryAfter;
 }
 
 /// Pairing and sync of this app.
@@ -673,11 +687,16 @@ abstract class DeviceSync {
 
   /// One round of cloud sync against [baseUrl] with a Kinolune+ service
   /// token for `sync` of [accountId] (the core signs each request with
-  /// this device's key).
+  /// this device's key). [heard]: the last number of the open event stream,
+  /// so that only what changed is asked for (BUG-246); null looks at
+  /// everything. [changed]: the files written up to it, if the stream named
+  /// them (SYNC-025).
   Future<CloudSyncState> cloudSyncNow({
     required Uri baseUrl,
     required String accountId,
     required String serviceToken,
+    int? heard,
+    SyncChanged? changed,
   });
 
   /// One round of folder sync now (rounds also run on their own: every
@@ -698,6 +717,18 @@ abstract class DeviceSync {
   /// Joins the family of the device showing [input]: a scanned QR payload or
   /// the typed 6-digit code. Returns that device.
   Future<SyncDevice> join(String input);
+
+  /// Connects the user's own server [serverId] at [address] (SYNC-023) with
+  /// the one-time [code] of its owner: the family then syncs through
+  /// it. For a server of the family only the address is
+  /// kept, the code is not used. Fails with [SyncErrorCode.serverInUse]
+  /// when both the server and this device have other devices.
+  Future<SyncDevice> connectServer({
+    required String serverId,
+    required String address,
+    String? fingerprint,
+    required String code,
+  });
 
   /// Removes [deviceId] from the family; this device's id leaves it.
   Future<void> unpair(String deviceId);
@@ -901,6 +932,8 @@ class NoDeviceSync implements DeviceSync {
     required Uri baseUrl,
     required String accountId,
     required String serviceToken,
+    int? heard,
+    SyncChanged? changed,
   }) async => CloudSyncState.off;
   @override
   Future<int> outboxPending() async => 0;
@@ -912,6 +945,13 @@ class NoDeviceSync implements DeviceSync {
   Future<void> cancelInvite() async {}
   @override
   Future<SyncDevice> join(String input) async => throw _off;
+  @override
+  Future<SyncDevice> connectServer({
+    required String serverId,
+    required String address,
+    String? fingerprint,
+    required String code,
+  }) async => throw _off;
   @override
   Future<void> unpair(String deviceId) async => throw _off;
   @override
@@ -1242,6 +1282,10 @@ class CoreDeviceSync implements DeviceSync {
     devices: s.devices,
     readOnly: s.readOnly,
     pending: s.pending.toInt(),
+    retryAfter: switch (s.retryAfterMs) {
+      final ms? => Duration(milliseconds: ms.toInt()),
+      null => null,
+    },
   );
 
   @override
@@ -1263,12 +1307,28 @@ class CoreDeviceSync implements DeviceSync {
     required Uri baseUrl,
     required String accountId,
     required String serviceToken,
+    int? heard,
+    SyncChanged? changed,
   }) => _call(
     () async => _cloud(
       await _core.cloudSyncNow(
         baseUrl: baseUrl.toString().replaceAll(RegExp(r'/+$'), ''),
         accountId: accountId,
         serviceToken: serviceToken,
+        heard: heard,
+        changed: changed == null
+            ? null
+            : CoreCloudChanged(
+                since: changed.since,
+                files: [
+                  for (final f in changed.files)
+                    CoreCloudFile(
+                      path: f.path,
+                      size: f.size,
+                      updatedMs: f.updatedMs,
+                    ),
+                ],
+              ),
       ),
     ),
   );
@@ -1302,6 +1362,23 @@ class CoreDeviceSync implements DeviceSync {
   @override
   Future<SyncDevice> join(String input) =>
       _call(() async => _device(await _core.join(input: input)));
+
+  @override
+  Future<SyncDevice> connectServer({
+    required String serverId,
+    required String address,
+    String? fingerprint,
+    required String code,
+  }) => _call(
+    () async => _device(
+      await _core.connectServer(
+        serverId: serverId,
+        address: address,
+        fingerprint: fingerprint,
+        code: code,
+      ),
+    ),
+  );
 
   @override
   Future<void> unpair(String deviceId) =>

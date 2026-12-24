@@ -233,6 +233,61 @@ void main() {
       });
     }
 
+    for (final key in [
+      LogicalKeyboardKey.escape,
+      LogicalKeyboardKey.gameButtonB,
+    ]) {
+      testWidgets('${key.keyLabel} closes it, the music plays (BUG-295)', (
+        t,
+      ) async {
+        _surface(t, const Size(1600, 900));
+        await c.play(_tracks(3));
+        await t.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => NowPlayingScreen(controller: c),
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        );
+        await t.tap(find.text('open'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 500));
+        expect(find.byType(NowPlayingScreen), findsOneWidget);
+        await t.sendKeyEvent(key);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 500));
+        expect(find.byType(NowPlayingScreen), findsNothing);
+        expect(c.current?.title, 'Track 0');
+        expect(engine.calls, isNot(contains('pause')));
+      });
+    }
+
+    testWidgets('a track of the queue is a button for a screen reader', (
+      t,
+    ) async {
+      final semantics = t.ensureSemantics();
+      _surface(t, const Size(1600, 900));
+      await c.play(_tracks(3));
+      await t.pumpWidget(MaterialApp(home: NowPlayingScreen(controller: c)));
+      await t.pump(const Duration(milliseconds: 500));
+      expect(
+        t.getSemantics(find.byKey(const ValueKey('queue-1'))),
+        isSemantics(
+          label: 'Track 1\nArtist',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      semantics.dispose();
+    });
+
     testWidgets('no output button where the platform has no picker', (t) async {
       _surface(t, const Size(400, 900));
       await c.play(_tracks(1, format: null));

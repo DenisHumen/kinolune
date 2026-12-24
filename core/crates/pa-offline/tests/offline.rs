@@ -696,3 +696,149 @@ fn other_sources_download_the_original() {
         .unwrap();
     assert_eq!(read_all(file.as_ref()), original);
 }
+
+fn tmp_of(env: &Env, job: i64) -> std::path::PathBuf {
+    env.offline_dir.join(".tmp").join(format!("job-{job}"))
+}
+
+/// BUG-234: a source file whose name the disk of this device may not hold
+/// (`?` on Windows) is downloaded under another name and found again.
+#[test]
+fn a_name_the_disk_refuses_is_downloaded() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = open(dir.path(), test_copy_config());
+    let data = content(200_000, 6);
+    // Served as `Who Framed Roger Rabbit? (1988)`.
+    let film = "Movies/Who Framed Roger Rabbit？ (1988)/Who Framed Roger Rabbit？ (1988).mkv";
+    put(&env.share, film, &data);
+    env.scan();
+    let job = env
+        .offline
+        .download(&Selection::Item(movie(&env)), &DownloadOptions::default())
+        .unwrap()[0];
+    wait_for(&env, job, JobState::Done);
+
+    let served = film.replace('？', "?");
+    let file = env
+        .catalog
+        .offline_file(env.source, &served)
+        .unwrap()
+        .expect("the copy is found");
+    let copy = &env.offline.copies().unwrap()[0];
+    let rel = file.strip_prefix(&copy.folder).unwrap();
+    assert!(!rel.to_string_lossy().contains('?'), "{rel:?}");
+    env.ctl.offline.store(true, Ordering::SeqCst);
+    let opened = SourceOpener::new(env.catalog.clone())
+        .open_file(env.source, &VfsPath::parse(&served).unwrap())
+        .unwrap();
+    assert_eq!(read_all(opened.as_ref()), data);
+}
+
+/// BUG-234: the copies and downloads of a removed source go with it.
+#[test]
+fn copies_of_a_removed_source_are_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = open(dir.path(), test_copy_config());
+    for (name, seed) in [("Alien (1979)", 1), ("Heat (1995)", 2)] {
+        put(
+            &env.share,
+            &format!("Movies/{name}/{name}.mkv"),
+            &content(600_000, seed),
+        );
+    }
+    env.scan();
+    let movies = env.catalog.movies().unwrap();
+    let download = |i: usize| {
+        env.offline
+            .download(&Selection::Item(movies[i].id), &DownloadOptions::default())
+            .unwrap()[0]
+    };
+    let done = download(0);
+    wait_for(&env, done, JobState::Done);
+    let folder = env.offline.copies().unwrap()[0].folder.clone();
+    // The other one stopped halfway.
+    env.ctl.read.store(0, Ordering::SeqCst);
+    env.ctl.cut_after.store(200_000, Ordering::SeqCst);
+    let half = download(1);
+    wait_for(&env, half, JobState::Retrying);
+    assert!(tmp_of(&env, half).exists());
+
+    // Nothing is touched while the source is there.
+    assert_eq!(env.offline.sweep().unwrap(), 0);
+    assert!(folder.exists());
+
+    env.catalog.remove_source(env.source).unwrap();
+    assert!(env.offline.sweep().unwrap() > 0);
+    assert!(env.storage.items(TARGET).unwrap().is_empty());
+    assert!(!folder.exists());
+    assert!(!tmp_of(&env, half).exists());
+    assert!(env.offline.downloads().unwrap().is_empty());
+    assert!(env.queue.get(half).is_err());
+}
+
+/// BUG-234: a copy committed by a run that was killed before it was
+/// recorded belongs to an unfinished job: the sweep leaves it.
+#[test]
+fn the_sweep_keeps_a_copy_its_job_has_yet_to_record() {
+    let (_dir, env, data) = movie_env(300_000);
+    let job = env
+        .offline
+        .download(&Selection::Item(movie(&env)), &DownloadOptions::default())
+        .unwrap()[0];
+    wait_for(&env, job, JobState::Done);
+    let db = pa_library::open(&env.db).unwrap();
+    db.execute("DELETE FROM offline_copies", []).unwrap();
+    db.execute("UPDATE jobs SET state = 'queued'", []).unwrap();
+    assert_eq!(env.offline.sweep().unwrap(), 0);
+    wait_for(&env, job, JobState::Done);
+    let copy = &env.offline.copies().unwrap()[0];
+    assert_eq!(std::fs::read(copy.folder.join(MOVIE)).unwrap(), data);
+}
+
+/// BUG-234: no handler runs for a paused, waiting or failed download, so
+/// `cancel` and `remove` delete its partial data themselves.
+#[test]
+fn a_stopped_download_leaves_no_partial_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = open(dir.path(), test_copy_config());
+    put(&env.share, MOVIE, &content(2_000_000, 5));
+    env.scan();
+    let item = movie(&env);
+    let halfway = || {
+        env.ctl.offline.store(false, Ordering::SeqCst);
+        env.ctl.read.store(0, Ordering::SeqCst);
+        env.ctl.cut_after.store(600_000, Ordering::SeqCst);
+        let job = env
+            .offline
+            .download(&Selection::Item(item), &DownloadOptions::default())
+            .unwrap()[0];
+        wait_for(&env, job, JobState::Retrying);
+        assert!(tmp_of(&env, job).exists());
+        job
+    };
+
+    let retrying = halfway();
+    env.offline.control(retrying, "cancel").unwrap();
+    assert!(!tmp_of(&env, retrying).exists(), "cancelled while retrying");
+
+    let paused = halfway();
+    env.offline.control(paused, "pause").unwrap();
+    assert!(tmp_of(&env, paused).exists(), "a pause keeps the data");
+    env.offline.control(paused, "cancel").unwrap();
+    assert!(!tmp_of(&env, paused).exists(), "cancelled while paused");
+
+    for remove in [true, false] {
+        let failed = halfway();
+        // Its attempts ran out.
+        pa_library::open(&env.db)
+            .unwrap()
+            .execute("UPDATE jobs SET state = 'failed' WHERE id = ?1", [failed])
+            .unwrap();
+        if remove {
+            env.offline.control(failed, "remove").unwrap();
+        } else {
+            env.offline.delete_item(&item.to_string()).unwrap();
+        }
+        assert!(!tmp_of(&env, failed).exists(), "removed after it failed");
+    }
+}

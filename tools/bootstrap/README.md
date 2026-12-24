@@ -2,6 +2,8 @@
 
 # Подготовка машины разработчика (REPO-008)
 
+Что делать после установки инструментов (шрифты, сборка и запуск каждой платформы) — [docs/dev/setup.md](../../docs/dev/setup.md).
+
 Новый ПК поднимается одной командой из корня репозитория:
 
 ```bash
@@ -31,7 +33,7 @@ just bootstrap test     # поставленное работает: тесты 
 
 | Шаг | Linux | macOS | Windows |
 |---|---|---|---|
-| Системные пакеты (git, git-lfs, компилятор C, cmake, ninja, Python ≥ 3.10; на Linux — GTK 3 и libmpv для Flutter-десктопа) | проверка + команда `apt`/`dnf`/`pacman` | проверка + `brew` | проверка + `winget`, MSVC Build Tools |
+| Системные пакеты (git, git-lfs, компилятор C, cmake, ninja, Python ≥ 3.10; на Linux — GTK 3, libmpv и libsecret для Flutter-десктопа) | проверка + команда `apt`/`dnf`/`pacman` | проверка + `brew` | проверка + `winget`, MSVC Build Tools |
 | Rust из `rust-toolchain.toml` | `rustup toolchain install` | так же | так же |
 | mise | ставится в `~/.local/bin` (с проверкой SHA-256) | команда `brew install mise` | команда `winget` |
 | `mise install` по `.config/mise.toml` | да | да | да |
@@ -60,7 +62,7 @@ macOS и Windows (git, Python, Visual Studio).
 ## Dev Container
 
 `.devcontainer/` — окружение для Linux-части: Rust, Android cmdline-tools и NDK, cargo-ndk,
-Flutter Linux (GTK, libmpv), Go, Node, podman. Версии берутся из тех же файлов, что и у
+Flutter Linux (GTK, libmpv, libsecret), Go, Node, podman. Версии берутся из тех же файлов, что и у
 `just bootstrap`. Apple-сборки возможны только на macOS.
 
 - VS Code: «Dev Containers: Reopen in Container». CLI: `devcontainer up --workspace-folder .`.

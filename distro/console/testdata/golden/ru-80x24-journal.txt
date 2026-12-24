@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+Журнал / Медиасервер                                        6 строк, обновляется
+
+Сегодня
+  11:10:00   Started media server.
+  11:11:00   Library scan started: 1 204 items
+  11:19:00 ▲ Slow disk read on /var/srv/media: 2.4 s
+  11:20:00   Library scan finished in 9 min
+  11:48:00 ■ Transcoder exited with code 1, retrying
+> 11:49:00   Playback started: client 192.0.2.10
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+Enter вся строка · E ошибки · F следить · / поиск · Esc назад · ? справка

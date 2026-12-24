@@ -59,13 +59,22 @@ fn movie_content_keys(conn: &Connection, work: i64) -> Result<Vec<MediaKey>, Err
 /// Every key of `item` on this device, the key progress is written under
 /// ([`key_of`]) first, then by priority. Empty while it has none.
 pub(crate) fn own_keys(conn: &Connection, item: ItemRef) -> Result<Vec<MediaKey>, Error> {
-    let Some((primary, _)) = key_of(conn, item)? else {
-        return Ok(Vec::new());
-    };
-    let mut rest = match item {
-        ItemRef::Movie(work) => movie_content_keys(conn, work)?,
-        ItemRef::Episode(ep) => lib_progress::episode_keys(conn, ep)?,
-        ItemRef::Track(_) | ItemRef::Show(_) => Vec::new(),
+    let (primary, mut rest) = if let ItemRef::Episode(ep) = item {
+        // [`key_of`] takes the primary from the same list: read it once.
+        let keys = lib_progress::episode_keys(conn, ep)?;
+        let Some(primary) = keys.iter().find(|k| k.is_v1_wire()).cloned() else {
+            return Ok(Vec::new());
+        };
+        (primary, keys)
+    } else {
+        let Some((primary, _)) = key_of(conn, item)? else {
+            return Ok(Vec::new());
+        };
+        let rest = match item {
+            ItemRef::Movie(work) => movie_content_keys(conn, work)?,
+            _ => Vec::new(),
+        };
+        (primary, rest)
     };
     rest.sort_by_key(matching::priority);
     let mut keys = vec![primary];
@@ -177,6 +186,13 @@ fn local_item(
         && collides(conn, fingerprint, g)?
     {
         return Ok(None);
+    }
+    // A home video is itself in its library, whatever the machine once took
+    // it for (BUG-309).
+    if let MediaKey::File { fingerprint } = key
+        && let Some(item) = crate::personal::item_in_scope(conn, fingerprint)?
+    {
+        return Ok(item);
     }
     if let Some(ep) = lib_progress::episode_for_local_key(conn, key)? {
         return Ok(Some(ItemRef::Episode(ep)));

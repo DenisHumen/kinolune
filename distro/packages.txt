@@ -53,3 +53,7 @@ libva-utils
 
 # Web admin type (DIST-040): Inter 4.1, OFL-1.1, served by alpha-admin.
 rsms-inter-vf-fonts
+
+# Terminal interface (DIST-039): Terminus, OFL-1.1, for the server's own screen.
+kbd
+terminus-fonts-console

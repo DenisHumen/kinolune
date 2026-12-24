@@ -80,6 +80,8 @@ class WatchRemote {
     this.channel = const MethodChannel('app.kinolune/watch_remote'),
     bool Function()? asleep,
     bool? supported,
+    this.mayShowTitle,
+    this.privacy,
   }) : _asleep = asleep ?? RemoteIsland.iosAsleep,
        supported = supported ?? (!kIsWeb && Platform.isIOS);
 
@@ -89,6 +91,13 @@ class WatchRemote {
   final RemoteController remote;
   final MethodChannel channel;
   final bool Function() _asleep;
+
+  /// As on the Lock Screen ([RemoteIsland.mayShowTitle]): with App Lock or a
+  /// PIN the watch names the device only; the keys work.
+  final bool Function()? mayShowTitle;
+
+  /// Tells that [mayShowTitle] may have changed.
+  final Listenable? privacy;
 
   /// iPhones; an iPad has no watch and its native side does nothing.
   final bool supported;
@@ -142,6 +151,7 @@ class WatchRemote {
     _running = true;
     channel.setMethodCallHandler(_onCall);
     remote.addListener(_onChange);
+    privacy?.addListener(_onChange);
     _sub = remote.sync.events
         .where((e) => e.kind == SyncEventKind.devicesChanged)
         .listen((_) => _onChange());
@@ -218,6 +228,7 @@ class WatchRemote {
     _running = false;
     library?.changes.removeListener(_onDoor);
     remote.removeListener(_onChange);
+    privacy?.removeListener(_onChange);
     unawaited(_sub?.cancel());
     channel.setMethodCallHandler(null);
   }
@@ -326,6 +337,7 @@ class WatchRemote {
       return;
     }
     final s = p.state, devices = _devices(players);
+    final open = mayShowTitle?.call() ?? true;
     // The watch runs the clock on: the same state again is no news, a jump is.
     final start = s.playing
         ? p.at.millisecondsSinceEpoch - s.positionMs ~/ s.rate
@@ -333,6 +345,7 @@ class WatchRemote {
     final shown = (
       p.deviceId,
       p.deviceName,
+      open,
       s.title,
       s.subtitle,
       s.durationMs,
@@ -352,8 +365,8 @@ class WatchRemote {
       _call('show', {
         'device': p.deviceId,
         'name': p.deviceName ?? '',
-        'title': s.title,
-        'subtitle': ?s.subtitle,
+        'title': open ? s.title : p.deviceName ?? '',
+        'subtitle': ?(open ? s.subtitle : null),
         'posMs': p.positionAt(remote.now),
         'durMs': s.durationMs,
         'playing': s.playing,

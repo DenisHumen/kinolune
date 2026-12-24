@@ -21,6 +21,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../integration/library.dart' show ItemKind;
 import '../screens/home_feed.dart';
 import '../services/app_services.dart';
 import '../widgets/artwork.dart';
@@ -146,10 +147,10 @@ List<WatchNextCard> watchNextCards(
     out.add(
       WatchNextCard(
         key: ep.id,
-        kind: 'episode',
+        kind: ep.kind == ItemKind.movie ? 'movie' : 'episode',
         next: true,
         title: u.show.title,
-        episodeTitle: ep.title,
+        episodeTitle: ep.kind == ItemKind.movie ? null : ep.title,
         season: ep.season,
         episode: ep.episode,
         engagement: u.after,

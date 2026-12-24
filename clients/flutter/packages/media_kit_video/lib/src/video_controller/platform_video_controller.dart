@@ -51,6 +51,13 @@ abstract class PlatformVideoController {
     int? height,
   });
 
+  /// Kinolune (PLAY-DSK-010): the size to draw a video of the given size in,
+  /// null for its own size. Used on Windows.
+  Size Function(Size video)? textureSize;
+
+  /// Asks [textureSize] again for the open video.
+  void updateTextureSize() {}
+
   /// A [Future] that completes when the first video frame has been rendered.
   Future<void> get waitUntilFirstFrameRendered =>
       waitUntilFirstFrameRenderedCompleter.future;

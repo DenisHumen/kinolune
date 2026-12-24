@@ -113,7 +113,7 @@ docker build -f packaging/server/Dockerfile -t kinolune-server .   # из кор
 
 ### Логотип образа
 
-Аватар контейнера — знак v2 «Стеклянный полумесяц» (DSN-027) на весь квадрат, в безопасной зоне круглой обрезки: [`design/brand/export/container/`](../../design/brand/export/container/) (`avatar.svg`, `avatar-512.png`, `avatar-1024.png`). Образ несёт метку `io.artifacthub.package.logo-url` со ссылкой на `avatar-512.png`; у OCI нет стандартной метки логотипа. Аватар на Docker Hub и в GHCR (он берётся у владельца репозитория или организации) загружается вручную в настройках — это делает владелец.
+Аватар контейнера — знак v3 «Стеклянная луна» (DSN-058) на весь квадрат, в безопасной зоне круглой обрезки: [`design/brand/export/container/`](../../design/brand/export/container/) (`avatar-512.png`, `avatar-1024.png`). Образ несёт метку `io.artifacthub.package.logo-url` со ссылкой на `avatar-512.png`; у OCI нет стандартной метки логотипа. Аватар на Docker Hub и в GHCR (он берётся у владельца репозитория или организации) загружается вручную в настройках — это делает владелец.
 
 ## Бинарники
 

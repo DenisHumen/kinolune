@@ -113,6 +113,8 @@ final class TopShelfModel: ObservableObject {
             return
         }
         pending = nil
+        // The cards are of the user's library, never of the demo (PKG-013).
+        await browse.leaveDemo()
         let item = await browse.item(id: id)
         // A gate may have come up, or another link in: those win.
         guard mine == remote.turn else { return }

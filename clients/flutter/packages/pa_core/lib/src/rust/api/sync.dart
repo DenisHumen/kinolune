@@ -7,9 +7,9 @@ import '../frb_generated.dart';
 import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `app_item_id`, `catalog_error`, `io`, `key`, `ms`, `name_of`, `of`, `of`, `parts`, `quick_pull`, `remote`, `setup_sources`
+// These functions are ignored because they are not marked as `pub`: `app_events`, `app_item_id`, `catalog_error`, `cloud_changed`, `found_family`, `io`, `key`, `ms`, `name_of`, `of`, `of`, `parts`, `quick_pull`, `remote`, `setup_sources`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CatalogSync`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `ack`, `apply`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `disable`, `enable`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `pending`, `restate`, `restored_at`, `set_seal_key`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `ack`, `apply`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `disable`, `enable`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `pending`, `restate`, `restored_at`, `set_seal_key`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSync>>
 abstract class CoreSync implements RustOpaqueInterface {
@@ -24,11 +24,32 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// with a Kinolune+ service token for `sync` the app got for
   /// `account_id`; every request is signed by this device's key. The app
   /// calls it when it comes to the front, after local changes, and every
-  /// few minutes (SUB-012).
+  /// few minutes (SUB-012). `heard`: the last number of the open event
+  /// stream, so that the round asks only for what changed (BUG-246);
+  /// `None` without a stream and for the rounds that look at everything.
+  /// `changed`: the files written up to that number, if the stream named
+  /// them.
   Future<CoreCloudSync> cloudSyncNow({
     required String baseUrl,
     required String accountId,
     required String serviceToken,
+    PlatformInt64? heard,
+    CoreCloudChanged? changed,
+  });
+
+  /// Connects the user's own server (SYNC-023): its device id, the
+  /// address and the pinned certificate of the source, and the code of an
+  /// invitation the owner opened
+  /// ([`CoreServerAdmin::device_invite`](crate::api::server_admin::CoreServerAdmin::device_invite)).
+  /// Alone, this device joins the server's family; with other devices the
+  /// server joins theirs. For a server of the family only the address is
+  /// kept. `server_in_use`: both have devices of their own. `insecure`: a
+  /// server without TLS that is not on this device.
+  Future<CoreSyncDevice> connectServer({
+    required String serverId,
+    required String address,
+    String? fingerprint,
+    required String code,
   });
 
   /// This device's id.
@@ -107,6 +128,20 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// Whether sync runs.
   bool isRunning();
 
+  /// The film or episode of this library that another device named by its
+  /// keys (EXT-005); `None` when it is not here, its file is missing or
+  /// the active profile may not see it.
+  Future<String?> itemByKeys({
+    required String key,
+    required List<String> aliases,
+  });
+
+  /// The synced key and the aliases of a film or an episode (EXT-005):
+  /// another device finds its own copy by them ([`Self::item_by_keys`]).
+  /// `None`: a show, a track, a Twitch video, or no key yet (the file is
+  /// not fingerprinted).
+  Future<CoreItemKeys?> itemKeys({required String itemId});
+
   /// Joins the family of the device that shows `input`: a scanned QR
   /// code or the typed 6-digit code. Returns that device.
   Future<CoreSyncDevice> join({required String input});
@@ -139,6 +174,10 @@ abstract class CoreSync implements RustOpaqueInterface {
 
   /// A trusted device (SYNC-015): new devices asking to join now.
   Future<List<CoreJoinRequest>> joinRequests();
+
+  /// Changes when the library file is made anew (EXT-005): whoever keeps
+  /// item ids outside the app drops them then.
+  Future<String> libraryId();
 
   /// Hands music to the device `to` (MUS-015): with `queue` (the app's
   /// queue JSON, sealed with the family key) a push — `to` plays it and
@@ -321,6 +360,51 @@ abstract class CoreSync implements RustOpaqueInterface {
   List<CoreUploadTick> uploads();
 }
 
+/// The files the other devices wrote after the number `since`, as the event
+/// stream of the account backend named them (SYNC-025).
+class CoreCloudChanged {
+  final PlatformInt64 since;
+  final List<CoreCloudFile> files;
+
+  const CoreCloudChanged({required this.since, required this.files});
+
+  @override
+  int get hashCode => since.hashCode ^ files.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreCloudChanged &&
+          runtimeType == other.runtimeType &&
+          since == other.since &&
+          files == other.files;
+}
+
+/// One file of [`CoreCloudChanged`]: its server path, size and time (Unix ms).
+class CoreCloudFile {
+  final String path;
+  final PlatformInt64 size;
+  final PlatformInt64 updatedMs;
+
+  const CoreCloudFile({
+    required this.path,
+    required this.size,
+    required this.updatedMs,
+  });
+
+  @override
+  int get hashCode => path.hashCode ^ size.hashCode ^ updatedMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreCloudFile &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          size == other.size &&
+          updatedMs == other.updatedMs;
+}
+
 /// Sync through our cloud (SUB-012, Kinolune+): journals sealed with the
 /// family key in the account's sync storage.
 class CoreCloudSync {
@@ -343,6 +427,10 @@ class CoreCloudSync {
   /// Own changes not in the cloud yet.
   final PlatformInt64 pending;
 
+  /// The server asked to be left alone this long (BUG-246): no round
+  /// before that.
+  final PlatformInt64? retryAfterMs;
+
   const CoreCloudSync({
     required this.enabled,
     this.lastSyncMs,
@@ -350,6 +438,7 @@ class CoreCloudSync {
     required this.devices,
     required this.readOnly,
     required this.pending,
+    this.retryAfterMs,
   });
 
   @override
@@ -359,7 +448,8 @@ class CoreCloudSync {
       lastError.hashCode ^
       devices.hashCode ^
       readOnly.hashCode ^
-      pending.hashCode;
+      pending.hashCode ^
+      retryAfterMs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -371,7 +461,8 @@ class CoreCloudSync {
           lastError == other.lastError &&
           devices == other.devices &&
           readOnly == other.readOnly &&
-          pending == other.pending;
+          pending == other.pending &&
+          retryAfterMs == other.retryAfterMs;
 }
 
 /// What kind of device this app runs on (orders the hub election: desktop,
@@ -465,6 +556,28 @@ enum CoreInputField {
 
   /// Digits only.
   pin,
+}
+
+/// How the devices of a family name one film or episode (EXT-005).
+class CoreItemKeys {
+  /// The key progress is synced under (`tmdb:movie:1`, `file:...`).
+  final String key;
+
+  /// Its other keys, best first.
+  final List<String> aliases;
+
+  const CoreItemKeys({required this.key, required this.aliases});
+
+  @override
+  int get hashCode => key.hashCode ^ aliases.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreItemKeys &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          aliases == other.aliases;
 }
 
 /// This new device's open request to join (SYNC-015).
@@ -942,8 +1055,8 @@ class CoreSyncDevice {
 /// Error of a sync call; Dart receives it as an exception.
 class CoreSyncError implements FrbException {
   /// `invalid_code`, `wrong_code`, `expired`, `not_found`,
-  /// `already_paired`, `refused`, `unknown_device`, `io`, `pairing`,
-  /// `secrets`.
+  /// `already_paired`, `refused`, `unknown_device`, `server_in_use`,
+  /// `io`, `pairing`, `secrets`.
   final String code;
 
   /// Human-readable message (no secrets, no codes).

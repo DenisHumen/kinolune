@@ -137,28 +137,33 @@ class FakeOfflineBackend implements OfflineBackend {
     _changes.add(OfflineChange.progress(d.jobId!, done, total));
   }
 
-  /// The first unfinished download fails (tests: «Убрать из списка»).
-  void fail() {
+  /// The first unfinished download fails with the core's [error]
+  /// (`source_missing: …`).
+  void fail([String? error]) {
     final i = _items.indexWhere((d) => d.state.isActive);
     if (i < 0) return;
-    _items[i] = _with(_items[i], OfflineState.failed);
+    _items[i] = _with(_items[i], OfflineState.failed, error: error);
     _changes.add(const OfflineChange.reload());
   }
 
-  OfflineDownload _with(OfflineDownload d, OfflineState s) => OfflineDownload(
-    jobId: d.jobId,
-    copyId: d.copyId,
-    itemId: d.itemId,
-    title: d.title,
-    version: d.version,
-    state: s,
-    bytesDone: d.bytesDone,
-    bytesTotal: d.bytesTotal,
-    watched: d.watched,
-    createdAt: d.createdAt,
-    preparing: d.preparing,
-    optimizeKbps: d.optimizeKbps,
-  );
+  OfflineDownload _with(OfflineDownload d, OfflineState s, {String? error}) =>
+      OfflineDownload(
+        jobId: d.jobId,
+        copyId: d.copyId,
+        itemId: d.itemId,
+        title: d.title,
+        version: d.version,
+        state: s,
+        // As the core names the user's own pause.
+        waitingFor: s == OfflineState.paused ? 'user' : null,
+        error: error,
+        bytesDone: d.bytesDone,
+        bytesTotal: d.bytesTotal,
+        watched: d.watched,
+        createdAt: d.createdAt,
+        preparing: d.preparing,
+        optimizeKbps: d.optimizeKbps,
+      );
 
   /// Adds a finished copy (tests and screenshots); [watched] marks it
   /// watched.
@@ -252,8 +257,15 @@ class FakeOfflineBackend implements OfflineBackend {
     totalBytes: _settings.totalBytes,
   );
 
+  /// Items whose source is gone: the next [cleanup] deletes their copies
+  /// without a word, as the core does (BUG-234).
+  Set<String> leftBySource = {};
+
   @override
-  Future<int> cleanup() async => 0;
+  Future<int> cleanup() async {
+    _items.removeWhere((d) => leftBySource.contains(d.itemId));
+    return 0;
+  }
 
   @override
   Future<void> setNetwork(OfflineNetwork network) async =>

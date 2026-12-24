@@ -67,6 +67,15 @@ packaging/app/ios/embed-watch.sh <…>/Runner.app <…>/WatchApp.app   # в Runn
 общая App Group `group.app.kinolune.watch`: без неё виджет показывает только «Пульт».
 Сборка часов — [`clients/apple/WatchApp`](../../../clients/apple/WatchApp/README.md).
 
+## Манифест приватности и демо (PKG-013)
+
+`smb-framework.sh` кладёт в `smb2.framework` манифест `packaging/app/apple/smb2.xcprivacy`. Перед сборкой для App Store подготовьте ролик демо, иначе проверяющему нечего будет смотреть:
+
+```sh
+python3 tools/demo/clips.py fetch            # сеть и ffmpeg
+python3 tools/demo/clips.py check --require
+```
+
 ## Проверки
 
 - CI `flutter.yml` → `ios` (оба флейвора): `Mpv` и шесть фреймворков FFmpeg в `Runner.app/Frameworks`,

@@ -417,6 +417,13 @@ abstract class ServerSession {
   /// The owner's name.
   String get user;
 
+  /// The server's id, also in the family of devices (SYNC-023).
+  Future<String> serverId();
+
+  /// A one-time code that lets this device's family sync through the
+  /// server (SYNC-023).
+  Future<String> syncInvite();
+
   Future<List<ServerFolder>> roots();
   Future<ServerFolderListing> folders(String path);
   Future<ServerStatus> status();

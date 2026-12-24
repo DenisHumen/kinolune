@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart';
@@ -428,6 +429,58 @@ void main() {
       await settle(t, 2);
     });
   });
+
+  // BUG-267: nothing plays under the App Lock pad or «who is watching?».
+  for (final picker in [false, true]) {
+    testWidgets('"Watch" waits: ${picker ? 'who is watching' : 'App Lock'}', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 800));
+      final prefs = MemoryPreferences()
+        ..values[Preferences.profilesPickerOnStart] = '$picker'
+        ..values[Preferences.profilesAppLock] = '${!picker}';
+      final s = await demoServices(
+        preferences: prefs,
+        profiles: FakeProfiles.demo(),
+      );
+      await s.setShowTwitch(true);
+      expect(s.profileControl.locked, !picker);
+      expect(s.profileControl.pickerPending, picker);
+      final played = <String?>[];
+      Future<void> player(BuildContext _, TwitchPlayTarget target) async =>
+          played.add(target.login);
+      s.twitch
+        ..nativePlayer = player
+        ..embedPlayer = player;
+      final channel = (s.twitch.backend as FakeTwitchBackend).channels.first;
+      await s.twitch.addFavorite(channel);
+      await t.pumpWidget(testApp(s));
+      await settle(t, 6);
+      NotificationTaps.instance.handleResponse(
+        liveWatchLink(channel.login),
+        kLiveActionWatch,
+      );
+      await settle(t, 6);
+      expect(played, isEmpty);
+      // «Mute channel» opens nothing: at once.
+      NotificationTaps.instance.handleResponse(
+        liveWatchLink(channel.login),
+        kLiveActionMute,
+      );
+      await settle(t, 4);
+      expect(s.twitch.notifyOf(channel.login), isFalse);
+
+      if (picker) {
+        await t.tap(find.byKey(const ValueKey('profile-pick-2'))); // Sam
+      } else {
+        await s.profileControl.unlockApp('1234');
+      }
+      await settle(t, 12);
+      expect(played, [channel.login]);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+  }
 
   testWidgets('Settings: quiet hours switch and span', (t) async {
     setSurface(t, const Size(1280, 800));
