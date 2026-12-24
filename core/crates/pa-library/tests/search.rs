@@ -620,7 +620,11 @@ fn files_of_an_audiobook_are_no_tracks() {
         )
         .unwrap();
         assert_eq!(ids(&capped), [(SearchKind::Track, 99)], "{query}");
-        assert_eq!(ids(&find(&conn, query)), [(SearchKind::Track, 99)], "{query}");
+        assert_eq!(
+            ids(&find(&conn, query)),
+            [(SearchKind::Track, 99)],
+            "{query}"
+        );
     }
     assert!(find(&conn, "chapter").is_empty());
 }
