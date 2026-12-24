@@ -84,6 +84,7 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
               key: const ValueKey('connection-status-targets'),
               icon: Icons.lan_outlined,
               title: l.availabilitySectionTargets,
+              rowIcons: true,
               children: [
                 if (targets.isEmpty) SettingsNote(l.availabilityNothing),
                 for (final t in targets) _TargetTile(target: t),
@@ -154,6 +155,9 @@ String availabilityKindText(BuildContext context, TargetAvailability t) {
   };
 }
 
+/// A server, a source or a device: how it is now at the end of its row, what
+/// is known about it under the name. One that cannot be used says why and
+/// holds the one button that helps; a working one is asked again on a tap.
 class _TargetTile extends StatelessWidget {
   const _TargetTile({required this.target});
 
@@ -162,47 +166,60 @@ class _TargetTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final services = Services.of(context);
     final now = services.clock();
     final t = target;
     final down =
         t.status == Availability.noAccess ||
         t.status == Availability.unavailable;
-    final details = [
+    final reason = availabilityReason(t);
+    final known = [
       availabilityKindText(context, t),
-      availabilityWord(l, t.status),
       if (t.origin == 'synced') l.availabilityOriginSynced, // l10n-ignore
       if (t.origin == 'auto') l.availabilityOriginAuto, // l10n-ignore
       if (t.syncChannel) l.availabilityChannelMark,
       if (t.rttMs != null && t.status.isUp) l.availabilityRtt(t.rttMs!),
       l.availabilityLastOk(availabilityWhen(context, t.lastOk, now)),
     ].join(' · ');
-    final body = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AvailabilityStatusRow(target: t),
-          Padding(
-            padding: const EdgeInsets.only(left: 20, bottom: 6),
-            child: Text(
-              details,
-              key: ValueKey('connection-status-details-${t.id}'),
-              style: theme.textTheme.labelSmall,
+    final row = SettingsTile(
+      key: ValueKey('connection-status-target-${t.id}'),
+      icon: Icons.dns_outlined,
+      leading: _dot(t.status),
+      title: t.name,
+      value: availabilityWord(l, t.status),
+      subtitle: [
+        if (reason != null) availabilityReasonText(l, reason),
+        known,
+      ].join('\n'),
+      subtitleLines: 4,
+      sign: Icons.refresh_rounded,
+      onTap: down ? null : () => services.availability.retry(t.id),
+      // The button under it takes the focus, not the words.
+      trailing: down ? const SizedBox.shrink() : null,
+    );
+    if (!down) return row;
+    final fix = availabilityFix(t);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(50, 4, 12, 14),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: KButton(
+              key: ValueKey('availability-fix-${t.id}'),
+              label: availabilityFixLabel(l, fix),
+              icon: switch (fix) {
+                AvailabilityFix.retry => Icons.refresh_rounded,
+                AvailabilityFix.password => Icons.key_outlined,
+                AvailabilityFix.address => Icons.edit_location_alt_outlined,
+              },
+              onPressed: () => unawaited(runAvailabilityFix(context, t)),
             ),
           ),
-        ],
-      ),
-    );
-    // A row that cannot be used holds its own button; a working one takes
-    // the focus itself and probes again on OK.
-    return KFocusable(
-      light: false,
-      focusable: !down,
-      semanticLabel: availabilityLine(context, t, now),
-      onActivate: down ? null : () => services.availability.retry(t.id),
-      builder: (context, _) => body,
+        ),
+      ],
     );
   }
 }

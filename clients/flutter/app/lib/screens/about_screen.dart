@@ -39,13 +39,23 @@ class AboutScreen extends StatelessWidget {
     final wide =
         KDensity.of(context).isTv ||
         MediaQuery.sizeOf(context).width >= SettingsPage.besideFrom + 80;
-    final head = _Masthead(version: info.appVersion);
+    // The remote cannot scroll the half of the moon: large words about the
+    // app stand over the rows then, which scroll.
+    final apart =
+        KDensity.of(context).isTv &&
+        MediaQuery.textScalerOf(context).scale(10) > 11;
+    final head = _Masthead(version: info.appVersion, words: !apart);
     return SettingsPage(
       scrollKey: const ValueKey('about-page'),
       title: l.settingsAboutTitle,
       beside: wide ? head : null,
       children: [
         if (!wide) ...[head, const SizedBox(height: 28)],
+        if (apart)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 22),
+            child: SettingsNote(l.aboutDescription(kAppName)),
+          ),
         // SUB-002: the account place, hidden until M13.
         const KinolunePlusAccountSlot(),
         // PKG-018: check and install (full), or the store (store).
@@ -96,23 +106,22 @@ class AboutScreen extends StatelessWidget {
 
 /// The glass moon, the name, the version and one sentence about the app.
 class _Masthead extends StatelessWidget {
-  const _Masthead({required this.version});
+  const _Masthead({required this.version, this.words = true});
 
   final String version;
+
+  /// With the sentence about the app.
+  final bool words;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context).textTheme;
     final d = KDensity.of(context);
-    // The remote cannot scroll this half: with large text the moon makes
-    // room for the words.
-    final more = MediaQuery.textScalerOf(context).scale(10) / 10 - 1;
-    final moon = d.isTv ? (128 - 190 * more).clamp(56.0, 128.0) : 168.0;
     return Column(
       children: [
         SizedBox(height: d.isTv ? 4 : 12),
-        PaCrescent(size: moon),
+        PaCrescent(size: d.isTv ? 128 : 168),
         SizedBox(height: d.isTv ? 10 : 18),
         Text(kAppName, style: theme.displayMedium),
         const SizedBox(height: 4),
@@ -120,17 +129,19 @@ class _Masthead extends StatelessWidget {
           l.aboutVersion(version),
           style: theme.bodyMedium?.copyWith(color: KColors.textSecondary),
         ),
-        const SizedBox(height: 14),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Text(
-            l.aboutDescription(kAppName),
-            textAlign: TextAlign.center,
-            style: (d.isTv ? theme.bodyMedium : theme.bodyLarge)?.copyWith(
-              color: KColors.textSecondary,
+        if (words) ...[
+          const SizedBox(height: 14),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Text(
+              l.aboutDescription(kAppName),
+              textAlign: TextAlign.center,
+              style: (d.isTv ? theme.bodyMedium : theme.bodyLarge)?.copyWith(
+                color: KColors.textSecondary,
+              ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }

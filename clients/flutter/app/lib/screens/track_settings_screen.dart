@@ -266,6 +266,9 @@ class _LanguagesDialog extends StatefulWidget {
 class _LanguagesDialogState extends State<_LanguagesDialog> {
   static const _fade = 28.0;
 
+  /// The first row as the window opens.
+  late final _first = _picked.firstOrNull ?? kTrackLanguages.first.$1;
+
   late final List<String> _picked = [
     for (final c in widget.initial) ?normalizeLanguage(c),
   ];
@@ -318,6 +321,8 @@ class _LanguagesDialogState extends State<_LanguagesDialog> {
                 ])
                   SettingsTile(
                     key: ValueKey('tracks-language-$code'),
+                    // The remote starts in the list.
+                    autofocus: KDensity.of(context).isTv && code == _first,
                     icon: Icons.language,
                     leading: SizedBox(
                       width: 24,

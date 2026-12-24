@@ -221,31 +221,30 @@ void main() {
           await _push(t, const ConnectionStatusScreen());
 
           expect(find.text(l.availabilityScreenTitle), findsOneWidget);
-          // Lines: the time follows the name, so the line without it is
-          // its start.
-          expect(
-            find.textContaining(l.availabilityLineNoAccess('Attic NAS')),
-            findsWidgets,
-          );
-          expect(
-            find.textContaining(l.availabilityLineUnavailable('Study PC')),
-            findsWidgets,
-          );
-          expect(
-            find.textContaining(l.availabilityLineUnavailable('Home server')),
-            findsWidgets,
-          );
-          expect(find.text(l.availabilityLineSlow('Hub')), findsOneWidget);
-          expect(
-            find.text(l.availabilityLineAvailable('Living room TV')),
-            findsOneWidget,
-          );
-          expect(find.text(l.availabilityLineUnknown('Box')), findsOneWidget);
-          expect(find.text(l.availabilityLineNoNetwork), findsOneWidget);
+          // DSN-054: a name and how it is now, at the end of its row.
+          for (final target in monitor.targets) {
+            final row = find.byKey(
+              ValueKey('connection-status-target-${target.id}'),
+            );
+            for (final words in [
+              target.name,
+              availabilityWord(l, target.status),
+            ]) {
+              expect(
+                find.descendant(of: row, matching: find.text(words)),
+                findsOneWidget,
+                reason: '${target.id}: $words',
+              );
+            }
+          }
           // Reasons in plain words, never the core's text.
-          expect(find.text(l.availabilityReasonPassword), findsOneWidget);
-          expect(find.text(l.availabilityReasonHostNotFound), findsOneWidget);
-          expect(find.text(l.availabilityReasonRefused), findsOneWidget);
+          for (final why in [
+            l.availabilityReasonPassword,
+            l.availabilityReasonHostNotFound,
+            l.availabilityReasonRefused,
+          ]) {
+            expect(find.textContaining(why), findsOneWidget);
+          }
           expect(find.textContaining('192.0.2.1'), findsNothing);
           // One action each.
           final password = find.byKey(
