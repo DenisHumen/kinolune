@@ -113,8 +113,8 @@ export function icon(name, cls = '') {
 
 const svg = (d) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICONS = {
-  // The Kinolune mark (design/brand/src/mark.svg).
-  mark: '<svg viewBox="0 0 1024 1024" width="20" height="20"><g transform="translate(-28 -28) scale(1.055)"><path fill="currentColor" d="M531.74 192.15A320 320 0 1 0 817.76 634.17A264 264 0 1 1 531.74 192.15Z"/><path fill="currentColor" stroke="currentColor" stroke-width="52" stroke-linejoin="round" d="M598 322V538L782 430Z"/></g></svg>',
+  // The Kinolune mark (design/brand/v3/mark-small.svg).
+  mark: '<svg viewBox="0 0 1024 1024" width="20" height="20"><path fill="currentColor" d="M504.91 55.15A457.14 457.14 0 1 0 928.7 719.07A18.29 18.29 0 0 0 903.89 694.6A361.14 361.14 0 0 1 516.67 87.95A18.29 18.29 0 0 0 504.91 55.15Z"/><path fill="currentColor" d="M903.67 419.39A59.43 59.43 0 0 1 903.67 522.32L689.88 645.75A59.43 59.43 0 0 1 600.74 594.29L600.74 347.43A59.43 59.43 0 0 1 689.88 295.96Z"/></svg>',
   'chevron-down': svg('<path d="m6 9 6 6 6-6"/>'),
   'chevron-up': svg('<path d="m18 15-6-6-6 6"/>'),
   'chevron-right': svg('<path d="m9 18 6-6-6-6"/>'),

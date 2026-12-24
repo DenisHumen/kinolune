@@ -12,6 +12,8 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/testing.dart';
 
+import 'support/locking_secure_store.dart';
+
 class _Backend implements ScrobbleBackend {
   final calls = <String>[];
   ({String? lastfm, String? key, String? lb})? config;
@@ -90,7 +92,7 @@ void main() {
   late FakePlayerEngine engine;
   late MusicPlayerController player;
   late _Backend backend;
-  late MemorySecureStore store;
+  late LockingSecureStore store;
   late DateTime now;
   var profile = 'kid';
 
@@ -108,7 +110,7 @@ void main() {
       engineFactory: ({bool video = true}) => engine,
     );
     backend = _Backend();
-    store = MemorySecureStore();
+    store = LockingSecureStore();
     now = DateTime.utc(2026, 11, 24, 12);
     profile = 'kid';
   });
@@ -224,5 +226,47 @@ void main() {
     await s.load();
     expect(s.available, isFalse);
     await s.flush();
+  });
+
+  // BUG-259: a keychain that is locked (a start in the background).
+  test('a locked keychain loses no service', () async {
+    final first = controller();
+    addTearDown(first.dispose);
+    await first.load();
+    await first.setLastfmKey('key', 'sec');
+    await first.finishLastfm('tok');
+
+    store.locked = true;
+    final s = controller();
+    addTearDown(s.dispose);
+    await expectLater(s.load(), throwsA(isA<SecureStoreException>()));
+    expect(s.enabled, isFalse);
+    await expectLater(
+      s.connectListenbrainz('good'),
+      throwsA(isA<SecureStoreException>()),
+    );
+    expect(s.accounts.listenbrainzConnected, isFalse);
+
+    // Connected before the accounts were read again: Last.fm stays.
+    store.locked = false;
+    await s.connectListenbrainz('good');
+    expect(s.accounts.lastfmConnected, isTrue);
+    expect(s.accounts.listenbrainzConnected, isTrue);
+  });
+
+  test('a profile whose accounts are not read has none', () async {
+    final s = controller();
+    addTearDown(s.dispose);
+    await s.load();
+    await s.connectListenbrainz('good');
+    profile = 'parent';
+    store.locked = true;
+    await expectLater(s.switchProfile(), throwsA(isA<SecureStoreException>()));
+    expect(s.enabled, isFalse);
+    expect(backend.config?.lb, isNull);
+    store.locked = false;
+    await s.load();
+    expect(s.enabled, isFalse);
+    expect(store.values.keys, [scrobbleAccountsKey('kid')]);
   });
 }

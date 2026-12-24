@@ -4,6 +4,7 @@
 // on top of the library's search (OpenSubtitles and Subdl, PLAY-016), and
 // the account and own keys kept in the device's secure storage.
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:pa_library/pa_library.dart'
     show
         ItemKind,
@@ -85,8 +86,18 @@ SubtitleSearch? subtitleSearchFor(
   return LibrarySubtitleSearch(
     library as LibraryOnlineSubtitles,
     item,
-    () => readOpenSubtitlesAccount(store),
+    () => _accountOrNone(store),
   );
+}
+
+/// A keychain that does not answer costs the account's limit, not the search.
+Future<OpenSubtitlesAccount> _accountOrNone(SecureStore store) async {
+  try {
+    return await readOpenSubtitlesAccount(store);
+  } on SecureStoreException catch (e) {
+    debugPrint('Subtitles without the account: $e');
+    return const OpenSubtitlesAccount();
+  }
 }
 
 SubtitleQuota? _quota(OnlineSubtitleQuota? q) => q == null

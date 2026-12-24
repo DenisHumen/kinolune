@@ -71,7 +71,7 @@ concurrency:
 
 env:
   # Keep in sync with flutter.yml and release-app.yml.
-  FLUTTER_VERSION: "3.50.0"
+  FLUTTER_VERSION: "3.50.4"
   APP_DIR: clients/flutter/app
   CARGO_TERM_COLOR: always
 
