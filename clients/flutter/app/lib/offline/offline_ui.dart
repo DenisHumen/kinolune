@@ -52,10 +52,23 @@ String offlineStateText(
   OfflineState.running when d.stalled => l.offlineStateRetrying,
   OfflineState.running => l.offlineStateRunning,
   OfflineState.retrying => l.offlineStateRetrying,
-  OfflineState.failed => l.offlineStateFailed,
+  OfflineState.failed => _failedText(l, d),
   OfflineState.cancelled => l.offlineStateCancelled,
   OfflineState.done => d.watched ? l.offlineStateWatched : l.offlineStateDone,
 };
+
+/// Why a download failed, by the code the core's error starts with
+/// (pa-offline, copy.rs).
+String _failedText(AppLocalizations l, OfflineDownload d) =>
+    switch ((d.error ?? '').split(':').first) {
+      'source_missing' => l.offlineFailedMissing,
+      'auth' => l.offlineFailedAuth,
+      'denied' => l.offlineFailedDenied,
+      'source unavailable' => l.offlineFailedUnavailable,
+      'source' ||
+      'unsupported' when d.optimizeKbps != null => l.offlineFailedServer,
+      _ => l.offlineStateFailed,
+    };
 
 (IconData, String) offlineActionLook(AppLocalizations l, OfflineAction a) =>
     switch (a) {
@@ -311,7 +324,7 @@ Future<void> confirmDeleteDownload(
       l.offlineDownloading(formatOfflinePercent(locale, d.progress ?? 0)),
     ),
     OfflineState.failed => (Icons.error_outline_rounded, text),
-    OfflineState.paused when d.waitingFor == null => (
+    OfflineState.paused when d.waitingFor == null || d.waitingFor == 'user' => (
       Icons.pause_circle_outline_rounded,
       text,
     ),

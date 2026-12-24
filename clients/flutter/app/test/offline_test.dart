@@ -257,6 +257,37 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('a pause looks like a pause, a failure tells why (BUG-303)', (
+    t,
+  ) async {
+    final (s, backend, _) = await _services();
+    await s.offline!.download(const OfflineTarget.item('m1'));
+    await _openMovie(t, s, 'Arrival');
+    final button = find.byKey(const ValueKey('offline-button'));
+    Finder icon(IconData i) =>
+        find.descendant(of: button, matching: find.byIcon(i));
+
+    await s.offline!.pauseAll();
+    await settle(t, 4);
+    expect(icon(Icons.pause_circle_outline_rounded), findsOneWidget);
+    expect(_offlineLabel(t), 'Paused');
+
+    await s.offline!.resumeAll();
+    for (final (error, text) in [
+      ('source_missing: not found', 'The file is no longer on the source'),
+      ('auth: logon failure', 'The source does not accept the user name'),
+      ('denied: access', 'No access to the file on the source'),
+      ('source unavailable: timed out', 'The source is unavailable'),
+      ('storage: broken', 'Failed'),
+    ]) {
+      backend.fail(error);
+      await settle(t, 4);
+      expect(_offlineLabel(t), startsWith(text));
+      await s.offline!.control(s.offline!.stateOf('m1')!, OfflineAction.retry);
+    }
+    await _close(t);
+  });
+
   test('the queue gets the network the platform reports', () {
     expect(
       offlineNetworkOf([ConnectivityResult.wifi]),
