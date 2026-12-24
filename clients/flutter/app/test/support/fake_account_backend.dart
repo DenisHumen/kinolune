@@ -109,6 +109,9 @@ class FakeAccountServer {
   /// The stream is refused with 429 and this `Retry-After`.
   String? eventsBusy;
 
+  /// How often it was.
+  int eventsRefused = 0;
+
   /// [files] (SYNC-025): sizes by path, named in the line before the number.
   Future<void> wake({Map<String, int>? files}) async {
     final since = writes++;
@@ -248,6 +251,7 @@ class FakeAccountServer {
         } else if (deviceError() case final error?) {
           json(401, {'error': error});
         } else if (eventsBusy case final after?) {
+          eventsRefused++;
           res.headers.set(HttpHeaders.retryAfterHeader, after);
           json(429, {'error': 'rate_limited'});
         } else {

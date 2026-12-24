@@ -648,7 +648,7 @@ void main() {
       server.eventsBusy = '2';
       final watch = Stopwatch()..start();
       await c.setEnabled(true);
-      await _until('the stream', () => events() == 1);
+      await _until('the refusal', () => server.eventsRefused == 1);
       server.eventsBusy = null;
       while (watch.elapsedMilliseconds < 1700) {
         c.onNetwork();
