@@ -142,6 +142,7 @@ void main() {
         'Bitrate',
         'Buffer',
         'Stalls',
+        'without FEL',
         'Hardware',
         'Software',
         'Local file',

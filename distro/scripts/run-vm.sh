@@ -9,6 +9,9 @@
 # VM_ADMIN_PORT=N also forwards 127.0.0.1:N to alpha-admin (443) in the VM.
 # VM_EXTRA_FWD="hostfwd=tcp:127.0.0.1:N-10.0.2.50:22,..." adds more forwards (DIST-039: another address of the VM).
 # VM_MONITOR=path puts the QEMU monitor on a unix socket (sendkey, DIST-039).
+# VM_SCREEN=1920x1080 attaches a display (still no window), a sound card, a USB keyboard
+#   and a tablet; tests/vm_screen.py takes pictures and sends keys through the QMP
+#   socket ${WORK_DIR}/qmp.sock (DIST-042).
 # QEMU_EXEC="docker exec <container>" runs QEMU through a helper container that has
 # qemu and /dev/kvm (the paths must be the same inside it).
 set -euo pipefail
@@ -55,6 +58,15 @@ if [[ -n "${VM_MONITOR:-}" ]]; then
     monitor=(-monitor "unix:${VM_MONITOR},server=on,wait=off")
 fi
 
+screen=()
+if [[ -n "${VM_SCREEN:-}" ]]; then
+    # shellcheck disable=SC2054 # the commas belong to QEMU
+    screen=(-vga none -device "virtio-vga,xres=${VM_SCREEN%x*},yres=${VM_SCREEN#*x}"
+            -device qemu-xhci -device usb-kbd -device usb-tablet
+            -audiodev none,id=a0 -device intel-hda -device hda-output,audiodev=a0
+            -qmp "unix:${WORK_DIR}/qmp.sock,server=on,wait=off")
+fi
+
 log "Starting VM (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), ssh on 127.0.0.1:${VM_SSH_PORT}"
 "${qemu_exec[@]}" nice -n 10 qemu-system-x86_64 \
     -enable-kvm -machine q35 -cpu host \
@@ -65,6 +77,6 @@ log "Starting VM (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB), ssh on 127.0.0.1:${VM_SSH_
     -netdev "user,id=n0,${fwd}" \
     -device virtio-net-pci,netdev=n0 \
     -display none -serial "file:${SERIAL}" \
-    "${monitor[@]}" \
+    "${monitor[@]}" "${screen[@]}" \
     -daemonize -pidfile "${PIDFILE}"
 log "VM pid $("${qemu_exec[@]}" cat "${PIDFILE}"), serial log: ${SERIAL}"

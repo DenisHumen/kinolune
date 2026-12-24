@@ -38,3 +38,9 @@ Settings → Profiles also has:
 After several wrong PINs, input is blocked for a while.
 
 Profiles and their PINs are shared with paired devices (the PIN itself is never sent — only a protected fingerprint of it). On Android TV, App Lock or a profile PIN empties the Kinolune row in the launcher.
+
+## Just watch
+
+A mode for small children and elderly people: instead of the whole app, one screen of large cards — Continue, One more episode and Favourites. A tap plays the film at once. Turn it on in the profile editor (Settings → Profiles → Manage profiles); another profile must have a parent PIN.
+
+A grown-up chooses the films for this screen: "Choose films" → parent PIN → tick films and shows → "Done". "Leave" to another profile needs the PIN too.

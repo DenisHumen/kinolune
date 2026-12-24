@@ -3,9 +3,10 @@
 // The "just watch" mode of a profile (UI-047): for children and elderly
 // people. Instead of the app shell, one screen of large cards: Continue,
 // One more episode (Up Next) and favourites. No navigation, settings,
-// search or item menus; a card plays at once. The only other control is
-// "Leave": the profile picker, where leaving this profile asks for the
-// parent (adult) PIN ([ProfileController.needsFor]).
+// search or item menus; a card plays at once. The other controls are for a
+// grown-up and ask for the parent PIN: "Leave", the profile picker
+// ([ProfileController.needsFor]), and under the cards "Choose films", the
+// favourites of the profile (UI-084).
 
 import 'dart:async';
 
@@ -21,11 +22,15 @@ import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import 'just_watch_pick_screen.dart';
 import 'profile_avatar.dart';
 import 'profile_picker.dart';
 
 /// Key of the "Leave" button.
 const justWatchExitKey = ValueKey('just-watch-exit');
+
+/// Key of the "Choose films" button (UI-084).
+const justWatchPickKey = ValueKey('just-watch-pick');
 
 class JustWatchScreen extends StatefulWidget {
   const JustWatchScreen({super.key});
@@ -93,6 +98,15 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                   return r;
                 }
 
+                final canPick = _lib is LibraryLists;
+                Widget pick({bool primary = false}) => KButton(
+                  key: justWatchPickKey,
+                  icon: Icons.playlist_add_check_rounded,
+                  label: l.justWatchPick,
+                  primary: primary,
+                  onPressed: () => unawaited(pickJustWatch(context)),
+                );
+
                 return ListView(
                   padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
                   children: [
@@ -138,6 +152,7 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                           art: EmptyArt.watchlist,
                           title: l.justWatchEmptyTitle,
                           message: l.justWatchEmptyMessage,
+                          action: canPick ? pick(primary: true) : null,
                         ),
                       ),
                     if (cont.isNotEmpty)
@@ -205,6 +220,19 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                               onTap: () => playJustWatch(context, item),
                             ),
                         ],
+                      ),
+                    if (canPick && !empty)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          d.pageInsets.left,
+                          8,
+                          d.pageInsets.right,
+                          0,
+                        ),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: pick(),
+                        ),
                       ),
                   ],
                 );

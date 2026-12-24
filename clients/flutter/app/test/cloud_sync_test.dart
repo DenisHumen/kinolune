@@ -650,6 +650,9 @@ void main() {
       await c.setEnabled(true);
       await _until('the refusal', () => server.eventsRefused == 1);
       server.eventsBusy = null;
+      // The server has refused; the app has to read it before the network
+      // changes, or it asks anew and never learns of the refusal.
+      await _wait(400);
       while (watch.elapsedMilliseconds < 1700) {
         c.onNetwork();
         await _wait(100);

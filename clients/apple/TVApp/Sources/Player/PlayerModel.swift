@@ -736,6 +736,19 @@ final class PlayerModel: ObservableObject {
         }
     }
 
+    /// One line in the video panel: how a Dolby Vision film of a Blu-ray disc
+    /// (profile 7) is shown (PLAY-APL-007); nil: it is not one.
+    var pictureNote: String? { backend?.dolbyVision.map(Self.pictureNote) }
+
+    static func pictureNote(_ picture: DolbyVisionPicture) -> String {
+        let vision = "Dolby Vision", layer = "FEL", hdr = "HDR10"
+        switch picture {
+        case .converted(enhancementLost: false): return vision
+        case .converted(enhancementLost: true): return String(localized: "\(vision) without \(layer)")
+        case .baseLayer: return String(localized: "\(hdr) without \(vision)")
+        }
+    }
+
     func selectSubtitle(_ id: String?) {
         try? backend?.setSubtitleTrack(id)
         subtitleTrack = id
