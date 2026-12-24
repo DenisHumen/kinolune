@@ -47,6 +47,20 @@ Future<bool> ensureParent(BuildContext context) async {
   );
 }
 
+/// The parent PIN before one action of a restricted profile that is the
+/// parent's to decide ([why] says which); true at once in other profiles.
+Future<bool> askGrownUp(BuildContext context, {required String why}) async {
+  final ctl = Services.read(context).profileControl;
+  if (!ctl.restricted || !ctl.hasParentPin) return true;
+  return showPinDialog(
+    context,
+    title: context.l10n.profilesParentPinTitle,
+    subtitle: why,
+    limiter: ctl.limiter,
+    check: ctl.verifyParentOnce,
+  );
+}
+
 /// Makes sure a parent PIN exists: offers to set one on the active profile
 /// (when it is not restricted). True when there is one now.
 Future<bool> ensureParentPinExists(BuildContext context) async {

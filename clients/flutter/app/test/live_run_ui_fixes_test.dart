@@ -9,6 +9,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_review_inbox.dart';
@@ -271,6 +272,40 @@ void main() {
       // Not dismissed: the banner is back, and the card shows now.
       expect(banner, findsOneWidget);
       expect(find.text('Downloaded'), findsOneWidget);
+    });
+
+    testWidgets('the first film takes the keys though a banner leaves', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 900));
+      final s = await demoServices(secretStorage: _fallback);
+      await _open(t, s, Section.home);
+      expect(_key('secret-fallback-notice'), findsOneWidget);
+
+      // By mouse: nothing in the section had the focus before the film.
+      await t.tap(find.text('Movies').first);
+      await settle(t, 8);
+      late FakePlayerEngine engine;
+      await _push(
+        t,
+        PlayerScreen(
+          request: const PlayRequest(uri: '/m/e1.mkv', title: 'Movie'),
+          onProgress: (_, _) {},
+          engineFactory: ({bool video = true}) => engine = FakePlayerEngine(),
+        ),
+      );
+      expect(_key('secret-fallback-notice'), findsNothing);
+      final focus = FocusManager.instance.primaryFocus!.context!;
+      expect(focus.findAncestorWidgetOfExactType<PlayerScreen>(), isNotNull);
+      final playing = engine.state.value.playing;
+      await t.sendKeyEvent(LogicalKeyboardKey.space);
+      await settle(t, 4);
+      expect(engine.state.value.playing, !playing);
+
+      // And the section is as it was, with the banner back.
+      Navigator.of(t.element(find.byType(PlayerScreen))).pop();
+      await settle(t, 8);
+      expect(_key('secret-fallback-notice'), findsOneWidget);
     });
   });
 }

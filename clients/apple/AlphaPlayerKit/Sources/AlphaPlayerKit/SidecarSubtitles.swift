@@ -46,15 +46,17 @@ public struct SidecarSubtitles: Equatable, Sendable {
         format == .srt ? "subrip" : "webvtt"
     }
 
-    /// Parses `data` as UTF-8 (falls back to Latin-1).
+    /// Parses `data` in any encoding `SubtitleText` knows.
     public static func parse(data: Data) throws -> SidecarSubtitles {
-        let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
-        return try parse(text)
+        try parse(SubtitleText.decode(data))
     }
 
     public static func parse(_ text: String) throws -> SidecarSubtitles {
         var body = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         if body.hasPrefix("\u{FEFF}") { body.removeFirst() }
+        // BUG-265: the empty line before a cue may hold spaces. One inside
+        // the text of a cue stays: it is there to be seen.
+        body = body.replacingOccurrences(of: "\n[^\\S\n]+(?=\n(?:[^\n]*\n)?[^\n]*-->)", with: "\n", options: .regularExpression)
         let head = body.trimmingCharacters(in: .whitespacesAndNewlines)
         if head.hasPrefix("[Script Info]") || head.hasPrefix("[V4") {
             throw SidecarSubtitleError.unsupportedFormat("ass")
@@ -136,23 +138,17 @@ public struct SidecarSubtitles: Equatable, Sendable {
     }
 
     /// Strips markup: HTML-like tags (`<i>`, `<c.yellow>`, `<00:01.000>`),
-    /// ASS override blocks in SRT (`{\an8}`) and WebVTT entities.
+    /// ASS override blocks in SRT (`{\an8}`) and WebVTT entities. Other
+    /// brackets are text (BUG-265): `<<Bonjour>>`, `I <3 you`, `{laughs}`.
     static func clean(_ line: String, format: Format) -> String {
         var out = ""
-        var inTag = false
-        var inOverride = false
-        for ch in line {
-            switch ch {
-            case "<" where !inOverride:
-                inTag = true
-            case ">" where inTag:
-                inTag = false
-            case "{" where !inTag && format == .srt:
-                inOverride = true
-            case "}" where inOverride:
-                inOverride = false
-            default:
-                if !inTag && !inOverride { out.append(ch) }
+        var rest = Substring(line)
+        while let ch = rest.first {
+            if let end = markupEnd(rest, format: format) {
+                rest = rest[rest.index(after: end)...]
+            } else {
+                out.append(ch)
+                rest.removeFirst()
             }
         }
         if format == .webvtt || out.contains("&") {
@@ -162,5 +158,32 @@ public struct SidecarSubtitles: Equatable, Sendable {
             }
         }
         return out
+    }
+
+    /// Tags of WebVTT and those met in SRT files. Any other word in angle
+    /// brackets is text: `<<Bonjour>>`, `<Anna>`.
+    private static let tags: Set<String> = [
+        "b", "i", "u", "s", "c", "v", "lang", "ruby", "rt",
+        "font", "em", "strong", "strike", "span", "br", "p", "div",
+    ]
+
+    /// The closing bracket of the markup that `text` starts with, if it does.
+    private static func markupEnd(_ text: Substring, format: Format) -> Substring.Index? {
+        guard let bracket = text.first else { return nil }
+        let body = text.dropFirst()
+        switch bracket {
+        case "<":
+            let inside = body.first == "/" ? body.dropFirst() : body
+            let name = inside.prefix(while: { $0.isASCII && ($0.isLetter || $0.isNumber) })
+            guard let after = inside.dropFirst(name.count).first else { return nil }
+            let isTag = tags.contains(name.lowercased())
+                ? after.isWhitespace || after == "." || after == "/" || after == ">"
+                : format == .webvtt && after == ":" && name.first?.isNumber == true
+            return isTag ? body.firstIndex(of: ">") : nil
+        case "{" where format == .srt && body.first == "\\":
+            return body.firstIndex(of: "}")
+        default:
+            return nil
+        }
     }
 }

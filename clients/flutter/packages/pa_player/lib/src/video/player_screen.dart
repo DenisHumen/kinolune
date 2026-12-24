@@ -346,6 +346,9 @@ class PlayerScreenState extends State<PlayerScreen>
   ProgressReporter? _progress;
   late final UpNextController upNext;
 
+  /// The height of the bar with the space under it, once laid out.
+  final barHeight = ValueNotifier<double?>(null);
+
   /// What is playing now: [PlayerScreen.request] or an Up Next item.
   late PlayRequest request;
   late ProgressCallback _onProgress;
@@ -621,9 +624,11 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
-  /// The user closed the PiP window: the video stops, as in other apps.
+  /// The user closed the window with the video: it stops, as in other apps.
   void _onPipDismissed() {
     if (!mounted || _closing) return;
+    // The film may be over: the next episode must not start by itself.
+    upNext.stopCountdown();
     engine.pause();
     _progress?.report();
   }
@@ -1365,6 +1370,7 @@ class PlayerScreenState extends State<PlayerScreen>
     brightness.dispose();
     feedback.dispose();
     holding.dispose();
+    barHeight.dispose();
     now.dispose();
     _skipFocus.dispose();
     osd.dispose();
@@ -1413,6 +1419,7 @@ class PlayerScreenState extends State<PlayerScreen>
     brightness.dispose();
     feedback.dispose();
     holding.dispose();
+    barHeight.dispose();
     now.dispose();
     _skipFocus.dispose();
     _progress?.close();
@@ -2211,6 +2218,7 @@ class PlayerScreenState extends State<PlayerScreen>
     // the palette even under a light app; blur and transparency settings
     // come from the app's PaGlassSettings.
     final glass = PaGlassSettings.maybeOf(context);
+    final window = MediaQuery.sizeOf(context);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -2283,15 +2291,22 @@ class PlayerScreenState extends State<PlayerScreen>
                             children: [
                               ValueListenableBuilder<EngineState>(
                                 valueListenable: engine.state,
-                                builder: (context, s, _) => SubtitleOverlay(
-                                  // Styled ASS and bitmaps are in the video (PLAY-006).
-                                  lines:
-                                      s.subtitleTrack?.isOff == true ||
-                                          s.subtitleRenderer ==
-                                              SubtitleRenderer.engine
-                                      ? const []
-                                      : s.subtitleLines,
-                                  appearance: subtitleAppearance,
+                                builder: (context, s, _) => _AboveBar(
+                                  state: this,
+                                  window: window,
+                                  enabled: !inPip,
+                                  builder: (clear) => SubtitleOverlay(
+                                    // Styled ASS and bitmaps are in the video
+                                    // (PLAY-006).
+                                    lines:
+                                        s.subtitleTrack?.isOff == true ||
+                                            s.subtitleRenderer ==
+                                                SubtitleRenderer.engine
+                                        ? const []
+                                        : s.subtitleLines,
+                                    appearance: subtitleAppearance,
+                                    clearBottom: clear,
+                                  ),
                                 ),
                               ),
                               _BufferingIndicator(engine: engine),
@@ -2325,7 +2340,10 @@ class PlayerScreenState extends State<PlayerScreen>
                                 ),
                                 _SkipButtonLayer(state: this),
                                 ListenableBuilder(
-                                  listenable: upNext,
+                                  listenable: Listenable.merge([
+                                    upNext,
+                                    barHeight,
+                                  ]),
                                   builder: (context, _) => upNext.visible
                                       ? _UpNextCard(state: this)
                                       : const SizedBox.shrink(),
@@ -2505,6 +2523,45 @@ class _DimLayer extends StatelessWidget {
   }
 }
 
+/// The height the visible bar covers at the bottom, for the subtitles
+/// (BUG-288): on pause the bar stays, and the line must stay readable.
+class _AboveBar extends StatelessWidget {
+  const _AboveBar({
+    required this.state,
+    required this.window,
+    required this.enabled,
+    required this.builder,
+  });
+
+  final PlayerScreenState state;
+
+  /// The size of the player's window. The pane of the picture is smaller when
+  /// the bar is on the other side of a fold and covers nothing (UI-080).
+  final Size window;
+  final bool enabled;
+  final Widget Function(double clear) builder;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([state.osd, state.barHeight]),
+    builder: (context, _) {
+      final bar = MediaQuery.sizeOf(context) == window
+          ? state.barHeight.value
+          : null;
+      return TweenAnimationBuilder<double>(
+        tween: Tween(
+          end: enabled && state.osd.visible && bar != null ? bar + 8 : 0,
+        ),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        builder: (context, clear, _) => builder(clear),
+      );
+    },
+  );
+}
+
 /// The Skip Intro / Credits button while the playhead is in a segment.
 class _SkipButtonLayer extends StatelessWidget {
   const _SkipButtonLayer({required this.state});
@@ -2521,6 +2578,7 @@ class _SkipButtonLayer extends StatelessWidget {
         state.engine.state,
         state.osd,
         state.upNext,
+        state.barHeight,
       ]),
       builder: (context, _) {
         final seg = state.skipSegmentOf(state.engine.state.value);
@@ -2537,6 +2595,7 @@ class _SkipButtonLayer extends StatelessWidget {
               onSkip: state.skipSegment,
               compact: _isCompactOsd(MediaQuery.sizeOf(context).width),
               osdVisible: state.osd.visible,
+              barHeight: state.barHeight.value,
               focusNode: state._skipFocus,
             ),
           ],
@@ -2574,7 +2633,12 @@ class _UpNextCard extends StatelessWidget {
     final seconds = (controller.remaining.inMilliseconds / 1000).ceil();
     return Positioned(
       right: compact ? 16 : 48,
-      bottom: compact ? 168 : 132,
+      // Above the bar also while the bar is hidden: the mouse on its way to
+      // the card brings the bar, and the card must not jump from under it.
+      bottom: switch (state.barHeight.value) {
+        final h? => h + 12,
+        null => compact ? 168 : 132,
+      },
       child: SafeArea(
         child: SizedBox(
           key: const ValueKey('up-next'),
@@ -2984,34 +3048,37 @@ class _Osd extends StatelessWidget {
                     child: SafeArea(
                       top: false,
                       // DSN-047: one dark bar that floats over the picture.
-                      child: Padding(
-                        padding: layout.margin(size),
-                        child: Center(
-                          heightFactor: 1,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: layout.maxWidth,
-                            ),
-                            // The surface is a background, not a wrapper:
-                            // the timeline's preview rises above the bar.
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Positioned.fill(
-                                  child: PlayerBarSurface(
-                                    key: const ValueKey('osd-bar'),
-                                    radius: layout.radius,
+                      child: PlayerBarHeight(
+                        height: state.barHeight,
+                        child: Padding(
+                          padding: layout.margin(size),
+                          child: Center(
+                            heightFactor: 1,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: layout.maxWidth,
+                              ),
+                              // The surface is a background, not a wrapper:
+                              // the timeline's preview rises above the bar.
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Positioned.fill(
+                                    child: PlayerBarSurface(
+                                      key: const ValueKey('osd-bar'),
+                                      radius: layout.radius,
+                                    ),
                                   ),
-                                ),
-                                Padding(
-                                  padding: layout.padding,
-                                  child: _BottomBar(
-                                    state: state,
-                                    engine: engine,
-                                    layout: layout,
+                                  Padding(
+                                    padding: layout.padding,
+                                    child: _BottomBar(
+                                      state: state,
+                                      engine: engine,
+                                      layout: layout,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),

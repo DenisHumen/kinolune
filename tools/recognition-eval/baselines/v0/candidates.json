@@ -17,68 +17,68 @@
     "items": 3857,
     "found": [
       2991,
-      3654,
-      3725,
-      3841
+      3655,
+      3726,
+      3837
     ],
     "recall": [
       0.7754731656728027,
-      0.9473684210526315,
-      0.96577651024112,
-      0.9958516982110448
+      0.9476276899144412,
+      0.9660357791029297,
+      0.9948146227638061
     ],
-    "mrr": 0.8625075620084703
+    "mrr": 0.8633363359769899
   },
   "per_split": {
     "dev": {
-      "items": 803,
+      "items": 796,
       "found": [
         626,
-        786,
-        788,
-        801
+        779,
+        781,
+        794
       ],
       "recall": [
-        0.7795765877957659,
-        0.9788293897882939,
-        0.9813200498132005,
-        0.9975093399750934
+        0.7864321608040201,
+        0.9786432160804021,
+        0.9811557788944724,
+        0.9974874371859297
       ],
-      "mrr": 0.8728873865860163
+      "mrr": 0.8790978703039004
     },
     "train": {
-      "items": 3054,
+      "items": 3061,
       "found": [
         2365,
-        2868,
-        2937,
-        3040
+        2876,
+        2945,
+        3043
       ],
       "recall": [
-        0.7743942370661427,
-        0.9390962671905697,
-        0.9616895874263262,
-        0.9954158480681073
+        0.7726233257105521,
+        0.939562234563868,
+        0.9621038876184254,
+        0.9941195687683764
       ],
-      "mrr": 0.8597783546948561
+      "mrr": 0.8592376161716233
     }
   },
   "per_category": {
     "A1": {
-      "items": 456,
+      "items": 450,
       "found": [
         166,
-        339,
-        383,
-        456
+        333,
+        377,
+        450
       ],
       "recall": [
-        0.36403508771929827,
-        0.743421052631579,
-        0.8399122807017544,
+        0.3688888888888889,
+        0.74,
+        0.8377777777777777,
         1.0
       ],
-      "mrr": 0.5706427527151208
+      "mrr": 0.57565873015873
     },
     "A10": {
       "items": 513,
@@ -145,20 +145,20 @@
       "mrr": 0.9940828402366864
     },
     "A14": {
-      "items": 848,
+      "items": 851,
       "found": [
         759,
-        845,
-        845,
-        845
+        848,
+        848,
+        848
       ],
       "recall": [
-        0.8950471698113207,
-        0.9964622641509434,
-        0.9964622641509434,
-        0.9964622641509434
+        0.8918918918918919,
+        0.9964747356051704,
+        0.9964747356051704,
+        0.9964747356051704
       ],
-      "mrr": 0.9426100628930816
+      "mrr": 0.9390912651782213
     },
     "A15": {
       "items": 501,
@@ -177,20 +177,20 @@
       "mrr": 0.9646373918829007
     },
     "A16": {
-      "items": 608,
+      "items": 572,
       "found": [
-        160,
-        525,
-        566,
-        608
+        145,
+        489,
+        530,
+        572
       ],
       "recall": [
-        0.2631578947368421,
-        0.8634868421052632,
-        0.930921052631579,
+        0.2534965034965035,
+        0.8548951048951049,
+        0.9265734265734266,
         1.0
       ],
-      "mrr": 0.5513706140350865
+      "mrr": 0.5490675990675982
     },
     "A17": {
       "items": 476,
@@ -212,33 +212,33 @@
       "items": 810,
       "found": [
         178,
-        638,
-        699,
-        805
+        639,
+        700,
+        801
       ],
       "recall": [
         0.21975308641975308,
-        0.7876543209876543,
-        0.8629629629629629,
-        0.9938271604938271
+        0.7888888888888889,
+        0.8641975308641975,
+        0.9888888888888889
       ],
-      "mrr": 0.5057774838330373
+      "mrr": 0.509723880372027
     },
     "A3": {
-      "items": 333,
+      "items": 335,
       "found": [
         3,
-        201,
-        245,
-        333
+        212,
+        257,
+        335
       ],
       "recall": [
-        0.009009009009009009,
-        0.6036036036036037,
-        0.7357357357357357,
+        0.008955223880597015,
+        0.6328358208955224,
+        0.7671641791044777,
         1.0
       ],
-      "mrr": 0.3283009199675859
+      "mrr": 0.34302416488983584
     },
     "A4": {
       "items": 405,
@@ -273,20 +273,20 @@
       "mrr": 0.9777327935222672
     },
     "A6": {
-      "items": 2357,
+      "items": 2358,
       "found": [
         1795,
-        2191,
-        2254,
-        2349
+        2189,
+        2252,
+        2346
       ],
       "recall": [
-        0.7615613067458634,
-        0.9295714891811625,
-        0.9563003818413237,
-        0.996605854900297
+        0.7612383375742154,
+        0.9283290924512299,
+        0.9550466497031382,
+        0.9949109414758269
       ],
-      "mrr": 0.8493103959162511
+      "mrr": 0.8506356921751328
     },
     "A7": {
       "items": 656,
@@ -342,17 +342,17 @@
       "items": 2278,
       "found": [
         1531,
-        2083,
-        2146,
-        2262
+        2084,
+        2147,
+        2258
       ],
       "recall": [
         0.6720807726075505,
-        0.9143985952589991,
-        0.9420544337137841,
-        0.9929762949956101
+        0.9148375768217735,
+        0.9424934152765584,
+        0.9912203687445127
       ],
-      "mrr": 0.794750512145156
+      "mrr": 0.7961537523543668
     },
     "movie": {
       "items": 952,
@@ -408,17 +408,17 @@
       "items": 3377,
       "found": [
         2552,
-        3192,
-        3256,
-        3372
+        3193,
+        3257,
+        3368
       ],
       "recall": [
         0.755700325732899,
-        0.9452176488007107,
-        0.9641693811074918,
-        0.9985193959135327
+        0.9455137696180042,
+        0.9644655019247853,
+        0.9973349126443589
       ],
-      "mrr": 0.8513399466982541
+      "mrr": 0.8522865209347302
     },
     "part": {
       "items": 169,
@@ -546,7 +546,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-hashira-geiko-hen-035",
-      "path": "Anime/Kimetsu no Yaiba/Season 4/[Kaleido-subs] Kimetsu no Yaiba - 03 [WEB 720p HEVC 10bit AAC][D385F4E8].mkv",
+      "path": "Anime/Kimetsu no Yaiba/Season 5/[Kaleido-subs] Kimetsu no Yaiba - 03 [WEB 720p HEVC 10bit AAC][D385F4E8].mkv",
       "expected": "Kimetsu no Yaiba: Hashira Geiko-hen",
       "query": [
         "Kimetsu no Yaiba"
@@ -556,7 +556,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-hashira-geiko-hen-035",
-      "path": "Anime/Kimetsu no Yaiba/Season 4/[Kaleido-subs] Kimetsu no Yaiba - 04 [WEB 720p HEVC 10bit AAC][6ADC0D36].mkv",
+      "path": "Anime/Kimetsu no Yaiba/Season 5/[Kaleido-subs] Kimetsu no Yaiba - 04 [WEB 720p HEVC 10bit AAC][6ADC0D36].mkv",
       "expected": "Kimetsu no Yaiba: Hashira Geiko-hen",
       "query": [
         "Kimetsu no Yaiba"
@@ -566,7 +566,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-hashira-geiko-hen-035",
-      "path": "Anime/Kimetsu no Yaiba/Season 4/[Kaleido-subs] Kimetsu no Yaiba - 05 [WEB 720p HEVC 10bit AAC][CB437BB2].mkv",
+      "path": "Anime/Kimetsu no Yaiba/Season 5/[Kaleido-subs] Kimetsu no Yaiba - 05 [WEB 720p HEVC 10bit AAC][CB437BB2].mkv",
       "expected": "Kimetsu no Yaiba: Hashira Geiko-hen",
       "query": [
         "Kimetsu no Yaiba"
@@ -576,7 +576,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-hashira-geiko-hen-083",
-      "path": "Anime/Kimetsu no Yaiba/Season 4/Kimetsu no Yaiba - 06 [1080p].mkv",
+      "path": "Anime/Kimetsu no Yaiba/Season 5/Kimetsu no Yaiba - 06 [1080p].mkv",
       "expected": "Kimetsu no Yaiba: Hashira Geiko-hen",
       "query": [
         "Kimetsu no Yaiba"
@@ -586,13 +586,53 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-hashira-geiko-hen-083",
-      "path": "Anime/Kimetsu no Yaiba/Season 4/Kimetsu no Yaiba - 07 [1080p].mkv",
+      "path": "Anime/Kimetsu no Yaiba/Season 5/Kimetsu no Yaiba - 07 [1080p].mkv",
       "expected": "Kimetsu no Yaiba: Hashira Geiko-hen",
       "query": [
         "Kimetsu no Yaiba"
       ],
       "top": "Kimetsu no Yaiba",
       "rank": 11
+    },
+    {
+      "case_id": "v0-a2-kimetsu-no-yaiba-katanakaji-no-sato-hen-018",
+      "path": "TV/Demon Slayer/Season 04/Demon.Slayer.S04E06.1080p.WEB.H.264-SubsPlease.mkv",
+      "expected": "Kimetsu no Yaiba: Katanakaji no Sato-hen",
+      "query": [
+        "Demon Slayer"
+      ],
+      "top": "Onigiri",
+      "rank": 12
+    },
+    {
+      "case_id": "v0-a2-kimetsu-no-yaiba-katanakaji-no-sato-hen-070",
+      "path": "TV/Demon Slayer/Season 04/Demon.Slayer.S04E02.1080p.WEB.H.264-RARBG.mkv",
+      "expected": "Kimetsu no Yaiba: Katanakaji no Sato-hen",
+      "query": [
+        "Demon Slayer"
+      ],
+      "top": "Onigiri",
+      "rank": 12
+    },
+    {
+      "case_id": "v0-a2-kimetsu-no-yaiba-katanakaji-no-sato-hen-070",
+      "path": "TV/Demon Slayer/Season 04/Demon.Slayer.S04E03.1080p.WEB.H.264-DiMENSION.mkv",
+      "expected": "Kimetsu no Yaiba: Katanakaji no Sato-hen",
+      "query": [
+        "Demon Slayer"
+      ],
+      "top": "Onigiri",
+      "rank": 12
+    },
+    {
+      "case_id": "v0-a2-kimetsu-no-yaiba-katanakaji-no-sato-hen-070",
+      "path": "TV/Demon Slayer/Season 04/Demon.Slayer.S04E04.1080p.WEB.H.264-ROVERS.mkv",
+      "expected": "Kimetsu no Yaiba: Katanakaji no Sato-hen",
+      "query": [
+        "Demon Slayer"
+      ],
+      "top": "Onigiri",
+      "rank": 12
     },
     {
       "case_id": "v0-a10-sen-to-chihiro-no-kamikakushi-089",
@@ -615,5 +655,5 @@
       "top": "Uchuu"
     }
   ],
-  "misses_total": 16
+  "misses_total": 20
 }

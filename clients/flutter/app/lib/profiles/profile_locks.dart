@@ -60,7 +60,7 @@ class _LockedPage extends StatelessWidget {
         left: false,
         right: false,
         child: Center(
-          child: SingleChildScrollView(
+          child: PinPadScroll(
             padding: EdgeInsets.fromLTRB(
               d.pageInsets.left,
               16,
@@ -107,7 +107,7 @@ class AppLockScreen extends StatelessWidget {
         left: false,
         right: false,
         child: Center(
-          child: SingleChildScrollView(
+          child: PinPadScroll(
             padding: EdgeInsets.fromLTRB(
               d.pageInsets.left,
               16,

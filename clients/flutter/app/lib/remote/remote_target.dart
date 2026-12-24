@@ -10,7 +10,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:pa_player/pa_player.dart' show EngineState, PlayerEngine;
+import 'package:pa_player/pa_player.dart'
+    show EngineState, PlayerEngine, PlayerScreen;
 
 import '../platform/key_press.dart';
 import '../sync/device_sync.dart';
@@ -228,6 +229,17 @@ class RemoteTarget {
         pressKey(LogicalKeyboardKey.select, PhysicalKeyboardKey.select);
       case RemoteButton.back:
         if (!pressKey(LogicalKeyboardKey.goBack, PhysicalKeyboardKey.escape)) {
+          await navigator.currentState?.maybePop();
+        }
+      // The player has nothing for a hold yet, and its keys act as soon as
+      // they are down: a hold would pause or go back (BUG-257).
+      case RemoteButton.okHold || RemoteButton.backHold
+          when PlayerScreen.anyOpen.value:
+        break;
+      case RemoteButton.okHold:
+        holdKey(LogicalKeyboardKey.select, PhysicalKeyboardKey.select);
+      case RemoteButton.backHold:
+        if (!holdKey(LogicalKeyboardKey.goBack, PhysicalKeyboardKey.escape)) {
           await navigator.currentState?.maybePop();
         }
       case RemoteButton.home:
