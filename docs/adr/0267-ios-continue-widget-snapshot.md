@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# ADR-NNNN: Виджет «Продолжить просмотр» на iPhone и iPad — снимок ряда в App Group, один extension на все виджеты
+# ADR-0267: Виджет «Продолжить просмотр» на iPhone и iPad — снимок ряда в App Group, один extension на все виджеты
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-23

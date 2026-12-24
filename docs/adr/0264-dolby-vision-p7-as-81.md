@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# ADR-NNNN: Dolby Vision профиля 7 на Apple — на лету в профиль 8.1
+# ADR-0264: Dolby Vision профиля 7 на Apple — на лету в профиль 8.1
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-23

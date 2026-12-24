@@ -74,6 +74,7 @@ EXTRA_INPUTS: dict[str, tuple[str, ...]] = {
     "clients/apple/TVApp/project.yml": ("pa-ffi",),
     "config/**": ("pa-remote-config",),
     "tools/remote-config/**": ("pa-remote-config",),
+    "tools/hash-dataset/tests/votes.txt": ("pa-catalog",),
     "tools/qa/media/**": ("pa-trickplay", "pa-probe"),
     "docs/dev/db.md": ("pa-library",),
     "tools/ci/prebuilt.sh": ("pa-player-io",),
