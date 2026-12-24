@@ -33,13 +33,39 @@ final class BrowseModel: ObservableObject {
     /// Grows with every ``clear()``: what was read before it is dropped.
     private var clears = 0
 
+    /// PKG-013: the demo of this build, nil without clips in it.
+    private let bundledDemo: DemoLibrary?
+    /// The demo while it is shown. ``library`` stays the user's own: setup,
+    /// profiles, notices and the Top Shelf never see the demo.
+    @Published private(set) var demo: DemoLibrary?
+
     init(
         settings: ViewSettings? = nil,
+        demo: DemoLibrary? = DemoLibrary.bundled,
         open: @escaping @Sendable () throws -> LibraryBrowsing = BrowseModel.defaultLibrary
     ) {
         self.settings = settings ?? ViewSettings()
+        bundledDemo = demo
         self.open = open
     }
+
+    /// Whether an empty Home offers the demo.
+    var demoOffered: Bool { bundledDemo != nil && demo == nil }
+
+    func startDemo() async {
+        guard let bundledDemo, demo == nil, phase == .ready, home.isEmpty else { return }
+        demo = bundledDemo
+        await load()
+    }
+
+    func leaveDemo() async {
+        guard demo != nil else { return }
+        demo = nil
+        await load()
+    }
+
+    /// What the lists, pages and the search read.
+    private var shown: LibraryBrowsing? { demo ?? library }
 
     /// The library of this launch: the fixture for UI tests, otherwise the
     /// core's database in Application Support (`<container>/Library/
@@ -83,22 +109,34 @@ final class BrowseModel: ObservableObject {
             await onOpened?(lib.profileService)
         }
         let watchedLast = settings.watchedLast
-        let result: Result<(LibraryBrowsing, HomeContent, [TVItem], [TVItem]), Error> =
+        let demo = self.demo
+        let result: Result<(LibraryBrowsing, HomeContent, [TVItem], [TVItem], Bool), Error> =
             await Task.detached(priority: .userInitiated) {
                 Result {
                     let lib = try opened.get().0
+                    let home = try lib.home(rowLimit: rows)
+                    // The demo ends by itself once the library has something.
+                    if let demo, home.isEmpty {
+                        return try (
+                            lib, demo.home(rowLimit: rows),
+                            demo.movies(watchedLast: watchedLast), demo.shows(watchedLast: watchedLast), true
+                        )
+                    }
                     return try (
-                        lib, lib.home(rowLimit: rows),
-                        lib.movies(watchedLast: watchedLast), lib.shows(watchedLast: watchedLast)
+                        lib, home,
+                        lib.movies(watchedLast: watchedLast), lib.shows(watchedLast: watchedLast), false
                     )
                 }
             }.value
+        // The demo was opened or left meanwhile: its own load follows.
+        guard demo === self.demo else { return }
         switch result {
-        case let .success((lib, home, movies, shows)):
+        case let .success((lib, home, movies, shows, isDemo)):
             library = lib
             guard clears == self.clears else { return }
             // The setting changed meanwhile: its own load brings the order.
             guard watchedLast == settings.watchedLast else { return }
+            if !isDemo, self.demo != nil { self.demo = nil }
             self.home = home
             self.movies = movies
             self.shows = shows
@@ -141,7 +179,10 @@ final class BrowseModel: ObservableObject {
 
     /// TV-009: the player's side of the open library (the fixture's
     /// simulated playback in UI tests).
-    var playback: PlaybackLibrary? {
+    var playback: PlaybackLibrary? { demo ?? ownPlayback }
+
+    /// The same of the user's library, also while the demo is shown.
+    var ownPlayback: PlaybackLibrary? {
         if library is FixtureLibrary { return FixturePlayback.shared }
         return library as? PlaybackLibrary
     }
@@ -159,31 +200,31 @@ final class BrowseModel: ObservableObject {
     /// is gone (removed by a rescan here or on another device) leaves the
     /// rows at once (BUG-100): the lists are read again.
     func item(id: String) async -> TVItem? {
-        guard let library else { return nil }
+        guard let library = shown else { return nil }
         let found = await Task.detached { try? library.item(id: id) }.value
         if found == nil { await load() }
         return found
     }
 
     func genres(id: String) async -> [String] {
-        guard let library else { return [] }
+        guard let library = shown else { return [] }
         return await Task.detached { (try? library.genres(id: id)) ?? [] }.value
     }
 
     /// TV-019: ratings and the age rating; nothing if they cannot be read.
     func facts(id: String) async -> ItemFacts {
-        guard let library else { return ItemFacts() }
+        guard let library = shown else { return ItemFacts() }
         return await Task.detached { (try? library.facts(id: id)) ?? ItemFacts() }.value
     }
 
     /// TV-021: nothing while the library is closed or cannot be read.
     func search(_ text: String) async -> SearchResults {
-        guard let library else { return SearchResults() }
+        guard let library = shown else { return SearchResults() }
         return await Task.detached { (try? library.search(text, limit: 24)) ?? SearchResults() }.value
     }
 
     func seasons(showID: String) async -> [SeasonGroup] {
-        guard let library else { return [] }
+        guard let library = shown else { return [] }
         let episodes = await Task.detached { (try? library.episodes(showID: showID)) ?? [] }.value
         return SeasonGroup.group(episodes)
     }

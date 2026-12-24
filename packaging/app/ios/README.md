@@ -51,6 +51,15 @@ cd clients/flutter/app && flutter build ios --simulator --debug
 после первой сборки, выполните `flutter clean` или удалите `ios/Pods`, чтобы CocoaPods пересобрал
 `media_kit_video` уже с libmpv.
 
+## Манифест приватности и демо (PKG-013)
+
+`smb-framework.sh` кладёт в `smb2.framework` манифест `packaging/app/apple/smb2.xcprivacy`. Перед сборкой для App Store подготовьте ролик демо, иначе проверяющему нечего будет смотреть:
+
+```sh
+python3 tools/demo/clips.py fetch            # сеть и ffmpeg
+python3 tools/demo/clips.py check --require
+```
+
 ## Проверки
 
 - CI `flutter.yml` → `ios` (оба флейвора): `Mpv` и шесть фреймворков FFmpeg в `Runner.app/Frameworks`,

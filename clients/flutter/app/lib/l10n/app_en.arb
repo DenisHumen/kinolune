@@ -1580,6 +1580,8 @@
   "@commonUnsavedTitle": {
     "description": "Title of the dialog when a page is left with unsaved changes"
   },
+  "demoBanner": "Demo library",
+  "demoLeave": "Leave the demo",
   "detailActionFailed": "That didn't work. Try again.",
   "@detailActionFailed": {
     "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."

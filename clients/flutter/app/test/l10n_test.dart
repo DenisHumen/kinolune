@@ -299,6 +299,8 @@ void main() {
         'webUpload',
         // UI-082: a title handed over by another Apple device.
         'handoff',
+        // PKG-013: the banner of the demo library.
+        'demo',
       ];
       for (final k in _keys(en)) {
         expect(
