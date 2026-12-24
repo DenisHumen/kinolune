@@ -41,6 +41,18 @@ kl_forgive
 
 case "${now}" in
     desktop)
+        # While services of a desktop just opened wait to start, systemd refuses to
+        # stop it, and Plasma then hangs in "Logout already in progress" for good.
+        quiet=0
+        for _ in $(seq 100); do
+            if [[ -z "$(systemctl --user list-jobs --no-legend --plain 2>/dev/null)" ]]; then
+                quiet=$((quiet + 1))
+            else
+                quiet=0
+            fi
+            ((quiet < 3)) || break
+            sleep 0.1
+        done
         kl_set_end switch
         busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout
         ;;

@@ -229,7 +229,7 @@ if step switch; then
     [[ -z "${crashed}" ]] || die "programs crashed: ${crashed}"
     # Changed one's mind at once: nothing of the half open desktop comes up in TV mode.
     # (Its kded6 may abort without a screen, hence after the check for crashes.)
-    for _ in 1 2 3; do
+    for _ in 1 2 3 4 5 6; do
         select_session desktop
         wait_for 60 "the desktop" in_desktop
         select_session tv
