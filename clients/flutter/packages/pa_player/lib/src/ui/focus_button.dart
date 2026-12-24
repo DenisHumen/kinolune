@@ -183,76 +183,80 @@ class _FocusListRowState extends State<FocusListRow> {
           },
         ),
       },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onPressed,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          margin: const EdgeInsets.symmetric(vertical: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: _focused
-                ? PaTokens.focusRing
-                : _hovered
-                ? PaTokens.text.withValues(alpha: .12)
-                : const Color(0x00000000),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            children: [
-              if (widget.leading != null) ...[
-                IconTheme(
-                  data: IconThemeData(color: fg, size: 22),
-                  child: widget.leading!,
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      widget.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: widget.selected && !_focused
-                            ? PaTokens.accent
-                            : fg,
-                        fontSize: 16,
-                        fontWeight: widget.selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                    ),
-                    if (widget.subtitle != null)
+      child: Semantics(
+        button: true,
+        selected: widget.selected ? true : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onPressed,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            margin: const EdgeInsets.symmetric(vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: _focused
+                  ? PaTokens.focusRing
+                  : _hovered
+                  ? PaTokens.text.withValues(alpha: .12)
+                  : const Color(0x00000000),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                if (widget.leading != null) ...[
+                  IconTheme(
+                    data: IconThemeData(color: fg, size: 22),
+                    child: widget.leading!,
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(
-                        widget.subtitle!,
+                        widget.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: _focused
-                              ? PaTokens.focusLabel.withValues(alpha: .7)
-                              : PaTokens.textSecondary,
-                          fontSize: 13,
+                          color: widget.selected && !_focused
+                              ? PaTokens.accent
+                              : fg,
+                          fontSize: 16,
+                          fontWeight: widget.selected
+                              ? FontWeight.w600
+                              : FontWeight.w400,
                         ),
                       ),
-                  ],
+                      if (widget.subtitle != null)
+                        Text(
+                          widget.subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _focused
+                                ? PaTokens.focusLabel.withValues(alpha: .7)
+                                : PaTokens.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              if (widget.trailing != null)
-                IconTheme(
-                  data: IconThemeData(color: fg, size: 20),
-                  child: widget.trailing!,
-                )
-              else if (widget.selected)
-                Icon(
-                  Icons.check_rounded,
-                  color: _focused ? PaTokens.focusLabel : PaTokens.accent,
-                  size: 20,
-                ),
-            ],
+                if (widget.trailing != null)
+                  IconTheme(
+                    data: IconThemeData(color: fg, size: 20),
+                    child: widget.trailing!,
+                  )
+                else if (widget.selected)
+                  Icon(
+                    Icons.check_rounded,
+                    color: _focused ? PaTokens.focusLabel : PaTokens.accent,
+                    size: 20,
+                  ),
+              ],
+            ),
           ),
         ),
       ),

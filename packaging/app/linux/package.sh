@@ -131,7 +131,7 @@ chmod +x "$appdir/AppRun"
 cp "$here/$APP_ID.desktop" "$appdir/$APP_ID.desktop"
 cp "$here/$APP_ID.desktop" "$appdir/usr/share/applications/$APP_ID.desktop"
 cp "$here/$APP_ID.svg" "$appdir/$APP_ID.svg"
-# hicolor PNG 16…512, scalable and symbolic (logo v2, DSN-027; design/brand, `npm run brand:apply`).
+# hicolor PNG 16…512, scalable and symbolic (logo v3, DSN-058; design/brand, `npm run brand:apply`).
 cp -a "$here/icons/." "$appdir/usr/share/icons/"
 ln -s "$APP_ID.svg" "$appdir/.DirIcon"
 # AppStream metainfo (DSN-016, design/brand, `npm run brand:apply`): software centres and AppImageHub.

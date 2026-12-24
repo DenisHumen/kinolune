@@ -4,7 +4,7 @@
 //! Everything goes through one path, [`TmdbClient::get_json`]:
 //!
 //! 1. **Cache** ([`ProviderCache`]): a fresh entry is returned without
-//!    network. Keys are credential-free (`tmdb:/movie/1?language=ru-RU`).
+//!    network. Keys are credential-free (`tmdb:/movie/1/credits?language=ru-RU`).
 //! 2. **Key** ([`Keys`]): the user's key, else the project key. With no key
 //!    the client serves a stale cache entry or fails with
 //!    [`TmdbError::NoKey`]; the app keeps working on recognised names.
@@ -289,13 +289,19 @@ impl TmdbClient {
         Ok(page)
     }
 
-    /// `/movie/{id}` or `/tv/{id}` in the configured language.
+    /// `/movie/{id}` or `/tv/{id}` in the configured language, with its
+    /// textless images in the same request (BUG-260,
+    /// [`Details::textless_backdrop`]).
     pub fn details(&self, kind: MediaKind, id: u64) -> Result<Details, TmdbError> {
         let class = match kind {
             MediaKind::Movie => TtlClass::Stable,
             MediaKind::Tv => TtlClass::TvDetails,
         };
-        self.get_json(&format!("/{}/{id}", kind.as_str()), self.lang(), class)
+        self.get_json(
+            &format!("/{}/{id}", kind.as_str()),
+            self.details_query(),
+            class,
+        )
     }
 
     /// `/tv/{id}` for the airing schedule (UI-057): a cached answer is used
@@ -304,7 +310,7 @@ impl TmdbClient {
     /// is offline.
     pub fn tv_airing(&self, id: u64) -> Result<Details, TmdbError> {
         let path = format!("/tv/{id}");
-        let body = self.get_body_with(&path, self.lang(), TtlClass::TvDetails, false)?;
+        let body = self.get_body_with(&path, self.details_query(), TtlClass::TvDetails, false)?;
         serde_json::from_str(&body).map_err(|e| TmdbError::Decode(format!("{path}: {e}")))
     }
 
@@ -487,6 +493,14 @@ impl TmdbClient {
         vec![("language".into(), self.config.language.clone())]
     }
 
+    /// Query of the details of a title.
+    fn details_query(&self) -> Vec<(String, String)> {
+        let mut q = self.lang();
+        q.push(("append_to_response".into(), "images".into()));
+        q.push(("include_image_language".into(), "null".into()));
+        q
+    }
+
     fn search_params(&self, query: &str) -> Vec<(String, String)> {
         let mut q = self.lang();
         q.push(("query".into(), query.trim().to_owned()));
@@ -535,6 +549,19 @@ impl TmdbClient {
         };
         let cache_key = format!("{PROVIDER}:{}", request.canonical());
         let now = self.clock.unix_secs();
+        // Before BUG-260 details were asked for and stored without images:
+        // that answer still helps when there is no new one.
+        let earlier_key = request
+            .query
+            .iter()
+            .any(|(k, _)| k == "append_to_response")
+            .then(|| {
+                let mut earlier = request.clone();
+                earlier
+                    .query
+                    .retain(|(k, _)| k != "append_to_response" && k != "include_image_language");
+                format!("{PROVIDER}:{}", earlier.canonical())
+            });
         let cached = self.cache.get(&cache_key).ok().flatten();
         if let Some(entry) = &cached
             && entry.is_fresh(now)
@@ -548,6 +575,7 @@ impl TmdbClient {
             fresher => fresher.or(cached),
         };
         let stale = cached
+            .or_else(|| self.cache.get(&earlier_key?).ok().flatten())
             .filter(|e| stale_ok && e.is_usable(now))
             .map(|e| e.body);
 
@@ -570,7 +598,10 @@ impl TmdbClient {
         }
 
         match self.send_with_retries(&request) {
-            Ok(response) => {
+            Ok(mut response) => {
+                if let Some(body) = keep_textless_backdrop(&response.body) {
+                    response.body = body;
+                }
                 let ttl = self.ttl_for(class, &response.body).min(MAX_CACHE_AGE);
                 let fetched_at = self.clock.unix_secs();
                 let entry = CacheEntry {
@@ -645,6 +676,27 @@ impl TmdbClient {
             }
         }
     }
+}
+
+/// The details of a title with its [`Details::textless_backdrop`] as the
+/// only image: a well-known film has hundreds, and the answer stays in the
+/// cache for months. `None`: not such an answer.
+fn keep_textless_backdrop(body: &str) -> Option<String> {
+    if !body.contains("\"images\"") {
+        return None;
+    }
+    let mut value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let details: Details = serde_json::from_str(body).ok()?;
+    let shown = details.textless_backdrop();
+    let kept = value
+        .get("images")?
+        .get("backdrops")?
+        .as_array()?
+        .iter()
+        .find(|b| shown.is_some_and(|path| b["file_path"] == path))
+        .cloned();
+    value["images"] = serde_json::json!({ "backdrops": Vec::from_iter(kept) });
+    Some(value.to_string())
 }
 
 fn tag_kind(results: &mut [SearchResult], kind: MediaKind) {

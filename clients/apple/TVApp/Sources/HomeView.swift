@@ -17,17 +17,16 @@ struct HomeView: View {
     private var shown: TVItem? { isEmpty ? nil : browse.home.shown(focused: dwell.shown) }
 
     var body: some View {
-        ScrollViewReader { page in
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 36) {
-                    header.id(Self.top)
-                    content { page.toTop(Self.top) }
-                }
-                .padding(.horizontal, Theme.safeHorizontal)
-                .padding(.bottom, Theme.safeVertical)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 36) {
+                header
+                content
             }
+            .padding(.horizontal, Theme.safeHorizontal)
+            .padding(.bottom, Theme.safeVertical)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollTargetBehavior(TopOfPageBehavior())
         .background(alignment: .top) {
             ZStack {
                 HeroBackdrop(item: shown)
@@ -38,8 +37,6 @@ struct HomeView: View {
         }
         .background(ItemAmbientBackground(item: shown))
     }
-
-    private static let top = "home-top"
 
     /// Locked settings (a kid's profile) show their PIN pad first.
     private func openSources() {
@@ -59,7 +56,7 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func content(toTop: @escaping @MainActor () -> Void) -> some View {
+    private var content: some View {
         switch browse.phase {
         case .loading:
             ProgressView().frame(maxWidth: .infinity, minHeight: 300)
@@ -77,32 +74,27 @@ struct HomeView: View {
                 openSources: openSources
             ) { reload() }
         case .ready:
-            rows(toTop: toTop)
+            rows
         }
     }
 
     @ViewBuilder
-    private func rows(toTop: @escaping @MainActor () -> Void) -> some View {
+    private var rows: some View {
         let home = browse.home
         let focus = CardFocus.from(dwell)
-        // BUG-120: the first row keeps the top of the page (and the tab
-        // bar) on screen, so Up goes to the tabs.
-        let first = focus.onFocus(toTop)
-        let moviesFirst = home.continueWatching.isEmpty
-        let showsFirst = moviesFirst && home.recentMovies.isEmpty
         if !home.continueWatching.isEmpty {
             CardRow(title: String(localized: "Continue Watching"), id: "row-continue", items: home.continueWatching) { item in
-                WideCard(item: item, focus: first) { open(item) }
+                WideCard(item: item, focus: focus) { open(item) }
             }
         }
         if !home.recentMovies.isEmpty {
             CardRow(title: String(localized: "Recently Added Movies"), id: "row-recent-movies", items: home.recentMovies) { item in
-                PosterCard(item: item, focus: moviesFirst ? first : focus) { open(item) }
+                PosterCard(item: item, focus: focus) { open(item) }
             }
         }
         if !home.recentShows.isEmpty {
             CardRow(title: String(localized: "Recently Added Shows"), id: "row-recent-shows", items: home.recentShows) { item in
-                PosterCard(item: item, focus: showsFirst ? first : focus) { open(item) }
+                PosterCard(item: item, focus: focus) { open(item) }
             }
         }
     }

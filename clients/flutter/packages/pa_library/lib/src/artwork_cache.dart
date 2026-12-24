@@ -30,6 +30,14 @@ abstract interface class ArtworkCache {
   /// `null` if it cannot be had (offline and not cached, HTTP error, not an
   /// image).
   Future<String?> resolve(String url, {int? width});
+
+  /// [cached] and [resolve] for a picture over the whole width of a screen
+  /// [width] physical pixels wide (BUG-260). Only [resolveScreen] takes the
+  /// provider's full size, where the ready sizes are too small. Only a file
+  /// large enough counts: [cachedScreen] and [resolveScreen] are `null`
+  /// even when a smaller one is on disk ([cached] has that).
+  String? cachedScreen(String url, {required int width});
+  Future<String?> resolveScreen(String url, {required int width});
 }
 
 /// Usage of the artwork cache.
@@ -63,6 +71,19 @@ class RustArtworkCache implements ArtworkCache {
   Future<String?> resolve(String url, {int? width}) async {
     try {
       return await _core.resolve(url: url, width: width);
+    } on ImageCacheError {
+      return null;
+    }
+  }
+
+  @override
+  String? cachedScreen(String url, {required int width}) =>
+      _core.cachedScreen(url: url, width: width);
+
+  @override
+  Future<String?> resolveScreen(String url, {required int width}) async {
+    try {
+      return await _core.resolveScreen(url: url, width: width);
     } on ImageCacheError {
       return null;
     }

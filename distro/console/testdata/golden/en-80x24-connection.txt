@@ -9,10 +9,10 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Users                 │ IPv4         Automatic (DHCP)
   Log                   │ Address      192.168.1.20/24
   Power                 │ Gateway      192.168.1.1
-                        │ DNS servers  192.168.1.1
+  Command line          │ DNS servers  192.168.1.1
                         │
-                        │ > Disconnect…
-                        │
+                        │ > Change address…
+                        │   Disconnect…
                         │
                         │
                         │
@@ -21,4 +21,4 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
                         │
                         │
 ────────────────────────────────────────────────────────────────────────────────
-↑↓ select · Enter confirm · Esc back · ? help
+↑↓ select · Enter open · Esc back · ? help
