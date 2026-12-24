@@ -66,7 +66,7 @@ impl TmdbClient {
                 };
                 self.raw(
                     &format!("/{}/{}", p.kind()?.as_str(), p.id()?),
-                    self.lang(),
+                    self.details_query(),
                     class,
                 )
             }

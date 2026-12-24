@@ -9,7 +9,7 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Users                 │ > [ ] sdd      4.0 TB   WD40EFRX
   Log                   │   [ ] sde      8.0 TB   ST8000VN004
   Power                 │
-                        │ ▲ A marked disk is wearing out or failing. It is
+  Command line          │ ▲ A marked disk is wearing out or failing. It is
                         │ better to choose another one.
                         │
                         │   Disks with the system, mounted files or another pool

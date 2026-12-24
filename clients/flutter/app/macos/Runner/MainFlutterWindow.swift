@@ -8,6 +8,15 @@ class MainFlutterWindow: NSWindow {
     // One window: no «Show Tab Bar» in the View menu (BUG-251).
     NSWindow.allowsAutomaticWindowTabbing = false
 
+    #if DEBUG
+    // BUG-284: RunnerTests load into this app. Dart must not start for them:
+    // it opens the library and the keychain of whoever runs the tests.
+    if TestRun.active {
+      super.awakeFromNib()
+      return
+    }
+    #endif
+
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     // PLAY-DSK-003: a view around Flutter's own, so that the video can lie
@@ -33,6 +42,8 @@ class MainFlutterWindow: NSWindow {
     AirPlayBridge.shared.attach(messenger, view: flutterViewController.view)
     // UI-051: the remote in the notch or the menu bar.
     RemotePanel.shared.attach(messenger, window: self)
+    // UI-079: «File → Open…» and «Open Recent».
+    OpenFiles.shared.attach(messenger, window: self)
     // PLAY-APL-009: the monitor's refresh rate follows a full-screen film.
     DisplayRate.shared.attach(messenger, window: self)
     // PLAY-DSK-005: the mini window and the other monitors.
@@ -58,6 +69,17 @@ class MainFlutterWindow: NSWindow {
     super.awakeFromNib()
   }
 }
+
+#if DEBUG
+/// BUG-284: Xcode sets these for an app it loads tests into.
+enum TestRun {
+  static let active = marks(ProcessInfo.processInfo.environment)
+
+  static func marks(_ environment: [String: String]) -> Bool {
+    environment["XCInjectBundleInto"] != nil || environment["XCTestConfigurationFilePath"] != nil
+  }
+}
+#endif
 
 /// PLAY-DSK-005 on the channel `app.kinolune/pip` (pa_player, pip.dart):
 /// `enter` makes the window small, without a title bar and above all others,
@@ -539,15 +561,21 @@ enum FieldNames {
 /// (lib/platform/app_links.dart): `open` with the links while Dart listens,
 /// `take` for those that came before. LaunchServices keeps one copy of the
 /// app running, so a link brings the open window to the front.
+///
+/// UI-079: files come the same way, as `file://` URIs: a double click, «Open
+/// With» and a drop on the Dock icon (`CFBundleDocumentTypes`).
 final class LaunchLinks: NSObject {
   static let shared = LaunchLinks()
 
   private var channel: FlutterMethodChannel?
   private weak var window: NSWindow?
   private var pending: [String] = []
+  /// Dart has asked for `take`: it listens, and `open` reaches it.
+  private var dartListens = false
 
   func attach(_ messenger: FlutterBinaryMessenger, window: NSWindow) {
     self.window = window
+    dartListens = false
     let channel = FlutterMethodChannel(
       name: "app.kinolune/links", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -555,6 +583,7 @@ final class LaunchLinks: NSObject {
         result(FlutterMethodNotImplemented)
         return
       }
+      self.dartListens = true
       result(self.pending)
       self.pending.removeAll()
     }
@@ -579,9 +608,17 @@ final class LaunchLinks: NSObject {
     open([link])
   }
 
+  /// Files and links of one `application(_:open:)`: files chosen together
+  /// arrive together and play one after another.
+  func open(urls: [URL]) {
+    if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+    window?.makeKeyAndOrderFront(nil)
+    open(urls.map { (($0 as NSURL).filePathURL ?? $0).absoluteString })
+  }
+
   func open(_ args: [String]) {
     guard !args.isEmpty else { return }
-    guard let channel = channel else {
+    guard let channel = channel, dartListens else {
       pending.append(contentsOf: args)
       return
     }

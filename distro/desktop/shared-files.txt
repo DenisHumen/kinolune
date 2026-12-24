@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MPL-2.0
+# Files of distro/rootfs that the Desktop edition ships too (DIST-042). The
+# rest there belongs to Server: Samba, the media server, web administration.
+# A missing file fails the build, so a rename on the Server side is noticed.
+etc/greenboot/greenboot.conf
+etc/ssh/sshd_config.d/40-kinolune.conf
+etc/xdg/fastfetch/config.jsonc
+usr/lib/greenboot/check/required.d/40_kinolune_var_writable.sh
+usr/lib/greenboot/check/required.d/41_kinolune_network.sh
+usr/lib/greenboot/red.d/40_kinolune_failed_update.sh
+usr/lib/systemd/system/alpha-ssh-firstboot.service
+usr/lib/systemd/system/alpha-updated-session.socket
+usr/lib/systemd/system/alpha-updated.service
+usr/lib/systemd/system/alpha-updated.socket
+usr/lib/systemd/system/alpha-var-restore.service
+usr/lib/sysusers.d/alpha.conf
+usr/lib/sysusers.d/kinolune.conf
+usr/libexec/alpha/alpha-branding
+usr/libexec/alpha/alpha-health-lib.sh
+usr/libexec/alpha/alpha-signature-policy
+usr/libexec/alpha/alpha-ssh-firstboot
+usr/share/alpha/containers
+usr/share/icons/hicolor
+usr/share/kinolune-os
+usr/share/polkit-1/actions/org.kinolune.os-update.policy
+usr/share/polkit-1/rules.d/50-kinolune-network.rules
+usr/share/polkit-1/rules.d/50-kinolune-os-update.rules

@@ -369,12 +369,19 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
 /// one, else what the core picks ([LibraryTrailers]); null when there is
 /// none or the library cannot look. [internet] off keeps TMDB, YouTube and
 /// Vimeo out.
+///
+/// BUG-297: a restricted profile gets no internet trailers: their players
+/// offer other videos and a way to the site, past every limit of the
+/// profile. One that hides artwork gets none: a trailer is all stills.
 Future<Trailer?> findTrailer(
   AppServices services,
   LibraryItem item, {
   required String language,
   required bool internet,
 }) async {
+  final profile = services.profileControl;
+  if (profile.active?.hideArtwork ?? false) return null;
+  final online = internet && !profile.restricted;
   String? server;
   if (services.jellyfin case final JellyfinTrailers j) {
     try {
@@ -388,7 +395,7 @@ Future<Trailer?> findTrailer(
       return await lib.trailer(
         item.id,
         uiLanguage: language,
-        internet: internet,
+        internet: online,
         serverUrl: server,
       );
     } catch (e) {

@@ -22,5 +22,8 @@
 	<!-- Folders picked in the open panel. -->
 	<key>com.apple.security.files.user-selected.read-only</key>
 	<true/>
+	<!-- UI-079: «Open Recent» keeps the right to read a file. -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
 </dict>
 </plist>

@@ -161,6 +161,10 @@ abstract class Preferences {
   /// TV-005: 'true' — this computer starts in the TV mode.
   static const tvModeOnStart = 'tv_mode_on_start';
 
+  /// BUG-257: «Размер интерфейса» of the TV mode, '115' or '130' per cent;
+  /// absent = 100.
+  static const tvModeSize = 'tv_mode_size';
+
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';
 

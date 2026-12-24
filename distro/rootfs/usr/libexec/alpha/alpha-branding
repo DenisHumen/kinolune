@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 # Kinolune OS branding (DIST-003), run once at image build time:
-#   /usr/libexec/alpha/alpha-branding VERSION
+#   /usr/libexec/alpha/alpha-branding VERSION [nas|desktop]
+# The edition (ADR-0178) is Server (nas) unless named; Desktop (DIST-042) has no
+# web administration, so its console says nothing about a control panel.
 #
 # Fedora trademark guidelines: a modified build must not be called "Fedora" and must not
 # use Fedora logos. So every user-visible place names Kinolune OS; the only mention of
@@ -15,6 +17,13 @@
 set -euo pipefail
 
 VERSION="${1:?version required}"
+EDITION="${2:-nas}"
+case "${EDITION}" in
+    nas) VARIANT=NAS HOST=kinolune ;;
+    # Another name: with both editions in a home, kinolune.local stays the server.
+    desktop) VARIANT=Desktop HOST=kinolune-tv ;;
+    *) echo "unknown edition ${EDITION}" >&2; exit 1 ;;
+esac
 NAME="Kinolune OS"
 URL="https://github.com/DenisHumen/kinolune"
 # VERSION_ID of the base: dnf and bootc-image-builder need the Fedora release here.
@@ -38,13 +47,13 @@ VERSION_ID=${BASE_VERSION_ID}
 VERSION_CODENAME=""
 PRETTY_NAME="${NAME} ${VERSION}"
 RELEASE_TYPE=${RELEASE_TYPE}
-VARIANT="NAS"
-VARIANT_ID=nas
+VARIANT="${VARIANT}"
+VARIANT_ID=${EDITION}
 IMAGE_ID=kinolune-os
 IMAGE_VERSION="${VERSION}"
 ANSI_COLOR="0;38;2;199;199;204"
 LOGO=kinolune-logo-icon
-DEFAULT_HOSTNAME="kinolune"
+DEFAULT_HOSTNAME="${HOST}"
 HOME_URL="${URL}"
 DOCUMENTATION_URL="${URL}/tree/main/distro"
 SUPPORT_URL="${URL}/discussions"
@@ -67,6 +76,7 @@ Control panel: https://\n.local
 Kernel \r on \m (\l)
 
 EOF
+[[ "${EDITION}" == nas ]] || sed -i '/^Control panel:/d' /usr/lib/issue
 printf '%s %s\n' "${NAME}" "${VERSION}" > /usr/lib/issue.net
 
 # The "based on Fedora Linux" attribution lives in the motd shown after login.
@@ -81,11 +91,13 @@ EOF
 # After login (ssh or console) the same address: tmpfiles writes it at every boot
 # with the host name of that boot (%l: the short host name).
 mkdir -p /usr/lib/tmpfiles.d
+if [[ "${EDITION}" == nas ]]; then
 cat > /usr/lib/tmpfiles.d/kinolune-motd.conf <<'EOF'
 # Kinolune OS: the admin UI address in the motd (BUG-034, alpha-branding).
 d /run/motd.d 0755 root root -
-f+ /run/motd.d/20-kinolune-panel 0644 root root - \x20\x20Control panel: https://%l.local\n\x20\x20In this terminal: kinolune-console\n\n
+f+ /run/motd.d/20-kinolune-panel 0644 root root - \x20\x20Control panel: https://%l.local\n\n
 EOF
+fi
 
 # Cockpit (shipped off, 05 §5.1) links its own banners into /etc/motd.d and
 # /etc/issue.d: "Activate the web console with: systemctl enable --now

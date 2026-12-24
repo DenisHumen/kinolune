@@ -352,8 +352,16 @@ pub fn is_cyrillic(s: &str) -> bool {
 /// Ukrainian letters (`і ї є ґ`): the title is Ukrainian, not Russian.
 #[must_use]
 pub fn is_ukrainian(s: &str) -> bool {
-    s.chars()
-        .any(|c| matches!(c, 'і' | 'ї' | 'є' | 'ґ' | 'І' | 'Ї' | 'Є' | 'Ґ'))
+    let mut before = [' '; 2];
+    s.chars().any(|c| {
+        // `Кам’яний`: Russian writes `ъ` there. Its own apostrophes stand
+        // before a capital (`д’Артаньян`).
+        let apostrophe = matches!(before[1], '\'' | '’' | 'ʼ' | '`' | '‘')
+            && matches!(before[0], 'а'..='я' | 'А'..='Я')
+            && matches!(c, 'я' | 'ю');
+        before = [before[1], c];
+        apostrophe || matches!(c, 'і' | 'ї' | 'є' | 'ґ' | 'І' | 'Ї' | 'Є' | 'Ґ')
+    })
 }
 
 /// Latin of a Ukrainian title (the national scheme of 2010, simplified:
@@ -624,5 +632,22 @@ mod tests {
         );
         assert!(search_variants("Dune").is_empty());
         assert!(search_variants("").is_empty());
+    }
+
+    #[test]
+    fn ukrainian_is_told_by_its_letters_and_its_apostrophe() {
+        for t in ["Кіборги", "Кам’яний хлопчик", "П'ять днів", "Полум`я"]
+        {
+            assert!(is_ukrainian(t), "{t}");
+        }
+        for t in [
+            "Каменный мальчик",
+            "Д’Артаньян",
+            "Жанна д'Арк",
+            "О'Юри",
+            "Red Road",
+        ] {
+            assert!(!is_ukrainian(t), "{t}");
+        }
     }
 }

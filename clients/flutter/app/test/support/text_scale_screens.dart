@@ -24,12 +24,15 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/profiles/just_watch_pick_screen.dart';
+import 'package:kinolune/profiles/just_watch_screen.dart';
 import 'package:kinolune/screens/twitch/twitch_player_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart' show NoSourceDiscovery;
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/tv_mode/tv_mode.dart' show TvModeScale;
 import 'package:kinolune/twitch/twitch_service.dart' show TwitchPlayTarget;
 import 'package:kinolune/twitch/twitch_native.dart';
 import 'package:kinolune/widgets/artwork.dart' show kDemoArtScheme;
@@ -115,8 +118,10 @@ Future<AppServices> _profiles({
   bool kid = false,
   bool picker = false,
   bool appLock = false,
+  bool kidJustWatch = false,
 }) {
   final p = MemoryPreferences();
+  if (kidJustWatch) p.values[Preferences.profileJustWatch('p-mia')] = 'true';
   if (!picker) p.values[Preferences.profilesPickerOnStart] = 'false';
   if (appLock) p.values[Preferences.profilesAppLock] = 'true';
   return demoServices(
@@ -462,6 +467,31 @@ final _screens = <String, _Screen>{
     step: (t, _, _) => _tapKey(t, 'profile-pick-2'),
   ),
   'app-lock': _Screen(Section.home, services: () => _profiles(appLock: true)),
+  // UI-084: the "just watch" mode and choosing its films.
+  'just-watch': _Screen(
+    Section.home,
+    services: () => _profiles(kid: true, kidJustWatch: true),
+  ),
+  'just-watch-pick': _Screen(
+    Section.home,
+    services: () => _profiles(kid: true, kidJustWatch: true),
+    step: (t, _, _) async {
+      await t.scrollUntilVisible(
+        find.byKey(justWatchPickKey),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(JustWatchScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await _tapKey(t, 'just-watch-pick');
+      await _tapPin(t, '1234');
+      await settle(t, 10);
+      expect(find.byType(JustWatchPickScreen), findsOneWidget);
+    },
+  ),
   'settings-pin-gate': _Screen(
     Section.settings,
     services: () => _profiles(kid: true),
@@ -641,6 +671,61 @@ Iterable<String> get textScaleSurfaces => [
   ..._surfaces.keys,
   ..._landscape.keys,
 ];
+
+/// The locales of [tvModeSizeTests], one file each.
+const tvModeSizeLocales = [Locale('ru'), Locale('uk')];
+
+/// The screens that ask for a PIN: every key is in view at once.
+const _pinScreens = {
+  'profile-pin',
+  'app-lock',
+  'settings-pin-gate',
+  'personal-pin',
+};
+
+/// BUG-257: the same screens in the TV mode of a computer, on a 1080p
+/// television with the interface at 115 %, and at 130 % with the largest
+/// system text (together no more than 150 %).
+void tvModeSizeTests(Locale locale) {
+  final tag = localeTag(locale);
+  final l = lookupAppLocalizations(locale);
+  for (final (size, text) in const [(1.15, 1.0), (1.3, 2.0)]) {
+    final percent = (size * 100).round();
+    group('TV mode $percent% $tag', () {
+      for (final MapEntry(key: name, value: screen) in _screens.entries) {
+        testWidgets(name, (t) async {
+          setSurface(t, const Size(1920, 1080), dpr: 1);
+          t.platformDispatcher.textScaleFactorTestValue = text;
+          addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+          final services = await _services(locale, screen);
+          services.tvMode.set(true);
+          await services.tvMode.setInterfaceSize(size);
+          await _expectNoErrors(t, () async {
+            await t.pumpWidget(testApp(services, section: screen.section));
+            await settle(t, 10);
+            expect(
+              MediaQuery.sizeOf(t.element(find.byType(Scaffold).first)).width,
+              closeTo(TvModeScale.width / size, .01),
+            );
+            await screen.step?.call(t, l, services);
+            await settle(t, 6);
+            if (_pinScreens.contains(name)) {
+              for (final key in ['1', 'back', '0', 'ok']) {
+                final at = t.getRect(find.byKey(ValueKey('pin-key-$key')).last);
+                expect(at.top, greaterThanOrEqualTo(0), reason: key);
+                expect(at.bottom, lessThanOrEqualTo(1080), reason: key);
+              }
+            }
+            await capture(t, 'tv-mode-$percent-$tag-$name');
+          });
+          services.music.pause();
+          await t.pumpWidget(const SizedBox());
+          await settle(t, 4);
+        });
+      }
+    });
+  }
+}
 
 /// Registers the large-text checks of [locale] on [surfaces].
 void textScaleTests(Locale locale, List<String> surfaces) {

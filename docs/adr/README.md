@@ -252,6 +252,7 @@
 | [0259](0259-windows-hdr-window-under-the-app.md) | HDR и Dolby Vision 5 на Windows: окно видео под прозрачным окном приложения, OSD остаётся во Flutter | Принят | PLAY-DSK-003 |
 | [0260](0260-nfs-own-client.md) | NFS-бэкенд: свой клиент NFSv3 и v4.0 на Rust вместо libnfs | Предложен | NET-005 |
 | [0261](0261-ios-background-downloads.md) | Фоновые загрузки на iOS: процесс держит `BGContinuedProcessingTask` (iOS 26), остаток докачивает `BGProcessingTask`; фонового `URLSession` нет | Предложен | NET-022 |
+| [NNNN](NNNN-kinolune-os-desktop-edition.md) | Издание Desktop: общая база с Server, один сеанс-пусковик, KWin в режиме ТВ с запасным cage; уточняет ADR-0178 и ADR-0258 | Предложен | DIST-042, DIST-028 |
 | [NNNN](NNNN-trailer-end-refused-and-press.md) | Трейлер закрывается сам, недоступный ролик сменяется следующим, ссылки — только по нажатию | Принят | UI-036 |
 | [NNNN](NNNN-title-translator-own-inference.md) | Переводчик названий ru/uk → en: свой вывод модели на Rust (`pa-translate`), модели Firefox Translations с CDN Mozilla с закреплённым SHA-256; уточняет ADR-0238 | Принят | META-041 |
 | [NNNN](NNNN-family-notice-app-closed.md) | «Найдено ваше устройство» с закрытым приложением (агент Linux, проверка Android, `sync/alone.json`); семья отвечает одинокому устройству только общими метками источников | Принят | BUG-072, SRV-023, SYNC-015 |
@@ -262,6 +263,7 @@
 | [NNNN](NNNN-ios-continue-widget-snapshot.md) | Виджет «Продолжить просмотр» на iPhone и iPad: снимок ряда в App Group, один extension на все виджеты, entitlement только в симуляторе до подписи | Предложен | UI-040 |
 | [NNNN](NNNN-console-tui-over-local-api.md) | Терминал управляет сервером через тот же API по локальному сокету: вход и подтверждения общие с веб-управлением | Предложен | DIST-039 |
 | [NNNN](NNNN-macos-hdr-layer-under-flutter.md) | HDR и Dolby Vision 5 на macOS: слой Metal под прозрачным Flutter, HDR и в окне; HDR слоя включается с главного потока | Принят | PLAY-DSK-003 |
+| [NNNN](NNNN-full-size-art-for-the-whole-screen.md) | Картинка на весь экран: отдельная просьба к кэшу, оригинал TMDB вместо `w1280`, на диске — копия шириной с экран; уточняет ADR-0036 | Предложен | BUG-260 |
 | [NNNN](NNNN-tv-mode-one-lamp.md) | Режим ТВ: одна лампа — свет и цвет только от элемента в фокусе; числа — в `docs/design/tv-mode.md`; меняет ADR-0257 и ADR-0258 в строках своей таблицы | Предложен | DSN-059, DSN-057 |
 
 ## Запланированные ADR

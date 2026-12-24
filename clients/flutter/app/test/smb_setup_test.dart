@@ -269,9 +269,9 @@ void main() {
       // BUG-179: not the app's own folders.
       expect(find.textContaining('.kinolune'), findsNothing);
       await _tapKey(t, 'smb-folder-Movies');
-      expect(find.text('192.168.1.10 › Media › Movies'), findsOneWidget);
+      expect(find.text('Home NAS › Media › Movies'), findsOneWidget);
       await _tapKey(t, 'smb-up');
-      expect(find.text('192.168.1.10 › Media'), findsOneWidget);
+      expect(find.text('Home NAS › Media'), findsOneWidget);
       await _tapKey(t, 'smb-folder-Movies');
       await _tapKey(t, 'smb-use-folder');
       expect(
@@ -288,10 +288,12 @@ void main() {
       await t.tap(find.text('Home NAS'));
       await settle(t, 6);
       expect(find.text(en.sourcesSmbSetupStep(2, 3)), findsOneWidget);
-      expect(
-        find.text(en.sourcesSmbSetupLoginHeading('192.168.1.10')),
-        findsOne,
-      );
+      // BUG-301: by the name it was found, not by its address.
+      expect(find.text(en.sourcesSmbSetupLoginHeading('Home NAS')), findsOne);
+      await _tapKey(t, 'smb-guest');
+      await _tapKey(t, 'smb-connect');
+      await _tapKey(t, 'smb-share-public');
+      expect(find.text('Home NAS › public'), findsOneWidget);
     });
 
     testWidgets('guest sees the open folders only', (t) async {
@@ -689,7 +691,7 @@ void main() {
       expect(_focused(find.byKey(const ValueKey('smb-share-Media'))), isTrue);
       await t.sendKeyEvent(LogicalKeyboardKey.select);
       await settle(t, 6);
-      expect(find.text('192.168.1.10 › Media'), findsOneWidget);
+      expect(find.text('Home NAS › Media'), findsOneWidget);
       // Down to "Use this folder", then OK.
       final use = find.byKey(const ValueKey('smb-use-folder'));
       for (var i = 0; i < 12 && !_focused(use); i++) {
