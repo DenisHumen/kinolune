@@ -19,6 +19,7 @@ import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/integration/library.dart' show ItemKind;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
+import 'package:kinolune/screens/server_setup_screen.dart' show openNewServer;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secret_storage.dart';
@@ -232,6 +233,25 @@ void main() {
       await _end(t);
     });
   }
+
+  testWidgets('a tap on a found server that starts the app is not lost', (
+    t,
+  ) async {
+    final start = _start(store: MemorySecureStore());
+    await start.first(const []);
+    await _show(t, start.services, FormFactor.desktop);
+    await settle(t, 3);
+    bool? opened;
+    unawaited(
+      openNewServer(t.element(_hero), 'server').then((v) => opened = v),
+    );
+    await t.pump();
+    expect(opened, isNull, reason: 'the server services are not there yet');
+    // They never come here: the tap ends after a while.
+    await t.pump(const Duration(seconds: 6));
+    expect(opened, isFalse);
+    await _end(t);
+  });
 
   test('frames already agreed to are not asked about again', () async {
     final start = _start(
