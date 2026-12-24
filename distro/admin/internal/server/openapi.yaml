@@ -251,6 +251,18 @@ components:
         previous: {type: string, example: 192.168.1.20}
         ready: {type: boolean, description: "The port has the new address: it may be confirmed."}
         expires_in: {type: integer, description: Seconds until the old settings come back by themselves.}
+        checks:
+          type: array
+          description: |
+            What works with the new settings, asked again until it answers.
+            Only told: the new address may be confirmed without it. What cannot
+            be checked is left out.
+          items:
+            type: object
+            properties:
+              what: {type: string, enum: [router, names], description: "`names`: systemd-resolved finds the name of a site through the DNS servers of this port."}
+              address: {type: string, description: Of the router., example: 192.168.1.1}
+              state: {type: string, enum: [checking, ok, silent, none], description: "`silent`: no answer so far; `none`: no router in the settings."}
     IPv4Settings:
       type: object
       required: [method]
@@ -260,6 +272,13 @@ components:
         prefix: {type: integer, minimum: 8, maximum: 31, example: 24}
         gateway: {type: string, example: 192.168.1.1, description: "The router, in the same network. Empty: no way out of it."}
         dns: {type: array, maxItems: 4, items: {type: string, example: 192.168.1.1}, description: Required with a router.}
+    SavedIPv4:
+      description: Of a saved network. With the method `auto`, `dns` are its own name servers, used besides those of the router or instead of them.
+      allOf:
+        - {$ref: "#/components/schemas/IPv4Settings"}
+        - type: object
+          properties:
+            extra: {type: array, items: {type: string, example: 192.168.1.21/24}, description: Fixed addresses besides the main one. A change of the address leaves them.}
     AddressSettings:
       type: object
       required: [ipv4]
@@ -276,8 +295,9 @@ components:
         autoconnect: {type: boolean}
         ipv4_method: {type: string}
         ipv6_method: {type: string}
-        ipv4: {$ref: "#/components/schemas/IPv4Settings"}
-        address_editable: {type: boolean, description: Active and of a kind whose address is changed here.}
+        ipv4: {$ref: "#/components/schemas/SavedIPv4"}
+        address_editable: {type: boolean, description: "Active, of a kind whose address is changed here, and not a part of a bridge or a bond."}
+        controller: {type: string, example: br0, description: The bridge or bond this port belongs to; that one has the address.}
         active: {type: boolean}
         device: {type: string}
     Firewall:
@@ -576,6 +596,10 @@ paths:
         come back by themselves, also when alpha-admin or NetworkManager stops
         or the server loses power. The session of a browser belongs to the
         address it was opened with: at a new address log in again.
+
+        Only what is given changes. A second fixed address, routes and search
+        domains stay; so do the own name servers of a network whose method
+        stays `auto`.
       requestBody:
         required: true
         content:
@@ -603,7 +627,8 @@ paths:
         "409":
           description: |
             `confirmation_required`, `confirmation_invalid` as for a restart;
-            `network_not_active`; `address_pending`: another change waits.
+            `network_not_active`; `address_pending`: another change waits;
+            `address_of_port`: the port is a part of a bridge or a bond.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

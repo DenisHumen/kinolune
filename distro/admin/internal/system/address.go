@@ -62,6 +62,15 @@ type IPv4Settings struct {
 	DNS     []string `json:"dns,omitempty"`
 }
 
+// SavedIPv4 are the settings of a saved network with what this file leaves
+// alone: with the method auto DNS are the network's own name servers.
+type SavedIPv4 struct {
+	IPv4Settings
+	// Extra are the fixed addresses besides the one that is changed here,
+	// "192.168.1.21/24".
+	Extra []string `json:"extra,omitempty"`
+}
+
 // AddressSettings is what a person may change.
 type AddressSettings struct {
 	IPv4 IPv4Settings `json:"ipv4"`
@@ -92,6 +101,9 @@ type AddressChange struct {
 	// Ready: the port has the new address, so it may be confirmed.
 	Ready     bool `json:"ready"`
 	ExpiresIn int  `json:"expires_in"` // seconds
+	// Checks tell what works with the new settings (reach.go). They do not
+	// decide: a network without internet is a network too.
+	Checks []AddressCheck `json:"checks,omitempty"`
 }
 
 // Pending tells that the change still waits for its end.
@@ -119,6 +131,7 @@ type addressTrial struct {
 	deadline   time.Time
 	ended      time.Time
 	old        profile
+	extra      []string // addresses of the port that are not the one on trial
 	conn       dbus.ObjectPath
 	device     dbus.ObjectPath
 	checkpoint dbus.ObjectPath
@@ -257,6 +270,9 @@ func (n *NetworkManager) CheckAddress(ctx context.Context, uuid string, want Add
 	if t := str(s["connection"], "type"); !slices.Contains(editable, t) {
 		return errf(ErrForbidden, "the address of a %s connection is not changed here", t)
 	}
+	if c := controllerOf(s); c != "" {
+		return conflict("address_of_port", "the port is a part of %s, which has the address", c)
+	}
 	if want.IPv4.Method != "manual" {
 		return nil
 	}
@@ -280,53 +296,92 @@ func (n *NetworkManager) portName(ctx context.Context, dev dbus.ObjectPath) stri
 	return str(p, "Interface")
 }
 
+// controllerOf is the bridge or bond a network's port belongs to, "" without
+// one. Such a port gets no address of its own.
+func controllerOf(s profile) string {
+	c := s["connection"]
+	for _, k := range []string{"controller", "master", "port-type", "slave-type"} {
+		if v := str(c, k); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func addressList(p profile) []map[string]dbus.Variant {
+	list, _ := p["ipv4"]["address-data"].Value().([]map[string]dbus.Variant)
+	return list
+}
+
 // apply puts the settings into a copy of the profile. Everything else in it
-// (routes, metrics, search domains) stays.
+// (other addresses, routes, metrics, search domains) stays; so do the own name
+// servers of a network that keeps getting its address from the router.
 func (s AddressSettings) apply(old profile) profile {
 	out := profile{}
 	for k, v := range old {
 		out[k] = maps.Clone(v)
 	}
-	v4 := out["ipv4"]
-	if v4 == nil {
-		v4 = map[string]dbus.Variant{}
-	}
-	// dns is the old form of dns-data.
-	for _, k := range []string{"address-data", "address-labels", "gateway", "dns", "dns-data", "ignore-auto-dns"} {
-		delete(v4, k)
-	}
-	v4["method"] = dbus.MakeVariant(s.IPv4.Method)
-	if s.IPv4.Method == "manual" {
-		v4["address-data"] = dbus.MakeVariant([]map[string]dbus.Variant{{
-			"address": dbus.MakeVariant(s.IPv4.Address), "prefix": dbus.MakeVariant(uint32(s.IPv4.Prefix))}})
-		if s.IPv4.Gateway != "" {
-			v4["gateway"] = dbus.MakeVariant(s.IPv4.Gateway)
-		}
-		if len(s.IPv4.DNS) > 0 {
-			v4["dns-data"] = dbus.MakeVariant(s.IPv4.DNS)
+	for _, ip := range []string{"ipv4", "ipv6"} {
+		if out[ip] == nil {
+			out[ip] = map[string]dbus.Variant{}
 		}
 	}
-	out["ipv4"] = v4
-	if s.IPv6 != "" && s.IPv6 != str(old["ipv6"], "method") {
-		v6 := map[string]dbus.Variant{"method": dbus.MakeVariant(s.IPv6)}
-		for _, k := range []string{"addr-gen-mode", "ip6-privacy", "route-metric"} {
-			if v, ok := old["ipv6"][k]; ok && s.IPv6 == "auto" {
-				v6[k] = v
+	v4, was := out["ipv4"], str(old["ipv4"], "method")
+	if s.IPv4.Method != "auto" || was != "auto" {
+		list := addressList(old)
+		main := map[string]dbus.Variant{}
+		if was != "auto" && len(list) > 0 {
+			main, list = maps.Clone(list[0]), list[1:]
+		}
+		// dns is the old form of dns-data.
+		for _, k := range []string{"address-data", "address-labels", "gateway", "dns", "dns-data", "ignore-auto-dns"} {
+			delete(v4, k)
+		}
+		v4["method"] = dbus.MakeVariant(s.IPv4.Method)
+		if s.IPv4.Method == "manual" {
+			main["address"], main["prefix"] = dbus.MakeVariant(s.IPv4.Address), dbus.MakeVariant(uint32(s.IPv4.Prefix))
+			rest := list
+			list = []map[string]dbus.Variant{main}
+			for _, a := range rest {
+				if str(a, "address") != s.IPv4.Address {
+					list = append(list, a)
+				}
+			}
+			if s.IPv4.Gateway != "" {
+				v4["gateway"] = dbus.MakeVariant(s.IPv4.Gateway)
+			}
+			if len(s.IPv4.DNS) > 0 {
+				v4["dns-data"] = dbus.MakeVariant(s.IPv4.DNS)
 			}
 		}
-		out["ipv6"] = v6
+		if len(list) > 0 {
+			v4["address-data"] = dbus.MakeVariant(list)
+		}
+	}
+	switch s.IPv6 {
+	case "", str(old["ipv6"], "method"):
+	case "disabled": // NetworkManager takes nothing else with it
+		out["ipv6"] = map[string]dbus.Variant{"method": dbus.MakeVariant("disabled")}
+	default:
+		for _, k := range []string{"address-data", "gateway"} {
+			delete(out["ipv6"], k)
+		}
+		out["ipv6"]["method"] = dbus.MakeVariant(s.IPv6)
 	}
 	return out
 }
 
 // ipv4Of reads the settings a person sees back from a profile.
-func ipv4Of(s profile) *IPv4Settings {
+func ipv4Of(s profile) *SavedIPv4 {
 	p := s["ipv4"]
-	out := &IPv4Settings{Method: str(p, "method"), Gateway: str(p, "gateway")}
-	if list, _ := p["address-data"].Value().([]map[string]dbus.Variant); len(list) > 0 {
-		out.Address, out.Prefix = str(list[0], "address"), int(u32(list[0], "prefix"))
+	out := &SavedIPv4{IPv4Settings: IPv4Settings{Method: str(p, "method"), Gateway: str(p, "gateway"), DNS: strs(p, "dns-data")}}
+	for i, a := range addressList(s) {
+		if i == 0 && out.Method != "auto" {
+			out.Address, out.Prefix = str(a, "address"), int(u32(a, "prefix"))
+			continue
+		}
+		out.Extra = append(out.Extra, fmt.Sprintf("%s/%d", str(a, "address"), u32(a, "prefix")))
 	}
-	out.DNS = strs(p, "dns-data")
 	return out
 }
 
@@ -334,7 +389,7 @@ func ipv4Of(s profile) *IPv4Settings {
 func sameAddress(a, b profile) bool {
 	x, y := ipv4Of(a), ipv4Of(b)
 	return x.Method == y.Method && x.Address == y.Address && x.Prefix == y.Prefix && x.Gateway == y.Gateway &&
-		slices.Equal(x.DNS, y.DNS) && str(a["ipv6"], "method") == str(b["ipv6"], "method")
+		slices.Equal(x.DNS, y.DNS) && slices.Equal(x.Extra, y.Extra) && str(a["ipv6"], "method") == str(b["ipv6"], "method")
 }
 
 // Flags of Settings.Connection.Update2.
@@ -398,30 +453,34 @@ func (n *NetworkManager) ChangeAddress(ctx context.Context, uuid string, want Ad
 		[]dbus.ObjectPath{dev}, uint32((ttl+time.Second-1)/time.Second), uint32(0)); err != nil {
 		return nil, fmt.Errorf("checkpoint: %w", err)
 	}
-	if err := n.update(ctx, conn, want.apply(old), updateInMemory); err != nil {
+	changed := want.apply(old)
+	if err := n.update(ctx, conn, changed, updateInMemory); err != nil {
 		_ = n.Bus.call(ctx, nmDest, nmPath, nmIface+".CheckpointDestroy", nil, point)
 		return nil, fmt.Errorf("new settings: %w", err)
 	}
 	c := AddressChange{UUID: uuid, Connection: str(old["connection"], "id"), Device: n.portName(ctx, dev), State: AddressApplying,
-		Method: want.IPv4.Method, Address: want.IPv4.Address, Previous: n.address(ctx, dev, "")}
+		Method: want.IPv4.Method, Address: want.IPv4.Address, Previous: n.address(ctx, dev, "", ipv4Of(old).Extra)}
+	// Not asked yet, and told so: nobody should take a new address for one
+	// that works.
+	c.Checks = []AddressCheck{{What: "router", Address: want.IPv4.Gateway, State: CheckRunning}, {What: "names", State: CheckRunning}}
 	t.mu.Lock()
 	t.change, t.deadline, t.ended = c, time.Now().Add(ttl), time.Time{}
-	t.old, t.conn, t.device, t.checkpoint = old, conn, dev, point
+	t.old, t.extra, t.conn, t.device, t.checkpoint = old, ipv4Of(changed).Extra, conn, dev, point
 	t.mu.Unlock()
 	go n.watch(point)
 	return n.AddressChange(ctx), nil
 }
 
-// address is the IPv4 address of a port: want if it has it, else, without
-// want, its first one.
-func (n *NetworkManager) address(ctx context.Context, dev dbus.ObjectPath, want string) string {
+// address is the IPv4 address of a port: want if it has it; without want the
+// first one that is not in extra ("address/prefix").
+func (n *NetworkManager) address(ctx context.Context, dev dbus.ObjectPath, want string, extra []string) string {
 	d, err := n.device(ctx, dev)
 	if err != nil || d.State != "activated" {
 		return ""
 	}
-	for _, a := range d.IPv4 {
-		a, _, _ = strings.Cut(a, "/")
-		if want == "" || a == want {
+	for _, full := range d.IPv4 {
+		a, _, _ := strings.Cut(full, "/")
+		if a == want || want == "" && !slices.Contains(extra, full) {
 			return a
 		}
 	}
@@ -432,7 +491,7 @@ func (n *NetworkManager) address(ctx context.Context, dev dbus.ObjectPath, want 
 func (n *NetworkManager) AddressChange(ctx context.Context) *AddressChange {
 	t := &n.trial
 	t.mu.Lock()
-	c, deadline, dev := t.change, t.deadline, t.device
+	c, deadline, dev, extra := t.change, t.deadline, t.device, t.extra
 	if c.State == "" || !t.ended.IsZero() && time.Since(t.ended) > addressMemory {
 		t.mu.Unlock()
 		return nil
@@ -443,7 +502,7 @@ func (n *NetworkManager) AddressChange(ctx context.Context) *AddressChange {
 	}
 	c.ExpiresIn = max(0, int((time.Until(deadline)+time.Second-1)/time.Second))
 	if c.State == AddressWaiting {
-		if a := n.address(ctx, dev, c.Address); a != "" {
+		if a := n.address(ctx, dev, c.Address, extra); a != "" {
 			c.Address, c.Ready = a, true
 		}
 	}
@@ -575,6 +634,9 @@ func (n *NetworkManager) watch(point dbus.ObjectPath) {
 		t.change.State = AddressWaiting
 		t.mu.Unlock()
 	})
+	if on {
+		go n.look(point)
+	}
 	for on {
 		time.Sleep(min(time.Second, n.ttl()/10))
 		on = step(func() {

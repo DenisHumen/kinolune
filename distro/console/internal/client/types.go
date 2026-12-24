@@ -211,11 +211,27 @@ type AddressChange struct {
 	Previous string `json:"previous"`
 	Ready    bool   `json:"ready"`
 	Expires  int    `json:"expires_in"`
+	// Checks: does the router answer, are names found.
+	Checks []struct {
+		What    string `json:"what"`
+		Address string `json:"address"`
+		State   string `json:"state"`
+	} `json:"checks"`
 }
 
 // Pending tells that the trial is not over.
 func (c *AddressChange) Pending() bool {
 	return c != nil && (c.State == "applying" || c.State == "waiting")
+}
+
+// Works tells that everything the server could check answers.
+func (c *AddressChange) Works() bool {
+	for _, x := range c.Checks {
+		if x.State != "ok" {
+			return false
+		}
+	}
+	return c.Ready
 }
 
 // IPv4 are the saved IPv4 settings of a network.
@@ -225,6 +241,8 @@ type IPv4 struct {
 	Prefix  int      `json:"prefix"`
 	Gateway string   `json:"gateway"`
 	DNS     []string `json:"dns"`
+	// Extra are the other fixed addresses, which stay ("address/prefix").
+	Extra []string `json:"extra"`
 }
 
 // NetDevice is a network port.
@@ -253,6 +271,8 @@ type Connection struct {
 	Edit   bool   `json:"address_editable"`
 	Active bool   `json:"active"`
 	Device string `json:"device"`
+	// Controller is the bridge or bond the port belongs to.
+	Controller string `json:"controller"`
 }
 
 // Firewall is what the home network may reach.

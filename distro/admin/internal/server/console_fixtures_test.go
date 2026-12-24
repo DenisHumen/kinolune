@@ -7,8 +7,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/godbus/dbus/v5"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system/fakebus"
 )
@@ -98,9 +101,21 @@ func TestConsoleFixtures(t *testing.T) {
 	body := manualAddress("192.168.1.30")
 	body["confirm"] = c.do("PUT", "/api/v1/network/connections/"+fakebus.WiredUUID+"/address", body).body["confirm_token"]
 	want(t, c.do("PUT", "/api/v1/network/connections/"+fakebus.WiredUUID+"/address", body), 202, "")
-	c.waitAddress(t, func(x map[string]any) bool { return x["ready"] == true })
+	c.waitAddress(t, func(x map[string]any) bool {
+		checks, _ := x["checks"].([]any)
+		return x["ready"] == true && len(checks) == 2 && !slices.ContainsFunc(checks, func(y any) bool { return y.(map[string]any)["state"] != "ok" })
+	})
 	record("network-trial", c.do("GET", "/api/v1/network", nil))
 	want(t, c.do("POST", "/api/v1/network/address-change/confirm", nil), 200, "")
+	// With what an administrator may have added: another address, a bridge.
+	e.bus.EditProfile(fakebus.WiredUUID, func(s map[string]map[string]dbus.Variant) {
+		list, _ := s["ipv4"]["address-data"].Value().([]map[string]dbus.Variant)
+		s["ipv4"]["address-data"] = dbus.MakeVariant(append(slices.Clone(list),
+			map[string]dbus.Variant{"address": dbus.MakeVariant("192.168.1.31"), "prefix": dbus.MakeVariant(uint32(24))}))
+	})
+	e.bus.EditProfile(fakebus.WifiUUID, func(s map[string]map[string]dbus.Variant) {
+		s["connection"]["controller"] = dbus.MakeVariant("br0")
+	})
 	record("connections-fixed", c.do("GET", "/api/v1/network/connections", nil))
 }
 

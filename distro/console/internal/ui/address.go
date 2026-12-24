@@ -30,12 +30,16 @@ func (m *Model) addressPage(c client.Connection, d client.NetDevice) *page {
 	now := c.IPv4
 	if now.Method != "manual" {
 		now = client.IPv4{Method: "auto", Prefix: 24, Gateway: d.Gateway, DNS: d.DNS}
-		if len(d.IPv4) > 0 {
-			addr, prefix, _ := strings.Cut(d.IPv4[0], "/")
+		for _, full := range d.IPv4 {
+			if slices.Contains(c.IPv4.Extra, full) {
+				continue
+			}
+			addr, prefix, _ := strings.Cut(full, "/")
 			now.Address = addr
 			if n, err := strconv.Atoi(prefix); err == nil {
 				now.Prefix = n
 			}
+			break
 		}
 	}
 	method := &kit.Field{ID: "method", Label: "net.col.ipv4", Kind: kit.Choice, Opts: make([]string, 2)}
@@ -84,7 +88,7 @@ func (m *Model) addressPage(c client.Connection, d client.NetDevice) *page {
 				if method.Sel == 1 {
 					first = m.t("net.addr.q_manual", "address", f.Value("address"))
 				}
-				out := []string{first, m.t("net.addr.q_after")}
+				out := []string{first, m.t("net.addr.q_work"), m.t("net.addr.q_after")}
 				if !m.o.Kiosk {
 					out = append(out, m.t("tui.net_reach"))
 				}
@@ -110,6 +114,13 @@ func (m *Model) addressPage(c client.Connection, d client.NetDevice) *page {
 		rows := append(m.formRows(f), row{})
 		if method.Sel == 1 {
 			rows = append(append(rows, m.para(m.t("net.addr.manual_hint"))...), row{})
+		}
+		// What this form does not change is told, not lost.
+		if len(c.IPv4.Extra) > 0 {
+			rows = append(rows, m.para(m.t("net.addr.extra", "list", strings.Join(c.IPv4.Extra, ", ")))...)
+		}
+		if c.IPv4.Method == "auto" && len(c.IPv4.DNS) > 0 {
+			rows = append(rows, m.para(m.t("net.addr.own_dns", "list", strings.Join(c.IPv4.DNS, ", ")))...)
 		}
 		rows = append(rows, m.para(m.t("net.addr.intro"))...)
 		return append(rows, row{}, button("next", m.t("tui.next"), "tui.k.next", next))
@@ -160,13 +171,32 @@ func (m *Model) changePage() *page {
 		if c.Ready {
 			rows = append(append(rows, row{}), m.para(m.t("net.addr.how", "url", at(c.Address)))...)
 		}
+		if c.Ready && len(c.Checks) > 0 {
+			rows = append(rows, row{})
+			for _, x := range c.Checks {
+				if x.What == "router" && x.State == "checking" && x.Address == "" {
+					continue // DHCP has only just answered
+				}
+				lv, s := unknown, m.t("net.addr."+x.What+"_wait", "address", x.Address)
+				switch x.State {
+				case "ok":
+					lv, s = ok, m.t("net.addr."+x.What+"_ok", "address", x.Address)
+				case "silent", "none":
+					lv, s = warn, m.t("net.addr."+x.What+"_"+x.State, "address", x.Address)
+				}
+				rows = append(rows, m.para(lv.sign()+" "+s)...)
+			}
+		}
 		rows = append(rows, row{})
 		if c.Ready {
-			if !seen {
+			if !seen && c.Works() {
 				// It is what the person waits for, so it is chosen; but a key
-				// may still be held.
+				// may still be held. Without a router or names the person
+				// chooses: a network without internet is a network too.
 				seen, p.born, p.confirm = true, m.o.Now(), true
 				p.focus = "keep"
+			} else if p.focus == "" {
+				p.focus = "revert"
 			}
 			rows = append(rows, button("keep", m.t("net.addr.keep"), "tui.k.run", func() tea.Cmd {
 				return m.change("POST", "/network/address-change/confirm", nil, nil, func() tea.Cmd { return nil })

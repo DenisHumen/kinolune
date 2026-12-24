@@ -78,6 +78,12 @@ var screens = []struct {
 	{"address", false, func(a *app) { addressForm(a) }},
 	{"address-confirm", false, func(a *app) { addressForm(a); a.press1("next") }},
 	{"address-waiting", false, func(a *app) { addressWaits(a, "waiting", true) }},
+	{"address-silent", false, func(a *app) {
+		setChecks(a, "waiting", true, "silent", "silent")
+		a.open(secNetwork)
+		a.keys("f5")
+		a.run(a.push(a.changePage()))
+	}},
 	{"address-kept", false, func(a *app) { addressWaits(a, "kept", false) }},
 	{"address-returned", false, func(a *app) { addressWaits(a, "returned", false) }},
 	{"help", false, func(a *app) { a.keys("f1") }},

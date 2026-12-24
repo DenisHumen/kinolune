@@ -20,10 +20,16 @@ func addressForm(a *app) {
 	a.typed("address", "192.168.1.30")
 }
 
-func setChange(a *app, state string, ready bool) {
+func setChange(a *app, state string, ready bool) { setChecks(a, state, ready, "ok", "ok") }
+
+func setChecks(a *app, state string, ready bool, router, names string) {
+	checks := []any{map[string]any{"what": "router", "address": "192.168.1.1", "state": router}}
+	if names != "" {
+		checks = append(checks, map[string]any{"what": "names", "state": names})
+	}
 	a.api.Edit("network", func(d map[string]any) {
 		d["address_change"] = map[string]any{"uuid": wired, "device": "enp1s0", "state": state, "method": "manual",
-			"address": "192.168.1.30", "previous": "192.168.1.20", "ready": ready, "expires_in": 45}
+			"address": "192.168.1.30", "previous": "192.168.1.20", "ready": ready, "expires_in": 45, "checks": checks}
 	})
 }
 
@@ -55,7 +61,7 @@ func TestChangeAddress(t *testing.T) {
 		return nil
 	})
 	a.press1("next")
-	a.has("Проверить новые настройки?", "Сервер перейдёт на адрес 192.168.1.30", "> Отмена", "По SSH")
+	a.has("Попробовать новые настройки?", "Сервер перейдёт на адрес 192.168.1.30", "Копирование в общие папки", "> Отмена", "По SSH")
 	a.press1("ok")
 	a.has("Сеть / Новый адрес", "Сервер применяет", "Осталось 45 с")
 	a.hasNot("Оставить новый адрес")
@@ -63,7 +69,7 @@ func TestChangeAddress(t *testing.T) {
 	a.now = a.now.Add(2 * time.Second)
 	a.o.Still = false
 	a.run(a.onTick())
-	a.has("Новый адрес: 192.168.1.30", "Осталось 45 с", "https://192.168.1.30", "> Оставить новый адрес")
+	a.has("Новый адрес: 192.168.1.30", "Осталось 45 с", "https://192.168.1.30", "● Роутер 192.168.1.1 отвечает", "● Сервер находит сайты", "> Оставить новый адрес")
 	a.now = a.now.Add(time.Second)
 	a.has("Осталось 44 с")
 	setChange(a, "kept", false)
@@ -95,6 +101,75 @@ func TestAddressAfterLogin(t *testing.T) {
 	// Nobody confirmed: the page tells it.
 	addressWaits(a, "returned", false)
 	a.has("Вернулись прежние настройки", "192.168.1.20")
+}
+
+// The port has the address, but it is of no use: Enter must not save it.
+func TestAddressWithoutInternet(t *testing.T) {
+	a := home(t, fake.New(t).Home())
+	a.o.Still = false
+	look := func(router, names string) {
+		setChecks(a, "waiting", true, router, names)
+		a.now = a.now.Add(2 * time.Second)
+		a.run(a.onTick())
+	}
+	setChecks(a, "waiting", true, "checking", "checking")
+	a.open(secNetwork)
+	a.keys("f5")
+	a.run(a.push(a.changePage()))
+	a.has("Спрашиваем роутер 192.168.1.1", "Проверяем DNS-серверы", "> Вернуть прежние", "Оставить новый адрес")
+	look("silent", "silent")
+	a.has("▲ Роутер 192.168.1.1 не отвечает", "▲ Сервер не находит сайты", "> Вернуть прежние", "Оставить новый адрес")
+	look("ok", "silent")
+	a.has("● Роутер", "▲ Сервер не находит", "> Вернуть прежние")
+	look("ok", "ok") // it only took longer
+	a.has("● Сервер находит сайты", "> Оставить новый адрес")
+
+	a = home(t, fake.New(t).Home())
+	setChecks(a, "waiting", true, "none", "")
+	a.open(secNetwork)
+	a.keys("f5")
+	a.run(a.push(a.changePage()))
+	a.has("▲ В этих настройках нет роутера", "> Вернуть прежние")
+	setChange(a, "kept", false)
+	a.press1("keep") // a network without internet is a network too
+	a.has("Новый адрес сохранён")
+}
+
+func editWired(a *app, f func(map[string]any)) {
+	a.api.Edit("connections", func(d map[string]any) {
+		for _, x := range d["connections"].([]any) {
+			if c := x.(map[string]any); c["uuid"] == wired {
+				f(c)
+			}
+		}
+	})
+}
+
+// What the form does not change is told.
+func TestAddressStays(t *testing.T) {
+	a := home(t, fake.New(t).Home())
+	editWired(a, func(c map[string]any) {
+		c["ipv4"] = map[string]any{"method": "auto", "dns": []any{"9.9.9.9"}, "extra": []any{"192.168.1.20/24"}}
+	})
+	a.open(secNetwork)
+	a.keys("f5")
+	a.press1("net:" + wired)
+	a.press1("address")
+	a.has("Другие адреса этой сети останутся: 192.168.1.20/24", "При DHCP у сети останутся свои DNS-серверы: 9.9.9.9")
+	// The fixed one is not offered as the one the router gave.
+	a.choose("method")
+	a.keys("space")
+	a.hasNot("[192.168.1.20")
+}
+
+func TestAddressOfPort(t *testing.T) {
+	a := home(t, fake.New(t).Home())
+	editWired(a, func(c map[string]any) { c["address_editable"], c["controller"] = false, "br0" })
+	a.open(secNetwork)
+	a.keys("f5")
+	a.press1("net:" + wired)
+	a.has("Порт входит в br0")
+	a.hasNot("Изменить адрес")
 }
 
 func TestCommandLine(t *testing.T) {

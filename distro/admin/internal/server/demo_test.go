@@ -71,6 +71,10 @@ func TestDemoServer(t *testing.T) {
 func demoEnv(t *testing.T) *env {
 	e := newEnv(t)
 	withAccounts(e)
+	// The demo has one router; any other gateway shows the warnings.
+	e.srv.Network.(*system.NetworkManager).Reach = func(_ context.Context, what, _, address string) (bool, error) {
+		return what == "names" || address == "192.168.1.1", nil
+	}
 	store := &notify.Store{Dir: t.TempDir()}
 	_, _, _ = store.Add(notify.Notice{Key: "smart:sdb", Code: notify.CodeSMART, Level: notify.Warning,
 		Params: map[string]string{"disk": "sdb", "message": "Reallocated sectors: 24 (was 0)"}})

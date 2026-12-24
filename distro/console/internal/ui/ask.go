@@ -96,7 +96,9 @@ func (m *Model) guarded(q question) tea.Cmd {
 		p.rows = func() []row {
 			rows := ask()
 			busy := m.inhibitors(now.Inhibitors)
-			if len(busy) == 0 || q.method != "POST" { // only a restart breaks that work
+			// A new address has its own words: it may break more than what is
+			// listed (copies to shares), and not all of that.
+			if len(busy) == 0 || q.method != "POST" {
 				return rows
 			}
 			return slices.Insert(rows, len(rows)-2, append(busy, row{})...)

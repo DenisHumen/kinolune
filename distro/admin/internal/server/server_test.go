@@ -169,7 +169,7 @@ func newEnv(t *testing.T) *env {
 		Limiter:     auth.NewLimiter(auth.DefaultLimiterConfig, nil),
 		AdminGroups: auth.DefaultAdminGroups,
 		Services:    &system.Systemd{Bus: bus, Journalctl: "/nonexistent/journalctl"},
-		Network:     &system.NetworkManager{Bus: bus},
+		Network:     &system.NetworkManager{Bus: bus, Reach: func(context.Context, string, string, string) (bool, error) { return true, nil }},
 		Firewall:    &system.Firewalld{Bus: bus},
 		Disks:       &system.UDisks{Bus: bus, SystemUUIDs: []string{fakebus.RootUUID}},
 		Power:       &system.Logind{Bus: bus},

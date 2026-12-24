@@ -1,6 +1,17 @@
 {
   "address_change": {
     "address": "192.168.1.30",
+    "checks": [
+      {
+        "address": "192.168.1.1",
+        "state": "ok",
+        "what": "router"
+      },
+      {
+        "state": "ok",
+        "what": "names"
+      }
+    ],
     "connection": "Проводное подключение 1",
     "device": "enp1s0",
     "expires_in": 60,

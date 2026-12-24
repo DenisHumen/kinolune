@@ -988,5 +988,17 @@
   "tui.sh.down": "The management service does not answer, so this is the ordinary log-in.\nThe reason: journalctl -u alpha-admin\nTo restart it: sudo systemctl restart alpha-admin",
   "tui.h.shell": "F3 | command line",
   "tui.ipv6": "IPv6",
-  "net.addr.how_there": "Open {url}, log in and confirm the address there or on the server’s own screen."
+  "net.addr.how_there": "Open {url}, log in and confirm the address there or on the server’s own screen.",
+  "err.address_of_port": "This port belongs to a bridge or a bond, which has the address. Change it there.",
+  "net.addr.port_of": "The port belongs to {name}, which has the address. Change it there.",
+  "net.addr.extra": "Other addresses of this network stay: {list}.",
+  "net.addr.own_dns": "With DHCP the network keeps its own DNS servers: {list}.",
+  "net.addr.q_work": "Copies to shares, playback and an update being downloaded may break off.",
+  "net.addr.router_wait": "Asking the router {address}",
+  "net.addr.router_ok": "The router {address} answers",
+  "net.addr.router_silent": "The router {address} does not answer. Without it the server has no internet.",
+  "net.addr.router_none": "There is no router in these settings: the server will have no internet.",
+  "net.addr.names_wait": "Checking the DNS servers",
+  "net.addr.names_ok": "The server finds sites by name",
+  "net.addr.names_silent": "The server does not find sites by name. Check the gateway and the DNS servers, or the server will get no updates."
 }

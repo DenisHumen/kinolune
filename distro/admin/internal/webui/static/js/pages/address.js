@@ -4,7 +4,7 @@
 // within a minute; this page may lose its connection meanwhile and says so.
 
 import { ApiError, del, post, put } from '../api.js';
-import { alert, button, caption, confirmDialog, errText, formDialog, h, linkButton, num, panel, t } from '../ui.js';
+import { alert, button, caption, confirmDialog, errText, formDialog, h, linkButton, num, panel, status, t } from '../ui.js';
 
 export const pending = (c) => Boolean(c && (c.state === 'applying' || c.state === 'waiting'));
 
@@ -20,7 +20,14 @@ let seen = null;
 /** Asks for new settings of connection `c` on port `d` and starts their trial. */
 export async function changeAddress(ctx, c, d) {
   const now = (c.ipv4 && c.ipv4.method === 'manual') ? c.ipv4 : null;
-  const [addr, prefix] = String((d && d.ipv4 && d.ipv4[0]) || '').split('/');
+  const saved = c.ipv4 || {};
+  const extra = saved.extra || [];
+  const [addr, prefix] = String(((d && d.ipv4) || []).find((a) => !extra.includes(a)) || '').split('/');
+  // What this form does not change is told, not lost.
+  const stays = [
+    extra.length ? t('net.addr.extra', { list: extra.join(', ') }) : '',
+    saved.method === 'auto' && saved.dns && saved.dns.length ? t('net.addr.own_dns', { list: saved.dns.join(', ') }) : '',
+  ];
   const manual = (v) => v.method === 'manual';
   const v6 = [{ value: 'auto', label: t('net.addr.v6_auto') }, { value: 'disabled', label: t('net.method.disabled') }];
   // A setting this form does not have stays as it is.
@@ -30,7 +37,7 @@ export async function changeAddress(ctx, c, d) {
   const r = await formDialog({
     title: t('net.addr.title'), intro: t('net.addr.intro'), testid: 'address-form',
     fields: [
-      { name: 'method', label: t('net.col.ipv4'), type: 'select', value: now ? 'manual' : 'auto', testid: 'address-method',
+      { name: 'method', label: t('net.col.ipv4'), type: 'select', value: now ? 'manual' : 'auto', testid: 'address-method', hint: stays.filter(Boolean).join(' '),
         options: [{ value: 'auto', label: t('net.method.auto') }, { value: 'manual', label: t('net.method.manual') }] },
       { name: 'address', label: t('net.col.address'), value: now ? now.address : addr, show: manual, testid: 'address-address', attrs: { inputmode: 'decimal' } },
       { name: 'prefix', label: t('net.addr.prefix'), value: String((now && now.prefix) || prefix || 24), show: manual, testid: 'address-prefix',
@@ -63,7 +70,7 @@ export async function changeAddress(ctx, c, d) {
   });
   if (!r || !ctx.alive()) return;
   const text = r.body.ipv4.address ? t('net.addr.q_manual', { address: r.body.ipv4.address }) : t('net.addr.q_auto');
-  if (!(await confirmDialog({ title: t('net.addr.q'), text, extra: h('p', t('net.addr.q_after')), ok: t('net.addr.try'), danger: true, testid: 'confirm-address' }))) return;
+  if (!(await confirmDialog({ title: t('net.addr.q'), text, extra: [h('p', t('net.addr.q_work')), h('p', t('net.addr.q_after'))], ok: t('net.addr.try'), danger: true, testid: 'confirm-address' }))) return;
   if (!ctx.alive()) return;
   const got = await put(path, { ...r.body, confirm: r.token }, { label });
   if (got && got.address_change) note(got.address_change);
@@ -74,6 +81,13 @@ export async function changeAddress(ctx, c, d) {
 
 function note(change) {
   seen = { change, until: Date.now() + (change.expires_in || 0) * 1000 };
+}
+
+/** "✓ The router 192.168.1.1 answers" and the other answers of the checks. */
+function checkLine(x) {
+  const level = { ok: 'ok', silent: 'warn', none: 'warn' }[x.state] || 'unknown';
+  const word = { ok: 'ok', silent: 'silent', none: 'none' }[x.state] || 'wait';
+  return h('p', { 'data-testid': `address-${x.what}`, 'data-state': x.state }, status(level, t(`net.addr.${x.what}_${word}`, { address: x.address || '' })));
 }
 
 /** The panel of the trial and of its end; an empty node without one. */
@@ -100,7 +114,7 @@ export function addressPanel(ctx, hostname) {
       note(c);
     }
     const show = seen && (pending(seen.change) || ended) ? seen.change : null;
-    const next = JSON.stringify(show && [show.state, show.address, show.ready, lost]);
+    const next = JSON.stringify(show && [show.state, show.address, show.ready, show.checks, lost]);
     count();
     if (next === sig) return;
     sig = next;
@@ -122,8 +136,13 @@ export function addressPanel(ctx, hostname) {
       parts.push(alert('warn', h('strong', { 'data-testid': 'address-head' }, head), h('p', left)));
       if (show.address) parts.push(h('p', lost ? t('net.addr.how_there', { url: url(show.address) }) : t('net.addr.how', { url: url(show.address) })));
       else if (byName) parts.push(h('p', t('net.addr.find', { url: byName })));
+      // A port takes any address: the person sees what works with it.
+      const checks = (show.ready && !lost && show.checks) || [];
+      // DHCP has only just answered: its router is not known yet.
+      parts.push(...checks.filter((x) => x.what !== 'router' || x.address || x.state === 'none').map(checkLine));
+      const works = checks.every((x) => x.state === 'ok');
       parts.push(h('div.row',
-        show.ready && !lost ? button({ label: t('net.addr.keep'), kind: 'primary', testid: 'address-keep',
+        show.ready && !lost ? button({ label: t('net.addr.keep'), kind: works ? 'primary' : undefined, testid: 'address-keep',
           onClick: act(() => post('/api/v1/network/address-change/confirm', undefined, { label: t('net.addr.keep') })) }) : null,
         lost ? null : button({ label: t('net.addr.revert'), testid: 'address-revert',
           onClick: act(() => del('/api/v1/network/address-change', undefined, { label: t('net.addr.revert') })) }),

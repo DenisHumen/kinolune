@@ -257,6 +257,8 @@ func (m *Model) connectionPage(uuid string) *page {
 			rows = append(rows, button("change", more(m.t("net.addr.waiting")), "tui.k.open", func() tea.Cmd { return m.push(m.changePage()) }))
 		} else if c.Edit {
 			rows = append(rows, button("address", more(m.t("net.addr.change")), "tui.k.open", func() tea.Cmd { return m.push(m.addressPage(c, d)) }))
+		} else if c.Controller != "" {
+			rows = append(append(rows, m.para(m.t("net.addr.port_of", "name", c.Controller))...), row{})
 		}
 		return append(rows, button("down", more(m.t("net.down")), "tui.k.run", func() tea.Cmd {
 			return m.push(m.ask(func() string { return m.t("net.down_named", "name", c.ID) + "?" },

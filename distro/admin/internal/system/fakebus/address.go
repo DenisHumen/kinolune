@@ -63,6 +63,19 @@ func (f *Fake) Profile(uuid string, disk bool) map[string]map[string]dbus.Varian
 	return nil
 }
 
+// EditProfile changes the profile of a network and gives its port the result,
+// as an administrator with nmcli would (before the test talks to it).
+func (f *Fake) EditProfile(uuid string, edit func(map[string]map[string]dbus.Variant)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range nmConns {
+		if c.uuid == uuid {
+			edit(f.nm.mem[c.path])
+			f.applyLocked(c.device)
+		}
+	}
+}
+
 // ForgetCheckpoints is a restart of NetworkManager: the profiles in memory
 // stay (they are files in /run), the checkpoints do not.
 func (f *Fake) ForgetCheckpoints() {

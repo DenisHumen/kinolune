@@ -289,8 +289,12 @@ export async function iface(main, ctx) {
       onClick: () => changeAddress(ctx, active(ctx.store), findDev(ctx.store.data('network'))),
     });
     const pnl = panel({ title: t('net.details'), testid: 'iface-summary', tools: change }, slot);
-    content.append(addressPanel(ctx, () => hostOf(ctx)), pnl);
+    const partOf = h('p.caption', { hidden: true, 'data-testid': 'iface-controller' });
+    content.append(addressPanel(ctx, () => hostOf(ctx)), pnl, partOf);
     ctx.watch(['connections', 'network'], (s) => {
+      const part = ((s.data('connections') || {}).connections || []).find((c) => c.device === name && c.controller);
+      partOf.hidden = !part;
+      partOf.textContent = part ? t('net.addr.port_of', { name: part.controller }) : '';
       change.hidden = !active(s) || pending((s.data('network') || {}).address_change);
     });
     let shown = null;

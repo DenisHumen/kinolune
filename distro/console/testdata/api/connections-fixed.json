@@ -11,6 +11,9 @@
         "dns": [
           "192.168.1.1"
         ],
+        "extra": [
+          "192.168.1.31/24"
+        ],
         "gateway": "192.168.1.1",
         "method": "manual",
         "prefix": 24
@@ -24,6 +27,7 @@
       "active": false,
       "address_editable": false,
       "autoconnect": false,
+      "controller": "br0",
       "id": "HomeWiFi",
       "ipv4": {
         "method": "auto"
