@@ -9,12 +9,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart'
     show Navigator, PageRouteBuilder, SizedBox, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/app_links.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/twitch/twitch_channel_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:pa_player/pa_player.dart' show PlayerScreen, PlayerScreenState;
 
 import 'support/test_app.dart';
 
@@ -89,8 +92,21 @@ void main() {
       expect((AppLink.parse('kinolune://item/m1/')! as ItemLink).id, 'm1');
     });
 
+    test('continue names no title (UI-077)', () {
+      expect(AppLink.parse('kinolune://continue'), isA<ContinueLink>());
+    });
+
+    test('a link of Siri keeps every sign (UI-077)', () {
+      // SystemLink in darwin/SystemIndex/TitleCatalog.swift.
+      final item = AppLink.parse('kinolune://item/show%3Aa%20b%2Fc');
+      expect((item! as ItemLink).id, 'show:a b/c');
+      final search = AppLink.parse('kinolune://search?q=a%2Bb%20%26%20c');
+      expect((search! as SearchLink).query, 'a+b & c');
+    });
+
     test('other schemes and hosts are not links', () {
       for (final bad in [
+        'kinolune://continue/m1',
         'projectalpha://item/1',
         'https://example.org/item/1',
         'kinolune://unknown/1',
@@ -244,6 +260,48 @@ void main() {
       expect(_shell(t).section, Section.home);
       expect(find.byType(MovieDetailScreen), findsOneWidget);
       expect(find.text('Harbor Lights'), findsWidgets);
+    });
+
+    testWidgets('continue plays what was started last', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final services = await demoServices();
+      await services.library.saveProgress(
+        Progress(
+          itemId: 'movie-harbor-lights',
+          positionMs: 1800000,
+          durationMs: 6000000,
+          updatedAt: DateTime(2100),
+        ),
+      );
+      await t.pumpWidget(testApp(services, section: Section.movies));
+      await settle(t);
+      openAppLink(_shell(t), const ContinueLink()).ignore();
+      await settle(t);
+      expect(_shell(t).section, Section.home);
+      final player = t.state<PlayerScreenState>(find.byType(PlayerScreen));
+      expect(player.request.title, 'Harbor Lights');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+
+    testWidgets('continue with nothing started opens Home', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final library = FakeLibrary.items(const [
+        LibraryItem(
+          id: 'm1',
+          kind: ItemKind.movie,
+          title: 'One',
+          filePath: '/media/m1.mkv',
+        ),
+      ]);
+      await t.pumpWidget(
+        testApp(await demoServices(library: library), section: Section.movies),
+      );
+      await settle(t);
+      openAppLink(_shell(t), const ContinueLink()).ignore();
+      await settle(t);
+      expect(_shell(t).section, Section.home);
+      expect(find.byType(PlayerScreen), findsNothing);
     });
 
     testWidgets('unknown item: nothing happens', (t) async {

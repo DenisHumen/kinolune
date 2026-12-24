@@ -473,6 +473,11 @@ class PlayerScreenState extends State<PlayerScreen>
   bool get _isDesktop =>
       !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS);
 
+  /// Systems with a menu bar, where ⌘ combinations are its shortcuts.
+  static bool get _menuBarPlatform =>
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
   // ---- PLAY-AND-008: media session and picture-in-picture -----------------
 
   late final MediaSessionClaim _sessionClaim;
@@ -506,6 +511,15 @@ class PlayerScreenState extends State<PlayerScreen>
     _sessionClaim = (widget.mediaSession ?? SystemMediaSession.instance).claim(
       _onSessionCommand,
       debugLabel: 'video',
+      controls: MediaSessionControls(
+        seekBy: ({required forward}) =>
+            seekBy(forward ? widget.seekStep : -widget.seekStep),
+        canSeek: _menuCanSeek,
+        openAudio: () => _menuPanel(OsdPanel.audio),
+        openSubtitles: () => _menuPanel(OsdPanel.subtitles),
+        changeVolume: (by) => setVolume(engine.state.value.volume + by),
+        toggleMute: toggleMute,
+      ),
     );
     pip = widget.pip ?? SystemPip.instance;
     pip.dismissals.addListener(_onPipDismissed);
@@ -551,6 +565,22 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   bool get _live => widget.liveBar != null;
+
+  bool _menuCanSeek() {
+    if (widget.canSeek?.call() == false) return false;
+    return _live
+        ? widget.onLiveSeek != null
+        : engine.state.value.duration > Duration.zero;
+  }
+
+  /// Audio and Subtitles of the menu bar (UI-081): the panel opens, the
+  /// same item closes it.
+  Future<void> _menuPanel(OsdPanel panel) async {
+    if (playbackError != null) return;
+    if (osd.panel == panel) return closePanel();
+    if (pip.window && pip.active.value) await leaveMiniWindow();
+    if (mounted && !_closing) osd.openPanel(panel);
+  }
 
   /// Publishes the playback to the system: the media session's state and
   /// whether leaving the app enters PiP (only while a picture plays).
@@ -2009,6 +2039,10 @@ class PlayerScreenState extends State<PlayerScreen>
       return KeyEventResult.handled;
     }
     sleepTimer.userInput();
+    // UI-081: ⌘ and a key belong to the menu bar (Mac, iPad): ⌘P is not P.
+    if (_menuBarPlatform && HardwareKeyboard.instance.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
     if (sleepTimer.warning &&
         !wasVisible &&
         (k == LogicalKeyboardKey.select ||

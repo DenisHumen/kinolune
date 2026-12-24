@@ -8,9 +8,21 @@ class SceneDelegate: FlutterSceneDelegate {
     options connectionOptions: UIScene.ConnectionOptions
   ) {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
+    WindowControls.shared.limit(scene)
     LaunchLinks.shared.open(connectionOptions.urlContexts)
+    // UI-077: a title found in Spotlight.
+    connectionOptions.userActivities.compactMap(SystemLink.of).forEach(SystemLink.open)
     // UI-078: a quick action of the icon that starts the app.
     if let item = connectionOptions.shortcutItem { QuickActions.shared.perform(item) }
+  }
+
+  // UI-077: the same while the app runs.
+  override func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    guard let link = SystemLink.of(userActivity) else {
+      super.scene(scene, continue: userActivity)
+      return
+    }
+    SystemLink.open(link)
   }
 
   // UI-078: a quick action while the app runs.
@@ -37,6 +49,12 @@ class SceneDelegate: FlutterSceneDelegate {
 /// Dart already runs in an engine without a screen, and this one shows it: an
 /// engine of its own would open the library and the download queue twice.
 final class MainViewController: FlutterViewController {
+  // UI-081: the buttons of an iPad window over the corner.
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    WindowControls.shared.update(view)
+  }
+
   required init(coder: NSCoder) {
     if let engine = BackgroundDownloads.shared.headlessEngine, engine.viewController == nil {
       super.init(engine: engine, nibName: nil, bundle: nil)

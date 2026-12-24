@@ -39,6 +39,11 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneTransparency") {
       SystemTransparency.shared.attach(registrar.messenger())
     }
+    // UI-081: the menu bar of an iPad, and the buttons of its window.
+    if let registrar = registry.registrar(forPlugin: "KinoluneAppMenu") {
+      AppMenu.shared.attach(registrar.messenger())
+      WindowControls.shared.attach(registrar.messenger())
+    }
     // UI-050: the remote in the Dynamic Island.
     if let registrar = registry.registrar(forPlugin: "KinoluneRemoteIsland") {
       RemoteIsland.shared.attach(registrar.messenger())
@@ -50,6 +55,10 @@ import UserNotifications
     // UI-040: «Continue Watching» on the home screen.
     if let registrar = registry.registrar(forPlugin: "KinoluneContinueWidget") {
       ContinueWidgetBridge.shared.attach(registrar.messenger())
+    }
+    // UI-077: the library for Siri, Shortcuts and Spotlight.
+    if let registrar = registry.registrar(forPlugin: "KinoluneSystemIndex") {
+      SystemIndexBridge.shared.attach(registrar.messenger())
     }
     // UI-078: the quick actions of the icon and the button of Control Center.
     if let registrar = registry.registrar(forPlugin: "KinoluneQuickActions") {
@@ -63,6 +72,17 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneDownloads") {
       BackgroundDownloads.shared.attach(registrar.messenger())
     }
+  }
+
+  // UI-081: the menu bar and the shortcuts under ⌘.
+  override func buildMenu(with builder: any UIMenuBuilder) {
+    super.buildMenu(with: builder)
+    AppMenu.shared.build(with: builder)
+  }
+
+  override func validate(_ command: UICommand) {
+    super.validate(command)
+    AppMenu.shared.validate(command)
   }
 
   // SUB-013: the APNs device token.
