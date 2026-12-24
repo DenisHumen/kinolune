@@ -347,7 +347,13 @@ void main() {
     expect(_key('health-storage-ok'), findsOneWidget);
     expect(_key('health-sync-ok'), findsOneWidget);
     expect(_key('health-updates-ok'), findsOneWidget);
-    expect(find.text(en.healthLevelOk), findsNWidgets(4));
+    // A word for a screen reader, not only a sign.
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == en.healthLevelOk,
+      ),
+      findsNWidgets(4),
+    );
     expect(_key('health-sources-fix'), findsNothing);
     await _close(t);
   });
@@ -429,7 +435,7 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('TV: focus starts on «Проверить снова» and reaches «Исправить»', (
+  testWidgets('TV: the remote waits at the one «Исправить», the rest is near', (
     t,
   ) async {
     setSurface(t, const Size(960, 540), dpr: 2);
@@ -440,12 +446,13 @@ void main() {
       'authentication failed',
     );
     await _open(t, s, formFactor: FormFactor.tv);
-    expect(_focusedIn('health-check'), isTrue);
-    // Down from the summary reaches the red line's «Исправить».
-    for (var i = 0; i < 4 && !_focusedIn('health-sources-fix'); i++) {
-      await pressKey(t, LogicalKeyboardKey.arrowDown);
-    }
+    // One main action: what is wrong most.
     expect(_focusedIn('health-sources-fix'), isTrue);
+    for (var i = 0; i < 4 && !_focusedIn('health-details'); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowRight);
+      await pressKey(t, LogicalKeyboardKey.arrowDown, times: 5);
+    }
+    expect(_focusedIn('health-details'), isTrue);
     expect(t.takeException(), isNull);
     await _close(t);
   });

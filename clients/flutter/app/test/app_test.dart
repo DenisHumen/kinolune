@@ -207,17 +207,10 @@ void main() {
       final services = await demoServices(advancedSettings: true);
       await tester.pumpWidget(testApp(services, section: Section.settings));
       await settle(tester);
-      final field = find.widgetWithText(
-        TextField,
-        'TMDB API key (v3) or read access token',
-      );
-      // Below the fold of the Settings list: scroll it to the middle.
-      await Scrollable.ensureVisible(tester.element(field), alignment: .5);
-      await tester.pump();
+      await openSettingsKeys(tester);
+      final field = find.byKey(const ValueKey('settings-tmdb-key'));
       await tester.enterText(field, 'abc123');
-      // The first «Save» is TMDB's; the second saves the META-012 keys.
-      await tester.tap(find.text('Save').first);
-      await settle(tester, 3);
+      await leaveField(tester);
       expect(await services.tmdbKey(), 'abc123');
       expect(await services.library.tmdbApiKey(), 'abc123');
     });
@@ -229,6 +222,7 @@ void main() {
       final services = await demoServices(advancedSettings: true);
       await tester.pumpWidget(testApp(services, section: Section.settings));
       await settle(tester);
+      await openSettingsKeys(tester);
       final tvdb = find.byKey(const ValueKey('settings-tvdb-key'));
       await Scrollable.ensureVisible(tester.element(tvdb), alignment: .5);
       await tester.pump();
@@ -237,13 +231,12 @@ void main() {
         find.byKey(const ValueKey('settings-fanart-key')),
         'fanart-key',
       );
-      await tester.tap(find.byKey(const ValueKey('settings-extra-keys-save')));
-      await settle(tester, 3);
+      await leaveField(tester);
       final keys = await services.extraProviderKeys();
       expect(keys.tvdb, 'tvdb-key');
       expect(keys.tvdbPin, isNull);
       expect(keys.fanart, 'fanart-key');
-      expect(find.text('Keys saved'), findsOneWidget);
+      expect(find.text('Saved'), findsOneWidget);
     });
 
     testWidgets('saves the AniDB account in the secure store (META-011)', (

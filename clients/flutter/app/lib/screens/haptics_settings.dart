@@ -30,7 +30,6 @@ class HapticsSettingsSection extends StatelessWidget {
       key: const ValueKey('settings-section-haptics'),
       icon: Icons.vibration_rounded,
       title: l.settingsHapticsTitle,
-      subtitle: l.settingsHapticsSubtitle,
       children: [
         ValueListenableBuilder<bool>(
           valueListenable: haptics.enabled,

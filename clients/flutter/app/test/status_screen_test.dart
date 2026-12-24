@@ -156,6 +156,15 @@ Future<void> _open(
   await settle(t, 6);
 }
 
+/// The page of the log (DSN-054).
+Future<void> _openLog(WidgetTester t) async {
+  final row = find.byKey(const ValueKey('status-log-open'));
+  await t.ensureVisible(row);
+  await settle(t, 3);
+  await t.tap(row);
+  await settle(t, 8);
+}
+
 Future<void> _close(WidgetTester t) async {
   await t.pumpWidget(const SizedBox());
   await settle(t, 2);
@@ -179,7 +188,7 @@ bool _focusedIn(String k) {
 Future<void> _reveal(
   WidgetTester t,
   Finder f, {
-  String list = 'status-main',
+  String list = 'status-list',
 }) async {
   if (f.evaluate().isEmpty) {
     await t.dragUntilVisible(f, _key(list), const Offset(0, -200));
@@ -239,7 +248,7 @@ void main() {
     final s = await _services();
     s.locale.value = const Locale('en');
     await _open(t, s);
-    expect(_key('status-wide'), findsOneWidget);
+    expect(_key('status-list'), findsOneWidget);
     expect(find.text(en.statusVersionMpv), findsOneWidget);
     expect(find.text('0.40.0'), findsOneWidget);
     expect(find.text('3.50.4'), findsOneWidget);
@@ -274,17 +283,17 @@ void main() {
     await t.tap(_key('status-log-keep'));
     await settle(t, 6);
     expect(backend.state.enabled, isTrue);
+    expect(find.text(en.statusLogLines(5)), findsOneWidget);
+    // DSN-054: the log has a page of its own.
+    await _openLog(t);
     expect(_key('status-log-view'), findsOneWidget);
     expect(find.text(_log[0]), findsOneWidget);
-    expect(find.text(en.statusLogLines(5)), findsOneWidget);
 
-    await _reveal(t, _key('status-log-errors'));
     await t.tap(_key('status-log-errors'));
     await settle(t, 3);
     expect(find.text(_log[0]), findsNothing);
     expect(find.text(_log[3]), findsOneWidget);
 
-    await _reveal(t, _key('status-log-copy'));
     String? copied;
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -298,6 +307,8 @@ void main() {
     await t.tap(_key('status-log-copy'));
     await settle(t, 3);
     expect(copied, '${_log[2]}\n${_log[3]}');
+    await t.tap(find.byTooltip(en.commonBack).hitTestable());
+    await settle(t, 8);
 
     final row = _key('status-crash-${_crash.name}');
     await _reveal(t, row);
@@ -326,7 +337,7 @@ void main() {
     await _open(t, s);
     final first = s.managedSources.first;
     final row = _key('status-speed-${first.id}');
-    await _reveal(t, row, list: 'status-side');
+    await _reveal(t, row);
     expect(find.textContaining(en.statusSpeedNever), findsWidgets);
     await t.tap(row);
     await settle(t, 6);
@@ -344,8 +355,7 @@ void main() {
     setSurface(t, const Size(390, 844), dpr: 2);
     final s = await _services();
     await _open(t, s, formFactor: FormFactor.phone);
-    expect(_key('status-narrow'), findsOneWidget);
-    expect(_key('status-wide'), findsNothing);
+    expect(_key('status-list'), findsOneWidget);
     expect(_key('status-export-button'), findsOneWidget);
     expect(t.takeException(), isNull);
     await _close(t);
@@ -364,7 +374,7 @@ void main() {
     Diagnostics.instance = Diagnostics(backend);
     final s = await _services();
     await _open(t, s, formFactor: FormFactor.tv);
-    expect(_key('status-wide'), findsOneWidget);
+    expect(_key('status-list'), findsOneWidget);
     expect(_focusedIn('status-export-button'), isTrue);
     await pressKey(t, LogicalKeyboardKey.arrowDown);
     expect(FocusManager.instance.primaryFocus, isNot(isNull));
@@ -372,8 +382,8 @@ void main() {
 
     // The log box: opened at its end, the arrows scroll it, at the top
     // the arrow moves focus on.
+    await _openLog(t);
     final box = _key('status-log-view');
-    await _reveal(t, box);
     Focus.of(t.element(box)).requestFocus();
     await settle(t, 2);
     ScrollPosition pos() => t
@@ -466,7 +476,7 @@ void main() {
           await capture(t, '02-crash-report-desktop');
         }
         if (name == 'phone') {
-          await _reveal(t, _key('status-log-view'), list: 'status-narrow');
+          await _openLog(t);
           await capture(t, '02-status-phone-log');
         }
         await _close(t);

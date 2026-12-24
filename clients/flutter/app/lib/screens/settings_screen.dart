@@ -988,6 +988,7 @@ class _GroupBody extends StatelessWidget {
         // rare sections only shows them straight away.
         final more = hidden.isEmpty || open.contains(group);
         return SettingsPageTitle(
+          key: ValueKey('settings-body-${group.name}'),
           title: group.title(l),
           child: SettingsAdvancedScope(
             open: more,
@@ -1012,7 +1013,7 @@ class _GroupBody extends StatelessWidget {
                     padding: EdgeInsets.only(bottom: d.isTv ? 22 : 28),
                     child: SettingsRows(
                       child: SettingsSwitchTile(
-                        key: const ValueKey('settings-advanced'),
+                        key: ValueKey('settings-advanced-${group.name}'),
                         icon: Icons.tune,
                         title: l.settingsGroupMore,
                         subtitle: l.settingsGroupMoreSubtitle(
@@ -1712,21 +1713,23 @@ class _ScanTile extends StatelessWidget {
     );
   }
 
-  static String _recognised(AppLocalizations l, RecognitionStatus s) {
+  /// What recognition is doing, then what waits for it.
+  static (String, String?) _recognised(
+    AppLocalizations l,
+    RecognitionStatus s,
+  ) {
     final progress = s.progress;
-    if (s.running && progress != null) return scanStatusText(l, progress);
-    if (s.running) {
-      return [
-        l.settingsRecognitionRunning,
-        if (s.waiting > 0) l.settingsRecognitionWaiting(s.waiting),
-      ].join(' · ');
+    if (s.running && progress != null) {
+      return (scanStatusText(l, progress), null);
     }
-    return [
-      s.waiting > 0
-          ? l.settingsRecognitionWaiting(s.waiting)
-          : l.settingsRecognitionDone,
-      if (s.worksFailed > 0) l.settingsRecognitionRetry(s.worksFailed),
-    ].join(' · ');
+    final waiting = s.waiting > 0
+        ? l.settingsRecognitionWaiting(s.waiting)
+        : null;
+    if (s.running) return (l.settingsRecognitionRunning, waiting);
+    return (
+      waiting ?? l.settingsRecognitionDone,
+      s.worksFailed > 0 ? l.settingsRecognitionRetry(s.worksFailed) : null,
+    );
   }
 
   @override
@@ -1792,12 +1795,14 @@ class _ScanTile extends StatelessWidget {
                               style: theme.labelSmall,
                             ),
                             Text(
-                              _recognised(l, s),
+                              _recognised(l, s).$1,
                               key: const ValueKey(
                                 'settings-recognition-status',
                               ),
                               style: theme.labelSmall,
                             ),
+                            if (_recognised(l, s).$2 case final more?)
+                              Text(more, style: theme.labelSmall),
                           ],
                         ),
                 ),

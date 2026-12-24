@@ -47,10 +47,17 @@ class PlayerUnavailableView extends StatelessWidget {
                   PlayerMessage(
                     icon: Icons.videocam_off_outlined,
                     title: s.playerUnavailable,
-                    hint: [
-                      s.playerUnavailableHint,
-                      if (name.isNotEmpty) name,
-                    ].join('\n\n'),
+                    hint: s.playerUnavailableHint,
+                    below: name.isEmpty
+                        ? null
+                        : Text(
+                            name,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: PaTokens.textSecondary),
+                          ),
                     actions: [
                       PromptButton(
                         key: const ValueKey('player-unavailable-close'),

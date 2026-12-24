@@ -398,26 +398,23 @@ class NextPrompt extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(text: heading),
-              if (countdown != null)
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: Text(
-                    '  ·  $countdown',
-                    key: const ValueKey('up-next-countdown'),
-                    style: theme.bodyMedium?.copyWith(
-                      color: PaTokens.text,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
+        Wrap(
+          spacing: 8,
+          children: [
+            Text(
+              heading,
+              style: theme.bodyMedium?.copyWith(color: PaTokens.text),
+            ),
+            if (countdown case final c?)
+              Text(
+                c,
+                key: const ValueKey('up-next-countdown'),
+                style: theme.bodyMedium?.copyWith(
+                  color: PaTokens.textSecondary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-            ],
-          ),
-          style: theme.bodyMedium?.copyWith(color: PaTokens.text),
+              ),
+          ],
         ),
         const SizedBox(height: 4),
         Text(

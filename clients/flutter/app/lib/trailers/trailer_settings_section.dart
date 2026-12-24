@@ -60,7 +60,6 @@ class _TrailerSettingsSectionState extends State<TrailerSettingsSection> {
       key: const ValueKey('settings-section-trailers'),
       icon: Icons.movie_outlined,
       title: l.settingsTrailersTitle,
-      subtitle: l.settingsTrailersSubtitle,
       children: [
         SettingsChoiceTile<TrailerAutoplay>(
           key: const ValueKey('settings-trailers-autoplay'),

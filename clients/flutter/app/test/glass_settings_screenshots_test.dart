@@ -22,6 +22,7 @@ import 'package:kinolune/diagnostics/status_screen.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/about_screen.dart';
@@ -32,6 +33,7 @@ import 'package:kinolune/screens/subtitle_settings_screen.dart';
 import 'package:kinolune/screens/track_settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show
@@ -42,6 +44,9 @@ import 'package:pa_design/pa_design.dart'
         PaRoomField,
         PaRoomShader,
         PaSpectral;
+
+import 'package:pa_player/pa_player.dart' hide SubtitleSettings;
+import 'package:pa_player/testing.dart';
 
 import 'support/fake_trakt.dart';
 import 'support/test_app.dart';
@@ -103,6 +108,20 @@ class _Diag implements DiagnosticsBackend {
     'ffmpeg': 'n8.0',
     'sqlite': '3.50.4',
   };
+}
+
+/// A bright frame that "plays".
+class _FilmEngine extends FakePlayerEngine {
+  _FilmEngine() : super(loadedDuration: const Duration(minutes: 12));
+
+  @override
+  Widget buildVideo(BuildContext context, {BoxFit fit = BoxFit.contain}) =>
+      SizedBox.expand(
+        child: Image.asset(
+          'assets/demo-films/sintel-backdrop.jpg',
+          fit: BoxFit.cover,
+        ),
+      );
 }
 
 /// The offline folder with 3 GB left.
@@ -442,6 +461,153 @@ void main() {
       await _push(t, const SettingsKeysScreen());
       await _frame(t, 'words-keys-$name');
       await _done(t, s);
+    });
+  }
+
+  // What the player asks and says over a bright film.
+  for (final (name, ff, size, dpr) in [
+    ..._targets,
+    ('phone-side', FormFactor.phone, const Size(844, 390), 2.0),
+    ('phone-uk-200', FormFactor.phone, const Size(360, 780), 2.0),
+  ]) {
+    final tv = ff == FormFactor.tv;
+    final large = name.endsWith('200');
+
+    Future<(_FilmEngine, PlayerScreenState)> play(
+      WidgetTester t, {
+      SkipMode mode = SkipMode.auto,
+      int at = 31000,
+      bool next = false,
+    }) async {
+      setSurface(t, size, dpr: dpr);
+      if (large) {
+        t.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      }
+      final engine = _FilmEngine();
+      PaTokens.fontFamily = kFontFamily;
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: screenshotKey,
+          child: WidgetsApp(
+            color: const Color(0xFF000000),
+            debugShowCheckedModeBanner: false,
+            locale: Locale(large ? 'uk' : 'ru'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            onGenerateRoute: (_) => PageRouteBuilder<void>(
+              pageBuilder: (_, _, _) => PlayerScreen(
+                tvLayout: tv,
+                skipMode: mode,
+                upNextCountdown: const Duration(seconds: 10),
+                request: PlayRequest(
+                  uri: '/m/1.mkv',
+                  title: 'Caminandes',
+                  startPositionMs: at,
+                  skipSegments: const [
+                    SkipSegment(
+                      kind: SkipKind.intro,
+                      start: Duration(seconds: 30),
+                      end: Duration(seconds: 90),
+                    ),
+                  ],
+                ),
+                onProgress: (_, _) {},
+                engineFactory: ({bool video = true}) => engine,
+                loadNext: !next
+                    ? null
+                    : () async => UpNextItem(
+                        request: const PlayRequest(
+                          uri: '/m/2.mkv',
+                          title: 'Caminandes · S1 E2 · Gran Dillama',
+                        ),
+                        onProgress: (_, _) {},
+                        picture: (_) => Image.asset(
+                          'assets/demo-films/caminandes-s1e2.jpg',
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await settle(t, 8);
+      return (engine, t.state<PlayerScreenState>(find.byType(PlayerScreen)));
+    }
+
+    film('player prompts, $name', (t) async {
+      final (engine, state) = await play(t);
+      engine.advance(const Duration(seconds: 2));
+      state.osd.show();
+      await settle(t, 12);
+      await _frame(t, 'player-skip-$name');
+      state.osd.hide();
+      await settle(t, 6);
+      await _frame(t, 'player-skip-alone-$name');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 3);
+
+      final (_, ending) = await play(t, next: true, at: 60000);
+      ending.upNext.show(
+        UpNextItem(
+          request: const PlayRequest(
+            uri: '/m/2.mkv',
+            title: 'Caminandes · S1 E2 · Gran Dillama',
+          ),
+          onProgress: (_, _) {},
+          picture: (_) => Image.asset(
+            'assets/demo-films/caminandes-s1e2.jpg',
+            fit: BoxFit.cover,
+          ),
+        ),
+      );
+      ending.osd.show();
+      await settle(t, 40);
+      await _frame(t, 'player-next-$name');
+      ending.upNext.hide();
+      ending.sleepTimer.stillWatchingAfter = 1;
+      ending.sleepTimer.autoAdvanced();
+      await settle(t, 6);
+      await _frame(t, 'player-still-$name');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 3);
+
+      final (failing, _) = await play(t);
+      failing.emit(
+        (s) => s.copyWith(
+          error: const PlaybackError(PlaybackErrorCode.openFailed, 'no file'),
+        ),
+      );
+      await settle(t, 12);
+      await _frame(t, 'player-error-$name');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 3);
+    });
+
+    if (large) continue;
+    film('no player engine, $name', (t) async {
+      setSurface(t, size, dpr: dpr);
+      PaTokens.fontFamily = kFontFamily;
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: screenshotKey,
+          child: WidgetsApp(
+            color: const Color(0xFF000000),
+            debugShowCheckedModeBanner: false,
+            locale: const Locale('ru'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            onGenerateRoute: (_) => PageRouteBuilder<void>(
+              pageBuilder: (_, _, _) =>
+                  PlayerUnavailableView(title: 'Caminandes', onBack: () {}),
+            ),
+          ),
+        ),
+      );
+      await settle(t, 8);
+      await _frame(t, 'player-unavailable-$name');
+      await t.pumpWidget(const SizedBox());
     });
   }
 }

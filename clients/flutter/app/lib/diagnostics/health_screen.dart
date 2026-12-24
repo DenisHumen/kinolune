@@ -353,9 +353,14 @@ class _HealthScreenState extends State<HealthScreen> {
   Timer? _settle;
   static const _lines = 4;
 
+  final _fixNode = FocusNode(debugLabel: 'health-fix');
+  final _checkNode = FocusNode(debugLabel: 'health-check');
+
   @override
   void dispose() {
     _settle?.cancel();
+    _fixNode.dispose();
+    _checkNode.dispose();
     super.dispose();
   }
 
@@ -419,6 +424,7 @@ class _HealthScreenState extends State<HealthScreen> {
       if (mounted) {
         setState(() => _checking = false);
         _settleLines();
+        _aim();
       }
     }
   }
@@ -447,6 +453,18 @@ class _HealthScreenState extends State<HealthScreen> {
     ];
   }
 
+  /// On a TV the remote waits at the button for what was found, unless it
+  /// was moved on.
+  void _aim() {
+    if (!KDensity.of(context).isTv) return;
+    final before = FocusScope.of(context).focusedChild;
+    if (before != null && before != _checkNode) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !(ModalRoute.isCurrentOf(context) ?? true)) return;
+      (_fixNode.context != null ? _fixNode : _checkNode).requestFocus();
+    });
+  }
+
   /// What [HealthItem.fix] does.
   void _fix(HealthItem i) =>
       unawaited(runErrorFix(context, i.fix!, source: i.source, retry: _check));
@@ -473,6 +491,8 @@ class _HealthScreenState extends State<HealthScreen> {
           first: first,
           checking: _checking,
           onCheck: _check,
+          fixNode: _fixNode,
+          checkNode: _checkNode,
           onFix: first == null ? null : () => _fix(first),
         );
         final wide =
@@ -560,8 +580,12 @@ class _Result extends StatelessWidget {
     required this.checking,
     required this.onCheck,
     required this.onFix,
+    required this.fixNode,
+    required this.checkNode,
   });
 
+  final FocusNode fixNode;
+  final FocusNode checkNode;
   final HealthLevel level;
   final HealthItem? first;
   final bool checking;
@@ -633,6 +657,7 @@ class _Result extends StatelessWidget {
                         : Icons.build_outlined,
                     primary: true,
                     lens: true,
+                    focusNode: fixNode,
                     autofocus: d.isTv,
                     onPressed: onFix,
                   ),
@@ -642,6 +667,7 @@ class _Result extends StatelessWidget {
                 label: checking ? l.healthChecking : l.healthCheckAgain,
                 icon: Icons.refresh_rounded,
                 tall: item != null && fix != null,
+                focusNode: checkNode,
                 autofocus: d.isTv && fix == null,
                 onPressed: checking ? null : () => unawaited(onCheck()),
               ),

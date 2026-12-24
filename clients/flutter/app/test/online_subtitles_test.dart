@@ -111,6 +111,12 @@ void main() {
       await t.tap(style);
       await settle(t);
 
+      // DSN-054: on a page of its own, from the style of the subtitles.
+      final online = find.byKey(const ValueKey('subtitles-online'));
+      await showClear(t, online);
+      await settle(t, 4);
+      await t.tap(online);
+      await settle(t);
       final login = find.byKey(const ValueKey('opensubtitles-login'));
       await showClear(t, login);
       await settle(t, 4);

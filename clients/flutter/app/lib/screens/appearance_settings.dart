@@ -36,7 +36,6 @@ class AppearanceSettingsSection extends StatelessWidget {
       key: const ValueKey('settings-section-appearance'),
       icon: Icons.blur_on_rounded,
       title: l.settingsAppearanceTitle,
-      subtitle: l.settingsAppearanceSubtitle,
       children: [
         ValueListenableBuilder<ReduceTransparencyMode>(
           valueListenable: services.reduceTransparencyMode,

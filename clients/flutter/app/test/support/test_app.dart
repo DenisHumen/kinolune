@@ -281,6 +281,24 @@ Future<void> openSettingsGroup(WidgetTester tester, String group) async {
   await settle(tester, 8);
 }
 
+/// DSN-054: the page where the user's own keys and accounts are, opened from
+/// the library group of Settings.
+Future<void> openSettingsKeys(WidgetTester tester) async {
+  await openSettingsGroup(tester, 'library');
+  final row = find.byKey(const ValueKey('settings-keys-open'));
+  if (row.evaluate().isEmpty) await openAdvancedSettings(tester);
+  await tester.ensureVisible(row);
+  await settle(tester, 3);
+  await tester.tap(row);
+  await settle(tester, 8);
+}
+
+/// Leaves the field that is typed in: what is in it is kept (DSN-054).
+Future<void> leaveField(WidgetTester tester) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  await settle(tester, 3);
+}
+
 /// DSN-029: the scrolling content of the open Settings group (the right
 /// pane, or the group's own page).
 Finder settingsContent() => find
@@ -317,7 +335,12 @@ Future<bool> revealInSettings(WidgetTester tester, Finder f) async {
 /// UI-041, DSN-029: turns «Дополнительно» on in the open Settings group
 /// (remembered for every group).
 Future<void> openAdvancedSettings(WidgetTester tester) async {
-  final toggle = find.byKey(const ValueKey('settings-advanced'));
+  // DSN-054: a computer shows the groups one after another; the open one is
+  // the first with a switch in sight.
+  final toggle = find.byWidgetPredicate((w) {
+    final k = w.key;
+    return k is ValueKey<String> && k.value.startsWith('settings-advanced-');
+  }).first;
   await tester.ensureVisible(toggle);
   await settle(tester, 3);
   await tester.tap(toggle);
