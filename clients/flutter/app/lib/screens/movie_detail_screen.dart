@@ -39,6 +39,7 @@ import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
 import 'detail_sections.dart';
 import 'fix_match_dialog.dart';
+import 'followed_item.dart';
 import 'library_item_menu.dart' show markUnwatched, markWatched;
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
@@ -47,7 +48,7 @@ import 'playback.dart';
 /// Key of the Play/Resume button (tests: initial focus).
 const detailPlayKey = ValueKey('detail-play');
 
-class MovieDetailScreen extends StatefulWidget {
+class MovieDetailScreen extends StatelessWidget {
   const MovieDetailScreen({super.key, required this.item, this.resumeDevice});
 
   final LibraryItem item;
@@ -58,10 +59,23 @@ class MovieDetailScreen extends StatefulWidget {
   final String? resumeDevice;
 
   @override
-  State<MovieDetailScreen> createState() => _MovieDetailScreenState();
+  Widget build(BuildContext context) => FollowedItem(
+    item: item,
+    builder: (item, key) =>
+        _MovieDetail(key: key, item: item, resumeDevice: resumeDevice),
+  );
 }
 
-class _MovieDetailScreenState extends State<MovieDetailScreen> {
+class _MovieDetail extends StatefulWidget {
+  const _MovieDetail({super.key, required this.item, this.resumeDevice});
+  final LibraryItem item;
+  final String? resumeDevice;
+
+  @override
+  State<_MovieDetail> createState() => _MovieDetailState();
+}
+
+class _MovieDetailState extends State<_MovieDetail> {
   /// The film's progress in «Continue watching»; each change of it (the
   /// player, a card menu, Trakt, Jellyfin, sync) also re-reads [_watched].
   Stream<Progress?>? _cw;

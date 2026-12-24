@@ -68,6 +68,7 @@ import 'episode_marks.dart';
 import 'episode_row.dart';
 import 'season_art.dart';
 import 'fix_match_dialog.dart';
+import 'followed_item.dart';
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
 import 'playback.dart';
@@ -86,7 +87,7 @@ ValueKey<String> showEpisodeKey(String id) => ValueKey('show-episode-$id');
 const showAllEpisodesKey = ValueKey('show-all-episodes');
 
 /// Show → seasons → episodes.
-class ShowDetailScreen extends StatefulWidget {
+class ShowDetailScreen extends StatelessWidget {
   const ShowDetailScreen({super.key, required this.show, this.initialSeason});
 
   final LibraryItem show;
@@ -96,7 +97,20 @@ class ShowDetailScreen extends StatefulWidget {
   final int? initialSeason;
 
   @override
-  State<ShowDetailScreen> createState() => _ShowDetailScreenState();
+  Widget build(BuildContext context) => FollowedItem(
+    item: show,
+    builder: (show, key) =>
+        _ShowDetail(key: key, show: show, initialSeason: initialSeason),
+  );
+}
+
+class _ShowDetail extends StatefulWidget {
+  const _ShowDetail({super.key, required this.show, this.initialSeason});
+  final LibraryItem show;
+  final int? initialSeason;
+
+  @override
+  State<_ShowDetail> createState() => _ShowDetailState();
 }
 
 /// What the main button plays.
@@ -106,7 +120,7 @@ class _Target {
   final bool resume;
 }
 
-class _ShowDetailScreenState extends State<ShowDetailScreen> {
+class _ShowDetailState extends State<_ShowDetail> {
   Stream<ShowEpisodes>? _episodes;
 
   /// Order picked on this page (v0: kept here only).

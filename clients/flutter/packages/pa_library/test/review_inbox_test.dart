@@ -68,6 +68,10 @@ void main() {
     expect(entry.state, ReviewState.manual);
     expect(entry.candidates, isEmpty);
 
+    // A show counts all its episodes: a choice covers them (BUG-322).
+    final show = (await lib.shows().first).single;
+    expect((await inbox.entryFor(show.id))!.files, 2);
+
     // Nothing shown: nothing to confirm; no key: no search.
     await expectLater(inbox.confirm(entry.workId), throwsA(anything));
     await expectLater(

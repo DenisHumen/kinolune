@@ -14,7 +14,7 @@ use pa_catalog::pa_metadata::clock::ManualClock;
 use pa_catalog::pa_metadata::http::{HttpRequest, HttpResponse, HttpTransport, TransportError};
 use pa_catalog::pa_metadata::key::Keys;
 use pa_catalog::pa_metadata::tmdb::{TmdbClient, TmdbConfig};
-use pa_catalog::{Catalog, MetadataOptions, MetadataProviders, ReviewState};
+use pa_catalog::{Catalog, ItemRef, MetadataOptions, MetadataProviders, ReviewState};
 use pa_library::rusqlite::Connection;
 use pa_scanner::CancelToken;
 
@@ -561,4 +561,58 @@ fn an_ova_mixed_into_its_series_comes_out() {
     let inbox = cat.review_items(10).unwrap();
     assert_eq!(inbox.len(), 1, "{inbox:?}");
     assert_eq!(inbox[0].title, "Fairy Tail OVA");
+}
+
+/// BUG-322: what was watched stays watched when the recognition is fixed,
+/// and is there again after going back.
+#[test]
+fn a_fix_keeps_the_progress() {
+    let (dir, cat) = setup();
+    let fake = Arc::new(Fake::default());
+    let p = providers(&fake);
+    run(&cat, &p);
+    let conn = db(&dir);
+    let film = work_by_local_title(&conn, "Inception");
+    let item = ItemRef::Movie(film);
+    let at = |cat: &Catalog, item| {
+        cat.progress(item)
+            .unwrap()
+            .map(|p| (p.position_ms, p.watched))
+    };
+    assert!(cat.save_progress(item, 5_000, 60_000, 1_000, true).unwrap());
+    assert_eq!(at(&cat, item), Some((5_000, true)));
+
+    // Another result, and back.
+    for id in ["212162", "27205"] {
+        assert_eq!(cat.review_choose(film, "tmdb", "movie", id).unwrap(), film);
+        assert_eq!(at(&cat, item), Some((5_000, true)), "{id}");
+    }
+    // An id typed by hand.
+    cat.fix_match(item, None, None, Some(212_162)).unwrap();
+    assert_eq!(at(&cat, item), Some((5_000, true)));
+
+    // A mark taken back stays taken back after the next fix.
+    assert!(cat.mark_unwatched(item, 2_000).unwrap());
+    cat.review_choose(film, "tmdb", "movie", "27205").unwrap();
+    assert_eq!(at(&cat, item).map(|p| p.1), Some(false));
+
+    // The episodes of a series.
+    let show = work_by_local_title(&conn, "Fairy Tail OVA");
+    let first: i64 = conn
+        .query_row(
+            "SELECT min(id) FROM episodes WHERE work_id = ?1",
+            [show],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let first = ItemRef::Episode(first);
+    assert!(
+        cat.save_progress(first, 7_000, 60_000, 1_000, true)
+            .unwrap()
+    );
+    assert_eq!(
+        cat.review_choose(show, "anilist", "", "154587").unwrap(),
+        show
+    );
+    assert_eq!(at(&cat, first), Some((7_000, true)));
 }

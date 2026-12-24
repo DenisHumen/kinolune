@@ -197,6 +197,56 @@ pub(crate) fn progress_keys(
     Ok(Some((keys, aliases)))
 }
 
+/// Copies the progress of every item of `work` to the `file:` keys of its
+/// files, on every profile (BUG-322). Progress of a recognised item is kept
+/// under its provider key; when the work gets another result, or none, that
+/// key names something else, and what the user watched would be lost. The
+/// `file:` key stays with the file, and an item is read over all its keys
+/// ([`crate::matching`]). A newer row of a file is left alone. The old rows
+/// stay too: going back to the earlier result finds them. Call it before
+/// the provider ids of `work` go.
+pub(crate) fn keep_under_files(tx: &Connection, work: i64) -> Result<(), Error> {
+    let kind: Option<String> = tx
+        .query_row("SELECT kind FROM works WHERE id = ?1", [work], |r| r.get(0))
+        .optional()?;
+    let items: Vec<ItemRef> = match kind.as_deref() {
+        None => return Ok(()),
+        Some("movie") => vec![ItemRef::Movie(work)],
+        Some(_) => tx
+            .prepare_cached("SELECT id FROM episodes WHERE work_id = ?1 ORDER BY id")?
+            .query_map([work], |r| r.get(0).map(ItemRef::Episode))?
+            .collect::<Result<_, _>>()?,
+    };
+    let mut copy = tx.prepare_cached(
+        "INSERT INTO progress (profile_id, media_key, source_type, position_ms, duration_ms,
+                               watched, updated_at_ms, device_id, hidden_at_ms)
+         SELECT profile_id, ?2, source_type, position_ms, duration_ms,
+                watched, updated_at_ms, device_id, hidden_at_ms
+         FROM progress WHERE media_key = ?1
+         ON CONFLICT (profile_id, media_key) DO UPDATE SET
+             source_type = excluded.source_type,
+             position_ms = excluded.position_ms,
+             duration_ms = coalesce(excluded.duration_ms, progress.duration_ms),
+             watched = excluded.watched,
+             updated_at_ms = excluded.updated_at_ms,
+             device_id = excluded.device_id,
+             hidden_at_ms = excluded.hidden_at_ms
+         WHERE excluded.updated_at_ms > progress.updated_at_ms",
+    )?;
+    for item in items {
+        let own = crate::matching::own_keys(tx, item)?;
+        let (files, others): (Vec<_>, Vec<_>) = own
+            .into_iter()
+            .partition(|k| matches!(k, MediaKey::File { .. }));
+        for from in &others {
+            for file in &files {
+                copy.execute(params![from.to_string(), file.to_string()])?;
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Catalog {
     /// Stored progress of an item: the newest change under any of its keys
     /// or the keys other devices linked to them (SYNC-004), with a position
