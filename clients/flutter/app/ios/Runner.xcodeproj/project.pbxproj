@@ -32,6 +32,11 @@
 		A4CF50513C2211745FE87BE5 /* RemoteActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0A1F2EF30769E8AA5C8357 /* RemoteActivityWidget.swift */; };
 		D99D51BFC05682601DABA210 /* RemoteActivityShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0EDD0588E5878C9B615AF6 /* RemoteActivityShared.swift */; };
 		EA8826A844046644245FFF54 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9007FF9FC3768FDDBFA44788 /* Localizable.strings */; };
+		9A1B2C3D4E5F6000000A4001 /* ContinueShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */; };
+		9A1B2C3D4E5F6000000A4002 /* ContinueShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */; };
+		9A1B2C3D4E5F6000000A4004 /* ContinueWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4005 /* ContinueWidget.swift */; };
+		9A1B2C3D4E5F6000000A4006 /* ContinueWidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4007 /* ContinueWidgetBridge.swift */; };
+		9A1B2C3D4E5F6000000A4008 /* ContinueWidgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -118,6 +123,11 @@
 		D35B1277835CFE4202428203 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		D6299ED0043988F73AF57159 /* uk */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = RemoteActivity.xcconfig; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueShared.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000A4005 /* ContinueWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWidget.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000A4007 /* ContinueWidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWidgetBridge.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWidgetTests.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000A400A /* AppGroup.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AppGroup.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -173,6 +183,7 @@
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
 				9A1B2C3D4E5F6000000B2164 /* FolderAccessTests.swift */,
 				9A1B2C3D4E5F6000000B2542 /* KeychainServiceTests.swift */,
+				9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -244,6 +255,8 @@
 				9A1B2C3D4E5F600000000022 /* BackgroundDownloads.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				72B6DA94E367A91C19027436 /* RemoteIsland.swift */,
+				9A1B2C3D4E5F6000000A4007 /* ContinueWidgetBridge.swift */,
+				9A1B2C3D4E5F6000000A400A /* AppGroup.entitlements */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -253,6 +266,8 @@
 			children = (
 				4D0EDD0588E5878C9B615AF6 /* RemoteActivityShared.swift */,
 				1E0A1F2EF30769E8AA5C8357 /* RemoteActivityWidget.swift */,
+				9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */,
+				9A1B2C3D4E5F6000000A4005 /* ContinueWidget.swift */,
 				8572969994CA717A481F68E2 /* Info.plist */,
 				F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */,
 				9007FF9FC3768FDDBFA44788 /* Localizable.strings */,
@@ -504,6 +519,7 @@
 				331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */,
 				9A1B2C3D4E5F6000000B2163 /* FolderAccessTests.swift in Sources */,
 				9A1B2C3D4E5F6000000B2541 /* KeychainServiceTests.swift in Sources */,
+				9A1B2C3D4E5F6000000A4008 /* ContinueWidgetTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -521,6 +537,8 @@
 				9A1B2C3D4E5F600000000021 /* BackgroundDownloads.swift in Sources */,
 				D99D51BFC05682601DABA210 /* RemoteActivityShared.swift in Sources */,
 				0B18800FB8CB05968B0614AB /* RemoteIsland.swift in Sources */,
+				9A1B2C3D4E5F6000000A4001 /* ContinueShared.swift in Sources */,
+				9A1B2C3D4E5F6000000A4006 /* ContinueWidgetBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -530,6 +548,8 @@
 			files = (
 				8DC744EB3B0C2C48532B8EC0 /* RemoteActivityShared.swift in Sources */,
 				A4CF50513C2211745FE87BE5 /* RemoteActivityWidget.swift in Sources */,
+				9A1B2C3D4E5F6000000A4002 /* ContinueShared.swift in Sources */,
+				9A1B2C3D4E5F6000000A4004 /* ContinueWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -584,6 +604,7 @@
 			baseConfigurationReference = F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -663,6 +684,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
@@ -733,6 +755,7 @@
 			baseConfigurationReference = F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -872,6 +895,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
@@ -894,6 +918,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
@@ -914,6 +939,7 @@
 			baseConfigurationReference = F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;

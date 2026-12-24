@@ -708,7 +708,14 @@ class AppServices extends ChangeNotifier {
   late final RemoteController remote = RemoteController(sync, clock: clock);
 
   /// The same remote in the Dynamic Island and on the Lock Screen.
-  late final RemoteIsland remoteIsland = RemoteIsland(remote);
+  late final RemoteIsland remoteIsland = RemoteIsland(
+    remote,
+    // The panel of a Mac is on the user's own desktop, not a lock screen.
+    mayShowTitle: () =>
+        defaultTargetPlatform != TargetPlatform.iOS ||
+        profileControl.mayLeaveApp,
+    privacy: profileControl,
+  );
 
   /// UI-051: the remote outside the window of a Mac.
   final ValueNotifier<bool> remotePanel = ValueNotifier(true);
