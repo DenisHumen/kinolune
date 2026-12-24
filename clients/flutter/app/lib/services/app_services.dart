@@ -732,7 +732,14 @@ class AppServices extends ChangeNotifier {
   late final RemoteController remote = RemoteController(sync, clock: clock);
 
   /// The same remote in the Dynamic Island and on the Lock Screen.
-  late final RemoteIsland remoteIsland = RemoteIsland(remote);
+  late final RemoteIsland remoteIsland = RemoteIsland(
+    remote,
+    // The panel of a Mac is on the user's own desktop, not a lock screen.
+    mayShowTitle: () =>
+        defaultTargetPlatform != TargetPlatform.iOS ||
+        profileControl.mayLeaveApp,
+    privacy: profileControl,
+  );
 
   /// UI-051: the remote outside the window of a Mac.
   final ValueNotifier<bool> remotePanel = ValueNotifier(true);
@@ -1893,23 +1900,91 @@ class AppServices extends ChangeNotifier {
   static String _plainFolder(String address) =>
       displayLocalPath(address).replaceFirst(RegExp('^/private/var/'), '/var/');
 
-  /// BUG-216: sources whose folder iOS keeps at another path now.
+  /// BUG-216: sources whose folder iOS keeps at another path now, and the
+  /// folders of the Twitch archive (BUG-262). The runner is told of a folder
+  /// only when all that is known to use it has the new path: until then
+  /// every start brings the move again.
   Future<void> _followMovedFolders() async {
     if (movedFolders.isEmpty) return;
-    var all = true;
+    final done = Map.of(movedFolders);
+    final sources = <String>{};
     for (final m in List.of(_managed)) {
       if (m.type != SourceType.local) continue;
-      final now = movedFolders[displayLocalPath(m.address)];
+      final was = displayLocalPath(m.address);
+      final now = movedFolders[was];
       if (now == null) continue;
+      sources.add(was);
       try {
         await sourceManager.update(m.id, draftOf(m, address: now));
       } catch (e) {
-        all = false;
+        done.remove(was);
         debugPrint('Source ${m.id} is not at its new folder: $e');
       }
     }
-    if (all) await FolderAccess.instance.followed(movedFolders);
+    if (!await _followArchiveFolders(done)) {
+      // The archive may keep files in the folders no source has.
+      done.removeWhere((was, _) => !sources.contains(was));
+    }
+    if (done.isNotEmpty) await FolderAccess.instance.followed(done);
     await _loadManaged();
+  }
+
+  /// Moves the folders of Twitch downloads and recordings along; one that
+  /// could not be saved leaves [done]. False when the archive cannot say
+  /// where they are (a full build signed out of Twitch).
+  Future<bool> _followArchiveFolders(Map<String, String> done) async {
+    final archive = twitchArchive;
+    if (archive == null) return !AppFlavor.twitchArchive;
+    final TwitchArchiveSettings s;
+    try {
+      s = await archive.settings();
+    } catch (e) {
+      debugPrint('Twitch folders not read: $e');
+      return false;
+    }
+    final downloads = displayLocalPath(s.downloadsDir);
+    final recordings = displayLocalPath(s.recordingsDir);
+    final next = s.copyWith(
+      downloadsDir: movedFolders[downloads],
+      recordingsDir: movedFolders[recordings],
+    );
+    if (next.downloadsDir == s.downloadsDir &&
+        next.recordingsDir == s.recordingsDir) {
+      return true;
+    }
+    try {
+      await archive.setSettings(next);
+    } catch (e) {
+      done
+        ..remove(downloads)
+        ..remove(recordings);
+      debugPrint('Twitch folders are not at their new place: $e');
+    }
+    return true;
+  }
+
+  /// Whether another source or the Twitch archive uses the folder [path] of
+  /// the removed source [gone]: then the app still needs access to it.
+  Future<bool> _folderInUse(String path, {required String gone}) async {
+    if (_managed.any(
+      (m) =>
+          m.id != gone &&
+          m.type == SourceType.local &&
+          displayLocalPath(m.address) == path,
+    )) {
+      return true;
+    }
+    try {
+      final s = await twitchArchive?.settings();
+      return s != null &&
+          [
+            s.downloadsDir,
+            s.recordingsDir,
+          ].map(displayLocalPath).contains(path);
+    } catch (e) {
+      debugPrint('Twitch folders not read: $e');
+      return true;
+    }
   }
 
   /// A Jellyfin or Emby server was signed in to and added by [jellyfin]
@@ -2009,7 +2084,10 @@ class AppServices extends ChangeNotifier {
     final gone = managedSource(id);
     await sourceManager.delete(id);
     if (gone != null && gone.type == SourceType.local) {
-      await FolderAccess.instance.forget(displayLocalPath(gone.address));
+      final path = displayLocalPath(gone.address);
+      if (!await _folderInUse(path, gone: id)) {
+        await FolderAccess.instance.forget(path);
+      }
     }
     await removeSource(id);
     try {

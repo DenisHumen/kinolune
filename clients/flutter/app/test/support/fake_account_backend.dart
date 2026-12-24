@@ -225,12 +225,17 @@ class FakeAccountServer {
       return;
     }
     switch ((req.method, path)) {
-      case ('POST', 'v1/push/targets') when authed:
+      case ('POST' || 'DELETE', 'v1/push/targets') when authed:
         if (deviceError() case final error?) {
           json(401, {'error': error});
         } else {
           final t = jsonDecode(body) as Map;
-          pushTargets.add('${t['platform']} ${t['token']}');
+          final target = '${t['platform']} ${t['token']}';
+          if (req.method == 'POST') {
+            pushTargets.add(target);
+          } else {
+            pushTargets.remove(target);
+          }
           res.statusCode = 204;
         }
       case ('GET', 'v1/sync/events'):

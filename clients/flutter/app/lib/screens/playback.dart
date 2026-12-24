@@ -177,6 +177,8 @@ Future<void> _playVideo(
     await s.waitJoined();
     opening.ready();
     if (!context.mounted || !opening.wanted) return;
+    // App Lock closed the app meanwhile (BUG-267).
+    if (s.profileControl.locked) return;
   }
   // LIB-010: a movie with several versions asks which one to play.
   final item = await chooseVersion(context, original);

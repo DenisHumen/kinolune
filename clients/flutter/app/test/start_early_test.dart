@@ -169,6 +169,36 @@ void main() {
     });
   });
 
+  testWidgets('a film asked for before App Lock does not open under it', (
+    t,
+  ) async {
+    final s = AppServices(
+      library: FakeLibrary.demo(),
+      secureStore: _HungStore(),
+      preferences: MemoryPreferences()
+        ..values[Preferences.onboardingDone] = 'true'
+        ..values[Preferences.profilesPickerOnStart] = 'false'
+        ..values[Preferences.profilesAppLock] = 'true',
+      profileStore: FakeProfiles.demo(),
+      playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+      sourceManager: LateSourceManager(),
+      sync: LateDeviceSync(),
+    );
+    await s.initFirst();
+    expect(await s.profileControl.unlockApp('1234'), PinCheck.ok);
+    await _show(t, s);
+    await t.tap(find.byKey(const ValueKey('home-hero-play')));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(_busy, findsOneWidget);
+    s.profileControl.onBackground();
+    await t.pump(const Duration(seconds: 6));
+    await settle(t, 4);
+    expect(s.profileControl.locked, isTrue);
+    expect(_players, findsNothing);
+    expect(_busy, findsNothing);
+    await _end(t);
+  });
+
   test('device sync that is not there does not hold a film', () async {
     final sync = LateDeviceSync();
     const soon = Duration(seconds: 1);

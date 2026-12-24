@@ -181,6 +181,10 @@ class ProfileController extends ChangeNotifier {
   /// App Lock is on and the app waits for a PIN.
   bool get locked => _locked;
 
+  /// App Lock will ask for a PIN when the user comes back: what is on
+  /// screen is not for the app switcher (BUG-267).
+  bool get locksOnLeave => _appLock && _canLock;
+
   /// The start picker waits for a choice.
   bool get pickerPending => _pickerPending;
 
@@ -195,6 +199,14 @@ class ProfileController extends ChangeNotifier {
 
   /// App Lock has a PIN to ask for.
   bool get _canLock => hasParentPin || (_active?.hasPin ?? false);
+
+  /// Titles of the active profile may be stored outside the app: App Lock is
+  /// off or has no PIN to ask, and the profile has no own PIN ([asksOwnPin]).
+  /// One rule for the watch (EXT-005) and the Home Screen widget (UI-040).
+  bool get mayLeaveApp {
+    final active = _active;
+    return !(_appLock && _canLock) && !(active != null && asksOwnPin(active));
+  }
 
   Future<void> init() async {
     if (store == null) return;
