@@ -7,12 +7,14 @@
 // that model. The model only picks among the candidates the search found;
 // what it helps with is always marked «Проверьте».
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
-import '../widgets/focusable.dart';
+import '../widgets/settings_field.dart';
 import '../widgets/settings_tiles.dart';
 
 /// The mode, the endpoint, the model, the key and the consent of the LLM
@@ -30,14 +32,13 @@ class _AiFallbackSettingsFormState extends State<AiFallbackSettingsForm> {
   final _key = TextEditingController();
   AiFallbackMode _mode = AiFallbackMode.off;
   bool _shareNames = false;
-  bool _loaded = false;
+  AppServices? _services;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_loaded) return;
-    _loaded = true;
-    final s = Services.read(context).aiFallback.value;
+    if (_services != null) return;
+    final s = (_services = Services.read(context)).aiFallback.value;
     _mode = s.mode;
     _endpoint.text = s.endpoint;
     _model.text = s.model;
@@ -59,15 +60,15 @@ class _AiFallbackSettingsFormState extends State<AiFallbackSettingsForm> {
     AiFallbackMode.ownKey => l.settingsAiModeOwnKey,
   };
 
-  Future<void> _save() async {
-    final l = context.l10n;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final on = _mode != AiFallbackMode.off;
-    if (on && (_endpoint.text.trim().isEmpty || _model.text.trim().isEmpty)) {
-      messenger?.showSnackBar(SnackBar(content: Text(l.settingsAiIncomplete)));
-      return;
-    }
-    await Services.read(context).setAiFallback(
+  bool get _complete =>
+      _mode == AiFallbackMode.off ||
+      _endpoint.text.trim().isNotEmpty && _model.text.trim().isNotEmpty;
+
+  /// Kept as soon as there is something to ask: an address and a model.
+  /// Turned off is kept at once.
+  Future<bool> _keep() async {
+    if (!_complete) return false;
+    await _services!.setAiFallback(
       AiFallbackSettings(
         mode: _mode,
         endpoint: _endpoint.text,
@@ -76,96 +77,80 @@ class _AiFallbackSettingsFormState extends State<AiFallbackSettingsForm> {
         shareNames: _shareNames,
       ),
     );
-    if (!mounted) return;
-    messenger?.showSnackBar(SnackBar(content: Text(l.settingsAiSaved)));
+    if (mounted) setState(() {});
+    return true;
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final l = context.l10n;
     final on = _mode != AiFallbackMode.off;
-    Widget field(
-      TextEditingController c,
-      String label,
-      String hint,
-      Key key, {
-      bool secret = false,
-    }) => Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: TextField(
-        key: key,
-        controller: c,
-        obscureText: secret,
-        autocorrect: false,
-        decoration: InputDecoration(
-          labelText: label,
-          helperText: hint,
-          helperMaxLines: 4,
-        ),
-        maxLines: 1,
-      ),
-    );
-    return Padding(
+    return SettingsSection(
       key: const ValueKey('settings-ai-fallback'),
-      padding: const EdgeInsets.only(top: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(l.settingsAiTitle, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          Text(l.settingsAiHint, style: theme.textTheme.labelSmall),
-          SettingsChoiceTile<AiFallbackMode>(
-            key: const ValueKey('settings-ai-mode'),
-            icon: Icons.auto_awesome_outlined,
-            title: l.settingsAiMode,
-            value: _mode,
-            options: AiFallbackMode.values,
-            label: (m) => _modeLabel(l, m),
-            onChanged: (m) => setState(() => _mode = m),
+      title: l.settingsAiTitle,
+      subtitle: l.settingsAiHint,
+      children: [
+        SettingsChoiceTile<AiFallbackMode>(
+          key: const ValueKey('settings-ai-mode'),
+          icon: Icons.auto_awesome_outlined,
+          title: l.settingsAiMode,
+          value: _mode,
+          options: AiFallbackMode.values,
+          label: (m) => _modeLabel(l, m),
+          onChanged: (m) {
+            setState(() => _mode = m);
+            unawaited(_keep());
+          },
+        ),
+        if (on) ...[
+          SettingsField(
+            fieldKey: const ValueKey('settings-ai-endpoint'),
+            label: l.settingsAiEndpointLabel,
+            hint: _mode == AiFallbackMode.local
+                ? l.settingsAiEndpointLocalHint
+                : l.settingsAiEndpointKeyHint,
+            controller: _endpoint,
+            keyboardType: TextInputType.url,
+            onSave: _keep,
           ),
-          if (on) ...[
-            field(
-              _endpoint,
-              l.settingsAiEndpointLabel,
-              _mode == AiFallbackMode.local
-                  ? l.settingsAiEndpointLocalHint
-                  : l.settingsAiEndpointKeyHint,
-              const ValueKey('settings-ai-endpoint'),
-            ),
-            field(
-              _model,
-              l.settingsAiModelLabel,
-              l.settingsAiModelHint,
-              const ValueKey('settings-ai-model'),
-            ),
-            field(
-              _key,
-              l.settingsAiKeyLabel,
-              l.settingsAiKeyHint,
-              const ValueKey('settings-ai-key'),
-              secret: true,
-            ),
-            SettingsSwitchTile(
-              key: const ValueKey('settings-ai-share-names'),
-              icon: Icons.drive_file_rename_outline,
-              title: l.settingsAiShareNames,
-              subtitle: l.settingsAiShareNamesSubtitle,
-              value: _shareNames,
-              onChanged: (v) => setState(() => _shareNames = v),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: KButton(
-              key: const ValueKey('settings-ai-save'),
-              label: l.commonSave,
-              onPressed: _save,
-            ),
+          SettingsField(
+            fieldKey: const ValueKey('settings-ai-model'),
+            label: l.settingsAiModelLabel,
+            hint: l.settingsAiModelHint,
+            controller: _model,
+            onSave: _keep,
+          ),
+          SettingsField(
+            fieldKey: const ValueKey('settings-ai-key'),
+            label: l.settingsAiKeyLabel,
+            hint: l.settingsAiKeyHint,
+            controller: _key,
+            secret: true,
+            onSave: _keep,
+          ),
+          SettingsSwitchTile(
+            key: const ValueKey('settings-ai-share-names'),
+            icon: Icons.drive_file_rename_outline,
+            title: l.settingsAiShareNames,
+            subtitle: l.settingsAiShareNamesSubtitle,
+            value: _shareNames,
+            onChanged: (v) {
+              setState(() => _shareNames = v);
+              unawaited(_keep());
+            },
+          ),
+          // Without both nothing is asked: said here, not after a button.
+          ListenableBuilder(
+            listenable: Listenable.merge([_endpoint, _model]),
+            builder: (context, _) => _complete
+                ? const SizedBox.shrink()
+                : SettingsNote(
+                    l.settingsAiIncomplete,
+                    key: const ValueKey('settings-ai-incomplete'),
+                  ),
           ),
         ],
-      ),
+      ],
     );
   }
 }

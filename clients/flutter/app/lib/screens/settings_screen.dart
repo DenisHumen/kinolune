@@ -18,8 +18,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart'
-    show PaEdgeLight, PaMotion, PaSpectralEdge;
+import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
 import 'package:pa_player/pa_player.dart'
     show
         ReplayGainMode,
@@ -52,6 +51,7 @@ import '../services/image_cache_control.dart';
 import '../sources/source_address.dart' show playlistDisplay;
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_settings_section.dart';
+import '../subtitles/opensubtitles_section.dart' show OnlineSubtitlesScreen;
 import '../trakt/trakt_settings.dart';
 import '../twitch/live_quiet_hours_tiles.dart';
 import '../widgets/availability_status.dart';
@@ -59,15 +59,16 @@ import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_panel.dart';
+import '../widgets/k_window.dart';
 import '../widgets/kinolune_plus.dart';
 import '../widgets/secret_storage_text.dart';
+import '../widgets/settings_page.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/sliding_lens.dart';
 import '../widgets/scan_status.dart';
 import 'about_screen.dart';
 import 'add_source_dialog.dart';
 import 'connection_status_screen.dart';
-import 'ai_fallback_settings.dart';
 import 'anime_db_settings.dart';
 import 'appearance_settings.dart';
 import 'devices_screen.dart';
@@ -81,6 +82,7 @@ import 'home_live_shelf.dart' show HomeLiveRefresh, homeLiveRefreshOptions;
 import 'onboarding_screen.dart';
 import 'recommendations_settings.dart';
 import 'show_detail_screen.dart' show orderLabel;
+import 'settings_keys_screen.dart';
 import 'sources_screen.dart';
 import 'subtitle_settings_screen.dart';
 import 'track_settings_screen.dart';
@@ -137,6 +139,7 @@ class _Entry {
     this.group,
     this.child, {
     required this.terms,
+    this.words = const [],
     this.advanced = false,
     this.advancedParts = const [],
   });
@@ -148,13 +151,24 @@ class _Entry {
   /// user's own Trakt app); the group then shows the switch too.
   final List<String> advancedParts;
 
-  /// The section title first, then its rows.
+  /// The section title first, then its rows as they are named on screen.
   final List<String> terms;
+
+  /// Other words it is looked for by, and rows not every device has: they
+  /// bring the whole section.
+  final List<String> words;
   final bool advanced;
 
   bool matches(String query, AppLocalizations l) =>
-      terms.any((t) => t.toLowerCase().contains(query)) ||
-      group.title(l).toLowerCase().contains(query);
+      whole(query, l) || terms.any((t) => t.toLowerCase().contains(query));
+
+  /// The section itself is what [query] names: all of its rows are shown,
+  /// not only the ones with these letters.
+  bool whole(String query, AppLocalizations l) => [
+    terms.first,
+    group.title(l),
+    ...words,
+  ].any((t) => t.toLowerCase().contains(query));
 }
 
 /// The groups that have at least one section on this device.
@@ -174,8 +188,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _query = TextEditingController();
   final _field = FocusNode(debugLabel: 'settings-search');
 
-  /// The group shown next to the list (two panes); the first one at start.
-  SettingsGroup? _selected;
+  /// Two panes: the group the page beside the list was opened at, and the
+  /// one that stands at its top now (the page runs on through all of them).
+  SettingsGroup? _opened;
+  final _shown = ValueNotifier<SettingsGroup?>(null);
 
   /// The group the remote is on (TV): the other half of the screen says
   /// what is inside.
@@ -184,6 +200,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     _aimed.dispose();
+    _shown.dispose();
     _query.dispose();
     _field.dispose();
     super.dispose();
@@ -276,17 +293,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     shown: _query.text.trim(),
                   );
             if (twoPanes) {
-              final selected = groups.contains(_selected)
-                  ? _selected!
-                  : groups.first;
               return _twoPanes(
                 context,
                 search: search,
                 groups: groups,
-                selected: selected,
-                content:
-                    found ??
-                    _GroupBody(group: selected, entries: entries, header: true),
+                entries: entries,
+                found: found,
               );
             }
             Widget column(Widget child) => Padding(
@@ -298,6 +310,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 context,
                 search: search,
                 groups: groups,
+                entries: entries,
                 found: found,
               );
             }
@@ -321,8 +334,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       found ??
                           _GroupList(
                             groups: groups,
-                            onOpen: (g) =>
-                                _push(context, SettingsGroupScreen(group: g)),
+                            onOpen: (g) => _openGroup(context, g, entries),
                           ),
                     ),
                   ],
@@ -351,82 +363,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
     BuildContext context, {
     required Widget search,
     required List<SettingsGroup> groups,
+    required List<_Entry> entries,
     required Widget? found,
   }) {
-    final d = KDensity.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final l = context.l10n;
+    return SettingsTvPanes(
+      over: Text(
+        l.navSettings,
+        style: Theme.of(context).textTheme.titleLarge
+            ?.copyWith(color: KColors.textSecondary),
+      ),
+      left: ExcludeSemantics(
+        child: ValueListenableBuilder<SettingsGroup?>(
+          valueListenable: _aimed,
+          builder: (context, aimed, _) {
+            final group = aimed ?? groups.first;
+            return SettingsTvSign(
+              icon: group.icon,
+              title: group.title(l),
+              lines: [group.subtitle(l)],
+            );
+          },
+        ),
+      ),
       children: [
-        Expanded(
-          flex: 9,
-          child: ExcludeSemantics(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                d.pageInsets.left,
-                d.safeTop(context),
-                d.gap * 2,
-                24,
-              ),
-              child: ValueListenableBuilder<SettingsGroup?>(
-                valueListenable: _aimed,
-                builder: (context, aimed, _) =>
-                    _GroupSign(group: aimed ?? groups.first),
-              ),
+        // SUB-002: the account place, hidden until M13.
+        const KinolunePlusAccountSlot(),
+        search,
+        if (_query.text.trim().isEmpty && Services.of(context).sources.isEmpty)
+          const _FirstSourceButton(),
+        found ??
+            _GroupList(
+              groups: groups,
+              onAim: (g) => _aimed.value = g,
+              onOpen: (g) => _openGroup(context, g, entries),
             ),
-          ),
-        ),
-        Expanded(
-          flex: 11,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              0,
-              0,
-              d.pageInsets.right,
-              d.bottomOf(context) + 90,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: EdgeInsets.only(top: d.safeTop(context), bottom: 12),
-                  child: Text(
-                    context.l10n.navSettings,
-                    style: Theme.of(context).textTheme.headlineLarge,
-                  ),
-                ),
-                // SUB-002: the account place, hidden until M13.
-                const KinolunePlusAccountSlot(),
-                search,
-                if (_query.text.trim().isEmpty &&
-                    Services.of(context).sources.isEmpty)
-                  const _FirstSourceButton(),
-                found ??
-                    _GroupList(
-                      groups: groups,
-                      onAim: (g) => _aimed.value = g,
-                      onOpen: (g) =>
-                          _push(context, SettingsGroupScreen(group: g)),
-                    ),
-              ],
-            ),
-          ),
-        ),
       ],
     );
   }
 
-  /// The groups on the left, the chosen group (or the search results) on
-  /// the right; each pane scrolls by itself.
+  /// The groups on the left; on the right one page with all of them, one
+  /// after another, opened at the chosen one (DSN-054). It can be read
+  /// through without a click and never ends in an empty half; the lens in
+  /// the list goes along.
   Widget _twoPanes(
     BuildContext context, {
     required Widget search,
     required List<SettingsGroup> groups,
-    required SettingsGroup selected,
-    required Widget content,
+    required List<_Entry> entries,
+    required Widget? found,
   }) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final bottom = d.bottomOf(context) + 90;
+    final opened = groups.contains(_opened) ? _opened! : groups.first;
+    Widget measure(Widget child) => Padding(
+      padding: EdgeInsets.only(right: d.pageInsets.right),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: kSettingsMeasure),
+          child: child,
+        ),
+      ),
+    );
     // DSN-053: one calm column in the middle of a wide window.
     return Align(
       alignment: Alignment.topCenter,
@@ -452,13 +452,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             // SUB-002: the account place, hidden until M13.
                             const KinolunePlusAccountSlot(),
                             search,
-                            _GroupList(
-                              groups: groups,
-                              selected: selected,
-                              onOpen: (g) {
-                                if (_query.text.isNotEmpty) _query.clear();
-                                setState(() => _selected = g);
-                              },
+                            ValueListenableBuilder<SettingsGroup?>(
+                              valueListenable: _shown,
+                              builder: (context, shown, _) => _GroupList(
+                                groups: groups,
+                                selected: groups.contains(shown)
+                                    ? shown
+                                    : opened,
+                                // While results are shown no group is open.
+                                none: found != null,
+                                onOpen: (g) {
+                                  if (_query.text.isNotEmpty) _query.clear();
+                                  _shown.value = g;
+                                  setState(() => _opened = g);
+                                  _flow.currentState?.openAt(g);
+                                },
+                              ),
                             ),
                           ],
                         ),
@@ -471,29 +480,165 @@ class _SettingsScreenState extends State<SettingsScreen> {
             SizedBox(width: d.gap * 2),
             Expanded(
               child: FocusTraversalGroup(
-                // A new group or the search starts at the top.
-                child: KeyedSubtree(
-                  key: ValueKey<Object>(_query.text.isEmpty ? selected : 0),
-                  child: SingleChildScrollView(
-                    key: const ValueKey('settings-content'),
-                    padding: EdgeInsets.fromLTRB(
-                      0,
-                      d.safeTop(context),
-                      d.pageInsets.right,
-                      bottom,
-                    ),
-                    child: Align(
-                      alignment: Alignment.topLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 760),
-                        child: content,
+                child: found != null
+                    // The results start at the top.
+                    ? SingleChildScrollView(
+                        key: const ValueKey('settings-content'),
+                        padding: EdgeInsets.only(
+                          top: d.safeTop(context),
+                          bottom: bottom,
+                        ),
+                        child: measure(found),
+                      )
+                    : _GroupsFlow(
+                        key: _flow,
+                        groups: groups,
+                        opened: opened,
+                        bottom: bottom,
+                        onShown: (g) => _shown.value = g,
+                        builder: (context, g) => measure(
+                          _GroupBody(group: g, entries: entries, header: true),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  final _flow = GlobalKey<_GroupsFlowState>();
+}
+
+/// A phone and a TV: a page of the group. The group with nothing but the
+/// paired devices goes to them at once: a page with one row says nothing.
+void _openGroup(
+  BuildContext context,
+  SettingsGroup group,
+  List<_Entry> entries,
+) {
+  final inside = [
+    for (final e in entries)
+      if (e.group == group) e.child,
+  ];
+  _push(
+    context,
+    inside.length == 1 && inside.first is _DevicesSection
+        ? const DevicesScreen()
+        : SettingsGroupScreen(group: group),
+  );
+}
+
+/// All groups on one page, built as they come into sight. The page is
+/// anchored at the group it was opened at: the ones before it lie above, so
+/// nothing has to be measured to go straight to any of them.
+class _GroupsFlow extends StatefulWidget {
+  const _GroupsFlow({
+    super.key,
+    required this.groups,
+    required this.opened,
+    required this.bottom,
+    required this.onShown,
+    required this.builder,
+  });
+
+  final List<SettingsGroup> groups;
+  final SettingsGroup opened;
+  final double bottom;
+
+  /// Another group came to the top of the page while it was scrolled.
+  final ValueChanged<SettingsGroup> onShown;
+  final Widget Function(BuildContext context, SettingsGroup group) builder;
+
+  @override
+  State<_GroupsFlow> createState() => _GroupsFlowState();
+}
+
+class _GroupsFlowState extends State<_GroupsFlow>
+    with SingleTickerProviderStateMixin {
+  final _scroll = ScrollController();
+  final _anchor = GlobalKey();
+  final _places = {for (final g in SettingsGroup.values) g: GlobalKey()};
+  late final _in = AnimationController(vsync: this, value: 1);
+
+  /// The page shows [g] from its start.
+  void openAt(SettingsGroup g) {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    final motion = PaMotion.of(context);
+    if (motion.reduceMotion) return;
+    _in
+      ..duration = motion.normal
+      ..forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _in.dispose();
+    super.dispose();
+  }
+
+  bool _scrolled(ScrollNotification n) {
+    if (n is! ScrollUpdateNotification || n.depth != 0) return false;
+    final p = n.metrics;
+    // The last groups may be too short to come to the top.
+    if (p.pixels > 1 && p.pixels >= p.maxScrollExtent - 1) {
+      widget.onShown(widget.groups.last);
+      return false;
+    }
+    final page = context.findRenderObject();
+    if (page is! RenderBox) return false;
+    SettingsGroup? top;
+    for (final g in widget.groups) {
+      final box = _places[g]!.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize || !box.attached) continue;
+      final y = box.localToGlobal(Offset.zero, ancestor: page).dy;
+      if (top == null || y < page.size.height * .3) top = g;
+    }
+    if (top != null) widget.onShown(top);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final at = widget.groups.indexOf(widget.opened);
+    Widget place(SettingsGroup g) => KeyedSubtree(
+      key: _places[g],
+      child: Padding(
+        padding: EdgeInsets.only(top: d.safeTop(context)),
+        child: widget.builder(context, g),
+      ),
+    );
+    return FocusEntersInPlace(
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _scrolled,
+        child: FadeTransition(
+          opacity: _in,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(0, .015),
+              end: Offset.zero,
+            ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(_in),
+            child: CustomScrollView(
+              key: const ValueKey('settings-content'),
+              controller: _scroll,
+              center: _anchor,
+              slivers: [
+                SliverList.builder(
+                  itemCount: at,
+                  itemBuilder: (context, i) => place(widget.groups[at - 1 - i]),
+                ),
+                SliverList.builder(
+                  key: _anchor,
+                  itemCount: widget.groups.length - at,
+                  itemBuilder: (context, i) => place(widget.groups[at + i]),
+                ),
+                SliverPadding(padding: EdgeInsets.only(bottom: widget.bottom)),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -508,59 +653,19 @@ class SettingsGroupScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = KDensity.of(context);
     final l = context.l10n;
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          key: const ValueKey('settings-content'),
-          padding: EdgeInsets.fromLTRB(
-            d.pageInsets.left,
-            d.pageInsets.top,
-            d.pageInsets.right,
-            d.bottomOf(context) + 90,
-          ),
-          child: Align(
-            // On a tablet in the middle, as the list it was opened from.
-            alignment: d.isPhone ? Alignment.topCenter : Alignment.topLeft,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      if (!d.isTv) ...[
-                        IconButton(
-                          tooltip: l.commonBack,
-                          onPressed: () => Navigator.of(context).maybePop(),
-                          icon: const BackButtonIcon(),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            group.title(l),
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: d.isTv ? 12 : 16),
-                  _GroupBody(
-                    group: group,
-                    entries: _settingsEntries(context),
-                    header: false,
-                  ),
-                ],
-              ),
-            ),
-          ),
+    return SettingsPage(
+      scrollKey: const ValueKey('settings-content'),
+      icon: group.icon,
+      title: group.title(l),
+      about: KDensity.of(context).isTv ? group.subtitle(l) : null,
+      children: [
+        _GroupBody(
+          group: group,
+          entries: _settingsEntries(context),
+          header: false,
         ),
-      ),
+      ],
     );
   }
 }
@@ -579,6 +684,7 @@ class _FirstSourceButton extends StatelessWidget {
         label: context.l10n.addSourceTitle,
         icon: Icons.add,
         primary: true,
+        lens: true,
         onPressed: () => showAddSourceDialog(context),
       ),
     ),
@@ -591,8 +697,12 @@ class _GroupList extends StatelessWidget {
     required this.groups,
     required this.onOpen,
     this.selected,
+    this.none = false,
     this.onAim,
   });
+
+  /// The other pane shows something else: no lens in the list.
+  final bool none;
 
   /// The focus came to a group (TV).
   final ValueChanged<SettingsGroup>? onAim;
@@ -612,14 +722,32 @@ class _GroupList extends StatelessWidget {
       return FocusTraversalGroup(
         child: SlidingLens(
           key: const ValueKey('settings-groups'),
-          selected: groups.indexOf(selected!),
+          selected: none ? -1 : groups.indexOf(selected!),
           radius: d.controlRadius + 4,
           children: [
             for (final g in groups)
               _GroupTile(
                 group: g,
-                selected: g == selected,
+                selected: !none && g == selected,
                 onTap: () => onOpen(g),
+              ),
+          ],
+        ),
+      );
+    }
+    if (d.isTv) {
+      // No panel: a grey box in a dark room says nothing (DSN-054).
+      return FocusTraversalGroup(
+        child: Column(
+          key: const ValueKey('settings-groups'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final g in groups)
+              _GroupTile(
+                group: g,
+                selected: null,
+                onTap: () => onOpen(g),
+                onAim: onAim == null ? null : () => onAim!(g),
               ),
           ],
         ),
@@ -635,19 +763,14 @@ class _GroupList extends StatelessWidget {
           children: [
             for (final (i, g) in groups.indexed) ...[
               // UI-073: hairlines between the rows of a grouped list.
-              if (i > 0 && !d.isTv)
+              if (i > 0)
                 Divider(
                   height: 1,
                   thickness: .5,
                   indent: 60,
                   color: KColors.stroke,
                 ),
-              _GroupTile(
-                group: g,
-                selected: selected == null ? null : g == selected,
-                onTap: () => onOpen(g),
-                onAim: onAim == null ? null : () => onAim!(g),
-              ),
+              _GroupTile(group: g, selected: null, onTap: () => onOpen(g)),
             ],
           ],
         ),
@@ -675,7 +798,8 @@ class _GroupTile extends StatelessWidget {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final l = context.l10n;
-    final badge = d.isTv ? 40.0 : 34.0;
+    final badge = d.isTv ? 28.0 : 34.0;
+    final answer = d.isTv ? _groupAnswer(context, group) : null;
     return Semantics(
       selected: selected,
       child: KFocusable(
@@ -703,8 +827,8 @@ class _GroupTile extends StatelessWidget {
             duration: PaMotion.of(context).duration(KMotion.focus),
             margin: EdgeInsets.all(d.isTv ? tvPlaqueGap : 0),
             padding: EdgeInsets.symmetric(
-              horizontal: d.isTv ? 12 - tvPlaqueGap : 12,
-              vertical: d.isTv ? 12 - tvPlaqueGap : 10,
+              horizontal: d.isTv ? 14 - tvPlaqueGap : 12,
+              vertical: d.isTv ? 9 - tvPlaqueGap : 10,
             ),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(d.controlRadius),
@@ -754,6 +878,20 @@ class _GroupTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (answer != null)
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 16),
+                      child: Text(
+                        answer,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: ink ?? KColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
                 if (selected == null)
                   Icon(Icons.chevron_right, color: ink ?? KColors.textTertiary),
               ],
@@ -765,57 +903,42 @@ class _GroupTile extends StatelessWidget {
   }
 }
 
-/// The group under the remote, large: its sign on a quiet disc of dark
-/// glass, its name and what is inside. No ring: that one is the main action
-/// and its progress, and the brightest thing here is the row in focus.
-class _GroupSign extends StatelessWidget {
-  const _GroupSign({required this.group});
-
-  final SettingsGroup group;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final theme = Theme.of(context);
-    const disc = 104.0;
-    return AnimatedSwitcher(
-      duration: PaMotion.of(context).fast,
-      layoutBuilder: (current, before) =>
-          Stack(alignment: Alignment.topLeft, children: [...before, ?current]),
-      child: Column(
-        key: ValueKey(group),
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(height: MediaQuery.sizeOf(context).height * .14),
-          SizedBox.square(
-            dimension: disc,
-            child: PaSpectralEdge(
-              radius: disc,
-              light: PaEdgeLight.quiet,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: KColors.lens,
-                ),
-                child: Icon(group.icon, size: 42, color: KColors.onArt),
-              ),
-            ),
-          ),
-          const SizedBox(height: 22),
-          Text(group.title(l), style: theme.textTheme.displayMedium),
-          const SizedBox(height: 6),
-          Text(
-            group.subtitle(l),
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: KColors.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
+/// What is set in a group now, in a word or two; null: nothing short to say.
+String? _groupAnswer(BuildContext context, SettingsGroup group) {
+  final services = Services.of(context);
+  final l = context.l10n;
+  switch (group) {
+    case SettingsGroup.library:
+      final n = services.sources.length;
+      return n == 0 ? null : l.settingsSourcesCount(n);
+    case SettingsGroup.interface:
+      return _languageName(l, services.locale.value);
+    case SettingsGroup.profile:
+      final ctl = services.profileControl;
+      final active = ctl.available ? ctl.active : null;
+      return active == null ? null : profileName(l, active);
+    case SettingsGroup.devices:
+      final n = services.sync.devices().where((d) => !d.thisDevice).length;
+      return n == 0 ? null : l.settingsDevicesCount(n);
+    case SettingsGroup.twitch:
+      return services.twitch.account == null
+          ? null
+          : services.twitch.accountName ?? services.twitch.account!.login;
+    case SettingsGroup.about:
+      return services.buildInfo.appVersion;
+    case SettingsGroup.playback:
+      return null;
   }
 }
+
+String _languageName(AppLocalizations l, Locale? locale) =>
+    switch (locale?.languageCode) {
+      null => l.settingsLanguageSystem,
+      _ when locale == kPseudoLocale => l.settingsLanguagePseudo,
+      'ru' => l.settingsLanguageRussian,
+      'uk' => l.settingsLanguageUkrainian,
+      _ => l.settingsLanguageEnglish,
+    };
 
 /// The sections of one group: the simple ones, then «Дополнительно» and,
 /// when it is on, the rare ones. A group with rare sections only (none on
@@ -880,23 +1003,14 @@ class _GroupBody extends StatelessWidget {
                       style: theme.textTheme.headlineLarge,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(group.subtitle(l), style: theme.textTheme.bodyMedium),
-                  SizedBox(height: d.isTv ? 14 : 18),
+                  const SizedBox(height: 16),
                 ],
                 for (final (i, e) in basic)
                   KeyedSubtree(key: ValueKey(i), child: e.child),
                 if (hidden.isNotEmpty)
                   Padding(
-                    padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
-                    child: KPanel(
-                      borderRadius: BorderRadius.circular(d.panelRadius * .75),
-                      // The row's icon and title sit in the same columns as
-                      // the rows of the sections above (section padding).
-                      padding: EdgeInsets.symmetric(
-                        horizontal: d.isTv ? 16 : 18,
-                        vertical: 6,
-                      ),
+                    padding: EdgeInsets.only(bottom: d.isTv ? 22 : 28),
+                    child: SettingsRows(
                       child: SettingsSwitchTile(
                         key: const ValueKey('settings-advanced'),
                         icon: Icons.tune,
@@ -941,26 +1055,63 @@ class _SearchResults extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final found = [
-      for (final (i, e) in entries.indexed)
-        if (e.matches(query, l)) KeyedSubtree(key: ValueKey(i), child: e.child),
-    ];
+    final theme = Theme.of(context).textTheme;
+    final d = KDensity.of(context);
+    final found = <SettingsGroup, List<(int, _Entry)>>{};
+    for (final (i, e) in entries.indexed) {
+      if (e.matches(query, l)) (found[e.group] ??= []).add((i, e));
+    }
     if (found.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 24),
+        padding: const EdgeInsets.fromLTRB(0, 16, 0, 24),
         child: Text(
           l.settingsSearchEmpty(shown),
           key: const ValueKey('settings-search-empty'),
-          style: Theme.of(context).textTheme.bodyMedium,
+          style: theme.titleLarge?.copyWith(color: KColors.textSecondary),
         ),
       );
     }
-    // The search finds every setting: rare rows of a section included.
+    // The search finds every setting: rare rows of a section included. Each
+    // result stands under the group where it is found without a search.
     return SettingsAdvancedScope(
       open: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: found,
+        children: [
+          for (final MapEntry(key: group, value: hits) in found.entries) ...[
+            Padding(
+              padding: EdgeInsets.fromLTRB(d.isTv ? 12 : 18, 4, 0, 10),
+              child: Row(
+                children: [
+                  Icon(group.icon, size: 18, color: KColors.textSecondary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      group.title(l),
+                      style: theme.labelLarge?.copyWith(
+                        color: KColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SettingsPageTitle(
+              title: group.title(l),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, e) in hits)
+                    SettingsFound(
+                      key: ValueKey(i),
+                      query: e.whole(query, l) ? null : query,
+                      child: e.child,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -981,7 +1132,6 @@ List<_Entry> _settingsEntries(BuildContext context) {
         const _ProfilesSection(),
         terms: [
           l.profilesTitle,
-          l.profilesSectionSubtitle,
           if (services.achievements.view != AchievementsView.none)
             l.achievementsTitle,
           l.profilesSwitch,
@@ -990,6 +1140,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.profilesAppLock,
           l.profilesSearchLock,
         ],
+        words: [l.profilesSectionSubtitle],
       ),
     _Entry(
       SettingsGroup.library,
@@ -1009,13 +1160,15 @@ List<_Entry> _settingsEntries(BuildContext context) {
         const ServerSettingsSection(),
         terms: [
           l.settingsServerTitle,
+          for (final s in services.managedSources)
+            if (s.type.ownServer) s.name,
+        ],
+        words: [
           l.settingsServerSubtitle,
           'Kinolune',
           l.serverManageAddFolder,
           l.serverManageRescanAll,
           l.settingsServerFamily,
-          for (final s in services.managedSources)
-            if (s.type.ownServer) s.name,
         ],
       ),
     _Entry(
@@ -1023,8 +1176,15 @@ List<_Entry> _settingsEntries(BuildContext context) {
       const _LanguageSection(),
       terms: [
         l.settingsLanguageTitle,
-        l.settingsLanguageBasicSubtitle,
+        l.settingsInterfaceLanguage,
         l.settingsLanguagesSound,
+        l.settingsLanguagesSoundSubtitle,
+      ],
+      words: [
+        l.settingsLanguageBasicSubtitle,
+        l.settingsLanguageRussian,
+        l.settingsLanguageUkrainian,
+        l.settingsLanguageEnglish,
         l.tracksAudioLanguage,
         l.tracksSubtitleLanguage,
       ],
@@ -1035,13 +1195,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
       _Entry(
         SettingsGroup.interface,
         const TvModeSettingsSection(),
-        terms: [
-          l.tvModeTitle,
-          l.tvModeSubtitle,
-          l.tvModeOpen,
-          l.tvModeOnStart,
-          'Big Picture',
-        ],
+        terms: [l.tvModeTitle, l.tvModeOpen, l.tvModeOnStart],
+        words: [l.tvModeSubtitle, 'Big Picture'],
       ),
     _Entry(
       SettingsGroup.interface,
@@ -1049,10 +1204,14 @@ List<_Entry> _settingsEntries(BuildContext context) {
       terms: [
         l.settingsAppearanceTitle,
         l.settingsReduceTransparency,
-        l.settingsReduceTransparencySubtitle,
         // UI-068.
         l.settingsDimWatched,
+        l.settingsWatchedLast,
+      ],
+      words: [
+        l.settingsReduceTransparencySubtitle,
         l.settingsDimWatchedSubtitle,
+        if (!KDensity.of(context).isTv) l.settingsNavSidebar,
       ],
     ),
     // UI-062: haptic feedback, phones only.
@@ -1063,31 +1222,22 @@ List<_Entry> _settingsEntries(BuildContext context) {
       _Entry(
         SettingsGroup.interface,
         const HapticsSettingsSection(),
-        terms: [
-          l.settingsHapticsTitle,
-          l.settingsHapticsSubtitle,
-          l.settingsHapticsIntensity,
-        ],
+        terms: [l.settingsHapticsTitle],
+        words: [l.settingsHapticsSubtitle, l.settingsHapticsIntensity],
       ),
     // UI-065: interface sounds where the device plays them (Android).
     if (services.uiSounds.supported)
       _Entry(
         SettingsGroup.interface,
         const UiSoundsSettingsSection(),
-        terms: [
-          l.settingsUiSoundsTitle,
-          l.settingsUiSoundsSubtitle,
-          l.settingsUiSoundsSwitchSubtitle,
-        ],
+        terms: [l.settingsUiSoundsTitle],
+        words: [l.settingsUiSoundsSubtitle, l.settingsUiSoundsSwitchSubtitle],
       ),
     _Entry(
       SettingsGroup.devices,
       const _DevicesSection(),
-      terms: [
-        l.settingsDevicesTitle,
-        l.settingsDevicesSubtitle,
-        l.devicesTitle,
-      ],
+      terms: [l.settingsDevicesTitle, l.devicesTitle],
+      words: [l.settingsDevicesSubtitle],
     ),
     // NET-019: offline downloads.
     if (offline != null)
@@ -1098,8 +1248,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
           builder: (context, _) =>
               OfflineSettingsSection(offline: offline, showOpen: true),
         ),
-        terms: [
-          l.offlineSettingsTitle,
+        terms: [l.offlineSettingsTitle],
+        words: [
           l.offlineSettingsSubtitle,
           l.offlineSettingsFolder,
           l.offlineSettingsWifiOnly,
@@ -1111,12 +1261,12 @@ List<_Entry> _settingsEntries(BuildContext context) {
       const _AboutSection(),
       terms: [
         l.settingsUpdatesAboutTitle,
-        l.settingsAboutTitle,
         l.settingsAboutApp(kAppName),
         l.settingsOnboarding,
         l.healthSettingsTile,
         l.healthSettingsTileSubtitle,
       ],
+      words: [l.settingsAboutTitle, l.settingsAboutSubtitle(kBuildVersion)],
     ),
     // ------------------------------------------------------- advanced
     _Entry(
@@ -1126,12 +1276,14 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsPlaybackTitle,
         l.subtitlesStyleTitle,
         l.subtitlesOnlineTitle,
-        'OpenSubtitles',
         l.settingsContinuousPlayback,
         l.settingsSkipInterval,
         l.settingsSkipSegments,
-        l.settingsTrickplay,
-        l.settingsTakeoverPause,
+        if (services.library is LibraryTrickplay) l.settingsTrickplay,
+        if (services.sync.available) l.settingsTakeoverPause,
+      ],
+      words: [
+        'OpenSubtitles',
         l.settingsFrameRateMatch,
         l.settingsResolutionMatch,
         l.settingsDynamicRangeMatch,
@@ -1195,14 +1347,16 @@ List<_Entry> _settingsEntries(BuildContext context) {
       advanced: true,
       terms: [
         l.settingsMetadataTitle,
-        'TMDB',
-        'TheTVDB',
-        'Fanart.tv',
-        l.settingsTmdbKeyLabel,
         l.settingsMetadataLanguage,
+        l.settingsKeysTitle,
+        l.settingsKeysSubtitle,
         l.settingsAnimeDbTitle,
+        l.settingsAnimeDbUpdates,
         l.settingsAnimeFrameSearch,
         l.settingsTitleTranslation,
+      ],
+      words: [
+        l.settingsTmdbKeyLabel,
         l.settingsExtraProvidersTitle,
         l.settingsAiTitle,
         'LLM',
@@ -1215,12 +1369,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         SettingsGroup.library,
         const _NetworkSection(),
         advanced: true,
-        terms: [
-          l.settingsNetworkTitle,
-          l.settingsNetworkSubtitle,
-          l.settingsSshRsaKeys,
-          'SFTP',
-        ],
+        terms: [l.settingsNetworkTitle, l.settingsSshRsaKeys],
+        words: [l.settingsNetworkSubtitle, 'SFTP'],
       ),
     // UI-053: servers that are not sources and «Состояние подключений».
     _Entry(
@@ -1239,8 +1389,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         SettingsGroup.devices,
         const TraktSettingsSection(),
         advancedParts: [l.traktOwnClientTitle],
-        terms: [
-          'Trakt',
+        terms: ['Trakt'],
+        words: [
           l.traktSignIn,
           l.traktSyncNow,
           l.traktOwnClientTitle,
@@ -1252,12 +1402,12 @@ List<_Entry> _settingsEntries(BuildContext context) {
       const _TwitchSection(),
       terms: [
         l.settingsTwitchTitle,
-        'Twitch',
         l.settingsShowTwitch,
         l.settingsTwitchLiveNotifications,
-        l.twitchArchiveSettings,
+        l.settingsHomeLiveRefresh,
         l.twitchChatPauseAnimations,
       ],
+      words: ['Twitch', l.twitchArchiveSettings],
     ),
     // UI-035: where uploads to «Личное» go.
     if (services.filesControl != null)
@@ -1265,18 +1415,16 @@ List<_Entry> _settingsEntries(BuildContext context) {
         SettingsGroup.library,
         const PersonalStorageSettingsSection(),
         advanced: true,
-        terms: [l.filesStorageTitle, l.filesStorageHint],
+        terms: [l.filesStorageTitle],
+        words: [l.filesStorageHint],
       ),
     if (services.achievements.available)
       _Entry(
         SettingsGroup.about,
         const ExperimentalSettingsSection(),
         advanced: true,
-        terms: [
-          l.settingsExperimentalTitle,
-          l.settingsExperimentalSubtitle,
-          l.achievementsTitle,
-        ],
+        terms: [l.settingsExperimentalTitle],
+        words: [l.settingsExperimentalSubtitle, l.achievementsTitle],
       ),
     _Entry(
       SettingsGroup.about,
@@ -1284,20 +1432,19 @@ List<_Entry> _settingsEntries(BuildContext context) {
       advanced: true,
       terms: [
         l.settingsStorageTitle,
-        l.settingsStorageSubtitle,
         l.settingsImageCache,
         l.settingsImageCacheLimit,
         l.settingsImageCacheClear,
       ],
+      words: [l.settingsStorageSubtitle],
     ),
     // LIB-032: on-device personal picks.
     _Entry(
       SettingsGroup.profile,
       const RecommendationsSettingsSection(),
-      terms: [
-        l.settingsRecommendationsTitle,
+      terms: [l.settingsRecommendationsTitle, l.settingsRecommendationsSwitch],
+      words: [
         l.settingsRecommendationsSubtitle,
-        l.settingsRecommendationsSwitch,
         l.settingsRecommendationsSwitchSubtitle,
       ],
     ),
@@ -1308,7 +1455,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
       terms: [
         l.settingsPrivacyTitle,
         if (services.installCount != null) l.settingsInstallCount,
-        l.settingsPrivacySecrets,
+        if (services.secretStorage.known) l.settingsPrivacySecrets,
         l.settingsPrivacyClearSearch,
         l.settingsPrivacyPolicy,
       ],
@@ -1321,12 +1468,11 @@ List<_Entry> _settingsEntries(BuildContext context) {
         advanced: true,
         terms: [
           l.settingsDiagnosticsTitle,
-          l.settingsDiagnosticsSubtitle,
           l.settingsDiagnosticsKeep,
           l.statusSettingsTile,
           l.settingsDiagnosticsExport,
-          l.settingsDiagnosticsClear,
         ],
+        words: [l.settingsDiagnosticsSubtitle, l.settingsDiagnosticsClear],
       ),
   ];
 }
@@ -1372,32 +1518,16 @@ class _ProfilesSection extends StatelessWidget {
           key: const ValueKey('settings-section-profiles'),
           icon: Icons.people_outline,
           title: l.profilesTitle,
-          subtitle: l.profilesSectionSubtitle,
           children: [
             if (active != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    ProfileAvatar.of(active, size: 44),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            profileName(l, active),
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          Text(
-                            profileSummary(l, active, active: true),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              SettingsTile(
+                key: const ValueKey('settings-profile-active'),
+                icon: Icons.person_outline,
+                leading: ProfileAvatar.of(active, size: 40),
+                title: profileName(l, active),
+                subtitle: profileSummary(l, active, active: true),
+                subtitleLines: 2,
+                trailing: const SizedBox.shrink(),
               ),
             const AchievementsSettingsTile(),
             if (ctl.all.length > 1)
@@ -1444,11 +1574,7 @@ class _ProfilesSection extends StatelessWidget {
               onChanged: (v) =>
                   _toggle(context, () => ctl.setSearchLock(v), needsPin: v),
             ),
-            if (ctl.restricted)
-              Text(
-                l.profilesRestrictedNote,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+            if (ctl.restricted) SettingsNote(l.profilesRestrictedNote),
           ],
         );
       },
@@ -1470,35 +1596,27 @@ class _LibrarySection extends StatelessWidget {
       key: const ValueKey('settings-section-library'),
       icon: Icons.video_library_outlined,
       title: l.settingsLibrarySourcesTitle,
-      subtitle: l.settingsSourcesSubtitle(kAppName),
+      rowIcons: true,
       children: [
         if (services.sources.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              l.settingsNoSources,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+          SettingsNote(
+            '${l.settingsNoSources}\n'
+            '${l.settingsSourcesSubtitle(kAppName)}',
           ),
         for (final s in services.sources) _SourceTile(source: s),
+        SettingsTile(
+          key: const ValueKey('settings-add-source'),
+          icon: Icons.add,
+          title: l.addSourceTitle,
+          onTap: () => showAddSourceDialog(context),
+        ),
         SettingsTile(
           icon: Icons.tune,
           title: l.sourcesManage,
           subtitle: l.sourcesManageSubtitle,
           onTap: () => _push(context, const SourcesScreen()),
         ),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: KButton(
-            label: l.addSourceTitle,
-            icon: Icons.add,
-            primary: services.sources.isEmpty,
-            onPressed: () => showAddSourceDialog(context),
-          ),
-        ),
-        const SizedBox(height: 16),
-        const _ScanStatus(),
+        const _ScanTile(),
         // META-016: recognitions to check or make.
         const ReviewInboxTile(),
       ],
@@ -1540,24 +1658,24 @@ class _SourceTile extends StatelessWidget {
             onPressed: () async {
               final ok = await showKDialog<bool>(
                 context: context,
-                builder: (c) => AlertDialog(
-                  title: Text(l.settingsRemoveSourceTitle),
-                  content: Text(
-                    [
-                      l.settingsRemoveSourceBody(source.name),
-                      // BUG-234: only network sources have downloads.
-                      if (source.kind != SourceKind.localFolder)
-                        l.sourcesRemoveDownloads,
-                    ].join('\n\n'),
-                  ),
+                builder: (c) => KWindow(
+                  title: l.settingsRemoveSourceTitle,
+                  message: [
+                    l.settingsRemoveSourceBody(source.name),
+                    // BUG-234: only network sources have downloads.
+                    if (source.kind != SourceKind.localFolder)
+                      l.sourcesRemoveDownloads,
+                  ].join('\n\n'),
                   actions: [
-                    TextButton(
+                    KButton(
+                      label: l.commonCancel,
+                      autofocus: true,
                       onPressed: () => Navigator.pop(c, false),
-                      child: Text(l.commonCancel),
                     ),
-                    FilledButton(
+                    KButton(
+                      label: l.settingsRemove,
+                      primary: true,
                       onPressed: () => Navigator.pop(c, true),
-                      child: Text(l.settingsRemove),
                     ),
                   ],
                 ),
@@ -1572,141 +1690,121 @@ class _SourceTile extends StatelessWidget {
   }
 }
 
-/// Automatic recognition (LIB-024): when the sources were last checked by
-/// themselves and whether recognition still runs or how much waits.
-class _AutoRecognitionStatus extends StatelessWidget {
-  const _AutoRecognitionStatus({required this.status});
+/// «Scan now» as a row (DSN-054): when the sources were last checked by
+/// themselves (LIB-024), whether recognition still runs or how much waits,
+/// and the running scan as a thin line under the words.
+class _ScanTile extends StatelessWidget {
+  const _ScanTile();
 
-  final ValueListenable<RecognitionStatus?> status;
-
-  @override
-  Widget build(BuildContext context) {
+  static String _checked(BuildContext context, RecognitionStatus s) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    return ValueListenableBuilder<RecognitionStatus?>(
-      valueListenable: status,
-      builder: (context, s, _) {
-        if (s == null) return const SizedBox.shrink();
-        final String check;
-        final at = s.lastCheck;
-        if (at == null) {
-          check = l.settingsAutoCheckNotYet;
-        } else if (s.lastCheckError != null) {
-          check = l.settingsAutoCheckFailed(s.lastCheckError!);
-        } else {
-          final ago = DateTime.now().difference(at);
-          final String when;
-          if (ago < const Duration(minutes: 1)) {
-            when = l.settingsAutoCheckJustNow;
-          } else if (ago < const Duration(hours: 1)) {
-            when = l.settingsAutoCheckMinutesAgo(ago.inMinutes);
-          } else {
-            when = MaterialLocalizations.of(context)
-                .formatTimeOfDay(TimeOfDay.fromDateTime(at));
-          }
-          check = l.settingsAutoCheckLast(when);
-        }
-        final progress = s.progress;
-        final String recognition;
-        if (s.running && progress != null) {
-          recognition = scanStatusText(l, progress);
-        } else if (s.running) {
-          recognition = l.settingsRecognitionRunning;
-        } else if (s.waiting > 0) {
-          recognition = l.settingsRecognitionWaiting(s.waiting);
-        } else {
-          recognition = l.settingsRecognitionDone;
-        }
-        final style = theme.textTheme.bodySmall;
-        return Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l.settingsLibraryAutoHint, style: style),
-              const SizedBox(height: 6),
-              Text(
-                check,
-                key: const ValueKey('settings-auto-check'),
-                style: style,
-              ),
-              Text(
-                recognition,
-                key: const ValueKey('settings-recognition-status'),
-                style: style,
-              ),
-              if (s.running && s.waiting > 0 && progress == null)
-                Text(l.settingsRecognitionWaiting(s.waiting), style: style),
-              if (!s.running && s.worksFailed > 0)
-                Text(l.settingsRecognitionRetry(s.worksFailed), style: style),
-            ],
-          ),
-        );
-      },
+    final at = s.lastCheck;
+    if (at == null) return l.settingsAutoCheckNotYet;
+    if (s.lastCheckError case final e?) return l.settingsAutoCheckFailed(e);
+    final ago = DateTime.now().difference(at);
+    return l.settingsAutoCheckLast(
+      ago < const Duration(minutes: 1)
+          ? l.settingsAutoCheckJustNow
+          : ago < const Duration(hours: 1)
+          ? l.settingsAutoCheckMinutesAgo(ago.inMinutes)
+          : MaterialLocalizations.of(context)
+                .formatTimeOfDay(TimeOfDay.fromDateTime(at)),
     );
   }
-}
 
-/// "Scan now" with the progress of the running scan.
-class _ScanStatus extends StatelessWidget {
-  const _ScanStatus();
+  static String _recognised(AppLocalizations l, RecognitionStatus s) {
+    final progress = s.progress;
+    if (s.running && progress != null) return scanStatusText(l, progress);
+    if (s.running) {
+      return [
+        l.settingsRecognitionRunning,
+        if (s.waiting > 0) l.settingsRecognitionWaiting(s.waiting),
+      ].join(' · ');
+    }
+    return [
+      s.waiting > 0
+          ? l.settingsRecognitionWaiting(s.waiting)
+          : l.settingsRecognitionDone,
+      if (s.worksFailed > 0) l.settingsRecognitionRetry(s.worksFailed),
+    ].join(' · ');
+  }
 
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
-    final p = services.scanProgress;
-    final theme = Theme.of(context);
     final l = context.l10n;
-    final String status;
-    if (p == null) {
-      status = l.settingsScanNever;
-    } else if (services.scanning) {
-      status = scanStatusText(l, p);
-    } else if (p.error != null) {
-      status = l.settingsScanFailed(p.error!);
-    } else {
-      status = l.settingsScanUpToDate(p.filesFound);
-    }
+    final theme = Theme.of(context).textTheme;
+    final p = services.scanProgress;
+    final scanning = services.scanning;
+    // What the user started himself comes first.
+    final own = p == null
+        ? null
+        : scanning
+        ? scanStatusText(l, p)
+        : p.error != null
+        ? l.settingsScanFailed(p.error!)
+        : l.settingsScanUpToDate(p.filesFound);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // DSN-051: no paragraph about scanning here; the section's own
-        // subtitle says it, and the line below says what happens by itself.
-        // LIB-024: recognition runs on its own; the button stays.
-        _AutoRecognitionStatus(status: services.recognitionStatus),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            KButton(
-              label: services.scanning ? l.settingsScanning : l.settingsScanNow,
-              icon: Icons.sync,
-              onPressed: services.scanning || services.sources.isEmpty
-                  ? null
-                  : () => services.scan(),
-            ),
-            const SizedBox(width: 16),
-            Expanded(child: Text(status, style: theme.textTheme.bodySmall)),
-          ],
+        SettingsTile(
+          key: const ValueKey('settings-scan'),
+          icon: Icons.sync,
+          title: scanning ? l.settingsScanning : l.settingsScanNow,
+          subtitle: own ?? l.settingsLibraryAutoHint,
+          subtitleLines: 3,
+          onTap: scanning || services.sources.isEmpty
+              ? null
+              : () => services.scan(),
+          trailing: scanning
+              ? PaMoonRing(
+                  busy: (p?.total ?? 0) == 0,
+                  progress: (p?.total ?? 0) == 0
+                      ? null
+                      : p!.processed / p.total!,
+                  scale: .55,
+                )
+              : const SizedBox.shrink(),
         ),
-        if (p != null && services.scanning) ...[
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: (p.total ?? 0) == 0 ? null : p.processed / p.total!,
-              minHeight: 6,
+        SettingsExtra(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(50, 0, 12, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (scanning && p?.currentPath != null)
+                  Text(
+                    p!.currentPath!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.labelSmall,
+                  ),
+                ValueListenableBuilder<RecognitionStatus?>(
+                  valueListenable: services.recognitionStatus,
+                  builder: (context, s, _) => s == null
+                      ? const SizedBox.shrink()
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _checked(context, s),
+                              key: const ValueKey('settings-auto-check'),
+                              style: theme.labelSmall,
+                            ),
+                            Text(
+                              _recognised(l, s),
+                              key: const ValueKey(
+                                'settings-recognition-status',
+                              ),
+                              style: theme.labelSmall,
+                            ),
+                          ],
+                        ),
+                ),
+              ],
             ),
           ),
-          if (p.currentPath != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              p.currentPath!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall,
-            ),
-          ],
-        ],
+        ),
       ],
     );
   }
@@ -1727,18 +1825,24 @@ class _PlaybackSection extends StatelessWidget {
       key: const ValueKey('settings-section-playback'),
       icon: Icons.play_circle_outline,
       title: l.settingsPlaybackTitle,
-      subtitle: l.settingsPlaybackSubtitle,
       children: [
         ValueListenableBuilder(
           valueListenable: services.subtitleSettings,
           builder: (context, settings, _) => SettingsTile(
             icon: Icons.subtitles_outlined,
             title: l.subtitlesStyleTitle,
-            subtitle: settings.useSystemStyle
+            value: settings.useSystemStyle
                 ? l.subtitlesSummarySystem
                 : l.subtitlesSummaryCustom,
             onTap: () => _push(context, const SubtitleSettingsScreen()),
           ),
+        ),
+        // PLAY-008: «Найти субтитры» in the player.
+        SettingsTile(
+          key: const ValueKey('settings-online-subtitles'),
+          icon: Icons.travel_explore_outlined,
+          title: l.subtitlesOnlineTitle,
+          onTap: () => _push(context, const OnlineSubtitlesScreen()),
         ),
         ValueListenableBuilder<bool>(
           valueListenable: services.continuousPlayback,
@@ -1885,7 +1989,6 @@ class _ShowsSection extends StatelessWidget {
       key: const ValueKey('settings-section-shows'),
       icon: Icons.tv_outlined,
       title: l.settingsShowsTitle,
-      subtitle: l.settingsShowsSubtitle,
       children: [
         ValueListenableBuilder<bool>(
           valueListenable: services.hideSpoilers,
@@ -1932,7 +2035,6 @@ class _MusicSection extends StatelessWidget {
       key: const ValueKey('settings-section-music'),
       icon: Icons.music_note_outlined,
       title: l.settingsMusicTitle,
-      subtitle: l.settingsMusicSubtitle,
       children: [
         SettingsSwitchTile(
           key: const ValueKey('settings-music-gapless'),
@@ -2003,14 +2105,13 @@ class _DevicesSection extends StatelessWidget {
       key: const ValueKey('settings-section-devices'),
       icon: Icons.devices_other,
       title: l.settingsDevicesTitle,
-      subtitle: l.settingsDevicesSubtitle,
       children: [
         // UI-053: sync through a channel that is down waits.
         const SyncPausedPlate(),
         SettingsTile(
           icon: Icons.devices,
           title: l.devicesTitle,
-          subtitle: l.settingsDevicesCount(
+          value: l.settingsDevicesCount(
             services.sync.devices().where((d) => !d.thisDevice).length,
           ),
           onTap: () => _push(context, const DevicesScreen()),
@@ -2022,38 +2123,13 @@ class _DevicesSection extends StatelessWidget {
 
 // ---------------------------------------------------------------- metadata
 
-/// The TMDB key and the metadata language.
-class _MetadataSection extends StatefulWidget {
+/// The language of descriptions, the anime database, titles for the search,
+/// and the way to the user's own keys.
+class _MetadataSection extends StatelessWidget {
   const _MetadataSection();
 
   @override
-  State<_MetadataSection> createState() => _MetadataSectionState();
-}
-
-class _MetadataSectionState extends State<_MetadataSection> {
-  final _key = TextEditingController();
-  bool _loaded = false;
-  bool _obscure = true;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_loaded) return;
-    _loaded = true;
-    Services.read(context).tmdbKey().then((k) {
-      if (mounted && k != null) setState(() => _key.text = k);
-    });
-  }
-
-  @override
-  void dispose() {
-    _key.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final services = Services.of(context);
     final l = context.l10n;
     String languageName(String? tag) => switch (tag) {
@@ -2066,50 +2142,7 @@ class _MetadataSectionState extends State<_MetadataSection> {
       key: const ValueKey('settings-section-metadata'),
       icon: Icons.auto_awesome_outlined,
       title: l.settingsMetadataTitle,
-      subtitle: l.settingsTmdbSubtitle(kAppName),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _key,
-                obscureText: _obscure,
-                decoration: InputDecoration(
-                  labelText: l.settingsTmdbKeyLabel,
-                  suffixIcon: IconButton(
-                    tooltip: _obscure ? l.commonShow : l.commonHide,
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                    icon: Icon(
-                      _obscure
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            KButton(
-              label: l.commonSave,
-              onPressed: () async {
-                await Services.read(context).setTmdbKey(_key.text);
-                if (!context.mounted) return;
-                _say(
-                  context,
-                  _key.text.trim().isEmpty
-                      ? l.settingsTmdbKeyRemoved
-                      : l.settingsTmdbKeySaved,
-                );
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Text(
-          '${l.settingsTmdbHint} ${l.commonTmdbNotice}',
-          style: theme.textTheme.labelSmall,
-        ),
-        const SizedBox(height: 8),
         ValueListenableBuilder<String?>(
           valueListenable: services.metadataLanguage,
           builder: (context, tag, _) => SettingsChoiceTile<String?>(
@@ -2123,219 +2156,20 @@ class _MetadataSectionState extends State<_MetadataSection> {
             onChanged: services.setMetadataLanguage,
           ),
         ),
+        // DSN-054: TMDB, TheTVDB, Fanart.tv, AniDB, OpenSubtitles, the AI.
+        SettingsTile(
+          key: const ValueKey('settings-keys-open'),
+          icon: Icons.key_outlined,
+          title: l.settingsKeysTitle,
+          subtitle: l.settingsKeysSubtitle,
+          subtitleLines: 2,
+          onTap: () => _push(context, const SettingsKeysScreen()),
+        ),
         // META-030: the anime database and its daily update.
         const AnimeDbSettings(),
         // META-041: titles translated on the device for the search.
         const TitleTranslationSettings(),
-        // META-012: the optional TheTVDB and Fanart.tv keys.
-        const _ExtraProviderKeys(),
-        // META-011: the optional AniDB account, desktops only.
-        if (AppServices.anidbAvailable) const _AnidbAccount(),
-        // META-020: the opt-in LLM fallback of recognition.
-        const AiFallbackSettingsForm(),
       ],
-    );
-  }
-}
-
-/// The user's own TheTVDB key and personal Fanart.tv key (META-012). Both
-/// are optional: TVmaze, Fanart.tv (with the app's project key) and the
-/// OpenSubtitles fingerprint lookup work without them.
-class _ExtraProviderKeys extends StatefulWidget {
-  const _ExtraProviderKeys();
-
-  @override
-  State<_ExtraProviderKeys> createState() => _ExtraProviderKeysState();
-}
-
-class _ExtraProviderKeysState extends State<_ExtraProviderKeys> {
-  final _tvdb = TextEditingController();
-  final _tvdbPin = TextEditingController();
-  final _fanart = TextEditingController();
-  bool _loaded = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_loaded) return;
-    _loaded = true;
-    final services = Services.read(context);
-    services.extraProviderKeys().then((k) {
-      if (!mounted) return;
-      setState(() {
-        _tvdb.text = k.tvdb ?? '';
-        _tvdbPin.text = k.tvdbPin ?? '';
-        _fanart.text = k.fanart ?? '';
-      });
-    });
-  }
-
-  @override
-  void dispose() {
-    _tvdb.dispose();
-    _tvdbPin.dispose();
-    _fanart.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l = context.l10n;
-    Widget field(TextEditingController c, String label, String hint, Key key) =>
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: TextField(
-            key: key,
-            controller: c,
-            obscureText: true,
-            decoration: InputDecoration(
-              labelText: label,
-              helperText: hint,
-              helperMaxLines: 4,
-            ),
-            maxLines: 1,
-          ),
-        );
-    return Padding(
-      key: const ValueKey('settings-extra-providers'),
-      padding: const EdgeInsets.only(top: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l.settingsExtraProvidersTitle,
-            style: theme.textTheme.titleSmall,
-          ),
-          const SizedBox(height: 4),
-          Text(l.settingsExtraProvidersHint, style: theme.textTheme.labelSmall),
-          field(
-            _tvdb,
-            l.settingsTvdbKeyLabel,
-            l.settingsTvdbHint,
-            const ValueKey('settings-tvdb-key'),
-          ),
-          field(
-            _tvdbPin,
-            l.settingsTvdbPinLabel,
-            l.settingsTvdbPinHint,
-            const ValueKey('settings-tvdb-pin'),
-          ),
-          field(
-            _fanart,
-            l.settingsFanartKeyLabel,
-            l.settingsFanartHint,
-            const ValueKey('settings-fanart-key'),
-          ),
-          const SizedBox(height: 10),
-          KButton(
-            key: const ValueKey('settings-extra-keys-save'),
-            label: l.commonSave,
-            onPressed: () async {
-              await Services.read(context).setExtraProviderKeys(
-                tvdb: _tvdb.text,
-                tvdbPin: _tvdbPin.text,
-                fanart: _fanart.text,
-              );
-              if (!context.mounted) return;
-              _say(context, l.settingsExtraKeysSaved);
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The user's AniDB account (META-011): with it the desktop recognises
-/// anime by the file's ed2k hash through AniDB, and the hash wins over the
-/// name. Optional; kept in the secure store.
-class _AnidbAccount extends StatefulWidget {
-  const _AnidbAccount();
-
-  @override
-  State<_AnidbAccount> createState() => _AnidbAccountState();
-}
-
-class _AnidbAccountState extends State<_AnidbAccount> {
-  final _user = TextEditingController();
-  final _password = TextEditingController();
-  bool _loaded = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_loaded) return;
-    _loaded = true;
-    Services.read(context).anidbAccount().then((a) {
-      if (!mounted) return;
-      setState(() {
-        _user.text = a.user ?? '';
-        _password.text = a.password ?? '';
-      });
-    });
-  }
-
-  @override
-  void dispose() {
-    _user.dispose();
-    _password.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l = context.l10n;
-    return Padding(
-      key: const ValueKey('settings-anidb'),
-      padding: const EdgeInsets.only(top: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l.settingsAnidbTitle, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          Text(l.settingsAnidbHint, style: theme.textTheme.labelSmall),
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: TextField(
-              key: const ValueKey('settings-anidb-user'),
-              controller: _user,
-              autocorrect: false,
-              decoration: InputDecoration(labelText: l.settingsAnidbUser),
-              maxLines: 1,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: TextField(
-              key: const ValueKey('settings-anidb-password'),
-              controller: _password,
-              obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(labelText: l.settingsAnidbPassword),
-              maxLines: 1,
-            ),
-          ),
-          const SizedBox(height: 10),
-          KButton(
-            key: const ValueKey('settings-anidb-save'),
-            label: l.commonSave,
-            onPressed: () async {
-              await Services.read(context)
-                  .setAnidbAccount(user: _user.text, password: _password.text);
-              if (!context.mounted) return;
-              final cleared =
-                  _user.text.trim().isEmpty || _password.text.isEmpty;
-              _say(
-                context,
-                cleared ? l.settingsAnidbRemoved : l.settingsAnidbSaved,
-              );
-            },
-          ),
-        ],
-      ),
     );
   }
 }
@@ -2354,30 +2188,26 @@ class _LanguageSection extends StatelessWidget {
     return ValueListenableBuilder<Locale?>(
       valueListenable: services.locale,
       builder: (context, current, _) {
-        final options = <(Locale?, String)>[
-          (null, l.settingsLanguageSystem),
-          (const Locale('en'), l.settingsLanguageEnglish),
-          (const Locale('ru'), l.settingsLanguageRussian),
-          (const Locale('uk'), l.settingsLanguageUkrainian),
-          if (kDebugMode || current == kPseudoLocale)
-            (kPseudoLocale, l.settingsLanguagePseudo),
-        ];
         return SettingsSection(
           key: const ValueKey('settings-section-language'),
           icon: Icons.language,
           title: l.settingsLanguageTitle,
-          subtitle: l.settingsLanguageBasicSubtitle,
           children: [
-            for (final (locale, name) in options)
-              SettingsTile(
-                icon: locale == current
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                title: name,
-                selected: locale == current,
-                onTap: () => services.setLocale(locale),
-                trailing: const SizedBox.shrink(),
-              ),
+            SettingsChoiceTile<Locale?>(
+              key: const ValueKey('settings-language'),
+              icon: Icons.language,
+              title: l.settingsInterfaceLanguage,
+              value: current,
+              options: [
+                null,
+                const Locale('en'),
+                const Locale('ru'),
+                const Locale('uk'),
+                if (kDebugMode || current == kPseudoLocale) kPseudoLocale,
+              ],
+              label: (locale) => _languageName(l, locale),
+              onChanged: services.setLocale,
+            ),
             // PLAY-004: audio and subtitle languages and the sound
             // processing of the profile (UI-041: basic, next to the
             // interface language).
@@ -2386,6 +2216,7 @@ class _LanguageSection extends StatelessWidget {
               icon: Icons.translate,
               title: l.settingsLanguagesSound,
               subtitle: l.settingsLanguagesSoundSubtitle,
+              subtitleLines: 2,
               onTap: () => _push(context, const TrackSettingsScreen()),
             ),
           ],
@@ -2410,7 +2241,6 @@ class _NetworkSection extends StatelessWidget {
       key: const ValueKey('settings-section-network'),
       icon: Icons.lan_outlined,
       title: l.settingsNetworkTitle,
-      subtitle: l.settingsNetworkSubtitle,
       children: [
         ValueListenableBuilder<bool>(
           valueListenable: services.sshRsaKeys,
@@ -2443,7 +2273,6 @@ class _TwitchSection extends StatelessWidget {
       key: const ValueKey('settings-section-twitch'),
       icon: Icons.live_tv_outlined,
       title: l.settingsTwitchTitle,
-      subtitle: l.settingsTwitchSubtitle,
       children: [
         // TWI-032: the account with its Twitch name and avatar.
         const _TwitchAccountCard(),
@@ -2555,7 +2384,7 @@ class _TwitchAccountCard extends StatelessWidget {
     final name = twitch.accountName;
     return Padding(
       key: const ValueKey('settings-twitch-account'),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
           if (account != null)
@@ -2598,16 +2427,17 @@ class _TwitchAccountCard extends StatelessWidget {
               icon: const Icon(Icons.refresh_rounded),
               onPressed: () => twitch.refreshAccount(force: true),
             ),
-            TextButton(
+            const SizedBox(width: 4),
+            KButton(
               key: const ValueKey('settings-twitch-sign-out'),
+              label: l.settingsTwitchAccountSignOut,
               onPressed: twitch.signOut,
-              child: Text(l.settingsTwitchAccountSignOut),
             ),
           ] else
-            TextButton(
+            KButton(
               key: const ValueKey('settings-twitch-sign-in'),
+              label: l.twitchSignIn,
               onPressed: () => showTwitchSignIn(context),
-              child: Text(l.twitchSignIn),
             ),
         ],
       ),
@@ -2709,13 +2539,11 @@ class _PrivacySection extends StatelessWidget {
       icon: Icons.shield_outlined,
       title: l.settingsPrivacyTitle,
       children: [
-        Text(
+        SettingsNote(
           installCount == null
               ? l.settingsPrivacyBody(kAppName)
               : l.settingsPrivacyBodyCounted(kAppName),
-          style: Theme.of(context).textTheme.bodySmall,
         ),
-        const SizedBox(height: 8),
         // SUB-030: the anonymous count, only in builds with our backend.
         if (installCount != null)
           ListenableBuilder(
@@ -2785,7 +2613,7 @@ class _AboutSection extends StatelessWidget {
         SettingsTile(
           icon: Icons.info_outline,
           title: l.settingsAboutApp(kAppName),
-          subtitle: l.settingsAboutSubtitle(kBuildVersion),
+          value: kBuildVersion,
           onTap: () => _push(context, const AboutScreen()),
         ),
         // UI-004: the first-run setup, again.
@@ -2793,7 +2621,6 @@ class _AboutSection extends StatelessWidget {
           key: const ValueKey('settings-onboarding'),
           icon: Icons.assistant_outlined,
           title: l.settingsOnboarding,
-          subtitle: l.settingsOnboardingSubtitle,
           onTap: () => openOnboarding(context),
         ),
       ],

@@ -62,7 +62,12 @@ class LongPressMenuAction<T> {
     this.enabled = true,
     this.note,
     this.destructive = false,
+    this.selected,
   });
+
+  /// One of several to choose from (DSN-054): the chosen one has a tick,
+  /// the others nothing, and the focus starts at it. Null: an action.
+  final bool? selected;
 
   /// What [showLongPressMenu] completes with when this entry is picked.
   final T value;
@@ -93,7 +98,7 @@ class LongPressMenuAction<T> {
 /// [preview] the panel opens next to [anchor], the global box of the button
 /// that opened it (DSN-038; in the middle on a TV). [label] names the menu for screen readers.
 /// Completes with the picked entry's value, or null when the menu was
-/// closed.
+/// closed. [footer] is a quiet line under the entries of a choice.
 Future<T?> showLongPressMenu<T>(
   BuildContext context, {
   Widget? preview,
@@ -104,6 +109,7 @@ Future<T?> showLongPressMenu<T>(
   Offset? origin,
   Rect? anchor,
   VoidCallback? onPreviewTap,
+  String? footer,
 }) {
   final kept = [
     for (final (i, s) in sections.indexed)
@@ -125,6 +131,7 @@ Future<T?> showLongPressMenu<T>(
       origin: origin ?? anchor?.center,
       anchor: anchor,
       onPreviewTap: onPreviewTap,
+      footer: footer,
       inDuration: motion.previewIn.duration,
       outDuration: motion.previewOut.duration,
       curve: motion.emphasized,
@@ -180,6 +187,7 @@ class _LongPressMenuRoute<T> extends PopupRoute<T> {
     required this.origin,
     required this.anchor,
     required this.onPreviewTap,
+    required this.footer,
     required this.inDuration,
     required this.outDuration,
     required this.curve,
@@ -195,6 +203,7 @@ class _LongPressMenuRoute<T> extends PopupRoute<T> {
   final Offset? origin;
   final Rect? anchor;
   final VoidCallback? onPreviewTap;
+  final String? footer;
   final Duration inDuration;
   final Duration outDuration;
   final Curve curve;
@@ -238,6 +247,7 @@ class _LongPressMenuRoute<T> extends PopupRoute<T> {
         origin: origin,
         anchor: anchor,
         onPreviewTap: onPreviewTap,
+        footer: footer,
         dismissLabel: dismissLabel,
       ),
     );
@@ -255,6 +265,7 @@ class _LongPressMenuView<T> extends StatefulWidget {
     required this.origin,
     required this.anchor,
     required this.onPreviewTap,
+    required this.footer,
     required this.dismissLabel,
   });
 
@@ -267,6 +278,7 @@ class _LongPressMenuView<T> extends StatefulWidget {
   final Offset? origin;
   final Rect? anchor;
   final VoidCallback? onPreviewTap;
+  final String? footer;
   final String dismissLabel;
 
   @override
@@ -441,6 +453,7 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
           quick: widget.quick,
           sections: widget.sections,
           sectionTitles: widget.sectionTitles,
+          footer: widget.footer,
           slide: _slide,
           keyOf: _keyOf,
           onPick: _pick,
@@ -558,6 +571,12 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
     ),
   );
 
+  /// A choice that opened next to its row.
+  bool get _choiceBeside =>
+      widget.anchor != null &&
+      !KDensity.of(context).isTv &&
+      widget.sections.any((s) => s.any((a) => a.selected != null));
+
   /// Keys that close the menu, its semantics and the blurred, darkened
   /// screen behind [child].
   Widget _shell(
@@ -603,7 +622,9 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
                           t,
                     ),
                   );
-                  if (opaque || t == 0) return dim;
+                  // The answers of a row stay beside it: the page is not
+                  // left, so it is not blurred away (DSN-054).
+                  if (opaque || t == 0 || _choiceBeside) return dim;
                   final sigma = PaGlass.sigmaOf(kLongPressMenuBlur * t);
                   return BackdropFilter(
                     filter: ImageFilter.blur(
@@ -684,6 +705,7 @@ class _Panel<T> extends StatelessWidget {
     required this.quick,
     required this.sections,
     required this.sectionTitles,
+    required this.footer,
     required this.slide,
     required this.keyOf,
     required this.onPick,
@@ -692,6 +714,7 @@ class _Panel<T> extends StatelessWidget {
   final List<LongPressMenuAction<T>> quick;
   final List<List<LongPressMenuAction<T>>> sections;
   final List<String?> sectionTitles;
+  final String? footer;
   final LongPressMenuAction<T>? slide;
   final GlobalKey Function(LongPressMenuAction<T>) keyOf;
   final ValueChanged<LongPressMenuAction<T>> onPick;
@@ -700,7 +723,8 @@ class _Panel<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tv = KDensity.of(context).isTv;
-    var first = true;
+    // Of several to choose from the remote starts at the chosen one.
+    var first = !sections.any((s) => s.any((a) => a.selected ?? false));
     bool takeFirst() {
       final f = first;
       first = false;
@@ -752,11 +776,21 @@ class _Panel<T> extends StatelessWidget {
             key: a.key,
             boxKey: keyOf(a),
             action: a,
-            autofocus: takeFirst() && a.enabled,
+            autofocus: (a.selected ?? false) || takeFirst() && a.enabled,
             highlighted: identical(slide, a),
             onPick: () => onPick(a),
           ),
       ],
+      if (footer case final words?)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+          child: Text(
+            words,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: KColors.textSecondary,
+            ),
+          ),
+        ),
     ];
     // DSN-030: the radius of the card preview popup, the same glass.
     return PaGlass(
@@ -816,6 +850,8 @@ class LongPressMenuEntry extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: quick ? 2 : 8, vertical: 1),
         child: Semantics(
           enabled: a.enabled,
+          selected: a.selected,
+          inMutuallyExclusiveGroup: a.selected != null,
           child: KFocusable(
             autofocus: autofocus,
             light: false,
@@ -886,7 +922,10 @@ class LongPressMenuEntry extends StatelessWidget {
                             ),
                           ],
                           const SizedBox(width: 12),
-                          Icon(a.icon, size: 20, color: fg),
+                          if (a.selected ?? true)
+                            Icon(a.icon, size: 20, color: fg)
+                          else
+                            const SizedBox.square(dimension: 20),
                         ],
                       ),
                     );

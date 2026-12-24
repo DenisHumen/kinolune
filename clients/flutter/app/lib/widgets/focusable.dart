@@ -607,6 +607,18 @@ class KeepFocusVisible extends StatefulWidget {
   State<KeepFocusVisible> createState() => _KeepFocusVisibleState();
 }
 
+/// A page opened at a chosen place, not at its start (Settings, DSN-054):
+/// Tab that comes into it goes on there and does not run back to its start.
+class FocusEntersInPlace extends InheritedWidget {
+  const FocusEntersInPlace({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<FocusEntersInPlace>() != null;
+
+  @override
+  bool updateShouldNotify(FocusEntersInPlace old) => false;
+}
+
 /// A Tab (or Shift+Tab) move in progress: where it started.
 class _TabMove {
   const _TabMove(this.from, {required this.forward, this.tries = 0});
@@ -714,7 +726,9 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
       list = Scrollable.maybeOf(list.context)
     ) {
       final p = list.position;
-      if (!p.hasContentDimensions) continue;
+      if (!p.hasContentDimensions || FocusEntersInPlace.of(list.context)) {
+        continue;
+      }
       final atMin = _readingStartIsMin(list) == move.forward;
       final target = atMin ? p.minScrollExtent : p.maxScrollExtent;
       if ((p.pixels - target).abs() >= .5) outer = list;

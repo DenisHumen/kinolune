@@ -7751,6 +7751,7 @@
   "@settingsFanartKeyLabel": {
     "description": "Settings: text field label for the user's personal Fanart.tv API key."
   },
+  "settingsFieldKept": "Saved",
   "settingsFrameRateAuto": "Auto",
   "@settingsFrameRateAuto": {
     "description": "Frame rate choice: follow the video (PLAY-AND-005)."
@@ -7863,6 +7864,10 @@
   "@settingsInstallCountSubtitle": {
     "description": "SUB-030: switch subtitle"
   },
+  "settingsInterfaceLanguage": "Interface language",
+  "settingsKeysAbout": "Everything works without them. What you type is kept when you leave the field.",
+  "settingsKeysSubtitle": "TMDB, TheTVDB, Fanart.tv, AniDB, OpenSubtitles, AI",
+  "settingsKeysTitle": "Keys and accounts",
   "settingsLanguageBasicSubtitle": "Interface, audio and subtitles. By default the interface follows the system.",
   "settingsLanguageEnglish": "English",
   "@settingsLanguageEnglish": {
@@ -8296,6 +8301,8 @@
       }
     }
   },
+  "settingsSourcesCount": "{count, plural, one{{count} source} other{{count} sources}}",
+  "@settingsSourcesCount": {"placeholders": {"count": {"type": "int"}}},
   "settingsSourcesSubtitle": "Folders and network shares {appName} scans for movies, shows and music.",
   "@settingsSourcesSubtitle": {
     "placeholders": {
@@ -9640,6 +9647,7 @@
   "subtitlesOnlineAccountHint": "Without signing in, OpenSubtitles allows a few downloads a day per network address; a free account gets more. The password stays in the device's secure storage and is sent only to OpenSubtitles.",
   "subtitlesOnlineApiKey": "Your own API key (optional)",
   "subtitlesOnlineApiKeyRequired": "OpenSubtitles API key",
+  "subtitlesOnlineCheck": "Check",
   "subtitlesOnlineErrorKey": "OpenSubtitles refused the API key",
   "subtitlesOnlineErrorLogin": "Wrong login or password",
   "subtitlesOnlineErrorNetwork": "Cannot reach OpenSubtitles",

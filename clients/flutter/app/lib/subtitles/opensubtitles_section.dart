@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing;
 import 'package:pa_library/pa_library.dart'
     show
         LibraryOnlineSubtitles,
@@ -11,6 +12,8 @@ import 'package:pa_library/pa_library.dart'
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../widgets/focusable.dart';
+import '../widgets/settings_field.dart';
+import '../widgets/settings_page.dart';
 import '../widgets/settings_tiles.dart';
 import 'online_subtitles.dart';
 import '../theme/kinolune_theme.dart';
@@ -32,10 +35,7 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
   final _password = TextEditingController();
   final _key = TextEditingController();
   final _subdlKey = TextEditingController();
-  bool _loaded = false;
-  bool _hidePassword = true;
-  bool _hideKey = true;
-  bool _hideSubdlKey = true;
+  AppServices? _services;
   bool _checking = false;
   String? _status;
   bool _statusBad = false;
@@ -43,9 +43,9 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_loaded) return;
-    _loaded = true;
-    readOpenSubtitlesAccount(Services.read(context).secureStore).then((a) {
+    if (_services != null) return;
+    final services = _services = Services.read(context);
+    readOpenSubtitlesAccount(services.secureStore).then((a) {
       if (!mounted) return;
       setState(() {
         _login.text = a.username ?? '';
@@ -65,15 +65,22 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
     super.dispose();
   }
 
+  OpenSubtitlesAccount get _account => OpenSubtitlesAccount(
+    username: _login.text,
+    password: _password.text,
+    apiKey: _key.text,
+    subdlApiKey: _subdlKey.text,
+  );
+
+  Future<bool> _keep() async {
+    await writeOpenSubtitlesAccount(_services!.secureStore, _account);
+    return true;
+  }
+
   Future<void> _saveAndCheck() async {
     final services = Services.read(context);
     final l = context.l10n;
-    final account = OpenSubtitlesAccount(
-      username: _login.text,
-      password: _password.text,
-      apiKey: _key.text,
-      subdlApiKey: _subdlKey.text,
-    );
+    final account = _account;
     setState(() {
       _checking = true;
       _status = null;
@@ -124,33 +131,6 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
     return (l.subtitlesOnlineSignedIn, false);
   }
 
-  Widget _secret(
-    TextEditingController c,
-    String label,
-    bool hidden,
-    VoidCallback toggle,
-    Key key,
-  ) {
-    final l = context.l10n;
-    return TextField(
-      key: key,
-      controller: c,
-      obscureText: hidden,
-      autocorrect: false,
-      enableSuggestions: false,
-      decoration: InputDecoration(
-        labelText: label,
-        suffixIcon: IconButton(
-          tooltip: hidden ? l.commonShow : l.commonHide,
-          onPressed: toggle,
-          icon: Icon(
-            hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -168,84 +148,87 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
       title: l.subtitlesOnlineTitle,
       subtitle: l.subtitlesOnlineSubtitle,
       children: [
-        TextField(
-          key: const ValueKey('opensubtitles-login'),
+        SettingsField(
+          fieldKey: const ValueKey('opensubtitles-login'),
+          label: l.subtitlesOnlineLogin,
           controller: _login,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: InputDecoration(labelText: l.subtitlesOnlineLogin),
+          onSave: _keep,
         ),
-        const SizedBox(height: 10),
-        _secret(
-          _password,
-          l.subtitlesOnlinePassword,
-          _hidePassword,
-          () => setState(() => _hidePassword = !_hidePassword),
-          const ValueKey('opensubtitles-password'),
+        SettingsField(
+          fieldKey: const ValueKey('opensubtitles-password'),
+          label: l.subtitlesOnlinePassword,
+          hint: l.subtitlesOnlineAccountHint,
+          controller: _password,
+          secret: true,
+          onSave: _keep,
         ),
-        const SizedBox(height: 8),
-        Text(l.subtitlesOnlineAccountHint, style: theme.textTheme.labelSmall),
-        const SizedBox(height: 14),
-        _secret(
-          _key,
-          hasProjectKey
+        SettingsField(
+          fieldKey: const ValueKey('opensubtitles-key'),
+          label: hasProjectKey
               ? l.subtitlesOnlineApiKey
               : l.subtitlesOnlineApiKeyRequired,
-          _hideKey,
-          () => setState(() => _hideKey = !_hideKey),
-          const ValueKey('opensubtitles-key'),
+          hint: hasProjectKey
+              ? l.subtitlesOnlineKeyHint
+              : l.subtitlesOnlineNoKeyHint,
+          controller: _key,
+          secret: true,
+          onSave: _keep,
         ),
-        const SizedBox(height: 8),
-        Text(
-          hasProjectKey ? l.subtitlesOnlineKeyHint : l.subtitlesOnlineNoKeyHint,
-          style: theme.textTheme.labelSmall,
-        ),
-        if (!subdlHasKey) ...[
-          const SizedBox(height: 14),
-          _secret(
-            _subdlKey,
-            l.subtitlesOnlineSubdlKey,
-            _hideSubdlKey,
-            () => setState(() => _hideSubdlKey = !_hideSubdlKey),
-            const ValueKey('subdl-key'),
+        if (!subdlHasKey)
+          SettingsField(
+            fieldKey: const ValueKey('subdl-key'),
+            label: l.subtitlesOnlineSubdlKey,
+            hint: l.subtitlesOnlineSubdlKeyHint,
+            controller: _subdlKey,
+            secret: true,
+            onSave: _keep,
           ),
-          const SizedBox(height: 8),
-          Text(
-            l.subtitlesOnlineSubdlKeyHint,
-            style: theme.textTheme.labelSmall,
-          ),
-        ],
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 14,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            KButton(
-              key: const ValueKey('opensubtitles-save'),
-              label: l.subtitlesOnlineSaveCheck,
-              icon: Icons.login_rounded,
-              onPressed: _checking ? null : _saveAndCheck,
-            ),
-            if (_checking)
-              const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-          ],
-        ),
-        if (!_checking && _status != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              _status!,
-              key: const ValueKey('opensubtitles-status'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: _statusBad ? KColors.statusWarning : null,
-              ),
+        SettingsExtra(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            child: Wrap(
+              spacing: 14,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                KButton(
+                  key: const ValueKey('opensubtitles-save'),
+                  label: l.subtitlesOnlineCheck,
+                  icon: Icons.login_rounded,
+                  onPressed: _checking ? null : _saveAndCheck,
+                ),
+                if (_checking)
+                  const PaMoonRing(busy: true, scale: .5)
+                else if (_status case final status?)
+                  Text(
+                    status,
+                    key: const ValueKey('opensubtitles-status'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: _statusBad ? KColors.statusWarning : null,
+                    ),
+                  ),
+              ],
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// «Субтитры из интернета» on a page of its own (DSN-054): Playback and the
+/// style of the subtitles lead here.
+class OnlineSubtitlesScreen extends StatelessWidget {
+  const OnlineSubtitlesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final title = context.l10n.subtitlesOnlineTitle;
+    return SettingsPage(
+      icon: Icons.travel_explore_outlined,
+      title: title,
+      children: [
+        SettingsPageTitle(title: title, child: const OpenSubtitlesSection()),
       ],
     );
   }
