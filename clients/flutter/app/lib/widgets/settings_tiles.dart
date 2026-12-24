@@ -217,13 +217,10 @@ class SettingsTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                trailing ??
-                    (onTap != null
-                        ? Icon(
-                            Icons.chevron_right,
-                            color: ink ?? KColors.textTertiary,
-                          )
-                        : const SizedBox.shrink()),
+                if (trailing case final trailing?)
+                  _OnPlaque(plaque: plaque, child: trailing)
+                else if (onTap != null)
+                  Icon(Icons.chevron_right, color: ink ?? KColors.textTertiary),
               ],
             ),
           );
@@ -274,20 +271,57 @@ class SettingsSwitchTile extends StatelessWidget {
     onTap: () => _toggle(!value),
     trailing: ExcludeFocus(
       child: ExcludeSemantics(
-        child: Switch.adaptive(
-          value: value,
-          onChanged: _toggle,
-          // DSN-029 review: the off state stays readable on the glass
-          // (WCAG 1.4.11): a lighter thumb and outline; on is the theme's.
-          thumbColor: _offOnly(KColors.textSecondary),
-          trackOutlineColor: _offOnly(KColors.textTertiary),
-          trackColor: _offOnly(KColors.overlay(.06)),
-        ),
+        child: _TileSwitch(value: value, onChanged: _toggle),
       ),
     ),
     toggled: value,
     haptic: null,
   );
+}
+
+/// Whether the row around is the light plaque of the remote's focus: what is
+/// light on the glass cannot be seen on it.
+class _OnPlaque extends InheritedWidget {
+  const _OnPlaque({required this.plaque, required super.child});
+
+  final bool plaque;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_OnPlaque>()?.plaque ?? false;
+
+  @override
+  bool updateShouldNotify(_OnPlaque old) => old.plaque != plaque;
+}
+
+class _TileSwitch extends StatelessWidget {
+  const _TileSwitch({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_OnPlaque.of(context)) {
+      // On is a dark track with a light thumb, off a dark outline and thumb.
+      final (ink, fill) = (KColors.focusLabel, KColors.focusFill);
+      return Switch.adaptive(
+        value: value,
+        onChanged: onChanged,
+        thumbColor: WidgetStatePropertyAll(value ? fill : ink),
+        trackOutlineColor: WidgetStatePropertyAll(ink),
+        trackColor: WidgetStatePropertyAll(value ? ink : fill),
+      );
+    }
+    return Switch.adaptive(
+      value: value,
+      onChanged: onChanged,
+      // DSN-029 review: the off state stays readable on the glass
+      // (WCAG 1.4.11): a lighter thumb and outline; on is the theme's.
+      thumbColor: _offOnly(KColors.textSecondary),
+      trackOutlineColor: _offOnly(KColors.textTertiary),
+      trackColor: _offOnly(KColors.overlay(.06)),
+    );
+  }
 }
 
 /// [color] for a switch that is off and enabled; the theme otherwise.

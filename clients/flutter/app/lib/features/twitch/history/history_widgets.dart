@@ -34,13 +34,16 @@ const kHistoryAhead = 8;
 /// The wait after a key before a search starts.
 const _typing = Duration(milliseconds: 250);
 
-/// Around a list whose rows have 12 of their own on each side.
+/// What a row of a list has around its text, for the plaque of the focus.
+const _rowInset = 12.0;
+
+/// Around a list whose rows have [_rowInset] of their own on each side.
 EdgeInsets historyListPadding(BuildContext context) {
   final d = KDensity.of(context);
   return EdgeInsets.fromLTRB(
-    d.pageInsets.left - 12,
+    d.pageInsets.left - _rowInset,
     0,
-    d.pageInsets.right - 12,
+    d.pageInsets.right - _rowInset,
     d.bottomOf(context),
   );
 }
@@ -427,14 +430,20 @@ class _HistoryEmoteState extends State<HistoryEmote> {
 
 /// A page's content no wider than a comfortable line of text.
 class HistoryWidth extends StatelessWidget {
-  const HistoryWidth({super.key, required this.child});
+  const HistoryWidth({super.key, this.rows = false, required this.child});
   final Widget child;
+
+  /// A row of [historyListPadding]: its text is as wide as what is above the
+  /// list, its plaque stands out on both sides.
+  final bool rows;
 
   @override
   Widget build(BuildContext context) => Align(
     alignment: AlignmentDirectional.topStart,
     child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: kHistoryWidth),
+      constraints: BoxConstraints(
+        maxWidth: kHistoryWidth + (rows ? 2 * _rowInset : 0),
+      ),
       child: child,
     ),
   );

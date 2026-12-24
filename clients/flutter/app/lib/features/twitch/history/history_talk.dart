@@ -228,6 +228,7 @@ class _TwitchTalkScreenState extends State<TwitchTalkScreen> with HistoryWatch {
         if (i == lines.length) {
           return HistoryWidth(
             key: const ValueKey('row-failed'),
+            rows: true,
             child: HistoryMore(
               buttonKey: const ValueKey('twitch-history-more-failed'),
               label: context.l10n.twitchHistoryMoreFailed,
@@ -247,6 +248,7 @@ class _TwitchTalkScreenState extends State<TwitchTalkScreen> with HistoryWatch {
             historyDay(older.tsMs) != day;
         return HistoryWidth(
           key: ValueKey(line.id),
+          rows: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -293,6 +295,7 @@ class _TwitchTalkScreenState extends State<TwitchTalkScreen> with HistoryWatch {
       appBar: kLargeTitleBar(
         context,
         widget.who.name,
+        centerTitle: false,
         actions: [
           if (_person != null)
             IconButton(

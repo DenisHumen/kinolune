@@ -463,7 +463,7 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
           scheduleMicrotask(next);
         }
         final (key, row) = rows[i];
-        return HistoryWidth(key: key, child: row);
+        return HistoryWidth(key: key, rows: true, child: row);
       },
     );
   }
@@ -477,6 +477,7 @@ class _TwitchHistoryScreenState extends State<TwitchHistoryScreen>
       appBar: kLargeTitleBar(
         context,
         l.twitchHistoryTitle,
+        centerTitle: false,
         actions: [
           IconButton(
             key: const ValueKey('twitch-history-settings'),
