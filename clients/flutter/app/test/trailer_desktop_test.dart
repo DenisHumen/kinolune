@@ -251,4 +251,91 @@ void main() {
     view.dispose();
     await t.pump();
   });
+
+  // BUG-299: the page is scrolled, the native view above Flutter must not
+  // hang over the rest of the window or outside it.
+  testWidgets('the native view shows only what the page has not scrolled '
+      'away', (t) async {
+    t.view.physicalSize = const Size(800, 600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final rects = <Map<Object?, Object?>>[];
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(linuxTwitchWebViewChannel, (call) async {
+      if (call.method == 'rect') {
+        rects.add(call.arguments as Map<Object?, Object?>);
+      }
+      return call.method == 'available' || call.method == 'create'
+          ? true
+          : null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(linuxTwitchWebViewChannel, null),
+    );
+    await registerDesktopTrailerEmbed(
+      engine: TwitchEmbedEngine.webKitGtk,
+      available: (_) async => true,
+    );
+    final view = TrailerPlatform.desktopWeb!(
+      html: '',
+      baseUrl: Uri.parse('https://example.org/'),
+      onMessage: (_) {},
+      onExternalLink: (_) {},
+    );
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await t.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Padding(
+          // A bar above the list.
+          padding: const EdgeInsets.only(top: 50),
+          child: SingleChildScrollView(
+            controller: scroll,
+            child: Column(
+              children: [
+                SizedBox(
+                  width: 400,
+                  height: 225,
+                  child: Builder(builder: view.build),
+                ),
+                const SizedBox(height: 2000),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    (Object?, Object?, Object?, Object?) clip() => (
+      rects.last['clipX'],
+      rects.last['clipY'],
+      rects.last['clipWidth'],
+      rects.last['clipHeight'],
+    );
+    Future<void> to(double offset) async {
+      scroll.jumpTo(offset);
+      await t.pump();
+      await t.pump();
+    }
+
+    expect(rects.last['visible'], isTrue);
+    expect(clip(), (200, 50, 400, 225));
+
+    // Partly away: the whole view keeps its size, a part of it is left.
+    await to(100);
+    expect(rects.last['visible'], isTrue);
+    expect((rects.last['y'], rects.last['height']), (-50, 225));
+    expect(clip(), (200, 50, 400, 125));
+
+    await to(900);
+    expect(rects.last['visible'], isFalse);
+
+    await to(0);
+    expect(rects.last['visible'], isTrue);
+    expect(clip(), (200, 50, 400, 225));
+    await t.pumpWidget(const SizedBox());
+    view.dispose();
+    await t.pump();
+  });
 }
