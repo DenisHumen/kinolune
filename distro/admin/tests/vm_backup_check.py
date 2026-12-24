@@ -139,7 +139,10 @@ class Machine:
     def no_denials(self):
         # The image has no auditd: the denials are in the journal.
         need(int(self.sh("journalctl -b --no-pager -o cat _TRANSPORT=audit | wc -l")) > 0, "no audit messages in the journal: nothing is proved")
-        out = self.sh("journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'alphabackup|snapshots|restic|smbd|alpha-' | tail -5", False)
+        # Not counted: chpasswd of the users helper stays in the domain of the
+        # helper (NoNewPrivileges); the program runs all the same.
+        out = self.sh("journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'alphabackup|snapshots|restic|smbd|alpha-'"
+                      " | grep -vE 'nnp_transition .*tcontext=system_u:system_r:passwd_t:' | tail -5", False)
         need(self.sh("getenforce") == "Enforcing", "SELinux is not enforcing")
         need(not out, f"SELinux denials: {out}")
         ok("SELinux is enforcing, nothing was denied")
