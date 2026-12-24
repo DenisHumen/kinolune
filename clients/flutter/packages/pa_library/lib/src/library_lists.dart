@@ -168,6 +168,9 @@ abstract interface class LibraryLists {
   Future<bool> addToCollection(String id, String itemId);
   Future<bool> removeFromCollection(String id, String itemId);
 
+  /// Something changed that [playlists] or [playlistItems] may show.
+  Stream<void> get playlistChanges;
+
   /// Video playlists, most recently changed first.
   Future<List<VideoPlaylist>> playlists();
   Future<VideoPlaylist> createPlaylist(String name);

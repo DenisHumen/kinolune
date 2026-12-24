@@ -12,6 +12,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
+import 'video_playlists.dart' show openVideoPlaylist;
 
 /// The lists of the app's library, or null if it has none.
 LibraryLists? libraryListsOf(BuildContext context) =>
@@ -67,6 +68,7 @@ Future<void> showAddToPlaylistDialog(
   );
   if (chosen == null || !context.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
+  final nav = Navigator.of(context);
   final l = context.l10n;
   final playlist = switch (chosen) {
     _Existing(:final playlist) => playlist,
@@ -81,6 +83,15 @@ Future<void> showAddToPlaylistDialog(
           added > 0
               ? l.libraryPlaylistAdded(playlist.name)
               : l.libraryPlaylistAlready(playlist.name),
+        ),
+        // UI-083: with an action Flutter keeps it until it is pressed.
+        persist: false,
+        action: SnackBarAction(
+          key: const ValueKey('playlist-open'),
+          label: l.noticeOpen,
+          onPressed: () {
+            if (nav.mounted) openVideoPlaylist(nav.context, playlist);
+          },
         ),
       ),
     );

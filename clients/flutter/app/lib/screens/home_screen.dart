@@ -50,6 +50,7 @@ import 'sources_screen.dart';
 import 'title_banner.dart';
 import 'title_facts.dart';
 import 'twitch/twitch_play.dart' show playTwitch;
+import 'video_playlists.dart' show VideoPlaylistsRow;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.onOpenSection, this.continueSources});
@@ -332,6 +333,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   onFocus: _featureItem,
                 ),
         ),
+        // UI-083: the user's playlists and those of a media server.
+        const VideoPlaylistsRow(key: ValueKey('home-playlists')),
         // SYNC-011: «Trakt: хочу посмотреть», titles of the watchlist here.
         if (Services.read(context).trakt case final trakt?)
           _Watch<List<LibraryItem>>(

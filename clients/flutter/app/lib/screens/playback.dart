@@ -70,12 +70,16 @@ import '../widgets/k_overlays.dart';
 /// devices where the title is; a newer position of another device wins
 /// over [startPositionMs] unless [fromStart]. The progress saves are also
 /// the heartbeats of the session ([HandoffController.report]).
+///
+/// [then]: what plays after it (a playlist, UI-083) instead of the next
+/// episode of the show.
 Future<void> playVideo(
   BuildContext context,
   LibraryItem original, {
   int startPositionMs = 0,
   bool fromStart = false,
   ServerTranscode? transcode,
+  List<LibraryItem>? then,
 }) async {
   // SRV-025: a title only the user's servers have picks its server.
   if (isFamilyItem(original)) return openFamilyTitle(context, original);
@@ -190,7 +194,15 @@ Future<void> playVideo(
                     ),
                   ),
                 ],
-          loadNext: _nextLoader(services, l, item, reporter, engineRef, trakt),
+          loadNext: _nextLoader(
+            services,
+            l,
+            item,
+            reporter,
+            playing: engineRef,
+            trakt: trakt,
+            then: then,
+          ),
           // QA-015: off only stops the countdown; «Далее» stays.
           continuousPlayback: services.continuousPlayback.value,
           subtitleSettings: services.subtitleSettings,
@@ -632,24 +644,36 @@ class ProgressWriter {
 /// Up Next for an episode: the next one of its show, from its saved
 /// position if it is in progress. With continuous playback off (Settings →
 /// Playback, UI-016) the card still comes, without the countdown (QA-015).
+/// With [then] it is the first of those instead.
 Future<UpNextItem?> Function()? _nextLoader(
   AppServices services,
   AppLocalizations l,
   LibraryItem item,
-  JellyfinReporter reporter, [
+  JellyfinReporter reporter, {
   _EngineRef? playing,
   TraktScrobbler? trakt,
-]) {
-  if (item.kind != ItemKind.episode) return null;
+  List<LibraryItem>? then,
+}) {
   final library = services.library;
+  // A playlist goes on in its own order (UI-083), past what cannot play.
+  final rest = then?.skipWhile((i) => i.unplayable != null).toList();
+  if (rest == null ? item.kind != ItemKind.episode : rest.isEmpty) return null;
   return () async {
-    final next = await library.nextEpisode(item.id);
+    final next = rest?.first ?? await library.nextEpisode(item.id);
     if (next == null) return null;
     final start = resumePositionMs(await library.progress(next.id));
     return UpNextItem(
       request: await _request(services, l, next, start, eager: false),
       onProgress: _saver(services, next, reporter, playing, trakt),
-      loadNext: _nextLoader(services, l, next, reporter, playing, trakt),
+      loadNext: _nextLoader(
+        services,
+        l,
+        next,
+        reporter,
+        playing: playing,
+        trakt: trakt,
+        then: rest?.sublist(1),
+      ),
     );
   };
 }

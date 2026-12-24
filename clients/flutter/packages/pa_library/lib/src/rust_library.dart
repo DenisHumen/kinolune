@@ -1919,6 +1919,9 @@ class RustLibrary
   }
 
   @override
+  Stream<void> get playlistChanges => dataChanges;
+
+  @override
   Future<List<VideoPlaylist>> playlists() async => [
     for (final p in await _core.playlists()) _playlist(p),
   ];
