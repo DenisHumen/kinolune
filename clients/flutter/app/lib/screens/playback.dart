@@ -245,6 +245,17 @@ void offerMusicResume(
     });
 }
 
+/// The title of the series [id]: the second line of the system's player
+/// widget under an episode (BUG-281).
+Future<String?> _titleOf(Library library, String id) async {
+  try {
+    return (await library.item(id))?.title;
+  } catch (e) {
+    debugPrint('Title of $id not read: $e');
+    return null;
+  }
+}
+
 Future<PlayRequest> _request(
   AppServices services,
   AppLocalizations l,
@@ -273,6 +284,7 @@ Future<PlayRequest> _request(
     title: item.kind == ItemKind.episode
         ? '${episodeCode(l, item)}  ${item.title}'
         : item.title,
+    artist: series == null ? null : await _titleOf(services.library, series),
     startPositionMs: startMs,
     artworkUri: item.backdropUrl ?? item.posterUrl,
     durationMs: item.durationMs,
