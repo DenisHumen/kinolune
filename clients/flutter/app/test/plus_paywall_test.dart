@@ -97,17 +97,26 @@ void main() {
     expect(_key('plus-paywall-plan-monthly'), findsOneWidget);
     expect(_key('plus-paywall-plan-annual'), findsOneWidget);
     final month = ru.plusPaywallTrialMonths(1);
+    expect(find.text(ru.plusPaywallTrialFree(month)), findsNWidgets(2));
+    final prices = [
+      find.text(ru.plusPaywallPerMonth(r'$1.99')),
+      find.text(ru.plusPaywallPerYear(r'$19.99')),
+    ];
+    // A price is never broken from its period, and both plans have their
+    // lines at the same height (DSN-054).
+    for (final p in prices) {
+      expect(t.widget<Text>(p).data, isNot(contains(' ')));
+    }
     expect(
-      find.text(
+      t.getTopLeft(prices.first).dy,
+      moreOrLessEquals(t.getTopLeft(prices.last).dy, epsilon: 1),
+    );
+    // A screen reader hears the whole terms at once.
+    expect(
+      t.widget<KFocusable>(_key('plus-paywall-plan-monthly')).semanticLabel,
+      contains(
         ru.plusPaywallTrialThen(month, ru.plusPaywallPerMonth(r'$1.99')),
       ),
-      findsOneWidget,
-    );
-    expect(
-      find.text(
-        ru.plusPaywallTrialThen(month, ru.plusPaywallPerYear(r'$19.99')),
-      ),
-      findsOneWidget,
     );
     expect(
       t.widget<KFocusable>(_key('plus-paywall-plan-annual')).selected,

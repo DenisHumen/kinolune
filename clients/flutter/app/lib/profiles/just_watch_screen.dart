@@ -10,7 +10,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -174,8 +174,9 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                                 subtitle: e.kind == ContinueKind.episode
                                     ? '${episodeCode(l, item)} · '
                                           '${formatRemaining(l, e.progress)}'
-                                    // UI-056: «всего … · осталось …».
-                                    : formatMovieProgress(l, e.progress),
+                                    // What is left, nothing before it: the
+                                    // line is one, the letters large.
+                                    : formatRemaining(l, e.progress),
                                 progress: e.progress.fraction,
                                 onTap: () => playVideo(
                                   context,
@@ -381,6 +382,8 @@ class _BigCard extends StatelessWidget {
           autofocus: autofocus,
           onActivate: onTap,
           radius: radius,
+          // On a TV the veil of the focus lies over the others.
+          lift: true,
           semanticLabel: subtitle == null ? title : '$title, $subtitle',
           onHighlightChange: (v) {
             if (v) lit.value = id;
@@ -465,12 +468,7 @@ class _BigCard extends StatelessWidget {
                   ),
                 ),
               ),
-            // Seen from the sofa the others step back into the dark.
-            AnimatedOpacity(
-              opacity: lamp || !d.isTv ? 1 : .62,
-              duration: PaMotion.of(context).normal,
-              child: card,
-            ),
+            card,
           ],
         );
       },

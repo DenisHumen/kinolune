@@ -9,6 +9,7 @@
 //   KINOLUNE_SCREENSHOTS_DIR=/tmp/shots \
 //     flutter test --enable-impeller test/start_screenshots_test.dart
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -78,8 +79,10 @@ Future<AppServices> _fresh({
   bool paired = false,
   Preferences? preferences,
   String locale = 'ru',
+  FakeLibrary? lib,
 }) async {
-  final library = FakeLibrary(scanStepDelay: Duration.zero, openFilms: true);
+  final library =
+      lib ?? FakeLibrary(scanStepDelay: Duration.zero, openFilms: true);
   final s = AppServices(
     library: library,
     secureStore: MemorySecureStore(),
@@ -96,6 +99,19 @@ Future<AppServices> _fresh({
   await s.init();
   await s.setLocale(Locale(locale));
   return s;
+}
+
+/// A server that lets nobody in.
+class _Refused extends FakeLibrary {
+  @override
+  Stream<ScanProgress> scan({String? sourceId}) async* {
+    yield ScanProgress(
+      phase: ScanPhase.connecting,
+      sourceId: sourceId,
+      error: 'NAS: authentication failed: /: the server requires a password',
+    );
+    yield ScanProgress(phase: ScanPhase.done, sourceId: sourceId);
+  }
 }
 
 /// Real time for decoders and the light, a few rounds.
@@ -194,6 +210,20 @@ void main() {
       await _done(t);
     });
 
+    film('first run, a source that failed, $name', (t) async {
+      setSurface(t, size, dpr: dpr);
+      await t.pumpWidget(
+        testApp(await _fresh(lib: _Refused()), formFactor: ff),
+      );
+      await settle(t, 20);
+      await t.tap(_key('onboarding-next'));
+      await settle(t, 14);
+      await t.tap(_key('onboarding-add-dlna-192.168.1.40'));
+      await settle(t, 20);
+      await _shot(t, 'sources-failed-$name');
+      await _done(t);
+    });
+
     film('home without films, $name', (t) async {
       setSurface(t, size, dpr: dpr);
       final prefs = MemoryPreferences()
@@ -251,6 +281,15 @@ void main() {
       await settle(t, 12);
       expect(_key('pin-error'), findsOneWidget);
       await _shot(t, 'pin-wrong-$name');
+      for (var i = 0; i < 4; i++) {
+        for (final digit in '9870'.split('')) {
+          await t.tap(_key('pin-key-$digit'));
+          await settle(t, 1);
+        }
+        await t.tap(_key('pin-key-ok'));
+        await settle(t, 6);
+      }
+      await _shot(t, 'pin-locked-$name');
       await _done(t);
     });
 
@@ -292,6 +331,40 @@ void main() {
       await t.ensureVisible(_key('profile-limits-more'));
       await settle(t, 8);
       await _shot(t, 'editor-limits-$name');
+      nav.pop();
+      await settle(t, 8);
+      // A new child sees nothing until a folder is chosen: that is said.
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const ProfileEditorScreen(kid: true),
+        ),
+      );
+      await settle(t, 16);
+      await t.scrollUntilVisible(
+        _key('profile-add-folder'),
+        200,
+        scrollable: find
+            .descendant(
+              of: _key('profile-editor'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await t.ensureVisible(_key('profile-add-folder'));
+      await settle(t, 8);
+      await _shot(t, 'editor-new-kid-$name');
+      await t.tap(_key('profile-add-folder'));
+      await settle(t, 12);
+      await _shot(t, 'folder-picker-$name');
+      final source = find.byWidgetPredicate(
+        (w) => '${w.key}'.contains('profile-folder-source-'),
+      );
+      await t.tap(source.first);
+      await settle(t, 12);
+      await _shot(t, 'folder-picker-inside-$name');
+      await t.tap(_key('profile-folder-choose'));
+      await settle(t, 12);
+      await _shot(t, 'editor-new-kid-chosen-$name');
       await _done(t);
     });
 
@@ -335,6 +408,28 @@ void main() {
       await settle(t, 60);
       expect(_key('account-signed-in'), findsOneWidget);
       await _shot(t, 'account-$name');
+      await t.tap(_key('account-gift'));
+      await settle(t, 12);
+      await _shot(t, 'account-gift-$name');
+      Navigator.of(t.element(_key('account-gift-dialog'))).pop();
+      await settle(t, 8);
+      await t.scrollUntilVisible(
+        _key('account-delete'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(AccountScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await t.ensureVisible(_key('account-delete'));
+      await settle(t, 6);
+      await t.tap(_key('account-delete'));
+      await settle(t, 12);
+      await _shot(t, 'account-delete-$name');
+      await t.tap(_key('account-delete-cancel'));
+      await settle(t, 8);
       nav
         ..pop()
         ..push(
@@ -349,6 +444,92 @@ void main() {
         );
       await settle(t, 24);
       await _shot(t, 'plus-$name');
+      await _done(t);
+    });
+
+    film('the account waits, is blocked; Kinolune+ loads, fails, is there, '
+        '$name', (t) async {
+      debugKinolunePlusLaunched = true;
+      addTearDown(() => debugKinolunePlusLaunched = null);
+      setSurface(t, size, dpr: dpr);
+      await t.pumpWidget(testApp(await _family(), formFactor: ff));
+      await settle(t, 20);
+      final nav = _nav(t);
+      Future<void> account(_Account backend, String shot) async {
+        final c = AccountController(
+          backend: backend,
+          store: MemorySecureStore(),
+          entitlements: MemoryEntitlements(),
+        );
+        nav.push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                AccountScreen(controller: c, openUrl: (_) async => true),
+          ),
+        );
+        await settle(t, 16);
+        await t.ensureVisible(_key('account-sign-in-apple'));
+        await settle(t, 3);
+        await t.tap(_key('account-sign-in-apple'));
+        await settle(t, 60);
+        await _shot(t, '$shot-$name');
+        if (backend.waits) {
+          expect(_key('account-waiting'), findsOneWidget);
+          c.cancelSignIn();
+          await t.pump(const Duration(seconds: 6));
+        }
+        nav.pop();
+        await settle(t, 10);
+      }
+
+      await account(_Account(waits: true), 'account-waiting');
+      await account(
+        _Account(
+          ban: const AccountBan(
+            reason: 'возврат платежа',
+            cancelInStore: ['app_store'],
+          ),
+        ),
+        'account-banned',
+      );
+
+      Future<void> plus(PurchaseBackend backend, String shot) async {
+        nav.push(
+          MaterialPageRoute<void>(
+            builder: (_) => PlusPaywall(
+              controller: PlusPurchaseController(
+                backend: backend,
+                entitlements: PlusEntitlements(clock: () => demoNow),
+              ),
+            ),
+          ),
+        );
+        await settle(t, 24);
+        await _shot(t, '$shot-$name');
+        nav.pop();
+        await settle(t, 10);
+      }
+
+      final slow = _SlowStore();
+      await plus(slow, 'plus-loading');
+      slow.gate.complete();
+      await settle(t, 4);
+      await plus(
+        FakePurchaseBackend(clock: () => demoNow)
+          ..plansError = const PurchaseException(PurchaseErrorKind.network),
+        'plus-failed',
+      );
+      await plus(
+        FakePurchaseBackend(
+          clock: () => demoNow,
+          status: PlusStatus(
+            active: true,
+            expiresAt: demoNow.add(const Duration(days: 200)),
+            willRenew: true,
+          ),
+        ),
+        'plus-active',
+      );
       await _done(t);
     });
 
@@ -465,6 +646,86 @@ void _hard(
       );
       await settle(t, 24);
       await _shot(t, '$name-plus');
+      expect(t.takeException(), isNull);
+      final c = AccountController(
+        backend: _Account(waits: true),
+        store: MemorySecureStore(),
+        entitlements: MemoryEntitlements(),
+      );
+      _nav(t)
+        ..pop()
+        ..push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                AccountScreen(controller: c, openUrl: (_) async => true),
+          ),
+        );
+      await settle(t, 16);
+      await t.ensureVisible(_key('account-sign-in-apple'));
+      await settle(t, 3);
+      await t.tap(_key('account-sign-in-apple'));
+      await settle(t, 60);
+      await _shot(t, '$name-account-waiting');
+      expect(t.takeException(), isNull);
+      c.cancelSignIn();
+      await t.pump(const Duration(seconds: 6));
+      await _done(t);
+    });
+  }
+
+  for (final (name, ff, size, scale, locale) in const [
+    ('narrow-uk', FormFactor.phone, Size(320, 640), 1.0, 'uk'),
+    ('large-uk', FormFactor.phone, Size(390, 844), 2.0, 'uk'),
+    ('side-en', FormFactor.phone, Size(844, 390), 1.0, 'en'),
+    ('large-tv-ru', FormFactor.tv, Size(960, 540), 1.5, 'ru'),
+  ]) {
+    film('nothing found and a new child, $name', (t) async {
+      setSurface(t, size, dpr: 2);
+      t.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await t.pumpWidget(
+        testApp(
+          await _fresh(
+            locale: locale,
+            discovery: const StaticSourceDiscovery([]),
+          ),
+          formFactor: ff,
+        ),
+      );
+      await settle(t, 20);
+      await t.ensureVisible(_key('onboarding-next'));
+      await settle(t, 3);
+      await t.tap(_key('onboarding-next'));
+      await settle(t, 14);
+      await _shot(t, '$name-sources-none');
+      expect(t.takeException(), isNull);
+      await _done(t);
+      final s = await _family();
+      await s.setLocale(Locale(locale));
+      await t.pumpWidget(testApp(s, formFactor: ff));
+      await settle(t, 16);
+      _nav(t).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const ProfileEditorScreen(kid: true),
+        ),
+      );
+      await settle(t, 16);
+      await t.scrollUntilVisible(
+        _key('profile-add-folder'),
+        200,
+        scrollable: find
+            .descendant(
+              of: _key('profile-editor'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await t.ensureVisible(_key('profile-add-folder'));
+      await settle(t, 6);
+      await _shot(t, '$name-new-kid');
+      await t.tap(_key('profile-add-folder'));
+      await settle(t, 12);
+      await _shot(t, '$name-folder-picker');
       expect(t.takeException(), isNull);
       await _done(t);
     });
@@ -589,12 +850,30 @@ Future<AppServices> _family({
   return s;
 }
 
+/// A store that has not answered yet.
+class _SlowStore extends FakePurchaseBackend {
+  final gate = Completer<void>();
+
+  @override
+  Future<List<PlusPlan>> plans() async {
+    await gate.future;
+    return super.plans();
+  }
+}
+
 /// An account service that knows one person.
 class _Account implements AccountBackend {
-  static const _me = CloudAccount(
+  _Account({this.waits = false, this.ban});
+
+  /// The user is still in the browser.
+  final bool waits;
+  final AccountBan? ban;
+
+  CloudAccount get _me => CloudAccount(
     id: 'acc-1',
     provider: AccountProvider.apple,
     email: 'hidden@privaterelay.example',
+    ban: ban,
   );
 
   @override
@@ -602,12 +881,13 @@ class _Account implements AccountBackend {
       BrowserSignIn(
         requestId: 'r',
         url: Uri.parse('https://accounts.example.org/r'),
-        interval: Duration.zero,
+        interval: waits ? const Duration(seconds: 5) : Duration.zero,
+        userCode: waits ? 'BCDF-GHJK' : null,
       );
 
   @override
   Future<AccountSession?> pollBrowserSignIn(BrowserSignIn r) async =>
-      const AccountSession(token: 't', account: _me);
+      waits ? null : AccountSession(token: 't', account: _me);
 
   @override
   Future<CloudAccount> account(String token) async => _me;

@@ -973,7 +973,11 @@ class KButton extends StatefulWidget {
     this.progress,
     this.detail,
     this.busy = false,
+    this.destructive = false,
   });
+
+  /// Takes something away for good (DSN-054): its words are red.
+  final bool destructive;
 
   /// The one main action of a page (DSN-053): the sign sits in a disc of
   /// black glass with the ring of dispersed light round it.
@@ -1041,7 +1045,7 @@ class _KButtonState extends State<KButton> {
           fg = KColors.onAccent;
         } else {
           bg = KColors.onArt.withValues(alpha: .12);
-          fg = KColors.onArt;
+          fg = widget.destructive ? KColors.statusProblem : KColors.onArt;
         }
         final vPad = d.isTv ? 10.0 : 11.0;
         return AnimatedContainer(

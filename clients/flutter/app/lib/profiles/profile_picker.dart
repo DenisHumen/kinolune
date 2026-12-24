@@ -89,6 +89,9 @@ class _ProfileGridState extends State<ProfileGrid> {
   /// Pointed at or in focus.
   int? _lit;
 
+  /// Picked, while the PIN is asked for: still the lamp.
+  int? _asked;
+
   /// The disc of the picked person opens over the app that is there already:
   /// it is gone while the first page draws itself, and holds nothing up.
   void _grow(OverlayState overlay, Rect from, LibraryProfile p) {
@@ -112,7 +115,14 @@ class _ProfileGridState extends State<ProfileGrid> {
     final from = box is RenderBox && box.hasSize
         ? box.localToGlobal(Offset.zero) & box.size
         : null;
-    if (!await switchProfileFlow(context, p)) return;
+    setState(() => _asked = p.id);
+    final bool switched;
+    try {
+      switched = await switchProfileFlow(context, p);
+    } finally {
+      if (mounted) setState(() => _asked = null);
+    }
+    if (!switched) return;
     if (!still && from != null && overlay != null && overlay.mounted) {
       _grow(overlay, from, p);
     }
@@ -128,7 +138,7 @@ class _ProfileGridState extends State<ProfileGrid> {
       builder: (context, _) {
         final all = ctl.all;
         // Before anyone is pointed at, the one who watched last is the lamp.
-        final lamp = _lit ?? ctl.active?.id ?? all.firstOrNull?.id;
+        final lamp = _asked ?? _lit ?? ctl.active?.id ?? all.firstOrNull?.id;
         return Wrap(
           alignment: WrapAlignment.center,
           spacing: d.isPhone ? 12 : 28,
@@ -140,8 +150,6 @@ class _ProfileGridState extends State<ProfileGrid> {
                 profile: p,
                 active: p.id == ctl.active?.id,
                 lamp: p.id == lamp,
-                // Seen from the sofa the others step back into the dark.
-                dimmed: d.isTv && _lit != null && _lit != p.id,
                 onLit: (v) {
                   if (v) {
                     setState(() => _lit = p.id);
@@ -164,13 +172,12 @@ class _ProfileTile extends StatelessWidget {
     required this.profile,
     required this.active,
     required this.lamp,
-    required this.dimmed,
     required this.onLit,
     required this.onTap,
   });
 
   final LibraryProfile profile;
-  final bool active, lamp, dimmed;
+  final bool active, lamp;
   final ValueChanged<bool> onLit;
   final ValueChanged<BuildContext> onTap;
 
@@ -187,81 +194,79 @@ class _ProfileTile extends StatelessWidget {
               : (MediaQuery.sizeOf(context).width < 800 ? 140.0 : 168.0));
     final name = profileName(l, profile);
     final avatar = AvatarRef.parse(profile.avatar);
-    return AnimatedOpacity(
-      opacity: dimmed ? .5 : 1,
-      duration: PaMotion.of(context).normal,
-      child: SizedBox(
-        width: size + 32,
-        child: Column(
-          children: [
-            PersonLamp(
-              key: ValueKey('profile-lamp-${profile.id}'),
-              avatar: avatar,
-              size: size,
-              lit: lamp,
-              // The sign of a child stands over the rim: the focusable cuts its
-              // child to the disc.
-              child: Stack(
-                clipBehavior: Clip.none,
+    // Seen from the sofa the discs of the others step back into the dark (the
+    // veil of [KFocusable]); their names stay to be read.
+    return SizedBox(
+      width: size + 32,
+      child: Column(
+        children: [
+          PersonLamp(
+            key: ValueKey('profile-lamp-${profile.id}'),
+            avatar: avatar,
+            size: size,
+            lit: lamp,
+            // The sign of a child stands over the rim: the focusable cuts its
+            // child to the disc.
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Builder(
+                  builder: (tile) => KFocusable(
+                    key: ValueKey('profile-pick-${profile.id}'),
+                    onActivate: () => onTap(tile),
+                    autofocus: active,
+                    radius: size / 2,
+                    light: false,
+                    lift: true,
+                    focusScale: d.isPhone ? 1.0 : 1.08,
+                    semanticLabel: profile.hasPin
+                        ? '$name, ${l.profilesHasPin}'
+                        : name,
+                    onHighlightChange: onLit,
+                    builder: (context, focused) => ProfileAvatar(
+                      avatar: avatar,
+                      name: profile.name,
+                      size: size,
+                    ),
+                  ),
+                ),
+                if (profile.isKid) KidBadge(size: size),
+              ],
+            ),
+          ),
+          SizedBox(height: d.isTv ? 18 : 16),
+          GestureDetector(
+            onTap: () => onTap(context),
+            child: ExcludeSemantics(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Builder(
-                    builder: (tile) => KFocusable(
-                      key: ValueKey('profile-pick-${profile.id}'),
-                      onActivate: () => onTap(tile),
-                      autofocus: active,
-                      radius: size / 2,
-                      light: false,
-                      lift: true,
-                      focusScale: d.isPhone ? 1.0 : 1.08,
-                      semanticLabel: profile.hasPin
-                          ? '$name, ${l.profilesHasPin}'
-                          : name,
-                      onHighlightChange: onLit,
-                      builder: (context, focused) => ProfileAvatar(
-                        avatar: avatar,
-                        name: profile.name,
-                        size: size,
+                  if (profile.hasPin) ...[
+                    Icon(
+                      Icons.lock_outline_rounded,
+                      size: 17,
+                      color: KColors.textSecondary,
+                    ),
+                    const SizedBox(width: 5),
+                  ],
+                  Flexible(
+                    child: Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: lamp
+                            ? KColors.textPrimary
+                            : KColors.textSecondary,
                       ),
                     ),
                   ),
-                  if (profile.isKid) KidBadge(size: size),
                 ],
               ),
             ),
-            SizedBox(height: d.isTv ? 18 : 16),
-            GestureDetector(
-              onTap: () => onTap(context),
-              child: ExcludeSemantics(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (profile.hasPin) ...[
-                      Icon(
-                        Icons.lock_outline_rounded,
-                        size: 17,
-                        color: KColors.textSecondary,
-                      ),
-                      const SizedBox(width: 5),
-                    ],
-                    Flexible(
-                      child: Text(
-                        name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: lamp
-                              ? KColors.textPrimary
-                              : KColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

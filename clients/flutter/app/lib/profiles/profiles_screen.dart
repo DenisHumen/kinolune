@@ -15,6 +15,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart';
+import '../sources/source_text.dart' show SourceTypeIcon;
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart';
@@ -28,6 +29,7 @@ import 'profile_avatar.dart';
 import 'profile_controller.dart';
 import 'profile_flows.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/k_window.dart';
 
 /// Rating limits offered, as minimum viewer ages; null = no limit.
 const kProfileAgeLimits = <int?>[null, 0, 6, 12, 16, 18];
@@ -209,6 +211,10 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   bool _saving = false;
   bool _foldersLoaded = false;
 
+  /// The folders of an existing profile were read: before that nothing is
+  /// said about them.
+  late bool _foldersKnown = widget.profile == null;
+
   ProfileController get _ctl => Services.read(context).profileControl;
 
   @override
@@ -222,7 +228,12 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
       _justWatch = _ctl.justWatch(p);
       unawaited(
         _ctl.folders(p.id).then((f) {
-          if (mounted) setState(() => _folders = f);
+          if (mounted) {
+            setState(() {
+              _folders = f;
+              _foldersKnown = true;
+            });
+          }
         }),
       );
     }
@@ -446,10 +457,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
 
   /// The rare limits: open from the start when one of them is on.
   late bool _allLimits =
-      !_settings.isKid &&
-      (_settings.hideUnrated ||
-          _settings.hideArtwork ||
-          _settings.restrictFolders);
+      !_settings.isKid && (_settings.hideUnrated || _settings.hideArtwork);
 
   /// The limits that are on, in words, so that the closed row says enough.
   String _limitsSummary(AppLocalizations l) {
@@ -457,9 +465,94 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
       if (_settings.hideUnrated) l.profilesHideUnrated,
       if (_settings.hideArtwork) l.profilesHideArtwork,
       if (_effectiveHideTwitch) l.profilesHideTwitch,
-      if (_settings.restrictFolders) l.profilesRestrictFolders,
     ];
     return on.isEmpty ? l.profilesMoreLimitsNone : on.join(' · ');
+  }
+
+  /// Which folders the profile sees. Never folded away: a child's profile is
+  /// made with this limit on, and without a folder its library is empty.
+  List<Widget> _folderChoice(AppLocalizations l, bool fromRestricted) {
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final none = _foldersKnown && _folders.isEmpty;
+    return [
+      SettingsSwitchTile(
+        key: const ValueKey('profile-restrict-folders'),
+        icon: Icons.folder_special_outlined,
+        title: l.profilesRestrictFolders,
+        subtitle: l.profilesRestrictFoldersSubtitle,
+        value: _settings.restrictFolders,
+        onChanged: (v) => _set(_settings.copyWith(restrictFolders: v)),
+      ),
+      if (_settings.restrictFolders) ...[
+        for (final f in _folders)
+          SettingsTile(
+            key: ValueKey('profile-folder-${f.sourceId}-${f.relPath}'),
+            icon: Icons.folder_outlined,
+            title: _folderLabel(l, f),
+            trailing: KButton(
+              key: ValueKey('profile-folder-remove-${f.sourceId}-${f.relPath}'),
+              label: l.profilesFolderRemove,
+              onPressed: () => setState(
+                () => _folders = [
+                  for (final e in _folders)
+                    if (e != f) e,
+                ],
+              ),
+            ),
+          ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            d.isCompact(context) ? 12 : 50,
+            6,
+            12,
+            8,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (none) ...[
+                Row(
+                  key: const ValueKey('profile-folders-none'),
+                  children: [
+                    Icon(
+                      Icons.visibility_off_outlined,
+                      size: 20,
+                      color: KColors.statusWarning,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        l.profilesFoldersEmpty,
+                        style: theme.bodyMedium?.copyWith(
+                          color: KColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              KButton(
+                key: const ValueKey('profile-add-folder'),
+                onPressed: _addFolder,
+                icon: Icons.create_new_folder_outlined,
+                label: l.profilesFolderAdd,
+              ),
+              if (fromRestricted) ...[
+                const SizedBox(height: 10),
+                Text(
+                  l.profilesFoldersFromKid,
+                  style: theme.bodySmall?.copyWith(
+                    color: KColors.textSecondary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ];
   }
 
   String _folderLabel(AppLocalizations l, ProfileFolder f) {
@@ -561,20 +654,18 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
                             value: _justWatch,
                             onChanged: (v) => setState(() => _justWatch = v),
                           ),
-                          Padding(
-                            key: _justWatch
-                                ? const ValueKey('profile-just-watch-no-pin')
-                                : null,
-                            padding: const EdgeInsets.fromLTRB(50, 0, 12, 8),
-                            child: Text(
-                              _justWatch
-                                  ? l.profilesJustWatchNoPin
-                                  : l.profilesJustWatchSubtitle,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: KColors.textSecondary,
+                          // How to leave it matters once it is on.
+                          if (_justWatch)
+                            Padding(
+                              key: const ValueKey('profile-just-watch-no-pin'),
+                              padding: const EdgeInsets.fromLTRB(50, 0, 12, 8),
+                              child: Text(
+                                l.profilesJustWatchNoPin,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: KColors.textSecondary,
+                                ),
                               ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -679,58 +770,8 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
                           value: _effectiveHideTwitch,
                           onChanged: (v) => setState(() => _hideTwitch = v),
                         ),
-                        SettingsSwitchTile(
-                          key: const ValueKey('profile-restrict-folders'),
-                          icon: Icons.folder_special_outlined,
-                          title: l.profilesRestrictFolders,
-                          subtitle: l.profilesRestrictFoldersSubtitle,
-                          value: _settings.restrictFolders,
-                          onChanged: (v) =>
-                              _set(_settings.copyWith(restrictFolders: v)),
-                        ),
-                        if (_settings.restrictFolders) ...[
-                          if (_folders.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Text(
-                                l.profilesFoldersEmpty,
-                                style: theme.textTheme.bodySmall,
-                              ),
-                            ),
-                          for (final f in _folders)
-                            SettingsTile(
-                              key: ValueKey(
-                                'profile-folder-${f.sourceId}-${f.relPath}',
-                              ),
-                              icon: Icons.folder_outlined,
-                              title: _folderLabel(l, f),
-                              trailing: IconButton(
-                                tooltip: l.profilesFolderRemove,
-                                onPressed: () => setState(
-                                  () => _folders = [
-                                    for (final e in _folders)
-                                      if (e != f) e,
-                                  ],
-                                ),
-                                icon: const Icon(Icons.close),
-                              ),
-                            ),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: KButton(
-                              key: const ValueKey('profile-add-folder'),
-                              onPressed: _addFolder,
-                              icon: Icons.create_new_folder_outlined,
-                              label: l.profilesFolderAdd,
-                            ),
-                          ),
-                          if (ctl.restricted)
-                            Text(
-                              l.profilesFoldersFromKid,
-                              style: theme.textTheme.bodySmall,
-                            ),
-                        ],
                       ],
+                      ..._folderChoice(l, ctl.restricted),
                     ],
                   ),
                   const SizedBox(height: 24),
@@ -830,6 +871,22 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
   late final SourceBrowser _browser;
   bool _init = false;
 
+  /// The first row of every level: there the remote starts.
+  final _first = FocusNode(debugLabel: 'profile-folder-first');
+
+  void _startAtFirst() {
+    if (!KDensity.of(context).isTv) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _first.context != null) _first.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _first.dispose();
+    super.dispose();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -837,6 +894,7 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
     _init = true;
     final s = Services.read(context);
     _browser = SourceBrowser.of(s.library, s.sourceManager);
+    _startAtFirst();
   }
 
   Future<void> _open(ManagedSource source, String dir) async {
@@ -854,6 +912,7 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
           if (e.isFolder && !isHiddenName(e.name)) e,
       ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       setState(() => _entries = folders);
+      _startAtFirst();
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -864,6 +923,7 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
     if (source == null) return;
     if (_dir.isEmpty) {
       setState(() => _source = null);
+      _startAtFirst();
       return;
     }
     final i = _dir.lastIndexOf('/');
@@ -873,86 +933,99 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final d = KDensity.of(context);
     final services = Services.of(context);
     final source = _source;
+    final entries = _entries;
+    Widget say(String text) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.bodyLarge
+            ?.copyWith(color: KColors.textSecondary),
+      ),
+    );
     final List<Widget> rows;
     if (source == null) {
       rows = [
-        if (services.managedSources.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(l.settingsNoSources),
-          ),
-        for (final s in services.managedSources)
+        if (services.managedSources.isEmpty) say(l.settingsNoSources),
+        for (final (i, s) in services.managedSources.indexed)
           SettingsTile(
             key: ValueKey('profile-folder-source-${s.id}'),
+            focusNode: i == 0 ? _first : null,
             icon: Icons.storage_outlined,
+            leading: SourceTypeIcon(
+              s.type,
+              size: 24,
+              color: KColors.textSecondary,
+            ),
             title: s.name,
             onTap: () => _open(s, ''),
           ),
       ];
-    } else if (_error != null) {
-      rows = [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(l.profilesFolderListFailed),
-        ),
-      ];
-    } else if (_entries == null) {
-      rows = const [
-        Padding(
-          padding: EdgeInsets.all(24),
-          child: Center(
-            child: SizedBox.square(
-              dimension: 36,
-              child: PaMoonRing(busy: true),
-            ),
-          ),
-        ),
-      ];
     } else {
       rows = [
-        for (final e in _entries!)
-          SettingsTile(
-            key: ValueKey('profile-folder-entry-${e.relPath}'),
-            icon: Icons.folder_outlined,
-            title: e.name,
-            onTap: () => _open(source, e.relPath),
-          ),
+        SettingsTile(
+          key: const ValueKey('profile-folder-up'),
+          focusNode: entries?.isEmpty ?? true ? _first : null,
+          icon: Icons.arrow_upward_rounded,
+          title: l.profilesFolderUp,
+          onTap: _up,
+          trailing: const SizedBox.shrink(),
+        ),
+        if (_error != null)
+          say(l.profilesFolderListFailed)
+        else if (entries == null)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(
+              child: SizedBox.square(
+                dimension: 36,
+                child: PaMoonRing(busy: true),
+              ),
+            ),
+          )
+        else
+          for (final (i, e) in entries.indexed)
+            SettingsTile(
+              key: ValueKey('profile-folder-entry-${e.relPath}'),
+              focusNode: i == 0 ? _first : null,
+              icon: Icons.folder_outlined,
+              title: e.name,
+              onTap: () => _open(source, e.relPath),
+            ),
       ];
     }
-    return AlertDialog(
-      title: Text(
-        source == null
-            ? l.profilesFolderAdd
-            : (_dir.isEmpty ? source.name : '${source.name} / $_dir'),
-      ),
-      content: SizedBox(
-        width: 480,
-        height: 360,
-        child: ListView(children: rows),
-      ),
+    return KWindow(
+      key: const ValueKey('profile-folder-picker'),
+      maxWidth: 520,
+      title: source == null
+          ? l.profilesFolderAdd
+          : (_dir.isEmpty ? source.name : _dir.split('/').last),
+      // Where this folder lies.
+      message: source == null || _dir.isEmpty ? null : '${source.name} / $_dir',
       actions: [
+        KButton(label: l.commonCancel, onPressed: () => Navigator.pop(context)),
         if (source != null)
-          TextButton(
-            key: const ValueKey('profile-folder-up'),
-            onPressed: _up,
-            child: Text(l.profilesFolderUp),
-          ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
-        ),
-        if (source != null)
-          FilledButton(
+          KButton(
             key: const ValueKey('profile-folder-choose'),
+            primary: !d.isTv,
+            label: l.profilesFolderChoose,
             onPressed: () => Navigator.pop(
               context,
               ProfileFolder(sourceId: source.id, relPath: _dir),
             ),
-            child: Text(l.profilesFolderChoose),
           ),
       ],
+      child: SizedBox(
+        height: (MediaQuery.sizeOf(context).height * .42).clamp(180.0, 360.0),
+        // Every level is read from its top.
+        child: ListView(
+          key: ValueKey('${source?.id}/$_dir'),
+          padding: EdgeInsets.zero,
+          children: rows,
+        ),
+      ),
     );
   }
 }

@@ -5,6 +5,8 @@
 // that travels between the steps, nothing holds the first choice up, there
 // is one white action, and what is closed is still reachable.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
@@ -59,6 +61,7 @@ const _pc = DiscoveredSource(
 Future<AppServices> _fresh({
   List<DiscoveredSource> found = const [_box, _pc],
   bool done = false,
+  SourceDiscovery? discovery,
 }) async {
   final library = FakeLibrary(scanStepDelay: Duration.zero);
   final prefs = MemoryPreferences();
@@ -69,13 +72,29 @@ Future<AppServices> _fresh({
     preferences: prefs,
     playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
     sourceManager: FakeSourceManager(library),
-    discovery: StaticSourceDiscovery(found),
+    discovery: discovery ?? StaticSourceDiscovery(found),
     sync: FakeDeviceSync.demo(),
     clock: () => demoNow,
     imageCache: demoImageCache(),
   );
   await s.init();
   return s;
+}
+
+/// Servers that answer when the test says so.
+class _LateDiscovery implements SourceDiscovery {
+  _LateDiscovery(this.found);
+
+  final Stream<List<DiscoveredSource>> found;
+
+  @override
+  bool get supported => true;
+
+  @override
+  Stream<List<DiscoveredSource>> watch() => found;
+
+  @override
+  Stream<List<DiscoveredServer>> watchServers() => const Stream.empty();
 }
 
 Future<void> _open(
@@ -222,6 +241,82 @@ void main() {
     );
   });
 
+  bool focused(String key) => find
+      .ancestor(
+        of: find.byElementPredicate(
+          (e) => e == FocusManager.instance.primaryFocus?.context,
+        ),
+        matching: _key(key),
+      )
+      .evaluate()
+      .isNotEmpty;
+
+  // The most common hard case of a new person: no server answers.
+  testWidgets('nothing found: a folder is the one white action, the remote '
+      'starts there and goes on when it is added', (t) async {
+    for (final ff in [FormFactor.phone, FormFactor.desktop, FormFactor.tv]) {
+      await t.pumpWidget(const SizedBox());
+      await _open(
+        t,
+        await _fresh(found: const []),
+        ff: ff,
+        size: switch (ff) {
+          FormFactor.phone => const Size(390, 844),
+          FormFactor.tv => const Size(960, 540),
+          _ => const Size(1280, 800),
+        },
+      );
+      await t.tap(_key('onboarding-next'));
+      await settle(t);
+      expect(_white(t), 1, reason: '$ff');
+      expect(t.widget<KButton>(_key('onboarding-local')).lens, isTrue);
+      expect(_key('onboarding-address'), findsOneWidget);
+      if (ff == FormFactor.phone) continue;
+      expect(focused('onboarding-local'), isTrue, reason: '$ff');
+      expect(focused('onboarding-next'), isFalse);
+    }
+  });
+
+  testWidgets('a server found late takes the focus only while nobody moved '
+      'it', (t) async {
+    for (final moved in [false, true]) {
+      final found = StreamController<List<DiscoveredSource>>();
+      await t.pumpWidget(const SizedBox());
+      await _open(
+        t,
+        await _fresh(discovery: _LateDiscovery(found.stream)),
+        ff: FormFactor.tv,
+        size: const Size(960, 540),
+      );
+      await t.tap(_key('onboarding-next'));
+      await settle(t);
+      expect(focused('onboarding-local'), isTrue);
+      if (moved) {
+        await pressKey(t, LogicalKeyboardKey.arrowDown);
+        await settle(t, 3);
+        expect(focused('onboarding-address'), isTrue);
+      }
+      found.add(const [_box]);
+      await settle(t);
+      expect(focused('onboarding-add-dlna-192.168.1.40'), !moved);
+      expect(focused('onboarding-address'), moved);
+      await t.pumpWidget(const SizedBox());
+      await found.close();
+    }
+  });
+
+  testWidgets('the last step has no «Skip»: «Open home» says the same', (
+    t,
+  ) async {
+    await _open(t, await _fresh());
+    await t.tap(_key('onboarding-next'));
+    await settle(t);
+    expect(_key('onboarding-skip'), findsOneWidget);
+    await t.tap(_key('onboarding-next'));
+    await settle(t);
+    expect(_key('onboarding-skip'), findsNothing);
+  });
+
   testWidgets('the system «back» goes a step back, not out of the setup', (
     t,
   ) async {
@@ -290,6 +385,84 @@ void main() {
       await pressKey(t, LogicalKeyboardKey.arrowRight);
       await settle(t, 4);
       expect(lit(), [const ValueKey('profile-lamp-2')]);
+      // The names are what this page is read for: only the discs step back.
+      expect(
+        find.ancestor(
+          of: find.text('Mia'),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                (w is AnimatedOpacity && w.opacity < 1) ||
+                (w is Opacity && w.opacity < 1),
+          ),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('the one whose PIN is asked for stays the lamp', (t) async {
+      await _open(
+        t,
+        await family(picker: true, kid: true),
+        ff: FormFactor.tv,
+        size: const Size(960, 540),
+      );
+      await t.tap(_key('profile-pick-1'));
+      await settle(t);
+      expect(_key('pin-dots'), findsOneWidget);
+      expect([
+        for (final w in t.widgetList<PersonLamp>(find.byType(PersonLamp)))
+          if (w.lit && '${w.key}'.contains('profile-lamp-')) w.key,
+      ], contains(const ValueKey('profile-lamp-1')));
+    });
+
+    // A child's profile is made with «Only chosen folders» on: without a
+    // folder its library is empty, and the page has to say so.
+    testWidgets('a new child profile asks for its folders', (t) async {
+      final s = await family();
+      await _open(t, s, size: const Size(1280, 1600));
+      final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const ProfileEditorScreen(kid: true),
+        ),
+      );
+      await settle(t);
+      expect(_key('profile-hide-unrated'), findsNothing);
+      expect(find.text(_en.profilesFoldersEmpty), findsOneWidget);
+      expect(_key('profile-add-folder'), findsOneWidget);
+      // A folder is chosen: the warning goes, the folder stays in sight.
+      await t.tap(_key('profile-add-folder'));
+      await settle(t);
+      expect(_key('profile-folder-picker'), findsOneWidget);
+      await t.tap(
+        find
+            .byWidgetPredicate(
+              (w) => '${w.key}'.contains('profile-folder-source-'),
+            )
+            .first,
+      );
+      await settle(t);
+      await t.tap(_key('profile-folder-choose'));
+      await settle(t);
+      expect(find.text(_en.profilesFoldersEmpty), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => '${w.key}'.contains('profile-folder-remove-'),
+        ),
+        findsOneWidget,
+      );
+      nav.pop();
+      await settle(t);
+      // The same when «Kid profile» is turned on for a new profile.
+      nav.push(
+        MaterialPageRoute<void>(builder: (_) => const ProfileEditorScreen()),
+      );
+      await settle(t);
+      expect(find.text(_en.profilesFoldersEmpty), findsNothing);
+      await t.tap(_key('profile-kid'));
+      await settle(t);
+      expect(find.text(_en.profilesFoldersEmpty), findsOneWidget);
+      expect(_key('profile-add-folder'), findsOneWidget);
     });
 
     testWidgets('a wrong PIN shakes the dots, not with Reduce Motion', (
@@ -327,15 +500,6 @@ void main() {
       final s = await family();
       await _open(t, s, ff: FormFactor.tv, size: const Size(960, 540));
       final nav = t.state<NavigatorState>(find.byType(Navigator).first);
-      bool focused(String key) => find
-          .ancestor(
-            of: find.byElementPredicate(
-              (e) => e == FocusManager.instance.primaryFocus?.context,
-            ),
-            matching: _key(key),
-          )
-          .evaluate()
-          .isNotEmpty;
       nav.push(MaterialPageRoute<void>(builder: (_) => const ProfilesScreen()));
       await settle(t);
       final first = s.profileControl.all.first;

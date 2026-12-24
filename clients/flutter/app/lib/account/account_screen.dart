@@ -33,6 +33,7 @@ import 'account_controller.dart';
 import '../sync/cloud_sync_controller.dart';
 import '../sync/device_sync.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/k_window.dart';
 import '../widgets/page_bar.dart';
 
 /// Saves the exported data; returns whether it was saved.
@@ -132,32 +133,58 @@ class _AccountScreenState extends State<AccountScreen> {
     final field = _giftField..clear();
     final code = await showKDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        key: const ValueKey('account-gift-dialog'),
-        title: Text(l.accountGiftRedeem),
-        content: TextField(
-          key: const ValueKey('account-gift-field'),
-          controller: field,
-          autofocus: true,
-          textCapitalization: TextCapitalization.characters,
-          decoration: InputDecoration(
-            labelText: l.accountGiftField,
-            hintText: 'XXXX-XXXX-XXXX-XXXX', // l10n-ignore
+      builder: (context) {
+        final theme = Theme.of(context).textTheme;
+        OutlineInputBorder capsule(BorderSide side) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(28),
+          borderSide: side,
+        );
+        return KWindow(
+          key: const ValueKey('account-gift-dialog'),
+          title: l.accountGiftRedeem,
+          message: l.accountGiftHint,
+          actions: [
+            KButton(
+              label: l.commonCancel,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+            KButton(
+              key: const ValueKey('account-gift-activate'),
+              primary: !KDensity.of(context).isTv,
+              label: l.accountGiftActivate,
+              onPressed: () => Navigator.of(context).pop(field.text),
+            ),
+          ],
+          // The hint is the shape of a code, no name.
+          child: Semantics(
+            label: l.accountGiftField,
+            child: TextField(
+              key: const ValueKey('account-gift-field'),
+              controller: field,
+              autofocus: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              textAlign: TextAlign.center,
+              textCapitalization: TextCapitalization.characters,
+              style: theme.titleLarge,
+              decoration: InputDecoration(
+                hintText: 'XXXX-XXXX-XXXX-XXXX', // l10n-ignore
+                hintMaxLines: 1,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 16,
+                ),
+                border: capsule(BorderSide.none),
+                enabledBorder: capsule(BorderSide.none),
+                focusedBorder: capsule(
+                  BorderSide(color: KColors.accentSoft, width: 2),
+                ),
+              ),
+              onSubmitted: (v) => Navigator.of(context).pop(v),
+            ),
           ),
-          onSubmitted: (v) => Navigator.of(context).pop(v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l.commonCancel),
-          ),
-          TextButton(
-            key: const ValueKey('account-gift-activate'),
-            onPressed: () => Navigator.of(context).pop(field.text),
-            child: Text(l.accountGiftActivate),
-          ),
-        ],
-      ),
+        );
+      },
     );
     if (code == null || code.trim().isEmpty || !mounted) return;
     try {
@@ -234,7 +261,11 @@ class _AccountScreenState extends State<AccountScreen> {
             Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
+                constraints: BoxConstraints(
+                  maxWidth: _c.phase == AccountPhase.waitingForBrowser
+                      ? 900
+                      : 680,
+                ),
                 child: switch (_c.phase) {
                   AccountPhase.unavailable => _message(
                     key: const ValueKey('account-unavailable'),
@@ -311,74 +342,138 @@ class _AccountScreenState extends State<AccountScreen> {
   );
 
   /// The confirmation code, large, with what to do with it (and what not).
-  Widget _code(AppLocalizations l, String code) {
-    final theme = Theme.of(context);
-    return Padding(
+  Widget _code(AppLocalizations l, String code, {required bool centred}) {
+    final theme = Theme.of(context).textTheme;
+    final align = centred ? TextAlign.center : TextAlign.start;
+    final quiet = KColors.textSecondary;
+    return Column(
       key: const ValueKey('account-sign-in-code'),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
-        children: [
-          Text(
-            l.accountSignInCode,
-            style: theme.textTheme.titleSmall,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 4),
-          // Read out letter by letter by screen readers.
-          Semantics(
-            label: code.split('').join(' '),
-            excludeSemantics: true,
+      crossAxisAlignment: centred
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
+      children: [
+        Text(
+          l.accountSignInCode,
+          style: theme.titleSmall?.copyWith(color: quiet),
+          textAlign: align,
+        ),
+        const SizedBox(height: 2),
+        // Read out letter by letter by screen readers. Never broken in two:
+        // large text on a narrow phone makes it smaller.
+        Semantics(
+          label: code.split('').join(' '),
+          excludeSemantics: true,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
             child: Text(
               code,
-              style: theme.textTheme.displayMedium?.copyWith(
+              maxLines: 1,
+              style: theme.displayMedium?.copyWith(
                 letterSpacing: 4,
                 fontWeight: FontWeight.w600,
               ),
-              textAlign: TextAlign.center,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            l.accountSignInCodeHint,
-            style: theme.textTheme.bodySmall,
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          l.accountSignInCodeHint,
+          style: theme.bodySmall?.copyWith(color: quiet),
+          textAlign: align,
+        ),
+      ],
     );
   }
 
+  /// The way through the browser: the moon waits with the user, the code is
+  /// the largest thing, one action. Where there is room the QR code for
+  /// another device stands beside it.
   Widget _waiting(AppLocalizations l) {
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
     final url = _c.pendingUrl;
     final code = _c.pendingCode;
     final codeFirst = _codeFirst;
-    return SettingsSection(
-      key: const ValueKey('account-waiting'),
-      icon: Icons.open_in_browser,
-      title: l.accountWaitingBrowser,
-      subtitle: codeFirst ? l.accountCodeFirstHint : l.accountWaitingHint,
+    final qr = url != null && !codeFirst;
+    final room = MediaQuery.sizeOf(context).width - d.pageInsets.horizontal;
+    final wide = qr && room >= 640;
+    final centred = !wide;
+    final align = centred ? TextAlign.center : TextAlign.start;
+    final moon = d.isTv ? 96.0 : (wide ? 170.0 : 150.0);
+    final picture = url == null || !qr
+        ? null
+        : QrCodeView(data: url.toString(), size: d.isTv ? 210 : 220);
+    final words = Column(
+      crossAxisAlignment: centred
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
       children: [
-        if (code != null) _code(l, code),
-        if (url != null) ...[
-          if (!codeFirst) ...[
-            Center(child: QrCodeView(data: url.toString(), size: 180)),
-            const SizedBox(height: 8),
-          ],
-          SettingsTile(
-            key: const ValueKey('account-open-browser'),
-            autofocus: KDensity.of(context).isTv,
-            icon: Icons.open_in_new,
-            title: codeFirst ? l.accountCopyCodeOpen : l.accountOpenBrowser,
-            onTap: () => unawaited(_openPage(url)),
+        Transform.translate(
+          offset: Offset(centred ? 0 : -moon * .08, 0),
+          child: MoonLamp(size: moon, seeking: true),
+        ),
+        SizedBox(height: d.isTv ? 0 : 6),
+        Semantics(
+          header: true,
+          child: Text(
+            l.accountWaitingBrowser,
+            textAlign: align,
+            style: theme.headlineLarge,
           ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          codeFirst ? l.accountCodeFirstHint : l.accountWaitingHint,
+          textAlign: align,
+          style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+        ),
+        if (code != null) ...[
+          SizedBox(height: d.isTv ? 14 : 26),
+          _code(l, code, centred: centred),
         ],
-        SettingsTile(
-          key: const ValueKey('account-cancel-sign-in'),
-          icon: Icons.close,
-          title: l.commonCancel,
-          onTap: _c.cancelSignIn,
+        if (centred && picture != null) ...[
+          const SizedBox(height: 22),
+          picture,
+        ],
+        SizedBox(height: d.isTv ? 16 : 26),
+        Wrap(
+          alignment: centred ? WrapAlignment.center : WrapAlignment.start,
+          spacing: d.isTv ? 20 : 12,
+          runSpacing: 12,
+          children: [
+            if (url != null)
+              KButton(
+                key: const ValueKey('account-open-browser'),
+                autofocus: d.isTv,
+                lens: true,
+                icon: codeFirst
+                    ? Icons.copy_rounded
+                    : Icons.open_in_new_rounded,
+                label: codeFirst ? l.accountCopyCodeOpen : l.accountOpenBrowser,
+                onPressed: () => unawaited(_openPage(url)),
+              ),
+            KButton(
+              key: const ValueKey('account-cancel-sign-in'),
+              tall: true,
+              label: l.commonCancel,
+              onPressed: _c.cancelSignIn,
+            ),
+          ],
         ),
       ],
+    );
+    return Padding(
+      key: const ValueKey('account-waiting'),
+      padding: EdgeInsets.only(top: d.isTv || !wide ? 0 : 40),
+      child: wide && picture != null
+          ? Row(
+              children: [
+                Expanded(child: words),
+                SizedBox(width: d.isTv ? 48 : 72),
+                picture,
+              ],
+            )
+          : words,
     );
   }
 
@@ -387,39 +482,12 @@ class _AccountScreenState extends State<AccountScreen> {
     final sub = _c.subscription;
     final features = _c.allowedFeatures;
     final ban = account?.ban;
+    // The remote starts at the first row that does something.
+    final tv = KDensity.of(context).isTv;
+    final offer = widget.subscribe != null && !sub.status.entitles;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // SUB-027: why the cloud features stopped, and until when.
-        if (ban != null)
-          SettingsSection(
-            key: const ValueKey('account-ban'),
-            icon: Icons.block_outlined,
-            title: l.accountBannedTitle,
-            subtitle: switch (ban.untilMs) {
-              final u? => l.accountBannedUntil(_date(u)),
-              null => l.accountBannedForever,
-            },
-            children: [
-              if (ban.reason.isNotEmpty)
-                SettingsTile(
-                  key: const ValueKey('account-ban-reason'),
-                  icon: Icons.info_outline,
-                  title: l.accountBannedReason(ban.reason),
-                  subtitleLines: 3,
-                ),
-              // SUB-027: Apple does not let us stop an App Store
-              // subscription; the user does it in the system settings.
-              if (ban.cancelInStore.isNotEmpty)
-                SettingsTile(
-                  key: const ValueKey('account-ban-store'),
-                  icon: Icons.credit_card_off_outlined,
-                  title: l.accountBannedStoreTitle,
-                  subtitle: l.accountBannedStoreHow,
-                  subtitleLines: 4,
-                ),
-            ],
-          ),
         // The person first (DSN-054), then what they have, their data, and
         // apart from all of it the one step that cannot be taken back.
         KeyedSubtree(
@@ -436,10 +504,40 @@ class _AccountScreenState extends State<AccountScreen> {
                   },
           ),
         ),
+        // SUB-027: why the cloud features stopped, and until when.
+        if (ban != null)
+          _Rows(key: const ValueKey('account-ban'), [
+            SettingsTile(
+              icon: Icons.block_rounded,
+              leading: Icon(Icons.block_rounded, color: KColors.statusProblem),
+              title: l.accountBannedTitle,
+              subtitle: switch (ban.untilMs) {
+                final u? => l.accountBannedUntil(_date(u)),
+                null => l.accountBannedForever,
+              },
+              subtitleLines: 3,
+            ),
+            if (ban.reason.isNotEmpty)
+              SettingsTile(
+                key: const ValueKey('account-ban-reason'),
+                icon: Icons.info_outline,
+                title: l.accountBannedReason(ban.reason),
+                subtitleLines: 3,
+              ),
+            // SUB-027: Apple does not let us stop an App Store
+            // subscription; the user does it in the system settings.
+            if (ban.cancelInStore.isNotEmpty)
+              SettingsTile(
+                key: const ValueKey('account-ban-store'),
+                icon: Icons.credit_card_off_outlined,
+                title: l.accountBannedStoreTitle,
+                subtitle: l.accountBannedStoreHow,
+                subtitleLines: 4,
+              ),
+          ]),
         _Rows([
           SettingsTile(
             key: const ValueKey('account-subscription'),
-            autofocus: KDensity.of(context).isTv,
             icon: Icons.workspace_premium_outlined,
             title: _statusText(l, sub),
             subtitle: _c.offline
@@ -457,9 +555,10 @@ class _AccountScreenState extends State<AccountScreen> {
                   )
                 : null,
           ),
-          if (widget.subscribe != null && !sub.status.entitles)
+          if (offer)
             SettingsTile(
               key: const ValueKey('account-subscribe'),
+              autofocus: tv,
               icon: Icons.add_circle_outline_rounded,
               title: l.accountSubscribe,
               onTap: widget.subscribe,
@@ -467,6 +566,7 @@ class _AccountScreenState extends State<AccountScreen> {
           if (ban == null)
             SettingsTile(
               key: const ValueKey('account-gift'),
+              autofocus: tv && !offer,
               icon: Icons.redeem_outlined,
               title: l.accountGiftRedeem,
               subtitle: l.accountGiftHint,
@@ -475,6 +575,7 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
           SettingsTile(
             key: const ValueKey('account-refresh'),
+            autofocus: tv && !offer && ban != null,
             icon: Icons.refresh,
             title: l.accountRefresh,
             onTap: _c.busy ? null : () => unawaited(_c.refresh()),
@@ -554,7 +655,7 @@ class _AccountScreenState extends State<AccountScreen> {
 
 /// A group of rows without a name of its own.
 class _Rows extends StatelessWidget {
-  const _Rows(this.children);
+  const _Rows(this.children, {super.key});
 
   final List<Widget> children;
 

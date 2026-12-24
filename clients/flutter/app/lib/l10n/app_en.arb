@@ -5245,6 +5245,14 @@
       }
     }
   },
+  "onboardingDoneFound": "{count, plural, =0{No video files found yet} one{Found {count} file} other{Found {count} files}}",
+  "@onboardingDoneFound": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "onboardingDoneLaterTitle": "Your movies can wait",
   "onboardingDoneTitle": "All set",
   "onboardingFindAdd": "Add",
@@ -5570,7 +5578,7 @@
   "plusPaywallNoPlans": "Kinolune+ isn't sold in your store's region yet.",
   "plusPaywallNothingToRestore": "No purchases to restore for this store account.",
   "plusPaywallPending": "Waiting for the purchase to be approved. Kinolune+ turns on by itself when it is.",
-  "plusPaywallPerMonth": "{price} / month",
+  "plusPaywallPerMonth": "{price} / month",
   "@plusPaywallPerMonth": {
     "placeholders": {
       "price": {
@@ -5578,7 +5586,7 @@
       }
     }
   },
-  "plusPaywallPerYear": "{price} / year",
+  "plusPaywallPerYear": "{price} / year",
   "@plusPaywallPerYear": {
     "placeholders": {
       "price": {
@@ -5599,6 +5607,14 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "plusPaywallTrialFree": "{trial} free",
+  "@plusPaywallTrialFree": {
+    "placeholders": {
+      "trial": {
+        "type": "String"
       }
     }
   },
@@ -5701,7 +5717,7 @@
   "profilesFolderAdd": "Add folder",
   "profilesFolderChoose": "Choose this folder",
   "profilesFolderListFailed": "The folder could not be read",
-  "profilesFolderRemove": "Remove folder",
+  "profilesFolderRemove": "Remove",
   "profilesFolderUp": "Up",
   "profilesFolderWholeSource": "{source} (all)",
   "@profilesFolderWholeSource": {
@@ -5711,7 +5727,7 @@
       }
     }
   },
-  "profilesFoldersEmpty": "No folders yet: nothing is visible",
+  "profilesFoldersEmpty": "Nothing is visible yet: choose the folders for this profile",
   "profilesFoldersFromKid": "In a restricted profile only its own folders are listed. Switch to a parent profile to choose others.",
   "profilesGateSearch": "Search is locked",
   "profilesGateSettings": "Settings are locked in this profile",
@@ -5731,7 +5747,6 @@
   },
   "profilesJustWatchNoPin": "A profile in this mode has no PIN of its own: it is left with the PIN of an adult profile",
   "profilesJustWatchSectionSubtitle": "Large cards: Continue, One more episode and favourites. No settings or menus",
-  "profilesJustWatchSubtitle": "For children and elderly people; leaving needs an adult's PIN",
   "profilesKid": "Kid",
   "@profilesKid": {
     "description": "Badge of a kid profile."

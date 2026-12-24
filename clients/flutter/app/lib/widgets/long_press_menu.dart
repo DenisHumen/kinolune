@@ -37,6 +37,7 @@ import '../theme/kinolune_theme.dart';
 import 'cards.dart' show KProgressBar;
 import 'focusable.dart';
 import 'k_overlays.dart';
+import 'k_window.dart';
 
 /// Blur of the screen behind the menu, px (palette-v2: ≈ 20).
 const kLongPressMenuBlur = 20.0;
@@ -150,21 +151,23 @@ Future<bool> confirmDestructive(
   final l = context.l10n;
   final ok = await showKDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => KWindow(
       key: const ValueKey('long-press-menu-confirm'),
-      title: Text(title),
-      content: message == null ? null : Text(message),
+      title: title,
+      message: message,
       actions: [
-        TextButton(
+        KButton(
           key: cancelKey,
+          // The remote starts at the way out.
+          autofocus: KDensity.of(context).isTv,
+          label: l.commonCancel,
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l.commonCancel),
         ),
-        TextButton(
+        KButton(
           key: confirmKey,
+          destructive: true,
+          label: confirmLabel,
           onPressed: () => Navigator.of(context).pop(true),
-          style: TextButton.styleFrom(foregroundColor: KColors.statusProblem),
-          child: Text(confirmLabel),
         ),
       ],
     ),

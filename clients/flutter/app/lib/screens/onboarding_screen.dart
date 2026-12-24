@@ -105,6 +105,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _flying = false;
   Timer? _landed;
 
+  /// «Next»: the remote goes on to it when the first source is there.
+  final _onward = FocusNode(debugLabel: 'onboarding-next');
+
   bool get _last => _step == OnboardingStep.values.last;
 
   void _go(int by) {
@@ -126,6 +129,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void dispose() {
     _landed?.cancel();
+    _onward.dispose();
     super.dispose();
   }
 
@@ -165,7 +169,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       container: true,
                       explicitChildNodes: true,
                       sortKey: const OrdinalSortKey(2),
-                      child: _TopRow(step: _step, onSkip: widget.onFinish),
+                      child: _TopRow(
+                        margin: fit.margin,
+                        step: _step,
+                        onSkip: widget.onFinish,
+                      ),
                     ),
                     Expanded(
                       child: Semantics(
@@ -204,6 +212,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     fit: fit,
                                     height: room.maxHeight - top - bottom,
                                     moon: _moon,
+                                    onward: _onward,
                                     onServerReady: widget.onFinish,
                                   ),
                                   OnboardingStep.done => _DoneStep(
@@ -227,6 +236,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         child: _BottomRow(
                           margin: fit.margin,
                           step: _step,
+                          nextFocus: _onward,
                           onBack: _back,
                           onNext: _next,
                         ),
@@ -267,8 +277,14 @@ class _Fit {
 
 /// The step, the language and the way out: quiet, in one row.
 class _TopRow extends StatelessWidget {
-  const _TopRow({required this.step, required this.onSkip});
+  const _TopRow({
+    required this.margin,
+    required this.step,
+    required this.onSkip,
+  });
 
+  /// The one axis of the page: the words and the buttons under it.
+  final double margin;
   final OnboardingStep step;
   final VoidCallback onSkip;
 
@@ -278,12 +294,7 @@ class _TopRow extends StatelessWidget {
     final l = context.l10n;
     final large = MediaQuery.textScalerOf(context).scale(16) > 22;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        d.pageInsets.left,
-        d.isTv ? 20 : 12,
-        d.pageInsets.right,
-        4,
-      ),
+      padding: EdgeInsets.fromLTRB(margin, d.isTv ? 20 : 12, margin, 4),
       child: Row(
         // What large text leaves free lies between, the way out stays at the
         // edge.
@@ -315,12 +326,14 @@ class _TopRow extends StatelessWidget {
               runSpacing: 8,
               children: [
                 if (step == OnboardingStep.welcome) const _LanguageChoice(),
-                FilterPill(
-                  key: const ValueKey('onboarding-skip'),
-                  label: l.onboardingSkip,
-                  selected: false,
-                  onTap: onSkip,
-                ),
+                // On the last step «Open home» says the same.
+                if (step != OnboardingStep.values.last)
+                  FilterPill(
+                    key: const ValueKey('onboarding-skip'),
+                    label: l.onboardingSkip,
+                    selected: false,
+                    onTap: onSkip,
+                  ),
               ],
             ),
           ),
@@ -397,12 +410,14 @@ class _BottomRow extends StatelessWidget {
   const _BottomRow({
     required this.margin,
     required this.step,
+    required this.nextFocus,
     required this.onBack,
     required this.onNext,
   });
 
   final double margin;
   final OnboardingStep step;
+  final FocusNode nextFocus;
   final VoidCallback onBack, onNext;
 
   @override
@@ -435,7 +450,10 @@ class _BottomRow extends StatelessWidget {
           ),
           KButton(
             key: const ValueKey('onboarding-next'),
-            autofocus: !d.isPhone,
+            focusNode: nextFocus,
+            // While nothing is added the page's own action comes first
+            // ([_SourcesStep]): one OK must not skip the only question.
+            autofocus: !d.isPhone && (last || services.sources.isNotEmpty),
             // One white action (DSN-054): while there is something to add,
             // that is «Добавить». A TV keeps white for the focus.
             primary: !d.isTv && services.sources.isNotEmpty,
@@ -770,6 +788,7 @@ class _SourcesStep extends StatefulWidget {
     required this.fit,
     required this.height,
     required this.moon,
+    required this.onward,
     this.onServerReady,
   });
 
@@ -778,6 +797,9 @@ class _SourcesStep extends StatefulWidget {
   /// Of the page between the rows of buttons.
   final double height;
   final _MoonOf moon;
+
+  /// The way on, for the remote.
+  final FocusNode onward;
 
   /// SRV-021: the own server was set up and the user went on to the
   /// library.
@@ -799,12 +821,41 @@ class _SourcesStepState extends State<_SourcesStep> {
   Timer? _quiet;
   bool _searchedAWhile = false;
 
-  /// TV: the first «Добавить» takes the remote's focus once, when the
-  /// first result shows up — one OK adds it.
-  /// It stays with that row, also once it says «Добавлено», so the focus
-  /// is not lost.
+  /// The first «Добавить». It takes the focus once, when the first result
+  /// shows up and the focus is still where the page put it ([_start]): one
+  /// OK adds.
   final _firstAdd = FocusNode(debugLabel: 'onboarding-first-add');
   String? _firstAddRow;
+
+  /// A folder and an address: a button while nothing is found, a row after.
+  final _folder = FocusNode(debugLabel: 'onboarding-folder');
+  final _address = FocusNode(debugLabel: 'onboarding-address');
+
+  /// Nothing was focused by the user yet.
+  bool get _untouched {
+    final now = FocusManager.instance.primaryFocus;
+    return now == null || now is FocusScopeNode || now == _start;
+  }
+
+  /// Where the page put the focus.
+  FocusNode? _start;
+
+  /// The first source is there: so the main action is «Далее» now, and a
+  /// remote that still stands where it added goes there too.
+  Future<void> _thenOnward(Future<void> Function() add) async {
+    final before = Services.read(context).sources.isEmpty;
+    final at = FocusManager.instance.primaryFocus;
+    await add();
+    if (!mounted || !before || !KDensity.of(context).isTv) return;
+    if (Services.read(context).sources.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final now = FocusManager.instance.primaryFocus;
+      if (!mounted || widget.onward.context == null) return;
+      if (now == null || now is FocusScopeNode || now == at) {
+        widget.onward.requestFocus();
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -818,6 +869,8 @@ class _SourcesStepState extends State<_SourcesStep> {
   void dispose() {
     _quiet?.cancel();
     _firstAdd.dispose();
+    _folder.dispose();
+    _address.dispose();
     super.dispose();
   }
 
@@ -828,7 +881,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     if (_adding.contains(id)) return;
     setState(() => _adding.add(id));
     try {
-      await addDiscoveredSource(context, d);
+      await _thenOnward(() => addDiscoveredSource(context, d));
     } finally {
       if (mounted) setState(() => _adding.remove(id));
     }
@@ -852,7 +905,7 @@ class _SourcesStepState extends State<_SourcesStep> {
             .firstOrNull;
         if (_firstAddRow == null && first != null) {
           _firstAddRow = _id(first);
-          if (KDensity.of(context).isTv) {
+          if (!KDensity.of(context).isPhone && _untouched) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted && _firstAdd.context != null) {
                 _firstAdd.requestFocus();
@@ -893,6 +946,17 @@ class _SourcesStepState extends State<_SourcesStep> {
               .where((d) => _sourceOf(services.managedSources, d) == null)
               .firstOrNull;
     // Sources that are not among the found ones: a folder, an address.
+    // With neither found nor added sources the page still has its one main
+    // action: a folder here, or an address where folders cannot be read.
+    final alone = found.isEmpty && services.sources.isEmpty;
+    final byAddress = localBadge != null;
+    final start = !alone || d.isPhone ? null : (byAddress ? _address : _folder);
+    if (start != null) _start = start;
+    void local() => unawaited(
+      _thenOnward(() => showAddSourceDialog(context, type: SourceType.local)),
+    );
+    void address() =>
+        unawaited(_thenOnward(() => showAddSourceDialog(context)));
     final shown = {
       for (final d in found) ?_sourceOf(services.managedSources, d)?.id,
     };
@@ -937,6 +1001,10 @@ class _SourcesStepState extends State<_SourcesStep> {
                     added: _sourceOf(services.managedSources, d),
                     busy: _adding.contains(_id(d)),
                     main: identical(d, main),
+                    // On a phone the address only tells two apart.
+                    host:
+                        !KDensity.of(context).isCompact(context) ||
+                        found.where((o) => o.name == d.name).length > 1,
                     onAdd: () => _add(d),
                   ),
               ],
@@ -949,27 +1017,46 @@ class _SourcesStepState extends State<_SourcesStep> {
             const SizedBox(height: 20),
           ],
           if (found.isNotEmpty) _ListTitle(l.onboardingFindOther),
+          if (alone) ...[
+            KButton(
+              key: ValueKey(
+                byAddress ? 'onboarding-address' : 'onboarding-local',
+              ),
+              focusNode: byAddress ? _address : _folder,
+              autofocus: !d.isPhone,
+              lens: true,
+              expand: true,
+              icon: byAddress ? Icons.link : Icons.folder_open_rounded,
+              label: byAddress ? l.onboardingFindAddress : l.sourcesTypeLocal,
+              detail: byAddress
+                  ? l.onboardingFindAddressHint
+                  : l.onboardingFindFolderHint,
+              onPressed: byAddress ? address : local,
+            ),
+            const SizedBox(height: 14),
+          ],
           _Panel(
             children: [
-              SettingsTile(
-                key: const ValueKey('onboarding-local'),
-                icon: Icons.folder_outlined,
-                title: l.sourcesTypeLocal,
-                subtitle: localBadge ?? l.onboardingFindFolderHint,
-                subtitleLines: 2,
-                onTap: localBadge != null
-                    ? null
-                    : () =>
-                          showAddSourceDialog(context, type: SourceType.local),
-              ),
-              SettingsTile(
-                key: const ValueKey('onboarding-address'),
-                icon: Icons.link,
-                title: l.onboardingFindAddress,
-                subtitle: l.onboardingFindAddressHint,
-                subtitleLines: 2,
-                onTap: () => showAddSourceDialog(context),
-              ),
+              if (!alone || byAddress)
+                SettingsTile(
+                  key: const ValueKey('onboarding-local'),
+                  focusNode: _folder,
+                  icon: Icons.folder_outlined,
+                  title: l.sourcesTypeLocal,
+                  subtitle: localBadge ?? l.onboardingFindFolderHint,
+                  subtitleLines: 2,
+                  onTap: localBadge != null ? null : local,
+                ),
+              if (!alone || !byAddress)
+                SettingsTile(
+                  key: const ValueKey('onboarding-address'),
+                  focusNode: _address,
+                  icon: Icons.link,
+                  title: l.onboardingFindAddress,
+                  subtitle: l.onboardingFindAddressHint,
+                  subtitleLines: 2,
+                  onTap: address,
+                ),
             ],
           ),
           const _ScanLine(inset: 4),
@@ -1136,6 +1223,7 @@ class _FoundRow extends StatelessWidget {
     required this.busy,
     required this.main,
     required this.onAdd,
+    this.host = true,
     this.focusNode,
   });
 
@@ -1151,6 +1239,9 @@ class _FoundRow extends StatelessWidget {
 
   /// The one white action of the page.
   final bool main;
+
+  /// Whether the address is said.
+  final bool host;
   final VoidCallback onAdd;
 
   @override
@@ -1163,7 +1254,9 @@ class _FoundRow extends StatelessWidget {
       name: source.name,
       nameKey: added == null ? null : ValueKey('onboarding-added-${added.id}'),
       // The dot stays with the kind when the address goes on to a new line.
-      note: '${sourceTypeLabel(l, source.type)}\u00A0· ${source.host}',
+      note: host
+          ? '${sourceTypeLabel(l, source.type)}\u00A0· ${source.host}'
+          : sourceTypeLabel(l, source.type),
       failed: added?.id,
       // One button that stays in place while adding and once added, so the
       // remote's focus is never left on a widget that went away (TV).
@@ -1316,7 +1409,10 @@ class _SourceRow extends StatelessWidget {
 
 /// What the scan of the added sources does, in one line.
 class _ScanLine extends StatelessWidget {
-  const _ScanLine({this.centred = false, this.inset = 0});
+  const _ScanLine({this.centred = false, this.inset = 0, this.done = false});
+
+  /// On the last step: what was found, not that it is up to date.
+  final bool done;
 
   final bool centred;
 
@@ -1337,7 +1433,9 @@ class _ScanLine extends StatelessWidget {
       // What to do about it, not the core's own words (BUG-230).
       text = sourceErrorText(l, classifySourceMessage(p.error!));
     } else {
-      text = l.settingsScanUpToDate(p.filesFound);
+      text = done
+          ? l.onboardingDoneFound(p.filesFound)
+          : l.settingsScanUpToDate(p.filesFound);
     }
     return Padding(
       padding: EdgeInsets.only(left: inset, top: 14),
@@ -1397,7 +1495,8 @@ class _DoneStep extends StatelessWidget {
             centred: !wide,
           ),
         ),
-        if (any) _ComeIn(order: 1, child: _ScanLine(centred: !wide)),
+        if (any)
+          _ComeIn(order: 1, child: _ScanLine(centred: !wide, done: true)),
         SizedBox(height: d.isTv ? 20 : 28),
         _ComeIn(
           order: 2,

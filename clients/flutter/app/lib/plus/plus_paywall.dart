@@ -82,16 +82,16 @@ class _PlusPaywallState extends State<PlusPaywall> {
                 ),
               ),
             ),
-            if (!d.isTv)
-              Positioned(
-                top: 8,
-                left: 8,
-                child: IconButton(
-                  tooltip: l.commonBack,
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const BackButtonIcon(),
-                ),
+            // The way back is in sight on a TV too, as on every page.
+            Positioned(
+              top: d.isTv ? 20 : 8,
+              left: d.isTv ? d.pageInsets.left - 12 : 8,
+              child: IconButton(
+                tooltip: l.commonBack,
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: const BackButtonIcon(),
               ),
+            ),
           ],
         ),
       ),
@@ -180,16 +180,17 @@ class _PlusPaywallState extends State<PlusPaywall> {
           Text(
             '${l.plusPaywallLoadError} ${_errorText(l, c.error)}',
             key: const ValueKey('plus-paywall-load-error'),
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: KButton(
-              key: const ValueKey('plus-paywall-retry'),
-              icon: Icons.refresh_rounded,
-              onPressed: () => unawaited(c.start()),
-              label: l.plusPaywallRetry,
-            ),
+          const SizedBox(height: 18),
+          KButton(
+            key: const ValueKey('plus-paywall-retry'),
+            autofocus: KDensity.of(context).isTv,
+            lens: true,
+            expand: true,
+            icon: Icons.refresh_rounded,
+            onPressed: () => unawaited(c.start()),
+            label: l.plusPaywallRetry,
           ),
           ..._footer(context, purchasable: false),
         ];
@@ -203,6 +204,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
         Text(
           l.plusPaywallNoPlans,
           key: const ValueKey('plus-paywall-no-plans'),
+          style: Theme.of(context).textTheme.titleMedium,
         ),
       if (!active && c.plans.isNotEmpty) _PlanSwitch(controller: c),
       if (!active && c.selected != null) ...[
@@ -506,7 +508,8 @@ class _PlanTile extends StatelessWidget {
               ),
             ),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              // Names, prices and trials of both plans on the same lines.
+              mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -525,14 +528,26 @@ class _PlanTile extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  terms,
-                  textAlign: TextAlign.center,
-                  style: theme.bodySmall?.copyWith(
-                    color: plaque ? ink : KColors.textSecondary,
+                const SizedBox(height: 6),
+                // The price is one piece with its period and never broken.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    price.replaceAll(' ', '\u00A0'),
+                    maxLines: 1,
+                    style: theme.titleLarge?.copyWith(color: ink),
                   ),
                 ),
+                if (trial != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    l.plusPaywallTrialFree(_trialText(l, trial)),
+                    textAlign: TextAlign.center,
+                    style: theme.bodySmall?.copyWith(
+                      color: plaque ? ink : KColors.textPrimary,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
