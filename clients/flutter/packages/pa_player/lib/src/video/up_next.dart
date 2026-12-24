@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetBuilder;
 
 import '../play_request.dart';
 import 'progress_reporter.dart';
@@ -15,7 +16,11 @@ class UpNextItem {
     required this.request,
     required this.onProgress,
     this.loadNext,
+    this.picture,
   });
+
+  /// A frame of the item, 16:9, for the card (DSN-054); null: words only.
+  final WidgetBuilder? picture;
 
   final PlayRequest request;
   final ProgressCallback onProgress;

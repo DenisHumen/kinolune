@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../ui/focus_button.dart';
 import '../ui/tokens.dart';
 import '../l10n/pa_player_strings.dart';
+import 'player_prompts.dart';
 
 /// Full-screen "playback unavailable" message with a back button. The system
 /// back gesture and the Android back button close it too.
@@ -26,9 +27,8 @@ class PlayerUnavailableView extends StatelessWidget {
       data: PaTokens.theme,
       child: Builder(
         builder: (context) {
-          final text = Theme.of(context).textTheme;
           return Scaffold(
-            backgroundColor: Colors.black,
+            backgroundColor: PaTokens.videoBlack,
             body: SafeArea(
               child: Stack(
                 children: [
@@ -44,48 +44,23 @@ class PlayerUnavailableView extends StatelessWidget {
                       onPressed: onBack,
                     ),
                   ),
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 480),
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.videocam_off_outlined, size: 56),
-                            const SizedBox(height: 16),
-                            Text(
-                              s.playerUnavailable,
-                              textAlign: TextAlign.center,
-                              style: text.titleLarge,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              s.playerUnavailableHint,
-                              textAlign: TextAlign.center,
-                              style: text.bodyMedium,
-                            ),
-                            if (name.isNotEmpty) ...[
-                              const SizedBox(height: 12),
-                              Text(
-                                name,
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.bodySmall,
-                              ),
-                            ],
-                            const SizedBox(height: 24),
-                            FilledButton(
-                              key: const ValueKey('player-unavailable-close'),
-                              autofocus: true,
-                              onPressed: onBack,
-                              child: Text(s.back),
-                            ),
-                          ],
-                        ),
+                  PlayerMessage(
+                    icon: Icons.videocam_off_outlined,
+                    title: s.playerUnavailable,
+                    hint: [
+                      s.playerUnavailableHint,
+                      if (name.isNotEmpty) name,
+                    ].join('\n\n'),
+                    actions: [
+                      PromptButton(
+                        key: const ValueKey('player-unavailable-close'),
+                        primary: true,
+                        icon: Icons.arrow_back_rounded,
+                        autofocus: true,
+                        label: s.back,
+                        onPressed: onBack,
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),

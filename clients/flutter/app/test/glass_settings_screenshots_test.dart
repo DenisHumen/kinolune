@@ -1,0 +1,447 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Settings and everything under them in glass and light (DSN-054): the
+// groups, the search, the pages of the subtitles, sound, keys, About,
+// licences, health, status, the log and the connections, on a phone, a
+// tablet, a computer and a TV, in Russian; a few with Ukrainian and large
+// text. The images go to $KINOLUNE_SCREENSHOTS_DIR when it is set, without
+// it only the walk through the pages is checked:
+//   KINOLUNE_SCREENSHOTS_DIR=/tmp/shots flutter test --enable-impeller \
+//     test/glass_settings_screenshots_test.dart
+
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/diagnostics/diagnostics.dart';
+import 'package:kinolune/diagnostics/health_screen.dart';
+import 'package:kinolune/diagnostics/status_screen.dart';
+import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_offline.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
+import 'package:kinolune/offline/offline_downloads.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/about_screen.dart';
+import 'package:kinolune/screens/connection_status_screen.dart';
+import 'package:kinolune/screens/licences_screen.dart';
+import 'package:kinolune/screens/settings_keys_screen.dart';
+import 'package:kinolune/screens/subtitle_settings_screen.dart';
+import 'package:kinolune/screens/track_settings_screen.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show
+        PaAmbientLight,
+        PaAmbientMode,
+        PaLiquidGlass,
+        PaPerformanceProfile,
+        PaRoomField,
+        PaRoomShader,
+        PaSpectral;
+
+import 'support/fake_trakt.dart';
+import 'support/test_app.dart';
+
+const _targets = <(String, FormFactor, Size, double)>[
+  ('phone', FormFactor.phone, Size(390, 844), 2),
+  ('desktop', FormFactor.desktop, Size(1440, 900), 1),
+  ('tablet', FormFactor.phone, Size(834, 1112), 1.5),
+  ('tv', FormFactor.tv, Size(960, 540), 2),
+];
+
+class _Diag implements DiagnosticsBackend {
+  @override
+  DiagnosticsState status() =>
+      const DiagnosticsState(enabled: true, logBytes: 320000, crashReports: 1);
+  @override
+  DiagnosticsState setEnabled(bool on) => DiagnosticsState(enabled: on);
+  @override
+  DiagnosticsState clear() => const DiagnosticsState();
+  @override
+  void log(String level, String target, String message) {}
+  @override
+  bool recordCrash(String kind, String message, String stack) => false;
+  @override
+  Future<String> export(
+    String outPath,
+    Map<String, String> versions,
+    Map<String, String> config, {
+    Map<String, String> attachments = const {},
+  }) async => outPath;
+  @override
+  String issueUrl(String repoUrl, Map<String, String> versions, String name) =>
+      repoUrl;
+  @override
+  Future<List<String>> recentLog(int maxLines) async => [
+    for (var i = 0; i < 9; i++) ...[
+      '2026-11-18T19:5$i:02Z  INFO app: Kinolune 0.1.0 started',
+      '2026-11-18T19:5$i:03Z  INFO pa_sources: source 2 online (smb)',
+      '2026-11-18T19:5$i:09Z  WARN pa_vfs: slow read from '
+          'smb://<redacted>@nas/media',
+      '2026-11-18T19:5$i:41Z ERROR pa_metadata: TMDB: 429 Too Many Requests',
+      '2026-11-18T19:5$i:52Z  INFO pa_library: scan finished: 1 204 files',
+    ],
+  ];
+  @override
+  List<CrashInfo> crashes() => [
+    CrashInfo(
+      name: 'crash-1.txt',
+      kind: 'dart',
+      headline: 'Null check operator used on a null value',
+      time: DateTime.utc(2026, 11, 18, 19, 55, 12),
+    ),
+  ];
+  @override
+  String crashText(String name) => 'Kinolune crash report\nkind: dart\n';
+  @override
+  Map<String, String> engineVersions() => const {
+    'mpv': '0.40.0',
+    'ffmpeg': 'n8.0',
+    'sqlite': '3.50.4',
+  };
+}
+
+/// The offline folder with 3 GB left.
+class _Space extends FakeOfflineBackend {
+  @override
+  Future<OfflineSettings> settings() async => const OfflineSettings(
+    availableBytes: 3 * 1000 * 1000 * 1000,
+    totalBytes: 128 * 1000 * 1000 * 1000,
+  );
+}
+
+Future<AppServices> _services({
+  bool advanced = false,
+  bool empty = false,
+  String locale = 'ru',
+  OfflineController? offline,
+}) async {
+  final s = await demoServices(
+    library: empty
+        ? null
+        : FakeLibrary.demo(scanStepDelay: Duration.zero, openFilms: true),
+    empty: empty,
+    profiles: FakeProfiles.demo(),
+    trakt: FakeTrakt(),
+    advancedSettings: advanced,
+    offline: offline,
+  );
+  s.locale.value = Locale(locale);
+  return s;
+}
+
+Future<void> _frame(WidgetTester t, String name) async {
+  final dir = Platform.environment['KINOLUNE_SCREENSHOTS_DIR'] ?? '';
+  expect(t.takeException(), isNull, reason: name);
+  if (dir.isEmpty) return;
+  await precacheScreen(t);
+  for (var i = 0; i < 4; i++) {
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await settle(t, 3);
+  }
+  final boundary =
+      screenshotKey.currentContext!.findRenderObject()!
+          as RenderRepaintBoundary;
+  final bytes = await t.runAsync(() async {
+    final ui.Image image = await boundary.toImage(
+      pixelRatio: t.view.devicePixelRatio,
+    );
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    return data!.buffer.asUint8List();
+  });
+  File('$dir/$name.png')
+    ..parent.createSync(recursive: true)
+    ..writeAsBytesSync(bytes!);
+}
+
+Future<void> _done(WidgetTester t, AppServices s) async {
+  s.traktSync?.dispose();
+  await t.pumpWidget(const SizedBox());
+  await settle(t, 3);
+}
+
+/// [page] over Settings, in the navigator of the section: the bar stays.
+Future<void> _push(WidgetTester t, Widget page) async {
+  final nav = t.state<NavigatorState>(find.byType(Navigator).last);
+  // ignore: unawaited_futures
+  nav.push(MaterialPageRoute<void>(builder: (_) => page));
+  await settle(t, 12);
+}
+
+/// The last page is scrolled down by [by] points.
+Future<void> _scroll(WidgetTester t, double by) async {
+  final p = t
+      .stateList<ScrollableState>(find.byType(Scrollable).hitTestable())
+      .where((s) => s.position.axis == Axis.vertical)
+      .where((s) => s.position.maxScrollExtent > 0)
+      .map((s) => s.position)
+      .toList();
+  if (p.isEmpty) return;
+  final last = p.last;
+  last.jumpTo(
+    (last.pixels + by).clamp(last.minScrollExtent, last.maxScrollExtent),
+  );
+  await settle(t, 6);
+}
+
+void main() {
+  setUpAll(() async {
+    await loadAppFonts();
+    await PaLiquidGlass.preload();
+    await PaSpectral.preload();
+    await PaRoomShader.preload();
+    PaRoomField.synchronous = true;
+  });
+  setUp(() {
+    PaAmbientLight.forceMode = PaAmbientMode.still;
+    resetImageCache();
+    Diagnostics.instance = Diagnostics(_Diag());
+  });
+  tearDown(() {
+    PaAmbientLight.forceMode = PaAmbientMode.off;
+    Diagnostics.instance = Diagnostics.unavailable();
+  });
+
+  void film(String name, Future<void> Function(WidgetTester t) body) =>
+      testWidgets(name, (t) async {
+        debugDisableShadows = false;
+        try {
+          await body(t);
+        } finally {
+          debugDisableShadows = true;
+        }
+      });
+
+  for (final (name, ff, size, dpr) in _targets) {
+    final tv = ff == FormFactor.tv;
+    final panes = name == 'desktop' || name == 'tablet';
+
+    Future<AppServices> open(
+      WidgetTester t, {
+      bool advanced = false,
+      bool empty = false,
+      String locale = 'ru',
+      OfflineController? offline,
+    }) async {
+      setSurface(t, size, dpr: dpr);
+      final s = await _services(
+        advanced: advanced,
+        empty: empty,
+        locale: locale,
+        offline: offline,
+      );
+      await t.pumpWidget(testApp(s, formFactor: ff, section: Section.settings));
+      await settle(t, 16);
+      return s;
+    }
+
+    film('groups, $name', (t) async {
+      final s = await open(t);
+      if (tv) await pressKey(t, LogicalKeyboardKey.arrowDown, times: 2);
+      await _frame(t, 'settings-$name');
+      for (final g in ['playback', 'interface', 'profile', 'about']) {
+        if (!panes && g != 'playback' && g != 'interface') continue;
+        await openSettingsGroup(t, g);
+        await _frame(t, 'group-$g-$name');
+        if (g == 'playback' && panes) {
+          await _scroll(t, 420);
+          await _frame(t, 'group-$g-scrolled-$name');
+        }
+        if (!panes) {
+          t.state<NavigatorState>(find.byType(Navigator).last).pop();
+          await settle(t, 8);
+        }
+      }
+      await _done(t, s);
+    });
+
+    film('advanced groups, $name', (t) async {
+      final s = await open(t, advanced: true);
+      for (final g in ['library', 'devices', 'twitch', 'about', 'profile']) {
+        await openSettingsGroup(t, g);
+        await _frame(t, 'more-$g-$name');
+        await _scroll(t, size.height * .7);
+        await _frame(t, 'more-$g-2-$name');
+        if (!panes) {
+          t.state<NavigatorState>(find.byType(Navigator).last).pop();
+          await settle(t, 8);
+        }
+      }
+      await _done(t, s);
+    });
+
+    film('empty, search, $name', (t) async {
+      final e = await open(t, empty: true);
+      await _frame(t, 'settings-empty-$name');
+      await _done(t, e);
+      final s = await open(t);
+      final field = find.byKey(const ValueKey('settings-search'));
+      await t.enterText(field, 'суб');
+      await settle(t, 8);
+      await _frame(t, 'search-$name');
+      await t.enterText(field, 'квантовый');
+      await settle(t, 8);
+      await _frame(t, 'search-none-$name');
+      await _done(t, s);
+    });
+
+    film('a choice, $name', (t) async {
+      final s = await open(t);
+      await openSettingsGroup(t, 'playback');
+      final row = find.byKey(const ValueKey('settings-skip-mode'));
+      await t.ensureVisible(row);
+      await settle(t, 4);
+      await t.tap(row);
+      await settle(t, 10);
+      await _frame(t, 'choice-$name');
+      await _done(t, s);
+    });
+
+    film('subtitles and sound, $name', (t) async {
+      final s = await open(t);
+      await _push(t, const SubtitleSettingsScreen());
+      await _frame(t, 'subtitles-$name');
+      await t.tap(find.byKey(const ValueKey('subtitles-look-2')));
+      await settle(t, 6);
+      await _scroll(t, 260);
+      await _frame(t, 'subtitles-own-$name');
+      await _push(t, const TrackSettingsScreen());
+      await _frame(t, 'tracks-$name');
+      // ignore: unawaited_futures
+      pickLanguages(t.element(find.byType(TrackSettingsScreen)), [
+        'rus',
+        'eng',
+      ]);
+      await settle(t, 10);
+      await _frame(t, 'tracks-languages-$name');
+      await _done(t, s);
+    });
+
+    film('keys, Trakt, $name', (t) async {
+      final s = await open(t);
+      await _push(t, const SettingsKeysScreen());
+      await _frame(t, 'keys-$name');
+      await _scroll(t, size.height);
+      await _frame(t, 'keys-2-$name');
+      t.state<NavigatorState>(find.byType(Navigator).last).pop();
+      await settle(t, 8);
+      await openSettingsGroup(t, 'devices');
+      final signIn = find.byKey(const ValueKey('settings-trakt-sign-in'));
+      await t.ensureVisible(signIn);
+      await settle(t, 4);
+      await t.tap(signIn);
+      await settle(t, 10);
+      await _frame(t, 'trakt-code-$name');
+      await _done(t, s);
+    });
+
+    film('about, $name', (t) async {
+      final s = await open(t);
+      await _push(t, const AboutScreen());
+      await _frame(t, 'about-$name');
+      await _push(t, const AttributionsScreen());
+      await _frame(t, 'attributions-$name');
+      await _push(t, const LicencesScreen());
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 500)),
+      );
+      await settle(t, 8);
+      await _frame(t, 'licences-$name');
+      await _scroll(t, size.height * .8);
+      await _frame(t, 'licences-2-$name');
+      await _push(
+        t,
+        const LicenceTextScreen(
+          name: 'libsmb2',
+          entries: [
+            LicenseEntryWithLineBreaks(
+              ['libsmb2'],
+              'Kinolune reads SMB network shares with libsmb2, a separate '
+              'shared library under the GNU Lesser General Public License '
+              'v2.1 or later, loaded at run time.\n\nYou may replace it with '
+              'your own build.',
+            ),
+          ],
+        ),
+      );
+      await _frame(t, 'licence-text-$name');
+      await _push(t, const AboutBuildScreen());
+      await _frame(t, 'about-build-$name');
+      await _done(t, s);
+    });
+
+    film('health and status, $name', (t) async {
+      final offline = OfflineController(_Space());
+      await offline.refresh();
+      final s = await open(t, offline: offline);
+      await _push(t, const HealthScreen());
+      await settle(t, 14);
+      await _frame(t, 'health-$name');
+      await _push(t, StatusScreen(diagnostics: Diagnostics.instance));
+      await _frame(t, 'status-$name');
+      await _scroll(t, size.height * .7);
+      await _frame(t, 'status-2-$name');
+      await _push(t, LogScreen(diagnostics: Diagnostics.instance));
+      await _frame(t, 'log-$name');
+      await _push(t, const ConnectionStatusScreen());
+      await _frame(t, 'connections-$name');
+      await _done(t, s);
+    });
+  }
+
+  // Long words, large text, a narrow window, a weak device.
+  for (final (name, ff, size, dpr, scale, locale) in [
+    ('phone-uk-200', FormFactor.phone, const Size(360, 780), 2.0, 2.0, 'uk'),
+    ('narrow-ru', FormFactor.desktop, const Size(760, 800), 1.0, 1.0, 'ru'),
+    ('tv-uk-130', FormFactor.tv, const Size(960, 540), 2.0, 1.3, 'uk'),
+    (
+      'desktop-ru-200',
+      FormFactor.desktop,
+      const Size(1280, 800),
+      1.0,
+      2.0,
+      'ru',
+    ),
+    ('weak-desktop', FormFactor.desktop, const Size(1280, 800), 1.0, 1.0, 'ru'),
+  ]) {
+    film('words, $name', (t) async {
+      setSurface(t, size, dpr: dpr);
+      t.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final s = await _services(advanced: true, locale: locale);
+      await t.pumpWidget(
+        testApp(
+          s,
+          formFactor: ff,
+          section: Section.settings,
+          performance: name.startsWith('weak')
+              ? PaPerformanceProfile.reduced
+              : PaPerformanceProfile.full,
+        ),
+      );
+      await settle(t, 16);
+      await _frame(t, 'words-settings-$name');
+      await openSettingsGroup(t, 'playback');
+      await _frame(t, 'words-playback-$name');
+      await _push(t, const SubtitleSettingsScreen());
+      await t.tap(find.byKey(const ValueKey('subtitles-look-1')));
+      await settle(t, 6);
+      await _frame(t, 'words-subtitles-$name');
+      await _push(t, const AboutScreen());
+      await _frame(t, 'words-about-$name');
+      await _push(t, const HealthScreen());
+      await settle(t, 12);
+      await _frame(t, 'words-health-$name');
+      await _push(t, const SettingsKeysScreen());
+      await _frame(t, 'words-keys-$name');
+      await _done(t, s);
+    });
+  }
+}

@@ -10,11 +10,10 @@ import 'package:flutter/services.dart';
 import 'package:pa_design/pa_design.dart'
     show
         PaDrop,
-        PaGlass,
         PaGlassDrops,
-        PaGlassLevel,
         PaGlassSettings,
         PaMoonRing,
+        PaMotion,
         PaPerformanceProfile;
 import 'package:pa_haptics/pa_haptics.dart';
 
@@ -45,6 +44,7 @@ import 'osd_panels.dart';
 import 'player_bar.dart';
 import 'player_bar_strings.dart';
 import 'player_light.dart';
+import 'player_prompts.dart';
 import 'player_unavailable.dart';
 import 'progress_reporter.dart';
 import 'screen_brightness.dart';
@@ -461,6 +461,10 @@ class PlayerScreenState extends State<PlayerScreen>
   SkipSegment? _autoSegment;
   Duration _autoEntry = Duration.zero;
   final Set<SkipSegment> _autoSkipped = {};
+
+  /// How tall the controls at the bottom are now, their margin left out.
+  final _barHeight = ValueNotifier<double>(120);
+
   final FocusNode _skipFocus = FocusNode(debugLabel: 'player-skip');
 
   bool get _isDesktop =>
@@ -1420,6 +1424,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _progress?.close();
     request.trickplay?.dispose();
     upNext.dispose();
+    _barHeight.dispose();
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
@@ -2296,12 +2301,17 @@ class PlayerScreenState extends State<PlayerScreen>
                           ),
                           OsdFeedbackPill(feedback: feedback),
                           HoldSpeedBadge(holding: holding),
-                          ListenableBuilder(
-                            listenable: osd,
-                            builder: (context, _) => _Osd(
-                              state: this,
-                              visible: osd.visible,
-                              panel: osd.panel,
+                          // DSN-054: nothing of the controls stands under
+                          // the words about a file that does not play.
+                          _WhenFailed(
+                            state: this,
+                            builder: (context, failed) => ListenableBuilder(
+                              listenable: osd,
+                              builder: (context, _) => _Osd(
+                                state: this,
+                                visible: osd.visible && !failed,
+                                panel: failed ? OsdPanel.none : osd.panel,
+                              ),
                             ),
                           ),
                           _SkipButtonLayer(state: this),
@@ -2506,22 +2516,102 @@ class _SkipButtonLayer extends StatelessWidget {
         if (seg == null || state.upNext.visible) {
           return const SizedBox.shrink();
         }
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            SkipSegmentButton(
-              segment: seg,
-              countdown: state.autoSkipCountdown(seg, state.engine.state.value),
-              onSkip: state.skipSegment,
-              compact: _isCompactOsd(MediaQuery.sizeOf(context).width),
-              osdVisible: state.osd.visible,
-              focusNode: state._skipFocus,
+        return _AboveBar(
+          state: state,
+          child: SkipPrompt(
+            key: const ValueKey('osd-skip-segment'),
+            label: skipLabel(
+              seg.kind,
+              PaPlayerStrings.of(context),
+              anime: seg.anime,
             ),
-          ],
+            countdown: state.autoSkipCountdown(seg, state.engine.state.value),
+            total: state.widget.autoSkipDelay.inSeconds,
+            onSkip: state.skipSegment,
+            focusNode: state._skipFocus,
+          ),
         );
       },
     );
   }
+}
+
+/// Where the prompts stand: at the end of the screen, above the controls
+/// while these are shown, low in the corner otherwise.
+class _AboveBar extends StatelessWidget {
+  const _AboveBar({required this.state, required this.child});
+
+  final PlayerScreenState state;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final layout = PlayerBarLayout.of(
+      size,
+      tv: state.widget.tvLayout,
+      desktop: state._isDesktop,
+    );
+    final margin = layout.margin(size);
+    final compact = _isCompactOsd(size.width);
+    return ListenableBuilder(
+      listenable: Listenable.merge([state.osd, state._barHeight]),
+      builder: (context, _) {
+        final up = state.osd.visible;
+        return SafeArea(
+          child: AnimatedPadding(
+            duration: PaMotion.of(context).duration(PaTokens.osdFade),
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.fromLTRB(
+              16,
+              // The title of the film stays free.
+              up ? 84 : 16,
+              compact ? 16 : 40,
+              up ? state._barHeight.value + margin.bottom + 14 : 36,
+            ),
+            child: Align(alignment: Alignment.bottomRight, child: child),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Rebuilds when a file stops playing for good, or plays after all; not with
+/// every step of the time.
+class _WhenFailed extends StatefulWidget {
+  const _WhenFailed({required this.state, required this.builder});
+
+  final PlayerScreenState state;
+  final Widget Function(BuildContext context, bool failed) builder;
+
+  @override
+  State<_WhenFailed> createState() => _WhenFailedState();
+}
+
+class _WhenFailedState extends State<_WhenFailed> {
+  late final _engine = widget.state.engine.state;
+  late bool _failed = widget.state.playbackError != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _engine.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    _engine.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    final failed = widget.state.playbackError != null;
+    if (failed != _failed && mounted) setState(() => _failed = failed);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _failed);
 }
 
 /// Phones upright: the skip button and the Up Next card stand closer to the
@@ -2547,81 +2637,52 @@ class _UpNextCard extends StatelessWidget {
         duration > Duration.zero &&
         duration - credits.end > const Duration(seconds: 5);
     if (item == null) return const SizedBox.shrink();
-    final width = MediaQuery.sizeOf(context).width;
-    final compact = _isCompactOsd(width);
+    final size = MediaQuery.sizeOf(context);
+    final counts = controller.phase == UpNextPhase.countdown;
     final seconds = (controller.remaining.inMilliseconds / 1000).ceil();
-    return Positioned(
-      right: compact ? 16 : 48,
-      bottom: compact ? 168 : 132,
-      child: SafeArea(
-        child: SizedBox(
-          key: const ValueKey('up-next'),
-          width: (width - 32).clamp(0.0, 360.0),
-          // DSN-030: on glass, like the other OSD panels.
-          child: PaGlass(
-            level: PaGlassLevel.regular,
-            borderRadius: BorderRadius.circular(PaTokens.panelRadius),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l.upNext,
-                  style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  item.request.title,
-                  key: const ValueKey('up-next-title'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: PaTokens.text,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (controller.phase == UpNextPhase.countdown) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    l.upNextIn(seconds),
-                    key: const ValueKey('up-next-countdown'),
-                    style: TextStyle(
-                      color: PaTokens.textSecondary,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      key: const ValueKey('up-next-play'),
-                      onPressed: controller.playNow,
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: Text(credits == null ? l.playNow : l.nextEpisode),
-                    ),
-                    if (afterCredits)
-                      TextButton(
-                        key: const ValueKey('up-next-skip-credits'),
-                        onPressed: state.skipOfferedCredits,
-                        child: Text(
-                          skipLabel(SkipKind.credits, l, anime: credits.anime),
-                        ),
-                      ),
-                    TextButton(
-                      key: const ValueKey('up-next-cancel'),
-                      onPressed: controller.hide,
-                      child: Text(l.cancel),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+    // A phone on its side and a TV have width, not height.
+    final wide = size.height < 640 && size.width >= 600;
+    final picture = item.picture;
+    return _AboveBar(
+      state: state,
+      child: SizedBox(
+        key: const ValueKey('up-next'),
+        width: math.min(
+          size.width - 32,
+          wide && picture != null ? 520.0 : 360.0,
+        ),
+        child: NextPrompt(
+          heading: l.upNext,
+          title: item.request.title,
+          countdown: counts ? l.upNextIn(seconds) : null,
+          picture: picture == null ? null : Builder(builder: picture),
+          wide: wide,
+          play: PromptButton(
+            key: const ValueKey('up-next-play'),
+            primary: true,
+            icon: Icons.play_arrow_rounded,
+            label: credits == null ? l.playNow : l.nextEpisode,
+            // The ring runs full while the seconds run out.
+            progress: counts && controller.countdown > Duration.zero
+                ? 1 -
+                      controller.remaining.inMilliseconds /
+                          controller.countdown.inMilliseconds
+                : null,
+            onPressed: controller.playNow,
           ),
+          others: [
+            if (afterCredits)
+              PromptButton(
+                key: const ValueKey('up-next-skip-credits'),
+                label: skipLabel(SkipKind.credits, l, anime: credits.anime),
+                onPressed: state.skipOfferedCredits,
+              ),
+            PromptButton(
+              key: const ValueKey('up-next-cancel'),
+              label: l.cancel,
+              onPressed: controller.hide,
+            ),
+          ],
         ),
       ),
     );
@@ -2675,77 +2736,37 @@ class _PlaybackErrorLayer extends StatelessWidget {
         final error = state.playbackError;
         if (error == null) return const SizedBox.shrink();
         final l = PaPlayerStrings.of(context);
-        final theme = Theme.of(context);
         return ColoredBox(
           key: const ValueKey('player-error'),
-          color: const Color(0xE6000000),
+          color: PaTokens.videoBlack.withValues(alpha: .86),
           child: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.error_outline_rounded,
-                          size: 48,
-                          color: PaTokens.text,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          l.playbackErrorTitle(error.code),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            color: PaTokens.text,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          l.playbackErrorHint(error.code),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: PaTokens.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 12,
-                          runSpacing: 12,
-                          children: [
-                            FilledButton.icon(
-                              key: const ValueKey('player-error-retry'),
-                              autofocus: true,
-                              onPressed: state.retry,
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: Text(l.retry),
-                            ),
-                            OutlinedButton.icon(
-                              key: const ValueKey('player-error-back'),
-                              onPressed: state.exit,
-                              icon: const Icon(Icons.arrow_back_rounded),
-                              label: Text(l.back),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        // UI-044: the code and mpv's message only under
-                        // «Подробнее» (and in the report).
-                        _ErrorDetails(
-                          label: l.errorDetails,
-                          details: [
-                            '${l.errorCode}: ${error.code.code}',
-                            if (error.detail.isNotEmpty) error.detail,
-                          ].join('\n'),
-                        ),
-                      ],
-                    ),
-                  ),
+            child: PlayerMessage(
+              icon: Icons.priority_high_rounded,
+              title: l.playbackErrorTitle(error.code),
+              hint: l.playbackErrorHint(error.code),
+              actions: [
+                PromptButton(
+                  key: const ValueKey('player-error-retry'),
+                  primary: true,
+                  icon: Icons.refresh_rounded,
+                  autofocus: true,
+                  label: l.retry,
+                  onPressed: state.retry,
                 ),
+                PromptButton(
+                  key: const ValueKey('player-error-back'),
+                  label: l.back,
+                  onPressed: state.exit,
+                ),
+              ],
+              // UI-044: the code and mpv's message only under
+              // «Подробнее» (and in the report).
+              below: _ErrorDetails(
+                label: l.errorDetails,
+                details: [
+                  '${l.errorCode}: ${error.code.code}',
+                  if (error.detail.isNotEmpty) error.detail,
+                ].join('\n'),
               ),
             ),
           ),
@@ -3004,11 +3025,14 @@ class _Osd extends StatelessWidget {
                   heightFactor: 1,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: layout.maxWidth),
-                    child: _BottomBar(
-                      state: state,
-                      engine: engine,
-                      layout: layout,
-                      visible: visible,
+                    child: MeasuredHeight(
+                      onHeight: (h) => state._barHeight.value = h,
+                      child: _BottomBar(
+                        state: state,
+                        engine: engine,
+                        layout: layout,
+                        visible: visible,
+                      ),
                     ),
                   ),
                 ),

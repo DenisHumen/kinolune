@@ -18,6 +18,7 @@ import '../sources/server_family.dart' show isFamilyItem;
 import '../subtitles/online_subtitles.dart';
 import '../sync/handoff_ui.dart';
 import '../trakt/trakt_link.dart';
+import '../widgets/watched_art.dart';
 import '../widgets/format.dart';
 import 'family_sources_sheet.dart' show openFamilyTitle;
 import 'library_lists_ui.dart';
@@ -649,6 +650,16 @@ Future<UpNextItem?> Function()? _nextLoader(
       request: await _request(services, l, next, start, eager: false),
       onProgress: _saver(services, next, reporter, playing, trakt),
       loadNext: _nextLoader(services, l, next, reporter, playing, trakt),
+      // DSN-054: the next episode is seen, not only named; hidden while
+      // spoilers are.
+      picture: (_) => WatchedStill(
+        url: next.backdropUrl ?? next.posterUrl,
+        seed: next.title,
+        dot: false,
+        hiddenLabel: services.hideSpoilers.value
+            ? '${next.episode ?? ''}'
+            : null,
+      ),
     );
   };
 }
