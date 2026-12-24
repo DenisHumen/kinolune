@@ -83,6 +83,8 @@ const (
 
 // Config tunes the agent.
 type Config struct {
+	// DefaultAuto is the automatic mode until the user chooses one; empty: install.
+	DefaultAuto settings.AutoMode
 	// StateDir holds settings.json and state.json (/var/lib/alpha/updated).
 	StateDir string
 	// CheckInterval between automatic checks (default 6h).
@@ -192,7 +194,7 @@ func New(cfg Config, b Bootc, v Vetoer, r Rebooter) *Agent {
 	}
 	a := &Agent{
 		cfg: cfg, bootc: b, veto: v, reboot: r, log: cfg.Logger,
-		store:    settings.Store{Path: filepath.Join(cfg.StateDir, "settings.json")},
+		store:    settings.Store{Path: filepath.Join(cfg.StateDir, "settings.json"), Auto: cfg.DefaultAuto},
 		failedAt: map[string]time.Time{},
 		ctx:      context.Background(),
 	}
@@ -560,7 +562,7 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 		// Last look right before the reboot: playback may have started while
 		// we were unlocking the deployment.
 		if busy, reason := a.vetoed(ctx); busy {
-			a.log.Info("reboot postponed: media server is busy", "reason", reason)
+			a.log.Info("reboot postponed: the machine is in use", "reason", reason)
 			return nil // staged and unlocked; the next tick in the window reboots
 		}
 	}
@@ -809,7 +811,7 @@ func (a *Agent) Tick(ctx context.Context, now time.Time) {
 		}
 		a.mu.Unlock()
 		if logIt {
-			a.log.Info("update postponed: media server is busy", "reason", reason)
+			a.log.Info("update postponed: the machine is in use", "reason", reason)
 		}
 		return
 	}
