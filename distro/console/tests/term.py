@@ -15,7 +15,8 @@ import struct
 import termios
 import time
 
-KEYS = {"enter": "\r", "esc": "\x1b", "tab": "\t", "up": "\x1b[A", "down": "\x1b[B", "space": " ", "ctrl-c": "\x03"}
+KEYS = {"enter": "\r", "esc": "\x1b", "tab": "\t", "up": "\x1b[A", "down": "\x1b[B", "space": " ", "ctrl-c": "\x03",
+        "f3": "\x1bOR"}
 SEQ = re.compile(r"\x1b(?:\[([?>=]?)([0-9;]*)([@-~])|\][^\x07\x1b]*(?:\x07|\x1b\\)|([ -/]*[0-Z\\-~]))")
 
 

@@ -215,6 +215,8 @@ Future<void> _play(WidgetTester t, int e) async {
   await t.tap(_card(e));
   await settle(t, 8);
   final player = t.widget<PlayerScreen>(find.byType(PlayerScreen));
+  // BUG-281: the system's player widget names the series.
+  expect(player.request.artist, 'Long Voyage');
   expect(player.request.uri, contains('Long.Voyage.S1E$e.mkv'));
 }
 

@@ -9,7 +9,7 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Users                 │
   Log                   │ You can go to another section: the server keeps
   Power                 │ working on it.
-                        │
+  Command line          │
                         │ > To the list of pools
                         │
                         │

@@ -123,6 +123,9 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         "mvo" | "dvo" | "avo" | "дубляж" | "многоголосый" | "одноголосый" => {
             strong(Lang("rus"))
         }
+        "багатоголосий" | "двоголосий" | "одноголосий" | "дубльований" => {
+            strong(Lang("ukr"))
+        }
         // Editions.
         "extended" | "unrated" | "uncut" | "remastered" | "imax" | "theatrical" | "criterion"
         | "redux" | "restored" | "director's" | "directors" | "dc" | "se" => weak(Edition),
@@ -485,9 +488,16 @@ pub(crate) enum RootKind {
 
 pub(crate) fn library_root(lower: &str) -> Option<RootKind> {
     Some(match lower {
-        "movies" | "movie" | "films" | "film" | "фильмы" | "кино" | "кинофильмы" => {
-            RootKind::Movies
-        }
+        "movies"
+        | "movie"
+        | "films"
+        | "film"
+        | "фильмы"
+        | "кино"
+        | "кинофильмы"
+        | "фільми"
+        | "кіно"
+        | "кінофільми" => RootKind::Movies,
         "tv"
         | "tv shows"
         | "tvshows"
@@ -495,21 +505,29 @@ pub(crate) fn library_root(lower: &str) -> Option<RootKind> {
         | "shows"
         | "series"
         | "сериалы"
+        | "серіали"
         | "тв"
         | "телешоу"
         | "documentaries"
-        | "документальные" => RootKind::Shows,
-        "anime" | "аниме" | "anime series" | "anime tv" => RootKind::Anime,
-        "anime movies" | "anime films" | "аниме фильмы" => RootKind::AnimeMovies,
+        | "документальные"
+        | "документальні" => RootKind::Shows,
+        "anime" | "аниме" | "аніме" | "anime series" | "anime tv" => RootKind::Anime,
+        "anime movies" | "anime films" | "аниме фильмы" | "аніме фільми" => {
+            RootKind::AnimeMovies
+        }
         "downloads"
         | "download"
         | "загрузки"
+        | "завантаження"
         | "video"
         | "videos"
         | "видео"
+        | "відео"
         | "media"
         | "медиа"
+        | "медіа"
         | "мультфильмы"
+        | "мультфільми"
         | "cartoons"
         | "kids"
         | "torrents"
@@ -528,7 +546,7 @@ pub(crate) fn library_root(lower: &str) -> Option<RootKind> {
 pub(crate) fn is_specials_word(lower: &str) -> bool {
     matches!(
         lower,
-        "specials" | "special" | "sp" | "sps" | "спецвыпуски" | "спешлы"
+        "specials" | "special" | "sp" | "sps" | "спецвыпуски" | "спешлы" | "спецвипуски" | "спешли"
     )
 }
 
@@ -539,8 +557,11 @@ pub(crate) fn extras_folder(lower: &str) -> Option<ExtraKind> {
         | "bonus"
         | "bonuses"
         | "бонусы"
+        | "бонуси"
         | "доп. материалы"
         | "дополнительные материалы"
+        | "дод. матеріали"
+        | "додаткові матеріали"
         | "other"
         | "others"
         | "misc" => ExtraKind::Other,

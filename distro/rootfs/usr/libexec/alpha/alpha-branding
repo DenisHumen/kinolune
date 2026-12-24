@@ -95,7 +95,7 @@ if [[ "${EDITION}" == nas ]]; then
 cat > /usr/lib/tmpfiles.d/kinolune-motd.conf <<'EOF'
 # Kinolune OS: the admin UI address in the motd (BUG-034, alpha-branding).
 d /run/motd.d 0755 root root -
-f+ /run/motd.d/20-kinolune-panel 0644 root root - \x20\x20Control panel: https://%l.local\n\x20\x20In this terminal: kinolune-console\n\n
+f+ /run/motd.d/20-kinolune-panel 0644 root root - \x20\x20Control panel: https://%l.local\n\n
 EOF
 fi
 
