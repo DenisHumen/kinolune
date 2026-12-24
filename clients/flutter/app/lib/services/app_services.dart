@@ -64,6 +64,8 @@ import '../sources/plex_link.dart';
 import '../sources/subsonic_link.dart';
 import '../sources/library_source_manager.dart';
 import '../sources/source_manager.dart';
+import '../start/late_sources.dart';
+import '../start/start_trace.dart';
 import '../sync/device_sync.dart';
 import '../remote/remote_controller.dart';
 import '../remote/remote_island.dart';
@@ -1403,7 +1405,11 @@ class AppServices extends ChangeNotifier {
     reduceTransparencyMode.value = ReduceTransparencyMode.fromPreference(
       await preferences.read(Preferences.reduceTransparency),
     );
-    await systemTransparency.start();
+    // The flag may come a moment later: the glass follows it.
+    await systemTransparency.start().timeout(
+      const Duration(milliseconds: 250),
+      onTimeout: () {},
+    );
     designPalette.value = await preferences.read(Preferences.designPalette);
     haptics.enabled.value =
         await preferences.read(Preferences.hapticsEnabled) != 'false';
@@ -1501,10 +1507,23 @@ class AppServices extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Longer than the keychain's own deadlines; the scan and the sync start
+  /// then, whatever is still silent.
+  @visibleForTesting
+  static Duration setUpWaitsAtMost = const Duration(seconds: 30);
+
   /// UI-076: the rest, after the first screen and after [join].
   Future<void> initRest() async {
+    final setUp = _setUpServices();
     try {
-      await _setUpServices();
+      await setUp.timeout(setUpWaitsAtMost);
+    } on TimeoutException {
+      debugPrint('Services are still being set up: the scan does not wait');
+      unawaited(
+        setUp
+            .then((_) => notifyListeners())
+            .catchError((Object e) => debugPrint('Services not set up: $e')),
+      );
     } finally {
       // Nobody waits for what failed.
       if (!joined) _joining!.complete();
@@ -1541,19 +1560,24 @@ class AppServices extends ChangeNotifier {
   }
 
   Future<void> _setUpServices() async {
+    // Named in the trace one by one: this is the longest part of the join.
+    final step = StartTrace.instance.step;
     // MUS-003: the queue of the profile, paused where it stopped.
-    unawaited(musicQueue.load());
+    unawaited(step('rest.music', musicQueue.load));
     unawaited(
-      scrobbling.load().catchError((Object e) {
+      step('rest.scrobbling', scrobbling.load).catchError((Object e) {
         debugPrint('Scrobbling not loaded: $e');
       }),
     );
-    unawaited(smartPlaylists.load());
-    await twitch.initAccount();
+    unawaited(step('rest.playlists', smartPlaylists.load));
+    await step('rest.twitch', twitch.initAccount);
     // PLAY-AND-003: a Media3 playback cut off with the app keeps its place.
     unawaited(restoreMedia3Progress(library));
-    await _initAnimeDb(
-      await preferences.read(Preferences.animeDataUpdates) != 'false',
+    await step(
+      'rest.anime',
+      () async => _initAnimeDb(
+        await preferences.read(Preferences.animeDataUpdates) != 'false',
+      ),
     );
     titleTranslation.value =
         await preferences.read(Preferences.titleTranslation) != 'false';
@@ -1565,7 +1589,10 @@ class AppServices extends ChangeNotifier {
           OfflineNetwork.unmetered;
     }
     _applyAnimeFrameSearch(animeFrameSearch.value);
-    await _applyAiFallback(await _loadAiFallback());
+    await step(
+      'rest.ai',
+      () async => _applyAiFallback(await _loadAiFallback()),
+    );
     final limit = int.tryParse(
       await preferences.read(Preferences.imageCacheMaxBytes) ?? '',
     );
@@ -1584,11 +1611,13 @@ class AppServices extends ChangeNotifier {
     _secretNoticePending =
         secretStorage.isFallback &&
         await preferences.read(Preferences.secretFallbackNoticeShown) != 'true';
-    await _loadManaged();
-    await _followMovedFolders();
-    await _initOffline();
+    await step('rest.sources', () async {
+      await _loadManaged();
+      await _followMovedFolders();
+    });
+    await step('rest.offline', _initOffline);
     try {
-      await _applySavedKeys();
+      await step('rest.keys', _applySavedKeys);
     } catch (e) {
       // The keychain does not answer: the library works without them.
       debugPrint('Saved keys not read: $e');
@@ -1774,6 +1803,12 @@ class AppServices extends ChangeNotifier {
 
   Future<void> refreshSources() async {
     _sources = await library.sources();
+    // UI-076: before the manager is open there is nothing to ask;
+    // [initRest] reads it then.
+    if (sourceManager case LateSourceManager(opened: false)) {
+      notifyListeners();
+      return;
+    }
     await _loadManaged();
     notifyListeners();
   }
@@ -2822,6 +2857,13 @@ class AppServices extends ChangeNotifier {
     profile.value = LocalProfile.fromCore(active);
     // SYNC-021: the interface settings the new profile has in the family.
     await applySyncedSettings();
+    // TWI-009: a kid profile stops "X is live" alerts at once; recordings
+    // by the household's rules go on (ADR-0097). Before what may take long.
+    try {
+      await refreshLiveProfile();
+    } catch (e) {
+      debugPrint('Live notifications not refreshed for the profile: $e');
+    }
     try {
       await refreshSources();
     } catch (e) {
@@ -2852,13 +2894,6 @@ class AppServices extends ChangeNotifier {
       await twitchChatSettings.load();
     } catch (e) {
       debugPrint('Chat settings not reloaded for the profile: $e');
-    }
-    // TWI-009: a kid profile stops "X is live" alerts at once; recordings
-    // by the household's rules go on (ADR-0097).
-    try {
-      await refreshLiveProfile();
-    } catch (e) {
-      debugPrint('Live notifications not refreshed for the profile: $e');
     }
     // BUG-096: the new profile's «Личное» gets its folder in «Files».
     if (filesAppFolder && !_onboardingPending) {

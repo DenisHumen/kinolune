@@ -189,11 +189,16 @@ class _HomeScreenState extends State<HomeScreen> {
             builder: (context, _) {
               // UI-076: nothing for the first moment, not «the library is
               // empty» or a hero that changes a frame later.
-              final read = [
-                moviesSnap,
-                showsSnap,
-                tracksSnap,
-              ].every((s) => s.hasData || s.hasError);
+              // The music decides only when there is nothing else: its row
+              // is far down, and all of its tracks may take a while.
+              bool known(AsyncSnapshot<Object?> s) => s.hasData || s.hasError;
+              final films =
+                  (moviesSnap.data?.isNotEmpty ?? false) ||
+                  (showsSnap.data?.isNotEmpty ?? false);
+              final read =
+                  known(moviesSnap) &&
+                  known(showsSnap) &&
+                  (films || known(tracksSnap));
               if (!read || !_continueRead) return const SizedBox.expand();
               StartTrace.instance.mark('home');
               return _build(

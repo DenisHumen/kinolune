@@ -11,7 +11,8 @@
 //     listener is there;
 //  5. follow_services.dart: what only reacts (notices, pushes, updates).
 //
-// A service that fails to open costs only itself.
+// A service that fails to open costs only itself; one that does not answer
+// costs the others [stepWaitsAtMost] once, and is «none» for this session.
 
 import 'dart:async';
 import 'dart:io' show Platform;
@@ -21,6 +22,7 @@ import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_platform_secrets/pa_platform_secrets.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../build_info.dart' show kBuildVersion;
 import '../config.dart';
 import '../features/updates/update_setup.dart';
 import '../flavor.dart';
@@ -84,7 +86,7 @@ Future<TwitchStart> joinServices(
 }) async {
   final services = start.services;
   final twitch = TwitchStart();
-  services.movedFolders = await folders;
+  services.movedFolders = await openStep('folders', () => folders) ?? const {};
   if (start.library case final RustLibrary library when start.onRustCore) {
     await _group('sources', _sources(start, library));
     await _group('servers', _servers(start, library));
@@ -93,15 +95,28 @@ Future<TwitchStart> joinServices(
     await _group('device', _device(start, library));
   }
   start.settle();
-  await _open('services.rest', services.initRest);
+  // It has a deadline of its own, and starts the scan whatever happens.
+  try {
+    await StartTrace.instance.step('services.rest', services.initRest);
+  } catch (e) {
+    debugPrint('Services not set up: $e');
+  }
   return twitch;
 }
 
+/// Longer than the deadlines of the core's secret store (5 s to open it,
+/// 10 s for a call), which the first steps may meet.
+const stepWaitsAtMost = Duration(seconds: 20);
+
 /// Runs [open] as the step [name]; null (and a line in the log) when it
-/// fails.
-Future<T?> _open<T>(String name, Future<T> Function() open) async {
+/// fails or does not answer: the next steps go on.
+@visibleForTesting
+Future<T?> openStep<T>(String name, Future<T> Function() open) async {
   try {
-    return await StartTrace.instance.step(name, open);
+    return await StartTrace.instance.step(
+      name,
+      () => open().timeout(stepWaitsAtMost),
+    );
   } catch (e) {
     debugPrint('$name unavailable: $e');
     return null;
@@ -124,17 +139,17 @@ Future<void> _sources(AppStart start, RustLibrary library) async {
   // Keystore through this callback; desktop uses the OS keychain or, when
   // it does not work, an encrypted file (CORE-007). Before everything that
   // takes the store opened here.
-  final secrets = await StartTrace.instance.step(
-    'secrets',
-    () => _openSecrets(dir),
-  );
+  final secrets =
+      await openStep('secrets', () => _openSecrets(dir)) ??
+      const SecretStorageInfo.unknown();
   // LIB-018: the core scans and streams SMB and WebDAV sources itself,
   // with the passwords of the store opened above.
-  await _open('library.sources', () => library.connectSources(dir));
+  await openStep('library.sources', () => library.connectSources(dir));
+  start.sourcesReached.complete();
   // UI-005: the Rust source manager over the same database. Without it
   // (the secret store cannot open) the Sources screen runs reduced: local
   // folders only.
-  final manager = await _open(
+  final manager = await openStep(
     'source_manager',
     () => CoreSourceManager.open(dbPath: '$dir/$coreDbFileName', dataDir: dir),
   );
@@ -144,7 +159,7 @@ Future<void> _sources(AppStart start, RustLibrary library) async {
   start.discovery.attach(
     (manager == null
             ? null
-            : await _open('discovery', CoreSourceDiscovery.open)) ??
+            : await openStep('discovery', CoreSourceDiscovery.open)) ??
         const NoSourceDiscovery(),
   );
   start.services.join((s) => s.secretStorage = secrets);
@@ -155,41 +170,41 @@ Future<void> _servers(AppStart start, RustLibrary library) async {
   final dir = start.device.dataDir;
   final lib = library.core;
   // NET-014: Jellyfin sign-in, playback method and reports.
-  final jellyfin = await _open(
+  final jellyfin = await openStep(
     'jellyfin',
     () => CoreJellyfinLink.open(library: lib, dataDir: dir),
   );
   // NET-012: Plex sign-in with a code at plex.tv/link.
-  final plex = await _open(
+  final plex = await openStep(
     'plex',
     () => CorePlexLink.open(library: lib, dataDir: dir),
   );
   // NET-025: Nextcloud sign-in in the browser.
-  final nextcloud = await _open(
+  final nextcloud = await openStep(
     'nextcloud',
     () => CoreNextcloudLink.open(library: lib, dataDir: dir),
   );
   // SRV-006: the own Kinolune server.
-  final own = await _open(
+  final own = await openStep(
     'own_server',
     () => CoreKinoluneLink.open(dbPath: '$dir/$coreDbFileName', dataDir: dir),
   );
   // NET-016: Subsonic server checks and scrobbles.
-  final subsonic = await _open(
+  final subsonic = await openStep(
     'subsonic',
     () => CoreSubsonicLink.open(library: lib, dataDir: dir),
   );
   // SYNC-011: Trakt sign-in, scrobbles, history, watchlist, ratings.
-  final trakt = await _open(
+  final trakt = await openStep(
     'trakt',
     () => CoreTraktLink.open(library: lib, dataDir: dir),
   );
   // NET-017: cloud storages (MEGA, Google Drive, OneDrive, Dropbox).
-  final cloud = await _open(
+  final cloud = await openStep(
     'cloud',
     () => CoreCloudLink.open(library: lib, dataDir: dir),
   );
-  final cache = await getApplicationCacheDirectory();
+  final cache = await openStep('cache_dir', getApplicationCacheDirectory);
   // SRV-025: one library of all the user's servers, read again every minute
   // (a server that comes back shows up by itself).
   start.servers.attach(
@@ -198,7 +213,7 @@ Future<void> _servers(AppStart start, RustLibrary library) async {
         : CoreServerFamilyLink(
             own.core,
             library,
-            posterDir: '${cache.path}/server-posters',
+            posterDir: '${cache?.path ?? dir}/server-posters',
           ),
   );
   start.services.serverFamily?.startAutoRefresh();
@@ -250,7 +265,7 @@ Future<void> _family(AppStart start, RustLibrary library) async {
   final dir = start.device.dataDir;
   final formFactor = start.device.formFactor;
   // UI-019: pairing and LAN sync over the same database.
-  final sync = await _open(
+  final sync = await openStep(
     'device_sync',
     () async => CoreDeviceSync.open(
       library: library.core,
@@ -265,11 +280,11 @@ Future<void> _family(AppStart start, RustLibrary library) async {
   );
   start.sync.attach(sync ?? const NoDeviceSync());
   if (sync != null) {
-    await _open('multicast', () => holdMulticastLock(true));
+    await openStep('multicast', () => holdMulticastLock(true));
   }
   // NET-024: one availability monitor for every source, the devices of the
   // family and the sync folder (the indicator is UI-053).
-  final monitor = await _open(
+  final monitor = await openStep(
     'availability',
     () => CoreAvailabilityService.open(
       dbPath: '$dir/$coreDbFileName',
@@ -292,7 +307,7 @@ Future<void> _twitch(
   final services = start.services;
   // TWI-013: the Streams section over the same database (favourites, cache,
   // progress); Helix only with a client id.
-  final backend = await _open(
+  final backend = await openStep(
     'twitch',
     () => CoreTwitchBackend.open(
       dbPath: '$dir/$coreDbFileName',
@@ -305,7 +320,7 @@ Future<void> _twitch(
   start.twitch.attach(backend ?? const LocalTwitchBackend());
   // TWI-045: the Twitch sign-in on all of the family's devices.
   if (start.sync.opened case final CoreDeviceSync family when backend != null) {
-    twitchAuthSync.value = await _open(
+    twitchAuthSync.value = await openStep(
       'twitch.family',
       () => CoreTwitchAuthSyncService.open(
         library: library.core,
@@ -318,7 +333,8 @@ Future<void> _twitch(
   // signed remote config allows it (the player: TWI-014).
   final lab = twitchLabOrigin(AppConfig.twitchLab);
   if (AppFlavor.twitchNative && lab == null) {
-    final version = (await runningVersion()).text;
+    final version =
+        (await openStep('version', runningVersion))?.text ?? kBuildVersion;
     final (source, killed, config) = StartTrace.instance.sync(
       'twitch.native',
       () => _twitchNativeSource(dir, version),
@@ -345,7 +361,7 @@ Future<void> _twitch(
   // TWI-017: VOD downloads, full builds only, while the signed remote
   // config allows them (`twitch.archive`) and someone is signed in.
   if (!AppFlavor.twitchArchive || backend == null) return;
-  final queue = await _open(
+  final queue = await openStep(
     'twitch.downloads',
     () => _twitchDownloads(backend, library, dir),
   );
@@ -369,7 +385,7 @@ Future<void> _device(AppStart start, RustLibrary library) async {
   final dir = start.device.dataDir;
   // NET-019: offline copies of network items, on the job queue of the
   // library database.
-  final backend = await _open(
+  final backend = await openStep(
     'offline',
     () async => CoreOfflineBackend.open(
       library: library.core,
@@ -377,7 +393,7 @@ Future<void> _device(AppStart start, RustLibrary library) async {
     ),
   );
   // PKG-018: full builds only; the daily check starts in the background.
-  final updates = await _open(
+  final updates = await openStep(
     'updates',
     () async => openUpdates(
       dataDir: dir,

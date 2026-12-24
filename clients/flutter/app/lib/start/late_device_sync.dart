@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // UI-076: device sync while it is being opened. Calls wait for it; events
-// reach those who listened before it was there.
+// reach those who listened before it was there. What the player asks and
+// tells does not wait: a film plays without the other devices, and a
+// heartbeat told minutes later would be wrong.
 
 import 'dart:async';
 
@@ -169,7 +171,7 @@ class LateDeviceSync implements DeviceSync {
     required int positionMs,
     required int durationMs,
     required SyncPlayState state,
-  }) async => (await _late.future).heartbeat(
+  }) async => _late.value?.heartbeat(
     itemId,
     positionMs: positionMs,
     durationMs: durationMs,
@@ -178,13 +180,13 @@ class LateDeviceSync implements DeviceSync {
 
   @override
   Future<void> startPlaying(String itemId) async =>
-      (await _late.future).startPlaying(itemId);
+      _late.value?.startPlaying(itemId);
 
   @override
   Future<ResumeHint?> resumeHint(
     String itemId, {
     Duration timeout = Duration.zero,
-  }) async => (await _late.future).resumeHint(itemId, timeout: timeout);
+  }) async => _late.value?.resumeHint(itemId, timeout: timeout);
 
   @override
   Future<List<RemotePlayback>> playingElsewhere() async =>

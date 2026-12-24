@@ -32,6 +32,7 @@ import '../twitch/core_twitch_backend.dart';
 import '../twitch/live_notifications.dart' show LivePower;
 import '../twitch/live_notifications_platform.dart';
 import '../twitch/twitch_backend.dart' show LocalTwitchBackend;
+import '../widgets/artwork_image.dart' show loopbackArtReady;
 import 'late_device_sync.dart';
 import 'late_sources.dart';
 import 'late_twitch_backend.dart';
@@ -139,6 +140,10 @@ class AppStart {
   /// by then waits for them (BUG-061).
   final twitchPlayers = Completer<void>();
 
+  /// The library's network sources are connected, or will not be: the
+  /// pictures that lie next to their films may be asked for.
+  final sourcesReached = Completer<void>();
+
   /// Strings in the current UI language.
   AppLocalizations get l10n =>
       lookupAppLocalizations(services.locale.value ?? services.systemLocale());
@@ -146,6 +151,7 @@ class AppStart {
   /// Everything the first screen shows, from this device only. The order of
   /// the start and the rule for new services: docs/dev/app-start.md.
   Future<void> first(List<String> arguments) async {
+    loopbackArtReady = onRustCore ? sourcesReached.future : null;
     unawaited(services.twitch.settingUpPlayers(() => twitchPlayers.future));
     await StartTrace.instance.step('services.first', services.initFirst);
     // TV-005: «Режим ТВ» by the setting or `--tv`.
@@ -161,6 +167,7 @@ class AppStart {
   /// After everything was tried: a place that is still empty gets «there is
   /// none», so nobody waits for a service that will not come.
   void settle() {
+    if (!sourcesReached.isCompleted) sourcesReached.complete();
     sources.attach(LibrarySourceManager(library));
     discovery.attach(const NoSourceDiscovery());
     sync.attach(const NoDeviceSync());

@@ -79,15 +79,108 @@ Future<void> playVideo(
 }) async {
   // SRV-025: a title only the user's servers have picks its server.
   if (isFamilyItem(original)) return openFamilyTitle(context, original);
+  // UI-076: the same film pressed again while it is being opened is one
+  // press; another film takes its place.
+  final opening = _VideoOpening.of((
+    Services.read(context),
+    original.id,
+    startPositionMs,
+    fromStart,
+    transcode,
+  ));
+  if (opening == null) return;
+  try {
+    await _playVideo(
+      context,
+      original,
+      opening,
+      startPositionMs: startPositionMs,
+      fromStart: fromStart,
+      transcode: transcode,
+    );
+  } finally {
+    opening.end();
+  }
+}
+
+/// The film between the press on «Смотреть» and its player: one in the app.
+class _VideoOpening {
+  _VideoOpening(this._what);
+
+  /// After this long a second press tries again.
+  static const _patience = Duration(seconds: 10);
+
+  static _VideoOpening? _now;
+  final Object _what;
+  final _since = Stopwatch()..start();
+  bool _replaced = false;
+  OverlayEntry? _busy;
+  Timer? _soon;
+
+  /// Null when [what] is being opened already.
+  static _VideoOpening? of(Object what) {
+    if (_now case final now?) {
+      if (now._what == what && now._since.elapsed < _patience) return null;
+      now
+        .._replaced = true
+        ..ready();
+    }
+    return _now = _VideoOpening(what);
+  }
+
+  /// Nobody pressed something else since.
+  bool get wanted => !_replaced;
+
+  /// Shows that the press was heard, when it takes a while.
+  void waiting(BuildContext context) {
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    _soon = Timer(const Duration(milliseconds: 250), () {
+      if (!wanted || !overlay.mounted) return;
+      overlay.insert(
+        _busy = OverlayEntry(
+          builder: (_) => const IgnorePointer(
+            child: Center(
+              child: CircularProgressIndicator(key: ValueKey('video-opening')),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
+  void ready() {
+    _soon?.cancel();
+    _busy?.remove();
+    _busy?.dispose();
+    _busy = null;
+  }
+
+  void end() {
+    ready();
+    if (identical(_now, this)) _now = null;
+  }
+}
+
+Future<void> _playVideo(
+  BuildContext context,
+  LibraryItem original,
+  _VideoOpening opening, {
+  required int startPositionMs,
+  required bool fromStart,
+  ServerTranscode? transcode,
+}) async {
   // UI-076: pressed on the first screen: the server's reports, the place on
   // another device and the downloaded copy are there a moment later.
   if (Services.read(context) case final s when !s.joined) {
+    opening.waiting(context);
     await s.waitJoined();
-    if (!context.mounted) return;
+    opening.ready();
+    if (!context.mounted || !opening.wanted) return;
   }
   // LIB-010: a movie with several versions asks which one to play.
   final item = await chooseVersion(context, original);
-  if (item == null || !context.mounted) return;
+  if (item == null || !context.mounted || !opening.wanted) return;
   // LIB-020: a disc image and the like say why instead of opening the player.
   if (item.unplayable case final reason?) {
     return showUnplayable(context, reason);
@@ -96,21 +189,24 @@ Future<void> playVideo(
   // PLAY-017: a Blu-ray or DVD plays its main title; a protected one says
   // so instead.
   final disc = await discOf(services.library, item);
-  if (!context.mounted) return;
+  if (!context.mounted || !opening.wanted) return;
   if (disc?.protection != null) {
     return showUnplayable(context, Unplayable.protectedDisc);
   }
   final l = context.l10n;
   // MUS-003: music is global state; a video pauses it and offers it back.
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final musicInterrupted = services.music.pauseForVideo();
+  final music = services.music;
+  // UI-076: or for the film this one took the place of.
+  final musicInterrupted =
+      (music.interruptedByVideo && !music.playing) || music.pauseForVideo();
   final handoff = services.handoff;
   final start = await handoff.startPosition(
     item,
     startPositionMs,
     fromStart: fromStart,
   );
-  if (!context.mounted) return;
+  if (!context.mounted || !opening.wanted) return;
   final request = await _request(
     services,
     l,
@@ -119,7 +215,7 @@ Future<void> playVideo(
     transcode: transcode,
     disc: disc,
   );
-  if (!context.mounted) return;
+  if (!context.mounted || !opening.wanted) return;
   // UI-014: track panels across the top with tabs for the remote.
   final tv = FormFactorScope.of(context) == FormFactor.tv;
   final reporter = JellyfinReporter(services.jellyfin);
@@ -135,6 +231,7 @@ Future<void> playVideo(
       context.mounted) {
     handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
     final saver = _saver(services, item, reporter, null, trakt);
+    opening.end();
     final last = await playInMedia3(
       request,
       itemId: item.id,
@@ -149,7 +246,7 @@ Future<void> playVideo(
       if (musicInterrupted) offerMusicResume(services, messenger, l);
       return;
     }
-    if (!context.mounted) return;
+    if (!context.mounted || !opening.wanted) return;
   }
   // PLAY-AND-005: the TV follows the video's frame rate while it plays.
   // PLAY-DSK-008: on Windows the monitor does, while the film fills it.
@@ -162,8 +259,9 @@ Future<void> playVideo(
   // (read before the player opens, so the first audio starts right).
   final passthrough = AudioPassthrough(mode: services.audioOutputMode.value);
   await passthrough.prepare();
-  if (!context.mounted) return;
+  if (!context.mounted || !opening.wanted) return;
   handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
+  opening.end();
   // PLAY-012: the OSD's cast button reads the engine's position.
   final engineRef = _EngineRef()..item = item;
   await Navigator.of(context, rootNavigator: true).push(

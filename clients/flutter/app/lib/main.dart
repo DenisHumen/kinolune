@@ -44,6 +44,22 @@ import 'widgets/error_boundary.dart';
 PlayerEngineFactory? debugPlayerEngineFactory;
 
 Future<void> main(List<String> args) async {
+  final (services, device, start, folders) = await startUp(args);
+  // The services take the main thread too: they come after Home.
+  await _show(services, device);
+  if (start == null) return;
+  final twitch = await joinServices(start, folders: folders);
+  await followServices(start, twitch);
+  StartTrace.instance
+    ..mark('joined')
+    ..reportTo((line) => Diagnostics.instance.log('info', 'start', line));
+}
+
+/// Everything before the first screen. The [AppStart] is null in the demo:
+/// it has no services to open. [system]: see [AppStart].
+@visibleForTesting
+Future<(AppServices, StartDevice, AppStart?, Future<Map<String, String>>)>
+startUp(List<String> args, {bool system = true}) async {
   final trace = StartTrace.instance
     ..startUs
     ..mark('main');
@@ -61,24 +77,19 @@ Future<void> main(List<String> args) async {
 
   final device = await readStartDevice();
   if (AppConfig.demo) {
-    return _show(await openDemo(device, args), device);
+    final services = await openDemo(device, args);
+    return (services, device, null, Future.value(const <String, String>{}));
   }
   // BUG-216: before anything reads the folders outside the app.
   final folders = FolderAccess.instance.restore();
-  final start = await _openApp(device);
+  final start = await _openApp(device, system: system);
   await start.first(args);
   await FolderAccess.soon(folders);
-  // The services take the main thread too: they come after Home.
-  await _show(start.services, device);
-  final twitch = await joinServices(start, folders: folders);
-  await followServices(start, twitch);
-  trace
-    ..mark('joined')
-    ..reportTo((line) => Diagnostics.instance.log('info', 'start', line));
+  return (start.services, device, start, folders);
 }
 
 /// The library and what is drawn with it, all from this device.
-Future<AppStart> _openApp(StartDevice device) async {
+Future<AppStart> _openApp(StartDevice device, {required bool system}) async {
   final trace = StartTrace.instance;
   final dir = device.dataDir;
   // CORE-008: opt-in logs and crash reports (nothing is written without it).
@@ -106,6 +117,7 @@ Future<AppStart> _openApp(StartDevice device) async {
       buildInfo: opened.onRustCore ? coreBuildInfo() : const BuildInfo(),
       imageCache: images,
       playerEngineFactory: debugPlayerEngineFactory,
+      system: system,
     ),
   );
 }

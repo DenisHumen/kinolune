@@ -21,6 +21,8 @@ class LateSourceManager extends SourceManager {
     _late.attach(manager);
   }
 
+  bool get opened => _late.value != null;
+
   @override
   void setSshRsaAllowed(bool allowed) {
     _sshRsa = allowed;

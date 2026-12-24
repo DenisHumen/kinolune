@@ -2,21 +2,26 @@
 //
 // UI-076: the rule of the start, checked on the source: before `runApp` the
 // app waits only for what is on the list here. If this test failed because
-// a new service is awaited in main(), app_start.dart or `initFirst`: open
+// a new service is awaited in main.dart, lib/start/ or `initFirst`: open
 // it in lib/start/join_services.dart instead (docs/dev/app-start.md). A
 // name goes on the list only if it reads this device and nothing else: no
 // network, no keychain, no service that may not answer.
+//
+// What the functions on the list do inside is checked by running them:
+// test/start_hang_test.dart.
 
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// What `await` stands before in [source], without arguments: `a.b`.
+/// Every `await` of [source]: the name it stands before (`a.b`), or, for any
+/// other form (`await (a, b).wait`, `await for`), the text after it, which
+/// is on no list.
 List<String> _awaited(String source) => [
   for (final m in RegExp(
-    r'\bawait\s+([\w.?!]+)',
+    r'\bawait\b\s*(for\b|[\w.?!]+|[^;]{0,60})',
   ).allMatches(source.replaceAll(RegExp('//.*'), '')))
-    m[1]!,
+    m[1]!.replaceAll(RegExp(r'\s+'), ' '),
 ];
 
 /// The text of [file] from [from] to the closing brace of that function at
@@ -29,42 +34,95 @@ String _function(String file, String from, {String indent = ''}) {
   return text.substring(start, end);
 }
 
+List<String?> _steps(String source) => [
+  for (final m in RegExp(r"\bstep\(\s*'([\w.]+)'").allMatches(source)) m[1],
+];
+
 void main() {
-  test('main() waits for the device and the library before the screen', () {
-    final body = _function('lib/main.dart', 'Future<void> main(');
-    final screen = body.indexOf('await _show(start.services');
-    expect(screen, isNonNegative);
-    expect(_awaited(body.substring(0, screen)), [
+  test('every form of await is seen', () {
+    expect(
+      _awaited('''
+        await a.b(); // await comment
+        await (c(), d).wait;
+        await for (final x in y) {}
+        await
+            e();
+      '''),
+      ['a.b', '(c(), d).wait', 'for', 'e'],
+    );
+  });
+
+  test('main() shows the screen before it opens the services', () {
+    expect(_awaited(_function('lib/main.dart', 'Future<void> main(')), [
+      'startUp',
+      '_show', // Home; the services join after it.
+      'joinServices',
+      'followServices',
+    ]);
+    expect(
+      _function('lib/main.dart', 'Future<void> _show('),
+      isNot(contains('await')),
+    );
+  });
+
+  test('before the screen: the device and the library', () {
+    expect(_awaited(_function('lib/main.dart', '\nstartUp(')), [
       'readStartDevice',
       'openDemo', // Made-up data only.
       '_openApp',
       'start.first',
       'FolderAccess.soon', // A quarter of a second at most, iOS only.
     ]);
-    expect(_awaited(body.substring(screen)), [
-      '_show', // Home; the services join after it.
-      'joinServices',
-      'followServices',
+    final device = _function(
+      'lib/start/start_device.dart',
+      'Future<StartDevice> readStartDevice(',
+    );
+    expect(_awaited(device), [
+      'StartTrace.instance.step',
+      'StartTrace.instance.step',
+    ]);
+    expect(_steps(device), ['device', 'glass']);
+    // What is asked at once in the step `device`.
+    final asked = RegExp(
+      r'=> \((.*?)\)\.wait',
+      dotAll: true,
+    ).firstMatch(device.replaceAll(RegExp('//.*'), ''))![1]!;
+    expect([for (final part in asked.split(',')) part.trim()]..remove(''), [
+      'detectFormFactor()',
+      'detectPerformanceProfile()',
+      'getApplicationSupportDirectory()',
     ]);
   });
 
   test('opening the library waits for nothing else', () {
-    expect(_awaited(_function('lib/main.dart', 'Future<AppStart> _openApp(')), [
-      'trace.step',
-      'openLibraryOrAsk',
-      'trace.step',
-    ]);
-    expect(
-      RegExp(r"trace\s*\.step\(\s*'(\w+)'")
-          .allMatches(_function('lib/main.dart', 'Future<AppStart> _openApp('))
-          .map((m) => m[1]),
-      ['diagnostics', 'artwork'],
-    );
+    final open = _function('lib/main.dart', 'Future<AppStart> _openApp(');
+    expect(_awaited(open), ['trace.step', 'openLibraryOrAsk', 'trace.step']);
+    expect(_steps(open), ['diagnostics', 'artwork']);
     expect(
       _awaited(
         _function('lib/main.dart', 'Future<ImageCacheControl?> _openArtwork('),
       ),
       ['getApplicationCacheDirectory', 'RustArtworkCache.open'],
+    );
+    final library = _function(
+      'lib/start/open_library.dart',
+      'Future<OpenedLibrary> openLibraryOrAsk(',
+    );
+    expect(_awaited(library), [
+      'showIfSlow', // The library itself.
+      'canRestorePreMigrationCopy', // Only when it did not open, and below.
+      'repairAppLibrary',
+      'retry.future',
+    ]);
+    expect(_steps(library), ['library.open']);
+    expect(
+      _awaited(
+        _function(
+          'lib/diagnostics/core_diagnostics.dart',
+          'Future<Diagnostics> startDiagnostics(',
+        ),
+      ),
+      ['RustLibrary.ensureInitialized'],
     );
   });
 
@@ -74,10 +132,7 @@ void main() {
       'Future<void> first(',
       indent: '  ',
     );
-    expect(RegExp(r"step\(\s*'([\w.]+)'").allMatches(steps).map((m) => m[1]), [
-      'services.first',
-      'tv_mode',
-    ]);
+    expect(_steps(steps), ['services.first', 'tv_mode']);
     expect(_awaited(steps), hasLength(2), reason: 'only the steps above');
     final init = _function(
       'lib/services/app_services.dart',
@@ -89,7 +144,7 @@ void main() {
       'twitch.initLocal', // Settings.
       'continueHidden.load', // Settings.
       '_loadAdvancedSettingsGroups', // Settings.
-      'systemTransparency.start', // Asks the system once.
+      'systemTransparency.start', // A quarter of a second at most.
       'music.setAudioProfile', // No player yet: keeps the values.
       '_loadProfile', // The library.
       'profileControl.init', // The library.

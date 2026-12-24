@@ -48,7 +48,8 @@ class MusicQueueStore {
     required this.libraryTracks,
     this.positionEvery = const Duration(seconds: 15),
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? DateTime.now,
+       _untouched = player.queue.revision;
 
   final MusicPlayerController player;
   final Preferences preferences;
@@ -63,6 +64,9 @@ class MusicQueueStore {
   /// The playhead of a playing track is saved this often.
   final Duration positionEvery;
   final DateTime Function() _clock;
+
+  /// The queue nobody has touched yet: a restored one may take its place.
+  int _untouched;
 
   String? _key;
   int _savedRevision = -1;
@@ -91,15 +95,22 @@ class MusicQueueStore {
   Future<void> load() => _loading = _load();
 
   Future<void> _load() async {
+    // UI-076: Home is there before the saved queue is read, and the user may
+    // have started something: that stays, and is what is kept from now on.
+    bool started() =>
+        player.hasQueue &&
+        (player.playing || player.queue.revision != _untouched);
     final key = await _keyFor();
     _key = key;
     if (!_listening) {
       _listening = true;
       player.addListener(_onChange);
     }
-    final before = player.queue.revision;
     final raw = await preferences.read(key);
+    if (_key != key) return;
+    if (started()) return save();
     if (raw == null || raw.isEmpty) {
+      _untouched = player.queue.revision;
       _markSaved();
       return;
     }
@@ -114,8 +125,7 @@ class MusicQueueStore {
       }
       // A key switch while the library was read: that profile wins.
       if (_key != key) return;
-      // UI-076: the user started something meanwhile: that stays.
-      if (player.queue.revision != before) return;
+      if (started()) return await save();
       await player.restore(
         json,
         // No tracks yet (a library still loading): keep the queue as saved.
@@ -130,6 +140,7 @@ class MusicQueueStore {
     } catch (e) {
       debugPrint('Music queue: saved queue not restored: $e');
     }
+    _untouched = player.queue.revision;
     _markSaved();
   }
 
@@ -182,6 +193,7 @@ class MusicQueueStore {
     await save();
     _key = null;
     await player.stop();
+    _untouched = player.queue.revision;
     await load();
   }
 

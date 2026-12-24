@@ -394,6 +394,9 @@ class ProfileController extends ChangeNotifier {
     return SwitchNeeds(parentPin: parent, profilePin: own);
   }
 
+  /// How long the screen waits for everything of the new profile.
+  static const switchWaitsAtMost = Duration(seconds: 1);
+
   /// Makes [target] active. [pin] is the target's own PIN when it has one;
   /// the parent PIN (if [needsFor] says so) must be checked before with
   /// [verifyParent].
@@ -424,7 +427,13 @@ class ProfileController extends ChangeNotifier {
     _searchUnlocked = false;
     _pickerPending = false;
     await _reload();
-    await onSwitched?.call(_active ?? p);
+    // UI-076: the core has switched and shows the new profile's library
+    // already. What follows (settings, music) is normally there in a moment;
+    // a service that is still opening or a silent keychain does not hold the
+    // screen.
+    await onSwitched
+        ?.call(_active ?? p)
+        .timeout(switchWaitsAtMost, onTimeout: () {});
     notifyListeners();
     return PinCheck.ok;
   }
