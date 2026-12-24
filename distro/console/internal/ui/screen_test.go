@@ -74,6 +74,18 @@ var screens = []struct {
 	{"journal", true, func(a *app) { a.open(secJournal); a.press1("alpha-media.service") }},
 	{"power", false, func(a *app) { a.open(secPower) }},
 	{"poweroff", false, func(a *app) { a.open(secPower); a.press1("poweroff") }},
+	{"shell", false, func(a *app) { a.open(secShell) }},
+	{"address", false, func(a *app) { addressForm(a) }},
+	{"address-confirm", false, func(a *app) { addressForm(a); a.press1("next") }},
+	{"address-waiting", false, func(a *app) { addressWaits(a, "waiting", true) }},
+	{"address-silent", false, func(a *app) {
+		setChecks(a, "waiting", true, "silent", "silent")
+		a.open(secNetwork)
+		a.keys("f5")
+		a.run(a.push(a.changePage()))
+	}},
+	{"address-kept", false, func(a *app) { addressWaits(a, "kept", false) }},
+	{"address-returned", false, func(a *app) { addressWaits(a, "returned", false) }},
 	{"help", false, func(a *app) { a.keys("f1") }},
 	{"quit", false, func(a *app) { a.keys("ctrl+c") }},
 }
@@ -293,7 +305,7 @@ var tuiKey = regexp.MustCompile(`"((?:tui|common|err|login|svc|upd|net|fw|users|
 // nobody reads is a phrase nobody checks.
 func TestTexts(t *testing.T) {
 	used := map[string]bool{}
-	for _, dir := range []string{".", "../plain", "../../cmd/kinolune-console"} {
+	for _, dir := range []string{".", "../plain", "../../cmd/kinolune-console", "../../cmd/screen-texts"} {
 		files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
 		for _, f := range files {
 			if strings.HasSuffix(f, "_test.go") {
@@ -308,7 +320,7 @@ func TestTexts(t *testing.T) {
 			}
 		}
 	}
-	for _, k := range []string{"move", "enter", "back", "tab", "space", "sections", "help", "lang", "refresh", "journal", "quit", "mouse"} {
+	for _, k := range []string{"move", "enter", "back", "tab", "space", "sections", "help", "lang", "shell", "refresh", "journal", "quit", "mouse"} {
 		used["tui.h."+k] = true
 	}
 	for _, lang := range i18n.Langs {
