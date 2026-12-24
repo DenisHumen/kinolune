@@ -403,9 +403,17 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
 /// GStreamer): what to install, the command to copy, and the clip on
 /// Twitch.
 class TwitchClipCodecNotice extends StatelessWidget {
-  const TwitchClipCodecNotice({super.key, required this.url, this.command});
+  const TwitchClipCodecNotice({
+    super.key,
+    required this.url,
+    this.title,
+    this.command,
+  });
 
   final String url;
+
+  /// null: about a clip; the live embed has its own (BUG-278).
+  final String? title;
 
   /// The install command of this distribution; null: a general hint.
   final String? command;
@@ -431,7 +439,7 @@ class TwitchClipCodecNotice extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                l.twitchClipCodecTitle,
+                title ?? l.twitchClipCodecTitle,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: KColors.onArt,

@@ -2945,6 +2945,7 @@
   "twitchDownloadedLater": "Завантаження та запис ефірів з'являться в наступних версіях.",
   "twitchDownloads": "Завантаження",
   "twitchDownloadsEmpty": "Поки що нічого не завантажено. Відкрийте минулий ефір і виберіть «Завантажити».",
+  "twitchEmbedCodecTitle": "Twitch не відтворюється у вбудованому плеєрі",
   "twitchEmbedFailed": "Плеєр Twitch не завантажився. Перевірте підключення або відкрийте відео на Twitch.",
   "twitchEmbedFullscreen": "Повний екран (F)",
   "twitchEmbedNeedsWebKit": "Щоб дивитися Twitch у Kinolune, встановіть WebKitGTK (пакет libwebkit2gtk-4.1 вашого дистрибутива) і перезапустіть застосунок. А поки дивіться на Twitch.",
