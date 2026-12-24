@@ -56,6 +56,7 @@ import 'sync/family_notice.dart' show isFamilyNoticeLink;
 import 'sync/remote_input.dart';
 import 'start/start_trace.dart';
 import 'theme/kinolune_theme.dart';
+import 'widgets/local_pictures.dart';
 import 'widgets/tv_focus.dart';
 import 'widgets/tv_idle.dart';
 import 'twitch/live_notifications.dart';
@@ -389,7 +390,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
               // BUG-134: iOS «Reduce Motion» for every screen and route.
               builder: (context, locale, _) => SemanticsRestart(
                 tag: _services.tvMode.on,
-                child: SystemReduceMotion(child: _app(tv, locale)),
+                child: LocalPictures(
+                  library: _services.library,
+                  onFound: _services.music.artworkFound,
+                  child: SystemReduceMotion(child: _app(tv, locale)),
+                ),
               ),
             );
           },

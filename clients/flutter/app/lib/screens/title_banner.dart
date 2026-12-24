@@ -30,6 +30,7 @@ import '../trailers/trailer_controller.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/hero_art.dart';
+import '../widgets/local_pictures.dart';
 import 'detail_sections.dart' show DetailTitle;
 import 'title_facts.dart';
 
@@ -220,7 +221,7 @@ class _TitleBannerState extends State<TitleBanner> {
       child: HeroArt(
         key: ValueKey('banner-art-${item.id}'),
         backdropUrl: item.backdropUrl,
-        posterUrl: item.posterUrl,
+        posterUrl: posterOf(context, item),
         seed: item.id,
       ),
     );

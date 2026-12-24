@@ -23,6 +23,7 @@ import '../shell/section_active.dart';
 import '../theme/kinolune_theme.dart';
 import '../twitch/twitch_models.dart' show TwitchChannel;
 import '../widgets/cards.dart';
+import '../widgets/local_pictures.dart';
 import '../widgets/watched_dim.dart' show WatchedEpisodeBuilder;
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
@@ -451,7 +452,7 @@ Widget _card(
         builder: (context, watched) => LandscapeCard(
           width: width ?? d.landscapeWidth,
           seed: e.id,
-          imageUrl: e.backdropUrl ?? e.posterUrl,
+          imageUrl: e.backdropUrl ?? posterOf(context, e),
           title: e.title,
           subtitle: episodeCode(l, e),
           watched: watched,
@@ -472,7 +473,7 @@ Widget _card(
         key: key,
         width: width ?? d.albumWidth,
         seed: a.artSeed,
-        artUrl: a.artUrl,
+        artUrl: coverOf(context, a.artItem, a.artUrl),
         title: albumTitle(l, a),
         subtitle: albumArtist(l, a),
         onTap: () => remember(() => openAlbum(context, h.music!, a)),

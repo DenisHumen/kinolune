@@ -25,7 +25,7 @@ PlayRequest musicRequest(MusicTrack t) => PlayRequest(
   artist: t.artist,
   album: t.item.album,
   albumId: t.albumId,
-  artworkUri: t.item.posterUrl,
+  artworkLater: () => t.item.posterUrl,
   durationMs: t.item.durationMs,
   // MUS-005: the Now Playing format line («FLAC · 24/96»).
   audioFormat: t.codec == null

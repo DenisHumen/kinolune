@@ -515,6 +515,11 @@ class MusicPlayerController extends ChangeNotifier {
     return true;
   }
 
+  /// A [PlayRequest.artworkLater] of the queue may say more now.
+  void artworkFound() {
+    if (!_disposed && hasQueue) notifyListeners();
+  }
+
   @override
   void dispose() {
     _disposed = true;

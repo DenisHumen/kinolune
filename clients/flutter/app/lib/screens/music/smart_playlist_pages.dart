@@ -326,7 +326,7 @@ class SmartPlaylistScreen extends StatelessWidget {
           overline: l.musicSmartLabel,
           title: p.name,
           tracks: tracks,
-          artUrl: tracks.isEmpty ? null : tracks.first.item.posterUrl,
+          artItem: tracks.firstOrNull?.item,
           artSeed: p.name,
           actions: [
             KButton(

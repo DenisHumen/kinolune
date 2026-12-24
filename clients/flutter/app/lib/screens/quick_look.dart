@@ -14,6 +14,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/card_preview.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/local_pictures.dart';
 
 /// Opens the quick look at [item]; the buttons close it first.
 Future<void> showQuickLook(
@@ -54,7 +55,7 @@ Future<void> showQuickLook(
                   AspectRatio(
                     aspectRatio: 16 / 9,
                     child: Artwork(
-                      url: item.backdropUrl ?? item.posterUrl,
+                      url: item.backdropUrl ?? posterOf(context, item),
                       seed: item.id,
                       style: ArtStyle.backdrop,
                     ),

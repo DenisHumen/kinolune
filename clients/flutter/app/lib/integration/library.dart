@@ -12,6 +12,7 @@ export 'package:pa_library/pa_library.dart'
         ArtworkCache,
         Library,
         LibraryItem,
+        LibraryLocalPictures,
         ItemKind,
         MediaSource,
         SourceKind,

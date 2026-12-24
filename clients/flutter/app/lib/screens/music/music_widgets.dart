@@ -14,6 +14,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
+import '../../widgets/local_pictures.dart';
 
 /// Album title, or "Unknown album".
 String albumTitle(AppLocalizations l, MusicAlbum a) =>
@@ -86,7 +87,7 @@ class TrackTile extends StatelessWidget {
                           child: SizedBox.square(
                             dimension: 40,
                             child: Artwork(
-                              url: track.posterUrl,
+                              url: posterOf(context, track),
                               seed: albumSeedFor(track),
                               style: ArtStyle.album,
                             ),
@@ -214,7 +215,7 @@ class ArtistCard extends StatelessWidget {
               child: AspectRatio(
                 aspectRatio: 1,
                 child: Artwork(
-                  url: artist.artUrl,
+                  url: coverOf(context, artist.artItem, artist.artUrl),
                   seed: artist.artSeed,
                   style: ArtStyle.album,
                 ),
@@ -278,7 +279,7 @@ class AlbumRow extends StatelessWidget {
       itemBuilder: (context, i) => AlbumCard(
         width: d.albumWidth,
         seed: albums[i].artSeed,
-        artUrl: albums[i].artUrl,
+        artUrl: coverOf(context, albums[i].artItem, albums[i].artUrl),
         title: albumTitle(l, albums[i]),
         subtitle: albumArtist(l, albums[i]),
         onTap: () => onOpen(albums[i]),
@@ -320,7 +321,7 @@ class AlbumGrid extends StatelessWidget {
           builder: (context, c) => AlbumCard(
             width: c.maxWidth,
             seed: albums[i].artSeed,
-            artUrl: albums[i].artUrl,
+            artUrl: coverOf(context, albums[i].artItem, albums[i].artUrl),
             title: albumTitle(l, albums[i]),
             subtitle: [
               albumArtist(l, albums[i]),

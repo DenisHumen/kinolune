@@ -38,6 +38,7 @@ import '../twitch/twitch_service.dart';
 import '../widgets/artwork.dart' show kDemoArtScheme;
 import '../widgets/artwork_image.dart' show artworkProvider;
 import '../widgets/format.dart';
+import '../widgets/local_pictures.dart';
 import 'availability_notices.dart';
 import 'in_app_notices.dart';
 import 'new_media_banner.dart' show maxNoticeMedia, noticeMediaPage;
@@ -66,6 +67,7 @@ Future<LibraryItem> waitForArt(
       (i.backdropUrl ?? i.posterUrl)?.isNotEmpty ?? false;
   final deadline = DateTime.now().add(wait);
   var current = item;
+  await findPosters([if (item.backdropUrl == null) item], atMost: wait);
   while (!hasArt(current) && DateTime.now().isBefore(deadline)) {
     await Future<void>.delayed(step);
     if (stop?.call() ?? false) break;

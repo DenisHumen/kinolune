@@ -96,6 +96,7 @@ class RustLibrary
         LibraryAudiobooks,
         LibraryLyrics,
         LibraryAiring,
+        LibraryLocalPictures,
         LibraryTwitchSources {
   final CoreLibrary _core;
   final String? _tempDir;
@@ -320,8 +321,8 @@ class RustLibrary
   Object? get networkSourcesError => _networkError;
   Object? _networkError;
 
-  /// Local images, each folder listed once (cleared after scans and
-  /// watcher changes).
+  /// Local images, each folder read once, in the background (again after
+  /// scans and watcher changes).
   final _images = LocalImageIndex();
 
   RustLibrary._(this._core, this._tempDir, this._metadataCacheDir);
@@ -935,8 +936,8 @@ class RustLibrary
     return [base, '$sourceId', ...segments].join('/');
   }
 
-  String? _image(String mediaPath, {bool video = false, bool generic = true}) =>
-      _images.find(mediaPath, video: video, allowGeneric: generic);
+  @override
+  Stream<String> get picturesFound => _images.found;
 
   LibraryItem _item(CoreItem i) {
     final path = _filePath(i);
@@ -948,21 +949,28 @@ class RustLibrary
       CoreItemKind.track => ItemKind.track,
     };
     // Provider art first (as v0: TMDB poster, else the local image).
-    String? localPoster() => switch (kind) {
-      // Generic names (`poster.jpg`) only for a movie in its own folder.
-      ItemKind.movie => _image(
-        path,
-        video: true,
-        generic: i.relPath.contains('/'),
-      ),
-      ItemKind.show => _image(
-        p.join(path, 'x.mkv'),
-        video: true,
-        generic: i.relPath.isNotEmpty,
-      ),
-      ItemKind.episode => null,
-      ItemKind.track => _image(path),
-    };
+    // Network sources: the poster or cover the core found next to the
+    // files (LIB-007 groups), through the stream proxy (LIB-019).
+    final poster = i.posterUrl ?? (network ? _localPosterUri(i) : null);
+    final beside = poster != null || network
+        ? null
+        : switch (kind) {
+            // Generic names (`poster.jpg`) only for a movie in its own folder.
+            ItemKind.movie => _BesidePicture(
+              _images,
+              path,
+              video: true,
+              generic: i.relPath.contains('/'),
+            ),
+            ItemKind.show => _BesidePicture(
+              _images,
+              p.join(path, 'x.mkv'),
+              video: true,
+              generic: i.relPath.isNotEmpty,
+            ),
+            ItemKind.episode => null,
+            ItemKind.track => _BesidePicture(_images, path),
+          };
     final title = i.title.isNotEmpty
         ? i.title
         : (kind == ItemKind.episode
@@ -975,10 +983,8 @@ class RustLibrary
       originalTitle: i.originalTitle,
       year: i.year,
       overview: i.overview,
-      // Network sources: the poster or cover the core found next to the
-      // files (LIB-007 groups), through the stream proxy (LIB-019).
-      poster: i.posterUrl ?? (network ? _localPosterUri(i) : null),
-      localPoster: network ? null : localPoster,
+      posterUrl: poster,
+      beside: beside,
       backdropUrl: i.backdropUrl,
       showId: i.showId,
       season: i.season,
@@ -3400,6 +3406,7 @@ class RustLibrary
     _integrityTimer?.cancel();
     await _repairs.close();
     await _achievementsDue.close();
+    _images.close();
     await _airingChanges.close();
     _trickplay?.dispose();
     _skip?.dispose();
@@ -3445,22 +3452,42 @@ class _CoreTrickplayPreviews implements TrickplayPreviews {
   }
 }
 
+/// The picture next to the file or in the folder of an item.
+class _BesidePicture {
+  const _BesidePicture(
+    this._index,
+    this._path, {
+    this.video = false,
+    this.generic = true,
+  });
+
+  final LocalImageIndex _index;
+  final String _path;
+  final bool video;
+  final bool generic;
+
+  String get folder => p.dirname(_path);
+  String? get known => _index.find(_path, video: video, allowGeneric: generic);
+  Future<String?> find() =>
+      _index.findSoon(_path, video: video, allowGeneric: generic);
+}
+
 /// An item of the core whose local picture is looked up when it is asked
 /// for (UI-076). A list of the library holds every film, and the picture of
-/// each is a folder listing on the UI isolate: 5000 films in folders of their
-/// own took half a second before Home, for the few posters on the screen.
+/// each is a folder to read: 5000 films in folders of their own took half a
+/// second before Home, for the few posters on the screen.
 class _CoreItemView extends LibraryItem {
-  _CoreItemView({
+  const _CoreItemView({
     required super.id,
     required super.kind,
     required super.title,
     required super.filePath,
-    required String? poster,
-    required String? Function()? localPoster,
+    required _BesidePicture? beside,
     super.streamUri,
     super.originalTitle,
     super.year,
     super.overview,
+    super.posterUrl,
     super.backdropUrl,
     super.showId,
     super.season,
@@ -3474,14 +3501,76 @@ class _CoreItemView extends LibraryItem {
     super.addedAt,
     super.versionCount,
     super.unplayable,
-  }) : _localPoster = localPoster,
-       super(posterUrl: poster);
+  }) : _beside = beside;
 
-  final String? Function()? _localPoster;
-
-  /// Found once: the item keeps its picture, a changed folder makes new items.
-  late final String? _poster = super.posterUrl ?? _localPoster?.call();
+  final _BesidePicture? _beside;
 
   @override
-  String? get posterUrl => _poster;
+  String? get posterUrl => storedPosterUrl ?? _beside?.known;
+
+  @override
+  String? get posterFolder => _beside?.folder;
+
+  @override
+  Future<String?> findPoster() async =>
+      storedPosterUrl ?? await _beside?.find();
+
+  /// Another version of the film, with the same picture.
+  @override
+  LibraryItem withFile(
+    String filePath, {
+    String? streamUri,
+    int? durationMs,
+    Unplayable? unplayable,
+  }) => _with(
+    filePath: filePath,
+    streamUri: streamUri,
+    season: season,
+    episode: episode,
+    durationMs: durationMs ?? this.durationMs,
+    unplayable: unplayable,
+  );
+
+  @override
+  LibraryItem renumbered(int? season, int? episode) => _with(
+    filePath: filePath,
+    streamUri: streamUri,
+    season: season,
+    episode: episode,
+    durationMs: durationMs,
+    unplayable: unplayable,
+  );
+
+  LibraryItem _with({
+    required String filePath,
+    required String? streamUri,
+    required int? season,
+    required int? episode,
+    required int? durationMs,
+    required Unplayable? unplayable,
+  }) => _CoreItemView(
+    beside: _beside,
+    id: id,
+    kind: kind,
+    title: title,
+    filePath: filePath,
+    streamUri: streamUri,
+    originalTitle: originalTitle,
+    year: year,
+    overview: overview,
+    posterUrl: storedPosterUrl,
+    backdropUrl: backdropUrl,
+    showId: showId,
+    season: season,
+    episode: episode,
+    artist: artist,
+    album: album,
+    trackNumber: trackNumber,
+    durationMs: durationMs,
+    matchConfidence: matchConfidence,
+    tmdbId: tmdbId,
+    addedAt: addedAt,
+    versionCount: versionCount,
+    unplayable: unplayable,
+  );
 }

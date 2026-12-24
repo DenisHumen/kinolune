@@ -20,6 +20,7 @@ import 'artwork.dart';
 import 'card_preview.dart';
 import 'empty_art.dart';
 import 'focusable.dart';
+import 'local_pictures.dart';
 import 'tv_idle.dart';
 import 'watched_art.dart';
 import 'watched_dim.dart';
@@ -154,7 +155,7 @@ class PosterCard extends StatelessWidget {
                   watched: watched,
                   highlighted: active,
                   child: Artwork(
-                    url: item.posterUrl,
+                    url: posterOf(context, item),
                     seed: item.id,
                     style: ArtStyle.poster,
                     title: item.title,

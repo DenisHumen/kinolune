@@ -22,6 +22,7 @@ import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/local_pictures.dart';
 import 'profile_avatar.dart';
 import 'profile_picker.dart';
 
@@ -210,7 +211,8 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                                 key: ValueKey('just-watch-fav-${item.id}'),
                                 autofocus: takeFirst(),
                                 seed: item.id,
-                                imageUrl: item.backdropUrl ?? item.posterUrl,
+                                imageUrl:
+                                    item.backdropUrl ?? posterOf(context, item),
                                 title: item.title,
                                 subtitle: item.year == null
                                     ? null

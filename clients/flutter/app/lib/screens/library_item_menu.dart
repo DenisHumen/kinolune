@@ -55,6 +55,7 @@ import '../trakt/trakt_link.dart';
 import '../widgets/artwork.dart';
 import '../widgets/format.dart' show episodeCode;
 import '../widgets/k_overlays.dart';
+import '../widgets/local_pictures.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/undo_snack.dart';
 import 'detail_sections.dart' show TechInfoSection;
@@ -224,17 +225,19 @@ Future<void> showLibraryItemMenu(
     onPreviewTap: () =>
         unawaited(_openDetails(context, services.library, item, show)),
     preview: LongPressMenuPreview(
-      art: Artwork(
-        // The art of the card it rose from: an episode without its own
-        // still shows its show's (home_feed, home_screen).
-        url:
-            item.backdropUrl ??
-            show?.backdropUrl ??
-            item.posterUrl ??
-            show?.posterUrl,
-        seed: item.id,
-        style: ArtStyle.backdrop,
-        title: item.title,
+      art: Builder(
+        builder: (context) => Artwork(
+          // The art of the card it rose from: an episode without its own
+          // still shows its show's (home_feed, home_screen).
+          url:
+              item.backdropUrl ??
+              show?.backdropUrl ??
+              posterOf(context, item) ??
+              posterOf(context, show),
+          seed: item.id,
+          style: ArtStyle.backdrop,
+          title: item.title,
+        ),
       ),
       title: item.title,
       subtitle: episode

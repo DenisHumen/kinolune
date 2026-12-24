@@ -15,6 +15,7 @@ import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/focusable.dart';
+import '../widgets/local_pictures.dart';
 import 'trailer_controller.dart';
 
 /// Key of the «Трейлер» button (tests).
@@ -183,7 +184,7 @@ class TrailerFrame extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     Artwork(
-                      url: item.backdropUrl ?? item.posterUrl,
+                      url: item.backdropUrl ?? posterOf(context, item),
                       seed: item.id,
                       style: ArtStyle.backdrop,
                     ),

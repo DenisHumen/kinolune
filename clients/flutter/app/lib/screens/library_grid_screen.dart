@@ -38,6 +38,7 @@ import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart' show showKSheet;
 import '../widgets/k_panel.dart';
 import '../widgets/liquid_tabs.dart';
+import '../widgets/local_pictures.dart';
 import '../widgets/named_field.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
@@ -1677,7 +1678,7 @@ class _ListRow extends StatelessWidget {
                     watched: b?.state == WatchState.watched,
                     highlighted: focused,
                     child: Artwork(
-                      url: item.posterUrl,
+                      url: posterOf(context, item),
                       seed: item.id,
                       style: ArtStyle.poster,
                       title: item.title,

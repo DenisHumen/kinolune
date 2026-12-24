@@ -457,7 +457,8 @@ Future<void> openTrailerFullScreen(
             title: t.name.isEmpty
                 ? item.title
                 : '${item.title}  ${t.name}', // l10n-ignore
-            artworkUri: item.backdropUrl ?? item.posterUrl,
+            artworkUri: item.backdropUrl,
+            artworkLater: () => item.posterUrl,
             durationMs: t.extra?.durationMs,
           ),
           engineFactory: services.playerEngineFactory,

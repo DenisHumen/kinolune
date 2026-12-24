@@ -60,6 +60,7 @@ import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/liquid_tabs.dart';
+import '../widgets/local_pictures.dart';
 import '../widgets/watched_art.dart';
 import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
@@ -461,6 +462,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
       seasons.length > 1
           ? seasonArt(
               show: show,
+              showPoster: posterOf(context, show),
               details: details,
               episodes: eps,
               season: season,

@@ -24,6 +24,7 @@ import '../screens/home_feed.dart';
 import '../services/app_services.dart';
 import '../widgets/artwork.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/local_pictures.dart';
 
 /// A started film or episode on the widget.
 @immutable
@@ -227,6 +228,12 @@ class ContinueWidget {
     _profile = profile;
     _row = HomeFeed(services.library, hidden: services.continueHidden)
         .continueRow()
+        .asyncMap((row) async {
+          await findPosters([
+            for (final e in row.take(limit)) ...[e.show, e.item],
+          ]);
+          return row;
+        })
         .listen(
           (row) {
             _cards = continueCards(row);

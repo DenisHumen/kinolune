@@ -38,6 +38,7 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/hero_art.dart';
+import '../widgets/local_pictures.dart';
 import 'season_art.dart';
 import '../widgets/k_panel.dart';
 
@@ -635,7 +636,7 @@ class DetailBackdrop extends StatelessWidget {
     final compact = phone && screen.height > screen.width;
     // DSN-040: edge to edge at any window shape; a narrower picture is
     // continued in its own colours (a poster when there is no backdrop).
-    final a = this.art ?? DetailArt.of(item);
+    final a = this.art ?? DetailArt.of(context, item);
     final art = ArtCrossFade(
       artKey: a.backdropUrl ?? a.posterUrl,
       child: HeroArt(
@@ -746,6 +747,7 @@ class DetailPoster extends StatelessWidget {
     final d = KDensity.of(context);
     final w = d.isTv ? 170.0 : 200.0;
     final radius = BorderRadius.circular(d.cardRadius);
+    final url = this.url ?? posterOf(context, item);
     return Container(
       key: const ValueKey('detail-poster'),
       width: w,
@@ -765,9 +767,9 @@ class DetailPoster extends StatelessWidget {
           aspectRatio: 2 / 3,
           child: ExcludeSemantics(
             child: ArtCrossFade(
-              artKey: url ?? item.posterUrl,
+              artKey: url,
               child: Artwork(
-                url: url ?? item.posterUrl,
+                url: url,
                 seed: item.id,
                 style: ArtStyle.poster,
                 title: item.title,
@@ -847,7 +849,7 @@ class DetailArtTint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = item.posterUrl ?? item.backdropUrl;
+    final url = posterOf(context, item) ?? item.backdropUrl;
     if (url == null || url.isEmpty) return child;
     if (url.startsWith(kDemoArtScheme)) {
       return KBackdropTint(
@@ -1154,7 +1156,8 @@ Future<void> playExtra(
         request: PlayRequest(
           uri: extra.playbackUri,
           title: '${item.title}  ${extra.title}',
-          artworkUri: item.backdropUrl ?? item.posterUrl,
+          artworkUri: item.backdropUrl,
+          artworkLater: () => item.posterUrl,
           durationMs: extra.durationMs,
         ),
         engineFactory: services.playerEngineFactory,

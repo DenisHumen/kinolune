@@ -18,7 +18,8 @@ class PlayRequest {
     this.artist,
     this.album,
     this.albumId,
-    this.artworkUri,
+    String? artworkUri,
+    this.artworkLater,
     this.durationMs,
     this.subtitles,
     this.seriesKey,
@@ -33,7 +34,7 @@ class PlayRequest {
     this.audioFormat,
     this.angles = const [],
     this.streamLanguages = const {},
-  });
+  }) : _artworkUri = artworkUri;
 
   /// File path, `file://` URI or any URI libmpv understands.
   final String uri;
@@ -56,7 +57,12 @@ class PlayRequest {
   final String? albumId;
 
   /// Music: cover art (file path or http(s) URL).
-  final String? artworkUri;
+  String? get artworkUri => _artworkUri ?? artworkLater?.call();
+  final String? _artworkUri;
+
+  /// The cover while the app may still be looking for it (UI-076): asked
+  /// each time it is shown, null until it is found.
+  final String? Function()? artworkLater;
 
   /// Known duration (e.g. from the library) for display before the file opens.
   final int? durationMs;
@@ -144,7 +150,8 @@ class PlayRequest {
     artist: artist,
     album: album,
     albumId: albumId,
-    artworkUri: artworkUri,
+    artworkUri: _artworkUri,
+    artworkLater: artworkLater,
     durationMs: durationMs,
     subtitles: subtitles,
     seriesKey: seriesKey,

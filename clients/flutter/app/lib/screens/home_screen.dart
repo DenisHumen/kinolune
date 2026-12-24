@@ -34,6 +34,7 @@ import '../twitch/twitch_service.dart' show TwitchPlayTarget;
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/local_pictures.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
 import 'file_browser_screen.dart';
@@ -428,7 +429,7 @@ class _HomeScreenState extends State<HomeScreen> {
             itemBuilder: (context, i) => AlbumCard(
               width: d.albumWidth,
               seed: albums[i].artSeed,
-              artUrl: albums[i].artUrl,
+              artUrl: posterOf(context, albums[i].artItem),
               title: albums[i].title,
               subtitle: albums[i].artist,
               onTap: () => playTracks(context, albums[i].tracks, 0),

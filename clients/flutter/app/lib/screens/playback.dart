@@ -322,7 +322,8 @@ Future<PlayRequest> _request(
         ? '${episodeCode(l, item)}  ${item.title}'
         : item.title,
     startPositionMs: startMs,
-    artworkUri: item.backdropUrl ?? item.posterUrl,
+    artworkUri: item.backdropUrl,
+    artworkLater: () => item.posterUrl,
     durationMs: item.durationMs,
     subtitles: await sidecarSubtitles(services.library, item),
     subtitleSearch: subtitleSearchFor(
@@ -713,7 +714,7 @@ void playTracks(BuildContext context, List<LibraryItem> tracks, int index) {
         title: t.title,
         artist: t.artist,
         album: t.album,
-        artworkUri: t.posterUrl,
+        artworkLater: () => t.posterUrl,
         durationMs: t.durationMs,
       ),
   ], index: index);
