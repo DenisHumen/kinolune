@@ -20,11 +20,11 @@ availability-dot-*  # UI-053: status dot of a source (decoration), cited as SRC-
 availability-row-*  # UI-053: status line container; its button is availability-fix-*
 availability-sync-paused-*  # UI-053: line of the sync plate, cited as SRC-158
 banner-art-*  # BUG-203: picture of the banner per title (crossfade key), cited as LIB-66
-book-backdrop  # blurred cover under the audiobook player (DSN-030), not interactive
 book-chapter-list  # chapter sheet list view container
 book-chapter-title  # current chapter title text
 book-left  # "time left" status text
 book-player  # book player page scaffold
+book-speed-value  # DSN-054: the speed under the thumb, text
 book-title  # book title text
 browser-breadcrumbs  # container of the breadcrumbs; crumbs cited as browser-crumb-*
 browser-scroll  # scroll view of the file browser
@@ -37,6 +37,8 @@ connection-status-outbox  # UI-053: LAN outbox count text, cited as SRC-158
 connection-status-page  # UI-053: «Состояние подключений» scaffold, cited as SRC-160
 connection-status-sync  # UI-053: section container
 connection-status-targets  # UI-053: section container
+cover-hero-title  # DSN-054: title on the large album or book
+cover-shelf-shape  # DSN-054: quiet plates while the library is read
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
 detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
 downloads-page  # page scaffold of the Downloads screen
@@ -89,7 +91,10 @@ live-upload-guess-text  # text of the guess snack bar (LIB-028); the snack bar i
 live-upload-status-*  # status line inside a grey card (LIB-028); the card is cited as OFF-39
 long-press-menu-section-*  # DSN-038: grey section title of the «•••» menu (text), cited in CARD-60
 media-delete-size  # LIB-029: total size line in the delete confirmation (text, not interactive)
+mini-player  # DSN-054: the mini player itself, cited by now-playing-bar
+mini-player-plate  # DSN-054: surface of the TV mini player, cited as mini-player-tv
 music-header-details  # album/artist header text line (MusicBrainz details)
+music-header-title  # DSN-054: title of an album, artist or list page
 nav-sidebar-panel  # DSN-035: focus group of the sidebar panel (container); tests tell its scroll view from the page
 nav-tabs-lens  # decoration: the mark under the current tab
 nav-tabs-shade  # decoration: the page fades out under the tabs of a phone (DSN-053)
@@ -188,6 +193,7 @@ smb-note  # info box (found / not found notes)
 smb-step  # status text "Step N of 3"
 source-card-*  # per-source card container; its buttons are cited separately
 source-smb-folder  # status text: chosen SMB share/folder in the edit form
+stage-scroll  # DSN-054: scroll view of Now Playing with large text
 subsearch-*  # subtitle search panel view keyed by the file uri
 title-banner-name  # BUG-203: name or logo on the banner, cited as LIB-66
 title-banner-video  # BUG-203: the trailer over the banner, cited as LIB-84
