@@ -314,7 +314,7 @@ func TestPowerCutInRestore(t *testing.T) {
 	for _, kind := range []string{"file", "photos", "media"} {
 		for cut, over := 1, false; !over; cut++ {
 			t.Run(fmt.Sprintf("%s %d", kind, cut), func(t *testing.T) {
-				defer func() { over = over || t.Failed() }()
+				defer func() { over = over || t.Failed() || t.Skipped() }()
 				over = powerCut(t, kind, cut)
 			})
 		}
