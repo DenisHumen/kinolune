@@ -100,5 +100,7 @@ Future<void> debugResetPlusStore() async {
   _billingMade = false;
   _exchange = null;
   _exchangeMade = false;
-  plusEntitlements.clear();
+  plusEntitlements
+    ..unfollowAccount()
+    ..clear();
 }

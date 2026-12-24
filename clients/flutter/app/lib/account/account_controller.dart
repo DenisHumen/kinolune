@@ -28,6 +28,7 @@ import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_purchases/pa_purchases.dart';
 
 import '../config.dart';
+import '../plus/plus_store.dart' show plusEntitlements;
 import '../services/secure_store.dart';
 import 'account_backend.dart';
 import 'device_keys.dart';
@@ -245,9 +246,15 @@ class AccountController extends ChangeNotifier {
   /// Kinolune+ with cloud sync, or the read-only month after it ended. Off:
   /// not one request of cloud sync leaves the device.
   bool get cloudAllowed =>
-      _phase == AccountPhase.signedIn &&
-      _account?.ban == null &&
-      (allowedFeatures.contains('cloud_sync') || _subscription.cloudReadOnly);
+      _inForce && (allows('cloud_sync') || _subscription.cloudReadOnly);
+
+  /// Signed in and not banned.
+  bool get _inForce => _phase == AccountPhase.signedIn && _account?.ban == null;
+
+  /// Whether this account's Kinolune+ gives [feature] now, wherever it came
+  /// from: a store, the web, another device, a gift. Without network the
+  /// last known subscription counts until its end.
+  bool allows(String feature) => _inForce && allowedFeatures.contains(feature);
 
   /// Features `Entitlements` allows now.
   List<String> get allowedFeatures => _entitlements.allowed();
@@ -961,6 +968,7 @@ AccountController sharedAccountController(SecureStore store) {
   final existing = _shared;
   if (existing != null) return existing;
   final c = _shared = AccountController.fromConfig(store);
+  plusEntitlements.followAccount(c, c.allows);
   unawaited(c.restore());
   return c;
 }
