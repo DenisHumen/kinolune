@@ -18,7 +18,8 @@
 // Windows and Linux have no menu bar: their windows keep the plain native
 // title bar (runner), as research 01 §4.10 asks. They get the menu's
 // shortcuts with Ctrl instead of ⌘ ([buildDesktopShortcuts]): Ctrl+1…7 for
-// the sections, Ctrl+F search, Ctrl+, settings, Ctrl+O sources; plus what
+// the sections, Ctrl+F search, Ctrl+, settings, Ctrl+O sources (⇧⌘O on macOS,
+// where ⌘O opens a file, UI-079); plus what
 // those systems have of their own: F11 fullscreen (both) and Ctrl+Q quit
 // (Linux; on Windows that is Alt+F4 of the system). On every desktop the
 // mouse's Back button is Back ([AppMenuBar]).
@@ -39,6 +40,9 @@ import '../screens/about_screen.dart';
 import '../screens/sources_screen.dart';
 import '../services/external_links.dart';
 import '../shell/app_shell.dart';
+import 'app_links.dart';
+import 'open_files.dart' show showOpenProblem;
+import 'open_recent.dart';
 
 /// The menus of iPhone and iPad (ios/Runner/AppMenu.swift).
 const kIosMenuChannel = OptionalMethodChannel('app.kinolune/menu');
@@ -150,6 +154,11 @@ abstract class AppMenuActions {
   void openSettings();
   void openAbout();
   void openSources();
+
+  /// UI-079: the open panel, a file opened before, and forgetting them.
+  void openFile();
+  void openRecent(RecentFile file);
+  void clearRecent();
   void search();
   void back();
   void closeWindow();
@@ -209,6 +218,26 @@ class ShellMenuActions implements AppMenuActions {
 
   @override
   void openSources() => _pushSettings(const SourcesScreen());
+
+  @override
+  void openFile() => unawaited(OpenRecent.instance.pick().then(_play));
+
+  @override
+  void openRecent(RecentFile file) => unawaited(_openRecent(file));
+
+  Future<void> _openRecent(RecentFile file) async {
+    final uri = await OpenRecent.instance.open(file);
+    if (uri != null) return _play([uri]);
+    final shell = _shell;
+    if (shell == null || !shell.mounted) return;
+    showOpenProblem(shell, shell.context.l10n.openFilesMissing);
+  }
+
+  void _play(List<String> files) =>
+      AppLink.fromArguments(files).forEach(AppLinkQueue.instance.add);
+
+  @override
+  void clearRecent() => unawaited(OpenRecent.instance.clear());
 
   @override
   void search() => _shell?.openSearch();
@@ -391,17 +420,24 @@ List<PlatformMenuItem> _system(List<PlatformProvidedMenuItemType> types) {
   return [if (members.isNotEmpty) PlatformMenuItemGroup(members: members)];
 }
 
-SingleActivator _cmd(LogicalKeyboardKey key, {bool alt = false}) =>
-    SingleActivator(key, meta: true, alt: alt);
+const _typed = SelectionChangedCause.keyboard;
+
+SingleActivator _cmd(
+  LogicalKeyboardKey key, {
+  bool alt = false,
+  bool shift = false,
+}) => SingleActivator(key, meta: true, alt: alt, shift: shift);
 
 /// The menus of the menu bar. [sections] are those of the navigation now;
 /// with [enabled] false (no shell yet) the app's own items are disabled.
+/// Without [recents] there is no «Open Recent» (UI-079).
 /// [covered]: the shell is under the player or a dialog, so its sections
 /// are off; the track panels need the player there.
 List<PlatformMenuItem> buildAppMenus({
   required AppLocalizations l,
   required AppMenuActions actions,
   required List<Section> sections,
+  List<RecentFile>? recents,
   bool enabled = true,
   bool covered = false,
   MenuPlayback playback = MenuPlayback.none,
@@ -450,11 +486,42 @@ List<PlatformMenuItem> buildAppMenus({
       role: AppMenuRole.file,
       label: l.menuFile,
       menus: [
+        // The panel is the Mac's (macos/Runner/OpenFiles.swift).
+        if (!ios)
+          PlatformMenuItemGroup(
+            members: [
+              PlatformMenuItem(
+                label: l.menuOpen,
+                shortcut: _cmd(LogicalKeyboardKey.keyO),
+                onSelected: enabled ? actions.openFile : null,
+              ),
+              if (enabled && recents != null)
+                PlatformMenu(
+                  label: l.menuOpenRecent,
+                  menus: [
+                    if (recents.isNotEmpty)
+                      PlatformMenuItemGroup(
+                        members: [
+                          for (final f in recents)
+                            PlatformMenuItem(
+                              label: f.name,
+                              onSelected: () => actions.openRecent(f),
+                            ),
+                        ],
+                      ),
+                    PlatformMenuItem(
+                      label: l.menuClearRecent,
+                      onSelected: recents.isEmpty ? null : actions.clearRecent,
+                    ),
+                  ],
+                ),
+            ],
+          ),
         PlatformMenuItemGroup(
           members: [
             PlatformMenuItem(
               label: l.menuSources,
-              shortcut: _cmd(LogicalKeyboardKey.keyO),
+              shortcut: _cmd(LogicalKeyboardKey.keyO, shift: true),
               onSelected: on(actions.openSources),
             ),
             PlatformMenuItem(
@@ -476,6 +543,57 @@ List<PlatformMenuItem> buildAppMenus({
           ),
       ],
     ),
+    // BUG-273: on a real Mac the text fields do not get ⌘A, ⌘C and the
+    // rest by themselves; the standard Edit menu brings them there.
+    // iPadOS has its own Edit menu.
+    if (!ios)
+      PlatformMenu(
+        label: l.menuEdit,
+        menus: [
+          PlatformMenuItemGroup(
+            members: [
+              PlatformMenuItem(
+                label: l.menuUndo,
+                shortcut: _cmd(LogicalKeyboardKey.keyZ),
+                onSelectedIntent: const UndoTextIntent(_typed),
+              ),
+              PlatformMenuItem(
+                label: l.menuRedo,
+                shortcut: const SingleActivator(
+                  LogicalKeyboardKey.keyZ,
+                  meta: true,
+                  shift: true,
+                ),
+                onSelectedIntent: const RedoTextIntent(_typed),
+              ),
+            ],
+          ),
+          PlatformMenuItemGroup(
+            members: [
+              PlatformMenuItem(
+                label: l.menuCut,
+                shortcut: _cmd(LogicalKeyboardKey.keyX),
+                onSelectedIntent: const CopySelectionTextIntent.cut(_typed),
+              ),
+              PlatformMenuItem(
+                label: l.menuCopy,
+                shortcut: _cmd(LogicalKeyboardKey.keyC),
+                onSelectedIntent: CopySelectionTextIntent.copy,
+              ),
+              PlatformMenuItem(
+                label: l.menuPaste,
+                shortcut: _cmd(LogicalKeyboardKey.keyV),
+                onSelectedIntent: const PasteTextIntent(_typed),
+              ),
+              PlatformMenuItem(
+                label: l.menuSelectAll,
+                shortcut: _cmd(LogicalKeyboardKey.keyA),
+                onSelectedIntent: const SelectAllTextIntent(_typed),
+              ),
+            ],
+          ),
+        ],
+      ),
     AppMenu(
       role: AppMenuRole.view,
       label: l.menuView,
@@ -773,13 +891,15 @@ class AppMenuBar extends StatelessWidget {
   }
 
   Widget _menuBar(AppMenuModel m, AppMenuActions a) {
+    final recents = OpenRecent.instance;
     return ListenableBuilder(
-      listenable: m,
+      listenable: Listenable.merge([m, recents]),
       builder: (context, child) => PlatformMenuBar(
         menus: buildAppMenus(
           l: context.l10n,
           actions: a,
           sections: m.sections,
+          recents: recents.files,
           enabled: m.shell != null,
           covered: m.covered,
           playback: _MenuPlaybackState.of(context),

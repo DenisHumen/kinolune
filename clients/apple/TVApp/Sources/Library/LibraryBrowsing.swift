@@ -81,6 +81,21 @@ struct HomeContent: Equatable, Sendable {
         let candidates = continueWatching + recentMovies + recentShows
         return candidates.first { $0.backdropURL != nil } ?? candidates.first
     }
+
+    /// Item of the plaque and the backdrop: the focused card as the rows
+    /// have it now, else the hero.
+    func shown(focused: TVItem?) -> TVItem? {
+        (continueWatching + recentMovies + recentShows).current(focused) ?? hero
+    }
+}
+
+extension [TVItem] {
+    /// `item` as this list has it now (BUG-261: a card that keeps the focus
+    /// keeps the value it had then); nil when it is gone.
+    func current(_ item: TVItem?) -> TVItem? {
+        guard let item else { return nil }
+        return first { $0.id == item.id }
+    }
 }
 
 /// Read access to the library. Calls block on the database: run them off

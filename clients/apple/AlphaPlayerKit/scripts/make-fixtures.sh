@@ -12,6 +12,9 @@
 #   picture, AAC (eng, default) + AAC (rus), mov_text (eng, not default),
 #   +faststart; the tracks of one type share an alternate group, so
 #   AVFoundation lists them as media selection options
+#   hevc-hvc1.mp4, hevc-hev1.mp4  the same HEVC under both marks
+#   rotated.mp4  contract-1.mp4 marked to be shown turned by 90 degrees;
+#   interlaced.mkv, progressive.mkv  6 s of MPEG-2 (BUG-265)
 #   external.srt
 #   subtitles/      ass.mkv, pgs.mkv, … (needs python3 and DejaVu Sans)
 
@@ -92,6 +95,16 @@ for tag in hvc1 hev1; do
     -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=6" \
     "${hevc[@]}" -pix_fmt yuv420p -tag:v "$tag" -c:a aac -b:a 96k \
     -movflags +faststart -shortest "$out/hevc-$tag.mp4"
+done
+# BUG-265: a phone film shot upright, and a DVD picture in half-frames.
+ffmpeg -hide_banner -nostdin -loglevel error -y -display_rotation 90 \
+  -i "$out/contract-1.mp4" -map 0:v -map 0:a:0 -c copy -movflags +faststart "$out/rotated.mp4"
+fields=(-vf "tinterlace=interleave_top,fieldorder=tff" -flags +ilme+ildct)
+for name in interlaced progressive; do
+  [[ $name == interlaced ]] || fields=(-r 25)
+  ffmpeg -hide_banner -nostdin -loglevel error -y \
+    -f lavfi -i "testsrc2=size=720x576:rate=50:duration=6" \
+    "${fields[@]}" -c:v mpeg2video -b:v 4M "$out/$name.mkv"
 done
 rm -f "$out/embedded.srt"
 

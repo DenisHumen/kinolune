@@ -104,6 +104,9 @@ List<PlayRequest> _tracks(int n) => [
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // The same calls on every computer the tests run on.
+  setUp(() => debugRunnerFullscreen = false);
+  tearDown(() => debugRunnerFullscreen = null);
 
   group('SystemMediaSession', () {
     test('the newest claim is shown; releasing it brings the older back', () {
@@ -288,10 +291,16 @@ void main() {
       await other.play(_tracks(2));
       await music.restore(other.snapshot());
       expect(s.updates, isEmpty);
-      music.resume();
+      // The button of a gamepad, Play in the menu bar of a Mac (BUG-287).
+      s.media.togglePlay();
       await Future<void>.delayed(Duration.zero);
       expect(s.updates, isNotEmpty);
+      expect(s.lastUpdate['playing'], true);
+      s.media.togglePlay();
+      await Future<void>.delayed(Duration.zero);
+      expect(music.playing, isFalse);
       music.dispose();
+      s.media.togglePlay(); // nobody to play: nothing happens
       other.dispose();
     });
   });

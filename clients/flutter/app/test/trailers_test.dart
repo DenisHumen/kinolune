@@ -13,6 +13,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -166,6 +167,7 @@ late _FakePlatform _platform;
 Future<(AppServices, FakeLibrary)> _services({
   Map<String, String> prefs = const {},
   PlayerEngineFactory? engines,
+  FakeProfiles? profiles,
 }) async {
   final lib = FakeLibrary.items(
     [_own, _online],
@@ -177,6 +179,7 @@ Future<(AppServices, FakeLibrary)> _services({
     library: lib,
     secureStore: MemorySecureStore(),
     preferences: p,
+    profileStore: profiles,
     playerEngineFactory: engines ?? ({bool video = true}) => FakePlayerEngine(),
     clock: () => _now,
   );
@@ -330,6 +333,36 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await settle(t, 2);
     expect(banner.playing, isTrue);
+
+    // BUG-263: a Mac's window is closed, the app stays.
+    final closed = SystemPip.instance.windowClosed;
+    addTearDown(() => closed.value = false);
+    closed.value = true;
+    expect(banner.playing, isFalse, reason: 'no window');
+    closed.value = false;
+    expect(banner.playing, isTrue);
+    await _close(t);
+  });
+
+  // BUG-270: the shell keeps the page alive behind the other section.
+  testWidgets('pauses while another section of the shell is open', (t) async {
+    final (s, _) = await _services();
+    await _open(t, s, 'Arrival');
+    await settle(t, 12);
+    final banner = _platform.banner!;
+    expect(banner.playing, isTrue);
+
+    Future<void> section(String name) async {
+      await t.tap(find.text(name).first);
+      await settle(t, 6);
+    }
+
+    await section('Settings');
+    expect(find.byType(MovieDetailScreen), findsNothing);
+    expect(banner.playing, isFalse, reason: 'another section is open');
+    await section('Movies');
+    expect(find.byType(MovieDetailScreen), findsOneWidget);
+    expect(banner.playing, isTrue);
     await _close(t);
   });
 
@@ -368,6 +401,9 @@ void main() {
     expect(full.muted, isFalse, reason: 'full screen has sound');
     expect(full.playing, isTrue);
     await capture(t, 'full_screen_online');
+    // BUG-263: a Mac's window was closed, the app stays.
+    SystemPip.instance.dismissals.value++;
+    expect(full.playing, isFalse);
     // BUG-140: Esc on a computer goes back to the page.
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(t, 6);
@@ -389,6 +425,44 @@ void main() {
     expect(_platform.surfaces, isEmpty);
     await _close(t);
   });
+
+  for (final (what, profile, asked) in [
+    (
+      'a restricted profile: the core is asked without internet',
+      const LibraryProfile(
+        id: 1,
+        syncId: 'kid',
+        name: 'Kid',
+        maxAge: 12,
+        isRestricted: true,
+      ),
+      [('m-online', false)],
+    ),
+    (
+      'a profile without artwork: no trailer at all',
+      const LibraryProfile(
+        id: 1,
+        syncId: 'kid',
+        name: 'Kid',
+        hideArtwork: true,
+        isRestricted: true,
+      ),
+      <(String, bool)>[],
+    ),
+  ]) {
+    testWidgets('$what (BUG-297)', (t) async {
+      final (s, lib) = await _services(
+        profiles: FakeProfiles(profiles: [profile]),
+      );
+      expect(s.profileControl.restricted, isTrue);
+      await _open(t, s, 'Dune');
+      await settle(t, 20);
+      expect(lib.trailerRequests, asked);
+      expect(find.byKey(trailerButtonKey), findsNothing);
+      expect(_platform.surfaces, isEmpty);
+      await _close(t);
+    });
+  }
 
   testWidgets('online trailer plays in a frame nothing covers', (t) async {
     final (s, _) = await _services();

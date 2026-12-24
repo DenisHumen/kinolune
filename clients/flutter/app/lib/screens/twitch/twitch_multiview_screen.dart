@@ -644,6 +644,9 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
   @override
   void initState() {
     super.initState();
+    // BUG-263: a Mac's window was closed and the app stays: nothing is heard
+    // until the window is back.
+    SystemPip.instance.windowClosed.addListener(_sync);
     controller = MultiviewController(widget.logins, max: widget.max)
       ..addListener(_changed);
     _sync();
@@ -697,8 +700,9 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
     }
     _streams.removeWhere((k, _) => !logins.contains(k));
     final heard = controller.audioLogin;
+    final silent = SystemPip.instance.windowClosed.value;
     for (final login in logins) {
-      final muted = login != heard;
+      final muted = login != heard || silent;
       final quality = controller.qualityOf(login);
       final s = _streams[login];
       if (s == null) {
@@ -714,6 +718,7 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
 
   @override
   void dispose() {
+    SystemPip.instance.windowClosed.removeListener(_sync);
     final announced = _announced;
     if (announced != null) _watch?.stopWatching(login: announced);
     controller.dispose();
