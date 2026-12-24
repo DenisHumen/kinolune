@@ -4,6 +4,7 @@
 // says why the video stopped, and the player knows whose full screen it is.
 import 'dart:io' show Platform;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -261,6 +262,32 @@ void main() {
       await t.sendKeyEvent(key);
       await t.pumpAndSettle();
     }
+
+    testWidgets('BUG-290: a double click switches it anywhere on the picture, '
+        'a double tap on a side seeks', (t) async {
+      final h = _Harness();
+      await h.open(t);
+      final r = t.getRect(find.byKey(const ValueKey('osd-video')));
+      final left = Offset(r.left + r.width * 0.1, r.center.dy);
+      Future<void> twice(PointerDeviceKind kind) async {
+        await t.tapAt(left, kind: kind);
+        await t.pump(const Duration(milliseconds: 80));
+        await t.tapAt(left, kind: kind);
+        await t.pumpAndSettle();
+      }
+
+      h.engine.calls.clear();
+      await twice(PointerDeviceKind.mouse);
+      expect(window, [enter]);
+      await twice(PointerDeviceKind.mouse);
+      expect(window, [enter, leave]);
+      expect(h.engine.calls.where((c) => c.startsWith('seek')), isEmpty);
+
+      await twice(PointerDeviceKind.touch);
+      expect(window, [enter, leave]);
+      expect(h.engine.calls.where((c) => c.startsWith('seek')), isNotEmpty);
+      await _close(t);
+    }, skip: skip);
 
     testWidgets('the app takes over the player\'s own (TV mode turned on '
         'during the film)', (t) async {
