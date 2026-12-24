@@ -63,6 +63,104 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertTrue(model.settingsLocked)
     }
 
+    // BUG-261: the lists of the profile before are on the screens until the
+    // library is read again: the gate stays that long, and nothing pressed
+    // meanwhile takes it away.
+    func testTheGateStaysUntilTheNewProfileIsRead() async {
+        let model = await model()
+        await model.choose(profile(FixtureProfiles.guestID, in: model))
+        model.showPicker()
+        var during: ProfileModel.Gate?
+        model.onProfileChanged = {
+            model.cancel()
+            await model.choose(model.profiles.first { $0.id == FixtureProfiles.guestID }!)
+            during = model.gate
+        }
+        await model.choose(profile(FixtureProfiles.kidID, in: model))
+        XCTAssertEqual(during, .picker(cancellable: true))
+        XCTAssertNil(model.gate)
+        XCTAssertEqual(model.active?.id, FixtureProfiles.kidID)
+    }
+
+    // BUG-261: the app left while the new profile is read: App Lock stays.
+    func testAppLockThatComesUpDuringASwitchStays() async throws {
+        let model = await model(appLock: true)
+        await model.submit(FixtureProfiles.parentPin, for: try XCTUnwrap(pinRequest(model)))
+        model.onProfileChanged = { model.enteredBackground() }
+        await model.choose(profile(FixtureProfiles.guestID, in: model))
+        let lock = try XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(lock.purpose, .appLock)
+        XCTAssertEqual(model.active?.id, FixtureProfiles.guestID)
+        // The choice is made: the PIN opens the app, not the picker.
+        await model.submit(FixtureProfiles.parentPin, for: lock)
+        XCTAssertNil(model.gate)
+    }
+
+    // BUG-261: the library did not open at launch: the load that opens it
+    // asks App Lock, before any list is on the screens.
+    func testALibraryThatOpensLaterIsLockedToo() async {
+        final class Tries: @unchecked Sendable {
+            private let lock = NSLock()
+            private var count = 0
+            var isFirst: Bool {
+                lock.withLock {
+                    count += 1
+                    return count == 1
+                }
+            }
+        }
+        struct Broken: Error {}
+        let tries = Tries()
+        let browse = BrowseModel {
+            if tries.isFirst { throw Broken() }
+            return FixtureLibrary(profiles: .household(kidActive: true))
+        }
+        let model = ProfileModel(defaults: defaults(appLock: true))
+        model.follow(browse)
+        await browse.load()
+        guard case .failed = browse.phase else { return XCTFail("\(browse.phase)") }
+        XCTAssertFalse(model.started)
+
+        let start = browse.onOpened
+        var phase: BrowseModel.Phase?
+        browse.onOpened = { service in
+            await start?(service)
+            phase = browse.phase
+        }
+        await browse.load()
+        XCTAssertNotEqual(phase, .ready)
+        XCTAssertEqual(browse.phase, .ready)
+        XCTAssertTrue(model.started)
+        XCTAssertEqual(pinRequest(model)?.purpose, .appLock)
+        XCTAssertTrue(model.settingsLocked)
+
+        // Later loads ask nothing again.
+        await model.submit(FixtureProfiles.kidPin, for: pinRequest(model)!)
+        let gate = model.gate
+        await browse.load()
+        XCTAssertEqual(model.gate, gate)
+    }
+
+    // BUG-261: two loads at once (the launch and the return to the app):
+    // neither goes on to the lists before App Lock is up.
+    func testOverlappingLoadsBothWaitForTheLock() async {
+        let browse = BrowseModel { FixtureLibrary() }
+        let model = ProfileModel(defaults: defaults(appLock: true))
+        model.follow(browse)
+        let service = FixtureProfiles.household()
+        let loads = (0 ..< 2).map { _ in
+            Task { () -> Bool in
+                await browse.onOpened?(service)
+                return model.gate != nil
+            }
+        }
+        for load in loads {
+            let locked = await load.value
+            XCTAssertTrue(locked)
+        }
+        XCTAssertEqual(pinRequest(model)?.purpose, .appLock)
+    }
+
     func testLeavingAKidProfileAsksTheParentPinFirst() async {
         let model = await model(.household(kidActive: true))
         await model.choose(profile(FixtureProfiles.guestID, in: model))

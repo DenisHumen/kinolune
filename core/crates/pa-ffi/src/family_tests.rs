@@ -390,6 +390,7 @@ fn a_phone_sets_up_the_tv() {
             account_id: ACCOUNT.into(),
             service_token: TOKEN.into(),
             store: Arc::clone(&phone_store),
+            heard: None,
         };
         phone_cloud.round(&catalog, &*phone, access).unwrap()
     };

@@ -235,6 +235,9 @@ pub struct CoreCloudSync {
     pub read_only: bool,
     /// Own changes not in the cloud yet.
     pub pending: i64,
+    /// The server asked to be left alone this long (BUG-246): no round
+    /// before that.
+    pub retry_after_ms: Option<i64>,
 }
 
 impl From<pa_catalog::CloudSyncStatus> for CoreCloudSync {
@@ -246,6 +249,9 @@ impl From<pa_catalog::CloudSyncStatus> for CoreCloudSync {
             devices: u32::try_from(s.devices).unwrap_or(u32::MAX),
             read_only: s.read_only,
             pending: i64::try_from(s.pending).unwrap_or(i64::MAX),
+            retry_after_ms: s
+                .retry_after_ms
+                .map(|ms| i64::try_from(ms).unwrap_or(i64::MAX)),
         }
     }
 }
@@ -988,12 +994,15 @@ impl CoreSync {
     /// with a Kinolune+ service token for `sync` the app got for
     /// `account_id`; every request is signed by this device's key. The app
     /// calls it when it comes to the front, after local changes, and every
-    /// few minutes (SUB-012).
+    /// few minutes (SUB-012). `heard`: the last number of the open event
+    /// stream, so that the round asks only for what changed (BUG-246);
+    /// `None` without a stream and for the rounds that look at everything.
     pub fn cloud_sync_now(
         &self,
         base_url: String,
         account_id: String,
         service_token: String,
+        heard: Option<i64>,
     ) -> SyncResult<CoreCloudSync> {
         if !allowed_backend(&base_url) {
             return Err(CoreSyncError {
@@ -1010,6 +1019,7 @@ impl CoreSync {
             account_id,
             service_token,
             store,
+            heard,
         };
         Ok(self
             .cloud
