@@ -202,6 +202,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   ),
                                   OnboardingStep.sources => _SourcesStep(
                                     fit: fit,
+                                    height: room.maxHeight - top - bottom,
                                     moon: _moon,
                                     onServerReady: widget.onFinish,
                                   ),
@@ -284,6 +285,9 @@ class _TopRow extends StatelessWidget {
         4,
       ),
       child: Row(
+        // What large text leaves free lies between, the way out stays at the
+        // edge.
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           // Aligned rather than stretched: the text's own box for screen
           // readers and the contrast audit.
@@ -764,11 +768,15 @@ ManagedSource? _sourceOf(List<ManagedSource> sources, DiscoveredSource found) {
 class _SourcesStep extends StatefulWidget {
   const _SourcesStep({
     required this.fit,
+    required this.height,
     required this.moon,
     this.onServerReady,
   });
 
   final _Fit fit;
+
+  /// Of the page between the rows of buttons.
+  final double height;
   final _MoonOf moon;
 
   /// SRV-021: the own server was set up and the user went on to the
@@ -964,7 +972,7 @@ class _SourcesStepState extends State<_SourcesStep> {
               ),
             ],
           ),
-          const _ScanLine(),
+          const _ScanLine(inset: 4),
         ],
       ),
     );
@@ -997,26 +1005,36 @@ class _SourcesStepState extends State<_SourcesStep> {
           fit.size.width * .22,
         )
         .clamp(72.0, 320.0);
+    // Each side stands in the middle of the page, not of the longer side: a
+    // long list must not push the question out of sight, no remote could
+    // scroll back to it.
+    Widget middle(List<Widget> children, CrossAxisAlignment cross) =>
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: math.max(0, widget.height)),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: cross,
+            children: children,
+          ),
+        );
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
           flex: 9,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // The moon has room round it in its own box: moved so that it
-              // starts where the words do.
-              Transform.translate(
-                offset: Offset(-side * .08, 0),
-                child: widget.moon(side, seeking: seeking),
-              ),
-              SizedBox(height: d.isTv ? 8 : 16),
-              ...headline,
-            ],
-          ),
+          child: middle([
+            // The moon has room round it in its own box: moved so that it
+            // starts where the words do.
+            Transform.translate(
+              offset: Offset(-side * .08, 0),
+              child: widget.moon(side, seeking: seeking),
+            ),
+            SizedBox(height: d.isTv ? 8 : 16),
+            ...headline,
+          ], CrossAxisAlignment.start),
         ),
         SizedBox(width: d.isTv ? 28 : 56),
-        Expanded(flex: 11, child: lists),
+        Expanded(flex: 11, child: middle([lists], CrossAxisAlignment.stretch)),
       ],
     );
   }
@@ -1144,7 +1162,8 @@ class _FoundRow extends StatelessWidget {
       disc: _SourceDisc(type: source.type, busy: busy, id: added?.id),
       name: source.name,
       nameKey: added == null ? null : ValueKey('onboarding-added-${added.id}'),
-      note: '${sourceTypeLabel(l, source.type)} · ${source.host}',
+      // The dot stays with the kind when the address goes on to a new line.
+      note: '${sourceTypeLabel(l, source.type)}\u00A0· ${source.host}',
       failed: added?.id,
       // One button that stays in place while adding and once added, so the
       // remote's focus is never left on a widget that went away (TV).
@@ -1152,8 +1171,10 @@ class _FoundRow extends StatelessWidget {
         key: addKey,
         focusNode: focusNode,
         primary: main && !d.isTv,
-        // On a phone the name of the source needs the room.
-        icon: added != null
+        // On a phone and on a TV the name of the source needs the room.
+        icon: d.isTv
+            ? null
+            : added != null
             ? Icons.check_rounded
             : (d.isCompact(context) ? null : Icons.add_rounded),
         label: added != null ? l.onboardingFindAdded : l.onboardingFindAdd,
@@ -1282,7 +1303,8 @@ class _SourceRow extends StatelessWidget {
           return Row(
             children: [
               Expanded(child: words),
-              const SizedBox(width: 12),
+              // Room for the line of the focus on a TV.
+              SizedBox(width: KDensity.of(context).isTv ? 20 : 12),
               trailing,
             ],
           );
@@ -1294,9 +1316,12 @@ class _SourceRow extends StatelessWidget {
 
 /// What the scan of the added sources does, in one line.
 class _ScanLine extends StatelessWidget {
-  const _ScanLine({this.centred = false});
+  const _ScanLine({this.centred = false, this.inset = 0});
 
   final bool centred;
+
+  /// Under a list the line starts where its heading does.
+  final double inset;
 
   @override
   Widget build(BuildContext context) {
@@ -1315,7 +1340,7 @@ class _ScanLine extends StatelessWidget {
       text = l.settingsScanUpToDate(p.filesFound);
     }
     return Padding(
-      padding: EdgeInsets.only(left: centred ? 0 : 4, top: 14),
+      padding: EdgeInsets.only(left: inset, top: 14),
       child: Align(
         alignment: centred
             ? Alignment.center

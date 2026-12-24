@@ -39,6 +39,7 @@ import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/plus/plus_store.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
+import 'package:kinolune/widgets/tv_idle.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 import 'package:pa_player/testing.dart';
@@ -110,6 +111,9 @@ Future<void> _load(WidgetTester t) async {
 
 Future<void> _shot(WidgetTester t, String name) async {
   await _load(t);
+  // The page as it is under the hand, not after a while without the remote.
+  TvIdle.reset();
+  await settle(t, 6);
   await capture(t, name);
 }
 
@@ -350,12 +354,14 @@ void main() {
 
     film('achievements, $name', (t) async {
       debugKinolunePlusLaunched = true;
+      debugPlusBillingFactory = () => FakePurchaseBackend(clock: () => demoNow);
       plusEntitlements.value = PlusGrant(
         source: PlusGrantSource.store,
         features: kPlusFeatures.toSet(),
       );
       addTearDown(() {
         debugKinolunePlusLaunched = null;
+        debugPlusBillingFactory = null;
         plusEntitlements.value = PlusGrant.none;
       });
       setSurface(t, size, dpr: dpr);

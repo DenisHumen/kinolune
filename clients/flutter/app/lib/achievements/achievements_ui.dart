@@ -750,7 +750,7 @@ class _Invitation extends StatelessWidget {
                 style: text.bodyLarge?.copyWith(color: KColors.textSecondary),
               ),
               const SizedBox(height: 16),
-              const KinolunePlusAccountSlot(),
+              const KinolunePlusAccountSlot(invite: true),
               const SizedBox(height: 24),
               const AchievementSilhouettes(count: 4),
             ],

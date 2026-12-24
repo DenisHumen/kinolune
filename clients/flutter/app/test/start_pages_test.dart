@@ -11,8 +11,10 @@ import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/plus/plus_store.dart';
 import 'package:kinolune/profiles/profile_avatar.dart';
 import 'package:kinolune/profiles/profiles_screen.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
@@ -23,10 +25,12 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:kinolune/widgets/moon.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 import 'package:pa_player/testing.dart';
+import 'package:pa_purchases/pa_purchases.dart';
 
 import 'support/test_app.dart';
 
@@ -110,6 +114,73 @@ void main() {
     await t.pump();
     expect(find.text(_en.onboardingFindTitle), findsOneWidget);
     await settle(t);
+  });
+
+  // 150 % on a TV: a long list beside the question must not push it under
+  // the buttons, a remote cannot scroll back to it.
+  testWidgets('large text on a TV: the question is whole, the way out stays '
+      'at the edge', (t) async {
+    t.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final s = await _fresh();
+    await s.setLocale(const Locale('ru'));
+    await _open(t, s, ff: FormFactor.tv, size: const Size(960, 540));
+    await t.tap(_key('onboarding-next'));
+    await settle(t);
+    final title = t.getRect(
+      find.text(lookupAppLocalizations(const Locale('ru')).onboardingFindTitle),
+    );
+    expect(
+      title.bottom,
+      lessThanOrEqualTo(t.getRect(_key('onboarding-back')).top),
+    );
+    expect(
+      t.getRect(_key('onboarding-skip')).right,
+      closeTo(t.getRect(_key('onboarding-next')).right, 1),
+    );
+  });
+
+  // A page that invites has its one action, in the middle; the row of the
+  // account in Settings stays a row.
+  testWidgets('the locked achievements offer Kinolune+ with one button', (
+    t,
+  ) async {
+    debugKinolunePlusLaunched = true;
+    // Store builds sell through the store, full ones on the site.
+    debugPlusBillingFactory = FakePurchaseBackend.new;
+    addTearDown(() {
+      debugKinolunePlusLaunched = null;
+      debugPlusBillingFactory = null;
+    });
+    await _open(
+      t,
+      await _fresh(done: true),
+      ff: FormFactor.phone,
+      size: const Size(390, 844),
+    );
+    final buy = _key(
+      AppFlavor.isFull ? 'kinolune-plus-get' : 'kinolune-plus-open',
+    );
+    for (final invite in [true, false]) {
+      t
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => Scaffold(
+                body: SafeArea(
+                  child: KinolunePlusAccountSlot(
+                    checkoutLink: () async => null,
+                    invite: invite,
+                  ),
+                ),
+              ),
+            ),
+          );
+      await settle(t);
+      expect(t.widget<KButton>(buy).lens, invite);
+      expect(_white(t), 1);
+      if (invite) expect(t.getCenter(buy).dx, closeTo(195, 1));
+    }
   });
 
   testWidgets('one moon travels through the steps', (t) async {

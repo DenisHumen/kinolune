@@ -11,6 +11,8 @@ import 'package:pa_purchases/pa_purchases.dart';
 
 import '../l10n/l10n.dart';
 import '../store_payments.dart';
+import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
 import 'account_bound_billing.dart';
 import 'plus_paywall.dart';
 import 'plus_store.dart';
@@ -39,16 +41,23 @@ Future<void> openPlusPaywall(BuildContext context, PurchaseBackend billing) =>
 
 /// "Subscribe" next to the badge in store builds: opens the paywall.
 class PlusStoreButton extends StatelessWidget {
-  const PlusStoreButton({super.key});
+  const PlusStoreButton({super.key, this.lens = false});
+
+  /// The one main action of its page (the locked achievements), not a row of
+  /// the settings.
+  final bool lens;
 
   @override
   Widget build(BuildContext context) {
     final billing = plusStoreBillingForPaywall();
     if (billing == null) return const SizedBox.shrink();
-    return FilledButton(
+    return KButton(
       key: const ValueKey('kinolune-plus-open'),
+      primary: !KDensity.of(context).isTv,
+      lens: lens,
+      icon: lens ? Icons.add_rounded : null,
       onPressed: () => openPlusPaywall(context, billing),
-      child: Text(context.l10n.plusPaywallSubscribe),
+      label: context.l10n.plusPaywallSubscribe,
     );
   }
 }
