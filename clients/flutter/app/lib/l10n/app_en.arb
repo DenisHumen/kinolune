@@ -82,6 +82,8 @@
   "aboutMusicBrainzNotice": "Album, artist and genre data come from MusicBrainz: core data is in the public domain (CC0), genres are under CC BY-NC-SA 3.0. Album covers come from the Cover Art Archive; their rights stay with their owners.",
   "aboutNativeBody": "Shipped as separate shared libraries that you may replace with your own builds. The corresponding source is attached to every release on GitHub.",
   "aboutNativeRecipe": "Build recipe",
+  "aboutNativeRecipeOf": "Build recipe of {name}",
+  "@aboutNativeRecipeOf": {"placeholders": {"name": {"type": "String"}}},
   "aboutNativeSource": "Source",
   "aboutNativeTitle": "Libraries under the LGPL",
   "aboutOpenLibraryHeading": "Audiobook descriptions",
@@ -9536,6 +9538,7 @@
       }
     }
   },
+  "statusLogOpen": "Log",
   "statusLogRefresh": "Refresh",
   "@statusLogRefresh": {
     "description": "Status screen: reload the log."
@@ -9612,6 +9615,7 @@
   "@statusVersionUnknown": {
     "description": "Status screen: value of a version row whose engine is not loaded."
   },
+  "statusVersionsCopy": "Copy versions",
   "statusVersionsTitle": "Versions",
   "@statusVersionsTitle": {
     "description": "Status screen: heading of the versions section."
@@ -9626,6 +9630,7 @@
   "subtitlesColorMagenta": "Magenta",
   "subtitlesColorWhite": "White",
   "subtitlesColorYellow": "Yellow",
+  "subtitlesCustomise": "Customise",
   "subtitlesFont": "Font",
   "subtitlesFontCasual": "Casual",
   "subtitlesFontCondensed": "Condensed",
@@ -9644,6 +9649,11 @@
       }
     }
   },
+  "subtitlesLookCinema": "Yellow",
+  "subtitlesLookClassic": "Classic",
+  "subtitlesLookLarge": "Large",
+  "subtitlesLookPlate": "On a plate",
+  "subtitlesLookSystem": "System",
   "subtitlesOnlineAccountHint": "Without signing in, OpenSubtitles allows a few downloads a day per network address; a free account gets more. The password stays in the device's secure storage and is sent only to OpenSubtitles.",
   "subtitlesOnlineApiKey": "Your own API key (optional)",
   "subtitlesOnlineApiKeyRequired": "OpenSubtitles API key",

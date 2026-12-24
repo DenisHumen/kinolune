@@ -51,6 +51,7 @@ export 'package:pa_player/pa_player.dart'
         ExternalSubtitle,
         SubtitleAppearance,
         SubtitleBackground,
+        SubtitleEdge,
         SubtitleFont,
         SubtitleMemory,
         // PLAY-004 track policy and sound processing

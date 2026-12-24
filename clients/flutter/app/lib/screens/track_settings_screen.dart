@@ -6,6 +6,9 @@ import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
+import '../widgets/k_window.dart';
+import '../widgets/settings_page.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/k_overlays.dart';
 
@@ -20,69 +23,32 @@ class TrackSettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
-    final d = KDensity.of(context);
     final l = context.l10n;
-    return Scaffold(
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: Listenable.merge([
-            services.trackPolicy,
-            services.audioProcessing,
-          ]),
-          builder: (context, _) {
-            final p = services.trackPolicy.value;
-            final a = services.audioProcessing.value;
-            return ListView(
-              padding: EdgeInsets.fromLTRB(
-                d.pageInsets.left,
-                d.pageInsets.top,
-                d.pageInsets.right,
-                d.bottomOf(context) + 90,
-              ),
-              children: [
-                Row(
-                  children: [
-                    if (!d.isTv)
-                      IconButton(
-                        tooltip: l.commonBack,
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const BackButtonIcon(),
-                      ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        l.settingsLanguagesSound,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SettingsSection(
-                        key: const ValueKey('tracks-section-languages'),
-                        icon: Icons.translate,
-                        title: l.tracksSectionLanguages,
-                        children: _languages(context, services, p, l),
-                      ),
-                      SettingsSection(
-                        key: const ValueKey('tracks-section-sound'),
-                        icon: Icons.volume_up_outlined,
-                        title: l.tracksSectionSound,
-                        children: _sound(services, a, l),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        services.trackPolicy,
+        services.audioProcessing,
+      ]),
+      builder: (context, _) {
+        final p = services.trackPolicy.value;
+        final a = services.audioProcessing.value;
+        return SettingsPage(
+          icon: Icons.translate,
+          title: l.settingsLanguagesSound,
+          children: [
+            SettingsSection(
+              key: const ValueKey('tracks-section-languages'),
+              title: l.tracksSectionLanguages,
+              children: _languages(context, services, p, l),
+            ),
+            SettingsSection(
+              key: const ValueKey('tracks-section-sound'),
+              title: l.tracksSectionSound,
+              children: _sound(services, a, l),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -115,7 +81,7 @@ class TrackSettingsScreen extends StatelessWidget {
           key: const ValueKey('tracks-audio-languages'),
           icon: Icons.format_list_numbered,
           title: l.tracksLanguagesTitle,
-          subtitle: _names(p.audio.languages, l),
+          value: _names(p.audio.languages, l),
           onTap: () async {
             final picked = await pickLanguages(context, p.audio.languages);
             if (picked == null) return;
@@ -142,7 +108,7 @@ class TrackSettingsScreen extends StatelessWidget {
           key: const ValueKey('tracks-subtitle-languages'),
           icon: Icons.format_list_numbered,
           title: l.tracksLanguagesTitle,
-          subtitle: _names(p.subtitles.languages, l),
+          value: _names(p.subtitles.languages, l),
           onTap: () async {
             final picked = await pickLanguages(context, p.subtitles.languages);
             if (picked == null) return;
@@ -303,67 +269,75 @@ class _LanguagesDialogState extends State<_LanguagesDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
+    return KWindow(
       key: const ValueKey('tracks-languages-dialog'),
-      title: Text(
-        l.tracksLanguagesTitle,
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
-      content: SizedBox(
-        width: 360,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l.tracksLanguagesHint),
-            const SizedBox(height: 8),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  // The chosen ones first, in their order.
-                  for (final (code, name) in [
-                    for (final c in _picked) (c, languageName(c)),
-                    for (final e in kTrackLanguages)
-                      if (!_picked.contains(e.$1)) e,
-                  ])
-                    ListTile(
-                      key: ValueKey('tracks-language-$code'),
-                      dense: true,
-                      leading: SizedBox(
-                        width: 28,
-                        child: _picked.contains(code)
-                            ? CircleAvatar(
-                                radius: 12,
-                                child: Text('${_picked.indexOf(code) + 1}'),
-                              )
-                            : const Icon(Icons.add, size: 20),
-                      ),
-                      title: Text(name),
-                      selected: _picked.contains(code),
-                      onTap: () => setState(() {
-                        _picked.contains(code)
-                            ? _picked.remove(code)
-                            : _picked.add(code);
-                      }),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+      title: l.tracksLanguagesTitle,
+      message: l.tracksLanguagesHint,
       actions: [
-        TextButton(
+        KButton(
+          label: l.commonCancel,
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.commonCancel),
         ),
-        FilledButton(
+        KButton(
           key: const ValueKey('tracks-languages-done'),
+          label: l.tracksLanguagesDone,
+          primary: true,
           onPressed: () => Navigator.of(context).pop(List.of(_picked)),
-          child: Text(l.tracksLanguagesDone),
         ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The chosen ones first, in their order.
+          for (final (code, name) in [
+            for (final c in _picked) (c, languageName(c)),
+            for (final e in kTrackLanguages)
+              if (!_picked.contains(e.$1)) e,
+          ])
+            SettingsTile(
+              key: ValueKey('tracks-language-$code'),
+              icon: Icons.language,
+              leading: SizedBox(
+                width: 24,
+                child: _picked.contains(code)
+                    ? _Place(_picked.indexOf(code) + 1)
+                    : null,
+              ),
+              title: name,
+              toggled: _picked.contains(code),
+              trailing: const SizedBox.shrink(),
+              onTap: () => setState(() {
+                _picked.contains(code)
+                    ? _picked.remove(code)
+                    : _picked.add(code);
+              }),
+            ),
+        ],
+      ),
     );
   }
+}
+
+/// The place of a chosen language in the order.
+class _Place extends StatelessWidget {
+  const _Place(this.place);
+
+  final int place;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 24,
+    child: DecoratedBox(
+      decoration: BoxDecoration(shape: BoxShape.circle, color: KColors.lens),
+      child: Center(
+        child: MediaQuery.withNoTextScaling(
+          child: Text(
+            '$place',
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: KColors.onArt),
+          ),
+        ),
+      ),
+    ),
+  );
 }

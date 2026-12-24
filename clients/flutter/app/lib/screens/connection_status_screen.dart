@@ -18,8 +18,8 @@ import '../sources/source_text.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/focusable.dart';
+import '../widgets/settings_page.dart';
 import '../widgets/settings_tiles.dart';
-import '../widgets/page_bar.dart';
 
 /// Opens «Состояние подключений» over the current page.
 Future<void> openConnectionStatus(BuildContext context) => Navigator.of(
@@ -62,93 +62,65 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final services = Services.of(context);
-    final d = KDensity.of(context);
     final availability = services.availability;
-    return Scaffold(
-      key: const ValueKey('connection-status-page'),
-      appBar: kLargeTitleBar(context, l.availabilityScreenTitle),
-      body: ListenableBuilder(
-        listenable: Listenable.merge([availability, _channels]),
-        builder: (context, _) {
-          final targets = availability.targets;
-          final channels = _channels!;
-          final history = availability.history().reversed.take(
-            connectionHistoryShown,
-          );
-          // A handful of rows and at most [connectionHistoryShown] lines:
-          // one column, built at once.
-          return FocusTraversalGroup(
-            child: SingleChildScrollView(
-              key: const ValueKey('connection-status-list'),
-              padding: EdgeInsets.fromLTRB(
-                d.pageInsets.left,
-                4,
-                d.pageInsets.right,
-                d.bottomOf(context) + 24,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(
-                      l.availabilityScreenIntro,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ),
-                  const SyncPausedPlate(openOnActivate: false),
-                  SettingsSection(
-                    key: const ValueKey('connection-status-targets'),
-                    icon: Icons.lan_outlined,
-                    title: l.availabilitySectionTargets,
-                    children: [
-                      if (targets.isEmpty)
-                        Text(
-                          l.availabilityNothing,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      for (final t in targets) _TargetTile(target: t),
-                    ],
-                  ),
-                  SettingsSection(
-                    key: const ValueKey('connection-status-sync'),
-                    icon: Icons.sync,
-                    title: l.availabilitySectionSync,
-                    children: [
-                      _Line(
-                        key: const ValueKey('connection-status-outbox'),
-                        text: l.availabilityOutbox(channels.outbox),
-                      ),
-                      if (channels.folder.enabled)
-                        _Line(
-                          key: const ValueKey(
-                            'connection-status-folder-outbox',
-                          ),
-                          text: l.availabilityFolderOutbox(
-                            channels.folder.pending,
-                          ),
-                        ),
-                      for (final c in channels.channels)
-                        _ChannelTile(channel: c),
-                    ],
-                  ),
-                  SettingsSection(
-                    key: const ValueKey('connection-status-history'),
-                    icon: Icons.history,
-                    title: l.availabilitySectionHistory,
-                    children: [
-                      if (history.isEmpty)
-                        _Line(text: l.availabilityHistoryEmpty)
-                      else
-                        for (final h in history) _HistoryTile(transition: h),
-                    ],
-                  ),
-                ],
-              ),
+    return ListenableBuilder(
+      listenable: Listenable.merge([availability, _channels]),
+      builder: (context, _) {
+        final targets = availability.targets;
+        final channels = _channels!;
+        final history = availability.history().reversed.take(
+          connectionHistoryShown,
+        );
+        // A handful of rows and at most [connectionHistoryShown] lines: one
+        // column, built at once.
+        return SettingsPage(
+          key: const ValueKey('connection-status-page'),
+          scrollKey: const ValueKey('connection-status-list'),
+          icon: Icons.network_check,
+          title: l.availabilityScreenTitle,
+          about: l.availabilityScreenIntro,
+          children: [
+            const SyncPausedPlate(openOnActivate: false),
+            SettingsSection(
+              key: const ValueKey('connection-status-targets'),
+              icon: Icons.lan_outlined,
+              title: l.availabilitySectionTargets,
+              children: [
+                if (targets.isEmpty) SettingsNote(l.availabilityNothing),
+                for (final t in targets) _TargetTile(target: t),
+              ],
             ),
-          );
-        },
-      ),
+            SettingsSection(
+              key: const ValueKey('connection-status-sync'),
+              icon: Icons.sync,
+              title: l.availabilitySectionSync,
+              children: [
+                _Line(
+                  key: const ValueKey('connection-status-outbox'),
+                  text: l.availabilityOutbox(channels.outbox),
+                ),
+                if (channels.folder.enabled)
+                  _Line(
+                    key: const ValueKey('connection-status-folder-outbox'),
+                    text: l.availabilityFolderOutbox(channels.folder.pending),
+                  ),
+                for (final c in channels.channels) _ChannelTile(channel: c),
+              ],
+            ),
+            SettingsSection(
+              key: const ValueKey('connection-status-history'),
+              icon: Icons.history,
+              title: l.availabilitySectionHistory,
+              children: [
+                if (history.isEmpty)
+                  _Line(text: l.availabilityHistoryEmpty)
+                else
+                  for (final h in history) _HistoryTile(transition: h),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -163,7 +135,7 @@ class _Line extends StatelessWidget {
   Widget build(BuildContext context) {
     final tv = KDensity.of(context).isTv;
     final child = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       child: Text(text, style: Theme.of(context).textTheme.bodySmall),
     );
     if (!tv) return child;
@@ -213,19 +185,22 @@ class _TargetTile extends StatelessWidget {
       if (t.rttMs != null && t.status.isUp) l.availabilityRtt(t.rttMs!),
       l.availabilityLastOk(availabilityWhen(context, t.lastOk, now)),
     ].join(' · ');
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AvailabilityStatusRow(target: t),
-        Padding(
-          padding: const EdgeInsets.only(left: 20, bottom: 6),
-          child: Text(
-            details,
-            key: ValueKey('connection-status-details-${t.id}'),
-            style: theme.textTheme.labelSmall,
+    final body = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AvailabilityStatusRow(target: t),
+          Padding(
+            padding: const EdgeInsets.only(left: 20, bottom: 6),
+            child: Text(
+              details,
+              key: ValueKey('connection-status-details-${t.id}'),
+              style: theme.textTheme.labelSmall,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
     // A row that cannot be used holds its own button; a working one takes
     // the focus itself and probes again on OK.
@@ -251,11 +226,10 @@ class _ChannelTile extends StatelessWidget {
     final c = channel;
     return Padding(
       key: ValueKey('connection-status-channel-${c.target.id}'),
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.only(left: 12),
       child: Row(
         children: [
           AvailabilityDot(c.target.status),
-          const SizedBox(width: 10),
           Expanded(
             child: _Line(
               text: [
@@ -287,10 +261,9 @@ class _HistoryTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.only(left: 13, top: 12),
           child: AvailabilityDot(h.to, size: 8),
         ),
-        const SizedBox(width: 10),
         Expanded(
           child: _Line(
             text: [
@@ -330,9 +303,12 @@ class ConnectionSettingsSection extends StatelessWidget {
           key: const ValueKey('settings-section-connections'),
           icon: Icons.network_check,
           title: l.availabilitySettingsTitle,
-          subtitle: l.availabilitySettingsSubtitle,
           children: [
-            for (final t in servers) AvailabilityStatusRow(target: t),
+            for (final t in servers)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: AvailabilityStatusRow(target: t),
+              ),
             SettingsTile(
               key: const ValueKey('settings-connection-status'),
               icon: Icons.monitor_heart_outlined,

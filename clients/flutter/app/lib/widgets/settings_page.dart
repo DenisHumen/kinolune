@@ -23,6 +23,7 @@ class SettingsPage extends StatefulWidget {
     this.icon,
     this.about,
     this.scrollKey,
+    this.controller,
     this.beside,
     this.maxWidth = kSettingsMeasure,
     this.focusFirst = true,
@@ -36,6 +37,7 @@ class SettingsPage extends StatefulWidget {
   /// One quiet line under the title.
   final String? about;
   final Key? scrollKey;
+  final ScrollController? controller;
 
   /// Stays in place while the rows scroll: beside them on a TV and in a
   /// wide window, over them on a phone (the sample of the subtitles).
@@ -164,6 +166,7 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     final scroll = SingleChildScrollView(
       key: widget.scrollKey,
+      controller: widget.controller,
       padding: side.copyWith(
         top: beside == null ? d.pageInsets.top : 16,
         bottom: d.bottomOf(context) + 90,
@@ -226,6 +229,7 @@ class _SettingsPageState extends State<SettingsPage> {
               flex: 10,
               child: SingleChildScrollView(
                 key: widget.scrollKey,
+                controller: widget.controller,
                 padding: EdgeInsets.fromLTRB(
                   0,
                   d.pageInsets.top + 8,
@@ -243,6 +247,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _tv(BuildContext context) => SettingsTvPanes(
     scrollKey: widget.scrollKey,
+    controller: widget.controller,
     left:
         widget.beside ??
         SettingsTvSign(
@@ -265,6 +270,7 @@ class SettingsTvPanes extends StatelessWidget {
     required this.children,
     this.over,
     this.scrollKey,
+    this.controller,
   });
 
   /// Not read out: the rows say the same.
@@ -273,6 +279,7 @@ class SettingsTvPanes extends StatelessWidget {
   /// Stands over [left].
   final Widget? over;
   final Key? scrollKey;
+  final ScrollController? controller;
   final List<Widget> children;
 
   @override
@@ -304,6 +311,7 @@ class SettingsTvPanes extends StatelessWidget {
           flex: 11,
           child: SingleChildScrollView(
             key: scrollKey,
+            controller: controller,
             padding: EdgeInsets.fromLTRB(
               0,
               d.safeTop(context),

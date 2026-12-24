@@ -18,6 +18,7 @@ import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
 import 'k_panel.dart';
+import 'k_slider.dart';
 import 'k_switch.dart';
 import 'long_press_menu.dart';
 
@@ -76,13 +77,14 @@ class SettingsSection extends StatelessWidget {
                   child: Text(title, style: theme.textTheme.titleLarge),
                 ),
               ),
-            SettingsRows(
-              icons: rowIcons,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: children,
+            if (children.isNotEmpty)
+              SettingsRows(
+                icons: rowIcons,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
               ),
-            ),
             if (subtitle case final about?)
               Padding(
                 padding: EdgeInsets.fromLTRB(inset, d.isTv ? 4 : 10, inset, 0),
@@ -481,6 +483,108 @@ class SettingsSwitchTile extends StatelessWidget {
   );
 }
 
+/// A row with a line to slide along (a size, a place): the name, the value
+/// said in words, the slider under them. Left and Right move it while the
+/// focus is on it.
+class SettingsSliderTile extends StatefulWidget {
+  const SettingsSliderTile({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.position,
+    required this.steps,
+    required this.say,
+    required this.onChanged,
+  });
+
+  final String title;
+
+  /// The value now, in words.
+  final String value;
+
+  /// The step it stands at, 0..[steps].
+  final double position;
+  final int steps;
+
+  /// A step in words, for screen readers.
+  final String Function(double step) say;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<SettingsSliderTile> createState() => _SettingsSliderTileState();
+}
+
+class _SettingsSliderTileState extends State<SettingsSliderTile> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final d = KDensity.of(context);
+    final section = _SectionRows.of(context);
+    final plaque = _focused && d.isTv;
+    final ink = plaque ? KColors.focusLabel : null;
+    final row = Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (f) => setState(() => _focused = f),
+      child: AnimatedContainer(
+        duration: PaMotion.of(context).duration(KMotion.focus),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(d.controlRadius),
+          color: plaque ? KColors.focusFill : KColors.overlay(0),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ExcludeSemantics(
+              child: OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                spacing: 16,
+                children: [
+                  Text(
+                    widget.title,
+                    style: theme.titleMedium?.copyWith(color: ink),
+                  ),
+                  Text(
+                    widget.value,
+                    style: theme.bodyMedium?.copyWith(
+                      color: ink ?? KColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SliderTheme(
+              data: SliderThemeData(
+                trackHeight: 4,
+                activeTrackColor: ink ?? KColors.textPrimary,
+                thumbColor: ink ?? KColors.textPrimary,
+                inactiveTrackColor: ink?.withValues(alpha: .2),
+                overlayColor: (ink ?? KColors.textPrimary).withValues(
+                  alpha: .16,
+                ),
+              ),
+              child: KSlider(
+                pill: true,
+                value: widget.position.clamp(0, widget.steps).toDouble(),
+                max: widget.steps.toDouble(),
+                divisions: widget.steps,
+                semanticLabel: widget.title,
+                semanticFormatterCallback: widget.say,
+                onChanged: widget.onChanged,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (section == null || d.isTv) return row;
+    return _RowLine(rows: section.rows, indent: 12, child: row);
+  }
+}
+
 /// A row that shows the current choice at its end and opens the others out
 /// of itself: a small glass menu with a tick at the chosen one (DSN-054).
 /// Options get the keys `<key>-<index>` when the tile has a [ValueKey].
@@ -568,6 +672,8 @@ class SettingsLinkTile extends StatelessWidget {
     required this.title,
     required this.url,
     this.subtitle,
+    this.subtitleLines = 2,
+    this.value,
   });
 
   final IconData icon;
@@ -576,6 +682,8 @@ class SettingsLinkTile extends StatelessWidget {
 
   /// Shown instead of [url] under the title.
   final String? subtitle;
+  final int subtitleLines;
+  final String? value;
 
   @override
   Widget build(BuildContext context) {
@@ -586,7 +694,8 @@ class SettingsLinkTile extends StatelessWidget {
         icon: icon,
         title: title,
         subtitle: subtitle ?? url,
-        subtitleLines: 2,
+        subtitleLines: subtitleLines,
+        value: value,
         onTap: () => copyLink(context, url),
         sign: Icons.copy_rounded,
       ),

@@ -7,12 +7,16 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../widgets/focusable.dart';
 import '../widgets/qr_code.dart';
+import '../widgets/k_window.dart';
+import '../widgets/settings_field.dart';
 import '../widgets/settings_tiles.dart';
+import '../theme/kinolune_theme.dart';
 import 'trakt_link.dart';
 import '../widgets/k_overlays.dart';
 
@@ -60,7 +64,7 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
       key: const ValueKey('settings-section-trakt'),
       icon: Icons.sync_alt,
       title: 'Trakt', // l10n-ignore
-      subtitle: l.traktSettingsSubtitle,
+      subtitle: l.traktNotEndorsed,
       children: [
         ValueListenableBuilder<String?>(
           valueListenable: trakt.account,
@@ -86,6 +90,7 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
               );
             }
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SettingsTile(
                   key: const ValueKey('settings-trakt-account'),
@@ -95,24 +100,26 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
                       : l.traktSignedInAs(account),
                   subtitle: l.traktWhatSyncs,
                   subtitleLines: 3,
+                  leading: Icon(
+                    Icons.account_circle_outlined,
+                    size: 32,
+                    color: KColors.textSecondary,
+                  ),
                 ),
                 SettingsTile(
                   key: const ValueKey('settings-trakt-sync'),
                   icon: Icons.sync,
                   title: l.traktSyncNow,
                   trailing: _syncing
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : null,
+                      ? const PaMoonRing(busy: true, scale: .5)
+                      : const SizedBox.shrink(),
                   onTap: _syncing ? null : () => _sync(trakt),
                 ),
                 SettingsTile(
                   key: const ValueKey('settings-trakt-sign-out'),
                   icon: Icons.logout,
                   title: l.traktSignOut,
+                  trailing: const SizedBox.shrink(),
                   onTap: () async {
                     try {
                       await trakt.signOut();
@@ -128,13 +135,6 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
         // Rare: behind «Дополнительно» of its group (or found by search).
         if (SettingsAdvancedScope.of(context))
           _OwnClient(trakt: trakt, onSaved: () => setState(() {})),
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            l.traktNotEndorsed,
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
-        ),
       ],
     );
   }
@@ -173,77 +173,69 @@ class _OwnClientState extends State<_OwnClient> {
     super.dispose();
   }
 
-  Future<void> _save({bool clear = false}) async {
-    final l = context.l10n;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (clear) {
-      _id.clear();
-      _secret.clear();
-    }
+  /// Kept once both are there (an id without its secret signs nobody in),
+  /// forgotten when both are gone.
+  Future<bool> _keep() async {
+    final id = _id.text.trim(), secret = _secret.text.trim();
+    if (id.isEmpty != secret.isEmpty) return false;
+    return _set(id, secret);
+  }
+
+  Future<bool> _set(String id, String secret) async {
+    final l = mounted ? context.l10n : null;
+    final messenger = mounted ? ScaffoldMessenger.maybeOf(context) : null;
     try {
-      await widget.trakt.setOwnClient(_id.text, _secret.text);
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text(
-            clear || _id.text.trim().isEmpty
-                ? l.traktOwnClientRemoved
-                : l.traktOwnClientSaved,
-          ),
-        ),
-      );
-      widget.onSaved();
+      await widget.trakt.setOwnClient(id, secret);
+      if (mounted) widget.onSaved();
+      return true;
     } on TraktException catch (e) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(traktErrorText(l, e.code))),
-      );
+      if (l != null) {
+        messenger?.showSnackBar(
+          SnackBar(content: Text(traktErrorText(l, e.code))),
+        );
+      }
+      return false;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(l.traktOwnClientTitle, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          Text(
-            widget.trakt.ownClient
-                ? l.traktOwnClientInUse
-                : l.traktOwnClientHint,
-            style: theme.textTheme.bodySmall,
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            key: const ValueKey('settings-trakt-client-id'),
-            controller: _id,
-            decoration: InputDecoration(labelText: l.traktOwnClientId),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            key: const ValueKey('settings-trakt-client-secret'),
-            controller: _secret,
-            obscureText: true,
-            decoration: InputDecoration(labelText: l.traktOwnClientSecret),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (widget.trakt.ownClient)
-                KButton(
+    final own = widget.trakt.ownClient;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsTile(
+          key: const ValueKey('settings-trakt-own-client'),
+          icon: Icons.key_outlined,
+          title: l.traktOwnClientTitle,
+          subtitle: own ? l.traktOwnClientInUse : l.traktOwnClientHint,
+          subtitleLines: 3,
+          trailing: own
+              ? KButton(
                   label: l.traktOwnClientReset,
-                  onPressed: () => _save(clear: true),
-                ),
-              const SizedBox(width: 8),
-              KButton(label: l.commonSave, primary: true, onPressed: _save),
-            ],
-          ),
-        ],
-      ),
+                  onPressed: () {
+                    _id.clear();
+                    _secret.clear();
+                    unawaited(_set('', ''));
+                  },
+                )
+              : const SizedBox.shrink(),
+        ),
+        SettingsField(
+          fieldKey: const ValueKey('settings-trakt-client-id'),
+          label: l.traktOwnClientId,
+          controller: _id,
+          onSave: _keep,
+        ),
+        SettingsField(
+          fieldKey: const ValueKey('settings-trakt-client-secret'),
+          label: l.traktOwnClientSecret,
+          controller: _secret,
+          secret: true,
+          onSave: _keep,
+        ),
+      ],
     );
   }
 }
@@ -328,52 +320,59 @@ class _SignInDialogState extends State<_SignInDialog> {
     final theme = Theme.of(context);
     final login = _login;
     final error = _error;
-    return AlertDialog(
+    return KWindow(
       key: const ValueKey('trakt-sign-in'),
-      title: Text(l.traktSignIn),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (error != null)
-              Text(traktErrorText(l, error))
-            else if (login == null)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(),
-              )
-            else ...[
-              Text(
-                l.traktSignInSteps(
-                  Uri.parse(login.verificationUrl).host +
-                      Uri.parse(login.verificationUrl).path,
-                ),
-                style: theme.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 12),
-              SelectableText(
-                login.userCode,
-                key: const ValueKey('trakt-user-code'),
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  letterSpacing: 4,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              QrCodeView(data: login.qrUrl, size: 180),
-              const SizedBox(height: 12),
-              Text(l.traktSignInWaiting, style: theme.textTheme.bodySmall),
-            ],
-          ],
-        ),
-      ),
+      title: l.traktSignIn,
+      message: error != null
+          ? traktErrorText(l, error)
+          : login == null
+          ? null
+          : l.traktSignInSteps(
+              Uri.parse(login.verificationUrl).host +
+                  Uri.parse(login.verificationUrl).path,
+            ),
       actions: [
-        TextButton(
+        KButton(
+          label: l.commonCancel,
           autofocus: true,
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.commonCancel),
         ),
       ],
+      child: error != null
+          ? null
+          : login == null
+          ? const Center(child: PaMoonRing(busy: true, scale: 1.2))
+          : Column(
+              children: [
+                // The code is the one large thing of the window.
+                FittedBox(
+                  child: SelectableText(
+                    login.userCode,
+                    key: const ValueKey('trakt-user-code'),
+                    style: theme.textTheme.displayMedium?.copyWith(
+                      letterSpacing: 5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                QrCodeView(data: login.qrUrl, size: 168),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const PaMoonRing(busy: true, scale: .5),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        l.traktSignInWaiting,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
     );
   }
 }
